@@ -24,6 +24,15 @@ const EFFECT_PARAMETERS = Object.freeze({
     "peak_maximize", "mix", "low_harmonic_mode", "mid_harmonic_mode",
     "high_harmonic_mode",
   ]),
+  "three-band-drive": new Set([
+    "low_mid_crossover_hz", "mid_high_crossover_hz", "mid_drive",
+    "high_drive", "low_level_db", "mid_level_db", "high_level_db",
+    "low_mute", "mid_mute", "high_mute", "low_solo", "mid_solo",
+    "high_solo", "mid_character", "high_character", "oversampling_4x",
+    "post_eq_80_hz_db", "post_eq_180_hz_db", "post_eq_400_hz_db",
+    "post_eq_800_hz_db", "post_eq_1600_hz_db", "post_eq_3000_hz_db",
+    "post_eq_5000_hz_db",
+  ]),
 });
 const NAM_NEUTRAL_PARAMETERS = Object.freeze({
   input_compensation_db: ["number", 0],
@@ -71,6 +80,17 @@ const PARAMETER_RANGES = Object.freeze({
   },
   "tone-tilt": { gain_db: [-6, 6] },
   "multiband-compressor": { mix: [0, 1] },
+  "three-band-drive": {
+    low_mid_crossover_hz: [40, 1000],
+    mid_high_crossover_hz: [140, 19000],
+    mid_drive: [0, 4], high_drive: [0, 4],
+    low_level_db: [-24, 12], mid_level_db: [-24, 12],
+    high_level_db: [-24, 12],
+    post_eq_80_hz_db: [-12, 12], post_eq_180_hz_db: [-12, 12],
+    post_eq_400_hz_db: [-12, 12], post_eq_800_hz_db: [-12, 12],
+    post_eq_1600_hz_db: [-12, 12], post_eq_3000_hz_db: [-12, 12],
+    post_eq_5000_hz_db: [-12, 12],
+  },
 });
 const MAX_SUMMARY_PARAMETERS = 256;
 const MAX_SUMMARY_BYTES = 32 * 1024;
@@ -89,7 +109,13 @@ const CHOICE_VALUES = Object.freeze({
   low_harmonic_mode: new Set(["clean", "dist2", "dist3"]),
   mid_harmonic_mode: new Set(["clean", "dist2", "dist3"]),
   high_harmonic_mode: new Set(["clean", "dist2", "dist3"]),
+  mid_character: new Set(["soft", "tube", "grind", "fuzz"]),
+  high_character: new Set(["soft", "tube", "fizz"]),
 });
+const THREE_BAND_DRIVE_BOOLEAN_PARAMETERS = new Set([
+  "low_mute", "mid_mute", "high_mute", "low_solo", "mid_solo",
+  "high_solo", "oversampling_4x",
+]);
 
 function isRecord(value) {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
@@ -231,6 +257,9 @@ function copyParameter(effectId, parameter, schemaVersion) {
        (parameter.id.endsWith("_harmonic_mode") && schemaVersion < 10))) {
     throw new Error("MBC parameters are not available in this native preset schema.");
   }
+  if (effectId === "three-band-drive" && schemaVersion < 10) {
+    throw new Error("Three-Band Drive parameters require native preset schema v10.");
+  }
   if (parameter.type === "number") {
     const range = PARAMETER_RANGES[effectId]?.[parameter.id];
     if (!range) throw new Error("Preset contains an unsupported diagnostic parameter.");
@@ -253,10 +282,48 @@ function copyParameter(effectId, parameter, schemaVersion) {
       typeof parameter.value === "boolean") {
     return { id: parameter.id, type: "boolean", value: parameter.value };
   }
+  if (effectId === "three-band-drive" &&
+      THREE_BAND_DRIVE_BOOLEAN_PARAMETERS.has(parameter.id) &&
+      parameter.type === "boolean" && typeof parameter.value === "boolean") {
+    return { id: parameter.id, type: "boolean", value: parameter.value };
+  }
   throw new Error("Preset contains an unsupported diagnostic parameter type.");
 }
 
-function copyParameters(effectId, parameters, budget, label, schemaVersion) {
+function validateThreeBandDriveParameters(
+  effectId, parameters, schemaVersion, label, allowPartial = false,
+) {
+  if (effectId !== "three-band-drive") return;
+  if (!Array.isArray(parameters)) {
+    throw new Error(`${label} Three-Band Drive parameters are invalid.`);
+  }
+  if (schemaVersion < 10) {
+    throw new Error(`${label} Three-Band Drive parameters require native preset schema v10.`);
+  }
+  const expected = EFFECT_PARAMETERS["three-band-drive"];
+  const ids = parameters.map(({ id }) => id);
+  const seen = new Set(ids);
+  if (seen.size !== ids.length || ids.some((id) => !expected.has(id)) ||
+      (!allowPartial && (seen.size !== expected.size ||
+        [...expected].some((id) => !seen.has(id))))) {
+    throw new Error(`${label} Three-Band Drive parameters do not match the supported schema.`);
+  }
+  const values = new Map(parameters.map(({ id, value }) => [id, value]));
+  const lowMid = values.get("low_mid_crossover_hz");
+  const midHigh = values.get("mid_high_crossover_hz");
+  if (typeof lowMid === "number" && typeof midHigh === "number" &&
+      midHigh < lowMid + 100) {
+    throw new Error(`${label} Three-Band Drive crossovers must be at least 100 Hz apart.`);
+  }
+  if (!allowPartial && (typeof lowMid !== "number" || typeof midHigh !== "number")) {
+    throw new Error(`${label} Three-Band Drive crossover parameters are required.`);
+  }
+}
+
+function copyParameters(
+  effectId, parameters, budget, label, schemaVersion,
+  allowPartialThreeBand = false,
+) {
   if (!Array.isArray(parameters) || parameters.length > 64) {
     throw new Error(`${label} parameters are invalid.`);
   }
@@ -273,6 +340,9 @@ function copyParameters(effectId, parameters, budget, label, schemaVersion) {
       budget.omitted += 1;
     }
   }
+  validateThreeBandDriveParameters(
+    effectId, copied, schemaVersion, label, allowPartialThreeBand,
+  );
   return copied;
 }
 
@@ -493,7 +563,7 @@ function normalizeSummary(value) {
       enabled: stage.enabled,
       parameters: copyParameters(
         stage.effect_id, stage.parameters, budget, `Stage ${index + 1}`,
-        value.source_schema_version,
+        value.source_schema_version, value.omitted_parameter_count > 0,
       ),
     };
     if (stage.effect_id === "nam-amp") normalized.has_model_asset = true;
@@ -522,13 +592,29 @@ function normalizeSummary(value) {
         throw new Error("Preset scene override is unsupported.");
       }
       seenSlots.add(override.stage_slot);
+      const effectId = stageSlots.get(override.stage_slot);
       const copied = {
         stage_slot: override.stage_slot,
         parameters: copyParameters(
-          stageSlots.get(override.stage_slot), override.parameters, budget,
+          effectId, override.parameters, budget,
           "Scene override", value.source_schema_version,
+          effectId === "three-band-drive",
         ),
       };
+      if (effectId === "three-band-drive") {
+        const mergedParameters = new Map(
+          stages[override.stage_slot].parameters.map((parameter) =>
+            [parameter.id, parameter]),
+        );
+        for (const parameter of copied.parameters) {
+          mergedParameters.set(parameter.id, parameter);
+        }
+        validateThreeBandDriveParameters(
+          effectId, [...mergedParameters.values()],
+          value.source_schema_version, "Scene override merged stage",
+          value.omitted_parameter_count > 0,
+        );
+      }
       if (hasEnabled) copied.enabled = override.enabled;
       if (!hasEnabled && copied.parameters.length === 0) {
         throw new Error("Preset scene override is empty.");
@@ -612,6 +698,10 @@ export function buildBrowserPresetDiagnosticSummary(documentValue) {
         stage.effect_id, stage.parameters, documentValue.schema_version,
         `Stage ${index + 1}`,
       );
+      validateThreeBandDriveParameters(
+        stage.effect_id, stage.parameters, documentValue.schema_version,
+        `Stage ${index + 1}`,
+      );
       const summary = {
         slot: index,
         effect_id: stage.effect_id,
@@ -620,7 +710,7 @@ export function buildBrowserPresetDiagnosticSummary(documentValue) {
         parameters: stage.effect_id === "nam-amp"
           ? [] : copyParameters(
             stage.effect_id, stage.parameters, budget, `Stage ${index + 1}`,
-            documentValue.schema_version,
+            documentValue.schema_version, stage.effect_id === "three-band-drive",
           ),
       };
       if (stage.effect_id === "nam-amp") summary.has_model_asset = true;
@@ -650,6 +740,7 @@ export function buildBrowserPresetDiagnosticSummary(documentValue) {
               budget,
               `Scene ${index + 1} override`,
               documentValue.schema_version,
+              effectId === "three-band-drive",
             );
           validateMbcParameterShape(
             effectId, override.parameters, documentValue.schema_version,
@@ -659,6 +750,19 @@ export function buildBrowserPresetDiagnosticSummary(documentValue) {
             stage_slot: stageSlots.get(override.stage_id),
             parameters,
           };
+      if (effectId === "three-band-drive") {
+        const baseStage = documentValue.stages[copied.stage_slot];
+        const mergedParameters = new Map(baseStage.parameters.map((parameter) =>
+          [parameter.id, parameter]));
+        for (const parameter of override.parameters) {
+          mergedParameters.set(parameter.id, parameter);
+        }
+        validateThreeBandDriveParameters(
+          effectId, [...mergedParameters.values()],
+          documentValue.schema_version,
+          `Scene ${index + 1} merged stage`,
+        );
+      }
           if (Object.hasOwn(override, "enabled")) copied.enabled = override.enabled;
           return copied;
         }),

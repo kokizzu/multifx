@@ -3205,6 +3205,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       const envelopeWahParameters = stageParameters?.["envelope-wah"];
       const guitarGraphicEQParameters = stageParameters?.["guitar-graphic-eq"];
       const toneTiltParameters = stageParameters?.["tone-tilt"];
+      const threeBandDriveParameters = stageParameters?.["three-band-drive"];
       const toneTiltGainDb = hasObject(toneTiltParameters)
         ? toneTiltParameters.gain_db : Number.NaN;
       const multibandCompressorParameters =
@@ -3323,11 +3324,20 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       const toneTiltAndMultibandStageParameterKeys = [
         ...toneTiltStageParameterKeys, "multiband-compressor",
       ];
+      const toneTiltAndThreeBandStageParameterKeys = [
+        ...toneTiltStageParameterKeys, "three-band-drive",
+      ];
+      const toneTiltAndMultibandAndThreeBandStageParameterKeys = [
+        ...toneTiltAndMultibandStageParameterKeys, "three-band-drive",
+      ];
       const stageParameterShapeValid =
         hasExactKeys(stageParameters, legacyStageParameterKeys) ||
         hasExactKeys(stageParameters, currentStageParameterKeys) ||
         hasExactKeys(stageParameters, toneTiltStageParameterKeys) ||
-        hasExactKeys(stageParameters, toneTiltAndMultibandStageParameterKeys);
+        hasExactKeys(stageParameters, toneTiltAndMultibandStageParameterKeys) ||
+        hasExactKeys(stageParameters, toneTiltAndThreeBandStageParameterKeys) ||
+        hasExactKeys(stageParameters,
+          toneTiltAndMultibandAndThreeBandStageParameterKeys);
       const multibandCompressorValid =
         multibandCompressorParameters === undefined || (
           (hasExactKeys(multibandCompressorParameters, ["peak_maximize"]) ||
@@ -3341,6 +3351,74 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           multibandCompressorHarmonicModes.every((mode) =>
             ["clean", "dist2", "dist3"].includes(mode))
         );
+      const threeBandDriveRanges = {
+        low_mid_crossover_hz: [40, 1000],
+        mid_high_crossover_hz: [140, 19000],
+        mid_drive: [0, 4],
+        high_drive: [0, 4],
+        low_level_db: [-24, 12],
+        mid_level_db: [-24, 12],
+        high_level_db: [-24, 12],
+        post_eq_80_hz_db: [-12, 12],
+        post_eq_180_hz_db: [-12, 12],
+        post_eq_400_hz_db: [-12, 12],
+        post_eq_800_hz_db: [-12, 12],
+        post_eq_1600_hz_db: [-12, 12],
+        post_eq_3000_hz_db: [-12, 12],
+        post_eq_5000_hz_db: [-12, 12],
+      };
+      const threeBandDriveBooleanKeys = [
+        "low_mute", "mid_mute", "high_mute", "low_solo", "mid_solo",
+        "high_solo", "oversampling_4x",
+      ];
+      const threeBandDriveKeys = [
+        ...Object.keys(threeBandDriveRanges), ...threeBandDriveBooleanKeys,
+        "mid_character", "high_character",
+      ];
+      const threeBandDriveValues = hasObject(threeBandDriveParameters)
+        ? [
+          threeBandDriveParameters.low_mid_crossover_hz,
+          threeBandDriveParameters.mid_high_crossover_hz,
+          threeBandDriveParameters.mid_drive,
+          threeBandDriveParameters.high_drive,
+          threeBandDriveParameters.low_level_db,
+          threeBandDriveParameters.mid_level_db,
+          threeBandDriveParameters.high_level_db,
+          Number(threeBandDriveParameters.low_mute),
+          Number(threeBandDriveParameters.mid_mute),
+          Number(threeBandDriveParameters.high_mute),
+          Number(threeBandDriveParameters.low_solo),
+          Number(threeBandDriveParameters.mid_solo),
+          Number(threeBandDriveParameters.high_solo),
+          ["soft", "tube", "grind", "fuzz"].indexOf(
+            threeBandDriveParameters.mid_character,
+          ),
+          threeBandDriveParameters.high_character === "fizz" ? 4
+            : ["soft", "tube"].indexOf(threeBandDriveParameters.high_character),
+          threeBandDriveParameters.oversampling_4x ? 4 : 1,
+          ...[
+            "post_eq_80_hz_db", "post_eq_180_hz_db", "post_eq_400_hz_db",
+            "post_eq_800_hz_db", "post_eq_1600_hz_db", "post_eq_3000_hz_db",
+            "post_eq_5000_hz_db",
+          ].map((key) => threeBandDriveParameters[key]),
+        ] : [];
+      const threeBandDriveValid = threeBandDriveParameters === undefined || (
+        hasExactKeys(threeBandDriveParameters, threeBandDriveKeys) &&
+        Object.entries(threeBandDriveRanges).every(([key, [minimum, maximum]]) =>
+          typeof threeBandDriveParameters[key] === "number" &&
+          Number.isFinite(threeBandDriveParameters[key]) &&
+          threeBandDriveParameters[key] >= minimum &&
+          threeBandDriveParameters[key] <= maximum) &&
+        threeBandDriveParameters.mid_high_crossover_hz >=
+          threeBandDriveParameters.low_mid_crossover_hz + 100 &&
+        threeBandDriveBooleanKeys.every((key) =>
+          typeof threeBandDriveParameters[key] === "boolean") &&
+        ["soft", "tube", "grind", "fuzz"].includes(
+          threeBandDriveParameters.mid_character,
+        ) && ["soft", "tube", "fizz"].includes(
+          threeBandDriveParameters.high_character,
+        )
+      );
       let accepted = Array.isArray(requested) &&
         requested.length === EFFECTS.length &&
         this.enabled.length === EFFECTS.length;
@@ -3390,7 +3468,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           typeof gruntBoostDb !== "number" || !Number.isFinite(gruntBoostDb) ||
           gruntBoostDb < 0 || gruntBoostDb > 20 || !dattorroValid ||
           !envelopeWahValid || !guitarGraphicEQValid || !toneTiltValid ||
-          !multibandCompressorValid)) {
+          !multibandCompressorValid || !threeBandDriveValid)) {
         accepted = false;
         failedField = "stageParameters";
       }
@@ -3469,6 +3547,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           this.module._tf_chain_set_shelf_tilt_eq(
             this.chain, 3, 1000, toneTiltGainDb,
           );
+        }
+        if (threeBandDriveParameters !== undefined) {
+          this.configureThreeBandDrive(threeBandDriveValues);
         }
       }
       if (accepted && hasOutputDsp) {
@@ -3619,18 +3700,21 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       let multibandCompressorPeakMaximize = false;
       let multibandCompressorMix = 1;
       let multibandCompressorHarmonicModes = ["clean", "clean", "clean"];
+      let hasThreeBandDriveParameters = false;
+      let threeBandDriveValues = null;
       let parametersValid = !hasParameters;
       if (hasParameters && message.type === "apply-effect-scene" &&
           requestedParameters !== null &&
           typeof requestedParameters === "object" &&
           !Array.isArray(requestedParameters)) {
         const effectIds = Object.keys(requestedParameters);
-        parametersValid = effectIds.length <= 8 && effectIds.every(
+        parametersValid = effectIds.length <= 9 && effectIds.every(
           (effectId) => effectId === "grunt-boost-project-authored" ||
             effectId === "dattorro-reverb" || effectId === "envelope-wah" ||
             effectId === "compressor" || effectId === "guitar-graphic-eq" ||
             effectId === "delay" || effectId === "tone-tilt" ||
-            effectId === "multiband-compressor",
+            effectId === "multiband-compressor" ||
+            effectId === "three-band-drive",
         );
         if (parametersValid && effectIds.includes("grunt-boost-project-authored")) {
           const gruntBoostParameters = requestedParameters[
@@ -3875,6 +3959,67 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           }
           parametersValid = hasMultibandCompressorParameters;
         }
+        if (parametersValid && effectIds.includes("three-band-drive")) {
+          const drive = requestedParameters["three-band-drive"];
+          const numberRanges = {
+            low_mid_crossover_hz: [40, 1000],
+            mid_high_crossover_hz: [140, 19000],
+            mid_drive: [0, 4],
+            high_drive: [0, 4],
+            low_level_db: [-24, 12],
+            mid_level_db: [-24, 12],
+            high_level_db: [-24, 12],
+            post_eq_80_hz_db: [-12, 12],
+            post_eq_180_hz_db: [-12, 12],
+            post_eq_400_hz_db: [-12, 12],
+            post_eq_800_hz_db: [-12, 12],
+            post_eq_1600_hz_db: [-12, 12],
+            post_eq_3000_hz_db: [-12, 12],
+            post_eq_5000_hz_db: [-12, 12],
+          };
+          const booleanKeys = [
+            "low_mute", "mid_mute", "high_mute", "low_solo", "mid_solo",
+            "high_solo", "oversampling_4x",
+          ];
+          const keys = [
+            ...Object.keys(numberRanges), ...booleanKeys,
+            "mid_character", "high_character",
+          ];
+          hasThreeBandDriveParameters = drive !== null &&
+            typeof drive === "object" && !Array.isArray(drive) &&
+            Object.keys(drive).length === keys.length &&
+            keys.every((key) => Object.prototype.hasOwnProperty.call(drive, key)) &&
+            Object.entries(numberRanges).every(([key, [minimum, maximum]]) =>
+              typeof drive[key] === "number" && Number.isFinite(drive[key]) &&
+              drive[key] >= minimum && drive[key] <= maximum) &&
+            drive.mid_high_crossover_hz >= drive.low_mid_crossover_hz + 100 &&
+            booleanKeys.every((key) => typeof drive[key] === "boolean") &&
+            ["soft", "tube", "grind", "fuzz"].includes(drive.mid_character) &&
+            ["soft", "tube", "fizz"].includes(drive.high_character);
+          if (hasThreeBandDriveParameters) {
+            threeBandDriveValues = [
+              drive.low_mid_crossover_hz,
+              drive.mid_high_crossover_hz,
+              drive.mid_drive,
+              drive.high_drive,
+              drive.low_level_db,
+              drive.mid_level_db,
+              drive.high_level_db,
+              Number(drive.low_mute), Number(drive.mid_mute),
+              Number(drive.high_mute), Number(drive.low_solo),
+              Number(drive.mid_solo), Number(drive.high_solo),
+              ["soft", "tube", "grind", "fuzz"].indexOf(drive.mid_character),
+              drive.high_character === "fizz" ? 4
+                : ["soft", "tube"].indexOf(drive.high_character),
+              drive.oversampling_4x ? 4 : 1,
+              drive.post_eq_80_hz_db, drive.post_eq_180_hz_db,
+              drive.post_eq_400_hz_db, drive.post_eq_800_hz_db,
+              drive.post_eq_1600_hz_db, drive.post_eq_3000_hz_db,
+              drive.post_eq_5000_hz_db,
+            ];
+          }
+          parametersValid = hasThreeBandDriveParameters;
+        }
       }
       let accepted = Array.isArray(requested) &&
         requested.length === EFFECTS.length &&
@@ -4040,6 +4185,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
             this.chain, band, ["clean", "dist2", "dist3"].indexOf(mode),
           );
         });
+      }
+      if (accepted && hasThreeBandDriveParameters) {
+        this.configureThreeBandDrive(threeBandDriveValues);
       }
       const response = {
         type: "effect-scene-applied",

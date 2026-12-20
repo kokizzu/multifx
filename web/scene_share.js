@@ -1,7 +1,8 @@
 import { redactDiagnosticText } from "./diagnostics.js";
 
-const STORAGE_KEY = "tabletfx.effect-scenes.v16";
+const STORAGE_KEY = "tabletfx.effect-scenes.v17";
 const LEGACY_STORAGE_KEYS = [
+  "tabletfx.effect-scenes.v16",
   "tabletfx.effect-scenes.v15",
   "tabletfx.effect-scenes.v14",
   "tabletfx.effect-scenes.v13",
@@ -9,7 +10,7 @@ const LEGACY_STORAGE_KEYS = [
   "tabletfx.effect-scenes.v11",
   "tabletfx.effect-scenes.v10",
 ];
-const SCENE_SCHEMA_VERSION = 16;
+const SCENE_SCHEMA_VERSION = 17;
 const SHARE_SCHEMA_VERSION = 1;
 const MAX_SHARE_BYTES = 64 * 1024;
 const FORMAT = "multifx.scene-share";
@@ -25,6 +26,7 @@ const PARAMETER_EFFECT_VERSIONS = Object.freeze({
   delay: 1,
   "tone-tilt": 1,
   "multiband-compressor": 1,
+  "three-band-drive": 1,
   "post-chain-output-dsp": 1,
 });
 const SENSITIVE_TITLE = /(?:path|file|token|secret|password|credential|calibration|recording|model|api[-_ ]?key|authorization|email|https?:\/\/)/i;
@@ -286,6 +288,49 @@ function copyParameters(parameters, sceneSchemaVersion) {
         mid_harmonic_mode: modes[1],
         high_harmonic_mode: modes[2],
       };
+    } else if (effectId === "three-band-drive") {
+      if (sceneSchemaVersion < 17) {
+        throw new Error("Three-Band Drive scene parameters require schema v17.");
+      }
+      const ranges = {
+        low_mid_crossover_hz: [40, 1000],
+        mid_high_crossover_hz: [140, 19000],
+        mid_drive: [0, 4],
+        high_drive: [0, 4],
+        low_level_db: [-24, 12],
+        mid_level_db: [-24, 12],
+        high_level_db: [-24, 12],
+        post_eq_80_hz_db: [-12, 12],
+        post_eq_180_hz_db: [-12, 12],
+        post_eq_400_hz_db: [-12, 12],
+        post_eq_800_hz_db: [-12, 12],
+        post_eq_1600_hz_db: [-12, 12],
+        post_eq_3000_hz_db: [-12, 12],
+        post_eq_5000_hz_db: [-12, 12],
+      };
+      const booleans = [
+        "low_mute", "mid_mute", "high_mute", "low_solo", "mid_solo",
+        "high_solo", "oversampling_4x",
+      ];
+      const choices = ["mid_character", "high_character"];
+      requireExactKeys(values, [...Object.keys(ranges), ...booleans, ...choices],
+        "Three-Band Drive parameters");
+      if (booleans.some((key) => typeof values[key] !== "boolean") ||
+          !["soft", "tube", "grind", "fuzz"].includes(values.mid_character) ||
+          !["soft", "tube", "fizz"].includes(values.high_character) ||
+          values.mid_high_crossover_hz < values.low_mid_crossover_hz + 100) {
+        throw new Error("Three-Band Drive choices or switches are unsupported.");
+      }
+      result[effectId] = {
+        mid_character: values.mid_character,
+        high_character: values.high_character,
+      };
+      for (const [key, [minimum, maximum]] of Object.entries(ranges)) {
+        result[effectId][key] = requireNumber(
+          values[key], minimum, maximum, `Three-Band Drive ${key}`,
+        );
+      }
+      for (const key of booleans) result[effectId][key] = values[key];
     }
   }
   return result;
@@ -325,9 +370,9 @@ function projectScene(
 
 function projectSceneLibrary(parsed, effectSlotCount) {
   requireRecord(parsed, "Saved scene library");
-  if (![10, 11, 12, 13, 14, 15, SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) || !Array.isArray(parsed.slots) ||
+  if (![10, 11, 12, 13, 14, 15, 16, SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) || !Array.isArray(parsed.slots) ||
       parsed.slots.length !== 8) {
-    throw new Error("Share packs currently require saved browser scene schema v10 through v16. Save or import scenes once to migrate older data.");
+    throw new Error("Share packs currently require saved browser scene schema v10 through v17. Save or import scenes once to migrate older data.");
   }
   const slots = parsed.slots.map((scene, index) =>
     projectScene(scene, index, parsed.schemaVersion, effectSlotCount,
@@ -382,7 +427,7 @@ export function buildPortableSceneShare(savedText, effectSlots = effectSlotRefer
 function validateShareDocument(documentValue, currentEffectSlots) {
   requireExactKeys(documentValue, ["format", "share_schema_version", "schemaVersion", "dependencies", "slots"], "Scene share file");
   if (documentValue.format !== FORMAT || documentValue.share_schema_version !== SHARE_SCHEMA_VERSION ||
-      ![10, 11, 12, 13, 14, 15, SCENE_SCHEMA_VERSION].includes(documentValue.schemaVersion)) {
+      ![10, 11, 12, 13, 14, 15, 16, SCENE_SCHEMA_VERSION].includes(documentValue.schemaVersion)) {
     throw new Error("This scene share file version is not supported.");
   }
   requireExactKeys(documentValue.dependencies, ["effect_catalog", "parameter_effects", "external_assets"], "Dependencies");
@@ -424,7 +469,7 @@ export async function importPortableSceneShare(documentValue, currentEffectSlots
   const transfer = new DataTransfer();
   transfer.items.add(new File([
     JSON.stringify(sceneLibrary),
-  ], "multifx-shared-scenes-v16.json", { type: "application/json" }));
+  ], "multifx-shared-scenes-v17.json", { type: "application/json" }));
   input.files = transfer.files;
   input.dispatchEvent(new Event("change", { bubbles: true }));
   return { populatedSlots: sceneLibrary.slots.filter(Boolean).length };

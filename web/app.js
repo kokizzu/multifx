@@ -8695,12 +8695,13 @@ function enabledEffects() {
   return [...document.querySelectorAll("[data-effect]")].map((box) => box.checked);
 }
 
-const EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v16";
+const EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v17";
 const LEGACY_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v10";
 const OLDER_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v6";
 const SECOND_OLDER_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v5";
 const OLDEST_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v1";
 const LEGACY_EFFECT_SCENE_STORAGE_KEYS = [
+  "tabletfx.effect-scenes.v16",
   "tabletfx.effect-scenes.v15",
   "tabletfx.effect-scenes.v14",
   "tabletfx.effect-scenes.v13",
@@ -8718,7 +8719,7 @@ const LEGACY_EFFECT_SCENE_STORAGE_KEYS = [
   OLDEST_EFFECT_SCENE_STORAGE_KEY,
 ];
 const EFFECT_SCENE_SLOT_COUNT = 8;
-const EFFECT_SCENE_SCHEMA_VERSION = 16;
+const EFFECT_SCENE_SCHEMA_VERSION = 17;
 const MAX_EFFECT_SCENE_IMPORT_BYTES = 65536;
 const GRUNT_BOOST_SCENE_EFFECT_ID = "grunt-boost-project-authored";
 const GRUNT_BOOST_SCENE_PARAMETER_ID = "gain_db";
@@ -8730,6 +8731,21 @@ const GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID = "guitar-graphic-eq";
 const STANDARD_DELAY_SCENE_EFFECT_ID = "delay";
 const TONE_TILT_SCENE_EFFECT_ID = "tone-tilt";
 const MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID = "multiband-compressor";
+const THREE_BAND_DRIVE_SCENE_EFFECT_ID = "three-band-drive";
+const THREE_BAND_DRIVE_POST_EQ_PARAMETER_IDS = [
+  "post_eq_80_hz_db", "post_eq_180_hz_db", "post_eq_400_hz_db",
+  "post_eq_800_hz_db", "post_eq_1600_hz_db", "post_eq_3000_hz_db",
+  "post_eq_5000_hz_db",
+];
+const THREE_BAND_DRIVE_PARAMETER_IDS = [
+  "low_mid_crossover_hz", "mid_high_crossover_hz", "mid_drive",
+  "high_drive", "low_level_db", "mid_level_db", "high_level_db",
+  "low_mute", "mid_mute", "high_mute", "low_solo", "mid_solo",
+  "high_solo", "mid_character", "high_character", "oversampling_4x",
+  ...THREE_BAND_DRIVE_POST_EQ_PARAMETER_IDS,
+];
+const THREE_BAND_DRIVE_MID_CHARACTERS = ["soft", "tube", "grind", "fuzz"];
+const THREE_BAND_DRIVE_HIGH_CHARACTERS = ["soft", "tube", "fizz"];
 const ENVELOPE_WAH_DIRECTION_NAMES = ["up", "down"];
 const ENVELOPE_WAH_FILTER_MODE_NAMES = ["lowpass", "bandpass", "highpass"];
 let nextEffectSceneRequestId = 1;
@@ -9130,6 +9146,96 @@ function validateSavedMultibandCompressorSceneParameters(
   };
 }
 
+function threeBandDriveSceneParameterObject(
+  values = DEFAULT_PARAMETERS.threeBandDrive,
+) {
+  const normalized = Array.isArray(values) && values.length === 23
+    ? values : DEFAULT_PARAMETERS.threeBandDrive;
+  return {
+    low_mid_crossover_hz: Number(normalized[0]),
+    mid_high_crossover_hz: Number(normalized[1]),
+    mid_drive: Number(normalized[2]),
+    high_drive: Number(normalized[3]),
+    low_level_db: Number(normalized[4]),
+    mid_level_db: Number(normalized[5]),
+    high_level_db: Number(normalized[6]),
+    low_mute: Boolean(normalized[7]),
+    mid_mute: Boolean(normalized[8]),
+    high_mute: Boolean(normalized[9]),
+    low_solo: Boolean(normalized[10]),
+    mid_solo: Boolean(normalized[11]),
+    high_solo: Boolean(normalized[12]),
+    mid_character: THREE_BAND_DRIVE_MID_CHARACTERS[normalized[13]],
+    high_character: normalized[14] === 4
+      ? "fizz" : THREE_BAND_DRIVE_HIGH_CHARACTERS[normalized[14]],
+    oversampling_4x: Number(normalized[15]) === 4,
+    ...Object.fromEntries(THREE_BAND_DRIVE_POST_EQ_PARAMETER_IDS.map(
+      (parameterId, index) => [parameterId, Number(normalized[index + 16])],
+    )),
+  };
+}
+
+function threeBandDriveValuesFromSceneParameters(parameters) {
+  return [
+    parameters.low_mid_crossover_hz,
+    parameters.mid_high_crossover_hz,
+    parameters.mid_drive,
+    parameters.high_drive,
+    parameters.low_level_db,
+    parameters.mid_level_db,
+    parameters.high_level_db,
+    Number(parameters.low_mute),
+    Number(parameters.mid_mute),
+    Number(parameters.high_mute),
+    Number(parameters.low_solo),
+    Number(parameters.mid_solo),
+    Number(parameters.high_solo),
+    THREE_BAND_DRIVE_MID_CHARACTERS.indexOf(parameters.mid_character),
+    parameters.high_character === "fizz"
+      ? 4 : THREE_BAND_DRIVE_HIGH_CHARACTERS.indexOf(parameters.high_character),
+    parameters.oversampling_4x ? 4 : 1,
+    ...THREE_BAND_DRIVE_POST_EQ_PARAMETER_IDS.map((parameterId) =>
+      parameters[parameterId]),
+  ];
+}
+
+function validateSavedThreeBandDriveSceneParameters(parameters) {
+  const numericRanges = {
+    low_mid_crossover_hz: [40, 1000],
+    mid_high_crossover_hz: [140, 19000],
+    mid_drive: [0, 4],
+    high_drive: [0, 4],
+    low_level_db: [-24, 12],
+    mid_level_db: [-24, 12],
+    high_level_db: [-24, 12],
+    ...Object.fromEntries(THREE_BAND_DRIVE_POST_EQ_PARAMETER_IDS.map(
+      (parameterId) => [parameterId, [-12, 12]],
+    )),
+  };
+  const booleanIds = [
+    "low_mute", "mid_mute", "high_mute", "low_solo", "mid_solo",
+    "high_solo", "oversampling_4x",
+  ];
+  if (!isPlainRecord(parameters) ||
+      Object.keys(parameters).length !== THREE_BAND_DRIVE_PARAMETER_IDS.length ||
+      THREE_BAND_DRIVE_PARAMETER_IDS.some((parameterId) =>
+        !Object.prototype.hasOwnProperty.call(parameters, parameterId)) ||
+      Object.entries(numericRanges).some(([parameterId, [minimum, maximum]]) =>
+        typeof parameters[parameterId] !== "number" ||
+        !Number.isFinite(parameters[parameterId]) ||
+        parameters[parameterId] < minimum || parameters[parameterId] > maximum) ||
+      parameters.mid_high_crossover_hz <
+        parameters.low_mid_crossover_hz + 100 ||
+      booleanIds.some((parameterId) =>
+        typeof parameters[parameterId] !== "boolean") ||
+      !THREE_BAND_DRIVE_MID_CHARACTERS.includes(parameters.mid_character) ||
+      !THREE_BAND_DRIVE_HIGH_CHARACTERS.includes(parameters.high_character)) {
+    throw new Error("Saved Three-Band Drive parameters are incomplete or invalid.");
+  }
+  return Object.fromEntries(THREE_BAND_DRIVE_PARAMETER_IDS.map((parameterId) =>
+    [parameterId, parameters[parameterId]]));
+}
+
 function validateSavedEffectSceneParameters(parameters, schemaVersion) {
   if (!isPlainRecord(parameters)) {
     throw new Error("Saved scene parameters must be a keyed object.");
@@ -9138,7 +9244,13 @@ function validateSavedEffectSceneParameters(parameters, schemaVersion) {
     return validateSavedGruntBoostSceneParameters(parameters);
   }
   const effectIds = Object.keys(parameters);
-  const supportedEffectIds = schemaVersion >= 14
+  const supportedEffectIds = schemaVersion >= 17
+    ? [GRUNT_BOOST_SCENE_EFFECT_ID, DATTORRO_SCENE_EFFECT_ID,
+      ENVELOPE_WAH_SCENE_EFFECT_ID, STUDIO_COMPRESSOR_SCENE_EFFECT_ID,
+      GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID, STANDARD_DELAY_SCENE_EFFECT_ID,
+      TONE_TILT_SCENE_EFFECT_ID, MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID,
+      THREE_BAND_DRIVE_SCENE_EFFECT_ID]
+    : schemaVersion >= 14
     ? [GRUNT_BOOST_SCENE_EFFECT_ID, DATTORRO_SCENE_EFFECT_ID,
       ENVELOPE_WAH_SCENE_EFFECT_ID, STUDIO_COMPRESSOR_SCENE_EFFECT_ID,
       GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID, STANDARD_DELAY_SCENE_EFFECT_ID,
@@ -9230,6 +9342,14 @@ function validateSavedEffectSceneParameters(parameters, schemaVersion) {
         schemaVersion,
       );
   }
+  if (schemaVersion >= 17 && Object.prototype.hasOwnProperty.call(
+    parameters, THREE_BAND_DRIVE_SCENE_EFFECT_ID,
+  )) {
+    result[THREE_BAND_DRIVE_SCENE_EFFECT_ID] =
+      validateSavedThreeBandDriveSceneParameters(
+        parameters[THREE_BAND_DRIVE_SCENE_EFFECT_ID],
+      );
+  }
   return result;
 }
 
@@ -9312,7 +9432,7 @@ function emptyEffectSceneSlots() {
 
 function parseEffectSceneDocument(parsed) {
   if (!isPlainRecord(parsed) ||
-      ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
+      ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
       !Array.isArray(parsed.slots) ||
       parsed.slots.length !== EFFECT_SCENE_SLOT_COUNT) {
     throw new Error("Saved scenes use an unsupported format; existing data was left untouched.");
@@ -9391,6 +9511,7 @@ const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
   "multiband-compressor": 45,
   "grunt-boost-project-authored": 160,
   "dattorro-reverb": 162,
+  "three-band-drive": 163,
 });
 const BROWSER_PRESET_HOST_CONTROL_INDICES = new Set([0, 1, 94, 95]);
 
@@ -9737,6 +9858,36 @@ function browserPresetParameterValues(effectId, parameters, label,
             ? {
               gain_db: { type: "number", minimum: -6, maximum: 6, defaultValue: 0 },
             }
+        : effectId === THREE_BAND_DRIVE_SCENE_EFFECT_ID
+          ? {
+            low_mid_crossover_hz: { type: "number", minimum: 40, maximum: 1000, defaultValue: 180 },
+            mid_high_crossover_hz: { type: "number", minimum: 140, maximum: 19000, defaultValue: 2500 },
+            mid_drive: { type: "number", minimum: 0, maximum: 4, defaultValue: 0 },
+            high_drive: { type: "number", minimum: 0, maximum: 4, defaultValue: 0 },
+            low_level_db: { type: "number", minimum: -24, maximum: 12, defaultValue: 0 },
+            mid_level_db: { type: "number", minimum: -24, maximum: 12, defaultValue: 0 },
+            high_level_db: { type: "number", minimum: -24, maximum: 12, defaultValue: 0 },
+            low_mute: { type: "boolean", defaultValue: false },
+            mid_mute: { type: "boolean", defaultValue: false },
+            high_mute: { type: "boolean", defaultValue: false },
+            low_solo: { type: "boolean", defaultValue: false },
+            mid_solo: { type: "boolean", defaultValue: false },
+            high_solo: { type: "boolean", defaultValue: false },
+            mid_character: {
+              type: "choice", choices: THREE_BAND_DRIVE_MID_CHARACTERS,
+              defaultValue: "soft",
+            },
+            high_character: {
+              type: "choice", choices: THREE_BAND_DRIVE_HIGH_CHARACTERS,
+              defaultValue: "soft",
+            },
+            oversampling_4x: { type: "boolean", defaultValue: false },
+            ...Object.fromEntries(THREE_BAND_DRIVE_POST_EQ_PARAMETER_IDS.map(
+              (parameterId) => [parameterId, {
+                type: "number", minimum: -12, maximum: 12, defaultValue: 0,
+              }],
+            )),
+          }
         : effectId === "multiband-compressor"
           ? {
             peak_maximize: { type: "boolean", defaultValue: false },
@@ -9815,6 +9966,13 @@ function browserPresetParameterValues(effectId, parameters, label,
         harmonicModeIds.some((id) => !seen.has(id))) {
       throw new Error(`${label} native-v10 MBC stage requires all three harmonic modes.`);
     }
+  }
+  if (effectId === THREE_BAND_DRIVE_SCENE_EFFECT_ID) {
+    if (includeDefaults && THREE_BAND_DRIVE_PARAMETER_IDS.some((id) =>
+      !seen.has(id))) {
+      throw new Error(`${label} Three-Band Drive stage requires all 23 parameters.`);
+    }
+    if (includeDefaults) validateSavedThreeBandDriveSceneParameters(values);
   }
   return values;
 }
@@ -10081,6 +10239,11 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
         documentValue.schema_version,
       );
       Object.assign(stage.parameters, overrideParameters);
+      if (stage.effect_id === THREE_BAND_DRIVE_SCENE_EFFECT_ID) {
+        stage.parameters = validateSavedThreeBandDriveSceneParameters(
+          stage.parameters,
+        );
+      }
     }
   }
   const enabled = currentEnabled.map((value, index) =>
@@ -10102,6 +10265,27 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
       peak_maximize: false, mix: 1,
       low_harmonic_mode: "clean", mid_harmonic_mode: "clean",
       high_harmonic_mode: "clean",
+    },
+    [THREE_BAND_DRIVE_SCENE_EFFECT_ID]: {
+      low_mid_crossover_hz: 180,
+      mid_high_crossover_hz: 2500,
+      mid_drive: 0,
+      high_drive: 0,
+      low_level_db: 0,
+      mid_level_db: 0,
+      high_level_db: 0,
+      low_mute: false,
+      mid_mute: false,
+      high_mute: false,
+      low_solo: false,
+      mid_solo: false,
+      high_solo: false,
+      mid_character: "soft",
+      high_character: "soft",
+      oversampling_4x: false,
+      ...Object.fromEntries(THREE_BAND_DRIVE_POST_EQ_PARAMETER_IDS.map(
+        (parameterId) => [parameterId, 0],
+      )),
     },
   };
   for (const stage of stages.values()) {
@@ -10129,6 +10313,9 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
         gains_db: Array.from({ length: 10 }, (_, index) =>
           stage.parameters[`band_${index + 1}_db`]),
       };
+    } else if (stage.effect_id === THREE_BAND_DRIVE_SCENE_EFFECT_ID) {
+      stageParameters[THREE_BAND_DRIVE_SCENE_EFFECT_ID] =
+        validateSavedThreeBandDriveSceneParameters(stage.parameters);
     } else {
       Object.assign(stageParameters[stage.effect_id], stage.parameters);
     }
@@ -10308,6 +10495,11 @@ function commitBrowserPresetState(state) {
   setToneTiltUi(state.stageParameters["tone-tilt"].gain_db, false);
   setMultibandCompressorSceneParameters(
     state.stageParameters["multiband-compressor"], false,
+  );
+  setThreeBandDriveUi(
+    threeBandDriveValuesFromSceneParameters(
+      state.stageParameters[THREE_BAND_DRIVE_SCENE_EFFECT_ID],
+    ), false,
   );
   setOutputDspUi(state.outputDsp, false);
   namModelDesiredEnabled = state.namEnabled;
@@ -10495,6 +10687,8 @@ function captureCurrentEffectScene(name) {
       },
       [MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID]:
         multibandCompressorSceneParameterObject(),
+      [THREE_BAND_DRIVE_SCENE_EFFECT_ID]:
+        threeBandDriveSceneParameterObject(),
     },
   };
 }
@@ -10549,6 +10743,8 @@ function saveSelectedEffectScene() {
       },
       [MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID]:
         multibandCompressorSceneParameterObject(),
+      [THREE_BAND_DRIVE_SCENE_EFFECT_ID]:
+        threeBandDriveSceneParameterObject(),
     },
   };
   try {
@@ -10606,7 +10802,7 @@ function downloadEffectSceneLibrary() {
   const objectUrl = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = objectUrl;
-  link.download = "tabletfx-effect-scenes-v16.json";
+  link.download = "tabletfx-effect-scenes-v17.json";
   link.hidden = true;
   document.body.append(link);
   link.click();
@@ -10664,6 +10860,7 @@ async function loadSelectedEffectScene() {
   const previousStudioCompressorParameters = studioCompressorSceneParameterObject();
   const previousGuitarGraphicEQParameters = guitarGraphicEQSceneParameterObject();
   const previousDelayParameters = standardDelaySceneParameterObject();
+  const previousThreeBandDriveParameters = [...DEFAULT_PARAMETERS.threeBandDrive];
   const savedGruntBoostDb = scene.parameters?.[
     GRUNT_BOOST_SCENE_EFFECT_ID
   ]?.[GRUNT_BOOST_SCENE_PARAMETER_ID];
@@ -10686,6 +10883,9 @@ async function loadSelectedEffectScene() {
   const savedMultibandCompressorParameters = scene.parameters?.[
     MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID
   ] || { peak_maximize: false, mix: 1 };
+  const savedThreeBandDriveParameters = scene.parameters?.[
+    THREE_BAND_DRIVE_SCENE_EFFECT_ID
+  ];
   if (!workletNode) {
     setOutputDspUi(scene.outputDsp || defaultOutputDspSettings(), false);
     if (scene.cleanBoostDb !== undefined) setCleanBoostUi(scene.cleanBoostDb);
@@ -10719,6 +10919,12 @@ async function loadSelectedEffectScene() {
     setMultibandCompressorSceneParameters(
       savedMultibandCompressorParameters, false,
     );
+    if (savedThreeBandDriveParameters !== undefined) {
+      setThreeBandDriveUi(
+        threeBandDriveValuesFromSceneParameters(savedThreeBandDriveParameters),
+        false,
+      );
+    }
     effectSceneStatus.value = `Loaded ${scene.name}; it will be active when playback starts.`;
     return { scene, applied: false };
   }
@@ -10739,6 +10945,9 @@ async function loadSelectedEffectScene() {
     ...(scene.parameters || {}),
     [MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID]:
       savedMultibandCompressorParameters,
+    ...(savedThreeBandDriveParameters !== undefined
+      ? { [THREE_BAND_DRIVE_SCENE_EFFECT_ID]: savedThreeBandDriveParameters }
+      : {}),
   };
   node.port.postMessage(applyMessage);
   const result = await resultPromise;
@@ -10754,6 +10963,7 @@ async function loadSelectedEffectScene() {
     setStudioCompressorUi(previousStudioCompressorParameters, false);
     setGuitarGraphicEQUi(previousGuitarGraphicEQParameters, false);
     setBrowserSceneDelayUi(previousDelayParameters);
+    setThreeBandDriveUi(previousThreeBandDriveParameters, false);
     setOutputDspUi(previousOutputDsp, false);
     effectSceneStatus.value = result.failedField === "cleanBoostDb"
       ? "Scene not applied; its Clean Boost value was invalid."
@@ -10798,6 +11008,12 @@ async function loadSelectedEffectScene() {
   setMultibandCompressorSceneParameters(
     savedMultibandCompressorParameters, false,
   );
+  if (savedThreeBandDriveParameters !== undefined) {
+    setThreeBandDriveUi(
+      threeBandDriveValuesFromSceneParameters(savedThreeBandDriveParameters),
+      false,
+    );
+  }
   effectSceneStatus.value = `Loaded ${scene.name} · 256-frame effect fades.`;
   return { scene, applied: true, result };
 }
@@ -17896,7 +18112,12 @@ for (const control of trebleBoosterControls) {
 }
 updateTrebleBooster();
 
-function updateThreeBandDrive() {
+function updateThreeBandDrive(post = true) {
+  const lowMidMinimum = Number(threeBandDriveControls[0].value) + 100;
+  const currentMidHigh = Number(threeBandDriveControls[1].value);
+  if (currentMidHigh < lowMidMinimum) {
+    threeBandDriveControls[1].value = String(Math.ceil(lowMidMinimum / 10) * 10);
+  }
   const values = threeBandDriveControls.map((control, index) =>
     index >= 13 ? Number(control.value)
       : index >= 7 ? Number(control.checked) : Number(control.value));
@@ -17917,7 +18138,20 @@ function updateThreeBandDrive() {
     threeBandDriveControls[index].parentElement.querySelector("output").value =
       `${values[index].toFixed(1)} dB`;
   }
-  workletNode?.port.postMessage({ type: "three-band-drive", value: values });
+  if (post) {
+    workletNode?.port.postMessage({ type: "three-band-drive", value: values });
+  }
+}
+
+function setThreeBandDriveUi(values, post = true) {
+  if (!Array.isArray(values) || values.length !== threeBandDriveControls.length) {
+    throw new Error("Three-Band Drive UI values must contain all 23 parameters.");
+  }
+  threeBandDriveControls.forEach((control, index) => {
+    if (index >= 7 && index <= 12) control.checked = Boolean(values[index]);
+    else control.value = String(values[index]);
+  });
+  updateThreeBandDrive(post);
 }
 
 for (const control of threeBandDriveControls) {
@@ -49005,8 +49239,39 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
           JSON.stringify(initialState.value)) {
       throw new Error("Malformed Dattorro scene parameters changed the saved controls or active effect mask.");
     }
+    const threeBandDriveBeforeInvalidScene =
+      [...DEFAULT_PARAMETERS.threeBandDrive];
+    const invalidThreeBandDriveParameters = {
+      ...threeBandDriveSceneParameterObject(),
+      low_mid_crossover_hz: 220,
+      mid_high_crossover_hz: 319,
+    };
+    const invalidThreeBandEnabledMask = initialState.value.slice();
+    invalidThreeBandEnabledMask[163] = true;
+    const invalidThreeBandSceneRequest = waitForMessage("effect-scene-applied");
+    workletNode.port.postMessage({
+      type: "apply-effect-scene",
+      requestId: 74008,
+      enabled: invalidThreeBandEnabledMask,
+      parameters: {
+        [THREE_BAND_DRIVE_SCENE_EFFECT_ID]: invalidThreeBandDriveParameters,
+      },
+    });
+    const invalidThreeBandScene = await invalidThreeBandSceneRequest;
+    const afterInvalidThreeBandSceneStatePromise = waitForMessage("enabled-state");
+    workletNode.port.postMessage({ type: "inspect-enabled" });
+    const afterInvalidThreeBandSceneState =
+      await afterInvalidThreeBandSceneStatePromise;
+    if (invalidThreeBandScene.accepted || invalidThreeBandScene.changedCount !== 0 ||
+        invalidThreeBandScene.failedField !== "parameters" ||
+        JSON.stringify(DEFAULT_PARAMETERS.threeBandDrive) !==
+          JSON.stringify(threeBandDriveBeforeInvalidScene) ||
+        JSON.stringify(afterInvalidThreeBandSceneState.value) !==
+          JSON.stringify(initialState.value)) {
+      throw new Error("An invalid Three-Band Drive scene must not change UI or audio state.");
+    }
     const legacyEnabledMask = initialState.value.slice(0, -1);
-    for (const schemaVersion of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, EFFECT_SCENE_SCHEMA_VERSION]) {
+    for (const schemaVersion of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, EFFECT_SCENE_SCHEMA_VERSION]) {
       const legacyScene = {
         name: `Legacy v${schemaVersion}`,
         enabled: legacyEnabledMask.slice(),
@@ -49065,7 +49330,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         throw new Error(`Schema-v${schemaVersion} must preserve the exact prior 162-slot mask and migrate output DSP safely.`);
       }
     }
-    for (const schemaVersion of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, EFFECT_SCENE_SCHEMA_VERSION]) {
+    for (const schemaVersion of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, EFFECT_SCENE_SCHEMA_VERSION]) {
       for (const malformedLength of [EFFECT_NAMES.length - 2,
         EFFECT_NAMES.length + 1]) {
         const malformed = { schemaVersion, slots: emptyEffectSceneSlots() };
@@ -49208,6 +49473,72 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
           sceneStorageBeforeInvalidToneTiltImport ||
         JSON.stringify(effectSceneStorage.slots) !== sceneSlotsBeforeInvalidToneTiltImport) {
       throw new Error("Invalid schema-v10 Tone Tilt imports must be rejected before replacing browser storage or scene state.");
+    }
+
+    const roundTripThreeBandDriveParameters = threeBandDriveSceneParameterObject([
+      220, 3100, 1.25, 2.5, -1.5, 0.5, 2,
+      0, 1, 0, 0, 1, 0, 1, 4, 4,
+      0.5, 1, -0.5, 2, -1, 1.5, -2,
+    ]);
+    const threeBandDriveSceneDocument = {
+      schemaVersion: EFFECT_SCENE_SCHEMA_VERSION,
+      slots: emptyEffectSceneSlots(),
+    };
+    threeBandDriveSceneDocument.slots[0] = {
+      name: "Three-Band Drive round trip",
+      enabled: legacyEnabledMask.slice(),
+      outputDsp: defaultOutputDspSettings(),
+      parameters: {
+        [THREE_BAND_DRIVE_SCENE_EFFECT_ID]:
+          roundTripThreeBandDriveParameters,
+      },
+    };
+    const parsedThreeBandDriveScene =
+      parseEffectSceneDocument(threeBandDriveSceneDocument)[0];
+    if (JSON.stringify(parsedThreeBandDriveScene?.parameters?.[
+      THREE_BAND_DRIVE_SCENE_EFFECT_ID
+    ]) !== JSON.stringify(roundTripThreeBandDriveParameters)) {
+      throw new Error("Schema-v17 Three-Band Drive scenes must round-trip all 23 typed controls.");
+    }
+    const legacyThreeBandDriveScene = structuredClone(
+      threeBandDriveSceneDocument,
+    );
+    legacyThreeBandDriveScene.schemaVersion = 16;
+    let threeBandDriveInV16Rejected = false;
+    try {
+      parseEffectSceneDocument(legacyThreeBandDriveScene);
+    } catch {
+      threeBandDriveInV16Rejected = true;
+    }
+    const invalidThreeBandDriveScene = structuredClone(
+      threeBandDriveSceneDocument,
+    );
+    invalidThreeBandDriveScene.slots[0].parameters[
+      THREE_BAND_DRIVE_SCENE_EFFECT_ID
+    ].mid_high_crossover_hz = 319;
+    let invalidThreeBandDriveSceneRejected = false;
+    try {
+      parseEffectSceneDocument(invalidThreeBandDriveScene);
+    } catch {
+      invalidThreeBandDriveSceneRejected = true;
+    }
+    const sceneStorageBeforeInvalidThreeBandDriveImport =
+      localStorage.getItem(EFFECT_SCENE_STORAGE_KEY);
+    const sceneSlotsBeforeInvalidThreeBandDriveImport =
+      JSON.stringify(effectSceneStorage.slots);
+    let invalidThreeBandDriveImportRejected = false;
+    try {
+      importEffectSceneLibrary(JSON.stringify(invalidThreeBandDriveScene));
+    } catch {
+      invalidThreeBandDriveImportRejected = true;
+    }
+    if (!threeBandDriveInV16Rejected || !invalidThreeBandDriveSceneRejected ||
+        !invalidThreeBandDriveImportRejected ||
+        localStorage.getItem(EFFECT_SCENE_STORAGE_KEY) !==
+          sceneStorageBeforeInvalidThreeBandDriveImport ||
+        JSON.stringify(effectSceneStorage.slots) !==
+          sceneSlotsBeforeInvalidThreeBandDriveImport) {
+      throw new Error("Schema-v17 Three-Band Drive validation must reject old-schema fields and unsafe crossover settings transactionally.");
     }
 
     const legacySceneSlots = emptyEffectSceneSlots();
@@ -49949,6 +50280,23 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       { id: "mid_harmonic_mode", type: "choice", value: "dist2" },
       { id: "high_harmonic_mode", type: "choice", value: "clean" },
     );
+    const threeBandPresetValues = threeBandDriveSceneParameterObject([
+      220, 3100, 1.25, 2.5, -1.5, 0.5, 2,
+      0, 1, 0, 0, 0, 0, 1, 4, 4,
+      0.5, 1, -0.5, 2, -1, 1.5, -2,
+    ]);
+    versionedPresetV10Fixture.stages.push({
+      id: "stage.three-band-drive",
+      effect_id: THREE_BAND_DRIVE_SCENE_EFFECT_ID,
+      effect_version: 1,
+      enabled: true,
+      parameters: Object.entries(threeBandPresetValues).map(([id, value]) => ({
+        id,
+        type: typeof value === "boolean" ? "boolean"
+          : typeof value === "string" ? "choice" : "number",
+        value,
+      })),
+    });
     versionedPresetV10Fixture.scenes.push({
       id: "scene.mbc-harmonic-override",
       name: "MBC Midband Dist3",
@@ -49957,6 +50305,18 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         enabled: true,
         parameters: [
           { id: "mid_harmonic_mode", type: "choice", value: "dist3" },
+        ],
+      }],
+    });
+    versionedPresetV10Fixture.scenes.push({
+      id: "scene.three-band-drive",
+      name: "Three-Band Drive scene override",
+      overrides: [{
+        stage_id: "stage.three-band-drive",
+        enabled: false,
+        parameters: [
+          { id: "mid_character", type: "choice", value: "fuzz" },
+          { id: "mid_mute", type: "boolean", value: false },
         ],
       }],
     });
@@ -50099,6 +50459,49 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
           JSON.stringify(initialState.value)) {
       throw new Error("The worklet must reject invalid Studio Compressor preset data before changing the active effect mask.");
     }
+    const threeBandDriveBeforeInvalidPreset =
+      [...DEFAULT_PARAMETERS.threeBandDrive];
+    const invalidThreeBandPresetMask = initialState.value.slice();
+    invalidThreeBandPresetMask[163] = true;
+    const invalidThreeBandPresetRequest = waitForMessage(
+      "versioned-preset-applied",
+    );
+    workletNode.port.postMessage({
+      type: "apply-versioned-preset",
+      requestId: 74016,
+      enabled: invalidThreeBandPresetMask,
+      stageParameters: {
+        compressor: studioCompressorSceneParameterObject(),
+        "clean-boost": { gain_db: 0 },
+        delay: { time_ms: 350, feedback: 0.25, mix: 0.25 },
+        [GRUNT_BOOST_SCENE_EFFECT_ID]: { gain_db: 0 },
+        [DATTORRO_SCENE_EFFECT_ID]: [0, 1.5, 12, 40, 15],
+        [ENVELOPE_WAH_SCENE_EFFECT_ID]: customEnvelopeWahParameters,
+        [GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID]:
+          guitarGraphicEQSceneParameterObject(),
+        "tone-tilt": { gain_db: 0 },
+        [THREE_BAND_DRIVE_SCENE_EFFECT_ID]: {
+          ...threeBandDriveSceneParameterObject(),
+          low_mid_crossover_hz: 220,
+          mid_high_crossover_hz: 319,
+        },
+      },
+    });
+    const invalidThreeBandPreset = await invalidThreeBandPresetRequest;
+    const afterInvalidThreeBandPresetStatePromise =
+      waitForMessage("enabled-state");
+    workletNode.port.postMessage({ type: "inspect-enabled" });
+    const afterInvalidThreeBandPresetState =
+      await afterInvalidThreeBandPresetStatePromise;
+    if (invalidThreeBandPreset.accepted ||
+        invalidThreeBandPreset.changedCount !== 0 ||
+        invalidThreeBandPreset.failedField !== "stageParameters" ||
+        JSON.stringify(DEFAULT_PARAMETERS.threeBandDrive) !==
+          JSON.stringify(threeBandDriveBeforeInvalidPreset) ||
+        JSON.stringify(afterInvalidThreeBandPresetState.value) !==
+          JSON.stringify(initialState.value)) {
+      throw new Error("The worklet must reject a Three-Band Drive preset whose crossovers are less than 100 Hz apart before changing audio or UI state.");
+    }
     const parsedVersionedPreset = parseBrowserPresetDocument(
       JSON.stringify(versionedPresetFixture),
     );
@@ -50214,6 +50617,42 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     const harmonicPresetV10State = resolveBrowserPresetState(
       parsedVersionedPresetV10, "scene.mbc-harmonic-override", initialState.value,
     );
+    const threeBandPresetV10State = resolveBrowserPresetState(
+      parsedVersionedPresetV10, "scene.three-band-drive", initialState.value,
+    );
+    const invalidThreeBandPresetV10 = structuredClone(
+      versionedPresetV10Fixture,
+    );
+    invalidThreeBandPresetV10.stages.find((stage) =>
+      stage.effect_id === THREE_BAND_DRIVE_SCENE_EFFECT_ID
+    ).parameters.find((parameter) => parameter.id === "mid_high_crossover_hz")
+      .value = 319;
+    let invalidThreeBandPresetV10Rejected = false;
+    try {
+      parseBrowserPresetDocument(JSON.stringify(invalidThreeBandPresetV10));
+    } catch {
+      invalidThreeBandPresetV10Rejected = true;
+    }
+    const invalidThreeBandSceneOverrideV10 = structuredClone(
+      versionedPresetV10Fixture,
+    );
+    invalidThreeBandSceneOverrideV10.scenes.find((scene) =>
+      scene.id === "scene.three-band-drive"
+    ).overrides[0].parameters.push({
+      id: "mid_high_crossover_hz", type: "number", value: 319,
+    });
+    let invalidThreeBandSceneOverrideV10Rejected = false;
+    try {
+      const parsedInvalidThreeBandSceneOverride = parseBrowserPresetDocument(
+        JSON.stringify(invalidThreeBandSceneOverrideV10),
+      );
+      resolveBrowserPresetState(
+        parsedInvalidThreeBandSceneOverride, "scene.three-band-drive",
+        initialState.value,
+      );
+    } catch {
+      invalidThreeBandSceneOverrideV10Rejected = true;
+    }
     const legacyMbcPresetV7 = structuredClone(versionedPresetV8Fixture);
     legacyMbcPresetV7.schema_version = 7;
     legacyMbcPresetV7.name = "Legacy v7 MBC defaults";
@@ -50457,6 +50896,19 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
           .low_harmonic_mode !== "clean" ||
         harmonicPresetV10State.stageParameters["multiband-compressor"]
           .high_harmonic_mode !== "clean" ||
+        basePresetV10State.stageParameters[THREE_BAND_DRIVE_SCENE_EFFECT_ID]
+          .mid_drive !== 1.25 ||
+        basePresetV10State.stageParameters[THREE_BAND_DRIVE_SCENE_EFFECT_ID]
+          .mid_mute !== true ||
+        basePresetV10State.stageParameters[THREE_BAND_DRIVE_SCENE_EFFECT_ID]
+          .mid_solo !== false ||
+        basePresetV10State.stageParameters[THREE_BAND_DRIVE_SCENE_EFFECT_ID]
+          .high_character !== "fizz" ||
+        threeBandPresetV10State.enabled[163] !== false ||
+        threeBandPresetV10State.stageParameters[THREE_BAND_DRIVE_SCENE_EFFECT_ID]
+          .mid_character !== "fuzz" ||
+        !invalidThreeBandPresetV10Rejected ||
+        !invalidThreeBandSceneOverrideV10Rejected ||
         legacyMbcPresetV7State.stageParameters["multiband-compressor"]
           .peak_maximize !== false ||
         !mbcParameterInV7Rejected || !missingV8MbcParameterRejected ||
@@ -51257,7 +51709,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       const downloadedSceneDocument = downloadedSceneText
         ? JSON.parse(downloadedSceneText) : null;
       if (!downloadedBlob || downloadedFilename !==
-          "tabletfx-effect-scenes-v16.json" ||
+          "tabletfx-effect-scenes-v17.json" ||
           downloadedSceneDocument?.schemaVersion !== EFFECT_SCENE_SCHEMA_VERSION ||
           JSON.stringify(parseEffectSceneDocument(downloadedSceneDocument)) !==
             JSON.stringify(effectSceneStorage.slots)) {
@@ -52592,6 +53044,9 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     legacyPeakMaximizeDocument.slots[7] = structuredClone(peakMaximizeScene);
     delete legacyPeakMaximizeDocument.slots[7].parameters[
       MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID
+    ];
+    delete legacyPeakMaximizeDocument.slots[7].parameters[
+      THREE_BAND_DRIVE_SCENE_EFFECT_ID
     ];
     const legacyPeakMaximizeScene = parseEffectSceneDocument(
       legacyPeakMaximizeDocument,

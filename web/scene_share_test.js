@@ -32,15 +32,66 @@ async function run() {
     const generationMs = performance.now() - start;
     const packageValue = JSON.parse(preview.textContent);
     assert(packageValue.format === "multifx.scene-share" &&
-      packageValue.share_schema_version === 1 && packageValue.schemaVersion === 16,
+      packageValue.share_schema_version === 1 && packageValue.schemaVersion === 17,
     "The share package should envelope the current versioned scene schema.");
     // The source fixture starts at v15 to exercise legacy-storage migration.
-    // Materialize the current projected document for the later v16 mutation
+    // Materialize the current projected document for the later v17 mutation
     // cases; preview generation intentionally does not rewrite browser storage.
-    localStorage.setItem("tabletfx.effect-scenes.v16", JSON.stringify({
+    localStorage.setItem("tabletfx.effect-scenes.v17", JSON.stringify({
       schemaVersion: packageValue.schemaVersion,
       slots: packageValue.slots,
     }));
+    const threeBandSource = JSON.parse(
+      localStorage.getItem("tabletfx.effect-scenes.v17"),
+    );
+    threeBandSource.slots[0].parameters["three-band-drive"] = {
+      low_mid_crossover_hz: 220,
+      mid_high_crossover_hz: 3100,
+      mid_drive: 1.25,
+      high_drive: 2.5,
+      low_level_db: -1.5,
+      mid_level_db: 0.5,
+      high_level_db: 2,
+      low_mute: false,
+      mid_mute: true,
+      high_mute: false,
+      low_solo: false,
+      mid_solo: true,
+      high_solo: false,
+      mid_character: "tube",
+      high_character: "fizz",
+      oversampling_4x: true,
+      post_eq_80_hz_db: 0.5,
+      post_eq_180_hz_db: 1,
+      post_eq_400_hz_db: -0.5,
+      post_eq_800_hz_db: 2,
+      post_eq_1600_hz_db: -1,
+      post_eq_3000_hz_db: 1.5,
+      post_eq_5000_hz_db: -2,
+    };
+    const threeBandPackage = buildPortableSceneShare(
+      JSON.stringify(threeBandSource), packageValue.dependencies.effect_catalog.slots,
+    );
+    assert(threeBandPackage.document.schemaVersion === 17 &&
+      threeBandPackage.document.slots[0].parameters["three-band-drive"].mid_mute &&
+      threeBandPackage.document.slots[0].parameters["three-band-drive"].mid_character === "tube" &&
+      threeBandPackage.document.slots[0].parameters["three-band-drive"].high_character === "fizz" &&
+      threeBandPackage.document.slots[0].parameters["three-band-drive"].oversampling_4x &&
+      threeBandPackage.document.dependencies.parameter_effects.some(({ id }) =>
+        id === "three-band-drive"),
+    "Schema-v17 portable scenes should preserve all typed Three-Band Drive controls and dependency metadata.");
+    const threeBandInV16 = structuredClone(threeBandSource);
+    threeBandInV16.schemaVersion = 16;
+    let threeBandInV16Rejected = false;
+    try {
+      buildPortableSceneShare(
+        JSON.stringify(threeBandInV16), packageValue.dependencies.effect_catalog.slots,
+      );
+    } catch {
+      threeBandInV16Rejected = true;
+    }
+    assert(threeBandInV16Rejected,
+      "Schema-v16 scenes must reject Three-Band Drive parameters introduced in v17.");
     assert(packageValue.dependencies.effect_catalog.id === "multifx.browser-effect-slots" &&
       packageValue.dependencies.effect_catalog.version === 1 &&
       JSON.stringify(packageValue.dependencies.effect_catalog.slots) ===
@@ -84,22 +135,22 @@ async function run() {
       crossover_hz: 165, mix_percent: 85, wobble_enabled: true,
       crossover_enabled: true, diffuse_enabled: false,
     }), "Portable export should retain the separate Stereo Spread output route.");
-    const springSource = JSON.parse(localStorage.getItem("tabletfx.effect-scenes.v16"));
+    const springSource = JSON.parse(localStorage.getItem("tabletfx.effect-scenes.v17"));
     springSource.slots[0].outputDsp.reverb.mode = "spring";
     const springPackage = buildPortableSceneShare(
       JSON.stringify(springSource), packageValue.dependencies.effect_catalog.slots,
     );
-    assert(springPackage.document.schemaVersion === 16 &&
+    assert(springPackage.document.schemaVersion === 17 &&
       springPackage.document.slots[0].outputDsp.reverb.mode === "spring",
     "Portable export should retain the separate Spring output-reverb route.");
-    const springInV11 = JSON.parse(localStorage.getItem("tabletfx.effect-scenes.v16"));
+    const springInV11 = JSON.parse(localStorage.getItem("tabletfx.effect-scenes.v17"));
     springInV11.schemaVersion = 11;
     delete springInV11.slots[0].outputDsp.spread;
     delete springInV11.slots[0].parameters["multiband-compressor"];
     const portableV11 = buildPortableSceneShare(
       JSON.stringify(springInV11), packageValue.dependencies.effect_catalog.slots,
     );
-    assert(portableV11.document.schemaVersion === 16 &&
+    assert(portableV11.document.schemaVersion === 17 &&
       portableV11.document.slots[0].outputDsp.reverb.mode === "plate",
     "Schema-v11 plate settings should still migrate into the current share format.");
     springInV11.slots[0].outputDsp.reverb.mode = "spring";
@@ -113,7 +164,7 @@ async function run() {
     }
     assert(springInV11Rejected,
       "Schema-v11 shares must reject the Spring mode introduced in schema v12.");
-    const legacyV10 = JSON.parse(localStorage.getItem("tabletfx.effect-scenes.v16"));
+    const legacyV10 = JSON.parse(localStorage.getItem("tabletfx.effect-scenes.v17"));
     legacyV10.schemaVersion = 10;
     delete legacyV10.slots[0].parameters["multiband-compressor"];
     let futureOutputDspRejectedByV10 = false;
@@ -135,19 +186,19 @@ async function run() {
     const migratedV10 = buildPortableSceneShare(
       JSON.stringify(legacyV10), packageValue.dependencies.effect_catalog.slots,
     ).document;
-    assert(migratedV10.schemaVersion === 16 &&
+    assert(migratedV10.schemaVersion === 17 &&
       migratedV10.slots[0].outputDsp.reverb.enabled === false &&
       migratedV10.slots[0].outputDsp.reverb.mode === "room" &&
       migratedV10.slots[0].outputDsp.spread.enabled === false,
     "A v10 share should migrate with post-chain reverb safely disabled.");
-    const legacyV12 = JSON.parse(localStorage.getItem("tabletfx.effect-scenes.v16"));
+    const legacyV12 = JSON.parse(localStorage.getItem("tabletfx.effect-scenes.v17"));
     legacyV12.schemaVersion = 12;
     delete legacyV12.slots[0].outputDsp.spread;
     delete legacyV12.slots[0].parameters["multiband-compressor"];
     const migratedV12 = buildPortableSceneShare(
       JSON.stringify(legacyV12), packageValue.dependencies.effect_catalog.slots,
     ).document;
-    assert(migratedV12.schemaVersion === 16 &&
+    assert(migratedV12.schemaVersion === 17 &&
       migratedV12.slots[0].outputDsp.reverb.mode === "plate" &&
       migratedV12.slots[0].outputDsp.spread.enabled === false,
     "A v12 share should migrate with the new Stereo Spread route disabled.");
@@ -164,16 +215,16 @@ async function run() {
     }
     assert(spreadInV12Rejected,
       "Schema-v12 scenes must reject the Stereo Spread field introduced in schema v13.");
-    const legacyV13 = JSON.parse(localStorage.getItem("tabletfx.effect-scenes.v16"));
+    const legacyV13 = JSON.parse(localStorage.getItem("tabletfx.effect-scenes.v17"));
     legacyV13.schemaVersion = 13;
     delete legacyV13.slots[0].parameters["multiband-compressor"];
     const migratedV13 = buildPortableSceneShare(
       JSON.stringify(legacyV13), packageValue.dependencies.effect_catalog.slots,
     ).document;
-    assert(migratedV13.schemaVersion === 16 &&
+    assert(migratedV13.schemaVersion === 17 &&
       !Object.hasOwn(migratedV13.slots[0].parameters, "multiband-compressor"),
     "Schema-v13 scene export must not invent or retain MBC fields introduced in v14.");
-    const legacyV14 = JSON.parse(localStorage.getItem("tabletfx.effect-scenes.v16"));
+    const legacyV14 = JSON.parse(localStorage.getItem("tabletfx.effect-scenes.v17"));
     legacyV14.schemaVersion = 14;
     delete legacyV14.slots[0].parameters["multiband-compressor"].mix;
     delete legacyV14.slots[0].parameters["multiband-compressor"].low_harmonic_mode;
@@ -182,11 +233,11 @@ async function run() {
     const migratedV14 = buildPortableSceneShare(
       JSON.stringify(legacyV14), packageValue.dependencies.effect_catalog.slots,
     ).document;
-    assert(migratedV14.schemaVersion === 16 &&
+    assert(migratedV14.schemaVersion === 17 &&
       migratedV14.slots[0].parameters["multiband-compressor"].peak_maximize === true &&
       migratedV14.slots[0].parameters["multiband-compressor"].mix === 1,
     "Schema-v14 MBC scenes must preserve Peak Maximize and default the new Mix to 100%.");
-    const legacyV15 = JSON.parse(localStorage.getItem("tabletfx.effect-scenes.v16"));
+    const legacyV15 = JSON.parse(localStorage.getItem("tabletfx.effect-scenes.v17"));
     legacyV15.schemaVersion = 15;
     delete legacyV15.slots[0].parameters["multiband-compressor"].low_harmonic_mode;
     delete legacyV15.slots[0].parameters["multiband-compressor"].mid_harmonic_mode;
@@ -194,7 +245,7 @@ async function run() {
     const migratedV15 = buildPortableSceneShare(
       JSON.stringify(legacyV15), packageValue.dependencies.effect_catalog.slots,
     ).document;
-    assert(migratedV15.schemaVersion === 16 &&
+    assert(migratedV15.schemaVersion === 17 &&
       migratedV15.slots[0].parameters["multiband-compressor"].mix === 1 &&
       migratedV15.slots[0].parameters["multiband-compressor"].low_harmonic_mode === "clean" &&
       migratedV15.slots[0].parameters["multiband-compressor"].mid_harmonic_mode === "clean" &&
@@ -215,21 +266,21 @@ async function run() {
     }
     assert(mbcInV13Rejected,
       "Schema-v13 scenes must not claim MBC before it was introduced.");
-    const currentSceneStorage = localStorage.getItem("tabletfx.effect-scenes.v16");
+    const currentSceneStorage = localStorage.getItem("tabletfx.effect-scenes.v17");
     const previousV13SceneStorage = localStorage.getItem("tabletfx.effect-scenes.v13");
     const previousV15SceneStorage = localStorage.getItem("tabletfx.effect-scenes.v15");
     try {
-      localStorage.removeItem("tabletfx.effect-scenes.v16");
+      localStorage.removeItem("tabletfx.effect-scenes.v17");
       localStorage.removeItem("tabletfx.effect-scenes.v15");
       localStorage.setItem("tabletfx.effect-scenes.v13", JSON.stringify(legacyV13));
       previewButton.click();
       const legacyStoragePreview = JSON.parse(preview.textContent);
-      assert(legacyStoragePreview.schemaVersion === 16 &&
+      assert(legacyStoragePreview.schemaVersion === 17 &&
         !Object.hasOwn(legacyStoragePreview.slots[0].parameters,
           "multiband-compressor"),
       "The share preview should read v13 browser storage without inventing MBC settings.");
     } finally {
-      localStorage.setItem("tabletfx.effect-scenes.v16", currentSceneStorage);
+      localStorage.setItem("tabletfx.effect-scenes.v17", currentSceneStorage);
       if (previousV13SceneStorage === null) {
         localStorage.removeItem("tabletfx.effect-scenes.v13");
       } else {
@@ -252,7 +303,7 @@ async function run() {
     }
     assert(packageValue.slots[0].name === "Scene 1",
       "A scene title containing private identifiers should be replaced with a safe label.");
-    const privateNameSource = JSON.parse(localStorage.getItem("tabletfx.effect-scenes.v16"));
+    const privateNameSource = JSON.parse(localStorage.getItem("tabletfx.effect-scenes.v17"));
     for (const privateName of ["alice@example.com", "token=secret-value", "My model path"]) {
       privateNameSource.slots[0].name = privateName;
       const safeTitlePackage = buildPortableSceneShare(
@@ -301,7 +352,7 @@ async function run() {
     }
 
     const currentSlots = packageValue.dependencies.effect_catalog.slots;
-    const savedStateBeforeRejectedImports = localStorage.getItem("tabletfx.effect-scenes.v16");
+    const savedStateBeforeRejectedImports = localStorage.getItem("tabletfx.effect-scenes.v17");
     const incompatible = structuredClone(packageValue);
     incompatible.dependencies.effect_catalog.slots[0] = "Reordered effect";
     let mismatchRejected = false;
@@ -313,7 +364,7 @@ async function run() {
     assert(mismatchRejected, "Import must reject a changed effect slot map before mutation.");
     assert(window.__sceneShareImports.length === 0,
       "A dependency mismatch must not reach the host scene importer.");
-    assert(localStorage.getItem("tabletfx.effect-scenes.v16") === savedStateBeforeRejectedImports,
+    assert(localStorage.getItem("tabletfx.effect-scenes.v17") === savedStateBeforeRejectedImports,
       "A dependency mismatch must leave saved scenes untouched.");
     const unsupported = structuredClone(packageValue);
     unsupported.slots[0].cleanBoostDb = 25;
@@ -325,7 +376,7 @@ async function run() {
     }
     assert(invalidSettingRejected && window.__sceneShareImports.length === 0,
       "Out-of-range settings must be rejected before the app importer or storage changes.");
-    assert(localStorage.getItem("tabletfx.effect-scenes.v16") === savedStateBeforeRejectedImports,
+    assert(localStorage.getItem("tabletfx.effect-scenes.v17") === savedStateBeforeRejectedImports,
       "An invalid setting must leave saved scenes untouched.");
 
     const invalidDelay = structuredClone(packageValue);
@@ -338,7 +389,7 @@ async function run() {
     }
     assert(invalidDelayRejected && window.__sceneShareImports.length === 0,
       "Out-of-range in-chain Delay settings must reject before the app importer.");
-    assert(localStorage.getItem("tabletfx.effect-scenes.v16") === savedStateBeforeRejectedImports,
+    assert(localStorage.getItem("tabletfx.effect-scenes.v17") === savedStateBeforeRejectedImports,
       "An invalid in-chain Delay setting must leave saved scenes untouched.");
 
     const invalidToneTilt = structuredClone(packageValue);
@@ -351,7 +402,7 @@ async function run() {
     }
     assert(invalidToneTiltRejected && window.__sceneShareImports.length === 0,
       "Out-of-range Tone Tilt settings must reject before the app importer.");
-    assert(localStorage.getItem("tabletfx.effect-scenes.v16") === savedStateBeforeRejectedImports,
+    assert(localStorage.getItem("tabletfx.effect-scenes.v17") === savedStateBeforeRejectedImports,
       "An invalid Tone Tilt setting must leave saved scenes untouched.");
 
     const invalidMbc = structuredClone(packageValue);
@@ -364,7 +415,7 @@ async function run() {
     }
     assert(invalidMbcRejected && window.__sceneShareImports.length === 0,
       "Invalid MBC settings must reject before the app importer.");
-    assert(localStorage.getItem("tabletfx.effect-scenes.v16") === savedStateBeforeRejectedImports,
+    assert(localStorage.getItem("tabletfx.effect-scenes.v17") === savedStateBeforeRejectedImports,
       "An invalid MBC setting must leave saved scenes untouched.");
     const invalidMbcMix = structuredClone(packageValue);
     invalidMbcMix.slots[0].parameters["multiband-compressor"].mix = 1.01;
@@ -376,12 +427,48 @@ async function run() {
     }
     assert(invalidMbcMixRejected && window.__sceneShareImports.length === 0,
       "Out-of-range MBC Mix must reject before the app importer.");
-    assert(localStorage.getItem("tabletfx.effect-scenes.v16") === savedStateBeforeRejectedImports,
+    assert(localStorage.getItem("tabletfx.effect-scenes.v17") === savedStateBeforeRejectedImports,
       "An invalid MBC Mix must leave saved scenes untouched.");
+    const invalidThreeBandDrive = structuredClone(threeBandPackage.document);
+    invalidThreeBandDrive.slots[0].parameters["three-band-drive"].mid_mute = 1;
+    let invalidThreeBandDriveRejected = false;
+    try {
+      await importPortableSceneShare(invalidThreeBandDrive, currentSlots);
+    } catch {
+      invalidThreeBandDriveRejected = true;
+    }
+    assert(invalidThreeBandDriveRejected && window.__sceneShareImports.length === 0 &&
+      localStorage.getItem("tabletfx.effect-scenes.v17") === savedStateBeforeRejectedImports,
+    "Invalid Three-Band Drive types must reject transactionally before app import.");
+    const invalidThreeBandRange = structuredClone(threeBandPackage.document);
+    invalidThreeBandRange.slots[0].parameters["three-band-drive"].high_drive = 4.01;
+    let invalidThreeBandRangeRejected = false;
+    try {
+      await importPortableSceneShare(invalidThreeBandRange, currentSlots);
+    } catch {
+      invalidThreeBandRangeRejected = true;
+    }
+    assert(invalidThreeBandRangeRejected && window.__sceneShareImports.length === 0 &&
+      localStorage.getItem("tabletfx.effect-scenes.v17") === savedStateBeforeRejectedImports,
+    "Out-of-range Three-Band Drive values must reject without changing saved scenes.");
+    const invalidThreeBandCrossover = structuredClone(threeBandPackage.document);
+    invalidThreeBandCrossover.slots[0].parameters[
+      "three-band-drive"
+    ].mid_high_crossover_hz = 319;
+    let invalidThreeBandCrossoverRejected = false;
+    try {
+      await importPortableSceneShare(invalidThreeBandCrossover, currentSlots);
+    } catch {
+      invalidThreeBandCrossoverRejected = true;
+    }
+    assert(invalidThreeBandCrossoverRejected &&
+      window.__sceneShareImports.length === 0 &&
+      localStorage.getItem("tabletfx.effect-scenes.v17") === savedStateBeforeRejectedImports,
+    "Crossovers closer than the native 100 Hz minimum must reject transactionally.");
 
     chooseFile(
       document.querySelector("#scene-share-import-file"),
-      JSON.stringify(packageValue),
+      JSON.stringify(threeBandPackage.document),
       "shared-scenes.json",
     );
     const importDeadline = performance.now() + 500;
@@ -391,7 +478,7 @@ async function run() {
     const importedSceneCount = packageValue.slots.filter(Boolean).length;
     assert(importedSceneCount === 1, "The compatible share package should import its scene count.");
     assert(window.__sceneShareImports.length === 1 &&
-      window.__sceneShareImports[0].schemaVersion === 16 &&
+      window.__sceneShareImports[0].schemaVersion === 17 &&
       window.__sceneShareImports[0].slots[0].name === "Scene 1" &&
       window.__sceneShareImports[0].slots[0].parameters[
         "multiband-compressor"
@@ -399,8 +486,23 @@ async function run() {
       window.__sceneShareImports[0].slots[0].parameters[
         "multiband-compressor"
       ].mix === 1 &&
+      window.__sceneShareImports[0].slots[0].parameters[
+        "three-band-drive"
+      ].mid_character === "tube" &&
+      window.__sceneShareImports[0].slots[0].parameters[
+        "three-band-drive"
+      ].oversampling_4x === true &&
+      Object.keys(window.__sceneShareImports[0].slots[0].parameters[
+        "three-band-drive"
+      ]).length === 23 &&
+      Object.entries(threeBandSource.slots[0].parameters[
+        "three-band-drive"
+      ]).every(([key, value]) =>
+        window.__sceneShareImports[0].slots[0].parameters[
+          "three-band-drive"
+        ][key] === value) &&
       window.__sceneShareImportFilenames[0] ===
-        "multifx-shared-scenes-v16.json" &&
+        "multifx-shared-scenes-v17.json" &&
       !Object.hasOwn(window.__sceneShareImports[0], "dependencies"),
     `Import should pass only canonical, sanitized scene data to the existing app importer: ${JSON.stringify(window.__sceneShareImports)}.`);
     assert(window.__sceneShareNetworkCalls === 0 && window.__sceneShareDeviceRequests === 0,

@@ -11,6 +11,7 @@ const BROWSER_EFFECT_ORDER = Object.freeze({
   "multiband-compressor": 45,
   "grunt-boost-project-authored": 160,
   "dattorro-reverb": 162,
+  "three-band-drive": 163,
 });
 
 function isRecord(value) {
@@ -117,6 +118,62 @@ function validateMultibandParameters(parameters, schemaVersion, label, scene = f
         (parameter.type !== "choice" ||
          !["clean", "dist2", "dist3"].includes(parameter.value)))) {
     throw new Error(`${label} Multiband Compressor parameters are invalid.`);
+  }
+}
+
+const THREE_BAND_DRIVE_PARAMETER_SCHEMA = Object.freeze({
+  low_mid_crossover_hz: { type: "number", minimum: 40, maximum: 1000 },
+  mid_high_crossover_hz: { type: "number", minimum: 140, maximum: 19000 },
+  mid_drive: { type: "number", minimum: 0, maximum: 4 },
+  high_drive: { type: "number", minimum: 0, maximum: 4 },
+  low_level_db: { type: "number", minimum: -24, maximum: 12 },
+  mid_level_db: { type: "number", minimum: -24, maximum: 12 },
+  high_level_db: { type: "number", minimum: -24, maximum: 12 },
+  low_mute: { type: "boolean" },
+  mid_mute: { type: "boolean" },
+  high_mute: { type: "boolean" },
+  low_solo: { type: "boolean" },
+  mid_solo: { type: "boolean" },
+  high_solo: { type: "boolean" },
+  mid_character: { type: "choice", choices: ["soft", "tube", "grind", "fuzz"] },
+  high_character: { type: "choice", choices: ["soft", "tube", "fizz"] },
+  oversampling_4x: { type: "boolean" },
+  post_eq_80_hz_db: { type: "number", minimum: -12, maximum: 12 },
+  post_eq_180_hz_db: { type: "number", minimum: -12, maximum: 12 },
+  post_eq_400_hz_db: { type: "number", minimum: -12, maximum: 12 },
+  post_eq_800_hz_db: { type: "number", minimum: -12, maximum: 12 },
+  post_eq_1600_hz_db: { type: "number", minimum: -12, maximum: 12 },
+  post_eq_3000_hz_db: { type: "number", minimum: -12, maximum: 12 },
+  post_eq_5000_hz_db: { type: "number", minimum: -12, maximum: 12 },
+});
+
+function validateThreeBandDriveParameters(parameters, label, partial = false) {
+  const values = new Map(parameters.map(({ id, type, value }) => [
+    id, { type, value },
+  ]));
+  if (values.size !== parameters.length ||
+      [...values.keys()].some((id) => !Object.hasOwn(
+        THREE_BAND_DRIVE_PARAMETER_SCHEMA, id,
+      )) || (!partial && values.size !==
+        Object.keys(THREE_BAND_DRIVE_PARAMETER_SCHEMA).length)) {
+    throw new Error(`${label} Three-Band Drive parameters are incomplete or unsupported.`);
+  }
+  for (const [id, parameter] of values) {
+    const schema = THREE_BAND_DRIVE_PARAMETER_SCHEMA[id];
+    if (parameter.type !== schema.type ||
+        (schema.type === "number" &&
+          (typeof parameter.value !== "number" || !Number.isFinite(parameter.value) ||
+           parameter.value < schema.minimum || parameter.value > schema.maximum)) ||
+        (schema.type === "boolean" && typeof parameter.value !== "boolean") ||
+        (schema.type === "choice" &&
+          (typeof parameter.value !== "string" ||
+           !schema.choices.includes(parameter.value)))) {
+      throw new Error(`${label} Three-Band Drive parameter '${id}' is invalid.`);
+    }
+  }
+  if (!partial && values.get("mid_high_crossover_hz").value <
+      values.get("low_mid_crossover_hz").value + 100) {
+    throw new Error(`${label} Three-Band Drive crossovers must stay at least 100 Hz apart.`);
   }
 }
 
@@ -254,9 +311,13 @@ function validatePresetShape(preset) {
       throw new Error("Preset stages contain an unsupported, invalid, duplicate, or out-of-order effect.");
     }
     requireParameterList(stage.parameters, `Preset stage ${index + 1}`,
-      stage.effect_id === "multiband-compressor" && preset.schema_version >= 8);
+      (stage.effect_id === "multiband-compressor" && preset.schema_version >= 8) ||
+        stage.effect_id === "three-band-drive");
     if (stage.effect_id === "multiband-compressor") {
       validateMultibandParameters(stage.parameters, preset.schema_version,
+        `Preset stage ${index + 1}`);
+    } else if (stage.effect_id === "three-band-drive") {
+      validateThreeBandDriveParameters(stage.parameters,
         `Preset stage ${index + 1}`);
     }
     stageIds.add(stage.id);
@@ -295,12 +356,22 @@ function validatePresetShape(preset) {
       }
       const baseStage = stagesById.get(override.stage_id);
       requireParameterList(override.parameters, "Preset scene override",
-        baseStage.effect_id === "multiband-compressor" &&
-          preset.schema_version >= 8);
+        (baseStage.effect_id === "multiband-compressor" &&
+          preset.schema_version >= 8) || baseStage.effect_id === "three-band-drive");
       if (baseStage.effect_id === "multiband-compressor" &&
           override.parameters.length > 0) {
         validateMultibandParameters(override.parameters, preset.schema_version,
           `Preset scene ${index + 1} override`, true);
+      } else if (baseStage.effect_id === "three-band-drive") {
+        validateThreeBandDriveParameters(override.parameters,
+          `Preset scene ${index + 1} override`, true);
+        const mergedParameters = new Map(baseStage.parameters.map((parameter) =>
+          [parameter.id, parameter]));
+        for (const parameter of override.parameters) {
+          mergedParameters.set(parameter.id, parameter);
+        }
+        validateThreeBandDriveParameters([...mergedParameters.values()],
+          `Preset scene ${index + 1} merged stage`);
       }
       overriddenStages.add(override.stage_id);
     }

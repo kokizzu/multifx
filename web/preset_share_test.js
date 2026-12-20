@@ -3,6 +3,10 @@ import {
   parsePortablePresetShare,
   validatePortablePresetShare,
 } from "./preset_share.js";
+import {
+  buildBrowserPresetDiagnosticSummary,
+  sanitizeBrowserPresetDiagnosticSummary,
+} from "./preset_diagnostic.js";
 
 const result = document.querySelector("#browser-test-result");
 
@@ -186,6 +190,45 @@ presetV10.stages[2].parameters.push(
 presetV10.scenes[0].overrides.at(-1).parameters.push(
   { id: "mid_harmonic_mode", type: "choice", value: "dist3" },
 );
+presetV10.stages.push({
+  id: "private-three-band-stage",
+  effect_id: "three-band-drive",
+  effect_version: 1,
+  enabled: true,
+  parameters: [
+    { id: "low_mid_crossover_hz", type: "number", value: 220 },
+    { id: "mid_high_crossover_hz", type: "number", value: 3100 },
+    { id: "mid_drive", type: "number", value: 1.25 },
+    { id: "high_drive", type: "number", value: 2.5 },
+    { id: "low_level_db", type: "number", value: -1.5 },
+    { id: "mid_level_db", type: "number", value: 0.5 },
+    { id: "high_level_db", type: "number", value: 2 },
+    { id: "low_mute", type: "boolean", value: false },
+    { id: "mid_mute", type: "boolean", value: true },
+    { id: "high_mute", type: "boolean", value: false },
+    { id: "low_solo", type: "boolean", value: false },
+    { id: "mid_solo", type: "boolean", value: true },
+    { id: "high_solo", type: "boolean", value: false },
+    { id: "mid_character", type: "choice", value: "tube" },
+    { id: "high_character", type: "choice", value: "fizz" },
+    { id: "oversampling_4x", type: "boolean", value: true },
+    { id: "post_eq_80_hz_db", type: "number", value: 0.5 },
+    { id: "post_eq_180_hz_db", type: "number", value: 1 },
+    { id: "post_eq_400_hz_db", type: "number", value: -0.5 },
+    { id: "post_eq_800_hz_db", type: "number", value: 2 },
+    { id: "post_eq_1600_hz_db", type: "number", value: -1 },
+    { id: "post_eq_3000_hz_db", type: "number", value: 1.5 },
+    { id: "post_eq_5000_hz_db", type: "number", value: -2 },
+  ],
+});
+presetV10.scenes[0].overrides.push({
+  stage_id: "private-three-band-stage",
+  enabled: false,
+  parameters: [
+    { id: "mid_character", type: "choice", value: "fuzz" },
+    { id: "mid_mute", type: "boolean", value: false },
+  ],
+});
 
 async function run() {
   try {
@@ -287,8 +330,90 @@ async function run() {
         parameter.id === "mid_harmonic_mode" && parameter.value === "dist2") &&
       packageV10.preset.scenes[0].overrides[1].parameters.some((parameter) =>
         parameter.id === "mid_harmonic_mode" && parameter.value === "dist3") &&
+      packageV10.preset.stages[4].effect_id === "three-band-drive" &&
+      packageV10.preset.stages[4].parameters.some((parameter) =>
+        parameter.id === "mid_mute" && parameter.type === "boolean" &&
+        parameter.value === true) &&
+      packageV10.preset.scenes[0].overrides[2].parameters.some((parameter) =>
+        parameter.id === "mid_character" && parameter.value === "fuzz") &&
       parsedV10.schema_version === 10,
-    "Schema-v10 shares should preserve three MBC modes and a partial scene override.");
+    "Schema-v10 shares should preserve MBC modes and all typed Three-Band Drive settings and overrides.");
+    const diagnosticV10 = buildBrowserPresetDiagnosticSummary(presetV10);
+    const sanitizedDiagnosticV10 = sanitizeBrowserPresetDiagnosticSummary(
+      diagnosticV10,
+    );
+    const expectedThreeBandDiagnostic = presetV10.stages.find((stage) =>
+      stage.effect_id === "three-band-drive"
+    ).parameters;
+    const actualThreeBandDiagnostic = sanitizedDiagnosticV10.stages.find(
+      (stage) => stage.effect_id === "three-band-drive",
+    )?.parameters;
+    let unknownDiagnosticThreeBandRejected = false;
+    const unknownDiagnosticThreeBand = clone(presetV10);
+    unknownDiagnosticThreeBand.stages.find((stage) =>
+      stage.effect_id === "three-band-drive"
+    ).parameters.push({ id: "unreviewed_parameter", type: "number", value: 0 });
+    try {
+      buildBrowserPresetDiagnosticSummary(unknownDiagnosticThreeBand);
+    } catch {
+      unknownDiagnosticThreeBandRejected = true;
+    }
+    let invalidDiagnosticThreeBandCrossoverRejected = false;
+    const invalidDiagnosticThreeBandCrossover = clone(presetV10);
+    invalidDiagnosticThreeBandCrossover.stages.find((stage) =>
+      stage.effect_id === "three-band-drive"
+    ).parameters.find((parameter) => parameter.id === "mid_high_crossover_hz")
+      .value = 319;
+    try {
+      buildBrowserPresetDiagnosticSummary(invalidDiagnosticThreeBandCrossover);
+    } catch {
+      invalidDiagnosticThreeBandCrossoverRejected = true;
+    }
+    let invalidDiagnosticThreeBandOverrideRejected = false;
+    const invalidDiagnosticThreeBandOverride = clone(presetV10);
+    invalidDiagnosticThreeBandOverride.scenes[0].overrides.at(-1).parameters
+      .push({ id: "mid_high_crossover_hz", type: "number", value: 319 });
+    try {
+      buildBrowserPresetDiagnosticSummary(invalidDiagnosticThreeBandOverride);
+    } catch {
+      invalidDiagnosticThreeBandOverrideRejected = true;
+    }
+    assert(actualThreeBandDiagnostic?.length === 23 &&
+      JSON.stringify(actualThreeBandDiagnostic) ===
+        JSON.stringify(expectedThreeBandDiagnostic) &&
+      unknownDiagnosticThreeBandRejected &&
+      invalidDiagnosticThreeBandCrossoverRejected &&
+      invalidDiagnosticThreeBandOverrideRejected,
+    "Native-v10 diagnostics should preserve all 23 Three-Band Drive parameters and reject unknown or invalid base/scene values.");
+    const invalidThreeBandBoolean = clone(presetV10);
+    invalidThreeBandBoolean.stages[4].parameters.find((parameter) =>
+      parameter.id === "mid_mute").value = "true";
+    const invalidThreeBandRange = clone(presetV10);
+    invalidThreeBandRange.stages[4].parameters.find((parameter) =>
+      parameter.id === "high_drive").value = 4.01;
+    const invalidThreeBandCrossover = clone(presetV10);
+    invalidThreeBandCrossover.stages[4].parameters.find((parameter) =>
+      parameter.id === "mid_high_crossover_hz").value = 319;
+    const missingThreeBandParameter = clone(presetV10);
+    missingThreeBandParameter.stages[4].parameters.pop();
+    const invalidThreeBandOverride = clone(presetV10);
+    invalidThreeBandOverride.scenes[0].overrides[2].parameters[0].value = "fizz";
+    const invalidThreeBandOverrideCrossover = clone(presetV10);
+    invalidThreeBandOverrideCrossover.scenes[0].overrides[2].parameters.push({
+      id: "mid_high_crossover_hz", type: "number", value: 319,
+    });
+    assert([
+      invalidThreeBandBoolean, invalidThreeBandRange, invalidThreeBandCrossover,
+      missingThreeBandParameter, invalidThreeBandOverride,
+      invalidThreeBandOverrideCrossover,
+    ].every((invalid) => {
+      try {
+        buildPortablePresetShare(invalid);
+        return false;
+      } catch {
+        return true;
+      }
+    }), "Preset sharing must reject mistyped, out-of-range, missing, and unsupported Three-Band Drive values.");
     const invalidV8MbcShare = clone(presetV8);
     invalidV8MbcShare.stages[2].parameters[0].value = "true";
     let invalidV8MbcShareRejected = false;
