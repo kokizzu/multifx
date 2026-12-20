@@ -87,6 +87,10 @@ struct Options {
     };
     std::filesystem::path nam_user_library_path;
     std::optional<std::pair<std::size_t, std::filesystem::path>> nam_import;
+    std::optional<std::string> nam_import_origin;
+    std::optional<std::string> nam_import_license;
+    std::optional<std::string> nam_import_attribution;
+    tabletfx::audio::preset::AssetProvenance nam_import_provenance;
     std::optional<NamSelection> initial_nam_selection;
     std::filesystem::path save_as_path;
     tabletfx::nam::UserNamModelLibraryScan nam_library;
@@ -125,6 +129,8 @@ void print_usage(const char* program) {
         << "                         Scan/import exact-hash NAM model slots.\n"
         << "  --list-nam-models      List configured NAM slots and exit.\n"
         << "  --nam-import SLOT FILE Import a supported model into slot 1-9.\n"
+        << "  --nam-origin TEXT --nam-license TEXT --nam-attribution TEXT\n"
+        << "                         Required with --nam-import; stored with the exact-hash model.\n"
         << "  --nam-select SLOT SHA256 STAGE-ID\n"
         << "                         Assign an exact model to a saved NAM stage.\n"
         << "  --save-as PATH         Required by --nam-select; writes a new sibling\n"
@@ -321,6 +327,26 @@ bool parse_options(int argc, char** argv, Options& options,
                 std::filesystem::path(source_text)};
             continue;
         }
+        if (argument == "--nam-origin" || argument == "--nam-license" ||
+            argument == "--nam-attribution") {
+            const auto value = next_value(argument.data());
+            if (!error.empty()) return false;
+            auto* destination = argument == "--nam-origin"
+                ? &options.nam_import_origin
+                : argument == "--nam-license"
+                    ? &options.nam_import_license
+                    : &options.nam_import_attribution;
+            if (destination->has_value()) {
+                error = std::string(argument) + " may be supplied only once";
+                return false;
+            }
+            if (value.empty()) {
+                error = std::string(argument) + " requires non-empty text";
+                return false;
+            }
+            *destination = std::string(value);
+            continue;
+        }
         if (argument == "--nam-select") {
             const auto slot_text = next_value("--nam-select");
             if (!error.empty()) return false;
@@ -484,6 +510,27 @@ bool parse_options(int argc, char** argv, Options& options,
         return false;
     }
     const bool preset_mode = !options.preset_path.empty();
+    const bool has_nam_provenance = options.nam_import_origin.has_value() ||
+        options.nam_import_license.has_value() ||
+        options.nam_import_attribution.has_value();
+    if (options.nam_import &&
+        (!options.nam_import_origin || options.nam_import_origin->empty() ||
+         !options.nam_import_license || options.nam_import_license->empty() ||
+         !options.nam_import_attribution ||
+         options.nam_import_attribution->empty())) {
+        error = "NAM import requires --nam-origin, --nam-license, and --nam-attribution";
+        return false;
+    }
+    if (has_nam_provenance && !options.nam_import) {
+        error = "--nam-origin, --nam-license, and --nam-attribution require --nam-import";
+        return false;
+    }
+    if (options.nam_import) {
+        options.nam_import_provenance = {
+            *options.nam_import_origin,
+            *options.nam_import_license,
+            *options.nam_import_attribution};
+    }
     const bool has_cabinet_ir_library =
         !options.cabinet_ir_user_library_path.empty() ||
         !options.cabinet_ir_factory_library_path.empty();
@@ -1694,7 +1741,8 @@ int main(int argc, char** argv) {
         const auto& [slot_index, source] = *options.nam_import;
         const auto imported = tabletfx::nam::import_user_nam_model(
             options.nam_user_library_path, slot_index, source,
-            "NAM slot " + std::to_string(slot_index + 1U));
+            "NAM slot " + std::to_string(slot_index + 1U),
+            options.nam_import_provenance);
         if (!imported.committed) {
             std::cerr << "Could not import NAM model into slot "
                       << (slot_index + 1U) << ": " << imported.error << '\n';

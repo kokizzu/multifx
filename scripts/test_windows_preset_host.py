@@ -221,11 +221,34 @@ def main() -> int:
         if not nam_source.is_file():
             print(f"NAM host smoke fixture is missing: {nam_source}", file=sys.stderr)
             return 2
+        missing_provenance_library = Path(prefix) / "nam-no-provenance-library"
+        if not run_case(
+            wine,
+            environment,
+            ["--nam-library-user", wine_path(missing_provenance_library),
+             "--import-nam-model", "4", wine_path(nam_source), "Local A2 fixture"],
+            2,
+            ("NAM import requires --nam-origin, --nam-license, and --nam-attribution",),
+            "stderr",
+        ):
+            return 1
+        if missing_provenance_library.exists():
+            print("Rejected Windows NAM import created its library directory", file=sys.stderr)
+            return 1
+
+        provenance = {
+            "origin": "https://example.invalid/local-a2.nam",
+            "license": "CC0-1.0 (test fixture declaration)",
+            "attribution": "Recorded by the CLI acceptance test",
+        }
         if not run_case(
             wine,
             environment,
             ["--nam-library-user", wine_path(nam_library),
-             "--import-nam-model", "4", wine_path(nam_source), "Local A2 fixture"],
+             "--import-nam-model", "4", wine_path(nam_source), "Local A2 fixture",
+             "--nam-origin", provenance["origin"],
+             "--nam-license", provenance["license"],
+             "--nam-attribution", provenance["attribution"]],
             0,
             ("Imported NAM model:", "slot=4", "sha256=", "bytes="),
             "stdout",
@@ -251,6 +274,13 @@ def main() -> int:
             print("Windows preset-host could not list the exact imported NAM model", file=sys.stderr)
             print(listed.stdout, end="")
             print(listed.stderr, end="", file=sys.stderr)
+            return 1
+        sidecar = json.loads(
+            (nam_library / "slot-3" / model_match.group(2) / "metadata.json")
+            .read_text(encoding="utf-8")
+        )
+        if sidecar.get("provenance") != provenance:
+            print("Windows NAM library sidecar lost entered provenance", file=sys.stderr)
             return 1
 
         nam_preset = Path(prefix) / "source-nam-preset.json"
@@ -280,6 +310,9 @@ def main() -> int:
             print("Saved NAM preset did not contain exactly one model with the listed hash", file=sys.stderr)
             return 1
         selected_model = matching_assets[0]
+        if selected_model.get("provenance") != provenance:
+            print("Windows assigned NAM asset lost library provenance", file=sys.stderr)
+            return 1
         model_bytes = (assigned_preset.parent / selected_model["path"]).read_bytes()
         selected_stage = next(stage for stage in assigned["stages"] if stage["id"] == "stage.nam")
         selected_model_parameter = next(

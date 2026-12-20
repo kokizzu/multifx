@@ -153,6 +153,28 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="multifx-linux-nam-cli-") as temporary:
         root = Path(temporary)
         library = root / "model-library"
+        missing_provenance_library = root / "missing-provenance-library"
+        missing_provenance = run_host(
+            host,
+            "--nam-model-library-user",
+            str(missing_provenance_library),
+            "--nam-import",
+            "1",
+            str(model_path),
+        )
+        require(
+            missing_provenance.returncode == 2
+            and "NAM import requires --nam-origin, --nam-license, and --nam-attribution"
+            in missing_provenance.stderr
+            and not missing_provenance_library.exists(),
+            "NAM import without complete provenance was not rejected before filesystem mutation",
+        )
+
+        provenance = {
+            "origin": "https://example.invalid/local-a2.nam",
+            "license": "CC0-1.0 (test fixture declaration)",
+            "attribution": "Recorded by the CLI acceptance test",
+        }
         imported = run_host(
             host,
             "--nam-model-library-user",
@@ -160,6 +182,12 @@ def main() -> int:
             "--nam-import",
             "1",
             str(model_path),
+            "--nam-origin",
+            provenance["origin"],
+            "--nam-license",
+            provenance["license"],
+            "--nam-attribution",
+            provenance["attribution"],
         )
         require(
             imported.returncode == 0,
@@ -175,6 +203,13 @@ def main() -> int:
             library_model.read_bytes() == model_bytes
             and hashlib.sha256(library_model.read_bytes()).hexdigest() == digest,
             "imported model bytes or hash differ from the local A2 fixture",
+        )
+        sidecar = json.loads(
+            (library_model.parent / "metadata.json").read_text(encoding="utf-8")
+        )
+        require(
+            sidecar.get("provenance") == provenance,
+            "library sidecar did not retain the entered origin, license, and attribution",
         )
 
         good_root = root / "success"
@@ -226,8 +261,9 @@ def main() -> int:
         require(
             selected_asset["kind"] == "nam_model"
             and selected_asset["path"] == f"nam-models/{digest}.nam"
-            and selected_asset["sha256"] == digest,
-            "saved asset reference does not preserve the exact selected hash/path",
+            and selected_asset["sha256"] == digest
+            and selected_asset.get("provenance") == provenance,
+            "saved asset reference does not preserve the exact selected hash/path and provenance",
         )
         packaged_model = good_root / selected_asset["path"]
         require(

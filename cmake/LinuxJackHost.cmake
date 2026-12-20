@@ -93,7 +93,11 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
                 COMMAND tabletfx_linux_jack_host
                     --nam-model-library-user
                     "${TABLETFX_LINUX_JACK_NAM_LIBRARY_TEST_DIR}"
-                    --nam-import 1 "${TABLETFX_LINUX_JACK_NAM_FIXTURE}")
+                    --nam-import 1 "${TABLETFX_LINUX_JACK_NAM_FIXTURE}"
+                    --nam-origin "repository-local NeuralAmpModelerCore example"
+                    --nam-license "example-model terms remain external"
+                    --nam-attribution
+                    "third_party/NeuralAmpModelerCore/example_models/A2.nam")
             set_tests_properties(tabletfx_linux_jack_host_nam_import
                 PROPERTIES
                     FIXTURES_SETUP tabletfx_linux_jack_nam_library
