@@ -161,6 +161,7 @@ def main() -> int:
              "edit a selected stage's numeric or choice parameter",
              "move the selected stage left / right",
              "--list-nam-packs", "--nam-pack-model SOURCE LABEL",
+             "--nam-pack-assign PACK_ID SHA256 STAGE_ID",
              "--input-calibration-profile FILE",
              "Input calibration defaults to %LOCALAPPDATA%\\Multifx\\input-calibration.json",
              "--calibration-reference-recording WAV",
@@ -362,6 +363,190 @@ def main() -> int:
             print("Windows preset-host did not list the imported NAM pack and provenance", file=sys.stderr)
             print(listed_packs.stdout, end="")
             print(listed_packs.stderr, end="", file=sys.stderr)
+            return 1
+
+        pack_preset = Path(prefix) / "source-pack-preset.json"
+        pack_assigned_preset = Path(prefix) / "assigned-pack-preset.json"
+        write_nam_preset(pack_preset)
+        pack_preset_bytes_before = pack_preset.read_bytes()
+        pack_member_hash = pack_hashes[1]
+        pack_member_asset = pack_preset.parent / "nam-models" / f"{pack_member_hash}.nam"
+
+        def pack_assignment_arguments(
+            output: Path,
+            *,
+            pack_value: str = pack_id,
+            hash_value: str = pack_member_hash,
+            stage_value: str = "stage.nam",
+            include_preset: bool = True,
+            include_save_as: bool = True,
+            include_library: bool = True,
+        ) -> list[str]:
+            arguments: list[str] = []
+            if include_preset:
+                arguments.extend(["--preset", wine_path(pack_preset)])
+            if include_save_as:
+                arguments.extend(["--save-as", wine_path(output)])
+            if include_library:
+                arguments.extend(["--nam-library-user", wine_path(pack_library)])
+            arguments.extend(["--nam-pack-assign", pack_value, hash_value, stage_value])
+            return arguments
+
+        missing_preset_output = Path(prefix) / "missing-pack-preset.json"
+        if not run_case(
+            wine, environment,
+            pack_assignment_arguments(missing_preset_output, include_preset=False),
+            2,
+            ("--nam-pack-assign requires exactly one --preset file",),
+            "stderr",
+        ):
+            return 1
+        missing_save_as_output = Path(prefix) / "missing-pack-save-as.json"
+        if not run_case(
+            wine, environment,
+            pack_assignment_arguments(missing_save_as_output, include_save_as=False),
+            2,
+            ("--nam-pack-assign requires --save-as FILE",),
+            "stderr",
+        ):
+            return 1
+        missing_library_output = Path(prefix) / "missing-pack-library.json"
+        if not run_case(
+            wine, environment,
+            pack_assignment_arguments(missing_library_output, include_library=False),
+            2,
+            ("NAM pack assignment requires --nam-library-user DIR",),
+            "stderr",
+        ):
+            return 1
+        if any(path.exists() for path in (
+            missing_preset_output, missing_save_as_output, missing_library_output,
+        )):
+            print("Missing NAM pack assignment options wrote a preset", file=sys.stderr)
+            return 1
+
+        missing_stage_value_output = Path(prefix) / "missing-pack-stage-value.json"
+        if not run_case(
+            wine, environment,
+            ["--preset", wine_path(pack_preset),
+             "--save-as", wine_path(missing_stage_value_output),
+             "--nam-library-user", wine_path(pack_library),
+             "--nam-pack-assign", pack_id, pack_member_hash,
+             "--input-calibration-profile"],
+            2,
+            ("--nam-pack-assign requires PACK_ID, SHA256, and STAGE_ID",),
+            "stderr",
+        ):
+            return 1
+        if missing_stage_value_output.exists() or pack_member_asset.exists():
+            print("Missing NAM pack assignment stage wrote a preset or asset", file=sys.stderr)
+            return 1
+
+        malformed_hash_output = Path(prefix) / "malformed-pack-hash.json"
+        if not run_case(
+            wine, environment,
+            pack_assignment_arguments(malformed_hash_output, hash_value="not-a-hash"),
+            2,
+            ("--nam-pack-assign requires 64-character lowercase hexadecimal",),
+            "stderr",
+        ):
+            return 1
+        if malformed_hash_output.exists() or pack_member_asset.exists():
+            print("Malformed NAM pack assignment changed preset assets", file=sys.stderr)
+            return 1
+
+        nonmember_hash = hashlib.sha256(b"not a member of this pack").hexdigest()
+        nonmember_output = Path(prefix) / "nonmember-pack-assignment.json"
+        nonmember_asset = pack_preset.parent / "nam-models" / f"{nonmember_hash}.nam"
+        if not run_case(
+            wine, environment,
+            pack_assignment_arguments(nonmember_output, hash_value=nonmember_hash),
+            1,
+            ("Could not assign NAM pack member to stage",),
+            "stderr",
+        ):
+            return 1
+        if nonmember_output.exists() or nonmember_asset.exists() or pack_member_asset.exists():
+            print("Nonmember NAM pack hash created an output or model asset", file=sys.stderr)
+            return 1
+
+        missing_stage_output = Path(prefix) / "missing-pack-stage.json"
+        if not run_case(
+            wine, environment,
+            pack_assignment_arguments(missing_stage_output, stage_value="missing.stage"),
+            1,
+            ("Could not assign NAM pack member to stage 'missing.stage'",),
+            "stderr",
+        ):
+            return 1
+        if missing_stage_output.exists() or pack_member_asset.exists():
+            print("Invalid NAM pack stage created an output or model asset", file=sys.stderr)
+            return 1
+
+        source_conflict_output = pack_preset
+        if not run_case(
+            wine, environment,
+            pack_assignment_arguments(source_conflict_output),
+            2,
+            ("Invalid --save-as destination", "must not overwrite a loaded preset"),
+            "stderr",
+        ):
+            return 1
+        other_asset_root_output = Path(prefix) / "other-pack-asset-root" / "assigned.json"
+        if not run_case(
+            wine, environment,
+            pack_assignment_arguments(other_asset_root_output),
+            2,
+            ("NAM pack assignment Save As must stay in the source preset asset root",),
+            "stderr",
+        ):
+            return 1
+        if (
+            pack_preset.read_bytes() != pack_preset_bytes_before
+            or other_asset_root_output.exists()
+            or pack_member_asset.exists()
+        ):
+            print("Rejected Save As conflict changed the source or model assets", file=sys.stderr)
+            return 1
+
+        if not run_case(
+            wine, environment,
+            pack_assignment_arguments(pack_assigned_preset),
+            0,
+            ("Assigned NAM pack member", f"pack={pack_id}",
+             f"sha256={pack_member_hash}", "stage=stage.nam"),
+            "stdout",
+        ):
+            return 1
+        assigned_pack = json.loads(pack_assigned_preset.read_text(encoding="utf-8"))
+        assigned_pack_assets = [
+            asset for asset in assigned_pack["assets"]
+            if asset.get("kind") == "nam_model" and
+            asset.get("sha256") == pack_member_hash
+        ]
+        if len(assigned_pack_assets) != 1:
+            print("Pack assignment did not save exactly one asset with the selected hash", file=sys.stderr)
+            return 1
+        selected_pack_asset = assigned_pack_assets[0]
+        assigned_pack_stage = next(
+            stage for stage in assigned_pack["stages"] if stage["id"] == "stage.nam"
+        )
+        assigned_pack_model_parameter = next(
+            parameter for parameter in assigned_pack_stage["parameters"]
+            if parameter["id"] == "model"
+        )
+        selected_pack_model_bytes = (
+            pack_assigned_preset.parent / selected_pack_asset["path"]
+        ).read_bytes()
+        if (
+            selected_pack_asset.get("provenance") != provenance
+            or selected_pack_asset.get("path") != f"nam-models/{pack_member_hash}.nam"
+            or selected_pack_asset.get("id") != assigned_pack_model_parameter.get("value")
+            or hashlib.sha256(selected_pack_model_bytes).hexdigest() != pack_member_hash
+            or selected_pack_model_bytes != second_nam_bytes
+            or pack_preset.read_bytes() != pack_preset_bytes_before
+        ):
+            print("Saved NAM pack assignment lost provenance, exact bytes, or source preservation", file=sys.stderr)
             return 1
 
         if not run_case(

@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import subprocess
 import tempfile
 from pathlib import Path
@@ -370,6 +371,23 @@ def main() -> int:
             "Linux CLI did not import and report both NAM pack entries: "
             + imported_pack.stderr.strip(),
         )
+        pack_match = re.search(
+            r"Imported NAM pack: id=([0-9a-f]{64}) models=2",
+            imported_pack.stdout,
+        )
+        first_member_match = re.search(
+            r"^  model path=\S+ sha256=([0-9a-f]{64}) bytes=\d+ "
+            r"label=Local A2 fixture(?: |$)",
+            imported_pack.stdout,
+            flags=re.MULTILINE,
+        )
+        require(
+            pack_match is not None
+            and first_member_match is not None
+            and first_member_match.group(1) == digest,
+            "Linux NAM pack import omitted its content ID or exact member hash",
+        )
+        pack_id = pack_match.group(1)
         listed_packs = run_host(
             host,
             "--nam-model-library-user",
@@ -387,6 +405,216 @@ def main() -> int:
                 for field, value in pack_provenance.items()
             ),
             "Linux NAM pack list omitted a model or its provenance",
+        )
+
+        pack_assignment_root = root / "pack-assignment"
+        pack_input, pack_source_before = prepare_input(
+            pack_assignment_root, model_bytes, digest
+        )
+        pack_output = pack_assignment_root / "assigned-from-pack.preset.json"
+        pack_assignment = run_host(
+            host,
+            "--nam-model-library-user",
+            str(pack_library),
+            "--preset",
+            str(pack_input),
+            "--nam-pack-assign",
+            pack_id,
+            digest,
+            "stage.nam",
+            "--save-as",
+            str(pack_output),
+        )
+        require(
+            pack_assignment.returncode == 0
+            and f"Saved NAM pack assignment: pack_id={pack_id} "
+            f"stage=stage.nam sha256={digest}" in pack_assignment.stdout,
+            "Linux host did not save the exact NAM pack assignment: "
+            + pack_assignment.stderr.strip(),
+        )
+        require(
+            pack_output.is_file() and pack_input.read_bytes() == pack_source_before,
+            "pack assignment did not create Save As or changed the source preset",
+        )
+        assigned_pack_preset = json.loads(pack_output.read_text(encoding="utf-8"))
+        assigned_pack_stage = next(
+            stage for stage in assigned_pack_preset["stages"]
+            if stage["id"] == "stage.nam"
+        )
+        assigned_pack_model = next(
+            parameter for parameter in assigned_pack_stage["parameters"]
+            if parameter["id"] == "model"
+        )
+        expected_pack_asset_id = "nam-" + digest[:60]
+        require(
+            assigned_pack_model["value"] == expected_pack_asset_id,
+            "saved stage does not reference the selected pack model hash",
+        )
+        assigned_pack_asset = next(
+            asset for asset in assigned_pack_preset["assets"]
+            if asset["id"] == expected_pack_asset_id
+        )
+        require(
+            assigned_pack_asset["kind"] == "nam_model"
+            and assigned_pack_asset["path"] == f"nam-models/{digest}.nam"
+            and assigned_pack_asset["sha256"] == digest
+            and assigned_pack_asset.get("provenance") == pack_provenance,
+            "saved preset lost the selected pack member's exact hash or provenance",
+        )
+        assigned_pack_bytes = pack_assignment_root / assigned_pack_asset["path"]
+        require(
+            assigned_pack_bytes.is_file()
+            and assigned_pack_bytes.read_bytes() == model_bytes
+            and hashlib.sha256(assigned_pack_bytes.read_bytes()).hexdigest() == digest,
+            "pack assignment did not copy the exact NAM model bytes",
+        )
+
+        missing_library_assignment = run_host(
+            host,
+            "--preset",
+            str(pack_input),
+            "--nam-pack-assign",
+            pack_id,
+            digest,
+            "stage.nam",
+            "--save-as",
+            str(pack_assignment_root / "missing-library.preset.json"),
+        )
+        require(
+            missing_library_assignment.returncode == 2
+            and "requires --nam-model-library-user" in missing_library_assignment.stderr,
+            "pack assignment without a library was accepted",
+        )
+        missing_preset_assignment = run_host(
+            host,
+            "--nam-model-library-user",
+            str(pack_library),
+            "--nam-pack-assign",
+            pack_id,
+            digest,
+            "stage.nam",
+            "--save-as",
+            str(pack_assignment_root / "missing-preset.preset.json"),
+        )
+        require(
+            missing_preset_assignment.returncode == 2
+            and "--nam-pack-assign requires --preset" in missing_preset_assignment.stderr,
+            "pack assignment without a preset was accepted",
+        )
+        missing_save_as_assignment = run_host(
+            host,
+            "--nam-model-library-user",
+            str(pack_library),
+            "--preset",
+            str(pack_input),
+            "--nam-pack-assign",
+            pack_id,
+            digest,
+            "stage.nam",
+        )
+        require(
+            missing_save_as_assignment.returncode == 2
+            and "--nam-pack-assign requires an explicit --save-as destination"
+            in missing_save_as_assignment.stderr,
+            "pack assignment without Save As was accepted",
+        )
+
+        pack_failure_root = root / "pack-assignment-failures"
+        pack_failure_input, pack_failure_source = prepare_input(
+            pack_failure_root, model_bytes, digest
+        )
+        malformed_pack_hash = run_host(
+            host,
+            "--nam-model-library-user",
+            str(pack_library),
+            "--preset",
+            str(pack_failure_input),
+            "--nam-pack-assign",
+            pack_id,
+            "not-a-sha256",
+            "stage.nam",
+            "--save-as",
+            str(pack_failure_root / "malformed-hash.preset.json"),
+        )
+        require(
+            malformed_pack_hash.returncode == 2
+            and "lowercase 64-character model SHA-256" in malformed_pack_hash.stderr
+            and not (pack_failure_root / "malformed-hash.preset.json").exists()
+            and not (pack_failure_root / f"nam-models/{digest}.nam").exists()
+            and pack_failure_input.read_bytes() == pack_failure_source,
+            "malformed pack hash changed the source, wrote an asset, or created Save As",
+        )
+        nonmember_hash = hashlib.sha256(b"not a member of this NAM pack").hexdigest()
+        rejected_pack_hash = run_host(
+            host,
+            "--nam-model-library-user",
+            str(pack_library),
+            "--preset",
+            str(pack_failure_input),
+            "--nam-pack-assign",
+            pack_id,
+            nonmember_hash,
+            "stage.nam",
+            "--save-as",
+            str(pack_failure_root / "wrong-hash.preset.json"),
+        )
+        require(
+            rejected_pack_hash.returncode == 2
+            and "not a valid member" in rejected_pack_hash.stderr
+            and not (pack_failure_root / "wrong-hash.preset.json").exists()
+            and not (pack_failure_root / f"nam-models/{digest}.nam").exists()
+            and pack_failure_input.read_bytes() == pack_failure_source,
+            "nonmember hash changed the source, wrote an asset, or created Save As",
+        )
+        rejected_pack_stage = run_host(
+            host,
+            "--nam-model-library-user",
+            str(pack_library),
+            "--preset",
+            str(pack_failure_input),
+            "--nam-pack-assign",
+            pack_id,
+            digest,
+            "stage.missing",
+            "--save-as",
+            str(pack_failure_root / "wrong-stage.preset.json"),
+        )
+        require(
+            rejected_pack_stage.returncode == 2
+            and "does not name an existing NAM stage" in rejected_pack_stage.stderr
+            and not (pack_failure_root / "wrong-stage.preset.json").exists()
+            and not (pack_failure_root / f"nam-models/{digest}.nam").exists()
+            and pack_failure_input.read_bytes() == pack_failure_source,
+            "missing stage changed the source, wrote an asset, or created Save As",
+        )
+
+        conflict_root = root / "pack-assignment-conflict"
+        conflict_input, conflict_source = prepare_input(
+            conflict_root, model_bytes, digest
+        )
+        conflict_output = conflict_root / "already-exists.preset.json"
+        conflict_bytes = b"preserve this existing Save As destination"
+        conflict_output.write_bytes(conflict_bytes)
+        rejected_conflict = run_host(
+            host,
+            "--nam-model-library-user",
+            str(pack_library),
+            "--preset",
+            str(conflict_input),
+            "--nam-pack-assign",
+            pack_id,
+            digest,
+            "stage.nam",
+            "--save-as",
+            str(conflict_output),
+        )
+        require(
+            rejected_conflict.returncode == 2
+            and "Save As destination already exists" in rejected_conflict.stderr
+            and conflict_output.read_bytes() == conflict_bytes
+            and conflict_input.read_bytes() == conflict_source
+            and not (conflict_root / f"nam-models/{digest}.nam").exists(),
+            "Save As conflict overwrote a file or copied pack data before rejection",
         )
 
         good_root = root / "success"
@@ -508,7 +736,7 @@ def main() -> int:
     print(
         "Linux JACK NAM CLI assignment passed: exact-hash Save As, byte/hash "
         "verification, source preservation, pack import/list with provenance, "
-        "and bad-hash/missing-stage rollback."
+        "pack-member Save As, and malformed/nonmember/hash/stage rejection."
     )
     return 0
 

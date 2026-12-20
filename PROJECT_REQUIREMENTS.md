@@ -211,14 +211,17 @@ latency, and memory reporting aligned across the interface and DSP.
   packs; an invalid member hides that pack, while traversal failure preserves
   the last-good snapshot. Published and staged slot/pack models share the
   128-entry/512 MiB quota. Windows and Linux host CLIs expose explicit
-  multi-source pack import and verified pack listing; both require user-declared
-  origin, license, and attribution for each imported entry. The native CLI does
-  not yet provide graphical library selection or assign a pack member into a
-  saved stage. These storage operations add 0% audio-callback DSP, no callback
-  buffer or PCM conversion, and no fixed latency. Interface-profile persistence,
-  Windows/Linux graphical workflows, Android app integration, pack-member
-  assignment, and temporary validation memory/import-refresh CPU measurements
-  remain open.
+  multi-source pack import, verified pack listing, and exact-hash pack-member
+  assignment into one explicit saved NAM stage. Assignment scans a complete
+  pack snapshot, re-resolves the selected pack/hash, preserves declared
+  provenance and exact bytes, and writes a new preset with Save As without
+  replacing its source. Both CLIs require user-declared origin, license, and
+  attribution for each imported entry. Native graphical library selection is
+  not implemented. These storage and assignment operations add 0%
+  audio-callback DSP, no callback buffer or PCM conversion, and no fixed
+  latency. Interface-profile persistence, Windows/Linux graphical workflows,
+  Android app integration, and temporary validation memory/import-refresh CPU
+  measurements remain open.
 - The browser-local Cabinet IR library may store up to 64 user recommendations
   keyed by the complete NAM model SHA-256 and the exact indexed IR SHA-256. A
   persisted lock suppresses automatic recommendation changes; persisted bypass

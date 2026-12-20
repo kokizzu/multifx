@@ -477,6 +477,132 @@ const UserNamModelLibraryEntry* find_snapshot_entry(
     return found == snapshot.entries.end() ? nullptr : &*found;
 }
 
+UserNamModelPresetAttachmentResult attach_verified_model(
+    const fs::path& model_path, const std::string_view model_sha256,
+    const std::uint64_t model_byte_length,
+    const audio::preset::AssetProvenance& provenance,
+    const std::string_view stage_id,
+    audio::preset::PresetDocument& document,
+    const fs::path& preset_asset_root) {
+    UserNamModelPresetAttachmentResult result;
+    if (stage_id.empty()) {
+        result.error = "NAM attachment requires an explicit stage ID";
+        return result;
+    }
+    std::string validation_error;
+    if (!audio::preset::validate(document, validation_error)) {
+        result.error = "preset document is invalid: " + validation_error;
+        return result;
+    }
+    auto selected_stage = std::find_if(
+        document.stages.begin(), document.stages.end(),
+        [stage_id](const audio::preset::Stage& stage) {
+            return stage.id == stage_id;
+        });
+    if (selected_stage == document.stages.end() ||
+        selected_stage->effect_id != "nam-amp") {
+        result.error = "selected stage ID does not name an existing NAM stage";
+        return result;
+    }
+    audio::preset::Parameter* model_parameter = nullptr;
+    audio::preset::Parameter* quality_identity = nullptr;
+    for (auto& parameter : selected_stage->parameters) {
+        if (parameter.id == "model") {
+            if (model_parameter != nullptr ||
+                parameter.type != audio::preset::ParameterType::asset ||
+                std::get_if<std::string>(&parameter.value) == nullptr) {
+                result.error = "selected NAM stage requires one asset-valued model parameter";
+                return result;
+            }
+            model_parameter = &parameter;
+        } else if (parameter.id == "model_quality_sha256") {
+            quality_identity = &parameter;
+        }
+    }
+    if (model_parameter == nullptr) {
+        result.error = "selected NAM stage has no asset-valued model parameter";
+        return result;
+    }
+    if (selected_stage->effect_version == 2U &&
+        (quality_identity == nullptr ||
+         quality_identity->type != audio::preset::ParameterType::string ||
+         std::get_if<std::string>(&quality_identity->value) == nullptr)) {
+        result.error = "selected NAM v2 stage has no model quality identity";
+        return result;
+    }
+
+    audio::preset::AssetRef expected_asset{
+        "nam-" + std::string(model_sha256.substr(0U, 60U)),
+        audio::preset::AssetKind::nam_model,
+        "nam-models/" + std::string(model_sha256) + ".nam",
+        std::string(model_sha256),
+        audio::preset::AssetProvenance{
+            explicit_provenance(provenance.origin),
+            explicit_provenance(provenance.license),
+            explicit_provenance(provenance.attribution)}};
+    const auto existing_asset = std::find_if(
+        document.assets.begin(), document.assets.end(),
+        [&expected_asset](const audio::preset::AssetRef& asset) {
+            return asset.id == expected_asset.id;
+        });
+    const bool reuses_document_asset = existing_asset != document.assets.end();
+    if (reuses_document_asset && *existing_asset != expected_asset) {
+        result.error = "preset asset ID collides with different NAM metadata";
+        return result;
+    }
+    if (!reuses_document_asset &&
+        document.assets.size() >= audio::preset::kMaxAssets) {
+        result.error = "preset has no available asset slot for the selected NAM model";
+        return result;
+    }
+
+    audio::preset::PresetDocument candidate = document;
+    auto candidate_stage = std::find_if(
+        candidate.stages.begin(), candidate.stages.end(),
+        [stage_id](const audio::preset::Stage& stage) {
+            return stage.id == stage_id;
+        });
+    for (auto& parameter : candidate_stage->parameters) {
+        if (parameter.id == "model") parameter.value = expected_asset.id;
+        else if (parameter.id == "model_quality_sha256") {
+            parameter.value = expected_asset.sha256;
+        }
+    }
+    if (!reuses_document_asset) candidate.assets.push_back(expected_asset);
+    for (auto& scene : candidate.scenes) {
+        for (auto& override_value : scene.overrides) {
+            if (override_value.stage_id != stage_id) continue;
+            for (auto& parameter : override_value.parameters) {
+                if (parameter.id == "model") parameter.value = expected_asset.id;
+            }
+        }
+    }
+    if (!audio::preset::validate(candidate, validation_error)) {
+        result.error = "NAM attachment would make the preset invalid: " +
+                       validation_error;
+        return result;
+    }
+
+    std::string source_bytes;
+    if (!read_verified_model(model_path, expected_asset.sha256,
+                             model_byte_length, source_bytes, result.error)) {
+        return result;
+    }
+    fs::path packaged_path;
+    if (!package_model(preset_asset_root, expected_asset.sha256,
+                       source_bytes, packaged_path, result.error)) {
+        return result;
+    }
+    (void)packaged_path;
+
+    result.asset = expected_asset;
+    result.reused_existing_asset = reuses_document_asset;
+    document = std::move(candidate);
+    result.committed = true;
+    result.error.clear();
+    return result;
+}
+
 } // namespace
 
 UserNamModelPresetAttachmentResult attach_user_nam_model_library_entry(
@@ -486,14 +612,15 @@ UserNamModelPresetAttachmentResult attach_user_nam_model_library_entry(
     audio::preset::PresetDocument& document,
     const fs::path& preset_asset_root,
     const UserNamModelLibraryLimits& limits) {
-    UserNamModelPresetAttachmentResult result;
     try {
         if (!fresh_snapshot.complete) {
+            UserNamModelPresetAttachmentResult result;
             result.error = "NAM attachment requires a complete fresh library scan";
             return result;
         }
         const auto* snapshot_entry = find_snapshot_entry(fresh_snapshot, selected_entry);
         if (snapshot_entry == nullptr || !valid_sha256(snapshot_entry->sha256)) {
+            UserNamModelPresetAttachmentResult result;
             result.error = "selected NAM entry is absent or has an invalid content hash";
             return result;
         }
@@ -505,138 +632,84 @@ UserNamModelPresetAttachmentResult attach_user_nam_model_library_entry(
         if (!verified_entry ||
             verified_entry->relative_path != snapshot_entry->relative_path ||
             verified_entry->byte_length != snapshot_entry->byte_length) {
+            UserNamModelPresetAttachmentResult result;
             result.error = resolve_error.empty()
                 ? "NAM selection changed after the fresh library scan"
                 : std::move(resolve_error);
             return result;
         }
-
-        if (stage_id.empty()) {
-            result.error = "NAM attachment requires an explicit stage ID";
-            return result;
-        }
-        std::string validation_error;
-        if (!audio::preset::validate(document, validation_error)) {
-            result.error = "preset document is invalid: " + validation_error;
-            return result;
-        }
-        auto selected_stage = std::find_if(
-            document.stages.begin(), document.stages.end(),
-            [stage_id](const audio::preset::Stage& stage) {
-                return stage.id == stage_id;
-            });
-        if (selected_stage == document.stages.end() ||
-            selected_stage->effect_id != "nam-amp") {
-            result.error = "selected stage ID does not name an existing NAM stage";
-            return result;
-        }
-        audio::preset::Parameter* model_parameter = nullptr;
-        audio::preset::Parameter* quality_identity = nullptr;
-        for (auto& parameter : selected_stage->parameters) {
-            if (parameter.id == "model") {
-                if (model_parameter != nullptr ||
-                    parameter.type != audio::preset::ParameterType::asset ||
-                    std::get_if<std::string>(&parameter.value) == nullptr) {
-                    result.error = "selected NAM stage requires one asset-valued model parameter";
-                    return result;
-                }
-                model_parameter = &parameter;
-            } else if (parameter.id == "model_quality_sha256") {
-                quality_identity = &parameter;
-            }
-        }
-        if (model_parameter == nullptr) {
-            result.error = "selected NAM stage has no asset-valued model parameter";
-            return result;
-        }
-        if (selected_stage->effect_version == 2U &&
-            (quality_identity == nullptr ||
-             quality_identity->type != audio::preset::ParameterType::string ||
-             std::get_if<std::string>(&quality_identity->value) == nullptr)) {
-            result.error = "selected NAM v2 stage has no model quality identity";
-            return result;
-        }
-
-        audio::preset::AssetRef expected_asset{
-            "nam-" + verified_entry->sha256.substr(0U, 60U),
-            audio::preset::AssetKind::nam_model,
-            "nam-models/" + verified_entry->sha256 + ".nam",
-            verified_entry->sha256,
-            audio::preset::AssetProvenance{
-                explicit_provenance(verified_entry->provenance.origin),
-                explicit_provenance(verified_entry->provenance.license),
-                explicit_provenance(verified_entry->provenance.attribution)}};
-        const auto existing_asset = std::find_if(
-            document.assets.begin(), document.assets.end(),
-            [&expected_asset](const audio::preset::AssetRef& asset) {
-                return asset.id == expected_asset.id;
-            });
-        const bool reuses_document_asset = existing_asset != document.assets.end();
-        if (reuses_document_asset && *existing_asset != expected_asset) {
-            result.error = "preset asset ID collides with different NAM metadata";
-            return result;
-        }
-        if (!reuses_document_asset &&
-            document.assets.size() >= audio::preset::kMaxAssets) {
-            result.error = "preset has no available asset slot for the selected NAM model";
-            return result;
-        }
-
-        audio::preset::PresetDocument candidate = document;
-        auto candidate_stage = std::find_if(
-            candidate.stages.begin(), candidate.stages.end(),
-            [stage_id](const audio::preset::Stage& stage) {
-                return stage.id == stage_id;
-            });
-        for (auto& parameter : candidate_stage->parameters) {
-            if (parameter.id == "model") parameter.value = expected_asset.id;
-            else if (parameter.id == "model_quality_sha256") {
-                parameter.value = expected_asset.sha256;
-            }
-        }
-        if (!reuses_document_asset) candidate.assets.push_back(expected_asset);
-        for (auto& scene : candidate.scenes) {
-            for (auto& override_value : scene.overrides) {
-                if (override_value.stage_id != stage_id) continue;
-                for (auto& parameter : override_value.parameters) {
-                    if (parameter.id == "model") {
-                        parameter.value = expected_asset.id;
-                    }
-                }
-            }
-        }
-        if (!audio::preset::validate(candidate, validation_error)) {
-            result.error = "NAM attachment would make the preset invalid: " +
-                           validation_error;
-            return result;
-        }
-
-        std::string source_bytes;
-        if (!read_verified_model(verified_entry->absolute_path,
-                                 expected_asset.sha256,
-                                 verified_entry->byte_length, source_bytes,
-                                 result.error)) {
-            return result;
-        }
-        fs::path packaged_path;
-        if (!package_model(preset_asset_root, expected_asset.sha256,
-                           source_bytes, packaged_path, result.error)) {
-            return result;
-        }
-        (void)packaged_path;
-
-        result.asset = expected_asset;
-        result.reused_existing_asset = reuses_document_asset;
-        document = std::move(candidate);
-        result.committed = true;
-        result.error.clear();
-        return result;
+        return attach_verified_model(
+            verified_entry->absolute_path, verified_entry->sha256,
+            verified_entry->byte_length, verified_entry->provenance,
+            stage_id, document, preset_asset_root);
     } catch (const std::exception& exception) {
+        UserNamModelPresetAttachmentResult result;
         result.error = std::string("NAM model preset attachment failed safely: ") +
                        exception.what();
         return result;
     } catch (...) {
+        UserNamModelPresetAttachmentResult result;
         result.error = "NAM model preset attachment failed safely";
+        return result;
+    }
+}
+
+UserNamModelPresetAttachmentResult attach_user_nam_model_pack_entry(
+    const UserNamModelPackScan& fresh_snapshot,
+    const std::string_view pack_id,
+    const std::string_view model_sha256,
+    const std::string_view stage_id,
+    audio::preset::PresetDocument& document,
+    const fs::path& preset_asset_root,
+    const UserNamModelLibraryLimits& limits) {
+    UserNamModelPresetAttachmentResult result;
+    try {
+        if (!fresh_snapshot.complete) {
+            result.error = "NAM pack attachment requires a complete fresh pack scan";
+            return result;
+        }
+        const auto pack = std::find_if(
+            fresh_snapshot.packs.begin(), fresh_snapshot.packs.end(),
+            [pack_id](const UserNamModelPack& candidate) {
+                return candidate.id == pack_id;
+            });
+        if (pack == fresh_snapshot.packs.end()) {
+            result.error = "selected NAM pack is absent from the fresh scan";
+            return result;
+        }
+        const auto selected_entry = std::find_if(
+            pack->entries.begin(), pack->entries.end(),
+            [model_sha256](const UserNamModelPackEntry& candidate) {
+                return candidate.sha256 == model_sha256;
+            });
+        if (selected_entry == pack->entries.end() ||
+            !valid_sha256(selected_entry->sha256)) {
+            result.error = "selected NAM hash is not a valid member of the requested pack";
+            return result;
+        }
+        std::string resolve_error;
+        const auto verified_entry = resolve_user_nam_model_pack_entry(
+            fresh_snapshot.root, pack_id, model_sha256, limits, resolve_error);
+        if (!verified_entry ||
+            verified_entry->relative_path != selected_entry->relative_path ||
+            verified_entry->byte_length != selected_entry->byte_length ||
+            verified_entry->label != selected_entry->label ||
+            verified_entry->provenance != selected_entry->provenance) {
+            result.error = resolve_error.empty()
+                ? "NAM pack member changed after the fresh pack scan"
+                : std::move(resolve_error);
+            return result;
+        }
+        return attach_verified_model(
+            verified_entry->absolute_path, verified_entry->sha256,
+            verified_entry->byte_length, verified_entry->provenance,
+            stage_id, document, preset_asset_root);
+    } catch (const std::exception& exception) {
+        result.error = std::string("NAM pack preset attachment failed safely: ") +
+                       exception.what();
+        return result;
+    } catch (...) {
+        result.error = "NAM pack preset attachment failed safely";
         return result;
     }
 }

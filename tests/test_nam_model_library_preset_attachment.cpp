@@ -209,6 +209,97 @@ void test_fresh_library_model_attaches_to_one_stage_and_all_scenes() {
             "same exact model reuses one preset asset on repeat attachment");
 }
 
+void test_fresh_pack_member_attaches_by_exact_hash() {
+    TemporaryDirectory temporary;
+    const auto library = temporary.path() / "library";
+    const tabletfx::nam::UserNamModelPackSource source{
+        source_fixture(), "Pack A2 fixture",
+        {"local test fixture", "NAM Core fixture", "NeuralAmpModelerCore"}};
+    const auto imported = tabletfx::nam::import_user_nam_model_pack(
+        library, {source});
+    require(imported.committed && imported.pack.entries.size() == 1U,
+            "fixture model imports as one complete native NAM pack");
+    const auto fresh = tabletfx::nam::scan_user_nam_model_packs(library);
+    require(fresh.committed && fresh.snapshot.complete &&
+                fresh.snapshot.packs.size() == 1U &&
+                fresh.snapshot.packs.front().entries.size() == 1U,
+            "fresh complete pack scan returns its exact member");
+
+    auto document = nam_preset();
+    const auto before = document;
+    const auto& member = fresh.snapshot.packs.front().entries.front();
+    const auto asset_root = temporary.path() / "preset-assets";
+    const auto attached = tabletfx::nam::attach_user_nam_model_pack_entry(
+        fresh.snapshot, fresh.snapshot.packs.front().id, member.sha256,
+        "stage.nam", document, asset_root);
+    require(attached.committed && !attached.reused_existing_asset &&
+                attached.asset.sha256 == member.sha256 &&
+                document.assets.size() == before.assets.size() + 1U,
+            "exact-hash pack member attaches as a new preset NAM asset");
+    require(attached.asset.provenance == member.provenance &&
+                file_bytes(asset_root / attached.asset.relative_path) ==
+                    file_bytes(member.absolute_path),
+            "pack assignment preserves declared provenance and exact model bytes");
+    const auto assigned_stage = std::find_if(
+        document.stages.begin(), document.stages.end(),
+        [](const Stage& stage) { return stage.id == "stage.nam"; });
+    require(assigned_stage != document.stages.end(),
+            "pack assignment keeps the explicitly selected NAM stage");
+    const auto assigned_model = std::find_if(
+        assigned_stage->parameters.begin(), assigned_stage->parameters.end(),
+        [](const Parameter& parameter) { return parameter.id == "model"; });
+    const auto assigned_quality_hash = std::find_if(
+        assigned_stage->parameters.begin(), assigned_stage->parameters.end(),
+        [](const Parameter& parameter) {
+            return parameter.id == "model_quality_sha256";
+        });
+    require(assigned_model != assigned_stage->parameters.end() &&
+                std::get<std::string>(assigned_model->value) == attached.asset.id &&
+                assigned_quality_hash != assigned_stage->parameters.end() &&
+                std::get<std::string>(assigned_quality_hash->value) == member.sha256,
+            "saved stage binds the selected model and exact quality identity");
+
+    auto missing_hash_document = before;
+    const auto missing_hash_original = missing_hash_document;
+    const auto missing_hash_root = temporary.path() / "missing-hash-assets";
+    const auto missing_hash = tabletfx::nam::attach_user_nam_model_pack_entry(
+        fresh.snapshot, fresh.snapshot.packs.front().id, std::string(64U, 'f'),
+        "stage.nam", missing_hash_document, missing_hash_root);
+    require(!missing_hash.committed && missing_hash_document == missing_hash_original &&
+                !std::filesystem::exists(missing_hash_root),
+            "a hash that is not a pack member leaves the preset and assets untouched");
+
+    const auto repeated = tabletfx::nam::attach_user_nam_model_pack_entry(
+        fresh.snapshot, fresh.snapshot.packs.front().id, member.sha256,
+        "stage.nam", document, asset_root);
+    require(repeated.committed && repeated.reused_existing_asset &&
+                document.assets.size() == before.assets.size() + 1U,
+            "repeat assignment reuses the same exact-hash preset asset");
+
+    std::string serialized;
+    std::string validation_error;
+    PresetDocument round_trip;
+    require(serialize(document, serialized, validation_error) &&
+                parse(serialized, round_trip, validation_error) &&
+                round_trip == document,
+            "pack-backed assignment preserves valid base and scene references");
+
+    auto stale_document = before;
+    const auto stale_original = stale_document;
+    const auto stale_asset_root = temporary.path() / "stale-pack-assets";
+    {
+        std::ofstream changed(member.absolute_path,
+                              std::ios::binary | std::ios::trunc);
+        changed << "changed after complete pack scan";
+    }
+    const auto stale = tabletfx::nam::attach_user_nam_model_pack_entry(
+        fresh.snapshot, fresh.snapshot.packs.front().id, member.sha256,
+        "stage.nam", stale_document, stale_asset_root);
+    require(!stale.committed && stale_document == stale_original &&
+                !std::filesystem::exists(stale_asset_root),
+            "changed pack bytes after scanning fail closed without preset or asset mutation");
+}
+
 void test_rejected_attachments_do_not_mutate_document_or_asset_root() {
     TemporaryDirectory temporary;
     const auto library = temporary.path() / "library";
@@ -307,19 +398,25 @@ PresetDocument clean_baseline_preset() {
 
 void test_attached_model_uses_prepared_guitar_graph_handoff() {
     TemporaryDirectory temporary;
-    const auto imported = tabletfx::nam::import_user_nam_model(
-        temporary.path() / "library", 1U, source_fixture(), "Local A2 fixture");
-    require(imported.committed, "runtime fixture model imports");
-    const auto fresh = tabletfx::nam::scan_user_nam_model_library(
+    const tabletfx::nam::UserNamModelPackSource source{
+        source_fixture(), "Local A2 fixture",
+        {"repository-local test fixture", "fixture terms", "NeuralAmpModelerCore"}};
+    const auto imported = tabletfx::nam::import_user_nam_model_pack(
+        temporary.path() / "library", {source});
+    require(imported.committed, "runtime fixture model imports in a native pack");
+    const auto fresh = tabletfx::nam::scan_user_nam_model_packs(
         temporary.path() / "library");
-    require(fresh.committed && fresh.snapshot.entries.size() == 1U,
-            "runtime fixture uses a freshly scanned model");
+    require(fresh.committed && fresh.snapshot.packs.size() == 1U &&
+                fresh.snapshot.packs.front().entries.size() == 1U,
+            "runtime fixture uses a freshly scanned pack member");
     auto attached_document = nam_preset();
     const auto asset_root = temporary.path() / "preset-assets";
-    const auto attached = tabletfx::nam::attach_user_nam_model_library_entry(
-        fresh.snapshot, fresh.snapshot.entries.front(), "stage.nam",
-        attached_document, asset_root);
-    require(attached.committed, "fresh library model attaches before graph preparation");
+    const auto& member = fresh.snapshot.packs.front().entries.front();
+    const auto attached = tabletfx::nam::attach_user_nam_model_pack_entry(
+        fresh.snapshot, fresh.snapshot.packs.front().id, member.sha256,
+        "stage.nam", attached_document, asset_root);
+    require(attached.committed,
+            "fresh pack model attaches before graph preparation");
 
     const std::filesystem::path root(TABLETFX_SOURCE_DIR);
     const auto guitar_path = root /
@@ -443,6 +540,7 @@ void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); 
 int main() {
     try {
         test_fresh_library_model_attaches_to_one_stage_and_all_scenes();
+        test_fresh_pack_member_attaches_by_exact_hash();
         test_rejected_attachments_do_not_mutate_document_or_asset_root();
         test_attached_model_uses_prepared_guitar_graph_handoff();
         std::cout << "NAM model preset attachment tests passed\n";

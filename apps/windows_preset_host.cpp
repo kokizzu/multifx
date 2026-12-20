@@ -69,8 +69,14 @@ struct Options final {
         std::string label;
         AssetProvenance provenance;
     };
+    struct NamPackAssignment final {
+        std::string pack_id;
+        std::string model_sha256;
+        std::string stage_id;
+    };
     std::optional<NamSelection> initial_nam_selection;
     std::optional<NamSelection> offline_nam_assignment;
+    std::optional<NamPackAssignment> offline_nam_pack_assignment;
     std::optional<NamImport> nam_import;
     std::vector<tabletfx::nam::UserNamModelPackSource> nam_pack_sources;
     std::optional<std::string> nam_import_origin;
@@ -141,6 +147,9 @@ void print_usage(const char* executable) {
               << "       " << executable
               << " --preset FILE --save-as FILE --nam-library-user DIR"
                  " --nam-model-assign SLOT_1_TO_9 RELATIVE_PATH STAGE_ID\n"
+              << "       " << executable
+              << " --preset FILE --save-as FILE --nam-library-user DIR"
+                 " --nam-pack-assign PACK_ID SHA256 STAGE_ID\n"
               << "Loads up to 16 versioned preset JSON files. The first preset\n"
               << "starts by default; --scene applies only to that first file.\n\n"
               << "Controls:\n"
@@ -190,6 +199,14 @@ bool parse_size(std::string_view text, std::size_t& value) noexcept {
     const auto result = std::from_chars(text.data(), text.data() + text.size(),
                                         value);
     return result.ec == std::errc{} && result.ptr == text.data() + text.size();
+}
+
+bool is_sha256_hex(std::string_view text) noexcept {
+    return text.size() == 64U &&
+        std::all_of(text.begin(), text.end(), [](const char value) {
+            return (value >= '0' && value <= '9') ||
+                   (value >= 'a' && value <= 'f');
+        });
 }
 
 const tabletfx::nam::UserNamModelLibraryEntry* find_nam_entry(
@@ -384,6 +401,27 @@ bool parse_options(int argc, char** argv, Options& options,
             } else {
                 options.offline_nam_assignment = std::move(selection);
             }
+        } else if (argument == "--nam-pack-assign") {
+            if (options.offline_nam_pack_assignment) {
+                error = "--nam-pack-assign may be supplied only once";
+                return false;
+            }
+            if (index + 3 >= argc || argv[index + 1][0] == '\0' ||
+                argv[index + 2][0] == '\0' || argv[index + 3][0] == '\0' ||
+                std::string_view(argv[index + 1]).starts_with("--") ||
+                std::string_view(argv[index + 2]).starts_with("--") ||
+                std::string_view(argv[index + 3]).starts_with("--")) {
+                error = "--nam-pack-assign requires PACK_ID, SHA256, and STAGE_ID";
+                return false;
+            }
+            if (!is_sha256_hex(argv[index + 1]) ||
+                !is_sha256_hex(argv[index + 2])) {
+                error = "--nam-pack-assign requires 64-character lowercase hexadecimal PACK_ID and SHA256 values";
+                return false;
+            }
+            options.offline_nam_pack_assignment = Options::NamPackAssignment{
+                argv[index + 1], argv[index + 2], argv[index + 3]};
+            index += 3;
         } else if (argument == "--import-nam-model") {
             if (index + 3 >= argc || argv[index + 1][0] == '\0' ||
                 argv[index + 2][0] == '\0' || argv[index + 3][0] == '\0') {
@@ -569,7 +607,7 @@ bool parse_options(int argc, char** argv, Options& options,
     if (!options.help && options.preset_paths.empty() &&
         !options.list_cabinet_irs && !options.list_nam_models &&
         !options.list_nam_packs && !options.nam_import &&
-        !options.import_nam_pack) {
+        !options.import_nam_pack && !options.offline_nam_pack_assignment) {
         error = "at least one --preset file is required";
         return false;
     }
@@ -596,6 +634,11 @@ bool parse_options(int argc, char** argv, Options& options,
         error = "NAM model selection requires --nam-library-user DIR";
         return false;
     }
+    if (options.offline_nam_pack_assignment &&
+        options.nam_user_library_path.empty()) {
+        error = "NAM pack assignment requires --nam-library-user DIR";
+        return false;
+    }
     if (!options.nam_runtime_stage_id.empty() &&
         options.nam_user_library_path.empty()) {
         error = "--nam-stage requires --nam-library-user DIR";
@@ -610,6 +653,7 @@ bool parse_options(int argc, char** argv, Options& options,
         (options.list_nam_packs || options.nam_import || options.import_nam_pack ||
          options.initial_nam_selection ||
          options.offline_nam_assignment || !options.preset_paths.empty() ||
+         options.offline_nam_pack_assignment ||
          !options.initial_scene.empty() || !options.save_as_path.empty() ||
          !options.nam_runtime_stage_id.empty() ||
          options.list_cabinet_irs || options.initial_cabinet_ir_selection ||
@@ -624,6 +668,7 @@ bool parse_options(int argc, char** argv, Options& options,
     if (options.list_nam_packs &&
         (options.list_nam_models || options.nam_import || options.import_nam_pack ||
          options.initial_nam_selection || options.offline_nam_assignment ||
+         options.offline_nam_pack_assignment ||
          !options.preset_paths.empty() || !options.initial_scene.empty() ||
          !options.save_as_path.empty() || !options.nam_runtime_stage_id.empty() ||
          options.list_cabinet_irs || options.initial_cabinet_ir_selection ||
@@ -639,6 +684,7 @@ bool parse_options(int argc, char** argv, Options& options,
         (options.list_nam_models || options.list_nam_packs || options.import_nam_pack ||
          options.initial_nam_selection ||
          options.offline_nam_assignment || !options.preset_paths.empty() ||
+         options.offline_nam_pack_assignment ||
          !options.initial_scene.empty() || !options.save_as_path.empty() ||
          !options.nam_runtime_stage_id.empty() || options.list_cabinet_irs ||
          options.initial_cabinet_ir_selection ||
@@ -653,6 +699,7 @@ bool parse_options(int argc, char** argv, Options& options,
     if (options.import_nam_pack &&
         (options.list_nam_models || options.list_nam_packs || options.nam_import ||
          options.initial_nam_selection || options.offline_nam_assignment ||
+         options.offline_nam_pack_assignment ||
          !options.preset_paths.empty() || !options.initial_scene.empty() ||
          !options.save_as_path.empty() || !options.nam_runtime_stage_id.empty() ||
          options.list_cabinet_irs || options.initial_cabinet_ir_selection ||
@@ -662,6 +709,11 @@ bool parse_options(int argc, char** argv, Options& options,
          !options.calibration_reference_recording_path.empty() ||
          options.calibration_reference_level_set)) {
         error = "--import-nam-pack cannot be combined with other NAM, preset, or calibration operations";
+        return false;
+    }
+    if ((options.initial_nam_selection || options.offline_nam_assignment) &&
+        options.offline_nam_pack_assignment) {
+        error = "per-slot NAM selection and --nam-pack-assign are mutually exclusive";
         return false;
     }
     if (options.initial_nam_selection && options.offline_nam_assignment) {
@@ -687,9 +739,23 @@ bool parse_options(int argc, char** argv, Options& options,
         error = "--nam-model-assign requires --save-as FILE";
         return false;
     }
+    if (options.offline_nam_pack_assignment &&
+        options.preset_paths.size() != 1U) {
+        error = "--nam-pack-assign requires exactly one --preset file";
+        return false;
+    }
+    if (options.offline_nam_pack_assignment && options.save_as_path.empty()) {
+        error = "--nam-pack-assign requires --save-as FILE";
+        return false;
+    }
     if (options.offline_nam_assignment &&
         !options.nam_runtime_stage_id.empty()) {
         error = "--nam-stage cannot be combined with offline --nam-model-assign";
+        return false;
+    }
+    if (options.offline_nam_pack_assignment &&
+        !options.nam_runtime_stage_id.empty()) {
+        error = "--nam-stage cannot be combined with offline --nam-pack-assign";
         return false;
     }
     if (options.offline_nam_assignment &&
@@ -700,6 +766,20 @@ bool parse_options(int argc, char** argv, Options& options,
          !options.calibration_reference_recording_path.empty() ||
          options.calibration_reference_level_set)) {
         error = "--nam-model-assign cannot be combined with Cabinet IR or calibration options";
+        return false;
+    }
+    if (options.offline_nam_pack_assignment &&
+        (options.list_nam_models || options.list_nam_packs ||
+         options.nam_import || options.import_nam_pack ||
+         options.initial_nam_selection || options.offline_nam_assignment ||
+         !options.initial_scene.empty() ||
+         options.list_cabinet_irs || options.initial_cabinet_ir_selection ||
+         !options.cabinet_ir_user_library_path.empty() ||
+         !options.cabinet_ir_factory_library_path.empty() ||
+         !options.input_calibration_profile_path.empty() ||
+         !options.calibration_reference_recording_path.empty() ||
+         options.calibration_reference_level_set)) {
+        error = "--nam-pack-assign cannot be combined with other NAM, Cabinet IR, or calibration operations";
         return false;
     }
     if (options.list_cabinet_irs && !options.preset_paths.empty()) {
@@ -1023,6 +1103,53 @@ int main(int argc, char** argv) {
                                       options.preset_paths, error)) {
         std::cerr << "Invalid --save-as destination: " << error << '\n';
         return 2;
+    }
+    if (options.offline_nam_pack_assignment) {
+        const auto& selection = *options.offline_nam_pack_assignment;
+        auto& target_document = presets.front();
+        std::filesystem::path output_asset_root;
+        if (!preset_host::asset_root_for_preset(
+                options.save_as_path, output_asset_root, error) ||
+            output_asset_root != preset_asset_roots.front()) {
+            if (error.empty()) {
+                error = "NAM pack assignment Save As must stay in the source preset asset root";
+            }
+            std::cerr << "Could not assign NAM pack member: " << error << '\n';
+            return 2;
+        }
+        if (!preset_host::validate_asset_save_as_destination(
+                options.preset_paths.front(), options.save_as_path,
+                target_document, error)) {
+            std::cerr << "Could not assign NAM pack member: " << error << '\n';
+            return 2;
+        }
+
+        tabletfx::nam::UserNamModelPackScan pack_library;
+        if (!scan_nam_packs(options.nam_user_library_path, pack_library,
+                            error)) {
+            std::cerr << "Could not scan NAM model packs: " << error << '\n';
+            return 1;
+        }
+        const auto attached =
+            tabletfx::nam::attach_user_nam_model_pack_entry(
+                pack_library, selection.pack_id, selection.model_sha256,
+                selection.stage_id, target_document, preset_asset_roots.front());
+        if (!attached.committed) {
+            std::cerr << "Could not assign NAM pack member to stage '"
+                      << selection.stage_id << "': " << attached.error << '\n';
+            return 1;
+        }
+        if (!save_as_file(options.save_as_path, target_document,
+                          options.preset_paths, error)) {
+            std::cerr << "Could not save NAM pack assignment: " << error << '\n';
+            return 1;
+        }
+        std::cout << "Assigned NAM pack member pack=" << selection.pack_id
+                  << " sha256=" << attached.asset.sha256
+                  << " path=" << attached.asset.relative_path
+                  << " to stage=" << selection.stage_id
+                  << " and saved " << options.save_as_path.string() << '\n';
+        return 0;
     }
     if (!options.initial_scene.empty() &&
         std::none_of(presets.front().scenes.begin(), presets.front().scenes.end(),
