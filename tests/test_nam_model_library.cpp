@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include <stdexcept>
 #include <string>
 
@@ -66,8 +67,22 @@ void test_import_and_resolve_exact_hash_model() {
     require(imported.entry.inspection.sample_rate_hz == 48000.0 &&
                 !imported.entry.inspection.sample_rate_assumed,
             "library accepted an assumed or non-48-kHz model rate");
+    require(tabletfx::nam::calibration_metadata_status(
+                imported.entry.inspection.metadata) ==
+                tabletfx::nam::CalibrationMetadataStatus::Partial,
+            "library entry did not expose the fixture's partial calibration metadata");
     require(imported.entry.provenance.origin == "local test fixture",
             "existing provenance fields were not retained");
+    std::ifstream sidecar_input(imported.entry.absolute_path.parent_path() /
+                                "metadata.json", std::ios::binary);
+    require(static_cast<bool>(sidecar_input),
+            "user NAM metadata sidecar could not be opened for privacy verification");
+    const std::string sidecar_text((std::istreambuf_iterator<char>(sidecar_input)),
+                                   std::istreambuf_iterator<char>());
+    require(sidecar_text.find("input_level_dbu") == std::string::npos &&
+                sidecar_text.find("output_level_dbu") == std::string::npos &&
+                sidecar_text.find("device_id") == std::string::npos,
+            "model-level or machine-local calibration leaked into the library sidecar");
 
     std::string error;
     const auto resolved = tabletfx::nam::resolve_user_nam_model(

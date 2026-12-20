@@ -656,6 +656,25 @@ InspectionErrorCode InspectionError::code() const noexcept {
     return code_;
 }
 
+CalibrationMetadataStatus calibration_metadata_status(
+    const ModelMetadata& metadata) noexcept {
+    const auto valid_level = [](const std::optional<double>& value) noexcept {
+        return !value.has_value() ||
+            (std::isfinite(*value) &&
+             *value >= kProjectNamCalibrationMetadataMinDbU &&
+             *value <= kProjectNamCalibrationMetadataMaxDbU);
+    };
+    if (!valid_level(metadata.input_level_dbu) ||
+        !valid_level(metadata.output_level_dbu)) {
+        return CalibrationMetadataStatus::Invalid;
+    }
+    const bool has_input = metadata.input_level_dbu.has_value();
+    const bool has_output = metadata.output_level_dbu.has_value();
+    if (has_input && has_output) return CalibrationMetadataStatus::Complete;
+    if (has_input || has_output) return CalibrationMetadataStatus::Partial;
+    return CalibrationMetadataStatus::Missing;
+}
+
 Inspection inspect_nam_document(std::string_view document,
                                 const InspectionLimits& limits) {
     return Parser(document, limits).run();

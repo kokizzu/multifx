@@ -2,9 +2,11 @@
 
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -64,6 +66,41 @@ void test_inspects_bounded_metadata_without_loading_weights() {
                 info.metadata.input_level_dbu == 12.0 &&
                 info.metadata.loudness_db == -21.5,
             "model metadata or Unicode escape decoding changed");
+    require(tabletfx::nam::calibration_metadata_status(info.metadata) ==
+                tabletfx::nam::CalibrationMetadataStatus::Complete,
+            "complete embedded input/output calibration metadata was not identified");
+}
+
+void test_calibration_metadata_status_is_bounded_and_non_mutating() {
+    tabletfx::nam::ModelMetadata metadata;
+    require(tabletfx::nam::calibration_metadata_status(metadata) ==
+                tabletfx::nam::CalibrationMetadataStatus::Missing,
+            "absent embedded calibration metadata was not reported as missing");
+
+    metadata.input_level_dbu = 14.76;
+    require(tabletfx::nam::calibration_metadata_status(metadata) ==
+                tabletfx::nam::CalibrationMetadataStatus::Partial,
+            "one embedded calibration level was not reported as partial");
+    metadata.output_level_dbu = -12.0;
+    require(tabletfx::nam::calibration_metadata_status(metadata) ==
+                tabletfx::nam::CalibrationMetadataStatus::Complete,
+            "two supported embedded calibration levels were not reported as complete");
+    metadata.input_level_dbu = tabletfx::nam::kProjectNamCalibrationMetadataMinDbU;
+    metadata.output_level_dbu = tabletfx::nam::kProjectNamCalibrationMetadataMaxDbU;
+    require(tabletfx::nam::calibration_metadata_status(metadata) ==
+                tabletfx::nam::CalibrationMetadataStatus::Complete,
+            "inclusive project calibration metadata boundaries were rejected");
+    metadata.input_level_dbu = 14.76;
+    metadata.output_level_dbu = tabletfx::nam::kProjectNamCalibrationMetadataMaxDbU + 0.01;
+    require(tabletfx::nam::calibration_metadata_status(metadata) ==
+                tabletfx::nam::CalibrationMetadataStatus::Invalid &&
+                metadata.input_level_dbu == 14.76,
+            "out-of-policy output metadata was not reported invalid or was modified");
+    metadata.output_level_dbu = std::numeric_limits<double>::quiet_NaN();
+    require(tabletfx::nam::calibration_metadata_status(metadata) ==
+                tabletfx::nam::CalibrationMetadataStatus::Invalid &&
+                metadata.input_level_dbu == 14.76,
+            "non-finite metadata was not reported invalid or mutated its input level");
 }
 
 void test_unknown_architecture_is_inspectable_but_not_guessed() {
@@ -140,6 +177,10 @@ void test_rejects_unsafe_weight_and_rate_values() {
         [] { (void)tabletfx::nam::inspect_nam_document(
             R"({"version":"0.7.0","architecture":"Linear","config":{},"weights":[],"sample_rate":1e9999})"); },
         "out-of-range sample rate was accepted");
+    expect_error(tabletfx::nam::InspectionErrorCode::InvalidNumber,
+        [] { (void)tabletfx::nam::inspect_nam_document(
+            R"({"version":"0.7.0","architecture":"Linear","config":{},"weights":[],"metadata":{"input_level_dbu":1e999}})"); },
+        "non-finite embedded calibration metadata was accepted");
     expect_error(tabletfx::nam::InspectionErrorCode::InvalidMetadata,
         [] { (void)tabletfx::nam::inspect_nam_document(
             R"({"version":"0.7.0","architecture":"Linear","config":{},"weights":[],"metadata":{"gain":2.0}})"); },
@@ -239,6 +280,7 @@ int main() {
     try {
         test_sha256_vectors();
         test_inspects_bounded_metadata_without_loading_weights();
+        test_calibration_metadata_status_is_bounded_and_non_mutating();
         test_unknown_architecture_is_inspectable_but_not_guessed();
         test_missing_sample_rate_is_explicitly_assumed();
         test_nested_model_weights_are_counted();

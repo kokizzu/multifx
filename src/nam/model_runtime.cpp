@@ -379,10 +379,17 @@ NamAmpModel NamAmpModel::load_document(
         std::bit_cast<std::uint32_t>(options.input_compensation_db),
         std::memory_order_relaxed);
     if (options.input_calibration_reference_db_u.has_value() &&
-        impl->inspection.metadata.input_level_dbu.has_value()) {
-        impl->input_calibration_adjustment_db = static_cast<float>(
+        impl->inspection.metadata.input_level_dbu.has_value() &&
+        calibration_metadata_status(impl->inspection.metadata) !=
+            CalibrationMetadataStatus::Invalid) {
+        const double adjustment_db =
             *options.input_calibration_reference_db_u -
-            *impl->inspection.metadata.input_level_dbu);
+            *impl->inspection.metadata.input_level_dbu;
+        if (std::isfinite(adjustment_db) &&
+            std::isfinite(static_cast<float>(adjustment_db))) {
+            impl->input_calibration_adjustment_db =
+                static_cast<float>(adjustment_db);
+        }
     }
     impl->input_compensation_gain = std::pow(
         10.0F, (options.input_compensation_db +

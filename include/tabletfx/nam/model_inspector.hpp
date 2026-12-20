@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <stdexcept>
@@ -71,6 +72,25 @@ struct ModelMetadata {
     std::optional<double> loudness_db;
     std::optional<double> gain;
 };
+
+// This is an application acceptance bound for automatic calibration metadata,
+// not a range required by the NAM file format. It follows the conservative
+// per-field bound used by ToneGrid while leaving the original metadata visible.
+inline constexpr double kProjectNamCalibrationMetadataMinDbU = -60.0;
+inline constexpr double kProjectNamCalibrationMetadataMaxDbU = 60.0;
+
+enum class CalibrationMetadataStatus : std::uint8_t {
+    Missing,
+    Partial,
+    Complete,
+    Invalid,
+};
+
+// Reports only the embedded model-level input/output levels. Machine-local
+// interface calibration profiles are stored separately and are not represented
+// here. The function is allocation-free and safe for UI/status reads.
+[[nodiscard]] CalibrationMetadataStatus calibration_metadata_status(
+    const ModelMetadata& metadata) noexcept;
 
 struct Inspection {
     // Hash of the exact imported bytes; this is distinct from NAM's optional

@@ -819,6 +819,10 @@ void test_interface_calibration_is_metadata_aware_and_composes_once() {
     auto no_reference_model = tabletfx::nam::NamAmpModel::load_file(model_path);
     require(no_reference_model.input_calibration_adjustment_db() == 0.0F,
             "absent endpoint calibration did not keep NAM input at its neutral default");
+    require(tabletfx::nam::calibration_metadata_status(
+                no_reference_model.inspection().metadata) ==
+                tabletfx::nam::CalibrationMetadataStatus::Partial,
+            "partial model-level calibration status was not preserved by runtime inspection");
 
     std::ifstream input(model_path, std::ios::binary);
     require(static_cast<bool>(input), "NAM fixture could not be reopened for metadata check");
@@ -832,6 +836,28 @@ void test_interface_calibration_is_metadata_aware_and_composes_once() {
     require(metadata_comma != std::string::npos &&
                 metadata_line_end != std::string::npos,
             "NAM fixture input calibration metadata could not be isolated");
+    std::string out_of_policy_document = document;
+    const auto calibration_value = out_of_policy_document.find("14.76", metadata_key);
+    require(calibration_value != std::string::npos,
+            "NAM fixture calibration value could not be located for the range regression");
+    out_of_policy_document.replace(calibration_value, 5U, "60.01");
+    auto out_of_policy_model = tabletfx::nam::NamAmpModel::load_document(
+        std::move(out_of_policy_document), reference_options);
+    require(tabletfx::nam::calibration_metadata_status(
+                out_of_policy_model.inspection().metadata) ==
+                tabletfx::nam::CalibrationMetadataStatus::Invalid &&
+                out_of_policy_model.input_calibration_adjustment_db() == 0.0F,
+            "out-of-policy embedded level did not leave automatic calibration neutral");
+    auto neutral_reference_model = tabletfx::nam::NamAmpModel::load_file(model_path);
+    std::vector<float> out_of_policy_audio(
+        guitar.interleaved.begin(), guitar.interleaved.begin() +
+            static_cast<std::ptrdiff_t>(frames * 2U));
+    std::vector<float> neutral_reference_audio = out_of_policy_audio;
+    out_of_policy_model.process(out_of_policy_audio, 2U);
+    neutral_reference_model.process(neutral_reference_audio, 2U);
+    require(out_of_policy_audio == neutral_reference_audio,
+            "invalid calibration metadata changed model audio instead of staying neutral");
+
     document.erase(metadata_comma, metadata_line_end - metadata_comma);
     auto missing_metadata = tabletfx::nam::NamAmpModel::load_document(
         std::move(document), reference_options);
