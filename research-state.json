@@ -22591,6 +22591,35 @@
       "qualification": "The status and neutral fallback are project-authored and do not claim universal NAM metadata bounds or ToneGrid DSP parity. ToneGrid main was rechecked at d1c6c58d9d4c36f3e6686228d0570c43df66004e. No ToneGrid code or content assets were copied.",
       "implementation_commit": "361504003b66c6d51f0367b8d2a96064ab69d939",
       "status": "Published in 361504003b66c6d51f0367b8d2a96064ab69d939. Native inspector, runtime, library, and attachment regressions pass; targeted MinGW compiles the changed production code. The metadata status adds 0% callback work by construction; no CPU percentage was measured because the query is outside DSP processing."
+    },
+    {
+      "name": "ToneGrid-inspired Windows NAM library CLI",
+      "date": "2026-12-20",
+      "category": "NAM local library and saved-stage model assignment",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "verified_at": "2026-12-20"
+      },
+      "feature": "Windows preset-host CLI lists/imports local NAM models into nine bounded slots, assigns an exact-hash library entry to an explicit saved nam-amp stage with a separate Save As destination, and cycles candidate models through the existing prepared graph handoff.",
+      "project_policy": "Public slot numbers are 1 through 9. Model bytes remain user-provided and exact-hash verified. Assignment does not overwrite the source preset. Library output reports Missing, Partial, Complete, or Invalid embedded input/output dBu metadata; device-specific ADC profiles remain local and are not copied into model sidecars. This is an independent host integration and does not copy ToneGrid code or claim ToneGrid DSP or sound parity.",
+      "verification": {
+        "windows_build": "make -s windows-cross-build succeeds and links the Windows host against tabletfx_nam_user_library.",
+        "native_regressions": "make -s test-windows-preset-host-support test-nam-model-library test-nam-model-library-preset-attachment test-preset-document test-preset-graph-runtime test-wasapi-preset-graph-processor passes. Windows preset-host portable tests pass 8/8; NAM library, attachment, preset document/runtime, and WASAPI graph-processor tests pass.",
+        "windows_cli_integration": "scripts/test_windows_preset_host.py now covers local A2 import/list, Partial input-level status, exact-hash stage assignment to a new preset, unchanged source preset, and failure rollback. It was not executed because Wine is unavailable in this environment; rerun on Windows or with Wine.",
+        "performance": "Existing local A2 Guitar-TECHS route benchmark on AMD Ryzen 9 5950X, 48 kHz stereo, 128-frame / 2.666667 ms callback: runtime preparation 21.242236 ms; p50/p95/p99/p99.9/max 5.064900/7.011188/8.197350/10.736175/14.249250% of budget; 0/5,000 misses; 0 algorithmic-latency samples; 388,204 B known route lower bound. This is whole-route steady playback, not incremental NAM-only cost; process RSS delta is process-wide. Transition-overlap CPU is not isolated.",
+        "audio_boundary": "NAM selection and preparation occur on the control path. Stable playback retains one active NAM engine per scene; the host decodes endpoint PCM once, processes the shared Float32 graph, then encodes once. No per-effect ADC/DAC conversion, new DSP stage, or audio callback file I/O is introduced.",
+        "publication": "Implementation commit 3c2e91d58e2dd6b71c52035ffba278a6e1bf6f83 is verified on origin/main at zero ahead/behind."
+      },
+      "remaining": [
+        "Execute the authored Windows CLI integration smoke on Windows or with Wine.",
+        "Complete the Linux/JACK NAM library route and its prerecorded-guitar no-gap regression.",
+        "Android still lacks an app/SDK/device integration shell.",
+        "Manually verify physical Windows audio and audible model changes; transition-overlap CPU remains unmeasured."
+      ],
+      "qualification": "The benchmark is a whole-route steady-state measurement using a local example capture; its 7.011188% p95 and 14.249250% maximum must not be presented as the NAM model's marginal DSP use. Known route memory is a lower bound. No external NAM files or ToneGrid code/assets were copied.",
+      "implementation_commit": "3c2e91d58e2dd6b71c52035ffba278a6e1bf6f83",
+      "status": "Published and verified on origin/main. MinGW cross-build and native control/graph regressions pass. Windows filesystem CLI integration was not run because Wine is absent; physical playback and transition-overlap CPU remain open."
     }
   ],
   "constraints": [
