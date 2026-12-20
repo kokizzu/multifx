@@ -200,7 +200,16 @@ latency, and memory reporting aligned across the interface and DSP.
   stale or changed assets, and hash-ID collisions leave the preset untouched.
   This is a control-thread library operation and adds 0% callback DSP, state,
   buffers, conversion, or fixed latency; host pickers and live-device checks
-  remain separate work.
+  remain separate work. The Windows WASAPI preset host supports explicit user
+  and factory roots, read-only listing, and initial selection by collection plus
+  safe relative path. Its `i` control cycles the fresh startup snapshot and
+  prepares exact-hash packaging and the next graph off the callback before the
+  existing sample-counted handoff. Stale bytes or a preset without one Cabinet
+  slot preserve the active graph. The route adds no effect or conversion; the
+  existing Cabinet processor remains in the shared Float32 chain. Windows
+  filesystem runtime and physical endpoint behavior are not verified by the
+  cross-build. Linux host selection, Android integration, persistent native
+  lock/bypass, and transition-overlap CPU remain open.
 - Implement project-authored algorithms and UI/workflows using the project’s
   own code, tests, defaults, and performance measurements. ToneGrid's original
   code is AGPL-3.0-only, and its bundled NAM captures, IRs, lesson media, logos,

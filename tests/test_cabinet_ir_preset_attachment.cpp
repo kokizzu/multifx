@@ -193,6 +193,51 @@ void test_stale_or_incomplete_library_leaves_document_unchanged() {
             "changed source bytes are rejected without partial attachment or packaging");
 }
 
+void test_host_style_selection_uses_exact_collection_and_relative_path() {
+    TemporaryDirectory temporary;
+    const auto user_root = temporary.path() / "user";
+    std::filesystem::create_directories(user_root / "rooms");
+    write_ir(user_root / "rooms" / "small.wav", 0.45F);
+    write_ir(user_root / "rooms" / "wide.wav", 0.75F);
+    const auto scan = scan_cabinet_ir_library(user_root, {});
+    require(scan.complete && scan.entries.size() == 2U,
+            "the host-selection fixture indexes both local IRs");
+
+    const auto selected = std::find_if(
+        scan.entries.begin(), scan.entries.end(), [](const auto& entry) {
+            return entry.relative_path == std::filesystem::path("rooms/wide.wav");
+        });
+    require(selected != scan.entries.end(),
+            "the selected relative path resolves within the requested collection");
+
+    auto document = cabinet_preset();
+    const auto asset_root = temporary.path() / "preset.assets";
+    const auto attached = attach_cabinet_ir_library_entry(
+        scan, CabinetIrLibraryCollection::user,
+        std::filesystem::path("rooms/wide.wav"), document, asset_root);
+    require(attached.committed && attached.asset.sha256 == selected->sha256,
+            "a host can select and attach an exact collection-relative library entry");
+
+    auto unchanged = cabinet_preset();
+    const auto before = unchanged;
+    const auto traversal = attach_cabinet_ir_library_entry(
+        scan, CabinetIrLibraryCollection::user,
+        std::filesystem::path("rooms/../rooms/wide.wav"), unchanged,
+        temporary.path() / "traversal.assets");
+    require(!traversal.committed && unchanged == before &&
+                !std::filesystem::exists(temporary.path() / "traversal.assets"),
+            "path traversal is rejected before changing the preset or creating assets");
+
+    const auto wrong_collection = attach_cabinet_ir_library_entry(
+        scan, CabinetIrLibraryCollection::factory,
+        std::filesystem::path("rooms/wide.wav"), unchanged,
+        temporary.path() / "wrong-collection.assets");
+    require(!wrong_collection.committed && unchanged == before &&
+                !std::filesystem::exists(
+                    temporary.path() / "wrong-collection.assets"),
+            "selection cannot silently fall back to a different collection");
+}
+
 void test_missing_ambiguous_and_malformed_stage_are_rejected() {
     TemporaryDirectory temporary;
     const auto user_root = temporary.path() / "user";
@@ -278,8 +323,10 @@ void test_packaged_attachment_runs_through_prepared_graph() {
 
     const auto asset_root = temporary.path() / "preset.assets";
     const auto attached = attach_cabinet_ir_library_entry(
-        scan, scan.entries.front(), document, asset_root);
-    require(attached.committed, "selected IR is safely attached before graph preparation");
+        scan, scan.entries.front().collection, scan.entries.front().relative_path,
+        document, asset_root);
+    require(attached.committed,
+            "host-selected IR is safely attached before graph preparation");
 
     PresetGraphRuntime runtime;
     require(runtime.configure(48000.0F, 2U, 128U, error),
@@ -341,6 +388,7 @@ int main() {
     try {
         test_attachment_updates_base_and_scene_atomically();
         test_stale_or_incomplete_library_leaves_document_unchanged();
+        test_host_style_selection_uses_exact_collection_and_relative_path();
         test_missing_ambiguous_and_malformed_stage_are_rejected();
         test_packaged_attachment_runs_through_prepared_graph();
         std::cout << "Cabinet IR preset attachment tests passed\n";

@@ -25,4 +25,14 @@ struct CabinetIrPresetAttachmentResult {
     preset::PresetDocument& document,
     const std::filesystem::path& preset_asset_root);
 
+// Resolve a host selection by its explicit user/factory collection and
+// library-relative path, then perform the same fresh-snapshot attachment.
+// Absolute paths and traversal components are rejected before packaging.
+[[nodiscard]] CabinetIrPresetAttachmentResult attach_cabinet_ir_library_entry(
+    const CabinetIrLibraryScan& fresh_snapshot,
+    CabinetIrLibraryCollection collection,
+    const std::filesystem::path& relative_path,
+    preset::PresetDocument& document,
+    const std::filesystem::path& preset_asset_root);
+
 } // namespace tabletfx::audio

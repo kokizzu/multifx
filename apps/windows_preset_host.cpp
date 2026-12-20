@@ -1,4 +1,5 @@
 #include "tabletfx/audio/preset_document.hpp"
+#include "tabletfx/audio/cabinet_ir_preset_attachment.hpp"
 #include "tabletfx/audio/input_calibration_profile.hpp"
 #include "tabletfx/audio/preset_tail_budget.hpp"
 #include "tabletfx/audio/wasapi_backend.hpp"
@@ -44,13 +45,18 @@ struct Options final {
     std::filesystem::path save_as_path;
     std::filesystem::path input_calibration_profile_path;
     std::filesystem::path calibration_reference_recording_path;
+    std::filesystem::path cabinet_ir_user_library_path;
+    std::filesystem::path cabinet_ir_factory_library_path;
     std::string initial_scene;
+    std::optional<std::pair<CabinetIrLibraryCollection, std::filesystem::path>>
+        initial_cabinet_ir_selection;
     std::size_t calibration_recording_channel = 0U;
     double calibration_reference_level_dbu = 0.0;
     double calibration_tone_frequency_hz = 1000.0;
     input_calibration::ReferenceSource calibration_reference_source =
         input_calibration::ReferenceSource::manual;
     bool calibration_reference_level_set = false;
+    bool list_cabinet_irs = false;
     bool help = false;
 };
 
@@ -69,11 +75,22 @@ void print_usage(const char* executable) {
     std::cout << "Usage: " << executable
               << " --preset FILE [--preset FILE ...] [--scene ID]"
                  " [--save-as FILE] [--input-calibration-profile FILE]\n"
+                 " [--cabinet-ir-library-user DIR]"
+                 " [--cabinet-ir-library-factory DIR]"
+                 " [--cabinet-ir-select user|factory RELATIVE_PATH]"
+                 " [--list-cabinet-irs]\n"
                  " [--calibration-reference-recording WAV"
                  " --calibration-reference-dbu DBU]\n"
                  " [--calibration-recording-channel INDEX]"
                  " [--calibration-tone-hz HZ]"
                  " [--calibration-reference-source manual|manufacturer]\n"
+              << "       " << executable
+              << " --list-cabinet-irs --cabinet-ir-library-user DIR"
+                 " [--cabinet-ir-library-factory DIR]\n"
+              << "       " << executable
+              << " --preset FILE --cabinet-ir-select user|factory RELATIVE_PATH"
+                 " --cabinet-ir-library-user DIR"
+                 " [--cabinet-ir-library-factory DIR]\n"
               << "Loads up to 16 versioned preset JSON files. The first preset\n"
               << "starts by default; --scene applies only to that first file.\n\n"
               << "Controls:\n"
@@ -86,6 +103,7 @@ void print_usage(const char* executable) {
               << "  t       toggle the selected stage with a 256-frame fade\n"
               << "  e       edit a selected stage's numeric or choice parameter\n"
               << "  w       save the active preset to the --save-as destination\n"
+              << "  i       attach the next verified Cabinet IR and crossfade\n"
               << "  q       stop audio and quit\n\n"
               << "The host accepts only the native preset graph's supported stages.\n"
               << "Failed preset or scene requests leave the active graph playing.\n"
@@ -137,6 +155,39 @@ bool parse_options(int argc, char** argv, Options& options,
                 return false;
             }
             options.input_calibration_profile_path = argv[++index];
+        } else if (argument == "--cabinet-ir-library-user") {
+            if (index + 1 >= argc || argv[index + 1][0] == '\0') {
+                error = "--cabinet-ir-library-user requires a directory path";
+                return false;
+            }
+            options.cabinet_ir_user_library_path = argv[++index];
+        } else if (argument == "--cabinet-ir-library-factory") {
+            if (index + 1 >= argc || argv[index + 1][0] == '\0') {
+                error = "--cabinet-ir-library-factory requires a directory path";
+                return false;
+            }
+            options.cabinet_ir_factory_library_path = argv[++index];
+        } else if (argument == "--cabinet-ir-select") {
+            if (index + 2 >= argc || argv[index + 1][0] == '\0' ||
+                argv[index + 2][0] == '\0') {
+                error = "--cabinet-ir-select requires a collection and relative path";
+                return false;
+            }
+            const std::string_view collection(argv[++index]);
+            const std::filesystem::path relative_path(argv[++index]);
+            CabinetIrLibraryCollection selected_collection;
+            if (collection == "user") {
+                selected_collection = CabinetIrLibraryCollection::user;
+            } else if (collection == "factory") {
+                selected_collection = CabinetIrLibraryCollection::factory;
+            } else {
+                error = "--cabinet-ir-select collection must be user or factory";
+                return false;
+            }
+            options.initial_cabinet_ir_selection =
+                std::pair{selected_collection, relative_path};
+        } else if (argument == "--list-cabinet-irs") {
+            options.list_cabinet_irs = true;
         } else if (argument == "--calibration-reference-recording") {
             if (index + 1 >= argc || argv[index + 1][0] == '\0') {
                 error = "--calibration-reference-recording requires a WAV path";
@@ -197,8 +248,46 @@ bool parse_options(int argc, char** argv, Options& options,
             return false;
         }
     }
-    if (!options.help && options.preset_paths.empty()) {
+    if (!options.help && options.preset_paths.empty() &&
+        !options.list_cabinet_irs) {
         error = "at least one --preset file is required";
+        return false;
+    }
+    const bool has_cabinet_ir_library =
+        !options.cabinet_ir_user_library_path.empty() ||
+        !options.cabinet_ir_factory_library_path.empty();
+    if ((options.list_cabinet_irs || options.initial_cabinet_ir_selection) &&
+        !has_cabinet_ir_library) {
+        error = "Cabinet IR listing or selection requires a user or factory library directory";
+        return false;
+    }
+    if (options.list_cabinet_irs && options.initial_cabinet_ir_selection) {
+        error = "--list-cabinet-irs cannot be combined with --cabinet-ir-select";
+        return false;
+    }
+    if (options.list_cabinet_irs && !options.preset_paths.empty()) {
+        error = "--list-cabinet-irs does not require or accept --preset";
+        return false;
+    }
+    if (options.list_cabinet_irs &&
+        (!options.initial_scene.empty() || !options.save_as_path.empty() ||
+         !options.input_calibration_profile_path.empty() ||
+         !options.calibration_reference_recording_path.empty())) {
+        error = "--list-cabinet-irs cannot be combined with preset or calibration options";
+        return false;
+    }
+    if (options.initial_cabinet_ir_selection && options.preset_paths.empty()) {
+        error = "--cabinet-ir-select requires a --preset file";
+        return false;
+    }
+    if (options.initial_cabinet_ir_selection &&
+        ((options.initial_cabinet_ir_selection->first ==
+              CabinetIrLibraryCollection::user &&
+          options.cabinet_ir_user_library_path.empty()) ||
+         (options.initial_cabinet_ir_selection->first ==
+              CabinetIrLibraryCollection::factory &&
+          options.cabinet_ir_factory_library_path.empty()))) {
+        error = "the selected Cabinet IR collection has no configured directory";
         return false;
     }
     const bool has_reference_recording =
@@ -452,6 +541,77 @@ int main(int argc, char** argv) {
         return 1;
     }
 
+    CabinetIrLibraryScan cabinet_ir_library;
+    std::size_t cabinet_ir_cursor = 0U;
+    const bool cabinet_ir_library_configured =
+        !options.cabinet_ir_user_library_path.empty() ||
+        !options.cabinet_ir_factory_library_path.empty();
+    if (cabinet_ir_library_configured) {
+        cabinet_ir_library = scan_cabinet_ir_library(
+            options.cabinet_ir_user_library_path,
+            options.cabinet_ir_factory_library_path);
+        if (!cabinet_ir_library.complete) {
+            const std::string detail = cabinet_ir_library.issues.empty()
+                ? "library scan was incomplete"
+                : cabinet_ir_library.issues.front().message;
+            std::cerr << "Could not scan Cabinet IR library: " << detail << '\n';
+            return 1;
+        }
+        if (options.list_cabinet_irs) {
+            if (cabinet_ir_library.entries.empty()) {
+                std::cout << "Cabinet IR library is empty.\n";
+                return 0;
+            }
+            for (const auto& entry : cabinet_ir_library.entries) {
+                const auto collection = entry.collection ==
+                        CabinetIrLibraryCollection::user
+                    ? "user" : "factory";
+                const auto provenance_status =
+                    entry.provenance_status == CabinetIrProvenanceStatus::complete
+                    ? "complete"
+                    : entry.provenance_status == CabinetIrProvenanceStatus::partial
+                        ? "partial" : "unknown";
+                std::cout << collection << ':' << entry.relative_path.generic_string()
+                          << "  " << entry.sha256 << "  " << entry.sample_rate
+                          << " Hz, " << entry.channels << " ch, " << entry.frames
+                          << " frames, provenance " << provenance_status
+                          << ", license "
+                          << (entry.provenance.license.empty()
+                                  ? std::string_view("Unknown")
+                                  : std::string_view(entry.provenance.license))
+                          << '\n';
+            }
+            return 0;
+        }
+        if (options.initial_cabinet_ir_selection) {
+            const auto& [collection, relative_path] =
+                *options.initial_cabinet_ir_selection;
+            const auto attached = attach_cabinet_ir_library_entry(
+                cabinet_ir_library, collection, relative_path, presets.front(),
+                preset_asset_roots.front());
+            if (!attached.committed) {
+                std::cerr << "Could not attach selected Cabinet IR: "
+                          << attached.error << '\n';
+                return 1;
+            }
+            const auto selected = std::find_if(
+                cabinet_ir_library.entries.begin(), cabinet_ir_library.entries.end(),
+                [&collection, &relative_path](const CabinetIrLibraryEntry& entry) {
+                    return entry.collection == collection &&
+                           entry.relative_path.lexically_normal() ==
+                               relative_path.lexically_normal();
+                });
+            if (selected != cabinet_ir_library.entries.end()) {
+                cabinet_ir_cursor =
+                    (static_cast<std::size_t>(selected -
+                                              cabinet_ir_library.entries.begin()) +
+                     1U) % cabinet_ir_library.entries.size();
+            }
+            std::cout << "Initial Cabinet IR selected: "
+                      << relative_path.generic_string() << "\n";
+        }
+    }
+
     input_calibration::ProfileStore calibration_profiles;
     if (!options.input_calibration_profile_path.empty()) {
         std::error_code filesystem_error;
@@ -552,7 +712,9 @@ int main(int argc, char** argv) {
     print_active(active_document, active_scene, selected_stage);
     std::cout << "p preset | 0 base | 1..9 scene | s next scene | [ ] select | "
                  ", . move | "
-                 "t toggle | e edit parameter | w save as | q quit\n";
+                 "t toggle | e edit parameter | w save as | ";
+    if (cabinet_ir_library_configured) std::cout << "i next cabinet IR | ";
+    std::cout << "q quit\n";
 
     auto request_transition = [&](
         const PresetDocument& target, const std::size_t target_preset_index,
@@ -618,6 +780,31 @@ int main(int argc, char** argv) {
             const int key = _getch();
             if (key == 'q' || key == 'Q') {
                 running = false;
+            } else if (key == 'i' || key == 'I') {
+                if (cabinet_ir_library.entries.empty()) {
+                    std::cout << "The configured Cabinet IR library is empty.\n";
+                } else if (transition_pending) {
+                    std::cout << "Wait for the active graph transition to finish before selecting another Cabinet IR.\n";
+                } else {
+                    const auto& entry = cabinet_ir_library.entries[cabinet_ir_cursor];
+                    PresetDocument modified = presets[active_preset_index];
+                    const auto attached = attach_cabinet_ir_library_entry(
+                        cabinet_ir_library, entry, modified,
+                        preset_asset_roots[active_preset_index]);
+                    if (!attached.committed) {
+                        std::cerr << "Cabinet IR selection rejected; active audio continues: "
+                                  << attached.error << '\n';
+                    } else if (request_transition(
+                                   modified, active_preset_index, active_scene,
+                                   true)) {
+                        std::cout << "Prepared Cabinet IR "
+                                  << entry.relative_path.generic_string()
+                                  << " for a gapless graph handoff.\n";
+                        cabinet_ir_cursor =
+                            (cabinet_ir_cursor + 1U) %
+                            cabinet_ir_library.entries.size();
+                    }
+                }
             } else if (key == 'p' || key == 'P') {
                 if (presets.size() < 2U) {
                     std::cout << "Load multiple --preset files to switch presets.\n";

@@ -182,4 +182,48 @@ CabinetIrPresetAttachmentResult attach_cabinet_ir_library_entry(
     return result;
 }
 
+CabinetIrPresetAttachmentResult attach_cabinet_ir_library_entry(
+    const CabinetIrLibraryScan& fresh_snapshot,
+    const CabinetIrLibraryCollection collection,
+    const std::filesystem::path& relative_path,
+    preset::PresetDocument& document,
+    const std::filesystem::path& preset_asset_root) {
+    CabinetIrPresetAttachmentResult result;
+    if (relative_path.empty() || relative_path.is_absolute() ||
+        relative_path.has_root_name() || relative_path.has_root_directory()) {
+        result.error = "Cabinet IR selection requires a relative library path";
+        return result;
+    }
+    for (const auto& component : relative_path) {
+        if (component == "." || component == "..") {
+            result.error = "Cabinet IR selection path must not contain traversal components";
+            return result;
+        }
+    }
+    if (!fresh_snapshot.complete || fresh_snapshot.from_persistent_cache) {
+        result.error = "Cabinet IR selection requires a complete fresh library scan";
+        return result;
+    }
+
+    const auto normalized_path = relative_path.lexically_normal();
+    const CabinetIrLibraryEntry* match = nullptr;
+    for (const auto& item : fresh_snapshot.entries) {
+        if (item.collection != collection ||
+            item.relative_path.lexically_normal() != normalized_path) {
+            continue;
+        }
+        if (match != nullptr) {
+            result.error = "Cabinet IR selection path is ambiguous in this collection";
+            return result;
+        }
+        match = &item;
+    }
+    if (match == nullptr) {
+        result.error = "Cabinet IR selection is not present in the requested collection";
+        return result;
+    }
+    return attach_cabinet_ir_library_entry(
+        fresh_snapshot, *match, document, preset_asset_root);
+}
+
 } // namespace tabletfx::audio
