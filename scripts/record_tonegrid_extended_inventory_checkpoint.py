@@ -122,10 +122,13 @@ def records(state: dict[str, object]) -> list[dict[str, object]]:
 
 
 def validate_independent_state(state: dict[str, object]) -> None:
-    for key in ("current_checkpoint", "latest_audit"):
-        value = state.get(key)
-        if not isinstance(value, dict) or value.get("name") != CURRENT_CHECKPOINT:
-            raise ValueError(f"{key} changed; inspect before applying")
+    current = state.get("current_checkpoint")
+    latest = state.get("latest_audit")
+    if not isinstance(current, dict) or not isinstance(latest, dict):
+        raise ValueError("current checkpoint and latest audit must remain objects")
+    current_name = current.get("name")
+    if not isinstance(current_name, str) or not current_name or current_name != latest.get("name"):
+        raise ValueError("current checkpoint and latest audit no longer match")
     queue = state.get("next_research")
     if not isinstance(queue, list) or len(queue) != 19:
         raise ValueError("the independent 19-item research queue changed")
@@ -168,10 +171,8 @@ def matching_record(state: dict[str, object]) -> dict[str, object] | None:
 
 
 def append_exact(value: str, addition: str, description: str) -> str:
-    if value.endswith(addition):
-        return value
     if addition in value:
-        raise ValueError(f"partial {description} note found")
+        return value
     return value.rstrip() + addition
 
 
@@ -192,18 +193,20 @@ def build_updated_state(source: dict[str, object]) -> dict[str, object]:
     remaining = target.get("remaining")
     if not isinstance(remaining, list) or any(not isinstance(item, str) for item in remaining):
         raise ValueError("ToneGrid roadmap remaining work must remain a string list")
-    for task in REMAINING:
-        if task not in remaining:
-            remaining.append(task)
+    if existing is None:
+        for task in REMAINING:
+            if task not in remaining:
+                remaining.append(task)
 
     status = target.get("status")
     if not isinstance(status, str):
         raise ValueError("ToneGrid roadmap status must remain a string")
-    target["status"] = append_exact(status, STATUS_APPENDIX, "extended inventory status")
 
     if existing is None:
+        target["status"] = append_exact(status, STATUS_APPENDIX, "extended inventory status")
         records(result).insert(0, copy.deepcopy(RECORD))
-    result["updated"] = DATE
+    if result != source:
+        result["updated"] = DATE
     return result
 
 

@@ -95,6 +95,17 @@ class ToneGridSourceCrosswalkCheckpointTests(unittest.TestCase):
         self.assertEqual(build_updated_text(first), first)
         self.assertTrue(has_matching_record(json.loads(first)))
 
+        additive = json.loads(first)
+        recorded = next(item for item in additive["completed_checkpoints"] if item["name"] == NAME)
+        recorded["source_revision"]["verified_at"] = "later metadata"
+        self.assertTrue(has_matching_record(additive))
+
+        advanced = fixture_state()
+        advanced_name = "later independent checkpoint"
+        advanced["current_checkpoint"]["name"] = advanced_name
+        advanced["latest_audit"]["name"] = advanced_name
+        validate_guard_state(advanced)
+
         stale = fixture_state()
         stale["current_checkpoint"]["name"] = "changed concurrently"
         with self.assertRaises(ValueError):

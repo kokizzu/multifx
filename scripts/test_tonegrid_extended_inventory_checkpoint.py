@@ -43,6 +43,18 @@ def fixture_state() -> dict:
 
 
 class ToneGridExtendedInventoryTests(unittest.TestCase):
+    def test_accepts_matching_advanced_current_checkpoint(self) -> None:
+        advanced = fixture_state()
+        advanced_name = "later independent checkpoint"
+        advanced["current_checkpoint"]["name"] = advanced_name
+        advanced["latest_audit"]["name"] = advanced_name
+        build_updated_state(advanced)
+
+        stale = fixture_state()
+        stale["current_checkpoint"]["name"] = "changed concurrently"
+        with self.assertRaises(ValueError):
+            build_updated_state(stale)
+
     def test_appends_record_and_preserves_independent_state(self) -> None:
         before = fixture_state()
         after = build_updated_state(before)
@@ -72,6 +84,12 @@ class ToneGridExtendedInventoryTests(unittest.TestCase):
         self.assertEqual(
             sum(item.get("name") == NAME for item in twice["completed_checkpoints"]), 1
         )
+
+        roadmap = next(item for item in once["completed_checkpoints"] if item.get("name") == ROADMAP_NAME)
+        roadmap["remaining"].remove(REMAINING[0])
+        roadmap["status"] = "newer roadmap status replaces the historical appendix"
+        after_completion = copy.deepcopy(once)
+        self.assertEqual(build_updated_state(after_completion), after_completion)
 
     def test_rejects_stale_cursor_duplicates_and_conflicting_record(self) -> None:
         stale = fixture_state()

@@ -198,10 +198,11 @@ def require_synchronized_main() -> None:
 def validate_guard_state(state: dict[str, object]) -> None:
     current = state.get("current_checkpoint")
     latest = state.get("latest_audit")
-    if not isinstance(current, dict) or current.get("name") != CURRENT_CHECKPOINT:
-        raise ValueError("current flagship checkpoint changed; inspect before applying")
-    if not isinstance(latest, dict) or latest.get("name") != CURRENT_CHECKPOINT:
-        raise ValueError("latest audit no longer matches the independent checkpoint")
+    if not isinstance(current, dict) or not isinstance(latest, dict):
+        raise ValueError("current checkpoint and latest audit must remain objects")
+    current_name = current.get("name")
+    if not isinstance(current_name, str) or not current_name or current_name != latest.get("name"):
+        raise ValueError("current checkpoint and latest audit no longer match")
     queue = state.get("next_research")
     if not isinstance(queue, list) or len(queue) != 19:
         raise ValueError("the independent general-research queue changed")
@@ -228,9 +229,20 @@ def has_matching_record(state: dict[str, object]) -> bool:
         raise ValueError("duplicate ToneGrid DSP crosswalk records found")
     if not matches:
         return False
-    if matches[0] != RECORD:
+    if not record_contains_expected(RECORD, matches[0]):
         raise ValueError("existing ToneGrid DSP crosswalk record differs; inspect before replacing")
     return True
+
+
+def record_contains_expected(expected: object, actual: object) -> bool:
+    if isinstance(expected, dict):
+        return isinstance(actual, dict) and all(
+            key in actual and record_contains_expected(value, actual[key])
+            for key, value in expected.items()
+        )
+    if isinstance(expected, list):
+        return expected == actual
+    return expected == actual
 
 
 def find_array_bounds(text: str, key: str) -> tuple[int, int]:
