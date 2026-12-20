@@ -210,6 +210,24 @@ bool WasapiPresetGraphProcessor::process(
     return true;
 }
 
+bool WasapiPresetGraphProcessor::set_input_gain_db(const float gain_db) noexcept {
+    return impl_ != nullptr && impl_->ready.load(std::memory_order_acquire) &&
+           impl_->graph.set_input_gain_db(gain_db);
+}
+
+bool WasapiPresetGraphProcessor::set_output_gain_db(const float gain_db) noexcept {
+    return impl_ != nullptr && impl_->ready.load(std::memory_order_acquire) &&
+           impl_->graph.set_output_gain_db(gain_db);
+}
+
+float WasapiPresetGraphProcessor::input_gain_db() const noexcept {
+    return impl_ == nullptr ? 0.0F : impl_->graph.input_gain_db();
+}
+
+float WasapiPresetGraphProcessor::output_gain_db() const noexcept {
+    return impl_ == nullptr ? 0.0F : impl_->graph.output_gain_db();
+}
+
 void WasapiPresetGraphProcessor::process_callback(
     void* const context, const float* const input_interleaved,
     const std::uint16_t input_channels, float* const output_interleaved,

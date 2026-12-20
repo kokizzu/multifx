@@ -139,6 +139,135 @@ void test_startup_dry_passthrough_and_channel_mapping() {
             "route allocates only the output channel-map scratch it needs");
 }
 
+void test_global_gain_controls_are_available_on_the_wasapi_route() {
+    WasapiPresetGraphProcessor processor;
+    const PresetDocument preset = boost_preset("preset.global-gain", 0.0F);
+    const WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+    std::string error;
+    require(processor.configure_initial(preset, {}, runtime, error),
+            "WASAPI route prepares before global gain is set");
+    const std::size_t prepared_memory = processor.memory_bytes();
+    require(processor.set_input_gain_db(-6.0F) &&
+                processor.set_output_gain_db(6.0F),
+            "WASAPI route exposes global input and output dB controls");
+    require(std::abs(processor.input_gain_db() + 6.0F) < 1.0e-3F &&
+                std::abs(processor.output_gain_db() - 6.0F) < 1.0e-3F,
+            "WASAPI route reports requested global levels");
+
+    std::array<float, 256U> input{};
+    std::array<float, 256U> output{};
+    input.fill(0.1F);
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    bool finite = true;
+    for (std::size_t block = 0U; block < 4U; ++block) {
+        require(processor.process(input.data(), 2U, output.data(), 2U, 128U),
+                "WASAPI callback processes the global level ramps");
+        for (const float sample : output) finite = finite && std::isfinite(sample);
+    }
+    count_allocations.store(false, std::memory_order_release);
+    require(finite && std::abs(output.back() - 0.1F) < 2.0e-6F,
+            "opposite settled levels cancel at the expected unity output");
+    require(allocation_count.load(std::memory_order_relaxed) == allocations_before,
+            "WASAPI global level ramps allocate nothing in callbacks");
+    require(processor.memory_bytes() == prepared_memory,
+            "WASAPI global levels add no sample workspace after preparation");
+
+    constexpr std::size_t warmup_callbacks = 2000U;
+    constexpr std::size_t measured_callbacks = 20000U;
+    constexpr double callback_budget_ns = 1'000'000'000.0 * 128.0 / 48000.0;
+    WasapiPresetGraphProcessor benchmark_processor;
+    const auto benchmark_preset = maximum_graph_test::make_document(
+        "preset.global-gain.benchmark", 0.0);
+    require(benchmark_processor.configure_initial(
+                benchmark_preset, {}, runtime, error),
+            "gain timing prepares the full 13-stage preset graph");
+    const auto guitar = maximum_graph_test::read_reference_guitar();
+    const std::size_t guitar_start =
+        maximum_graph_test::find_active_window(guitar, 4U);
+    require(guitar_start < guitar.frames(),
+            "global-gain timing uses an active local Guitar-TECHS window");
+    const auto measure_p95 = [&](WasapiPresetGraphProcessor& measured,
+                                 std::vector<double>& samples) {
+        std::size_t guitar_cursor = guitar_start;
+        const auto fill_guitar = [&]() {
+            if (guitar_cursor + input.size() / 2U > guitar.frames()) {
+                guitar_cursor = guitar_start;
+            }
+            std::copy_n(guitar.interleaved.data() + guitar_cursor * 2U,
+                        input.size(), input.data());
+            guitar_cursor += input.size() / 2U;
+        };
+        for (std::size_t callback = 0U; callback < warmup_callbacks; ++callback) {
+            fill_guitar();
+            require(measured.process(
+                        input.data(), 2U, output.data(), 2U, 128U),
+                    "gain benchmark warm-up callback succeeds");
+        }
+        samples.reserve(measured_callbacks);
+        std::size_t misses = 0U;
+        for (std::size_t callback = 0U; callback < measured_callbacks; ++callback) {
+            fill_guitar();
+            const auto start = std::chrono::steady_clock::now();
+            const bool processed = measured.process(
+                input.data(), 2U, output.data(), 2U, 128U);
+            const double elapsed_ns = std::chrono::duration<double, std::nano>(
+                std::chrono::steady_clock::now() - start).count();
+            require(processed, "gain benchmark measured callback succeeds");
+            samples.push_back(elapsed_ns);
+            misses += elapsed_ns > callback_budget_ns ? 1U : 0U;
+        }
+        std::sort(samples.begin(), samples.end());
+        const std::size_t p95_index =
+            static_cast<std::size_t>(std::ceil(0.95 * samples.size())) - 1U;
+        std::cout << " misses=" << misses;
+        return samples[p95_index] / callback_budget_ns * 100.0;
+    };
+    require(benchmark_processor.set_input_gain_db(0.0F) &&
+                benchmark_processor.set_output_gain_db(0.0F),
+            "gain benchmark returns the route to unity");
+    std::vector<double> unity_samples;
+    std::cout << "WASAPI_GLOBAL_GAIN_BENCH graph=13_stage profile=unity";
+    const double unity_p95_percent = measure_p95(
+        benchmark_processor, unity_samples);
+    std::cout << " p95_percent=" << unity_p95_percent << '\n';
+    require(benchmark_processor.set_input_gain_db(-6.0F) &&
+                benchmark_processor.set_output_gain_db(6.0F),
+            "gain benchmark enables both global level multipliers");
+    std::vector<double> gain_samples;
+    std::cout << "WASAPI_GLOBAL_GAIN_BENCH graph=13_stage profile=input_-6dB_output_+6dB";
+    const double gain_p95_percent = measure_p95(
+        benchmark_processor, gain_samples);
+    std::cout << " p95_percent=" << gain_p95_percent
+              << " delta_p95_percentage_points="
+              << gain_p95_percent - unity_p95_percent << '\n';
+
+    auto isolated_preset = benchmark_preset;
+    isolated_preset.id = "preset.global-gain.isolated";
+    isolated_preset.stages.clear();
+    isolated_preset.scenes.clear();
+    WasapiPresetGraphProcessor isolated_processor;
+    require(isolated_processor.configure_initial(
+                isolated_preset, {}, runtime, error),
+            "gain-only timing prepares an empty Float32 graph");
+    std::vector<double> isolated_unity_samples;
+    std::cout << "WASAPI_GLOBAL_GAIN_BENCH graph=empty profile=unity";
+    const double isolated_unity_p95_percent = measure_p95(
+        isolated_processor, isolated_unity_samples);
+    std::cout << " p95_percent=" << isolated_unity_p95_percent << '\n';
+    require(isolated_processor.set_input_gain_db(-6.0F) &&
+                isolated_processor.set_output_gain_db(6.0F),
+            "gain-only timing enables both global level multipliers");
+    std::vector<double> isolated_gain_samples;
+    std::cout << "WASAPI_GLOBAL_GAIN_BENCH graph=empty profile=input_-6dB_output_+6dB";
+    const double isolated_gain_p95_percent = measure_p95(
+        isolated_processor, isolated_gain_samples);
+    std::cout << " p95_percent=" << isolated_gain_p95_percent
+              << " delta_p95_percentage_points="
+              << isolated_gain_p95_percent - isolated_unity_p95_percent << '\n';
+}
+
 void test_gapless_live_preset_switch_has_no_callback_allocations() {
     WasapiPresetGraphProcessor processor;
     PresetDocument first = boost_preset("preset.first", 6.0F);
@@ -1319,6 +1448,7 @@ void operator delete(void* const memory, const std::size_t) noexcept {
 int main() {
     try {
         test_startup_dry_passthrough_and_channel_mapping();
+        test_global_gain_controls_are_available_on_the_wasapi_route();
         test_gapless_live_preset_switch_has_no_callback_allocations();
         test_mbc_peak_maximize_preset_switch_on_wasapi();
         test_gapless_scene_switch_has_no_callback_allocations();

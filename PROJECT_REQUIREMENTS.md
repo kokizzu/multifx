@@ -183,6 +183,19 @@ latency, and memory reporting aligned across the interface and DSP.
   unsupported or unknown behavior. Track each implementation by host and keep
   browser/WASM, Windows, Android, and Linux gaps visible; shared native DSP does
   not by itself prove every host exposes or persists the feature.
+- Keep global route processing outside replaceable preset/scene graphs. The
+  shared preset graph now accepts separate pre-chain input and post-chain output
+  dB targets, both defaulting to unity and ramping over 10 ms; these project
+  controls do not enter a preset or add a stage. Apply them to the existing
+  Float32 samples with no additional sample buffer, PCM conversion, or fixed
+  latency. Linux/JACK and Windows/WASAPI can reach the shared API, but host UI,
+  durable per-user settings, browser controls, and Android app integration are
+  still required before this is a user-facing global control. Keep ToneGrid's
+  separate InputStage gate and final OutputPeak behavior visible: the input
+  gate uses the post-trim signal, and output peak measurement belongs after the
+  final route including applicable tuner/recorder paths. Do not count the
+  project's existing per-NAM compensation, in-chain effect gain, or calibration
+  profile as global input trim.
 - Keep the browser's validated native-v2–v11 importer, local IndexedDB library,
   and portable share bounds aligned. Local storage may preserve one exact-hash
   NAM reference and its per-model values, including the v2 Full/Lite choice

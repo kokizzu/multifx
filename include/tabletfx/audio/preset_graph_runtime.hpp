@@ -78,6 +78,16 @@ public:
     [[nodiscard]] bool process(std::span<const float> input,
                                std::span<float> output) noexcept;
 
+    // Global route levels are independent of saved preset/scene state. These
+    // setters may run on a control thread while process() runs; the target is
+    // published as a lock-free scalar and reaches the signal over a 10 ms ramp.
+    // Values are clamped to the browser host range of -24…+12 dB. Unity is the
+    // default, and no extra sample workspace or algorithmic latency is added.
+    [[nodiscard]] bool set_input_gain_db(float gain_db) noexcept;
+    [[nodiscard]] bool set_output_gain_db(float gain_db) noexcept;
+    [[nodiscard]] float input_gain_db() const noexcept;
+    [[nodiscard]] float output_gain_db() const noexcept;
+
     // Control-thread reclamation. Returns true only when a fully retired old
     // graph was removed from the handoff and destroyed off callback.
     [[nodiscard]] bool reclaim_retired() noexcept;

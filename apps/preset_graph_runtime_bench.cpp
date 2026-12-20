@@ -115,7 +115,8 @@ PresetDocument make_nam_preset(const std::filesystem::path& model_path) {
         "stage.nam", "nam-amp", 1U, true,
         {Parameter{"model", ParameterType::asset, std::string{"asset.user-model"}},
          Parameter{"normalization_enabled", ParameterType::boolean, true},
-         Parameter{"input_compensation_db", ParameterType::number, 0.0}}});
+         Parameter{"input_compensation_db", ParameterType::number, 0.0},
+         Parameter{"tone_tilt_gain_db", ParameterType::number, 0.0}}});
     const auto inspection = tabletfx::nam::inspect_nam_file(model_path);
     result.assets.push_back(AssetRef{
         "asset.user-model", AssetKind::nam_model, model_path.filename().string(),
@@ -148,7 +149,8 @@ PresetDocument make_nam_slot_preset(const std::filesystem::path& model_path,
             {Parameter{"model", ParameterType::asset,
                        std::string{"asset.user-model"}},
              Parameter{"normalization_enabled", ParameterType::boolean, true},
-             Parameter{"input_compensation_db", ParameterType::number, 0.0}}});
+             Parameter{"input_compensation_db", ParameterType::number, 0.0},
+             Parameter{"tone_tilt_gain_db", ParameterType::number, 0.0}}});
     }
     result.stages.push_back(Stage{"stage.pedal.wah", "envelope-wah", 1U, true, {}});
     result.stages.push_back(Stage{"stage.pedal.compressor", "compressor", 1U, true, {}});
@@ -188,8 +190,9 @@ void next_input_block(const tabletfx::AudioBuffer& audio,
     }
 }
 
-void require(bool condition, std::string_view message) {
-    if (!condition) throw std::runtime_error(std::string(message));
+template <typename Message>
+void require(bool condition, Message&& message) {
+    if (!condition) throw std::runtime_error(std::string(std::forward<Message>(message)));
 }
 
 CallbackProfile measure_steady(const tabletfx::AudioBuffer& audio,

@@ -17,6 +17,8 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
+#include <bit>
 #include <cmath>
 #include <exception>
 #include <filesystem>
@@ -45,6 +47,9 @@ namespace {
 constexpr float kMinimumDelayMs = 1.0F;
 constexpr float kMaximumDelayMs = 2000.0F;
 constexpr float kMaximumFeedback = 0.95F;
+constexpr float kMinimumGlobalGainDb = -24.0F;
+constexpr float kMaximumGlobalGainDb = 12.0F;
+constexpr float kGlobalGainRampMilliseconds = 10.0F;
 constexpr double kMinimumDattorroTimeSeconds = 0.2;
 constexpr double kMaximumDattorroTimeSeconds = 10.0;
 constexpr double kMaximumDattorroPredelayMs = 100.0;
@@ -606,6 +611,19 @@ struct PresetGraphRuntime::Impl final {
     float sample_rate_hz = 0.0F;
     std::uint16_t channels = 0U;
     std::size_t max_block_frames = 0U;
+    std::size_t gain_ramp_frames = 0U;
+    std::atomic<std::uint32_t> input_gain_target_bits{
+        std::bit_cast<std::uint32_t>(1.0F)};
+    std::atomic<std::uint32_t> output_gain_target_bits{
+        std::bit_cast<std::uint32_t>(1.0F)};
+    float input_gain_target = 1.0F;
+    float input_gain_current = 1.0F;
+    float input_gain_step = 0.0F;
+    std::size_t input_gain_remaining = 0U;
+    float output_gain_target = 1.0F;
+    float output_gain_current = 1.0F;
+    float output_gain_step = 0.0F;
+    std::size_t output_gain_remaining = 0U;
     std::vector<float> active_audio;
     std::vector<float> active_dry_scratch;
     std::vector<float> replacement_dry_scratch;
@@ -1354,6 +1372,11 @@ bool PresetGraphRuntime::configure(float sample_rate_hz,
     }
     try {
         if (impl_ == nullptr) impl_ = std::make_unique<Impl>();
+        if (!impl_->input_gain_target_bits.is_lock_free() ||
+            !impl_->output_gain_target_bits.is_lock_free()) {
+            error = "global level target atomics must be lock-free";
+            return false;
+        }
         const std::size_t samples = max_block_frames * channels;
         impl_->active_audio.assign(samples, 0.0F);
         impl_->active_dry_scratch.assign(samples, 0.0F);
@@ -1361,6 +1384,9 @@ bool PresetGraphRuntime::configure(float sample_rate_hz,
         impl_->sample_rate_hz = sample_rate_hz;
         impl_->channels = channels;
         impl_->max_block_frames = max_block_frames;
+        impl_->gain_ramp_frames = static_cast<std::size_t>(std::llround(
+            static_cast<double>(sample_rate_hz) *
+            static_cast<double>(kGlobalGainRampMilliseconds) / 1000.0));
         impl_->input_calibration_reference_db_u =
             input_calibration_reference_db_u;
         impl_->configured = true;
@@ -1545,10 +1571,115 @@ bool PresetGraphRuntime::process(std::span<const float> input,
         input.empty() || input.size() != output.size() ||
         input.size() % impl_->channels != 0U ||
         input.size() > impl_->active_audio.size() ||
-        input.size() / impl_->channels > impl_->max_block_frames) return false;
-    return impl_->switcher.process(
-        input, output, impl_->channels, impl_->active_audio,
-        impl_->active_dry_scratch, impl_->replacement_dry_scratch);
+        input.size() / impl_->channels > impl_->max_block_frames ||
+        !RealtimeEffectGraphSwitcher::input_output_ranges_valid(input, output)) {
+        return false;
+    }
+
+    const auto retarget_gain = [this](
+        const std::uint32_t target_bits, float& target, float& current,
+        float& step, std::size_t& remaining) noexcept {
+        const float requested = std::bit_cast<float>(target_bits);
+        if (requested == target) return;
+        target = requested;
+        remaining = impl_->gain_ramp_frames;
+        if (remaining == 0U) {
+            current = target;
+            step = 0.0F;
+        } else {
+            step = (target - current) / static_cast<float>(remaining);
+        }
+    };
+    retarget_gain(impl_->input_gain_target_bits.load(std::memory_order_relaxed),
+                  impl_->input_gain_target, impl_->input_gain_current,
+                  impl_->input_gain_step, impl_->input_gain_remaining);
+    retarget_gain(impl_->output_gain_target_bits.load(std::memory_order_relaxed),
+                  impl_->output_gain_target, impl_->output_gain_current,
+                  impl_->output_gain_step, impl_->output_gain_remaining);
+
+    std::span<const float> graph_input = input;
+    if (impl_->input_gain_remaining != 0U || impl_->input_gain_current != 1.0F) {
+        if (input.data() != output.data()) {
+            std::copy(input.begin(), input.end(), output.begin());
+        }
+        const std::size_t frames = input.size() / impl_->channels;
+        for (std::size_t frame = 0U; frame < frames; ++frame) {
+            if (impl_->input_gain_remaining != 0U) {
+                impl_->input_gain_current += impl_->input_gain_step;
+                --impl_->input_gain_remaining;
+                if (impl_->input_gain_remaining == 0U) {
+                    impl_->input_gain_current = impl_->input_gain_target;
+                }
+            }
+            const std::size_t offset = frame * impl_->channels;
+            for (std::uint16_t channel = 0U; channel < impl_->channels; ++channel) {
+                output[offset + channel] *= impl_->input_gain_current;
+            }
+        }
+        graph_input = output;
+    }
+
+    if (!impl_->switcher.process(
+            graph_input, output, impl_->channels, impl_->active_audio,
+            impl_->active_dry_scratch, impl_->replacement_dry_scratch)) {
+        return false;
+    }
+    if (impl_->output_gain_remaining != 0U ||
+        impl_->output_gain_current != 1.0F) {
+        const std::size_t frames = output.size() / impl_->channels;
+        for (std::size_t frame = 0U; frame < frames; ++frame) {
+            if (impl_->output_gain_remaining != 0U) {
+                impl_->output_gain_current += impl_->output_gain_step;
+                --impl_->output_gain_remaining;
+                if (impl_->output_gain_remaining == 0U) {
+                    impl_->output_gain_current = impl_->output_gain_target;
+                }
+            }
+            const std::size_t offset = frame * impl_->channels;
+            for (std::uint16_t channel = 0U; channel < impl_->channels; ++channel) {
+                output[offset + channel] *= impl_->output_gain_current;
+            }
+        }
+    }
+    return true;
+}
+
+bool PresetGraphRuntime::set_input_gain_db(const float gain_db) noexcept {
+    if (impl_ == nullptr || !impl_->configured || !std::isfinite(gain_db)) {
+        return false;
+    }
+    const float bounded = std::clamp(
+        gain_db, kMinimumGlobalGainDb, kMaximumGlobalGainDb);
+    const float linear = std::pow(10.0F, bounded * 0.05F);
+    impl_->input_gain_target_bits.store(std::bit_cast<std::uint32_t>(linear),
+                                        std::memory_order_relaxed);
+    return true;
+}
+
+bool PresetGraphRuntime::set_output_gain_db(const float gain_db) noexcept {
+    if (impl_ == nullptr || !impl_->configured || !std::isfinite(gain_db)) {
+        return false;
+    }
+    const float bounded = std::clamp(
+        gain_db, kMinimumGlobalGainDb, kMaximumGlobalGainDb);
+    const float linear = std::pow(10.0F, bounded * 0.05F);
+    impl_->output_gain_target_bits.store(std::bit_cast<std::uint32_t>(linear),
+                                         std::memory_order_relaxed);
+    return true;
+}
+
+float PresetGraphRuntime::input_gain_db() const noexcept {
+    if (impl_ == nullptr) return 0.0F;
+    const float linear = std::bit_cast<float>(
+        impl_->input_gain_target_bits.load(std::memory_order_relaxed));
+    return linear == 1.0F ? 0.0F : 20.0F * std::log10(linear);
+}
+
+float PresetGraphRuntime::output_gain_db() const noexcept {
+    if (impl_ == nullptr) return 0.0F;
+    const float linear = std::bit_cast<float>(
+        impl_->output_gain_target_bits.load(std::memory_order_relaxed));
+    return linear == 1.0F ? 0.0F : 20.0F * std::log10(linear);
 }
 
 bool PresetGraphRuntime::reclaim_retired() noexcept {

@@ -2931,6 +2931,120 @@ void test_user_supplied_nam_stage_in_versioned_graph() {
             "an invalid NAM-slot graph leaves active playback unchanged");
 }
 
+void test_global_input_output_gain_is_smoothed_bounded_and_gapless() {
+    PresetGraphRuntime unconfigured;
+    require(!unconfigured.set_input_gain_db(0.0F) &&
+                !unconfigured.set_output_gain_db(0.0F),
+            "global level targets reject writes before runtime configuration");
+
+    PresetGraphRuntime runtime;
+    std::string error;
+    const auto preset = document("preset.global-gain", {
+        stage("stage.global-gain.effect", "clean-boost", true,
+              {number("gain_db", 0.0)})});
+    require(runtime.configure(48000.0F, 2U, 128U, error),
+            "global-gain graph configures");
+    require(runtime.load_initial(preset, {}, error),
+            "global-gain graph loads before playback");
+    require(runtime.input_gain_db() == 0.0F &&
+                runtime.output_gain_db() == 0.0F,
+            "global input/output gain defaults to unity");
+
+    const std::size_t prepared_memory = runtime.memory_bytes();
+    std::array<float, 256U> input{};
+    std::array<float, 256U> output{};
+    input.fill(0.1F);
+    require(runtime.process(input, output),
+            "unity global levels process the shared Float32 graph");
+    require(output == input,
+            "unity global input/output levels preserve neutral samples exactly");
+
+    require(runtime.set_input_gain_db(-6.0F),
+            "global input trim accepts a finite dB level");
+    for (std::size_t block = 0U; block < 4U; ++block) {
+        require(runtime.process(input, output),
+                "smoothed input trim processes a normal block");
+    }
+    const float minus_six_db = std::pow(10.0F, -6.0F / 20.0F);
+    require(std::abs(output.back() - 0.1F * minus_six_db) < 2.0e-6F,
+            "input trim settles to its requested dB gain");
+
+    require(runtime.set_input_gain_db(0.0F) &&
+                runtime.set_output_gain_db(6.0F),
+            "global input and output levels can be retargeted independently");
+    float previous = output.back();
+    float largest_step = 0.0F;
+    for (std::size_t block = 0U; block < 4U; ++block) {
+        require(runtime.process(input, output),
+                "global input/output ramp processes a normal block");
+        for (const float sample : output) {
+            largest_step = std::max(largest_step, std::abs(sample - previous));
+            previous = sample;
+        }
+    }
+    const float plus_six_db = std::pow(10.0F, 6.0F / 20.0F);
+    require(std::abs(output.back() - 0.1F * plus_six_db) < 2.0e-6F,
+            "output level settles to its requested dB gain");
+    require(largest_step < 0.002F,
+            "retargeted global levels ramp without a click-sized jump");
+    require(runtime.memory_bytes() == prepared_memory,
+            "global level changes use no additional sample workspace");
+
+    require(runtime.set_input_gain_db(100.0F) &&
+                std::abs(runtime.input_gain_db() - 12.0F) < 1.0e-3F &&
+                runtime.set_output_gain_db(-100.0F) &&
+                std::abs(runtime.output_gain_db() + 24.0F) < 1.0e-3F,
+            "global levels clamp to the shared host range");
+    require(!runtime.set_input_gain_db(
+                std::numeric_limits<float>::quiet_NaN()) &&
+                std::abs(runtime.input_gain_db() - 12.0F) < 1.0e-3F,
+            "non-finite global gain is rejected without changing the target");
+
+    std::array<float, 257U> overlap{};
+    overlap.fill(0.1F);
+    const auto before_overlap = overlap;
+    require(!runtime.process(std::span<const float>(overlap.data(), 256U),
+                             std::span<float>(overlap.data() + 1U, 256U)) &&
+                overlap == before_overlap,
+            "gain processing rejects partial input/output overlap before mutation");
+
+    require(runtime.set_input_gain_db(0.0F) &&
+                runtime.set_output_gain_db(6.0F),
+            "global levels can return to a live playback target");
+    for (std::size_t block = 0U; block < 4U; ++block) {
+        require(runtime.process(input, output),
+                "global level ramp settles before the graph handoff");
+    }
+    auto next = preset;
+    next.id = "preset.global-gain.next";
+    Scene scene;
+    scene.id = "scene.global-gain.next";
+    scene.name = "Next scene";
+    scene.overrides.push_back(SceneOverride{
+        "stage.global-gain.effect", false, {}});
+    next.scenes.push_back(scene);
+    require(runtime.request(next, scene.id, GraphTailPolicy::cut(), error),
+            "a replacement scene prepares while global levels are active");
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    bool audible = true;
+    for (std::size_t block = 0U; block < 2U; ++block) {
+        audible = runtime.process(input, output) && audible;
+        for (const float sample : output) {
+            audible = audible && std::isfinite(sample) && sample > 0.15F;
+        }
+    }
+    count_allocations.store(false, std::memory_order_release);
+    require(audible && runtime.state() == RealtimeEffectGraphSwitcher::State::Retired,
+            "global levels remain audible through the effect-off graph crossfade");
+    require(allocation_count.load(std::memory_order_relaxed) == allocations_before,
+            "global level and scene callbacks allocate no memory");
+    require(std::abs(runtime.output_gain_db() - 6.0F) < 1.0e-3F &&
+                runtime.reclaim_retired(),
+            "global output level survives preset-scene graph replacement");
+}
+
 } // namespace
 
 void* operator new(std::size_t size) {
@@ -2974,6 +3088,7 @@ int main() {
         test_per_nam_tone_tilt_scene_update_reuses_live_model();
         test_preset_graph_applies_persisted_nam_quality_choice();
         test_user_supplied_nam_stage_in_versioned_graph();
+        test_global_input_output_gain_is_smoothed_bounded_and_gapless();
     } catch (const std::exception& error) {
         count_allocations.store(false, std::memory_order_release);
         std::cerr << error.what() << '\n';
