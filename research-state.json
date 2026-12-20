@@ -22620,6 +22620,37 @@
       "qualification": "The benchmark is a whole-route steady-state measurement using a local example capture; its 7.011188% p95 and 14.249250% maximum must not be presented as the NAM model's marginal DSP use. Known route memory is a lower bound. No external NAM files or ToneGrid code/assets were copied.",
       "implementation_commit": "3c2e91d58e2dd6b71c52035ffba278a6e1bf6f83",
       "status": "Published and verified on origin/main. MinGW cross-build and native control/graph regressions pass. Windows filesystem CLI integration was not run because Wine is absent; physical playback and transition-overlap CPU remain open."
+    },
+    {
+      "name": "ToneGrid bassv1 TRI-COMP and Bass Rack persistence audit",
+      "date": "2026-12-20",
+      "category": "Multiband compressor profile and bass rack persistence",
+      "source_revision": {
+        "main": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "comparison_branch": "feature/bassv1",
+        "comparison_commit": "a148f8d77df108d98e5be14ebc354c0a29e05820",
+        "comparison_status": "Unmerged feature branch; three commits ahead of pinned main at audit time.",
+        "verified_at": "2026-12-20"
+      },
+      "feature": "Read-only comparison of ToneGrid branch TRI-COMP macro/profile and Bass Rack v1 serialization behavior with Multifx MBC profiles, preset documents, scenes, graph runtime and host routes.",
+      "findings": "The branch contains eight TRI-COMP parameter snapshots and Bass Rack v1 serialization for mode/order and materialized TRI-COMP/TRI-DRIVE settings. It stores both selected profile index and edited values; decode starts from defaults and overlays saved settings. Multifx has eight full MBC profile snapshots in include/tabletfx/effects/multiband_compressor_profiles.hpp, but they are not connected to UI/runtime. Native preset schema v10, graph construction and browser scene schema v16 persist/apply only five MBC controls. Multifx has no Bass-mode or Bass Rack order state. Its Windows and Linux saved-preset routes share the native graph runtime; Android has a callback boundary but no saved-preset app shell.",
+      "headroom_and_licensing": "ToneGrid source is AGPL-3.0-only. Treat the unmerged branch as behavioral evidence only; do not copy code, names or parameter tuples and do not claim DSP/sound parity. ToneGrid TRI-COMP can produce positive output beyond full scale; Multifx uses its own ±4 internal clamp and separate optional peak control, so implementation must preserve and test Multifx headroom behavior rather than silently importing a limiter or source gain values.",
+      "verification": {
+        "audit": "Read-only inspection at verified multifx main e76e63db301a077f731cd957fb8ecf3e88cbc168, origin/main 0 ahead/0 behind. No files changed, builds run or tests run by the audit.",
+        "recommended_targets": "make -s test-preset-document test-preset-graph-runtime test-wasapi-preset-graph-processor test-multiband-compressor; after browser wiring, make -s web-test-bass-rack web-test-multiband-compressor-cached web-test-scene-share web-test-effect-switch-continuity-cached. Existing baseline target: make -s bench-multiband-compressor."
+      },
+      "remaining": [
+        "Add full typed/ranged MBC stage and scene persistence with migrations and graph mapping coverage.",
+        "Connect the existing MBC profile snapshots to browser controls and persistent scene/share state.",
+        "Decide separately whether to add a Bass mode/rack-order state feature.",
+        "Check loud-output headroom, finite output, no-silent-block switching and zero callback allocations on local prerecorded guitar DI."
+      ],
+      "official_sources": [
+        "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "https://github.com/gbenselum/tonegrid-source/tree/a148f8d77df108d98e5be14ebc354c0a29e05820"
+      ],
+      "qualification": "This audit describes an unmerged ToneGrid branch, not shipped ToneGrid main behavior. No source code or preset parameter tuples were copied. No new implementation or callback-performance claim is made.",
+      "status": "Read-only comparison complete; native persistence, browser profile wiring, Bass mode/rack-order decision and all recommended implementation tests remain open."
     }
   ],
   "constraints": [
