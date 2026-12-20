@@ -301,9 +301,18 @@ from below 64 to 64 or above clicks the existing effect checkbox; release
 rearms that source. The event path uses one fixed 2,048-byte edge table and a
 bounded 64-entry lookup, outside per-sample processing. Access denial, malformed
 stored data, assignment conflicts, and failed storage writes preserve the
-previous active binding map. Program Change to local browser preset recall and
-native Windows/Linux/Android device selection, startup reload, Learn UI, and
-command dispatch remain separate integrations. MIDI still adds 0% DSP
+previous active binding map. Browser Web MIDI also supports channel-specific
+Program Change Learn and recall for up to 16 saved local preset IDs. Its
+separate version-1 browser-local document is limited to 16 mappings / 4 KiB;
+duplicate preset targets and channel/program sources are rejected, and device
+IDs are not persisted. Recall reopens and validates the IndexedDB record, then
+uses the existing prepared preset-apply route. A NAM attachment is never
+loaded automatically; the existing exact-model hash checks must pass for an
+attached model binding, or audio remains unchanged. Synthetic browser tests
+cover Learn, persistence, channel-specific recall, invalid storage, removal,
+and duplicate concurrent recall. Native Windows/Linux/Android device
+selection, startup reload, Learn UI, and command dispatch remain separate
+integrations. MIDI still adds 0% DSP
 callback work, no audio buffers or sample conversions, and no change to the
 one endpoint decode/shared Float32 chain/final endpoint encode rule. Each
 browser effect toggle continues through the existing sample-counted no-gap

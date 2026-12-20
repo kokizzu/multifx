@@ -2651,6 +2651,23 @@ verify-tonegrid-browser-web-midi-checkpoint:
 test-tonegrid-browser-web-midi-checkpoint:
 	$(PYTHON) scripts/record_tonegrid_browser_web_midi_checkpoint.py test
 
+# Browser Web MIDI Program Change recall into saved local presets.
+.PHONY: plan-tonegrid-browser-web-midi-program-checkpoint \
+	apply-tonegrid-browser-web-midi-program-checkpoint \
+	verify-tonegrid-browser-web-midi-program-checkpoint \
+	test-tonegrid-browser-web-midi-program-checkpoint
+plan-tonegrid-browser-web-midi-program-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_web_midi_program_checkpoint.py plan
+
+apply-tonegrid-browser-web-midi-program-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_web_midi_program_checkpoint.py apply
+
+verify-tonegrid-browser-web-midi-program-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_web_midi_program_checkpoint.py verify
+
+test-tonegrid-browser-web-midi-program-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_web_midi_program_checkpoint.py test
+
 # Native content-addressed NAM multi-model pack adoption checkpoint.
 .PHONY: plan-tonegrid-native-nam-pack-checkpoint \
 	apply-tonegrid-native-nam-pack-checkpoint \
