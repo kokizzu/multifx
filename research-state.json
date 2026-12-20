@@ -75,6 +75,46 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid source adoption — native per-slot NAM library storage",
+      "date": "2026-12-20",
+      "category": "NAM user library storage and validation",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "verified_at": "2026-12-20"
+      },
+      "feature": "Add independently authored native storage, import, index refresh, and exact-hash resolution for local NAM models assigned to one of nine slots.",
+      "project_controls": {
+        "storage": "Each slot has its own content-addressed collection. A complete bundle contains the NAM document and bounded metadata/provenance sidecar, published together through a no-replace directory operation. Hard bounds are 32 MiB/model, 128 entries, and 512 MiB total.",
+        "validation": "Import and resolution require an explicit 48000 Hz model rate and successful construction by the currently supported mono NAM Core A2 runtime. Hash, metadata, slot identity, and sidecar are rechecked; changed, missing, malformed, linked, and incomplete assets fail closed.",
+        "threading": "Synchronous calls are control/worker-thread operations. Import and refresh also expose asynchronous wrappers. A scan candidate replaces the last-good snapshot only when traversal completes.",
+        "metadata_scope": "The NAM document's own metadata is inspected; the sidecar stores a display label and provenance. Interface calibration profiles are not stored or assigned by this slice."
+      },
+      "verification": {
+        "library_tests": "make -s test-nam-model-library passes import, exact-hash resolution, same-byte reuse, independent slot assignment, strict explicit-48-kHz and mono A2 rejection, changed/missing-file rejection, asynchronous refresh, incomplete-scan preservation, no-replace directory collision, crash-left staged bytes/entries counting against configured bounds, cross-process lock contention and symlink rejection, and unknown-slot entry rejection.",
+        "regressions": "make -s test-nam-model-inspector test-nam-model-runtime test-preset-document test-preset-graph-runtime passes.",
+        "windows_build": "make -s windows-cross-build compiles and links tabletfx_nam_user_library with x86_64 MinGW. This does not claim physical Windows filesystem or WASAPI behavior.",
+        "audio_boundary": "The library and validation APIs add 0% DSP callback work, no audio buffer or effect stage, no inter-effect conversion, and no fixed latency. Model inspection and runtime validation run off callback.",
+        "unmeasured": "Import/refresh CPU and peak temporary NAM runtime memory are not benchmarked. Board assignment and live audio replacement are not implemented by this checkpoint."
+      },
+      "remaining": [
+        "Prevent a same-user process that directly mutates library paths from racing path-based checks during refresh or resolution; API imports are cross-process serialized but external filesystem writers are not.",
+        "Import multi-model packs transactionally and bind capture/interface calibration metadata to durable profiles.",
+        "Assign resolved library models to saved native/browser graphs and expose per-slot library workflows in browser, Windows, Linux, and Android.",
+        "Measure import/refresh CPU and peak memory for representative models; validate live replacement with existing no-gap handoffs on target devices."
+      ],
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/UserPedalLibrary.h"
+        ]
+      },
+      "qualification": "This is a partial project-authored native storage/validation API, not the full ToneGrid UserPedalLibrary or complete host/preset integration. The comparison uses pinned public main; ToneGrid source is AGPL-3.0-only, and no ToneGrid code, captures, or other licensed assets were copied. Imported `.nam` files remain user data and are not audio recordings or bundled presets.",
+      "implementation_commit": "70e9c18950308ab7b3e839955527724ec223f623",
+      "status": "Implementation commit 70e9c18950308ab7b3e839955527724ec223f623 is published and verified on upstream main. The native library provides nine per-slot collections with exact whole-file SHA-256 identities, a 32 MiB per-model limit, and 128-entry/512 MiB total bounds. Import, refresh, and slot/hash resolution validate explicit 48 kHz models against the supported mono NAM Core A2 runtime off callback. Bounded sidecars retain label and provenance; malformed, linked, missing, or changed models fail closed. Imports serialize cooperating cross-process API writers with an exclusive per-library lock; contention, unsafe lock paths, and unknown slot entries fail closed. Concurrent direct filesystem mutation is outside that lock and can still race path-based reads. Model bundles publish as a single hash-directory no-replace operation, and imports never overwrite existing content. Native library, inspector, runtime, preset-document, and graph tests pass, as does the MinGW Windows build. This adds 0% audio-callback DSP or conversion. The API does not yet provide pack import, board/preset assignment UI, interface-calibration sidecars, live replacement, or cross-host library UI."
+    },
+    {
       "name": "ToneGrid source adoption — Windows Cabinet IR host selection",
       "date": "2026-12-20",
       "category": "Cabinet IR host selection",
@@ -15029,7 +15069,7 @@
         "three_band_drive_windows_host": "Windows route implementation ce818bf4299500a2cc8a3a4b94f19455b7f96d84 is published and its portable parser/processor test and MinGW cross-build pass. Physical WASAPI playback remains manual.",
         "three_band_drive_browser_wasm": "Browser/WASM route implementation 4a78269122406fd006f251b007a18a109edbcd3e is published. HeadlessChrome 151 verifies the categorized Drive & fuzz picker, local guitar-DI playback, neutral passthrough, effect switching, and stable memory. Browser callback CPU remains unmeasurable; physical listening remains manual.",
         "tridrive_parameter_bounds": "Read exact feature/bassv1 source files at the pinned commit and live-verified main and feature branch refs. Resolved TRI-DRIVE comment, validator, runtime clamp, and UI differences; README records the exact ranges and independent project-control candidates. This is source-only research; no ToneGrid code or assets were copied, and the branch is not shipped main behavior.",
-        "user_pedal_library": "The pinned Source/UserPedalLibrary.h behavior and platform boundary are recorded in README.md and source_inventory. Current exact-hash NAM A2 preset attachments are not treated as the separate per-slot user pedal-capture library.",
+        "user_pedal_library": "Implementation commit 70e9c18950308ab7b3e839955527724ec223f623 is published and verified on upstream main. The native library provides nine per-slot collections with exact whole-file SHA-256 identities, a 32 MiB per-model limit, and 128-entry/512 MiB total bounds. Import, refresh, and slot/hash resolution validate explicit 48 kHz models against the supported mono NAM Core A2 runtime off callback. Bounded sidecars retain label and provenance; malformed, linked, missing, or changed models fail closed. Imports serialize cooperating cross-process API writers with an exclusive per-library lock; contention, unsafe lock paths, and unknown slot entries fail closed. Concurrent direct filesystem mutation is outside that lock and can still race path-based reads. Model bundles publish as a single hash-directory no-replace operation, and imports never overwrite existing content. Native library, inspector, runtime, preset-document, and graph tests pass, as does the MinGW Windows build. This adds 0% audio-callback DSP or conversion. The API does not yet provide pack import, board/preset assignment UI, interface-calibration sidecars, live replacement, or cross-host library UI.",
         "three_band_drive_selectable_modes": "Project-authored ThreeBandDrive Mid/High voice selectors are published in c6332451507cf96928656fef9e0079fb72b4184f. Mid supports Soft/Tube/Grind/Fuzz; High supports Soft/Tube/Fizz; Soft with zero drive remains neutral. Voice changes crossfade over 10 ms. Browser/WASM and Windows WASAPI startup controls, local guitar-DI tests, native/WASAPI benchmarks, docs, and MinGW build pass. The base-rate processor adds no fixed latency or callback allocation; browser CPU is unmeasured. Four-times oversampling, cabinet/IR, post-EQ, preset/state persistence, Linux/Android routes, physical playback, and listening remain open. No ToneGrid source or assets were copied; no DSP or sound parity is claimed.",
         "three_band_drive_4x_oversampling": "Project-authored optional 4x Mid/High processing is published in 24ed9b11238b37cedb1f200557f35174367e072e. The default remains 1x; prepared 17-tap halfband filters add 12 frames (0.25 ms at 48 kHz), with Low/Mid/High and block-Mix dry aligned and quality transitions ramped over 10 ms. Native, HeadlessChrome local-guitar Play, Windows processor, shared block-Mix, documentation, and MinGW checks pass. The stressed native 4x profile uses 1.4869% p95 of a 2.6667 ms callback budget, with 1,744 B state, zero callback allocations, and 0/20,000 deadline misses. Browser 50% Mix matches its delayed dry/wet reference to 1.49e-8 maximum error; browser callback CPU remains unmeasured. No ToneGrid code or assets were copied; no DSP or sound parity is claimed. Integrated cabinet/IR, post-EQ, saved state, Linux/Android routes, Bass mode, and Bass Rack macros remain open.",
         "three_band_drive_native_fir_core": "The native ThreeBandDrive custom-cabinet FIR core is published in 6be694e22a7b159ad58969a9a09362d54da75552. It stores 1–512 finite mono taps in fixed capacity, rejects coefficients outside ±16 without replacing the previous IR, is disabled by default, warms history while bypassed, and ramps enable/disable over 10 ms. It filters only the shaped Mid+High sum; the Low band remains outside the FIR. At 48 kHz stereo/128 frames, 20,000 callbacks use 4.044% p95 of a 2.667 ms callback budget at 512 taps and 5.651% with 4x plus FIR; effect state is 7,920 B, with zero callback allocations and deadline misses. The latest combined maximum is 65.355% of budget (1.743 ms), below the 2.667 ms deadline. No ToneGrid code/assets or DSP/sound parity are claimed. This is native core only: file loading, prepared live IR replacement, phase alignment, post-EQ, UI, saved state, browser/WASM, Windows, Linux, and Android routes remain open.",
@@ -15753,6 +15793,46 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "ToneGrid source adoption — native per-slot NAM library storage",
+      "date": "2026-12-20",
+      "category": "NAM user library storage and validation",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "verified_at": "2026-12-20"
+      },
+      "feature": "Add independently authored native storage, import, index refresh, and exact-hash resolution for local NAM models assigned to one of nine slots.",
+      "project_controls": {
+        "storage": "Each slot has its own content-addressed collection. A complete bundle contains the NAM document and bounded metadata/provenance sidecar, published together through a no-replace directory operation. Hard bounds are 32 MiB/model, 128 entries, and 512 MiB total.",
+        "validation": "Import and resolution require an explicit 48000 Hz model rate and successful construction by the currently supported mono NAM Core A2 runtime. Hash, metadata, slot identity, and sidecar are rechecked; changed, missing, malformed, linked, and incomplete assets fail closed.",
+        "threading": "Synchronous calls are control/worker-thread operations. Import and refresh also expose asynchronous wrappers. A scan candidate replaces the last-good snapshot only when traversal completes.",
+        "metadata_scope": "The NAM document's own metadata is inspected; the sidecar stores a display label and provenance. Interface calibration profiles are not stored or assigned by this slice."
+      },
+      "verification": {
+        "library_tests": "make -s test-nam-model-library passes import, exact-hash resolution, same-byte reuse, independent slot assignment, strict explicit-48-kHz and mono A2 rejection, changed/missing-file rejection, asynchronous refresh, incomplete-scan preservation, no-replace directory collision, crash-left staged bytes/entries counting against configured bounds, cross-process lock contention and symlink rejection, and unknown-slot entry rejection.",
+        "regressions": "make -s test-nam-model-inspector test-nam-model-runtime test-preset-document test-preset-graph-runtime passes.",
+        "windows_build": "make -s windows-cross-build compiles and links tabletfx_nam_user_library with x86_64 MinGW. This does not claim physical Windows filesystem or WASAPI behavior.",
+        "audio_boundary": "The library and validation APIs add 0% DSP callback work, no audio buffer or effect stage, no inter-effect conversion, and no fixed latency. Model inspection and runtime validation run off callback.",
+        "unmeasured": "Import/refresh CPU and peak temporary NAM runtime memory are not benchmarked. Board assignment and live audio replacement are not implemented by this checkpoint."
+      },
+      "remaining": [
+        "Prevent a same-user process that directly mutates library paths from racing path-based checks during refresh or resolution; API imports are cross-process serialized but external filesystem writers are not.",
+        "Import multi-model packs transactionally and bind capture/interface calibration metadata to durable profiles.",
+        "Assign resolved library models to saved native/browser graphs and expose per-slot library workflows in browser, Windows, Linux, and Android.",
+        "Measure import/refresh CPU and peak memory for representative models; validate live replacement with existing no-gap handoffs on target devices."
+      ],
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/UserPedalLibrary.h"
+        ]
+      },
+      "qualification": "This is a partial project-authored native storage/validation API, not the full ToneGrid UserPedalLibrary or complete host/preset integration. The comparison uses pinned public main; ToneGrid source is AGPL-3.0-only, and no ToneGrid code, captures, or other licensed assets were copied. Imported `.nam` files remain user data and are not audio recordings or bundled presets.",
+      "implementation_commit": "70e9c18950308ab7b3e839955527724ec223f623",
+      "status": "Implementation commit 70e9c18950308ab7b3e839955527724ec223f623 is published and verified on upstream main. The native library provides nine per-slot collections with exact whole-file SHA-256 identities, a 32 MiB per-model limit, and 128-entry/512 MiB total bounds. Import, refresh, and slot/hash resolution validate explicit 48 kHz models against the supported mono NAM Core A2 runtime off callback. Bounded sidecars retain label and provenance; malformed, linked, missing, or changed models fail closed. Imports serialize cooperating cross-process API writers with an exclusive per-library lock; contention, unsafe lock paths, and unknown slot entries fail closed. Concurrent direct filesystem mutation is outside that lock and can still race path-based reads. Model bundles publish as a single hash-directory no-replace operation, and imports never overwrite existing content. Native library, inspector, runtime, preset-document, and graph tests pass, as does the MinGW Windows build. This adds 0% audio-callback DSP or conversion. The API does not yet provide pack import, board/preset assignment UI, interface-calibration sidecars, live replacement, or cross-host library UI."
+    },
     {
       "name": "ToneGrid source adoption — Windows Cabinet IR host selection",
       "date": "2026-12-20",

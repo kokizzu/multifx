@@ -1617,6 +1617,23 @@ verify-tonegrid-windows-cabinet-ir-checkpoint:
 test-tonegrid-windows-cabinet-ir-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_windows_cabinet_ir_checkpoint.py
 
+# Published native per-slot NAM library storage checkpoint.
+.PHONY: plan-tonegrid-native-nam-library-checkpoint \
+	apply-tonegrid-native-nam-library-checkpoint \
+	verify-tonegrid-native-nam-library-checkpoint \
+	test-tonegrid-native-nam-library-checkpoint
+plan-tonegrid-native-nam-library-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_native_nam_library_checkpoint.py plan $(TONEGRID_NATIVE_NAM_LIBRARY_COMMIT)
+
+apply-tonegrid-native-nam-library-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_native_nam_library_checkpoint.py apply $(TONEGRID_NATIVE_NAM_LIBRARY_COMMIT)
+
+verify-tonegrid-native-nam-library-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_native_nam_library_checkpoint.py verify $(TONEGRID_NATIVE_NAM_LIBRARY_COMMIT)
+
+test-tonegrid-native-nam-library-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_native_nam_library_checkpoint.py
+
 # Published browser Cabinet IR recommendation, lock, and bypass checkpoint.
 .PHONY: plan-tonegrid-cabinet-ir-browser-checkpoint \
 	apply-tonegrid-cabinet-ir-browser-checkpoint \
