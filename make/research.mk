@@ -1702,6 +1702,23 @@ verify-tonegrid-nam-cli-provenance-checkpoint:
 test-tonegrid-nam-cli-provenance-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_nam_cli_provenance_checkpoint.py
 
+# Exact-hash provenance backfill and refreshed native Windows CLI evidence.
+.PHONY: plan-tonegrid-nam-provenance-backfill-checkpoint \
+	apply-tonegrid-nam-provenance-backfill-checkpoint \
+	verify-tonegrid-nam-provenance-backfill-checkpoint \
+	test-tonegrid-nam-provenance-backfill-checkpoint
+plan-tonegrid-nam-provenance-backfill-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_nam_provenance_backfill_checkpoint.py plan
+
+apply-tonegrid-nam-provenance-backfill-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_nam_provenance_backfill_checkpoint.py apply
+
+verify-tonegrid-nam-provenance-backfill-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_nam_provenance_backfill_checkpoint.py verify
+
+test-tonegrid-nam-provenance-backfill-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_nam_provenance_backfill_checkpoint.py
+
 # Published NAM embedded calibration-metadata status checkpoint.
 .PHONY: plan-tonegrid-nam-calibration-status \
 	apply-tonegrid-nam-calibration-status \

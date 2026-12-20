@@ -75,6 +75,44 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid source adoption — exact-hash NAM provenance backfill",
+      "date": "2026-12-20",
+      "category": "native NAM user-library provenance",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "verified_at": "2026-12-20"
+      },
+      "feature": "When a user reimports the exact same NAM model into a native per-slot library, fill empty provenance sidecar fields without replacing any existing declaration, the display label, or model bytes.",
+      "project_controls": {
+        "merge_policy": "The existing slot and whole-file SHA-256 bundle is resolved first. Only empty origin/license/attribution strings accept new user declarations. Existing nonempty values and the original label are preserved, and invalid or changed bundles fail closed.",
+        "atomicity": "The new sidecar is staged under the library's guarded .staging directory, parsed and validated, then the old sidecar is re-read to detect concurrent changes. A platform atomic file replacement publishes metadata.json; model.nam is never rewritten.",
+        "licensing": "Provenance remains user-declared text and is not independent verification of a model's license or attribution. Device input calibration stays in separate machine-local profiles.",
+        "audio_boundary": "Import, hashing, sidecar parsing, staging, and replacement run on the control path. The update adds 0% callback DSP, no audio buffer, no endpoint conversion, no effect stage, and no switching latency."
+      },
+      "verification": {
+        "native_library": "make -s test-nam-model-library passes. Coverage begins with a partially empty sidecar, proves same-hash backfill fills only the blank field, proves later imports cannot overwrite populated fields or the original label, and verifies a fresh scan sees the durable result.",
+        "linux": "make -s test-linux-jack-nam-library passes 4/4. Its CLI fixture clears one old sidecar field, reimports the exact same bytes, verifies only that field changes in list output and sidecar, checks model bytes remain identical, and follows the updated provenance through saved-stage assignment.",
+        "windows": "make -s test-windows-preset-host passes the MinGW build and Wine integration smoke. It exercises the Windows atomic sidecar replace through import/list/assignment/rollback and verifies old declarations, the label, and model bytes remain intact. This is not physical Windows endpoint playback.",
+        "docs_and_state": "make -s test-docs verifies 326 source requirements / 354 rows; the guarded checkpoint tests and make -s research-verify pass."
+      },
+      "remaining": [
+        "A native Windows/Linux graphical library requires the broader Qt desktop UI shell; this checkout currently has no desktop UI shell.",
+        "Android still has no app-side saved-preset and NAM library surface.",
+        "Linux JACK port names remain session routing labels, not durable hardware identities; keep automatic calibration neutral unless a stable identity is available.",
+        "Physical Windows/Linux/Android audio, electrical calibration, target-device timing, and listening checks remain manual."
+      ],
+      "official_sources": [
+        "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/UserPedalLibrary.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Presets/PresetTransaction.h"
+      ],
+      "qualification": "The behavior is independently authored. It does not copy ToneGrid application code, capture content, or assets and makes no ToneGrid source, license-verification, DSP, UI, or sound-parity claim. ToneGrid application source is AGPL-3.0-only.",
+      "implementation_commit": "0f7b2d3e56b56484d95de49ef9e680b0622cfade",
+      "status": "Implementation commit 0f7b2d3e56b56484d95de49ef9e680b0622cfade is published and verified on origin/main. Native, Linux, and MinGW/Wine coverage pass; physical device and broader graphical-app integration remain open."
+    },
+    {
       "name": "ToneGrid source adoption — Windows/Linux NAM import provenance",
       "date": "2026-12-20",
       "category": "native NAM user-library provenance",
@@ -16140,6 +16178,44 @@
   ],
   "active_goal_checkpoints": [
     {
+      "name": "ToneGrid source adoption — exact-hash NAM provenance backfill",
+      "date": "2026-12-20",
+      "category": "native NAM user-library provenance",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "verified_at": "2026-12-20"
+      },
+      "feature": "When a user reimports the exact same NAM model into a native per-slot library, fill empty provenance sidecar fields without replacing any existing declaration, the display label, or model bytes.",
+      "project_controls": {
+        "merge_policy": "The existing slot and whole-file SHA-256 bundle is resolved first. Only empty origin/license/attribution strings accept new user declarations. Existing nonempty values and the original label are preserved, and invalid or changed bundles fail closed.",
+        "atomicity": "The new sidecar is staged under the library's guarded .staging directory, parsed and validated, then the old sidecar is re-read to detect concurrent changes. A platform atomic file replacement publishes metadata.json; model.nam is never rewritten.",
+        "licensing": "Provenance remains user-declared text and is not independent verification of a model's license or attribution. Device input calibration stays in separate machine-local profiles.",
+        "audio_boundary": "Import, hashing, sidecar parsing, staging, and replacement run on the control path. The update adds 0% callback DSP, no audio buffer, no endpoint conversion, no effect stage, and no switching latency."
+      },
+      "verification": {
+        "native_library": "make -s test-nam-model-library passes. Coverage begins with a partially empty sidecar, proves same-hash backfill fills only the blank field, proves later imports cannot overwrite populated fields or the original label, and verifies a fresh scan sees the durable result.",
+        "linux": "make -s test-linux-jack-nam-library passes 4/4. Its CLI fixture clears one old sidecar field, reimports the exact same bytes, verifies only that field changes in list output and sidecar, checks model bytes remain identical, and follows the updated provenance through saved-stage assignment.",
+        "windows": "make -s test-windows-preset-host passes the MinGW build and Wine integration smoke. It exercises the Windows atomic sidecar replace through import/list/assignment/rollback and verifies old declarations, the label, and model bytes remain intact. This is not physical Windows endpoint playback.",
+        "docs_and_state": "make -s test-docs verifies 326 source requirements / 354 rows; the guarded checkpoint tests and make -s research-verify pass."
+      },
+      "remaining": [
+        "A native Windows/Linux graphical library requires the broader Qt desktop UI shell; this checkout currently has no desktop UI shell.",
+        "Android still has no app-side saved-preset and NAM library surface.",
+        "Linux JACK port names remain session routing labels, not durable hardware identities; keep automatic calibration neutral unless a stable identity is available.",
+        "Physical Windows/Linux/Android audio, electrical calibration, target-device timing, and listening checks remain manual."
+      ],
+      "official_sources": [
+        "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/UserPedalLibrary.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Presets/PresetTransaction.h"
+      ],
+      "qualification": "The behavior is independently authored. It does not copy ToneGrid application code, capture content, or assets and makes no ToneGrid source, license-verification, DSP, UI, or sound-parity claim. ToneGrid application source is AGPL-3.0-only.",
+      "implementation_commit": "0f7b2d3e56b56484d95de49ef9e680b0622cfade",
+      "status": "Implementation commit 0f7b2d3e56b56484d95de49ef9e680b0622cfade is published and verified on origin/main. Native, Linux, and MinGW/Wine coverage pass; physical device and broader graphical-app integration remain open."
+    },
+    {
       "name": "ToneGrid source adoption — Windows/Linux NAM import provenance",
       "date": "2026-12-20",
       "category": "native NAM user-library provenance",
@@ -22827,19 +22903,18 @@
       "verification": {
         "windows_build": "make -s windows-cross-build succeeds and links the Windows host against tabletfx_nam_user_library.",
         "native_regressions": "make -s test-windows-preset-host-support test-nam-model-library test-nam-model-library-preset-attachment test-preset-document test-preset-graph-runtime test-wasapi-preset-graph-processor passes. Windows preset-host portable tests pass 8/8; NAM library, attachment, preset document/runtime, and WASAPI graph-processor tests pass.",
-        "windows_cli_integration": "scripts/test_windows_preset_host.py now covers local A2 import/list, Partial input-level status, exact-hash stage assignment to a new preset, unchanged source preset, and failure rollback. It was not executed because Wine is unavailable in this environment; rerun on Windows or with Wine.",
+        "windows_cli_integration": "Re-run on 2026-12-20: make -s test-windows-preset-host passes its MinGW build and isolated Wine CLI smoke, covering exact-hash import/list, saved-stage assignment, unchanged source preset, failed-path rollback, and same-hash provenance backfill. This is Windows-binary execution under Wine on Linux, not physical Windows audio.",
         "performance": "Existing local A2 Guitar-TECHS route benchmark on AMD Ryzen 9 5950X, 48 kHz stereo, 128-frame / 2.666667 ms callback: runtime preparation 21.242236 ms; p50/p95/p99/p99.9/max 5.064900/7.011188/8.197350/10.736175/14.249250% of budget; 0/5,000 misses; 0 algorithmic-latency samples; 388,204 B known route lower bound. This is whole-route steady playback, not incremental NAM-only cost; process RSS delta is process-wide. Transition-overlap CPU is not isolated.",
         "audio_boundary": "NAM selection and preparation occur on the control path. Stable playback retains one active NAM engine per scene; the host decodes endpoint PCM once, processes the shared Float32 graph, then encodes once. No per-effect ADC/DAC conversion, new DSP stage, or audio callback file I/O is introduced.",
         "publication": "Implementation commit 3c2e91d58e2dd6b71c52035ffba278a6e1bf6f83 is verified on origin/main at zero ahead/behind."
       },
       "remaining": [
-        "Execute the authored Windows CLI integration smoke on Windows or with Wine.",
         "Android still lacks an app/SDK/device integration shell.",
         "Manually verify physical Windows audio and audible model changes; Windows transition-overlap CPU remains unmeasured."
       ],
       "qualification": "The benchmark is a whole-route steady-state measurement using a local example capture; its 7.011188% p95 and 14.249250% maximum must not be presented as the NAM model's marginal DSP use. Known route memory is a lower bound. No external NAM files or ToneGrid code/assets were copied.",
       "implementation_commit": "3c2e91d58e2dd6b71c52035ffba278a6e1bf6f83",
-      "status": "Published and verified on origin/main. MinGW cross-build and native control/graph regressions pass. Windows filesystem CLI integration was not run because Wine is absent; physical playback and transition-overlap CPU remain open."
+      "status": "Implementation commit 3c2e91d58e2dd6b71c52035ffba278a6e1bf6f83 remains published and verified. The previously unrun Windows CLI integration now passes under Wine; Android application-shell integration, physical Windows playback, and transition-overlap CPU remain open."
     },
     {
       "name": "ToneGrid-inspired Linux JACK NAM library CLI",
