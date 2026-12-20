@@ -1736,6 +1736,21 @@ verify-tonegrid-nam-calibration-status:
 test-tonegrid-nam-calibration-status:
 	$(PYTHON) scripts/test_tonegrid_nam_calibration_status.py
 
+# Record the published per-user input-calibration profile defaults.
+.PHONY: plan-tonegrid-input-calibration-defaults apply-tonegrid-input-calibration-defaults \
+	verify-tonegrid-input-calibration-defaults test-tonegrid-input-calibration-defaults
+plan-tonegrid-input-calibration-defaults:
+	$(PYTHON) scripts/record_tonegrid_input_calibration_defaults_checkpoint.py plan
+
+apply-tonegrid-input-calibration-defaults:
+	$(PYTHON) scripts/record_tonegrid_input_calibration_defaults_checkpoint.py apply
+
+verify-tonegrid-input-calibration-defaults:
+	$(PYTHON) scripts/record_tonegrid_input_calibration_defaults_checkpoint.py verify
+
+test-tonegrid-input-calibration-defaults:
+	$(PYTHON) scripts/record_tonegrid_input_calibration_defaults_checkpoint.py test
+
 # Published browser Cabinet IR recommendation, lock, and bypass checkpoint.
 .PHONY: plan-tonegrid-cabinet-ir-browser-checkpoint \
 	apply-tonegrid-cabinet-ir-browser-checkpoint \

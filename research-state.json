@@ -22979,6 +22979,37 @@
       ],
       "qualification": "This audit describes an unmerged ToneGrid branch, not shipped ToneGrid main behavior. No source code or preset parameter tuples were copied. No new implementation or callback-performance claim is made.",
       "status": "Read-only comparison complete; native persistence, browser profile wiring, Bass mode/rack-order decision and all recommended implementation tests remain open."
+    },
+    {
+      "name": "ToneGrid-inspired per-user input-calibration defaults",
+      "date": "2026-12-20",
+      "category": "NAM interface calibration and user-local profile persistence",
+      "source_revision": {
+        "main": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "checked_at": "2026-12-20"
+      },
+      "feature": "Load the existing bounded, machine-local NAM input-calibration store from a per-user Windows/Linux default path, while preserving an explicit path override and neutral behavior for missing or invalid stores.",
+      "project_controls": "Windows uses %LOCALAPPDATA%/Multifx/input-calibration.json. Linux uses $XDG_CONFIG_HOME/multifx/input-calibration.json, falling back to $HOME/.config/multifx/input-calibration.json. --input-calibration-profile FILE overrides either path. Linux resolves the default only in saved-preset mode with exactly one explicitly selected capture-port label per channel; these labels are session keys, not durable physical-device identities. Missing profiles are neutral. Malformed/unreadable profiles warn and remain neutral; profile creation refuses to overwrite an unreadable store. Saving creates missing parent directories and retains atomic file replacement.",
+      "verification": {
+        "profiles": "make -s test-input-calibration-profile and make -s test-input-calibration-measurement pass. Coverage includes absolute platform roots, XDG/HOME fallback, explicit override, missing/loaded/invalid stores, parent creation, and bounded exact Windows/JACK route identities.",
+        "hosts": "make -s test-linux-jack-host passes 13/13, including isolated XDG default-store selection; make -s test-windows-preset-host passes its MinGW/Wine CLI smoke. Native profile tests cover the Windows path helper and override selector; Wine checks the default-path help text and option parser, not a real WASAPI endpoint.",
+        "audio_route": "Native preset/WASAPI graph, Linux JACK, Android boundary, browser local-guitar continuity, and Windows switch-continuity targets pass. The profile is read and resolved on the control path. It adds 0% callback DSP, no audio buffer, no endpoint PCM conversion, and no effect-switch latency. Physical interface identity/calibration remains host-dependent and is not inferred.",
+        "repository": "make -s test-docs verifies 326 requirements / 354 rows; make -s research-verify verifies the research ledger; git diff --check passes."
+      },
+      "remaining": [
+        "Verify actual electrical calibration and physical Windows/JACK endpoints manually.",
+        "Android app-side profile creation and durable Android/Linux physical-device identity remain open."
+      ],
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/UserPedalLibrary.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/NamCalibrationMetadata.h"
+        ]
+      },
+      "qualification": "This is independent Multifx profile-path and host behavior. No ToneGrid code, assets, captures, or calibration values were copied. JACK port labels do not prove a persistent physical interface identity.",
+      "implementation_commit": "c4ab357fb383c46d8e7587d46e1278e2d25ccfc3",
+      "status": "Implementation c4ab357fb383c46d8e7587d46e1278e2d25ccfc3 is published on kokizzu/multifx main. Linux and Windows host checks plus calibration/profile and cross-platform audio-switch regressions pass; manual physical endpoint verification remains open."
     }
   ],
   "constraints": [
