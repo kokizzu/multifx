@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Multifx Web MIDI controller test</title>
+</head>
+<body>
+  <main>
+    <section data-multifx-midi-controller aria-labelledby="midi-controller-title">
+      <h1 id="midi-controller-title">Global MIDI controller</h1>
+      <button id="midi-controller-connect" type="button">Connect MIDI</button>
+      <select id="midi-controller-input" disabled><option value="">Choose input</option></select>
+      <button id="midi-controller-disconnect" type="button" disabled>Disconnect</button>
+      <select id="midi-controller-effect"></select>
+      <button id="midi-controller-learn" type="button" disabled>Learn CC toggle</button>
+      <button id="midi-controller-cancel-learn" type="button" disabled>Cancel Learn</button>
+      <output id="midi-controller-status" role="status"></output>
+      <ul id="midi-controller-bindings"></ul>
+    </section>
+    <section id="effects-list">
+      <label class="effect-row" data-category="dynamics">
+        <input type="checkbox" data-effect="5">
+        <span class="effect-name">Pedal compressor</span>
+        <span class="effect-category-tag">Dynamics</span>
+      </label>
+      <label class="effect-row" data-category="delay">
+        <input type="checkbox" data-effect="6">
+        <span class="effect-name">Stereo delay</span>
+        <span class="effect-category-tag">Delay</span>
+      </label>
+    </section>
+    <pre id="browser-test-result" data-status="not-running" hidden></pre>
+  </main>
+  <script>
+    window.__midiBrowserTest = { requests: [], toggles: [] };
+    const input = {
+      id: "test-device-private-id",
+      type: "input",
+      name: "Test controller",
+      manufacturer: "Local fixture",
+      state: "connected",
+      connection: "closed",
+      onmidimessage: null,
+      openCalls: 0,
+      closeCalls: 0,
+      async open() { this.openCalls += 1; this.connection = "open"; return this; },
+      async close() { this.closeCalls += 1; this.connection = "closed"; return this; },
+      send(status, cc, value) {
+        this.onmidimessage?.({ data: new Uint8Array([status, cc, value]) });
+      },
+    };
+    const access = { inputs: new Map([[input.id, input]]), onstatechange: null };
+    window.__midiBrowserTest.input = input;
+    window.__midiBrowserTest.access = access;
+    Object.defineProperty(navigator, "requestMIDIAccess", {
+      configurable: true,
+      value: async (options) => {
+        window.__midiBrowserTest.requests.push(options);
+        return access;
+      },
+    });
+    document.querySelectorAll("#effects-list input[data-effect]").forEach((checkbox) => {
+      checkbox.addEventListener("change", () => {
+        window.__midiBrowserTest.toggles.push(Number(checkbox.dataset.effect));
+      });
+    });
+  </script>
+  <script type="module" src="/web/midi_controller_ui.mjs"></script>
+  <script type="module" src="/web/midi_controller_browser_test.mjs"></script>
+</body>
+</html>

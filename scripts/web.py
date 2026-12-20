@@ -1784,6 +1784,58 @@ def preset_library_browser_test() -> None:
         server_thread.join(timeout=5)
 
 
+def midi_controller_browser_test() -> None:
+    """Exercise the production Web MIDI controls against a synthetic input."""
+    production_page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+    controller_source = (ROOT / "web" / "midi_controller.mjs").read_text(encoding="utf-8")
+    required_markers = (
+        'data-multifx-midi-controller',
+        'id="midi-controller-connect"',
+        'id="midi-controller-input"',
+        'id="midi-controller-effect"',
+        'id="midi-controller-learn"',
+        'id="midi-controller-bindings"',
+        'src="/web/midi_controller_ui.mjs"',
+    )
+    missing = [marker for marker in required_markers if marker not in production_page]
+    if missing:
+        raise SystemExit("The production Web MIDI controller is missing: " + ", ".join(missing))
+    if 'requestMIDIAccess({ sysex: false })' not in controller_source:
+        raise SystemExit("The Web MIDI controller must request access without SysEx.")
+
+    chrome = shutil.which("google-chrome")
+    if chrome is None:
+        raise SystemExit("Google Chrome is required for `make web-test-midi-controller`")
+
+    LocalWebHandler.test_files = {}
+    LocalWebHandler.request_paths = []
+    server = ThreadingHTTPServer(("127.0.0.1", 0), LocalWebHandler)
+    server.daemon_threads = True
+    server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+    server_thread.start()
+    try:
+        with tempfile.TemporaryDirectory(prefix="multifx-midi-controller-test-") as temp_name:
+            temp_dir = Path(temp_name)
+            result, chrome_log = run_chrome_page(
+                chrome,
+                temp_dir / "chrome-profile",
+                f"http://127.0.0.1:{server.server_port}/web/midi_controller_test.html",
+                temp_dir / "chrome-stderr.log",
+                timeout_seconds=15,
+            )
+            print(json.dumps(result, indent=2))
+            if chrome_log:
+                print("Chrome stderr tail:")
+                print(chrome_log)
+            if result.get("status") != "passed":
+                raise SystemExit("Local Web MIDI controller test failed.")
+            print("Web MIDI UI passed device selection, transactional Learn, CC edge, and persistence checks.")
+    finally:
+        server.shutdown()
+        server.server_close()
+        server_thread.join(timeout=5)
+
+
 def cabinet_ir_library_browser_test() -> None:
     """Test local Cabinet IR indexing, integrity, and reload restoration."""
     production_page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
@@ -3754,6 +3806,7 @@ def main() -> None:
         "test-scene-share",
         "test-preset-share",
         "test-preset-library",
+        "test-midi-controller",
         "test-learn-notebook",
         "test-tone-tilt",
         "test-enhancer-adt",
@@ -3923,6 +3976,8 @@ def main() -> None:
         preset_share_browser_test()
     elif action == "test-preset-library":
         preset_library_browser_test()
+    elif action == "test-midi-controller":
+        midi_controller_browser_test()
     elif action == "test-learn-notebook":
         learn_notebook_browser_test()
     elif action == "test-tone-tilt":

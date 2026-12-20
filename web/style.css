@@ -66,6 +66,9 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .status { color: #aab6c7; font-size: 0.82rem; }
 .status[data-state="ready"] { color: #8fe0bd; }
 .status[data-state="error"] { color: #ff9b91; }
+.midi-binding-list { display: grid; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
+.midi-binding-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; border: 1px solid #344354; border-radius: 8px; color: #c8d4e2; font-size: 0.78rem; }
+.midi-binding-list .button { min-height: 32px; padding: 5px 10px; }
 .file-picker { display: flex; align-items: center; gap: 14px; min-height: 76px; padding: 14px 16px; border: 1px dashed #526174; border-radius: 13px; background: #111821; cursor: pointer; }
 .file-picker:hover, .file-picker:focus-within { border-color: #6ad7bd; background: #15221f; }
 .file-picker input { width: 1px; height: 1px; position: absolute; opacity: 0; }

@@ -416,6 +416,26 @@
         </div>
         <p class="hint">Stores at most 16 validated browser-supported presets (1 MiB each) in this browser's IndexedDB. Local NAM storage holds at most 9 unique models / 64 MiB total, 16 MiB per model. You may attach the currently loaded model to a preset or import up to 9 files together as one pack. Pack files are inspected off the audio path and keyed by exact SHA-256; original filenames and paths are not stored or exported. For a preset with one final NAM stage, you can create a new copy bound to another local model; the original stays unchanged, model bytes are reused by exact hash instead of copied, and model-specific compensation, normalization, tone tilt, and Amp EQ reset to neutral. The stored model reference and byte size are checked atomically when saving; its exact byte hash is checked before explicit restore. Origin, license, and attribution are required and saved with the preset; use values you have verified. The copy does not change active audio. Each model still loads separately through the existing stopped-playback route, starts bypassed, and must be enabled separately. Browser model inspection does not guarantee runtime compatibility until a model is loaded. Other external assets and controller assignments remain unsupported.</p>
       </section>
+      <section class="effect-parameter-group" data-multifx-midi-controller aria-labelledby="midi-controller-title">
+        <h3 id="midi-controller-title">Global MIDI controller</h3>
+        <div class="effect-scene-controls">
+          <button id="midi-controller-connect" class="button button-primary" type="button">Connect MIDI</button>
+          <label for="midi-controller-input">MIDI input
+            <select id="midi-controller-input" disabled>
+              <option value="">Connect to choose an input</option>
+            </select>
+          </label>
+          <button id="midi-controller-disconnect" class="button" type="button" disabled>Disconnect</button>
+          <label for="midi-controller-effect">Effect to learn · grouped by category
+            <select id="midi-controller-effect"></select>
+          </label>
+          <button id="midi-controller-learn" class="button" type="button" disabled>Learn CC toggle</button>
+          <button id="midi-controller-cancel-learn" class="button" type="button" disabled>Cancel Learn</button>
+        </div>
+        <output id="midi-controller-status" class="status" data-state="info" role="status" aria-live="polite">Connect a MIDI input to learn a global effect toggle.</output>
+        <ul id="midi-controller-bindings" class="midi-binding-list" aria-label="Saved global MIDI effect assignments"></ul>
+        <p class="hint">Web MIDI asks for permission only after you press Connect and requests no SysEx access. Bindings stay in this browser's local storage, outside preset files and shares. A channel-specific Control Change toggles one selected effect only on a value crossing from below 64 to 64 or above. The existing effect checkbox and 256-frame switch transition remain in use; the audio Worklet and route keep running, endpoint conversion stays at the route boundaries, and MIDI adds 0% audio-callback DSP or audio-buffer memory. Program Change to preset recall and native device integrations remain separate work. MIDI availability depends on a secure browser context and browser support.</p>
+      </section>
       <section class="effect-parameter-group" aria-label="HeadRush Prime Advanced Block Edit project controls">
         <h3>HeadRush Prime · Advanced Block Edit concepts</h3>
         <div class="gain-controls">
@@ -4904,5 +4924,6 @@
   <script type="module" src="/web/scene_share.js"></script>
   <script type="module" src="/web/preset_share.js"></script>
   <script type="module" src="/web/preset_library.js"></script>
+  <script type="module" src="/web/midi_controller_ui.mjs"></script>
 </body>
 </html>

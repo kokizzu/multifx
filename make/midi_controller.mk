@@ -3,6 +3,12 @@
 test-midi-controller:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_midi_controller_tests --test-filter '^tabletfx_midi_controller_tests$$' --verbose
 
+# Web MIDI device selection and global CC toggle UI use a synthetic local port.
+.PHONY: web-test-midi-controller
+web-test-midi-controller:
+	node --test tests/test_browser_midi_controller.mjs
+	$(PYTHON) scripts/web.py test-midi-controller
+
 # Compile the same platform-neutral regression binary with the Windows toolchain.
 .PHONY: windows-cross-build-midi-controller
 windows-cross-build-midi-controller:
