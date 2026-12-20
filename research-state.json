@@ -75,6 +75,42 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid source adoption — Windows/Linux NAM import provenance",
+      "date": "2026-12-20",
+      "category": "native NAM user-library provenance",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "verified_at": "2026-12-20"
+      },
+      "feature": "Accept source origin, license, and attribution while importing a local model into the native Windows and Linux per-slot NAM libraries.",
+      "project_controls": {
+        "user_declaration": "Both CLI import commands require nonempty user-declared origin, license, and attribution. These fields are bounded by the existing library API and are recorded as declarations, not independently verified license claims. Missing fields fail before a library directory is created.",
+        "identity_and_assignment": "The existing exact-whole-file-SHA-256 sidecar retains the three fields; exact-hash assignment carries the same values into the saved preset asset. Existing model bytes and source presets remain unchanged.",
+        "threading_and_audio": "Parsing, import, hashing, metadata writes, and saved-preset assignment remain control-path work. No audio callback, endpoint conversion, or live graph state is touched."
+      },
+      "verification": {
+        "linux": "make -s test-linux-jack-nam-library passes all four import/list/selection/assignment CTest cases, including missing-provenance reject-before-mutation and sidecar-to-preset propagation.",
+        "windows": "make -s test-windows-preset-host completes the MinGW cross-build and isolated Wine CLI smoke test, including missing-provenance reject-before-mutation and sidecar-to-preset propagation.",
+        "native_library": "make -s test-nam-model-library test-nam-model-library-preset-attachment passes.",
+        "audio_boundary": "This metadata-only change adds 0% audio-callback DSP, no audio buffer, no PCM/endpoint conversion, and no switching latency. Import throughput and memory were not measured because the work runs outside the audio callback."
+      },
+      "remaining": [
+        "Add native Windows/Linux graphical library workflows and Android app-side integration; no Android saved-preset app shell currently exists.",
+        "Add native transactional multi-model pack import and bind interface calibration to separate durable machine-local profiles.",
+        "Measure production-size model library and live graph memory/CPU, then verify audio handoffs on target hardware and by listening."
+      ],
+      "official_sources": [
+        "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/UserPedalLibrary.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Presets/PresetTransaction.h"
+      ],
+      "qualification": "This is a project-authored CLI extension of Multifx's native library, not ToneGrid UI, source, license verification, capture, or product parity. ToneGrid application source is AGPL-3.0-only; no ToneGrid code or content assets were copied.",
+      "implementation_commit": "bf2d5d8f037868fac82deaa1586d01129caab388",
+      "status": "Published on origin/main in bf2d5d8f037868fac82deaa1586d01129caab388. Linux CTest, MinGW/Wine Windows CLI, native library, attachment, documentation, and research checks pass. Provenance survives exact-hash import and preset assignment; graphical host UI, Android, pack/calibration parity, and manual device checks remain open."
+    },
+    {
       "name": "ToneGrid source adoption — browser saved-stage NAM assignment",
       "date": "2026-12-20",
       "category": "browser-local NAM saved-stage assignment",
@@ -16103,6 +16139,42 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "ToneGrid source adoption — Windows/Linux NAM import provenance",
+      "date": "2026-12-20",
+      "category": "native NAM user-library provenance",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "verified_at": "2026-12-20"
+      },
+      "feature": "Accept source origin, license, and attribution while importing a local model into the native Windows and Linux per-slot NAM libraries.",
+      "project_controls": {
+        "user_declaration": "Both CLI import commands require nonempty user-declared origin, license, and attribution. These fields are bounded by the existing library API and are recorded as declarations, not independently verified license claims. Missing fields fail before a library directory is created.",
+        "identity_and_assignment": "The existing exact-whole-file-SHA-256 sidecar retains the three fields; exact-hash assignment carries the same values into the saved preset asset. Existing model bytes and source presets remain unchanged.",
+        "threading_and_audio": "Parsing, import, hashing, metadata writes, and saved-preset assignment remain control-path work. No audio callback, endpoint conversion, or live graph state is touched."
+      },
+      "verification": {
+        "linux": "make -s test-linux-jack-nam-library passes all four import/list/selection/assignment CTest cases, including missing-provenance reject-before-mutation and sidecar-to-preset propagation.",
+        "windows": "make -s test-windows-preset-host completes the MinGW cross-build and isolated Wine CLI smoke test, including missing-provenance reject-before-mutation and sidecar-to-preset propagation.",
+        "native_library": "make -s test-nam-model-library test-nam-model-library-preset-attachment passes.",
+        "audio_boundary": "This metadata-only change adds 0% audio-callback DSP, no audio buffer, no PCM/endpoint conversion, and no switching latency. Import throughput and memory were not measured because the work runs outside the audio callback."
+      },
+      "remaining": [
+        "Add native Windows/Linux graphical library workflows and Android app-side integration; no Android saved-preset app shell currently exists.",
+        "Add native transactional multi-model pack import and bind interface calibration to separate durable machine-local profiles.",
+        "Measure production-size model library and live graph memory/CPU, then verify audio handoffs on target hardware and by listening."
+      ],
+      "official_sources": [
+        "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/UserPedalLibrary.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Presets/PresetTransaction.h"
+      ],
+      "qualification": "This is a project-authored CLI extension of Multifx's native library, not ToneGrid UI, source, license verification, capture, or product parity. ToneGrid application source is AGPL-3.0-only; no ToneGrid code or content assets were copied.",
+      "implementation_commit": "bf2d5d8f037868fac82deaa1586d01129caab388",
+      "status": "Published on origin/main in bf2d5d8f037868fac82deaa1586d01129caab388. Linux CTest, MinGW/Wine Windows CLI, native library, attachment, documentation, and research checks pass. Provenance survives exact-hash import and preset assignment; graphical host UI, Android, pack/calibration parity, and manual device checks remain open."
+    },
     {
       "name": "ToneGrid-inspired native NAM library preset attachment",
       "date": "2026-12-20",

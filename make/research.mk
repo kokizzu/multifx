@@ -1685,6 +1685,23 @@ verify-tonegrid-native-nam-preset-attachment-checkpoint:
 test-tonegrid-native-nam-preset-attachment-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_nam_preset_attachment_checkpoint.py
 
+# Published Windows/Linux NAM import provenance checkpoint.
+.PHONY: plan-tonegrid-nam-cli-provenance-checkpoint \
+	apply-tonegrid-nam-cli-provenance-checkpoint \
+	verify-tonegrid-nam-cli-provenance-checkpoint \
+	test-tonegrid-nam-cli-provenance-checkpoint
+plan-tonegrid-nam-cli-provenance-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_nam_cli_provenance_checkpoint.py plan
+
+apply-tonegrid-nam-cli-provenance-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_nam_cli_provenance_checkpoint.py apply
+
+verify-tonegrid-nam-cli-provenance-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_nam_cli_provenance_checkpoint.py verify
+
+test-tonegrid-nam-cli-provenance-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_nam_cli_provenance_checkpoint.py
+
 # Published NAM embedded calibration-metadata status checkpoint.
 .PHONY: plan-tonegrid-nam-calibration-status \
 	apply-tonegrid-nam-calibration-status \
