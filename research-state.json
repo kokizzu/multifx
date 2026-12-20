@@ -75,6 +75,44 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid bassv1 — browser MBC profiles and native-v11 import",
+      "date": "2026-12-20",
+      "device": "ToneGrid public main was rechecked through GitHub and remains at d1c6c58d9d4c36f3e6686228d0570c43df66004e. feature/bassv1 remains the unmerged comparison commit a148f8d77df108d98e5be14ebc354c0a29e05820.",
+      "feature": "Connect the independently authored eight-profile MBC data bank to the browser UI and make full native-v11 MBC presets usable in scene/share and local-library round trips.",
+      "category": "Dynamics / MBC browser profiles and preset import",
+      "source_revision": {
+        "tonegrid_main": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "unmerged_feature_bassv1": "a148f8d77df108d98e5be14ebc354c0a29e05820",
+        "main_verified_at": "2026-12-20"
+      },
+      "project_controls": {
+        "profile_selection": "The browser receives the eight compiled project-authored profiles once when the Worklet starts. A selection maps all 38 bounded values, including explicit enum conversions, into one existing MBC parameter message; it does not alter the existing effect enabled/bypassed state. Editing any field marks the selection Custom.",
+        "persistence": "Browser scene schema v18 and native preset schema v11 / MBC effect_version 2 store the materialized 38 values. Browser scene export/import, native preset import, portable preset share, and browser IndexedDB save/reload preserve the values and sparse scene overrides. An exact value match restores the profile label; no profile ID is separately persisted.",
+        "compatibility": "Older native schema v2-v10 and scene versions retain their prior validation and documented defaults. Native v11 is accepted by the browser preset importer, share path, local preset library, and diagnostics. Unsupported settings still reject before audio mutation."
+      },
+      "verification": {
+        "native_and_windows": "`make -s test-multiband-compressor` passes the eight-profile 38-field ABI mapping plus loud stereo Guitar-TECHS signal checks for finite output within the existing ±4 project ceiling and zero process allocations. Its WASAPI regression reports 2,528 B effect state, 11,472 B processor state, 27.800 µs block p95 / 1.04250% of a 2.667 ms callback budget, 33.430 µs external-sidechain p95 / 1.25362%, and zero allocations or deadline misses. These whole MBC processor-path measurements are not the profile selector's marginal cost.",
+        "browser": "`make -s web-test-multiband-compressor` passes after a full WASM build with HeadlessChrome 151 and local prerecorded Guitar-TECHS stereo DI. The picker exposes all eight IDs, applies all 38 values, keeps on/off state unchanged, and returns to Custom after edits. Native-v11 base values and sparse scene overrides validate. Browser MBC state is 2,496 B and chain memory is 103,906,884 B; the 120,848,384 B WASM linear memory remains stable through the test.",
+        "library_share_diagnostics": "`make -s web-test-preset-library web-test-preset-share web-test-diagnostics` passes. IndexedDB saves and reopens native-v11 MBC profile state with all 38 values plus scene override; share validates native schemas v2-v11, with no AudioContext, network, or device requests.",
+        "continuity": "`make -s web-test-effect-switch-continuity-cached` passes on HeadlessChrome 151 using local Guitar-TECHS DI. Its prepared 256-frame switches remain audible, report `workletRestarted=false`, and keep chain memory at 103,906,884 B.",
+        "dsp_memory_and_audio_boundary": "The profile feature adds no effect stage, per-instance audio state, buffer, per-sample DSP operation, fixed latency, or inter-effect/endpoint conversion. The browser copies profile data using one temporary 152 B WASM buffer at Worklet startup and frees it immediately; retained JavaScript metadata memory and profile-only marginal CPU are not separately measured. Endpoint decode remains once at input, effects share Float32, and final encode remains once at output.",
+        "documentation_and_validation": "The documented browser paths include native v2-v11. `git diff --check` passed before the implementation commit. The commit is 0f584107aadf80b8772473ee19f3b7b9b4c69014, verified at zero ahead/behind on upstream main."
+      },
+      "remaining": [
+        "Manually audition all eight profiles and verify physical audio endpoints; profile-only marginal CPU and browser callback CPU remain unmeasured.",
+        "Browser profile selection is complete; any native Windows/Linux profile picker or Android saved-preset UI requires a supported application shell and remains separate work.",
+        "Decide separately whether Multifx needs a Bass mode or rack-order state; evidence comes from the unmerged branch, not pinned ToneGrid main."
+      ],
+      "source_urls": [
+        "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "https://github.com/gbenselum/tonegrid-source/compare/d1c6c58d9d4c36f3e6686228d0570c43df66004e...a148f8d77df108d98e5be14ebc354c0a29e05820",
+        "https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Modules/Play/UI/BassRackView.h"
+      ],
+      "qualification": "The unmerged branch is behavioral evidence only. No ToneGrid code, assets, media, or preset parameter tuples were copied. The eight Multifx profiles are independently authored and make no ToneGrid algorithm, UI, setting, DSP, sound, or saved-state parity claim.",
+      "implementation_commit": "0f584107aadf80b8772473ee19f3b7b9b4c69014",
+      "status": "Browser MBC profile selection and native-v11 MBC preset paths are published in 0f584107aadf80b8772473ee19f3b7b9b4c69014 on upstream main. Native, full browser/WASM, local-library, share, diagnostics, and prerecorded-guitar continuity checks pass; manual audition, physical endpoints, and separately scoped platform UI remain open."
+    },
+    {
       "name": "ToneGrid bassv1 — complete MBC preset and scene persistence",
       "date": "2026-12-20",
       "device": "ToneGrid main is pinned at d1c6c58d9d4c36f3e6686228d0570c43df66004e; feature/bassv1 remains unmerged at a148f8d77df108d98e5be14ebc354c0a29e05820. Multifx validation used local native, browser, Linux/JACK, and Windows-host test paths.",
