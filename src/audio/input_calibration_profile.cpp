@@ -598,6 +598,57 @@ bool parse(std::string_view json_text, ProfileStore& store,
     return true;
 }
 
+std::optional<std::filesystem::path> default_profile_file_path(
+    const std::filesystem::path& user_config_directory) {
+    if (user_config_directory.empty() || !user_config_directory.is_absolute()) {
+        return std::nullopt;
+    }
+    return user_config_directory / "multifx" / "input-calibration.json";
+}
+
+std::optional<std::filesystem::path> linux_default_profile_file_path(
+    const std::filesystem::path& xdg_config_home,
+    const std::filesystem::path& home_directory) {
+    if (!xdg_config_home.empty() && xdg_config_home.is_absolute()) {
+        return default_profile_file_path(xdg_config_home);
+    }
+    if (!home_directory.empty() && home_directory.is_absolute()) {
+        return default_profile_file_path(home_directory / ".config");
+    }
+    return std::nullopt;
+}
+
+std::optional<std::filesystem::path> windows_default_profile_file_path(
+    const std::filesystem::path& local_app_data_directory) {
+    return default_profile_file_path(local_app_data_directory);
+}
+
+std::optional<std::filesystem::path> select_profile_file_path(
+    const std::filesystem::path& explicit_override,
+    const std::optional<std::filesystem::path>& default_path) {
+    if (!explicit_override.empty()) return explicit_override;
+    return default_path;
+}
+
+bool ensure_parent_directory(const std::filesystem::path& file_path,
+                             std::string& error) {
+    error.clear();
+    if (file_path.empty() || file_path.filename().empty()) {
+        return fail(error, "input calibration destination must name a file");
+    }
+    const auto parent = file_path.has_parent_path()
+        ? file_path.parent_path() : std::filesystem::path{"."};
+    std::error_code filesystem_error;
+    std::filesystem::create_directories(parent, filesystem_error);
+    if (filesystem_error ||
+        !std::filesystem::is_directory(parent, filesystem_error) ||
+        filesystem_error) {
+        return fail(error, "input calibration destination directory is unavailable" +
+                           (filesystem_error ? ": " + filesystem_error.message() : ""));
+    }
+    return true;
+}
+
 bool save_file(const std::filesystem::path& path, const ProfileStore& store,
                std::string& error) {
     error.clear();
@@ -622,6 +673,31 @@ bool load_file(const std::filesystem::path& path, ProfileStore& store,
     std::string contents;
     if (!file_contents(path, contents, error)) return false;
     return parse(contents, store, error);
+}
+
+ProfileFileLoadStatus load_file_if_present(
+    const std::filesystem::path& path, ProfileStore& store,
+    std::string& error) {
+    error.clear();
+    store = ProfileStore{};
+    if (path.empty()) return ProfileFileLoadStatus::missing;
+
+    std::error_code filesystem_error;
+    const bool exists = std::filesystem::exists(path, filesystem_error);
+    if (filesystem_error) {
+        error = "could not inspect input calibration store: " +
+                filesystem_error.message();
+        return ProfileFileLoadStatus::invalid;
+    }
+    if (!exists) return ProfileFileLoadStatus::missing;
+
+    ProfileStore candidate;
+    if (!load_file(path, candidate, error)) {
+        store = ProfileStore{};
+        return ProfileFileLoadStatus::invalid;
+    }
+    store = std::move(candidate);
+    return ProfileFileLoadStatus::loaded;
 }
 
 } // namespace tabletfx::audio::input_calibration

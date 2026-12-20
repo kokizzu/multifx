@@ -57,6 +57,57 @@ void test_empty_store_is_neutral_and_exact_keyed() {
            "a different interface has no inherited profile");
 }
 
+void test_default_file_path_is_beneath_an_absolute_user_config_root() {
+    const auto root = std::filesystem::temp_directory_path() / "user-config";
+    const auto resolved = default_profile_file_path(root);
+    expect(resolved.has_value() &&
+               *resolved == root / "multifx" / "input-calibration.json",
+           "default calibration file is beneath the selected user config root");
+    expect(!default_profile_file_path(std::filesystem::path{}).has_value(),
+           "missing user config root does not invent a machine-wide profile path");
+    expect(!default_profile_file_path("relative-config").has_value(),
+           "relative user config roots are rejected");
+    const auto linux_xdg = linux_default_profile_file_path(
+        root / "xdg", root / "home");
+    expect(linux_xdg.has_value() &&
+               *linux_xdg == root / "xdg" / "multifx" / "input-calibration.json",
+           "Linux prefers an absolute XDG_CONFIG_HOME");
+    const auto linux_fallback = linux_default_profile_file_path(
+        "relative-config", root / "home");
+    expect(linux_fallback.has_value() &&
+               *linux_fallback == root / "home" / ".config" / "multifx" /
+                   "input-calibration.json",
+           "Linux falls back to HOME/.config when XDG_CONFIG_HOME is relative");
+    expect(!linux_default_profile_file_path({}, {}).has_value(),
+           "Linux without absolute per-user roots has no default profile path");
+    const auto windows_path = windows_default_profile_file_path(root / "local-app-data");
+    expect(windows_path.has_value() &&
+               *windows_path == root / "local-app-data" / "multifx" /
+                   "input-calibration.json",
+           "Windows uses its per-user LocalAppData root");
+    const auto override_path = root / "custom" / "calibration.json";
+    expect(select_profile_file_path(override_path, resolved) == override_path,
+           "an explicit profile file overrides the platform default");
+    expect(select_profile_file_path({}, resolved) == resolved,
+           "the platform default is selected when no explicit override is set");
+    expect(!select_profile_file_path({}, std::nullopt).has_value(),
+           "no root and no explicit override means neutral calibration");
+}
+
+void test_profile_parent_directory_is_created_on_demand() {
+    const auto directory = unique_temp_directory();
+    const auto path = directory / "nested" / "input-calibration.json";
+    std::string error;
+    expect(ensure_parent_directory(path, error),
+           "profile parent directory can be created for first calibration save");
+    expect(std::filesystem::is_directory(path.parent_path()) &&
+               !std::filesystem::exists(path),
+           "creating a profile directory does not create or replace the profile file");
+    std::error_code filesystem_error;
+    std::filesystem::remove_all(directory, filesystem_error);
+    expect(!filesystem_error, "only the task-owned temporary directory is removed");
+}
+
 void test_profile_derives_full_scale_reference_only_when_exact_and_in_range() {
     const auto profile = make_profile("wasapi:{interface-guid}", "capture/input-1",
                                       -12.0, -18.0,
@@ -163,7 +214,7 @@ void test_json_round_trip_is_deterministic_and_transactional() {
     std::string error;
     const auto manual = make_profile("alsa:hw:2,0", "input/left", -9.0, -20.5,
                                      ReferenceSource::manual);
-    const auto manufacturer = make_profile("windows:{opaque-guid}", "capture\main",
+    const auto manufacturer = make_profile("windows:{opaque-guid}", "capture\\main",
                                            -12.0, -18.0,
                                            ReferenceSource::manufacturer);
     expect(store.upsert(manual, error) && store.upsert(manufacturer, error),
@@ -224,6 +275,10 @@ void test_local_file_save_reload_and_failed_load_preserve_store() {
     const auto path = directory / "input-calibration.json";
     ProfileStore store;
     std::string error;
+    store.upsert(make_profile(), error);
+    expect(load_file_if_present(directory / "missing.json", store, error) ==
+               ProfileFileLoadStatus::missing && store.size() == 0U,
+           "missing optional profile file resets to a neutral store");
     const auto original = make_profile();
     expect(store.upsert(original, error), "initial file profile inserts");
     expect(save_file(path, store, error), "profile file saves atomically");
@@ -231,6 +286,11 @@ void test_local_file_save_reload_and_failed_load_preserve_store() {
     ProfileStore loaded;
     expect(load_file(path, loaded, error), "profile file reloads");
     expect(loaded.profiles() == store.profiles(), "reloaded local file matches saved store");
+    ProfileStore optional_loaded;
+    expect(load_file_if_present(path, optional_loaded, error) ==
+               ProfileFileLoadStatus::loaded &&
+               optional_loaded.profiles() == store.profiles(),
+           "optional profile loader returns valid saved profiles");
 
     const auto changed = make_profile("wasapi:{interface-guid}", "capture/input-1",
                                       -8.0, -14.0, ReferenceSource::manual);
@@ -246,6 +306,10 @@ void test_local_file_save_reload_and_failed_load_preserve_store() {
     }
     expect(!load_file(path, loaded, error), "corrupt local profile file is rejected");
     expect(loaded.profiles() == saved, "failed reload leaves the existing store unchanged");
+    ProfileStore neutral;
+    expect(load_file_if_present(path, neutral, error) ==
+               ProfileFileLoadStatus::invalid && neutral.size() == 0U,
+           "corrupt optional profile data returns an empty neutral store");
 
     std::filesystem::remove_all(directory, filesystem_error);
     expect(!filesystem_error, "only the task-owned temporary directory is removed");
@@ -255,6 +319,8 @@ void test_local_file_save_reload_and_failed_load_preserve_store() {
 
 int main() {
     test_empty_store_is_neutral_and_exact_keyed();
+    test_default_file_path_is_beneath_an_absolute_user_config_root();
+    test_profile_parent_directory_is_created_on_demand();
     test_profile_derives_full_scale_reference_only_when_exact_and_in_range();
     test_profile_validation_is_bounded_and_finite();
     test_store_upserts_per_input_and_obeys_profile_limit();

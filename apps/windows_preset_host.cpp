@@ -12,6 +12,11 @@
 
 #include <conio.h>
 
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+
 #include <algorithm>
 #include <charconv>
 #include <chrono>
@@ -144,6 +149,21 @@ void print_usage(const char* executable) {
               << "Failed preset or scene requests leave the active graph playing.\n"
               << "Calibration WAVs must be recorded from the known analog tone\n"
               << "through the same input, endpoint, and gain setting.\n";
+    std::cout << "Input calibration defaults to %LOCALAPPDATA%\\Multifx\\input-calibration.json;\n"
+              << "--input-calibration-profile FILE overrides that per-user file.\n"
+              << "Missing or unreadable profiles keep calibration neutral.\n";
+}
+
+std::optional<std::filesystem::path> default_calibration_profile_path() {
+    const DWORD required = GetEnvironmentVariableW(L"LOCALAPPDATA", nullptr, 0U);
+    if (required == 0U || required > 32768U) return std::nullopt;
+    std::wstring local_app_data(required, L'\0');
+    const DWORD written = GetEnvironmentVariableW(
+        L"LOCALAPPDATA", local_app_data.data(), required);
+    if (written == 0U || written >= required) return std::nullopt;
+    local_app_data.resize(written);
+    return input_calibration::windows_default_profile_file_path(
+        std::filesystem::path(local_app_data));
 }
 
 bool parse_finite_double(std::string_view text, double& value) noexcept {
@@ -596,11 +616,6 @@ bool parse_options(int argc, char** argv, Options& options,
         error = "calibration reference recording and --calibration-reference-dbu must be supplied together";
         return false;
     }
-    if (has_reference_recording &&
-        options.input_calibration_profile_path.empty()) {
-        error = "calibration profile creation requires --input-calibration-profile";
-        return false;
-    }
     return true;
 }
 
@@ -1017,24 +1032,33 @@ int main(int argc, char** argv) {
     }
 
     input_calibration::ProfileStore calibration_profiles;
-    if (!options.input_calibration_profile_path.empty()) {
-        std::error_code filesystem_error;
-        const bool profiles_exist = std::filesystem::exists(
-            options.input_calibration_profile_path, filesystem_error);
-        if (filesystem_error ||
-            (profiles_exist && !input_calibration::load_file(
-                options.input_calibration_profile_path, calibration_profiles,
-                error)) ||
-            (!profiles_exist &&
-             options.calibration_reference_recording_path.empty())) {
-            std::cerr << "Could not load input calibration profiles: "
-                      << (filesystem_error ? filesystem_error.message()
-                                           : error.empty()
-                                                 ? "file does not exist"
-                                                 : error)
-                      << '\n';
-            return 1;
-        }
+    const auto default_profile_path = presets.empty()
+        ? std::optional<std::filesystem::path>{}
+        : default_calibration_profile_path();
+    options.input_calibration_profile_path =
+        input_calibration::select_profile_file_path(
+            options.input_calibration_profile_path, default_profile_path)
+            .value_or(std::filesystem::path{});
+    if (!options.calibration_reference_recording_path.empty() &&
+        options.input_calibration_profile_path.empty()) {
+        std::cerr << "Could not create input calibration profile: no usable "
+                     "LOCALAPPDATA path; pass --input-calibration-profile FILE.\n";
+        return 1;
+    }
+    const auto calibration_store_status = input_calibration::load_file_if_present(
+        options.input_calibration_profile_path, calibration_profiles, error);
+    const bool calibration_store_invalid =
+        calibration_store_status == input_calibration::ProfileFileLoadStatus::invalid;
+    if (calibration_store_invalid) {
+        std::cerr << "Warning: could not load input calibration profiles; "
+                     "using neutral calibration: " << error << '\n';
+        error.clear();
+    }
+    if (!options.calibration_reference_recording_path.empty() &&
+        calibration_store_invalid) {
+        std::cerr << "Could not create input calibration profile: refusing to "
+                     "replace an unreadable profile store.\n";
+        return 1;
     }
 
     tabletfx::AudioBuffer calibration_recording;
@@ -1073,6 +1097,8 @@ int main(int argc, char** argv) {
                 options.calibration_reference_level_dbu,
                 options.calibration_reference_source, measurement,
                 full_scale_reference_db_u, error) ||
+            !input_calibration::ensure_parent_directory(
+                options.input_calibration_profile_path, error) ||
             !input_calibration::save_file(
                 options.input_calibration_profile_path,
                 calibration_profiles, error)) {

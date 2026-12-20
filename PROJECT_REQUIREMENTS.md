@@ -69,12 +69,16 @@ latency, and memory reporting aligned across the interface and DSP.
   compensation and static output normalization. Missing profile or metadata
   means unity. Do not apply this per-model calibration as a global capture gain
   or add another conversion, effect pass, or audio buffer. The Windows saved-
-  preset host may load a local profile with `--input-calibration-profile FILE`
-  and matches it against the opened WASAPI endpoint and channel-0 input key;
-  missing or mismatched identity is neutral. Linux JACK can load the same
-  machine-local store for explicitly selected capture-port names and exact
-  per-channel keys; automatic routing, missing channels, or unequal stereo
-  reference levels remain neutral. JACK port names are routing labels, not
+  preset host loads `%LOCALAPPDATA%/Multifx/input-calibration.json` by default
+  and accepts `--input-calibration-profile FILE` as a path override. It matches
+  the profile against the opened WASAPI endpoint and channel-0 input key;
+  missing or mismatched identity is neutral. Linux JACK loads
+  `$XDG_CONFIG_HOME/multifx/input-calibration.json` by default, falling back to
+  `$HOME/.config/multifx/input-calibration.json`, and accepts the same path
+  override. It uses the store only in saved-preset mode with one explicitly
+  selected capture-port name per channel and exact per-channel keys; automatic
+  routing, missing channels, or unequal stereo reference levels remain neutral.
+  JACK port names are routing labels, not
   persistent hardware IDs, so this is an explicit session binding rather than
   durable device identity. Windows and Linux now support profile creation from
   a recorded reference WAV with a known analog level. Android device identity,

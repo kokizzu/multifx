@@ -196,7 +196,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
             set_tests_properties(
                 tabletfx_linux_jack_host_calibration_requires_reference_level
                 PROPERTIES WILL_FAIL TRUE)
-            add_test(NAME tabletfx_linux_jack_host_calibration_requires_profile_file
+            add_test(NAME tabletfx_linux_jack_host_calibration_uses_default_profile_file
                 COMMAND tabletfx_linux_jack_host
                     --preset
                     "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/linux_jack_host_cli.preset.json"
@@ -205,8 +205,10 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
                     --calibration-reference-dbu -18
                     --list-scenes)
             set_tests_properties(
-                tabletfx_linux_jack_host_calibration_requires_profile_file
-                PROPERTIES WILL_FAIL TRUE)
+                tabletfx_linux_jack_host_calibration_uses_default_profile_file
+                PROPERTIES
+                    PASS_REGULAR_EXPRESSION "scene.lift"
+                    ENVIRONMENT "XDG_CONFIG_HOME=${CMAKE_CURRENT_BINARY_DIR}/test-xdg-config")
         endif()
     else()
         message(STATUS

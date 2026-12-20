@@ -161,6 +161,7 @@ def main() -> int:
              "edit a selected stage's numeric or choice parameter",
              "move the selected stage left / right",
              "--input-calibration-profile FILE",
+             "Input calibration defaults to %LOCALAPPDATA%\\Multifx\\input-calibration.json",
              "--calibration-reference-recording WAV",
              "--calibration-reference-source manual|manufacturer"),
             "stdout"

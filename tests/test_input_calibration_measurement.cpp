@@ -208,6 +208,20 @@ void test_windows_profile_uses_the_opened_endpoint_identity() {
                measurement.frames == measurement_before.frames &&
                full_scale_db_u == full_scale_before,
            "failed WASAPI route identification does not alter calibration state");
+
+    const std::string overlong_endpoint(
+        tabletfx::audio::input_calibration::kMaxOpaqueKeyBytes + 1U, 'x');
+    std::copy(overlong_endpoint.begin(), overlong_endpoint.end(),
+              runtime.capture_endpoint_id_utf8.begin());
+    runtime.capture_endpoint_id_utf8_length =
+        static_cast<std::uint16_t>(overlong_endpoint.size());
+    expect(!input_calibration_reference_for_capture(profiles, runtime),
+           "overlong WASAPI endpoint identity keeps calibration neutral");
+    expect(!add_wasapi_input_calibration_from_recording(
+               profiles, runtime, make_tone(48000U, 1.0, 1000.0, 0.1), 0U,
+               1000.0, -18.0, ReferenceSource::manual, measurement,
+               full_scale_db_u, error) && profiles.profiles() == profiles_before,
+           "overlong WASAPI endpoint identity cannot create or replace a profile");
 }
 
 void test_linux_profiles_are_per_port_and_transactional() {
@@ -253,6 +267,19 @@ void test_linux_profiles_are_per_port_and_transactional() {
                measurements[0].frames == measurements_before[0].frames &&
                measurements[1].frames == measurements_before[1].frames,
            "failed JACK channel measurement leaves all existing profiles and reports unchanged");
+
+    const std::vector<std::string> overlong_port{
+        std::string(tabletfx::audio::input_calibration::kMaxOpaqueKeyBytes + 1U, 'p')};
+    expect(!input_calibration_reference_for_capture(
+               profiles, overlong_port, false, 1U),
+           "overlong JACK port label remains a session key and activates no profile");
+    const auto one_channel_recording = make_tone(48000U, 1.0, 1000.0, 0.1);
+    const auto prior_profiles = profiles.profiles();
+    expect(!add_input_calibration_from_recording(
+               profiles, one_channel_recording, 1000.0, -18.0,
+               ReferenceSource::manual, overlong_port, measurements, error) &&
+               profiles.profiles() == prior_profiles,
+           "overlong JACK port label cannot create or replace a profile");
 }
 
 } // namespace

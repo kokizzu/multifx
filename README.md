@@ -252,10 +252,18 @@ unmeasured in HeadlessChrome. Linux live-host integration, saved preset state,
 and physical Windows playback remain open; see
 `IMPLEMENTATION_CHECKLIST.md` and `LATENCY_AND_QUALITY.md`.
 
-The Windows WASAPI and Linux JACK preset hosts can create or update a
-machine-local NAM calibration profile from a recorded known reference tone.
-Supply `--input-calibration-profile FILE`,
-`--calibration-reference-recording WAV`, and
+The Windows WASAPI and Linux JACK preset hosts load the per-user calibration
+store automatically when their identity requirements are met. Windows uses
+`%LOCALAPPDATA%\Multifx\input-calibration.json`; Linux uses
+`$XDG_CONFIG_HOME/multifx/input-calibration.json`, falling back to
+`$HOME/.config/multifx/input-calibration.json`. Supply
+`--input-calibration-profile FILE` to override the path. Linux only applies the
+default store in saved-preset mode with one explicitly selected capture port
+per channel; JACK port names are session keys, not durable device identities.
+Missing or unreadable profiles remain neutral. The Windows WASAPI and Linux
+JACK preset hosts can also create or update a machine-local NAM calibration
+profile from a recorded known reference tone. Supply
+`--input-calibration-profile FILE`, `--calibration-reference-recording WAV`, and
 `--calibration-reference-dbu DBU`; `--calibration-tone-hz` defaults to 1000 Hz
 and `--calibration-reference-source` defaults to `manual`. The WAV must have
 been recorded through the same selected input and gain setting as the known
@@ -265,7 +273,7 @@ that order; those names are session keys, not persistent hardware identities.
 Windows uses recording channel 0 by default and accepts
 `--calibration-recording-channel INDEX` to select another channel in the WAV.
 The tools do not capture a live reference or validate physical hardware, and
-Android profile creation remains open.
+Android profile creation and durable Android/Linux device identity remain open.
 
 The offline reference-tone analyzer is available through
 `make -s test-input-calibration-measurement`. It measures one selected channel

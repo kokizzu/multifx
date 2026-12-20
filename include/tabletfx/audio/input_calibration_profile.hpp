@@ -24,6 +24,12 @@ enum class ReferenceSource {
     manual,
 };
 
+enum class ProfileFileLoadStatus {
+    missing,
+    loaded,
+    invalid,
+};
+
 struct Profile {
     // Platform-generated opaque identifiers, never used as filesystem paths.
     std::string endpoint_key;
@@ -71,6 +77,28 @@ bool serialize(const ProfileStore& store, std::string& json_text,
                std::string& error);
 bool parse(std::string_view json_text, ProfileStore& store,
            std::string& error);
+
+// Build the default per-user settings file beneath an absolute platform
+// configuration directory. The host resolves the OS-specific directory.
+[[nodiscard]] std::optional<std::filesystem::path> default_profile_file_path(
+    const std::filesystem::path& user_config_directory);
+[[nodiscard]] std::optional<std::filesystem::path>
+linux_default_profile_file_path(
+    const std::filesystem::path& xdg_config_home,
+    const std::filesystem::path& home_directory);
+[[nodiscard]] std::optional<std::filesystem::path>
+windows_default_profile_file_path(
+    const std::filesystem::path& local_app_data_directory);
+[[nodiscard]] std::optional<std::filesystem::path> select_profile_file_path(
+    const std::filesystem::path& explicit_override,
+    const std::optional<std::filesystem::path>& default_path);
+[[nodiscard]] ProfileFileLoadStatus load_file_if_present(
+    const std::filesystem::path& path, ProfileStore& store,
+    std::string& error);
+
+// Create the destination's parent directory on the control path before save.
+bool ensure_parent_directory(const std::filesystem::path& file_path,
+                             std::string& error);
 
 // The caller chooses a local application-data path. Save uses a bounded,
 // owner-only POSIX temporary file and atomic replacement; load rejects links,

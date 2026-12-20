@@ -136,9 +136,12 @@ void print_usage(const char* program) {
         << "  --save-as PATH         Required by --nam-select; writes a new sibling\n"
         << "                         preset and never replaces the input preset.\n"
         << "  --input-calibration-profile FILE\n"
-        << "                         Load local NAM input calibration. Requires a\n"
-        << "                         preset and explicit --capture-port entries;\n"
-        << "                         the JACK port name is only a user-verified\n"
+        << "                         Override the per-user profile file. The\n"
+        << "                         default is XDG_CONFIG_HOME/multifx/input-calibration.json\n"
+        << "                         HOME/.config/multifx/input-calibration.json;\n"
+        << "                         use with a preset and explicit --capture-port\n"
+        << "                         entries. Missing/unreadable stores stay neutral.\n"
+        << "                         The JACK port name is only a user-verified\n"
         << "                         session key, not a persistent hardware ID.\n"
         << "                         Stereo activates only if both channel profiles\n"
         << "                         match and have the same reference level.\n"
@@ -159,6 +162,19 @@ void print_usage(const char* program) {
         << "  --list-ports           Print the current server's audio ports and exit\n"
         << "  --list-effects         Print effect IDs and exit\n"
         << "  --help                 Show this help\n";
+}
+
+std::optional<std::filesystem::path> default_calibration_profile_path() {
+    const char* const xdg_text = std::getenv("XDG_CONFIG_HOME");
+    const char* const home_text = std::getenv("HOME");
+    const std::filesystem::path xdg =
+        xdg_text != nullptr ? std::filesystem::path(xdg_text)
+                            : std::filesystem::path{};
+    const std::filesystem::path home =
+        home_text != nullptr ? std::filesystem::path(home_text)
+                             : std::filesystem::path{};
+    return tabletfx::audio::input_calibration::
+        linux_default_profile_file_path(xdg, home);
 }
 
 void print_live_commands() {
@@ -644,11 +660,6 @@ bool parse_options(int argc, char** argv, Options& options,
         !options.calibration_reference_recording_path.empty();
     if (has_reference_recording != options.calibration_reference_level_set) {
         error = "calibration reference recording and --calibration-reference-dbu must be supplied together";
-        return false;
-    }
-    if (has_reference_recording &&
-        options.input_calibration_profile_path.empty()) {
-        error = "calibration profile creation requires --input-calibration-profile";
         return false;
     }
     return true;
@@ -1912,24 +1923,42 @@ int main(int argc, char** argv) {
     }
 
     std::optional<double> input_calibration_reference_db_u;
+    const auto default_profile_path =
+        !options.preset_path.empty() &&
+                options.capture_ports.size() == options.channels
+            ? default_calibration_profile_path()
+            : std::optional<std::filesystem::path>{};
+    options.input_calibration_profile_path =
+        tabletfx::audio::input_calibration::select_profile_file_path(
+            options.input_calibration_profile_path, default_profile_path)
+            .value_or(std::filesystem::path{});
+    const bool has_calibration_recording =
+        !options.calibration_reference_recording_path.empty();
+    if (has_calibration_recording &&
+        options.input_calibration_profile_path.empty()) {
+        std::cerr << "Could not create input calibration profile: no usable "
+                     "XDG_CONFIG_HOME or HOME path, or no explicit capture ports; "
+                     "pass --input-calibration-profile FILE.\n";
+        return 2;
+    }
     if (!options.input_calibration_profile_path.empty()) {
         tabletfx::audio::input_calibration::ProfileStore calibration_profiles;
-        std::error_code filesystem_error;
-        const bool profiles_exist = std::filesystem::exists(
-            options.input_calibration_profile_path, filesystem_error);
-        if (filesystem_error ||
-            (profiles_exist && !tabletfx::audio::input_calibration::load_file(
-                options.input_calibration_profile_path, calibration_profiles,
-                error)) ||
-            (!profiles_exist &&
-             options.calibration_reference_recording_path.empty())) {
-            std::cerr << "Could not load input calibration profiles: "
-                      << (filesystem_error ? filesystem_error.message()
-                                           : error.empty()
-                                                 ? "file does not exist"
-                                                 : error)
-                      << '\n';
-            return 2;
+        const auto calibration_store_status =
+            tabletfx::audio::input_calibration::load_file_if_present(
+                options.input_calibration_profile_path,
+                calibration_profiles, error);
+        const bool calibration_store_invalid =
+            calibration_store_status ==
+                tabletfx::audio::input_calibration::ProfileFileLoadStatus::invalid;
+        if (calibration_store_invalid) {
+            std::cerr << "Warning: could not load input calibration profiles; "
+                         "using neutral calibration: " << error << '\n';
+            error.clear();
+            if (!options.calibration_reference_recording_path.empty()) {
+                std::cerr << "Could not create input calibration profile: "
+                             "refusing to replace an unreadable profile store.\n";
+                return 2;
+            }
         }
 
         if (!options.calibration_reference_recording_path.empty()) {
@@ -1950,6 +1979,8 @@ int main(int argc, char** argv) {
                     options.calibration_reference_level_dbu,
                     options.calibration_reference_source, options.capture_ports,
                     measurements, error) ||
+                !tabletfx::audio::input_calibration::ensure_parent_directory(
+                    options.input_calibration_profile_path, error) ||
                 !tabletfx::audio::input_calibration::save_file(
                     options.input_calibration_profile_path,
                     calibration_profiles, error)) {

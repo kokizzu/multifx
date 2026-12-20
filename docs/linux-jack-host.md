@@ -56,11 +56,15 @@ JACK client. In preset mode, type `base`, `scene <ID>`, or
 Changes are prepared on the control thread. The active graph continues to run
 if a request is invalid or cannot be prepared.
 
-An optional `--input-calibration-profile FILE` loads local NAM input reference
-profiles. It requires one explicit `--capture-port` per input channel and an
-exact match for every selected port. JACK port names are session routing keys,
-not persistent device identities. Missing matches and unequal stereo channel
-references stay neutral.
+The saved-preset host loads local NAM input reference profiles from
+`$XDG_CONFIG_HOME/multifx/input-calibration.json`, falling back to
+`$HOME/.config/multifx/input-calibration.json`. Use
+`--input-calibration-profile FILE` to override that path. Default loading
+requires one explicit `--capture-port` per input channel and an exact profile
+match for every selected port. JACK port names are session routing keys, not
+persistent device identities. Missing matches and unequal stereo channel
+references stay neutral. Missing or unreadable profile stores are neutral and
+are never silently replaced.
 
 To create or update profiles from a known reference recording, add the WAV and
 its known analog reference level:
