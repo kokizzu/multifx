@@ -381,9 +381,27 @@
           <button id="preset-library-open" class="button" type="button" disabled>Open for review</button>
           <button id="preset-library-restore-nam" class="button" type="button" disabled>Restore attached NAM model</button>
           <button id="preset-library-delete" class="button" type="button" disabled>Delete saved preset</button>
+          <label class="file-picker" for="preset-library-nam-pack-files">
+            <span class="file-icon" aria-hidden="true">NAM</span>
+            <span><strong>Import local NAM models as one pack</strong><small>Up to 9 files · 16 MiB each · 64 MiB total · files stay in this browser</small></span>
+            <input id="preset-library-nam-pack-files" type="file" accept=".nam,application/json" multiple>
+          </label>
+          <button id="preset-library-import-nam-pack" class="button" type="button" disabled>Import selected NAM pack</button>
+          <label for="preset-library-nam-pack-select">Imported NAM packs
+            <select id="preset-library-nam-pack-select" disabled>
+              <option value="">Opening local NAM library</option>
+            </select>
+          </label>
+          <button id="preset-library-delete-nam-pack" class="button" type="button" disabled>Remove selected NAM pack</button>
+          <label for="preset-library-nam-model-select">Local NAM models
+            <select id="preset-library-nam-model-select" disabled>
+              <option value="">Opening local NAM library</option>
+            </select>
+          </label>
+          <button id="preset-library-load-nam-model" class="button" type="button" disabled>Load selected NAM model</button>
           <output id="preset-library-status" role="status" aria-live="polite">Opening local preset library.</output>
         </div>
-        <p class="hint">Stores at most 16 validated browser-supported presets (1 MiB each) in this browser's IndexedDB. You may opt in to save the currently loaded NAM file separately: up to 4 unique models / 64 MiB total, 16 MiB per model, keyed and verified by exact SHA-256. The attachment contains no original filename or path and is never embedded in preset JSON or share files. Open reviews the preset without changing sound; restoring its NAM model is a separate action that requires selected guitar audio and stopped playback. The model starts bypassed and must be enabled separately. Other external assets and controller assignments remain unsupported.</p>
+        <p class="hint">Stores at most 16 validated browser-supported presets (1 MiB each) in this browser's IndexedDB. Local NAM storage holds at most 9 unique models / 64 MiB total, 16 MiB per model. You may attach the currently loaded model to a preset or import up to 9 files together as one pack. Pack files are inspected off the audio path and keyed by exact SHA-256; original filenames and paths are not stored or exported. Each model still loads separately through the existing stopped-playback route, starts bypassed, and must be enabled separately. Browser model inspection does not guarantee runtime compatibility until a model is loaded. Other external assets and controller assignments remain unsupported.</p>
       </section>
       <section class="effect-parameter-group" aria-label="HeadRush Prime Advanced Block Edit project controls">
         <h3>HeadRush Prime · Advanced Block Edit concepts</h3>

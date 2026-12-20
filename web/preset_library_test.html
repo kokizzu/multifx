@@ -22,6 +22,12 @@
       <button id="preset-library-open" type="button" disabled>Open for review</button>
       <button id="preset-library-restore-nam" type="button" disabled>Restore attached NAM model</button>
       <button id="preset-library-delete" type="button" disabled>Delete saved preset</button>
+      <input id="preset-library-nam-pack-files" type="file" accept=".nam,application/json" multiple>
+      <button id="preset-library-import-nam-pack" type="button" disabled>Import selected NAM pack</button>
+      <select id="preset-library-nam-pack-select" disabled></select>
+      <button id="preset-library-delete-nam-pack" type="button" disabled>Remove selected NAM pack</button>
+      <select id="preset-library-nam-model-select" disabled></select>
+      <button id="preset-library-load-nam-model" type="button" disabled>Load selected NAM model</button>
       <output id="preset-library-status" role="status" aria-live="polite">Opening local preset library.</output>
     </section>
     <input id="nam-model-file" type="file" hidden>

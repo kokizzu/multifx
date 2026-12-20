@@ -1,14 +1,18 @@
 const DATABASE_NAME = "multifx-browser-preset-library";
-const DATABASE_VERSION = 2;
+const DATABASE_VERSION = 3;
 const STORE_NAME = "presets";
 const INDEX_STORE_NAME = "preset_index";
 const NAM_ASSET_STORE_NAME = "nam_assets";
 const NAM_ASSET_INDEX_STORE_NAME = "nam_asset_index";
+const NAM_PACK_STORE_NAME = "nam_packs";
 const MAX_PRESETS = 16;
 const MAX_PRESET_BYTES = 1024 * 1024;
 const MAX_NAM_ASSETS = 9;
 const MAX_NAM_ASSET_BYTES = 16 * 1024 * 1024;
 const MAX_NAM_ASSET_TOTAL_BYTES = 64 * 1024 * 1024;
+const MAX_NAM_PACKS = 32;
+const MAX_NAM_PACK_FILES = 9;
+const MAX_NAM_PACK_INSPECT_MS = 30000;
 const PRESET_LOADED_EVENT = "multifx-browser-preset-loaded";
 const NAM_MODEL_LOADED_EVENT = "multifx-browser-nam-model-loaded";
 const NAM_MODEL_LOAD_FAILED_EVENT = "multifx-browser-nam-model-load-failed";
@@ -30,6 +34,22 @@ function validNamAssetReference(value) {
   return objectRecord(value) && /^[0-9a-f]{64}$/u.test(value.sha256) &&
     Number.isSafeInteger(value.byteLength) && value.byteLength > 0 &&
     value.byteLength <= MAX_NAM_ASSET_BYTES;
+}
+
+function validNamPackRecord(value) {
+  if (!hasExactKeys(value, ["id", "importedAt", "assets"]) ||
+      typeof value.id !== "string" ||
+      !/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/u.test(value.id) ||
+      !Number.isSafeInteger(value.importedAt) ||
+      !Array.isArray(value.assets) || value.assets.length < 1 ||
+      value.assets.length > MAX_NAM_PACK_FILES ||
+      !value.assets.every((asset) =>
+        hasExactKeys(asset, ["sha256", "byteLength"]) &&
+        validNamAssetReference(asset))) {
+    return false;
+  }
+  return new Set(value.assets.map((asset) => asset.sha256)).size ===
+    value.assets.length;
 }
 
 function hasExactKeys(value, keys) {
@@ -154,6 +174,9 @@ function openDatabase() {
       }
       if (!database.objectStoreNames.contains(NAM_ASSET_INDEX_STORE_NAME)) {
         database.createObjectStore(NAM_ASSET_INDEX_STORE_NAME, { keyPath: "sha256" });
+      }
+      if (!database.objectStoreNames.contains(NAM_PACK_STORE_NAME)) {
+        database.createObjectStore(NAM_PACK_STORE_NAME, { keyPath: "id" });
       }
     };
     request.onerror = () => reject(request.error ?? new Error("Could not open local preset storage."));
@@ -314,26 +337,47 @@ function addRecord(database, record, namAssetPayload = null) {
 function removeRecord(database, id) {
   return new Promise((resolve, reject) => {
     const transaction = database.transaction(
-      [STORE_NAME, INDEX_STORE_NAME, NAM_ASSET_STORE_NAME, NAM_ASSET_INDEX_STORE_NAME],
+      [STORE_NAME, INDEX_STORE_NAME, NAM_ASSET_STORE_NAME,
+        NAM_ASSET_INDEX_STORE_NAME, NAM_PACK_STORE_NAME],
       "readwrite",
     );
     const presetStore = transaction.objectStore(STORE_NAME);
+    const indexStore = transaction.objectStore(INDEX_STORE_NAME);
+    const namPackStore = transaction.objectStore(NAM_PACK_STORE_NAME);
     const removedRequest = presetStore.get(id);
     removedRequest.onsuccess = () => {
       const removed = removedRequest.result;
       presetStore.delete(id);
-      transaction.objectStore(INDEX_STORE_NAME).delete(id);
+      indexStore.delete(id);
       if (!validNamAssetReference(removed?.namAsset)) return;
       const remainingRequest = presetStore.getAll();
-      remainingRequest.onsuccess = () => {
-        const stillReferenced = remainingRequest.result.some((record) =>
-          record?.namAsset?.sha256 === removed.namAsset.sha256);
-        if (!stillReferenced) {
+      const packsRequest = namPackStore.getAll();
+      let remainingRecords = null;
+      let packs = null;
+      let cleanupStarted = false;
+      const cleanUnreferencedAsset = () => {
+        if (cleanupStarted || remainingRecords === null || packs === null) return;
+        cleanupStarted = true;
+        if (!packs.every(validNamPackRecord)) return;
+        const presetReferenceExists = remainingRecords.some((record) =>
+          record?.id !== id && record?.namAsset?.sha256 === removed.namAsset.sha256);
+        const packReferenceExists = packs.some((pack) =>
+          pack.assets.some((asset) => asset.sha256 === removed.namAsset.sha256));
+        if (!presetReferenceExists && !packReferenceExists) {
           transaction.objectStore(NAM_ASSET_STORE_NAME).delete(removed.namAsset.sha256);
           transaction.objectStore(NAM_ASSET_INDEX_STORE_NAME).delete(removed.namAsset.sha256);
         }
       };
+      remainingRequest.onsuccess = () => {
+        remainingRecords = remainingRequest.result;
+        cleanUnreferencedAsset();
+      };
       remainingRequest.onerror = () => transaction.abort();
+      packsRequest.onsuccess = () => {
+        packs = packsRequest.result;
+        cleanUnreferencedAsset();
+      };
+      packsRequest.onerror = () => transaction.abort();
     };
     removedRequest.onerror = () => transaction.abort();
     transaction.oncomplete = () => resolve();
@@ -377,16 +421,22 @@ async function readAndVerifyNamAsset(database, reference) {
     throw new Error("The saved NAM attachment reference is invalid.");
   }
   const record = await loadNamAssetRecord(database, reference.sha256);
+  const storedByteLength = record?.bytes instanceof ArrayBuffer
+    ? record.bytes.byteLength
+    : record?.bytes instanceof Blob ? record.bytes.size : 0;
   if (!record || record.sha256 !== reference.sha256 ||
       record.byteLength !== reference.byteLength ||
-      !(record.bytes instanceof ArrayBuffer) ||
-      record.bytes.byteLength !== reference.byteLength) {
+      (!(record.bytes instanceof ArrayBuffer) && !(record.bytes instanceof Blob)) ||
+      storedByteLength !== reference.byteLength) {
     throw new Error("The saved NAM attachment is missing or has an invalid size.");
   }
-  if (await digestSha256(record.bytes) !== reference.sha256) {
+  const bytes = record.bytes instanceof ArrayBuffer
+    ? record.bytes : await record.bytes.arrayBuffer();
+  if (bytes.byteLength !== reference.byteLength ||
+      await digestSha256(bytes) !== reference.sha256) {
     throw new Error("The saved NAM attachment failed its SHA-256 integrity check.");
   }
-  return record.bytes;
+  return bytes;
 }
 
 async function captureNamAsset(file, reference) {
@@ -400,6 +450,338 @@ async function captureNamAsset(file, reference) {
     throw new Error("The current NAM model no longer matches its loaded SHA-256.");
   }
   return { sha256: reference.sha256, byteLength: reference.byteLength, bytes };
+}
+
+function inspectNamFileInWorker(worker, requestId, file, setStatus) {
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => finish(
+      new Error("NAM pack inspection exceeded its 30 second per-file limit.")),
+    MAX_NAM_PACK_INSPECT_MS);
+    const cleanup = () => {
+      clearTimeout(timeout);
+      worker.removeEventListener("message", onMessage);
+      worker.removeEventListener("error", onError);
+      worker.removeEventListener("messageerror", onMessageError);
+    };
+    const finish = (error, result = null) => {
+      cleanup();
+      if (error) reject(error);
+      else resolve(result);
+    };
+    const onMessage = (event) => {
+      if (event.data?.requestId !== requestId) return;
+      if (event.data.phase) {
+        setStatus(event.data.phase);
+        return;
+      }
+      if (objectRecord(event.data.result)) finish(null, event.data.result);
+      else finish(new Error("The NAM inspector returned no model result."));
+    };
+    const onError = () => finish(new Error("The isolated NAM inspector worker failed."));
+    const onMessageError = () => finish(new Error("The NAM inspector worker returned unreadable data."));
+    worker.addEventListener("message", onMessage);
+    worker.addEventListener("error", onError);
+    worker.addEventListener("messageerror", onMessageError);
+    try {
+      worker.postMessage({ requestId, file });
+    } catch (error) {
+      finish(error instanceof Error ? error : new Error("Could not inspect this NAM file."));
+    }
+  });
+}
+
+function commitNamPack(database, pack, assets) {
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction(
+      [NAM_ASSET_STORE_NAME, NAM_ASSET_INDEX_STORE_NAME, NAM_PACK_STORE_NAME],
+      "readwrite",
+    );
+    const assetStore = transaction.objectStore(NAM_ASSET_STORE_NAME);
+    const indexStore = transaction.objectStore(NAM_ASSET_INDEX_STORE_NAME);
+    const packStore = transaction.objectStore(NAM_PACK_STORE_NAME);
+    let failure = null;
+    let indexes = null;
+    let packs = null;
+    let writeStarted = false;
+    const indexRequest = indexStore.getAll();
+    const packRequest = packStore.getAll();
+    const fail = (error) => {
+      failure = error;
+      try { transaction.abort(); } catch { /* The transaction has already closed. */ }
+    };
+    const maybeCommit = () => {
+      if (writeStarted || indexes === null || packs === null) return;
+      writeStarted = true;
+      if (!Array.isArray(indexes) || !indexes.every((record) =>
+        validNamAssetReference({ sha256: record?.sha256, byteLength: record?.byteLength }))) {
+        fail(new Error("The local NAM asset index is invalid; no pack data was changed."));
+        return;
+      }
+      if (!Array.isArray(packs) || packs.length >= MAX_NAM_PACKS ||
+          !packs.every(validNamPackRecord)) {
+        fail(new Error(`The local NAM pack list is invalid or has reached its ${MAX_NAM_PACKS} pack limit; no data was changed.`));
+        return;
+      }
+      const existingByHash = new Map(indexes.map((record) => [record.sha256, record]));
+      let storedBytes = 0;
+      for (const record of indexes) {
+        storedBytes += record.byteLength;
+        if (!Number.isSafeInteger(storedBytes)) {
+          fail(new Error("The local NAM asset byte total is invalid; no data was changed."));
+          return;
+        }
+      }
+      let newAssetCount = 0;
+      let newAssetBytes = 0;
+      for (const asset of assets) {
+        const existing = existingByHash.get(asset.sha256);
+        if (existing && existing.byteLength !== asset.byteLength) {
+          fail(new Error("A local NAM hash has conflicting size metadata; no data was changed."));
+          return;
+        }
+        if (!existing) {
+          newAssetCount += 1;
+          newAssetBytes += asset.byteLength;
+        }
+      }
+      if (indexes.length + newAssetCount > MAX_NAM_ASSETS ||
+          storedBytes + newAssetBytes > MAX_NAM_ASSET_TOTAL_BYTES) {
+        fail(new Error(
+          `The browser library limit is ${MAX_NAM_ASSETS} unique NAM models or ` +
+          `${MAX_NAM_ASSET_TOTAL_BYTES / (1024 * 1024)} MiB total; no pack data was changed.`,
+        ));
+        return;
+      }
+      for (const asset of assets) {
+        const modelRequest = assetStore.put({
+          sha256: asset.sha256,
+          byteLength: asset.byteLength,
+          bytes: asset.blob,
+          updatedAt: Date.now(),
+        });
+        modelRequest.onerror = () => fail(
+          modelRequest.error ?? new Error("Could not store a NAM model from this pack."),
+        );
+        const indexWrite = indexStore.put({
+          sha256: asset.sha256,
+          byteLength: asset.byteLength,
+        });
+        indexWrite.onerror = () => fail(
+          indexWrite.error ?? new Error("Could not index a NAM model from this pack."),
+        );
+      }
+      const packWrite = packStore.add(pack);
+      packWrite.onerror = () => fail(
+        packWrite.error ?? new Error("Could not save the local NAM pack record."),
+      );
+    };
+    indexRequest.onsuccess = () => {
+      indexes = indexRequest.result;
+      maybeCommit();
+    };
+    indexRequest.onerror = () => fail(
+      indexRequest.error ?? new Error("Could not check the local NAM model limit."),
+    );
+    packRequest.onsuccess = () => {
+      packs = packRequest.result;
+      maybeCommit();
+    };
+    packRequest.onerror = () => fail(
+      packRequest.error ?? new Error("Could not check the local NAM pack limit."),
+    );
+    transaction.oncomplete = () => resolve(pack);
+    transaction.onerror = () => reject(
+      failure ?? transaction.error ?? new Error("Could not import the NAM pack."),
+    );
+    transaction.onabort = () => reject(
+      failure ?? transaction.error ?? new Error("NAM pack import was rolled back."),
+    );
+  });
+}
+
+async function importNamPack(database, selectedFiles, setStatus) {
+  const files = Array.from(selectedFiles ?? []);
+  if (files.length < 1 || files.length > MAX_NAM_PACK_FILES) {
+    throw new Error(`Choose 1 to ${MAX_NAM_PACK_FILES} NAM files for one local pack.`);
+  }
+  let selectedBytes = 0;
+  for (const file of files) {
+    if (!(file instanceof File) || file.size < 1 ||
+        file.size > MAX_NAM_ASSET_BYTES ||
+        (!file.name.toLowerCase().endsWith(".nam") &&
+         file.type !== "application/json")) {
+      throw new Error("Each pack item must be a non-empty .nam file no larger than 16 MiB.");
+    }
+    selectedBytes += file.size;
+    if (!Number.isSafeInteger(selectedBytes) ||
+        selectedBytes > MAX_NAM_ASSET_TOTAL_BYTES) {
+      throw new Error("A local NAM pack may contain no more than 64 MiB of selected model files.");
+    }
+  }
+
+  const worker = new Worker(
+    "/web/nam_inspector_worker.mjs",
+    { type: "module", name: "nam-pack-import-inspector" },
+  );
+  const uniqueAssets = new Map();
+  try {
+    for (let index = 0; index < files.length; index += 1) {
+      const file = files[index];
+      setStatus(`Inspecting local NAM file ${index + 1} of ${files.length} in a separate bounded worker…`);
+      const inspected = await inspectNamFileInWorker(worker, index + 1, file, (phase) => {
+        setStatus(`NAM pack file ${index + 1} of ${files.length}: ${phase}.`);
+      });
+      if (inspected.ok !== true) {
+        throw new Error(inspected.error || `NAM pack file ${index + 1} was rejected by the inspector.`);
+      }
+      if (inspected.recognizedArchitectureLabel === "Unknown" ||
+          inspected.sampleRateAssumed === true || inspected.sampleRateHz !== 48000) {
+        throw new Error(
+          `NAM pack file ${index + 1} needs a recognized architecture and an explicit 48000 Hz sample rate.`,
+        );
+      }
+      const sha256 = inspected.fileSha256;
+      if (!validNamAssetReference({ sha256, byteLength: file.size })) {
+        throw new Error(`NAM pack file ${index + 1} returned an invalid exact-file identity.`);
+      }
+      const previous = uniqueAssets.get(sha256);
+      if (previous && previous.byteLength !== file.size) {
+        throw new Error("Two pack files share one hash but report different byte lengths.");
+      }
+      if (!previous) uniqueAssets.set(sha256, {
+        sha256,
+        byteLength: file.size,
+        blob: file.slice(0, file.size, "application/octet-stream"),
+      });
+    }
+  } finally {
+    worker.terminate();
+  }
+
+  const assets = [...uniqueAssets.values()];
+  const pack = {
+    id: randomId(),
+    importedAt: Date.now(),
+    assets: assets.map(({ sha256, byteLength }) => ({ sha256, byteLength })),
+  };
+  if (!validNamPackRecord(pack)) {
+    throw new Error("The inspected NAM pack manifest is invalid.");
+  }
+  setStatus(`Saving ${assets.length} unique NAM model${assets.length === 1 ? "" : "s"} in one local transaction…`);
+  return commitNamPack(database, pack, assets);
+}
+
+function listNamPackRecords(database) {
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction(NAM_PACK_STORE_NAME, "readonly");
+    const request = transaction.objectStore(NAM_PACK_STORE_NAME).getAll();
+    let records = [];
+    request.onsuccess = () => {
+      records = request.result.filter(validNamPackRecord).map((pack) => ({
+        id: pack.id,
+        importedAt: pack.importedAt,
+        assets: pack.assets.map((asset) => ({
+          sha256: asset.sha256,
+          byteLength: asset.byteLength,
+        })),
+      }));
+    };
+    request.onerror = () => reject(request.error ?? new Error("Could not read the local NAM pack list."));
+    transaction.oncomplete = () => resolve(records);
+    transaction.onerror = () => reject(transaction.error ?? new Error("Could not read the local NAM pack list."));
+    transaction.onabort = () => reject(transaction.error ?? new Error("Local NAM pack reading was cancelled."));
+  });
+}
+
+function listNamAssetIndex(database) {
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction(NAM_ASSET_INDEX_STORE_NAME, "readonly");
+    const request = transaction.objectStore(NAM_ASSET_INDEX_STORE_NAME).getAll();
+    let records = [];
+    request.onsuccess = () => {
+      records = request.result.filter((record) =>
+        validNamAssetReference({ sha256: record?.sha256, byteLength: record?.byteLength }))
+        .map((record) => ({ sha256: record.sha256, byteLength: record.byteLength }))
+        .sort((left, right) => left.sha256.localeCompare(right.sha256));
+    };
+    request.onerror = () => reject(request.error ?? new Error("Could not read the local NAM model list."));
+    transaction.oncomplete = () => resolve(records);
+    transaction.onerror = () => reject(transaction.error ?? new Error("Could not read the local NAM model list."));
+    transaction.onabort = () => reject(transaction.error ?? new Error("Local NAM model reading was cancelled."));
+  });
+}
+
+function deleteNamPack(database, id) {
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction(
+      [STORE_NAME, NAM_ASSET_STORE_NAME, NAM_ASSET_INDEX_STORE_NAME, NAM_PACK_STORE_NAME],
+      "readwrite",
+    );
+    const presetStore = transaction.objectStore(STORE_NAME);
+    const assetStore = transaction.objectStore(NAM_ASSET_STORE_NAME);
+    const indexStore = transaction.objectStore(NAM_ASSET_INDEX_STORE_NAME);
+    const packStore = transaction.objectStore(NAM_PACK_STORE_NAME);
+    let failure = null;
+    let selectedPack = null;
+    let allPacks = null;
+    let presets = null;
+    let started = false;
+    const fail = (error) => {
+      failure = error;
+      try { transaction.abort(); } catch { /* The transaction has already closed. */ }
+    };
+    const maybeDelete = () => {
+      if (started || selectedPack === null || allPacks === null || presets === null) return;
+      started = true;
+      if (!validNamPackRecord(selectedPack)) {
+        fail(new Error("The selected NAM pack record is invalid; no data was changed."));
+        return;
+      }
+      if (!Array.isArray(allPacks) || !allPacks.every(validNamPackRecord) ||
+          !Array.isArray(presets) || presets.some((record) =>
+            record?.namAsset != null && !validNamAssetReference(record.namAsset))) {
+        fail(new Error("The local NAM reference index is invalid; no data was changed."));
+        return;
+      }
+      const remainingPacks = allPacks.filter((pack) =>
+        pack.id !== id);
+      const otherPackHashes = new Set(remainingPacks.flatMap((pack) =>
+        pack.assets.map((asset) => asset.sha256)));
+      const presetHashes = new Set(presets.filter((record) =>
+        validNamAssetReference(record?.namAsset)).map((record) => record.namAsset.sha256));
+      for (const asset of selectedPack.assets) {
+        if (otherPackHashes.has(asset.sha256) || presetHashes.has(asset.sha256)) continue;
+        assetStore.delete(asset.sha256);
+        indexStore.delete(asset.sha256);
+      }
+      packStore.delete(id);
+    };
+    const packRequest = packStore.get(id);
+    const allPacksRequest = packStore.getAll();
+    const presetsRequest = presetStore.getAll();
+    packRequest.onsuccess = () => {
+      selectedPack = packRequest.result ?? false;
+      maybeDelete();
+    };
+    allPacksRequest.onsuccess = () => {
+      allPacks = allPacksRequest.result;
+      maybeDelete();
+    };
+    presetsRequest.onsuccess = () => {
+      presets = presetsRequest.result;
+      maybeDelete();
+    };
+    for (const request of [packRequest, allPacksRequest, presetsRequest]) {
+      request.onerror = () => fail(request.error ?? new Error("Could not inspect NAM pack references."));
+    }
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () => reject(
+      failure ?? transaction.error ?? new Error("Could not delete the local NAM pack."),
+    );
+    transaction.onabort = () => reject(
+      failure ?? transaction.error ?? new Error("Local NAM pack deletion was cancelled."),
+    );
+  });
 }
 
 function awaitNamModelLoad(file, reference, fileInput) {
@@ -504,15 +886,25 @@ export async function initializePresetLibrary() {
   const fileInput = document.querySelector("#browser-preset-file");
   const namFileInput = document.querySelector("#nam-model-file");
   const importStatus = document.querySelector("#browser-preset-status");
+  const namPackFileInput = document.querySelector("#preset-library-nam-pack-files");
+  const importNamPackButton = document.querySelector("#preset-library-import-nam-pack");
+  const namPackSelect = document.querySelector("#preset-library-nam-pack-select");
+  const deleteNamPackButton = document.querySelector("#preset-library-delete-nam-pack");
+  const namModelSelect = document.querySelector("#preset-library-nam-model-select");
+  const loadNamModelButton = document.querySelector("#preset-library-load-nam-model");
   if (!nameInput || !saveButton || !presetSelect || !openButton ||
       !deleteButton || !includeNamAsset || !restoreNamAsset || !status ||
-      !fileInput || !namFileInput) return false;
+      !fileInput || !namFileInput || !namPackFileInput || !importNamPackButton ||
+      !namPackSelect || !deleteNamPackButton || !namModelSelect ||
+      !loadNamModelButton) return false;
 
   let database;
   let records = [];
   let loadedPreset = null;
   let currentNamAsset = null;
   let selectedRecord = null;
+  let namPacks = [];
+  let namModels = [];
   let storageReady = false;
   let storageFailure = "";
   const renderRecords = async () => {
@@ -537,6 +929,41 @@ export async function initializePresetLibrary() {
     deleteButton.disabled = true;
     restoreNamAsset.disabled = true;
     selectedRecord = null;
+  };
+
+  const renderNamLibrary = async () => {
+    namPacks = await listNamPackRecords(database);
+    namPackSelect.replaceChildren();
+    const packPlaceholder = document.createElement("option");
+    packPlaceholder.value = "";
+    packPlaceholder.textContent = namPacks.length === 0
+      ? "No imported NAM packs" : "Choose an imported NAM pack";
+    namPackSelect.append(packPlaceholder);
+    for (const pack of namPacks.sort((left, right) =>
+      right.importedAt - left.importedAt || left.id.localeCompare(right.id))) {
+      const option = document.createElement("option");
+      option.value = pack.id;
+      option.textContent = `Local pack · ${pack.assets.length} model${pack.assets.length === 1 ? "" : "s"} · ${new Date(pack.importedAt).toLocaleString()}`;
+      namPackSelect.append(option);
+    }
+    namPackSelect.disabled = namPacks.length === 0;
+    deleteNamPackButton.disabled = true;
+
+    namModels = await listNamAssetIndex(database);
+    namModelSelect.replaceChildren();
+    const modelPlaceholder = document.createElement("option");
+    modelPlaceholder.value = "";
+    modelPlaceholder.textContent = namModels.length === 0
+      ? "No local NAM models" : "Choose a local NAM model";
+    namModelSelect.append(modelPlaceholder);
+    for (const model of namModels) {
+      const option = document.createElement("option");
+      option.value = model.sha256;
+      option.textContent = `NAM ${model.sha256.slice(0, 12)} · ${(model.byteLength / (1024 * 1024)).toFixed(2)} MiB`;
+      namModelSelect.append(option);
+    }
+    namModelSelect.disabled = namModels.length === 0;
+    loadNamModelButton.disabled = true;
   };
 
   const updateNamAssetControls = () => {
@@ -578,7 +1005,10 @@ export async function initializePresetLibrary() {
   try {
     database = await openDatabase();
     await renderRecords();
+    await renderNamLibrary();
     storageReady = true;
+    importNamPackButton.disabled = false;
+    namPackFileInput.disabled = false;
     saveButton.disabled = !loadedPreset;
     updateNamAssetControls();
     status.textContent = loadedPreset
@@ -593,6 +1023,12 @@ export async function initializePresetLibrary() {
     presetSelect.disabled = true;
     openButton.disabled = true;
     deleteButton.disabled = true;
+    importNamPackButton.disabled = true;
+    namPackFileInput.disabled = true;
+    namPackSelect.disabled = true;
+    deleteNamPackButton.disabled = true;
+    namModelSelect.disabled = true;
+    loadNamModelButton.disabled = true;
     status.textContent = storageFailure;
     return false;
   }
@@ -608,6 +1044,91 @@ export async function initializePresetLibrary() {
     if (includeNamAsset.checked && !currentNamAsset) {
       includeNamAsset.checked = false;
       status.textContent = "Load a supported NAM model with an exact SHA-256 before attaching it.";
+    }
+  });
+
+  namPackFileInput.addEventListener("change", () => {
+    importNamPackButton.disabled = !storageReady ||
+      (namPackFileInput.files?.length ?? 0) < 1;
+  });
+
+  importNamPackButton.addEventListener("click", async () => {
+    const selectedFiles = Array.from(namPackFileInput.files ?? []);
+    if (selectedFiles.length === 0) {
+      status.textContent = "Choose one or more local .nam files for a pack.";
+      return;
+    }
+    importNamPackButton.disabled = true;
+    namPackFileInput.disabled = true;
+    try {
+      const pack = await importNamPack(database, selectedFiles,
+        (message) => { status.textContent = message; });
+      await renderNamLibrary();
+      namPackSelect.value = pack.id;
+      namPackSelect.dispatchEvent(new Event("change"));
+      namPackFileInput.value = "";
+      status.textContent = `${pack.assets.length} unique NAM model${pack.assets.length === 1 ? "" : "s"} saved together in one browser-local pack. Original filenames and paths were not stored.`;
+    } catch (error) {
+      status.textContent = error instanceof Error
+        ? `NAM pack import rejected; no pack data was changed: ${error.message}`
+        : "NAM pack import rejected; no pack data was changed.";
+    } finally {
+      namPackFileInput.disabled = false;
+      importNamPackButton.disabled = (namPackFileInput.files?.length ?? 0) < 1;
+    }
+  });
+
+  namPackSelect.addEventListener("change", () => {
+    deleteNamPackButton.disabled = !namPacks.some((pack) =>
+      pack.id === namPackSelect.value);
+  });
+
+  deleteNamPackButton.addEventListener("click", async () => {
+    if (!namPacks.some((pack) => pack.id === namPackSelect.value)) {
+      status.textContent = "Choose an imported NAM pack first.";
+      return;
+    }
+    deleteNamPackButton.disabled = true;
+    try {
+      await deleteNamPack(database, namPackSelect.value);
+      await renderNamLibrary();
+      status.textContent = "NAM pack removed from this browser; models still referenced by another pack or saved preset were kept.";
+    } catch (error) {
+      status.textContent = error instanceof Error
+        ? error.message : "Could not remove the local NAM pack.";
+      deleteNamPackButton.disabled = !namPacks.some((pack) =>
+        pack.id === namPackSelect.value);
+    }
+  });
+
+  namModelSelect.addEventListener("change", () => {
+    loadNamModelButton.disabled = !namModels.some((model) =>
+      model.sha256 === namModelSelect.value);
+  });
+
+  loadNamModelButton.addEventListener("click", async () => {
+    const model = namModels.find((item) => item.sha256 === namModelSelect.value);
+    if (!model) {
+      status.textContent = "Choose a local NAM model first.";
+      return;
+    }
+    loadNamModelButton.disabled = true;
+    status.textContent = "Verifying the selected local NAM model before explicit load.";
+    try {
+      const bytes = await readAndVerifyNamAsset(database, model);
+      const file = new File(
+        [bytes], `local-nam-${model.sha256.slice(0, 12)}.nam`,
+        { type: "application/octet-stream" },
+      );
+      await awaitNamModelLoad(file, model, namFileInput);
+      status.textContent = "NAM model verified and loaded bypassed. Stop playback before model loading or replacement; enable NAM separately.";
+    } catch (error) {
+      status.textContent = error instanceof Error
+        ? `Could not load the local NAM model: ${error.message}`
+        : "Could not load the local NAM model.";
+    } finally {
+      loadNamModelButton.disabled = !namModels.some((item) =>
+        item.sha256 === namModelSelect.value);
     }
   });
 

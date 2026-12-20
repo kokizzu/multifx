@@ -15,6 +15,24 @@ async function createModelFile(seed, name = `test-${seed}.nam`) {
   return { file, sha256: await sha256(await file.arrayBuffer()) };
 }
 
+function createValidNamFile(seed, name) {
+  const document = JSON.stringify({
+    version: "0.7.0",
+    architecture: "Linear",
+    config: {},
+    weights: [seed],
+    sample_rate: 48000,
+  });
+  return new File([document], name, { type: "application/json" });
+}
+
+function chooseFiles(input, files) {
+  const transfer = new DataTransfer();
+  for (const file of files) transfer.items.add(file);
+  input.files = transfer.files;
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
 async function publishLoadedModel(file, digest) {
   window.dispatchEvent(new CustomEvent(NAM_MODEL_LOADED_EVENT, {
     detail: { file, sha256: digest, byteLength: file.size },
@@ -53,7 +71,7 @@ function seedLegacyDatabase() {
 
 function openLibraryDatabase() {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DATABASE_NAME, 2);
+    const request = indexedDB.open(DATABASE_NAME, 3);
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error ?? new Error("Could not inspect the test library."));
   });
@@ -364,11 +382,62 @@ async function runFirstLoad() {
     !Object.hasOwn(namAsset, "name") &&
     namIndex?.sha256 === modelHash && !Object.hasOwn(namIndex, "bytes"),
     "The library should persist exact model bytes separately and store only a hash/size reference with the preset.");
+
+  const packFileA = createValidNamFile(3, "private-pack-model-a.nam");
+  const packFileADuplicate = createValidNamFile(3, "another-private-copy.nam");
+  const packFileB = createValidNamFile(4, "private-pack-model-b.nam");
+  const packHashA = await sha256(await packFileA.arrayBuffer());
+  const packHashB = await sha256(await packFileB.arrayBuffer());
+  const packFileInput = document.querySelector("#preset-library-nam-pack-files");
+  const importPack = document.querySelector("#preset-library-import-nam-pack");
+  chooseFiles(packFileInput, [packFileA, packFileADuplicate, packFileB]);
+  const packImportStartedAt = performance.now();
+  importPack.click();
+  await waitFor(() => status.textContent.includes("2 unique NAM models saved together"),
+    "A local pack should inspect and store distinct valid models as one transaction.");
+  const packImportMs = performance.now() - packImportStartedAt;
+  const packSelect = document.querySelector("#preset-library-nam-pack-select");
+  const packId = packSelect.value;
+  const packRecord = await readLibraryEntry("nam_packs", packId);
+  const packAssetA = await readLibraryEntry("nam_assets", packHashA);
+  const packIndexA = await readLibraryEntry("nam_asset_index", packHashA);
+  assert(packId && packRecord?.assets?.length === 2 &&
+    packRecord.assets.some((asset) => asset.sha256 === packHashA) &&
+    packRecord.assets.some((asset) => asset.sha256 === packHashB) &&
+    packAssetA?.bytes instanceof Blob &&
+    await sha256(await packAssetA.bytes.arrayBuffer()) === packHashA &&
+    packIndexA?.sha256 === packHashA &&
+    !JSON.stringify(packRecord).includes(packFileA.name) &&
+    !JSON.stringify(packRecord).includes(packFileB.name) &&
+    !Object.hasOwn(packAssetA, "name"),
+  "A pack should deduplicate identical files, preserve exact hashes, and omit source filenames.");
+
+  const beforeInvalidPack = await countLibraryEntries("nam_assets");
+  const validBeforeFailure = createValidNamFile(5, "valid-before-invalid.nam");
+  const invalidPackFile = new File(["{"], "malformed-pack-item.nam", {
+    type: "application/json",
+  });
+  chooseFiles(packFileInput, [validBeforeFailure, invalidPackFile]);
+  importPack.click();
+  await waitFor(() => status.textContent.includes("NAM pack import rejected; no pack data was changed"),
+    "One malformed file should reject the whole pack before any model is stored.");
+  assert(await countLibraryEntries("nam_assets") === beforeInvalidPack &&
+    await countLibraryEntries("nam_packs") === 1,
+  "A rejected pack must not leave a partial model or pack record.");
+
   const quotaIndexes = Array.from({ length: 4 }, (_, index) => ({
     sha256: String(index + 1).repeat(64),
     byteLength: index < 3 ? 16 * 1024 * 1024 : 16 * 1024 * 1024 - 8,
   }));
   await seedNamAssetIndex(quotaIndexes);
+  const overQuotaPackFile = createValidNamFile(6, "over-quota-pack.nam");
+  chooseFiles(packFileInput, [overQuotaPackFile]);
+  importPack.click();
+  await waitFor(() => status.textContent.includes("64 MiB total; no pack data was changed"),
+    "A pack that exceeds the existing asset budget should fail atomically.");
+  assert(await countLibraryEntries("nam_assets") === 3 &&
+    await countLibraryEntries("nam_packs") === 1,
+  "Rejecting a pack over the storage bound must preserve every prior model and manifest.");
   dispatchLoadedPreset(fixturePreset(2));
   const quotaCandidate = await createModelFile(77);
   await publishLoadedModel(quotaCandidate.file, quotaCandidate.sha256);
@@ -377,11 +446,12 @@ async function runFirstLoad() {
   await waitFor(() => status.textContent.includes("64 MiB total"),
     "The 64 MiB total storage bound should reject another unique model.");
   assert(select.options.length === 3 &&
-    await countLibraryEntries("nam_assets") === 1 &&
-    await countLibraryEntries("nam_asset_index") === 5,
+    await countLibraryEntries("nam_assets") === 3 &&
+    await countLibraryEntries("nam_asset_index") === 7 &&
+    await countLibraryEntries("nam_packs") === 1,
   "Rejecting a model over the total-byte bound must leave preset and model bytes unchanged.");
   await removeNamAssetIndexes(quotaIndexes.map((entry) => entry.sha256));
-  assert(await countLibraryEntries("nam_asset_index") === 1,
+  assert(await countLibraryEntries("nam_asset_index") === 3,
     "Cleaning the quota fixture should retain the real local NAM attachment index.");
   includeNam.checked = true;
   name.value = "   ";
@@ -395,6 +465,11 @@ async function runFirstLoad() {
     namSha256: modelHash,
     namByteLength: modelFile.size,
     namHashes: [modelHash],
+    namPackId: packId,
+    namPackHashes: [packHashA, packHashB],
+    packImportMs,
+    packSelectedBytes: 2 * packFileA.size + packFileB.size,
+    packStoredBytes: packFileA.size + packFileB.size,
   }));
   location.reload();
 }
@@ -407,6 +482,10 @@ async function runAfterReload() {
   const open = document.querySelector("#preset-library-open");
   const restoreNam = document.querySelector("#preset-library-restore-nam");
   const remove = document.querySelector("#preset-library-delete");
+  const packSelect = document.querySelector("#preset-library-nam-pack-select");
+  const deletePack = document.querySelector("#preset-library-delete-nam-pack");
+  const modelSelect = document.querySelector("#preset-library-nam-model-select");
+  const loadModel = document.querySelector("#preset-library-load-nam-model");
   const status = document.querySelector("#preset-library-status");
   assert(Array.from(select.options).some((option) => option.value === savedState.recordId) &&
     Array.from(select.options).some((option) => option.textContent === "Legacy v1 preset"),
@@ -414,6 +493,11 @@ async function runAfterReload() {
   assert(Array.from(select.options).some((option) => option.value === savedState.recordId &&
     option.textContent.includes("NAM attached")),
     "The library index should identify a saved local NAM attachment.");
+  assert(Array.from(packSelect.options).some((option) =>
+    option.value === savedState.namPackId) &&
+    savedState.namPackHashes.every((hash) =>
+      Array.from(modelSelect.options).some((option) => option.value === hash)),
+  "The verified NAM pack and its exact-hash model list should persist across a reload.");
 
   select.value = savedState.recordId;
   select.dispatchEvent(new Event("change", { bubbles: true }));
@@ -481,18 +565,36 @@ async function runAfterReload() {
   assert(window.__presetLibraryNamModelLoads === 1,
     "A hash-mismatched attachment must not reach the model loader.");
 
+  const packModelHash = savedState.namPackHashes[0];
+  modelSelect.value = packModelHash;
+  modelSelect.dispatchEvent(new Event("change", { bubbles: true }));
+  loadModel.click();
+  await waitFor(() => window.__presetLibraryNamModelLoads === 2 &&
+    status.textContent.includes("loaded bypassed"),
+  "A local model should load only after selection and explicit hash verification.");
+  const packModelFile = document.querySelector("#nam-model-file").files[0];
+  assert(packModelFile.name === `local-nam-${packModelHash.slice(0, 12)}.nam` &&
+    await sha256(await packModelFile.arrayBuffer()) === packModelHash,
+  "The browser should load exact verified bytes under a sanitized hash-derived filename.");
+
   const namHashes = savedState.namHashes;
   let sharedNamRecordId = "";
+  let packSharedRecordId = "";
   const includeNam = document.querySelector("#preset-library-include-nam");
-  for (let index = 2; index < 11; index += 1) {
-    dispatchLoadedPreset(fixturePreset(index));
-    const model = await createModelFile(index === 2 ? 9 : 20 + index);
+  for (let index = 2; index < 10; index += 1) {
+    const model = index === 3
+      ? { file: packModelFile, sha256: packModelHash }
+      : await createModelFile(index === 2 ? 9 : 20 + index);
+    dispatchLoadedPreset(index === 3
+      ? namPresetFixture(index, model.sha256)
+      : fixturePreset(index));
     await publishLoadedModel(model.file, model.sha256);
     includeNam.checked = true;
     saveButton().click();
     await waitFor(() => select.options.length === index + 2,
-      `Saved preset ${index} should appear in the library.`);
+      `Saved preset ${index} should appear in the library (status: ${status.textContent}; options: ${select.options.length}).`);
     if (index === 2) sharedNamRecordId = select.value;
+    if (index === 3) packSharedRecordId = select.value;
     if (!namHashes.includes(model.sha256)) namHashes.push(model.sha256);
   }
   assert(await countLibraryEntries("nam_assets") === 9,
@@ -505,10 +607,10 @@ async function runAfterReload() {
   await waitFor(() => status.textContent.includes("9 unique NAM models"),
     "A tenth distinct model should be rejected by the asset-count bound.");
   includeNam.checked = false;
-  assert(select.options.length === 12 && await countLibraryEntries("nam_assets") === 9,
+  assert(select.options.length === 11 && await countLibraryEntries("nam_assets") === 9,
     "Rejecting a tenth unique model must leave preset and asset records unchanged.");
 
-  for (let index = 11; index < 16; index += 1) {
+  for (let index = 10; index < 16; index += 1) {
     dispatchLoadedPreset(fixturePreset(index));
     saveButton().click();
     await waitFor(() => select.options.length === index + 2,
@@ -567,11 +669,28 @@ async function runAfterReload() {
     await readLibraryEntry("nam_asset_index", savedState.namSha256) === null &&
     await countLibraryEntries("nam_assets") === 8,
     "Deleting the final reference to one model should prune that model and its index while retaining the other eight.");
+  packSelect.value = savedState.namPackId;
+  packSelect.dispatchEvent(new Event("change", { bubbles: true }));
+  deletePack.click();
+  await waitFor(() => status.textContent.includes("NAM pack removed from this browser"),
+    "A selected pack should be removed as one library operation.");
+  assert(await countLibraryEntries("nam_packs") === 0 &&
+    await readLibraryEntry("nam_assets", savedState.namPackHashes[0]) !== null &&
+    await readLibraryEntry("nam_assets", savedState.namPackHashes[1]) === null,
+  "Removing a pack should prune only assets no longer referenced by a preset or another pack.");
+  select.value = packSharedRecordId;
+  select.dispatchEvent(new Event("change", { bubbles: true }));
+  remove.click();
+  await waitFor(() => select.value === "" && select.options.length === 14,
+    "Deleting the final preset reference should remove the now-unreferenced packed model.");
+  assert(await readLibraryEntry("nam_assets", savedState.namPackHashes[0]) === null &&
+    await readLibraryEntry("nam_asset_index", savedState.namPackHashes[0]) === null,
+  "A packed model should be pruned after its pack and final preset reference are removed.");
   assert(status.textContent.includes("removed from this browser") &&
     window.__presetLibraryNetworkCalls === 0 &&
     window.__presetLibraryDeviceRequests === 0 &&
     window.__presetLibraryAudioContexts === 0 &&
-    window.__presetLibraryNamModelLoads === 1,
+    window.__presetLibraryNamModelLoads === 2,
     "Local library actions must avoid network/device/audio startup and only restore NAM after explicit user action.");
   sessionStorage.removeItem(TEST_STATE_KEY);
   result.dataset.status = "passed";
@@ -585,6 +704,9 @@ async function runAfterReload() {
     saveMs: Number(savedState.saveMs.toFixed(3)),
     openMs: Number(openMs.toFixed(3)),
     restoreMs: Number(restoreMs.toFixed(3)),
+    packImportMs: Number(savedState.packImportMs.toFixed(3)),
+    packSelectedBytes: savedState.packSelectedBytes,
+    packStoredBytes: savedState.packStoredBytes,
     namModelLoads: window.__presetLibraryNamModelLoads,
     namAssetBytes: savedState.namByteLength,
     namUniqueAssets: await countLibraryEntries("nam_assets"),

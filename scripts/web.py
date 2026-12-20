@@ -1708,6 +1708,12 @@ def preset_library_browser_test() -> None:
         'id="preset-library-open"',
         'id="preset-library-restore-nam"',
         'id="preset-library-delete"',
+        'id="preset-library-nam-pack-files"',
+        'id="preset-library-import-nam-pack"',
+        'id="preset-library-nam-pack-select"',
+        'id="preset-library-delete-nam-pack"',
+        'id="preset-library-nam-model-select"',
+        'id="preset-library-load-nam-model"',
         'src="/web/preset_library.js"',
     )
     missing_mounts = [marker for marker in required_mounts if marker not in production_page]
