@@ -815,7 +815,8 @@ target_include_directories(tabletfx_nam_inspector PUBLIC include)
 
 add_library(tabletfx_cabinet_ir_library STATIC
     src/audio/cabinet_ir_library.cpp
-    src/audio/cabinet_ir_library_index.cpp)
+    src/audio/cabinet_ir_library_index.cpp
+    src/audio/cabinet_ir_preset_attachment.cpp)
 target_include_directories(tabletfx_cabinet_ir_library PUBLIC include)
 target_include_directories(tabletfx_cabinet_ir_library SYSTEM PRIVATE
     "${TABLETFX_NAM_CORE_ROOT}/Dependencies/nlohmann")
@@ -1294,6 +1295,13 @@ add_test(NAME tabletfx_prime_global_eq_tests COMMAND tabletfx_prime_global_eq_te
         PRIVATE tabletfx_cabinet_ir_library)
     add_test(NAME tabletfx_cabinet_ir_library_tests
         COMMAND tabletfx_cabinet_ir_library_tests)
+
+    add_executable(tabletfx_cabinet_ir_preset_attachment_tests
+        tests/test_cabinet_ir_preset_attachment.cpp)
+    target_link_libraries(tabletfx_cabinet_ir_preset_attachment_tests
+        PRIVATE tabletfx_nam_runtime tabletfx_cabinet_ir_library)
+    add_test(NAME tabletfx_cabinet_ir_preset_attachment_tests
+        COMMAND tabletfx_cabinet_ir_preset_attachment_tests)
 
     add_executable(tabletfx_octave_divider_tests tests/test_octave_divider.cpp)
     target_link_libraries(tabletfx_octave_divider_tests PRIVATE tabletfx_core)

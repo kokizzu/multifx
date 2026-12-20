@@ -702,6 +702,11 @@ web-test-cabinet-ir-library: web-build test-cabinet-ir-library-browser
 test-cabinet-ir-library-native:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_cabinet_ir_library_tests --test-filter '^tabletfx_cabinet_ir_library_tests$$' --verbose
 
+# Transactional preset attachment and prepared-graph playback of a library IR.
+.PHONY: test-cabinet-ir-preset-attachment
+test-cabinet-ir-preset-attachment:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_cabinet_ir_preset_attachment_tests --test-filter '^tabletfx_cabinet_ir_preset_attachment_tests$$' --verbose
+
 bench-xr1-cabinet-ir-filters:
 	$(PYTHON) scripts/run_cmake.py bench-xr1-cabinet-ir-filters
 

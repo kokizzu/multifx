@@ -193,6 +193,14 @@ latency, and memory reporting aligned across the interface and DSP.
   and stay out of portable preset/share files. The recommendation and bypass UI
   must continue through the existing sample-counted effect transition without
   replacing the audio graph or converting samples between effect stages.
+- Native preset association accepts only a complete fresh Cabinet IR library
+  scan, packages the exact-hash WAV beneath that preset's asset root, and
+  updates the one existing Cabinet IR stage plus its scene overrides as one
+  validated document change. Missing/ambiguous stages, malformed references,
+  stale or changed assets, and hash-ID collisions leave the preset untouched.
+  This is a control-thread library operation and adds 0% callback DSP, state,
+  buffers, conversion, or fixed latency; host pickers and live-device checks
+  remain separate work.
 - Implement project-authored algorithms and UI/workflows using the project’s
   own code, tests, defaults, and performance measurements. ToneGrid's original
   code is AGPL-3.0-only, and its bundled NAM captures, IRs, lesson media, logos,
