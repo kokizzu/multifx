@@ -337,11 +337,11 @@ Sources rechecked 2026-12-13: the [Stadium Effects manual](https://manuals.line6
 
 ## Helix Stadium — common Trails behavior
 
-The current Helix Stadium Effects manual selector identifies this documentation as v1.4 Rev D. Its Common Effect Parameters table defines **Trails** at the block level: **Off** instantly mutes delay repeats or reverb decays when the block is bypassed; **On** lets them fade naturally after bypass or when a different snapshot is selected. The entry gives no default and does not enumerate which individual effect models expose the parameter, so it should not be treated as proof that every delay or reverb—including Simple Delay—has a Trails control. [Helix Stadium Effects manual, v1.4 Rev D](https://manuals.line6.com/en/helix-stadium/live/effect-blocks)
+Rechecked 2026-12-21 against the official Helix Stadium Owner's Manual v1.5, Effects > Common Effect Parameters: **Trails Off** instantly mutes delay repeats or reverb decays when the block is bypassed; **Trails On** lets them fade naturally after bypass or when a different snapshot is selected. This common-parameter table gives no default and does not enumerate which individual effect models expose the parameter. Thus Simple Delay's model-specific Trails availability remains unverified; its presence in the model list is not proof that it has this control. Installed hardware firmware is unknown. [Helix Stadium Effects manual, v1.5](https://manuals.line6.com/en/helix-stadium/v1.5/effect-blocks)
 
 Line 6’s current Stadium model list includes **Simple Delay**, with initial appearance **1.0**. That establishes its model availability, not its Trails applicability. [Helix Stadium model list](https://line6.com/helix-stadium-models/)
 
-The hardware release notes list Helix Stadium **1.4.2**, released **2026-10-27**, with preset recall and Showcase fixes; they document no Trails-related change. This is a statement about those release notes, not a claim that no undocumented change occurred. [Helix Stadium 1.4 release notes](https://kb.line6.com/helix-stadium-1-4-release-notes)
+The Helix Stadium v1.5 release notes were published **2026-12-15**. They contain no Trails reference and do not resolve model-specific availability or defaults; this is a statement about the published notes, not a claim that no undocumented change occurred. Installed hardware firmware remains unknown. [Helix Stadium v1.5 release notes](https://kb.line6.com/helix-stadium-1-5-release-notes)
 
 TabletFX already has project-authored bypass spillover on selected delay and reverb blocks, with several switches defaulting off. Its coverage is selective; this does not demonstrate a universal shared Trails setting or model parity with Stadium.
 
