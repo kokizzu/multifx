@@ -75,6 +75,45 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid NAM A2 Full/Lite browser selector and preset round-trip",
+      "date": "2026-12-20",
+      "category": "NAM A2 quality selection and preset persistence",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "verified_at": "2026-12-20"
+      },
+      "feature": "Expose the project-authored Full/Lite option for supported slimmable NAM A2 models in the browser and persist the choice in the supported native preset subset.",
+      "project_controls": {
+        "eligibility": "Full is the default. Lite is accepted only when the loaded A2 model implements the supported SlimmableModel interface; A1 and non-slimmable A2 models retain their existing behavior.",
+        "loading": "Changing quality reloads the selected local model only while playback is stopped. A successfully replaced model starts bypassed; an active-playback request is rejected without changing the current model or audio route.",
+        "persistence": "Browser native preset NAM stage v2 stores model_quality and its exact model file SHA-256. Stage v1 remains Full by default. A loaded-model or hash mismatch is rejected before preset mutation. Portable shares remain NAM-free."
+      },
+      "verification": {
+        "browser": "make -s web-test-nam-model-worklet-current web-test-preset-library passes HeadlessChrome 151 with the repository-local A2 model and prerecorded Guitar-TECHS stereo DI. Full/Lite playback is finite and audible; quality changes during playback reject; an exact-hash Lite preset applies through the existing 256-frame NAM transition without silent blocks or Worklet replacement.",
+        "native": "make -s test-nam-model-runtime test-preset-document test-preset-graph-runtime passes runtime eligibility, Full default, Lite selection, exact-hash persistence, mismatch rejection, and graph application regressions.",
+        "memory": "The browser test reports unchanged chain/WASM/model lower-bound memory of 103,965,664 / 120,848,384 / 58,780 B across Full and Lite playback. No new chain-sized audio buffer or effect stage is added.",
+        "audio_boundary": "Model loading and quality selection stay off callback. Audio uses the existing endpoint input conversion, shared Float32 graph, and final output conversion; no per-effect ADC/DAC or PCM conversion, fixed latency, or new DSP stage is added.",
+        "performance_limit": "The HeadlessChrome timer is too coarse for a browser Full/Lite callback CPU comparison. Use the native benchmark as the available compute comparison; browser/device performance is not inferred."
+      },
+      "remaining": [
+        "Complete full graph editing, broader NAM model-shape coverage, asset-copy or portable packaging, and cross-host per-slot library parity.",
+        "Integrate safe live model replacement and Android app/device routing, then measure prepared overlap resources and device timing."
+      ],
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/NamQuality.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/NamAmp.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/App/PresetLoadingHost.inl"
+        ]
+      },
+      "qualification": "This is independent Multifx UI and persistence around the supported NAM Core SlimmableModel interface, not copied ToneGrid code or DSP/sound parity. ToneGrid application code is AGPL-3.0-only, and bundled captures and other third-party content keep separate terms. No ToneGrid code or assets were copied.",
+      "implementation_commit": "df247e01f39c421391d9fab49912b81110a2665f",
+      "status": "Published in df247e01f39c421391d9fab49912b81110a2665f. Browser Full-default/Lite selection, stopped-playback model replacement, exact-hash native preset stage-v2 round-trip, legacy Full behavior, and local-guitar no-gap switching pass automated tests. Browser callback CPU comparison, full graph editing, per-slot library parity, Android app integration, and physical-device timing remain open."
+    },
+    {
       "name": "ToneGrid-inspired native Cabinet IR preset attachment",
       "date": "2026-12-20",
       "category": "Cabinet IR library preset association",
@@ -14956,13 +14995,14 @@
         "tri_drive_seven_band_post_eq": "Project-authored seven-band post-EQ is published in 39bb5fc6907b1f3f40512536245b3be86ab57462. It processes the complete Low+Mid+High sum after the optional Mid/High cabinet FIR, with fixed 80/180/400/800/1600/3000/5000 Hz centers, Q=0.707, a flat default, ±12 dB bounds, and 10 ms coefficient smoothing. Native, HeadlessChrome local-guitar Play, Windows host, MinGW, docs, and repository checks pass. On Ryzen 9 5950X Release at 48 kHz stereo/128 frames, the EQ-only p95 uses 0.3221% of a 2.667 ms callback budget; 4x Fuzz/Fizz plus 512-tap FIR and EQ uses 5.7448%. Both profiles use 8,544 B state with zero processing allocations and deadline misses. The Windows portable WASAPI test uses 1.657% p95 with 8,544 B state, 12 frames through the surrounding 4x route, zero allocations, and 0/4,096 misses. The browser local Guitar-TECHS DI test has bit-identical neutral output and audible post-EQ change; its 8,368 B effect state and 103,915,460/120,848,384 B chain/WASM memory remain stable across switching. Browser callback CPU is unmeasured. No ToneGrid code/assets or DSP/sound parity are claimed.",
         "nam_a2_full_lite_selection": "Implemented and published as 40c46e04542e8709ca4301be81ea3d345649c8e4. Native runtime, preset/document/graph tests and the 147-target MinGW build pass; benchmark results and browser/Cabinet-library gaps are recorded above.",
         "browser_session_recorder_manifest": "The local paired-session manifest is published in 61b94843236c08a8faea89911389c3ebcaab72f5. It restores a selected dry/processed WAV pair, descriptive start-tone snapshot, and paired range controls after explicit local four-file selection. It does not automatically persist sessions or reconstruct the audio graph. Full RECORD parity, cross-host session support, and manual OS file-picker/device checks remain open.",
-        "platform_neutral_midi_core": "The platform-neutral MIDI command core is published in 036e824b856d7bf574953ea6185265bbd6f2c9af; native tests and an x64 MinGW compile pass. The core emits commands but does not yet select a device, persist global bindings, or dispatch into host preset/effect graphs."
+        "platform_neutral_midi_core": "The platform-neutral MIDI command core is published in 036e824b856d7bf574953ea6185265bbd6f2c9af; native tests and an x64 MinGW compile pass. The core emits commands but does not yet select a device, persist global bindings, or dispatch into host preset/effect graphs.",
+        "nam_a2_full_lite_browser": "Published in df247e01f39c421391d9fab49912b81110a2665f. Browser Full-default/Lite selection, stopped-playback model replacement, exact-hash native preset stage-v2 round-trip, legacy Full behavior, and local-guitar no-gap switching pass automated tests. Browser callback CPU comparison, full graph editing, per-slot library parity, Android app integration, and physical-device timing remain open."
       },
       "remaining": [
         "The project-authored ThreeBandDrive now has flat-default seven-band post-EQ controls in native, browser/WASM, and Windows startup paths. The fixed-center 80/180/400/800/1600/3000/5000 Hz peaking filters are bounded to ±12 dB, smoothed over 10 ms, and add no fixed latency or processing allocation. Still pending: bounded IR import and prepared live replacement, measured FIR-to-Low/dry phase alignment, preset/state persistence, Linux/Android controls, Bass mode, and Bass Rack macros. Implement independently and do not claim ToneGrid parity.",
         "Review the proposal-only, unmerged ToneGrid feature/multiband_compressor head d37e80a8acfa8de8151a287241f48f205c21da70 against Multifx's existing multiband and compressor effects. Its Low-End Sculptor material has no source implementation; identify unique requirements and independently implement only a verified useful gap. This branch is not shipped on ToneGrid main.",
         "Implement a project-authored per-slot user NAM pedal-capture library corresponding to the pinned UserPedalLibrary source behavior: content-hash identity, documented-format validation, calibration/provenance sidecars, asynchronous indexing, atomic imports, and fail-closed changed/missing/deleted asset handling. Integrate it with the supported saved graph/library paths without copying ToneGrid source or capture assets.",
-        "Complete cross-host NAM preset/library integration: native, Windows, and Linux saved graphs resolve supported user assets under canonical roots, and browser IndexedDB can persist exact-hash A2 attachments for its supported native-v2–v8 subset. Full graph editing, broader model-shape coverage, post-import edit persistence, asset-copy/portable packaging, safe live replacement, Android integration, and cross-host library parity remain incomplete. Keep loading/retirement off callback and measure overlap memory/CPU and no-gap transitions. Native preset NAM stage v2 now persists Full/Lite for compatible SlimmableModel A2 files by exact AssetRef SHA-256 and applies the choice before prewarm; the browser/WASM selector and preset round-trip remain open.",
+        "Complete cross-host NAM preset/library integration: native, Windows, and Linux saved graphs resolve supported user assets under canonical roots, and browser IndexedDB can persist exact-hash A2 attachments for its supported native-v2–v10 subset. Full graph editing, broader model-shape coverage, post-import edit persistence, asset-copy/portable packaging, safe live replacement, Android integration, and cross-host library parity remain incomplete. Keep loading/retirement off callback and measure overlap memory/CPU and no-gap transitions. Native preset NAM stage v2 now persists Full/Lite for compatible SlimmableModel A2 files by exact AssetRef SHA-256 and applies the choice before prewarm; the browser/WASM selector and preset round-trip are published in df247e01f39c421391d9fab49912b81110a2665f.",
         "Complete the 13-slot preset graph and supported stage/parameter coverage across native, browser/WASM, Windows, Linux, and Android. The fixed capacity is 13, while the runtime supports only a subset of stage types; browser editing, arbitrary routing/parameters, strict host-specific migration, off-callback preparation, bounded tails, rejection-without-mutation, and measured no-gap transitions remain open.",
         "Complete controller assignments and cross-platform NAM asset lifecycle after safe loading, strict persistence, review, and each host's library path are implemented; keep canonical path confinement, exact-file hashes, and creator provenance. The pinned ToneGrid MIDI behavior itself maps Program Change to a slot and CC rising-edge bypass only; Multifx MIDI Learn remains separate work.",
         "Complete device-profile calibration beyond existing offline recorded-reference creation in Windows and Linux. Windows can match the opened capture endpoint/channel; Linux requires explicitly selected session ports and does not provide durable device identity. Live electrical measurement, Android profile creation/route identity, and durable Android/Linux identity remain open. Keep this separate from model compensation, static normalization, and Amp EQ.",
@@ -15671,6 +15711,45 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "ToneGrid NAM A2 Full/Lite browser selector and preset round-trip",
+      "date": "2026-12-20",
+      "category": "NAM A2 quality selection and preset persistence",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "verified_at": "2026-12-20"
+      },
+      "feature": "Expose the project-authored Full/Lite option for supported slimmable NAM A2 models in the browser and persist the choice in the supported native preset subset.",
+      "project_controls": {
+        "eligibility": "Full is the default. Lite is accepted only when the loaded A2 model implements the supported SlimmableModel interface; A1 and non-slimmable A2 models retain their existing behavior.",
+        "loading": "Changing quality reloads the selected local model only while playback is stopped. A successfully replaced model starts bypassed; an active-playback request is rejected without changing the current model or audio route.",
+        "persistence": "Browser native preset NAM stage v2 stores model_quality and its exact model file SHA-256. Stage v1 remains Full by default. A loaded-model or hash mismatch is rejected before preset mutation. Portable shares remain NAM-free."
+      },
+      "verification": {
+        "browser": "make -s web-test-nam-model-worklet-current web-test-preset-library passes HeadlessChrome 151 with the repository-local A2 model and prerecorded Guitar-TECHS stereo DI. Full/Lite playback is finite and audible; quality changes during playback reject; an exact-hash Lite preset applies through the existing 256-frame NAM transition without silent blocks or Worklet replacement.",
+        "native": "make -s test-nam-model-runtime test-preset-document test-preset-graph-runtime passes runtime eligibility, Full default, Lite selection, exact-hash persistence, mismatch rejection, and graph application regressions.",
+        "memory": "The browser test reports unchanged chain/WASM/model lower-bound memory of 103,965,664 / 120,848,384 / 58,780 B across Full and Lite playback. No new chain-sized audio buffer or effect stage is added.",
+        "audio_boundary": "Model loading and quality selection stay off callback. Audio uses the existing endpoint input conversion, shared Float32 graph, and final output conversion; no per-effect ADC/DAC or PCM conversion, fixed latency, or new DSP stage is added.",
+        "performance_limit": "The HeadlessChrome timer is too coarse for a browser Full/Lite callback CPU comparison. Use the native benchmark as the available compute comparison; browser/device performance is not inferred."
+      },
+      "remaining": [
+        "Complete full graph editing, broader NAM model-shape coverage, asset-copy or portable packaging, and cross-host per-slot library parity.",
+        "Integrate safe live model replacement and Android app/device routing, then measure prepared overlap resources and device timing."
+      ],
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/NamQuality.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/NamAmp.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/App/PresetLoadingHost.inl"
+        ]
+      },
+      "qualification": "This is independent Multifx UI and persistence around the supported NAM Core SlimmableModel interface, not copied ToneGrid code or DSP/sound parity. ToneGrid application code is AGPL-3.0-only, and bundled captures and other third-party content keep separate terms. No ToneGrid code or assets were copied.",
+      "implementation_commit": "df247e01f39c421391d9fab49912b81110a2665f",
+      "status": "Published in df247e01f39c421391d9fab49912b81110a2665f. Browser Full-default/Lite selection, stopped-playback model replacement, exact-hash native preset stage-v2 round-trip, legacy Full behavior, and local-guitar no-gap switching pass automated tests. Browser callback CPU comparison, full graph editing, per-slot library parity, Android app integration, and physical-device timing remain open."
+    },
     {
       "name": "ToneGrid-inspired native Cabinet IR preset attachment",
       "date": "2026-12-20",

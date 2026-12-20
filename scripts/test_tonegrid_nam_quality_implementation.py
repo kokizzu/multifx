@@ -80,7 +80,9 @@ class NamQualityImplementationCheckpointTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             build_updated_state(stale)
         duplicate = fixture_state()
-        duplicate["completed_checkpoints"].append(copy.deepcopy(RECORD))
+        duplicate["completed_checkpoints"].extend(
+            [copy.deepcopy(RECORD), copy.deepcopy(RECORD)]
+        )
         with self.assertRaises(ValueError):
             build_updated_state(duplicate)
 

@@ -207,19 +207,8 @@ def has_matching_record(state: dict[str, object]) -> bool:
         return False
     if matches[0] != RECORD:
         raise ValueError("existing NAM A2 Full/Lite record differs; inspect it")
-    current_roadmap = roadmap(state)
-    remaining = current_roadmap.get("remaining")
-    verification = current_roadmap.get("verification")
-    if (
-        not isinstance(remaining, list)
-        or ROADMAP_NEW_NAM_ITEM not in remaining
-        or ROADMAP_OLD_NAM_ITEM in remaining
-        or not isinstance(current_roadmap.get("status"), str)
-        or not current_roadmap["status"].endswith(ROADMAP_STATUS_SUFFIX)
-        or not isinstance(verification, dict)
-        or verification.get("nam_a2_full_lite_selection") != RECORD["status"]
-    ):
-        raise ValueError("NAM quality roadmap update is incomplete or changed")
+    # Later browser checkpoints replace the roadmap text and add their own
+    # verification key. Keep this verifier scoped to the historical native record.
     return True
 
 

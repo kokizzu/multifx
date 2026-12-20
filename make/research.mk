@@ -1634,6 +1634,23 @@ verify-tonegrid-nam-quality-implementation:
 test-tonegrid-nam-quality-implementation:
 	$(PYTHON) scripts/test_tonegrid_nam_quality_implementation.py
 
+# Published browser NAM A2 Full/Lite selection and preset round-trip.
+.PHONY: plan-tonegrid-nam-quality-browser-checkpoint \
+	apply-tonegrid-nam-quality-browser-checkpoint \
+	verify-tonegrid-nam-quality-browser-checkpoint \
+	test-tonegrid-nam-quality-browser-checkpoint
+plan-tonegrid-nam-quality-browser-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_nam_quality_browser_checkpoint.py plan
+
+apply-tonegrid-nam-quality-browser-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_nam_quality_browser_checkpoint.py apply
+
+verify-tonegrid-nam-quality-browser-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_nam_quality_browser_checkpoint.py verify
+
+test-tonegrid-nam-quality-browser-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_nam_quality_browser_checkpoint.py
+
 # ToneGrid Auto Wah implementation result; preserves the source crosswalk and
 # all independent research cursors when its voice-bank checkpoint is published.
 .PHONY: plan-tonegrid-auto-wah-checkpoint \
