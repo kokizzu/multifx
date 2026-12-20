@@ -186,6 +186,25 @@ latency, and memory reporting aligned across the interface and DSP.
   opt-in sidecar. Legacy NAM stage v1 defaults to Full. Portable shares remain
   asset/controller-free and do not carry NAM stages or per-NAM values. This is
   a supported subset, not full graph editing or cross-host library parity.
+- The native personal NAM model library now has nine per-slot collections,
+  exact whole-file SHA-256 identities, and hard bounds of 32 MiB per model, 128
+  total published-or-staged entries, and 512 MiB across models, sidecars, and
+  staged bytes. Its bounded sidecar stores a display label and
+  provenance; refresh re-inspects model metadata from the NAM document. Import,
+  refresh, and exact slot/hash resolution require a control/worker thread, with
+  asynchronous wrappers for import and refresh. Import and resolution require
+  an explicit 48 kHz rate and the currently supported mono NAM Core A2 runtime;
+  changed, missing, malformed, or linked files found during validation fail
+  closed. Imports hold an exclusive per-library OS lock across cooperating
+  API writers; contention, an unsafe lock path, or an unknown slot entry rejects
+  import without mutation. The lock does not protect against a same-user process
+  that directly edits or replaces library files during scans or resolution, so
+  callers must serialize external filesystem edits. This local storage API adds
+  0% audio-callback DSP, no callback buffer or PCM conversion,
+  and no fixed latency. It does not yet persist interface-calibration profiles,
+  import multi-model packs, assign models into saved/native/browser graphs, or
+  expose a picker in Windows, Linux, Android, or browser hosts. Temporary
+  runtime-validation memory and import/refresh CPU are unmeasured.
 - The browser-local Cabinet IR library may store up to 64 user recommendations
   keyed by the complete NAM model SHA-256 and the exact indexed IR SHA-256. A
   persisted lock suppresses automatic recommendation changes; persisted bypass

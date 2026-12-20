@@ -846,6 +846,16 @@ target_sources(tabletfx_nam_runtime INTERFACE
     $<TARGET_OBJECTS:tabletfx_nam_core>)
 target_include_directories(tabletfx_nam_runtime INTERFACE include)
 target_link_libraries(tabletfx_nam_runtime INTERFACE tabletfx_nam_inspector)
+
+# User-owned, content-addressed NAM captures and their per-slot local index.
+# Import and refresh validate models away from the audio callback.
+add_library(tabletfx_nam_user_library STATIC src/nam/model_library.cpp)
+target_include_directories(tabletfx_nam_user_library PUBLIC include)
+target_include_directories(tabletfx_nam_user_library SYSTEM PRIVATE
+    "${TABLETFX_NAM_CORE_ROOT}/Dependencies/nlohmann")
+target_link_libraries(tabletfx_nam_user_library
+    PUBLIC tabletfx_nam_runtime tabletfx_core)
+
 target_link_libraries(tabletfx_wasapi_live_processor PUBLIC tabletfx_nam_runtime)
 
 add_executable(tabletfx_nam_model_runtime_bench
@@ -928,6 +938,15 @@ if(BUILD_TESTING)
         PRIVATE tabletfx_nam_inspector)
     add_test(NAME tabletfx_nam_model_inspector_tests
         COMMAND tabletfx_nam_model_inspector_tests)
+
+    add_executable(tabletfx_nam_model_library_tests
+        tests/test_nam_model_library.cpp)
+    target_compile_definitions(tabletfx_nam_model_library_tests PRIVATE
+        TABLETFX_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(tabletfx_nam_model_library_tests
+        PRIVATE tabletfx_nam_user_library)
+    add_test(NAME tabletfx_nam_model_library_tests
+        COMMAND tabletfx_nam_model_library_tests)
 
     add_executable(tabletfx_nam_model_runtime_tests
         tests/test_nam_model_runtime.cpp)

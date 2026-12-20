@@ -1,0 +1,446 @@
+#include "tabletfx/nam/model_library.hpp"
+
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <stdexcept>
+#include <string>
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#elif defined(__linux__) || defined(__ANDROID__)
+#include <fcntl.h>
+#include <sys/file.h>
+#include <unistd.h>
+#endif
+
+namespace {
+
+void require(bool condition, const char* message) {
+    if (!condition) throw std::runtime_error(message);
+}
+
+class TemporaryDirectory final {
+public:
+    TemporaryDirectory() {
+        const auto suffix = std::chrono::steady_clock::now()
+                                .time_since_epoch().count();
+        path_ = std::filesystem::temp_directory_path() /
+            ("tabletfx-user-nam-library-" + std::to_string(suffix));
+        std::filesystem::create_directories(path_);
+    }
+    ~TemporaryDirectory() {
+        std::error_code ignored;
+        std::filesystem::remove_all(path_, ignored);
+    }
+    [[nodiscard]] const std::filesystem::path& path() const noexcept {
+        return path_;
+    }
+
+private:
+    std::filesystem::path path_;
+};
+
+std::filesystem::path source_fixture() {
+    return std::filesystem::path(TABLETFX_SOURCE_DIR) /
+        "third_party/NeuralAmpModelerCore/example_models/A2.nam";
+}
+
+void test_import_and_resolve_exact_hash_model() {
+    TemporaryDirectory temporary;
+    const auto imported = tabletfx::nam::import_user_nam_model(
+        temporary.path() / "library", 2U, source_fixture(), "Local A2 fixture",
+        {"local test fixture", "NAM Core test data", "NeuralAmpModelerCore"});
+    require(imported.committed,
+            "a supported explicit-48-kHz mono NAM Core model was not imported");
+    require(!imported.reused_existing && imported.entry.slot_index == 2U,
+            "new import identity or per-slot assignment is incorrect");
+    require(imported.entry.relative_path.parent_path().filename() ==
+                imported.entry.sha256 &&
+                imported.entry.relative_path.filename() == "model.nam",
+            "atomic library bundle is not bound to the exact model hash");
+    require(imported.entry.inspection.sample_rate_hz == 48000.0 &&
+                !imported.entry.inspection.sample_rate_assumed,
+            "library accepted an assumed or non-48-kHz model rate");
+    require(imported.entry.provenance.origin == "local test fixture",
+            "existing provenance fields were not retained");
+
+    std::string error;
+    const auto resolved = tabletfx::nam::resolve_user_nam_model(
+        temporary.path() / "library", 2U, imported.entry.sha256, {}, error);
+    require(resolved.has_value() && resolved->sha256 == imported.entry.sha256,
+            "exact slot/hash model did not resolve");
+
+    const auto refreshed = tabletfx::nam::scan_user_nam_model_library(
+        temporary.path() / "library");
+    require(refreshed.committed && refreshed.snapshot.complete &&
+                refreshed.snapshot.entries.size() == 1U,
+            "fresh complete library index omitted its imported model");
+    require(refreshed.snapshot.entries.front().slot_index == 2U,
+            "library index moved a model to another NAM slot");
+
+    const auto duplicate = tabletfx::nam::import_user_nam_model(
+        temporary.path() / "library", 2U, source_fixture(), "Another label",
+        {"different origin", "different license", "different attribution"});
+    require(duplicate.committed && duplicate.reused_existing &&
+                duplicate.entry.sha256 == imported.entry.sha256 &&
+                refreshed.snapshot.entries.size() == 1U,
+            "same-byte import was duplicated or replaced existing provenance");
+
+    const auto second_slot = tabletfx::nam::import_user_nam_model(
+        temporary.path() / "library", 3U, source_fixture(), "Second slot");
+    require(second_slot.committed && second_slot.entry.slot_index == 3U &&
+                second_slot.entry.sha256 == imported.entry.sha256 &&
+                second_slot.entry.relative_path != imported.entry.relative_path,
+            "per-slot libraries did not retain independent model assignments");
+}
+
+void test_rejects_implicit_or_non_48khz_nam_models() {
+    TemporaryDirectory temporary;
+    const auto missing_rate = temporary.path() / "missing-rate.nam";
+    {
+        std::ofstream output(missing_rate, std::ios::binary);
+        output << R"({"version":"0.7.0","architecture":"Linear","config":{},"weights":[]})";
+    }
+    const auto implicit = tabletfx::nam::import_user_nam_model(
+        temporary.path() / "library", 0U, missing_rate, "Implicit rate");
+    require(!implicit.committed && implicit.error.find("explicit") != std::string::npos,
+            "NAM model with an assumed sample rate was accepted");
+    require(!std::filesystem::exists(temporary.path() / "library"),
+            "invalid NAM import created personal library data");
+
+    const auto wrong_rate = temporary.path() / "wrong-rate.nam";
+    {
+        std::ofstream output(wrong_rate, std::ios::binary);
+        output << R"({"version":"0.7.0","architecture":"Linear","config":{},"weights":[],"sample_rate":44100})";
+    }
+    const auto wrong = tabletfx::nam::import_user_nam_model(
+        temporary.path() / "library", 0U, wrong_rate, "Wrong rate");
+    require(!wrong.committed && wrong.error.find("48000") != std::string::npos,
+            "non-48-kHz NAM model was accepted");
+
+    const auto unsupported_model = temporary.path() / "unsupported-model.nam";
+    {
+        std::ofstream output(unsupported_model, std::ios::binary);
+        output << R"({"version":"0.7.0","architecture":"Linear","config":{},"weights":[],"sample_rate":48000})";
+    }
+    const auto unsupported = tabletfx::nam::import_user_nam_model(
+        temporary.path() / "library", 0U, unsupported_model,
+        "Unsupported runtime shape");
+    require(!unsupported.committed &&
+                unsupported.error.find("mono A2 runtime") != std::string::npos,
+            "unsupported non-NAM-Core model shape was accepted into a pedal slot");
+}
+
+void test_changed_and_missing_files_fail_closed() {
+    TemporaryDirectory temporary;
+    const auto library = temporary.path() / "library";
+    const auto imported = tabletfx::nam::import_user_nam_model(
+        library, 1U, source_fixture(), "Local A2 fixture");
+    require(imported.committed, "fixture setup import failed");
+
+    {
+        std::ofstream output(imported.entry.absolute_path,
+                             std::ios::binary | std::ios::trunc);
+        output << R"({"version":"0.7.0","architecture":"Linear","config":{},"weights":[],"sample_rate":48000})";
+    }
+    std::string error;
+    require(!tabletfx::nam::resolve_user_nam_model(
+                library, 1U, imported.entry.sha256, {}, error).has_value(),
+            "changed model bytes resolved under the original hash");
+    const auto retry = tabletfx::nam::import_user_nam_model(
+        library, 1U, source_fixture(), "Replacement must be explicit");
+    require(!retry.committed,
+            "changed library bytes were silently overwritten by a same-label import");
+    const tabletfx::nam::UserNamModelLibraryScan last_good{
+        true, library, {imported.entry}, {}};
+    const auto changed_scan = tabletfx::nam::scan_user_nam_model_library(
+        library, last_good);
+    require(changed_scan.committed && changed_scan.snapshot.entries.empty() &&
+                !changed_scan.snapshot.issues.empty() &&
+                changed_scan.snapshot.issues.front().message.find("changed") !=
+                    std::string::npos,
+            "changed model was kept in the refreshed library index");
+
+    std::filesystem::remove(imported.entry.absolute_path);
+    const auto missing_scan = tabletfx::nam::scan_user_nam_model_library(
+        library, last_good);
+    require(missing_scan.committed && missing_scan.snapshot.entries.empty() &&
+                !missing_scan.snapshot.issues.empty() &&
+                missing_scan.snapshot.issues.back().message.find("missing") !=
+                    std::string::npos,
+            "deleted model returned in the active library index or lacked a warning");
+}
+
+void test_async_index_and_incomplete_scan_preserve_last_good() {
+    TemporaryDirectory temporary;
+    const auto library = temporary.path() / "library";
+    auto import_future = tabletfx::nam::import_user_nam_model_async(
+        library, 0U, source_fixture(), "Local A2 fixture");
+    const auto imported = import_future.get();
+    require(imported.committed, "fixture setup import failed");
+
+    auto future = tabletfx::nam::scan_user_nam_model_library_async(library);
+    const auto refreshed = future.get();
+    require(refreshed.committed && refreshed.snapshot.entries.size() == 1U,
+            "asynchronous NAM library refresh failed");
+
+    const auto invalid_root = temporary.path() / "not-a-directory";
+    {
+        std::ofstream output(invalid_root, std::ios::binary);
+        output << "regular file";
+    }
+    const auto failed = tabletfx::nam::scan_user_nam_model_library(
+        invalid_root, refreshed.snapshot);
+    require(!failed.committed && failed.snapshot.entries.size() == 1U,
+            "incomplete scan discarded the last known-good snapshot");
+
+    const auto missing_root = temporary.path() / "missing-library";
+    const auto missing = tabletfx::nam::scan_user_nam_model_library(
+        missing_root, refreshed.snapshot);
+    require(!missing.committed && missing.snapshot.entries.size() == 1U &&
+                !missing.error.empty(),
+            "missing library root did not return an error with the last-good snapshot");
+}
+
+void test_empty_hash_bundle_collision_is_never_replaced() {
+    TemporaryDirectory temporary;
+    const auto library = temporary.path() / "library";
+    const auto fixture = source_fixture();
+    const auto inspection = tabletfx::nam::inspect_nam_file(fixture);
+    const auto collided_bundle = library / "slot-4" / inspection.file_sha256;
+    std::filesystem::create_directories(collided_bundle);
+
+    const auto imported = tabletfx::nam::import_user_nam_model(
+        library, 4U, fixture, "Must not replace empty destination");
+    require(!imported.committed,
+            "an empty pre-existing hash directory was replaced by an import");
+    require(std::filesystem::is_directory(collided_bundle) &&
+                std::filesystem::is_empty(collided_bundle),
+            "a no-replace collision changed the pre-existing directory");
+
+    const auto symlink_target = temporary.path() / "symlink-target";
+    std::filesystem::create_directory(symlink_target);
+    const auto symlink_bundle = library / "slot-6" / inspection.file_sha256;
+    std::filesystem::create_directories(symlink_bundle.parent_path());
+    std::error_code symlink_error;
+    std::filesystem::create_directory_symlink(
+        symlink_target, symlink_bundle, symlink_error);
+    if (!symlink_error) {
+        const auto symlink_import = tabletfx::nam::import_user_nam_model(
+            library, 6U, fixture, "Must not follow bundle symlink");
+        require(!symlink_import.committed &&
+                    std::filesystem::is_empty(symlink_target) &&
+                    std::filesystem::is_symlink(symlink_bundle),
+                "hash bundle symlink was followed or replaced");
+    }
+}
+
+void test_crash_left_staging_is_ignored_and_does_not_block_import() {
+    TemporaryDirectory temporary;
+    const auto library = temporary.path() / "library";
+    const auto interrupted = library / ".staging" / "import-interrupted";
+    std::filesystem::create_directories(interrupted);
+    {
+        std::ofstream partial(interrupted / "model.nam", std::ios::binary);
+        partial << "partial import before metadata publication";
+    }
+
+    const auto before = tabletfx::nam::scan_user_nam_model_library(library);
+    require(before.committed && before.snapshot.complete &&
+                before.snapshot.entries.empty() && before.snapshot.issues.empty(),
+            "a crash-left staging directory leaked into the active library index");
+
+    const auto imported = tabletfx::nam::import_user_nam_model(
+        library, 5U, source_fixture(), "Local A2 fixture");
+    require(imported.committed,
+            "an ignored crash-left staging directory blocked a valid import");
+    const auto after = tabletfx::nam::scan_user_nam_model_library(library);
+    require(after.committed && after.snapshot.complete &&
+                after.snapshot.entries.size() == 1U &&
+                after.snapshot.entries.front().sha256 == imported.entry.sha256,
+            "atomic library scan did not expose exactly the completed bundle");
+    require(std::filesystem::exists(interrupted / "model.nam"),
+            "test fixture's simulated crash state unexpectedly changed");
+}
+
+void test_crash_left_staging_counts_against_library_limits() {
+    TemporaryDirectory temporary;
+    const auto library = temporary.path() / "library";
+    const auto interrupted = library / ".staging" / "import-interrupted";
+    std::filesystem::create_directories(interrupted);
+    {
+        std::ofstream partial(interrupted / "model.nam", std::ios::binary);
+        partial << std::string(64U * 1024U, 'x');
+    }
+    const auto fixture_bytes = std::filesystem::file_size(source_fixture());
+
+    tabletfx::nam::UserNamModelLibraryLimits byte_limits;
+    byte_limits.maximum_total_bytes = fixture_bytes + 16U * 1024U + 1U;
+    const auto byte_limited = tabletfx::nam::import_user_nam_model(
+        library, 0U, source_fixture(), "Blocked by staged bytes", {},
+        byte_limits);
+    require(!byte_limited.committed &&
+                byte_limited.error.find("storage limit") != std::string::npos,
+            "crash-left stage bytes did not consume the configured byte budget");
+
+    tabletfx::nam::UserNamModelLibraryLimits entry_limits;
+    entry_limits.maximum_entries = 1U;
+    const auto entry_limited = tabletfx::nam::import_user_nam_model(
+        library, 1U, source_fixture(), "Blocked by staged entries", {},
+        entry_limits);
+    require(!entry_limited.committed &&
+                entry_limited.error.find("storage limit") != std::string::npos,
+            "crash-left stage entry did not consume the configured entry budget");
+}
+
+void test_independent_library_lock_prevents_import() {
+    TemporaryDirectory temporary;
+    const auto library = temporary.path() / "library";
+    std::filesystem::create_directories(library);
+    const auto lock_path = library / ".library.lock";
+
+#ifdef _WIN32
+    const auto external_handle = CreateFileW(
+        lock_path.c_str(), GENERIC_READ | GENERIC_WRITE,
+        FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS,
+        FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    require(external_handle != INVALID_HANDLE_VALUE,
+            "test could not open the independent Windows library lock handle");
+    OVERLAPPED external_overlapped{};
+    const bool external_locked = LockFileEx(
+        external_handle, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY,
+        0U, MAXDWORD, MAXDWORD, &external_overlapped) != 0;
+    if (!external_locked) {
+        (void)CloseHandle(external_handle);
+        throw std::runtime_error(
+            "test could not acquire the independent Windows library lock");
+    }
+#elif defined(__linux__) || defined(__ANDROID__)
+    int external_flags = O_CREAT | O_RDWR;
+#ifdef O_CLOEXEC
+    external_flags |= O_CLOEXEC;
+#endif
+#ifdef O_NOFOLLOW
+    external_flags |= O_NOFOLLOW;
+#endif
+    const int external_descriptor = ::open(
+        lock_path.c_str(), external_flags, S_IRUSR | S_IWUSR);
+    require(external_descriptor >= 0,
+            "test could not open the independent POSIX library lock handle");
+    if (::flock(external_descriptor, LOCK_EX | LOCK_NB) != 0) {
+        (void)::close(external_descriptor);
+        throw std::runtime_error(
+            "test could not acquire the independent POSIX library lock");
+    }
+#else
+    return;
+#endif
+
+    const auto imported = tabletfx::nam::import_user_nam_model(
+        library, 0U, source_fixture(), "Must wait for independent lock");
+    require(!imported.committed && !imported.error.empty(),
+            "import proceeded while another lock holder owned the library");
+    require(imported.error.find("already locked") != std::string::npos,
+            "import failed for a reason other than the held library lock");
+    require(!std::filesystem::exists(library / "slot-0") &&
+                !std::filesystem::exists(library / ".staging"),
+            "blocked import changed the library before acquiring its lock");
+
+#ifdef _WIN32
+    (void)UnlockFileEx(external_handle, 0U, MAXDWORD, MAXDWORD,
+                       &external_overlapped);
+    (void)CloseHandle(external_handle);
+#elif defined(__linux__) || defined(__ANDROID__)
+    (void)::flock(external_descriptor, LOCK_UN);
+    (void)::close(external_descriptor);
+#endif
+}
+
+void test_unsafe_library_lock_symlink_prevents_import() {
+    TemporaryDirectory temporary;
+    const auto library = temporary.path() / "library";
+    std::filesystem::create_directories(library);
+    const auto lock_target = temporary.path() / "outside-lock-target";
+    {
+        std::ofstream target(lock_target, std::ios::binary);
+        target << "must not be treated as the library lock";
+    }
+    const auto lock_path = library / ".library.lock";
+    std::error_code symlink_error;
+    std::filesystem::create_symlink(lock_target, lock_path, symlink_error);
+    if (symlink_error) {
+#if defined(_WIN32)
+        return;
+#else
+        throw std::runtime_error(
+            "test could not create a library lock symlink on this platform");
+#endif
+    }
+
+    const auto imported = tabletfx::nam::import_user_nam_model(
+        library, 0U, source_fixture(), "Must reject lock symlink");
+    require(!imported.committed && !imported.error.empty(),
+            "unsafe lock symlink did not block NAM import");
+    require(std::filesystem::is_symlink(lock_path) &&
+                !std::filesystem::exists(library / "slot-0"),
+            "rejecting a lock symlink changed library content");
+}
+
+void test_unrecognized_slot_entry_blocks_import() {
+    TemporaryDirectory temporary;
+    const auto library = temporary.path() / "library";
+    const auto slot = library / "slot-0";
+    std::filesystem::create_directories(slot);
+    const auto extra = slot / "extra.bin";
+    {
+        std::ofstream output(extra, std::ios::binary);
+        output << "unaccounted library data";
+    }
+
+    const auto imported = tabletfx::nam::import_user_nam_model(
+        library, 0U, source_fixture(), "Must reject unrecognized slot data");
+    require(!imported.committed &&
+                imported.error.find("unrecognized entry") != std::string::npos,
+            "unrecognized slot data was omitted from capacity checks");
+    require(std::filesystem::is_regular_file(extra) &&
+                !std::filesystem::exists(library / ".staging"),
+            "rejected import changed existing slot data or created staging");
+}
+
+void test_invalid_slot_does_not_create_library_data() {
+    TemporaryDirectory temporary;
+    const auto library = temporary.path() / "library";
+    const auto result = tabletfx::nam::import_user_nam_model(
+        library, tabletfx::nam::kUserNamModelLibrarySlotCount,
+        source_fixture(), "Out of range");
+    require(!result.committed && !std::filesystem::exists(library),
+            "out-of-range slot wrote library data");
+}
+
+} // namespace
+
+int main() {
+    try {
+        test_import_and_resolve_exact_hash_model();
+        test_rejects_implicit_or_non_48khz_nam_models();
+        test_changed_and_missing_files_fail_closed();
+        test_async_index_and_incomplete_scan_preserve_last_good();
+        test_empty_hash_bundle_collision_is_never_replaced();
+        test_crash_left_staging_is_ignored_and_does_not_block_import();
+        test_crash_left_staging_counts_against_library_limits();
+        test_independent_library_lock_prevents_import();
+        test_unsafe_library_lock_symlink_prevents_import();
+        test_unrecognized_slot_entry_blocks_import();
+        test_invalid_slot_does_not_create_library_data();
+        std::cout << "NAM model library tests passed\n";
+        return 0;
+    } catch (const std::exception& error) {
+        std::cerr << "NAM model library test failure: " << error.what() << '\n';
+        return 1;
+    }
+}
