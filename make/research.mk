@@ -1583,6 +1583,23 @@ verify-tonegrid-cabinet-ir-packaging-checkpoint:
 test-tonegrid-cabinet-ir-packaging-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_cabinet_ir_packaging_checkpoint.py
 
+# Published transactional native Cabinet IR preset-association checkpoint.
+.PHONY: plan-tonegrid-cabinet-ir-attachment-checkpoint \
+	apply-tonegrid-cabinet-ir-attachment-checkpoint \
+	verify-tonegrid-cabinet-ir-attachment-checkpoint \
+	test-tonegrid-cabinet-ir-attachment-checkpoint
+plan-tonegrid-cabinet-ir-attachment-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_cabinet_ir_attachment_checkpoint.py plan
+
+apply-tonegrid-cabinet-ir-attachment-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_cabinet_ir_attachment_checkpoint.py apply
+
+verify-tonegrid-cabinet-ir-attachment-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_cabinet_ir_attachment_checkpoint.py verify
+
+test-tonegrid-cabinet-ir-attachment-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_cabinet_ir_attachment_checkpoint.py
+
 # Published browser Cabinet IR recommendation, lock, and bypass checkpoint.
 .PHONY: plan-tonegrid-cabinet-ir-browser-checkpoint \
 	apply-tonegrid-cabinet-ir-browser-checkpoint \

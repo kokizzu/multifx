@@ -75,6 +75,49 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid-inspired native Cabinet IR preset attachment",
+      "date": "2026-12-20",
+      "category": "Cabinet IR library preset association",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "verified_at": "2026-12-20"
+      },
+      "feature": "Attach one selected entry from a complete fresh native Cabinet IR scan to the existing Cabinet IR preset stage using its exact-hash AssetRef.",
+      "project_controls": {
+        "source": "Reject incomplete or persistent-cache-only snapshots and entries not present in the supplied fresh snapshot. The existing package API then rechecks source path safety, bytes, SHA-256, WAV metadata, and provenance.",
+        "association": "Require exactly one existing cabinet-ir stage and exactly one asset-valued ir parameter. Update its base value and every scene override for the same stage, while preserving unrelated settings and stages.",
+        "transaction": "Validate the original and candidate documents before packaging and commit the candidate only after exact-hash packaging succeeds. Missing or ambiguous stages, malformed parameters, changed assets, ID collisions, and asset-capacity failure leave the document unchanged."
+      },
+      "verification": {
+        "native": "make -s test-cabinet-ir-preset-attachment passes base/scene association, preservation of unrelated settings, exact-byte packaging, repeated-use reuse, JSON round-trip, stale-cache and changed-file rejection, missing and ambiguous stage rejection, malformed parameter rejection, content-ID collision rejection, and full asset-capacity rejection.",
+        "audio_graph": "The focused integration test prepares and switches the attached IR through PresetGraphRuntime at 48 kHz stereo / 128 frames. All eight callbacks are finite and audible; maximum adjacent-sample change is below 0.1. The existing test-preset-graph-cabinet-ir regression also passes.",
+        "known_transition_memory": "The attachment integration test reports 2,865 B active and 470,514 B pending known graph memory (473,379 B combined) while the graph is prepared. This excludes allocator metadata and external runtime overhead.",
+        "windows": "make -s windows-cross-build compiles and links the portable attachment implementation with x86_64 MinGW; Windows filesystem and WASAPI runtime behavior are not claimed as tested.",
+        "audio_boundary": "0% additional audio-callback DSP; no effect processor, audio state, buffer, PCM conversion, endpoint ADC/DAC work, or fixed latency is added. Scan, hash, packaging, and document validation stay on the control thread.",
+        "documentation": "make -s test-docs passes with 326 source requirements / 354 tracked rows. make -s research-verify and git diff --check pass after this ledger update.",
+        "unmeasured": "Cabinet DSP callback CPU is unchanged by this attachment helper. CPU for the active Cabinet graph and prepared graph-transition overlap was not measured in this checkpoint."
+      },
+      "remaining": [
+        "Add native/Windows/Linux Cabinet library picker, restore, recommendation, lock, and bypass host routes.",
+        "Verify asset-bearing Windows/Linux live-host playback and integrate the full Cabinet workflow with Android.",
+        "Measure prepared graph-transition overlap CPU on supported hosts and perform physical playback/listening checks."
+      ],
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetFolders.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetProcessor.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetState.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetBrowser.h"
+        ]
+      },
+      "qualification": "This is a project-authored native preset association helper, not the full Cabinet library UI or ToneGrid parity. The public ToneGrid source main remains d1c6c58d9d4c36f3e6686228d0570c43df66004e; a148f8d77df108d98e5be14ebc354c0a29e05820 is unmerged feature/bassv1 and d37e80a8acfa8de8151a287241f48f205c21da70 is a separate proposal-only branch. ToneGrid code is AGPL-3.0-only, and third-party captures, IRs, presets, and media retain separate terms. No ToneGrid code or assets were copied.",
+      "implementation_commit": "c9b750721625c556e56e76cb8f6adb51afc200b6",
+      "status": "The native transactional Cabinet IR preset attachment is published in c9b750721625c556e56e76cb8f6adb51afc200b6 on upstream main. Native exact-hash/document/scene tests, prepared-graph continuity and overlap-memory reporting, existing Cabinet library and graph regressions, MinGW compilation, documentation, and repository checks pass. User-facing native/Windows/Linux selection, Android integration, graph-overlap CPU timing, and physical playback remain open."
+    },
+    {
       "name": "ToneGrid-inspired browser Cabinet IR recommendations and preferences",
       "date": "2026-12-20",
       "category": "Browser Cabinet IR recommendation and effect preferences",
@@ -15628,6 +15671,49 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "ToneGrid-inspired native Cabinet IR preset attachment",
+      "date": "2026-12-20",
+      "category": "Cabinet IR library preset association",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "verified_at": "2026-12-20"
+      },
+      "feature": "Attach one selected entry from a complete fresh native Cabinet IR scan to the existing Cabinet IR preset stage using its exact-hash AssetRef.",
+      "project_controls": {
+        "source": "Reject incomplete or persistent-cache-only snapshots and entries not present in the supplied fresh snapshot. The existing package API then rechecks source path safety, bytes, SHA-256, WAV metadata, and provenance.",
+        "association": "Require exactly one existing cabinet-ir stage and exactly one asset-valued ir parameter. Update its base value and every scene override for the same stage, while preserving unrelated settings and stages.",
+        "transaction": "Validate the original and candidate documents before packaging and commit the candidate only after exact-hash packaging succeeds. Missing or ambiguous stages, malformed parameters, changed assets, ID collisions, and asset-capacity failure leave the document unchanged."
+      },
+      "verification": {
+        "native": "make -s test-cabinet-ir-preset-attachment passes base/scene association, preservation of unrelated settings, exact-byte packaging, repeated-use reuse, JSON round-trip, stale-cache and changed-file rejection, missing and ambiguous stage rejection, malformed parameter rejection, content-ID collision rejection, and full asset-capacity rejection.",
+        "audio_graph": "The focused integration test prepares and switches the attached IR through PresetGraphRuntime at 48 kHz stereo / 128 frames. All eight callbacks are finite and audible; maximum adjacent-sample change is below 0.1. The existing test-preset-graph-cabinet-ir regression also passes.",
+        "known_transition_memory": "The attachment integration test reports 2,865 B active and 470,514 B pending known graph memory (473,379 B combined) while the graph is prepared. This excludes allocator metadata and external runtime overhead.",
+        "windows": "make -s windows-cross-build compiles and links the portable attachment implementation with x86_64 MinGW; Windows filesystem and WASAPI runtime behavior are not claimed as tested.",
+        "audio_boundary": "0% additional audio-callback DSP; no effect processor, audio state, buffer, PCM conversion, endpoint ADC/DAC work, or fixed latency is added. Scan, hash, packaging, and document validation stay on the control thread.",
+        "documentation": "make -s test-docs passes with 326 source requirements / 354 tracked rows. make -s research-verify and git diff --check pass after this ledger update.",
+        "unmeasured": "Cabinet DSP callback CPU is unchanged by this attachment helper. CPU for the active Cabinet graph and prepared graph-transition overlap was not measured in this checkpoint."
+      },
+      "remaining": [
+        "Add native/Windows/Linux Cabinet library picker, restore, recommendation, lock, and bypass host routes.",
+        "Verify asset-bearing Windows/Linux live-host playback and integrate the full Cabinet workflow with Android.",
+        "Measure prepared graph-transition overlap CPU on supported hosts and perform physical playback/listening checks."
+      ],
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetFolders.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetProcessor.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetState.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetBrowser.h"
+        ]
+      },
+      "qualification": "This is a project-authored native preset association helper, not the full Cabinet library UI or ToneGrid parity. The public ToneGrid source main remains d1c6c58d9d4c36f3e6686228d0570c43df66004e; a148f8d77df108d98e5be14ebc354c0a29e05820 is unmerged feature/bassv1 and d37e80a8acfa8de8151a287241f48f205c21da70 is a separate proposal-only branch. ToneGrid code is AGPL-3.0-only, and third-party captures, IRs, presets, and media retain separate terms. No ToneGrid code or assets were copied.",
+      "implementation_commit": "c9b750721625c556e56e76cb8f6adb51afc200b6",
+      "status": "The native transactional Cabinet IR preset attachment is published in c9b750721625c556e56e76cb8f6adb51afc200b6 on upstream main. Native exact-hash/document/scene tests, prepared-graph continuity and overlap-memory reporting, existing Cabinet library and graph regressions, MinGW compilation, documentation, and repository checks pass. User-facing native/Windows/Linux selection, Android integration, graph-overlap CPU timing, and physical playback remain open."
+    },
     {
       "name": "ToneGrid-inspired browser Cabinet IR recommendations and preferences",
       "date": "2026-12-20",
