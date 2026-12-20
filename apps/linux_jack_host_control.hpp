@@ -1,7 +1,14 @@
 #pragma once
 
+#include "../include/tabletfx/audio/midi_controller.hpp"
+
+#include <charconv>
+#include <cstddef>
+#include <cstdint>
+#include <span>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
 
 namespace tabletfx::audio::linux_jack_host {
@@ -13,6 +20,11 @@ enum class LiveCommandKind {
     set_bypass,
     next_cabinet_ir,
     diagnostics,
+    midi_learn_preset,
+    midi_clear_preset,
+    midi_learn_pedal,
+    midi_clear_pedal,
+    midi_list_bindings,
 };
 
 struct LiveCommand {
@@ -20,7 +32,88 @@ struct LiveCommand {
     std::string scene_id;
     std::string stage_id;
     bool bypassed = false;
+    std::uint32_t preset_slot = 0U;
+    std::uint32_t pedal_slot = 0U;
 };
+
+inline constexpr std::uint32_t kMaximumMidiEventsPerCallback =
+    static_cast<std::uint32_t>(
+        tabletfx::audio::midi::kMidiQueueCapacity);
+
+[[nodiscard]] constexpr std::uint32_t bounded_midi_event_count(
+    const std::uint32_t event_count) noexcept {
+    return event_count < kMaximumMidiEventsPerCallback
+        ? event_count : kMaximumMidiEventsPerCallback;
+}
+
+[[nodiscard]] constexpr bool midi_event_count_truncated(
+    const std::uint32_t event_count) noexcept {
+    return event_count > kMaximumMidiEventsPerCallback;
+}
+
+[[nodiscard]] inline bool parse_midi_preset_slot(
+    const std::string_view text, std::uint32_t& slot) noexcept {
+    if (text.empty()) return false;
+    std::uint32_t parsed = 0U;
+    const auto result = std::from_chars(
+        text.data(), text.data() + text.size(), parsed);
+    if (result.ec != std::errc{} || result.ptr != text.data() + text.size() ||
+        parsed >= tabletfx::audio::midi::kPresetSlotCount) {
+        return false;
+    }
+    slot = parsed;
+    return true;
+}
+
+[[nodiscard]] inline bool parse_midi_pedal_slot(
+    const std::string_view text, std::uint32_t& slot) noexcept {
+    if (text.empty()) return false;
+    std::uint32_t parsed = 0U;
+    const auto result = std::from_chars(
+        text.data(), text.data() + text.size(), parsed);
+    if (result.ec != std::errc{} || result.ptr != text.data() + text.size() ||
+        parsed >= tabletfx::audio::midi::kMaximumPedalTargets) {
+        return false;
+    }
+    slot = parsed;
+    return true;
+}
+
+// Pedal target IDs are zero-based positions in the active preset's stage
+// vector. Stage reordering deliberately changes the resolved target.
+[[nodiscard]] constexpr bool midi_pedal_position_in_range(
+    const std::size_t position, const std::size_t stage_count) noexcept {
+    return position < stage_count;
+}
+
+[[nodiscard]] inline bool midi_learning_armed(
+    const tabletfx::audio::midi::MidiControllerCore& controller) noexcept {
+    using tabletfx::audio::midi::Target;
+    for (std::uint32_t slot = 0U;
+         slot < tabletfx::audio::midi::kPresetSlotCount; ++slot) {
+        if (controller.is_learning(Target::preset_slot(slot))) return true;
+    }
+    for (std::uint32_t position = 0U;
+         position < tabletfx::audio::midi::kMaximumPedalTargets; ++position) {
+        if (controller.is_learning(Target::pedal(position))) return true;
+    }
+    return false;
+}
+
+[[nodiscard]] inline bool midi_binding_clear_allowed(
+    const tabletfx::audio::midi::MidiControllerCore& controller) noexcept {
+    return !midi_learning_armed(controller);
+}
+
+// The JACK process callback uses this bounded helper to decode only supported
+// short messages and enqueue them for the serialized control thread.
+[[nodiscard]] inline bool enqueue_short_midi_message(
+    const std::span<const std::uint8_t> bytes,
+    tabletfx::audio::midi::MidiControllerCore& controller) noexcept {
+    tabletfx::audio::midi::Message message;
+    return tabletfx::audio::midi::decode_short_message(bytes, message) &&
+           controller.enqueue(message);
+}
 
 [[nodiscard]] inline bool parse_live_command(std::string_view input,
                                              LiveCommand& command,
@@ -76,6 +169,36 @@ struct LiveCommand {
             return false;
         }
         candidate.kind = LiveCommandKind::next_cabinet_ir;
+    } else if (action == "midi") {
+        const auto operation = next_token();
+        if (operation == "bindings") {
+            candidate.kind = LiveCommandKind::midi_list_bindings;
+        } else if (operation == "learn" || operation == "clear") {
+            const auto target = next_token();
+            if (target == "pedal") {
+                if (!parse_midi_pedal_slot(next_token(), candidate.pedal_slot)) {
+                    error = "MIDI pedal slot must be an integer from 0 through 63";
+                    return false;
+                }
+                candidate.kind = operation == "learn"
+                    ? LiveCommandKind::midi_learn_pedal
+                    : LiveCommandKind::midi_clear_pedal;
+            } else if (target == "preset") {
+                if (!parse_midi_preset_slot(next_token(), candidate.preset_slot)) {
+                    error = "MIDI preset slot must be an integer from 0 through 127";
+                    return false;
+                }
+                candidate.kind = operation == "learn"
+                    ? LiveCommandKind::midi_learn_preset
+                    : LiveCommandKind::midi_clear_preset;
+            } else {
+                error = "MIDI syntax is: midi bindings | midi learn preset <0-127> | midi clear preset <0-127> | midi learn pedal <0-63> | midi clear pedal <0-63>";
+                return false;
+            }
+        } else {
+            error = "MIDI syntax is: midi bindings | midi learn preset <0-127> | midi clear preset <0-127> | midi learn pedal <0-63> | midi clear pedal <0-63>";
+            return false;
+        }
     } else {
         error = "unknown live command: " + std::string(action);
         return false;

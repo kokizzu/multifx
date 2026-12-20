@@ -7,6 +7,7 @@
 #include "tabletfx/audio/preset_document.hpp"
 #include "tabletfx/audio/preset_tail_budget.hpp"
 #include "tabletfx/audio/realtime_effect_graph_switcher.hpp"
+#include "tabletfx/audio/midi_binding_document.hpp"
 #include "tabletfx/nam/model_library.hpp"
 #include "tabletfx/nam/model_library_preset_attachment.hpp"
 #include "tabletfx/wav.hpp"
@@ -16,6 +17,7 @@
 #include "linux_jack_diagnostics.hpp"
 
 #include <jack/jack.h>
+#include <jack/midiport.h>
 
 #include <algorithm>
 #include <array>
@@ -90,9 +92,21 @@ struct Options {
         std::string sha256;
         std::string stage_id;
     };
+    struct MidiPresetSlot {
+        std::uint32_t slot = 0U;
+        std::filesystem::path path;
+        std::filesystem::path asset_root;
+        PresetDocument document;
+    };
     std::filesystem::path nam_user_library_path;
     std::optional<std::pair<std::size_t, std::filesystem::path>> nam_import;
     std::vector<std::pair<std::filesystem::path, std::string>> nam_pack_sources;
+    std::vector<std::pair<std::uint32_t, std::filesystem::path>>
+        midi_preset_slot_paths;
+    std::vector<MidiPresetSlot> midi_preset_slots;
+    std::string midi_input_port;
+    std::filesystem::path midi_binding_file_path;
+    tabletfx::audio::midi::BindingSet midi_bindings;
     std::optional<std::string> nam_import_origin;
     std::optional<std::string> nam_import_license;
     std::optional<std::string> nam_import_attribution;
@@ -116,6 +130,7 @@ struct Options {
     std::vector<std::string> playback_ports;
     bool manual_routing = false;
     bool list_ports = false;
+    bool list_midi_ports = false;
     bool list_effects = false;
     bool list_cabinet_irs = false;
     bool list_nam_models = false;
@@ -174,6 +189,10 @@ void print_usage(const char* program) {
         << "  --manual-routing       Register ports without auto-connecting\n"
         << "  --client NAME          JACK client name (default: Multifx)\n"
         << "  --list-ports           Print the current server's audio ports and exit\n"
+        << "  --list-midi-ports      Print registered JACK MIDI ports and exit\n"
+        << "  --midi-input-port NAME Connect this exact JACK MIDI output source\n"
+        << "  --midi-binding-file FILE  Override the global MIDI binding document\n"
+        << "  --midi-preset-slot SLOT FILE  Map a MIDI target slot 0-127 to a preset (repeatable)\n"
         << "  --list-effects         Print effect IDs and exit\n"
         << "  --help                 Show this help\n";
 }
@@ -191,9 +210,29 @@ std::optional<std::filesystem::path> default_calibration_profile_path() {
         linux_default_profile_file_path(xdg, home);
 }
 
+std::optional<std::filesystem::path> default_midi_binding_file_path() {
+    const char* const xdg_text = std::getenv("XDG_CONFIG_HOME");
+    const char* const home_text = std::getenv("HOME");
+    if (xdg_text != nullptr && xdg_text[0] != '\0') {
+        return std::filesystem::path(xdg_text) / "multifx" /
+               "midi-bindings.bin";
+    }
+    if (home_text != nullptr && home_text[0] != '\0') {
+        return std::filesystem::path(home_text) / ".config" / "multifx" /
+               "midi-bindings.bin";
+    }
+    return std::nullopt;
+}
+
 void print_live_commands() {
     std::cout << "Live preset commands (Enter after each): base, scene <ID>, "
-                 "bypass <STAGE-ID> on|off, cabinet next, diagnostics, help\n";
+                 "bypass <STAGE-ID> on|off, cabinet next, diagnostics, "
+                 "midi learn preset <0-127>, midi clear preset <0-127>, "
+                 "midi learn pedal <0-63>, midi clear pedal <0-63>, "
+                 "midi bindings, help\n"
+              << "Pedal slots are zero-based positions in the active preset; "
+                 "reordering stages changes the target, and absent positions "
+                 "are ignored.\n";
 }
 
 bool parse_unsigned(std::string_view text, unsigned& value) noexcept {
@@ -243,6 +282,57 @@ bool parse_options(int argc, char** argv, Options& options,
         }
         if (argument == "--list-ports") {
             options.list_ports = true;
+            continue;
+        }
+        if (argument == "--list-midi-ports") {
+            options.list_midi_ports = true;
+            continue;
+        }
+        if (argument == "--midi-input-port") {
+            const auto value = next_value("--midi-input-port");
+            if (!error.empty()) return false;
+            if (value.empty()) {
+                error = "--midi-input-port must not be empty";
+                return false;
+            }
+            options.midi_input_port.assign(value);
+            continue;
+        }
+        if (argument == "--midi-binding-file") {
+            const auto value = next_value("--midi-binding-file");
+            if (!error.empty()) return false;
+            if (value.empty()) {
+                error = "--midi-binding-file must not be empty";
+                return false;
+            }
+            options.midi_binding_file_path.assign(value);
+            continue;
+        }
+        if (argument == "--midi-preset-slot") {
+            const auto slot_text = next_value("--midi-preset-slot");
+            if (!error.empty()) return false;
+            const auto path_text = next_value("--midi-preset-slot");
+            if (!error.empty()) return false;
+            std::uint32_t slot = 0U;
+            if (!tabletfx::audio::linux_jack_host::parse_midi_preset_slot(
+                    slot_text, slot)) {
+                error = "--midi-preset-slot slot must be from 0 through 127";
+                return false;
+            }
+            if (path_text.empty()) {
+                error = "--midi-preset-slot requires a preset file path";
+                return false;
+            }
+            const auto duplicate = std::find_if(
+                options.midi_preset_slot_paths.begin(),
+                options.midi_preset_slot_paths.end(),
+                [slot](const auto& item) { return item.first == slot; });
+            if (duplicate != options.midi_preset_slot_paths.end()) {
+                error = "--midi-preset-slot may map each slot only once";
+                return false;
+            }
+            options.midi_preset_slot_paths.emplace_back(
+                slot, std::filesystem::path(path_text));
             continue;
         }
         if (argument == "--list-effects") {
@@ -581,6 +671,30 @@ bool parse_options(int argc, char** argv, Options& options,
         return false;
     }
     const bool preset_mode = !options.preset_path.empty();
+    if (options.list_midi_ports &&
+        (options.list_ports || options.list_effects || options.list_scenes ||
+         options.list_cabinet_irs || options.list_nam_models ||
+         options.list_nam_packs || preset_mode || options.effect_explicit ||
+         options.scene_explicit || !options.midi_input_port.empty() ||
+         !options.midi_binding_file_path.empty() ||
+         !options.midi_preset_slot_paths.empty())) {
+        error = "--list-midi-ports cannot be combined with playback, MIDI binding, or other listing options";
+        return false;
+    }
+    if (!options.midi_input_port.empty() && !preset_mode) {
+        error = "--midi-input-port currently requires --preset";
+        return false;
+    }
+    if (!options.midi_binding_file_path.empty() &&
+        options.midi_input_port.empty()) {
+        error = "--midi-binding-file requires --midi-input-port";
+        return false;
+    }
+    if (!options.midi_preset_slot_paths.empty() &&
+        (options.midi_input_port.empty() || !preset_mode)) {
+        error = "--midi-preset-slot requires --preset and --midi-input-port";
+        return false;
+    }
     const bool has_nam_provenance = options.nam_import_origin.has_value() ||
         options.nam_import_license.has_value() ||
         options.nam_import_attribution.has_value();
@@ -757,6 +871,78 @@ bool parse_options(int argc, char** argv, Options& options,
         error = "calibration reference recording and --calibration-reference-dbu must be supplied together";
         return false;
     }
+    return true;
+}
+
+bool load_midi_bindings(Options& options, std::string& error) {
+    if (options.midi_input_port.empty()) return true;
+    if (options.midi_binding_file_path.empty()) {
+        const auto default_path = default_midi_binding_file_path();
+        if (!default_path) {
+            error = "no XDG_CONFIG_HOME or HOME path is available; pass --midi-binding-file FILE";
+            return false;
+        }
+        options.midi_binding_file_path = *default_path;
+    }
+
+    tabletfx::audio::midi::BindingSet bindings;
+    const auto status = tabletfx::audio::midi::load_midi_binding_document_file(
+        options.midi_binding_file_path, bindings);
+    if (status == tabletfx::audio::midi::BindingDocumentStatus::file_not_found) {
+        options.midi_bindings = {};
+        return true;
+    }
+    if (status != tabletfx::audio::midi::BindingDocumentStatus::ok) {
+        error = "could not load MIDI bindings (document status " +
+                std::to_string(static_cast<unsigned>(status)) +
+                "); use --midi-binding-file FILE to select another document";
+        return false;
+    }
+    options.midi_bindings = bindings;
+    error.clear();
+    return true;
+}
+
+bool load_midi_preset_slots(Options& options, std::string& error) {
+    options.midi_preset_slots.clear();
+    options.midi_preset_slots.reserve(options.midi_preset_slot_paths.size());
+    for (const auto& [slot, path] : options.midi_preset_slot_paths) {
+        PresetDocument document;
+        if (!tabletfx::audio::preset::load_file(path, document, error)) {
+            error = "could not load MIDI preset slot " + std::to_string(slot) +
+                    " from '" + path.string() + "': " + error;
+            return false;
+        }
+        if (document.routing.input_layout != document.routing.output_layout) {
+            error = "MIDI preset slot " + std::to_string(slot) +
+                    " requires different input and output layouts";
+            return false;
+        }
+        const unsigned slot_channels =
+            document.routing.input_layout ==
+                    tabletfx::audio::preset::ChannelLayout::stereo
+                ? 2U : 1U;
+        if (slot_channels != options.channels) {
+            error = "MIDI preset slot " + std::to_string(slot) +
+                    " has a channel layout that differs from the active JACK session";
+            return false;
+        }
+        std::error_code path_error;
+        const auto absolute_path = std::filesystem::canonical(path, path_error);
+        if (path_error || absolute_path.parent_path().empty()) {
+            error = "could not canonicalize the asset root for MIDI preset slot " +
+                    std::to_string(slot) + ": " +
+                    (path_error ? path_error.message() : "missing parent directory");
+            return false;
+        }
+        Options::MidiPresetSlot entry;
+        entry.slot = slot;
+        entry.path = absolute_path;
+        entry.asset_root = absolute_path.parent_path();
+        entry.document = std::move(document);
+        options.midi_preset_slots.push_back(std::move(entry));
+    }
+    error.clear();
     return true;
 }
 
@@ -1035,6 +1221,28 @@ void print_server_ports(jack_client_t* client) {
     jack_free(ports);
 }
 
+void print_server_midi_ports(jack_client_t* client) {
+    const char** ports = jack_get_ports(client, nullptr,
+                                        JACK_DEFAULT_MIDI_TYPE, 0UL);
+    if (ports == nullptr) {
+        std::cout << "No JACK MIDI ports are currently registered.\n";
+        return;
+    }
+    for (std::size_t index = 0U; ports[index] != nullptr; ++index) {
+        const auto* port = jack_port_by_name(client, ports[index]);
+        if (port == nullptr) continue;
+        const auto flags = jack_port_flags(port);
+        const bool input = (flags & JackPortIsInput) != 0U;
+        const bool output = (flags & JackPortIsOutput) != 0U;
+        const bool physical = (flags & JackPortIsPhysical) != 0U;
+        std::cout << ports[index] << "  direction="
+                  << (input ? "input" : output ? "output" : "unknown")
+                  << "  physical=" << (physical ? "yes" : "no")
+                  << "  connected=" << jack_port_connected(port) << '\n';
+    }
+    jack_free(ports);
+}
+
 std::vector<std::string> collect_physical_ports(jack_client_t* client,
                                                 const unsigned long flags,
                                                 const unsigned channels) {
@@ -1054,12 +1262,16 @@ struct Session {
     jack_client_t* client = nullptr;
     std::array<jack_port_t*, 2U> input_ports{};
     std::array<jack_port_t*, 2U> output_ports{};
+    jack_port_t* midi_input_port = nullptr;
+    std::string midi_input_target;
+    std::string last_midi_wait;
     std::array<std::string, 2U> capture_targets{};
     std::array<std::string, 2U> playback_targets{};
     std::array<std::string, 2U> last_capture_wait{};
     std::array<std::string, 2U> last_playback_wait{};
     std::unique_ptr<LinuxJackAudioBridge> bridge;
     std::unique_ptr<LinuxJackPresetGraphBridge> preset_bridge;
+    tabletfx::audio::midi::MidiControllerCore midi_controller;
     std::chrono::steady_clock::time_point last_auto_route_scan{};
     unsigned channels = 1U;
     bool auto_capture = false;
@@ -1068,14 +1280,42 @@ struct Session {
     std::atomic<bool> reconfigure{false};
     std::atomic<bool> route_changed{false};
     std::atomic<bool> all_routes_connected{false};
+    std::atomic<bool> midi_callback_truncated{false};
     bool route_status_initialized = false;
+    bool midi_pedals_disabled_after_callback_overrun = false;
     std::atomic<unsigned> xruns{0U};
     std::atomic<jack_nframes_t> changed_buffer_size{0U};
     std::atomic<jack_nframes_t> changed_sample_rate{0U};
 };
 
+void enqueue_midi_events(Session& session,
+                         const jack_nframes_t frames) noexcept {
+    if (session.midi_input_port == nullptr) return;
+    void* const buffer = jack_port_get_buffer(session.midi_input_port, frames);
+    if (buffer == nullptr) return;
+    const auto event_count = jack_midi_get_event_count(buffer);
+    const auto bounded_event_count =
+        tabletfx::audio::linux_jack_host::bounded_midi_event_count(event_count);
+    if (tabletfx::audio::linux_jack_host::midi_event_count_truncated(
+            event_count)) {
+        session.midi_callback_truncated.store(true, std::memory_order_release);
+    }
+    for (std::uint32_t index = 0U; index < bounded_event_count; ++index) {
+        jack_midi_event_t event{};
+        if (jack_midi_event_get(&event, buffer, index) != 0 || event.size > 3U) {
+            continue;
+        }
+        const auto* const bytes =
+            reinterpret_cast<const std::uint8_t*>(event.buffer);
+        const std::span<const std::uint8_t> message(bytes, event.size);
+        (void)tabletfx::audio::linux_jack_host::enqueue_short_midi_message(
+            message, session.midi_controller);
+    }
+}
+
 int process_callback(const jack_nframes_t frames, void* argument) noexcept {
     auto& session = *static_cast<Session*>(argument);
+    enqueue_midi_events(session, frames);
     std::array<const float*, 2U> input_planes{};
     std::array<float*, 2U> output_planes{};
     for (unsigned channel = 0U; channel < session.channels; ++channel) {
@@ -1169,6 +1409,27 @@ bool external_port_valid(jack_client_t* client, const std::string& name,
     return true;
 }
 
+bool external_midi_source_valid(jack_client_t* client, const std::string& name,
+                                std::string& reason) {
+    if (name.empty()) return false;
+    auto* port = jack_port_by_name(client, name.c_str());
+    if (port == nullptr) {
+        reason = "MIDI source not present: " + name;
+        return false;
+    }
+    const auto flags = jack_port_flags(port);
+    const auto* type = jack_port_type(port);
+    if (type == nullptr || std::string_view(type) != JACK_DEFAULT_MIDI_TYPE) {
+        reason = "selected port is not JACK MIDI: " + name;
+        return false;
+    }
+    if ((flags & JackPortIsOutput) == 0U) {
+        reason = "selected JACK MIDI port is not an output source: " + name;
+        return false;
+    }
+    return true;
+}
+
 void try_connect_targets(Session& session) {
     const auto now = std::chrono::steady_clock::now();
     if ((session.auto_capture || session.auto_playback) &&
@@ -1247,6 +1508,44 @@ void try_connect_targets(Session& session) {
         connect_one(session.playback_targets[channel],
                     session.output_ports[channel], false,
                     session.last_playback_wait[channel]);
+    }
+
+    if (session.midi_input_port != nullptr &&
+        !session.midi_input_target.empty()) {
+        if (jack_port_connected_to(session.midi_input_port,
+                                   session.midi_input_target.c_str()) > 0) {
+            session.last_midi_wait.clear();
+        } else {
+            std::string reason;
+            if (!external_midi_source_valid(session.client,
+                                            session.midi_input_target,
+                                            reason)) {
+                if (reason != session.last_midi_wait) {
+                    std::cerr << "JACK MIDI route waiting: " << reason << '\n';
+                    session.last_midi_wait = std::move(reason);
+                }
+            } else {
+                const auto* const own_name =
+                    jack_port_name(session.midi_input_port);
+                const int result = jack_connect(
+                    session.client, session.midi_input_target.c_str(), own_name);
+                if (result == 0 ||
+                    jack_port_connected_to(session.midi_input_port,
+                                           session.midi_input_target.c_str()) > 0) {
+                    std::cout << "Connected MIDI input "
+                              << session.midi_input_target << " to "
+                              << own_name << '\n';
+                    session.last_midi_wait.clear();
+                } else {
+                    const auto wait = "connection rejected: " +
+                                      session.midi_input_target;
+                    if (wait != session.last_midi_wait) {
+                        std::cerr << "JACK MIDI route waiting: " << wait << '\n';
+                        session.last_midi_wait = wait;
+                    }
+                }
+            }
+        }
     }
 
     bool connected = true;
@@ -1424,6 +1723,46 @@ bool preset_switch_tail_policy(
     return true;
 }
 
+void print_midi_bindings(const tabletfx::audio::midi::BindingSet& bindings,
+                         const std::filesystem::path& path) {
+    std::cout << "MIDI bindings: " << path << '\n';
+    if (bindings.size() == 0U) {
+        std::cout << "(none)\n";
+        return;
+    }
+    for (std::size_t index = 0U; index < bindings.size(); ++index) {
+        const auto& binding = bindings[index];
+        std::cout << "channel=" << static_cast<unsigned>(binding.channel)
+                  << ' ' << (binding.kind ==
+                                    tabletfx::audio::midi::MessageKind::program_change
+                                ? "PC=" : "CC=")
+                  << static_cast<unsigned>(binding.number) << " -> ";
+        if (binding.target.kind ==
+            tabletfx::audio::midi::TargetKind::preset_slot) {
+            std::cout << "preset-slot=" << binding.target.id;
+        } else {
+            std::cout << "pedal-slot=" << binding.target.id
+                      << " (zero-based stage position; reorder changes target)";
+        }
+        std::cout << '\n';
+    }
+}
+
+bool persist_midi_binding_set(
+    const std::filesystem::path& path,
+    const tabletfx::audio::midi::BindingSet& bindings,
+    std::string& error) {
+    const auto status =
+        tabletfx::audio::midi::save_midi_binding_document_file(path, bindings);
+    if (status != tabletfx::audio::midi::BindingDocumentStatus::ok) {
+        error = "could not persist MIDI binding document (status " +
+                std::to_string(static_cast<unsigned>(status)) + ")";
+        return false;
+    }
+    error.clear();
+    return true;
+}
+
 bool handle_live_command(
     const std::string_view input, Options& options, Session& session,
     LinuxJackPresetGraphBridge& bridge, PresetDocument& active_document,
@@ -1474,6 +1813,115 @@ bool handle_live_command(
             }
         }
         std::cout << tabletfx::audio::format_linux_jack_diagnostics_json(snapshot);
+        return true;
+    }
+    if (command.kind == LiveCommandKind::midi_list_bindings) {
+        if (session.midi_input_port == nullptr) {
+            std::cerr << "MIDI bindings are unavailable without --midi-input-port.\n";
+            return false;
+        }
+        print_midi_bindings(session.midi_controller.bindings(),
+                            options.midi_binding_file_path);
+        return true;
+    }
+    if (command.kind == LiveCommandKind::midi_learn_preset) {
+        if (session.midi_input_port == nullptr) {
+            std::cerr << "MIDI Learn requires --midi-input-port.\n";
+            return false;
+        }
+        const auto slot = std::find_if(
+            options.midi_preset_slots.begin(), options.midi_preset_slots.end(),
+            [&command](const Options::MidiPresetSlot& item) {
+                return item.slot == command.preset_slot;
+            });
+        if (slot == options.midi_preset_slots.end()) {
+            std::cerr << "MIDI preset slot " << command.preset_slot
+                      << " has no configured --midi-preset-slot FILE mapping.\n";
+            return false;
+        }
+        if (!session.midi_controller.start_learning(
+                tabletfx::audio::midi::Target::preset_slot(
+                    command.preset_slot))) {
+            std::cerr << "MIDI Learn is already waiting for a message commit.\n";
+            return false;
+        }
+        std::cout << "MIDI Learn armed for preset slot " << command.preset_slot
+                  << "; send a Program Change on the selected JACK source.\n";
+        return true;
+    }
+    if (command.kind == LiveCommandKind::midi_learn_pedal) {
+        if (session.midi_input_port == nullptr) {
+            std::cerr << "MIDI Learn requires --midi-input-port.\n";
+            return false;
+        }
+        if (session.midi_pedals_disabled_after_callback_overrun) {
+            std::cerr << "MIDI pedal Learn is disabled after a JACK callback event overrun; restart the host before using CC pedal toggles.\n";
+            return false;
+        }
+        if (!tabletfx::audio::linux_jack_host::midi_pedal_position_in_range(
+                command.pedal_slot, active_document.stages.size())) {
+            std::cerr << "MIDI pedal slot " << command.pedal_slot
+                      << " is absent from the active preset.\n";
+            return false;
+        }
+        if (!session.midi_controller.start_learning(
+                tabletfx::audio::midi::Target::pedal(command.pedal_slot))) {
+            std::cerr << "MIDI Learn is already waiting for a message commit.\n";
+            return false;
+        }
+        std::cout << "MIDI Learn armed for zero-based stage position "
+                  << command.pedal_slot
+                  << "; send a CC. Stage reorder changes this target.\n";
+        return true;
+    }
+    if (command.kind == LiveCommandKind::midi_clear_preset) {
+        if (session.midi_input_port == nullptr) {
+            std::cerr << "MIDI binding changes require --midi-input-port.\n";
+            return false;
+        }
+        if (!tabletfx::audio::linux_jack_host::midi_binding_clear_allowed(
+                session.midi_controller)) {
+            std::cerr << "MIDI binding clear rejected while MIDI Learn is armed; complete or replace the Learn first.\n";
+            return false;
+        }
+        auto candidate_bindings = session.midi_controller.bindings();
+        (void)candidate_bindings.clear(
+            tabletfx::audio::midi::Target::preset_slot(command.preset_slot));
+        if (!persist_midi_binding_set(options.midi_binding_file_path,
+                                      candidate_bindings, error) ||
+            !session.midi_controller.commit_binding_set_after_persistence(
+                candidate_bindings, true)) {
+            std::cerr << "MIDI binding clear rejected: " << error << '\n';
+            return false;
+        }
+        options.midi_bindings = candidate_bindings;
+        std::cout << "Cleared MIDI bindings for preset slot "
+                  << command.preset_slot << ".\n";
+        return true;
+    }
+    if (command.kind == LiveCommandKind::midi_clear_pedal) {
+        if (session.midi_input_port == nullptr) {
+            std::cerr << "MIDI binding changes require --midi-input-port.\n";
+            return false;
+        }
+        if (!tabletfx::audio::linux_jack_host::midi_binding_clear_allowed(
+                session.midi_controller)) {
+            std::cerr << "MIDI pedal binding clear rejected while MIDI Learn is armed; complete or replace the Learn first.\n";
+            return false;
+        }
+        auto candidate_bindings = session.midi_controller.bindings();
+        (void)candidate_bindings.clear(
+            tabletfx::audio::midi::Target::pedal(command.pedal_slot));
+        if (!persist_midi_binding_set(options.midi_binding_file_path,
+                                      candidate_bindings, error) ||
+            !session.midi_controller.commit_binding_set_after_persistence(
+                candidate_bindings, true)) {
+            std::cerr << "MIDI pedal binding clear rejected: " << error << '\n';
+            return false;
+        }
+        options.midi_bindings = candidate_bindings;
+        std::cout << "Cleared MIDI binding for pedal position "
+                  << command.pedal_slot << ".\n";
         return true;
     }
     if (switch_pending) {
@@ -1539,6 +1987,11 @@ bool handle_live_command(
         }
         case LiveCommandKind::help:
         case LiveCommandKind::diagnostics:
+        case LiveCommandKind::midi_learn_preset:
+        case LiveCommandKind::midi_clear_preset:
+        case LiveCommandKind::midi_learn_pedal:
+        case LiveCommandKind::midi_clear_pedal:
+        case LiveCommandKind::midi_list_bindings:
             return true;
     }
 
@@ -1578,6 +2031,237 @@ bool handle_live_command(
         std::cout << "Queued scene switch to " << active_scene << ".\n";
     }
     return true;
+}
+
+bool queue_midi_preset_slot(
+    Options& options, LinuxJackPresetGraphBridge& bridge,
+    PresetDocument& active_document, std::string& active_scene,
+    bool& switch_pending, const std::uint32_t sample_rate_hz,
+    const std::uint32_t slot) {
+    const auto selected = std::find_if(
+        options.midi_preset_slots.begin(), options.midi_preset_slots.end(),
+        [slot](const Options::MidiPresetSlot& entry) {
+            return entry.slot == slot;
+        });
+    if (selected == options.midi_preset_slots.end()) {
+        std::cerr << "MIDI Program Change targets preset slot " << slot
+                  << ", but no --midi-preset-slot mapping was configured.\n";
+        return false;
+    }
+    if (selected->path == options.preset_path && active_scene.empty()) {
+        std::cout << "MIDI preset slot " << slot << " is already active.\n";
+        return true;
+    }
+
+    GraphTailPolicy tail_policy;
+    std::string error;
+    if (!preset_switch_tail_policy(active_document, active_scene,
+                                   sample_rate_hz, tail_policy, error)) {
+        std::cerr << "MIDI preset recall rejected; could not prepare outgoing tail: "
+                  << error << '\n';
+        return false;
+    }
+    PresetDocument candidate = selected->document;
+    if (!bridge.request(candidate, {}, tail_policy, selected->asset_root, error)) {
+        std::cerr << "MIDI preset recall rejected; current graph remains active: "
+                  << error << '\n';
+        return false;
+    }
+    options.preset_path = selected->path.string();
+    options.preset_asset_root = selected->asset_root;
+    options.preset_document = candidate;
+    options.selected_cabinet_ir_index.reset();
+    active_document = std::move(candidate);
+    active_scene.clear();
+    switch_pending = true;
+    std::cout << "Queued MIDI preset slot " << slot << " ("
+              << options.preset_path << ").\n";
+    return true;
+}
+
+bool stage_enabled_in_scene(const PresetDocument& document,
+                            const std::string_view scene_id,
+                            const std::size_t stage_position,
+                            bool& enabled, std::string& error) {
+    if (!tabletfx::audio::linux_jack_host::midi_pedal_position_in_range(
+            stage_position, document.stages.size())) {
+        error = "zero-based stage position is absent from the active preset";
+        return false;
+    }
+    const auto& stage = document.stages[stage_position];
+    enabled = stage.enabled;
+    if (!scene_id.empty()) {
+        const auto scene = std::find_if(
+            document.scenes.begin(), document.scenes.end(),
+            [scene_id](const auto& item) { return item.id == scene_id; });
+        if (scene == document.scenes.end()) {
+            error = "active scene is missing from the loaded preset";
+            return false;
+        }
+        const auto override_value = std::find_if(
+            scene->overrides.begin(), scene->overrides.end(),
+            [&stage](const auto& item) { return item.stage_id == stage.id; });
+        if (override_value != scene->overrides.end() &&
+            override_value->enabled.has_value()) {
+            enabled = *override_value->enabled;
+        }
+    }
+    error.clear();
+    return true;
+}
+
+bool queue_midi_pedal_toggle(
+    Options& options, LinuxJackPresetGraphBridge& bridge,
+    PresetDocument& active_document, const std::string& active_scene,
+    bool& switch_pending, const std::uint32_t sample_rate_hz,
+    const std::uint32_t pedal_slot) {
+    bool currently_enabled = false;
+    std::string error;
+    if (!stage_enabled_in_scene(active_document, active_scene, pedal_slot,
+                                currently_enabled, error)) {
+        std::cerr << "MIDI pedal position " << pedal_slot
+                  << " ignored: " << error << ".\n";
+        return false;
+    }
+    const std::string stage_id = active_document.stages[pedal_slot].id;
+    PresetDocument candidate = active_document;
+    if (!tabletfx::audio::preset::set_stage_enabled(
+            candidate, active_scene, stage_id, !currently_enabled, error)) {
+        std::cerr << "MIDI pedal toggle rejected: " << error << '\n';
+        return false;
+    }
+    GraphTailPolicy tail_policy;
+    if (!preset_switch_tail_policy(active_document, active_scene,
+                                   sample_rate_hz, tail_policy, error)) {
+        std::cerr << "MIDI pedal toggle rejected; could not prepare outgoing tail: "
+                  << error << '\n';
+        return false;
+    }
+    if (!bridge.request(candidate, active_scene, tail_policy,
+                        options.preset_asset_root, error)) {
+        std::cerr << "MIDI pedal toggle rejected; current graph remains active: "
+                  << error << '\n';
+        return false;
+    }
+    active_document = std::move(candidate);
+    switch_pending = true;
+    std::cout << "Queued MIDI CC toggle for zero-based stage position "
+              << pedal_slot << " (" << stage_id << ", now "
+              << (!currently_enabled ? "on" : "off") << "). Reordering stages "
+                 "changes this binding target.\n";
+    return true;
+}
+
+bool consume_midi_callback_truncation(Session& session) {
+    if (!session.midi_callback_truncated.exchange(
+            false, std::memory_order_acq_rel)) {
+        return false;
+    }
+    if (!session.midi_pedals_disabled_after_callback_overrun) {
+        session.midi_pedals_disabled_after_callback_overrun = true;
+        session.midi_controller.cancel_learning();
+        std::cerr << "JACK MIDI callback event count exceeded the 256-event safety cap; MIDI Learn was cancelled and CC pedal toggles are disabled until host restart. Program Change preset recall remains available.\n";
+    }
+    return true;
+}
+
+void drain_midi_control(
+    Options& options, Session& session, LinuxJackPresetGraphBridge& bridge,
+    PresetDocument& active_document, std::string& active_scene,
+    bool& switch_pending, const std::uint32_t sample_rate_hz) {
+    if (session.midi_input_port == nullptr || switch_pending) return;
+    using tabletfx::audio::midi::CommandKind;
+    using tabletfx::audio::midi::MessageKind;
+    using tabletfx::audio::midi::OutcomeKind;
+    using tabletfx::audio::midi::TargetKind;
+
+    bool callback_truncation_observed =
+        consume_midi_callback_truncation(session);
+
+    constexpr std::size_t kMaximumControlEventsPerPoll =
+        tabletfx::audio::midi::kMidiQueueUsableCapacity;
+    for (std::size_t event = 0U; event < kMaximumControlEventsPerPoll; ++event) {
+        const auto outcome = session.midi_controller.process_next();
+        callback_truncation_observed =
+            consume_midi_callback_truncation(session) ||
+            callback_truncation_observed;
+        if (outcome.kind == OutcomeKind::queue_overflow) {
+            std::cerr << "MIDI input queue overflow; release and press a CC again before it can trigger.\n";
+            continue;
+        }
+        if (outcome.kind == OutcomeKind::learn_candidate) {
+            if (callback_truncation_observed) {
+                std::cerr << "MIDI Learn candidate discarded because the callback event batch was truncated.\n";
+                continue;
+            }
+            const bool preset_binding =
+                outcome.binding.target.kind == TargetKind::preset_slot &&
+                outcome.binding.kind == MessageKind::program_change;
+            const bool pedal_binding =
+                outcome.binding.target.kind == TargetKind::pedal &&
+                outcome.binding.kind == MessageKind::control_change;
+            if (!preset_binding && !pedal_binding) {
+                (void)session.midi_controller.resolve_learn(false);
+                std::cerr << "MIDI Learn ignored a message whose kind does not match the requested preset or pedal target.\n";
+                continue;
+            }
+            const auto candidate = session.midi_controller.pending_binding_set();
+            std::string error;
+            const bool persisted = persist_midi_binding_set(
+                options.midi_binding_file_path, candidate, error);
+            const bool resolved =
+                session.midi_controller.resolve_learn(persisted);
+            if (!persisted || !resolved) {
+                std::cerr << "MIDI Learn could not commit the binding: "
+                          << (error.empty() ? "candidate resolution failed" : error)
+                          << '\n';
+                continue;
+            }
+            options.midi_bindings = candidate;
+            std::cout << "Saved MIDI "
+                      << (outcome.binding.kind == MessageKind::program_change
+                              ? "Program Change" : "CC")
+                      << ": channel "
+                      << static_cast<unsigned>(outcome.binding.channel)
+                      << (outcome.binding.kind == MessageKind::program_change
+                              ? " program " : " controller ")
+                      << static_cast<unsigned>(outcome.binding.number)
+                      << " -> "
+                      << (outcome.binding.target.kind == TargetKind::preset_slot
+                              ? "preset slot " : "pedal position ")
+                      << outcome.binding.target.id << ".\n";
+            continue;
+        }
+        if (outcome.kind == OutcomeKind::learning_conflict) {
+            std::cerr << "MIDI Learn rejected: that source is already assigned to another target.\n";
+            (void)session.midi_controller.resolve_learn(false);
+            continue;
+        }
+        if (outcome.kind == OutcomeKind::learning_capacity) {
+            std::cerr << "MIDI Learn rejected: binding capacity is full.\n";
+            (void)session.midi_controller.resolve_learn(false);
+            continue;
+        }
+        if (outcome.kind == OutcomeKind::awaiting_learn_commit) continue;
+        if (outcome.kind != OutcomeKind::command) continue;
+
+        if (outcome.command.kind == CommandKind::recall_preset) {
+            if (queue_midi_preset_slot(
+                    options, bridge, active_document, active_scene,
+                    switch_pending, sample_rate_hz,
+                    outcome.command.target_id) && switch_pending) {
+                return;
+            }
+        } else if (outcome.command.kind == CommandKind::toggle_pedal) {
+            if (session.midi_pedals_disabled_after_callback_overrun) continue;
+            if (queue_midi_pedal_toggle(
+                    options, bridge, active_document, active_scene,
+                    switch_pending, sample_rate_hz,
+                    outcome.command.target_id) && switch_pending) {
+                return;
+            }
+        }
+    }
 }
 
 struct ControlInput {
@@ -1677,10 +2361,24 @@ SessionResult run_session(Options& options, bool& open_failure_reported,
         jack_client_close(client);
         return SessionResult::stopped;
     }
+    if (options.list_midi_ports) {
+        print_server_midi_ports(client);
+        jack_client_close(client);
+        return SessionResult::stopped;
+    }
 
     Session session;
     session.client = client;
     session.channels = options.channels;
+    if (!options.midi_input_port.empty()) {
+        session.midi_input_target = options.midi_input_port;
+        if (!session.midi_controller.commit_binding_set_after_persistence(
+                options.midi_bindings, true)) {
+            std::cerr << "Could not initialize the MIDI binding map.\n";
+            jack_client_close(client);
+            return SessionResult::failed;
+        }
+    }
     const auto sample_rate = jack_get_sample_rate(client);
     const auto quantum = jack_get_buffer_size(client);
     const auto capacity = std::max<std::size_t>(
@@ -1732,6 +2430,15 @@ SessionResult run_session(Options& options, bool& open_failure_reported,
         if (session.input_ports[channel] == nullptr ||
             session.output_ports[channel] == nullptr) {
             std::cerr << "Could not register JACK audio ports.\n";
+            jack_client_close(client);
+            return SessionResult::failed;
+        }
+    }
+    if (!session.midi_input_target.empty()) {
+        session.midi_input_port = jack_port_register(
+            client, "midi_in", JACK_DEFAULT_MIDI_TYPE, JackPortIsInput, 0UL);
+        if (session.midi_input_port == nullptr) {
+            std::cerr << "Could not register the JACK MIDI input port.\n";
             jack_client_close(client);
             return SessionResult::failed;
         }
@@ -1838,6 +2545,9 @@ SessionResult run_session(Options& options, bool& open_failure_reported,
                                *session.preset_bridge, active_document,
                                active_scene, switch_pending, sample_rate,
                                quantum);
+            drain_midi_control(options, session, *session.preset_bridge,
+                               active_document, active_scene, switch_pending,
+                               sample_rate);
         }
 
         const auto now = std::chrono::steady_clock::now();
@@ -1871,7 +2581,8 @@ SessionResult run_session(Options& options, bool& open_failure_reported,
             session.reconfigure.store(true, std::memory_order_release);
             break;
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(250));
+        std::this_thread::sleep_for(std::chrono::milliseconds(
+            session.midi_input_port != nullptr ? 10 : 250));
     }
 
     const bool server_shutdown =
@@ -1927,6 +2638,10 @@ int main(int argc, char** argv) {
     if (!parse_options(argc, argv, options, error)) {
         std::cerr << "Invalid options: " << error << '\n';
         print_usage(argv[0]);
+        return 2;
+    }
+    if (!load_midi_bindings(options, error)) {
+        std::cerr << "Could not initialize MIDI bindings: " << error << '\n';
         return 2;
     }
     if (!options.nam_pack_sources.empty()) {
@@ -2048,6 +2763,7 @@ int main(int argc, char** argv) {
             return 2;
         }
         options.preset_asset_root = absolute_preset_path.parent_path();
+        options.preset_path = absolute_preset_path.string();
         if (options.initial_nam_selection &&
             !save_nam_selection_as_new_preset(
                 options, absolute_preset_path, error)) {
@@ -2109,6 +2825,10 @@ int main(int argc, char** argv) {
             options.channels = preset_channels;
         } else if (options.channels != preset_channels) {
             std::cerr << "--channels does not match the preset routing layout.\n";
+            return 2;
+        }
+        if (!load_midi_preset_slots(options, error)) {
+            std::cerr << "Could not load MIDI preset slots: " << error << '\n';
             return 2;
         }
         if (!options.input_calibration_profile_path.empty() &&

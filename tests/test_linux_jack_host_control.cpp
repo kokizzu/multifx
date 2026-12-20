@@ -1,6 +1,8 @@
 #include "linux_jack_host_control.hpp"
 #include "linux_jack_diagnostics.hpp"
 
+#include <array>
+#include <cstdint>
 #include <cstdio>
 #include <limits>
 #include <string>
@@ -78,6 +80,146 @@ bool test_live_command_mapping() {
         "diagnostics private-name", command, error);
     ok = expect(!accepted_diagnostics_arguments,
                 "diagnostics rejects appended identifying text") && ok;
+
+    const bool parsed_midi_learn = parse_live_command(
+        "midi learn preset 127", command, error);
+    ok = expect(parsed_midi_learn &&
+                    command.kind == LiveCommandKind::midi_learn_preset &&
+                    command.preset_slot == 127U,
+                "MIDI learn accepts the highest preset slot") && ok;
+    const bool parsed_midi_clear = parse_live_command(
+        "midi clear preset 0", command, error);
+    ok = expect(parsed_midi_clear &&
+                    command.kind == LiveCommandKind::midi_clear_preset &&
+                    command.preset_slot == 0U,
+                "MIDI clear accepts the lowest preset slot") && ok;
+    const bool parsed_midi_bindings = parse_live_command(
+        "midi bindings", command, error);
+    ok = expect(parsed_midi_bindings &&
+                    command.kind == LiveCommandKind::midi_list_bindings,
+                "MIDI bindings maps to the persisted global map view") && ok;
+    const bool parsed_midi_pedal = parse_live_command(
+        "midi learn pedal 12", command, error);
+    ok = expect(parsed_midi_pedal &&
+                    command.kind == LiveCommandKind::midi_learn_pedal &&
+                    command.pedal_slot == 12U,
+                "MIDI pedal learn records the explicit zero-based stage position") && ok;
+    const bool rejected_midi_pedal = parse_live_command(
+        "midi clear pedal 64", command, error);
+    ok = expect(!rejected_midi_pedal,
+                "MIDI pedal position rejects values outside the fixed target range") && ok;
+    const bool rejected_bad_slot = parse_live_command(
+        "midi learn preset 128", command, error);
+    ok = expect(!rejected_bad_slot,
+                "MIDI preset slot rejects values outside 0 through 127") && ok;
+    std::uint32_t slot = 0U;
+    ok = expect(tabletfx::audio::linux_jack_host::parse_midi_preset_slot(
+                    "0", slot) && slot == 0U,
+                "MIDI slot parser preserves slot zero") && ok;
+    ok = expect(!tabletfx::audio::linux_jack_host::parse_midi_preset_slot(
+                    "-1", slot) &&
+                    !tabletfx::audio::linux_jack_host::parse_midi_preset_slot(
+                        "12x", slot),
+                "MIDI slot parser rejects signs and trailing text") && ok;
+    return ok;
+}
+
+bool test_midi_callback_bound_and_clear_preserves_learning() {
+    using tabletfx::audio::linux_jack_host::bounded_midi_event_count;
+    using tabletfx::audio::linux_jack_host::midi_binding_clear_allowed;
+    using tabletfx::audio::linux_jack_host::midi_event_count_truncated;
+    using tabletfx::audio::linux_jack_host::midi_learning_armed;
+    using tabletfx::audio::midi::BindingStatus;
+    using tabletfx::audio::midi::MessageKind;
+    using tabletfx::audio::midi::MidiControllerCore;
+    using tabletfx::audio::midi::Target;
+    using tabletfx::audio::midi::make_binding;
+
+    constexpr auto callback_limit = static_cast<std::uint32_t>(
+        tabletfx::audio::midi::kMidiQueueCapacity);
+    bool ok = expect(bounded_midi_event_count(callback_limit) == callback_limit &&
+                         !midi_event_count_truncated(callback_limit),
+                     "MIDI callback keeps the complete queue-sized batch") &&
+              expect(bounded_midi_event_count(callback_limit + 1U) ==
+                             callback_limit &&
+                         midi_event_count_truncated(callback_limit + 1U),
+                     "MIDI callback caps excess events and reports truncation");
+
+    MidiControllerCore controller;
+    const auto target = Target::preset_slot(5U);
+    const auto assigned = controller.assign(make_binding(
+        target, MessageKind::program_change, 1U, 22U));
+    ok = expect(assigned == BindingStatus::assigned,
+                "MIDI clear fixture has an existing binding") && ok;
+    ok = expect(controller.start_learning(Target::pedal(2U)),
+                "MIDI clear fixture arms a separate pedal Learn") && ok;
+    ok = expect(midi_learning_armed(controller) &&
+                    !midi_binding_clear_allowed(controller),
+                "binding clear is rejected whenever MIDI Learn is armed") && ok;
+    ok = expect(controller.is_learning(Target::pedal(2U)) &&
+                    controller.bindings().find_target(target) != nullptr,
+                "rejected clear guard preserves both Learn and existing binding") && ok;
+    return ok;
+}
+
+bool test_midi_pedal_positions_fail_closed() {
+    using tabletfx::audio::linux_jack_host::midi_pedal_position_in_range;
+
+    bool ok = expect(midi_pedal_position_in_range(0U, 2U) &&
+                         midi_pedal_position_in_range(1U, 2U),
+                     "configured zero-based stage positions are accepted");
+    ok = expect(!midi_pedal_position_in_range(2U, 2U),
+                "absent pedal positions fail closed") && ok;
+    return ok;
+}
+
+bool test_jack_short_message_enqueue_and_preset_dispatch() {
+    using tabletfx::audio::midi::BindingStatus;
+    using tabletfx::audio::midi::CommandKind;
+    using tabletfx::audio::midi::MessageKind;
+    using tabletfx::audio::midi::MidiControllerCore;
+    using tabletfx::audio::midi::Target;
+    using tabletfx::audio::midi::make_binding;
+    using tabletfx::audio::linux_jack_host::enqueue_short_midi_message;
+
+    MidiControllerCore controller;
+    const auto assign_status = controller.assign(make_binding(
+        Target::preset_slot(9U), MessageKind::program_change, 1U, 42U));
+    bool ok = expect(assign_status == BindingStatus::assigned,
+                     "MIDI fixture assigns a global Program Change target");
+    const std::array<std::uint8_t, 2U> program_change{{0xc0U, 42U}};
+    ok = expect(enqueue_short_midi_message(program_change, controller),
+                "JACK Program Change decodes and enters the fixed queue") && ok;
+    const auto recalled = controller.process_next();
+    ok = expect(recalled.kind ==
+                    tabletfx::audio::midi::OutcomeKind::command &&
+                    recalled.command.kind == CommandKind::recall_preset &&
+                    recalled.command.target_id == 9U,
+                "control-thread MIDI dispatch resolves the mapped preset slot") && ok;
+
+    const std::array<std::uint8_t, 3U> note_on{{0x90U, 60U, 100U}};
+    ok = expect(!enqueue_short_midi_message(note_on, controller) &&
+                    controller.process_next().kind ==
+                        tabletfx::audio::midi::OutcomeKind::none,
+                "unsupported JACK short messages are ignored without dispatch") && ok;
+    const std::array<std::uint8_t, 3U> invalid_cc{{0xb0U, 128U, 127U}};
+    ok = expect(!enqueue_short_midi_message(invalid_cc, controller),
+                "out-of-range MIDI data bytes are rejected before enqueue") && ok;
+
+    MidiControllerCore pedal_controller;
+    const auto pedal_status = pedal_controller.assign(make_binding(
+        Target::pedal(12U), MessageKind::control_change, 1U, 7U));
+    ok = expect(pedal_status == BindingStatus::assigned,
+                "MIDI fixture assigns a CC to an explicit pedal slot") && ok;
+    const std::array<std::uint8_t, 3U> pedal_press{{0xb0U, 7U, 127U}};
+    ok = expect(enqueue_short_midi_message(pedal_press, pedal_controller),
+                "JACK CC press decodes and enters the fixed queue") && ok;
+    const auto toggled = pedal_controller.process_next();
+    ok = expect(toggled.kind ==
+                    tabletfx::audio::midi::OutcomeKind::command &&
+                    toggled.command.kind == CommandKind::toggle_pedal &&
+                    toggled.command.target_id == 12U,
+                "control-thread CC rising edge resolves the explicit pedal slot") && ok;
     return ok;
 }
 
@@ -134,6 +276,9 @@ bool test_diagnostic_report_is_bounded_and_private() {
 
 int main() {
     return test_live_command_mapping() &&
+                   test_midi_callback_bound_and_clear_preserves_learning() &&
+                   test_midi_pedal_positions_fail_closed() &&
+                   test_jack_short_message_enqueue_and_preset_dispatch() &&
                    test_diagnostic_report_is_bounded_and_private()
         ? 0 : 1;
 }
