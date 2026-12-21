@@ -3348,6 +3348,23 @@ verify-tonegrid-localization-checkpoint:
 test-tonegrid-localization-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_localization_checkpoint.py
 
+# Browser processor/preset localization status and preserved follow-up queue.
+.PHONY: plan-tonegrid-processor-localization-checkpoint \
+	apply-tonegrid-processor-localization-checkpoint \
+	verify-tonegrid-processor-localization-checkpoint \
+	test-tonegrid-processor-localization-checkpoint
+plan-tonegrid-processor-localization-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_processor_localization_checkpoint.py plan
+
+apply-tonegrid-processor-localization-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_processor_localization_checkpoint.py apply
+
+verify-tonegrid-processor-localization-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_processor_localization_checkpoint.py verify
+
+test-tonegrid-processor-localization-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_processor_localization_checkpoint.py
+
 # Published bounded browser skins and the Audio Insert safety deferral.
 .PHONY: plan-tonegrid-skin-insert-checkpoint \
 	apply-tonegrid-skin-insert-checkpoint \
