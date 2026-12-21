@@ -211,10 +211,11 @@ latency, and memory reporting aligned across the interface and DSP.
   category/search controls, signal controls, scenes, pedal-skin setup, local
   preset/NAM library, static MIDI controls, 64 descriptor-backed effect
   parameters and choices, dynamic scene/recording statuses, the standalone
-  session editor, post-chain output controls, Prime Rig Width, and static
-  Advanced Block Edit controls. Remaining browser gaps are dynamic Prime Global
-  EQ controls, Advanced Block Edit target options, source/NAM controls, and
-  preset/share/help text; native/platform localization remains open. Keep
+  session editor, post-chain output controls, Prime Rig Width, static Advanced
+  Block Edit controls, and the NAM model panel with its live model status.
+  Remaining browser gaps are source-file controls, Advanced Block Edit target
+  options, and preset/share/help text; native/platform localization remains
+  open. Keep
   untranslated text in English and do not claim full parity.
 - Treat ToneGrid's `AudioInsert.h` as a host boundary contract, not as a plugin
   host. Keep Audio Insert deferred until a supported and licensed plugin SDK,
