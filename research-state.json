@@ -75,6 +75,50 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid-inspired native exact-hash Cabinet IR recommendations and lock",
+      "date": "2026-12-21",
+      "category": "Cabinet IR recommendation preferences",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "verified_at": "2026-12-21"
+      },
+      "feature": "Add a bounded machine-local association from exact NAM model SHA-256 to exact Cabinet IR SHA-256 and persist a lock separate from portable presets.",
+      "project_controls": {
+        "capacity": "64 model-to-IR mappings in an 8,208-byte fixed-capacity object.",
+        "identity": "Both identities are lowercase SHA-256 values. A mapping can only be created or resolved against a complete, noncached Cabinet IR scan.",
+        "lock": "The machine-local lock suppresses automatic resolution. Manual lookup and replacement remain available while locked.",
+        "persistence": "Strict version-1 JSON is capped at 16 KiB; all 64 entries serialize to 12,595 bytes. Duplicate keys, unknown fields, malformed hashes, duplicate model identities, links, oversized files, and failed writes are rejected. The host supplies the per-user path and rechecks exact bytes during the existing asset-packaging step.",
+        "failure": "Failed parsing leaves the prior in-memory store unchanged. File save uses a bounded document and same-directory atomic replacement; a stale or incomplete library snapshot cannot create or resolve a mapping."
+      },
+      "verification": {
+        "native": "make -s test-cabinet-ir-library-native passes exact-hash, fresh/stale scan, lock/manual behavior, 64-entry capacity, malformed JSON, persistence, rollback, oversized-file, and linked-file regressions.",
+        "preset_attachment": "make -s test-cabinet-ir-preset-attachment and make -s test-preset-graph-cabinet-ir pass existing exact-byte attachment and prepared graph handoff regressions. The store is not read in callback.",
+        "windows": "make -s windows-cross-build passes the MinGW cross-build. This core does not yet claim Windows host preference controls or physical playback.",
+        "documentation": "make -s test-docs verifies 326 source requirements and 354 tracked rows.",
+        "audio_boundary": "0% audio-callback DSP, no callback allocations or buffers, no additional latency, and no endpoint or inter-effect conversion. The existing shared Float32 route remains unchanged.",
+        "resource_measurement": "Fixed store size is 8,208 bytes and the 64-entry JSON is 12,595 bytes. Preference CPU/RSS and asset-bearing graph overlap CPU/memory are not measured by this control-path checkpoint."
+      },
+      "remaining": [
+        "Integrate persistence, automatic exact-stage selection, remember, and lock controls into Windows and Linux hosts.",
+        "Complete graphical desktop and Android app Cabinet/NAM library flows where a host UI exists.",
+        "Measure asset-bearing graph steady/overlap CPU and memory, then perform physical host playback and listening checks."
+      ],
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/CabinetState.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetBrowser.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetFolders.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/CabinetProcessor.h"
+        ]
+      },
+      "qualification": "This is a project-authored control-path API, not the completed host workflow, a DSP effect, or ToneGrid code parity. The public ToneGrid source main remains d1c6c58d9d4c36f3e6686228d0570c43df66004e; a148f8d77df108d98e5be14ebc354c0a29e05820 is unmerged feature/bassv1 and d37e80a8acfa8de8151a287241f48f205c21da70 is a separate proposal-only branch. ToneGrid original code is AGPL-3.0-only; third-party captures, IRs, presets, and media retain separate terms. No ToneGrid source or assets were copied.",
+      "implementation_commit": "aee863caaf77f504eb374b9149903510e379bc2a",
+      "status": "The native exact-hash recommendation store and lock were published in aee863caaf77f504eb374b9149903510e379bc2a on upstream main. Native, attachment, prepared-graph, documentation, and MinGW checks pass. Windows/Linux host controls, graphical flows, Android app integration, and physical playback remain open."
+    },
+    {
       "name": "ToneGrid source adoption — bounded browser session-project persistence",
       "date": "2026-12-21",
       "device": "HeadlessChrome 151 with real IndexedDB; local browser test fixtures.",
@@ -17183,6 +17227,50 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "ToneGrid-inspired native exact-hash Cabinet IR recommendations and lock",
+      "date": "2026-12-21",
+      "category": "Cabinet IR recommendation preferences",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "verified_at": "2026-12-21"
+      },
+      "feature": "Add a bounded machine-local association from exact NAM model SHA-256 to exact Cabinet IR SHA-256 and persist a lock separate from portable presets.",
+      "project_controls": {
+        "capacity": "64 model-to-IR mappings in an 8,208-byte fixed-capacity object.",
+        "identity": "Both identities are lowercase SHA-256 values. A mapping can only be created or resolved against a complete, noncached Cabinet IR scan.",
+        "lock": "The machine-local lock suppresses automatic resolution. Manual lookup and replacement remain available while locked.",
+        "persistence": "Strict version-1 JSON is capped at 16 KiB; all 64 entries serialize to 12,595 bytes. Duplicate keys, unknown fields, malformed hashes, duplicate model identities, links, oversized files, and failed writes are rejected. The host supplies the per-user path and rechecks exact bytes during the existing asset-packaging step.",
+        "failure": "Failed parsing leaves the prior in-memory store unchanged. File save uses a bounded document and same-directory atomic replacement; a stale or incomplete library snapshot cannot create or resolve a mapping."
+      },
+      "verification": {
+        "native": "make -s test-cabinet-ir-library-native passes exact-hash, fresh/stale scan, lock/manual behavior, 64-entry capacity, malformed JSON, persistence, rollback, oversized-file, and linked-file regressions.",
+        "preset_attachment": "make -s test-cabinet-ir-preset-attachment and make -s test-preset-graph-cabinet-ir pass existing exact-byte attachment and prepared graph handoff regressions. The store is not read in callback.",
+        "windows": "make -s windows-cross-build passes the MinGW cross-build. This core does not yet claim Windows host preference controls or physical playback.",
+        "documentation": "make -s test-docs verifies 326 source requirements and 354 tracked rows.",
+        "audio_boundary": "0% audio-callback DSP, no callback allocations or buffers, no additional latency, and no endpoint or inter-effect conversion. The existing shared Float32 route remains unchanged.",
+        "resource_measurement": "Fixed store size is 8,208 bytes and the 64-entry JSON is 12,595 bytes. Preference CPU/RSS and asset-bearing graph overlap CPU/memory are not measured by this control-path checkpoint."
+      },
+      "remaining": [
+        "Integrate persistence, automatic exact-stage selection, remember, and lock controls into Windows and Linux hosts.",
+        "Complete graphical desktop and Android app Cabinet/NAM library flows where a host UI exists.",
+        "Measure asset-bearing graph steady/overlap CPU and memory, then perform physical host playback and listening checks."
+      ],
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/CabinetState.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetBrowser.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetFolders.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/CabinetProcessor.h"
+        ]
+      },
+      "qualification": "This is a project-authored control-path API, not the completed host workflow, a DSP effect, or ToneGrid code parity. The public ToneGrid source main remains d1c6c58d9d4c36f3e6686228d0570c43df66004e; a148f8d77df108d98e5be14ebc354c0a29e05820 is unmerged feature/bassv1 and d37e80a8acfa8de8151a287241f48f205c21da70 is a separate proposal-only branch. ToneGrid original code is AGPL-3.0-only; third-party captures, IRs, presets, and media retain separate terms. No ToneGrid source or assets were copied.",
+      "implementation_commit": "aee863caaf77f504eb374b9149903510e379bc2a",
+      "status": "The native exact-hash recommendation store and lock were published in aee863caaf77f504eb374b9149903510e379bc2a on upstream main. Native, attachment, prepared-graph, documentation, and MinGW checks pass. Windows/Linux host controls, graphical flows, Android app integration, and physical playback remain open."
+    },
     {
       "name": "ToneGrid source adoption — native Cabinet IR library resource benchmark",
       "date": "2026-12-21",
