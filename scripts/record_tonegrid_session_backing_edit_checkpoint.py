@@ -7,7 +7,6 @@ import argparse
 import copy
 import json
 import re
-import subprocess
 
 from record_tonegrid_nam_cli_provenance_checkpoint import (
     STATE_PATH,
@@ -141,6 +140,10 @@ def build_updated_state(source: dict[str, object], commit: str) -> dict[str, obj
     return result
 
 
+def resolve_commit(requested: str | None) -> str:
+    return requested or COMMIT
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("stage", choices=("plan", "apply", "verify"))
@@ -148,10 +151,7 @@ def main() -> int:
     arguments = parser.parse_args()
 
     source = json.loads(STATE_PATH.read_text(encoding="utf-8"))
-    commit = arguments.commit or subprocess.run(
-        ["git", "rev-parse", "HEAD"], check=True, capture_output=True,
-        text=True,
-    ).stdout.strip()
+    commit = resolve_commit(arguments.commit)
     updated = build_updated_state(source, commit)
     if arguments.stage == "plan":
         print(f"checkpoint={NAME}")

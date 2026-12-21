@@ -19,6 +19,7 @@ from record_tonegrid_session_backing_edit_checkpoint import (
     NAME,
     build_updated_state,
     checkpoint,
+    resolve_commit,
 )
 
 
@@ -42,6 +43,10 @@ def fixture_state() -> dict[str, object]:
 
 
 class SessionBackingEditCheckpointTests(unittest.TestCase):
+    def test_default_verification_commit_is_the_implementation_commit(self) -> None:
+        self.assertEqual(resolve_commit(None), COMMIT)
+        self.assertEqual(resolve_commit("a" * 40), "a" * 40)
+
     def test_adds_exact_published_record_to_both_lists(self) -> None:
         after = build_updated_state(fixture_state(), COMMIT)
         expected = checkpoint(COMMIT)
