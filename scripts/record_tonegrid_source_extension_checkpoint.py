@@ -114,13 +114,14 @@ SOURCE_FILES = {
     },
 }
 
-REMAINING = [
+AUDIT_REMAINING = [
     "Add optional native MP3 export only with an explicit user-installed encoder path; validate staged output and preserve the WAV/destination on failure, cancellation, invalid output, and overwrite conflicts. Do not download or bundle an encoder.",
     "Evaluate an explicit user-URL backing-video reference for the local session backing lane; retain audio-only operation and require safe host validation, user initiation, synchronization tests, and content/provider policy review before enabling network playback.",
     "Add bounded project-authored localization packs with persisted choice, safe fallback, and UI-thread-only updates; do not reuse ToneGrid translation strings.",
     "Add user-created pedal skins only if the existing UI can consume them cleanly; require bounded decode, safe local selection, deterministic fallback, and original/properly licensed artwork.",
     "Keep Audio Insert/VST3 host work behind documented trust, supported compiler, crash recovery, realtime safety, and resource gates; do not adopt the interface by copying source.",
 ]
+REMAINING = AUDIT_REMAINING[2:]
 
 SOURCE_BASE = f"https://github.com/gbenselum/tonegrid-source/blob/{SOURCE_REVISION}"
 SOURCE_URLS = [
@@ -165,7 +166,7 @@ RECORD = {
         ),
     },
     "official_sources": {"urls": SOURCE_URLS},
-    "remaining": copy.deepcopy(REMAINING),
+    "remaining": copy.deepcopy(AUDIT_REMAINING),
     "qualification": (
         "ToneGrid application source is AGPL-3.0-only. Its translations, skin "
         "artwork, video/media, and third-party dependencies retain separate "
@@ -232,11 +233,28 @@ def build_updated_state(source: dict[str, object]) -> dict[str, object]:
     if inventory.get("revision") != SOURCE_REVISION or inventory.get("tree") != SOURCE_TREE:
         raise ValueError("pinned ToneGrid source revision/tree changed; re-audit before applying")
     old_extensions = inventory.get("source_extensions")
-    expected_extensions = copy.deepcopy(SOURCE_FILES)
-    if old_extensions is not None and old_extensions != expected_extensions:
-        raise ValueError("existing ToneGrid source extensions differ")
+    if old_extensions is None:
+        current_extensions = copy.deepcopy(SOURCE_FILES)
+    elif not isinstance(old_extensions, dict):
+        raise ValueError("existing ToneGrid source extensions must remain an object")
+    else:
+        if not set(SOURCE_FILES).issubset(old_extensions):
+            raise ValueError("existing ToneGrid source extension rows are incomplete")
+        current_extensions = copy.deepcopy(old_extensions)
+        for key, expected in SOURCE_FILES.items():
+            current = current_extensions[key]
+            if not isinstance(current, dict):
+                raise ValueError(f"existing ToneGrid source extension {key} is invalid")
+            expected_identity = {name: value for name, value in expected.items()
+                                 if name != "project_status"}
+            current_identity = {name: value for name, value in current.items()
+                                if name != "project_status"}
+            if current_identity != expected_identity:
+                raise ValueError(f"pinned ToneGrid source extension {key} differs")
+            if not isinstance(current.get("project_status"), str):
+                raise ValueError(f"ToneGrid source extension {key} status is invalid")
     inventory["verified_at"] = DATE
-    inventory["source_extensions"] = expected_extensions
+    inventory["source_extensions"] = current_extensions
 
     remaining = target.get("remaining")
     if not isinstance(remaining, list) or any(not isinstance(item, str) for item in remaining):

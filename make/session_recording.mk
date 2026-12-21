@@ -27,6 +27,22 @@ verify-mp3-export-checkpoint:
 test-mp3-export-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_mp3_export_checkpoint.py
 
+.PHONY: plan-youtube-video-deferral-checkpoint \
+	apply-youtube-video-deferral-checkpoint \
+	verify-youtube-video-deferral-checkpoint \
+	test-youtube-video-deferral-checkpoint
+plan-youtube-video-deferral-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_video_reference_deferral.py plan
+
+apply-youtube-video-deferral-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_video_reference_deferral.py apply
+
+verify-youtube-video-deferral-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_video_reference_deferral.py verify
+
+test-youtube-video-deferral-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_video_reference_deferral.py
+
 .PHONY: test-windows-session-recorder
 test-windows-session-recorder:
 	$(PYTHON) scripts/run_cmake.py test-target \

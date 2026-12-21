@@ -6,6 +6,7 @@ import copy
 import unittest
 
 from record_tonegrid_source_extension_checkpoint import (
+    AUDIT_REMAINING,
     NAME,
     RECORD,
     REMAINING,
@@ -78,6 +79,32 @@ class ToneGridSourceExtensionCheckpointTests(unittest.TestCase):
         changed_queue["next_research"].pop()
         with self.assertRaises(ValueError):
             build_updated_state(changed_queue)
+
+    def test_preserves_newer_per_feature_statuses_in_the_live_inventory(self) -> None:
+        state = fixture_state()
+        inventory = state["completed_checkpoints"][0]["source_inventory"]
+        inventory["source_extensions"] = copy.deepcopy(SOURCE_FILES)
+        inventory["source_extensions"]["mp3_export"]["project_status"] = (
+            "MP3 route is published."
+        )
+        inventory["source_extensions"]["video_reference"]["project_status"] = (
+            "YouTube embedding is deferred."
+        )
+
+        updated = build_updated_state(state)
+
+        current = updated["completed_checkpoints"][1]["source_inventory"][
+            "source_extensions"
+        ]
+        self.assertEqual(current["mp3_export"]["project_status"], "MP3 route is published.")
+        self.assertEqual(
+            current["video_reference"]["project_status"], "YouTube embedding is deferred."
+        )
+        self.assertEqual(REMAINING, AUDIT_REMAINING[2:])
+        self.assertEqual(
+            updated["completed_checkpoints"][1]["remaining"],
+            ["Keep the previous unrelated roadmap item.", *REMAINING],
+        )
 
 
 if __name__ == "__main__":
