@@ -18,6 +18,9 @@ import "./bass_rack_view.mjs";
 import {
   completeSessionToneSnapshot,
   createSessionToneSnapshot,
+  parseSessionToneSnapshotForApply,
+  SESSION_TONE_EFFECT_CATALOG_ID,
+  SESSION_TONE_EFFECT_CATALOG_VERSION,
 } from "./session_tone_snapshot.mjs";
 import { trimSessionRecorderPair } from "./session_recorder_wav.mjs";
 import { mountJamFretboard } from "./jam_fretboard.js";
@@ -2343,6 +2346,7 @@ const sessionRecordStopButton = document.querySelector("#session-record-stop");
 const sessionRecordDryDownload = document.querySelector("#session-record-dry-download");
 const sessionRecordDownload = document.querySelector("#session-record-download");
 const sessionRecordToneDownload = document.querySelector("#session-record-tone-download");
+const sessionRecordToneApplyButton = document.querySelector("#session-record-apply-tone");
 const sessionRecordManifestDownload = document.querySelector("#session-record-manifest-download");
 const sessionRecordImportButton = document.querySelector("#session-record-import-button");
 const sessionRecordImportFiles = document.querySelector("#session-record-import-files");
@@ -8753,6 +8757,11 @@ let sessionRecordStopTask = Promise.resolve();
 let sessionRecordTrimTask = Promise.resolve();
 let sessionRecordImportTask = Promise.resolve();
 let sessionRecordImportBusy = false;
+let sessionRecordToneApplyTask = Promise.resolve();
+let sessionRecordToneApplyBusy = false;
+let sessionRecordToneApplyResult = null;
+let sessionRecordImportedToneScene = null;
+let sessionRecordToneApplyUnavailableReason = "";
 
 function setAudioStatus(text, state = "") {
   audioStatus.textContent = text;
@@ -8772,6 +8781,8 @@ function updateSessionRecorderButtons() {
   sessionRecordStopButton.disabled = !sessionRecorder ||
     sessionRecorder.state !== "recording";
   sessionRecordImportButton.disabled = Boolean(sessionRecorder) || sessionRecordImportBusy;
+  sessionRecordToneApplyButton.disabled = !sessionRecordImportedToneScene ||
+    Boolean(sessionRecorder) || sessionRecordImportBusy || sessionRecordToneApplyBusy;
   const startFrame = sessionRecordRangeStart.valueAsNumber;
   const endFrame = sessionRecordRangeEnd.valueAsNumber;
   sessionRecordRangeExport.disabled = !sessionRecordResult || Boolean(sessionRecorder) ||
@@ -8781,6 +8792,10 @@ function updateSessionRecorderButtons() {
 
 function clearSessionRecordingPresentation() {
   sessionRecordResult = null;
+  sessionRecordToneApplyResult = null;
+  sessionRecordImportedToneScene = null;
+  sessionRecordToneApplyUnavailableReason = "";
+  sessionRecordToneApplyButton.hidden = true;
   if (sessionRecordDryObjectUrl) URL.revokeObjectURL(sessionRecordDryObjectUrl);
   sessionRecordDryObjectUrl = null;
   if (sessionRecordObjectUrl) URL.revokeObjectURL(sessionRecordObjectUrl);
@@ -8912,6 +8927,32 @@ async function importSessionRecordingFiles(files) {
   try {
     const restored = await restoreSessionTakeFiles(files);
     if (sessionRecorder) throw new Error("Stop recording before importing a take.");
+    let importedToneScene = null;
+    let toneUnavailableReason = "";
+    let toneStatus = "Tone snapshot unsupported by this browser's current effect catalog or scene fields; audio import succeeded and active audio was not changed.";
+    try {
+      const snapshotScene = parseSessionToneSnapshotForApply(
+        restored.toneSnapshotText,
+        {
+          id: SESSION_TONE_EFFECT_CATALOG_ID,
+          version: SESSION_TONE_EFFECT_CATALOG_VERSION,
+          slotCount: EFFECT_NAMES.length,
+          sceneSchemaVersion: EFFECT_SCENE_SCHEMA_VERSION,
+        },
+      );
+      const slots = emptyEffectSceneSlots();
+      slots[0] = snapshotScene;
+      [importedToneScene] = parseEffectSceneDocument({
+        schemaVersion: EFFECT_SCENE_SCHEMA_VERSION,
+        slots,
+      });
+      if (!importedToneScene) throw new TypeError("Supported browser tone is missing.");
+      sessionRecordToneApplyUnavailableReason = "";
+      toneStatus = "Supported browser tone subset is available. Click Apply supported start tone to load those browser controls. Model/IR assets, device calibration, and controller bindings are not restored.";
+    } catch (error) {
+      importedToneScene = null;
+      toneUnavailableReason = error.message || String(error);
+    }
     const fileNames = {
       manifest: restored.manifestBlob.name,
       dryWav: restored.dryBlob.name,
@@ -8922,7 +8963,10 @@ async function importSessionRecordingFiles(files) {
     presentSessionRecordingResult(
       restored, fileNames, restored.toneBlob, restored.manifestBlob,
     );
-    sessionRecordStatus.textContent = `Restored local take · ${restored.frames} frames at ${restored.sampleRate} Hz · ${restored.dryChannels} dry / ${restored.channels} processed channels · source WAV files retained · tone snapshot is descriptive and does not guarantee re-rendering.`;
+    sessionRecordImportedToneScene = importedToneScene;
+    sessionRecordToneApplyUnavailableReason = toneUnavailableReason;
+    sessionRecordToneApplyButton.hidden = !importedToneScene;
+    sessionRecordStatus.textContent = `Restored local take · ${restored.frames} frames at ${restored.sampleRate} Hz · ${restored.dryChannels} dry / ${restored.channels} processed channels · source WAV files retained · ${toneStatus}`;
     return restored;
   } finally {
     sessionRecordImportBusy = false;
@@ -11345,13 +11389,13 @@ function waitForEffectSceneApplied(node, requestId) {
   });
 }
 
-async function loadSelectedEffectScene() {
-  if (effectSceneStorage.error) {
+async function loadSelectedEffectScene(sceneOverride = null) {
+  if (!sceneOverride && effectSceneStorage.error) {
     effectSceneStatus.value = effectSceneStorage.error;
     return null;
   }
   const index = selectedEffectSceneIndex();
-  const scene = effectSceneStorage.slots[index];
+  const scene = sceneOverride || effectSceneStorage.slots[index];
   if (!scene) {
     effectSceneStatus.value = `Scene ${index + 1} is empty.`;
     return null;
@@ -15793,6 +15837,29 @@ sessionRecordImportFiles.addEventListener("change", () => {
   sessionRecordImportTask.catch((error) => {
     sessionRecordStatus.textContent = `Take import rejected: ${error.message || String(error)}`;
   });
+});
+
+sessionRecordToneApplyButton.addEventListener("click", () => {
+  const scene = sessionRecordImportedToneScene;
+  if (!scene || sessionRecordToneApplyBusy || sessionRecorder || sessionRecordImportBusy) {
+    return;
+  }
+  sessionRecordToneApplyBusy = true;
+  updateSessionRecorderButtons();
+  sessionRecordToneApplyTask = (async () => {
+    try {
+      const applied = await loadSelectedEffectScene(scene);
+      sessionRecordToneApplyResult = applied;
+      sessionRecordStatus.textContent = applied?.applied
+        ? "Applied the supported browser start-tone subset through the existing scene path. Model/IR assets, device calibration, and controller bindings were not restored."
+        : "The supported browser tone could not be applied; the active audio scene was preserved.";
+    } catch (error) {
+      sessionRecordStatus.textContent = `The supported browser tone could not be applied; active audio was preserved. ${error.message || String(error)}`;
+    } finally {
+      sessionRecordToneApplyBusy = false;
+      updateSessionRecorderButtons();
+    }
+  })();
 });
 
 for (const control of [sessionRecordRangeStart, sessionRecordRangeEnd]) {
@@ -47743,7 +47810,16 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
   }
   const originalNode = workletNode;
   const originalMemoryBytes = wasmMemoryBytes;
-  const originalChainBytes = chainMemoryBytes;
+  let originalChainBytes = chainMemoryBytes;
+  const originalEnabledMask = enabledEffects();
+  const originalCleanBoostDb = Number(DEFAULT_PARAMETERS.cleanBoostDb);
+  const originalGlobalBypass = globalBypass.checked;
+  const originalInputMute = inputMute.checked;
+  const effectCheckboxes = [...document.querySelectorAll("[data-effect]")];
+  const cleanBoostIndex = EFFECT_NAMES.findIndex((name) => name === "Clean boost");
+  if (effectCheckboxes.length !== EFFECT_NAMES.length || cleanBoostIndex < 0) {
+    throw new Error("The browser effect mask is unavailable for the tone-apply test.");
+  }
   let sourceSquares = 0;
   let sourceSamples = 0;
   for (let channel = 0; channel < decodedAudio.numberOfChannels; channel += 1) {
@@ -47762,7 +47838,17 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
   originalNode.port.postMessage({ type: "global-bypass", value: true });
   originalNode.port.postMessage({ type: "input-mute", value: false });
   originalNode.port.postMessage({ type: "reset" });
+  setCleanBoostUi(0);
+  originalNode.port.postMessage({ type: "clean-boost", value: 0 });
+  effectCheckboxes.forEach((box, index) => {
+    const enabled = index === cleanBoostIndex;
+    box.checked = enabled;
+    originalNode.port.postMessage({
+      type: "enable", index, value: enabled,
+    });
+  });
   await waitForBrowserSmokeWorkletBarrier(false);
+  originalChainBytes = chainMemoryBytes;
   originalNode.port.postMessage({ type: "capture-reset" });
   await waitForBrowserSmokeWorkletBarrier(false);
   Atomics.store(captureView, 0, 0);
@@ -47789,7 +47875,6 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
     })}.`);
   }
 
-  const effectCheckboxes = [...document.querySelectorAll("[data-effect]")];
   const editedEffectIndex = effectCheckboxes.length > 0 ? 0 : -1;
   if (editedEffectIndex < 0) throw new Error("The browser effect mask is unavailable.");
   const editedEffectCheckbox = effectCheckboxes[editedEffectIndex];
@@ -48070,6 +48155,176 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
       chainMemoryBytes !== originalChainBytes) {
     throw new Error("Restored range export changed frame selection or the live audio route.");
   }
+
+  if (!sessionRecordImportedToneScene || sessionRecordToneApplyButton.hidden ||
+      sessionRecordToneApplyButton.disabled ||
+      sessionRecordImportedToneScene.cleanBoostDb !== 0 ||
+      !sessionRecordImportedToneScene.enabled[cleanBoostIndex]) {
+    throw new Error(`A catalog-compatible imported start tone did not expose the supported apply action: ${JSON.stringify({
+      sceneAvailable: Boolean(sessionRecordImportedToneScene),
+      buttonHidden: sessionRecordToneApplyButton.hidden,
+      buttonDisabled: sessionRecordToneApplyButton.disabled,
+      cleanBoostDb: sessionRecordImportedToneScene?.cleanBoostDb,
+      cleanBoostEnabled: sessionRecordImportedToneScene?.enabled?.[cleanBoostIndex],
+      unavailableReason: sessionRecordToneApplyUnavailableReason,
+      status: sessionRecordStatus.textContent,
+    })}.`);
+  }
+  setCleanBoostUi(12);
+  originalNode.port.postMessage({ type: "clean-boost", value: 12 });
+  globalBypass.checked = false;
+  originalNode.port.postMessage({ type: "global-bypass", value: false });
+  await waitForBrowserSmokeWorkletBarrier(false);
+  originalNode.port.postMessage({ type: "capture-reset" });
+  await waitForBrowserSmokeWorkletBarrier(false);
+  Atomics.store(captureView, 0, 0);
+  Atomics.store(captureView, 1, 0);
+  const captureWindowFrames = Math.min(
+    4096, Math.floor(reference.samples.length / reference.channels / 8),
+  );
+  const captureWindowSamples = captureWindowFrames * reference.channels;
+  if (captureWindowFrames < 256 || captureWindowSamples * 3 > captureBuffer.byteLength / 4) {
+    throw new Error("The local Guitar-TECHS fixture is too short for the tone-apply capture window.");
+  }
+  const captureWindowRms = (startSample, sampleCount) => {
+    const captured = new Float32Array(captureBuffer);
+    if (!Number.isSafeInteger(startSample) || !Number.isSafeInteger(sampleCount) ||
+        startSample < 0 || sampleCount < 1 ||
+        startSample + sampleCount > captured.length) {
+      throw new Error("The tone-apply capture window exceeds the shared output capture.");
+    }
+    let squares = 0;
+    for (let index = startSample; index < startSample + sampleCount; index += 1) {
+      const sample = captured[index];
+      if (!Number.isFinite(sample)) {
+        throw new Error(`Tone-apply output capture is non-finite at sample ${index}.`);
+      }
+      squares += sample * sample;
+    }
+    return Math.sqrt(squares / sampleCount);
+  };
+  playbackOffset = 0;
+  playButton.click();
+  await Promise.race([
+    playTask,
+    new Promise((_, reject) => setTimeout(
+      () => reject(new Error("Timed out starting tone-apply Guitar-TECHS playback.")),
+      5000,
+    )),
+  ]);
+  const beforeApplyTarget = captureWindowSamples * 2;
+  await waitForCapture(captureView, beforeApplyTarget);
+  const beforeApplyCaptureCount = Atomics.load(captureView, 0);
+  const beforeApplyRms = captureWindowRms(
+    beforeApplyCaptureCount - captureWindowSamples, captureWindowSamples,
+  );
+  if (!activeSource || DEFAULT_PARAMETERS.cleanBoostDb !== 12 ||
+      workletNode !== originalNode || beforeApplyRms <= 1e-4) {
+    throw new Error("The imported snapshot changed live tone state before the explicit apply click.");
+  }
+  sessionRecordToneApplyButton.click();
+  await sessionRecordToneApplyTask;
+  const toneApplyResult = sessionRecordToneApplyResult;
+  if (!toneApplyResult?.applied || !toneApplyResult.result?.accepted ||
+      toneApplyResult.result.captureSampleCount < beforeApplyCaptureCount ||
+      toneApplyResult.result.captureSampleCount % reference.channels !== 0 ||
+      DEFAULT_PARAMETERS.cleanBoostDb !== 0 || !activeSource ||
+      JSON.stringify(enabledEffects()) !==
+        JSON.stringify(toneSnapshot.tone.enabled_effect_slots) ||
+      workletNode !== originalNode || wasmMemoryBytes !== originalMemoryBytes ||
+      chainMemoryBytes !== originalChainBytes) {
+    throw new Error(`Explicit tone apply did not update the existing live scene cleanly: ${JSON.stringify({
+      accepted: toneApplyResult?.result?.accepted,
+      captureSampleCount: toneApplyResult?.result?.captureSampleCount,
+      beforeApplyCaptureCount,
+      cleanBoostDb: DEFAULT_PARAMETERS.cleanBoostDb,
+      activeSource: activeSource !== null,
+      sameWorklet: workletNode === originalNode,
+      wasmMemoryBytes,
+      originalMemoryBytes,
+      chainMemoryBytes,
+      originalChainBytes,
+    })}.`);
+  }
+  const afterApplyStart = toneApplyResult.result.captureSampleCount +
+    512 * reference.channels;
+  await waitForCapture(captureView, afterApplyStart + captureWindowSamples);
+  const afterApplyRms = captureWindowRms(afterApplyStart, captureWindowSamples);
+  const boundaryRms = captureWindowRms(
+    Math.max(0, toneApplyResult.result.captureSampleCount - 256 * reference.channels),
+    512 * reference.channels,
+  );
+  const minimumRmsChange = Math.max(1e-5, beforeApplyRms * 0.03);
+  if (afterApplyRms <= 1e-4 || boundaryRms <= 1e-5 ||
+      Math.abs(afterApplyRms - beforeApplyRms) <= minimumRmsChange ||
+      !activeSource || workletNode !== originalNode) {
+    throw new Error(`The explicit browser tone apply did not produce a continuous, audible live change: ${JSON.stringify({
+      beforeApplyRms,
+      afterApplyRms,
+      boundaryRms,
+      minimumRmsChange,
+      activeSource: activeSource !== null,
+      sameWorklet: workletNode === originalNode,
+    })}.`);
+  }
+  const audioStateBeforeCatalogMismatch = {
+    cleanBoostDb: Number(DEFAULT_PARAMETERS.cleanBoostDb),
+    enabled: enabledEffects(),
+    node: workletNode,
+    wasmMemoryBytes,
+    chainMemoryBytes,
+  };
+  const incompatibleSnapshot = {
+    ...toneSnapshot,
+    effect_catalog: {
+      ...toneSnapshot.effect_catalog,
+      version: toneSnapshot.effect_catalog.version + 1,
+    },
+  };
+  const incompatibleSnapshotBlob = nameBlob(
+    new Blob([JSON.stringify(incompatibleSnapshot)], { type: "application/json" }),
+    fileNames.toneSnapshot,
+  );
+  const captureCountBeforeCatalogMismatch = Atomics.load(captureView, 0);
+  const importTaskBeforeCatalogMismatch = sessionRecordToneApplyTask;
+  const unsupportedRestored = await importSessionRecordingFiles([
+    importFiles[0], importFiles[1], importFiles[2], incompatibleSnapshotBlob,
+  ]);
+  sessionRecordToneApplyButton.click();
+  await waitForCapture(
+    captureView, captureCountBeforeCatalogMismatch + 128 * reference.channels,
+  );
+  if (sessionRecordResult !== unsupportedRestored ||
+      sessionRecordImportedToneScene !== null || !sessionRecordToneApplyButton.hidden ||
+      !sessionRecordToneApplyButton.disabled ||
+      !sessionRecordStatus.textContent.includes("unsupported") ||
+      DEFAULT_PARAMETERS.cleanBoostDb !== audioStateBeforeCatalogMismatch.cleanBoostDb ||
+      JSON.stringify(enabledEffects()) !== JSON.stringify(audioStateBeforeCatalogMismatch.enabled) ||
+      workletNode !== audioStateBeforeCatalogMismatch.node ||
+      wasmMemoryBytes !== audioStateBeforeCatalogMismatch.wasmMemoryBytes ||
+      chainMemoryBytes !== audioStateBeforeCatalogMismatch.chainMemoryBytes ||
+      sessionRecordToneApplyTask !== importTaskBeforeCatalogMismatch || !activeSource ||
+      Atomics.load(captureView, 0) <= captureCountBeforeCatalogMismatch) {
+    throw new Error("A mismatched catalog snapshot changed the active audio route or exposed an apply action.");
+  }
+  const catalogMismatchPreservedAudio = true;
+  stopSource(false);
+  await waitForBrowserSmokeWorkletBarrier(false);
+  globalBypass.checked = originalGlobalBypass;
+  inputMute.checked = originalInputMute;
+  setCleanBoostUi(originalCleanBoostDb);
+  originalNode.port.postMessage({
+    type: "global-bypass", value: originalGlobalBypass,
+  });
+  originalNode.port.postMessage({ type: "input-mute", value: originalInputMute });
+  originalNode.port.postMessage({ type: "clean-boost", value: originalCleanBoostDb });
+  effectCheckboxes.forEach((box, index) => {
+    box.checked = originalEnabledMask[index];
+    originalNode.port.postMessage({
+      type: "enable", index, value: originalEnabledMask[index],
+    });
+  });
+  await waitForBrowserSmokeWorkletBarrier(false);
   return {
     format: "frame-aligned dry + processed PCM16 WAV pair",
     sourceRms,
@@ -48109,6 +48364,17 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
       invalidImportPreservedVisibleTake: true,
       restoredFileBackingReferences: true,
       restoredTrimmedRange,
+    },
+    toneApply: {
+      explicitClickRequired: true,
+      appliedSupportedBrowserSubset: true,
+      sameWorkletDuringLiveApply: true,
+      livePlaybackContinued: true,
+      beforeApplyRms,
+      afterApplyRms,
+      boundaryRms,
+      catalogMismatchPreservedAudio,
+      catalogMismatchReportedUnsupported: true,
     },
     sameWorklet: true,
     addedDspStages: 0,

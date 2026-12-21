@@ -603,6 +603,19 @@ Public main was rechecked on 2026-12-22 and still equals the pinned `d1c6c58d9d4
 | Build, installer, signing and publication operations | The pinned source repository includes [BUILDING.md](https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/BUILDING.md), [Windows installer notes](https://github.com/gbenselum/tonegrid-source/tree/d1c6c58d9d4c36f3e6686228d0570c43df66004e/installer/windows), [PREPARATION-VALIDATION.md](https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/PREPARATION-VALIDATION.md), [CODE_SIGNING_POLICY.md](https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/CODE_SIGNING_POLICY.md), [SECURITY.md](https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/SECURITY.md), and third-party license/source manifests ([index](https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/THIRD-PARTY-LICENSE-INDEX.json), [preparation](https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/SOURCE-PREPARATION.json), [publication status](https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/PUBLICATION-STATUS.json)). | These are repository release practices, not pedalboard features. Multifx retains its own build, license, security, and release policies; do not import ToneGrid installer/signing configuration, release metadata, or `.github` workflows. GitHub Actions changes remain out of scope. |
 | VST3 and TONE3000 | Optional plugin hosting and a remote model-library path. | The read-only audit is complete; neither integration is enabled. SDK/runtime trust, licensing, user consent, creator rights, branding, and retention gates remain open below. |
 
+### Browser recording-start tone snapshot apply
+
+An imported four-file take bundle can expose **Apply supported start tone** only
+when its recording-start sidecar validates against the exact current browser
+effect-catalog ID, version, slot count, scene schema, and strict supported-field
+allowlist. Applying requires an explicit click and reuses the existing scene
+transition path. A mismatch leaves the active route unchanged; compatible apply
+does not restore NAM/Cabinet assets, interface calibration, or controller
+bindings and does not promise a full re-render of the take. HeadlessChrome 151
+on local Guitar-TECHS stereo DI verifies the same Worklet stays active and
+capture continues; recorded RMS changes from 0.194666 to 0.041494 after apply.
+No DSP stage, WASM bytes, or PCM conversions are added inside the effect chain.
+
 ### Importing a browser language pack
 
 Use **Audio setup & language** in the top bar to select English or Indonesian,

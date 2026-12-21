@@ -4,6 +4,9 @@ import assert from "node:assert/strict";
 import {
   completeSessionToneSnapshot,
   createSessionToneSnapshot,
+  parseSessionToneSnapshotForApply,
+  SESSION_TONE_EFFECT_CATALOG_ID,
+  SESSION_TONE_EFFECT_CATALOG_VERSION,
 } from "../web/session_tone_snapshot.mjs";
 
 const takeId = "4c9dc3f4-6b95-4fd8-8b0b-0c1d9b57c42e";
@@ -133,4 +136,75 @@ test("rejects malformed identifiers, masks, and take dimension mismatches", () =
   assert.throws(() => completeSessionToneSnapshot(startText, {
     frames: 0, sampleRate: 48000, dryChannels: 2, channels: 2, droppedFrames: 0,
   }), /frames/);
+});
+
+test("projects only a strictly validated snapshot for the exact current browser catalog", () => {
+  const completedText = completeSessionToneSnapshot(snapshotText(), {
+    frames: 12345,
+    sampleRate: 48000,
+    dryChannels: 2,
+    channels: 2,
+    droppedFrames: 0,
+  });
+  const scene = parseSessionToneSnapshotForApply(completedText, {
+    id: SESSION_TONE_EFFECT_CATALOG_ID,
+    version: SESSION_TONE_EFFECT_CATALOG_VERSION,
+    slotCount: 3,
+    sceneSchemaVersion: 18,
+  });
+  assert.equal(scene.name, "Recording start");
+  assert.equal(scene.source_schema_version, 18);
+  assert.deepEqual(scene.enabled, [true, false, true]);
+  assert.equal(scene.cleanBoostDb, 3.5);
+  assert.equal(scene.outputDsp.delay.time_ms, 350);
+  assert.equal(scene.parameters["tone-tilt"].gain_db, -1.25);
+  assert.throws(() => parseSessionToneSnapshotForApply(completedText, {
+    id: SESSION_TONE_EFFECT_CATALOG_ID,
+    version: SESSION_TONE_EFFECT_CATALOG_VERSION + 1,
+    slotCount: 3,
+    sceneSchemaVersion: 18,
+  }), /catalog is unsupported/);
+  assert.throws(() => parseSessionToneSnapshotForApply(completedText, {
+    id: SESSION_TONE_EFFECT_CATALOG_ID,
+    version: SESSION_TONE_EFFECT_CATALOG_VERSION,
+    slotCount: 4,
+    sceneSchemaVersion: 18,
+  }), /catalog is unsupported/);
+  assert.throws(() => parseSessionToneSnapshotForApply(completedText, {
+    id: "other.browser-effect-slots",
+    version: SESSION_TONE_EFFECT_CATALOG_VERSION,
+    slotCount: 3,
+    sceneSchemaVersion: 18,
+  }), /catalog is unsupported/);
+});
+
+test("rejects unsupported snapshot fields instead of silently filtering them during apply", () => {
+  const completed = JSON.parse(completeSessionToneSnapshot(snapshotText(), {
+    frames: 12345,
+    sampleRate: 48000,
+    dryChannels: 2,
+    channels: 2,
+    droppedFrames: 0,
+  }));
+  const expectedCatalog = {
+    id: SESSION_TONE_EFFECT_CATALOG_ID,
+    version: SESSION_TONE_EFFECT_CATALOG_VERSION,
+    slotCount: 3,
+    sceneSchemaVersion: 18,
+  };
+  const unknownOutputSetting = structuredClone(completed);
+  unknownOutputSetting.tone.output_dsp.delay.unknown_field = 1;
+  assert.throws(() => parseSessionToneSnapshotForApply(
+    JSON.stringify(unknownOutputSetting), expectedCatalog,
+  ), /unsupported field/);
+  const unknownSnapshotSetting = structuredClone(completed);
+  unknownSnapshotSetting.tone.unknown_field = true;
+  assert.throws(() => parseSessionToneSnapshotForApply(
+    JSON.stringify(unknownSnapshotSetting), expectedCatalog,
+  ), /unsupported field/);
+  const inconsistentCapture = structuredClone(completed);
+  inconsistentCapture.capture.truncated = true;
+  assert.throws(() => parseSessionToneSnapshotForApply(
+    JSON.stringify(inconsistentCapture), expectedCatalog,
+  ), /inconsistent/);
 });
