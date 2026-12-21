@@ -176,6 +176,13 @@ async function run() {
 
   const exportButton = editor.querySelector("#export-session-mix");
   const downloadLink = editor.querySelector("#download-session-mix");
+  const previewAudio = editor.querySelector("#preview-session-mix");
+  let previewPauseCalls = 0;
+  const pausePreview = previewAudio.pause.bind(previewAudio);
+  previewAudio.pause = () => {
+    previewPauseCalls += 1;
+    pausePreview();
+  };
   assert(!exportButton.disabled, "A saved project should enable offline WAV export.");
   editor.querySelector("#session-range-start").value = "2";
   editor.querySelector("#session-range-end").value = "1";
@@ -195,12 +202,29 @@ async function run() {
   const firstExport = exportUrls.get(firstExportUrl);
   assert(firstExport instanceof editorWindow.Blob && firstExport.type === "audio/wav",
     "Prepared export should be a local WAV Blob.");
+  assert(previewAudio && previewAudio.controls && !previewAudio.hidden &&
+    previewAudio.getAttribute("src") === firstExportUrl,
+  "The visible audio player should preview the exact WAV Blob offered for download.");
   const originalBytes = new Uint8Array(await loaded.takeFiles.get(TAKE_ID)
     .processedBlob.arrayBuffer());
   const exportedBytes = new Uint8Array(await firstExport.arrayBuffer());
   assert(originalBytes.length === exportedBytes.length &&
     originalBytes.every((byte, index) => byte === exportedBytes[index]),
   "A one-lane export should preserve the source processed PCM16 WAV bytes.");
+  editor.querySelector("#session-range-start").value = "2";
+  editor.querySelector("#session-range-end").value = "1";
+  exportButton.click();
+  await waitFor(() => editor.querySelector("#session-editor-status").dataset.state === "error",
+    "invalid replacement export range rejection");
+  assert(!previewAudio.hidden && downloadLink.getAttribute("href") === firstExportUrl &&
+    !revokedExportUrls.has(firstExportUrl),
+  "An invalid replacement range should preserve the still-valid preview and download.");
+  await previewAudio.play();
+  assert(previewAudio.currentSrc === firstExportUrl,
+    "Preview playback should use the same locally rendered processed WAV as the download.");
+  previewAudio.pause();
+  editor.querySelector("#session-range-start").value = "0";
+  editor.querySelector("#session-range-end").value = String(FRAMES);
   let downloadClickPrevented = false;
   downloadLink.addEventListener("click", (event) => {
     event.preventDefault();
@@ -218,11 +242,14 @@ async function run() {
   }));
   while (Date.now() <= loaded.updatedAt) await new Promise((resolve) => setTimeout(resolve, 2));
   await store.save({ document: loaded.document, takeFiles: exportTakeFiles, backingFiles: [] });
+  const stalePreviewPauseCalls = previewPauseCalls;
+  await previewAudio.play();
   exportButton.click();
   await waitFor(() => editor.querySelector("#session-editor-status").dataset.state === "conflict",
     "stale project rejection before export");
-  assert(downloadLink.hidden && revokedExportUrls.has(firstExportUrl),
-    "A changed project must invalidate the old WAV and refuse stale export.");
+  assert(downloadLink.hidden && previewAudio.hidden && !previewAudio.hasAttribute("src") &&
+    revokedExportUrls.has(firstExportUrl) && previewPauseCalls > stalePreviewPauseCalls,
+    "A changed project must stop preview and invalidate the old WAV and download.");
   editor.querySelector("#load-session-project").click();
   await waitFor(() => editor.querySelector("#session-editor-status").dataset.state === "loaded",
     "reload after stale export rejection");
@@ -261,6 +288,8 @@ async function run() {
   editor.querySelector("#session-range-start").value = "1";
   editor.querySelector("#session-range-end").value = "3";
   assert(!punchButton.disabled, "A valid imported take should enable guitar-lane punching.");
+  const punchPreviewPauseCalls = previewPauseCalls;
+  await previewAudio.play();
   punchButton.click();
   await waitFor(() => editor.querySelector("#session-editor-status").dataset.state === "saved",
     "punch replacement autosave");
@@ -275,8 +304,9 @@ async function run() {
     guitarOne.some((segment) => segment.take_id === punchedTakeId &&
       segment.timeline_start_frame === 1 && segment.source_start_frame === 0 && segment.frames === 2),
   "Punch should replace only the selected range and preserve both original source offsets.");
-  assert(downloadLink.hidden && revokedExportUrls.has(currentExportUrl),
-    "Punch should invalidate and release the export prepared from the previous revision.");
+  assert(downloadLink.hidden && previewAudio.hidden && !previewAudio.hasAttribute("src") &&
+    revokedExportUrls.has(currentExportUrl) && previewPauseCalls > punchPreviewPauseCalls,
+  "Punch should stop preview and release the prior revision's export.");
   editor.querySelector("#session-range-start").value = "1";
   editor.querySelector("#session-range-end").value = "3";
   exportButton.click();
@@ -294,6 +324,8 @@ async function run() {
   editor.querySelector("#session-track-select").value = "guitar-1";
   editor.querySelector("#session-range-start").value = "1";
   editor.querySelector("#session-range-end").value = "3";
+  const editPreviewPauseCalls = previewPauseCalls;
+  await previewAudio.play();
   editor.querySelector("#erase-session-range").click();
   await waitFor(() => editor.querySelector("#session-editor-status").dataset.state === "saved" &&
     editor.querySelector("#session-editor-timeline").textContent.includes("0–1 frames"),
@@ -306,8 +338,9 @@ async function run() {
     loaded.document.segments.some((segment) => segment.timeline_start_frame === 3 &&
       segment.source_start_frame === 3 && segment.frames === 1),
   "Erase after punch should preserve both original take source offsets.");
-  assert(downloadLink.hidden && revokedExportUrls.has(punchedExportUrl),
-    "Editing should invalidate and release an export made from the previous revision.");
+  assert(downloadLink.hidden && previewAudio.hidden && !previewAudio.hasAttribute("src") &&
+    revokedExportUrls.has(punchedExportUrl) && previewPauseCalls > editPreviewPauseCalls,
+  "Editing should stop preview and release the prior revision's export.");
   const beforeConflict = loaded.document;
 
   while (Date.now() <= loaded.updatedAt) await new Promise((resolve) => setTimeout(resolve, 2));
@@ -436,12 +469,15 @@ async function run() {
   iframe.remove();
   return {
     status: "passed",
-    checks: 48,
-    flow: "local take validation, PCM16 waveform draw, half-open drag selection, anchored zoom/pan/fit, project create/list/open, stereo WAV export, imported-take punch and exact-range render, attachment pruning, guitar/backing range erase autosave, stale-write rejection, reload",
+    checks: 54,
+    flow: "local take validation, PCM16 waveform draw, half-open drag selection, anchored zoom/pan/fit, project create/list/open, rendered processed-WAV preview/download, preview invalidation on stale/edit, imported-take punch and exact-range render, attachment pruning, guitar/backing range erase autosave, stale-write rejection, reload",
     callbackDspPercent: 0,
     callbackAudioBufferBytes: 0,
     callbackEndpointConversions: 0,
-    audioDeviceOpened: false,
+    liveAudioInputOpened: false,
+    audioContextCreated: false,
+    previewReusesExportBlob: true,
+    previewRerunsEffectGraph: false,
     filesUploaded: false,
   };
 }

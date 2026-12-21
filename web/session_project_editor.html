@@ -38,6 +38,7 @@
     .session-waveform-help { margin: .25rem 0; font-size: .9rem; }
     .session-view-controls { margin: .65rem 0; }
     .session-view-controls output { min-width: 14ch; color: #bcc9d0; }
+    #preview-session-mix { max-width: 100%; min-height: 2.5rem; }
     ol { margin-bottom: 0; padding-left: 1.5rem; }
     .resource-note { border-left: .25rem solid #4ea98a; padding-left: .75rem; }
     a { color: #8bd5ff; }
@@ -101,6 +102,8 @@
         <button id="punch-session-take" type="button" disabled>Punch imported take and autosave</button>
         <button id="export-session-mix" class="secondary" type="button" disabled>Prepare WAV export</button>
         <a id="download-session-mix" class="download-link" hidden>Download stereo PCM16 WAV</a>
+        <audio id="preview-session-mix" controls hidden preload="none"
+          aria-label="Preview rendered processed session mix"></audio>
         <button id="retry-session-save" class="secondary" type="button" hidden>Retry save</button>
       </div>
       <p class="hint">To punch a take, first import its manifest, dry/processed WAVs, and tone snapshot above. Choose Guitar 1 or Guitar 2 and a valid range; the first frames of the take replace that range without moving audio after it. Backing is edited separately.</p>
@@ -108,7 +111,7 @@
       <p id="session-editor-status" role="status" aria-live="polite" data-state="loading">Opening local project storage…</p>
     </section>
 
-    <p class="resource-note">Editing and waveform display use <strong>0% audio callback DSP</strong>, <strong>0 B callback audio memory</strong>, and <strong>0 endpoint conversions</strong>. Waveform reads stream at most 16,384 frames (65,536 B for stereo PCM16) at a time and retain at most 24,576 B of peak data per lane; three 2,048 × 72 canvas surfaces use about 1.69 MiB of pixel storage before browser overhead. Offline export uses 4,096-frame chunks with at most 65,536 B of transient sample workspace and a five-minute limit; the browser-managed output Blob can be larger. This editor does not open an audio device, play audio, or rebuild the saved tone graph.</p>
+    <p class="resource-note">Editing and waveform display use <strong>0% audio callback DSP</strong>, <strong>0 B callback audio memory</strong>, and <strong>0 endpoint conversions</strong>. Waveform reads stream at most 16,384 frames (65,536 B for stereo PCM16) at a time and retain at most 24,576 B of peak data per lane; three 2,048 × 72 canvas surfaces use about 1.69 MiB of pixel storage before browser overhead. Offline export uses 4,096-frame chunks with at most 65,536 B of transient sample workspace and a five-minute limit; the browser-managed output Blob can be larger. The preview plays the already-rendered processed WAV through the browser media element; it does not open live guitar input or reconstruct/rerun the saved effect graph.</p>
     <p><a href="/">Return to Multifx</a></p>
   </main>
   <script type="module" src="/web/session_project_editor.mjs"></script>

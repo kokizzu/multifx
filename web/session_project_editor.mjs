@@ -236,6 +236,7 @@ export function mountSessionProjectEditor(root, {
   const punchButton = requireElement(root, "punch-session-take");
   const exportButton = requireElement(root, "export-session-mix");
   const downloadLink = requireElement(root, "download-session-mix");
+  const previewAudio = requireElement(root, "preview-session-mix");
   const retryButton = requireElement(root, "retry-session-save");
   const status = requireElement(root, "session-editor-status");
   const summary = requireElement(root, "session-editor-summary");
@@ -265,6 +266,10 @@ export function mountSessionProjectEditor(root, {
 
   function clearExport() {
     const view = root.ownerDocument.defaultView;
+    previewAudio.pause();
+    previewAudio.removeAttribute("src");
+    previewAudio.load();
+    previewAudio.hidden = true;
     if (state.exportUrl) view.URL.revokeObjectURL(state.exportUrl);
     state.exportUrl = "";
     downloadLink.removeAttribute("href");
@@ -767,7 +772,7 @@ export function mountSessionProjectEditor(root, {
       await store.save(project);
       await refreshProjects(project.document.session_id);
       await loadSelectedProject();
-      setStatus("Project created and saved locally. Editing stays outside audio playback.",
+      setStatus("Project created and saved locally. Edits stay outside live effect processing.",
         "saved");
     } catch (error) {
       setStatus(error instanceof Error ? error.message : String(error), "error");
@@ -871,9 +876,11 @@ export function mountSessionProjectEditor(root, {
       downloadLink.download = `multifx-session-${state.document.session_id}-` +
         `${result.startFrame}-${result.endFrame}.wav`;
       downloadLink.hidden = false;
+      previewAudio.src = state.exportUrl;
+      previewAudio.hidden = false;
       const tracks = result.trackIds.map((trackId) => TRACK_LABELS[trackId] ?? trackId);
       setStatus(`Prepared ${result.frames} frames at ${result.sampleRate} Hz · ` +
-        `${result.wavBytes} bytes · ${tracks.join(", ")}. Download the WAV below.`,
+        `${result.wavBytes} bytes · ${tracks.join(", ")}. Preview or download the WAV below.`,
       "export-ready");
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -898,7 +905,7 @@ export function mountSessionProjectEditor(root, {
   setStatus("Opening local project storage…", "loading");
   refreshProjects().then(() => {
     root.dataset.ready = "true";
-    setStatus("Ready. Session files stay in this browser; no audio device is opened.", "ready");
+    setStatus("Ready. Session files stay in this browser; no live input is opened.", "ready");
   }).catch((error) => {
     setStatus(error instanceof Error ? error.message : String(error), "error");
   });
