@@ -2805,6 +2805,23 @@ verify-tonegrid-session-store-checkpoint:
 test-tonegrid-session-store-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_session_store_checkpoint.py
 
+# Bounded pure browser session timeline delete and punch edit research ledger.
+.PHONY: plan-tonegrid-session-edit-checkpoint \
+	apply-tonegrid-session-edit-checkpoint \
+	verify-tonegrid-session-edit-checkpoint \
+	test-tonegrid-session-edit-checkpoint
+plan-tonegrid-session-edit-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_session_edit_checkpoint.py plan
+
+apply-tonegrid-session-edit-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_session_edit_checkpoint.py apply
+
+verify-tonegrid-session-edit-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_session_edit_checkpoint.py verify
+
+test-tonegrid-session-edit-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_session_edit_checkpoint.py
+
 # Platform-neutral MIDI command/event core source-adoption checkpoint.
 .PHONY: plan-tonegrid-midi-controller-checkpoint \
 	apply-tonegrid-midi-controller-checkpoint \
