@@ -306,11 +306,22 @@ latency, and memory reporting aligned across the interface and DSP.
   JACK, accepts startup selection by collection plus safe relative path, and
   supports `cabinet next` while retaining the active named scene through the
   existing prepared graph handoff. A local prerecorded-guitar graph regression
-  reports 491,792 B settled and 962,620 B overlapping graph memory, zero callback
-  allocations, and a 0.00912251 maximum adjacent-sample step. Selection adds 0%
-  callback DSP; transition-overlap CPU is unmeasured. Native and desktop
-  graphical picker/state flows, Android full-app integration, asset-bearing
-  physical Windows/Linux playback, and transition-overlap CPU remain open.
+  reports 492,192 B settled, 963,020 B prepared overlap, and 492,644 B after
+  reclaim. Three Linux Release runs on an AMD Ryzen 9 5950X used existing local
+  prerecorded Guitar-TECHS DI at 48 kHz stereo / 128 frames with two generated
+  mono IRs. Callback wall-time p95 ranged from 0.021-0.038% of the 2.667 ms
+  budget with Cabinet bypassed, 2.312-2.673% active, and 4.332-5.615% during
+  prepared overlap; active-minus-bypass ranged from 2.274-2.650 percentage
+  points. Each run measured 2,000 steady callbacks per state and 64 alternating
+  prepared IR transitions (two callbacks each), with zero deadline misses or
+  callback allocations. Output remained finite and audible; the largest
+  adjacent-sample step across repeated transitions was 0.11088387. These are
+  host-specific callback wall-time measurements, not portable processor-cycle
+  figures; scheduler effects remain in the timing. Selection/recommendation
+  controls add 0% callback DSP and no audio buffer or endpoint/inter-effect
+  conversion. Native and desktop graphical picker/state flows, Android full-app
+  integration, asset-bearing live-host playback, and physical listening remain
+  open.
 - `make -s bench-cabinet-ir-library` measures the native scan/hash/decode,
   persistent-index refresh/load, and content-addressed package control paths
   with generated valid local WAV files. On one Linux Ryzen 9 5950X Release

@@ -75,6 +75,48 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid source adoption - Linux Cabinet IR callback and transition benchmark",
+      "date": "2026-12-21",
+      "category": "Cabinet IR prepared graph resource measurement",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "verified_at": "2026-12-21"
+      },
+      "workload": {
+        "host": "AMD Ryzen 9 5950X, x86_64 Linux, CMake Release.",
+        "audio": "The checked-in local prerecorded stereo Guitar-TECHS DI at 48 kHz and two generated 2,048-sample mono Cabinet IRs; no source or content assets from ToneGrid.",
+        "callback": "128 frames and a 2,666,666.7 ns budget. Bypassed and active routes each have 128 warmup and 2,000 measured callbacks. Prepared overlap uses 64 alternating exact IR selections and two timed callbacks per transition; request, preparation, and graph reclamation are outside callback timing.",
+        "method": "steady_clock wall-time around graph callbacks, with prerecorded input copying outside the timed region. The numbers are callback-budget observations, not processor-cycle counters."
+      },
+      "observed_p95_callback_budget_ranges": {
+        "bypassed_percent": "0.02100-0.03787",
+        "active_percent": "2.31157-2.67308",
+        "prepared_overlap_percent": "4.33211-5.61503",
+        "active_minus_bypass_percentage_points": "2.27370-2.64983"
+      },
+      "known_graph_memory_bytes": {
+        "settled": 492192,
+        "prepared_overlap": 963020,
+        "after_reclaim": 492644,
+        "qualification": "Known graph allocations only; allocator metadata and external runtime memory are excluded."
+      },
+      "continuity": "All three complete runs report zero 2.667 ms deadline misses and zero callback allocations. Repeated transitions stay finite and audible; the largest adjacent-sample step is 0.11088387.",
+      "verification": "make -s test-linux-jack-preset-graph passes 1/1 in three complete invocations. Benchmark and regression code is published in c70c0a544c9e7e00e2787e49b66a5e99df320184 on origin/main.",
+      "remaining": [
+        "Verify a user-selected asset-bearing Cabinet IR through physical Windows/WASAPI and Linux/JACK playback and listening.",
+        "Measure the corresponding physical Windows host callback budget; this Linux wall-time result is not portable DSP CPU."
+      ],
+      "official_sources": [
+        "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetProcessor.h"
+      ],
+      "qualification": "This measures Multifx's existing Cabinet IR processor and prepared graph, not recommendation lookup cost or ToneGrid DSP. The Windows/Linux recommendation control path still adds 0% callback DSP, no audio buffer, no ADC/DAC conversion, and no inter-effect conversion. Wall-time percentiles are host-specific and scheduler-sensitive; no physical endpoint, Windows timing, or human listening claim is made.",
+      "implementation_commit": "c70c0a544c9e7e00e2787e49b66a5e99df320184",
+      "status": "The Linux Cabinet callback and prepared-overlap benchmark is published and verified on origin/main. Three test runs pass with zero deadline misses or callback allocations. Live asset-bearing host playback, Windows timing, and physical listening remain open."
+    },
+    {
       "name": "ToneGrid-inspired Windows/Linux Cabinet IR recommendation host routes",
       "date": "2026-12-21",
       "category": "Cabinet IR recommendation host controls",
@@ -1435,7 +1477,7 @@
         "unmeasured": "Cabinet graph-transition overlap CPU was not isolated by this checkpoint. Physical JACK/PipeWire server/device playback, endpoint continuity, and human listening remain unverified."
       },
       "remaining": [
-        "Complete Cabinet IR host parity beyond the published browser preferences and Windows/Linux CLI routes: native and desktop graphical picker/state flows, Android app integration, asset-bearing live-host playback, and measured transition-overlap CPU/memory plus physical listening checks."
+        "Complete remaining Cabinet IR host parity beyond the published browser preferences and Windows/Linux CLI routes: native and desktop graphical picker/state flows, Android app integration, and verified asset-bearing Windows/Linux host playback. Linux graph callback wall-time and overlap-memory measurement is published; physical Windows/Linux/Android listening and device checks remain open."
       ],
       "official_sources": {
         "urls": [
@@ -16465,7 +16507,7 @@
         "linux_device_rate_adaptation": "Linux JACK fixed-rate graph adaptation is published in ce437bc8a8706c1ed6ff0cda2cd5712b8d0673c0 on upstream main. The 48 kHz Float32 graph adapts mismatched 8–192 kHz server rates once at each boundary and bypasses conversion at 48 kHz. The local A2 Guitar-TECHS run and five-rate effect-switch matrix pass without callback allocations, deadline misses, silent blocks, or converter underflows. Physical JACK/PipeWire routing, Windows endpoint playback, clock drift, round-trip latency, and listening remain manual.",
         "browser_session_mix": "The bounded offline browser session mixer is published in 03d6574d6739505e9aaf3583df9cbbabc681c2c0. Its six focused Node tests pass, alongside the existing timeline renderer and session codec/manifest/document/snapshot checks. It mixes up to two existing guitar timeline tracks in 4096-frame chunks with at most 65536 bytes of sample workspace and a five-minute export limit. User-facing editor wiring, a dedicated backing-track type, full-session persistence, native Windows/Linux/Android session parity, and full-duration browser heap/throughput measurements remain open.",
         "browser_session_persistence": "Bounded browser session-project persistence is published in 24251e9358dcc2fe70284b92844a4f3dc4ddedd5. Five Node store tests and 12 real-IndexedDB HeadlessChrome checks pass, with the existing document, backing, mix, render, recorder, and docs regressions. The store atomically saves validated session documents, take manifests and WAV attachments, per-take tone snapshots, and backing WAVs, capped at 16 projects and 1 GiB aggregate/per project. It adds 0% callback DSP, no callback buffers, and no live endpoint conversion. User-facing session editing and automatic save, complete tone-graph reconstruction, full-duration browser memory/throughput, and native Windows/Linux/Android session routes remain open.",
-        "cabinet_ir_recommendation_hosts": "Windows and Linux exact-hash Cabinet IR recommendation and lock host routes were published in 5f547dab6c45239cf6df7e499619a6e9a4eae9a7 on upstream main. Host, native store/attachment, prepared graph, and documentation checks pass. Complete asset-bearing live-host playback, graphical picker/state workflows, Android integration, overlap CPU/memory measurements, and physical listening remain open."
+        "cabinet_ir_recommendation_hosts": "Windows and Linux exact-hash Cabinet IR recommendation and lock host routes were published in 5f547dab6c45239cf6df7e499619a6e9a4eae9a7 on upstream main. The local Guitar-TECHS regression now measures bypassed, active, and prepared-overlap callback wall time over three Release runs; observed p95 ranges are 0.02100-0.03787%, 2.31157-2.67308%, and 4.33211-5.61503% of the 2.667 ms budget. Prepared overlap is 963,020 B of known graph memory, with zero callback allocations or deadline misses. See checkpoint c70c0a544c9e7e00e2787e49b66a5e99df320184. Actual asset-bearing live-host playback, GUI/Android flows, Windows timing, and physical listening remain open."
       },
       "remaining": [
         "ThreeBandDrive's 23 ordinary base controls now persist through native preset v1, browser scene v17, and browser native-v10 preset/share flows. User-facing custom-FIR import and prepared replacement, measured FIR phase alignment, Linux/Android live routes, Bass mode, and Bass Rack macros remain open; no ToneGrid code/assets or DSP/sound parity is claimed.",
@@ -16484,7 +16526,7 @@
         "Keep TONE3000 disabled until developer credentials, user-authorized OAuth PKCE, per-user download limits, creator attribution, upload consent, privacy/retention, and written terms are satisfied; never scrape, mirror, preload, rehost, or bundle its catalog.",
         "Keep the nine ToneGrid NAM identities, captures, IRs, lesson media, partner logos, presets, and other third-party content under their separate rights. Do not bundle them or claim generic effects reproduce capture identities; review AGPL compatibility before any direct source-code reuse.",
         "Complete manual phone/tablet layout, screen-reader, live guitar/tuner, physical audio-route, and human listening checks after the automated work is complete.",
-        "Complete Cabinet IR host parity beyond the published browser preferences and Windows/Linux CLI routes: native and desktop graphical picker/state flows, Android app integration, asset-bearing live-host playback, and measured transition-overlap CPU/memory plus physical listening checks."
+        "Complete remaining Cabinet IR host parity beyond the published browser preferences and Windows/Linux CLI routes: native and desktop graphical picker/state flows, Android app integration, and verified asset-bearing Windows/Linux host playback. Linux graph callback wall-time and overlap-memory measurement is published; physical Windows/Linux/Android listening and device checks remain open."
       ],
       "jam_learn_audit": {
         "checked_at": "2026-12-16",
@@ -17264,6 +17306,48 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "ToneGrid source adoption - Linux Cabinet IR callback and transition benchmark",
+      "date": "2026-12-21",
+      "category": "Cabinet IR prepared graph resource measurement",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "verified_at": "2026-12-21"
+      },
+      "workload": {
+        "host": "AMD Ryzen 9 5950X, x86_64 Linux, CMake Release.",
+        "audio": "The checked-in local prerecorded stereo Guitar-TECHS DI at 48 kHz and two generated 2,048-sample mono Cabinet IRs; no source or content assets from ToneGrid.",
+        "callback": "128 frames and a 2,666,666.7 ns budget. Bypassed and active routes each have 128 warmup and 2,000 measured callbacks. Prepared overlap uses 64 alternating exact IR selections and two timed callbacks per transition; request, preparation, and graph reclamation are outside callback timing.",
+        "method": "steady_clock wall-time around graph callbacks, with prerecorded input copying outside the timed region. The numbers are callback-budget observations, not processor-cycle counters."
+      },
+      "observed_p95_callback_budget_ranges": {
+        "bypassed_percent": "0.02100-0.03787",
+        "active_percent": "2.31157-2.67308",
+        "prepared_overlap_percent": "4.33211-5.61503",
+        "active_minus_bypass_percentage_points": "2.27370-2.64983"
+      },
+      "known_graph_memory_bytes": {
+        "settled": 492192,
+        "prepared_overlap": 963020,
+        "after_reclaim": 492644,
+        "qualification": "Known graph allocations only; allocator metadata and external runtime memory are excluded."
+      },
+      "continuity": "All three complete runs report zero 2.667 ms deadline misses and zero callback allocations. Repeated transitions stay finite and audible; the largest adjacent-sample step is 0.11088387.",
+      "verification": "make -s test-linux-jack-preset-graph passes 1/1 in three complete invocations. Benchmark and regression code is published in c70c0a544c9e7e00e2787e49b66a5e99df320184 on origin/main.",
+      "remaining": [
+        "Verify a user-selected asset-bearing Cabinet IR through physical Windows/WASAPI and Linux/JACK playback and listening.",
+        "Measure the corresponding physical Windows host callback budget; this Linux wall-time result is not portable DSP CPU."
+      ],
+      "official_sources": [
+        "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetProcessor.h"
+      ],
+      "qualification": "This measures Multifx's existing Cabinet IR processor and prepared graph, not recommendation lookup cost or ToneGrid DSP. The Windows/Linux recommendation control path still adds 0% callback DSP, no audio buffer, no ADC/DAC conversion, and no inter-effect conversion. Wall-time percentiles are host-specific and scheduler-sensitive; no physical endpoint, Windows timing, or human listening claim is made.",
+      "implementation_commit": "c70c0a544c9e7e00e2787e49b66a5e99df320184",
+      "status": "The Linux Cabinet callback and prepared-overlap benchmark is published and verified on origin/main. Three test runs pass with zero deadline misses or callback allocations. Live asset-bearing host playback, Windows timing, and physical listening remain open."
+    },
     {
       "name": "ToneGrid-inspired Windows/Linux Cabinet IR recommendation host routes",
       "date": "2026-12-21",
