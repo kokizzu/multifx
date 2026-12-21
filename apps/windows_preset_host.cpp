@@ -1,5 +1,6 @@
 #include "tabletfx/audio/preset_document.hpp"
 #include "tabletfx/audio/cabinet_ir_preset_attachment.hpp"
+#include "tabletfx/audio/cabinet_ir_recommendations.hpp"
 #include "tabletfx/audio/input_calibration_profile.hpp"
 #include "tabletfx/audio/global_audio_settings.hpp"
 #include "tabletfx/audio/midi_binding_document.hpp"
@@ -36,6 +37,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -62,10 +64,12 @@ struct Options final {
     std::filesystem::path calibration_reference_recording_path;
     std::filesystem::path cabinet_ir_user_library_path;
     std::filesystem::path cabinet_ir_factory_library_path;
+    std::filesystem::path cabinet_ir_recommendations_path;
     std::filesystem::path nam_user_library_path;
     std::string initial_scene;
     std::optional<std::pair<CabinetIrLibraryCollection, std::filesystem::path>>
         initial_cabinet_ir_selection;
+    std::optional<bool> cabinet_ir_recommendations_lock_override;
     struct NamSelection final {
         std::size_t slot_index = 0U;
         std::filesystem::path relative_path;
@@ -139,7 +143,8 @@ void print_usage(const char* executable) {
                  " [--cabinet-ir-library-user DIR]"
                  " [--cabinet-ir-library-factory DIR]"
                  " [--cabinet-ir-select user|factory RELATIVE_PATH]"
-                 " [--list-cabinet-irs]\n"
+                 " [--cabinet-ir-recommendations FILE]"
+                 " [--cabinet-ir-lock on|off] [--list-cabinet-irs]\n"
                  " [--nam-library-user DIR] [--nam-stage STAGE_ID]"
                  " [--nam-model-select SLOT_1_TO_9 RELATIVE_PATH STAGE_ID]"
                  " [--list-nam-models] [--list-nam-packs]\n"
@@ -156,6 +161,9 @@ void print_usage(const char* executable) {
               << " --preset FILE --cabinet-ir-select user|factory RELATIVE_PATH"
                  " --cabinet-ir-library-user DIR"
                  " [--cabinet-ir-library-factory DIR]\n"
+              << "       " << executable
+              << " --cabinet-ir-lock on|off"
+                 " [--cabinet-ir-recommendations FILE]\n"
               << "       " << executable
               << " --list-nam-models --nam-library-user DIR\n"
               << "       " << executable
@@ -190,6 +198,8 @@ void print_usage(const char* executable) {
               << "  w       save the active preset to the --save-as destination\n"
               << "  i       attach the next verified Cabinet IR and crossfade\n"
               << "  n       attach the next exact-hash NAM model to --nam-stage and crossfade\n"
+              << "  c       remember the active exact NAM/Cabinet pair\n"
+              << "  l       toggle the persistent automatic Cabinet recommendation lock\n"
               << "  m       learn a MIDI message for the active preset slot\n"
               << "  k       learn a MIDI message for the selected stage slot\n"
               << "  r       reload MIDI bindings from disk when Learn is idle\n"
@@ -206,6 +216,8 @@ void print_usage(const char* executable) {
               << "Missing or unreadable profiles keep calibration neutral.\n";
     std::cout << "Global gains and input gate default to %LOCALAPPDATA%\\Multifx\\global-audio.json;\n"
               << "CLI overrides and live gate changes are saved there.\n";
+    std::cout << "Cabinet recommendations default to %LOCALAPPDATA%\\Multifx\\cabinet-ir-recommendations.json;\n"
+              << "--cabinet-ir-recommendations FILE overrides that per-user file.\n";
     std::cout << "WinMM MIDI requires an explicit --midi-input INDEX. Bindings default to "
                  "%LOCALAPPDATA%\\Multifx\\midi-bindings.bin; "
                  "--midi-bindings FILE overrides it.\n";
@@ -237,6 +249,59 @@ std::optional<std::filesystem::path> default_global_audio_settings_path() {
     local_app_data.resize(written);
     return global_audio::windows_default_file_path(
         std::filesystem::path(local_app_data));
+}
+
+std::optional<std::filesystem::path>
+default_cabinet_ir_recommendations_path() {
+    const auto global_audio_path = default_global_audio_settings_path();
+    if (!global_audio_path || global_audio_path->parent_path().empty()) {
+        return std::nullopt;
+    }
+    return global_audio_path->parent_path() /
+           "cabinet-ir-recommendations.json";
+}
+
+bool load_cabinet_ir_recommendations_if_present(
+    const std::filesystem::path& path,
+    CabinetIrRecommendationStore& recommendations,
+    bool& invalid_file, std::string& error) {
+    invalid_file = false;
+    error.clear();
+    if (path.empty()) return true;
+    std::error_code filesystem_error;
+    const auto status = std::filesystem::symlink_status(path, filesystem_error);
+    if (filesystem_error == std::errc::no_such_file_or_directory ||
+        (!filesystem_error && status.type() ==
+                                  std::filesystem::file_type::not_found)) {
+        filesystem_error.clear();
+        return true;
+    }
+    if (filesystem_error || !std::filesystem::is_regular_file(status)) {
+        invalid_file = true;
+        error = "Cabinet IR recommendation file is not a regular local file";
+        return false;
+    }
+    if (!load_cabinet_ir_recommendations(path, recommendations, error)) {
+        invalid_file = true;
+        return false;
+    }
+    return true;
+}
+
+bool persist_cabinet_ir_recommendations(
+    const std::filesystem::path& path,
+    const CabinetIrRecommendationStore& recommendations,
+    const bool invalid_file, std::string& error) {
+    if (path.empty()) {
+        error = "no per-user Cabinet IR recommendation path is available; pass --cabinet-ir-recommendations FILE";
+        return false;
+    }
+    if (invalid_file) {
+        error = "the existing Cabinet IR recommendation file is invalid and was left untouched";
+        return false;
+    }
+    if (!global_audio::ensure_parent_directory(path, error)) return false;
+    return save_cabinet_ir_recommendations(path, recommendations, error);
 }
 
 void persist_global_audio_settings(
@@ -547,6 +612,27 @@ bool parse_options(int argc, char** argv, Options& options,
                 return false;
             }
             options.cabinet_ir_factory_library_path = argv[++index];
+        } else if (argument == "--cabinet-ir-recommendations") {
+            if (index + 1 >= argc || argv[index + 1][0] == '\0') {
+                error = "--cabinet-ir-recommendations requires a file path";
+                return false;
+            }
+            options.cabinet_ir_recommendations_path = argv[++index];
+        } else if (argument == "--cabinet-ir-lock") {
+            if (index + 1 >= argc) {
+                error = "--cabinet-ir-lock requires on or off";
+                return false;
+            }
+            const std::string_view lock_value(argv[index + 1]);
+            if (lock_value == "on") {
+                options.cabinet_ir_recommendations_lock_override = true;
+            } else if (lock_value == "off") {
+                options.cabinet_ir_recommendations_lock_override = false;
+            } else {
+                error = "--cabinet-ir-lock must be on or off";
+                return false;
+            }
+            ++index;
         } else if (argument == "--nam-library-user") {
             if (index + 1 >= argc || argv[index + 1][0] == '\0') {
                 error = "--nam-library-user requires a directory path";
@@ -786,12 +872,32 @@ bool parse_options(int argc, char** argv, Options& options,
             source.provenance = provenance;
         }
     }
+    const bool cabinet_ir_lock_only =
+        options.cabinet_ir_recommendations_lock_override.has_value() &&
+        options.preset_paths.empty() && !options.list_cabinet_irs &&
+        !options.list_nam_models && !options.list_nam_packs &&
+        !options.list_midi_inputs && !options.nam_import &&
+        !options.import_nam_pack && !options.offline_nam_pack_assignment &&
+        !options.initial_cabinet_ir_selection && !options.initial_nam_selection &&
+        !options.offline_nam_assignment;
     if (!options.help && options.preset_paths.empty() &&
         !options.list_cabinet_irs && !options.list_nam_models &&
         !options.list_nam_packs && !options.list_midi_inputs &&
         !options.nam_import &&
-        !options.import_nam_pack && !options.offline_nam_pack_assignment) {
+        !options.import_nam_pack && !options.offline_nam_pack_assignment &&
+        !cabinet_ir_lock_only) {
         error = "at least one --preset file is required";
+        return false;
+    }
+    if (options.cabinet_ir_recommendations_lock_override.has_value() &&
+        (options.list_cabinet_irs || options.list_nam_models ||
+         options.list_nam_packs || options.list_midi_inputs ||
+         options.nam_import || options.import_nam_pack ||
+         options.offline_nam_assignment ||
+         options.offline_nam_pack_assignment ||
+         options.initial_cabinet_ir_selection ||
+         options.initial_nam_selection)) {
+        error = "--cabinet-ir-lock cannot be combined with listing, import, assignment, or initial model-selection operations";
         return false;
     }
     if (options.list_midi_inputs &&
@@ -1049,6 +1155,68 @@ bool scene_stages(const PresetDocument& document, std::string_view scene_id,
     return true;
 }
 
+std::optional<std::string> preset_stage_asset_sha256(
+    const PresetDocument& document, const std::string_view scene_id,
+    const std::string_view stage_id, const std::string_view effect_id,
+    const std::string_view parameter_id,
+    const AssetKind expected_kind) {
+    std::vector<Stage> stages;
+    std::string error;
+    if (!scene_stages(document, scene_id, stages, error)) return std::nullopt;
+    const auto stage = std::find_if(
+        stages.begin(), stages.end(), [stage_id, effect_id](const Stage& item) {
+            return item.id == stage_id && item.effect_id == effect_id;
+        });
+    if (stage == stages.end()) return std::nullopt;
+    const auto parameter = std::find_if(
+        stage->parameters.begin(), stage->parameters.end(),
+        [parameter_id](const Parameter& item) { return item.id == parameter_id; });
+    if (parameter == stage->parameters.end() ||
+        parameter->type != ParameterType::asset) {
+        return std::nullopt;
+    }
+    const auto* asset_id = std::get_if<std::string>(&parameter->value);
+    if (asset_id == nullptr) return std::nullopt;
+    const auto asset = std::find_if(
+        document.assets.begin(), document.assets.end(),
+        [asset_id](const AssetRef& item) { return item.id == *asset_id; });
+    if (asset == document.assets.end() || asset->kind != expected_kind ||
+        asset->sha256.size() != 64U ||
+        !std::all_of(asset->sha256.begin(), asset->sha256.end(),
+                     [](const char value) {
+                         return (value >= '0' && value <= '9') ||
+                                (value >= 'a' && value <= 'f');
+                     })) {
+        return std::nullopt;
+    }
+    return asset->sha256;
+}
+
+std::optional<std::string> preset_nam_model_sha256(
+    const PresetDocument& document, const std::string_view scene_id,
+    const std::string_view stage_id) {
+    return preset_stage_asset_sha256(
+        document, scene_id, stage_id, "nam-amp", "model",
+        AssetKind::nam_model);
+}
+
+std::optional<std::string> preset_cabinet_ir_sha256(
+    const PresetDocument& document, const std::string_view scene_id) {
+    std::vector<Stage> stages;
+    std::string error;
+    if (!scene_stages(document, scene_id, stages, error)) return std::nullopt;
+    const Stage* only_cabinet = nullptr;
+    for (const auto& stage : stages) {
+        if (stage.effect_id != "cabinet-ir") continue;
+        if (only_cabinet != nullptr) return std::nullopt;
+        only_cabinet = &stage;
+    }
+    if (only_cabinet == nullptr) return std::nullopt;
+    return preset_stage_asset_sha256(
+        document, scene_id, only_cabinet->id, "cabinet-ir", "ir",
+        AssetKind::impulse_response);
+}
+
 bool stage_number(const Stage& stage, const std::string_view parameter_id,
                   const double default_value, const double minimum,
                   const double maximum, double& result, std::string& error) {
@@ -1224,6 +1392,44 @@ int main(int argc, char** argv) {
         return 0;
     }
     if (options.list_midi_inputs) return list_midi_inputs();
+
+    if (options.cabinet_ir_recommendations_path.empty()) {
+        options.cabinet_ir_recommendations_path =
+            default_cabinet_ir_recommendations_path().value_or(
+                std::filesystem::path{});
+    }
+    CabinetIrRecommendationStore cabinet_ir_recommendations;
+    bool cabinet_ir_recommendations_invalid = false;
+    std::string cabinet_ir_recommendations_error;
+    if (!load_cabinet_ir_recommendations_if_present(
+            options.cabinet_ir_recommendations_path,
+            cabinet_ir_recommendations,
+            cabinet_ir_recommendations_invalid,
+            cabinet_ir_recommendations_error)) {
+        std::cerr << "Warning: Cabinet IR recommendations were not loaded: "
+                  << cabinet_ir_recommendations_error
+                  << "; automatic recommendations are disabled and the file will not be overwritten.\n";
+    }
+    if (options.cabinet_ir_recommendations_lock_override.has_value()) {
+        auto candidate = cabinet_ir_recommendations;
+        candidate.set_locked(
+            *options.cabinet_ir_recommendations_lock_override);
+        const bool persisted = persist_cabinet_ir_recommendations(
+            options.cabinet_ir_recommendations_path, candidate,
+            cabinet_ir_recommendations_invalid,
+            cabinet_ir_recommendations_error);
+        cabinet_ir_recommendations = std::move(candidate);
+        if (persisted) {
+            std::cout << "Cabinet IR recommendation lock saved: "
+                      << (cabinet_ir_recommendations.locked() ? "on" : "off")
+                      << ".\n";
+        } else {
+            std::cerr << "Cabinet IR recommendation lock applies only to this session: "
+                      << cabinet_ir_recommendations_error << ".\n";
+            if (options.preset_paths.empty()) return 1;
+        }
+        if (options.preset_paths.empty()) return 0;
+    }
 
     if (options.import_nam_pack) {
         const auto imported = tabletfx::nam::import_user_nam_model_pack(
@@ -1512,6 +1718,42 @@ int main(int argc, char** argv) {
             }
             std::cout << "Initial Cabinet IR selected: "
                       << relative_path.generic_string() << "\n";
+        } else if (!cabinet_ir_library.entries.empty() &&
+                   !nam_runtime_stage_id.empty()) {
+            const auto model_hash = preset_nam_model_sha256(
+                presets.front(), options.initial_scene,
+                nam_runtime_stage_id);
+            const auto* recommended = model_hash
+                ? resolve_automatic_cabinet_ir_recommendation(
+                      cabinet_ir_recommendations, cabinet_ir_library,
+                      *model_hash)
+                : nullptr;
+            if (recommended != nullptr) {
+                auto candidate = presets.front();
+                const auto attached = attach_cabinet_ir_library_entry(
+                    cabinet_ir_library, *recommended, candidate,
+                    preset_asset_roots.front());
+                if (!attached.committed) {
+                    std::cerr << "Initial Cabinet IR recommendation was skipped; the preset remains unchanged: "
+                              << attached.error << '\n';
+                } else {
+                    presets.front() = std::move(candidate);
+                    const auto selected = std::find_if(
+                        cabinet_ir_library.entries.begin(),
+                        cabinet_ir_library.entries.end(),
+                        [recommended](const CabinetIrLibraryEntry& item) {
+                            return item.sha256 == recommended->sha256;
+                        });
+                    if (selected != cabinet_ir_library.entries.end()) {
+                        cabinet_ir_cursor =
+                            (static_cast<std::size_t>(
+                                 selected - cabinet_ir_library.entries.begin()) +
+                             1U) % cabinet_ir_library.entries.size();
+                    }
+                    std::cout << "Applied exact-hash Cabinet IR recommendation for NAM sha256="
+                              << *model_hash << ".\n";
+                }
+            }
         }
     }
 
@@ -1737,7 +1979,10 @@ int main(int argc, char** argv) {
     std::cout << "p preset | 0 base | 1..9 scene | s next scene | [ ] select | "
                  ", . move | "
                  "t toggle | e edit parameter | b MBC profile | w save as | ";
-    if (cabinet_ir_library_configured) std::cout << "i next cabinet IR | ";
+    if (cabinet_ir_library_configured) {
+        std::cout << "i next cabinet IR | c remember NAM/Cabinet pair | ";
+    }
+    std::cout << "l toggle automatic Cabinet lock | ";
     if (!nam_runtime_stage_id.empty()) {
         std::cout << "n next NAM model for " << nam_runtime_stage_id << " | ";
     }
@@ -1750,12 +1995,48 @@ int main(int argc, char** argv) {
     auto request_transition = [&](
         const PresetDocument& target, const std::size_t target_preset_index,
         const std::string_view target_scene,
-        const bool update_loaded_preset = false) {
+        const bool update_loaded_preset = false,
+        const bool apply_cabinet_ir_recommendation = false) {
         if (transition_pending) {
             std::cerr << "Previous graph transition or tail drain is still running.\n";
             return false;
         }
+        if (target_preset_index >= preset_asset_roots.size()) {
+            std::cerr << "Preset request rejected: target has no asset root.\n";
+            return false;
+        }
         try {
+            PresetDocument prepared_target = target;
+            const CabinetIrLibraryEntry* recommended = nullptr;
+            std::optional<std::string> model_hash;
+            bool recommendation_applied = false;
+            if (apply_cabinet_ir_recommendation &&
+                !nam_runtime_stage_id.empty() &&
+                cabinet_ir_library.complete &&
+                !cabinet_ir_library.from_persistent_cache &&
+                !cabinet_ir_library.entries.empty()) {
+                model_hash = preset_nam_model_sha256(
+                    prepared_target, target_scene, nam_runtime_stage_id);
+                if (model_hash) {
+                    recommended = resolve_automatic_cabinet_ir_recommendation(
+                        cabinet_ir_recommendations, cabinet_ir_library,
+                        *model_hash);
+                    if (recommended != nullptr) {
+                        const auto attached = attach_cabinet_ir_library_entry(
+                            cabinet_ir_library, *recommended, prepared_target,
+                            preset_asset_roots[target_preset_index]);
+                        if (!attached.committed) {
+                            std::cerr << "Cabinet IR recommendation for NAM sha256="
+                                      << *model_hash
+                                      << " could not be attached; the requested transition was rejected and active audio continues: "
+                                      << attached.error << '\n';
+                            return false;
+                        } else {
+                            recommendation_applied = true;
+                        }
+                    }
+                }
+            }
             GraphTailPolicy tail_policy;
             if (!outgoing_tail_policy(active_document, active_scene,
                                       runtime.sample_rate_hz, tail_policy, error)) {
@@ -1763,15 +2044,12 @@ int main(int argc, char** argv) {
                 return false;
             }
             PendingTransition candidate;
-            candidate.document = target;
+            candidate.document = prepared_target;
             candidate.preset_index = target_preset_index;
             candidate.scene_id.assign(target_scene);
-            candidate.update_loaded_preset = update_loaded_preset;
-            if (target_preset_index >= preset_asset_roots.size()) {
-                std::cerr << "Preset request rejected: target has no asset root.\n";
-                return false;
-            }
-            if (!processor.request(target, target_scene, tail_policy,
+            candidate.update_loaded_preset =
+                update_loaded_preset || recommendation_applied;
+            if (!processor.request(prepared_target, target_scene, tail_policy,
                                    preset_asset_roots[target_preset_index], error)) {
                 std::cerr << "Preset request rejected; active audio continues: "
                           << error << '\n';
@@ -1779,6 +2057,24 @@ int main(int argc, char** argv) {
             }
             pending = std::move(candidate);
             transition_pending = true;
+            if (recommendation_applied && recommended != nullptr) {
+                std::cout << "Queued exact-hash Cabinet IR recommendation for NAM sha256="
+                          << *model_hash << " and Cabinet IR sha256="
+                          << recommended->sha256
+                          << " in the same graph transition.\n";
+                const auto selected = std::find_if(
+                    cabinet_ir_library.entries.begin(),
+                    cabinet_ir_library.entries.end(),
+                    [recommended](const CabinetIrLibraryEntry& item) {
+                        return item.sha256 == recommended->sha256;
+                    });
+                if (selected != cabinet_ir_library.entries.end()) {
+                    cabinet_ir_cursor =
+                        (static_cast<std::size_t>(
+                             selected - cabinet_ir_library.entries.begin()) + 1U) %
+                        cabinet_ir_library.entries.size();
+                }
+            }
             return true;
         } catch (const std::exception& exception) {
             std::cerr << "Could not prepare preset switch: "
@@ -1852,7 +2148,8 @@ int main(int argc, char** argv) {
                 std::cout << "MIDI preset slot " << (target + 1U)
                           << " is not loaded.\n";
             } else if (target != active_preset_index) {
-                (void)request_transition(presets[target], target, {});
+                (void)request_transition(presets[target], target, {}, false,
+                                         true);
             }
             return;
         }
@@ -1934,7 +2231,7 @@ int main(int argc, char** argv) {
                                   << attached.error << '\n';
                     } else if (request_transition(
                                    modified, active_preset_index, active_scene,
-                                   true)) {
+                                   true, false)) {
                         std::cout << "Prepared Cabinet IR "
                                   << entry.relative_path.generic_string()
                                   << " for a gapless graph handoff.\n";
@@ -1962,12 +2259,70 @@ int main(int argc, char** argv) {
                                   << attached.error << '\n';
                     } else if (request_transition(
                                    modified, active_preset_index, active_scene,
-                                   true)) {
+                                   true, true)) {
                         std::cout << "Prepared NAM model sha256=" << entry.sha256
                                   << " for stage=" << nam_runtime_stage_id
-                                  << " through the gapless graph handoff.\n";
+                                  << " through one gapless graph handoff.\n";
                         nam_cursor = (nam_cursor + 1U) % nam_library.entries.size();
                     }
+                }
+            } else if (key == 'c' || key == 'C') {
+                if (transition_pending) {
+                    std::cout << "Wait for the active graph transition to finish before remembering a Cabinet IR recommendation.\n";
+                } else if (nam_runtime_stage_id.empty()) {
+                    std::cout << "Start with --nam-stage STAGE_ID or --nam-model-select to identify the active NAM model.\n";
+                } else if (cabinet_ir_library.entries.empty()) {
+                    std::cout << "Configure a fresh Cabinet IR library scan before remembering a recommendation.\n";
+                } else {
+                    const auto model_hash = preset_nam_model_sha256(
+                        active_document, active_scene, nam_runtime_stage_id);
+                    const auto cabinet_hash = preset_cabinet_ir_sha256(
+                        active_document, active_scene);
+                    if (!model_hash || !cabinet_hash) {
+                        std::cout << "The configured NAM stage and exactly one Cabinet IR asset must be present in the active scene before a recommendation can be remembered.\n";
+                    } else {
+                        auto candidate = cabinet_ir_recommendations;
+                        if (!candidate.set_recommendation(
+                                cabinet_ir_library, *model_hash,
+                                *cabinet_hash,
+                                cabinet_ir_recommendations_error)) {
+                            std::cerr << "Could not remember Cabinet IR recommendation: "
+                                      << cabinet_ir_recommendations_error << '\n';
+                        } else {
+                            const bool persisted =
+                                persist_cabinet_ir_recommendations(
+                                    options.cabinet_ir_recommendations_path,
+                                    candidate,
+                                    cabinet_ir_recommendations_invalid,
+                                    cabinet_ir_recommendations_error);
+                            cabinet_ir_recommendations = std::move(candidate);
+                            std::cout << "Remembered NAM sha256=" << *model_hash
+                                      << " to Cabinet IR sha256=" << *cabinet_hash;
+                            if (persisted) {
+                                std::cout << " and saved the recommendation.\n";
+                            } else {
+                                std::cout << " for this session only; it was not saved: "
+                                          << cabinet_ir_recommendations_error << '\n';
+                            }
+                        }
+                    }
+                }
+            } else if (key == 'l' || key == 'L') {
+                auto candidate = cabinet_ir_recommendations;
+                candidate.set_locked(!candidate.locked());
+                const bool persisted = persist_cabinet_ir_recommendations(
+                    options.cabinet_ir_recommendations_path, candidate,
+                    cabinet_ir_recommendations_invalid,
+                    cabinet_ir_recommendations_error);
+                cabinet_ir_recommendations = std::move(candidate);
+                std::cout << "Automatic Cabinet IR recommendations are "
+                          << (cabinet_ir_recommendations.locked()
+                                  ? "locked" : "unlocked");
+                if (persisted) {
+                    std::cout << " and the setting was saved.\n";
+                } else {
+                    std::cout << " for this session only; the setting was not saved: "
+                              << cabinet_ir_recommendations_error << '\n';
                 }
             } else if (key == 'm' || key == 'M') {
                 if (!midi_input.is_open()) {
@@ -2058,7 +2413,8 @@ int main(int argc, char** argv) {
                 } else {
                     const std::size_t next =
                         (active_preset_index + 1U) % presets.size();
-                    (void)request_transition(presets[next], next, {});
+                    (void)request_transition(presets[next], next, {}, false,
+                                             true);
                 }
             } else if (key >= '0' && key <= '9') {
                 const std::string_view scene_id = key == '0'
@@ -2075,7 +2431,7 @@ int main(int argc, char** argv) {
                 } else if (scene_id != active_scene) {
                     (void)request_transition(
                         presets[active_preset_index], active_preset_index,
-                        scene_id);
+                        scene_id, false, true);
                 }
             } else if ((key == 's' || key == 'S') &&
                        !presets[active_preset_index].scenes.empty()) {
@@ -2092,7 +2448,8 @@ int main(int argc, char** argv) {
                     ? std::string_view{}
                     : std::string_view(scenes[next].id);
                 (void)request_transition(
-                    presets[active_preset_index], active_preset_index, scene_id);
+                    presets[active_preset_index], active_preset_index, scene_id,
+                    false, true);
             } else if (key == '[' || key == ']') {
                 if (active_document.stages.empty()) {
                     std::cout << "This preset has no stages.\n";

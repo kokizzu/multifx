@@ -123,6 +123,35 @@ bool test_live_command_mapping() {
     ok = expect(parsed_cabinet &&
                     command.kind == LiveCommandKind::next_cabinet_ir,
                 "cabinet next maps to cycling the Cabinet IR") && ok;
+    const bool parsed_recommendation = parse_live_command(
+        "cabinet remember stage.nam", command, error);
+    ok = expect(parsed_recommendation &&
+                    command.kind ==
+                        LiveCommandKind::remember_cabinet_ir_recommendation &&
+                    command.stage_id == "stage.nam",
+                "cabinet remember selects one explicit NAM stage for exact-hash mapping") && ok;
+    const bool parsed_lock = parse_live_command(
+        "cabinet lock on", command, error);
+    ok = expect(parsed_lock &&
+                    command.kind ==
+                        LiveCommandKind::set_cabinet_ir_recommendation_lock &&
+                    command.cabinet_ir_recommendation_locked,
+                "cabinet lock on persists the automatic-selection lock") && ok;
+    const bool parsed_unlock = parse_live_command(
+        "cabinet lock off", command, error);
+    ok = expect(parsed_unlock &&
+                    command.kind ==
+                        LiveCommandKind::set_cabinet_ir_recommendation_lock &&
+                    !command.cabinet_ir_recommendation_locked,
+                "cabinet lock off re-enables automatic selection") && ok;
+    ok = expect(!parse_live_command("cabinet remember", command, error) &&
+                    !parse_live_command("cabinet lock maybe", command, error) &&
+                    !parse_live_command("cabinet remember stage.nam extra",
+                                        command, error) &&
+                    command.kind ==
+                        LiveCommandKind::set_cabinet_ir_recommendation_lock &&
+                    !command.cabinet_ir_recommendation_locked,
+                "malformed Cabinet recommendation commands preserve the previous command") && ok;
 
     const auto previous_kind = command.kind;
     ok = expect(!parse_live_command("scene", command, error) &&
@@ -133,7 +162,7 @@ bool test_live_command_mapping() {
     const bool accepted_bad_cabinet = parse_live_command(
         "cabinet previous", command, error);
     ok = expect(!accepted_bad_cabinet &&
-                    error == "cabinet syntax is: cabinet next" &&
+                    error == "cabinet syntax is: cabinet next | cabinet remember <NAM-STAGE-ID> | cabinet lock on|off" &&
                     command.kind == previous_cabinet_kind,
                 "invalid Cabinet IR command preserves the previous command") && ok;
     const bool accepted_unknown_bypass = parse_live_command(

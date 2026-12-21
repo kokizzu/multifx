@@ -27,6 +27,8 @@ enum class LiveCommandKind {
     set_input_gate_threshold,
     read_peaks,
     next_cabinet_ir,
+    remember_cabinet_ir_recommendation,
+    set_cabinet_ir_recommendation_lock,
     diagnostics,
     midi_learn_preset,
     midi_clear_preset,
@@ -46,6 +48,7 @@ struct LiveCommand {
     float gate_threshold_db = -62.0F;
     std::uint32_t preset_slot = 0U;
     std::uint32_t pedal_slot = 0U;
+    bool cabinet_ir_recommendation_locked = false;
 };
 
 inline constexpr std::uint32_t kMaximumMidiEventsPerCallback =
@@ -182,7 +185,8 @@ inline constexpr std::uint32_t kMaximumMidiEventsPerCallback =
                 "mbc-profiles, "
                 "input-gain <-24..12>, output-gain <-24..12>, "
                 "bypass <STAGE-ID> on|off, gate on|off, gate threshold <DB>, "
-                "meter, cabinet next, diagnostics, or help";
+                "meter, cabinet next|remember <NAM-STAGE-ID>|lock on|off, "
+                "diagnostics, or help";
         return false;
     }
 
@@ -250,11 +254,29 @@ inline constexpr std::uint32_t kMaximumMidiEventsPerCallback =
     } else if (action == "diagnostics") {
         candidate.kind = LiveCommandKind::diagnostics;
     } else if (action == "cabinet") {
-        if (next_token() != "next") {
-            error = "cabinet syntax is: cabinet next";
+        const auto operation = next_token();
+        if (operation == "next") {
+            candidate.kind = LiveCommandKind::next_cabinet_ir;
+        } else if (operation == "remember") {
+            const auto stage_id = next_token();
+            if (stage_id.empty()) {
+                error = "cabinet remember syntax is: cabinet remember <NAM-STAGE-ID>";
+                return false;
+            }
+            candidate.kind = LiveCommandKind::remember_cabinet_ir_recommendation;
+            candidate.stage_id.assign(stage_id);
+        } else if (operation == "lock") {
+            const auto state = next_token();
+            if (state != "on" && state != "off") {
+                error = "cabinet lock syntax is: cabinet lock on|off";
+                return false;
+            }
+            candidate.kind = LiveCommandKind::set_cabinet_ir_recommendation_lock;
+            candidate.cabinet_ir_recommendation_locked = state == "on";
+        } else {
+            error = "cabinet syntax is: cabinet next | cabinet remember <NAM-STAGE-ID> | cabinet lock on|off";
             return false;
         }
-        candidate.kind = LiveCommandKind::next_cabinet_ir;
     } else if (action == "midi") {
         const auto operation = next_token();
         if (operation == "bindings") {

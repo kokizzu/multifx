@@ -4,6 +4,7 @@
 #include "tabletfx/audio/input_calibration_measurement.hpp"
 #include "tabletfx/audio/global_audio_settings.hpp"
 #include "tabletfx/audio/cabinet_ir_library.hpp"
+#include "tabletfx/audio/cabinet_ir_recommendations.hpp"
 #include "tabletfx/audio/cabinet_ir_preset_attachment.hpp"
 #include "tabletfx/audio/preset_document.hpp"
 #include "tabletfx/audio/preset_tail_budget.hpp"
@@ -81,6 +82,9 @@ struct Options {
                             std::filesystem::path>> initial_cabinet_ir_selection;
     tabletfx::audio::CabinetIrLibraryScan cabinet_ir_library;
     std::optional<std::size_t> selected_cabinet_ir_index;
+    std::filesystem::path cabinet_ir_recommendations_path;
+    tabletfx::audio::CabinetIrRecommendationStore cabinet_ir_recommendations;
+    bool cabinet_ir_recommendations_store_invalid = false;
     std::filesystem::path input_calibration_profile_path;
     std::filesystem::path global_audio_settings_path;
     tabletfx::audio::global_audio::Settings global_audio_settings;
@@ -157,6 +161,10 @@ void print_usage(const char* program) {
         << "                         Scan local WAV libraries before JACK starts.\n"
         << "  --cabinet-ir-select user|factory RELATIVE_PATH\n"
         << "                         Attach one IR to the preset before playback.\n"
+        << "  --cabinet-ir-recommendations-file FILE\n"
+        << "                         Override the per-user NAM-to-IR preferences.\n"
+        << "                         Default: XDG_CONFIG_HOME/multifx/cabinet-ir-recommendations.json\n"
+        << "                         or HOME/.config/multifx/cabinet-ir-recommendations.json.\n"
         << "  --list-cabinet-irs     List configured library entries and exit.\n"
         << "  --nam-model-library-user DIR\n"
         << "                         Scan/import exact-hash NAM models and packs.\n"
@@ -280,7 +288,8 @@ void print_live_commands() {
                  "mbc-profiles, "
                  "input-gain <-24..12>, output-gain <-24..12>, "
                  "bypass <STAGE-ID> on|off, gate on|off, "
-                 "gate threshold <-80..-20>, meter, cabinet next, diagnostics, "
+                 "gate threshold <-80..-20>, meter, cabinet next, "
+                 "cabinet remember <NAM-STAGE-ID>, cabinet lock on|off, diagnostics, "
                  "midi learn preset <0-127>, midi clear preset <0-127>, "
                  "midi learn pedal <0-63>, midi clear pedal <0-63>, "
                  "midi bindings, help\n"
@@ -315,6 +324,270 @@ bool valid_sha256(std::string_view value) noexcept {
             return (character >= '0' && character <= '9') ||
                    (character >= 'a' && character <= 'f');
         });
+}
+
+std::optional<std::filesystem::path>
+default_cabinet_ir_recommendations_path() {
+    const auto global_audio_path = default_global_audio_settings_path();
+    if (!global_audio_path) return std::nullopt;
+    return global_audio_path->parent_path() /
+           "cabinet-ir-recommendations.json";
+}
+
+void load_cabinet_ir_recommendations(Options& options) {
+    if (options.cabinet_ir_recommendations_path.empty()) return;
+    std::error_code filesystem_error;
+    const bool exists = std::filesystem::exists(
+        options.cabinet_ir_recommendations_path, filesystem_error);
+    if (filesystem_error) {
+        options.cabinet_ir_recommendations_store_invalid = true;
+        std::cerr << "Warning: Cabinet IR recommendation preferences could not "
+                     "be inspected; automatic selection stays disabled: "
+                  << filesystem_error.message() << '\n';
+        return;
+    }
+    if (!exists) return;
+    std::string error;
+    if (!tabletfx::audio::load_cabinet_ir_recommendations(
+            options.cabinet_ir_recommendations_path,
+            options.cabinet_ir_recommendations, error)) {
+        options.cabinet_ir_recommendations_store_invalid = true;
+        std::cerr << "Warning: Cabinet IR recommendation preferences are invalid; "
+                     "automatic selection stays disabled and the file is preserved: "
+                  << error << '\n';
+    }
+}
+
+bool save_cabinet_ir_recommendations(
+    const Options& options,
+    const tabletfx::audio::CabinetIrRecommendationStore& candidate,
+    std::string& error) {
+    if (options.cabinet_ir_recommendations_store_invalid) {
+        error = "the existing Cabinet IR preference file is invalid and was preserved";
+        return false;
+    }
+    if (options.cabinet_ir_recommendations_path.empty()) {
+        error = "no persistent Cabinet IR preference path is available";
+        return false;
+    }
+    const auto parent = options.cabinet_ir_recommendations_path.parent_path();
+    if (!parent.empty()) {
+        std::error_code filesystem_error;
+        std::filesystem::create_directories(parent, filesystem_error);
+        if (filesystem_error ||
+            !std::filesystem::is_directory(parent, filesystem_error) ||
+            filesystem_error) {
+            error = "Cabinet IR preference directory is unavailable";
+            return false;
+        }
+    }
+    return tabletfx::audio::save_cabinet_ir_recommendations(
+        options.cabinet_ir_recommendations_path, candidate, error);
+}
+
+const tabletfx::audio::preset::Parameter* effective_stage_parameter(
+    const PresetDocument& document, const std::string_view scene_id,
+    const tabletfx::audio::preset::Stage& stage,
+    const std::string_view parameter_id) {
+    if (!scene_id.empty()) {
+        const auto scene = std::find_if(
+            document.scenes.begin(), document.scenes.end(),
+            [scene_id](const tabletfx::audio::preset::Scene& item) {
+                return item.id == scene_id;
+            });
+        if (scene != document.scenes.end()) {
+            const auto override_value = std::find_if(
+                scene->overrides.begin(), scene->overrides.end(),
+                [&stage](const tabletfx::audio::preset::SceneOverride& item) {
+                    return item.stage_id == stage.id;
+                });
+            if (override_value != scene->overrides.end()) {
+                const auto parameter = std::find_if(
+                    override_value->parameters.begin(),
+                    override_value->parameters.end(),
+                    [parameter_id](const tabletfx::audio::preset::Parameter& item) {
+                        return item.id == parameter_id;
+                    });
+                if (parameter != override_value->parameters.end()) {
+                    return &*parameter;
+                }
+            }
+        }
+    }
+    const auto parameter = std::find_if(
+        stage.parameters.begin(), stage.parameters.end(),
+        [parameter_id](const tabletfx::audio::preset::Parameter& item) {
+            return item.id == parameter_id;
+        });
+    return parameter == stage.parameters.end() ? nullptr : &*parameter;
+}
+
+const tabletfx::audio::preset::AssetRef* find_nam_model_asset(
+    const PresetDocument& document, const std::string_view scene_id,
+    const std::string_view stage_id) {
+    const tabletfx::audio::preset::Stage* selected_stage = nullptr;
+    for (const auto& stage : document.stages) {
+        if (stage.effect_id != "nam-amp" ||
+            (!stage_id.empty() && stage.id != stage_id)) {
+            continue;
+        }
+        if (selected_stage != nullptr) return nullptr;
+        selected_stage = &stage;
+    }
+    if (selected_stage == nullptr) return nullptr;
+    const auto* parameter = effective_stage_parameter(
+        document, scene_id, *selected_stage, "model");
+    const auto* asset_id = parameter == nullptr ||
+            parameter->type != ParameterType::asset
+        ? nullptr : std::get_if<std::string>(&parameter->value);
+    if (asset_id == nullptr || asset_id->empty()) return nullptr;
+    const auto asset = std::find_if(
+        document.assets.begin(), document.assets.end(),
+        [asset_id](const tabletfx::audio::preset::AssetRef& item) {
+            return item.id == *asset_id &&
+                   item.kind == tabletfx::audio::preset::AssetKind::nam_model;
+        });
+    return asset == document.assets.end() || !valid_sha256(asset->sha256)
+        ? nullptr : &*asset;
+}
+
+const tabletfx::audio::preset::AssetRef* find_current_cabinet_ir_asset(
+    const PresetDocument& document, const std::string_view scene_id) {
+    const tabletfx::audio::preset::Stage* selected_stage = nullptr;
+    for (const auto& stage : document.stages) {
+        if (stage.effect_id != "cabinet-ir") continue;
+        if (selected_stage != nullptr) return nullptr;
+        selected_stage = &stage;
+    }
+    if (selected_stage == nullptr) return nullptr;
+    const auto* parameter = effective_stage_parameter(
+        document, scene_id, *selected_stage, "ir");
+    const auto* asset_id = parameter == nullptr ||
+            parameter->type != ParameterType::asset
+        ? nullptr : std::get_if<std::string>(&parameter->value);
+    if (asset_id == nullptr || asset_id->empty()) return nullptr;
+    const auto asset = std::find_if(
+        document.assets.begin(), document.assets.end(),
+        [asset_id](const tabletfx::audio::preset::AssetRef& item) {
+            return item.id == *asset_id &&
+                   item.kind == tabletfx::audio::preset::AssetKind::impulse_response;
+        });
+    return asset == document.assets.end() || !valid_sha256(asset->sha256)
+        ? nullptr : &*asset;
+}
+
+bool has_unique_cabinet_ir_stage(const PresetDocument& document) {
+    std::size_t count = 0U;
+    for (const auto& stage : document.stages) {
+        if (stage.effect_id == "cabinet-ir") ++count;
+    }
+    return count == 1U;
+}
+
+std::optional<std::size_t> current_cabinet_ir_library_index(
+    const Options& options, const PresetDocument& document,
+    const std::string_view scene_id) {
+    const auto* asset = find_current_cabinet_ir_asset(document, scene_id);
+    if (asset == nullptr) return std::nullopt;
+    const auto entry = std::find_if(
+        options.cabinet_ir_library.entries.begin(),
+        options.cabinet_ir_library.entries.end(),
+        [asset](const tabletfx::audio::CabinetIrLibraryEntry& item) {
+            return item.sha256 == asset->sha256;
+        });
+    if (entry == options.cabinet_ir_library.entries.end()) return std::nullopt;
+    return static_cast<std::size_t>(entry -
+        options.cabinet_ir_library.entries.begin());
+}
+
+bool apply_automatic_cabinet_ir_recommendation(
+    const Options& options, const PresetDocument& base_document,
+    const std::string_view scene_id, const std::filesystem::path& asset_root,
+    const std::string_view stage_id, PresetDocument& candidate,
+    std::string& candidate_scene,
+    std::optional<std::size_t>& selected_ir_index, bool& applied,
+    std::string& error) {
+    candidate = base_document;
+    candidate_scene.assign(scene_id);
+    selected_ir_index.reset();
+    applied = false;
+    if (options.cabinet_ir_recommendations.locked() ||
+        options.cabinet_ir_library.entries.empty() ||
+        !has_unique_cabinet_ir_stage(base_document)) {
+        error.clear();
+        return true;
+    }
+    const auto* model_asset = find_nam_model_asset(
+        base_document, scene_id, stage_id);
+    if (model_asset == nullptr) {
+        error.clear();
+        return true;
+    }
+    const auto* entry =
+        tabletfx::audio::resolve_automatic_cabinet_ir_recommendation(
+            options.cabinet_ir_recommendations,
+            options.cabinet_ir_library, model_asset->sha256);
+    if (entry == nullptr) {
+        error.clear();
+        return true;
+    }
+    PresetDocument replacement;
+    std::string replacement_scene;
+    if (!tabletfx::audio::linux_jack::prepare_cabinet_ir_selection(
+            options.cabinet_ir_library, *entry, base_document, scene_id,
+            asset_root, replacement, replacement_scene, error)) {
+        return false;
+    }
+    candidate = std::move(replacement);
+    candidate_scene = std::move(replacement_scene);
+    selected_ir_index = static_cast<std::size_t>(entry -
+        options.cabinet_ir_library.entries.data());
+    applied = true;
+    error.clear();
+    return true;
+}
+
+bool remember_current_cabinet_ir_recommendation(
+    Options& options, const PresetDocument& active_document,
+    const std::string_view active_scene, const std::string_view nam_stage_id,
+    std::string& error) {
+    if (!options.cabinet_ir_library.complete ||
+        options.cabinet_ir_library.from_persistent_cache) {
+        error = "remembering a recommendation requires a complete fresh Cabinet IR scan";
+        return false;
+    }
+    const auto* model_asset = find_nam_model_asset(
+        active_document, active_scene, nam_stage_id);
+    if (model_asset == nullptr) {
+        error = "the explicit NAM stage does not resolve to one exact model asset";
+        return false;
+    }
+    const auto* cabinet_asset = find_current_cabinet_ir_asset(
+        active_document, active_scene);
+    if (cabinet_asset == nullptr) {
+        error = "the active preset does not have one exact Cabinet IR asset";
+        return false;
+    }
+    const auto cabinet_entry = std::find_if(
+        options.cabinet_ir_library.entries.begin(),
+        options.cabinet_ir_library.entries.end(),
+        [cabinet_asset](const tabletfx::audio::CabinetIrLibraryEntry& item) {
+            return item.sha256 == cabinet_asset->sha256;
+        });
+    if (cabinet_entry == options.cabinet_ir_library.entries.end()) {
+        error = "the active Cabinet IR is not present in the complete fresh library scan";
+        return false;
+    }
+
+    auto candidate = options.cabinet_ir_recommendations;
+    if (!candidate.set_recommendation(
+            options.cabinet_ir_library, model_asset->sha256,
+            cabinet_entry->sha256, error) ||
+        !save_cabinet_ir_recommendations(options, candidate, error)) {
+        return false;
+    }
+    options.cabinet_ir_recommendations = std::move(candidate);
+    return true;
 }
 
 bool parse_options(int argc, char** argv, Options& options,
@@ -473,6 +746,16 @@ bool parse_options(int argc, char** argv, Options& options,
             options.initial_cabinet_ir_selection =
                 std::pair{selected_collection,
                           std::filesystem::path(relative_path)};
+            continue;
+        }
+        if (argument == "--cabinet-ir-recommendations-file") {
+            const auto value = next_value("--cabinet-ir-recommendations-file");
+            if (!error.empty()) return false;
+            if (value.empty()) {
+                error = "--cabinet-ir-recommendations-file must not be empty";
+                return false;
+            }
+            options.cabinet_ir_recommendations_path.assign(value);
             continue;
         }
         if (argument == "--nam-model-library-user") {
@@ -1260,6 +1543,19 @@ bool save_nam_selection_as_new_preset(
         error = "could not attach the exact-hash NAM model: " + attached.error;
         return false;
     }
+    PresetDocument recommended_candidate;
+    std::string recommended_scene;
+    std::optional<std::size_t> recommended_ir_index;
+    bool recommendation_applied = false;
+    if (!apply_automatic_cabinet_ir_recommendation(
+            options, candidate, {}, options.preset_asset_root,
+            selection.stage_id, recommended_candidate, recommended_scene,
+            recommended_ir_index, recommendation_applied, error)) {
+        error = "NAM assignment was not saved because its Cabinet IR recommendation failed: " +
+                error;
+        return false;
+    }
+    if (recommendation_applied) candidate = std::move(recommended_candidate);
     if (!tabletfx::audio::preset::save_as_file(
             absolute_destination, candidate, {absolute_input_path}, error)) {
         return false;
@@ -1292,6 +1588,19 @@ bool save_nam_pack_selection_as_new_preset(
         error = "could not attach the exact NAM pack member: " + attached.error;
         return false;
     }
+    PresetDocument recommended_candidate;
+    std::string recommended_scene;
+    std::optional<std::size_t> recommended_ir_index;
+    bool recommendation_applied = false;
+    if (!apply_automatic_cabinet_ir_recommendation(
+            options, candidate, {}, options.preset_asset_root,
+            selection.stage_id, recommended_candidate, recommended_scene,
+            recommended_ir_index, recommendation_applied, error)) {
+        error = "NAM pack assignment was not saved because its Cabinet IR recommendation failed: " +
+                error;
+        return false;
+    }
+    if (recommendation_applied) candidate = std::move(recommended_candidate);
     if (!tabletfx::audio::preset::save_as_file(
             absolute_destination, candidate, {absolute_input_path}, error)) {
         return false;
@@ -2105,6 +2414,43 @@ bool handle_live_command(
                   << command.pedal_slot << ".\n";
         return true;
     }
+    if (command.kind == LiveCommandKind::remember_cabinet_ir_recommendation) {
+        if (switch_pending) {
+            std::cerr << "Wait for the current graph transition before remembering a Cabinet IR recommendation.\n";
+            return false;
+        }
+        if (!remember_current_cabinet_ir_recommendation(
+                options, active_document, active_scene, command.stage_id, error)) {
+            std::cerr << "Cabinet IR recommendation was not saved: "
+                      << error << '\n';
+            return false;
+        }
+        const auto* model_asset = find_nam_model_asset(
+            active_document, active_scene, command.stage_id);
+        const auto* cabinet_asset = find_current_cabinet_ir_asset(
+            active_document, active_scene);
+        if (model_asset != nullptr && cabinet_asset != nullptr) {
+            std::cout << "Remembered Cabinet IR sha256=" << cabinet_asset->sha256
+                      << " for NAM sha256=" << model_asset->sha256
+                      << " stage=" << command.stage_id << ".\n";
+        }
+        return true;
+    }
+    if (command.kind == LiveCommandKind::set_cabinet_ir_recommendation_lock) {
+        auto candidate = options.cabinet_ir_recommendations;
+        candidate.set_locked(command.cabinet_ir_recommendation_locked);
+        if (!save_cabinet_ir_recommendations(options, candidate, error)) {
+            std::cerr << "Cabinet IR recommendation lock was not changed: "
+                      << error << '\n';
+            return false;
+        }
+        options.cabinet_ir_recommendations = std::move(candidate);
+        std::cout << "Automatic Cabinet IR recommendations are "
+                  << (options.cabinet_ir_recommendations.locked()
+                          ? "locked" : "unlocked")
+                  << " and persisted. Manual Cabinet IR selection remains available.\n";
+        return true;
+    }
     if (switch_pending) {
         std::cerr << "Live graph is still switching; retry after it completes.\n";
         return false;
@@ -2113,6 +2459,8 @@ bool handle_live_command(
     PresetDocument candidate;
     std::string candidate_scene;
     std::optional<std::size_t> next_cabinet_ir_index;
+    std::optional<std::size_t> recommended_cabinet_ir_index;
+    bool recommendation_applied = false;
     switch (command.kind) {
         case LiveCommandKind::select_base:
             candidate = options.preset_document;
@@ -2178,6 +2526,8 @@ bool handle_live_command(
             next_cabinet_ir_index = next_index;
             break;
         }
+        case LiveCommandKind::remember_cabinet_ir_recommendation:
+        case LiveCommandKind::set_cabinet_ir_recommendation_lock:
         case LiveCommandKind::help:
         case LiveCommandKind::diagnostics:
         case LiveCommandKind::list_multiband_profiles:
@@ -2192,6 +2542,24 @@ bool handle_live_command(
         case LiveCommandKind::midi_clear_pedal:
         case LiveCommandKind::midi_list_bindings:
             return true;
+    }
+
+    if (command.kind == LiveCommandKind::select_base ||
+        command.kind == LiveCommandKind::select_scene) {
+        PresetDocument recommended_candidate;
+        std::string recommended_scene;
+        if (!apply_automatic_cabinet_ir_recommendation(
+                options, candidate, candidate_scene, options.preset_asset_root,
+                {}, recommended_candidate, recommended_scene,
+                recommended_cabinet_ir_index, recommendation_applied, error)) {
+            std::cerr << "Scene/base change rejected; stored Cabinet IR could not "
+                         "be attached safely: " << error << '\n';
+            return false;
+        }
+        if (recommendation_applied) {
+            candidate = std::move(recommended_candidate);
+            candidate_scene = std::move(recommended_scene);
+        }
     }
 
     GraphTailPolicy tail_policy;
@@ -2211,6 +2579,14 @@ bool handle_live_command(
     if (next_cabinet_ir_index) {
         options.preset_document = active_document;
         options.selected_cabinet_ir_index = next_cabinet_ir_index;
+    } else if (recommendation_applied) {
+        options.preset_document = active_document;
+        options.selected_cabinet_ir_index = recommended_cabinet_ir_index;
+    } else if (command.kind == LiveCommandKind::select_base ||
+               command.kind == LiveCommandKind::select_scene) {
+        options.preset_document = active_document;
+        options.selected_cabinet_ir_index = current_cabinet_ir_library_index(
+            options, active_document, active_scene);
     } else if (command.kind == LiveCommandKind::set_multiband_profile) {
         // Keep the session's base and scene overrides coherent so later scene
         // changes in this process retain the selected profile parameters.
@@ -2225,6 +2601,12 @@ bool handle_live_command(
                               tabletfx::audio::CabinetIrLibraryCollection::user
                           ? "user" : "factory")
                   << '/' << entry.relative_path.generic_string() << ".\n";
+    } else if (recommendation_applied) {
+        const auto& entry = options.cabinet_ir_library.entries[
+            *recommended_cabinet_ir_index];
+        std::cout << "Queued exact-hash Cabinet IR recommendation for the NAM "
+                     "stage through the same no-gap graph handoff: "
+                  << entry.relative_path.generic_string() << ".\n";
     } else if (command.kind == LiveCommandKind::set_multiband_profile) {
         std::cout << "Queued project MBC profile " << command.profile_id
                   << " for stage " << command.stage_id;
@@ -2269,7 +2651,18 @@ bool queue_midi_preset_slot(
                   << error << '\n';
         return false;
     }
-    PresetDocument candidate = selected->document;
+    PresetDocument candidate;
+    std::string candidate_scene;
+    std::optional<std::size_t> recommended_ir_index;
+    bool recommendation_applied = false;
+    if (!apply_automatic_cabinet_ir_recommendation(
+            options, selected->document, {}, selected->asset_root, {},
+            candidate, candidate_scene, recommended_ir_index,
+            recommendation_applied, error)) {
+        std::cerr << "MIDI preset recall rejected; stored Cabinet IR could not "
+                     "be attached safely: " << error << '\n';
+        return false;
+    }
     if (!bridge.request(candidate, {}, tail_policy, selected->asset_root, error)) {
         std::cerr << "MIDI preset recall rejected; current graph remains active: "
                   << error << '\n';
@@ -2278,12 +2671,17 @@ bool queue_midi_preset_slot(
     options.preset_path = selected->path.string();
     options.preset_asset_root = selected->asset_root;
     options.preset_document = candidate;
-    options.selected_cabinet_ir_index.reset();
+    options.selected_cabinet_ir_index = recommendation_applied
+        ? recommended_ir_index
+        : current_cabinet_ir_library_index(options, candidate, {});
     active_document = std::move(candidate);
     active_scene.clear();
     switch_pending = true;
     std::cout << "Queued MIDI preset slot " << slot << " ("
-              << options.preset_path << ").\n";
+              << options.preset_path << ")"
+              << (recommendation_applied
+                      ? " with its exact-hash Cabinet IR recommendation.\n"
+                      : ".\n");
     return true;
 }
 
@@ -2965,6 +3363,12 @@ int main(int argc, char** argv) {
         print_cabinet_irs(options.cabinet_ir_library);
         return 0;
     }
+    if (options.cabinet_ir_recommendations_path.empty()) {
+        options.cabinet_ir_recommendations_path =
+            default_cabinet_ir_recommendations_path().value_or(
+                std::filesystem::path{});
+    }
+    load_cabinet_ir_recommendations(options);
     if (!options.preset_path.empty()) {
         if (!tabletfx::audio::preset::load_file(
                 options.preset_path, options.preset_document, error)) {
@@ -3074,6 +3478,30 @@ int main(int argc, char** argv) {
         if (options.list_scenes) {
             print_scenes(options.preset_document);
             return 0;
+        }
+        if (!options.initial_cabinet_ir_selection) {
+            PresetDocument candidate;
+            std::string candidate_scene;
+            std::optional<std::size_t> recommended_ir_index;
+            bool recommendation_applied = false;
+            if (!apply_automatic_cabinet_ir_recommendation(
+                    options, options.preset_document, options.initial_scene,
+                    options.preset_asset_root, {}, candidate, candidate_scene,
+                    recommended_ir_index, recommendation_applied, error)) {
+                std::cerr << "Could not prepare the stored Cabinet IR recommendation; "
+                             "the saved preset remains unchanged: "
+                          << error << '\n';
+            } else if (recommendation_applied) {
+                options.preset_document = std::move(candidate);
+                options.selected_cabinet_ir_index = recommended_ir_index;
+                std::cout << "Prepared exact-hash Cabinet IR recommendation for "
+                             "the initial NAM model.\n";
+            } else {
+                options.selected_cabinet_ir_index =
+                    current_cabinet_ir_library_index(
+                        options, options.preset_document,
+                        options.initial_scene);
+            }
         }
     }
     if (options.list_effects) {

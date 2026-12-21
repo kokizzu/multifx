@@ -163,6 +163,10 @@ def main() -> int:
              "--input-gate on|off", "--input-gate-threshold-db -80..-20",
              "g       toggle the global input gate",
              "v       consume and display post-trim input / final output peaks",
+             "--cabinet-ir-recommendations FILE", "--cabinet-ir-lock on|off",
+             "c       remember the active exact NAM/Cabinet pair",
+             "l       toggle the persistent automatic Cabinet recommendation lock",
+             "Cabinet recommendations default to %LOCALAPPDATA%\\Multifx\\cabinet-ir-recommendations.json",
              "--list-nam-packs", "--nam-pack-model SOURCE LABEL",
              "--nam-pack-assign PACK_ID SHA256 STAGE_ID",
              "--input-calibration-profile FILE",
@@ -197,6 +201,62 @@ def main() -> int:
             wine, environment, ["--input-calibration-profile"], 2,
             ("--input-calibration-profile requires a file path",), "stderr"
         ):
+            return 1
+        if not run_case(
+            wine, environment, ["--cabinet-ir-recommendations"], 2,
+            ("--cabinet-ir-recommendations requires a file path",), "stderr"
+        ):
+            return 1
+        if not run_case(
+            wine, environment, ["--cabinet-ir-lock", "maybe"], 2,
+            ("--cabinet-ir-lock must be on or off",), "stderr"
+        ):
+            return 1
+        recommendation_file = (
+            Path(prefix) / "user-config" / "cabinet-ir-recommendations.json"
+        )
+        if not run_case(
+            wine, environment,
+            ["--cabinet-ir-recommendations", wine_path(recommendation_file),
+             "--cabinet-ir-lock", "on"],
+            0,
+            ("Cabinet IR recommendation lock saved: on.",), "stdout"
+        ):
+            return 1
+        recommendation_document = json.loads(
+            recommendation_file.read_text(encoding="utf-8")
+        )
+        if recommendation_document.get("locked") is not True:
+            print("Windows preset-host did not persist the Cabinet recommendation lock", file=sys.stderr)
+            return 1
+        if not run_case(
+            wine, environment,
+            ["--cabinet-ir-recommendations", wine_path(recommendation_file),
+             "--cabinet-ir-lock", "off"],
+            0,
+            ("Cabinet IR recommendation lock saved: off.",), "stdout"
+        ):
+            return 1
+        recommendation_document = json.loads(
+            recommendation_file.read_text(encoding="utf-8")
+        )
+        if recommendation_document.get("locked") is not False:
+            print("Windows preset-host did not persist the Cabinet recommendation unlock", file=sys.stderr)
+            return 1
+        invalid_recommendation_file = Path(prefix) / "invalid-cabinet-recommendations.json"
+        invalid_recommendation_bytes = b"not valid json\n"
+        invalid_recommendation_file.write_bytes(invalid_recommendation_bytes)
+        if not run_case(
+            wine, environment,
+            ["--cabinet-ir-recommendations", wine_path(invalid_recommendation_file),
+             "--cabinet-ir-lock", "on"],
+            1,
+            ("existing Cabinet IR recommendation file is invalid and was left untouched",),
+            "stderr"
+        ):
+            return 1
+        if invalid_recommendation_file.read_bytes() != invalid_recommendation_bytes:
+            print("Windows preset-host overwrote an invalid Cabinet recommendation file", file=sys.stderr)
             return 1
         if not run_case(
             wine, environment, ["--calibration-reference-recording"], 2,
