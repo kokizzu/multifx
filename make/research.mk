@@ -3161,6 +3161,23 @@ verify-tonegrid-browser-tone-snapshot-checkpoint:
 test-tonegrid-browser-tone-snapshot-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_browser_tone_snapshot_checkpoint.py
 
+# ToneGrid browser recording-start tone apply research ledger.
+.PHONY: plan-tonegrid-browser-tone-apply-checkpoint \
+	apply-tonegrid-browser-tone-apply-checkpoint \
+	verify-tonegrid-browser-tone-apply-checkpoint \
+	test-tonegrid-browser-tone-apply-checkpoint
+plan-tonegrid-browser-tone-apply-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_tone_apply_checkpoint.py plan
+
+apply-tonegrid-browser-tone-apply-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_tone_apply_checkpoint.py apply
+
+verify-tonegrid-browser-tone-apply-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_tone_apply_checkpoint.py verify
+
+test-tonegrid-browser-tone-apply-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_browser_tone_apply_checkpoint.py
+
 # ToneGrid browser diagnostic export research ledger.
 .PHONY: plan-tonegrid-diagnostics-checkpoint \
 	apply-tonegrid-diagnostics-checkpoint \

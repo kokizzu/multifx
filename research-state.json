@@ -75,6 +75,43 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid source adoption — catalog-validated browser recording-start tone apply",
+      "date": "2026-12-22",
+      "device": "ToneGrid public main d1c6c58d9d4c36f3e6686228d0570c43df66004e; this is an independent browser-only apply action for Multifx's supported recording-start subset.",
+      "feature": "Allow an imported recording-start tone snapshot to explicitly apply only the browser scene fields supported by the exact current effect catalog.",
+      "category": "browser RECORD snapshot application",
+      "documented_controls": "The pinned ToneGrid main has RECORD/session/tone state. Multifx's browser snapshot apply is project-authored and does not claim the ToneGrid file format, full graph restoration, or DSP/sound parity.",
+      "project_controls": "An imported four-file take remains inert until the user explicitly clicks Apply supported start tone. The bounded parser requires the exact current browser effect-catalog ID/version/slot count and scene schema, rejects unknown fields, and projects only serialized browser scene settings. Application reuses the existing frame-boundary scene transition. NAM and Cabinet model/IR assets, device calibration, and controller bindings are excluded. The subset cannot reconstruct every source graph dependency or guarantee a full re-render of the recorded take.",
+      "verification": {
+        "schema_tests": "`make -s test-session-recorder-codec` passes 32 recorder, manifest, session, and snapshot tests. Snapshot cases cover exact catalog ID, version and slot count, scene version, unknown-field rejection, and inconsistent capture metadata.",
+        "browser_worklet": "`make -s web-test-session-recorder-cached` passes HeadlessChrome 151 with local 48 kHz stereo Guitar-TECHS DI. The supported subset stays inert before the click. Applying it keeps the same Worklet and live capture running; output RMS changes from 0.194666 to 0.041494 and the boundary-window RMS is 0.166604. A mismatched catalog version imports the audio pair but reports the snapshot unsupported, exposes no apply action, and preserves the active route while capture continues.",
+        "resources_and_boundary": "The browser replay reports 0 added DSP stages, 0 added WASM bytes, and 0 PCM conversions inside the effect chain. Apply reuses the existing scene path and adds no new audio buffer or graph stage. Control-path validation CPU and peak browser heap are unmeasured; target-device timing and physical endpoint checks remain manual.",
+        "documentation": "README.md and IMPLEMENTATION_CHECKLIST.md describe exact catalog validation, explicit apply, excluded state, browser verification, and the full-restore limitation. The docs validator passes 325 source requirements / 354 rows."
+      },
+      "remaining": [
+        "Full graph reconstruction and a guarantee of deterministic take re-rendering remain open.",
+        "Equivalent recording-start snapshot application in Windows, Linux, and Android remains open.",
+        "Control-path validation CPU, peak JavaScript/Blob heap, physical endpoints, and target-device timing remain unmeasured or manual."
+      ],
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/tree/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/README.md",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Record/RecordController.cpp",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Record/Model/RecordSession.h"
+        ]
+      },
+      "source_urls": [
+        "https://github.com/gbenselum/tonegrid-source/tree/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/README.md",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Record/RecordController.cpp",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Record/Model/RecordSession.h"
+      ],
+      "qualification": "This is a strict, bounded user-triggered apply of the serialized browser scene subset, not a full restorable project or complete ToneGrid workflow. No ToneGrid code, licensed content, captures, models, presets, or assets are copied.",
+      "implementation_commit": "0e2c1dc4bb4669ffd505248107540eab36bdc3ee",
+      "status": "The catalog-validated browser recording-start tone apply action is published in 0e2c1dc4bb4669ffd505248107540eab36bdc3ee. Imported take audio stays inert until the user explicitly applies the supported tone subset. Exact browser catalog ID, version, slot count, scene schema, and strict supported fields are validated before the action is exposed. Apply uses the existing scene transition; a mismatch leaves the active route and capture unchanged. HeadlessChrome 151 with local Guitar-TECHS stereo DI verifies the same Worklet remains active and capture continues, with RMS changing from 0.194666 to 0.041494. The feature adds 0 DSP stages, 0 WASM bytes, and 0 in-chain PCM conversions. It does not restore NAM/Cabinet assets, calibration, controller bindings, or the complete graph required to guarantee full take re-rendering."
+    },
+    {
       "name": "ToneGrid source adoption — browser processor and preset localization",
       "date": "2026-12-22",
       "category": "ToneGrid source adoption / browser localization",
