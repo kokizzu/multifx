@@ -558,8 +558,9 @@ accumulator, and output sample workspace; the five-minute output cap reaches
 57,600,044 B at 48 kHz stereo or 230,400,044 B at 192 kHz stereo. This runs
 after capture and adds 0% live callback DSP, callback audio memory, endpoint
 conversion, or live latency. It is an API checkpoint, not a session editor:
-there is no UI wiring, dedicated backing-track ID, full-session persistence,
-tone-graph restore, or Windows/Linux/Android session workflow yet.
+the v2 document and offline mixer now provide a dedicated backing-track lane,
+but there is no UI wiring, full-session persistence, tone-graph restore, or
+Windows/Linux/Android session workflow yet.
 The Windows console host now records aligned
 dry-input and processed-output WAV pairs as a separate native host path; its
 portable callback, alignment, overflow, and file tests pass, while physical
