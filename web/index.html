@@ -470,25 +470,25 @@
         <ul id="midi-controller-program-bindings" class="midi-binding-list" aria-label="Saved global MIDI preset assignments"></ul>
         <p class="hint">Web MIDI asks for permission only after you press Connect and requests no SysEx access. Effect and preset bindings stay in this browser's local storage, outside preset files and shares. A channel-specific Control Change toggles one selected effect only on a value crossing from below 64 to 64 or above. Program Change recalls a selected, saved local preset by its stable local ID; an attached NAM preset applies only if its exact-hash model is already loaded. The existing prepared preset/effect route and 256-frame switches remain in use; the audio Worklet and route keep running, endpoint conversion stays at route boundaries, and MIDI adds 0% audio-callback DSP or audio-buffer memory. Native device integrations remain open. MIDI availability depends on a secure browser context and browser support.</p>
       </section>
-      <section class="effect-parameter-group" aria-label="HeadRush Prime Advanced Block Edit project controls">
-        <h3>HeadRush Prime · Advanced Block Edit concepts</h3>
+      <section class="effect-parameter-group" aria-label="HeadRush Prime Advanced Block Edit project controls" data-locale-aria-label="prime.blockEdit.ariaLabel">
+        <h3 data-locale-key="prime.blockEdit.title">HeadRush Prime · Advanced Block Edit concepts</h3>
         <div class="gain-controls">
           <label class="mix-control" for="phase-invert-target">
-            <span>Target block · grouped by category</span>
+            <span data-locale-key="prime.blockEdit.target">Target block · grouped by category</span>
             <select id="phase-invert-target" aria-describedby="phase-invert-note"></select>
           </label>
           <label class="mix-control" for="block-mix-percent">
-            <span>Project Block Mix · processed</span>
+            <span data-locale-key="prime.blockEdit.mix">Project Block Mix · processed</span>
             <output id="block-mix-percent-value" for="block-mix-percent">100%</output>
             <input id="block-mix-percent" type="range" min="0" max="100" step="1" value="100" aria-describedby="block-mix-note">
           </label>
           <label class="toggle-control" for="phase-invert-enabled">
             <input id="phase-invert-enabled" type="checkbox">
-            Invert enabled block output polarity
+            <span data-locale-key="prime.blockEdit.invertEnabled">Invert enabled block output polarity</span>
           </label>
         </div>
-        <p id="block-mix-note" class="hint">Project-authored per-stage linear blend: 0% keeps the stage input, 100% uses its processed output. Default 100%. The enabled effect continues processing at 0%; bypass keeps its normal tail behavior. Mix is applied to the processed branch after this project’s Phase Invert control, with no added fixed latency or per-block audio buffer. Output Level and Peak Limiter are final master stages and do not expose this control. This does not assert HeadRush’s numeric range, default, blend law, or DSP behavior.</p>
-        <p id="phase-invert-note" class="hint">Off by default. The project applies polarity inversion after the selected enabled block on every channel. The setting is dormant while that block is bypassed; it adds no buffer or fixed delay.</p>
+        <p id="block-mix-note" class="hint" data-locale-key="prime.blockEdit.mixHint">Project-authored per-stage linear blend: 0% keeps the stage input, 100% uses its processed output. Default 100%. The enabled effect continues processing at 0%; bypass keeps its normal tail behavior. Mix is applied to the processed branch after this project’s Phase Invert control, with no added fixed latency or per-block audio buffer. Output Level and Peak Limiter are final master stages and do not expose this control. This does not assert HeadRush’s numeric range, default, blend law, or DSP behavior.</p>
+        <p id="phase-invert-note" class="hint" data-locale-key="prime.blockEdit.phaseInvertHint">Off by default. The project applies polarity inversion after the selected enabled block on every channel. The setting is dormant while that block is bypassed; it adds no buffer or fixed delay.</p>
       </section>
       <section class="effect-parameter-group global-output-setting" aria-labelledby="prime-global-eq-title">
         <h3 id="prime-global-eq-title">HeadRush Prime Global EQ · browser output setting</h3>

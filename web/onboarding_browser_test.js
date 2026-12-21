@@ -273,6 +273,63 @@ async function run() {
     "Switching Prime Rig Width locale should update its title and preserve control state.");
     assert(panelCatalog.select("id"), "The Prime Rig Width locale test should restore Indonesian.");
     applyLocaleBindings(rigWidthPanel, panelCatalog);
+    const primeBlockEditPanel = appDocument.querySelector("#phase-invert-target")?.closest(".effect-parameter-group");
+    const primeBlockEditKeys = [
+      "prime.blockEdit.ariaLabel",
+      "prime.blockEdit.title",
+      "prime.blockEdit.target",
+      "prime.blockEdit.mix",
+      "prime.blockEdit.invertEnabled",
+      "prime.blockEdit.mixHint",
+      "prime.blockEdit.phaseInvertHint",
+    ];
+    const primeBlockEditLocalePacks = panelCatalog.available.filter((pack) =>
+      pack.locale === "en" || pack.locale === "id");
+    const primeBlockEditTarget = primeBlockEditPanel?.querySelector("#phase-invert-target");
+    if (primeBlockEditTarget && primeBlockEditTarget.options.length === 0) {
+      const sampleTarget = appDocument.createElement("option");
+      sampleTarget.value = "test-drive-stage";
+      sampleTarget.textContent = "Project test drive stage";
+      primeBlockEditTarget.append(sampleTarget);
+    }
+    if (primeBlockEditTarget?.options.length) primeBlockEditTarget.selectedIndex = 0;
+    const primeBlockMix = primeBlockEditPanel?.querySelector("#block-mix-percent");
+    const primePhaseInvert = primeBlockEditPanel?.querySelector("#phase-invert-enabled");
+    if (primeBlockMix) primeBlockMix.value = "73";
+    if (primePhaseInvert) primePhaseInvert.checked = true;
+    const primeBlockEditControls = [primeBlockEditTarget, primeBlockMix, primePhaseInvert].filter(Boolean);
+    const primeBlockEditStateBeforeLocale = primeBlockEditControls.map((control) => ({
+      value: control.value,
+      checked: control.checked,
+      selectedIndex: control.selectedIndex,
+    }));
+    assert(primeBlockEditPanel && primeBlockEditLocalePacks.length === 2 &&
+      primeBlockEditKeys.every((key) => primeBlockEditLocalePacks.every((pack) =>
+        typeof pack.messages[key] === "string")) &&
+      primeBlockEditPanel.querySelectorAll("[data-locale-key]").length === 6 &&
+      primeBlockEditPanel.getAttribute("data-locale-aria-label") ===
+        "prime.blockEdit.ariaLabel" && primeBlockEditControls.length === 3,
+    "Prime Advanced Block Edit labels, hints, ARIA, and both built-in locale packs should be covered.");
+    applyLocaleBindings(primeBlockEditPanel.parentElement, panelCatalog);
+    assert(primeBlockEditPanel.getAttribute("aria-label") ===
+      panelCatalog.get("prime.blockEdit.ariaLabel") &&
+      primeBlockEditPanel.querySelector("h3").textContent ===
+        panelCatalog.get("prime.blockEdit.title") &&
+      primeBlockEditPanel.querySelector("#block-mix-note").textContent.includes(
+        "Campuran linear per tahap buatan proyek") &&
+      primeBlockEditPanel.querySelector("#phase-invert-note").textContent.startsWith(
+        "Default-nya mati"),
+    "Prime Advanced Block Edit should render Indonesian labels, accessible name, and help text.");
+    assert(panelCatalog.select("en"), "The Prime Advanced Block Edit locale test should select English.");
+    applyLocaleBindings(primeBlockEditPanel.parentElement, panelCatalog);
+    assert(primeBlockEditPanel.getAttribute("aria-label") ===
+      panelCatalog.get("prime.blockEdit.ariaLabel") && primeBlockEditControls.every((control, index) =>
+        control.value === primeBlockEditStateBeforeLocale[index].value &&
+        control.checked === primeBlockEditStateBeforeLocale[index].checked &&
+        control.selectedIndex === primeBlockEditStateBeforeLocale[index].selectedIndex),
+    "Switching Advanced Block Edit locale should preserve target, Mix, and polarity state.");
+    assert(panelCatalog.select("id"), "The Prime Advanced Block Edit locale test should restore Indonesian.");
+    applyLocaleBindings(primeBlockEditPanel.parentElement, panelCatalog);
     let liveInput = null;
     let liveSelect = null;
     for (const descriptor of descriptorManifest.effects) {
