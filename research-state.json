@@ -75,6 +75,43 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid source adoption — exact-hash NAM metadata editing API",
+      "date": "2026-12-21",
+      "category": "native NAM user-library metadata",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "verified_at": "2026-12-21"
+      },
+      "feature": "Edit a user-owned label and declared origin/license/attribution for one existing native NAM library entry selected by its exact slot and whole-file SHA-256. Preserve the model bytes and embedded NAM calibration metadata.",
+      "project_controls": {
+        "identity_and_fields": "The API accepts only an existing slot and exact whole-file hash. It validates the bounded label and provenance fields. The text remains user-declared provenance, not independent license or attribution verification.",
+        "atomicity_and_threading": "Resolve the stored model and sidecar before and after the cooperating-writer library lock, stage and parse the replacement sidecar, recheck the current metadata, then atomically replace only metadata.json. Sync and async APIs are control-thread work.",
+        "calibration_separation": "Embedded input/output dBu remains in the NAM document; machine-local interface calibration stays in ProfileStore. The metadata edit cannot rewrite either source.",
+        "audio_boundary": "This file operation adds 0% callback DSP, no audio buffer or effect stage, no endpoint or inter-effect conversion, and no switching latency."
+      },
+      "verification": {
+        "native": "make -s test-nam-model-library passes 1/1. The regression checks successful async edit and fresh-scan persistence, unchanged model bytes, and unchanged prior sidecar after wrong-slot, noninstalled or malformed hash, invalid label, oversized provenance, mismatched sidecar, stale model, and missing model rejection.",
+        "windows": "make -s windows-build-nam-model-library-tests cross-builds the complete NAM library test executable with MinGW, including the metadata-edit regression. It is a compile/link check, not Windows filesystem runtime or physical endpoint testing.",
+        "switching_and_conversions": "make -s test-realtime-graph-switcher test-wasapi-preset-graph-processor test-android-audio-boundary test-linux-jack-preset-graph and web-test-effect-switch-continuity-cached pass. The shared audio path stays Float32 between endpoint boundaries and switches without a silent gap.",
+        "documentation": "make -s test-docs and git diff --check pass; the README and PROJECT_REQUIREMENTS.md distinguish sidecar user text from embedded NAM calibration and machine-local endpoint profiles."
+      },
+      "remaining": [
+        "Expose metadata editing through the Windows/Linux host commands and a native graphical workflow; the current API is not user-facing.",
+        "Keep browser and Android app-side NAM library/profile editing open until those host surfaces exist.",
+        "Do not treat user-entered provenance as license verification; physical device, endpoint, and listening checks remain manual."
+      ],
+      "official_sources": [
+        "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/UserPedalLibrary.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/NamCalibrationMetadata.h"
+      ],
+      "qualification": "The API is independently authored and does not copy ToneGrid code, captures, or assets or claim UI, licensing, DSP, or sound parity. ToneGrid application source is AGPL-3.0-only; third-party content has separate terms.",
+      "implementation_commit": "468b3734af81eb12dd0ac4d0e52cfebfa96c01f9",
+      "status": "Published and verified on origin/main in 468b3734af81eb12dd0ac4d0e52cfebfa96c01f9. Native exact-hash library tests pass and the full test executable cross-builds with MinGW. User-facing host integration and manual platform checks remain open."
+    },
+    {
       "name": "ToneGrid source adoption - Linux Cabinet IR callback and transition benchmark",
       "date": "2026-12-21",
       "category": "Cabinet IR prepared graph resource measurement",
@@ -17306,6 +17343,43 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "ToneGrid source adoption — exact-hash NAM metadata editing API",
+      "date": "2026-12-21",
+      "category": "native NAM user-library metadata",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "verified_at": "2026-12-21"
+      },
+      "feature": "Edit a user-owned label and declared origin/license/attribution for one existing native NAM library entry selected by its exact slot and whole-file SHA-256. Preserve the model bytes and embedded NAM calibration metadata.",
+      "project_controls": {
+        "identity_and_fields": "The API accepts only an existing slot and exact whole-file hash. It validates the bounded label and provenance fields. The text remains user-declared provenance, not independent license or attribution verification.",
+        "atomicity_and_threading": "Resolve the stored model and sidecar before and after the cooperating-writer library lock, stage and parse the replacement sidecar, recheck the current metadata, then atomically replace only metadata.json. Sync and async APIs are control-thread work.",
+        "calibration_separation": "Embedded input/output dBu remains in the NAM document; machine-local interface calibration stays in ProfileStore. The metadata edit cannot rewrite either source.",
+        "audio_boundary": "This file operation adds 0% callback DSP, no audio buffer or effect stage, no endpoint or inter-effect conversion, and no switching latency."
+      },
+      "verification": {
+        "native": "make -s test-nam-model-library passes 1/1. The regression checks successful async edit and fresh-scan persistence, unchanged model bytes, and unchanged prior sidecar after wrong-slot, noninstalled or malformed hash, invalid label, oversized provenance, mismatched sidecar, stale model, and missing model rejection.",
+        "windows": "make -s windows-build-nam-model-library-tests cross-builds the complete NAM library test executable with MinGW, including the metadata-edit regression. It is a compile/link check, not Windows filesystem runtime or physical endpoint testing.",
+        "switching_and_conversions": "make -s test-realtime-graph-switcher test-wasapi-preset-graph-processor test-android-audio-boundary test-linux-jack-preset-graph and web-test-effect-switch-continuity-cached pass. The shared audio path stays Float32 between endpoint boundaries and switches without a silent gap.",
+        "documentation": "make -s test-docs and git diff --check pass; the README and PROJECT_REQUIREMENTS.md distinguish sidecar user text from embedded NAM calibration and machine-local endpoint profiles."
+      },
+      "remaining": [
+        "Expose metadata editing through the Windows/Linux host commands and a native graphical workflow; the current API is not user-facing.",
+        "Keep browser and Android app-side NAM library/profile editing open until those host surfaces exist.",
+        "Do not treat user-entered provenance as license verification; physical device, endpoint, and listening checks remain manual."
+      ],
+      "official_sources": [
+        "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/UserPedalLibrary.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/NamCalibrationMetadata.h"
+      ],
+      "qualification": "The API is independently authored and does not copy ToneGrid code, captures, or assets or claim UI, licensing, DSP, or sound parity. ToneGrid application source is AGPL-3.0-only; third-party content has separate terms.",
+      "implementation_commit": "468b3734af81eb12dd0ac4d0e52cfebfa96c01f9",
+      "status": "Published and verified on origin/main in 468b3734af81eb12dd0ac4d0e52cfebfa96c01f9. Native exact-hash library tests pass and the full test executable cross-builds with MinGW. User-facing host integration and manual platform checks remain open."
+    },
     {
       "name": "ToneGrid source adoption - Linux Cabinet IR callback and transition benchmark",
       "date": "2026-12-21",
