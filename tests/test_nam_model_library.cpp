@@ -7,6 +7,7 @@
 #include <iterator>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -68,6 +69,13 @@ std::filesystem::path second_source_fixture(
     output.close();
     require(static_cast<bool>(output), "second NAM fixture could not be written");
     return path;
+}
+
+std::string read_file(const std::filesystem::path& path) {
+    std::ifstream input(path, std::ios::binary);
+    require(static_cast<bool>(input), "test file could not be opened");
+    return std::string((std::istreambuf_iterator<char>(input)),
+                       std::istreambuf_iterator<char>());
 }
 
 void test_import_and_resolve_exact_hash_model() {
@@ -654,6 +662,136 @@ void test_pack_scan_and_resolve_fail_closed_when_any_member_changes() {
             "resolver returned another valid member of a corrupted pack");
 }
 
+void test_exact_hash_metadata_edit_is_atomic_and_preserves_model_bytes() {
+    TemporaryDirectory temporary;
+    const auto library = temporary.path() / "library";
+    const auto imported = tabletfx::nam::import_user_nam_model(
+        library, 5U, source_fixture(), "Imported label",
+        {"user supplied source", "user supplied license", "user attribution"});
+    require(imported.committed, "fixture setup import failed");
+
+    const auto model_before = read_file(imported.entry.absolute_path);
+    const auto sidecar_path = imported.entry.absolute_path.parent_path() /
+        "metadata.json";
+    const auto sidecar_before = read_file(sidecar_path);
+    const auto edited_label = "Edited local capture";
+    auto missing_hash = imported.entry.sha256;
+    missing_hash.front() = missing_hash.front() == '0' ? '1' : '0';
+    const tabletfx::audio::preset::AssetProvenance edited_provenance{
+        "user declared origin", "user declared license", "user declared attribution"};
+    const auto reject_without_sidecar_change = [&](
+        const std::size_t slot, const std::string_view hash,
+        std::string label,
+        tabletfx::audio::preset::AssetProvenance provenance,
+        const char* failure_message) {
+        const auto result = tabletfx::nam::update_user_nam_model_metadata(
+            library, slot, hash, std::move(label), std::move(provenance));
+        require(!result.committed && !result.error.empty(), failure_message);
+        require(read_file(sidecar_path) == sidecar_before,
+                "rejected NAM metadata edit changed the existing sidecar");
+    };
+
+    reject_without_sidecar_change(
+        4U, imported.entry.sha256, "Wrong slot", {},
+        "metadata edit accepted a different slot");
+    reject_without_sidecar_change(
+        5U, missing_hash, "Stale hash", {},
+        "metadata edit accepted a hash that is not installed in the slot");
+    reject_without_sidecar_change(
+        5U, "not-a-sha256", "Invalid hash", {},
+        "metadata edit accepted a malformed SHA-256");
+    reject_without_sidecar_change(
+        5U, imported.entry.sha256, "Invalid\nlabel", {},
+        "metadata edit accepted control characters in the label");
+    reject_without_sidecar_change(
+        5U, imported.entry.sha256, "Invalid provenance",
+        {"origin", std::string(513U, 'x'), "attribution"},
+        "metadata edit accepted oversized provenance text");
+
+    auto update = tabletfx::nam::update_user_nam_model_metadata_async(
+        library, 5U, imported.entry.sha256, edited_label, edited_provenance).get();
+    require(update.committed && update.entry.slot_index == 5U &&
+                update.entry.sha256 == imported.entry.sha256 &&
+                update.entry.label == edited_label &&
+                update.entry.provenance.origin == edited_provenance.origin &&
+                update.entry.provenance.license == edited_provenance.license &&
+                update.entry.provenance.attribution ==
+                    edited_provenance.attribution,
+            "exact-hash metadata update did not return its edited user fields");
+    const auto sidecar_after_update = read_file(sidecar_path);
+    require(sidecar_after_update != sidecar_before,
+            "successful metadata edit did not replace the user sidecar");
+    require(read_file(imported.entry.absolute_path) == model_before,
+            "metadata edit changed the stored NAM model bytes");
+
+    const auto refreshed = tabletfx::nam::scan_user_nam_model_library(library);
+    require(refreshed.committed && refreshed.snapshot.complete &&
+                refreshed.snapshot.entries.size() == 1U,
+            "fresh scan omitted the edited NAM library entry");
+    const auto& rescanned = refreshed.snapshot.entries.front();
+    require(rescanned.slot_index == 5U &&
+                rescanned.sha256 == imported.entry.sha256 &&
+                rescanned.label == edited_label &&
+                rescanned.provenance.origin == edited_provenance.origin &&
+                rescanned.provenance.license == edited_provenance.license &&
+                rescanned.provenance.attribution ==
+                    edited_provenance.attribution,
+            "fresh scan did not retain the edited user label and provenance");
+    require(read_file(rescanned.absolute_path) == model_before,
+            "fresh scan observed changed NAM model bytes after metadata edit");
+
+    auto mismatched_sidecar = sidecar_after_update;
+    const auto hash_position = mismatched_sidecar.find(imported.entry.sha256);
+    require(hash_position != std::string::npos,
+            "test sidecar did not contain its model hash");
+    mismatched_sidecar.replace(hash_position, imported.entry.sha256.size(),
+                               missing_hash);
+    {
+        std::ofstream output(sidecar_path, std::ios::binary | std::ios::trunc);
+        output.write(mismatched_sidecar.data(),
+                     static_cast<std::streamsize>(mismatched_sidecar.size()));
+        output.close();
+        require(static_cast<bool>(output),
+                "test could not create a mismatched metadata sidecar");
+    }
+    const auto mismatch = tabletfx::nam::update_user_nam_model_metadata(
+        library, 5U, imported.entry.sha256, "Must not replace mismatched metadata",
+        {"changed", "changed", "changed"});
+    require(!mismatch.committed && !mismatch.error.empty() &&
+                read_file(sidecar_path) == mismatched_sidecar,
+            "mismatched sidecar was accepted or overwritten by metadata edit");
+    {
+        std::ofstream output(sidecar_path, std::ios::binary | std::ios::trunc);
+        output.write(sidecar_after_update.data(),
+                     static_cast<std::streamsize>(sidecar_after_update.size()));
+        output.close();
+        require(static_cast<bool>(output),
+                "test could not restore the valid metadata sidecar");
+    }
+
+    {
+        std::ofstream changed(rescanned.absolute_path,
+                              std::ios::binary | std::ios::app);
+        changed << "stale model mutation";
+        require(static_cast<bool>(changed),
+                "test could not mutate the model to create a stale hash");
+    }
+    const auto stale = tabletfx::nam::update_user_nam_model_metadata(
+        library, 5U, imported.entry.sha256, "Must not replace stale model metadata",
+        {"changed", "changed", "changed"});
+    require(!stale.committed && !stale.error.empty() &&
+                read_file(sidecar_path) == sidecar_after_update,
+            "stale model hash was accepted or its previous sidecar changed");
+
+    std::filesystem::remove(rescanned.absolute_path);
+    const auto missing = tabletfx::nam::update_user_nam_model_metadata(
+        library, 5U, imported.entry.sha256, "Must not replace missing model metadata",
+        {"changed", "changed", "changed"});
+    require(!missing.committed && !missing.error.empty() &&
+                read_file(sidecar_path) == sidecar_after_update,
+            "missing model was accepted or its previous sidecar changed");
+}
+
 void test_invalid_slot_does_not_create_library_data() {
     TemporaryDirectory temporary;
     const auto library = temporary.path() / "library";
@@ -683,6 +821,7 @@ int main() {
         test_pack_rejects_bad_later_entry_and_duplicate_hashes_atomically();
         test_pack_storage_limit_and_interrupted_stage_visibility();
         test_pack_scan_and_resolve_fail_closed_when_any_member_changes();
+        test_exact_hash_metadata_edit_is_atomic_and_preserves_model_bytes();
         test_invalid_slot_does_not_create_library_data();
         std::cout << "NAM model library tests passed\n";
         return 0;

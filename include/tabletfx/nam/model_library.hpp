@@ -61,6 +61,12 @@ struct UserNamModelLibraryImportResult {
     std::string error;
 };
 
+struct UserNamModelLibraryMetadataUpdateResult {
+    bool committed = false;
+    UserNamModelLibraryEntry entry;
+    std::string error;
+};
+
 struct UserNamModelPackSource {
     std::filesystem::path source;
     std::string label;
@@ -131,6 +137,24 @@ import_user_nam_model_async(
     std::filesystem::path library_root, std::size_t slot_index,
     std::filesystem::path source, std::string label,
     audio::preset::AssetProvenance provenance = {},
+    UserNamModelLibraryLimits limits = {});
+
+// Update only the user-owned label and declared provenance for an existing
+// slot entry selected by its exact whole-file SHA-256. The model bytes and
+// embedded NAM metadata are never rewritten. This bounded filesystem operation
+// is control-thread work and must not run on the audio callback.
+[[nodiscard]] UserNamModelLibraryMetadataUpdateResult
+update_user_nam_model_metadata(
+    const std::filesystem::path& library_root, std::size_t slot_index,
+    std::string_view model_sha256, std::string label,
+    audio::preset::AssetProvenance provenance,
+    const UserNamModelLibraryLimits& limits = {});
+
+[[nodiscard]] std::future<UserNamModelLibraryMetadataUpdateResult>
+update_user_nam_model_metadata_async(
+    std::filesystem::path library_root, std::size_t slot_index,
+    std::string model_sha256, std::string label,
+    audio::preset::AssetProvenance provenance,
     UserNamModelLibraryLimits limits = {});
 
 // Build a fresh library view away from the audio callback. Exact file hashes,

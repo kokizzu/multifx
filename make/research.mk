@@ -1804,6 +1804,23 @@ verify-tonegrid-nam-provenance-backfill-checkpoint:
 test-tonegrid-nam-provenance-backfill-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_nam_provenance_backfill_checkpoint.py
 
+# Record exact-hash user-owned metadata edits for one native NAM library entry.
+.PHONY: plan-tonegrid-nam-metadata-edit-checkpoint \
+	apply-tonegrid-nam-metadata-edit-checkpoint \
+	verify-tonegrid-nam-metadata-edit-checkpoint \
+	test-tonegrid-nam-metadata-edit-checkpoint
+plan-tonegrid-nam-metadata-edit-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_nam_metadata_edit_checkpoint.py plan
+
+apply-tonegrid-nam-metadata-edit-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_nam_metadata_edit_checkpoint.py apply
+
+verify-tonegrid-nam-metadata-edit-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_nam_metadata_edit_checkpoint.py verify
+
+test-tonegrid-nam-metadata-edit-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_nam_metadata_edit_checkpoint.py
+
 # Published NAM embedded calibration-metadata status checkpoint.
 .PHONY: plan-tonegrid-nam-calibration-status \
 	apply-tonegrid-nam-calibration-status \

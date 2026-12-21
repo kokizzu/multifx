@@ -217,9 +217,17 @@ latency, and memory reporting aligned across the interface and DSP.
   exact whole-file SHA-256 identities, and hard bounds of 32 MiB per model, 128
   total published-or-staged entries, and 512 MiB across models, sidecars, and
   staged bytes. Its bounded sidecar stores a display label and
-  provenance; refresh re-inspects model metadata from the NAM document. Import,
-  refresh, and exact slot/hash resolution require a control/worker thread, with
-  asynchronous wrappers for import and refresh. Import and resolution require
+  provenance; refresh re-inspects model metadata from the NAM document. A
+  control-thread API can atomically update only the user-owned label and declared
+  origin/license/attribution for one existing slot plus exact whole-file
+  SHA-256. It re-resolves the model and sidecar under the library lock, validates
+  staged metadata, and atomically replaces only `metadata.json`; stale or missing
+  models, invalid fields, or failed writes preserve the prior sidecar. The model
+  bytes and embedded NAM calibration metadata are never rewritten. A worker
+  wrapper is available; no host command or graphical edit surface is wired yet.
+  Import, refresh, metadata edit, and exact slot/hash resolution require a
+  control/worker thread, with asynchronous wrappers for import, refresh, and
+  metadata edit. Import and resolution require
   an explicit 48 kHz rate and the currently supported mono NAM Core A2 runtime;
   changed, missing, malformed, or linked files found during validation fail
   closed. Imports hold an exclusive per-library OS lock across cooperating

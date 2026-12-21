@@ -1814,6 +1814,112 @@ std::future<UserNamModelLibraryImportResult> import_user_nam_model_async(
         });
 }
 
+UserNamModelLibraryMetadataUpdateResult update_user_nam_model_metadata(
+    const fs::path& library_root, const std::size_t slot_index,
+    const std::string_view model_sha256, std::string label,
+    audio::preset::AssetProvenance provenance,
+    const UserNamModelLibraryLimits& limits) {
+    UserNamModelLibraryMetadataUpdateResult result;
+    if (slot_index >= kUserNamModelLibrarySlotCount ||
+        !valid_hash(model_sha256)) {
+        result.error = "NAM personal library slot or SHA-256 is invalid";
+        return result;
+    }
+    if (!check_limits(limits, result.error)) return result;
+    if (!valid_text(label, kMaximumLabelBytes, false) ||
+        !valid_text(provenance.origin, kMaximumProvenanceBytes, true) ||
+        !valid_text(provenance.license, kMaximumProvenanceBytes, true) ||
+        !valid_text(provenance.attribution, kMaximumProvenanceBytes, true)) {
+        result.error = "NAM library label or provenance exceeds its safe text bounds";
+        return result;
+    }
+
+    std::lock_guard<std::mutex> operation(library_operation_mutex());
+    fs::path root;
+    if (!canonical_root(library_root, root, result.error)) return result;
+    bool root_exists = false;
+    if (!path_entry_exists(root, root_exists, result.error)) return result;
+    if (!root_exists) {
+        result.error = "NAM personal capture is missing from the library";
+        return result;
+    }
+
+    // Resolve once before creating/opening the lock file so a missing or stale
+    // request remains read-only. Resolve again after locking to reject a model
+    // or sidecar changed by another process between checks.
+    auto existing = resolve_locked(root, slot_index, model_sha256, limits,
+                                   result.error);
+    if (!existing) return result;
+    LibraryImportLock import_lock;
+    if (!import_lock.acquire(root / std::string(kLibraryLockFilename),
+                             result.error)) {
+        return result;
+    }
+    existing = resolve_locked(root, slot_index, model_sha256, limits,
+                              result.error);
+    if (!existing) return result;
+
+    const auto serialized = serialize_sidecar(
+        slot_index, existing->sha256, existing->byte_length, label,
+        provenance, result.error);
+    if (serialized.empty()) return result;
+
+    const auto staging_root = root / std::string(kPackStagingName);
+    if (!ensure_child_directory(root, staging_root, result.error)) return result;
+    const auto staging_path = create_temporary_directory(staging_root,
+                                                         result.error);
+    if (staging_path.empty()) return result;
+    TemporaryDirectoryGuard cleanup{staging_path};
+    const auto staged_metadata_path = staging_path / "metadata.json";
+    if (!write_sidecar_to(staged_metadata_path, serialized, result.error)) {
+        return result;
+    }
+    std::string staged_label;
+    audio::preset::AssetProvenance staged_provenance;
+    if (!read_sidecar(staged_metadata_path, slot_index, existing->sha256,
+                      existing->byte_length, staged_label, staged_provenance,
+                      result.error)) {
+        return result;
+    }
+
+    const auto current = resolve_locked(root, slot_index, model_sha256, limits,
+                                        result.error);
+    if (!current) return result;
+    if (current->byte_length != existing->byte_length ||
+        current->label != existing->label ||
+        current->provenance != existing->provenance) {
+        result.error = "NAM library metadata changed while it was being edited";
+        return result;
+    }
+    if (!replace_file_atomically(
+            staged_metadata_path, sidecar_path(existing->absolute_path),
+            result.error)) {
+        return result;
+    }
+
+    existing->label = std::move(staged_label);
+    existing->provenance = std::move(staged_provenance);
+    result.committed = true;
+    result.entry = std::move(*existing);
+    return result;
+}
+
+std::future<UserNamModelLibraryMetadataUpdateResult>
+update_user_nam_model_metadata_async(
+    fs::path library_root, const std::size_t slot_index,
+    std::string model_sha256, std::string label,
+    audio::preset::AssetProvenance provenance,
+    UserNamModelLibraryLimits limits) {
+    return std::async(std::launch::async,
+        [library_root = std::move(library_root), slot_index,
+         model_sha256 = std::move(model_sha256), label = std::move(label),
+         provenance = std::move(provenance), limits = std::move(limits)] {
+            return update_user_nam_model_metadata(
+                library_root, slot_index, model_sha256, label, provenance,
+                limits);
+        });
+}
+
 UserNamModelLibraryRefreshResult scan_user_nam_model_library(
     const fs::path& library_root, const UserNamModelLibraryScan& last_good,
     const UserNamModelLibraryLimits& limits) {
