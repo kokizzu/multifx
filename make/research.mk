@@ -1314,6 +1314,23 @@ verify-tonegrid-source-adoption-checkpoint:
 test-tonegrid-source-adoption-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_source_adoption_checkpoint.py
 
+# Guard the published Linux/JACK typed parameter Save As research checkpoint.
+.PHONY: plan-tonegrid-linux-parameter-edit-checkpoint \
+	apply-tonegrid-linux-parameter-edit-checkpoint \
+	verify-tonegrid-linux-parameter-edit-checkpoint \
+	test-tonegrid-linux-parameter-edit-checkpoint
+plan-tonegrid-linux-parameter-edit-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_linux_parameter_edit_checkpoint.py plan
+
+apply-tonegrid-linux-parameter-edit-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_linux_parameter_edit_checkpoint.py apply
+
+verify-tonegrid-linux-parameter-edit-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_linux_parameter_edit_checkpoint.py verify
+
+test-tonegrid-linux-parameter-edit-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_linux_parameter_edit_checkpoint.py
+
 # ToneGrid TRI-DRIVE source bounds audit.
 .PHONY: plan-tonegrid-tridrive-bounds-checkpoint \
 	apply-tonegrid-tridrive-bounds-checkpoint \

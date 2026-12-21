@@ -75,6 +75,43 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid source adoption — Linux/JACK typed preset parameter Save As",
+      "date": "2026-12-21",
+      "category": "Linux/JACK offline typed preset parameter editing",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "verified_at": "2026-12-21"
+      },
+      "feature": "Add an offline Linux/JACK control-path route for typed base-stage and scene parameter edits, using explicit source-preserving Save As.",
+      "project_controls": {
+        "base_and_scene": "--set-stage-parameter STAGE-ID PARAMETER-ID VALUE changes one existing base value. --set-scene-parameter SCENE-ID STAGE-ID PARAMETER-ID VALUE changes one scene-local override. Numeric, boolean, and choice values retain the type already stored by the parameter. Asset parameters continue to use dedicated library commands; this route cannot add new parameters.",
+        "validation_and_save": "All edits are applied to a candidate document. The Linux host builds each affected base/scene graph at 48 kHz with a 512-frame maximum and at most one temporary prepared graph at a time. Unsupported values or graphs reject before Save As. The new file must be beside the input so existing relative assets still resolve; the input and existing destinations are never overwritten.",
+        "audio_boundary": "The command runs before JACK opens and does not call the processor. It adds 0% callback DSP, no endpoint or inter-effect conversion, and no live switch latency. The existing sample-counted no-gap runtime remains unchanged.",
+        "resources": "Only one prepared graph is held for validation at a time and it is destroyed before the saved preset is returned. Temporary graph memory and control-path CPU/RSS were not measured."
+      },
+      "verification": {
+        "offline_cli": "make -s test-linux-jack-stage-parameter-save-as passes 1/1 without opening JACK. The regression covers numeric, boolean, choice, base and scene edits; source preservation; missing Save As; existing destination preservation; unknown scenes; and invalid values.",
+        "host_and_graph": "make -s test-linux-jack-host passes 13/13; the existing local Guitar-TECHS prerecorded graph test passes with 0 callback allocations and 0 deadline misses across its checked transitions. The generic route p95 is not an isolated effect cost.",
+        "regressions": "make -s test-linux-jack-mbc-profile-save-as passes 1/1, test-linux-jack-preset-share and test-linux-jack-nam-library remain independent CLI paths, and make -s test-docs verifies 325 source requirements / 354 tracked rows. git diff --check passes.",
+        "publication": "Implementation 1892fcdd0fd68c54164c2184ab39dab202cebb5c is on origin/main; a fresh fetch confirms zero ahead and zero behind."
+      },
+      "remaining": [
+        "Provide a graphical parameter editor and equivalent saved base/scene editing across Windows and browser/WASM; Android has no app shell yet.",
+        "Complete the supported cross-host 13-stage graph, parameter, asset, routing, and controller persistence rather than treating this CLI as full preset parity.",
+        "Measure temporary graph-validation CPU/RSS and perform physical host/listening checks after automated work."
+      ],
+      "official_sources": [
+        "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Pedalboard/PedalBoard.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Pedalboard/PedalDefinitions.h"
+      ],
+      "qualification": "This is a partial project-authored Linux/JACK command-line control route informed by the pinned pedalboard workflow. It is not ToneGrid UI, source, DSP, file-format, or sound parity. ToneGrid application code is AGPL-3.0-only and content has separate terms; no source code or assets were copied.",
+      "implementation_commit": "1892fcdd0fd68c54164c2184ab39dab202cebb5c",
+      "status": "Published in 1892fcdd0fd68c54164c2184ab39dab202cebb5c; typed Linux/JACK base and scene edits validate affected graphs and write a separate same-directory preset. Linux CLI, host, docs, and prerecorded graph checks pass. Graphical cross-host editing, broader preset parity, resource measurements, and physical checks remain open."
+    },
+    {
       "name": "ToneGrid source adoption — browser rendered-session preview",
       "date": "2026-12-21",
       "category": "browser RECORD session preview",
@@ -17776,6 +17813,43 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "ToneGrid source adoption — Linux/JACK typed preset parameter Save As",
+      "date": "2026-12-21",
+      "category": "Linux/JACK offline typed preset parameter editing",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "verified_at": "2026-12-21"
+      },
+      "feature": "Add an offline Linux/JACK control-path route for typed base-stage and scene parameter edits, using explicit source-preserving Save As.",
+      "project_controls": {
+        "base_and_scene": "--set-stage-parameter STAGE-ID PARAMETER-ID VALUE changes one existing base value. --set-scene-parameter SCENE-ID STAGE-ID PARAMETER-ID VALUE changes one scene-local override. Numeric, boolean, and choice values retain the type already stored by the parameter. Asset parameters continue to use dedicated library commands; this route cannot add new parameters.",
+        "validation_and_save": "All edits are applied to a candidate document. The Linux host builds each affected base/scene graph at 48 kHz with a 512-frame maximum and at most one temporary prepared graph at a time. Unsupported values or graphs reject before Save As. The new file must be beside the input so existing relative assets still resolve; the input and existing destinations are never overwritten.",
+        "audio_boundary": "The command runs before JACK opens and does not call the processor. It adds 0% callback DSP, no endpoint or inter-effect conversion, and no live switch latency. The existing sample-counted no-gap runtime remains unchanged.",
+        "resources": "Only one prepared graph is held for validation at a time and it is destroyed before the saved preset is returned. Temporary graph memory and control-path CPU/RSS were not measured."
+      },
+      "verification": {
+        "offline_cli": "make -s test-linux-jack-stage-parameter-save-as passes 1/1 without opening JACK. The regression covers numeric, boolean, choice, base and scene edits; source preservation; missing Save As; existing destination preservation; unknown scenes; and invalid values.",
+        "host_and_graph": "make -s test-linux-jack-host passes 13/13; the existing local Guitar-TECHS prerecorded graph test passes with 0 callback allocations and 0 deadline misses across its checked transitions. The generic route p95 is not an isolated effect cost.",
+        "regressions": "make -s test-linux-jack-mbc-profile-save-as passes 1/1, test-linux-jack-preset-share and test-linux-jack-nam-library remain independent CLI paths, and make -s test-docs verifies 325 source requirements / 354 tracked rows. git diff --check passes.",
+        "publication": "Implementation 1892fcdd0fd68c54164c2184ab39dab202cebb5c is on origin/main; a fresh fetch confirms zero ahead and zero behind."
+      },
+      "remaining": [
+        "Provide a graphical parameter editor and equivalent saved base/scene editing across Windows and browser/WASM; Android has no app shell yet.",
+        "Complete the supported cross-host 13-stage graph, parameter, asset, routing, and controller persistence rather than treating this CLI as full preset parity.",
+        "Measure temporary graph-validation CPU/RSS and perform physical host/listening checks after automated work."
+      ],
+      "official_sources": [
+        "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Pedalboard/PedalBoard.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Pedalboard/PedalDefinitions.h"
+      ],
+      "qualification": "This is a partial project-authored Linux/JACK command-line control route informed by the pinned pedalboard workflow. It is not ToneGrid UI, source, DSP, file-format, or sound parity. ToneGrid application code is AGPL-3.0-only and content has separate terms; no source code or assets were copied.",
+      "implementation_commit": "1892fcdd0fd68c54164c2184ab39dab202cebb5c",
+      "status": "Published in 1892fcdd0fd68c54164c2184ab39dab202cebb5c; typed Linux/JACK base and scene edits validate affected graphs and write a separate same-directory preset. Linux CLI, host, docs, and prerecorded graph checks pass. Graphical cross-host editing, broader preset parity, resource measurements, and physical checks remain open."
+    },
     {
       "name": "ToneGrid source adoption — browser rendered-session preview",
       "date": "2026-12-21",
