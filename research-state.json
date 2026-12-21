@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated": "2026-12-21",
+  "updated": "2026-12-22",
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
@@ -74,6 +74,44 @@
     "qualification": "The project Chorus phase reset is covered across native and browser/WASM with retained state; the official manual documents generic LFO-based TAP reset but does not explicitly name Chorus or its phase. Continue the exact-source Stadium audit while preserving the blocked 3 OSC Synth question and all independent research queues."
   },
   "completed_checkpoints": [
+    {
+      "name": "ToneGrid source adoption — Windows typed preset parameter Save As",
+      "date": "2026-12-22",
+      "category": "Windows offline typed preset parameter editing",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "verified_at": "2026-12-22"
+      },
+      "feature": "Add an offline Windows preset-host control path for editing existing typed base-stage values and scene-local parameter overrides.",
+      "project_controls": {
+        "base_and_scene": "--set-stage-parameter STAGE-ID PARAMETER-ID VALUE edits an existing base parameter; --set-scene-parameter SCENE-ID STAGE-ID PARAMETER-ID VALUE edits an existing scene override. The stored parameter type selects numeric, boolean, or choice parsing. Asset, integer, and string values are not editable through this route.",
+        "validation_and_save": "Exactly one source preset and an explicit --save-as destination are required. The candidate is validated by preparing each affected base/scene graph at 48 kHz with a 512-frame maximum before writing. The destination must be beside the source so relative assets remain valid; invalid edits and existing destinations are rejected without overwriting the source.",
+        "audio_boundary": "The command runs offline before WASAPI starts and never calls an audio callback. It adds 0% callback DSP, no audio-buffer state, no endpoint or inter-effect conversion, and no live switch latency. The existing prepared sample-counted graph transition is unchanged.",
+        "resources": "A temporary prepared graph is created off callback for each affected base/scene validation and released before the next graph. Temporary graph memory and control-path CPU/RSS were not measured."
+      },
+      "verification": {
+        "windows_cross_build": "make -s windows-cross-build passes for the updated Windows preset host and shared graph runtime.",
+        "windows_wine": "make -s test-windows-preset-host passes the full MinGW/Wine CLI smoke suite. New cases cover numeric base and scene edits, a choice base edit, a boolean scene edit, exact source-byte preservation, mandatory explicit Save As, and out-of-range rejection without creating a destination.",
+        "documentation": "README.md and IMPLEMENTATION_CHECKLIST.md are updated in 904a784f72f3696e03550c02fddc6dced3f278ec; make -s test-docs verifies 325 source requirements / 354 tracked rows, and git diff --check passes.",
+        "publication": "Implementation 9971669204e0552ebc29781b124eff86146c56cc and documentation 904a784f72f3696e03550c02fddc6dced3f278ec are on origin/main; fresh fetches confirm zero ahead and zero behind."
+      },
+      "remaining": [
+        "Provide graphical Windows and browser/WASM parameter editing; this is a CLI route, not a graphical preset editor.",
+        "Complete supported cross-host 13-stage graph, parameter, asset, routing, and controller persistence.",
+        "Measure temporary graph-validation CPU/RSS and perform physical Windows endpoint and listening checks."
+      ],
+      "official_sources": [
+        "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Pedalboard/PedalBoard.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Presets/RigState.h"
+      ],
+      "qualification": "This is a project-authored Windows command-line control path informed by the pinned preset workflow, not ToneGrid UI, source, file-format, DSP, or sound parity. ToneGrid application code is AGPL-3.0-only and content has separate terms; no source code or assets were copied.",
+      "implementation_commit": "9971669204e0552ebc29781b124eff86146c56cc",
+      "documentation_commit": "904a784f72f3696e03550c02fddc6dced3f278ec",
+      "status": "Published in 9971669204e0552ebc29781b124eff86146c56cc, with documentation in 904a784f72f3696e03550c02fddc6dced3f278ec. The Windows MinGW/Wine checks pass and offline numeric, boolean, and choice base/scene edits validate before same-directory Save As. Graphical Windows/browser editing, full preset parity, resource measurements, and physical checks remain open."
+    },
     {
       "name": "ToneGrid source adoption — Linux/JACK typed preset parameter Save As",
       "date": "2026-12-21",
@@ -17813,6 +17851,44 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "ToneGrid source adoption — Windows typed preset parameter Save As",
+      "date": "2026-12-22",
+      "category": "Windows offline typed preset parameter editing",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "verified_at": "2026-12-22"
+      },
+      "feature": "Add an offline Windows preset-host control path for editing existing typed base-stage values and scene-local parameter overrides.",
+      "project_controls": {
+        "base_and_scene": "--set-stage-parameter STAGE-ID PARAMETER-ID VALUE edits an existing base parameter; --set-scene-parameter SCENE-ID STAGE-ID PARAMETER-ID VALUE edits an existing scene override. The stored parameter type selects numeric, boolean, or choice parsing. Asset, integer, and string values are not editable through this route.",
+        "validation_and_save": "Exactly one source preset and an explicit --save-as destination are required. The candidate is validated by preparing each affected base/scene graph at 48 kHz with a 512-frame maximum before writing. The destination must be beside the source so relative assets remain valid; invalid edits and existing destinations are rejected without overwriting the source.",
+        "audio_boundary": "The command runs offline before WASAPI starts and never calls an audio callback. It adds 0% callback DSP, no audio-buffer state, no endpoint or inter-effect conversion, and no live switch latency. The existing prepared sample-counted graph transition is unchanged.",
+        "resources": "A temporary prepared graph is created off callback for each affected base/scene validation and released before the next graph. Temporary graph memory and control-path CPU/RSS were not measured."
+      },
+      "verification": {
+        "windows_cross_build": "make -s windows-cross-build passes for the updated Windows preset host and shared graph runtime.",
+        "windows_wine": "make -s test-windows-preset-host passes the full MinGW/Wine CLI smoke suite. New cases cover numeric base and scene edits, a choice base edit, a boolean scene edit, exact source-byte preservation, mandatory explicit Save As, and out-of-range rejection without creating a destination.",
+        "documentation": "README.md and IMPLEMENTATION_CHECKLIST.md are updated in 904a784f72f3696e03550c02fddc6dced3f278ec; make -s test-docs verifies 325 source requirements / 354 tracked rows, and git diff --check passes.",
+        "publication": "Implementation 9971669204e0552ebc29781b124eff86146c56cc and documentation 904a784f72f3696e03550c02fddc6dced3f278ec are on origin/main; fresh fetches confirm zero ahead and zero behind."
+      },
+      "remaining": [
+        "Provide graphical Windows and browser/WASM parameter editing; this is a CLI route, not a graphical preset editor.",
+        "Complete supported cross-host 13-stage graph, parameter, asset, routing, and controller persistence.",
+        "Measure temporary graph-validation CPU/RSS and perform physical Windows endpoint and listening checks."
+      ],
+      "official_sources": [
+        "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Pedalboard/PedalBoard.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Presets/RigState.h"
+      ],
+      "qualification": "This is a project-authored Windows command-line control path informed by the pinned preset workflow, not ToneGrid UI, source, file-format, DSP, or sound parity. ToneGrid application code is AGPL-3.0-only and content has separate terms; no source code or assets were copied.",
+      "implementation_commit": "9971669204e0552ebc29781b124eff86146c56cc",
+      "documentation_commit": "904a784f72f3696e03550c02fddc6dced3f278ec",
+      "status": "Published in 9971669204e0552ebc29781b124eff86146c56cc, with documentation in 904a784f72f3696e03550c02fddc6dced3f278ec. The Windows MinGW/Wine checks pass and offline numeric, boolean, and choice base/scene edits validate before same-directory Save As. Graphical Windows/browser editing, full preset parity, resource measurements, and physical checks remain open."
+    },
     {
       "name": "ToneGrid source adoption — Linux/JACK typed preset parameter Save As",
       "date": "2026-12-21",
