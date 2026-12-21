@@ -5,6 +5,7 @@ import {
 import {
   eraseSessionBackingInterval,
   eraseSessionProjectInterval,
+  punchSessionProjectTake,
 } from "./session_project_edit.mjs";
 import { restoreSessionTakeFiles } from "./session_recorder_manifest.mjs";
 import { inspectPcm16WavBlob } from "./session_recorder_wav.mjs";
@@ -91,22 +92,30 @@ function requireElement(root, id) {
   return element;
 }
 
-function takeInputs(loaded) {
-  return [...loaded.takeFiles].map(([takeId, files]) => ({
-    takeId,
-    manifestBlob: files.manifestBlob,
-    dryBlob: files.dryBlob,
-    processedBlob: files.processedBlob,
-    toneBlob: files.toneBlob,
-  }));
+function takeInputs(loaded, document = loaded.document) {
+  const required = new Set(document.takes.map((take) => take.take_id));
+  return [...loaded.takeFiles]
+    .filter(([takeId]) => required.has(takeId))
+    .map(([takeId, files]) => ({
+      takeId,
+      manifestBlob: files.manifestBlob,
+      dryBlob: files.dryBlob,
+      processedBlob: files.processedBlob,
+      toneBlob: files.toneBlob,
+    }));
 }
 
-function backingInputs(loaded) {
-  return [...loaded.backingFiles].map(([sourceId, file]) => ({
-    sourceId,
-    fileName: file.fileName,
-    blob: file.blob,
-  }));
+function backingInputs(loaded, document = loaded.document) {
+  const required = new Set(document.schema_version === 2
+    ? document.backing_track.sources.map((source) => source.source_id)
+    : []);
+  return [...loaded.backingFiles]
+    .filter(([sourceId]) => required.has(sourceId))
+    .map(([sourceId, file]) => ({
+      sourceId,
+      fileName: file.fileName,
+      blob: file.blob,
+    }));
 }
 
 async function validateProjectAttachments(loaded) {
@@ -215,6 +224,7 @@ export function mountSessionProjectEditor(root, {
   const startInput = requireElement(root, "session-range-start");
   const endInput = requireElement(root, "session-range-end");
   const eraseButton = requireElement(root, "erase-session-range");
+  const punchButton = requireElement(root, "punch-session-take");
   const exportButton = requireElement(root, "export-session-mix");
   const downloadLink = requireElement(root, "download-session-mix");
   const retryButton = requireElement(root, "retry-session-save");
@@ -232,6 +242,7 @@ export function mountSessionProjectEditor(root, {
     conflict: false,
     busy: false,
     exportUrl: "",
+    pendingTakeFiles: [],
   };
 
   function clearExport() {
@@ -260,6 +271,7 @@ export function mountSessionProjectEditor(root, {
       startInput.disabled = true;
       endInput.disabled = true;
       eraseButton.disabled = true;
+      punchButton.disabled = true;
       exportButton.disabled = true;
       downloadLink.hidden = true;
       retryButton.hidden = true;
@@ -314,6 +326,10 @@ export function mountSessionProjectEditor(root, {
     startInput.disabled = state.busy;
     endInput.disabled = state.busy;
     eraseButton.disabled = state.busy || state.dirty || state.conflict;
+    punchButton.disabled = state.busy || state.take === null || !state.loaded ||
+      state.dirty || state.conflict ||
+      (state.loaded && state.take && state.loaded.takeFiles.has(state.take.takeId)) ||
+      trackSelect.value === SESSION_PROJECT_LIMITS.backingTrackId;
     exportButton.disabled = state.busy || state.conflict || state.dirty;
     retryButton.hidden = !state.dirty || state.conflict || state.busy;
   }
@@ -340,6 +356,7 @@ export function mountSessionProjectEditor(root, {
     clearExport();
     state.loaded = loaded;
     state.document = loaded.document;
+    state.pendingTakeFiles = [];
     state.dirty = false;
     state.conflict = false;
     startInput.value = "0";
@@ -351,10 +368,19 @@ export function mountSessionProjectEditor(root, {
   async function saveDraft() {
     if (!state.loaded || !state.document || !state.dirty) return;
     try {
+      const takeFiles = takeInputs(state.loaded, state.document);
+      const savedTakeIds = new Set(takeFiles.map((take) => take.takeId));
+      const requiredTakeIds = new Set(state.document.takes.map((take) => take.take_id));
+      for (const take of state.pendingTakeFiles) {
+        if (requiredTakeIds.has(take.takeId) && !savedTakeIds.has(take.takeId)) {
+          takeFiles.push(take);
+          savedTakeIds.add(take.takeId);
+        }
+      }
       await store.saveIfUnchanged({
         document: state.document,
-        takeFiles: takeInputs(state.loaded),
-        backingFiles: backingInputs(state.loaded),
+        takeFiles,
+        backingFiles: backingInputs(state.loaded, state.document),
         expectedUpdatedAt: state.loaded.updatedAt,
       });
       const refreshed = await store.load(state.document.session_id);
@@ -363,6 +389,7 @@ export function mountSessionProjectEditor(root, {
       state.document = refreshed.document;
       state.dirty = false;
       state.conflict = false;
+      state.pendingTakeFiles = [];
       await refreshProjects(refreshed.document.session_id);
       renderTimeline(state.document);
       setStatus("Edit saved locally.", "saved");
@@ -384,11 +411,81 @@ export function mountSessionProjectEditor(root, {
     createButton.disabled = true;
     try {
       state.take = await restoreSessionTakeFiles([...takeInput.files]);
+      if (state.loaded?.takeFiles.has(state.take.takeId)) {
+        state.take = null;
+        throw new TypeError("That take is already attached to this project; import a different take.");
+      }
       createButton.disabled = false;
+      renderTimeline(state.document);
       setStatus(`Validated one ${state.take.sampleRate} Hz take · ${state.take.frames} frames.`,
         "take-ready");
     } catch (error) {
+      renderTimeline(state.document);
       setStatus(error instanceof Error ? error.message : String(error), "error");
+    }
+  });
+
+  trackSelect.addEventListener("change", () => renderTimeline(state.document));
+
+  punchButton.addEventListener("click", async () => {
+    if (!state.loaded || !state.document || !state.take || state.busy ||
+        state.dirty || state.conflict) return;
+    const importedTake = state.take;
+    try {
+      if (trackSelect.value === SESSION_PROJECT_LIMITS.backingTrackId) {
+        throw new TypeError("Punch an imported processed take onto Guitar 1 or Guitar 2.");
+      }
+      if (state.loaded.takeFiles.has(importedTake.takeId)) {
+        throw new TypeError("That take is already attached to this project; import a different take.");
+      }
+      if (importedTake.sampleRate !== state.document.sample_rate_hz) {
+        throw new TypeError("The imported take sample rate must match the session project.");
+      }
+      const range = parseSessionProjectFrameRange(
+        startInput.value, endInput.value, state.document.duration_frames,
+      );
+      const frames = range.endFrame - range.startFrame;
+      if (frames > importedTake.frames) {
+        throw new RangeError("The imported take is shorter than the selected punch range.");
+      }
+
+      state.busy = true;
+      refreshButton.disabled = true;
+      renderTimeline(state.document);
+      setStatus("Validating the imported take and replacing the selected guitar range…", "saving");
+      const { knownTakes, knownBackings } = await validateProjectAttachments(state.loaded);
+      knownTakes.set(importedTake.takeId, {
+        takeId: importedTake.takeId,
+        manifestFilename: importedTake.manifestBlob.name,
+        sampleRate: importedTake.sampleRate,
+        frames: importedTake.frames,
+      });
+      state.document = punchSessionProjectTake(state.document, {
+        takeId: importedTake.takeId,
+        trackId: trackSelect.value,
+        timelineStartFrame: range.startFrame,
+        sourceStartFrame: 0,
+        frames,
+      }, knownTakes, knownBackings);
+      state.pendingTakeFiles = [{
+        takeId: importedTake.takeId,
+        manifestBlob: importedTake.manifestBlob,
+        dryBlob: importedTake.dryBlob,
+        processedBlob: importedTake.processedBlob,
+        toneBlob: importedTake.toneBlob,
+      }];
+      state.dirty = true;
+      clearExport();
+      renderTimeline(state.document);
+      setStatus("Saving the punched take range…", "saving");
+      await saveDraft();
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : String(error), "error");
+    } finally {
+      state.busy = false;
+      refreshButton.disabled = false;
+      loadButton.disabled = projectSelect.options.length === 0;
+      renderTimeline(state.document);
     }
   });
 

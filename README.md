@@ -754,10 +754,14 @@ Validation reads only 44-byte WAV headers, at most 2,816 B concurrently across
 no callback buffers, and no endpoint conversion. The standalone
 `web/session_project_editor.html` now creates a project from one validated take
 quartet, lists/reopens browser-local projects, and autosaves frame-range erases
-on guitar or attached backing lanes using compare-and-save. The editor does not
-merge stale edits or reconstruct a complete tone graph, and has no
-Windows/Linux/Android session route. The actual OS file picker remains a manual
-check.
+on guitar or attached backing lanes using compare-and-save. It can import a
+second validated take and punch its first frames into a half-open range on
+Guitar 1 or Guitar 2; the new take attachments and document save together, and
+unreferenced take attachments are pruned when a range is erased. The browser
+regression verifies exact processed WAV samples after a punch and rejects the
+Backing lane for a guitar-take punch. The editor does not merge stale edits or
+reconstruct a complete tone graph, and has no Windows/Linux/Android session
+route. The actual OS file picker remains a manual check.
 
 # Current implementation note
 

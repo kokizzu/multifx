@@ -84,10 +84,12 @@
           <input id="session-range-end" type="number" min="0" step="1" value="0">
         </label>
         <button id="erase-session-range" type="button" disabled>Erase range and autosave</button>
+        <button id="punch-session-take" type="button" disabled>Punch imported take and autosave</button>
         <button id="export-session-mix" class="secondary" type="button" disabled>Prepare WAV export</button>
         <a id="download-session-mix" class="download-link" hidden>Download stereo PCM16 WAV</a>
         <button id="retry-session-save" class="secondary" type="button" hidden>Retry save</button>
       </div>
+      <p class="hint">To punch a take, first import its manifest, dry/processed WAVs, and tone snapshot above. Choose Guitar 1 or Guitar 2 and a valid range; the first frames of the take replace that range without moving audio after it. Backing is edited separately.</p>
       <p class="hint">Export uses the selected half-open frame range and mixes every non-empty guitar/backing lane with the project’s saved gain and mute settings. Rendering runs offline from attached WAVs and does not change the live audio chain.</p>
       <p id="session-editor-status" role="status" aria-live="polite" data-state="loading">Opening local project storage…</p>
     </section>

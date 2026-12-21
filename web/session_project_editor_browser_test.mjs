@@ -25,8 +25,12 @@ function makeWav(values, channels) {
   ], { type: "audio/wav" });
 }
 
-function makeTakeFiles() {
-  const names = createSessionTakeFileNames("2026-12-21T12-34-56.789Z", TAKE_ID);
+function makeTakeFiles({
+  takeId = TAKE_ID,
+  processedValues = [0.01, -0.01, 0.02, -0.02, 0.03, -0.03, 0.04, -0.04],
+  capturedAt = "2026-12-21T12:30:00.000Z",
+} = {}) {
+  const names = createSessionTakeFileNames("2026-12-21T12-34-56.789Z", takeId);
   const recording = {
     frames: FRAMES,
     sampleRate: SAMPLE_RATE,
@@ -35,15 +39,15 @@ function makeTakeFiles() {
     droppedFrames: 0,
   };
   const toneText = completeSessionToneSnapshot(createSessionToneSnapshot({
-    takeId: TAKE_ID,
-    capturedAt: "2026-12-21T12:30:00.000Z",
+    takeId,
+    capturedAt,
     sampleRate: SAMPLE_RATE,
     dryChannels: 1,
     processedChannels: 2,
     scene: { name: "Editor browser test", enabled: [true, false], outputDsp: {} },
   }), recording);
   const manifest = createSessionTakeManifest({
-    takeId: TAKE_ID,
+    takeId,
     files: {
       dryWav: names.dryWav,
       processedWav: names.processedWav,
@@ -55,7 +59,7 @@ function makeTakeFiles() {
   return [
     new File([manifest.manifestText], names.manifest, { type: "application/json" }),
     new File([makeWav([0.01, -0.02, 0.03, -0.04], 1)], names.dryWav, { type: "audio/wav" }),
-    new File([makeWav([0.01, -0.01, 0.02, -0.02, 0.03, -0.03, 0.04, -0.04], 2)],
+    new File([makeWav(processedValues, 2)],
       names.processedWav, { type: "audio/wav" }),
     new File([toneText], names.toneSnapshot, { type: "application/json" }),
   ];
@@ -195,6 +199,63 @@ async function run() {
     "export-ready", "export after reloading a current project");
   const currentExportUrl = downloadLink.getAttribute("href");
 
+  const punchedTakeId = "3db9f52f-5b2d-4d52-9b30-1f30ad199762";
+  const punchedTakeFiles = makeTakeFiles({
+    takeId: punchedTakeId,
+    capturedAt: "2026-12-21T12:40:00.000Z",
+    processedValues: [0.30, -0.30, 0.40, -0.40, 0.50, -0.50, 0.60, -0.60],
+  });
+  const punchInput = editor.querySelector("#session-take-files");
+  const punchTransfer = new editorWindow.DataTransfer();
+  for (const sourceFile of punchedTakeFiles) {
+    const bytes = await sourceFile.arrayBuffer();
+    punchTransfer.items.add(new editorWindow.File([bytes], sourceFile.name, {
+      type: sourceFile.type,
+    }));
+  }
+  punchInput.files = punchTransfer.files;
+  punchInput.dispatchEvent(new Event("change", { bubbles: true }));
+  await waitFor(() => editor.querySelector("#session-editor-status").dataset.state === "take-ready",
+    "validated take for punch replacement");
+  const punchButton = editor.querySelector("#punch-session-take");
+  const trackSelect = editor.querySelector("#session-track-select");
+  assert(editor.querySelector("#session-track-select option[value=backing]").disabled,
+    "A v1 project must not expose its absent backing lane for take punching.");
+  trackSelect.value = "guitar-1";
+  trackSelect.dispatchEvent(new Event("change", { bubbles: true }));
+  editor.querySelector("#session-range-start").value = "1";
+  editor.querySelector("#session-range-end").value = "3";
+  assert(!punchButton.disabled, "A valid imported take should enable guitar-lane punching.");
+  punchButton.click();
+  await waitFor(() => editor.querySelector("#session-editor-status").dataset.state === "saved",
+    "punch replacement autosave");
+  loaded = await store.load(sessionId);
+  const guitarOne = loaded.document.segments.filter((segment) => segment.track_id === "guitar-1");
+  assert(loaded.document.takes.length === 2 && loaded.takeFiles.has(punchedTakeId),
+    "Punch should persist the new take and its complete four-file attachment.");
+  assert(guitarOne.length === 3 && guitarOne.some((segment) =>
+    segment.take_id === TAKE_ID && segment.timeline_start_frame === 0 && segment.frames === 1) &&
+    guitarOne.some((segment) => segment.take_id === TAKE_ID &&
+      segment.timeline_start_frame === 3 && segment.source_start_frame === 3 && segment.frames === 1) &&
+    guitarOne.some((segment) => segment.take_id === punchedTakeId &&
+      segment.timeline_start_frame === 1 && segment.source_start_frame === 0 && segment.frames === 2),
+  "Punch should replace only the selected range and preserve both original source offsets.");
+  assert(downloadLink.hidden && revokedExportUrls.has(currentExportUrl),
+    "Punch should invalidate and release the export prepared from the previous revision.");
+  editor.querySelector("#session-range-start").value = "1";
+  editor.querySelector("#session-range-end").value = "3";
+  exportButton.click();
+  await waitFor(() => editor.querySelector("#session-editor-status").dataset.state ===
+    "export-ready", "WAV export after punch replacement");
+  const punchedExportUrl = downloadLink.getAttribute("href");
+  const punchedExport = exportUrls.get(punchedExportUrl);
+  const punchedSource = new Uint8Array(await loaded.takeFiles.get(punchedTakeId)
+    .processedBlob.arrayBuffer());
+  const punchedOutput = new Uint8Array(await punchedExport.arrayBuffer());
+  assert(punchedExport instanceof editorWindow.Blob && punchedOutput.length === 44 + 8 &&
+    punchedSource.slice(44, 52).every((byte, index) => punchedOutput[44 + index] === byte),
+  "Exporting the punched range should play the new take's exact processed PCM bytes.");
+
   editor.querySelector("#session-track-select").value = "guitar-1";
   editor.querySelector("#session-range-start").value = "1";
   editor.querySelector("#session-range-end").value = "3";
@@ -203,10 +264,14 @@ async function run() {
     editor.querySelector("#session-editor-timeline").textContent.includes("0–1 frames"),
   "range erase autosave");
   loaded = await store.load(sessionId);
-  assert(loaded.document.segments.length === 2, "Half-open range edit was not persisted.");
-  assert(loaded.document.segments[1].source_start_frame === 3,
-    "Right segment source offset was not preserved.");
-  assert(downloadLink.hidden && revokedExportUrls.has(currentExportUrl),
+  assert(loaded.document.segments.length === 2 && !loaded.takeFiles.has(punchedTakeId),
+    "Erasing the punched range should remove its now-unused take attachment.");
+  assert(loaded.document.segments.some((segment) => segment.timeline_start_frame === 0 &&
+    segment.source_start_frame === 0 && segment.frames === 1) &&
+    loaded.document.segments.some((segment) => segment.timeline_start_frame === 3 &&
+      segment.source_start_frame === 3 && segment.frames === 1),
+  "Erase after punch should preserve both original take source offsets.");
+  assert(downloadLink.hidden && revokedExportUrls.has(punchedExportUrl),
     "Editing should invalidate and release an export made from the previous revision.");
   const beforeConflict = loaded.document;
 
@@ -280,6 +345,12 @@ async function run() {
   await waitFor(() => editor.querySelector("#session-editor-status").dataset.state === "loaded" &&
     editor.querySelector("#session-track-select option[value=backing]").disabled === false,
   "v2 backing lane load");
+  trackSelect.value = "backing";
+  trackSelect.dispatchEvent(new Event("change", { bubbles: true }));
+  assert(punchButton.disabled, "An imported guitar take must not punch onto the backing lane.");
+  trackSelect.value = "guitar-2";
+  trackSelect.dispatchEvent(new Event("change", { bubbles: true }));
+  assert(!punchButton.disabled, "A v2 guitar lane should allow the validated imported take.");
   editor.querySelector("#session-range-start").value = "0";
   editor.querySelector("#session-range-end").value = String(FRAMES);
   exportButton.click();
@@ -330,8 +401,8 @@ async function run() {
   iframe.remove();
   return {
     status: "passed",
-    checks: 34,
-    flow: "local take validation, project create/list/open, stereo WAV export, guitar/backing range erase autosave, stale-write rejection, reload",
+    checks: 42,
+    flow: "local take validation, project create/list/open, stereo WAV export, imported-take punch and exact-range render, attachment pruning, guitar/backing range erase autosave, stale-write rejection, reload",
     callbackDspPercent: 0,
     callbackAudioBufferBytes: 0,
     callbackEndpointConversions: 0,

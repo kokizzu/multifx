@@ -591,12 +591,17 @@ persists validated v1/v2 session documents, take files and tone snapshots, and
 referenced backing WAVs. The standalone `web/session_project_editor.html` page
 validates one take quartet, creates a project on Guitar 1, lists and reopens
 local projects, and erases a half-open integer-frame range on Guitar 1, Guitar
-2, or an attached v2 backing lane. Each erase autosaves with atomic
-compare-and-save; a stale revision stays intact and the editor asks the user to
-reload. This is a frame-list editor, not ToneGrid's waveform selection, pan,
-zoom, record-arm, or full session workflow. Complete tone-graph reconstruction,
-simultaneous multitrack capture, broader formats, Windows/Android/Linux session
-routes, and actual OS file-picker/device testing remain open. The immutable
+2, or an attached v2 backing lane. It can also import a separately validated
+take and punch its first frames over a selected Guitar 1 or Guitar 2 range. The
+new take's four files and the changed document save together; take attachments
+no longer referenced by the document are removed from that project's
+attachment set. A guitar take cannot be punched onto backing. Erase and punch
+autosave with atomic compare-and-save; a stale revision stays intact and the
+editor asks the user to reload. This remains a frame-list editor, not ToneGrid's
+waveform selection, pan, zoom, record-arm, or full session workflow. Complete
+tone-graph reconstruction, simultaneous multitrack capture, broader formats,
+Windows/Android/Linux session routes, and actual OS file-picker/device testing
+remain open. The immutable
 `web/session_project_edit.mjs` core deletes a bounded half-open frame interval
 or punch-replaces a range on one validated guitar lane or the v2 backing lane.
 Backing punches use an already attached local WAV; edits verify take and source
