@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; media-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'">
+  <title>NAM AudioWorklet two-handle probe</title>
+  <script type="module" src="/web/nam_runtime_audio_worklet_probe.mjs"></script>
+</head>
+<body>
+  <main>
+    <h1>NAM AudioWorklet two-handle probe</h1>
+    <p>This test-only AudioWorklet uses the checked-in A2 model and prerecorded Guitar-TECHS DI. It does not use microphone input or the production effect chain.</p>
+    <output id="browser-test-result" data-status="waiting" aria-live="polite">Preparing local fixtures…</output>
+    <pre id="browser-test-report"></pre>
+  </main>
+</body>
+</html>

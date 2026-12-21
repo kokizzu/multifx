@@ -1457,6 +1457,199 @@ def nam_runtime_browser_probe() -> None:
         server_thread.join(timeout=5)
 
 
+def nam_runtime_audio_worklet_browser_probe() -> None:
+    """Measure one and two standalone NAM handles inside a test-only AudioWorklet."""
+    module_js = ROOT / "build" / "web-nam-runtime" / "nam_runtime.mjs"
+    module_wasm = ROOT / "build" / "web-nam-runtime" / "nam_runtime.wasm"
+    model = ROOT / "third_party" / "NeuralAmpModelerCore" / "example_models" / "A2.nam"
+    audio = (
+        ROOT / "testdata" / "reference_audio" / "guitar-techs-p3-music"
+        / "P3_music" / "audio" / "directinput" / "directinput_01.wav"
+    )
+    fixture_files = (
+        ROOT / "web" / "nam_runtime_audio_worklet_probe.html",
+        ROOT / "web" / "nam_runtime_audio_worklet_probe.mjs",
+        ROOT / "web" / "nam_runtime_audio_worklet_probe_processor.mjs",
+        module_js, module_wasm, model, audio,
+    )
+    missing = [path for path in fixture_files if not path.is_file()]
+    if missing:
+        raise SystemExit("NAM AudioWorklet probe input is missing: " + ", ".join(map(str, missing)))
+    page_source = (ROOT / "web" / "nam_runtime_audio_worklet_probe.mjs").read_text(encoding="utf-8")
+    processor_source = (ROOT / "web" / "nam_runtime_audio_worklet_probe_processor.mjs").read_text(encoding="utf-8")
+    forbidden_patterns = ("getUserMedia(", "new WebSocket(", "new Worker(")
+    used_forbidden = [pattern for pattern in forbidden_patterns
+                      if pattern in page_source or pattern in processor_source]
+    if used_forbidden:
+        raise SystemExit("NAM AudioWorklet probe must not use live-input or worker APIs: "
+                         + ", ".join(used_forbidden))
+
+    chrome = shutil.which("google-chrome")
+    if chrome is None:
+        raise SystemExit("Google Chrome is required for `make web-test-nam-runtime-audio-worklet-probe`")
+
+    class ProbeWebHandler(LocalWebHandler):
+        request_paths: list[str] = []
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), ProbeWebHandler)
+    server.daemon_threads = True
+    server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+    server_thread.start()
+    try:
+        with tempfile.TemporaryDirectory(prefix="multifx-nam-runtime-worklet-probe-") as temp_name:
+            temp_dir = Path(temp_name)
+            ProbeWebHandler.request_paths = []
+            result, chrome_log = run_chrome_page(
+                chrome,
+                temp_dir / "chrome-profile",
+                f"http://127.0.0.1:{server.server_port}/web/nam_runtime_audio_worklet_probe.html",
+                temp_dir / "chrome-stderr.log",
+                post_test_expression="(()=>document.querySelector('#browser-test-report')?.textContent||'')()",
+                post_test_report_key="namRuntimeAudioWorkletProbe",
+                timeout_seconds=100,
+                fake_media_devices=False,
+            )
+            print(json.dumps(result, indent=2))
+            if chrome_log:
+                print("Chrome stderr tail:")
+                print(chrome_log)
+            allowed_paths = {
+                "/web/nam_runtime_audio_worklet_probe.html",
+                "/web/nam_runtime_audio_worklet_probe.mjs",
+                "/web/nam_runtime_audio_worklet_probe_processor.mjs",
+                "/build/web-nam-runtime/nam_runtime.mjs",
+                "/build/web-nam-runtime/nam_runtime.wasm",
+                "/third_party/NeuralAmpModelerCore/example_models/A2.nam",
+                "/testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav",
+                "/favicon.ico",
+            }
+            unexpected_paths = sorted(set(ProbeWebHandler.request_paths) - allowed_paths)
+            print("Same-origin browser requests: " + json.dumps(ProbeWebHandler.request_paths))
+            print("NAM runtime artifacts: " + json.dumps({
+                "moduleJsBytes": module_js.stat().st_size,
+                "moduleWasmBytes": module_wasm.stat().st_size,
+            }, indent=2))
+            if unexpected_paths:
+                raise SystemExit("NAM AudioWorklet probe made unexpected requests: "
+                                 + ", ".join(unexpected_paths))
+            if result.get("status") != "passed":
+                raise SystemExit("NAM AudioWorklet browser probe failed.")
+            report = result.get("namRuntimeAudioWorkletProbe")
+            if not isinstance(report, dict) or report.get("status") != "passed":
+                raise SystemExit("HeadlessChrome did not return a passed NAM AudioWorklet report.")
+            if report.get("sameLocalModelTwice") is not True:
+                raise SystemExit("NAM AudioWorklet pair was not explicitly identified as the same local model.")
+            runtime_ready = report.get("runtimeReady")
+            if not isinstance(runtime_ready, dict) or \
+                    runtime_ready.get("timingClock") != "Date.now in AudioWorkletGlobalScope" or \
+                    not isinstance(runtime_ready.get("timingClockMinimumObservedStepMs"), (int, float)) or \
+                    runtime_ready["timingClockMinimumObservedStepMs"] <= 0:
+                raise SystemExit("NAM AudioWorklet probe omitted its coarse timer-source/resolution qualification.")
+            if report.get("audioContext", {}).get("physicalDeviceTested") is not False or \
+                    report.get("audioContext", {}).get("inputDeviceUsed") is not False:
+                raise SystemExit("NAM AudioWorklet probe must not claim physical or microphone testing.")
+            if report.get("browserNetwork", {}).get("crossOriginFetches"):
+                raise SystemExit("NAM AudioWorklet probe attempted a cross-origin fetch.")
+            if report.get("cleanup") != {"audioWorkletHandlesDestroyed": True, "scratchFreed": True}:
+                raise SystemExit("NAM AudioWorklet probe did not confirm handle and scratch cleanup.")
+            if report.get("pairInputPolicy") != \
+                    "Each independent handle received a fresh copy of the same original Float32 block.":
+                raise SystemExit("NAM AudioWorklet probe did not confirm identical per-handle input blocks.")
+
+            def validate_run(label: str, run: object, expected_handles: int) -> None:
+                if not isinstance(run, dict) or run.get("modelHandleCount") != expected_handles:
+                    raise SystemExit(f"NAM AudioWorklet probe omitted the {label} run.")
+                if run.get("totalCalls") != 5032 or run.get("measuredCalls") != 5000:
+                    raise SystemExit(f"NAM AudioWorklet {label} run has invalid callback counts.")
+                clock = run.get("audioClock")
+                clock_fields = ("callbacksObserved", "missedQuanta", "currentFrameGaps", "nonMonotonicFrameCount")
+                if not isinstance(clock, dict) or clock.get("callbacksObserved") != 5032 or any(
+                    not isinstance(clock.get(field), int) or clock[field] < 0 for field in clock_fields
+                ):
+                    raise SystemExit(f"NAM AudioWorklet {label} omitted valid audio-clock measurements.")
+                clock_continuous = clock["missedQuanta"] == 0 and clock["currentFrameGaps"] == 0 and \
+                    clock["nonMonotonicFrameCount"] == 0
+                if clock.get("continuous") is not clock_continuous:
+                    raise SystemExit(f"NAM AudioWorklet {label} audio-clock continuity summary is inconsistent.")
+                output = run.get("output")
+                if not isinstance(output, dict) or output.get("finiteSamples") != 1_280_000 or \
+                        output.get("nonFiniteSamples") != 0 or output.get("peak", 0) < 1e-5 or \
+                        not math.isfinite(float(output.get("rms", float("nan")))):
+                    raise SystemExit(f"NAM AudioWorklet {label} output failed finite/audible checks.")
+                budget = run.get("callbackBudgetMs")
+                if not isinstance(budget, (int, float)) or not math.isfinite(budget) or budget <= 0:
+                    raise SystemExit(f"NAM AudioWorklet {label} run omitted its callback budget.")
+                for count_field in ("callbackBudgetExceedances", "namBudgetExceedances"):
+                    count = run.get(count_field)
+                    if not isinstance(count, int) or not 0 <= count <= 5000:
+                        raise SystemExit(f"NAM AudioWorklet {label} reported an invalid {count_field} count.")
+                for field in ("namProcess", "firstHandleCall", "fullAudioWorkletCallback"):
+                    timing = run.get(field)
+                    if not isinstance(timing, dict) or timing.get("measuredCalls") != 5000:
+                        raise SystemExit(f"NAM AudioWorklet {label} run omitted {field} timings.")
+                    values = [timing.get(name) for name in ("p50Ms", "p95Ms", "p99Ms", "maxMs")]
+                    percentages = [timing.get(name) for name in (
+                        "p50BudgetPercent", "p95BudgetPercent", "p99BudgetPercent", "maxBudgetPercent",
+                    )]
+                    if any(not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0
+                           for value in values + percentages):
+                        raise SystemExit(f"NAM AudioWorklet {label} run has invalid {field} timings.")
+                    if values != sorted(values) or percentages != sorted(percentages):
+                        raise SystemExit(f"NAM AudioWorklet {label} {field} percentiles are unordered.")
+                    exceedances = timing.get("budgetExceedances")
+                    if not isinstance(exceedances, int) or not 0 <= exceedances <= 5000:
+                        raise SystemExit(f"NAM AudioWorklet {label} {field} omitted budget exceedance counts.")
+                if expected_handles == 2:
+                    second = run.get("secondHandleCall")
+                    if not isinstance(second, dict) or second.get("measuredCalls") != 5000:
+                        raise SystemExit("NAM AudioWorklet two-handle run omitted second-handle timings.")
+                memory = run.get("memory")
+                if not isinstance(memory, dict):
+                    raise SystemExit(f"NAM AudioWorklet {label} run omitted memory measurements.")
+                pair_only_memory = {
+                    "firstPairModelLowerBoundBytes",
+                    "secondPairModelLowerBoundBytes",
+                    "pairedModelLowerBoundSumBytes",
+                }
+                for key, value in memory.items():
+                    if not key.endswith("Bytes"):
+                        continue
+                    if not isinstance(value, int) or value < 0:
+                        raise SystemExit(f"NAM AudioWorklet {label} run has invalid memory measurement {key}.")
+                    if expected_handles == 1 and key in pair_only_memory:
+                        if value != 0:
+                            raise SystemExit(f"NAM AudioWorklet {label} unexpectedly reported paired-handle memory in {key}.")
+                    elif value == 0:
+                        raise SystemExit(f"NAM AudioWorklet {label} run has invalid memory measurement {key}.")
+
+            validate_run("single-model baseline", report.get("singleModelBaseline"), 1)
+            validate_run("two-model serial", report.get("twoModelSerial"), 2)
+            if report["twoModelSerial"].get("sameLocalModelInBothHandles") is not True:
+                raise SystemExit("NAM AudioWorklet two-model run did not identify its same-model fixture.")
+            if not ProbeWebHandler.request_paths or "/web/nam_runtime_audio_worklet_probe_processor.mjs" not in ProbeWebHandler.request_paths:
+                raise SystemExit("HeadlessChrome did not load the test-only AudioWorklet processor module.")
+            for label, run in (("single", report["singleModelBaseline"]), ("pair", report["twoModelSerial"])):
+                clock = run["audioClock"]
+                print(f"{label}: 2.667 ms block budget; process p50/p95/p99/max="
+                      f"{run['namProcess']['p50Ms']:.4f}/{run['namProcess']['p95Ms']:.4f}/"
+                      f"{run['namProcess']['p99Ms']:.4f}/{run['namProcess']['maxMs']:.4f} ms; "
+                      f"callback p50/p95/p99/max="
+                      f"{run['fullAudioWorkletCallback']['p50Ms']:.4f}/"
+                      f"{run['fullAudioWorkletCallback']['p95Ms']:.4f}/"
+                      f"{run['fullAudioWorkletCallback']['p99Ms']:.4f}/"
+                      f"{run['fullAudioWorkletCallback']['maxMs']:.4f} ms; "
+                      f"callback budget exceedances={run['callbackBudgetExceedances']}/5000; "
+                      f"missed quanta={clock['missedQuanta']}; frame gaps={clock['currentFrameGaps']}; "
+                      f"WASM heap after models={run['memory'].get('wasmLinearBytesAfterBothPairModelsLoad', run['memory'].get('wasmLinearBytesAfterSingleModelLoad'))} bytes")
+            print(f"Per-call timer: {runtime_ready['timingClock']}; minimum observed step="
+                  f"{runtime_ready['timingClockMinimumObservedStepMs']} ms (sub-millisecond percentiles are unreliable).")
+            print("NAM AudioWorklet one/two-handle measurement completed. This test does not establish production multi-NAM graph support or physical-device gapless safety.")
+    finally:
+        server.shutdown()
+        server.server_close()
+        server_thread.join(timeout=5)
+
+
 def nam_chain_browser_test() -> None:
     """Exercise transactional NAM loading and Float32 chain processing in production Wasm."""
     module_js = ROOT / "build" / "web" / "tabletfx_wasm.js"
@@ -4043,6 +4236,7 @@ def main() -> None:
         "test-jam-fretboard",
         "test-nam-inspector",
         "web-test-nam-runtime-probe",
+        "web-test-nam-runtime-audio-worklet-probe",
         "test-nam-chain",
         "test-nam-model-worklet",
         "test-jam-tracks",
@@ -4210,6 +4404,8 @@ def main() -> None:
         nam_inspector_browser_test()
     elif action == "web-test-nam-runtime-probe":
         nam_runtime_browser_probe()
+    elif action == "web-test-nam-runtime-audio-worklet-probe":
+        nam_runtime_audio_worklet_browser_probe()
     elif action == "test-nam-chain":
         nam_chain_browser_test()
     elif action == "test-nam-model-worklet":

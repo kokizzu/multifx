@@ -1,5 +1,5 @@
 # Offline NAM model inspection and import safety.
-.PHONY: test-nam-model-inspector test-nam-model-library windows-build-nam-model-library-tests test-nam-model-library-preset-attachment windows-build-nam-model-library-preset-attachment test-nam-model-runtime test-nam-post-processor bench-nam-model-runtime bench-nam-model-library-pack test-nam-model-library-pack-bench windows-build-nam-model-library-pack-bench test-windows-nam-model-library-pack-bench bench-nam-model-quality bench-wasapi-nam-model-route test-wasapi-nam-model-route web-build-nam-inspector web-test-nam-inspector web-build-nam-runtime web-test-nam-runtime-probe web-test-nam-runtime-probe-current web-test-nam-chain web-test-nam-chain-current web-test-nam-model-worklet web-test-nam-model-worklet-current
+.PHONY: test-nam-model-inspector test-nam-model-library windows-build-nam-model-library-tests test-nam-model-library-preset-attachment windows-build-nam-model-library-preset-attachment test-nam-model-runtime test-nam-post-processor bench-nam-model-runtime bench-nam-model-library-pack test-nam-model-library-pack-bench windows-build-nam-model-library-pack-bench test-windows-nam-model-library-pack-bench bench-nam-model-quality bench-wasapi-nam-model-route test-wasapi-nam-model-route web-build-nam-inspector web-test-nam-inspector web-build-nam-runtime web-test-nam-runtime-probe web-test-nam-runtime-probe-current web-test-nam-runtime-audio-worklet-probe web-test-nam-runtime-audio-worklet-probe-current web-test-nam-chain web-test-nam-chain-current web-test-nam-model-worklet web-test-nam-model-worklet-current
 test-nam-model-inspector:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_nam_model_inspector_tests --test-filter '^tabletfx_nam_model_inspector_tests$$' --verbose
 
@@ -31,6 +31,14 @@ web-test-nam-runtime-probe: web-build-nam-runtime
 # Re-run the Worker probe against the most recently built isolated runtime.
 web-test-nam-runtime-probe-current:
 	$(PYTHON) scripts/web.py web-test-nam-runtime-probe
+
+# Compare one and two standalone NAM handles inside a test-only AudioWorklet.
+web-test-nam-runtime-audio-worklet-probe: web-build-nam-runtime
+	$(PYTHON) scripts/web.py web-test-nam-runtime-audio-worklet-probe
+
+# Re-run the test-only AudioWorklet probe against the last isolated runtime build.
+web-test-nam-runtime-audio-worklet-probe-current:
+	$(PYTHON) scripts/web.py web-test-nam-runtime-audio-worklet-probe
 
 # Production browser-WASM NAM chain and AudioWorklet acceptance checks.
 web-test-nam-chain: web-build
