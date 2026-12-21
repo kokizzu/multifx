@@ -6,6 +6,7 @@
 #include "tabletfx/audio/midi_binding_document.hpp"
 #include "tabletfx/audio/midi_controller.hpp"
 #include "tabletfx/audio/preset_tail_budget.hpp"
+#include "tabletfx/audio/preset_graph_runtime.hpp"
 #include "tabletfx/audio/wasapi_backend.hpp"
 #include "tabletfx/audio/wasapi_preset_graph_processor.hpp"
 #include "tabletfx/audio/realtime_effect_graph_switcher.hpp"
@@ -93,11 +94,18 @@ struct Options final {
         std::string model_sha256;
         std::string stage_id;
     };
+    struct ParameterEdit final {
+        std::string scene_id;
+        std::string stage_id;
+        std::string parameter_id;
+        std::string value;
+    };
     std::optional<NamSelection> initial_nam_selection;
     std::optional<NamSelection> offline_nam_assignment;
     std::optional<NamPackAssignment> offline_nam_pack_assignment;
     std::optional<NamImport> nam_import;
     std::optional<NamMetadataUpdate> nam_metadata_update;
+    std::vector<ParameterEdit> parameter_edits;
     std::vector<tabletfx::nam::UserNamModelPackSource> nam_pack_sources;
     std::optional<std::string> nam_import_origin;
     std::optional<std::string> nam_import_license;
@@ -127,6 +135,7 @@ struct Options final {
     bool global_audio_settings_store_invalid = false;
     bool global_audio_settings_save_warning_printed = false;
     bool has_non_metadata_operation_option = false;
+    bool has_non_parameter_edit_operation_option = false;
     bool help = false;
 };
 
@@ -152,6 +161,8 @@ void print_usage(const char* executable) {
                  " [--input-gate on|off] [--input-gate-threshold-db -80..-20]\n"
                  " [--midi-input INDEX] [--midi-bindings FILE]"
                  " [--list-midi-inputs]\n"
+                 " [--set-stage-parameter STAGE-ID PARAMETER-ID VALUE]"
+                 " [--set-scene-parameter SCENE-ID STAGE-ID PARAMETER-ID VALUE]\n"
                  " [--cabinet-ir-library-user DIR]"
                  " [--cabinet-ir-library-factory DIR]"
                  " [--cabinet-ir-select user|factory RELATIVE_PATH]"
@@ -199,6 +210,7 @@ void print_usage(const char* executable) {
               << "       " << executable
               << " --preset FILE --save-as FILE --nam-library-user DIR"
                  " --nam-pack-assign PACK_ID SHA256 STAGE_ID\n"
+              << "Typed parameter edits run offline, validate affected graphs, and require exactly one --preset with an explicit --save-as FILE.\n"
               << "NAM metadata updates use the exact model SHA256 and edit only\n"
               << "the user label and provenance sidecar; model bytes and embedded\n"
               << "calibration are preserved, and no preset or audio stream is opened.\n"
@@ -412,6 +424,118 @@ bool is_sha256_hex(std::string_view text) noexcept {
         });
 }
 
+bool parse_parameter_edit_value(const Parameter& existing,
+                                const std::string_view text,
+                                Parameter& replacement,
+                                std::string& error) {
+    replacement = existing;
+    switch (existing.type) {
+    case ParameterType::number: {
+        double value = 0.0;
+        if (!parse_finite_double(text, value)) {
+            error = "numeric preset parameter value must be finite and fully numeric";
+            return false;
+        }
+        replacement.value = value;
+        return true;
+    }
+    case ParameterType::boolean:
+        if (text == "true") {
+            replacement.value = true;
+            return true;
+        }
+        if (text == "false") {
+            replacement.value = false;
+            return true;
+        }
+        error = "boolean preset parameter value must be true or false";
+        return false;
+    case ParameterType::choice:
+        if (text.empty()) {
+            error = "choice preset parameter value must not be empty";
+            return false;
+        }
+        replacement.value = std::string(text);
+        return true;
+    case ParameterType::asset:
+        error = "asset parameters must be assigned through an asset library command";
+        return false;
+    case ParameterType::integer:
+    case ParameterType::string:
+        error = "integer and string preset parameters are not editable by this command";
+        return false;
+    }
+    error = "preset parameter has an unsupported type";
+    return false;
+}
+
+bool save_parameter_edits_as_new_preset(
+    const Options& options, const PresetDocument& original,
+    const std::filesystem::path& source_path,
+    const std::filesystem::path& asset_root, std::string& error) {
+    auto candidate = original;
+    std::vector<std::string> affected_scenes;
+    for (const auto& edit : options.parameter_edits) {
+        const auto stage = std::find_if(
+            candidate.stages.begin(), candidate.stages.end(),
+            [&edit](const Stage& item) { return item.id == edit.stage_id; });
+        if (stage == candidate.stages.end()) {
+            error = "parameter edit refers to an unknown stage: " + edit.stage_id;
+            return false;
+        }
+        const auto parameter = std::find_if(
+            stage->parameters.begin(), stage->parameters.end(),
+            [&edit](const Parameter& item) {
+                return item.id == edit.parameter_id;
+            });
+        if (parameter == stage->parameters.end()) {
+            error = "parameter edit refers to an unknown stage parameter: " +
+                    edit.parameter_id;
+            return false;
+        }
+        Parameter replacement;
+        if (!parse_parameter_edit_value(
+                *parameter, edit.value, replacement, error)) {
+            error = "could not parse " + edit.stage_id + "." +
+                    edit.parameter_id + ": " + error;
+            return false;
+        }
+        if (!set_stage_parameter(candidate, edit.scene_id, edit.stage_id,
+                                 replacement, error)) {
+            return false;
+        }
+        if (std::find(affected_scenes.begin(), affected_scenes.end(),
+                      edit.scene_id) == affected_scenes.end()) {
+            affected_scenes.push_back(edit.scene_id);
+        }
+    }
+
+    const auto channels = static_cast<std::uint16_t>(
+        candidate.routing.input_layout == ChannelLayout::stereo ? 2U : 1U);
+    for (const auto& scene_id : affected_scenes) {
+        PresetGraphRuntime validator;
+        if (!validator.configure(48000.0F, channels, 512U, error) ||
+            !validator.load_initial(candidate, scene_id, asset_root, error)) {
+            error = "parameter edit would make the " +
+                    (scene_id.empty() ? std::string("base preset graph")
+                                      : "scene '" + scene_id + "'") +
+                    " invalid: " + error;
+            return false;
+        }
+    }
+    if (!preset_host::validate_asset_save_as_destination(
+            source_path, options.save_as_path, candidate, error)) {
+        return false;
+    }
+    if (!save_as_file(options.save_as_path, candidate, {source_path}, error)) {
+        return false;
+    }
+    std::cout << "Saved " << options.parameter_edits.size()
+              << " typed preset parameter edit(s) to "
+              << options.save_as_path.string() << '\n';
+    return true;
+}
+
 const tabletfx::nam::UserNamModelLibraryEntry* find_nam_entry(
     const tabletfx::nam::UserNamModelLibraryScan& library,
     const std::size_t slot_index,
@@ -530,6 +654,11 @@ bool parse_options(int argc, char** argv, Options& options,
             argument != "--nam-attribution") {
             options.has_non_metadata_operation_option = true;
         }
+        if (argument != "--preset" && argument != "--save-as" &&
+            argument != "--set-stage-parameter" &&
+            argument != "--set-scene-parameter") {
+            options.has_non_parameter_edit_operation_option = true;
+        }
         if (argument == "--help" || argument == "-h") {
             options.help = true;
             return true;
@@ -556,6 +685,45 @@ bool parse_options(int argc, char** argv, Options& options,
                 return false;
             }
             options.save_as_path = argv[++index];
+        } else if (argument == "--set-stage-parameter" ||
+                   argument == "--set-scene-parameter") {
+            const bool scene_scoped = argument == "--set-scene-parameter";
+            const int required_values = scene_scoped ? 4 : 3;
+            if (index + required_values >= argc) {
+                error = std::string(argument) +
+                        (scene_scoped
+                             ? " requires SCENE-ID, STAGE-ID, PARAMETER-ID, and VALUE"
+                             : " requires STAGE-ID, PARAMETER-ID, and VALUE");
+                return false;
+            }
+            Options::ParameterEdit edit;
+            if (scene_scoped) edit.scene_id = argv[++index];
+            edit.stage_id = argv[++index];
+            edit.parameter_id = argv[++index];
+            edit.value = argv[++index];
+            if ((scene_scoped && edit.scene_id.empty()) || edit.stage_id.empty() ||
+                edit.parameter_id.empty() || edit.value.empty() ||
+                (scene_scoped && edit.scene_id.starts_with("--")) ||
+                edit.stage_id.starts_with("--") ||
+                edit.parameter_id.starts_with("--") ||
+                edit.value.starts_with("--")) {
+                error = std::string(argument) +
+                        " requires non-empty scene, stage, parameter, and value arguments";
+                return false;
+            }
+            const auto duplicate = std::find_if(
+                options.parameter_edits.begin(), options.parameter_edits.end(),
+                [&edit](const Options::ParameterEdit& existing) {
+                    return existing.scene_id == edit.scene_id &&
+                           existing.stage_id == edit.stage_id &&
+                           existing.parameter_id == edit.parameter_id;
+                });
+            if (duplicate != options.parameter_edits.end()) {
+                error = std::string(argument) +
+                        " may target each scene/stage/parameter only once";
+                return false;
+            }
+            options.parameter_edits.push_back(std::move(edit));
         } else if (argument == "--input-calibration-profile") {
             if (index + 1 >= argc || argv[index + 1][0] == '\0') {
                 error = "--input-calibration-profile requires a file path";
@@ -942,6 +1110,20 @@ bool parse_options(int argc, char** argv, Options& options,
             *options.nam_import_origin,
             *options.nam_import_license,
             *options.nam_import_attribution};
+    }
+    if (!options.parameter_edits.empty()) {
+        if (options.preset_paths.size() != 1U) {
+            error = "typed parameter edits require exactly one --preset file";
+            return false;
+        }
+        if (options.save_as_path.empty()) {
+            error = "typed parameter edits require --save-as FILE";
+            return false;
+        }
+        if (options.has_non_parameter_edit_operation_option) {
+            error = "typed parameter edits cannot be combined with audio, calibration, listing, model selection, or other operations";
+            return false;
+        }
     }
     const bool cabinet_ir_lock_only =
         options.cabinet_ir_recommendations_lock_override.has_value() &&
@@ -1613,6 +1795,15 @@ int main(int argc, char** argv) {
                                       options.preset_paths, error)) {
         std::cerr << "Invalid --save-as destination: " << error << '\n';
         return 2;
+    }
+    if (!options.parameter_edits.empty()) {
+        if (!save_parameter_edits_as_new_preset(
+                options, presets.front(), options.preset_paths.front(),
+                preset_asset_roots.front(), error)) {
+            std::cerr << "Could not save typed parameter edits: " << error << '\n';
+            return 1;
+        }
+        return 0;
     }
     if (options.offline_nam_pack_assignment) {
         const auto& selection = *options.offline_nam_pack_assignment;

@@ -130,6 +130,177 @@ def write_nam_preset(path: Path) -> None:
     )
 
 
+def write_parameter_preset(path: Path) -> None:
+    drive_parameters: list[dict[str, object]] = [
+        {"id": "low_mid_crossover_hz", "type": "number", "value": 220},
+        {"id": "mid_high_crossover_hz", "type": "number", "value": 2800},
+        {"id": "mid_drive", "type": "number", "value": 2.25},
+        {"id": "high_drive", "type": "number", "value": 3.5},
+        {"id": "low_level_db", "type": "number", "value": 0},
+        {"id": "mid_level_db", "type": "number", "value": 0},
+        {"id": "high_level_db", "type": "number", "value": 0},
+        {"id": "low_mute", "type": "boolean", "value": False},
+        {"id": "mid_mute", "type": "boolean", "value": False},
+        {"id": "high_mute", "type": "boolean", "value": False},
+        {"id": "low_solo", "type": "boolean", "value": False},
+        {"id": "mid_solo", "type": "boolean", "value": False},
+        {"id": "high_solo", "type": "boolean", "value": False},
+        {"id": "mid_character", "type": "choice", "value": "soft"},
+        {"id": "high_character", "type": "choice", "value": "soft"},
+        {"id": "oversampling_4x", "type": "boolean", "value": False},
+    ]
+    for frequency in (80, 180, 400, 800, 1600, 3000, 5000):
+        drive_parameters.append({
+            "id": f"post_eq_{frequency}_hz_db", "type": "number", "value": 0,
+        })
+    path.write_text(
+        json.dumps(
+            {
+                "format": "multifx.preset",
+                "schema_version": 2,
+                "id": "preset.parameter-host-smoke",
+                "name": "Parameter host smoke",
+                "revision": 1,
+                "routing": {
+                    "mode": "serial",
+                    "input_layout": "mono",
+                    "output_layout": "mono",
+                },
+                "tempo": {"bpm": 120, "sync": False},
+                "quality": {"profile": "balanced", "oversampling": 1},
+                "stages": [
+                    {
+                        "id": "boost-main",
+                        "effect_id": "clean-boost",
+                        "effect_version": 1,
+                        "enabled": True,
+                        "parameters": [
+                            {"id": "gain_db", "type": "number", "value": 3}
+                        ],
+                    },
+                    {
+                        "id": "space-main",
+                        "effect_id": "dattorro-reverb",
+                        "effect_version": 1,
+                        "enabled": True,
+                        "parameters": [
+                            {"id": "mode", "type": "choice", "value": "room"},
+                            {"id": "time_seconds", "type": "number", "value": 1.5},
+                            {"id": "predelay_ms", "type": "number", "value": 12},
+                            {"id": "color_percent", "type": "number", "value": 40},
+                            {"id": "mix_percent", "type": "number", "value": 15},
+                        ],
+                    },
+                    {
+                        "id": "stage.drive",
+                        "effect_id": "three-band-drive",
+                        "effect_version": 1,
+                        "enabled": True,
+                        "parameters": drive_parameters,
+                    },
+                ],
+                "assets": [],
+                "controllers": [],
+                "scenes": [
+                    {
+                        "id": "scene.lift",
+                        "name": "Lift",
+                        "overrides": [
+                            {
+                                "stage_id": "boost-main",
+                                "parameters": [
+                                    {"id": "gain_db", "type": "number", "value": 9}
+                                ],
+                            }
+                        ],
+                    },
+                    {"id": "scene.drive", "name": "Drive", "overrides": []},
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+
+def test_parameter_save_as(wine: str, environment: dict[str, str], root: Path) -> bool:
+    source = root / "parameter-source.preset.json"
+    destination = root / "parameter-edited.preset.json"
+    write_parameter_preset(source)
+    source_bytes = source.read_bytes()
+    arguments = [
+        "--preset", wine_path(source),
+        "--set-stage-parameter", "boost-main", "gain_db", "6.5",
+        "--set-scene-parameter", "scene.lift", "boost-main", "gain_db", "12",
+        "--set-stage-parameter", "space-main", "mode", "large",
+        "--set-scene-parameter", "scene.drive", "stage.drive", "low_mute", "true",
+        "--save-as", wine_path(destination),
+    ]
+    result = subprocess.run(
+        [wine, str(EXE), *arguments],
+        cwd=ROOT,
+        env=environment,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0 or "Saved 4 typed preset parameter edit(s)" not in result.stdout:
+        print("Windows offline parameter Save As failed", file=sys.stderr)
+        print(result.stdout, end="")
+        print(result.stderr, end="", file=sys.stderr)
+        return False
+    if source.read_bytes() != source_bytes or not destination.is_file():
+        print("Windows parameter Save As did not preserve source/create output", file=sys.stderr)
+        return False
+    saved = json.loads(destination.read_text(encoding="utf-8"))
+    stages = {stage["id"]: stage for stage in saved["stages"]}
+    scene_overrides = {
+        scene["id"]: {item["stage_id"]: item for item in scene["overrides"]}
+        for scene in saved["scenes"]
+    }
+    values = {
+        item["id"]: item["value"] for item in stages["boost-main"]["parameters"]
+    }
+    lift_values = {
+        item["id"]: item["value"]
+        for item in scene_overrides["scene.lift"]["boost-main"]["parameters"]
+    }
+    reverb_values = {
+        item["id"]: item["value"] for item in stages["space-main"]["parameters"]
+    }
+    drive_scene_values = {
+        item["id"]: item["value"]
+        for item in scene_overrides["scene.drive"]["stage.drive"]["parameters"]
+    }
+    if not (
+        values["gain_db"] == 6.5
+        and lift_values["gain_db"] == 12
+        and reverb_values["mode"] == "large"
+        and drive_scene_values["low_mute"] is True
+    ):
+        print("Windows parameter Save As did not preserve typed base/scene edits", file=sys.stderr)
+        return False
+
+    missing_save_as = subprocess.run(
+        [wine, str(EXE), "--preset", wine_path(source),
+         "--set-stage-parameter", "boost-main", "gain_db", "6"],
+        cwd=ROOT, env=environment, capture_output=True, text=True, check=False,
+    )
+    if missing_save_as.returncode != 2 or "require --save-as FILE" not in missing_save_as.stderr:
+        print("Windows parameter edit without explicit Save As was not rejected", file=sys.stderr)
+        return False
+    invalid_value = root / "invalid-parameter-output.preset.json"
+    invalid = subprocess.run(
+        [wine, str(EXE), "--preset", wine_path(source),
+         "--set-stage-parameter", "boost-main", "gain_db", "25",
+         "--save-as", wine_path(invalid_value)],
+        cwd=ROOT, env=environment, capture_output=True, text=True, check=False,
+    )
+    if invalid.returncode != 1 or invalid_value.exists():
+        print("Windows out-of-range parameter edit was saved", file=sys.stderr)
+        return False
+    return True
+
+
 def wine_path(path: Path) -> str:
     return "Z:" + str(path.resolve()).replace("/", "\\")
 
@@ -294,6 +465,8 @@ def main() -> int:
         source_preset = Path(prefix) / "source-preset.json"
         write_minimal_preset(source_preset)
         wine_source_preset = "Z:" + str(source_preset).replace("/", "\\")
+        if not test_parameter_save_as(wine, environment, Path(prefix)):
+            return 1
         if not run_case(
             wine, environment,
             ["--preset", wine_source_preset,
