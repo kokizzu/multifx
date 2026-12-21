@@ -2822,6 +2822,23 @@ verify-tonegrid-session-edit-checkpoint:
 test-tonegrid-session-edit-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_session_edit_checkpoint.py
 
+# Append-only ledger record for v2 backing-lane delete/punch editing.
+.PHONY: plan-tonegrid-session-backing-edit-checkpoint \
+	apply-tonegrid-session-backing-edit-checkpoint \
+	verify-tonegrid-session-backing-edit-checkpoint \
+	test-tonegrid-session-backing-edit-checkpoint
+plan-tonegrid-session-backing-edit-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_session_backing_edit_checkpoint.py plan
+
+apply-tonegrid-session-backing-edit-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_session_backing_edit_checkpoint.py apply
+
+verify-tonegrid-session-backing-edit-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_session_backing_edit_checkpoint.py verify
+
+test-tonegrid-session-backing-edit-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_session_backing_edit_checkpoint.py
+
 # Platform-neutral MIDI command/event core source-adoption checkpoint.
 .PHONY: plan-tonegrid-midi-controller-checkpoint \
 	apply-tonegrid-midi-controller-checkpoint \

@@ -75,6 +75,42 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid source adoption — browser backing-lane timeline edits",
+      "date": "2026-12-21",
+      "category": "browser RECORD backing-lane editing core",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "verified_at": "2026-12-21"
+      },
+      "feature": "Add immutable bounded interval deletion and punch replacement to the browser session v2 backing lane, using only verified WAV sources already attached to the session.",
+      "project_controls": {
+        "tonegrid_source_behavior": "At the pinned revision, AudioTimeline Segment records a file, timeline start, length, and source offset. eraseInterval preserves unaffected ranges and advances a surviving right range's source offset; punch replaces overlaps and sorts the result. RecordSession contains two guitar tracks and a separate backing-file path.",
+        "backing_edits": "eraseSessionBackingInterval removes a half-open [start,end) range without rippling later backing audio. punchSessionBackingSource replaces only backing-lane overlaps using an already attached WAV. Both operations retain split source offsets, both guitar lanes, and backing gain/mute. A WAV source reference is pruned when no segment uses it; its stored Blob is not deleted.",
+        "validation": "Edits require a validated v2 document and reserialize/reparse through the existing document builder. They recheck the source index, attached-source membership, source bounds, integer-frame ranges, overlaps, 48-segment limit, and 16 KiB document limit. Version-1 documents reject backing edits and input objects remain unchanged on failure.",
+        "audio_boundary": "These helpers change only bounded session metadata. They do not read, delete, copy, decode, resample, mix, or render WAV data; they add 0% callback DSP, no audio buffer or PCM conversion, and no live audio latency."
+      },
+      "verification": {
+        "automated": "make -s test-session-project-edit test-session-project-document test-session-project-mix test-session-project-render passes 10, 7, 11, 6, and 5 tests. Coverage includes both split offsets, isolated guitar lanes, preserved gain/mute, complete source pruning, unattached-source rejection, source-overrun rejection, and v1 rejection.",
+        "documentation": "make -s test-docs verifies 326 source requirements and 354 tracked rows; make -s research-verify reported 402 completed checkpoints and 19 queued items before this append-only record. git diff --check passes.",
+        "publication": "Implementation commit d71b8b841e6832e23b29fbd56ea81d6780919010 is published on origin/main; a fresh fetch confirms HEAD and origin/main match at zero ahead/behind.",
+        "resources": "Each operation is bounded by the existing 48-segment / 16 KiB document limits and creates metadata arrays only. DSP percentage is 0% because no audio callback work is added. CPU and RSS are not measured for this off-callback document-only change."
+      },
+      "remaining": [
+        "The API is not wired to a user-facing editor or automatic-save flow.",
+        "Complete tone-graph reconstruction, simultaneous multitrack capture, and Windows/Linux/Android session routes remain open.",
+        "Full-duration browser memory/throughput and physical device/picker checks remain open."
+      ],
+      "official_sources": [
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Core/AudioTimeline.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Record/Model/RecordSession.h"
+      ],
+      "qualification": "This is an independently authored document-edit API, not ToneGrid editor, file-lifecycle, application, or sound parity. ToneGrid source is AGPL-3.0-only; no ToneGrid code, recording, or content asset was copied.",
+      "implementation_commit": "d71b8b841e6832e23b29fbd56ea81d6780919010",
+      "status": "Published on origin/main in d71b8b841e6832e23b29fbd56ea81d6780919010. Backing-lane delete/punch and neighboring document, backing, mix, and render regressions pass; user-facing editing and native session workflows remain open."
+    },
+    {
       "name": "ToneGrid source adoption — bounded session timeline editing core",
       "date": "2026-12-21",
       "category": "browser RECORD timeline editing core",
@@ -17417,6 +17453,42 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "ToneGrid source adoption — browser backing-lane timeline edits",
+      "date": "2026-12-21",
+      "category": "browser RECORD backing-lane editing core",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "verified_at": "2026-12-21"
+      },
+      "feature": "Add immutable bounded interval deletion and punch replacement to the browser session v2 backing lane, using only verified WAV sources already attached to the session.",
+      "project_controls": {
+        "tonegrid_source_behavior": "At the pinned revision, AudioTimeline Segment records a file, timeline start, length, and source offset. eraseInterval preserves unaffected ranges and advances a surviving right range's source offset; punch replaces overlaps and sorts the result. RecordSession contains two guitar tracks and a separate backing-file path.",
+        "backing_edits": "eraseSessionBackingInterval removes a half-open [start,end) range without rippling later backing audio. punchSessionBackingSource replaces only backing-lane overlaps using an already attached WAV. Both operations retain split source offsets, both guitar lanes, and backing gain/mute. A WAV source reference is pruned when no segment uses it; its stored Blob is not deleted.",
+        "validation": "Edits require a validated v2 document and reserialize/reparse through the existing document builder. They recheck the source index, attached-source membership, source bounds, integer-frame ranges, overlaps, 48-segment limit, and 16 KiB document limit. Version-1 documents reject backing edits and input objects remain unchanged on failure.",
+        "audio_boundary": "These helpers change only bounded session metadata. They do not read, delete, copy, decode, resample, mix, or render WAV data; they add 0% callback DSP, no audio buffer or PCM conversion, and no live audio latency."
+      },
+      "verification": {
+        "automated": "make -s test-session-project-edit test-session-project-document test-session-project-mix test-session-project-render passes 10, 7, 11, 6, and 5 tests. Coverage includes both split offsets, isolated guitar lanes, preserved gain/mute, complete source pruning, unattached-source rejection, source-overrun rejection, and v1 rejection.",
+        "documentation": "make -s test-docs verifies 326 source requirements and 354 tracked rows; make -s research-verify reported 402 completed checkpoints and 19 queued items before this append-only record. git diff --check passes.",
+        "publication": "Implementation commit d71b8b841e6832e23b29fbd56ea81d6780919010 is published on origin/main; a fresh fetch confirms HEAD and origin/main match at zero ahead/behind.",
+        "resources": "Each operation is bounded by the existing 48-segment / 16 KiB document limits and creates metadata arrays only. DSP percentage is 0% because no audio callback work is added. CPU and RSS are not measured for this off-callback document-only change."
+      },
+      "remaining": [
+        "The API is not wired to a user-facing editor or automatic-save flow.",
+        "Complete tone-graph reconstruction, simultaneous multitrack capture, and Windows/Linux/Android session routes remain open.",
+        "Full-duration browser memory/throughput and physical device/picker checks remain open."
+      ],
+      "official_sources": [
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Core/AudioTimeline.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Record/Model/RecordSession.h"
+      ],
+      "qualification": "This is an independently authored document-edit API, not ToneGrid editor, file-lifecycle, application, or sound parity. ToneGrid source is AGPL-3.0-only; no ToneGrid code, recording, or content asset was copied.",
+      "implementation_commit": "d71b8b841e6832e23b29fbd56ea81d6780919010",
+      "status": "Published on origin/main in d71b8b841e6832e23b29fbd56ea81d6780919010. Backing-lane delete/punch and neighboring document, backing, mix, and render regressions pass; user-facing editing and native session workflows remain open."
+    },
     {
       "name": "ToneGrid source adoption — bounded session timeline editing core",
       "date": "2026-12-21",
