@@ -49898,6 +49898,11 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
   const previousEnabled = enabledEffects();
   const originalWorkletNode = workletNode;
   const channels = reference.channels;
+  const previousSpectralReverbParameters =
+    DEFAULT_PARAMETERS.spectralReverb.slice();
+  const previousSpectralReverbControls = Object.values(spectralReverbControls).map(
+    (control) => control.type === "checkbox" ? control.checked : control.value,
+  );
   const previousOutputDspSettings = parseBrowserOutputDspSettings(
     DEFAULT_PARAMETERS.outputDsp,
   );
@@ -49967,6 +49972,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
   let lastAppliedScene = null;
   let lastAppliedVersionedPreset = null;
   let lastAppliedOutputDsp = null;
+  let lastAppliedChainReset = null;
   let lastCaptureOutputDspLoad = null;
   let lastPrePedalPitchSchedules = [];
   const waitForMessage = (type, node = workletNode, context = "") => new Promise((resolve, reject) => {
@@ -49996,6 +50002,25 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     const state = await statePromise;
     if (state.value?.[index] !== enabled) {
       throw new Error(`Effect ${index} did not apply enabled=${enabled}.`);
+    }
+  };
+  const setSpectralReverbForTailResetTest = async () => {
+    const controls = Object.values(spectralReverbControls);
+    const values = [12, 12000, 1, 1, 7, 1];
+    controls.forEach((control, index) => {
+      if (control.type === "checkbox") control.checked = Boolean(values[index]);
+      else control.value = String(index === 2 || index === 3
+        ? values[index] * 100 : values[index]);
+    });
+    updateSpectralReverb();
+    const token = ++resetToken;
+    const appliedPromise = waitForMessage(
+      "test-barrier-ack", originalWorkletNode,
+    );
+    originalWorkletNode.port.postMessage({ type: "test-barrier", token });
+    const applied = await appliedPromise;
+    if (applied.token !== token || workletNode !== originalWorkletNode) {
+      throw new Error(`Spectral Reverb tail-test settings were not applied to the active Worklet: ${JSON.stringify(applied)}.`);
     }
   };
   const readEffectMemory = async (index) => {
@@ -50078,6 +50103,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     scheduledToggle = null, liveSceneSlot = null, scheduledPitchChanges = [],
     liveVersionedPresetSceneId = null, liveOutputDspSettings = null,
     measureOutputDspLoad = false, allowParameterOnlyScene = false,
+    liveChainReset = null,
   ) => {
     const liveSwitchFrame = Math.min(16384, reference.frames - 384);
     const liveSwitchSampleCount = liveSwitchFrame * channels;
@@ -50087,6 +50113,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     let scheduledAck = null;
     lastAppliedScene = null;
     lastAppliedOutputDsp = null;
+    lastAppliedChainReset = null;
     lastPrePedalPitchSchedules = [];
     lastCaptureOutputDspLoad = null;
     const outputDspStatsStart = measureOutputDspLoad && stats
@@ -50121,6 +50148,18 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       },
     });
     playTask.catch((error) => setAudioStatus(error.message || String(error), "error"));
+    let liveChainResetRequest = null;
+    if (liveChainReset !== null) {
+      const requestedFrame = Number(liveChainReset.frame);
+      const resetIndex = Number(liveChainReset.index);
+      if (!Number.isInteger(requestedFrame) || requestedFrame < 128 ||
+          requestedFrame + 512 >= reference.frames ||
+          !Number.isInteger(resetIndex) || resetIndex < 0 ||
+          resetIndex >= EFFECT_NAMES.length) {
+        throw new Error(`Invalid live Worklet reset request: ${JSON.stringify(liveChainReset)}.`);
+      }
+      liveChainResetRequest = { requestedFrame, resetIndex };
+    }
     await Promise.race([
       playTask,
       new Promise((_, reject) => setTimeout(
@@ -50129,6 +50168,39 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       )),
     ]);
     await resetApplied;
+    let liveChainResetTask = null;
+    if (liveChainResetRequest !== null) {
+      const { requestedFrame, resetIndex } = liveChainResetRequest;
+      liveChainResetTask = (async () => {
+        const requestedSampleCount = requestedFrame * channels;
+        await waitForCaptureProgress(requestedSampleCount);
+        if (workletNode !== nodeAtStart || nodeAtStart !== originalWorkletNode) {
+          throw new Error("The active Worklet changed before the live chain reset.");
+        }
+        nodeAtStart.port.postMessage({ type: "reset" });
+        const applied = await readEffectMemory(resetIndex);
+        const appliedFrame = applied.captureSampleCount / channels;
+        if (!Number.isInteger(applied.captureSampleCount) ||
+            applied.captureSampleCount % channels !== 0 ||
+            applied.captureSampleCount < requestedSampleCount ||
+            applied.captureSampleCount > requestedSampleCount + 512 * channels ||
+            workletNode !== nodeAtStart || nodeAtStart !== originalWorkletNode) {
+          throw new Error(`The normal Worklet reset did not apply near its requested capture boundary: ${JSON.stringify({
+            requestedFrame,
+            applied,
+          })}`);
+        }
+        lastAppliedChainReset = {
+          effectIndex: resetIndex,
+          requestedFrame,
+          appliedFrame,
+          captureSampleCount: applied.captureSampleCount,
+          effectMemoryBytes: applied.bytes,
+          chainMemoryBytes: applied.chainMemoryBytes,
+          wasmMemoryBytes: applied.wasmMemoryBytes,
+        };
+      })();
+    }
     if (liveSceneSlot !== null) {
       await waitForCaptureProgress(liveSwitchSampleCount);
       sceneSlotSelect.value = String(liveSceneSlot);
@@ -50190,6 +50262,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         await setPrePedalPitchAtCaptureBoundary(scheduledPitch),
       );
     }
+    if (liveChainResetTask !== null) await liveChainResetTask;
     await waitForCapture(captureView, reference.samples.length);
     stopSource(false);
     if (workletNode !== nodeAtStart || nodeAtStart !== originalWorkletNode) {
@@ -52710,60 +52783,246 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         }
       }
     }
+    const effectDispatchCases = [
+      {
+        index: 30,
+        dispatchBucket: "pipeline 0–93",
+        tailResetSensitive: false,
+        requiresAllocatedState: true,
+        lazilyPrepared: false,
+      },
+      {
+        index: 94,
+        dispatchBucket: "output level 94",
+        tailResetSensitive: false,
+        requiresAllocatedState: false,
+        lazilyPrepared: false,
+      },
+      {
+        index: 95,
+        dispatchBucket: "peak limiter 95",
+        tailResetSensitive: false,
+        requiresAllocatedState: false,
+        lazilyPrepared: false,
+      },
+      {
+        index: 155,
+        dispatchBucket: "extra 96–163",
+        tailResetSensitive: true,
+        requiresAllocatedState: true,
+        lazilyPrepared: true,
+      },
+    ];
+    const effectDispatchCoverage = [];
+    for (const testCase of effectDispatchCases) {
+      const { index } = testCase;
+      const effect = EFFECT_NAMES[index];
+      const input = document.querySelector(`[data-effect="${index}"]`);
+      if (!effect || !input) {
+        throw new Error(`Effect-switch dispatch case ${index} is missing from the picker.`);
+      }
+      await setEffectEnabled(index, input, false);
+      const memoryBefore = await readEffectMemory(index);
+      if (testCase.requiresAllocatedState && memoryBefore.bytes <= 0) {
+        throw new Error(`${effect} state was not allocated before playback.`);
+      }
+      const switchedOn = await capture({
+        frame: switchFrame, enabled: true, index,
+      });
+      const switchedOff = await capture({
+        frame: switchFrame, enabled: false, index,
+      });
+      const transitionEnd = switchFrame + 256;
+      const referenceStep = Math.max(
+        maxStep(switchedOn, switchFrame - 128, switchFrame),
+        maxStep(switchedOn, transitionEnd, transitionEnd + 128),
+        maxStep(switchedOff, switchFrame - 128, switchFrame),
+        maxStep(switchedOff, transitionEnd, transitionEnd + 128),
+      );
+      const switchingStep = Math.max(
+        maxStep(switchedOn, switchFrame - 128, transitionEnd + 128),
+        maxStep(switchedOff, switchFrame - 128, transitionEnd + 128),
+      );
+      const switchStepLimit = referenceStep + 0.02;
+      if (switchingStep > switchStepLimit) {
+        throw new Error(`${effect} toggle introduced a sample discontinuity (${switchingStep} > ${switchStepLimit}).`);
+      }
+      for (const [samples, label] of [
+        [switchedOn, "enable"], [switchedOff, "bypass"],
+      ]) {
+        const surroundingLevel = Math.min(
+          rms(samples, switchFrame - 128, switchFrame),
+          rms(samples, transitionEnd, transitionEnd + 128),
+        );
+        for (let start = switchFrame; start < transitionEnd; start += 128) {
+          const end = Math.min(start + 128, transitionEnd);
+          if (rms(samples, start, end) < Math.max(1e-6, surroundingLevel * 0.05)) {
+            throw new Error(`${effect} ${label} produced a silent or near-silent transition block at frame ${start}.`);
+          }
+        }
+      }
+      const memoryAfter = await readEffectMemory(index);
+      if (memoryAfter.bytes !== memoryBefore.bytes ||
+          memoryAfter.chainMemoryBytes !== memoryBefore.chainMemoryBytes ||
+          memoryAfter.wasmMemoryBytes !== memoryBefore.wasmMemoryBytes ||
+          workletNode !== originalWorkletNode) {
+        throw new Error(`${effect} switching changed allocated memory or replaced the active worklet: ${JSON.stringify({
+          before: memoryBefore,
+          after: memoryAfter,
+          workletRestarted: workletNode !== originalWorkletNode,
+        })}`);
+      }
+      effectDispatchCoverage.push({
+        effect,
+        effectIndex: index,
+        dispatchBucket: testCase.dispatchBucket,
+        tailResetSensitive: testCase.tailResetSensitive,
+        lazilyPrepared: testCase.lazilyPrepared,
+        transitionFrames: 256,
+        boundaryAcknowledged: true,
+        maxReferenceStep: referenceStep,
+        maxSwitchStep: switchingStep,
+        switchStepLimit,
+        stateBytesBefore: memoryBefore.bytes,
+        stateBytesAfter: memoryAfter.bytes,
+        chainMemoryBytesBefore: memoryBefore.chainMemoryBytes,
+        chainMemoryBytesAfter: memoryAfter.chainMemoryBytes,
+        wasmMemoryBytesBefore: memoryBefore.wasmMemoryBytes,
+        wasmMemoryBytesAfter: memoryAfter.wasmMemoryBytes,
+        workletRestarted: false,
+      });
+    }
     const spectralReverbIndex = 155;
     const spectralReverbInput = document.querySelector(
       `[data-effect="${spectralReverbIndex}"]`,
     );
     if (!spectralReverbInput) {
-      throw new Error("Spectral Reverb test effect is missing from the picker.");
+      throw new Error("Spectral Reverb is required for the live-tail reset regression.");
     }
-    await setEffectEnabled(spectralReverbIndex, spectralReverbInput, false);
-    const spectralMemoryBefore = await readEffectMemory(spectralReverbIndex);
-    if (spectralMemoryBefore.bytes <= 0) {
-      throw new Error("Spectral Reverb state was not retained and prepared before playback.");
-    }
-    const spectralOn = await capture({
-      frame: switchFrame, enabled: true, index: spectralReverbIndex,
-    });
-    const spectralOff = await capture({
-      frame: switchFrame, enabled: false, index: spectralReverbIndex,
-    });
-    const spectralTransitionEnd = switchFrame + 256;
-    const spectralBaselineStep = Math.max(
-      maxStep(spectralOn, switchFrame - 128, switchFrame),
-      maxStep(spectralOn, spectralTransitionEnd, spectralTransitionEnd + 128),
-      maxStep(spectralOff, switchFrame - 128, switchFrame),
-      maxStep(spectralOff, spectralTransitionEnd, spectralTransitionEnd + 128),
-    );
-    const spectralSwitchingStep = Math.max(
-      maxStep(spectralOn, switchFrame - 128, spectralTransitionEnd + 128),
-      maxStep(spectralOff, switchFrame - 128, spectralTransitionEnd + 128),
-    );
-    const spectralSwitchStepLimit = spectralBaselineStep + 0.02;
-    if (spectralSwitchingStep > spectralSwitchStepLimit) {
-      throw new Error(`Prepared Spectral Reverb toggle introduced a sample discontinuity (${spectralSwitchingStep} > ${spectralSwitchStepLimit}).`);
-    }
-    for (const [samples, label] of [[spectralOn, "enable"], [spectralOff, "bypass"]]) {
-      const surroundingLevel = Math.min(
-        rms(samples, switchFrame - 128, switchFrame),
-        rms(samples, spectralTransitionEnd, spectralTransitionEnd + 128),
-      );
-      for (let start = switchFrame; start < spectralTransitionEnd; start += 128) {
-        const end = Math.min(start + 128, spectralTransitionEnd);
-        const level = rms(samples, start, end);
-        if (level < Math.max(1e-6, surroundingLevel * 0.05)) {
-          throw new Error(`Prepared Spectral Reverb ${label} produced a silent or near-silent transition block at frame ${start}.`);
-        }
+    await setSpectralReverbForTailResetTest();
+    await setEffectEnabled(spectralReverbIndex, spectralReverbInput, true);
+    let tailResetRegression = null;
+    const originalTailAudio = decodedAudio;
+    const originalTailReference = reference;
+    const originalTailPlaybackOffset = playbackOffset;
+    try {
+      if (originalTailAudio.length !== originalTailReference.frames ||
+          originalTailAudio.numberOfChannels !== channels) {
+        throw new Error("The temporary tail fixture requires the original aligned stereo guitar reference.");
       }
-    }
-    const spectralMemoryAfter = await readEffectMemory(spectralReverbIndex);
-    if (spectralMemoryAfter.bytes !== spectralMemoryBefore.bytes ||
-        spectralMemoryAfter.chainMemoryBytes !== spectralMemoryBefore.chainMemoryBytes ||
-        spectralMemoryAfter.wasmMemoryBytes !== spectralMemoryBefore.wasmMemoryBytes) {
-      throw new Error(`Prepared Spectral Reverb toggle changed allocated memory: ${JSON.stringify({
-        before: spectralMemoryBefore,
-        after: spectralMemoryAfter,
-      })}`);
+      const tailSilenceFrames = Math.ceil(originalTailAudio.sampleRate * 2);
+      const tailFixtureFrames = originalTailAudio.length + tailSilenceFrames;
+      const tailFixtureSamples = tailFixtureFrames * channels;
+      if (tailFixtureSamples > captureBuffer.byteLength / Float32Array.BYTES_PER_ELEMENT) {
+        throw new Error(`The temporary guitar-plus-silence fixture exceeds the existing Worklet capture buffer (${tailFixtureSamples} > ${captureBuffer.byteLength / Float32Array.BYTES_PER_ELEMENT} samples).`);
+      }
+      const tailFixtureAudio = audioContext.createBuffer(
+        channels, tailFixtureFrames, originalTailAudio.sampleRate,
+      );
+      for (let channel = 0; channel < channels; channel += 1) {
+        tailFixtureAudio.getChannelData(channel).set(
+          originalTailAudio.getChannelData(channel),
+        );
+      }
+      const tailFixtureReference = {
+        ...originalTailReference,
+        frames: tailFixtureFrames,
+        samples: new Float32Array(tailFixtureSamples),
+      };
+      const dryWithTailSilence = new Float32Array(tailFixtureSamples);
+      dryWithTailSilence.set(dry);
+      decodedAudio = tailFixtureAudio;
+      reference = tailFixtureReference;
+      playbackOffset = 0;
+
+      const uninterruptedTailOutput = await capture();
+      const tailMemoryBeforeReset = await readEffectMemory(spectralReverbIndex);
+      const tailResetFrame = originalTailAudio.length +
+        Math.floor(originalTailAudio.sampleRate * 0.25);
+      const directSilenceRms = rms(
+        dryWithTailSilence, tailResetFrame - 128, tailResetFrame + 384,
+      );
+      const activeTailRms = rms(
+        uninterruptedTailOutput, tailResetFrame - 128, tailResetFrame,
+      );
+      const tailResetOutput = await capture(
+        null, null, [], null, null, false, false,
+        { frame: tailResetFrame, index: spectralReverbIndex },
+      );
+      const appliedTailReset = lastAppliedChainReset;
+      if (!appliedTailReset ||
+          appliedTailReset.effectIndex !== spectralReverbIndex) {
+        throw new Error("The live Worklet reset did not report its processed capture boundary.");
+      }
+      const resetTailComparisonStart = appliedTailReset.appliedFrame + 128;
+      const resetTailComparisonEnd = appliedTailReset.appliedFrame + 384;
+      const tailBeforeResetRms = rms(
+        tailResetOutput, appliedTailReset.appliedFrame - 128,
+        appliedTailReset.appliedFrame,
+      );
+      const uninterruptedTailAfterResetRms = rms(
+        uninterruptedTailOutput, resetTailComparisonStart,
+        resetTailComparisonEnd,
+      );
+      const resetTailAfterResetRms = rms(
+        tailResetOutput, resetTailComparisonStart, resetTailComparisonEnd,
+      );
+      const tailResetReductionRatio = resetTailAfterResetRms /
+        Math.max(uninterruptedTailAfterResetRms, 1e-12);
+      const tailMemoryAfterReset = await readEffectMemory(spectralReverbIndex);
+      if (directSilenceRms > 1e-8 || activeTailRms < 1e-5 ||
+          tailBeforeResetRms < activeTailRms * 0.5 ||
+          uninterruptedTailAfterResetRms < activeTailRms * 0.25 ||
+          resetTailComparisonEnd >= reference.frames ||
+          tailResetReductionRatio > 0.25 ||
+          tailMemoryAfterReset.bytes !== tailMemoryBeforeReset.bytes ||
+          tailMemoryAfterReset.chainMemoryBytes !==
+            tailMemoryBeforeReset.chainMemoryBytes ||
+          tailMemoryAfterReset.wasmMemoryBytes !==
+            tailMemoryBeforeReset.wasmMemoryBytes ||
+          workletNode !== originalWorkletNode) {
+        throw new Error(`The normal Worklet reset did not clear the Spectral Reverb tail over the temporary silence while retaining prepared memory and the current node: ${JSON.stringify({
+          tailResetFrame,
+          appliedTailReset,
+          directSilenceRms,
+          activeTailRms,
+          tailBeforeResetRms,
+          uninterruptedTailAfterResetRms,
+          resetTailAfterResetRms,
+          tailResetReductionRatio,
+          memoryBefore: tailMemoryBeforeReset,
+          memoryAfter: tailMemoryAfterReset,
+          workletRestarted: workletNode !== originalWorkletNode,
+        })}`);
+      }
+      tailResetRegression = {
+        effect: EFFECT_NAMES[spectralReverbIndex],
+        effectIndex: spectralReverbIndex,
+        resetEntryPoint: 'Worklet message { type: "reset" }',
+        spilloverEnabled: true,
+        parameters: [...DEFAULT_PARAMETERS.spectralReverb],
+        temporarySilenceFrames: tailSilenceFrames,
+        tailFrame: tailResetFrame,
+        directSilenceRms,
+        activeTailRms,
+        tailBeforeResetRms,
+        uninterruptedTailAfterResetRms,
+        resetTailAfterResetRms,
+        tailResetReductionRatio,
+        appliedBoundary: appliedTailReset,
+        stateBytesBefore: tailMemoryBeforeReset.bytes,
+        stateBytesAfter: tailMemoryAfterReset.bytes,
+        chainMemoryBytesBefore: tailMemoryBeforeReset.chainMemoryBytes,
+        chainMemoryBytesAfter: tailMemoryAfterReset.chainMemoryBytes,
+        wasmMemoryBytesBefore: tailMemoryBeforeReset.wasmMemoryBytes,
+        wasmMemoryBytesAfter: tailMemoryAfterReset.wasmMemoryBytes,
+        workletRestarted: false,
+      };
+    } finally {
+      stopSource(false);
+      decodedAudio = originalTailAudio;
+      reference = originalTailReference;
+      playbackOffset = originalTailPlaybackOffset;
     }
     const cleanSceneMask = Array.from(
       { length: EFFECT_NAMES.length }, (_, index) => index === 0,
@@ -55763,20 +56022,11 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       preparedLazyStateBytes: preparedLazyEffectIndices.reduce(
         (sum, index) => sum + readyState.effectMemoryBytes[index], 0,
       ),
-      firstPreparedSwitch: {
-        effect: "Spectral Reverb",
-        effectIndex: spectralReverbIndex,
-        transitionFrames: 256,
-        maxReferenceStep: spectralBaselineStep,
-        maxSwitchStep: spectralSwitchingStep,
-        switchStepLimit: spectralSwitchStepLimit,
-        stateBytesBefore: spectralMemoryBefore.bytes,
-        stateBytesAfter: spectralMemoryAfter.bytes,
-        chainMemoryBytesBefore: spectralMemoryBefore.chainMemoryBytes,
-        chainMemoryBytesAfter: spectralMemoryAfter.chainMemoryBytes,
-        wasmMemoryBytesBefore: spectralMemoryBefore.wasmMemoryBytes,
-        wasmMemoryBytesAfter: spectralMemoryAfter.wasmMemoryBytes,
-      },
+      effectDispatchCoverage,
+      tailResetRegression,
+      firstPreparedSwitch: effectDispatchCoverage.find(
+        ({ effectIndex }) => effectIndex === 155,
+      ),
       effectSceneFileInterchange,
       postChainOutputDsp: {
         sceneEnable: sceneOn,
@@ -55980,6 +56230,19 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     };
   } finally {
     if (workletNode === originalWorkletNode) {
+      Object.values(spectralReverbControls).forEach((control, index) => {
+        if (control.type === "checkbox") {
+          control.checked = previousSpectralReverbControls[index];
+        } else {
+          control.value = previousSpectralReverbControls[index];
+        }
+      });
+      updateSpectralReverb();
+      DEFAULT_PARAMETERS.spectralReverb = previousSpectralReverbParameters;
+      workletNode.port.postMessage({
+        type: "spectral-reverb",
+        value: previousSpectralReverbParameters,
+      });
       for (const [index, box] of [...document.querySelectorAll("[data-effect]")].entries()) {
         box.checked = Boolean(previousEnabled[index]);
         workletNode.port.postMessage({
