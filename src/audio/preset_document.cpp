@@ -2198,6 +2198,22 @@ bool save_atomic(const std::filesystem::path& path,
     std::string json_text;
     if (!serialize(document, json_text, error)) return false;
 
+    return save_text_atomic(path, json_text, backup_path, error);
+}
+
+bool save_text_atomic(const std::filesystem::path& path,
+                      const std::string_view json_text,
+                      std::filesystem::path* backup_path,
+                      std::string& error) {
+    error.clear();
+    if (backup_path != nullptr) backup_path->clear();
+    if (path.empty() || path.filename().empty()) {
+        return fail(error, "preset destination path must name a file");
+    }
+    if (json_text.size() > kMaxDocumentBytes) {
+        return fail(error, "preset JSON exceeds the 1 MiB document limit");
+    }
+
     std::error_code filesystem_error;
     const auto parent = path.has_parent_path() ? path.parent_path()
                                                 : std::filesystem::path{"."};
@@ -2338,6 +2354,16 @@ bool save_as_file(
         return false;
     }
     return save_atomic(destination, document, nullptr, error);
+}
+
+bool save_text_as_file(
+    const std::filesystem::path& destination, const std::string_view json_text,
+    const std::vector<std::filesystem::path>& protected_sources,
+    std::string& error) {
+    if (!validate_save_as_destination(destination, protected_sources, error)) {
+        return false;
+    }
+    return save_text_atomic(destination, json_text, nullptr, error);
 }
 
 } // namespace tabletfx::audio::preset

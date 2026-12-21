@@ -173,6 +173,11 @@ test-realtime-graph-switcher:
 test-preset-document:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_preset_document_tests --test-filter '^tabletfx_preset_document_tests$$' --verbose
 
+# Portable, privacy-filtered preset share codec and offline file safety.
+.PHONY: test-preset-share
+test-preset-share:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_preset_share_tests --test-filter '^tabletfx_preset_share_tests$$' --verbose
+
 # Local audio-input profile storage; no audio callback or endpoint dependency.
 .PHONY: test-input-calibration-profile
 test-input-calibration-profile:

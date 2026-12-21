@@ -7,6 +7,7 @@
 #include "tabletfx/audio/cabinet_ir_recommendations.hpp"
 #include "tabletfx/audio/cabinet_ir_preset_attachment.hpp"
 #include "tabletfx/audio/preset_document.hpp"
+#include "preset_share_cli.hpp"
 #include "tabletfx/audio/preset_tail_budget.hpp"
 #include "tabletfx/audio/realtime_effect_graph_switcher.hpp"
 #include "tabletfx/audio/midi_binding_document.hpp"
@@ -165,6 +166,9 @@ void print_usage(const char* program) {
         << "Usage: " << program << " [options]\n"
         << "  --effect ID            Effect ID (default: clean-boost)\n"
         << "  --preset PATH          Run a saved preset graph instead of one effect\n"
+        << "  --preset-share-export SOURCE.preset SHARE.json\n"
+        << "  --preset-share-import SHARE.json DESTINATION.preset\n"
+        << "                         Offline, 1 MiB, privacy-filtered file operations.\n"
         << "  --scene ID             Start in a saved scene (preset mode only)\n"
         << "  --cabinet-ir-library-user DIR\n"
         << "  --cabinet-ir-library-factory DIR\n"
@@ -3345,6 +3349,9 @@ SessionResult run_session(Options& options, bool& open_failure_reported,
 } // namespace
 
 int main(int argc, char** argv) {
+    const int share_status = tabletfx::audio::preset_share_cli::try_run(
+        argc, argv);
+    if (share_status >= 0) return share_status;
     Options options;
     std::string error;
     if (!parse_options(argc, argv, options, error)) {

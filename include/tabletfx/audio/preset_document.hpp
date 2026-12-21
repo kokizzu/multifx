@@ -199,6 +199,18 @@ bool save_atomic(const std::filesystem::path& path,
                  const PresetDocument& document,
                  std::filesystem::path* backup_path,
                  std::string& error);
+// Atomically writes a bounded JSON text file and optionally returns the backup
+// path used when replacing an existing file.
+bool save_text_atomic(const std::filesystem::path& path,
+                      std::string_view json_text,
+                      std::filesystem::path* backup_path,
+                      std::string& error);
+// Writes bounded JSON to a separate path, refusing to replace a protected
+// source and retaining the same prior-file backup policy as preset saves.
+bool save_text_as_file(
+    const std::filesystem::path& destination, std::string_view json_text,
+    const std::vector<std::filesystem::path>& protected_sources,
+    std::string& error);
 
 // Safe Save As rejects destinations that resolve to any currently loaded
 // source file. Existing separate destinations retain save_atomic's backup.

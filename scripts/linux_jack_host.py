@@ -65,7 +65,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "action", choices=("build", "test", "graph-build", "graph-test",
-                           "nam-library-test"))
+                           "nam-library-test", "preset-share-test"))
     args = parser.parse_args()
     if sys.platform != "linux":
         raise SystemExit("The JACK host build target is Linux-only")
@@ -79,6 +79,8 @@ def main() -> None:
             test_regex = (
                 "^tabletfx_linux_jack_host_nam_"
                 "(import|list|select_requires_preset|cli_assignment)$")
+        elif args.action == "preset-share-test":
+            test_regex = "^tabletfx_linux_jack_host_preset_share_cli$"
         elif graph_action:
             test_regex = "^tabletfx_linux_jack_preset_graph_bridge_tests$"
         else:

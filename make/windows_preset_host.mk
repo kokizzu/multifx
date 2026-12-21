@@ -1,4 +1,5 @@
-.PHONY: test-windows-preset-host-support test-windows-nam-library-host
+.PHONY: test-windows-preset-host-support test-windows-nam-library-host \
+	test-windows-preset-share
 
 # Portable path-safety tests for Windows preset asset handling.
 test-windows-preset-host-support:
@@ -9,3 +10,7 @@ test-windows-preset-host-support:
 # Cross-build and exercise the Windows host's user NAM library CLI under Wine.
 test-windows-nam-library-host: windows-cross-build
 	$(PYTHON) scripts/test_windows_preset_host.py
+
+# Focused offline import/export, privacy, and source-protection smoke under Wine.
+test-windows-preset-share: windows-cross-build
+	$(PYTHON) scripts/test_windows_preset_share_cli.py

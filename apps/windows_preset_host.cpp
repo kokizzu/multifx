@@ -13,6 +13,7 @@
 #include "tabletfx/nam/model_library_preset_attachment.hpp"
 #include "tabletfx/wav.hpp"
 #include "windows_preset_host_support.hpp"
+#include "preset_share_cli.hpp"
 
 #include <conio.h>
 
@@ -142,6 +143,9 @@ void request_stop(int) noexcept {
 
 void print_usage(const char* executable) {
     std::cout << "Usage: " << executable
+              << " --preset-share-export SOURCE.preset SHARE.json\n"
+              << "       " << executable
+              << " --preset-share-import SHARE.json DESTINATION.preset\n"
               << " --preset FILE [--preset FILE ...] [--scene ID]"
                  " [--save-as FILE] [--input-calibration-profile FILE]\n"
                  " [--input-gain-db -24..12] [--output-gain-db -24..12]"
@@ -198,6 +202,8 @@ void print_usage(const char* executable) {
               << "NAM metadata updates use the exact model SHA256 and edit only\n"
               << "the user label and provenance sidecar; model bytes and embedded\n"
               << "calibration are preserved, and no preset or audio stream is opened.\n"
+              << "Portable preset shares are offline, bounded to 1 MiB, and omit\n"
+              << "external assets, controller assignments, and private names.\n"
               << "Loads up to 16 versioned preset JSON files. The first preset\n"
               << "starts by default; --scene applies only to that first file.\n\n"
               << "Controls:\n"
@@ -1453,6 +1459,9 @@ void print_global_peaks(WasapiPresetGraphProcessor& processor) {
 } // namespace
 
 int main(int argc, char** argv) {
+    const int share_status = tabletfx::audio::preset_share_cli::try_run(
+        argc, argv);
+    if (share_status >= 0) return share_status;
     Options options;
     std::string error;
     if (!parse_options(argc, argv, options, error)) {

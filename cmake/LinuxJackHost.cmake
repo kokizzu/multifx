@@ -124,6 +124,14 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
                 tabletfx_linux_jack_host_nam_select_requires_preset
                 PROPERTIES WILL_FAIL TRUE)
             if(Python3_Interpreter_FOUND)
+                add_test(
+                    NAME tabletfx_linux_jack_host_preset_share_cli
+                    COMMAND ${Python3_EXECUTABLE}
+                        "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_linux_jack_preset_share_cli.py"
+                        --host $<TARGET_FILE:tabletfx_linux_jack_host>)
+                set_tests_properties(
+                    tabletfx_linux_jack_host_preset_share_cli
+                    PROPERTIES TIMEOUT 60)
                 add_test(NAME tabletfx_linux_jack_host_nam_cli_assignment
                     COMMAND ${Python3_EXECUTABLE}
                         "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_linux_jack_nam_cli_assignment.py"

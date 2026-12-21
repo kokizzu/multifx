@@ -303,6 +303,47 @@ def main() -> int:
             "stderr",
         ):
             return 1
+        share_file = Path(prefix) / "portable-preset-share.json"
+        imported_share = Path(prefix) / "imported-shared-preset.json"
+        if not run_case(
+            wine, environment,
+            ["--preset-share-export", wine_source_preset,
+             wine_path(share_file)],
+            0, ("Exported portable preset share to",), "stdout",
+        ):
+            return 1
+        shared_document = json.loads(share_file.read_text(encoding="utf-8"))
+        if (
+            shared_document.get("format") != "multifx.preset-share"
+            or shared_document.get("preset", {}).get("id") != "shared-preset"
+            or shared_document.get("preset", {}).get("name") != "Shared preset"
+            or "private.preset-id" in share_file.read_text(encoding="utf-8")
+        ):
+            print("Windows preset-share export is not sanitized or portable", file=sys.stderr)
+            return 1
+        if not run_case(
+            wine, environment,
+            ["--preset-share-import", wine_path(share_file),
+             wine_path(imported_share)],
+            0, ("Imported portable preset to",), "stdout",
+        ):
+            return 1
+        imported_share_document = json.loads(
+            imported_share.read_text(encoding="utf-8")
+        )
+        if (
+            imported_share_document.get("schema_version") != 11
+            or imported_share_document.get("id") != "shared-preset"
+        ):
+            print("Windows preset-share import did not write a current sanitized preset", file=sys.stderr)
+            return 1
+        if not run_case(
+            wine, environment,
+            ["--preset-share-import", wine_path(share_file),
+             wine_path(share_file)],
+            1, ("must not overwrite a loaded preset",), "stderr",
+        ):
+            return 1
 
         nam_library = Path(prefix) / "nam-user-library"
         nam_source = ROOT / "third_party/NeuralAmpModelerCore/example_models/A2.nam"
@@ -977,7 +1018,7 @@ def main() -> int:
     print(
         "Windows preset-host CLI smoke test passed (self-contained runtime, "
         "help, invalid options, required arguments, bounded global gain/gate options, "
-        "calibration option validation, "
+        "portable preset-share round trip, calibration option validation, "
         "missing-file paths, loaded-preset Save As protection, NAM import/list, "
         "transactional NAM pack import/list, "
         "exact-hash assignment, and failure rollback)"

@@ -1,0 +1,230 @@
+#include "tabletfx/audio/preset_share.hpp"
+
+#include <filesystem>
+#include <iostream>
+#include <string>
+#include <string_view>
+#include <system_error>
+#include <vector>
+
+namespace {
+
+using namespace tabletfx::audio::preset;
+
+int failures = 0;
+
+void expect(const bool condition, const std::string_view message) {
+    if (condition) return;
+    ++failures;
+    std::cerr << "FAIL: " << message << '\n';
+}
+
+PresetDocument shareable_document() {
+    PresetDocument document;
+    document.id = "private.preset-id";
+    document.name = "Private rehearsal name";
+    document.routing.input_layout = ChannelLayout::mono;
+    document.routing.output_layout = ChannelLayout::stereo;
+    Stage stage;
+    stage.id = "stage.private-id";
+    stage.effect_id = "clean-boost";
+    stage.enabled = true;
+    stage.parameters.push_back(
+        Parameter{"level", ParameterType::number, 3.5});
+    document.stages.push_back(stage);
+    Scene scene;
+    scene.id = "scene.private-id";
+    scene.name = "Private chorus scene";
+    scene.overrides.push_back(
+        SceneOverride{stage.id, false,
+                      {Parameter{"level", ParameterType::number, 2.0}}});
+    document.scenes.push_back(scene);
+    return document;
+}
+
+void test_round_trip_sanitizes_private_names_and_ids() {
+    const auto source = shareable_document();
+    std::string text;
+    std::string error;
+    const bool encoded = tabletfx::audio::preset_share::serialize(source, text,
+                                                                 error);
+    if (!encoded) std::cerr << "share serialization diagnostic: " << error << '\n';
+    expect(encoded,
+           "a supported preset serializes to a portable share");
+    expect(text.find("private.preset-id") == std::string::npos &&
+               text.find("Private rehearsal name") == std::string::npos &&
+               text.find("stage.private-id") == std::string::npos &&
+               text.find("Private chorus scene") == std::string::npos,
+           "share output omits original preset, stage, and scene names and IDs");
+    expect(text.find("multifx.preset-share") != std::string::npos,
+           "share output uses the project-owned portable format");
+
+    PresetDocument imported;
+    const bool decoded = tabletfx::audio::preset_share::parse(text, imported,
+                                                              error);
+    if (!decoded) std::cerr << "share parse diagnostic: " << error << '\n';
+    expect(decoded,
+           "a generated portable share parses");
+    expect(imported.id == "shared-preset" && imported.name == "Shared preset",
+           "preset identity is sanitized after import");
+    expect(imported.stages.size() == 1U &&
+               imported.stages.front().id == "stage-1" &&
+               imported.scenes.size() == 1U &&
+               imported.scenes.front().id == "scene-1" &&
+               imported.scenes.front().name == "Scene 1" &&
+               imported.scenes.front().overrides.front().stage_id == "stage-1",
+           "stage and scene identities and references are remapped consistently");
+    expect(imported.stages.size() == 1U && source.stages.size() == 1U &&
+               imported.stages.front().parameters == source.stages.front().parameters,
+           "supported effect parameters survive the share round trip");
+
+    auto older_in_memory = source;
+    older_in_memory.schema_version = 10U;
+    std::string normalized_text;
+    expect(tabletfx::audio::preset_share::serialize(
+               older_in_memory, normalized_text, error),
+           "an in-memory older document is normalized before export");
+    expect(normalized_text.find("\"preset_schema_version\": 11") !=
+               std::string::npos,
+           "share dependencies match the current schema written by native serialization");
+}
+
+void test_v2_browser_share_is_accepted() {
+    constexpr std::string_view text = R"json({
+      "format":"multifx.preset-share",
+      "share_schema_version":1,
+      "dependencies":{"preset_schema_version":2,"effects":[],"external_assets":[],"controllers":[]},
+      "preset":{"format":"multifx.preset","schema_version":2,"id":"shared-preset","name":"Shared preset","revision":1,
+        "routing":{"mode":"serial","input_layout":"mono","output_layout":"stereo"},
+        "tempo":{"bpm":120,"sync":false},"quality":{"profile":"balanced","oversampling":1},
+        "stages":[],"assets":[],"controllers":[],"scenes":[]}
+    })json";
+    PresetDocument imported;
+    std::string error;
+    expect(tabletfx::audio::preset_share::parse(text, imported, error),
+           "an older browser share schema remains importable");
+    expect(imported.schema_version == kCurrentSchemaVersion &&
+               imported.stages.empty(),
+           "native import migrates supported browser schemas to the current preset schema");
+}
+
+void test_invalid_share_is_rejected_without_mutating_output() {
+    auto sentinel = shareable_document();
+    sentinel.name = "keep current document";
+    const auto before = sentinel;
+    std::string valid;
+    std::string error;
+    expect(tabletfx::audio::preset_share::serialize(
+               shareable_document(), valid, error),
+           "test share fixture serializes");
+
+    std::string mismatched = valid;
+    const auto dependency = mismatched.find("\"preset_schema_version\": 11");
+    if (dependency != std::string::npos) {
+        mismatched.replace(dependency,
+                           std::string_view("\"preset_schema_version\": 11").size(),
+                           "\"preset_schema_version\": 10");
+    }
+    expect(!tabletfx::audio::preset_share::parse(mismatched, sentinel, error),
+           "dependency mismatch is rejected");
+    expect(sentinel == before,
+           "rejected share leaves the caller's document untouched");
+
+    const std::string duplicate =
+        R"json({"format":"multifx.preset-share","format":"multifx.preset-share"})json";
+    expect(!tabletfx::audio::preset_share::parse(duplicate, sentinel, error),
+           "duplicate JSON object keys are rejected");
+    expect(!tabletfx::audio::preset_share::parse(
+               std::string(1024U * 1024U + 1U, ' '), sentinel, error),
+           "shares over 1 MiB are rejected before parsing");
+}
+
+void test_unsupported_graph_features_are_rejected() {
+    std::string text;
+    std::string error;
+    auto unsupported = shareable_document();
+    unsupported.stages.front().effect_id = "tone-tilt";
+    unsupported.stages.front().parameters = {
+        Parameter{"gain_db", ParameterType::number, 0.0}};
+    expect(!tabletfx::audio::preset_share::serialize(unsupported, text, error),
+           "effects outside the browser share allowlist are rejected");
+
+    auto integer_parameter = shareable_document();
+    integer_parameter.stages.front().parameters = {
+        Parameter{"level", ParameterType::integer, std::int64_t{4}}};
+    expect(!tabletfx::audio::preset_share::serialize(
+               integer_parameter, text, error),
+           "integer parameter types outside the browser share contract are rejected");
+
+    auto controlled = shareable_document();
+    controlled.controllers.push_back(ControllerAssignment{
+        "controller.expression", "expression.1", "stage.private-id", "level",
+        0.0, 1.0, ControllerCurve::linear, false});
+    expect(!tabletfx::audio::preset_share::serialize(controlled, text, error),
+           "controller assignments are rejected rather than shared");
+
+    auto asset_backed = shareable_document();
+    asset_backed.stages.front().effect_id = "nam-amp";
+    asset_backed.stages.front().parameters = {
+        Parameter{"model", ParameterType::asset, std::string{"asset.model"}},
+        Parameter{"input_compensation_db", ParameterType::number, 0.0},
+        Parameter{"tone_tilt_gain_db", ParameterType::number, 0.0}};
+    asset_backed.assets.push_back(AssetRef{
+        "asset.model", AssetKind::nam_model, "models/model.nam",
+        std::string(64U, 'a'),
+        AssetProvenance{"local test", "test license", "test attribution"}});
+    expect(!tabletfx::audio::preset_share::serialize(asset_backed, text, error),
+           "external model assets are rejected rather than embedded or referenced");
+}
+
+void test_file_import_export_and_source_protection() {
+    const auto nonce = std::filesystem::file_time_type::clock::now()
+                           .time_since_epoch()
+                           .count();
+    const auto directory = std::filesystem::temp_directory_path() /
+        ("tabletfx-preset-share-test-" + std::to_string(nonce));
+    std::error_code filesystem_error;
+    expect(std::filesystem::create_directory(directory, filesystem_error) &&
+               !filesystem_error,
+           "temporary share test directory is created");
+    if (filesystem_error) return;
+
+    const auto source = directory / "source.preset.json";
+    const auto share = directory / "preset-share.json";
+    const auto imported = directory / "imported.preset.json";
+    const auto document = shareable_document();
+    std::string error;
+    expect(save_atomic(source, document, nullptr, error),
+           "source preset fixture is saved");
+    expect(tabletfx::audio::preset_share::export_file(source, share, error),
+           "native share export succeeds without audio-device startup");
+    expect(tabletfx::audio::preset_share::import_file(share, imported, error),
+           "native share import writes a separate preset");
+    PresetDocument loaded;
+    expect(load_file(imported, loaded, error) &&
+               loaded.id == "shared-preset" && loaded.name == "Shared preset",
+           "imported preset is loadable and anonymized");
+    expect(!tabletfx::audio::preset_share::export_file(source, source, error),
+           "share export cannot overwrite its source preset");
+    expect(!tabletfx::audio::preset_share::import_file(share, share, error),
+           "share import cannot overwrite its source share file");
+
+    std::filesystem::remove_all(directory, filesystem_error);
+    expect(!filesystem_error, "only the owned temporary test directory is removed");
+}
+
+} // namespace
+
+int main() {
+    test_round_trip_sanitizes_private_names_and_ids();
+    test_v2_browser_share_is_accepted();
+    test_invalid_share_is_rejected_without_mutating_output();
+    test_unsupported_graph_features_are_rejected();
+    test_file_import_export_and_source_protection();
+    if (failures != 0) {
+        std::cerr << failures << " preset-share checks failed\n";
+        return 1;
+    }
+    std::cout << "All portable preset-share tests passed\n";
+    return 0;
+}
