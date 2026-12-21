@@ -3128,6 +3128,23 @@ verify-tonegrid-preset-share-checkpoint:
 test-tonegrid-preset-share-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_preset_share_checkpoint.py
 
+# Append-only research entry for Windows/Linux portable preset sharing.
+.PHONY: plan-tonegrid-native-preset-share-checkpoint \
+	apply-tonegrid-native-preset-share-checkpoint \
+	verify-tonegrid-native-preset-share-checkpoint \
+	test-tonegrid-native-preset-share-checkpoint
+plan-tonegrid-native-preset-share-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_native_preset_share_checkpoint.py plan
+
+apply-tonegrid-native-preset-share-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_native_preset_share_checkpoint.py apply
+
+verify-tonegrid-native-preset-share-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_native_preset_share_checkpoint.py verify
+
+test-tonegrid-native-preset-share-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_native_preset_share_checkpoint.py
+
 # Browser-local preset library research ledger.
 .PHONY: plan-tonegrid-browser-preset-library-checkpoint \
 	apply-tonegrid-browser-preset-library-checkpoint \

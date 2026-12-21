@@ -75,6 +75,36 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid source adoption — native Windows/Linux portable preset sharing",
+      "date": "2026-12-21",
+      "category": "ToneGrid source adoption — native preset sharing",
+      "source_revision": {
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f"
+      },
+      "feature": "Expose the existing Multifx browser preset-share v1 format through offline Windows and Linux host import/export commands.",
+      "source_behavior": "At the pinned ToneGrid revision, PresetShare.h builds a complete ToneGrid XML preset-suggestion email draft with capture references. PresetShareHost.inl requires explicit confirmation, opens the user's mail application, and leaves sending to the user; capture files are not attached. The native Multifx extension does not use the ToneGrid recipient, branding, XML, mail code, or assets.",
+      "project_controls": "Windows and Linux hosts accept --preset-share-export SOURCE SHARE and --preset-share-import SHARE DESTINATION before initializing any audio or MIDI endpoint. They use the project's browser-compatible multifx.preset-share v1 envelope and native preset validator. Shares are capped at 1 MiB; preset, stage, and scene names and IDs are normalized; dependency order/version must match; and unsupported effects, external assets, controllers, integer/string/asset parameter types, duplicate JSON keys, and malformed versions are rejected. Import writes a separate current-schema preset and leaves the source share intact.",
+      "verification": {
+        "native_codec": "`make -s test-preset-share test-preset-document` passes. Coverage includes sanitization, scene reference remapping, v2-to-v11 migration, dependency mismatch, duplicate keys, the 1 MiB bound, unsupported effect/parameter/asset/controller rejection, atomic file round trip, and source protection.",
+        "host_cli": "`make -s test-linux-jack-preset-share` passes its offline host CLI round trip and rejection checks without opening JACK. `make -s test-windows-preset-share` builds the MinGW host and passes the corresponding focused Wine import/export and no-overwrite smoke.",
+        "browser_compatibility": "`make -s web-test-preset-share` passes the existing HeadlessChrome browser v2-v11 share matrix, review gate, privacy, dependency, and audio/network isolation checks.",
+        "audio_boundary_and_resources": "Share import/export is an offline control-path operation: 0% audio callback DSP, 0 B callback audio memory, zero endpoint/inter-effect conversions, no audio latency, and no automatic preset apply. Control-path CPU and process memory are not separately measured.",
+        "publication": "Native codec and Windows/Linux CLI implementation 0287b87ec87f94071a8181901091072478c594b9 is published on kokizzu/multifx main."
+      },
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/tree/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Presets/PresetShare.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/App/PresetShareHost.inl",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Presets/RigCodec.h"
+        ]
+      },
+      "qualification": "This extends Multifx's independently authored browser share format; it does not implement ToneGrid's email-draft workflow or full preset parity. NAM stages, calibration, external assets, controllers, Android app-side UI, and graphical native preset libraries remain outside this checkpoint. No ToneGrid code or content was copied.",
+      "implementation_commit": "0287b87ec87f94071a8181901091072478c594b9",
+      "status": "Windows/Linux local portable share files are published and tested. Android UI and broader native/browser library parity remain open."
+    },
+    {
       "name": "ToneGrid source adoption — browser session take punch UI",
       "date": "2026-12-21",
       "category": "browser RECORD session project imported-take punch and autosave",
