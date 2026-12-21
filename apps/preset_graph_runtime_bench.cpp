@@ -128,13 +128,17 @@ PresetDocument make_nam_preset(const std::filesystem::path& model_path) {
 }
 
 PresetDocument make_nam_slot_preset(const std::filesystem::path& model_path,
-                                    const std::size_t nam_slot_count) {
+                                    const std::size_t nam_slot_count,
+                                    const std::size_t active_nam_count = 1U) {
     if (nam_slot_count < 1U || nam_slot_count > 9U) {
         throw std::runtime_error("NAM slot benchmark count must be from one through nine");
     }
+    if (active_nam_count < 1U || active_nam_count > nam_slot_count) {
+        throw std::runtime_error("active NAM benchmark count must fit its model slots");
+    }
     PresetDocument result;
-    result.id = nam_slot_count == 1U
-        ? "preset.nam-one-model-slot" : "preset.nam-nine-model-slots";
+    result.id = "preset.nam-" + std::to_string(nam_slot_count) +
+        "-slots-" + std::to_string(active_nam_count) + "-active";
     result.name = "NAM model-slot graph benchmark";
     result.revision = 1U;
     result.routing.input_layout = ChannelLayout::stereo;
@@ -145,7 +149,7 @@ PresetDocument make_nam_slot_preset(const std::filesystem::path& model_path,
     for (std::size_t slot = 1U; slot <= nam_slot_count; ++slot) {
         result.stages.push_back(Stage{
             "stage.nam.slot." + std::to_string(slot), "nam-amp", 1U,
-            slot == 1U,
+            slot <= active_nam_count,
             {Parameter{"model", ParameterType::asset,
                        std::string{"asset.user-model"}},
              Parameter{"normalization_enabled", ParameterType::boolean, true},
@@ -197,7 +201,9 @@ void require(bool condition, Message&& message) {
 
 CallbackProfile measure_steady(const tabletfx::AudioBuffer& audio,
                                const PresetDocument& preset,
-                               const std::filesystem::path& asset_root = {}) {
+                               const std::filesystem::path& asset_root = {},
+                               const std::size_t measured_callbacks =
+                                   kMeasuredCallbacks) {
     PresetGraphRuntime runtime;
     std::string error;
     require(runtime.configure(kSampleRateHz, kChannels, kFrames, error), error);
@@ -208,10 +214,10 @@ CallbackProfile measure_steady(const tabletfx::AudioBuffer& audio,
     std::size_t cursor = 0U;
     CallbackProfile profile;
     profile.memory_bytes = runtime.memory_bytes();
-    profile.elapsed_ns.reserve(kMeasuredCallbacks);
+    profile.elapsed_ns.reserve(measured_callbacks);
     using Clock = std::chrono::steady_clock;
     for (std::size_t callback = 0U;
-         callback < kWarmupCallbacks + kMeasuredCallbacks; ++callback) {
+         callback < kWarmupCallbacks + measured_callbacks; ++callback) {
         next_input_block(audio, cursor, input);
         const auto start = Clock::now();
         require(runtime.process(input, output), "steady graph rejected an audio block");
@@ -223,6 +229,75 @@ CallbackProfile measure_steady(const tabletfx::AudioBuffer& audio,
         profile.checksum += output[0U] + output[1U];
     }
     return profile;
+}
+
+struct NamActiveTransitionProfile final {
+    CallbackProfile crossfade;
+    std::vector<double> preparation_ms;
+    std::size_t peak_overlap_bytes = 0U;
+    std::size_t peak_active_graph_bytes = 0U;
+    std::size_t peak_pending_graph_bytes = 0U;
+    std::size_t completed_switches = 0U;
+};
+
+NamActiveTransitionProfile measure_nam_active_transitions(
+    const tabletfx::AudioBuffer& audio, const PresetDocument& first,
+    const PresetDocument& second, const std::filesystem::path& asset_root,
+    const std::size_t switch_count) {
+    PresetGraphRuntime runtime;
+    std::string error;
+    require(runtime.configure(kSampleRateHz, kChannels, kFrames, error), error);
+    require(runtime.load_initial(first, {}, asset_root, error), error);
+
+    std::array<float, kSamples> input{};
+    std::array<float, kSamples> output{};
+    std::size_t cursor = 0U;
+    NamActiveTransitionProfile result;
+    result.crossfade.elapsed_ns.reserve(switch_count * 2U);
+    result.preparation_ms.reserve(switch_count);
+    using Clock = std::chrono::steady_clock;
+    for (std::size_t change = 0U; change < switch_count; ++change) {
+        const PresetDocument& replacement = change % 2U == 0U ? second : first;
+        const auto preparation_start = Clock::now();
+        require(runtime.request(replacement, {}, GraphTailPolicy::cut(),
+                                asset_root, error), error);
+        result.preparation_ms.push_back(
+            std::chrono::duration<double, std::milli>(
+                Clock::now() - preparation_start).count());
+        const std::size_t overlap = runtime.memory_bytes();
+        if (overlap > result.peak_overlap_bytes) {
+            result.peak_overlap_bytes = overlap;
+            result.peak_active_graph_bytes = runtime.active_graph_memory_bytes();
+            result.peak_pending_graph_bytes = runtime.pending_graph_memory_bytes();
+        }
+        for (std::size_t callback = 0U; callback < 2U; ++callback) {
+            next_input_block(audio, cursor, input);
+            const auto start = Clock::now();
+            require(runtime.process(input, output),
+                    "multi-NAM graph transition rejected a guitar block");
+            const double elapsed = std::chrono::duration<double, std::nano>(
+                Clock::now() - start).count();
+            result.crossfade.elapsed_ns.push_back(elapsed);
+            if (elapsed > kCallbackBudgetNs) ++result.crossfade.deadline_misses;
+            double energy = 0.0;
+            for (const float sample : output) {
+                require(std::isfinite(sample),
+                        "multi-NAM graph transition produced non-finite audio");
+                energy += static_cast<double>(sample) * sample;
+            }
+            require(energy > 1.0e-12,
+                    "multi-NAM graph transition produced a silent callback");
+            result.crossfade.checksum += output[0U] + output[1U];
+        }
+        require(runtime.state() == RealtimeEffectGraphSwitcher::State::Retired &&
+                    runtime.active_preset_id() == replacement.id,
+                "multi-NAM transition did not complete in two callbacks");
+        require(runtime.reclaim_retired(),
+                "old multi-NAM graph was not reclaimed off callback");
+        ++result.completed_switches;
+    }
+    result.crossfade.memory_bytes = result.peak_overlap_bytes;
+    return result;
 }
 
 struct TransitionProfiles final {
@@ -542,6 +617,9 @@ int main(int argc, char** argv) {
         CallbackProfile one_nam_slot_graph;
         CallbackProfile nine_nam_slot_graph;
         NamSlotSwitchProfile nam_slot_switches;
+        std::vector<std::pair<std::size_t, CallbackProfile>> multi_nam_steady;
+        std::vector<std::pair<std::size_t, NamActiveTransitionProfile>>
+            multi_nam_transitions;
         std::filesystem::path nam_model_path;
         if (argc > 2) {
             nam_model_path = std::filesystem::path(argv[2]);
@@ -558,6 +636,30 @@ int main(int argc, char** argv) {
                 audio, nine_slots, nam_model_path.parent_path());
             nam_slot_switches = measure_nam_slot_switches(
                 audio, nine_slots, nam_model_path);
+            constexpr std::array<std::size_t, 3U> active_counts{1U, 2U, 4U};
+            for (const std::size_t active_count : active_counts) {
+                auto active_preset = make_nam_slot_preset(
+                    nam_model_path, 9U, active_count);
+                auto changed_preset = active_preset;
+                changed_preset.id += ".tone-tilt-change";
+                for (auto& stage : changed_preset.stages) {
+                    if (stage.effect_id != "nam-amp" || !stage.enabled) continue;
+                    for (auto& parameter : stage.parameters) {
+                        if (parameter.id == "tone_tilt_gain_db") {
+                            parameter.value = 1.0;
+                        }
+                    }
+                }
+                multi_nam_steady.emplace_back(
+                    active_count,
+                    measure_steady(audio, active_preset,
+                                   nam_model_path.parent_path(), 20'000U));
+                multi_nam_transitions.emplace_back(
+                    active_count,
+                    measure_nam_active_transitions(
+                        audio, active_preset, changed_preset,
+                        nam_model_path.parent_path(), 12U));
+            }
         }
         auto transitions = measure_transitions(audio, first, second);
         const auto wasapi_stereo = measure_wasapi_route(audio, first, 2U, 2U);
@@ -639,6 +741,42 @@ int main(int argc, char** argv) {
                       << '/' << percentile(nam_slot_switches.preparation_ms, 0.95)
                       << '/' << nam_slot_switches.preparation_ms.back()
                       << " thread=control\n";
+            for (std::size_t index = 0U; index < multi_nam_steady.size(); ++index) {
+                const std::size_t active_count = multi_nam_steady[index].first;
+                auto& steady_profile = multi_nam_steady[index].second;
+                auto& transition_profile = multi_nam_transitions[index].second;
+                std::cout << "multi_nam_active_count=" << active_count
+                          << " slots_per_graph=9 pedals_per_graph=4"
+                          << " steady_graph_memory_lower_bound_bytes="
+                          << steady_profile.memory_bytes
+                          << " peak_transition_pair_memory_lower_bound_bytes="
+                          << transition_profile.peak_overlap_bytes
+                          << " transition_old_graph_lower_bound_bytes="
+                          << transition_profile.peak_active_graph_bytes
+                          << " transition_new_graph_lower_bound_bytes="
+                          << transition_profile.peak_pending_graph_bytes
+                          << " concurrent_models_during_crossfade="
+                          << active_count * 2U
+                          << " completed_256_frame_switches="
+                          << transition_profile.completed_switches
+                          << " preparation_thread=control"
+                          << " repeated_A2_fixture=1"
+                          << " allocator_metadata_and_Core_activation_history=excluded\n";
+                print_profile("steady_nam_active_" +
+                                  std::to_string(active_count) + "_20k",
+                              std::move(steady_profile));
+                print_profile("crossfade_nam_active_" +
+                                  std::to_string(active_count),
+                              std::move(transition_profile.crossfade));
+                std::sort(transition_profile.preparation_ms.begin(),
+                          transition_profile.preparation_ms.end());
+                std::cout << "multi_nam_active_" << active_count
+                          << "_prepare_ms_p50/p95/max="
+                          << percentile(transition_profile.preparation_ms, 0.50)
+                          << '/' << percentile(transition_profile.preparation_ms, 0.95)
+                          << '/' << transition_profile.preparation_ms.back()
+                          << " thread=control\n";
+            }
         }
         print_profile("two_graph_crossfade", std::move(transitions.crossfade));
         print_profile("two_graph_tail_drain", std::move(transitions.tail_drain));

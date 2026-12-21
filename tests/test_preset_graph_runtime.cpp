@@ -2904,13 +2904,100 @@ void test_user_supplied_nam_stage_in_versioned_graph() {
     two_nam_slots.overrides.push_back(
         SceneOverride{"stage.nam.slot.9", true, {}});
     multiple_enabled.scenes.push_back(two_nam_slots);
-    require(!runtime.request(multiple_enabled, two_nam_slots.id,
+    require(runtime.request(multiple_enabled, two_nam_slots.id,
+                            GraphTailPolicy::cut(), model_root, error),
+            "a scene can prepare two independent active NAM pedal positions");
+    const std::size_t two_nam_pending_bytes =
+        runtime.pending_graph_memory_bytes();
+    require(two_nam_pending_bytes > nam_slot_pending_bytes,
+            "two active NAM positions account for both model runtimes");
+    bool two_nam_transition_finite = true;
+    double two_nam_minimum_block_energy =
+        std::numeric_limits<double>::infinity();
+    count_allocations.store(true, std::memory_order_release);
+    for (std::size_t block = 0U; block < 8U; ++block) {
+        const std::size_t start = block * input.size() %
+            (guitar.interleaved.size() - input.size());
+        std::copy_n(guitar.interleaved.data() + start, input.size(), input.data());
+        require(runtime.process(input, output),
+                "two active NAM positions process through the shared Float32 graph");
+        double block_energy = 0.0;
+        for (const float sample : output) {
+            two_nam_transition_finite =
+                two_nam_transition_finite && std::isfinite(sample);
+            block_energy += static_cast<double>(sample) * sample;
+        }
+        two_nam_minimum_block_energy = std::min(
+            two_nam_minimum_block_energy, block_energy);
+    }
+    count_allocations.store(false, std::memory_order_release);
+    require(two_nam_transition_finite && two_nam_minimum_block_energy > 1.0e-12 &&
+                runtime.state() == RealtimeEffectGraphSwitcher::State::Retired &&
+                runtime.active_scene_id() == two_nam_slots.id,
+            "two active NAM positions switch in without a silent or non-finite block");
+    require(allocation_count.load(std::memory_order_relaxed) == allocations_before,
+            "two active NAM processing and handoff allocate nothing in callbacks");
+    require(runtime.reclaim_retired(),
+            "outgoing NAM graph is reclaimed off callback after the two-model handoff");
+
+    Scene four_nam_slots;
+    four_nam_slots.id = "scene.four-nam-slots";
+    four_nam_slots.name = "Four active NAM models";
+    four_nam_slots.overrides.push_back(
+        SceneOverride{"stage.nam.slot.2", true, {}});
+    four_nam_slots.overrides.push_back(
+        SceneOverride{"stage.nam.slot.3", true, {}});
+    four_nam_slots.overrides.push_back(
+        SceneOverride{"stage.nam.slot.9", true, {}});
+    multiple_enabled.scenes.push_back(four_nam_slots);
+    require(runtime.request(multiple_enabled, four_nam_slots.id,
+                            GraphTailPolicy::cut(), model_root, error),
+            "a scene can prepare four independent active NAM pedal positions");
+    require(runtime.pending_graph_memory_bytes() > two_nam_pending_bytes,
+            "four active NAM positions account for four model runtimes");
+    bool four_nam_transition_finite = true;
+    double four_nam_minimum_block_energy =
+        std::numeric_limits<double>::infinity();
+    count_allocations.store(true, std::memory_order_release);
+    for (std::size_t block = 0U; block < 8U; ++block) {
+        const std::size_t start = block * input.size() %
+            (guitar.interleaved.size() - input.size());
+        std::copy_n(guitar.interleaved.data() + start, input.size(), input.data());
+        require(runtime.process(input, output),
+                "four active NAM positions process through the shared Float32 graph");
+        double block_energy = 0.0;
+        for (const float sample : output) {
+            four_nam_transition_finite =
+                four_nam_transition_finite && std::isfinite(sample);
+            block_energy += static_cast<double>(sample) * sample;
+        }
+        four_nam_minimum_block_energy = std::min(
+            four_nam_minimum_block_energy, block_energy);
+    }
+    count_allocations.store(false, std::memory_order_release);
+    require(four_nam_transition_finite && four_nam_minimum_block_energy > 1.0e-12 &&
+                runtime.state() == RealtimeEffectGraphSwitcher::State::Retired &&
+                runtime.active_scene_id() == four_nam_slots.id,
+            "four active NAM positions switch without a silent or non-finite block");
+    require(allocation_count.load(std::memory_order_relaxed) == allocations_before,
+            "four active NAM processing and handoff allocate nothing in callbacks");
+    require(runtime.reclaim_retired(),
+            "outgoing NAM graph is reclaimed off callback after the four-model handoff");
+
+    Scene five_nam_slots;
+    five_nam_slots.id = "scene.five-nam-slots";
+    five_nam_slots.name = "Five active NAM models";
+    five_nam_slots.overrides = four_nam_slots.overrides;
+    five_nam_slots.overrides.push_back(
+        SceneOverride{"stage.nam.slot.4", true, {}});
+    multiple_enabled.scenes.push_back(five_nam_slots);
+    require(!runtime.request(multiple_enabled, five_nam_slots.id,
                              GraphTailPolicy::cut(), model_root, error),
-            "a scene cannot enable more than one NAM inference engine");
+            "a scene rejects more active NAM engines than its measured safe limit");
     require(runtime.active_preset_id() == nine_slots.id &&
-                runtime.active_scene_id() == "scene.nam.slot.9" &&
+                runtime.active_scene_id() == four_nam_slots.id &&
                 runtime.state() == RealtimeEffectGraphSwitcher::State::Idle,
-            "multiple active NAM models reject without changing playback");
+            "an over-limit NAM scene leaves four-model playback unchanged");
 
     auto ten_slots = nine_slots;
     ten_slots.id = "preset.ten-nam-slots";
@@ -2926,9 +3013,9 @@ void test_user_supplied_nam_stage_in_versioned_graph() {
                              model_root, error),
             "the preset graph rejects more than nine NAM slots");
     require(runtime.active_preset_id() == nine_slots.id &&
-                runtime.active_scene_id() == "scene.nam.slot.9" &&
+                runtime.active_scene_id() == four_nam_slots.id &&
                 runtime.state() == RealtimeEffectGraphSwitcher::State::Idle,
-            "an invalid NAM-slot graph leaves active playback unchanged");
+            "an invalid NAM-slot graph leaves four-model playback unchanged");
 }
 
 void test_global_input_output_gain_is_smoothed_bounded_and_gapless() {

@@ -116,6 +116,9 @@ constexpr std::array<std::string_view, 3U> kThreeBandDriveHighCharacters{
     "soft", "tube", "fizz"};
 constexpr std::size_t kMaximumBlockFrames = 8192U;
 constexpr std::size_t kMaximumNamSlots = 9U;
+// NAM inference is synchronous in each callback. Keep enough headroom for a
+// 256-frame preset crossfade, which processes both prepared graphs at once.
+constexpr std::size_t kMaximumActiveNamEngines = 4U;
 constexpr std::size_t kMaximumPresetIdentifierBytes = 64U;
 
 class DisabledNamStage final : public Effect {
@@ -727,8 +730,9 @@ struct PresetGraphRuntime::Impl final {
             stages.begin(), stages.end(), [](const preset::Stage& stage) {
                 return stage.effect_id == "nam-amp" && stage.enabled;
             });
-        if (enabled_nam_count > 1) {
-            error = "a preset scene can enable at most one NAM inference engine";
+        if (enabled_nam_count >
+            static_cast<std::ptrdiff_t>(kMaximumActiveNamEngines)) {
+            error = "a preset scene can enable at most four NAM inference engines";
             return nullptr;
         }
         if (!switcher.atomics_lock_free()) {
