@@ -597,11 +597,16 @@ new take's four files and the changed document save together; take attachments
 no longer referenced by the document are removed from that project's
 attachment set. A guitar take cannot be punched onto backing. Erase and punch
 autosave with atomic compare-and-save; a stale revision stays intact and the
-editor asks the user to reload. This remains a frame-list editor, not ToneGrid's
-waveform selection, pan, zoom, record-arm, or full session workflow. Complete
-tone-graph reconstruction, simultaneous multitrack capture, broader formats,
-Windows/Android/Linux session routes, and actual OS file-picker/device testing
-remain open. The immutable
+editor asks the user to reload. The standalone page draws attached processed or
+backing PCM16 waveforms by scanning only the visible frame ranges in bounded
+16,384-frame chunks. Anchored zoom, bounded pan/fit, pointer selection, and
+numeric frame entry all map to half-open sample ranges. At 2,048 columns the
+peak envelope uses at most 24,576 B per lane, and three 2,048 × 72 canvases use
+about 1.69 MiB of pixel storage before browser overhead. Waveform work adds 0%
+callback DSP, 0 B callback audio memory, and no endpoint conversion. Complete
+tone-graph reconstruction, recording arming, simultaneous multitrack capture,
+broader formats, Windows/Android/Linux session routes, and actual OS
+file-picker/device testing remain open. The immutable
 `web/session_project_edit.mjs` core deletes a bounded half-open frame interval
 or punch-replaces a range on one validated guitar lane or the v2 backing lane.
 Backing punches use an already attached local WAV; edits verify take and source

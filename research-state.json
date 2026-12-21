@@ -75,6 +75,42 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid source adoption — browser session waveform navigation",
+      "date": "2026-12-21",
+      "category": "browser RECORD session timeline waveform navigation",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "verified_at": "2026-12-21"
+      },
+      "feature": "Add bounded PCM16 lane waveforms, anchored zoom, clamped pan/fit, and half-open frame selection to the standalone browser session editor.",
+      "project_controls": {
+        "waveform_sources": "Draw guitar lanes from attached processed PCM16 take WAVs and the v2 backing lane from its attached local PCM16 WAV. Scan only the intersection of each segment and the current viewport, in chunks of at most 16,384 source frames (65,536 bytes for stereo). PCM samples are reduced directly into min/max pixel peaks; the complete audio is never decoded into a retained sample buffer.",
+        "navigation_and_selection": "Zoom is centered on the selected range and pan is clamped to session boundaries. Fit restores the whole session. Pointer drags map to ordered half-open integer sample-frame ranges; the numeric frame inputs remain available for precise keyboard entry. Selection does not autosave or alter the session document.",
+        "resource_bounds": "At 2,048 columns the min/max and sample-count peak arrays use at most 24,576 bytes per lane. Three 2,048 by 72 canvas surfaces use about 1.69 MiB of pixel storage before browser overhead. The waveform UI runs outside playback and adds 0% callback DSP, 0 B callback audio memory, no endpoint conversion, and no audio latency."
+      },
+      "verification": {
+        "automated": "make -s test-session-project-editor passes 5 waveform math/PCM tests and 5 session-editor tests. make -s web-test-session-project-editor passes 48/48 HeadlessChrome checks with real IndexedDB, including PCM16 waveform drawing, pan, zoom, fit, pointer range selection, export, punch, and edit persistence. git diff --check passes.",
+        "performance": "Three Node v24.18 synthetic scans each processed 14,400,000 frames of five-minute 48 kHz stereo PCM16 into 2,048 columns. Median wall time was 129.648 ms and median process CPU was 129.668 ms (0.04322% of five-minute duration); the largest input chunk is 65,536 bytes and the peak envelope is 24,576 bytes. This helper benchmark does not measure browser Blob I/O, canvas backing memory, Windows, or a physical endpoint.",
+        "publication": "Implementation 39d946a86a287abf0a6fd7c61ab97e5397df3a9e is published on origin/main; a fresh fetch confirms zero ahead and zero behind."
+      },
+      "remaining": [
+        "Add or overdub takes, recording arming, and simultaneous multitrack capture UX.",
+        "Restore complete tone graphs and provide native Windows/Linux/Android session workflows.",
+        "Measure browser Blob/canvas memory and full-duration storage throughput; manually check keyboard, screen reader, OS picker, and devices."
+      ],
+      "official_sources": [
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Core/AudioTimeline.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Record/Model/RecordSession.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Record/UI/RecordView.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Record/UI/TimelineWindow.h"
+      ],
+      "qualification": "This independently authored session-project waveform view is not ToneGrid UI, file-format, DSP, or sound parity. ToneGrid source is AGPL-3.0-only; no source code or assets were copied.",
+      "implementation_commit": "39d946a86a287abf0a6fd7c61ab97e5397df3a9e",
+      "status": "Published in 39d946a86a287abf0a6fd7c61ab97e5397df3a9e. The standalone editor renders attached local PCM16 peaks with bounded reads and supports half-open frame selection, zoom, pan, and fit. Browser memory and native session workflows remain open."
+    },
+    {
       "name": "ToneGrid comparison — Linux/JACK MBC profile Save As",
       "date": "2026-12-21",
       "device": "ToneGrid main is pinned at d1c6c58d9d4c36f3e6686228d0570c43df66004e; validation used an offline Linux/JACK preset-host command and the checked-in local Guitar-TECHS DI graph regression, not a physical interface.",
@@ -17661,6 +17697,42 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "ToneGrid source adoption — browser session waveform navigation",
+      "date": "2026-12-21",
+      "category": "browser RECORD session timeline waveform navigation",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "verified_at": "2026-12-21"
+      },
+      "feature": "Add bounded PCM16 lane waveforms, anchored zoom, clamped pan/fit, and half-open frame selection to the standalone browser session editor.",
+      "project_controls": {
+        "waveform_sources": "Draw guitar lanes from attached processed PCM16 take WAVs and the v2 backing lane from its attached local PCM16 WAV. Scan only the intersection of each segment and the current viewport, in chunks of at most 16,384 source frames (65,536 bytes for stereo). PCM samples are reduced directly into min/max pixel peaks; the complete audio is never decoded into a retained sample buffer.",
+        "navigation_and_selection": "Zoom is centered on the selected range and pan is clamped to session boundaries. Fit restores the whole session. Pointer drags map to ordered half-open integer sample-frame ranges; the numeric frame inputs remain available for precise keyboard entry. Selection does not autosave or alter the session document.",
+        "resource_bounds": "At 2,048 columns the min/max and sample-count peak arrays use at most 24,576 bytes per lane. Three 2,048 by 72 canvas surfaces use about 1.69 MiB of pixel storage before browser overhead. The waveform UI runs outside playback and adds 0% callback DSP, 0 B callback audio memory, no endpoint conversion, and no audio latency."
+      },
+      "verification": {
+        "automated": "make -s test-session-project-editor passes 5 waveform math/PCM tests and 5 session-editor tests. make -s web-test-session-project-editor passes 48/48 HeadlessChrome checks with real IndexedDB, including PCM16 waveform drawing, pan, zoom, fit, pointer range selection, export, punch, and edit persistence. git diff --check passes.",
+        "performance": "Three Node v24.18 synthetic scans each processed 14,400,000 frames of five-minute 48 kHz stereo PCM16 into 2,048 columns. Median wall time was 129.648 ms and median process CPU was 129.668 ms (0.04322% of five-minute duration); the largest input chunk is 65,536 bytes and the peak envelope is 24,576 bytes. This helper benchmark does not measure browser Blob I/O, canvas backing memory, Windows, or a physical endpoint.",
+        "publication": "Implementation 39d946a86a287abf0a6fd7c61ab97e5397df3a9e is published on origin/main; a fresh fetch confirms zero ahead and zero behind."
+      },
+      "remaining": [
+        "Add or overdub takes, recording arming, and simultaneous multitrack capture UX.",
+        "Restore complete tone graphs and provide native Windows/Linux/Android session workflows.",
+        "Measure browser Blob/canvas memory and full-duration storage throughput; manually check keyboard, screen reader, OS picker, and devices."
+      ],
+      "official_sources": [
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Core/AudioTimeline.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Record/Model/RecordSession.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Record/UI/RecordView.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Record/UI/TimelineWindow.h"
+      ],
+      "qualification": "This independently authored session-project waveform view is not ToneGrid UI, file-format, DSP, or sound parity. ToneGrid source is AGPL-3.0-only; no source code or assets were copied.",
+      "implementation_commit": "39d946a86a287abf0a6fd7c61ab97e5397df3a9e",
+      "status": "Published in 39d946a86a287abf0a6fd7c61ab97e5397df3a9e. The standalone editor renders attached local PCM16 peaks with bounded reads and supports half-open frame selection, zoom, pan, and fit. Browser memory and native session workflows remain open."
+    },
     {
       "name": "ToneGrid source adoption — browser session take punch UI",
       "date": "2026-12-21",
