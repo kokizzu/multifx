@@ -1531,6 +1531,23 @@ verify-tonegrid-jam-tracks-checkpoint:
 test-tonegrid-jam-tracks-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_jam_tracks_checkpoint.py
 
+# Append-only ledger for the project-authored local JAM metadata catalogue.
+.PHONY: plan-tonegrid-jam-catalogue-checkpoint \
+	apply-tonegrid-jam-catalogue-checkpoint \
+	verify-tonegrid-jam-catalogue-checkpoint \
+	test-tonegrid-jam-catalogue-checkpoint
+plan-tonegrid-jam-catalogue-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_jam_catalogue_checkpoint.py plan
+
+apply-tonegrid-jam-catalogue-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_jam_catalogue_checkpoint.py apply
+
+verify-tonegrid-jam-catalogue-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_jam_catalogue_checkpoint.py verify
+
+test-tonegrid-jam-catalogue-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_jam_catalogue_checkpoint.py
+
 # Pinned-source pedal-slot and output-DSP crosswalk; preserves the independent
 # flagship checkpoint, both research cursors, and the general research queue.
 .PHONY: plan-tonegrid-source-crosswalk-checkpoint \

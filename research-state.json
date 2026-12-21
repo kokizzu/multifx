@@ -75,6 +75,39 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid JAM user-authored metadata catalogue",
+      "date": "2026-12-21",
+      "device": "Node.js v24.18.0 and HeadlessChrome 151 with generated local WAV files.",
+      "feature": "A bounded, project-authored local JSON catalogue for backing-track metadata.",
+      "category": "Application workflow / JAM",
+      "source_revision": {
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e"
+      },
+      "documented_controls": "The pinned ToneGrid JAM catalogue source and Manual v1.1.62 section 12 describe a backing-track workflow with metadata and filtering. This project record is independently authored and does not adopt ToneGrid's schema or catalogue content.",
+      "project_controls": "Version-1 JSON stores at most 2,000 user-authored entries and 512 KiB. Required IDs, titles, and styles are bounded; canonical keys and supported suggested scales match the project fretboard. Optional HTTPS references are inert text. Imports merge by stable ID, exports contain metadata only, and each local audio file must be selected explicitly. Filename hints never reopen files. Search filters metadata and the interface initially renders at most 100 catalogue rows.",
+      "verification": {
+        "parser_storage": "make -s test-jam-catalogue passes 9/9 tests for strict v1 JSON, key/scale compatibility, field/type/URL/filename bounds, unique IDs, 2,000-entry and UTF-8 byte limits, and preservation of the old storage value on invalid or failed writes.",
+        "browser": "make -s web-test-jam-tracks passes in HeadlessChrome with generated local WAVs, metadata-only import/export, invalid-import preservation, explicit file attachment, XSS-safe text, persistence across remount, local search, 100-row pagination, playback, loops, and object-URL cleanup.",
+        "resource_boundary": "The JSON document is limited to 512 KiB and 2,000 entries; at most 100 catalogue rows are rendered at once. Browser automation observes zero fetches, zero AudioContext creation, zero added effect buffers/state, and 0% guitar DSP callback load. Browser heap use and phone/tablet UI latency are not measured.",
+        "audio_boundary": "Audio bytes remain in explicitly selected local files and are not copied to catalogue storage or export. The media element is outside the guitar effect graph; the graph keeps one endpoint decode to Float32 and one final endpoint encode with no per-effect ADC/DAC or PCM conversion."
+      },
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Jam/Model/JamCatalogue.h",
+          "https://github.com/gbenselum/tonegrid-source/tree/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "https://www.tonegrid.net/documentation/"
+        ]
+      },
+      "source_urls": [
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Jam/Model/JamCatalogue.h",
+        "https://github.com/gbenselum/tonegrid-source/tree/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "https://www.tonegrid.net/documentation/"
+      ],
+      "qualification": "No ToneGrid source code, schema, catalogue entries, audio, preset, or media is copied or bundled. This is a project-authored metadata workflow, not full JAM or content parity.",
+      "implementation_commit": "db789a19df509cd9fc2b12685ef618a9e86b6ad0",
+      "status": "Implementation commit db789a19df509cd9fc2b12685ef618a9e86b6ad0 is published and freshly verified on origin/main. Parser/storage tests pass 9/9; the HeadlessChrome player test covers import, export, explicit audio attachment, search, pagination, zero network activity, and 0% guitar DSP callback load. Phone/tablet, screen-reader, and target-device UI performance checks remain open."
+    },
+    {
       "name": "ToneGrid comparison — Linux/JACK MBC profile selection",
       "date": "2026-12-21",
       "device": "ToneGrid main is pinned at d1c6c58d9d4c36f3e6686228d0570c43df66004e; feature/bassv1 at a148f8d77df108d98e5be14ebc354c0a29e05820 remains unmerged. Validation used Linux JACK and the checked-in local Guitar-TECHS DI, not a physical interface.",
@@ -16346,6 +16379,20 @@
             "resource_boundary": "The isolated browser test observes zero network calls, zero AudioContext creations, zero new guitar-effect buffers/state, and 0% guitar DSP callback load. Browser media decoder/system mixer CPU, device buffering, physical playback latency, and file-handle memory are not measured.",
             "documentation": "README.md, IMPLEMENTATION_CHECKLIST.md, and LATENCY_AND_QUALITY.md record the browser-only scope, source reference, limitations, and manual checks. make -s test-docs and make -s research-verify pass; the independent 19-item queue and cursors are preserved.",
             "audio_boundary": "The backing player uses the browser media element outside the guitar effect graph. The guitar chain remains one endpoint PCM decode to Float32, Float32 across effects, and one final endpoint encode; no per-effect ADC/DAC or PCM conversion was added."
+          },
+          "backing_track_catalogue": {
+            "implementation_commit": "db789a19df509cd9fc2b12685ef618a9e86b6ad0",
+            "status": "Published project-authored browser-local metadata catalogue; audio attachment remains an explicit local file choice. Phone/tablet and screen-reader checks remain open.",
+            "verification": {
+              "parser_storage": "make -s test-jam-catalogue passes 9/9 tests for strict v1 JSON, key/scale compatibility, field/type/URL/filename bounds, unique IDs, 2,000-entry and UTF-8 byte limits, and preservation of the old storage value on invalid or failed writes.",
+              "browser": "make -s web-test-jam-tracks passes in HeadlessChrome with generated local WAVs, metadata-only import/export, invalid-import preservation, explicit file attachment, XSS-safe text, persistence across remount, local search, 100-row pagination, playback, loops, and object-URL cleanup.",
+              "resource_boundary": "The JSON document is limited to 512 KiB and 2,000 entries; at most 100 catalogue rows are rendered at once. Browser automation observes zero fetches, zero AudioContext creation, zero added effect buffers/state, and 0% guitar DSP callback load. Browser heap use and phone/tablet UI latency are not measured.",
+              "audio_boundary": "Audio bytes remain in explicitly selected local files and are not copied to catalogue storage or export. The media element is outside the guitar effect graph; the graph keeps one endpoint decode to Float32 and one final endpoint encode with no per-effect ADC/DAC or PCM conversion."
+            },
+            "remaining": [
+              "Physical phone/tablet layout and screen-reader checks remain open.",
+              "No remote audio/catalogue, automatic key analysis, or native/Android catalogue parity is implemented."
+            ]
           }
         },
         "learn_plan": {
