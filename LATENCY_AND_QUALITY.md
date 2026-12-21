@@ -8313,8 +8313,25 @@ algorithmic latency is zero frames. The two-second stereo case uses 3,565,136 B
 state; its p95 is 3.08–3.44%, with p99 51.10–56.28%, p99.9 64.82–67.36%, and
 repeat maximum 72.18–76.67%, with no deadline misses in the 10,000-callback
 profiles. These are existing processor measurements, not an isolated graph
-wrapper measurement. The cost and memory overlap while old/new preset graphs
-crossfade have not yet been measured; physical hardware timing is also open.
+wrapper measurement.
+
+On 2026-12-22, three `make -s test-wasapi-preset-graph-processor` runs measured
+the portable WASAPI preset adapter with a generated local 2,048-frame mono WAV
+and the existing Guitar-TECHS stereo DI. On an AMD Ryzen 9 5950X Linux Release
+host, 48 kHz stereo/128-frame blocks (2.667 ms callback budget), with 2,000
+warm-up and 20,000 measured callbacks per state, the whole-route p50/p95/p99/
+max budget-share ranges were 0.012–0.0135/0.0135–0.024/0.01425–0.027/0.292162–
+1.58629% bypassed and 1.73029–2.14579/2.2092–2.3667/2.5212–2.8287/4.53199–
+27.5033% with Cabinet IR enabled. The enabled-minus-bypassed p95 difference
+ranged from 2.19495 to 2.3532 percentage points. All six measured state runs
+had zero wall-time deadline misses and zero callback allocations. Stable
+bypass/active graph memory was 6,349/473,998 B, and the prepared two-graph
+overlap was 476,291 B before off-callback reclamation. Four-block on/off
+transitions stayed finite and audible and met the test's adjacent-sample
+bound. These measurements include the portable graph wrapper and host
+scheduling; they are not isolated Cabinet DSP cost or physical Windows timing.
+`make -s windows-cross-build` passes, but physical Windows endpoint playback
+and human listening remain open.
 
 ## Multiband Compressor v11/v18 complete saved state (2026-12-20)
 

@@ -13,7 +13,9 @@
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
+#include <iterator>
 #include <limits>
 #include <memory>
 #include <stdexcept>
@@ -48,6 +50,58 @@ Stage boost_stage(const float gain_db) {
     result.parameters.push_back(Parameter{
         "gain_db", ParameterType::number, static_cast<double>(gain_db)});
     return result;
+}
+
+class TemporaryCabinetAssets final {
+public:
+    TemporaryCabinetAssets() {
+        const auto nonce = std::chrono::steady_clock::now()
+                               .time_since_epoch().count();
+        path_ = std::filesystem::temp_directory_path() /
+            ("multifx-wasapi-cabinet-ir-" + std::to_string(nonce));
+        std::filesystem::create_directories(path_);
+    }
+    ~TemporaryCabinetAssets() {
+        std::error_code ignored;
+        std::filesystem::remove_all(path_, ignored);
+    }
+    TemporaryCabinetAssets(const TemporaryCabinetAssets&) = delete;
+    TemporaryCabinetAssets& operator=(const TemporaryCabinetAssets&) = delete;
+    [[nodiscard]] const std::filesystem::path& path() const noexcept {
+        return path_;
+    }
+
+private:
+    std::filesystem::path path_;
+};
+
+PresetDocument cabinet_ir_preset(const AssetRef& asset) {
+    PresetDocument result;
+    result.id = "preset.wasapi.cabinet-ir";
+    result.name = "WASAPI Cabinet IR asset graph test";
+    result.revision = 1U;
+    result.routing.input_layout = ChannelLayout::stereo;
+    result.routing.output_layout = ChannelLayout::stereo;
+    result.tempo = {120.0, false};
+    result.quality = {QualityProfile::balanced, 1U};
+    result.stages.push_back(Stage{
+        "stage.cabinet", "cabinet-ir", 1U, false,
+        {Parameter{"ir", ParameterType::asset, asset.id}}});
+    result.assets.push_back(asset);
+    Scene enabled;
+    enabled.id = "scene.cabinet-on";
+    enabled.name = "Cabinet On";
+    enabled.overrides.push_back(SceneOverride{"stage.cabinet", true, {}});
+    result.scenes.push_back(std::move(enabled));
+    return result;
+}
+
+std::string file_sha256(const std::filesystem::path& path) {
+    std::ifstream input(path, std::ios::binary);
+    if (!input) throw std::runtime_error("could not read the local Cabinet IR");
+    const std::string bytes{std::istreambuf_iterator<char>(input),
+                            std::istreambuf_iterator<char>()};
+    return tabletfx::nam::sha256_hex(bytes);
 }
 
 PresetDocument boost_preset(const std::string& id, const float gain_db) {
@@ -734,6 +788,231 @@ void test_maximum_graph_switch_and_effect_bypass_with_local_guitar() {
     exercise_transition(second, {});
     exercise_transition(first, kEffectOffScene);
     exercise_transition(first, {});
+}
+
+void test_wasapi_cabinet_ir_asset_graph_with_local_guitar() {
+    using namespace maximum_graph_test;
+    constexpr std::size_t kWarmupCallbacks = 2000U;
+    constexpr std::size_t kMeasuredCallbacks = 20000U;
+    constexpr std::size_t kTransitionBlocks = 4U;
+    constexpr double kCallbackBudgetNs =
+        1'000'000'000.0 * 128.0 / 48000.0;
+
+    TemporaryCabinetAssets temporary;
+    const auto asset_root = temporary.path() / "preset.assets";
+    std::filesystem::create_directories(asset_root);
+    tabletfx::AudioBuffer ir;
+    ir.sample_rate = 48000U;
+    ir.channels = 1U;
+    ir.interleaved.assign(2048U, 0.0F);
+    ir.interleaved[0U] = 0.5F;
+    ir.interleaved[73U] = 0.125F;
+    const auto ir_path = asset_root / "local-test.wav";
+    tabletfx::write_wav_float32(ir_path, ir);
+    const AssetRef asset{
+        "asset.cabinet", AssetKind::impulse_response, "local-test.wav",
+        file_sha256(ir_path),
+        AssetProvenance{"generated local test fixture", "CC0",
+                        "test-only mono response"}};
+    const PresetDocument document = cabinet_ir_preset(asset);
+
+    const auto guitar = read_reference_guitar();
+    const std::size_t source_start =
+        find_active_window(guitar, kTransitionBlocks + 1U);
+    std::size_t source_cursor = source_start;
+    require(source_start < guitar.frames(),
+            "local prerecorded guitar supplies the Cabinet IR route test");
+    std::array<float, kBlockSamples> input{};
+    std::array<float, kBlockSamples> output{};
+    const auto next_input = [&]() {
+        if (source_cursor + kBlockFrames > guitar.frames()) {
+            source_cursor = source_start;
+        }
+        std::copy_n(guitar.interleaved.data() + source_cursor * kChannels,
+                    kBlockSamples, input.data());
+        source_cursor += kBlockFrames;
+    };
+
+    WasapiPresetGraphProcessor processor;
+    std::string error;
+    const WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+    require(processor.configure_initial(
+                document, {}, runtime, asset_root, error),
+            "WASAPI prepares the disabled, hash-checked Cabinet IR graph off callback");
+    const std::size_t bypass_memory = processor.memory_bytes();
+
+    struct CallbackBench final {
+        std::uint64_t p50_ns = 0U;
+        std::uint64_t p95_ns = 0U;
+        std::uint64_t p99_ns = 0U;
+        std::uint64_t maximum_ns = 0U;
+        std::size_t deadline_misses = 0U;
+        std::size_t callback_allocations = 0U;
+    };
+    const auto measure_callbacks = [&](const std::string_view state) {
+        std::vector<std::uint64_t> durations;
+        durations.reserve(kMeasuredCallbacks);
+        bool callbacks_ok = true;
+        bool finite = true;
+        double output_energy = 0.0;
+        for (std::size_t callback = 0U;
+             callback < kWarmupCallbacks; ++callback) {
+            next_input();
+            callbacks_ok = processor.process(
+                input.data(), 2U, output.data(), 2U, 128U) && callbacks_ok;
+        }
+
+        const std::size_t allocations_before =
+            allocation_count.load(std::memory_order_relaxed);
+        count_allocations.store(true, std::memory_order_release);
+        std::size_t deadline_misses = 0U;
+        for (std::size_t callback = 0U;
+             callback < kMeasuredCallbacks; ++callback) {
+            next_input();
+            const auto start = std::chrono::steady_clock::now();
+            const bool processed = processor.process(
+                input.data(), 2U, output.data(), 2U, 128U);
+            const auto end = std::chrono::steady_clock::now();
+            callbacks_ok = processed && callbacks_ok;
+            const auto elapsed = static_cast<std::uint64_t>(
+                std::chrono::duration_cast<std::chrono::nanoseconds>(
+                    end - start).count());
+            durations.push_back(elapsed);
+            if (static_cast<double>(elapsed) > kCallbackBudgetNs) {
+                ++deadline_misses;
+            }
+            for (const float sample : output) {
+                finite = finite && std::isfinite(sample);
+                output_energy += static_cast<double>(sample) * sample;
+            }
+        }
+        count_allocations.store(false, std::memory_order_release);
+        const std::size_t callback_allocations =
+            allocation_count.load(std::memory_order_relaxed) - allocations_before;
+        std::sort(durations.begin(), durations.end());
+        const auto percentile = [&](const std::size_t value) {
+            const std::size_t index =
+                ((durations.size() - 1U) * value) / 100U;
+            return durations[index];
+        };
+        const CallbackBench result{
+            percentile(50U), percentile(95U), percentile(99U), durations.back(),
+            deadline_misses, callback_allocations};
+        require(callbacks_ok && finite && output_energy > 1.0e-8,
+                "WASAPI Cabinet IR callbacks stay finite and audible");
+        require(callback_allocations == 0U,
+                "WASAPI Cabinet IR steady callbacks allocate no memory");
+        std::cout << "WASAPI_CABINET_IR_BENCH state=" << state
+                  << " rate_hz=48000 channels=2 block_frames=128"
+                  << " warmup_callbacks=" << kWarmupCallbacks
+                  << " measured_callbacks=" << kMeasuredCallbacks
+                  << " deadline_ns=" << static_cast<std::uint64_t>(kCallbackBudgetNs)
+                  << " p50_ns=" << result.p50_ns
+                  << " p95_ns=" << result.p95_ns
+                  << " p99_ns=" << result.p99_ns
+                  << " max_ns=" << result.maximum_ns
+                  << " p50_percent=" <<
+                         static_cast<double>(result.p50_ns) /
+                             kCallbackBudgetNs * 100.0
+                  << " p95_percent=" <<
+                         static_cast<double>(result.p95_ns) /
+                             kCallbackBudgetNs * 100.0
+                  << " p99_percent=" <<
+                         static_cast<double>(result.p99_ns) /
+                             kCallbackBudgetNs * 100.0
+                  << " max_percent=" <<
+                         static_cast<double>(result.maximum_ns) /
+                             kCallbackBudgetNs * 100.0
+                  << " deadline_misses=" << result.deadline_misses
+                  << " allocations=" << result.callback_allocations << '\n';
+        return result;
+    };
+
+    const CallbackBench bypass = measure_callbacks("bypass");
+    std::size_t overlap_memory = 0U;
+    const auto transition = [&](const std::string_view scene_id,
+                                const std::string_view expected_state) {
+        source_cursor = source_start;
+        next_input();
+        require(processor.process(
+                    input.data(), 2U, output.data(), 2U, 128U),
+                "WASAPI Cabinet IR route emits the pre-switch guitar block");
+        std::array<float, kChannels> previous{
+            output[kBlockSamples - 2U], output[kBlockSamples - 1U]};
+        const std::size_t stable_before = processor.memory_bytes();
+        require(processor.request(
+                    document, scene_id, GraphTailPolicy::cut(), asset_root, error),
+                "WASAPI prepares the Cabinet IR state change off callback");
+        overlap_memory = processor.memory_bytes();
+        require(overlap_memory > stable_before,
+                "WASAPI Cabinet IR overlap accounts for both prepared graphs");
+        const std::size_t allocations_before =
+            allocation_count.load(std::memory_order_relaxed);
+        count_allocations.store(true, std::memory_order_release);
+        bool callback_ok = true;
+        bool finite = true;
+        bool no_silent_blocks = true;
+        std::size_t active_blocks = 0U;
+        float largest_adjacent_step = 0.0F;
+        for (std::size_t block = 0U; block < kTransitionBlocks; ++block) {
+            const double input_rms = block_rms(guitar, source_cursor, kBlockFrames);
+            next_input();
+            callback_ok = processor.process(
+                input.data(), 2U, output.data(), 2U, 128U) && callback_ok;
+            double block_energy = 0.0;
+            for (std::size_t frame = 0U; frame < kBlockFrames; ++frame) {
+                for (std::size_t channel = 0U; channel < kChannels; ++channel) {
+                    const float sample = output[frame * kChannels + channel];
+                    finite = finite && std::isfinite(sample);
+                    block_energy += static_cast<double>(sample) * sample;
+                    largest_adjacent_step = std::max(
+                        largest_adjacent_step,
+                        std::abs(sample - previous[channel]));
+                    previous[channel] = sample;
+                }
+            }
+            if (input_rms >= 0.0005) {
+                ++active_blocks;
+                no_silent_blocks = no_silent_blocks &&
+                    std::sqrt(block_energy / static_cast<double>(kBlockSamples)) >
+                        1.0e-6;
+            }
+        }
+        count_allocations.store(false, std::memory_order_release);
+        require(callback_ok && finite &&
+                    active_blocks == kTransitionBlocks && no_silent_blocks,
+                "WASAPI Cabinet IR switching preserves audible, finite guitar blocks");
+        require(largest_adjacent_step < 0.75F,
+                "WASAPI Cabinet IR switching stays within its sample-step bound");
+        require(allocation_count.load(std::memory_order_relaxed) ==
+                    allocations_before,
+                "WASAPI Cabinet IR transition callbacks allocate no memory");
+        require(processor.active_scene_id() == scene_id &&
+                    !processor.callback_failed(),
+                "WASAPI Cabinet IR scene becomes active without callback failure");
+        require(processor.reclaim_retired(),
+                "WASAPI Cabinet IR graph retires off callback");
+        require(processor.memory_bytes() < overlap_memory,
+                "WASAPI Cabinet IR overlap memory drops after reclamation");
+        std::cout << "WASAPI_CABINET_IR_MEMORY state=" << expected_state
+                  << " stable_before_bytes=" << stable_before
+                  << " overlap_bytes=" << overlap_memory
+                  << " stable_after_bytes=" << processor.memory_bytes()
+                  << "\n";
+    };
+
+    transition("scene.cabinet-on", "on");
+    const CallbackBench enabled = measure_callbacks("enabled");
+    transition({}, "bypass");
+    require(processor.active_scene_id().empty() && processor.ready(),
+            "WASAPI returns to its default bypass scene on the same route");
+    const double p95_delta_percent =
+        (static_cast<double>(enabled.p95_ns) -
+         static_cast<double>(bypass.p95_ns)) /
+        kCallbackBudgetNs * 100.0;
+    std::cout << "WASAPI_CABINET_IR_DELTA p95_percentage_points="
+              << p95_delta_percent
+              << "\n";
 }
 
 void test_concurrent_callback_and_graph_reclamation() {
@@ -1736,6 +2015,7 @@ int main() {
         test_mbc_peak_maximize_preset_switch_on_wasapi();
         test_gapless_scene_switch_has_no_callback_allocations();
         test_maximum_graph_switch_and_effect_bypass_with_local_guitar();
+        test_wasapi_cabinet_ir_asset_graph_with_local_guitar();
         test_concurrent_callback_and_graph_reclamation();
         test_effect_on_off_switches_keep_audio_continuous();
         test_wasapi_float32_route_switches_envelope_wah_voice_without_gap();
