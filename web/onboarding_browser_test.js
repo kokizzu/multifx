@@ -234,6 +234,45 @@ async function run() {
       control.selectedIndex === panelValuesBeforeLocale[index].selectedIndex) &&
       localizedEnableModulation?.textContent === panelCatalog.get("effect.output.enableModulation"),
     `Post-chain output locale switching should have EN/ID keys and preserve control state: ${unresolvedLocaleKeys.join(", ")}.`);
+    const rigWidthPanel = appDocument.querySelector("#prime-rig-width-title")?.closest(".effect-parameter-group");
+    const rigWidthKeys = [
+      "prime.rigWidth.title",
+      "prime.rigWidth.description",
+      "prime.rigWidth.control",
+      "prime.rigWidth.reset",
+    ];
+    const rigWidthLocalePacks = panelCatalog.available.filter((pack) =>
+      pack.locale === "en" || pack.locale === "id");
+    const rigWidthControls = [...(rigWidthPanel?.querySelectorAll("input, select, textarea") ?? [])];
+    const rigWidthValuesBeforeLocale = rigWidthControls.map((control) => ({
+      value: control.value,
+      checked: control.checked,
+      selectedIndex: control.selectedIndex,
+    }));
+    assert(rigWidthPanel && rigWidthLocalePacks.length === 2 && rigWidthKeys.every((key) =>
+      rigWidthLocalePacks.every((pack) => typeof pack.messages[key] === "string")) &&
+      [...rigWidthPanel.querySelectorAll("[data-locale-key]")].every((element) =>
+        rigWidthKeys.includes(element.getAttribute("data-locale-key"))) &&
+      rigWidthPanel.querySelectorAll("[data-locale-key]").length === rigWidthKeys.length,
+    "Prime Rig Width headings, help, control, and reset labels should be localized in both built-in packs.");
+    applyLocaleBindings(rigWidthPanel, panelCatalog);
+    assert(rigWidthPanel.querySelector("#prime-rig-width-title").textContent ===
+      panelCatalog.get("prime.rigWidth.title") &&
+      rigWidthPanel.querySelector("label span").textContent ===
+        panelCatalog.get("prime.rigWidth.control") &&
+      rigWidthPanel.querySelector("#prime-rig-width-reset").textContent ===
+        panelCatalog.get("prime.rigWidth.reset"),
+    "Prime Rig Width should render its Indonesian strings.");
+    assert(panelCatalog.select("en"), "The Prime Rig Width locale test should select English.");
+    applyLocaleBindings(rigWidthPanel, panelCatalog);
+    assert(rigWidthPanel.querySelector("#prime-rig-width-title").textContent ===
+      panelCatalog.get("prime.rigWidth.title") && rigWidthControls.every((control, index) =>
+        control.value === rigWidthValuesBeforeLocale[index].value &&
+        control.checked === rigWidthValuesBeforeLocale[index].checked &&
+        control.selectedIndex === rigWidthValuesBeforeLocale[index].selectedIndex),
+    "Switching Prime Rig Width locale should update its title and preserve control state.");
+    assert(panelCatalog.select("id"), "The Prime Rig Width locale test should restore Indonesian.");
+    applyLocaleBindings(rigWidthPanel, panelCatalog);
     let liveInput = null;
     let liveSelect = null;
     for (const descriptor of descriptorManifest.effects) {
