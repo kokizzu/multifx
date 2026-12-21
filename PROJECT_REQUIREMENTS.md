@@ -272,8 +272,21 @@ latency, and memory reporting aligned across the interface and DSP.
   through the existing exact-byte packaging and prepared-graph handoff before
   active preset mutation. Native tests serialize 64 entries to 12,595 B; these
   control-path operations add 0% callback DSP, audio buffers, or latency. Windows
-  and Linux recommendation commands, GUI controls, Android app integration, and
-  asset-bearing live-host playback remain open.
+  WASAPI and Linux JACK now persist exact-hash recommendations and a global lock
+  in separate per-user files. They apply a match only after a fresh complete
+  Cabinet scan and when the configured NAM stage has one valid exact model hash.
+  Startup, NAM, preset/base/scene, and MIDI Program Change changes attach a match
+  to the candidate before one existing prepared graph handoff; a failed attach
+  leaves active audio unchanged. Windows exposes `c` to remember the active
+  pair, `l` to toggle the lock, and `--cabinet-ir-recommendations FILE`; Linux
+  exposes `cabinet remember <NAM-STAGE-ID>`, `cabinet lock on|off`, and
+  `--cabinet-ir-recommendations-file FILE`. Manual Cabinet selection remains
+  available while locked. The preference lookup and attachment add 0% callback
+  DSP, no extra audio buffer, ADC/DAC operation, inter-effect conversion, or
+  switching latency; the existing shared Float32 route still converts only at
+  its device boundaries. Automated host, store, attachment, and graph regressions
+  pass, while end-to-end asset-bearing live-host playback, graphical controls,
+  Android integration, and physical listening remain open.
 - Native preset association accepts only a complete fresh Cabinet IR library
   scan, packages the exact-hash WAV beneath that preset's asset root, and
   updates the one existing Cabinet IR stage plus its scene overrides as one

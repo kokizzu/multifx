@@ -1634,6 +1634,23 @@ verify-tonegrid-cabinet-ir-recommendation-checkpoint:
 test-tonegrid-cabinet-ir-recommendation-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_cabinet_ir_recommendation_checkpoint.py
 
+# Windows/Linux host integration for native exact-hash Cabinet IR preferences.
+.PHONY: plan-tonegrid-cabinet-ir-host-recommendation-checkpoint \
+	apply-tonegrid-cabinet-ir-host-recommendation-checkpoint \
+	verify-tonegrid-cabinet-ir-host-recommendation-checkpoint \
+	test-tonegrid-cabinet-ir-host-recommendation-checkpoint
+plan-tonegrid-cabinet-ir-host-recommendation-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_cabinet_ir_host_recommendation_checkpoint.py plan
+
+apply-tonegrid-cabinet-ir-host-recommendation-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_cabinet_ir_host_recommendation_checkpoint.py apply
+
+verify-tonegrid-cabinet-ir-host-recommendation-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_cabinet_ir_host_recommendation_checkpoint.py verify
+
+test-tonegrid-cabinet-ir-host-recommendation-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_cabinet_ir_host_recommendation_checkpoint.py
+
 # Native Cabinet IR scan, index, and packaging resource results.
 .PHONY: plan-tonegrid-cabinet-ir-resource-checkpoint \
 	apply-tonegrid-cabinet-ir-resource-checkpoint \

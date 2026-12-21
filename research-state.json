@@ -75,6 +75,42 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid-inspired Windows/Linux Cabinet IR recommendation host routes",
+      "date": "2026-12-21",
+      "category": "Cabinet IR recommendation host controls",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "verified_at": "2026-12-21"
+      },
+      "feature": "Give Windows and Linux preset hosts local exact-NAM-hash to Cabinet-IR-hash recommendations and a global lock, then attach an unlocked match to the candidate before one existing prepared graph handoff.",
+      "project_controls": {
+        "windows": "The Windows WASAPI host defaults to %LOCALAPPDATA%/Multifx/cabinet-ir-recommendations.json, accepts --cabinet-ir-recommendations FILE, and supports c (remember the active pair), l (toggle the persisted lock), and --cabinet-ir-lock on|off. Exact-hash recommendations are considered at initial preset load, NAM selection, preset recall, base/scene change, and MIDI Program Change. Manual i selection bypasses the automatic lock.",
+        "linux": "The Linux JACK host defaults to XDG_CONFIG_HOME/multifx/cabinet-ir-recommendations.json or HOME/.config/multifx/cabinet-ir-recommendations.json and accepts --cabinet-ir-recommendations-file FILE. Live `cabinet remember <NAM-STAGE-ID>` records the current exact pair; `cabinet lock on|off` persists the global lock. Startup, NAM, MIDI Program Change, base, and scene changes can resolve an unlocked exact-hash match. Manual `cabinet next` remains available while locked.",
+        "identity_and_failure": "Automatic lookup requires a complete noncached Cabinet IR scan and one valid configured NAM stage/model AssetRef hash. Missing, ambiguous, stale, or unmatched references do not replace the active selection. If an exact match cannot be packaged, the requested live transition is rejected and active audio remains unchanged. Invalid preference files are preserved.",
+        "transition": "The recommendation is attached to the candidate document before one call to the existing prepared graph transition. Preference work and asset packaging stay on the control thread."
+      },
+      "verification": {
+        "windows": "make -s windows-cross-build test-windows-preset-host passes the MinGW cross-build and isolated Wine CLI smoke. The smoke checks recommendation option validation, persisted lock on/off across processes, and preservation of an invalid preference file. It does not simulate a physical Windows audio device.",
+        "linux": "make -s test-linux-jack-host test-linux-jack-preset-graph test-linux-jack-nam-library passes 13/13 host/control tests, the prerecorded Guitar-TECHS prepared-graph regression (1/1), and the NAM CLI suite (4/4). The graph regression reports zero callback allocations and zero deadline misses; it exercises the existing prepared Cabinet handoff, not a physical JACK/PipeWire route.",
+        "native_store_and_attachment": "make -s test-cabinet-ir-library-native test-cabinet-ir-preset-attachment test-preset-graph-cabinet-ir passes the exact-hash store, transactional attachment, and prepared Cabinet graph regression.",
+        "audio_boundary": "The host recommendation/control path adds 0% audio-callback DSP, no effect state or audio buffer, no additional endpoint or inter-effect conversion, and no fixed latency. It preserves the shared Float32 chain: decode once at ingress, run all effects in Float32, encode once at egress.",
+        "not_verified": "Asset-bearing automatic selection through live Windows WASAPI/Linux JACK devices, transition-overlap CPU, physical endpoint behavior, and human listening remain unverified. Existing graph regressions do not isolate the recommendation lookup as a separate DSP stage."
+      },
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetFolders.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetBrowser.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/CabinetState.h"
+        ]
+      },
+      "qualification": "This publishes project-authored Windows/Linux command-line and control-key routes, not complete GUI or Android parity and not verified physical playback. The pinned ToneGrid application code is AGPL-3.0-only; third-party content has separate terms. No ToneGrid source or assets were copied.",
+      "implementation_commit": "5f547dab6c45239cf6df7e499619a6e9a4eae9a7",
+      "status": "Windows and Linux exact-hash Cabinet IR recommendation and lock host routes were published in 5f547dab6c45239cf6df7e499619a6e9a4eae9a7 on upstream main. Host, native store/attachment, prepared graph, and documentation checks pass. Complete asset-bearing live-host playback, graphical picker/state workflows, Android integration, overlap CPU/memory measurements, and physical listening remain open."
+    },
+    {
       "name": "ToneGrid-inspired native exact-hash Cabinet IR recommendations and lock",
       "date": "2026-12-21",
       "category": "Cabinet IR recommendation preferences",
@@ -16428,7 +16464,8 @@
         "native_linux_midi_host": "Linux JACK MIDI source selection, global binding load/save, transactional Learn, PC preset-slot recall, and CC stage-position toggles are published in a90adf5d2ea38d668544699041a061a150474096. The callback scan is capped at 256 events; overflow cancels Learn and disables CC toggles until restart. File I/O and graph preparation stay off callback. Physical MIDI behavior and event-to-sound latency are unmeasured.",
         "linux_device_rate_adaptation": "Linux JACK fixed-rate graph adaptation is published in ce437bc8a8706c1ed6ff0cda2cd5712b8d0673c0 on upstream main. The 48 kHz Float32 graph adapts mismatched 8–192 kHz server rates once at each boundary and bypasses conversion at 48 kHz. The local A2 Guitar-TECHS run and five-rate effect-switch matrix pass without callback allocations, deadline misses, silent blocks, or converter underflows. Physical JACK/PipeWire routing, Windows endpoint playback, clock drift, round-trip latency, and listening remain manual.",
         "browser_session_mix": "The bounded offline browser session mixer is published in 03d6574d6739505e9aaf3583df9cbbabc681c2c0. Its six focused Node tests pass, alongside the existing timeline renderer and session codec/manifest/document/snapshot checks. It mixes up to two existing guitar timeline tracks in 4096-frame chunks with at most 65536 bytes of sample workspace and a five-minute export limit. User-facing editor wiring, a dedicated backing-track type, full-session persistence, native Windows/Linux/Android session parity, and full-duration browser heap/throughput measurements remain open.",
-        "browser_session_persistence": "Bounded browser session-project persistence is published in 24251e9358dcc2fe70284b92844a4f3dc4ddedd5. Five Node store tests and 12 real-IndexedDB HeadlessChrome checks pass, with the existing document, backing, mix, render, recorder, and docs regressions. The store atomically saves validated session documents, take manifests and WAV attachments, per-take tone snapshots, and backing WAVs, capped at 16 projects and 1 GiB aggregate/per project. It adds 0% callback DSP, no callback buffers, and no live endpoint conversion. User-facing session editing and automatic save, complete tone-graph reconstruction, full-duration browser memory/throughput, and native Windows/Linux/Android session routes remain open."
+        "browser_session_persistence": "Bounded browser session-project persistence is published in 24251e9358dcc2fe70284b92844a4f3dc4ddedd5. Five Node store tests and 12 real-IndexedDB HeadlessChrome checks pass, with the existing document, backing, mix, render, recorder, and docs regressions. The store atomically saves validated session documents, take manifests and WAV attachments, per-take tone snapshots, and backing WAVs, capped at 16 projects and 1 GiB aggregate/per project. It adds 0% callback DSP, no callback buffers, and no live endpoint conversion. User-facing session editing and automatic save, complete tone-graph reconstruction, full-duration browser memory/throughput, and native Windows/Linux/Android session routes remain open.",
+        "cabinet_ir_recommendation_hosts": "Windows and Linux exact-hash Cabinet IR recommendation and lock host routes were published in 5f547dab6c45239cf6df7e499619a6e9a4eae9a7 on upstream main. Host, native store/attachment, prepared graph, and documentation checks pass. Complete asset-bearing live-host playback, graphical picker/state workflows, Android integration, overlap CPU/memory measurements, and physical listening remain open."
       },
       "remaining": [
         "ThreeBandDrive's 23 ordinary base controls now persist through native preset v1, browser scene v17, and browser native-v10 preset/share flows. User-facing custom-FIR import and prepared replacement, measured FIR phase alignment, Linux/Android live routes, Bass mode, and Bass Rack macros remain open; no ToneGrid code/assets or DSP/sound parity is claimed.",
@@ -17227,6 +17264,42 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "ToneGrid-inspired Windows/Linux Cabinet IR recommendation host routes",
+      "date": "2026-12-21",
+      "category": "Cabinet IR recommendation host controls",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "verified_at": "2026-12-21"
+      },
+      "feature": "Give Windows and Linux preset hosts local exact-NAM-hash to Cabinet-IR-hash recommendations and a global lock, then attach an unlocked match to the candidate before one existing prepared graph handoff.",
+      "project_controls": {
+        "windows": "The Windows WASAPI host defaults to %LOCALAPPDATA%/Multifx/cabinet-ir-recommendations.json, accepts --cabinet-ir-recommendations FILE, and supports c (remember the active pair), l (toggle the persisted lock), and --cabinet-ir-lock on|off. Exact-hash recommendations are considered at initial preset load, NAM selection, preset recall, base/scene change, and MIDI Program Change. Manual i selection bypasses the automatic lock.",
+        "linux": "The Linux JACK host defaults to XDG_CONFIG_HOME/multifx/cabinet-ir-recommendations.json or HOME/.config/multifx/cabinet-ir-recommendations.json and accepts --cabinet-ir-recommendations-file FILE. Live `cabinet remember <NAM-STAGE-ID>` records the current exact pair; `cabinet lock on|off` persists the global lock. Startup, NAM, MIDI Program Change, base, and scene changes can resolve an unlocked exact-hash match. Manual `cabinet next` remains available while locked.",
+        "identity_and_failure": "Automatic lookup requires a complete noncached Cabinet IR scan and one valid configured NAM stage/model AssetRef hash. Missing, ambiguous, stale, or unmatched references do not replace the active selection. If an exact match cannot be packaged, the requested live transition is rejected and active audio remains unchanged. Invalid preference files are preserved.",
+        "transition": "The recommendation is attached to the candidate document before one call to the existing prepared graph transition. Preference work and asset packaging stay on the control thread."
+      },
+      "verification": {
+        "windows": "make -s windows-cross-build test-windows-preset-host passes the MinGW cross-build and isolated Wine CLI smoke. The smoke checks recommendation option validation, persisted lock on/off across processes, and preservation of an invalid preference file. It does not simulate a physical Windows audio device.",
+        "linux": "make -s test-linux-jack-host test-linux-jack-preset-graph test-linux-jack-nam-library passes 13/13 host/control tests, the prerecorded Guitar-TECHS prepared-graph regression (1/1), and the NAM CLI suite (4/4). The graph regression reports zero callback allocations and zero deadline misses; it exercises the existing prepared Cabinet handoff, not a physical JACK/PipeWire route.",
+        "native_store_and_attachment": "make -s test-cabinet-ir-library-native test-cabinet-ir-preset-attachment test-preset-graph-cabinet-ir passes the exact-hash store, transactional attachment, and prepared Cabinet graph regression.",
+        "audio_boundary": "The host recommendation/control path adds 0% audio-callback DSP, no effect state or audio buffer, no additional endpoint or inter-effect conversion, and no fixed latency. It preserves the shared Float32 chain: decode once at ingress, run all effects in Float32, encode once at egress.",
+        "not_verified": "Asset-bearing automatic selection through live Windows WASAPI/Linux JACK devices, transition-overlap CPU, physical endpoint behavior, and human listening remain unverified. Existing graph regressions do not isolate the recommendation lookup as a separate DSP stage."
+      },
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetFolders.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetBrowser.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/CabinetState.h"
+        ]
+      },
+      "qualification": "This publishes project-authored Windows/Linux command-line and control-key routes, not complete GUI or Android parity and not verified physical playback. The pinned ToneGrid application code is AGPL-3.0-only; third-party content has separate terms. No ToneGrid source or assets were copied.",
+      "implementation_commit": "5f547dab6c45239cf6df7e499619a6e9a4eae9a7",
+      "status": "Windows and Linux exact-hash Cabinet IR recommendation and lock host routes were published in 5f547dab6c45239cf6df7e499619a6e9a4eae9a7 on upstream main. Host, native store/attachment, prepared graph, and documentation checks pass. Complete asset-bearing live-host playback, graphical picker/state workflows, Android integration, overlap CPU/memory measurements, and physical listening remain open."
+    },
     {
       "name": "ToneGrid-inspired native exact-hash Cabinet IR recommendations and lock",
       "date": "2026-12-21",
