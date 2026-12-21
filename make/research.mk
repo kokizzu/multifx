@@ -2856,6 +2856,23 @@ verify-tonegrid-session-compare-save-checkpoint:
 test-tonegrid-session-compare-save-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_session_compare_save_checkpoint.py
 
+# Append-only ledger record for the local browser session editor.
+.PHONY: plan-tonegrid-session-editor-checkpoint \
+	apply-tonegrid-session-editor-checkpoint \
+	verify-tonegrid-session-editor-checkpoint \
+	test-tonegrid-session-editor-checkpoint
+plan-tonegrid-session-editor-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_session_editor_checkpoint.py plan
+
+apply-tonegrid-session-editor-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_session_editor_checkpoint.py apply
+
+verify-tonegrid-session-editor-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_session_editor_checkpoint.py verify
+
+test-tonegrid-session-editor-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_session_editor_checkpoint.py
+
 # Platform-neutral MIDI command/event core source-adoption checkpoint.
 .PHONY: plan-tonegrid-midi-controller-checkpoint \
 	apply-tonegrid-midi-controller-checkpoint \
