@@ -1,4 +1,12 @@
 import { CHROMATIC_KEYS, JAM_SCALES } from "./jam_fretboard.js";
+import {
+  JAM_CATALOGUE_MAX_BYTES,
+  JAM_CATALOGUE_MAX_ENTRIES,
+  parseJamCatalogueJson,
+  readJamCatalogue,
+  serializeJamCatalogue,
+  writeJamCatalogue,
+} from "./jam_catalogue.mjs";
 
 const MAX_TRACKS = 50;
 const MAX_FILE_BYTES = 512 * 1024 * 1024;
@@ -57,6 +65,9 @@ export function mountJamTracks(root, {
   scaleSelect = document.querySelector("#jam-scale"),
   createObjectURL = (file) => URL.createObjectURL(file),
   revokeObjectURL = (url) => URL.revokeObjectURL(url),
+  catalogueStorage = globalThis.localStorage,
+  createDownloadURL = (blob) => URL.createObjectURL(blob),
+  revokeDownloadURL = (url) => URL.revokeObjectURL(url),
 } = {}) {
   if (!root || !keySelect || !scaleSelect) {
     throw new Error("JAM tracks require a root and the existing key/scale selectors.");
@@ -64,9 +75,19 @@ export function mountJamTracks(root, {
   instances.get(root)?.destroy();
 
   const tracks = [];
+  let catalogueEntries = [];
+  let catalogueReadError = null;
+  try {
+    catalogueEntries = readJamCatalogue(catalogueStorage);
+  } catch (error) {
+    catalogueReadError = error;
+  }
   let nextTrackId = 1;
+  let nextCatalogueId = 1;
+  let catalogueVisibleLimit = 100;
   let currentTrackId = null;
   let disposed = false;
+  const catalogueDownloadTimers = new Map();
 
   root.replaceChildren();
   root.classList.add("jam-track-library");
@@ -79,6 +100,52 @@ export function mountJamTracks(root, {
     "Add audio files from your device and enter their style, key, scale, and tempo. Files stay in this page session; nothing is uploaded. Key and tempo filters do not transpose or time-stretch playback.",
   ));
   root.append(heading);
+
+  const catalogueSection = create("section", "jam-catalogue");
+  catalogueSection.setAttribute("aria-label", "Local JAM metadata catalogue");
+  const catalogueHeading = create("h4", "jam-catalogue-heading", "Local metadata catalogue");
+  const catalogueHelp = create(
+    "p",
+    "hint",
+    "Stores metadata only in this browser. Audio is never stored here; attach each local file yourself when you want to play it. Imported HTTPS references are inert text and are never fetched.",
+  );
+  const catalogueTools = create("div", "jam-catalogue-tools");
+  const catalogueImportInput = create("input", "");
+  catalogueImportInput.id = "jam-catalogue-import";
+  catalogueImportInput.type = "file";
+  catalogueImportInput.accept = ".json,application/json";
+  const catalogueImportLabel = labeledControl("Import user catalogue JSON", catalogueImportInput);
+  const catalogueSearch = create("input", "");
+  catalogueSearch.id = "jam-catalogue-search";
+  catalogueSearch.type = "search";
+  catalogueSearch.autocomplete = "off";
+  catalogueSearch.placeholder = "Search saved metadata";
+  catalogueSearch.setAttribute("aria-label", "Search local catalogue metadata");
+  const catalogueSearchLabel = labeledControl("Search saved metadata", catalogueSearch);
+  const catalogueExportButton = create("button", "button", "Export catalogue JSON");
+  catalogueExportButton.id = "jam-catalogue-export";
+  catalogueExportButton.type = "button";
+  catalogueExportButton.disabled = catalogueEntries.length === 0;
+  catalogueTools.append(catalogueImportLabel, catalogueExportButton);
+  const catalogueList = create("ul", "jam-catalogue-list");
+  catalogueList.id = "jam-catalogue-list";
+  catalogueList.setAttribute("aria-label", "Saved local JAM metadata");
+  const catalogueSummary = create("p", "jam-catalogue-details", "");
+  catalogueSummary.setAttribute("aria-live", "polite");
+  const catalogueMoreButton = create("button", "button", "Show 100 more entries");
+  catalogueMoreButton.id = "jam-catalogue-show-more";
+  catalogueMoreButton.type = "button";
+  catalogueMoreButton.hidden = true;
+  catalogueSection.append(
+    catalogueHeading,
+    catalogueHelp,
+    catalogueTools,
+    catalogueSearchLabel,
+    catalogueSummary,
+    catalogueList,
+    catalogueMoreButton,
+  );
+  root.append(catalogueSection);
 
   const fileInput = create("input", "");
   fileInput.id = "jam-track-files";
@@ -198,7 +265,13 @@ export function mountJamTracks(root, {
   playbackControls.append(abFieldset);
   root.append(playbackControls);
 
-  const status = create("p", "jam-track-status", "No local backing tracks loaded.");
+  const status = create(
+    "p",
+    "jam-track-status",
+    catalogueReadError
+      ? "Could not read the saved JAM catalogue. Import a valid JSON catalogue to replace the unreadable copy."
+      : "No local backing tracks loaded.",
+  );
   status.id = "jam-track-status";
   status.setAttribute("role", "status");
   status.setAttribute("aria-live", "polite");
@@ -241,6 +314,219 @@ export function mountJamTracks(root, {
       return;
     }
     for (const track of shown) trackList.append(track.row);
+  }
+
+  function renderCatalogueRows() {
+    catalogueExportButton.disabled = catalogueEntries.length === 0;
+    const query = catalogueSearch.value.trim().toLocaleLowerCase();
+    const matches = query
+      ? catalogueEntries.filter((entry) => [
+        entry.id,
+        entry.title,
+        entry.creator,
+        entry.style,
+        entry.key,
+        entry.mode,
+        entry.bpm === null ? "" : String(entry.bpm),
+        entry.suggestedScale,
+        entry.fileNameHint,
+      ].some((value) => value.toLocaleLowerCase().includes(query)))
+      : catalogueEntries;
+    const visible = matches.slice(0, catalogueVisibleLimit);
+    catalogueSummary.textContent = `Showing ${visible.length} of ${matches.length} matches (${catalogueEntries.length} saved).`;
+    catalogueMoreButton.hidden = visible.length >= matches.length;
+    catalogueList.replaceChildren();
+    if (matches.length === 0) {
+      catalogueList.append(create("li", "jam-track-empty", catalogueEntries.length
+        ? "No catalogue entries match this search."
+        : "No saved metadata. Add it from a loaded local track or import your own JSON file."));
+      return;
+    }
+    for (const entry of visible) {
+      const row = create("li", "jam-catalogue-row");
+      row.dataset.catalogueId = entry.id;
+      const title = create("h5", "jam-catalogue-title", entry.title);
+      const details = [entry.creator, entry.style, entry.key ? CHROMATIC_KEYS.find((item) => String(item.value) === entry.key)?.name : "", entry.bpm ? `${entry.bpm} BPM` : ""]
+        .filter(Boolean)
+        .join(" · ");
+      row.append(title, create("p", "jam-catalogue-details", details || "No optional metadata"));
+      if (entry.suggestedScale) {
+        const scaleName = JAM_SCALES.find((scale) => scale.id === entry.suggestedScale)?.name || entry.suggestedScale;
+        row.append(create("p", "jam-catalogue-details", `Suggested guide: ${scaleName}`));
+      }
+      if (entry.fileNameHint) {
+        row.append(create("p", "jam-catalogue-details", `File hint: ${entry.fileNameHint} · choose a file to attach it`));
+      }
+      if (entry.referenceUrl) {
+        row.append(create("p", "jam-catalogue-details", `Reference (not opened): ${entry.referenceUrl}`));
+      }
+
+      const actions = create("div", "jam-catalogue-actions");
+      const attachButton = create("button", "button", "Attach local audio");
+      attachButton.type = "button";
+      attachButton.dataset.action = "attach-catalogue-audio";
+      const attachInput = create("input", "");
+      attachInput.type = "file";
+      attachInput.accept = "audio/*,.mp3,.wav,.flac,.aif,.aiff,.ogg,.oga,.opus,.m4a,.aac";
+      attachInput.hidden = true;
+      attachButton.addEventListener("click", () => attachInput.click());
+      attachInput.addEventListener("change", () => {
+        const file = attachInput.files?.[0];
+        attachInput.value = "";
+        if (!file) return;
+        if (!isAudioFile(file)) {
+          updateStatus("That local file is unsupported, empty, or larger than 512 MiB.");
+          return;
+        }
+        if (tracks.length >= MAX_TRACKS) {
+          updateStatus("The page session already has the 50-track limit.");
+          return;
+        }
+        const track = {
+          id: nextTrackId++,
+          file,
+          url: createObjectURL(file),
+          catalogueEntryId: entry.id,
+          metadata: {
+            style: entry.style,
+            key: entry.key,
+            scale: entry.suggestedScale,
+            tempo: entry.bpm === null ? "" : String(entry.bpm),
+          },
+        };
+        createTrackRow(track);
+        tracks.push(track);
+        rebuildFilters();
+        updateStatus(`Attached ${file.name} from your local device. Playback has not started.`);
+      });
+
+      const removeButton = create("button", "button", "Remove metadata");
+      removeButton.type = "button";
+      removeButton.addEventListener("click", () => {
+        const next = catalogueEntries.filter((item) => item.id !== entry.id);
+        try {
+          catalogueEntries = writeJamCatalogue(catalogueStorage, next);
+          renderCatalogueRows();
+          updateStatus(`Removed “${entry.title}” from the local metadata catalogue. Attached session tracks remain loaded.`);
+        } catch {
+          updateStatus("Could not save the catalogue change. The previous saved catalogue was kept.");
+        }
+      });
+      actions.append(attachButton, attachInput, removeButton);
+      row.append(actions);
+      catalogueList.append(row);
+    }
+  }
+
+  function saveTrackMetadata(track) {
+    const existing = track.catalogueEntryId
+      ? catalogueEntries.find((entry) => entry.id === track.catalogueEntryId)
+      : null;
+    let id = existing?.id;
+    if (!id) {
+      do {
+        id = `track-${Date.now().toString(36)}-${(nextCatalogueId++).toString(36)}`;
+      } while (catalogueEntries.some((entry) => entry.id === id));
+    }
+    const title = track.file.name.replace(/\.[^.]+$/u, "").trim();
+    const style = track.metadata.style.trim();
+    if (!title || !style) {
+      updateStatus("Enter a title in the audio filename and a style before saving this track to the catalogue.");
+      return;
+    }
+    if ([...title].length > 240) {
+      updateStatus("The saved title must be at most 240 characters. Shorten the audio filename first.");
+      return;
+    }
+    const entry = {
+      id,
+      title,
+      creator: "",
+      style,
+      key: track.metadata.key,
+      mode: "",
+      bpm: track.metadata.tempo === "" ? null : Number(track.metadata.tempo),
+      suggestedScale: track.metadata.scale,
+      referenceUrl: "",
+      fileNameHint: track.file.name,
+    };
+    const next = existing
+      ? catalogueEntries.map((item) => item.id === id ? entry : item)
+      : [...catalogueEntries, entry];
+    if (next.length > JAM_CATALOGUE_MAX_ENTRIES) {
+      updateStatus(`The local catalogue is limited to ${JAM_CATALOGUE_MAX_ENTRIES} entries.`);
+      return;
+    }
+    try {
+      catalogueEntries = writeJamCatalogue(catalogueStorage, next);
+      track.catalogueEntryId = id;
+      track.saveButton.textContent = "Update catalogue entry";
+      renderCatalogueRows();
+      updateStatus(`Saved “${title}” metadata locally. The audio file itself was not saved.`);
+    } catch {
+      updateStatus("Could not save the catalogue. The previous saved catalogue was kept.");
+    }
+  }
+
+  function importCatalogueFile() {
+    const file = catalogueImportInput.files?.[0];
+    catalogueImportInput.value = "";
+    if (!file) return;
+    if (file.size > JAM_CATALOGUE_MAX_BYTES) {
+      updateStatus(`Catalogue JSON must not exceed ${JAM_CATALOGUE_MAX_BYTES} bytes.`);
+      return;
+    }
+    void file.text().then((text) => {
+      let imported;
+      try {
+        imported = parseJamCatalogueJson(text);
+      } catch (error) {
+        updateStatus(error.message);
+        return;
+      }
+      const combined = catalogueReadError ? imported : [...catalogueEntries];
+      if (!catalogueReadError) {
+        const byId = new Map(combined.map((entry) => [entry.id, entry]));
+        for (const entry of imported) byId.set(entry.id, entry);
+        if (byId.size > JAM_CATALOGUE_MAX_ENTRIES) {
+          updateStatus(`Merged catalogue would exceed ${JAM_CATALOGUE_MAX_ENTRIES} entries.`);
+          return;
+        }
+        combined.splice(0, combined.length, ...byId.values());
+      }
+      try {
+        catalogueEntries = writeJamCatalogue(catalogueStorage, combined);
+        catalogueReadError = null;
+        renderCatalogueRows();
+        updateStatus(`Imported ${imported.length} metadata entr${imported.length === 1 ? "y" : "ies"}; matching IDs were updated. Audio was not imported or attached.`);
+      } catch {
+        updateStatus("Could not save the imported catalogue. The previous saved catalogue was kept.");
+      }
+    }).catch(() => updateStatus("Could not read that local catalogue file."));
+  }
+
+  function exportCatalogue() {
+    let url;
+    try {
+      const json = serializeJamCatalogue(catalogueEntries);
+      url = createDownloadURL(new Blob([json], { type: "application/json;charset=utf-8" }));
+    } catch {
+      updateStatus("Could not prepare the catalogue export.");
+      return;
+    }
+    const anchor = create("a", "");
+    anchor.href = url;
+    anchor.download = "multifx-jam-catalogue.json";
+    anchor.hidden = true;
+    root.append(anchor);
+    anchor.click();
+    anchor.remove();
+    const timer = window.setTimeout(() => {
+      catalogueDownloadTimers.delete(timer);
+      revokeDownloadURL(url);
+    }, 0);
+    catalogueDownloadTimers.set(timer, url);
+    updateStatus(`Exported ${catalogueEntries.length} metadata entries. Audio files were not included.`);
   }
 
   function rebuildFilters() {
@@ -286,6 +572,7 @@ export function mountJamTracks(root, {
       track.metadata.tempo = parsed;
     }
     updateSuggestionButton(track);
+    if (track.saveButton) track.saveButton.disabled = !track.metadata.style.trim();
     rebuildFilters();
   }
 
@@ -381,10 +668,18 @@ export function mountJamTracks(root, {
     suggestButton.type = "button";
     suggestButton.dataset.action = "suggest";
     suggestButton.disabled = true;
+    const saveButton = create(
+      "button",
+      "button",
+      track.catalogueEntryId ? "Update catalogue entry" : "Save metadata",
+    );
+    saveButton.type = "button";
+    saveButton.dataset.action = "save-catalogue";
+    saveButton.disabled = !track.metadata.style.trim();
     const removeButton = create("button", "button", "Remove");
     removeButton.type = "button";
     removeButton.dataset.action = "remove";
-    actions.append(playButton, suggestButton, removeButton);
+    actions.append(playButton, suggestButton, saveButton, removeButton);
     row.append(title, metaControls, actions);
 
     for (const control of [style, key, scale, tempo]) {
@@ -392,9 +687,11 @@ export function mountJamTracks(root, {
     }
     playButton.addEventListener("click", () => { void playTrack(track); });
     suggestButton.addEventListener("click", () => setGuideSuggestion(track));
+    saveButton.addEventListener("click", () => saveTrackMetadata(track));
     removeButton.addEventListener("click", () => removeTrack(track));
     track.row = row;
     track.suggestButton = suggestButton;
+    track.saveButton = saveButton;
     track.controls = { style, key, scale, tempo };
   }
 
@@ -477,6 +774,16 @@ export function mountJamTracks(root, {
   }
 
   fileInput.addEventListener("change", onFileInput);
+  catalogueImportInput.addEventListener("change", importCatalogueFile);
+  catalogueExportButton.addEventListener("click", exportCatalogue);
+  catalogueSearch.addEventListener("input", () => {
+    catalogueVisibleLimit = 100;
+    renderCatalogueRows();
+  });
+  catalogueMoreButton.addEventListener("click", () => {
+    catalogueVisibleLimit = Math.min(JAM_CATALOGUE_MAX_ENTRIES, catalogueVisibleLimit + 100);
+    renderCatalogueRows();
+  });
   clearButton.addEventListener("click", clearTracks);
   for (const filter of [styleFilter, keyFilter, minTempoFilter, maxTempoFilter]) {
     filter.addEventListener("input", renderTrackRows);
@@ -523,6 +830,7 @@ export function mountJamTracks(root, {
   player.addEventListener("loadedmetadata", updateABAvailability);
   player.addEventListener("durationchange", updateABAvailability);
   player.addEventListener("timeupdate", updateABOnTime);
+  renderCatalogueRows();
   const onBeforeUnload = () => clearTracks();
   window.addEventListener("beforeunload", onBeforeUnload, { once: true });
 
@@ -532,6 +840,11 @@ export function mountJamTracks(root, {
       if (disposed) return;
       disposed = true;
       window.removeEventListener("beforeunload", onBeforeUnload);
+      for (const [timer, url] of catalogueDownloadTimers) {
+        window.clearTimeout(timer);
+        revokeDownloadURL(url);
+      }
+      catalogueDownloadTimers.clear();
       clearTracks();
       root.replaceChildren();
       instances.delete(root);

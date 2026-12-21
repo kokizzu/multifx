@@ -144,6 +144,16 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .jam-track-library { margin-top: 18px; padding-top: 18px; border-top: 1px solid #293442; }
 .jam-track-heading h3 { margin: 0 0 6px; color: #dce5ef; font-size: 0.9rem; }
 .jam-track-heading p { margin: 0 0 12px; }
+.jam-catalogue { margin: 14px 0; padding: 12px; border: 1px solid #344354; border-radius: 10px; background: #111821; }
+.jam-catalogue-heading { margin: 0 0 6px; color: #dce5ef; font-size: 0.82rem; }
+.jam-catalogue > .hint { margin: 0 0 10px; }
+.jam-catalogue-tools, .jam-catalogue-actions { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.jam-catalogue-tools > label { display: grid; min-width: 0; gap: 6px; color: #aab7c7; font-size: 0.72rem; font-weight: 650; }
+.jam-catalogue-list { display: grid; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; }
+.jam-catalogue-row { min-width: 0; padding: 10px; border: 1px solid #293442; border-radius: 8px; background: #141b24; }
+.jam-catalogue-title { overflow-wrap: anywhere; margin: 0 0 4px; color: #dce5ef; font-size: 0.78rem; }
+.jam-catalogue-details { overflow-wrap: anywhere; margin: 4px 0; color: #9cabbc; font-size: 0.68rem; }
+.jam-catalogue-actions { margin-top: 8px; }
 .jam-track-import { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
 .jam-track-import > label, .jam-track-control { display: grid; gap: 6px; min-width: 0; color: #aab7c7; font-size: 0.72rem; font-weight: 650; }
 .jam-track-import .hint { flex: 1 1 240px; margin: 0; }

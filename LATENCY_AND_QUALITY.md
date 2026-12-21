@@ -7189,22 +7189,44 @@ it on removal, clear, or page teardown; metadata is user-entered and remains
 in memory for this session. Style, key, and BPM filters do not modify playback.
 The player exposes independent backing volume (default 80%), whole-track loop,
 and a validated A/B repeat range. A track's key/scale suggestion updates the
-existing fretboard only after an explicit button press. No catalog, remote
-audio, key-detection model, or content is bundled; there is no upload, tempo
+existing fretboard only after an explicit button press. No remote catalog,
+remote audio, bundled content, or key-detection model is used; there is no upload, tempo
 change, transposition, or time-stretch. This follows the workflow distinctions
 in the [ToneGrid Manual v1.1.62 JAM section](https://www.tonegrid.net/documentation/)
-without copying its code or media.
+without copying its code or media. A separate project-authored metadata catalogue
+persists version-1 JSON in browser storage (at most 2,000 entries and 512 KiB).
+It imports and exports metadata only; the user explicitly selects every audio
+file, and filename hints never reopen files. Optional HTTPS references are
+inert text. Search and pagination limit the rendered catalogue to 100 rows at a
+time.
 
 HeadlessChrome `make -s web-test-jam-tracks` exercises generated local WAVs,
 metadata filters/suggestions, playback, volume, both loop modes, file bounds,
 XSS-safe filenames, and object-URL cleanup. It observes zero network calls,
 zero `AudioContext` creation, zero additional guitar-effect buffers/state, and
-0% guitar DSP callback load. The backing audio uses the browser's media-element
+0% guitar DSP callback load. Catalogue import/export, validation, and DOM work
+run on the user-interface path and do not enter the guitar audio callback. The
+backing audio uses the browser's media-element
 decoder/output path and remains outside the Float32 guitar effect graph, so it
 adds no per-effect ADC/DAC or PCM conversion. Browser decoder/system-mixer CPU,
 device buffering, physical playback latency, and retained file-handle memory are
 not measured by this UI test. Physical output listening and phone/tablet/screen-
 reader checks remain manual.
+
+## Browser JAM metadata catalogue (2026-12-21)
+
+The browser test imports and exports user-authored JSON, validates stable IDs
+and metadata before storage mutation, preserves the previous saved value on
+invalid input or failed writes, and requires an explicit local file choice to
+attach audio. A 105-entry fixture confirms that the list initially renders 100
+rows, reveals the next page only after a button press, and narrows through
+metadata search. Import performs no URL fetches and never starts playback.
+The focused Node suite passes 9/9; the combined `make -s web-test-jam-tracks`
+passes the parser suite and HeadlessChrome player workflow. The browser fixture
+observes 0% guitar DSP load, 0 new effect buffers/state, and 0 AudioContext
+creations. The metadata store is bounded to 512 KiB, but JavaScript heap use and
+UI interaction latency on phone/tablet hardware are not measured. Audio stays
+outside the Float32 graph; there is no per-effect ADC/DAC or PCM conversion.
 
 ## Tone Tilt native preset and browser scene persistence (2026-12-18)
 

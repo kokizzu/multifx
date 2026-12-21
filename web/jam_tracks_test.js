@@ -1,5 +1,6 @@
 import { mountJamFretboard } from "./jam_fretboard.js";
 import { mountJamTracks } from "./jam_tracks.mjs";
+import { readJamCatalogue, writeJamCatalogue } from "./jam_catalogue.mjs";
 
 const result = document.querySelector("#browser-test-result");
 
@@ -70,6 +71,9 @@ async function run() {
   const revokeObjectURL = URL.revokeObjectURL.bind(URL);
   const createdUrls = [];
   const revokedUrls = [];
+  const catalogueDownloadBlobs = [];
+  const catalogueDownloadUrls = [];
+  const revokedCatalogueDownloadUrls = [];
   let mounted = null;
   try {
     window.fetch = (...args) => {
@@ -103,12 +107,25 @@ async function run() {
         revokedUrls.push(url);
         revokeObjectURL(url);
       },
+      catalogueStorage: window.localStorage,
+      createDownloadURL(blob) {
+        catalogueDownloadBlobs.push(blob);
+        const url = createObjectURL(blob);
+        catalogueDownloadUrls.push(url);
+        return url;
+      },
+      revokeDownloadURL(url) {
+        revokedCatalogueDownloadUrls.push(url);
+        revokeObjectURL(url);
+      },
     });
 
     const input = trackRoot.querySelector("#jam-track-files");
     const player = trackRoot.querySelector("#jam-track-player");
     const list = trackRoot.querySelector("#jam-track-list");
     const rows = () => [...list.querySelectorAll(".jam-track-row")];
+    const catalogueRows = () => [...trackRoot.querySelectorAll(".jam-catalogue-row")];
+    assert(catalogueRows().length === 0, "A new local catalogue should start empty.");
     const rockFile = makeWaveFile("clean-rock.wav");
     const bluesFile = makeWaveFile("slow-blues.wav");
     const unsafeFile = makeWaveFile("<img src=x onerror=window.__jamXss=1>.wav");
@@ -129,6 +146,76 @@ async function run() {
     setField(bluesRow, "key", "9");
     setField(bluesRow, "scale", "natural-minor");
     setField(bluesRow, "tempo", "90");
+
+    rockRow.querySelector("[data-action='save-catalogue']").click();
+    bluesRow.querySelector("[data-action='save-catalogue']").click();
+    const savedCatalogue = readJamCatalogue(window.localStorage);
+    assert(savedCatalogue.length === 2
+      && savedCatalogue.some((entry) => entry.title === "clean-rock"
+        && entry.style === "Rock" && entry.fileNameHint === "clean-rock.wav")
+      && savedCatalogue.some((entry) => entry.title === "slow-blues"
+        && entry.style === "Blues" && entry.fileNameHint === "slow-blues.wav")
+      && new Set(savedCatalogue.map((entry) => entry.id)).size === 2,
+    "Saving two loaded tracks should persist distinct metadata IDs and basenames only.");
+    assert(!window.localStorage.getItem("multifx.jam.catalogue.v1").includes("blob:"),
+      "The persistent catalogue must not store a local audio object URL.");
+
+    const importedEntry = {
+      id: "imported-track",
+      title: "<em>Untrusted title</em>",
+      creator: "Example artist",
+      style: "Jazz",
+      key: "0",
+      mode: "major",
+      bpm: 100,
+      suggestedScale: "major",
+      referenceUrl: "https://example.com/track",
+      fileNameHint: "local-jazz.wav",
+    };
+    const catalogueImport = new File([
+      JSON.stringify({ version: 1, entries: [importedEntry] }),
+    ], "user-catalogue.json", { type: "application/json" });
+    selectFiles(trackRoot.querySelector("#jam-catalogue-import"), [catalogueImport]);
+    await waitFor(() => catalogueRows().length === 3, "imported catalogue metadata");
+    const untrustedRow = catalogueRows().find((row) => row.dataset.catalogueId === "imported-track");
+    assert(untrustedRow && !untrustedRow.querySelector("em")
+      && untrustedRow.textContent.includes("<em>Untrusted title</em>"),
+    "Imported catalogue text must stay literal and must not create markup.");
+    assert(untrustedRow.textContent.includes("Reference (not opened): https://example.com/track"),
+      "HTTPS references should be displayed as inert text.");
+    assert(mounted.tracks.length === 3,
+      "Importing metadata must not attach audio automatically.");
+
+    const attachedFile = makeWaveFile("local-jazz.wav");
+    const attachInput = untrustedRow.querySelector("input[type='file']");
+    selectFiles(attachInput, [attachedFile]);
+    assert(mounted.tracks.length === 4 && mounted.tracks.at(-1).name === attachedFile.name && player.paused,
+      "Audio should enter the session only after an explicit local attachment and should not auto-play.");
+    assert(mounted.tracks.at(-1).style === "Jazz"
+      && mounted.tracks.at(-1).key === "0"
+      && mounted.tracks.at(-1).scale === "major"
+      && mounted.tracks.at(-1).tempo === "100",
+    "Attaching audio should apply the saved metadata without starting playback.");
+
+    trackRoot.querySelector("#jam-catalogue-export").click();
+    assert(catalogueDownloadBlobs.length === 1 && catalogueDownloadUrls.length === 1,
+      "Export should produce one local JSON download.");
+    const exportedJson = await catalogueDownloadBlobs[0].text();
+    assert(JSON.parse(exportedJson).entries.length === 3,
+      "The exported file should include the current metadata entries only.");
+    assert(!exportedJson.includes("RIFF") && !exportedJson.includes("blob:"),
+      "The catalogue export must not include audio bytes or temporary URLs.");
+    await waitFor(() => revokedCatalogueDownloadUrls.length === 1,
+      "catalogue export URL cleanup");
+    assert(revokedCatalogueDownloadUrls[0] === catalogueDownloadUrls[0],
+      "The temporary export URL should be revoked after download.");
+
+    const badCatalogue = new File(["{not-json"], "broken.json", { type: "application/json" });
+    selectFiles(trackRoot.querySelector("#jam-catalogue-import"), [badCatalogue]);
+    await waitFor(() => trackRoot.querySelector("#jam-track-status").textContent.includes("malformed"),
+      "invalid catalogue rejection");
+    assert(readJamCatalogue(window.localStorage).length === 3,
+      "Invalid imports must leave the saved catalogue unchanged.");
 
     const styleFilter = trackRoot.querySelector("#jam-track-filter-style");
     const keyFilter = trackRoot.querySelector("#jam-track-filter-key");
@@ -232,7 +319,7 @@ async function run() {
     const oversized = new File(["x"], "large.wav", { type: "audio/wav" });
     Object.defineProperty(oversized, "size", { value: 512 * 1024 * 1024 + 1 });
     selectFiles(input, [new File(["bad"], "notes.txt", { type: "text/plain" }), oversized]);
-    assert(rows().length === 0 && createdUrls.length === 3,
+    assert(rows().length === 0 && createdUrls.length === 4,
       "Unsupported and oversized files should be rejected before URL allocation.");
     assert(trackRoot.querySelector("#jam-track-status").textContent.includes("rejected"),
       "Rejected imports should explain the failure.");
@@ -240,11 +327,59 @@ async function run() {
     assert(audioContextCreations === 0, "JAM playback must not create an AudioContext or effect-chain route.");
 
     mounted.destroy();
+    mounted = mountJamTracks(trackRoot, {
+      keySelect: document.querySelector("#jam-key"),
+      scaleSelect: document.querySelector("#jam-scale"),
+      createObjectURL(file) {
+        const url = createObjectURL(file);
+        createdUrls.push(url);
+        return url;
+      },
+      revokeObjectURL(url) {
+        revokedUrls.push(url);
+        revokeObjectURL(url);
+      },
+      catalogueStorage: window.localStorage,
+    });
+    assert(catalogueRows().length === 3 && mounted.tracks.length === 0,
+      "Reloading the catalogue should restore metadata without reopening audio files.");
+
+    mounted.destroy();
+    const bulkEntries = Array.from({ length: 105 }, (_, index) => ({
+      id: `bulk-${index}`,
+      title: `Bulk backing track ${index}`,
+      style: "Test",
+    }));
+    writeJamCatalogue(window.localStorage, bulkEntries);
+    mounted = mountJamTracks(trackRoot, {
+      keySelect: document.querySelector("#jam-key"),
+      scaleSelect: document.querySelector("#jam-scale"),
+      catalogueStorage: window.localStorage,
+    });
+    assert(catalogueRows().length === 100
+      && !trackRoot.querySelector("#jam-catalogue-show-more").hidden,
+    "Large saved catalogues should initially render no more than 100 rows.");
+    trackRoot.querySelector("#jam-catalogue-show-more").click();
+    assert(catalogueRows().length === 105
+      && trackRoot.querySelector("#jam-catalogue-show-more").hidden,
+    "The explicit show-more action should reveal the next bounded page.");
+    const catalogueSearch = trackRoot.querySelector("#jam-catalogue-search");
+    catalogueSearch.value = "bulk-104";
+    catalogueSearch.dispatchEvent(new Event("input", { bubbles: true }));
+    assert(catalogueRows().length === 1 && catalogueRows()[0].textContent.includes("Bulk backing track 104"),
+      "Catalogue search should match saved metadata and render only matching rows.");
+    mounted.destroy();
     mounted = null;
     result.dataset.status = "passed";
     result.textContent = JSON.stringify({
       passed: true,
-      localTracksAdded: 3,
+      localTracksAdded: 4,
+      catalogueEntriesPersisted: 3,
+      catalogueImportExport: true,
+      catalogueAudioExplicitlyAttached: true,
+      catalogueInvalidImportPreserved: true,
+      catalogueRowsInitiallyCapped: 100,
+      cataloguePaginationAndSearch: true,
       localWavPlaybackStarted: true,
       styleKeyTempoFilters: true,
       manualKeyScaleSuggestion: true,

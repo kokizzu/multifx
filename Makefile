@@ -3,7 +3,7 @@ PYTHON ?= python3
 .PHONY: bootstrap-docs doctor repo-status inspect-effect-draft test-docs test build configure bench audio-regression \
 	test-pitch-ring-mod test-tuner test-peak-limiter \
 	audio-fixtures-plan audio-fixtures-fetch audio-fixtures-verify audio-fixtures-inspect \
-	test-audio-fixtures test-web-chrome-startup windows-cross-build web-toolchain-bootstrap web-toolchain-verify \
+	test-audio-fixtures test-web-chrome-startup test-jam-catalogue windows-cross-build web-toolchain-bootstrap web-toolchain-verify \
 	test-windows-host test-windows-switch-continuity test-windows-pre-pedal-pitch-engine test-windows-treble-booster test-windows-block-mix test-windows-poly-pitch-shifter test-windows-stereo-filter test-windows-stereo-filter-random-lfo test-windows-convolution-reverb test-windows-phrase-looper test-windows-glooper test-windows-shuffling-looper test-windows-compressor-sidechain test-windows-stadium-tap-chorus \
 	test-windows-pedal-compressor-sidechain test-windows-optical-compressor-sidechain \
 	test-windows-fet-compressor-sidechain \
@@ -228,8 +228,13 @@ web-test-jam-fretboard:
 	$(PYTHON) scripts/web.py test-jam-fretboard
 
 .PHONY: web-test-jam-tracks
-web-test-jam-tracks:
+web-test-jam-tracks: test-jam-catalogue
 	$(PYTHON) scripts/web.py test-jam-tracks
+
+# Strict JSON and browser-storage regression for the project-authored JAM catalogue.
+.PHONY: test-jam-catalogue
+test-jam-catalogue:
+	$(PYTHON) scripts/web.py test-jam-catalogue
 
 .PHONY: web-test-onboarding
 web-test-onboarding:

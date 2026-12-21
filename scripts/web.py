@@ -3814,6 +3814,7 @@ def main() -> None:
         "test-nam-chain",
         "test-nam-model-worklet",
         "test-jam-tracks",
+        "test-jam-catalogue",
         "test-onboarding",
         "test-diagnostics",
         "test-scene-share",
@@ -3980,6 +3981,11 @@ def main() -> None:
         browser_test(nam_model_worklet_only=True)
     elif action == "test-jam-tracks":
         jam_tracks_browser_test()
+    elif action == "test-jam-catalogue":
+        node = shutil.which("node")
+        if node is None:
+            raise SystemExit("Node.js is required for `make -s test-jam-catalogue`")
+        run([node, "--test", str(ROOT / "tests" / "test_jam_catalogue.mjs")], cwd=ROOT)
     elif action == "test-onboarding":
         onboarding_browser_test()
     elif action == "test-diagnostics":
