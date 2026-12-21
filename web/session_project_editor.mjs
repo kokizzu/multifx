@@ -9,6 +9,7 @@ import {
 import { restoreSessionTakeFiles } from "./session_recorder_manifest.mjs";
 import { inspectPcm16WavBlob } from "./session_recorder_wav.mjs";
 import { createSessionProjectStore } from "./session_project_store.mjs";
+import { renderSessionMixWav } from "./session_project_mix.mjs";
 
 const TRACK_LABELS = Object.freeze({
   "guitar-1": "Guitar 1",
@@ -108,7 +109,7 @@ function backingInputs(loaded) {
   }));
 }
 
-async function editIndexes(loaded) {
+async function validateProjectAttachments(loaded) {
   const document = loaded.document;
   const knownTakes = new Map(document.takes.map((take) => {
     const attached = loaded.takeFiles.get(take.take_id);
@@ -135,6 +136,54 @@ async function editIndexes(loaded) {
     });
   }
   return { knownTakes, knownBackings };
+}
+
+/** Render the validated project mix offline to stereo PCM16 WAV. */
+export async function renderSessionProjectWav(loaded, { startFrame, endFrame }) {
+  if (loaded === null || typeof loaded !== "object" ||
+      loaded.document === null || typeof loaded.document !== "object" ||
+      !(loaded.takeFiles instanceof Map) || !(loaded.backingFiles instanceof Map)) {
+    throw new TypeError("A loaded session project with its local attachments is required.");
+  }
+  const { knownTakes, knownBackings } = await validateProjectAttachments(loaded);
+  return renderSessionMixWav({
+    document: loaded.document,
+    knownTakes,
+    knownBackings,
+    takeFiles: loaded.takeFiles,
+    backingFiles: loaded.backingFiles,
+    startFrame,
+    endFrame,
+  });
+}
+
+/** Keep an offline export bound to one saved project revision. */
+export async function renderCurrentSessionProjectWav({
+  store,
+  loaded,
+  range,
+  render = renderSessionProjectWav,
+}) {
+  if (!store || typeof store.load !== "function" ||
+      loaded === null || typeof loaded !== "object" ||
+      loaded.document === null || typeof loaded.document !== "object" ||
+      typeof render !== "function") {
+    throw new TypeError("A project store, loaded session project, and renderer are required.");
+  }
+  const requireCurrentRevision = async () => {
+    const latest = await store.load(loaded.document.session_id);
+    if (!latest || latest.updatedAt !== loaded.updatedAt) {
+      const error = new Error(
+        "The project changed since it was loaded. Reload it before exporting.",
+      );
+      error.code = "SESSION_PROJECT_REVISION_CHANGED";
+      throw error;
+    }
+  };
+  await requireCurrentRevision();
+  const result = await render(loaded, range);
+  await requireCurrentRevision();
+  return result;
 }
 
 function laneSegments(document, trackId) {
@@ -166,6 +215,8 @@ export function mountSessionProjectEditor(root, {
   const startInput = requireElement(root, "session-range-start");
   const endInput = requireElement(root, "session-range-end");
   const eraseButton = requireElement(root, "erase-session-range");
+  const exportButton = requireElement(root, "export-session-mix");
+  const downloadLink = requireElement(root, "download-session-mix");
   const retryButton = requireElement(root, "retry-session-save");
   const status = requireElement(root, "session-editor-status");
   const summary = requireElement(root, "session-editor-summary");
@@ -180,7 +231,17 @@ export function mountSessionProjectEditor(root, {
     dirty: false,
     conflict: false,
     busy: false,
+    exportUrl: "",
   };
+
+  function clearExport() {
+    const view = root.ownerDocument.defaultView;
+    if (state.exportUrl) view.URL.revokeObjectURL(state.exportUrl);
+    state.exportUrl = "";
+    downloadLink.removeAttribute("href");
+    downloadLink.removeAttribute("download");
+    downloadLink.hidden = true;
+  }
 
   function setStatus(message, stateName = "info") {
     status.textContent = message;
@@ -199,6 +260,8 @@ export function mountSessionProjectEditor(root, {
       startInput.disabled = true;
       endInput.disabled = true;
       eraseButton.disabled = true;
+      exportButton.disabled = true;
+      downloadLink.hidden = true;
       retryButton.hidden = true;
       return;
     }
@@ -250,7 +313,8 @@ export function mountSessionProjectEditor(root, {
     trackSelect.disabled = state.busy;
     startInput.disabled = state.busy;
     endInput.disabled = state.busy;
-    eraseButton.disabled = state.busy || state.conflict;
+    eraseButton.disabled = state.busy || state.dirty || state.conflict;
+    exportButton.disabled = state.busy || state.conflict || state.dirty;
     retryButton.hidden = !state.dirty || state.conflict || state.busy;
   }
 
@@ -273,6 +337,7 @@ export function mountSessionProjectEditor(root, {
     if (!projectSelect.value) return;
     const loaded = await store.load(projectSelect.value);
     if (!loaded) throw new Error("Selected session project no longer exists.");
+    clearExport();
     state.loaded = loaded;
     state.document = loaded.document;
     state.dirty = false;
@@ -376,7 +441,7 @@ export function mountSessionProjectEditor(root, {
       refreshButton.disabled = true;
       renderTimeline(state.document);
       setStatus("Validating attached sources and applying the range…", "saving");
-      const { knownTakes, knownBackings } = await editIndexes(state.loaded);
+      const { knownTakes, knownBackings } = await validateProjectAttachments(state.loaded);
       const trackId = trackSelect.value;
       const nextDocument = trackId === SESSION_PROJECT_LIMITS.backingTrackId
         ? eraseSessionBackingInterval(state.document, range, knownTakes, knownBackings)
@@ -385,6 +450,7 @@ export function mountSessionProjectEditor(root, {
         );
       state.document = nextDocument;
       state.dirty = true;
+      clearExport();
       renderTimeline(state.document);
       setStatus("Saving selected range…", "saving");
       await saveDraft();
@@ -409,6 +475,52 @@ export function mountSessionProjectEditor(root, {
     loadButton.disabled = projectSelect.options.length === 0;
     renderTimeline(state.document);
   });
+
+  exportButton.addEventListener("click", async () => {
+    if (!state.loaded || !state.document || state.busy || state.dirty || state.conflict) return;
+    let range;
+    try {
+      range = parseSessionProjectFrameRange(
+        startInput.value, endInput.value, state.document.duration_frames,
+      );
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : String(error), "error");
+      return;
+    }
+    state.busy = true;
+    refreshButton.disabled = true;
+    clearExport();
+    renderTimeline(state.document);
+    setStatus("Rendering an offline stereo mix from the local session WAVs…", "rendering");
+    try {
+      const result = await renderCurrentSessionProjectWav({
+        store,
+        loaded: state.loaded,
+        range,
+      });
+      const view = root.ownerDocument.defaultView;
+      state.exportUrl = view.URL.createObjectURL(result.wav);
+      downloadLink.href = state.exportUrl;
+      downloadLink.download = `multifx-session-${state.document.session_id}-` +
+        `${result.startFrame}-${result.endFrame}.wav`;
+      downloadLink.hidden = false;
+      const tracks = result.trackIds.map((trackId) => TRACK_LABELS[trackId] ?? trackId);
+      setStatus(`Prepared ${result.frames} frames at ${result.sampleRate} Hz · ` +
+        `${result.wavBytes} bytes · ${tracks.join(", ")}. Download the WAV below.`,
+      "export-ready");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (error?.code === "SESSION_PROJECT_REVISION_CHANGED") state.conflict = true;
+      setStatus(message, state.conflict ? "conflict" : "error");
+    } finally {
+      state.busy = false;
+      refreshButton.disabled = false;
+      loadButton.disabled = projectSelect.options.length === 0;
+      renderTimeline(state.document);
+    }
+  });
+
+  root.ownerDocument.defaultView.addEventListener("pagehide", clearExport, { once: true });
 
   const databaseName = new URLSearchParams(root.ownerDocument.defaultView.location.search)
     .get("db");

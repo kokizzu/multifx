@@ -26,6 +26,7 @@
     button:disabled { cursor: not-allowed; opacity: .55; }
     button.secondary { background: #263641; border-color: #52636e; }
     .hint { color: #bcc9d0; }
+    a.download-link { display: inline-block; min-height: 2.5rem; padding: .35rem .6rem; color: inherit; text-decoration: none; background: #263641; border: 1px solid #52636e; border-radius: .4rem; }
     #session-editor-status { min-height: 1.5rem; font-weight: 600; }
     #session-editor-status[data-state="error"], #session-editor-status[data-state="conflict"] { color: #ffb4a9; }
     #session-editor-status[data-state="saved"] { color: #72e0b1; }
@@ -83,12 +84,15 @@
           <input id="session-range-end" type="number" min="0" step="1" value="0">
         </label>
         <button id="erase-session-range" type="button" disabled>Erase range and autosave</button>
+        <button id="export-session-mix" class="secondary" type="button" disabled>Prepare WAV export</button>
+        <a id="download-session-mix" class="download-link" hidden>Download stereo PCM16 WAV</a>
         <button id="retry-session-save" class="secondary" type="button" hidden>Retry save</button>
       </div>
+      <p class="hint">Export uses the selected half-open frame range and mixes every non-empty guitar/backing lane with the project’s saved gain and mute settings. Rendering runs offline from attached WAVs and does not change the live audio chain.</p>
       <p id="session-editor-status" role="status" aria-live="polite" data-state="loading">Opening local project storage…</p>
     </section>
 
-    <p class="resource-note">This editor only validates metadata and edits the offline session document. It uses <strong>0% audio callback DSP</strong>, <strong>0 B callback audio memory</strong>, and <strong>0 endpoint conversions</strong>. It does not open an audio device, play audio, or rebuild the saved tone graph.</p>
+    <p class="resource-note">Editing and export use <strong>0% audio callback DSP</strong>, <strong>0 B callback audio memory</strong>, and <strong>0 endpoint conversions</strong>. Offline export uses 4,096-frame chunks with at most 65,536 B of transient sample workspace and a five-minute limit; the browser-managed output Blob can be larger. This editor does not open an audio device, play audio, or rebuild the saved tone graph.</p>
     <p><a href="/">Return to Multifx</a></p>
   </main>
   <script type="module" src="/web/session_project_editor.mjs"></script>

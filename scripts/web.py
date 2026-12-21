@@ -1840,6 +1840,7 @@ def session_project_editor_browser_test() -> None:
         ROOT / "web" / "session_project_editor_test.html",
         ROOT / "web" / "session_project_editor_browser_test.mjs",
         ROOT / "web" / "session_project_editor.mjs",
+        ROOT / "web" / "session_project_mix.mjs",
         ROOT / "web" / "session_project_store.mjs",
     )
     missing = [str(path.relative_to(ROOT)) for path in required_files if not path.is_file()]

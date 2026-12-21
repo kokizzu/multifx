@@ -4,7 +4,10 @@ import assert from "node:assert/strict";
 import {
   createSessionProjectFromTake,
   parseSessionProjectFrameRange,
+  renderCurrentSessionProjectWav,
+  renderSessionProjectWav,
 } from "../web/session_project_editor.mjs";
+import { createSessionProjectDocumentV2 } from "../web/session_project_document.mjs";
 import {
   createSessionTakeFileNames,
   createSessionTakeManifest,
@@ -29,7 +32,7 @@ function namedBlob(blob, name) {
 function makeWav(values, channels) {
   return new Blob([
     makeWavHeader(channels, SAMPLE_RATE, FRAMES),
-    encodePcm16Samples(Int16Array.from(values)),
+    encodePcm16Samples(Float32Array.from(values)),
   ], { type: "audio/wav" });
 }
 
@@ -62,8 +65,8 @@ async function makeValidatedTake() {
   });
   return restoreSessionTakeFiles([
     namedBlob(new Blob([manifest.manifestText]), names.manifest),
-    namedBlob(makeWav([100, -200, 300, -400], 1), names.dryWav),
-    namedBlob(makeWav([100, -100, 200, -200, 300, -300, 400, -400], 2),
+    namedBlob(makeWav([0.01, -0.02, 0.03, -0.04], 1), names.dryWav),
+    namedBlob(makeWav([0.01, -0.01, 0.02, -0.02, 0.03, -0.03, 0.04, -0.04], 2),
       names.processedWav),
     namedBlob(new Blob([toneText]), names.toneSnapshot),
   ]);
@@ -101,4 +104,103 @@ test("frame range parser uses ordered half-open integer frames within the sessio
 
 test("project creation rejects a take that did not pass the manifest importer", () => {
   assert.throws(() => createSessionProjectFromTake({ takeId: TAKE_ID }, SESSION_ID));
+});
+
+test("project export rejects a revision change during offline rendering", async () => {
+  const loaded = { document: { session_id: SESSION_ID }, updatedAt: 1 };
+  let storedUpdatedAt = loaded.updatedAt;
+  let finishRender;
+  let renderStarted;
+  const started = new Promise((resolve) => { renderStarted = resolve; });
+  const renderGate = new Promise((resolve) => { finishRender = resolve; });
+  let renderCalls = 0;
+  const pending = renderCurrentSessionProjectWav({
+    store: { load: async () => ({ updatedAt: storedUpdatedAt }) },
+    loaded,
+    range: { startFrame: 0, endFrame: 1 },
+    render: async () => {
+      renderCalls += 1;
+      renderStarted();
+      await renderGate;
+      return { wav: new Blob(["rendered"]) };
+    },
+  });
+  await started;
+  storedUpdatedAt = 2;
+  finishRender();
+  await assert.rejects(pending, (error) =>
+    error.code === "SESSION_PROJECT_REVISION_CHANGED" && /changed since it was loaded/u.test(
+      error.message,
+    ));
+  assert.equal(renderCalls, 1, "The renderer should run once before the post-render check.");
+});
+
+test("project export mixes attached guitar and backing lanes over a bounded frame range", async () => {
+  const take = await makeValidatedTake();
+  const backingId = "05a1e8ea-6f23-4f5a-8c34-739b0a39a950";
+  const backingBlob = makeWav([0.01, -0.01, 0.012, -0.012], 1);
+  const knownTakes = new Map([[TAKE_ID, {
+    takeId: TAKE_ID,
+    manifestFilename: take.manifestBlob.name,
+    sampleRate: SAMPLE_RATE,
+    frames: FRAMES,
+  }]]);
+  const knownBackings = new Map([[backingId, {
+    sourceId: backingId,
+    fileName: "editor-export-backing.wav",
+    byteLength: backingBlob.size,
+    sampleRate: SAMPLE_RATE,
+    channels: 1,
+    frames: FRAMES,
+  }]]);
+  const document = createSessionProjectDocumentV2({
+    sessionId: SESSION_ID,
+    sampleRate: SAMPLE_RATE,
+    takeIds: [TAKE_ID],
+    segments: [
+      { takeId: TAKE_ID, trackId: "guitar-1", timelineStartFrame: 0,
+        sourceStartFrame: 0, frames: FRAMES },
+      { takeId: TAKE_ID, trackId: "guitar-2", timelineStartFrame: 0,
+        sourceStartFrame: 0, frames: FRAMES },
+    ],
+    backingTrack: {
+      sourceIds: [backingId],
+      gain: 1,
+      muted: false,
+      segments: [{ sourceId: backingId, timelineStartFrame: 0,
+        sourceStartFrame: 0, frames: FRAMES }],
+    },
+  }, knownTakes, knownBackings);
+  const loaded = {
+    document,
+    takeFiles: new Map([[TAKE_ID, {
+      manifestFilename: take.manifestBlob.name,
+      processedBlob: take.processedBlob,
+    }]]),
+    backingFiles: new Map([[backingId, {
+      fileName: "editor-export-backing.wav",
+      blob: backingBlob,
+    }]]),
+  };
+
+  const result = await renderSessionProjectWav(loaded, { startFrame: 1, endFrame: 3 });
+  assert.equal(result.sampleRate, SAMPLE_RATE);
+  assert.equal(result.channels, 2);
+  assert.equal(result.frames, 2);
+  assert.equal(result.wav.size, 44 + 2 * 2 * 2);
+  assert.deepEqual(result.trackIds, ["guitar-1", "guitar-2", "backing"]);
+  assert.deepEqual(result.appliedTrackGains, {
+    "guitar-1": 1 / 3,
+    "guitar-2": 1 / 3,
+    backing: 1 / 3,
+  });
+  const bytes = new Uint8Array(await result.wav.slice(44).arrayBuffer());
+  const samples = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  assert.deepEqual([
+    samples.getInt16(0, true), samples.getInt16(2, true),
+    samples.getInt16(4, true), samples.getInt16(6, true),
+  ], [327, -545, 787, -525]);
+  assert.equal(result.callbackDspPercent, 0);
+  assert.equal(result.callbackAudioBufferBytes, 0);
+  assert.equal(result.callbackEndpointConversions, 0);
 });

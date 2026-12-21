@@ -616,34 +616,45 @@ full-project storage path as ordinary save; the concurrency check does not
 decode or process samples. It adds 0% callback DSP, 0 B callback audio memory,
 and 0 endpoint conversions. The editor now autosaves range erases; a stale
 multi-window revision requires an explicit reload and is not merged.
-The browser now has a separate offline renderer for a selected timeline track
-and half-open frame range from validated processed PCM16 take files. It preserves
-stereo bytes, duplicates mono to stereo, fills timeline gaps with silence, and
-limits a render to five minutes using 4,096-frame copy blocks. Its combined
-source/destination sample workspace is at most 32,768 B per block, excluding
-retained output chunks and the final Blob backing store. At 48 kHz stereo the
-output Blob can hold 57,600,044 B; browser peak memory and offline render
-throughput are not measured. This runs off-callback and adds 0% callback DSP;
-it does not run the effect chain, resample, or touch the AudioWorklet callback.
-The editor does not yet wire this renderer into a user-facing multi-take
-export flow or restore the tone graph. A separate offline mixer now
-accepts up to two of the current session timeline's guitar tracks, applies
-per-track gain to already-processed PCM16 takes, and exports an explicit
-half-open frame range. It defaults to unity for one active track and 0.5 per
-track for two, clips safely, and reports the number of clipped samples. The
-mixing loop uses 4,096-frame blocks with at most 65,536 B of source,
+The browser has a separate offline renderer for one selected guitar timeline
+track and half-open frame range from validated processed PCM16 take files. It
+preserves stereo bytes, duplicates mono to stereo, fills timeline gaps with
+silence, and limits a render to five minutes using 4,096-frame copy blocks. Its
+combined source/destination sample workspace is at most 32,768 B per block,
+excluding retained output chunks and the final Blob backing store. At 48 kHz
+stereo the output Blob can hold 57,600,044 B; browser peak memory and offline
+render throughput are not measured. This runs off-callback and adds 0% callback
+DSP; it does not run the effect chain, resample, or touch the AudioWorklet
+callback. The standalone editor now exposes Prepare WAV export for a selected
+half-open range. It renders all non-empty Guitar 1/Guitar 2 lanes and the
+attached v2 backing lane with saved mute/gain settings into a downloadable
+stereo PCM16 WAV. Before and after rendering, it checks that the stored project
+revision still matches the loaded revision; stale or missing projects do not
+produce a download. Export does not change project state or restore the saved
+tone graph. The mixer applies per-track gain to processed PCM16 takes, defaults
+to unity for one active lane or equal headroom across active lanes, clips
+safely, and reports clipped samples. The backing lane also applies its saved
+gain and mute. Mixing uses 4,096-frame blocks with at most 65,536 B of source,
 accumulator, and output sample workspace; the five-minute output cap reaches
-57,600,044 B at 48 kHz stereo or 230,400,044 B at 192 kHz stereo. This runs
-after capture and adds 0% live callback DSP, callback audio memory, endpoint
-conversion, or live latency. A separate browser-local IndexedDB API now stores
+57,600,044 B at 48 kHz stereo or 230,400,044 B at 192 kHz stereo. Rendering
+stays after capture and adds 0% live callback DSP, callback audio memory,
+endpoint conversion, or live latency. Browser-managed
+output Blob peak memory remains unmeasured; one synthetic Linux Node export benchmark is recorded below. A separate browser-local IndexedDB API now stores
 and reopens validated v1/v2 documents, take manifests and paired WAVs, their
 per-take tone snapshots, and referenced backing WAVs. The API caps storage at
 16 projects and 1 GiB aggregate, commits project and index together, validates
 WAV headers without reading PCM samples, and adds 0% callback DSP, no callback
 buffer, and no endpoint conversion. Browser quota may be lower than the project
 cap, and failed writes retain the prior record. The editor uses this API for
-local project persistence and range-edit autosave, but does not reconstruct a
-complete tone graph or provide Windows/Linux/Android session workflows yet.
+local project persistence and range-edit autosave and renders exports outside
+the callback; it does not reconstruct a complete tone graph or provide
+Windows/Linux/Android session workflows yet. A one-run Linux x64 Node v24.18
+synthetic 60-second, 48 kHz stereo two-guitar-plus-mono-backing export took
+170.253 ms wall and 203.604 ms process CPU (0.339% of the audio duration);
+process RSS rose from 91,029,504 B to 110,002,176 B, and `/usr/bin/time -v`
+reported a 108,568 KiB whole-script peak including fixture setup. CPU sums
+worker threads and may exceed wall time. This does not measure browser-managed
+Blob heap, a physical browser, or Windows performance.
 The Windows console host now records aligned
 dry-input and processed-output WAV pairs as a separate native host path; its
 portable callback, alignment, overflow, and file tests pass, while physical

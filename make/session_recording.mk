@@ -61,6 +61,11 @@ web-test-session-project-store:
 web-test-session-project-editor:
 	$(PYTHON) scripts/web.py test-session-project-editor
 
+.PHONY: bench-session-project-editor-export
+bench-session-project-editor-export:
+	$(NODE) --check tests/bench_session_project_editor_export.mjs
+	/usr/bin/time -v $(NODE) --expose-gc tests/bench_session_project_editor_export.mjs
+
 .PHONY: web-test-session-recorder
 web-test-session-recorder: web-build
 	$(PYTHON) scripts/web.py test-session-recorder

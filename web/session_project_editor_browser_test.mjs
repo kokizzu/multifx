@@ -21,7 +21,7 @@ function assert(condition, message) {
 function makeWav(values, channels) {
   return new Blob([
     makeWavHeader(channels, SAMPLE_RATE, FRAMES),
-    encodePcm16Samples(Int16Array.from(values)),
+    encodePcm16Samples(Float32Array.from(values)),
   ], { type: "audio/wav" });
 }
 
@@ -54,8 +54,8 @@ function makeTakeFiles() {
   });
   return [
     new File([manifest.manifestText], names.manifest, { type: "application/json" }),
-    new File([makeWav([100, -200, 300, -400], 1)], names.dryWav, { type: "audio/wav" }),
-    new File([makeWav([100, -100, 200, -200, 300, -300, 400, -400], 2)],
+    new File([makeWav([0.01, -0.02, 0.03, -0.04], 1)], names.dryWav, { type: "audio/wav" }),
+    new File([makeWav([0.01, -0.01, 0.02, -0.02, 0.03, -0.03, 0.04, -0.04], 2)],
       names.processedWav, { type: "audio/wav" }),
     new File([toneText], names.toneSnapshot, { type: "application/json" }),
   ];
@@ -94,6 +94,19 @@ async function run() {
   assert(editorWindow && editor, "Session editor frame is unavailable.");
   const root = editor.querySelector("#session-project-editor");
   await waitFor(() => root?.dataset.ready === "true", "editor IndexedDB readiness");
+  const exportUrls = new Map();
+  const revokedExportUrls = new Set();
+  const createObjectURL = editorWindow.URL.createObjectURL.bind(editorWindow.URL);
+  const revokeObjectURL = editorWindow.URL.revokeObjectURL.bind(editorWindow.URL);
+  editorWindow.URL.createObjectURL = (blob) => {
+    const url = createObjectURL(blob);
+    exportUrls.set(url, blob);
+    return url;
+  };
+  editorWindow.URL.revokeObjectURL = (url) => {
+    revokedExportUrls.add(url);
+    revokeObjectURL(url);
+  };
 
   const input = editor.querySelector("#session-take-files");
   const transfer = new editorWindow.DataTransfer();
@@ -122,6 +135,66 @@ async function run() {
   let loaded = await store.load(sessionId);
   assert(loaded?.document.segments.length === 1, "Initial take segment was not persisted.");
 
+  const exportButton = editor.querySelector("#export-session-mix");
+  const downloadLink = editor.querySelector("#download-session-mix");
+  assert(!exportButton.disabled, "A saved project should enable offline WAV export.");
+  editor.querySelector("#session-range-start").value = "2";
+  editor.querySelector("#session-range-end").value = "1";
+  exportButton.click();
+  await waitFor(() => editor.querySelector("#session-editor-status").dataset.state === "error",
+    "invalid export range rejection");
+  assert(downloadLink.hidden, "An invalid range must not expose a download.");
+  editor.querySelector("#session-range-start").value = "0";
+  editor.querySelector("#session-range-end").value = String(FRAMES);
+  exportButton.click();
+  await waitFor(() => editor.querySelector("#session-editor-status").dataset.state ===
+    "export-ready", "single-lane WAV export preparation");
+  assert(!downloadLink.hidden && downloadLink.download ===
+    `multifx-session-${sessionId}-0-${FRAMES}.wav`,
+  "Export should expose a safe session/range WAV filename.");
+  const firstExportUrl = downloadLink.getAttribute("href");
+  const firstExport = exportUrls.get(firstExportUrl);
+  assert(firstExport instanceof editorWindow.Blob && firstExport.type === "audio/wav",
+    "Prepared export should be a local WAV Blob.");
+  const originalBytes = new Uint8Array(await loaded.takeFiles.get(TAKE_ID)
+    .processedBlob.arrayBuffer());
+  const exportedBytes = new Uint8Array(await firstExport.arrayBuffer());
+  assert(originalBytes.length === exportedBytes.length &&
+    originalBytes.every((byte, index) => byte === exportedBytes[index]),
+  "A one-lane export should preserve the source processed PCM16 WAV bytes.");
+  let downloadClickPrevented = false;
+  downloadLink.addEventListener("click", (event) => {
+    event.preventDefault();
+    downloadClickPrevented = event.defaultPrevented;
+  }, { once: true });
+  downloadLink.click();
+  assert(downloadClickPrevented, "The prepared browser download link should be actionable.");
+
+  const exportTakeFiles = [...loaded.takeFiles].map(([takeId, take]) => ({
+    takeId,
+    manifestBlob: take.manifestBlob,
+    dryBlob: take.dryBlob,
+    processedBlob: take.processedBlob,
+    toneBlob: take.toneBlob,
+  }));
+  while (Date.now() <= loaded.updatedAt) await new Promise((resolve) => setTimeout(resolve, 2));
+  await store.save({ document: loaded.document, takeFiles: exportTakeFiles, backingFiles: [] });
+  exportButton.click();
+  await waitFor(() => editor.querySelector("#session-editor-status").dataset.state === "conflict",
+    "stale project rejection before export");
+  assert(downloadLink.hidden && revokedExportUrls.has(firstExportUrl),
+    "A changed project must invalidate the old WAV and refuse stale export.");
+  editor.querySelector("#load-session-project").click();
+  await waitFor(() => editor.querySelector("#session-editor-status").dataset.state === "loaded",
+    "reload after stale export rejection");
+  loaded = await store.load(sessionId);
+  editor.querySelector("#session-range-start").value = "0";
+  editor.querySelector("#session-range-end").value = String(FRAMES);
+  exportButton.click();
+  await waitFor(() => editor.querySelector("#session-editor-status").dataset.state ===
+    "export-ready", "export after reloading a current project");
+  const currentExportUrl = downloadLink.getAttribute("href");
+
   editor.querySelector("#session-track-select").value = "guitar-1";
   editor.querySelector("#session-range-start").value = "1";
   editor.querySelector("#session-range-end").value = "3";
@@ -133,6 +206,8 @@ async function run() {
   assert(loaded.document.segments.length === 2, "Half-open range edit was not persisted.");
   assert(loaded.document.segments[1].source_start_frame === 3,
     "Right segment source offset was not preserved.");
+  assert(downloadLink.hidden && revokedExportUrls.has(currentExportUrl),
+    "Editing should invalidate and release an export made from the previous revision.");
   const beforeConflict = loaded.document;
 
   while (Date.now() <= loaded.updatedAt) await new Promise((resolve) => setTimeout(resolve, 2));
@@ -158,7 +233,7 @@ async function run() {
   loaded = await store.load(sessionId);
 
   const backingId = "05a1e8ea-6f23-4f5a-8c34-739b0a39a950";
-  const backingFile = new File([makeWav([1000, -1000, 1200, -1200], 1)],
+  const backingFile = new File([makeWav([0.01, -0.01, 0.012, -0.012], 1)],
     "editor-backing.wav", { type: "audio/wav" });
   const knownTakes = new Map([[TAKE_ID, {
     takeId: TAKE_ID,
@@ -205,6 +280,23 @@ async function run() {
   await waitFor(() => editor.querySelector("#session-editor-status").dataset.state === "loaded" &&
     editor.querySelector("#session-track-select option[value=backing]").disabled === false,
   "v2 backing lane load");
+  editor.querySelector("#session-range-start").value = "0";
+  editor.querySelector("#session-range-end").value = String(FRAMES);
+  exportButton.click();
+  await waitFor(() => editor.querySelector("#session-editor-status").dataset.state ===
+    "export-ready", "guitar and backing WAV mix preparation");
+  assert(editor.querySelector("#session-editor-status").textContent.includes(
+    "Guitar 1, Guitar 2, Backing"), "Export should report all rendered project lanes.");
+  const v2ExportUrl = downloadLink.getAttribute("href");
+  const v2Export = exportUrls.get(v2ExportUrl);
+  assert(v2Export instanceof editorWindow.Blob && v2Export.size === 44 + FRAMES * 2 * 2,
+    "A v2 export should contain one stereo PCM16 frame for every selected frame.");
+  const v2Data = new DataView(await v2Export.slice(44).arrayBuffer());
+  assert(JSON.stringify([
+    v2Data.getInt16(0, true), v2Data.getInt16(2, true),
+  ]) === JSON.stringify([327, -109]),
+  "Mix export should include both guitar lanes and backing audio.");
+
   editor.querySelector("#session-track-select").value = "guitar-2";
   editor.querySelector("#session-range-start").value = "1";
   editor.querySelector("#session-range-end").value = "3";
@@ -212,6 +304,8 @@ async function run() {
   await waitFor(() => editor.querySelector("#session-editor-status").dataset.state === "saved" &&
     editor.querySelector("#session-editor-timeline").textContent.includes("3–4 frames · source 3–4"),
   "Guitar 2 range erase autosave");
+  assert(downloadLink.hidden && revokedExportUrls.has(v2ExportUrl),
+    "A backing-lane revision should invalidate and release its prior export.");
   const guitarSaved = await store.load(backingDocument.session_id);
   assert(guitarSaved.document.segments.find((segment) => segment.track_id === "guitar-1")
     .frames === FRAMES, "Guitar 2 edit changed Guitar 1.");
@@ -236,8 +330,8 @@ async function run() {
   iframe.remove();
   return {
     status: "passed",
-    checks: 15,
-    flow: "local four-file take validation, project create/list/open, guitar and backing range erase autosave, stale-write rejection, reload",
+    checks: 34,
+    flow: "local take validation, project create/list/open, stereo WAV export, guitar/backing range erase autosave, stale-write rejection, reload",
     callbackDspPercent: 0,
     callbackAudioBufferBytes: 0,
     callbackEndpointConversions: 0,
