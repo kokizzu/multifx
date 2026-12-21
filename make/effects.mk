@@ -688,7 +688,7 @@ inspect-heliosphere-integration-context:
 	$(PYTHON) scripts/inspect_heliosphere_integration_context.py
 
 
-.PHONY: test-xr1-cabinet-ir test-xr1-cabinet-ir-filters web-test-xr1-cabinet-ir-filters test-cabinet-ir-library-browser web-smoke-cabinet-ir-library web-test-cabinet-ir-library test-cabinet-ir-library-native bench-xr1-cabinet-ir-filters
+.PHONY: test-xr1-cabinet-ir test-xr1-cabinet-ir-filters web-test-xr1-cabinet-ir-filters test-cabinet-ir-library-browser web-smoke-cabinet-ir-library web-test-cabinet-ir-library test-cabinet-ir-library-native test-cabinet-ir-library-bench windows-build-cabinet-ir-library-bench test-windows-cabinet-ir-library-bench bench-cabinet-ir-library bench-xr1-cabinet-ir-filters
 test-xr1-cabinet-ir:
 	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_cabinet_ir_tests
 
@@ -714,6 +714,19 @@ web-test-cabinet-ir-library: web-build test-cabinet-ir-library-browser
 # Native user/factory Cabinet IR index scan and provenance validation.
 test-cabinet-ir-library-native:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_cabinet_ir_library_tests --test-filter '^tabletfx_cabinet_ir_library_tests$$' --verbose
+
+# Bounded generated-WAV scan, index, and content-addressed package benchmark.
+test-cabinet-ir-library-bench:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_cabinet_ir_library_bench --test-filter '^tabletfx_cabinet_ir_library_bench_smoke$$' --verbose
+
+windows-build-cabinet-ir-library-bench:
+	$(PYTHON) scripts/run_cmake.py windows-test-build-target --build-target tabletfx_cabinet_ir_library_bench
+
+test-windows-cabinet-ir-library-bench: windows-build-cabinet-ir-library-bench
+	$(PYTHON) scripts/run_cmake.py test-windows-cabinet-ir-library-bench
+
+bench-cabinet-ir-library:
+	$(PYTHON) scripts/run_cmake.py bench-cabinet-ir-library
 
 # Transactional preset attachment and prepared-graph playback of a library IR.
 .PHONY: test-cabinet-ir-preset-attachment

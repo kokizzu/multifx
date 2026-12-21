@@ -909,6 +909,16 @@ def bench_nam_model_library_pack(cmake: str) -> None:
         run([str(executable), "--models", str(model_count)])
 
 
+def bench_cabinet_ir_library(cmake: str) -> None:
+    configure(cmake)
+    target = "tabletfx_cabinet_ir_library_bench"
+    run([cmake, "--build", str(BUILD_DIR), "--target", target,
+         "--parallel", str(min(4, os.cpu_count() or 1))])
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (target + (".exe" if os.name == "nt" else ""))
+    run([str(executable), "--run"])
+
+
 def test_windows_nam_model_library_pack_bench() -> None:
     wine = shutil.which("wine")
     if wine is None:
@@ -938,6 +948,34 @@ def test_windows_nam_model_library_pack_bench() -> None:
             f"Windows NAM pack benchmark smoke failed with status {result.returncode}"
         )
     print("Windows NAM pack benchmark smoke passed under Wine.")
+
+
+def test_windows_cabinet_ir_library_bench() -> None:
+    wine = shutil.which("wine")
+    if wine is None:
+        raise SystemExit("Windows Cabinet IR library benchmark smoke requires Wine")
+    executable = WINDOWS_TEST_BUILD_DIR / "tabletfx_cabinet_ir_library_bench.exe"
+    if not executable.is_file():
+        raise SystemExit(f"Windows Cabinet IR library benchmark is missing: {executable}")
+    with tempfile.TemporaryDirectory(prefix="multifx-cabinet-ir-bench-wine-") as prefix:
+        environment = os.environ.copy()
+        environment["WINEPREFIX"] = prefix
+        environment.setdefault("WINEDEBUG", "-all")
+        result = subprocess.run(
+            [wine, str(executable), "--smoke"],
+            cwd=ROOT, env=environment,
+            capture_output=True, text=True, check=False,
+        )
+    if result.stdout:
+        print(result.stdout, end="")
+    if result.stderr:
+        print(result.stderr, file=sys.stderr, end="")
+    if result.returncode != 0 or "CABINET_IR_LIBRARY_BENCH_SMOKE_OK" not in result.stdout:
+        raise SystemExit(
+            "Windows Cabinet IR library benchmark smoke failed with status "
+            f"{result.returncode}"
+        )
+    print("Windows Cabinet IR library benchmark smoke passed under Wine.")
 
 
 def bench_nam_model_quality(cmake: str) -> None:
@@ -1048,6 +1086,8 @@ def main() -> None:
             "bench-adt-spread",
             "bench-nam-model-runtime",
             "bench-nam-model-library-pack",
+            "bench-cabinet-ir-library",
+            "test-windows-cabinet-ir-library-bench",
             "test-windows-nam-model-library-pack-bench",
             "bench-nam-model-quality",
             "bench-preset-graph-runtime",
@@ -1445,6 +1485,10 @@ def main() -> None:
         bench_nam_model_runtime(cmake)
     elif action == "bench-nam-model-library-pack":
         bench_nam_model_library_pack(cmake)
+    elif action == "bench-cabinet-ir-library":
+        bench_cabinet_ir_library(cmake)
+    elif action == "test-windows-cabinet-ir-library-bench":
+        test_windows_cabinet_ir_library_bench()
     elif action == "test-windows-nam-model-library-pack-bench":
         test_windows_nam_model_library_pack_bench()
     elif action == "bench-nam-model-quality":

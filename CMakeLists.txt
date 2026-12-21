@@ -880,6 +880,18 @@ if(MINGW)
         -static -static-libgcc -static-libstdc++)
 endif()
 
+add_executable(tabletfx_cabinet_ir_library_bench
+    apps/cabinet_ir_library_bench.cpp)
+target_link_libraries(tabletfx_cabinet_ir_library_bench
+    PRIVATE tabletfx_cabinet_ir_library)
+if(WIN32)
+    target_link_libraries(tabletfx_cabinet_ir_library_bench PRIVATE psapi)
+endif()
+if(MINGW)
+    target_link_options(tabletfx_cabinet_ir_library_bench PRIVATE
+        -static -static-libgcc -static-libstdc++)
+endif()
+
 add_executable(tabletfx_wasapi_nam_model_route_bench
     apps/wasapi_nam_model_route_bench.cpp)
 target_link_libraries(tabletfx_wasapi_nam_model_route_bench
@@ -974,6 +986,9 @@ if(BUILD_TESTING)
 
     add_test(NAME tabletfx_nam_model_library_pack_bench_smoke
         COMMAND tabletfx_nam_model_library_pack_bench --smoke)
+
+    add_test(NAME tabletfx_cabinet_ir_library_bench_smoke
+        COMMAND tabletfx_cabinet_ir_library_bench --smoke)
 
     add_executable(tabletfx_nam_model_library_preset_attachment_tests
         tests/test_nam_model_library_preset_attachment.cpp)
