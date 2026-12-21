@@ -2413,6 +2413,23 @@ verify-tonegrid-device-rate-checkpoint:
 test-tonegrid-device-rate-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_device_rate_checkpoint.py
 
+# Linux JACK extension of the pinned ToneGrid device-rate checkpoint.
+.PHONY: plan-tonegrid-linux-device-rate-checkpoint \
+	apply-tonegrid-linux-device-rate-checkpoint \
+	verify-tonegrid-linux-device-rate-checkpoint \
+	test-tonegrid-linux-device-rate-checkpoint
+plan-tonegrid-linux-device-rate-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_linux_device_rate_checkpoint.py plan
+
+apply-tonegrid-linux-device-rate-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_linux_device_rate_checkpoint.py apply
+
+verify-tonegrid-linux-device-rate-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_linux_device_rate_checkpoint.py verify
+
+test-tonegrid-linux-device-rate-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_linux_device_rate_checkpoint.py
+
 # Native preset graph-runtime research ledger.
 .PHONY: plan-tonegrid-preset-graph-runtime-checkpoint \
 	apply-tonegrid-preset-graph-runtime-checkpoint \

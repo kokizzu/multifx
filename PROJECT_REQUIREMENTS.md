@@ -139,8 +139,11 @@ latency, and memory reporting aligned across the interface and DSP.
   its input/output boundaries when needed, then encodes the final float block
   for the render endpoint. The browser test path already uses floating-point
   samples. Linux JACK/PipeWire receives planar float32 at the server rate and
-  uses preallocated planar/interleaved copies around the shared processor;
-  JACK/server owns physical-interface PCM and rate conversion. The Android Oboe
+  keeps the graph at 48 kHz. For server rates from 8–192 kHz, the Linux host
+  converts once at graph input and once after the final effect only when a
+  boundary rate differs from 48 kHz; equal-rate processing bypasses both
+  adapters. JACK/server still owns physical-interface ADC/DAC and PCM format.
+  The Android Oboe
   callback adapter now decodes PCM16 once at capture when needed, passes only
   float32 through the shared processor, and encodes once at final render when
   needed. Its native stub tests cover this boundary; Android SDK/NDK, app

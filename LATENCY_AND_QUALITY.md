@@ -277,9 +277,10 @@ capture rates only at the input boundary to its fixed 48 kHz engine, keeps all
 effects in float32, resamples to the render-device rate only at the final
 output boundary, and encodes PCM once. Equal-rate 48 kHz capture/render routes
 bypass both resampler FIFOs and retain the existing callback block boundaries.
-Browser AudioWorklet also uses Float32. Android/Linux live adapters and their
-device-rate conversion remain open; the NAM stage itself performs no ADC/DAC or
-PCM conversion.
+Browser AudioWorklet also uses Float32. Linux JACK now keeps the graph at 48 kHz
+and adapts mismatched 8–192 kHz server rates only at the input and final-output
+boundaries. Android's tested PCM16 bridge is not yet integrated into an app or
+device host. A NAM stage performs no ADC/DAC or PCM conversion.
 
 ### WASAPI device-rate adaptation (2026-12-16)
 
@@ -338,6 +339,43 @@ rebuilt all 37 pending MinGW steps after the final WASAPI edits, including the
 backend and Windows host. No physical Windows endpoint was available, so
 different-rate capture/render playback, sustained clock-drift behavior, and
 electrical round-trip latency remain manual checks.
+
+### Linux JACK fixed-rate graph adaptation (2026-12-21)
+
+The Linux JACK prepared-preset bridge now runs the graph at **48 kHz** for
+server rates from **8–192 kHz**, mono or stereo. It reuses the portable
+Float32 rate adapter through a platform-neutral header. At mismatched rates,
+input is converted once at the JACK graph boundary and the final graph output
+is converted once back to the server rate. At equal 48 kHz the adapters are
+bypassed with zero adapter memory and zero reported adapter lookahead. Effect
+switches retain converter state; the graph contains only shared Float32
+processing and never performs per-effect ADC/DAC, PCM, or rate conversion.
+JACK/server remains responsible for the physical interface's ADC/DAC and PCM
+format.
+
+`make -s test-linux-jack-preset-graph` passes the local Guitar-TECHS DI through
+the A2 NAM model at 44.1 kHz, with 2,000 measured 128-frame callbacks after
+128 warm-up callbacks. On the Linux x86_64 Ryzen 9 5950X Release host, that
+whole-route run measured **7.49583% p95** and **12.16678% maximum** of the
+2.902 ms device callback budget, with **0/2,000** deadline misses, callback
+allocations, silent callbacks, or converter underflow frames. The reported
+route memory was **85,292 B**, including **10,624 B** of rate adapters and a
+**4,464 B** Float32 workspace. The adapter's **15 device frames** of filter
+lookahead are about **0.340 ms at 44.1 kHz**; endpoint buffers, scheduling,
+device latency, and physical round trip are excluded.
+
+The same test runs a generated 440 Hz Float32 input through a simple Clean
+Boost graph at 8, 44.1, 48, 96, and 192 kHz for 512 callbacks per rate and
+switches effects halfway through. p95 callback-budget use was **0.23769%,
+0.30836%, 0.02438%, 0.78008%, and 0.77400%**, respectively. Every case had
+zero deadline misses, allocations, and converter underflows; all output blocks
+remained audible, and the 48 kHz route used **0 B** of rate-adapter storage.
+These are one-host software measurements, not JACK/PipeWire physical-device
+DSP guarantees or sound-quality claims. Native WASAPI processor tests, the
+MinGW Windows preset-host build, and its Wine CLI smoke pass; physical Windows
+endpoint playback remains unverified. Linux device-clock drift compensation,
+physical JACK/PipeWire routing, round-trip latency, and listening checks remain
+manual.
 
 ## ToneGrid-inspired NAM Amp Normalization and Amp EQ (2026-12-16)
 
