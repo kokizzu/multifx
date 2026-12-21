@@ -1,5 +1,17 @@
 NODE ?= node
 PYTHON ?= python3
+MP3_INPUT ?=
+MP3_OUTPUT ?=
+MP3_ENCODER ?=
+
+# Optional offline MP3 export through a user-installed encoder.
+.PHONY: export-mp3 test-mp3-export
+export-mp3:
+	$(PYTHON) scripts/export_mp3.py --encoder "$(MP3_ENCODER)" \
+		--input "$(MP3_INPUT)" --output "$(MP3_OUTPUT)"
+
+test-mp3-export:
+	$(PYTHON) scripts/test_mp3_export.py
 
 .PHONY: test-windows-session-recorder
 test-windows-session-recorder:
