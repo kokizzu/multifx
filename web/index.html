@@ -139,85 +139,88 @@
     <section class="panel chain-panel" aria-labelledby="chain-title">
       <div class="section-heading">
         <div>
-          <p class="eyebrow">SIGNAL CHAIN</p>
-          <h2 id="chain-title">Processors</h2>
+          <p class="eyebrow" data-locale-key="processor.eyebrow">SIGNAL CHAIN</p>
+          <h2 id="chain-title" data-locale-key="processor.title">Processors</h2>
         </div>
         <label class="mix-control" for="wet-mix">
-          <span>Dry / wet</span>
+          <span data-locale-key="processor.dryWet">Dry / wet</span>
           <output id="wet-mix-value" for="wet-mix">100%</output>
           <input id="wet-mix" type="range" min="0" max="100" value="100">
         </label>
       </div>
-      <div class="signal-control-toggles" aria-label="Signal controls">
-        <label><input id="global-bypass" type="checkbox"> Global bypass</label>
-        <label><input id="input-mute" type="checkbox"> Input mute</label>
+      <div class="signal-control-toggles" aria-label="Signal controls" data-locale-aria-label="processor.signalControls">
+        <label><input id="global-bypass" type="checkbox"> <span data-locale-key="processor.globalBypass">Global bypass</span></label>
+        <label><input id="input-mute" type="checkbox"> <span data-locale-key="processor.inputMute">Input mute</span></label>
         <div class="project-tempo-control" aria-label="Shared Project Tap Tempo">
           <label for="project-tempo-bpm">
-            <span>Project Tempo · Standard + Studio Pan</span>
+            <span data-locale-key="processor.projectTempo">Project Tempo · Standard + Studio Pan</span>
             <output id="project-tempo-bpm-value" for="project-tempo-bpm">120 BPM</output>
             <input id="project-tempo-bpm" type="range" min="20" max="300" step="1" value="120">
           </label>
-          <button class="button" id="project-tempo-tap" type="button" aria-describedby="project-tempo-status">Tap Tempo</button>
+          <button class="button" id="project-tempo-tap" type="button" aria-describedby="project-tempo-status" data-locale-key="processor.tapTempo">Tap Tempo</button>
           <output id="project-tempo-status" aria-live="polite">Updates both BPM values; each delay keeps its own sync switch and division.</output>
         </div>
         <button class="button" id="modulation-tap" type="button"
           aria-label="Tap to reset Tremolo and Rotary modulation phase"
-          title="Resets the project Tremolo and Rotary LFO phase; does not set tempo" disabled>TAP · reset modulation</button>
+          title="Resets the project Tremolo and Rotary LFO phase; does not set tempo"
+          data-locale-aria-label="processor.modulationTapLabel"
+          data-locale-title="processor.modulationTapTitle"
+          data-locale-key="processor.modulationTap" disabled>TAP · reset modulation</button>
       </div>
-      <div class="effect-browser-controls" aria-label="Browse processors">
-        <label for="effect-category-filter">Category
+      <div class="effect-browser-controls" aria-label="Browse processors" data-locale-aria-label="processor.browse">
+        <label for="effect-category-filter"><span data-locale-key="processor.category">Category</span>
           <select id="effect-category-filter" aria-controls="effects-list">
-            <option value="all">All categories</option>
-            <option value="utility">Utility</option>
-            <option value="amp">Amp / preamp</option>
-            <option value="dynamics">Dynamics</option>
-            <option value="vocal">Vocal FX</option>
-            <option value="filter">Filters &amp; wah</option>
-            <option value="drive">Drive &amp; fuzz</option>
-            <option value="modulation">Modulation</option>
-            <option value="stereo">Stereo &amp; image</option>
-            <option value="crossover">Crossover</option>
-            <option value="eq">Equalizer</option>
-            <option value="delay">Delay</option>
-            <option value="pitch">Pitch</option>
-            <option value="synth">Synth</option>
-            <option value="instrument-simulation">Instrument simulation</option>
-            <option value="loop">Loop &amp; performance</option>
-            <option value="resonator">Resonator</option>
-            <option value="reverb">Reverb</option>
-            <option value="ir-loader">IR Loader</option>
+            <option value="all" data-locale-key="processor.category.all">All categories</option>
+            <option value="utility" data-locale-key="processor.category.utility">Utility</option>
+            <option value="amp" data-locale-key="processor.category.amp">Amp / preamp</option>
+            <option value="dynamics" data-locale-key="processor.category.dynamics">Dynamics</option>
+            <option value="vocal" data-locale-key="processor.category.vocal">Vocal FX</option>
+            <option value="filter" data-locale-key="processor.category.filter">Filters &amp; wah</option>
+            <option value="drive" data-locale-key="processor.category.drive">Drive &amp; fuzz</option>
+            <option value="modulation" data-locale-key="processor.category.modulation">Modulation</option>
+            <option value="stereo" data-locale-key="processor.category.stereo">Stereo &amp; image</option>
+            <option value="crossover" data-locale-key="processor.category.crossover">Crossover</option>
+            <option value="eq" data-locale-key="processor.category.eq">Equalizer</option>
+            <option value="delay" data-locale-key="processor.category.delay">Delay</option>
+            <option value="pitch" data-locale-key="processor.category.pitch">Pitch</option>
+            <option value="synth" data-locale-key="processor.category.synth">Synth</option>
+            <option value="instrument-simulation" data-locale-key="processor.category.instrumentSimulation">Instrument simulation</option>
+            <option value="loop" data-locale-key="processor.category.loop">Loop &amp; performance</option>
+            <option value="resonator" data-locale-key="processor.category.resonator">Resonator</option>
+            <option value="reverb" data-locale-key="processor.category.reverb">Reverb</option>
+            <option value="ir-loader" data-locale-key="processor.category.irLoader">IR Loader</option>
           </select>
         </label>
-        <label for="effect-search">Search processors
-          <input id="effect-search" type="search" placeholder="e.g. chorus, compressor" autocomplete="off" aria-controls="effects-list">
+        <label for="effect-search"><span data-locale-key="processor.search">Search processors</span>
+          <input id="effect-search" type="search" placeholder="e.g. chorus, compressor" data-locale-placeholder="processor.searchPlaceholder" autocomplete="off" aria-controls="effects-list">
         </label>
           <output id="effect-count" class="effect-count" aria-live="polite">101 of 101</output>
       </div>
-      <p id="effects-browse-note" class="effects-browse-note">Browse by effect type or name. Filtering keeps the current signal-chain order and settings.</p>
+      <p id="effects-browse-note" class="effects-browse-note" data-locale-key="processor.browseNote">Browse by effect type or name. Filtering keeps the current signal-chain order and settings.</p>
       <details class="pedal-skin-panel" data-pedal-skin-ui>
-        <summary>Personalize effect-row skins</summary>
-        <p class="hint">Choose a local PNG and assign it to a categorized processor row. Images stay in this browser and are never sent to the audio engine or uploaded.</p>
+        <summary data-locale-key="skins.title">Personalize effect-row skins</summary>
+        <p class="hint" data-locale-key="skins.description">Choose a local PNG and assign it to a categorized processor row. Images stay in this browser and are never sent to the audio engine or uploaded.</p>
         <div class="pedal-skin-controls">
-          <label for="pedal-skin-effect">Processor
-            <select id="pedal-skin-effect"><option value="">Choose an effect</option></select>
+          <label for="pedal-skin-effect"><span data-locale-key="skins.processor">Processor</span>
+            <select id="pedal-skin-effect"><option value="" data-locale-key="skins.chooseEffect">Choose an effect</option></select>
           </label>
-          <label for="pedal-skin-file">Local PNG · up to 1 MiB
+          <label for="pedal-skin-file"><span data-locale-key="skins.file">Local PNG · up to 1 MiB</span>
             <input id="pedal-skin-file" type="file" accept=".png,image/png">
           </label>
-          <button id="pedal-skin-apply" class="button" type="button" disabled>Apply skin</button>
-          <button id="pedal-skin-clear" class="button" type="button" disabled>Clear skin</button>
+          <button id="pedal-skin-apply" class="button" type="button" data-locale-key="skins.apply" disabled>Apply skin</button>
+          <button id="pedal-skin-clear" class="button" type="button" data-locale-key="skins.clear" disabled>Clear skin</button>
         </div>
         <p id="pedal-skin-status" class="hint" role="status">Choose a local PNG no larger than 1 MiB.</p>
         <div class="pedal-skin-preview-wrap">
           <img id="pedal-skin-preview" class="pedal-skin-preview" alt="" hidden>
           <p id="pedal-skin-preview-note" class="pedal-skin-preview-note">Choose an effect to preview its local skin.</p>
         </div>
-        <p class="hint">Bounds: 16 skins, 8 MiB total, PNG dimensions no larger than 512 × 512. This changes only the picker appearance; effect controls, presets, DSP, and switching stay unchanged.</p>
+        <p class="hint" data-locale-key="skins.limits">Bounds: 16 skins, 8 MiB total, PNG dimensions no larger than 512 × 512. This changes only the picker appearance; effect controls, presets, DSP, and switching stay unchanged.</p>
       </details>
       <section class="effect-parameter-group" aria-labelledby="effect-scene-title">
-        <h3 id="effect-scene-title">Effect scenes · eight local slots</h3>
+        <h3 id="effect-scene-title" data-locale-key="scenes.title">Effect scenes · eight local slots</h3>
         <div class="effect-scene-controls">
-          <label for="effect-scene-slot">Scene slot
+          <label for="effect-scene-slot"><span data-locale-key="scenes.slot">Scene slot</span>
             <select id="effect-scene-slot" aria-describedby="effect-scene-note">
               <option value="0">1 · Empty</option>
               <option value="1">2 · Empty</option>
@@ -229,14 +232,14 @@
               <option value="7">8 · Empty</option>
             </select>
           </label>
-          <label for="effect-scene-name">Name
+          <label for="effect-scene-name"><span data-locale-key="scenes.name">Name</span>
             <input id="effect-scene-name" type="text" maxlength="32" value="Scene 1" autocomplete="off">
           </label>
-          <button id="effect-scene-save" class="button" type="button">Save scene</button>
-          <button id="effect-scene-load" class="button button-primary" type="button" disabled>Load scene</button>
+          <button id="effect-scene-save" class="button" type="button" data-locale-key="scenes.save">Save scene</button>
+          <button id="effect-scene-load" class="button button-primary" type="button" data-locale-key="scenes.load" disabled>Load scene</button>
           <div class="effect-scene-file-controls">
-            <button id="effect-scene-export" class="button" type="button">Export scenes</button>
-            <button id="effect-scene-import" class="button" type="button">Import scenes</button>
+            <button id="effect-scene-export" class="button" type="button" data-locale-key="scenes.export">Export scenes</button>
+            <button id="effect-scene-import" class="button" type="button" data-locale-key="scenes.import">Import scenes</button>
             <input id="effect-scene-import-file" type="file" accept="application/json,.json" hidden>
           </div>
           <output id="effect-scene-status" role="status" aria-live="polite">Slots are saved in this browser.</output>
@@ -386,73 +389,73 @@
         </details>
       </section>
       <section class="effect-parameter-group" aria-labelledby="preset-library-title">
-        <h3 id="preset-library-title">Local preset library</h3>
+        <h3 id="preset-library-title" data-locale-key="preset.libraryTitle">Local preset library</h3>
         <div class="effect-scene-controls">
-          <label for="preset-library-name">Local preset name
+          <label for="preset-library-name"><span data-locale-key="preset.name">Local preset name</span>
             <input id="preset-library-name" type="text" maxlength="80" autocomplete="off">
           </label>
-          <button id="preset-library-save" class="button" type="button" disabled>Save loaded preset locally</button>
+          <button id="preset-library-save" class="button" type="button" data-locale-key="preset.save" disabled>Save loaded preset locally</button>
           <label for="preset-library-include-nam">
             <input id="preset-library-include-nam" type="checkbox" disabled>
-            Attach current NAM model as a separate local file
+            <span data-locale-key="preset.attachNam">Attach current NAM model as a separate local file</span>
           </label>
-          <label for="preset-library-select">Saved presets
+          <label for="preset-library-select"><span data-locale-key="preset.saved">Saved presets</span>
             <select id="preset-library-select" disabled>
-              <option value="">Opening local preset library</option>
+              <option value="" data-locale-key="preset.openingLibrary">Opening local preset library</option>
             </select>
           </label>
-          <button id="preset-library-open" class="button" type="button" disabled>Open for review</button>
-          <button id="preset-library-restore-nam" class="button" type="button" disabled>Restore attached NAM model</button>
-          <button id="preset-library-delete" class="button" type="button" disabled>Delete saved preset</button>
+          <button id="preset-library-open" class="button" type="button" data-locale-key="preset.open" disabled>Open for review</button>
+          <button id="preset-library-restore-nam" class="button" type="button" data-locale-key="preset.restoreNam" disabled>Restore attached NAM model</button>
+          <button id="preset-library-delete" class="button" type="button" data-locale-key="preset.delete" disabled>Delete saved preset</button>
           <label class="file-picker" for="preset-library-nam-pack-files">
             <span class="file-icon" aria-hidden="true">NAM</span>
-            <span><strong>Import local NAM models as one pack</strong><small>Up to 9 files · 16 MiB each · 64 MiB total · files stay in this browser</small></span>
+            <span><strong data-locale-key="preset.importNamPack">Import local NAM models as one pack</strong><small data-locale-key="preset.importNamPackLimits">Up to 9 files · 16 MiB each · 64 MiB total · files stay in this browser</small></span>
             <input id="preset-library-nam-pack-files" type="file" accept=".nam,application/json" multiple>
           </label>
-          <button id="preset-library-import-nam-pack" class="button" type="button" disabled>Import selected NAM pack</button>
-          <label for="preset-library-nam-pack-select">Imported NAM packs
+          <button id="preset-library-import-nam-pack" class="button" type="button" data-locale-key="preset.importNamPackButton" disabled>Import selected NAM pack</button>
+          <label for="preset-library-nam-pack-select"><span data-locale-key="preset.importedNamPacks">Imported NAM packs</span>
             <select id="preset-library-nam-pack-select" disabled>
-              <option value="">Opening local NAM library</option>
+              <option value="" data-locale-key="preset.openingNamLibrary">Opening local NAM library</option>
             </select>
           </label>
-          <button id="preset-library-delete-nam-pack" class="button" type="button" disabled>Remove selected NAM pack</button>
-          <label for="preset-library-nam-model-select">Local NAM models
+          <button id="preset-library-delete-nam-pack" class="button" type="button" data-locale-key="preset.removeNamPack" disabled>Remove selected NAM pack</button>
+          <label for="preset-library-nam-model-select"><span data-locale-key="preset.localNamModels">Local NAM models</span>
             <select id="preset-library-nam-model-select" disabled>
-              <option value="">Opening local NAM library</option>
+              <option value="" data-locale-key="preset.openingNamLibrary">Opening local NAM library</option>
             </select>
           </label>
-          <button id="preset-library-load-nam-model" class="button" type="button" disabled>Load selected NAM model</button>
-          <label for="preset-library-assign-nam-name">Assigned preset copy name
+          <button id="preset-library-load-nam-model" class="button" type="button" data-locale-key="preset.loadNamModel" disabled>Load selected NAM model</button>
+          <label for="preset-library-assign-nam-name"><span data-locale-key="preset.assignedCopyName">Assigned preset copy name</span>
             <input id="preset-library-assign-nam-name" type="text" maxlength="80" autocomplete="off">
           </label>
-          <label for="preset-library-assign-nam-origin">NAM model origin
+          <label for="preset-library-assign-nam-origin"><span data-locale-key="preset.namOrigin">NAM model origin</span>
             <input id="preset-library-assign-nam-origin" type="text" maxlength="512" autocomplete="off">
           </label>
-          <label for="preset-library-assign-nam-license">NAM model license
+          <label for="preset-library-assign-nam-license"><span data-locale-key="preset.namLicense">NAM model license</span>
             <input id="preset-library-assign-nam-license" type="text" maxlength="512" autocomplete="off">
           </label>
-          <label for="preset-library-assign-nam-attribution">NAM model attribution
+          <label for="preset-library-assign-nam-attribution"><span data-locale-key="preset.namAttribution">NAM model attribution</span>
             <input id="preset-library-assign-nam-attribution" type="text" maxlength="512" autocomplete="off">
           </label>
-          <button id="preset-library-assign-nam" class="button" type="button" disabled>Create assigned preset copy</button>
+          <button id="preset-library-assign-nam" class="button" type="button" data-locale-key="preset.createAssignedCopy" disabled>Create assigned preset copy</button>
           <output id="preset-library-status" role="status" aria-live="polite">Opening local preset library.</output>
         </div>
         <p class="hint">Stores at most 16 validated browser-supported presets (1 MiB each) in this browser's IndexedDB. Local NAM storage holds at most 9 unique models / 64 MiB total, 16 MiB per model. You may attach the currently loaded model to a preset or import up to 9 files together as one pack. Pack files are inspected off the audio path and keyed by exact SHA-256; original filenames and paths are not stored or exported. For a preset with one final NAM stage, you can create a new copy bound to another local model; the original stays unchanged, model bytes are reused by exact hash instead of copied, and model-specific compensation, normalization, tone tilt, and Amp EQ reset to neutral. The stored model reference and byte size are checked atomically when saving; its exact byte hash is checked before explicit restore. Origin, license, and attribution are required and saved with the preset; use values you have verified. The copy does not change active audio. Each model still loads separately through the existing stopped-playback route, starts bypassed, and must be enabled separately. Browser model inspection does not guarantee runtime compatibility until a model is loaded. Other external assets and controller assignments remain unsupported.</p>
       </section>
       <section class="effect-parameter-group" data-multifx-midi-controller aria-labelledby="midi-controller-title">
-        <h3 id="midi-controller-title">Global MIDI controller</h3>
+        <h3 id="midi-controller-title" data-locale-key="midi.title">Global MIDI controller</h3>
         <div class="effect-scene-controls">
-          <button id="midi-controller-connect" class="button button-primary" type="button">Connect MIDI</button>
-          <label for="midi-controller-input">MIDI input
+          <button id="midi-controller-connect" class="button button-primary" type="button" data-locale-key="midi.connect">Connect MIDI</button>
+          <label for="midi-controller-input"><span data-locale-key="midi.input">MIDI input</span>
             <select id="midi-controller-input" disabled>
-              <option value="">Connect to choose an input</option>
+              <option value="" data-locale-key="midi.connectToChoose">Connect to choose an input</option>
             </select>
           </label>
-          <button id="midi-controller-disconnect" class="button" type="button" disabled>Disconnect</button>
-          <label for="midi-controller-effect">Effect to learn · grouped by category
+          <button id="midi-controller-disconnect" class="button" type="button" data-locale-key="midi.disconnect" disabled>Disconnect</button>
+          <label for="midi-controller-effect"><span data-locale-key="midi.effectToLearn">Effect to learn · grouped by category</span>
             <select id="midi-controller-effect"></select>
           </label>
-          <button id="midi-controller-learn" class="button" type="button" disabled>Learn CC toggle</button>
+          <button id="midi-controller-learn" class="button" type="button" data-locale-key="midi.learnToggle" disabled>Learn CC toggle</button>
           <label for="midi-controller-preset">Saved preset for Program Change
             <select id="midi-controller-preset" disabled>
               <option value="">Opening local preset library</option>

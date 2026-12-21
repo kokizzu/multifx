@@ -37,6 +37,15 @@ test("built-in locales and system language negotiation select a supported pack",
   assert.deepEqual(catalog.available.map((pack) => pack.name), ["English", "Bahasa Indonesia"]);
 });
 
+test("processor menus and preset-library labels have Indonesian built-in translations", () => {
+  const catalog = createLocaleCatalog({ storage: memoryStorage(), systemLanguages: ["id-ID"] });
+  assert.equal(catalog.get("processor.category"), "Kategori");
+  assert.equal(catalog.get("processor.category.all"), "Semua kategori");
+  assert.equal(catalog.get("processor.searchPlaceholder"), "mis. chorus, kompresor");
+  assert.equal(catalog.get("preset.libraryTitle"), "Pustaka preset lokal");
+  assert.equal(catalog.get("preset.save"), "Simpan preset yang dimuat secara lokal");
+});
+
 test("stored locale wins over the system language and persists a later selection", () => {
   const storage = memoryStorage({ [LOCALE_STORAGE_KEYS.selected]: "en" });
   const catalog = createLocaleCatalog({ storage, systemLanguages: ["id-ID"] });
@@ -149,7 +158,7 @@ test("custom pack count is bounded and an existing locale can be refreshed", () 
 test("aggregate storage limit rejects an import without changing the last valid pack", () => {
   const catalog = createLocaleCatalog({ storage: memoryStorage() });
   const allMessages = Object.fromEntries(
-    Object.keys(catalog.available[0].messages).map((key) => [key, "界".repeat(200)]),
+    Object.keys(catalog.available[0].messages).map((key) => [key, "x".repeat(100)]),
   );
   for (let index = 0; index < 5; index += 1) {
     catalog.import(JSON.stringify({

@@ -10,6 +10,7 @@ import json
 import math
 import os
 from pathlib import Path
+import re
 import shutil
 import socket
 import struct
@@ -1579,10 +1580,26 @@ def onboarding_browser_test() -> None:
         'id="audio-setup-open"',
         'data-locale-key="audio.openFile"',
         'data-locale-key="audio.playProcessed"',
+        'data-locale-key="processor.category"',
+        'data-locale-key="processor.category.all"',
+        'data-locale-placeholder="processor.searchPlaceholder"',
+        'data-locale-key="preset.libraryTitle"',
+        'data-locale-key="preset.save"',
         'src="/web/onboarding.js"',
     ):
         if required not in production_html:
             raise SystemExit(f"Production web/index.html is missing localization binding {required}.")
+
+    locale_keys = set(re.findall(
+        r'data-locale-(?:key|aria-label|title|placeholder)="([^"]+)"',
+        production_html,
+    ))
+    for locale in ("en", "id"):
+        pack_path = ROOT / "web" / "locales" / f"{locale}.json"
+        pack = json.loads(pack_path.read_text(encoding="utf-8"))
+        missing = sorted(key for key in locale_keys if key not in pack.get("messages", {}))
+        if missing:
+            raise SystemExit(f"Built-in {locale} locale pack is missing production keys: {missing}.")
 
     chrome = shutil.which("google-chrome")
     if chrome is None:
