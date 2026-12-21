@@ -447,7 +447,7 @@ Reference coverage: general chain/routing/utility functions across Helix, BOSS, 
 - [ ] **UTL-03 · P0** Independent block bypass, global bypass, input mute, and panic mute.
 - [ ] **UTL-04 · P0** Mono/stereo conversion with explicit summing policy.
 - [ ] **UTL-05 · P0** Splitter, parallel mixer, branch gains, pan/balance, and phase inversion.
-- [ ] **UTL-06 · P1** A/B route switching and sample-counted crossfade without a silent block, callback restart, or abrupt click; retain old route state until the transition ends.
+- [x] **UTL-06 · P1** A/B route switching uses prepared graphs and sample-counted 256-frame crossfades without a silent block, callback restart, or abrupt click; the old route stays alive until the transition ends. `make -s web-test-effect-switch-continuity-cached test-wasapi-preset-graph-processor test-linux-jack-preset-graph` passes on prerecorded Guitar-TECHS DI. HeadlessChrome 151 reports no Worklet restart and switch steps within the measured reference bound; the portable WASAPI processor test passes; Linux/JACK reports zero silent callbacks, zero underflows, and zero callback allocations while switching at 8/44.1/48/96/192 kHz. Physical Windows/Android endpoint timing and listening remain manual.
 - [ ] **UTL-07 · P1** Frequency-crossover and level/envelope-dependent split.
 - [ ] **UTL-08 · P0** Input/output peak/RMS meters, clip indication, and per-block diagnostics.
 - [ ] **UTL-09 · P0** Chromatic tuner, adjustable reference, muted and audible modes.
