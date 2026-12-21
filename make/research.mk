@@ -2873,6 +2873,23 @@ verify-tonegrid-session-editor-checkpoint:
 test-tonegrid-session-editor-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_session_editor_checkpoint.py
 
+# Append-only ledger record for bounded browser session-project WAV export.
+.PHONY: plan-tonegrid-session-export-checkpoint \
+	apply-tonegrid-session-export-checkpoint \
+	verify-tonegrid-session-export-checkpoint \
+	test-tonegrid-session-export-checkpoint
+plan-tonegrid-session-export-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_session_export_checkpoint.py plan
+
+apply-tonegrid-session-export-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_session_export_checkpoint.py apply
+
+verify-tonegrid-session-export-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_session_export_checkpoint.py verify
+
+test-tonegrid-session-export-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_session_export_checkpoint.py
+
 # Platform-neutral MIDI command/event core source-adoption checkpoint.
 .PHONY: plan-tonegrid-midi-controller-checkpoint \
 	apply-tonegrid-midi-controller-checkpoint \

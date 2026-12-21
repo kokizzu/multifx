@@ -75,6 +75,43 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid source adoption — browser session project stereo WAV export",
+      "date": "2026-12-21",
+      "category": "browser RECORD session project offline stereo WAV export",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "verified_at": "2026-12-21"
+      },
+      "feature": "Add a user-facing offline PCM16 stereo mix export for a selected half-open browser session-project frame range.",
+      "project_controls": {
+        "mix_and_range": "Export includes every non-empty Guitar 1 and Guitar 2 lane and attached v2 backing lane over the selected half-open integer-frame range. It uses source-aligned validated WAV segments, saved backing gain/mute, per-lane headroom, and the existing safe PCM16 mixer. The local WAV output is stereo PCM16.",
+        "bounds_and_concurrency": "Export is capped at five minutes and processes 4,096-frame blocks with at most 65,536 B transient sample workspace. The editor compares the saved revision before and after offline render; a missing or changed revision discards the result and requires reload. Existing downloads are revoked on edits, reload, replacement, or page close.",
+        "audio_boundary": "Rendering uses local attached WAVs after capture and never changes the live graph. It adds 0% callback DSP, 0 B callback audio memory, 0 endpoint/inter-effect conversions, and no live latency."
+      },
+      "verification": {
+        "automated": "make -s test-session-project-editor test-session-project-edit test-session-project-document test-session-project-mix test-session-project-render test-session-project-store passes 5/10/7+11/6/5/6. make -s web-test-session-project-editor passes 34/34 HeadlessChrome checks with real IndexedDB, including exact WAV bytes, safe download, invalid range, all-lane mix, stale-before-render rejection, and export invalidation after edits. A deterministic Node regression advances the revision while the render promise is pending and verifies that the post-render guard rejects the output.",
+        "performance": "One Linux x64 Node v24.18 synthetic 60-second 48 kHz stereo two-guitar-plus-mono-backing run took 170.253 ms wall and 203.604 ms process CPU (0.339% of audio duration). RSS was 91,029,504 B before render and 110,002,176 B after; /usr/bin/time -v reported 108,568 KiB whole-script maximum RSS including fixture setup. CPU sums threads and may exceed wall time. Browser Blob heap and Windows performance remain unmeasured.",
+        "publication": "Implementation cbd41458ddd307c6d96996d915f00f7330d517af is published on origin/main; a fresh fetch confirms zero ahead and zero behind.",
+        "documentation": "README, project requirements, and implementation checklist record the export behavior, focused tests, and the limits of the one-host offline benchmark."
+      },
+      "remaining": [
+        "Add and overdub takes, waveform selection, pan/zoom, and simultaneous multitrack capture UX.",
+        "Restore complete tone graphs and provide native Windows/Linux/Android session workflows.",
+        "Measure browser-managed Blob peak heap and full-duration IndexedDB throughput.",
+        "Manually exercise OS file-picker, keyboard/screen-reader, physical endpoint, and listening behavior."
+      ],
+      "official_sources": [
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Core/AudioTimeline.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Record/Model/RecordSession.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Record/UI/RecordView.h"
+      ],
+      "qualification": "This is a project-authored offline session mix and download flow, not ToneGrid UI, file-format, render, DSP, or sound parity. ToneGrid source is AGPL-3.0-only; no ToneGrid code, artwork, recordings, or other assets were copied.",
+      "implementation_commit": "cbd41458ddd307c6d96996d915f00f7330d517af",
+      "status": "Published in cbd41458ddd307c6d96996d915f00f7330d517af. Local mix, invalid-range handling, downloadable WAV bytes, and stale revision checks before and after rendering pass automated tests. Browser heap, native session routes, and manual checks remain open."
+    },
+    {
       "name": "ToneGrid source adoption — standalone browser session editor",
       "date": "2026-12-21",
       "category": "browser RECORD session editor and local range autosave",
@@ -17527,6 +17564,43 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "ToneGrid source adoption — browser session project stereo WAV export",
+      "date": "2026-12-21",
+      "category": "browser RECORD session project offline stereo WAV export",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "verified_at": "2026-12-21"
+      },
+      "feature": "Add a user-facing offline PCM16 stereo mix export for a selected half-open browser session-project frame range.",
+      "project_controls": {
+        "mix_and_range": "Export includes every non-empty Guitar 1 and Guitar 2 lane and attached v2 backing lane over the selected half-open integer-frame range. It uses source-aligned validated WAV segments, saved backing gain/mute, per-lane headroom, and the existing safe PCM16 mixer. The local WAV output is stereo PCM16.",
+        "bounds_and_concurrency": "Export is capped at five minutes and processes 4,096-frame blocks with at most 65,536 B transient sample workspace. The editor compares the saved revision before and after offline render; a missing or changed revision discards the result and requires reload. Existing downloads are revoked on edits, reload, replacement, or page close.",
+        "audio_boundary": "Rendering uses local attached WAVs after capture and never changes the live graph. It adds 0% callback DSP, 0 B callback audio memory, 0 endpoint/inter-effect conversions, and no live latency."
+      },
+      "verification": {
+        "automated": "make -s test-session-project-editor test-session-project-edit test-session-project-document test-session-project-mix test-session-project-render test-session-project-store passes 5/10/7+11/6/5/6. make -s web-test-session-project-editor passes 34/34 HeadlessChrome checks with real IndexedDB, including exact WAV bytes, safe download, invalid range, all-lane mix, stale-before-render rejection, and export invalidation after edits. A deterministic Node regression advances the revision while the render promise is pending and verifies that the post-render guard rejects the output.",
+        "performance": "One Linux x64 Node v24.18 synthetic 60-second 48 kHz stereo two-guitar-plus-mono-backing run took 170.253 ms wall and 203.604 ms process CPU (0.339% of audio duration). RSS was 91,029,504 B before render and 110,002,176 B after; /usr/bin/time -v reported 108,568 KiB whole-script maximum RSS including fixture setup. CPU sums threads and may exceed wall time. Browser Blob heap and Windows performance remain unmeasured.",
+        "publication": "Implementation cbd41458ddd307c6d96996d915f00f7330d517af is published on origin/main; a fresh fetch confirms zero ahead and zero behind.",
+        "documentation": "README, project requirements, and implementation checklist record the export behavior, focused tests, and the limits of the one-host offline benchmark."
+      },
+      "remaining": [
+        "Add and overdub takes, waveform selection, pan/zoom, and simultaneous multitrack capture UX.",
+        "Restore complete tone graphs and provide native Windows/Linux/Android session workflows.",
+        "Measure browser-managed Blob peak heap and full-duration IndexedDB throughput.",
+        "Manually exercise OS file-picker, keyboard/screen-reader, physical endpoint, and listening behavior."
+      ],
+      "official_sources": [
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Core/AudioTimeline.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Record/Model/RecordSession.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Record/UI/RecordView.h"
+      ],
+      "qualification": "This is a project-authored offline session mix and download flow, not ToneGrid UI, file-format, render, DSP, or sound parity. ToneGrid source is AGPL-3.0-only; no ToneGrid code, artwork, recordings, or other assets were copied.",
+      "implementation_commit": "cbd41458ddd307c6d96996d915f00f7330d517af",
+      "status": "Published in cbd41458ddd307c6d96996d915f00f7330d517af. Local mix, invalid-range handling, downloadable WAV bytes, and stale revision checks before and after rendering pass automated tests. Browser heap, native session routes, and manual checks remain open."
+    },
     {
       "name": "ToneGrid source adoption — standalone browser session editor",
       "date": "2026-12-21",
