@@ -2941,6 +2941,23 @@ verify-tonegrid-session-waveform-checkpoint:
 test-tonegrid-session-waveform-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_session_waveform_checkpoint.py
 
+# Append-only ledger record for the rendered browser session-mix preview.
+.PHONY: plan-tonegrid-session-preview-checkpoint \
+	apply-tonegrid-session-preview-checkpoint \
+	verify-tonegrid-session-preview-checkpoint \
+	test-tonegrid-session-preview-checkpoint
+plan-tonegrid-session-preview-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_session_preview_checkpoint.py plan
+
+apply-tonegrid-session-preview-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_session_preview_checkpoint.py apply
+
+verify-tonegrid-session-preview-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_session_preview_checkpoint.py verify
+
+test-tonegrid-session-preview-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_session_preview_checkpoint.py
+
 # Platform-neutral MIDI command/event core source-adoption checkpoint.
 .PHONY: plan-tonegrid-midi-controller-checkpoint \
 	apply-tonegrid-midi-controller-checkpoint \

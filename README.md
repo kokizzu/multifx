@@ -137,6 +137,23 @@ effects do not close a ToneGrid source item without an item-level comparison;
 the AGPL source and separately licensed captures, presets, models, and media
 remain outside this implementation.
 
+The 2026-12-21 GitHub API check confirms that `gbenselum/tonegrid-source` main
+still resolves to pinned commit `d1c6c58d9d4c36f3e6686228d0570c43df66004e`.
+That repository's README names `tonegrid/tonegrid-source` as the source home,
+but the named GitHub repository URL returned 404 during the same check. The
+relationship is unverified, so the supplied repository remains a pinned
+feature-reference snapshot rather than independently confirmed canonical
+source. Multifx adopts project-feasible behavior through independent
+implementations; no ToneGrid code, vendor tree, workflow, or content asset is
+copied.
+
+The standalone browser RECORD editor now previews the exact already-rendered
+processed WAV Blob offered for download. It does not open live guitar input,
+rebuild the saved effect graph, or render the chain again. The browser and OS
+own WAV decoding and endpoint playback; their decoder memory and playback
+latency have not been measured. This closes one RECORD slice, not full ToneGrid
+recording parity.
+
 The unmerged `feature/bassv1` TRI-COMP has a phase-aligned dry/wet Mix (default
 100% wet, 12 ms ramp), ±24 dB input/output trims and per-band levels, and no
 final limiter or sample clamp; output can exceed full scale and its peak meter

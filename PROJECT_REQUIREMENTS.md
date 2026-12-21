@@ -184,6 +184,16 @@ latency, and memory reporting aligned across the interface and DSP.
   post-chain processing, NAM-attached processing, device-rate/input calibration,
   preset/library flows, PLAY/JAM/LEARN/RECORD workflows, and onboarding,
   diagnostics, and update behavior.
+- The 2026-12-21 GitHub API recheck resolves that repository's `main` to
+  `d1c6c58d9d4c36f3e6686228d0570c43df66004e`, the existing pin. Its README
+  names `tonegrid/tonegrid-source` as the source home, while that GitHub
+  repository URL returned 404 during the same check. The relationship between
+  the supplied `gbenselum` repository and the claimed source home is therefore
+  unverified; record this as a provenance/authorization distinction, not as
+  evidence of misconduct. Use the pinned tree as a behavior reference while
+  keeping the application code, vendor trees, workflows, and Resources content
+  out of Multifx unless their rights and compatibility are independently
+  established.
 - Verify each source feature in its exact file/revision and record its actual
   parameter controls, signal position, firmware/platform assumptions, and
   unsupported or unknown behavior. Track each implementation by host and keep

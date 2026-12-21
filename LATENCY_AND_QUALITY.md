@@ -8436,3 +8436,22 @@ callback deadline, 8,192 B workspace, zero callback allocations, and no misses
 over 2,000 measured callbacks. These values describe one desktop Release host,
 not sustained target-device performance. Android has only the existing
 Float32/PCM16 boundary tests; no Android app gate or meter route is implemented.
+
+## Browser session processed-WAV preview (2026-12-21)
+
+The standalone session editor exposes a browser media player after its bounded
+offline render succeeds. The player and download link share the same local WAV
+Blob URL, so preview does not create a second encoded output or rerun the effect
+graph. An invalid replacement range retains the prior valid preview. Project
+revision conflicts and edits pause playback, remove the source, hide the player,
+and revoke the stale Blob URL. No live input or AudioContext is opened by this
+editor route. Browser media decoding and system endpoint output remain owned by
+the browser/OS; their peak memory and playback latency are not measured here.
+
+`make -s test-session-project-editor web-test-session-project-editor` passes
+the waveform and editor Node suites (5/5 each) and 54 HeadlessChrome checks,
+including local WAV playback, exact player/download URL reuse, invalid-range
+preservation, and invalidation after edits and stale revisions. The editor adds
+0% audio-callback DSP and 0 B callback audio memory. It does not process or
+convert samples between effects; the preview is a separate browser-managed
+playback of already-rendered PCM16 WAV.

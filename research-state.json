@@ -75,6 +75,48 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid source adoption — browser rendered-session preview",
+      "date": "2026-12-21",
+      "category": "browser RECORD session preview",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "verified_at": "2026-12-21"
+      },
+      "source_identity_review": {
+        "supplied_repository": "gbenselum/tonegrid-source",
+        "main_commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "readme_source_home_claim": "tonegrid/tonegrid-source",
+        "claimed_source_home_api_result": "404 on 2026-12-21",
+        "qualification": "The relationship is unverified. This records a provenance and authorization distinction, not evidence of misconduct."
+      },
+      "feature": "Preview the already-rendered processed session WAV in the standalone browser editor without reopening live input or rebuilding the graph.",
+      "project_controls": {
+        "preview_and_download": "The player and download link share one local object URL for the same bounded offline-render Blob. An invalid replacement range leaves the previous valid preview and download intact.",
+        "invalidation": "Stale revisions and project edits pause the player, remove its source, hide it, and revoke the stale object URL.",
+        "audio_boundary": "The editor opens no live input and creates no AudioContext. It does not rerun the effect graph or perform inter-effect sample conversion. Browser media decoding and system endpoint playback are browser/OS managed and their memory and latency are unmeasured.",
+        "resources": "Adds 0% audio-callback DSP and 0 B callback audio memory. Reuses the existing rendered Blob for preview and download; no second application-managed output Blob is made."
+      },
+      "verification": {
+        "automated": "make -s test-session-project-editor web-test-session-project-editor passes 5 waveform tests, 5 editor tests, and 54 HeadlessChrome checks. Coverage includes local WAV playback, exact player/download URL reuse, invalid-range preservation, stale-revision invalidation, and preview cleanup after edits. git diff --check passes.",
+        "publication": "Implementation 11733d657b39a8d73cc5461dd5c5d90f5513c9e0 is published on origin/main; a fresh fetch confirms zero ahead and zero behind."
+      },
+      "remaining": [
+        "Add/overdub takes, recording arming, and simultaneous multitrack capture UX.",
+        "Restore complete tone graphs and provide native Windows/Linux/Android session workflows.",
+        "Measure browser media decoder/Blob memory and full-duration storage throughput; manually check keyboard, screen reader, OS picker, and devices."
+      ],
+      "official_sources": [
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Record/UI/RecordView.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Record/UI/TimelineWindow.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Record/Model/RecordSession.h"
+      ],
+      "qualification": "This project-authored preview operates on an already-rendered local WAV; it is not ToneGrid UI, file-format, DSP, or sound parity. The source declares AGPL-3.0-only application code and separate third-party terms. No source code, vendor tree, workflow, or content asset was copied.",
+      "implementation_commit": "11733d657b39a8d73cc5461dd5c5d90f5513c9e0",
+      "status": "Published in 11733d657b39a8d73cc5461dd5c5d90f5513c9e0. The editor previews the exact rendered WAV offered for download and clears stale output safely. Full recording, graph-restore, native-session, and physical playback workflows remain open."
+    },
+    {
       "name": "ToneGrid source adoption — bounded multi-active NAM graph",
       "date": "2026-12-21",
       "device": "AMD Ryzen 9 5950X Linux Release benchmark host; local Guitar-TECHS DI and repository-local NeuralAmpModelerCore A2 example. Host load was nonzero; no physical audio device was used.",
@@ -17734,6 +17776,48 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "ToneGrid source adoption — browser rendered-session preview",
+      "date": "2026-12-21",
+      "category": "browser RECORD session preview",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "verified_at": "2026-12-21"
+      },
+      "source_identity_review": {
+        "supplied_repository": "gbenselum/tonegrid-source",
+        "main_commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "readme_source_home_claim": "tonegrid/tonegrid-source",
+        "claimed_source_home_api_result": "404 on 2026-12-21",
+        "qualification": "The relationship is unverified. This records a provenance and authorization distinction, not evidence of misconduct."
+      },
+      "feature": "Preview the already-rendered processed session WAV in the standalone browser editor without reopening live input or rebuilding the graph.",
+      "project_controls": {
+        "preview_and_download": "The player and download link share one local object URL for the same bounded offline-render Blob. An invalid replacement range leaves the previous valid preview and download intact.",
+        "invalidation": "Stale revisions and project edits pause the player, remove its source, hide it, and revoke the stale object URL.",
+        "audio_boundary": "The editor opens no live input and creates no AudioContext. It does not rerun the effect graph or perform inter-effect sample conversion. Browser media decoding and system endpoint playback are browser/OS managed and their memory and latency are unmeasured.",
+        "resources": "Adds 0% audio-callback DSP and 0 B callback audio memory. Reuses the existing rendered Blob for preview and download; no second application-managed output Blob is made."
+      },
+      "verification": {
+        "automated": "make -s test-session-project-editor web-test-session-project-editor passes 5 waveform tests, 5 editor tests, and 54 HeadlessChrome checks. Coverage includes local WAV playback, exact player/download URL reuse, invalid-range preservation, stale-revision invalidation, and preview cleanup after edits. git diff --check passes.",
+        "publication": "Implementation 11733d657b39a8d73cc5461dd5c5d90f5513c9e0 is published on origin/main; a fresh fetch confirms zero ahead and zero behind."
+      },
+      "remaining": [
+        "Add/overdub takes, recording arming, and simultaneous multitrack capture UX.",
+        "Restore complete tone graphs and provide native Windows/Linux/Android session workflows.",
+        "Measure browser media decoder/Blob memory and full-duration storage throughput; manually check keyboard, screen reader, OS picker, and devices."
+      ],
+      "official_sources": [
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Record/UI/RecordView.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Record/UI/TimelineWindow.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Record/Model/RecordSession.h"
+      ],
+      "qualification": "This project-authored preview operates on an already-rendered local WAV; it is not ToneGrid UI, file-format, DSP, or sound parity. The source declares AGPL-3.0-only application code and separate third-party terms. No source code, vendor tree, workflow, or content asset was copied.",
+      "implementation_commit": "11733d657b39a8d73cc5461dd5c5d90f5513c9e0",
+      "status": "Published in 11733d657b39a8d73cc5461dd5c5d90f5513c9e0. The editor previews the exact rendered WAV offered for download and clears stale output safely. Full recording, graph-restore, native-session, and physical playback workflows remain open."
+    },
     {
       "name": "ToneGrid source adoption — browser session waveform navigation",
       "date": "2026-12-21",
