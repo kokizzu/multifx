@@ -11,6 +11,8 @@ from record_tonegrid_source_extension_checkpoint import (
     NAME,
     RECORD,
     REMAINING,
+    SKIN_INSERT_CHECKPOINT_NAME,
+    SKIN_INSERT_IMPLEMENTATION_COMMIT,
     SOURCE_FILES,
     build_updated_state,
 )
@@ -106,6 +108,33 @@ class ToneGridSourceExtensionCheckpointTests(unittest.TestCase):
             updated["completed_checkpoints"][1]["remaining"],
             ["Keep the previous unrelated roadmap item.", *REMAINING],
         )
+
+    def test_does_not_reopen_skin_or_insert_after_later_checkpoint(self) -> None:
+        state = fixture_state()
+        state["completed_checkpoints"].append({
+            "name": SKIN_INSERT_CHECKPOINT_NAME,
+            "implementation_commit": SKIN_INSERT_IMPLEMENTATION_COMMIT,
+        })
+
+        updated = build_updated_state(state)
+
+        roadmap = next(
+            item for item in updated["completed_checkpoints"]
+            if item.get("name") == "ToneGrid full-source feature adoption roadmap"
+        )
+        self.assertEqual(
+            roadmap["remaining"],
+            ["Keep the previous unrelated roadmap item.", EXPAND_LOCALIZATION_TASK],
+        )
+
+    def test_rejects_unknown_later_skin_insert_checkpoint(self) -> None:
+        state = fixture_state()
+        state["completed_checkpoints"].append({
+            "name": SKIN_INSERT_CHECKPOINT_NAME,
+            "implementation_commit": "unknown",
+        })
+        with self.assertRaises(ValueError):
+            build_updated_state(state)
 
 
 if __name__ == "__main__":

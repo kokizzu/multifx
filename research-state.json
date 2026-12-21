@@ -75,6 +75,53 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid source adoption — bounded browser pedal skins and Audio Insert gate",
+      "date": "2026-12-22",
+      "category": "ToneGrid source adoption / browser UI and audio-host boundary",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "skin_paths": [
+          "Source/Modules/Play/UI/PedalAssetSkin.h",
+          "Source/Modules/Play/UI/PedalSkinFiles.h"
+        ],
+        "skin_blob_shas": [
+          "3b5d5f667d3951e10d692b4a75624bc53573c623",
+          "4216d41149a7137cc423fc4c14803f051845c531"
+        ],
+        "audio_insert_path": "Source/Core/AudioInsert.h",
+        "audio_insert_blob_sha": "7d7150066c3b88ab67a78f19396e315a54077f06",
+        "verified_at": "2026-12-22"
+      },
+      "feature": "Publish bounded browser-local skins and record the gated Audio Insert deferral.",
+      "controls": {
+        "skins": "Stable effect IDs; PNG header, dimension and decoder checks; 1 MiB/file; 512 × 512; 16 files/8 MiB IndexedDB; last-good retention; explicit CSS fallback.",
+        "audio": "Skin UI stays outside the audio graph. No inter-effect ADC/DAC conversion is added; native, browser, Android, and Linux paths retain shared Float32 processing with endpoint conversion.",
+        "cost": "0% callback DSP, 0 B callback audio memory, and no effect latency; decoded image payload is bounded to 16 MiB before browser overhead."
+      },
+      "verification": {
+        "automated": "`make -s web-test-pedal-skins` passes five Node tests plus HeadlessChrome real-IndexedDB import/reload/reject/clear/audio-isolation checks. `make -s test-docs` verifies 325 source requirements / 354 rows; `git diff --check` passes.",
+        "publication": "Implementation f616c5e5a7329b15f9d748a070474a7fe120837f is published on origin/main.",
+        "manual": "Human browser layout, keyboard/screen-reader, and OS-picker checks remain manual. Audio Insert is deferred, not implemented."
+      },
+      "remaining": [
+        "Human visual, keyboard/screen-reader, and OS-picker checks remain manual.",
+        "Extend project-authored locale bindings from the setup guide to browser processor, preset, tooltip, placeholder, and menu surfaces; keep unbound strings in English until project-authored translations are verified."
+      ],
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Play/UI/PedalAssetSkin.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Play/UI/PedalSkinFiles.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Core/AudioInsert.h"
+        ]
+      },
+      "qualification": "Independent UI subset and host-risk deferral, not ToneGrid source, artwork, UI, DSP, or sound parity. ToneGrid code is AGPL-3.0-only; artwork and other content have separate terms. No ToneGrid code/assets/interface implementation is copied.",
+      "implementation_commit": "f616c5e5a7329b15f9d748a070474a7fe120837f",
+      "status": "Bounded browser skins are published and tested. The audio route is unchanged. Native UI/human appearance checks remain manual; Audio Insert stays gated."
+    },
+    {
       "name": "ToneGrid source adoption — bounded browser localization packs",
       "date": "2026-12-22",
       "category": "ToneGrid source adoption / browser localization",
@@ -17268,13 +17315,13 @@
               "4216d41149a7137cc423fc4c14803f051845c531"
             ],
             "finding": "Maps skin metadata and control/LED geometry to a resizable face. Searches configured user and bundled directories, verifies expected PNG dimensions, and uses a fallback when files are unavailable or invalid. Artwork remains separately licensed.",
-            "project_status": "Multifx does not load user pedal-skin files."
+            "project_status": "Published browser-local user skins in f616c5e5a7329b15f9d748a070474a7fe120837f. PNG input is checked before decode and capped at 1 MiB / 512 × 512; IndexedDB is capped at 16 skins / 8 MiB. A skin only backgrounds its stable-ID categorized effect row; it is not ToneGrid control/LED geometry or preset state. Invalid replacement retains the last good skin; clear restores CSS fallback. Node and HeadlessChrome tests cover persistence, limits, fallback, and zero AudioContext creation. Adds 0% callback DSP, 0 B callback audio memory, no endpoint conversion, and no effect latency. Native UI and human visual/accessibility checks remain manual."
           },
           "audio_insert": {
             "path": "Source/Core/AudioInsert.h",
             "blob_sha": "7d7150066c3b88ab67a78f19396e315a54077f06",
             "finding": "Defines enabled state, device-start/device-stop notifications, and input/output buffer callbacks. The comment locates the insert at the device boundary before input trim and after guitar DSP; this header does not itself supply a complete plugin host or trust boundary.",
-            "project_status": "No equivalent live insert host exists. VST3 hosting is optional and disabled behind existing platform, license, trust, realtime, and resource gates."
+            "project_status": "Explicitly deferred. Multifx has no VST3 SDK, host bridge/build target, process isolation, or plugin crash recovery. Keep the shared Float32 route and endpoint-only conversion. Reconsider only after supported compiler/license checks, explicit trust/consent, bounded CPU/memory, crash isolation, callback/no-gap tests, and measured IPC latency/jitter. No ToneGrid interface implementation is copied."
           }
         }
       },
@@ -17369,8 +17416,6 @@
         "Keep the nine ToneGrid NAM identities, captures, IRs, lesson media, partner logos, presets, and other third-party content under their separate rights. Do not bundle them or claim generic effects reproduce capture identities; review AGPL compatibility before any direct source-code reuse.",
         "Complete manual phone/tablet layout, screen-reader, live guitar/tuner, physical audio-route, and human listening checks after the automated work is complete.",
         "Complete remaining Cabinet IR host parity beyond the published browser preferences and Windows/Linux CLI routes: native and desktop graphical picker/state flows, Android app integration, and verified asset-bearing Windows/Linux host playback. Linux graph callback wall-time and overlap-memory measurement is published; physical Windows/Linux/Android listening and device checks remain open.",
-        "Add user-created pedal skins only if the existing UI can consume them cleanly; require bounded decode, safe local selection, deterministic fallback, and original/properly licensed artwork.",
-        "Keep Audio Insert/VST3 host work behind documented trust, supported compiler, crash recovery, realtime safety, and resource gates; do not adopt the interface by copying source.",
         "Extend project-authored locale bindings from the setup guide to browser processor, preset, tooltip, placeholder, and menu surfaces; keep unbound strings in English until project-authored translations are verified."
       ],
       "jam_learn_audit": {
@@ -18151,6 +18196,53 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "ToneGrid source adoption — bounded browser pedal skins and Audio Insert gate",
+      "date": "2026-12-22",
+      "category": "ToneGrid source adoption / browser UI and audio-host boundary",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "skin_paths": [
+          "Source/Modules/Play/UI/PedalAssetSkin.h",
+          "Source/Modules/Play/UI/PedalSkinFiles.h"
+        ],
+        "skin_blob_shas": [
+          "3b5d5f667d3951e10d692b4a75624bc53573c623",
+          "4216d41149a7137cc423fc4c14803f051845c531"
+        ],
+        "audio_insert_path": "Source/Core/AudioInsert.h",
+        "audio_insert_blob_sha": "7d7150066c3b88ab67a78f19396e315a54077f06",
+        "verified_at": "2026-12-22"
+      },
+      "feature": "Publish bounded browser-local skins and record the gated Audio Insert deferral.",
+      "controls": {
+        "skins": "Stable effect IDs; PNG header, dimension and decoder checks; 1 MiB/file; 512 × 512; 16 files/8 MiB IndexedDB; last-good retention; explicit CSS fallback.",
+        "audio": "Skin UI stays outside the audio graph. No inter-effect ADC/DAC conversion is added; native, browser, Android, and Linux paths retain shared Float32 processing with endpoint conversion.",
+        "cost": "0% callback DSP, 0 B callback audio memory, and no effect latency; decoded image payload is bounded to 16 MiB before browser overhead."
+      },
+      "verification": {
+        "automated": "`make -s web-test-pedal-skins` passes five Node tests plus HeadlessChrome real-IndexedDB import/reload/reject/clear/audio-isolation checks. `make -s test-docs` verifies 325 source requirements / 354 rows; `git diff --check` passes.",
+        "publication": "Implementation f616c5e5a7329b15f9d748a070474a7fe120837f is published on origin/main.",
+        "manual": "Human browser layout, keyboard/screen-reader, and OS-picker checks remain manual. Audio Insert is deferred, not implemented."
+      },
+      "remaining": [
+        "Human visual, keyboard/screen-reader, and OS-picker checks remain manual.",
+        "Extend project-authored locale bindings from the setup guide to browser processor, preset, tooltip, placeholder, and menu surfaces; keep unbound strings in English until project-authored translations are verified."
+      ],
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Play/UI/PedalAssetSkin.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Play/UI/PedalSkinFiles.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Core/AudioInsert.h"
+        ]
+      },
+      "qualification": "Independent UI subset and host-risk deferral, not ToneGrid source, artwork, UI, DSP, or sound parity. ToneGrid code is AGPL-3.0-only; artwork and other content have separate terms. No ToneGrid code/assets/interface implementation is copied.",
+      "implementation_commit": "f616c5e5a7329b15f9d748a070474a7fe120837f",
+      "status": "Bounded browser skins are published and tested. The audio route is unchanged. Native UI/human appearance checks remain manual; Audio Insert stays gated."
+    },
     {
       "name": "ToneGrid source adoption — bounded browser localization packs",
       "date": "2026-12-22",

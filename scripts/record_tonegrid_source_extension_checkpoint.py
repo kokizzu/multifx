@@ -19,6 +19,10 @@ SOURCE_REVISION = "d1c6c58d9d4c36f3e6686228d0570c43df66004e"
 SOURCE_TREE = "805ded65b61b76758a352598e5baf7a9a2d0cf5f"
 NAME = "ToneGrid pinned-source export, media, localization, skin, and insert audit"
 ROADMAP_NAME = "ToneGrid full-source feature adoption roadmap"
+SKIN_INSERT_CHECKPOINT_NAME = (
+    "ToneGrid source adoption — bounded browser pedal skins and Audio Insert gate"
+)
+SKIN_INSERT_IMPLEMENTATION_COMMIT = "f616c5e5a7329b15f9d748a070474a7fe120837f"
 
 SOURCE_FILES = {
     "mp3_export": {
@@ -261,11 +265,23 @@ def build_updated_state(source: dict[str, object]) -> dict[str, object]:
     inventory["verified_at"] = DATE
     inventory["source_extensions"] = current_extensions
 
+    later_skin_insert = [
+        item for item in records(result)
+        if item.get("name") == SKIN_INSERT_CHECKPOINT_NAME
+    ]
+    if len(later_skin_insert) > 1:
+        raise ValueError("duplicate later ToneGrid skin/insert checkpoint")
+    closed_later_tasks: set[str] = set()
+    if later_skin_insert:
+        if later_skin_insert[0].get("implementation_commit") != SKIN_INSERT_IMPLEMENTATION_COMMIT:
+            raise ValueError("later skin/insert implementation commit differs")
+        closed_later_tasks = set(AUDIT_REMAINING[3:])
+
     remaining = target.get("remaining")
     if not isinstance(remaining, list) or any(not isinstance(item, str) for item in remaining):
         raise ValueError("ToneGrid roadmap remaining work must remain a string list")
     for task in REMAINING:
-        if task not in remaining:
+        if task not in closed_later_tasks and task not in remaining:
             remaining.append(task)
 
     if existing is None:

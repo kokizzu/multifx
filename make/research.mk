@@ -3348,6 +3348,23 @@ verify-tonegrid-localization-checkpoint:
 test-tonegrid-localization-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_localization_checkpoint.py
 
+# Published bounded browser skins and the Audio Insert safety deferral.
+.PHONY: plan-tonegrid-skin-insert-checkpoint \
+	apply-tonegrid-skin-insert-checkpoint \
+	verify-tonegrid-skin-insert-checkpoint \
+	test-tonegrid-skin-insert-checkpoint
+plan-tonegrid-skin-insert-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_skin_insert_checkpoint.py plan
+
+apply-tonegrid-skin-insert-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_skin_insert_checkpoint.py apply
+
+verify-tonegrid-skin-insert-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_skin_insert_checkpoint.py verify
+
+test-tonegrid-skin-insert-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_skin_insert_checkpoint.py
+
 # Global input gate and final output peak research ledger.
 .PHONY: plan-tonegrid-global-input-stage-checkpoint \
 	apply-tonegrid-global-input-stage-checkpoint \
