@@ -33,6 +33,11 @@ test-session-project-document:
 	$(NODE) --test tests/test_session_project_document.mjs
 	$(NODE) --test tests/test_session_project_backing.mjs
 
+.PHONY: test-session-project-edit
+test-session-project-edit:
+	$(NODE) --check web/session_project_edit.mjs
+	$(NODE) --test tests/test_session_project_edit.mjs
+
 .PHONY: test-session-project-mix
 test-session-project-mix:
 	$(NODE) --check web/session_project_mix.mjs
