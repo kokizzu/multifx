@@ -8,7 +8,9 @@ import {
   SESSION_PROJECT_LIMITS,
 } from "../web/session_project_document.mjs";
 import {
+  eraseSessionBackingInterval,
   eraseSessionProjectInterval,
+  punchSessionBackingSource,
   punchSessionProjectTake,
 } from "../web/session_project_edit.mjs";
 
@@ -181,6 +183,172 @@ test("editing a v2 session preserves the validated backing lane", () => {
 
   assert.deepEqual(edited.backing_track, document.backing_track);
   assert.equal(edited.duration_frames, document.duration_frames);
+});
+
+test("backing erase preserves the surrounding source offsets and guitar tracks", () => {
+  const backingIds = [
+    "05a1e8ea-6f23-4f5a-8c34-739b0a39a950",
+    "f0bf88d0-184f-4a10-8cc8-421c38889b1a",
+  ];
+  const knownBackings = new Map(backingIds.map((sourceId, index) => [sourceId, {
+    sourceId,
+    fileName: `backing-${index + 1}.wav`,
+    byteLength: 48_044,
+    sampleRate: 48_000,
+    channels: index === 0 ? 1 : 2,
+    frames: 24_000,
+  }]));
+  const document = createSessionProjectDocumentV2({
+    sessionId,
+    sampleRate: 48_000,
+    takeIds: [takeIds[0], takeIds[2]],
+    segments: [
+      { takeId: takeIds[0], trackId: "guitar-1", timelineStartFrame: 0,
+        sourceStartFrame: 100, frames: 500 },
+      { takeId: takeIds[2], trackId: "guitar-2", timelineStartFrame: 0,
+        sourceStartFrame: 200, frames: 600 },
+    ],
+    backingTrack: {
+      sourceIds: backingIds,
+      gain: 0.7,
+      muted: false,
+      segments: [
+        { sourceId: backingIds[0], timelineStartFrame: 100,
+          sourceStartFrame: 300, frames: 500 },
+        { sourceId: backingIds[1], timelineStartFrame: 700,
+          sourceStartFrame: 1_000, frames: 400 },
+      ],
+    },
+  }, knownTakes, knownBackings);
+
+  const edited = eraseSessionBackingInterval(document, {
+    startFrame: 250,
+    endFrame: 850,
+  }, knownTakes, knownBackings);
+
+  assert.deepEqual(edited.segments, document.segments);
+  assert.deepEqual(edited.backing_track.segments, [
+    { source_id: backingIds[0], timeline_start_frame: 100,
+      source_start_frame: 300, frames: 150 },
+    { source_id: backingIds[1], timeline_start_frame: 850,
+      source_start_frame: 1_150, frames: 250 },
+  ]);
+  assert.equal(edited.backing_track.gain, 0.7);
+  assert.equal(edited.backing_track.muted, false);
+  assert.equal(edited.duration_frames, 1_100);
+});
+
+test("backing punch replaces overlaps without moving guitar lanes", () => {
+  const backingIds = [
+    "05a1e8ea-6f23-4f5a-8c34-739b0a39a950",
+    "f0bf88d0-184f-4a10-8cc8-421c38889b1a",
+  ];
+  const knownBackings = new Map(backingIds.map((sourceId, index) => [sourceId, {
+    sourceId,
+    fileName: `backing-${index + 1}.wav`,
+    byteLength: 48_044,
+    sampleRate: 48_000,
+    channels: 2,
+    frames: 24_000,
+  }]));
+  const document = createSessionProjectDocumentV2({
+    sessionId,
+    sampleRate: 48_000,
+    takeIds: [takeIds[0]],
+    segments: [{ takeId: takeIds[0], trackId: "guitar-1", timelineStartFrame: 0,
+      sourceStartFrame: 0, frames: 800 }],
+    backingTrack: {
+      sourceIds: backingIds,
+      gain: 1,
+      muted: true,
+      segments: [
+        { sourceId: backingIds[0], timelineStartFrame: 100,
+          sourceStartFrame: 500, frames: 500 },
+        { sourceId: backingIds[1], timelineStartFrame: 1_000,
+          sourceStartFrame: 1_500, frames: 100 },
+      ],
+    },
+  }, knownTakes, knownBackings);
+
+  const edited = punchSessionBackingSource(document, {
+    sourceId: backingIds[1],
+    timelineStartFrame: 250,
+    sourceStartFrame: 2_000,
+    frames: 200,
+  }, knownTakes, knownBackings);
+
+  assert.deepEqual(edited.segments, document.segments);
+  assert.deepEqual(edited.backing_track.segments, [
+    { source_id: backingIds[0], timeline_start_frame: 100,
+      source_start_frame: 500, frames: 150 },
+    { source_id: backingIds[1], timeline_start_frame: 250,
+      source_start_frame: 2_000, frames: 200 },
+    { source_id: backingIds[0], timeline_start_frame: 450,
+      source_start_frame: 850, frames: 150 },
+    { source_id: backingIds[1], timeline_start_frame: 1_000,
+      source_start_frame: 1_500, frames: 100 },
+  ]);
+  assert.equal(edited.backing_track.gain, 1);
+  assert.equal(edited.backing_track.muted, true);
+  assert.equal(Object.isFrozen(edited.backing_track.segments), true);
+});
+
+test("removing a complete backing source prunes only its reference and never mutates v1", () => {
+  const backingId = "05a1e8ea-6f23-4f5a-8c34-739b0a39a950";
+  const knownBackings = new Map([[backingId, {
+    sourceId: backingId,
+    fileName: "backing.wav",
+    byteLength: 48_044,
+    sampleRate: 48_000,
+    channels: 1,
+    frames: 24_000,
+  }]]);
+  const v2 = createSessionProjectDocumentV2({
+    sessionId,
+    sampleRate: 48_000,
+    takeIds: [takeIds[0]],
+    segments: [{ takeId: takeIds[0], trackId: "guitar-1", timelineStartFrame: 0,
+      sourceStartFrame: 0, frames: 100 }],
+    backingTrack: {
+      sourceIds: [backingId],
+      gain: 1,
+      muted: false,
+      segments: [{ sourceId: backingId, timelineStartFrame: 300,
+        sourceStartFrame: 700, frames: 200 }],
+    },
+  }, knownTakes, knownBackings);
+  const erased = eraseSessionBackingInterval(v2, {
+    startFrame: 0,
+    endFrame: 1_000,
+  }, knownTakes, knownBackings);
+
+  assert.deepEqual(erased.backing_track.sources, []);
+  assert.deepEqual(erased.backing_track.segments, []);
+  assert.equal(erased.duration_frames, 100);
+  assert.throws(() => punchSessionBackingSource(v2, {
+    sourceId: "f0bf88d0-184f-4a10-8cc8-421c38889b1a",
+    timelineStartFrame: 0,
+    sourceStartFrame: 0,
+    frames: 1,
+  }, knownTakes, knownBackings), /already be attached/u);
+  assert.throws(() => punchSessionBackingSource(v2, {
+    sourceId: backingId,
+    timelineStartFrame: 0,
+    sourceStartFrame: 23_999,
+    frames: 2,
+  }, knownTakes, knownBackings), /exceeds its attached source WAV/u);
+
+  const v1 = threeLaneDocument();
+  assert.throws(() => eraseSessionBackingInterval(v1, {
+    startFrame: 0,
+    endFrame: 1,
+  }, knownTakes), /v2 session/u);
+  assert.throws(() => punchSessionBackingSource(v1, {
+    sourceId: backingId,
+    timelineStartFrame: 0,
+    sourceStartFrame: 0,
+    frames: 1,
+  }, knownTakes), /v2 session/u);
 });
 
 test("rejects invalid ranges, unknown takes and source overruns without mutating input", () => {

@@ -588,14 +588,18 @@ silent blocks or Worklet restart. The browser now supports non-destructive
 sample-aligned range trim/export for the captured pair. The browser can restore
 a local take bundle from its four selected files; it does not yet persist a
 full session automatically or reconstruct the tone graph. Full ToneGrid RECORD
-workflows remain open: multiple guitar and backing tracks, user-facing editing
-and autosave, broader formats, and Android/Linux recording workflows. The
-immutable `web/session_project_edit.mjs` core deletes a bounded half-open frame
-interval or punch-replaces one guitar lane, verifies take-manifest references,
-preserves split source offsets, and retains the v2 backing lane. It revalidates
-the result through the existing v1/v2 document builders. Seven focused edit
-tests and 18 existing document/backing tests pass. This operation does not
-persist changes or touch audio; it adds 0% callback DSP, no audio buffer or PCM
+workflows remain open: user-facing editing and autosave, complete tone-graph
+reconstruction, simultaneous multitrack capture, broader formats, and
+Windows/Android/Linux recording workflows. The immutable
+`web/session_project_edit.mjs` core deletes a bounded half-open frame interval
+or punch-replaces a range on one validated guitar lane or the v2 backing lane.
+Backing punches use an already attached local WAV; edits verify take and source
+references, preserve left/right split offsets, retain both guitar lanes and
+backing gain/mute, and prune backing-source references no longer used. Pruning a
+document reference does not delete its stored WAV blob. The core revalidates the
+result through the existing v1/v2 document builders. Ten focused edit tests and
+18 existing document/backing tests pass. These document-only operations do not
+persist changes or touch audio; they add 0% callback DSP, no audio buffer or PCM
 conversion, and no latency.
 The browser now has a separate offline renderer for a selected timeline track
 and half-open frame range from validated processed PCM16 take files. It preserves

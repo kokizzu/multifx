@@ -43,6 +43,15 @@ function toPlacement(segment) {
   };
 }
 
+function toBackingPlacement(segment) {
+  return {
+    sourceId: segment.source_id,
+    timelineStartFrame: segment.timeline_start_frame,
+    sourceStartFrame: segment.source_start_frame,
+    frames: segment.frames,
+  };
+}
+
 function rebuildDocument(document, segments, knownTakes, knownBackings) {
   const takeIds = [...new Set(segments.map((segment) => segment.take_id))];
   const guitarSegments = segments.map(toPlacement);
@@ -71,6 +80,26 @@ function rebuildDocument(document, segments, knownTakes, knownBackings) {
         sourceStartFrame: segment.source_start_frame,
         frames: segment.frames,
       })),
+    },
+  }, knownTakes, knownBackings);
+}
+
+function rebuildBackingDocument(document, backingSegments, knownTakes, knownBackings) {
+  if (document.schema_version !== 2) {
+    throw new TypeError("Backing timeline edits require a v2 session document.");
+  }
+  const backing = document.backing_track;
+  const usedSourceIds = [...new Set(backingSegments.map((segment) => segment.source_id))];
+  return createSessionProjectDocumentV2({
+    sessionId: document.session_id,
+    sampleRate: document.sample_rate_hz,
+    takeIds: document.takes.map((take) => take.take_id),
+    segments: document.segments.map(toPlacement),
+    backingTrack: {
+      sourceIds: usedSourceIds,
+      gain: backing.gain,
+      muted: backing.muted,
+      segments: backingSegments.map(toBackingPlacement),
     },
   }, knownTakes, knownBackings);
 }
@@ -176,4 +205,72 @@ export function punchSessionProjectTake(document, options, knownTakes, knownBack
     frames: options.frames,
   });
   return rebuildDocument(validated, segments, knownTakes, knownBackings);
+}
+
+// Remove [startFrame, endFrame) from the separate v2 backing lane without
+// rippling later audio. Fully unused source references are removed from the
+// returned document; the caller may retain or release their stored WAV blobs.
+export function eraseSessionBackingInterval(document, options, knownTakes, knownBackings) {
+  assertExactObject(options, ["startFrame", "endFrame"], "Backing interval edit");
+  const validated = normalizeDocument(document, knownTakes, knownBackings);
+  if (validated.schema_version !== 2) {
+    throw new TypeError("Backing timeline edits require a v2 session document.");
+  }
+  const maximumFrames = validated.sample_rate_hz *
+    SESSION_PROJECT_LIMITS.maximumSessionSeconds;
+  assertFrame(options.startFrame, "Backing edit start frame", maximumFrames);
+  assertFrame(options.endFrame, "Backing edit end frame", maximumFrames);
+  if (options.endFrame <= options.startFrame) {
+    throw new RangeError("Backing edit endFrame must be after startFrame.");
+  }
+  const backingSegments = [];
+  for (const segment of validated.backing_track.segments) {
+    backingSegments.push(...retainOutsideInterval(
+      segment, options.startFrame, options.endFrame,
+    ));
+  }
+  return rebuildBackingDocument(validated, backingSegments, knownTakes, knownBackings);
+}
+
+// Replace one existing backing-lane interval from an already attached WAV.
+// The backing mix settings and both guitar timelines remain unchanged.
+export function punchSessionBackingSource(document, options, knownTakes, knownBackings) {
+  assertExactObject(options, [
+    "sourceId", "timelineStartFrame", "sourceStartFrame", "frames",
+  ], "Backing punch edit");
+  const validated = normalizeDocument(document, knownTakes, knownBackings);
+  if (validated.schema_version !== 2) {
+    throw new TypeError("Backing timeline edits require a v2 session document.");
+  }
+  const source = validated.backing_track.sources.find((entry) =>
+    entry.source_id === options.sourceId);
+  if (!source) {
+    throw new TypeError("Backing punch source must already be attached to the session.");
+  }
+  const maximumFrames = validated.sample_rate_hz *
+    SESSION_PROJECT_LIMITS.maximumSessionSeconds;
+  assertFrame(options.timelineStartFrame, "Backing punch timeline start frame", maximumFrames - 1);
+  assertFrame(options.sourceStartFrame, "Backing punch source start frame", source.frames - 1);
+  if (!Number.isSafeInteger(options.frames) || options.frames < 1 ||
+      options.sourceStartFrame + options.frames > source.frames) {
+    throw new RangeError("Backing punch range exceeds its attached source WAV.");
+  }
+  const timelineEndFrame = options.timelineStartFrame + options.frames;
+  if (!Number.isSafeInteger(timelineEndFrame) || timelineEndFrame > maximumFrames) {
+    throw new RangeError("Backing punch range exceeds the session duration limit.");
+  }
+
+  const backingSegments = [];
+  for (const segment of validated.backing_track.segments) {
+    backingSegments.push(...retainOutsideInterval(
+      segment, options.timelineStartFrame, timelineEndFrame,
+    ));
+  }
+  backingSegments.push({
+    source_id: options.sourceId,
+    timeline_start_frame: options.timelineStartFrame,
+    source_start_frame: options.sourceStartFrame,
+    frames: options.frames,
+  });
+  return rebuildBackingDocument(validated, backingSegments, knownTakes, knownBackings);
 }
