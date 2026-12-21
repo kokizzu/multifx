@@ -240,7 +240,7 @@ function projectIndex(record, document) {
   };
 }
 
-function saveRecord(database, record, indexRecord) {
+function saveRecord(database, record, indexRecord, expectedUpdatedAt) {
   return new Promise((resolve, reject) => {
     const transaction = database.transaction(
       [PROJECT_STORE, PROJECT_INDEX_STORE], "readwrite",
@@ -262,6 +262,12 @@ function saveRecord(database, record, indexRecord) {
         return;
       }
       const existing = indexes.find((row) => row.sessionId === record.sessionId);
+      if (expectedUpdatedAt !== undefined &&
+          (!existing || existing.updatedAt !== expectedUpdatedAt)) {
+        failure = new Error("Session changed since it was loaded; reload before saving.");
+        transaction.abort();
+        return;
+      }
       if (!existing && indexes.length >= MAX_PROJECTS) {
         failure = new RangeError(`Local session storage keeps at most ${MAX_PROJECTS} projects.`);
         transaction.abort();
@@ -456,6 +462,20 @@ export function createSessionProjectStore({
       const index = projectIndex(prepared.record, prepared.document);
       return withDatabase(databaseName, indexedDBFactory, (database) =>
         saveRecord(database, prepared.record, index));
+    },
+    async saveIfUnchanged(input) {
+      exactFields(input, [
+        "document", "takeFiles", "backingFiles", "expectedUpdatedAt",
+      ], "Session compare-and-save request");
+      if (!Number.isSafeInteger(input.expectedUpdatedAt) || input.expectedUpdatedAt < 0 ||
+          input.expectedUpdatedAt >= Number.MAX_SAFE_INTEGER) {
+        throw new RangeError("Session expected update time is invalid.");
+      }
+      const updatedAt = Math.max(Date.now(), input.expectedUpdatedAt + 1);
+      const prepared = await prepareProject(input, updatedAt);
+      const index = projectIndex(prepared.record, prepared.document);
+      return withDatabase(databaseName, indexedDBFactory, (database) =>
+        saveRecord(database, prepared.record, index, input.expectedUpdatedAt));
     },
     async load(sessionId) {
       assertUuid(sessionId, "Session ID");

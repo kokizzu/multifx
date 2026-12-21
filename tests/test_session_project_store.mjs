@@ -318,6 +318,43 @@ test("local store persists a validated v2 document, paired takes, tone snapshot,
   });
 });
 
+test("compare-and-save rejects a stale session without replacing the newer edit", async (t) => {
+  await withStore(t, async (store) => {
+    const fixture = makeFixture();
+    const original = await store.save({
+      document: fixture.document,
+      takeFiles: fixture.takeFiles,
+      backingFiles: fixture.backingFiles,
+    });
+    const editedDocument = structuredClone(fixture.document);
+    editedDocument.backing_track.gain = 0.75;
+    const edited = await store.saveIfUnchanged({
+      document: editedDocument,
+      takeFiles: fixture.takeFiles,
+      backingFiles: fixture.backingFiles,
+      expectedUpdatedAt: original.updatedAt,
+    });
+    assert.ok(edited.updatedAt > original.updatedAt);
+    assert.equal((await store.load(SESSION_ID)).document.backing_track.gain, 0.75);
+
+    const staleDocument = structuredClone(fixture.document);
+    staleDocument.backing_track.gain = 0.25;
+    await assert.rejects(store.saveIfUnchanged({
+      document: staleDocument,
+      takeFiles: fixture.takeFiles,
+      backingFiles: fixture.backingFiles,
+      expectedUpdatedAt: original.updatedAt,
+    }), /changed since it was loaded/u);
+    assert.equal((await store.load(SESSION_ID)).document.backing_track.gain, 0.75);
+    await assert.rejects(store.saveIfUnchanged({
+      document: staleDocument,
+      takeFiles: fixture.takeFiles,
+      backingFiles: fixture.backingFiles,
+      expectedUpdatedAt: Number.MAX_SAFE_INTEGER,
+    }), /expected update time is invalid/u);
+  });
+});
+
 test("v1 projects restore without backing references or fabricated tone graphs", async (t) => {
   await withStore(t, async (store) => {
     const fixture = makeFixture({ includeBacking: false });

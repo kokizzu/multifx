@@ -141,6 +141,34 @@ async function run() {
   assert(afterRejectedSave?.takeFiles.get(takeId)?.toneBlob.size ===
     new TextEncoder().encode(toneText).byteLength,
     "a rejected save replaced the existing session");
+  const editedDocument = structuredClone(document);
+  editedDocument.backing_track.gain = 0.75;
+  const editedIndex = await store.saveIfUnchanged({
+    document: editedDocument,
+    takeFiles,
+    backingFiles,
+    expectedUpdatedAt: index.updatedAt,
+  });
+  assert(editedIndex.updatedAt > index.updatedAt,
+    "a successful compare-and-save did not advance the revision");
+  assert((await store.load(sessionId))?.document.backing_track.gain === 0.75,
+    "the compare-and-save edit did not persist");
+  const staleDocument = structuredClone(document);
+  staleDocument.backing_track.gain = 0.25;
+  rejected = false;
+  try {
+    await store.saveIfUnchanged({
+      document: staleDocument,
+      takeFiles,
+      backingFiles,
+      expectedUpdatedAt: index.updatedAt,
+    });
+  } catch (error) {
+    rejected = String(error).includes("changed since it was loaded");
+  }
+  assert(rejected, "a stale compare-and-save was not rejected");
+  assert((await store.load(sessionId))?.document.backing_track.gain === 0.75,
+    "a stale compare-and-save replaced the newer edit");
   assert(await store.delete(sessionId), "saved session could not be deleted");
   assert(await store.load(sessionId) === null, "deleted session remained readable");
   await new Promise((resolve, reject) => {
@@ -151,8 +179,8 @@ async function run() {
   });
   return {
     status: "passed",
-    checks: 12,
-    persistence: "IndexedDB reopen, Blob references, manifest and tone validation, atomic rejection",
+    checks: 16,
+    persistence: "IndexedDB reopen, Blob references, manifest and tone validation, atomic rejection and stale-write protection",
     callbackDspPercent: restored.callbackDspPercent,
     callbackAudioBufferBytes: restored.callbackAudioBufferBytes,
     callbackEndpointConversions: restored.callbackEndpointConversions,
