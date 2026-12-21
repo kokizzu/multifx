@@ -1,6 +1,6 @@
 # TabletFX
 
-An offline guitar multi-effects DSP project targeting Android, Linux, and Windows, with a browser/WASM guitar-audio test page. The shared C++20 core runs in the offline renderer and browser AudioWorklet. Windows has a WASAPI live-audio backend and console preset host. Linux has a JACK/PipeWire-compatible CLI host for saved preset graphs with preset loading, initial scene selection/listing, and stdin base/scene/bypass commands; prerecorded-guitar checks pass, while live server/device routing remains untested. Android now has an Oboe full-duplex callback adapter. Native stub tests drive the actual prepared preset graph through its callback, cover a no-gap scene switch and Float32/PCM16 boundaries, and report zero callback allocations. Float32 needs 0 B boundary workspace; PCM16 needs 2,048 B. These are host-stub checks, not Android-device measurements. App permissions, lifecycle, device selection, SDK/NDK build, APK integration, real-device routing, and measured device performance remain open.
+An offline guitar multi-effects DSP project targeting Android, Linux, and Windows, with a browser/WASM guitar-audio test page. The shared C++20 core runs in the offline renderer and browser AudioWorklet. Windows has a WASAPI live-audio backend and console preset host. Linux has a JACK/PipeWire-compatible CLI host for saved preset graphs with preset loading, initial scene selection/listing, typed offline base/scene parameter edits through safe Save As, and stdin base/scene/bypass commands; prerecorded-guitar checks pass, while live server/device routing remains untested. Android now has an Oboe full-duplex callback adapter. Native stub tests drive the actual prepared preset graph through its callback, cover a no-gap scene switch and Float32/PCM16 boundaries, and report zero callback allocations. Float32 needs 0 B boundary workspace; PCM16 needs 2,048 B. These are host-stub checks, not Android-device measurements. App permissions, lifecycle, device selection, SDK/NDK build, APK integration, real-device routing, and measured device performance remain open.
 
 Drive & fuzz also includes **Lightspeed · project-authored**, a light overdrive using bounded soft clipping, tone tilt, and output gain. It follows the control roles in the Greer Lightspeed manual and the Tone Master Pro v1.8.85 firmware rebrand; controls, numeric values, and DSP are project choices, with no Greer/Fender algorithm or sound-parity claim. Its disabled-by-default native, browser/WASM, and Windows-host paths are covered by automated tests; desktop callback-budget and state measurements are in `LATENCY_AND_QUALITY.md`.
 
@@ -153,6 +153,18 @@ rebuild the saved effect graph, or render the chain again. The browser and OS
 own WAV decoding and endpoint playback; their decoder memory and playback
 latency have not been measured. This closes one RECORD slice, not full ToneGrid
 recording parity.
+
+Linux/JACK also has a partial native control-path counterpart for editing
+existing effect parameters: `--set-stage-parameter` changes a base value and
+`--set-scene-parameter` changes one scene override. Both require explicit
+`--save-as`, preserve the source, and write beside it so relative assets remain
+valid. The CLI parses according to the saved number/boolean/choice type, rejects
+asset edits and invalid values, and prepares each affected graph at 48 kHz to
+validate it before writing. It does not start JACK or process audio; this adds
+0% callback DSP, no endpoint or inter-effect conversion, and no live switch
+latency. It is not a graphical editor or full ToneGrid preset/host parity.
+Temporary graph-validation memory and control-path CPU/RSS are unmeasured;
+Windows and browser native parameter-edit parity remain open.
 
 The unmerged `feature/bassv1` TRI-COMP has a phase-aligned dry/wet Mix (default
 100% wet, 12 ms ramp), ±24 dB input/output trims and per-band levels, and no

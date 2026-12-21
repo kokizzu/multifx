@@ -7,6 +7,7 @@
 #include "tabletfx/audio/cabinet_ir_recommendations.hpp"
 #include "tabletfx/audio/cabinet_ir_preset_attachment.hpp"
 #include "tabletfx/audio/preset_document.hpp"
+#include "tabletfx/audio/preset_graph_runtime.hpp"
 #include "preset_share_cli.hpp"
 #include "tabletfx/audio/preset_tail_budget.hpp"
 #include "tabletfx/audio/realtime_effect_graph_switcher.hpp"
@@ -110,6 +111,12 @@ struct Options {
         std::string stage_id;
         std::string profile_id;
     };
+    struct ParameterEdit {
+        std::string scene_id;
+        std::string stage_id;
+        std::string parameter_id;
+        std::string value;
+    };
     struct NamMetadataEdit {
         std::size_t slot_index = 0U;
         std::string sha256;
@@ -138,6 +145,7 @@ struct Options {
     std::optional<NamSelection> initial_nam_selection;
     std::optional<NamPackSelection> initial_nam_pack_selection;
     std::optional<MbcProfileSelection> initial_mbc_profile_selection;
+    std::vector<ParameterEdit> parameter_edits;
     std::optional<NamMetadataEdit> nam_metadata_edit;
     std::filesystem::path save_as_path;
     tabletfx::nam::UserNamModelLibraryScan nam_library;
@@ -201,11 +209,14 @@ void print_usage(const char* program) {
         << "                         Required with either NAM import; stored with each exact-hash model.\n"
         << "  --nam-select SLOT SHA256 STAGE-ID\n"
         << "                         Assign an exact model to a saved NAM stage.\n"
-        << "  --save-as PATH         Required by --nam-select/--nam-pack-assign;\n"
-        << "                         also required by --mbc-profile.\n"
+        << "  --save-as PATH         Required by offline NAM, MBC, or parameter edits.\n"
         << "                         writes a new sibling and never replaces input.\n"
         << "  --mbc-profile STAGE-ID PROFILE-ID\n"
         << "                         Apply a saved MBC profile offline and save a sibling preset.\n"
+        << "  --set-stage-parameter STAGE-ID PARAMETER-ID VALUE\n"
+        << "                         Set a typed base-stage value offline; requires --save-as.\n"
+        << "  --set-scene-parameter SCENE-ID STAGE-ID PARAMETER-ID VALUE\n"
+        << "                         Set one typed scene override offline; requires --save-as.\n"
         << "  --input-calibration-profile FILE\n"
         << "                         Override the per-user profile file. The\n"
         << "                         default is XDG_CONFIG_HOME/multifx/input-calibration.json\n"
@@ -963,6 +974,45 @@ bool parse_options(int argc, char** argv, Options& options,
                     std::string(stage_id), std::string(profile_id)};
             continue;
         }
+        if (argument == "--set-stage-parameter" ||
+            argument == "--set-scene-parameter") {
+            const bool scene_scoped = argument == "--set-scene-parameter";
+            std::string scene_id;
+            if (scene_scoped) {
+                scene_id = next_value("--set-scene-parameter");
+                if (!error.empty()) return false;
+            }
+            const auto stage_id = next_value(argument.data());
+            if (!error.empty()) return false;
+            const auto parameter_id = next_value(argument.data());
+            if (!error.empty()) return false;
+            const auto value = next_value(argument.data());
+            if (!error.empty()) return false;
+            if ((scene_scoped && scene_id.empty()) || stage_id.empty() ||
+                parameter_id.empty() || value.empty() ||
+                (scene_scoped && scene_id.front() == '-') ||
+                stage_id.front() == '-' || parameter_id.front() == '-') {
+                error = std::string(argument) +
+                        " requires non-empty scene, stage, parameter, and value arguments";
+                return false;
+            }
+            const auto duplicate = std::find_if(
+                options.parameter_edits.begin(), options.parameter_edits.end(),
+                [&](const Options::ParameterEdit& edit) {
+                    return edit.scene_id == scene_id &&
+                           edit.stage_id == stage_id &&
+                           edit.parameter_id == parameter_id;
+                });
+            if (duplicate != options.parameter_edits.end()) {
+                error = std::string(argument) +
+                        " may target each scene/stage/parameter only once";
+                return false;
+            }
+            options.parameter_edits.push_back(Options::ParameterEdit{
+                std::move(scene_id), std::string(stage_id),
+                std::string(parameter_id), std::string(value)});
+            continue;
+        }
         if (argument == "--save-as") {
             const auto value = next_value("--save-as");
             if (!error.empty()) return false;
@@ -1202,8 +1252,10 @@ bool parse_options(int argc, char** argv, Options& options,
         options.initial_nam_selection.has_value() || has_nam_pack_selection;
     const bool has_mbc_profile_selection =
         options.initial_mbc_profile_selection.has_value();
+    const bool has_parameter_edits = !options.parameter_edits.empty();
     const bool has_offline_preset_selection =
-        has_any_nam_selection || has_mbc_profile_selection;
+        has_any_nam_selection || has_mbc_profile_selection ||
+        has_parameter_edits;
     if (options.initial_nam_selection && has_nam_pack_selection) {
         error = "--nam-select and --nam-pack-assign cannot be combined";
         return false;
@@ -1211,6 +1263,12 @@ bool parse_options(int argc, char** argv, Options& options,
     if (has_mbc_profile_selection &&
         (has_any_nam_selection || has_any_nam_import)) {
         error = "--mbc-profile cannot be combined with NAM import or selection";
+        return false;
+    }
+    if (has_parameter_edits &&
+        (has_any_nam_selection || has_mbc_profile_selection ||
+         has_any_nam_import || has_nam_metadata_edit)) {
+        error = "generic parameter edits cannot be combined with NAM or MBC profile operations";
         return false;
     }
     if (options.nam_import && has_nam_pack_import) {
@@ -1313,6 +1371,10 @@ bool parse_options(int argc, char** argv, Options& options,
         error = "--mbc-profile requires --preset";
         return false;
     }
+    if (has_parameter_edits && !preset_mode) {
+        error = "--set-stage-parameter and --set-scene-parameter require --preset";
+        return false;
+    }
     if (options.initial_nam_selection &&
         (has_any_nam_import || options.list_nam_models ||
          options.list_nam_packs ||
@@ -1360,6 +1422,28 @@ bool parse_options(int argc, char** argv, Options& options,
                 "with playback, routing, calibration, or library options";
         return false;
     }
+    if (has_parameter_edits &&
+        (options.list_nam_models || options.list_nam_packs ||
+         options.list_cabinet_irs || options.initial_cabinet_ir_selection ||
+         options.list_scenes || options.list_effects || options.list_ports ||
+         options.list_midi_ports || options.effect_explicit ||
+         options.scene_explicit || !options.input_calibration_profile_path.empty() ||
+         !options.calibration_reference_recording_path.empty() ||
+         options.manual_routing || !options.capture_ports.empty() ||
+         !options.playback_ports.empty() || !options.midi_input_port.empty() ||
+         !options.midi_binding_file_path.empty() ||
+         !options.midi_preset_slot_paths.empty() ||
+         !options.nam_user_library_path.empty() || !options.nam_pack_sources.empty() ||
+         !options.cabinet_ir_user_library_path.empty() ||
+         !options.cabinet_ir_factory_library_path.empty() ||
+         !options.cabinet_ir_recommendations_path.empty() ||
+         options.channels_explicit || options.calibration_reference_level_set ||
+         options.calibration_tone_explicit || options.calibration_source_explicit ||
+         options.client_explicit || has_global_audio_cli_override)) {
+        error = "generic parameter edits are offline preset commands and cannot be combined "
+                "with playback, routing, calibration, or library options";
+        return false;
+    }
     if (options.initial_nam_selection && options.save_as_path.empty()) {
         error = "--nam-select requires an explicit --save-as destination";
         return false;
@@ -1372,8 +1456,12 @@ bool parse_options(int argc, char** argv, Options& options,
         error = "--mbc-profile requires an explicit --save-as destination";
         return false;
     }
+    if (has_parameter_edits && options.save_as_path.empty()) {
+        error = "generic parameter edits require an explicit --save-as destination";
+        return false;
+    }
     if (!has_offline_preset_selection && !options.save_as_path.empty()) {
-        error = "--save-as is only valid with --nam-select, --nam-pack-assign, or --mbc-profile";
+        error = "--save-as requires an offline NAM, MBC profile, or parameter-edit command";
         return false;
     }
     if ((options.list_cabinet_irs || options.initial_cabinet_ir_selection) &&
@@ -1636,7 +1724,7 @@ bool refresh_nam_pack_library(Options& options, std::string& error) {
     return true;
 }
 
-bool resolve_nam_save_as_destination(
+bool resolve_offline_save_as_destination(
     const Options& options, const std::filesystem::path& absolute_input_path,
     std::filesystem::path& absolute_destination, std::string& error) {
     std::error_code filesystem_error;
@@ -1697,7 +1785,7 @@ bool save_nam_selection_as_new_preset(
     }
 
     std::filesystem::path absolute_destination;
-    if (!resolve_nam_save_as_destination(
+    if (!resolve_offline_save_as_destination(
             options, absolute_input_path, absolute_destination, error)) {
         return false;
     }
@@ -1741,7 +1829,7 @@ bool save_nam_pack_selection_as_new_preset(
     std::string& error) {
     const auto& selection = *options.initial_nam_pack_selection;
     std::filesystem::path absolute_destination;
-    if (!resolve_nam_save_as_destination(
+    if (!resolve_offline_save_as_destination(
             options, absolute_input_path, absolute_destination, error)) {
         return false;
     }
@@ -1786,7 +1874,7 @@ bool save_mbc_profile_as_new_preset(
     std::string& error) {
     const auto& selection = *options.initial_mbc_profile_selection;
     std::filesystem::path absolute_destination;
-    if (!resolve_nam_save_as_destination(
+    if (!resolve_offline_save_as_destination(
             options, absolute_input_path, absolute_destination, error)) {
         return false;
     }
@@ -1807,6 +1895,126 @@ bool save_mbc_profile_as_new_preset(
     std::cout << "Saved MBC profile: stage=" << selection.stage_id
               << " profile=" << selection.profile_id
               << " preset=" << absolute_destination << '\n';
+    return true;
+}
+
+bool parse_parameter_edit_value(const Parameter& existing,
+                                const std::string_view text,
+                                Parameter& replacement,
+                                std::string& error) {
+    replacement = existing;
+    switch (existing.type) {
+        case ParameterType::number: {
+            double value = 0.0;
+            if (!parse_finite_double(text, value)) {
+                error = "numeric preset parameter value must be finite and fully numeric";
+                return false;
+            }
+            replacement.value = value;
+            return true;
+        }
+        case ParameterType::boolean:
+            if (text == "true") {
+                replacement.value = true;
+                return true;
+            }
+            if (text == "false") {
+                replacement.value = false;
+                return true;
+            }
+            error = "boolean preset parameter value must be true or false";
+            return false;
+        case ParameterType::choice:
+            if (text.empty()) {
+                error = "choice preset parameter value must not be empty";
+                return false;
+            }
+            replacement.value = std::string(text);
+            return true;
+        case ParameterType::asset:
+            error = "asset parameters must be assigned through an asset library command";
+            return false;
+        case ParameterType::integer:
+        case ParameterType::string:
+            error = "integer and string preset parameters are not editable by this command";
+            return false;
+    }
+    error = "preset parameter has an unsupported type";
+    return false;
+}
+
+bool save_parameter_edits_as_new_preset(
+    Options& options, const std::filesystem::path& absolute_input_path,
+    std::string& error) {
+    std::filesystem::path absolute_destination;
+    if (!resolve_offline_save_as_destination(
+            options, absolute_input_path, absolute_destination, error)) {
+        return false;
+    }
+
+    auto candidate = options.preset_document;
+    std::vector<std::string> affected_scenes;
+    for (const auto& edit : options.parameter_edits) {
+        const auto stage = std::find_if(
+            candidate.stages.begin(), candidate.stages.end(),
+            [&edit](const Stage& item) { return item.id == edit.stage_id; });
+        if (stage == candidate.stages.end()) {
+            error = "parameter edit refers to an unknown stage: " + edit.stage_id;
+            return false;
+        }
+        const auto parameter = std::find_if(
+            stage->parameters.begin(), stage->parameters.end(),
+            [&edit](const Parameter& item) {
+                return item.id == edit.parameter_id;
+            });
+        if (parameter == stage->parameters.end()) {
+            error = "parameter edit refers to an unknown stage parameter: " +
+                    edit.parameter_id;
+            return false;
+        }
+        Parameter replacement;
+        if (!parse_parameter_edit_value(
+                *parameter, edit.value, replacement, error)) {
+            error = "could not parse " + edit.stage_id + "." +
+                    edit.parameter_id + ": " + error;
+            return false;
+        }
+        if (!tabletfx::audio::preset::set_stage_parameter(
+                candidate, edit.scene_id, edit.stage_id, replacement, error)) {
+            return false;
+        }
+        if (std::find(affected_scenes.begin(), affected_scenes.end(),
+                      edit.scene_id) == affected_scenes.end()) {
+            affected_scenes.push_back(edit.scene_id);
+        }
+    }
+
+    const auto channels = static_cast<std::uint16_t>(
+        candidate.routing.input_layout ==
+                tabletfx::audio::preset::ChannelLayout::stereo
+            ? 2U : 1U);
+    for (const auto& scene_id : affected_scenes) {
+        tabletfx::audio::PresetGraphRuntime validator;
+        if (!validator.configure(48000.0F, channels, 512U, error) ||
+            !validator.load_initial(candidate, scene_id,
+                                    options.preset_asset_root, error)) {
+            error = "parameter edit would make the " +
+                    (scene_id.empty() ? std::string("base preset graph")
+                                      : "scene '" + scene_id + "'") +
+                    " invalid: " + error;
+            return false;
+        }
+    }
+    if (!tabletfx::audio::preset::save_as_file(
+            absolute_destination, candidate, {absolute_input_path}, error)) {
+        return false;
+    }
+
+    options.preset_document = std::move(candidate);
+    options.preset_path = absolute_destination.string();
+    std::cout << "Saved " << options.parameter_edits.size()
+              << " typed preset parameter edit(s) to "
+              << absolute_destination << '\n';
     return true;
 }
 
@@ -3620,9 +3828,17 @@ int main(int argc, char** argv) {
             std::cerr << "Could not save the MBC profile: " << error << '\n';
             return 2;
         }
+        if (!options.parameter_edits.empty() &&
+            !save_parameter_edits_as_new_preset(
+                options, absolute_preset_path, error)) {
+            std::cerr << "Could not save preset parameter edits: "
+                      << error << '\n';
+            return 2;
+        }
         if (options.initial_nam_selection ||
             options.initial_nam_pack_selection ||
-            options.initial_mbc_profile_selection) return 0;
+            options.initial_mbc_profile_selection ||
+            !options.parameter_edits.empty()) return 0;
         if (options.initial_cabinet_ir_selection) {
             const auto& [collection, relative_path] =
                 *options.initial_cabinet_ir_selection;

@@ -278,6 +278,20 @@ latency, and memory reporting aligned across the interface and DSP.
   This is not a maximum-quota pack, cross-model-shape, Windows performance, or
   physical-device measurement. Operations stay off the audio callback and add
   0% callback DSP.
+- Linux/JACK supports typed offline edits to existing numeric, boolean, or
+  choice parameters in either the preset base or one named scene through
+  `--set-stage-parameter` / `--set-scene-parameter` plus explicit `--save-as`.
+  Asset parameters use their dedicated library commands; the generic editor
+  cannot create new parameters. It preserves the source and writes a new file
+  beside it so relative asset references remain valid. Before writing, the
+  host applies edits transactionally and builds each affected graph at 48 kHz
+  with one temporary prepared graph at a time. Invalid type/value, missing
+  stage/scene/parameter, unsupported graph, or unsafe/existing destination
+  leaves the source and destination unchanged. This is an offline CLI route,
+  not a graphical editor or Windows/browser parity claim. It starts no JACK
+  stream and calls no audio processor: 0% callback DSP, zero endpoint or
+  inter-effect conversions, and no audible latency. Temporary graph memory and
+  control-path CPU/RSS have not been measured.
 - The browser-local Cabinet IR library may store up to 64 user recommendations
   keyed by the complete NAM model SHA-256 and the exact indexed IR SHA-256. A
   persisted lock suppresses automatic recommendation changes; persisted bypass

@@ -1,0 +1,189 @@
+#!/usr/bin/env python3
+"""Exercise typed Linux/JACK preset parameter edits without opening JACK."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import tempfile
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+BASE_FIXTURE = ROOT / "tests/fixtures/linux_jack_host_cli.preset.json"
+
+
+def run_host(host: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [str(host), *arguments], check=False, capture_output=True,
+        text=True, timeout=30,
+    )
+
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        raise RuntimeError(message)
+
+
+def make_mbc_stage() -> dict[str, object]:
+    parameters: list[dict[str, object]] = [
+        {"id": "low_mid_crossover_hz", "type": "number", "value": 220},
+        {"id": "mid_high_crossover_hz", "type": "number", "value": 2800},
+        {"id": "crossover_slope", "type": "choice", "value": "12db-per-octave"},
+        {"id": "auto_attack_release", "type": "boolean", "value": False},
+    ]
+    for band in ("low", "mid", "high"):
+        parameters.extend([
+            {"id": f"{band}_threshold_db", "type": "number", "value": -24},
+            {"id": f"{band}_ratio", "type": "number", "value": 4},
+            {"id": f"{band}_knee_db", "type": "number", "value": 6},
+            {"id": f"{band}_attack_ms", "type": "number", "value": 5},
+            {"id": f"{band}_release_ms", "type": "number", "value": 120},
+            {"id": f"{band}_level_db", "type": "number", "value": 0},
+            {"id": f"{band}_detector", "type": "choice", "value": "peak"},
+            {"id": f"{band}_muted", "type": "boolean", "value": False},
+        ])
+    parameters.extend([
+        {"id": "output_level_db", "type": "number", "value": 0},
+        {"id": "balance_percent", "type": "number", "value": 0},
+        {"id": "bypass_mode", "type": "choice", "value": "thru"},
+        {"id": "cross_band_link", "type": "number", "value": 0},
+        {"id": "low_band_audio_high_pass", "type": "boolean", "value": False},
+        {"id": "peak_maximize", "type": "boolean", "value": False},
+        {"id": "mix", "type": "number", "value": 1},
+        {"id": "low_harmonic_mode", "type": "choice", "value": "clean"},
+        {"id": "mid_harmonic_mode", "type": "choice", "value": "clean"},
+        {"id": "high_harmonic_mode", "type": "choice", "value": "clean"},
+    ])
+    return {
+        "id": "stage.mbc", "effect_id": "multiband-compressor",
+        "effect_version": 2, "enabled": True, "parameters": parameters,
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--host", type=Path, required=True)
+    options = parser.parse_args()
+    host = options.host.resolve(strict=True)
+
+    with tempfile.TemporaryDirectory(prefix="multifx-linux-stage-edit-") as temporary:
+        root = Path(temporary)
+        source = root / "input.preset.json"
+        document = json.loads(BASE_FIXTURE.read_text(encoding="utf-8"))
+        document["schema_version"] = 11
+        document["stages"].append(make_mbc_stage())
+        document["output_dsp"] = {
+            "modulation": {
+                "enabled": False, "type": "chorus",
+                "voices": {
+                    "chorus": {"rate_hz": 1, "depth_percent": 35,
+                               "level_percent": 35},
+                    "tremolo": {"rate_hz": 4, "depth_percent": 55,
+                                "level_percent": 100},
+                    "phaser": {"rate_hz": 0.6, "depth_percent": 55,
+                                "level_percent": 65},
+                    "flanger": {"rate_hz": 0.25, "depth_percent": 35,
+                                "level_percent": 35},
+                },
+            },
+            "delay": {"enabled": False, "time_ms": 320,
+                      "feedback_percent": 25, "mix_percent": 18},
+            "reverb": {"enabled": False, "mode": "room",
+                       "time_seconds": 1.5, "predelay_ms": 12,
+                       "color_percent": 40, "mix_percent": 15},
+            "spread": {"enabled": False, "offset_ms": 15,
+                       "wobble_percent": 25, "crossover_hz": 130,
+                       "mix_percent": 100, "wobble_enabled": True,
+                       "crossover_enabled": True, "diffuse_enabled": True},
+        }
+        document["scenes"].append({
+            "id": "scene.mbc", "name": "MBC scene", "overrides": [],
+        })
+        source_bytes = (json.dumps(document, indent=2) + "\n").encode("utf-8")
+        source.write_bytes(source_bytes)
+
+        destination = root / "edited.preset.json"
+        edited = run_host(
+            host, "--preset", str(source),
+            "--set-stage-parameter", "boost-main", "gain_db", "6.5",
+            "--set-scene-parameter", "scene.lift", "boost-main", "gain_db", "12",
+            "--set-stage-parameter", "stage.mbc", "crossover_slope",
+            "24db-per-octave",
+            "--set-scene-parameter", "scene.mbc", "stage.mbc", "low_muted", "true",
+            "--save-as", str(destination),
+        )
+        require(edited.returncode == 0,
+                "typed parameter Save As failed: " + edited.stderr.strip())
+        require(source.read_bytes() == source_bytes,
+                "parameter Save As changed the source preset")
+        require(destination.is_file(), "parameter Save As did not create its destination")
+        output = json.loads(destination.read_text(encoding="utf-8"))
+        stages = {stage["id"]: stage for stage in output["stages"]}
+        boost_parameters = {item["id"]: item for item in stages["boost-main"]["parameters"]}
+        mbc_parameters = {item["id"]: item for item in stages["stage.mbc"]["parameters"]}
+        lift_overrides = output["scenes"][0]["overrides"]
+        lift = next(item for item in lift_overrides if item["stage_id"] == "boost-main")
+        lift_parameters = {item["id"]: item for item in lift["parameters"]}
+        mbc_scene = output["scenes"][1]["overrides"]
+        mbc = next(item for item in mbc_scene if item["stage_id"] == "stage.mbc")
+        mbc_scene_parameters = {item["id"]: item for item in mbc["parameters"]}
+        require(boost_parameters["gain_db"]["value"] == 6.5 and
+                lift_parameters["gain_db"]["value"] == 12 and
+                mbc_parameters["crossover_slope"]["value"] == "24db-per-octave" and
+                mbc_scene_parameters["low_muted"]["value"] is True,
+                "base/scene numeric, choice, or boolean edits were not preserved")
+
+        missing_save_as = run_host(
+            host, "--preset", str(source), "--set-stage-parameter",
+            "boost-main", "gain_db", "6",
+        )
+        require(missing_save_as.returncode == 2 and source.read_bytes() == source_bytes,
+                "parameter edit without explicit Save As was not rejected safely")
+
+        occupied = root / "occupied.preset.json"
+        occupied_bytes = b"preserve this existing user file\n"
+        occupied.write_bytes(occupied_bytes)
+        conflict = run_host(
+            host, "--preset", str(source), "--set-stage-parameter",
+            "boost-main", "gain_db", "6", "--save-as", str(occupied),
+        )
+        require(conflict.returncode == 2 and occupied.read_bytes() == occupied_bytes,
+                "parameter Save As overwrote an existing destination")
+
+        invalid = run_host(
+            host, "--preset", str(source), "--set-scene-parameter",
+            "missing-scene", "boost-main", "gain_db", "6",
+            "--save-as", str(root / "invalid.preset.json"),
+        )
+        require(invalid.returncode == 2 and
+                not (root / "invalid.preset.json").exists() and
+                source.read_bytes() == source_bytes,
+                "unknown scene created or changed a preset")
+
+        invalid_choice_path = root / "invalid-choice.preset.json"
+        invalid_choice = run_host(
+            host, "--preset", str(source), "--set-stage-parameter",
+            "stage.mbc", "crossover_slope", "unsupported-slope",
+            "--save-as", str(invalid_choice_path),
+        )
+        require(invalid_choice.returncode == 2 and
+                not invalid_choice_path.exists() and source.read_bytes() == source_bytes,
+                "runtime-invalid choice created or changed a preset")
+
+        invalid_number_path = root / "invalid-number.preset.json"
+        invalid_number = run_host(
+            host, "--preset", str(source), "--set-stage-parameter",
+            "boost-main", "gain_db", "999", "--save-as", str(invalid_number_path),
+        )
+        require(invalid_number.returncode == 2 and
+                not invalid_number_path.exists() and source.read_bytes() == source_bytes,
+                "runtime-invalid numeric parameter created or changed a preset")
+
+    print("Linux JACK typed stage-parameter Save As tests passed without JACK startup.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -140,6 +140,14 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
                 set_tests_properties(
                     tabletfx_linux_jack_host_mbc_profile_save_as
                     PROPERTIES TIMEOUT 60)
+                add_test(
+                    NAME tabletfx_linux_jack_host_stage_parameter_save_as
+                    COMMAND ${Python3_EXECUTABLE}
+                        "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_linux_jack_stage_parameter_save_as.py"
+                        --host $<TARGET_FILE:tabletfx_linux_jack_host>)
+                set_tests_properties(
+                    tabletfx_linux_jack_host_stage_parameter_save_as
+                    PROPERTIES TIMEOUT 60)
                 add_test(NAME tabletfx_linux_jack_host_nam_cli_assignment
                     COMMAND ${Python3_EXECUTABLE}
                         "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_linux_jack_nam_cli_assignment.py"
