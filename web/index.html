@@ -269,89 +269,89 @@
         <h3 id="output-dsp-title">Post-chain output effects · default off</h3>
         <p class="hint">This route sits after the pedal chain and before output gain, global EQ, and limiting. It does not add a pedal slot. Settings are prepared with the WASM chain, then changed through the same Float32 stream without endpoint format conversions.</p>
         <div class="effect-scene-controls">
-          <label for="output-modulation-enabled"><input id="output-modulation-enabled" type="checkbox"> Enable modulation</label>
-          <label for="output-modulation-type">Modulation type
+          <label for="output-modulation-enabled"><input id="output-modulation-enabled" type="checkbox"> <span data-locale-key="effect.output.enableModulation">Enable modulation</span></label>
+          <label for="output-modulation-type"><span data-locale-key="effect.output.modulationType">Modulation type</span>
             <select id="output-modulation-type">
-              <option value="chorus">Chorus</option>
-              <option value="tremolo">Tremolo</option>
-              <option value="phaser">Phaser</option>
-              <option value="flanger">Flanger</option>
+              <option value="chorus" data-locale-key="effect.output.modulation.chorus">Chorus</option>
+              <option value="tremolo" data-locale-key="effect.output.modulation.tremolo">Tremolo</option>
+              <option value="phaser" data-locale-key="effect.output.modulation.phaser">Phaser</option>
+              <option value="flanger" data-locale-key="effect.output.modulation.flanger">Flanger</option>
             </select>
           </label>
-          <label for="output-modulation-rate">Rate
+          <label for="output-modulation-rate"><span data-locale-key="effect.parameter.rate">Rate</span>
             <input id="output-modulation-rate" type="range" min="0.05" max="10" step="0.05" value="1">
             <output id="output-modulation-rate-value">1.00 Hz</output>
           </label>
-          <label for="output-modulation-depth">Depth
+          <label for="output-modulation-depth"><span data-locale-key="effect.parameter.depth">Depth</span>
             <input id="output-modulation-depth" type="range" min="0" max="100" step="1" value="35">
             <output id="output-modulation-depth-value">35%</output>
           </label>
-          <label for="output-modulation-level">Level
+          <label for="output-modulation-level"><span data-locale-key="effect.parameter.level">Level</span>
             <input id="output-modulation-level" type="range" min="0" max="100" step="1" value="35">
             <output id="output-modulation-level-value">35%</output>
           </label>
-          <label for="output-delay-enabled"><input id="output-delay-enabled" type="checkbox"> Enable output delay</label>
-          <label for="output-delay-time">Delay time
+          <label for="output-delay-enabled"><input id="output-delay-enabled" type="checkbox"> <span data-locale-key="effect.output.enableDelay">Enable output delay</span></label>
+          <label for="output-delay-time"><span data-locale-key="effect.output.delayTime">Delay time</span>
             <input id="output-delay-time" type="range" min="1" max="2000" step="1" value="320">
             <output id="output-delay-time-value">320 ms</output>
           </label>
-          <div class="delay-tap-control" aria-label="Post-chain output delay tap tempo">
+          <div class="delay-tap-control" aria-label="Post-chain output delay tap tempo" data-locale-aria-label="effect.output.delayTapLabel">
             <button class="button" id="output-delay-tap-tempo" type="button" aria-describedby="output-delay-tap-status">Tap Tempo</button>
-            <output id="output-delay-tap-status" aria-live="polite">Tap twice to set 30–300 BPM</output>
+            <output id="output-delay-tap-status" aria-live="polite" data-locale-key="effect.output.delayTapStatus">Tap twice to set 30–300 BPM</output>
           </div>
-          <label for="output-delay-feedback">Feedback
+          <label for="output-delay-feedback"><span data-locale-key="effect.parameter.feedback">Feedback</span>
             <input id="output-delay-feedback" type="range" min="0" max="95" step="1" value="25">
             <output id="output-delay-feedback-value">25%</output>
           </label>
-          <label for="output-delay-mix">Mix
+          <label for="output-delay-mix"><span data-locale-key="effect.parameter.mix">Mix</span>
             <input id="output-delay-mix" type="range" min="0" max="100" step="1" value="18">
             <output id="output-delay-mix-value">18%</output>
           </label>
-          <label for="output-reverb-enabled"><input id="output-reverb-enabled" type="checkbox"> Enable post-chain reverb</label>
-          <label for="output-reverb-mode">Reverb mode
+          <label for="output-reverb-enabled"><input id="output-reverb-enabled" type="checkbox"> <span data-locale-key="effect.output.enableReverb">Enable post-chain reverb</span></label>
+          <label for="output-reverb-mode"><span data-locale-key="effect.output.reverbMode">Reverb mode</span>
             <select id="output-reverb-mode">
-              <option value="room">Room</option>
-              <option value="plate">Plate</option>
-              <option value="large">Large</option>
-              <option value="spring">Spring</option>
+              <option value="room" data-locale-key="effect.output.reverb.room">Room</option>
+              <option value="plate" data-locale-key="effect.output.reverb.plate">Plate</option>
+              <option value="large" data-locale-key="effect.output.reverb.large">Large</option>
+              <option value="spring" data-locale-key="effect.output.reverb.spring">Spring</option>
             </select>
           </label>
-          <label for="output-reverb-time">Reverb time
+          <label for="output-reverb-time"><span data-locale-key="effect.output.reverbTime">Reverb time</span>
             <input id="output-reverb-time" type="range" min="0.2" max="10" step="0.1" value="1.5">
             <output id="output-reverb-time-value">1.5 s</output>
           </label>
-          <label for="output-reverb-predelay">Pre-delay
+          <label for="output-reverb-predelay"><span data-locale-key="effect.output.preDelay">Pre-delay</span>
             <input id="output-reverb-predelay" type="range" min="0" max="100" step="1" value="12">
             <output id="output-reverb-predelay-value">12 ms</output>
           </label>
-          <label for="output-reverb-color">Color
+          <label for="output-reverb-color"><span data-locale-key="effect.output.color">Color</span>
             <input id="output-reverb-color" type="range" min="0" max="100" step="1" value="40">
             <output id="output-reverb-color-value">40%</output>
           </label>
-          <label for="output-reverb-mix">Mix
+          <label for="output-reverb-mix"><span data-locale-key="effect.parameter.mix">Mix</span>
             <input id="output-reverb-mix" type="range" min="0" max="100" step="1" value="15">
             <output id="output-reverb-mix-value">15%</output>
           </label>
-          <label for="output-spread-enabled"><input id="output-spread-enabled" type="checkbox"> Enable stereo spread</label>
-          <label for="output-spread-offset">Spread offset
+          <label for="output-spread-enabled"><input id="output-spread-enabled" type="checkbox"> <span data-locale-key="effect.output.enableStereoSpread">Enable stereo spread</span></label>
+          <label for="output-spread-offset"><span data-locale-key="effect.output.spreadOffset">Spread offset</span>
             <input id="output-spread-offset" type="range" min="-24" max="24" step="0.1" value="15">
             <output id="output-spread-offset-value">15.0 ms</output>
           </label>
-          <label for="output-spread-wobble">Wobble depth
+          <label for="output-spread-wobble"><span data-locale-key="effect.output.wobbleDepth">Wobble depth</span>
             <input id="output-spread-wobble" type="range" min="0" max="100" step="1" value="25">
             <output id="output-spread-wobble-value">25%</output>
           </label>
-          <label for="output-spread-crossover">Crossover
+          <label for="output-spread-crossover"><span data-locale-key="effect.parameter.crossover">Crossover</span>
             <input id="output-spread-crossover" type="range" min="32.5" max="520" step="0.5" value="130">
             <output id="output-spread-crossover-value">130 Hz</output>
           </label>
-          <label for="output-spread-mix">Spread mix
+          <label for="output-spread-mix"><span data-locale-key="effect.output.spreadMix">Spread mix</span>
             <input id="output-spread-mix" type="range" min="0" max="100" step="1" value="100">
             <output id="output-spread-mix-value">100%</output>
           </label>
-          <label for="output-spread-wobble-enabled"><input id="output-spread-wobble-enabled" type="checkbox" checked> Wobble enabled</label>
-          <label for="output-spread-crossover-enabled"><input id="output-spread-crossover-enabled" type="checkbox" checked> Low-frequency crossover enabled</label>
-          <label for="output-spread-diffuse-enabled"><input id="output-spread-diffuse-enabled" type="checkbox" checked> Diffusion enabled</label>
+          <label for="output-spread-wobble-enabled"><input id="output-spread-wobble-enabled" type="checkbox" checked> <span data-locale-key="effect.output.wobbleEnabled">Wobble enabled</span></label>
+          <label for="output-spread-crossover-enabled"><input id="output-spread-crossover-enabled" type="checkbox" checked> <span data-locale-key="effect.output.crossoverEnabled">Low-frequency crossover enabled</span></label>
+          <label for="output-spread-diffuse-enabled"><input id="output-spread-diffuse-enabled" type="checkbox" checked> <span data-locale-key="effect.output.diffusionEnabled">Diffusion enabled</span></label>
           <output id="output-dsp-status" role="status" aria-live="polite">Output effects are off.</output>
         </div>
       </section>

@@ -178,6 +178,62 @@ async function run() {
       missingProductionLabels.length === 0,
     `Every production descriptor parameter should have a localizable visible label: ` +
       `${productionControls.length}/${visibleParameters.length}, missing ${missingProductionLabels.join(", ")}.`);
+    const effectPanel = appDocument.querySelector("#output-dsp-title")?.closest(".effect-parameter-group");
+    assert(effectPanel, "The production post-chain output controls should be present for localization coverage.");
+    const unresolvedPanelText = [];
+    for (const label of effectPanel.querySelectorAll("label:not(.effect-row)")) {
+      if (label.querySelector("[data-effect-descriptor][data-effect-parameter]")) continue;
+      const walker = appDocument.createTreeWalker(label, NodeFilter.SHOW_TEXT);
+      let textNode = walker.nextNode();
+      while (textNode) {
+        const text = textNode.textContent.trim();
+        const parent = textNode.parentElement;
+        if (text && !parent.closest("[data-locale-key]") &&
+            !parent.closest("output, small, option, button, script, style")) {
+          unresolvedPanelText.push(`${label.htmlFor || label.className || "label"}: ${text}`);
+        }
+        textNode = walker.nextNode();
+      }
+    }
+    const unresolvedPanelOptions = [...effectPanel.querySelectorAll("select:not(#effect-scene-slot):not([data-effect-descriptor]) option")]
+      .filter((option) => !option.hasAttribute("data-locale-key"))
+      .map((option) => `${option.parentElement.id || "select"}: ${option.textContent.trim()}`);
+    const unresolvedPanelAria = [...effectPanel.querySelectorAll("[aria-label]")]
+      .filter((element) => !element.hasAttribute("data-locale-aria-label"))
+      .map((element) => `${element.id || element.className || element.tagName}: ${element.getAttribute("aria-label")}`);
+    assert(unresolvedPanelText.length === 0 && unresolvedPanelOptions.length === 0 &&
+      unresolvedPanelAria.length === 0,
+    `Unlocalized post-chain output labels/options/ARIA remain: labels=${unresolvedPanelText.length} ` +
+      `${unresolvedPanelText.slice(0, 80).join(" | ")}; options=${unresolvedPanelOptions.length} ` +
+      `${unresolvedPanelOptions.slice(0, 80).join(" | ")}; aria=${unresolvedPanelAria.length} ` +
+      `${unresolvedPanelAria.slice(0, 80).join(" | ")}.`);
+    const panelCatalog = createLocaleCatalog({
+      storage: { getItem: () => null, setItem: () => {} },
+      systemLanguages: ["en-US"],
+    });
+    const panelControls = [...effectPanel.querySelectorAll("input, select, textarea")];
+    const panelValuesBeforeLocale = panelControls.map((control) => ({
+      value: control.value,
+      checked: control.checked,
+      selectedIndex: control.selectedIndex,
+    }));
+    applyLocaleBindings(effectPanel, panelCatalog);
+    assert(panelCatalog.select("id"), "The effect-panel locale test should select Indonesian.");
+    applyLocaleBindings(effectPanel, panelCatalog);
+    const panelLocalePacks = panelCatalog.available.filter((pack) =>
+      pack.locale === "en" || pack.locale === "id");
+    const unresolvedLocaleKeys = [...effectPanel.querySelectorAll("[data-locale-key], [data-locale-aria-label]")]
+      .map((element) => element.getAttribute("data-locale-key") ||
+        element.getAttribute("data-locale-aria-label"))
+      .filter((key) => panelLocalePacks.some((pack) => typeof pack.messages[key] !== "string"));
+    const localizedEnableModulation = effectPanel.querySelector(
+      '[data-locale-key="effect.output.enableModulation"]');
+    assert(unresolvedLocaleKeys.length === 0 && panelControls.every((control, index) =>
+      control.value === panelValuesBeforeLocale[index].value &&
+      control.checked === panelValuesBeforeLocale[index].checked &&
+      control.selectedIndex === panelValuesBeforeLocale[index].selectedIndex) &&
+      localizedEnableModulation?.textContent === panelCatalog.get("effect.output.enableModulation"),
+    `Post-chain output locale switching should have EN/ID keys and preserve control state: ${unresolvedLocaleKeys.join(", ")}.`);
     let liveInput = null;
     let liveSelect = null;
     for (const descriptor of descriptorManifest.effects) {

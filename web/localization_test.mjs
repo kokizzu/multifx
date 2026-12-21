@@ -160,21 +160,26 @@ test("aggregate storage limit rejects an import without changing the last valid 
   const allMessages = Object.fromEntries(
     Object.keys(catalog.available[0].messages).map((key) => [key, "x".repeat(30)]),
   );
-  for (let index = 0; index < 5; index += 1) {
-    catalog.import(JSON.stringify({
-      version: 1,
-      locale: `xy-${String.fromCharCode(65 + index)}A`,
-      name: `Pack ${index}`,
-      messages: allMessages,
-    }));
+  let rejectedForAggregateSize = false;
+  for (let index = 0; index < 8; index += 1) {
+    const priorLocale = catalog.current.locale;
+    const priorPackCount = catalog.available.length;
+    try {
+      catalog.import(JSON.stringify({
+        version: 1,
+        locale: `xy-${String.fromCharCode(65 + index)}A`,
+        name: `Pack ${index}`,
+        messages: allMessages,
+      }));
+    } catch (error) {
+      assert.match(error.message, /total size limit/);
+      assert.equal(catalog.current.locale, priorLocale);
+      assert.equal(catalog.available.length, priorPackCount);
+      rejectedForAggregateSize = true;
+      break;
+    }
   }
-  const priorLocale = catalog.current.locale;
-  assert.throws(() => catalog.import(JSON.stringify({
-    version: 1,
-    locale: "xy-FA",
-    name: "Pack 5",
-    messages: allMessages,
-  })), /total size limit/);
-  assert.equal(catalog.current.locale, priorLocale);
-  assert.equal(catalog.available.length, 7);
+  assert.equal(rejectedForAggregateSize, true,
+    "The total storage limit should reject a valid pack before the per-pack count limit.");
+  assert.ok(catalog.available.length > 2, "Several individually valid packs should fit first.");
 });
