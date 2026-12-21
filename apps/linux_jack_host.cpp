@@ -106,6 +106,10 @@ struct Options {
         std::string sha256;
         std::string stage_id;
     };
+    struct MbcProfileSelection {
+        std::string stage_id;
+        std::string profile_id;
+    };
     struct NamMetadataEdit {
         std::size_t slot_index = 0U;
         std::string sha256;
@@ -133,6 +137,7 @@ struct Options {
     tabletfx::audio::preset::AssetProvenance nam_import_provenance;
     std::optional<NamSelection> initial_nam_selection;
     std::optional<NamPackSelection> initial_nam_pack_selection;
+    std::optional<MbcProfileSelection> initial_mbc_profile_selection;
     std::optional<NamMetadataEdit> nam_metadata_edit;
     std::filesystem::path save_as_path;
     tabletfx::nam::UserNamModelLibraryScan nam_library;
@@ -197,7 +202,10 @@ void print_usage(const char* program) {
         << "  --nam-select SLOT SHA256 STAGE-ID\n"
         << "                         Assign an exact model to a saved NAM stage.\n"
         << "  --save-as PATH         Required by --nam-select/--nam-pack-assign;\n"
+        << "                         also required by --mbc-profile.\n"
         << "                         writes a new sibling and never replaces input.\n"
+        << "  --mbc-profile STAGE-ID PROFILE-ID\n"
+        << "                         Apply a saved MBC profile offline and save a sibling preset.\n"
         << "  --input-calibration-profile FILE\n"
         << "                         Override the per-user profile file. The\n"
         << "                         default is XDG_CONFIG_HOME/multifx/input-calibration.json\n"
@@ -933,6 +941,28 @@ bool parse_options(int argc, char** argv, Options& options,
                 std::string(pack_id), std::string(hash), std::string(stage_id)};
             continue;
         }
+        if (argument == "--mbc-profile") {
+            const auto stage_id = next_value("--mbc-profile");
+            if (!error.empty()) return false;
+            const auto profile_id = next_value("--mbc-profile");
+            if (!error.empty()) return false;
+            if (stage_id.empty() || stage_id.front() == '-') {
+                error = "--mbc-profile requires an explicit MBC stage ID";
+                return false;
+            }
+            if (profile_id.empty() || profile_id.front() == '-') {
+                error = "--mbc-profile requires an explicit profile ID";
+                return false;
+            }
+            if (options.initial_mbc_profile_selection) {
+                error = "--mbc-profile may be specified only once";
+                return false;
+            }
+            options.initial_mbc_profile_selection =
+                Options::MbcProfileSelection{
+                    std::string(stage_id), std::string(profile_id)};
+            continue;
+        }
         if (argument == "--save-as") {
             const auto value = next_value("--save-as");
             if (!error.empty()) return false;
@@ -1170,8 +1200,17 @@ bool parse_options(int argc, char** argv, Options& options,
         options.initial_nam_pack_selection.has_value();
     const bool has_any_nam_selection =
         options.initial_nam_selection.has_value() || has_nam_pack_selection;
+    const bool has_mbc_profile_selection =
+        options.initial_mbc_profile_selection.has_value();
+    const bool has_offline_preset_selection =
+        has_any_nam_selection || has_mbc_profile_selection;
     if (options.initial_nam_selection && has_nam_pack_selection) {
         error = "--nam-select and --nam-pack-assign cannot be combined";
+        return false;
+    }
+    if (has_mbc_profile_selection &&
+        (has_any_nam_selection || has_any_nam_import)) {
+        error = "--mbc-profile cannot be combined with NAM import or selection";
         return false;
     }
     if (options.nam_import && has_nam_pack_import) {
@@ -1270,6 +1309,10 @@ bool parse_options(int argc, char** argv, Options& options,
         error = "--nam-pack-assign requires --preset";
         return false;
     }
+    if (has_mbc_profile_selection && !preset_mode) {
+        error = "--mbc-profile requires --preset";
+        return false;
+    }
     if (options.initial_nam_selection &&
         (has_any_nam_import || options.list_nam_models ||
          options.list_nam_packs ||
@@ -1295,6 +1338,28 @@ bool parse_options(int argc, char** argv, Options& options,
         error = "--nam-pack-assign cannot be combined with playback, calibration, or listing options";
         return false;
     }
+    if (has_mbc_profile_selection &&
+        (options.list_nam_models || options.list_nam_packs ||
+         options.list_cabinet_irs || options.initial_cabinet_ir_selection ||
+         options.list_scenes || options.list_effects || options.list_ports ||
+         options.list_midi_ports || options.effect_explicit ||
+         !options.input_calibration_profile_path.empty() ||
+         !options.calibration_reference_recording_path.empty() ||
+         options.manual_routing || !options.capture_ports.empty() ||
+         !options.playback_ports.empty() || !options.midi_input_port.empty() ||
+         !options.midi_binding_file_path.empty() ||
+         !options.midi_preset_slot_paths.empty() ||
+         !options.nam_user_library_path.empty() || !options.nam_pack_sources.empty() ||
+         !options.cabinet_ir_user_library_path.empty() ||
+         !options.cabinet_ir_factory_library_path.empty() ||
+         !options.cabinet_ir_recommendations_path.empty() ||
+         options.channels_explicit || options.calibration_reference_level_set ||
+         options.calibration_tone_explicit || options.calibration_source_explicit ||
+         options.client_explicit || has_global_audio_cli_override)) {
+        error = "--mbc-profile is an offline preset command and cannot be combined "
+                "with playback, routing, calibration, or library options";
+        return false;
+    }
     if (options.initial_nam_selection && options.save_as_path.empty()) {
         error = "--nam-select requires an explicit --save-as destination";
         return false;
@@ -1303,8 +1368,12 @@ bool parse_options(int argc, char** argv, Options& options,
         error = "--nam-pack-assign requires an explicit --save-as destination";
         return false;
     }
-    if (!has_any_nam_selection && !options.save_as_path.empty()) {
-        error = "--save-as is only valid with --nam-select or --nam-pack-assign";
+    if (has_mbc_profile_selection && options.save_as_path.empty()) {
+        error = "--mbc-profile requires an explicit --save-as destination";
+        return false;
+    }
+    if (!has_offline_preset_selection && !options.save_as_path.empty()) {
+        error = "--save-as is only valid with --nam-select, --nam-pack-assign, or --mbc-profile";
         return false;
     }
     if ((options.list_cabinet_irs || options.initial_cabinet_ir_selection) &&
@@ -1708,6 +1777,35 @@ bool save_nam_pack_selection_as_new_preset(
     std::cout << "Saved NAM pack assignment: pack_id=" << selection.pack_id
               << " stage=" << selection.stage_id
               << " sha256=" << attached.asset.sha256
+              << " preset=" << absolute_destination << '\n';
+    return true;
+}
+
+bool save_mbc_profile_as_new_preset(
+    Options& options, const std::filesystem::path& absolute_input_path,
+    std::string& error) {
+    const auto& selection = *options.initial_mbc_profile_selection;
+    std::filesystem::path absolute_destination;
+    if (!resolve_nam_save_as_destination(
+            options, absolute_input_path, absolute_destination, error)) {
+        return false;
+    }
+
+    auto candidate = options.preset_document;
+    if (!tabletfx::audio::linux_jack::apply_multiband_compressor_profile(
+            candidate, options.initial_scene, selection.stage_id,
+            selection.profile_id, error)) {
+        return false;
+    }
+    if (!tabletfx::audio::preset::save_as_file(
+            absolute_destination, candidate, {absolute_input_path}, error)) {
+        return false;
+    }
+
+    options.preset_document = std::move(candidate);
+    options.preset_path = absolute_destination.string();
+    std::cout << "Saved MBC profile: stage=" << selection.stage_id
+              << " profile=" << selection.profile_id
               << " preset=" << absolute_destination << '\n';
     return true;
 }
@@ -3516,8 +3614,15 @@ int main(int argc, char** argv) {
                       << error << '\n';
             return 2;
         }
+        if (options.initial_mbc_profile_selection &&
+            !save_mbc_profile_as_new_preset(
+                options, absolute_preset_path, error)) {
+            std::cerr << "Could not save the MBC profile: " << error << '\n';
+            return 2;
+        }
         if (options.initial_nam_selection ||
-            options.initial_nam_pack_selection) return 0;
+            options.initial_nam_pack_selection ||
+            options.initial_mbc_profile_selection) return 0;
         if (options.initial_cabinet_ir_selection) {
             const auto& [collection, relative_path] =
                 *options.initial_cabinet_ir_selection;

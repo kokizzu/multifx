@@ -1,6 +1,7 @@
 .PHONY: build-linux-jack-host test-linux-jack-host \
 	build-linux-jack-preset-graph test-linux-jack-preset-graph \
-	test-linux-jack-nam-library test-linux-jack-preset-share
+	test-linux-jack-nam-library test-linux-jack-preset-share \
+	test-linux-jack-mbc-profile-save-as
 
 # Linux real-time audio backends and host-side callback adapter checks.
 build-linux-jack-host:
@@ -17,6 +18,10 @@ test-linux-jack-nam-library:
 # Portable preset-share commands run without opening a JACK audio endpoint.
 test-linux-jack-preset-share:
 	$(PYTHON) scripts/linux_jack_host.py preset-share-test
+
+# Saved MBC profile selection and Save As run offline, without opening JACK.
+test-linux-jack-mbc-profile-save-as:
+	$(PYTHON) scripts/linux_jack_host.py mbc-profile-save-as-test
 
 # This portable preset-graph bridge and prerecorded-audio test do not require
 # JACK development headers or a running JACK server.
