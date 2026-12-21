@@ -1583,6 +1583,23 @@ verify-tonegrid-cabinet-ir-index-checkpoint:
 test-tonegrid-cabinet-ir-index-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_cabinet_ir_index_checkpoint.py
 
+# Native Cabinet IR scan, index, and packaging resource results.
+.PHONY: plan-tonegrid-cabinet-ir-resource-checkpoint \
+	apply-tonegrid-cabinet-ir-resource-checkpoint \
+	verify-tonegrid-cabinet-ir-resource-checkpoint \
+	test-tonegrid-cabinet-ir-resource-checkpoint
+plan-tonegrid-cabinet-ir-resource-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_cabinet_ir_resource_checkpoint.py plan
+
+apply-tonegrid-cabinet-ir-resource-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_cabinet_ir_resource_checkpoint.py apply
+
+verify-tonegrid-cabinet-ir-resource-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_cabinet_ir_resource_checkpoint.py verify
+
+test-tonegrid-cabinet-ir-resource-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_cabinet_ir_resource_checkpoint.py
+
 # Published native Cabinet IR preset-asset packaging implementation record.
 .PHONY: plan-tonegrid-cabinet-ir-packaging-checkpoint \
 	apply-tonegrid-cabinet-ir-packaging-checkpoint \

@@ -280,6 +280,21 @@ latency, and memory reporting aligned across the interface and DSP.
   callback DSP; transition-overlap CPU is unmeasured. Native and desktop
   graphical picker/state flows, Android full-app integration, asset-bearing
   physical Windows/Linux playback, and transition-overlap CPU remain open.
+- `make -s bench-cabinet-ir-library` measures the native scan/hash/decode,
+  persistent-index refresh/load, and content-addressed package control paths
+  with generated valid local WAV files. On one Linux Ryzen 9 5950X Release
+  host, warm-cache average scan time for 1/8/32/128 entries at 256 KiB each is
+  0.965/7.369/28.575/115.707 ms; index refresh is
+  2.479/18.080/30.732/118.135 ms, and cached index load is
+  0.029/0.070/0.260/0.943 ms. The 128-entry case totals 32 MiB. A generated
+  maximum-size 16 MiB WAV with 2 s of 192 kHz stereo Float32 audio averages
+  58.369 ms scan, 97.947 ms refresh, and 0.029 ms cached load; exact-hash
+  package create/reuse averages 171.347/143.070 ms. One-millisecond sampled
+  process RSS peaks at 39,108,608 B, including the process/runtime allocator
+  baseline. The 512 MiB aggregate scan cap, cold storage, independent-run
+  medians, and physical Windows performance are not measured. MinGW plus Wine
+  smoke passes. All operations stay off callback and add 0% callback DSP, no
+  audio buffer, fixed latency, or endpoint/inter-effect conversion.
 - Implement project-authored algorithms and UI/workflows using the project’s
   own code, tests, defaults, and performance measurements. ToneGrid's original
   code is AGPL-3.0-only, and its bundled NAM captures, IRs, lesson media, logos,

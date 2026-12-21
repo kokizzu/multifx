@@ -561,10 +561,25 @@ playback is rejected without stopping playback or changing the active IR.
 Loading a different IR still requires playback to be stopped; this does not
 claim a gapless live IR replacement. The browser library adds no DSP operation,
 callback state or buffer, format conversion, or algorithmic latency. It remains
-separate from preset asset references. Native user/factory folders, safe
-relative-path and symlink rules, recommendation and lock/bypass metadata,
-capture association, preset restore, and Windows/Linux/Android host integration
-remain open. Keep those gaps visible and measure each host as it is added.
+separate from preset asset references. The native user/factory scanner,
+persistent metadata index, safe relative paths and symlink checks, exact-hash
+preset packaging/association, and Windows/Linux CLI listing and startup
+selection are implemented. The native library is not a graphical cross-host
+workflow. The generated-WAV benchmark `make -s bench-cabinet-ir-library`
+measures these control paths off the audio callback. On one Linux Ryzen 9
+5950X Release host, warm-cache average scan/hash/decode time for 1/8/32/128
+entries at 256 KiB each is 0.965/7.369/28.575/115.707 ms; index refresh is
+2.479/18.080/30.732/118.135 ms, and cached index load is
+0.029/0.070/0.260/0.943 ms. The 128-entry case scans 32 MiB. A generated
+16 MiB WAV with 2 seconds of 192 kHz stereo Float32 audio averages 58.369 ms
+for scan, 97.947 ms for refresh, and 0.029 ms for cached load; exact-hash
+package creation/reuse averages 171.347/143.070 ms. One-millisecond sampled
+process RSS peaks at 39,108,608 B, including runtime/allocator state; brief
+peaks can be missed. The 512 MiB aggregate cap and physical Windows performance
+were not measured. MinGW plus Wine smoke passes. These control paths add 0%
+audio-callback DSP and no audio buffer, endpoint conversion, or fixed latency.
+Native graphical pickers, Android app integration, physical playback, and
+human listening remain open.
 
 ToneGrid's `NamQuality.h` stores a version-1 Lite preference and calls
 `SetSlimmableSize(0.0)` for Lite or `SetSlimmableSize(1.0)` for Full on the
