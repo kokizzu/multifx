@@ -28,6 +28,32 @@ import {
   PRESET_DIAGNOSTIC_EVENT,
   publishBrowserPresetDiagnosticSummary,
 } from "./preset_diagnostic.js";
+import { createLocaleCatalog } from "./localization.mjs";
+import {
+  applyLiveLocale,
+  listenForLiveLocaleChanges,
+  setLocalizedStatus,
+  setUnlocalizedStatus,
+} from "./live_localization.mjs";
+
+let appLocaleStorage = null;
+try {
+  appLocaleStorage = window.localStorage;
+} catch {
+  // The browser UI remains available in English when storage is disabled.
+}
+const appLocaleCatalog = createLocaleCatalog({
+  storage: appLocaleStorage,
+  systemLanguages: navigator.languages ?? [navigator.language],
+});
+let activeEffectDescriptorManifest = null;
+listenForLiveLocaleChanges({
+  eventTarget: window,
+  root: document,
+  catalog: appLocaleCatalog,
+  getManifest: () => activeEffectDescriptorManifest,
+});
+applyLiveLocale(document, appLocaleCatalog);
 
 const jamFretboardRoot = document.querySelector("#jam-fretboard");
 if (jamFretboardRoot) mountJamFretboard(jamFretboardRoot);
@@ -8872,8 +8898,8 @@ function finalizeSessionRecording(recorder, result) {
     let toneSnapshotText = null;
     let toneBlob = null;
     let manifestBlob = null;
-    let toneSnapshotStatus = "· recording-start tone snapshot ready";
-    let manifestStatus = "· portable take manifest ready";
+    let toneSnapshotStatus = { localeKey: "recording.status.toneFragmentReady" };
+    let manifestStatus = { localeKey: "recording.status.manifestFragmentReady" };
     try {
       toneSnapshotText = completeSessionToneSnapshot(
         recorder.toneSnapshotText,
@@ -8887,8 +8913,8 @@ function finalizeSessionRecording(recorder, result) {
       );
       toneBlob = new Blob([toneSnapshotText], { type: "application/json" });
     } catch {
-      toneSnapshotStatus = "· recording-start tone snapshot could not be finalized";
-      manifestStatus = "· portable take manifest could not be created";
+      toneSnapshotStatus = { localeKey: "recording.status.toneFragmentUnavailable" };
+      manifestStatus = { localeKey: "recording.status.manifestFragmentUnavailable" };
     }
     if (toneSnapshotText) {
       try {
@@ -8904,18 +8930,27 @@ function finalizeSessionRecording(recorder, result) {
         });
         manifestBlob = new Blob([manifest.manifestText], { type: "application/json" });
       } catch {
-        manifestStatus = "· portable take manifest could not be created";
+        manifestStatus = { localeKey: "recording.status.manifestFragmentUnavailable" };
       }
     }
     presentSessionRecordingResult(result, fileNames, toneBlob, manifestBlob);
     const seconds = result.frames / result.sampleRate;
     const dropped = Number(result.droppedFrames) || 0;
-    sessionRecordStatus.textContent = dropped > 0
-      ? `Both tracks stop at the same first queue overflow · ${dropped} frames dropped · ${seconds.toFixed(2)} s aligned · ${bytesLabel(result.totalWavBytes)} combined PCM16 WAV data ${toneSnapshotStatus} ${manifestStatus}.`
-      : `Aligned DI + processed pair ready · ${seconds.toFixed(2)} s · ${result.dryChannels} dry / ${result.channels} processed channels at ${result.sampleRate} Hz · ${bytesLabel(result.totalWavBytes)} combined PCM16 WAV data ${toneSnapshotStatus} ${manifestStatus}.`;
+    setLocalizedStatus(sessionRecordStatus, appLocaleCatalog,
+      dropped > 0 ? "recording.status.pairDropped" : "recording.status.pairReady", {
+        dropped,
+        seconds: seconds.toFixed(2),
+        dryChannels: result.dryChannels,
+        processedChannels: result.channels,
+        rate: result.sampleRate,
+        bytes: bytesLabel(result.totalWavBytes),
+        toneStatus: toneSnapshotStatus,
+        manifestStatus,
+      });
   } else {
-    sessionRecordStatus.textContent = result?.message ||
-      "No aligned dry and processed audio pair was captured. Start playback while recording, then stop to export.";
+    if (result?.message) setUnlocalizedStatus(sessionRecordStatus, result.message);
+    else setLocalizedStatus(sessionRecordStatus, appLocaleCatalog,
+      "recording.status.noPair");
   }
   updateSessionRecorderButtons();
 }
@@ -8929,7 +8964,7 @@ async function importSessionRecordingFiles(files) {
     if (sessionRecorder) throw new Error("Stop recording before importing a take.");
     let importedToneScene = null;
     let toneUnavailableReason = "";
-    let toneStatus = "Tone snapshot unsupported by this browser's current effect catalog or scene fields; audio import succeeded and active audio was not changed.";
+    let toneStatusKey = "recording.status.toneSnapshotUnavailable";
     try {
       const snapshotScene = parseSessionToneSnapshotForApply(
         restored.toneSnapshotText,
@@ -8948,7 +8983,7 @@ async function importSessionRecordingFiles(files) {
       });
       if (!importedToneScene) throw new TypeError("Supported browser tone is missing.");
       sessionRecordToneApplyUnavailableReason = "";
-      toneStatus = "Supported browser tone subset is available. Click Apply supported start tone to load those browser controls. Model/IR assets, device calibration, and controller bindings are not restored.";
+      toneStatusKey = "recording.status.toneSnapshotAvailable";
     } catch (error) {
       importedToneScene = null;
       toneUnavailableReason = error.message || String(error);
@@ -8966,7 +9001,14 @@ async function importSessionRecordingFiles(files) {
     sessionRecordImportedToneScene = importedToneScene;
     sessionRecordToneApplyUnavailableReason = toneUnavailableReason;
     sessionRecordToneApplyButton.hidden = !importedToneScene;
-    sessionRecordStatus.textContent = `Restored local take · ${restored.frames} frames at ${restored.sampleRate} Hz · ${restored.dryChannels} dry / ${restored.channels} processed channels · source WAV files retained · ${toneStatus}`;
+    setLocalizedStatus(sessionRecordStatus, appLocaleCatalog,
+      "recording.status.takeRestored", {
+        frames: restored.frames,
+        rate: restored.sampleRate,
+        dryChannels: restored.dryChannels,
+        processedChannels: restored.channels,
+        toneStatus: { localeKey: toneStatusKey },
+      });
     return restored;
   } finally {
     sessionRecordImportBusy = false;
@@ -8982,7 +9024,8 @@ async function exportSelectedSessionRecordingRange() {
   const startFrame = sessionRecordRangeStart.valueAsNumber;
   const endFrame = sessionRecordRangeEnd.valueAsNumber;
   sessionRecordRangeExport.disabled = true;
-  sessionRecordStatus.textContent = `Preparing the aligned range [${startFrame}, ${endFrame}) off the audio callback…`;
+  setLocalizedStatus(sessionRecordStatus, appLocaleCatalog,
+    "recording.status.rangePreparing", { start: startFrame, end: endFrame });
   try {
     const trimmed = await trimSessionRecorderPair(result, startFrame, endFrame);
     const filenameTime = new Date().toISOString().replaceAll(":", "-");
@@ -8999,7 +9042,13 @@ async function exportSelectedSessionRecordingRange() {
       `multifx-processed-frames-${trimmed.startFrame}-${trimmed.endFrame}-${filenameTime}.wav`;
     sessionRecordTrimDownload.hidden = false;
     sessionRecordTrimResult = trimmed;
-    sessionRecordStatus.textContent = `Aligned range [${trimmed.startFrame}, ${trimmed.endFrame}) exported from both full takes · ${trimmed.frames} frames · ${(trimmed.frames / trimmed.sampleRate).toFixed(3)} s.`;
+    setLocalizedStatus(sessionRecordStatus, appLocaleCatalog,
+      "recording.status.rangeExported", {
+        start: trimmed.startFrame,
+        end: trimmed.endFrame,
+        frames: trimmed.frames,
+        seconds: (trimmed.frames / trimmed.sampleRate).toFixed(3),
+      });
     return trimmed;
   } finally {
     updateSessionRecorderButtons();
@@ -9024,7 +9073,11 @@ async function startSessionRecording() {
       if (message.type === "started") {
         updateSessionRecorderButtons();
         const maxPairWavBytes = 2 * (44 + message.maximumFrames * message.channels * 2);
-        sessionRecordStatus.textContent = `Aligned dry and processed capture is live; pre-play silence is retained in both tracks. A start-tone JSON snapshot will be paired with the WAVs. Press Play to start · fixed ring ${bytesLabel(message.ringBytes)} · five-minute pair cap ${bytesLabel(maxPairWavBytes)}.`;
+        setLocalizedStatus(sessionRecordStatus, appLocaleCatalog,
+          "recording.status.captureLive", {
+            ringBytes: bytesLabel(message.ringBytes),
+            maximumBytes: bytesLabel(maxPairWavBytes),
+          });
       } else if (message.type === "session-recorder-sealed" ||
                  message.type === "session-recorder-limit" ||
                  message.type === "session-recorder-overflow") {
@@ -9041,7 +9094,8 @@ async function startSessionRecording() {
   sessionRecorder = recorder;
   sessionRecordButton.disabled = true;
   sessionRecordStopButton.disabled = true;
-  sessionRecordStatus.textContent = "Preparing the bounded recording ring…";
+  setLocalizedStatus(sessionRecordStatus, appLocaleCatalog,
+    "recording.status.ringPreparing");
   try {
     return await recorder.start();
   } catch (error) {
@@ -9056,7 +9110,8 @@ async function stopSessionRecording() {
   const recorder = sessionRecorder;
   if (!recorder) return null;
   sessionRecordStopButton.disabled = true;
-  sessionRecordStatus.textContent = "Finalizing the aligned PCM16 WAV pair in the background…";
+  setLocalizedStatus(sessionRecordStatus, appLocaleCatalog,
+    "recording.status.finalizing");
   try {
     const result = await recorder.stop();
     finalizeSessionRecording(recorder, result);
@@ -11214,9 +11269,18 @@ function renderEffectSceneOptions() {
   effectSceneSaveButton.disabled = Boolean(effectSceneStorage.error);
   effectSceneLoadButton.disabled = Boolean(effectSceneStorage.error) || !selectedScene;
   effectSceneExportButton.disabled = Boolean(effectSceneStorage.error);
-  if (effectSceneStorage.error) effectSceneStatus.value = effectSceneStorage.error;
-  else if (!effectSceneStatus.value || effectSceneStatus.value === "Slots are saved in this browser.") {
-    effectSceneStatus.value = selectedScene ? `Saved: ${selectedScene.name}` : "Slots are saved in this browser.";
+  if (effectSceneStorage.error) setUnlocalizedStatus(effectSceneStatus,
+    effectSceneStorage.error);
+  else if (!effectSceneStatus.value ||
+      effectSceneStatus.dataset.localeMessageKey === "scene.status.slotsSaved" ||
+      effectSceneStatus.value === "Slots are saved in this browser.") {
+    if (selectedScene) {
+      setLocalizedStatus(effectSceneStatus, appLocaleCatalog,
+        "scene.status.saved", { name: selectedScene.name });
+    } else {
+      setLocalizedStatus(effectSceneStatus, appLocaleCatalog,
+        "scene.status.slotsSaved");
+    }
   }
 }
 
@@ -11273,13 +11337,14 @@ function createRecordingToneSnapshot(takeId, capturedAt) {
 
 function saveSelectedEffectScene() {
   if (effectSceneStorage.error) {
-    effectSceneStatus.value = effectSceneStorage.error;
+    setUnlocalizedStatus(effectSceneStatus, effectSceneStorage.error);
     return;
   }
   const index = selectedEffectSceneIndex();
   const name = effectSceneName.value.trim();
   if (!name || name.length > 32) {
-    effectSceneStatus.value = "Enter a scene name from 1 to 32 characters.";
+    setLocalizedStatus(effectSceneStatus, appLocaleCatalog,
+      "scene.status.invalidName");
     return;
   }
   const slots = effectSceneStorage.slots.slice();
@@ -11313,14 +11378,19 @@ function saveSelectedEffectScene() {
       slots,
     }));
   } catch (error) {
-    effectSceneStatus.value = error instanceof Error
-      ? `Could not save this scene: ${error.message}`
-      : "Could not save this scene in browser storage.";
+    if (error instanceof Error) {
+      setLocalizedStatus(effectSceneStatus, appLocaleCatalog,
+        "scene.status.saveFailed", { error: error.message });
+    } else {
+      setLocalizedStatus(effectSceneStatus, appLocaleCatalog,
+        "scene.status.saveFailedStorage");
+    }
     return;
   }
   effectSceneStorage = { slots, error: "" };
   renderEffectSceneOptions();
-  effectSceneStatus.value = `Saved: ${name}`;
+  setLocalizedStatus(effectSceneStatus, appLocaleCatalog,
+    "scene.status.saved", { name });
 }
 
 function serializeEffectSceneLibrary() {
@@ -11351,7 +11421,11 @@ function importEffectSceneLibrary(documentText) {
   effectSceneStorage = { slots, error: "" };
   renderEffectSceneOptions();
   const populatedSlots = slots.filter(Boolean).length;
-  effectSceneStatus.value = `Imported ${populatedSlots} saved scene${populatedSlots === 1 ? "" : "s"}.`;
+  setLocalizedStatus(effectSceneStatus, appLocaleCatalog,
+    "scene.status.imported", {
+      count: populatedSlots,
+      sceneLabel: populatedSlots === 1 ? "scene" : "scenes",
+    });
   return { schemaVersion: EFFECT_SCENE_SCHEMA_VERSION, populatedSlots };
 }
 
@@ -11368,7 +11442,8 @@ function downloadEffectSceneLibrary() {
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
-  effectSceneStatus.value = "Exported the supported scene slots as a local JSON file.";
+  setLocalizedStatus(effectSceneStatus, appLocaleCatalog,
+    "scene.status.exported");
 }
 
 function waitForEffectSceneApplied(node, requestId) {
@@ -11391,18 +11466,20 @@ function waitForEffectSceneApplied(node, requestId) {
 
 async function loadSelectedEffectScene(sceneOverride = null) {
   if (!sceneOverride && effectSceneStorage.error) {
-    effectSceneStatus.value = effectSceneStorage.error;
+    setUnlocalizedStatus(effectSceneStatus, effectSceneStorage.error);
     return null;
   }
   const index = selectedEffectSceneIndex();
   const scene = sceneOverride || effectSceneStorage.slots[index];
   if (!scene) {
-    effectSceneStatus.value = `Scene ${index + 1} is empty.`;
+    setLocalizedStatus(effectSceneStatus, appLocaleCatalog,
+      "scene.status.empty", { slot: index + 1 });
     return null;
   }
   const boxes = [...document.querySelectorAll("[data-effect]")];
   if (boxes.length !== EFFECT_NAMES.length) {
-    effectSceneStatus.value = "Effect list changed; this scene cannot be applied safely.";
+    setLocalizedStatus(effectSceneStatus, appLocaleCatalog,
+      "scene.status.listChanged");
     return null;
   }
   const previousEnabled = boxes.map((box) => box.checked);
@@ -11492,7 +11569,8 @@ async function loadSelectedEffectScene(sceneOverride = null) {
         false,
       );
     }
-    effectSceneStatus.value = `Loaded ${scene.name}; it will be active when playback starts.`;
+    setLocalizedStatus(effectSceneStatus, appLocaleCatalog,
+      "scene.status.loadedPending", { name: scene.name });
     return { scene, applied: false };
   }
   const node = workletNode;
@@ -11536,15 +11614,22 @@ async function loadSelectedEffectScene(sceneOverride = null) {
     setBrowserSceneDelayUi(previousDelayParameters);
     setThreeBandDriveUi(previousThreeBandDriveParameters, false);
     setOutputDspUi(previousOutputDsp, false);
-    effectSceneStatus.value = result.failedField === "cleanBoostDb"
-      ? "Scene not applied; its Clean Boost value was invalid."
-      : result.failedField === "outputDsp"
-        ? "Scene not applied; its post-chain output DSP setting was invalid."
-        : result.failedField === "parameters"
-          ? "Scene not applied; one of its saved parameter values was invalid."
-          : Number.isInteger(result.failedIndex) && result.failedIndex >= 0
-            ? `Scene not applied; effect ${result.failedIndex + 1} rejected the change.`
-            : "Scene not applied; the saved effect mask was invalid.";
+    if (result.failedField === "cleanBoostDb") {
+      setLocalizedStatus(effectSceneStatus, appLocaleCatalog,
+        "scene.status.notAppliedCleanBoost");
+    } else if (result.failedField === "outputDsp") {
+      setLocalizedStatus(effectSceneStatus, appLocaleCatalog,
+        "scene.status.notAppliedOutputDsp");
+    } else if (result.failedField === "parameters") {
+      setLocalizedStatus(effectSceneStatus, appLocaleCatalog,
+        "scene.status.notAppliedParameters");
+    } else if (Number.isInteger(result.failedIndex) && result.failedIndex >= 0) {
+      setLocalizedStatus(effectSceneStatus, appLocaleCatalog,
+        "scene.status.notAppliedEffect", { effect: result.failedIndex + 1 });
+    } else {
+      setLocalizedStatus(effectSceneStatus, appLocaleCatalog,
+        "scene.status.notAppliedMask");
+    }
     return { scene, applied: false, result };
   }
   if (scene.cleanBoostDb !== undefined) setCleanBoostUi(scene.cleanBoostDb);
@@ -11588,7 +11673,8 @@ async function loadSelectedEffectScene(sceneOverride = null) {
       false,
     );
   }
-  effectSceneStatus.value = `Loaded ${scene.name} · 256-frame effect fades.`;
+  setLocalizedStatus(effectSceneStatus, appLocaleCatalog,
+    "scene.status.loaded", { name: scene.name });
   return { scene, applied: true, result };
 }
 
@@ -11601,6 +11687,8 @@ function processorChannelCount(inputChannels, enabled, parameters = DEFAULT_PARA
 
 const effectDescriptorManifest = await effectDescriptorManifestPromise;
 applyEffectDescriptorManifest(effectDescriptorManifest);
+activeEffectDescriptorManifest = effectDescriptorManifest;
+applyLiveLocale(document, appLocaleCatalog, activeEffectDescriptorManifest);
 updateFastHardGate();
 updateXr1WowFlutter();
 updateStereoHarmonicTremolo();
@@ -15814,14 +15902,14 @@ playButton.addEventListener("click", () => {
 sessionRecordButton.addEventListener("click", () => {
   sessionRecordStartTask = startSessionRecording();
   sessionRecordStartTask.catch((error) => {
-    sessionRecordStatus.textContent = error.message || String(error);
+    setUnlocalizedStatus(sessionRecordStatus, error.message || String(error));
   });
 });
 
 sessionRecordStopButton.addEventListener("click", () => {
   sessionRecordStopTask = stopSessionRecording();
   sessionRecordStopTask.catch((error) => {
-    sessionRecordStatus.textContent = error.message || String(error);
+    setUnlocalizedStatus(sessionRecordStatus, error.message || String(error));
   });
 });
 
@@ -15835,7 +15923,10 @@ sessionRecordImportFiles.addEventListener("change", () => {
   if (files.length === 0) return;
   sessionRecordImportTask = importSessionRecordingFiles(files);
   sessionRecordImportTask.catch((error) => {
-    sessionRecordStatus.textContent = `Take import rejected: ${error.message || String(error)}`;
+    setLocalizedStatus(sessionRecordStatus, appLocaleCatalog,
+      "recording.status.takeImportRejected", {
+        error: error.message || String(error),
+      });
   });
 });
 
@@ -15850,11 +15941,14 @@ sessionRecordToneApplyButton.addEventListener("click", () => {
     try {
       const applied = await loadSelectedEffectScene(scene);
       sessionRecordToneApplyResult = applied;
-      sessionRecordStatus.textContent = applied?.applied
-        ? "Applied the supported browser start-tone subset through the existing scene path. Model/IR assets, device calibration, and controller bindings were not restored."
-        : "The supported browser tone could not be applied; the active audio scene was preserved.";
+      setLocalizedStatus(sessionRecordStatus, appLocaleCatalog,
+        applied?.applied ? "recording.status.applySuccess" :
+          "recording.status.applyNoChange");
     } catch (error) {
-      sessionRecordStatus.textContent = `The supported browser tone could not be applied; active audio was preserved. ${error.message || String(error)}`;
+      setLocalizedStatus(sessionRecordStatus, appLocaleCatalog,
+        "recording.status.applyFailed", {
+          error: error.message || String(error),
+        });
     } finally {
       sessionRecordToneApplyBusy = false;
       updateSessionRecorderButtons();
@@ -15870,7 +15964,7 @@ for (const control of [sessionRecordRangeStart, sessionRecordRangeEnd]) {
 sessionRecordRangeExport.addEventListener("click", () => {
   sessionRecordTrimTask = exportSelectedSessionRecordingRange();
   sessionRecordTrimTask.catch((error) => {
-    sessionRecordStatus.textContent = error.message || String(error);
+    setUnlocalizedStatus(sessionRecordStatus, error.message || String(error));
   });
 });
 
@@ -16277,18 +16371,26 @@ effectSceneSlot.addEventListener("change", renderEffectSceneOptions);
 effectSceneSaveButton.addEventListener("click", saveSelectedEffectScene);
 effectSceneLoadButton.addEventListener("click", () => {
   loadSelectedEffectScene().catch((error) => {
-    effectSceneStatus.value = error instanceof Error
-      ? `Could not load this scene: ${error.message}`
-      : "Could not load this scene.";
+    if (error instanceof Error) {
+      setLocalizedStatus(effectSceneStatus, appLocaleCatalog,
+        "scene.status.loadFailed", { error: error.message });
+    } else {
+      setLocalizedStatus(effectSceneStatus, appLocaleCatalog,
+        "scene.status.loadFailedGeneric");
+    }
   });
 });
 effectSceneExportButton.addEventListener("click", () => {
   try {
     downloadEffectSceneLibrary();
   } catch (error) {
-    effectSceneStatus.value = error instanceof Error
-      ? `Could not export scenes: ${error.message}`
-      : "Could not export scenes.";
+    if (error instanceof Error) {
+      setLocalizedStatus(effectSceneStatus, appLocaleCatalog,
+        "scene.status.exportFailed", { error: error.message });
+    } else {
+      setLocalizedStatus(effectSceneStatus, appLocaleCatalog,
+        "scene.status.exportFailedGeneric");
+    }
   }
 });
 effectSceneImportButton.addEventListener("click", () => {
@@ -16299,15 +16401,17 @@ effectSceneImportFile.addEventListener("change", async () => {
   effectSceneImportFile.value = "";
   if (!file) return;
   if (file.size > MAX_EFFECT_SCENE_IMPORT_BYTES) {
-    effectSceneStatus.value = "Scene file exceeds the 64 KiB import limit.";
+    setLocalizedStatus(effectSceneStatus, appLocaleCatalog,
+      "scene.status.fileTooLarge");
     return;
   }
   try {
     importEffectSceneLibrary(await file.text());
   } catch (error) {
-    effectSceneStatus.value = error instanceof Error
-      ? `Import rejected; existing scene slots are unchanged: ${error.message}`
-      : "Import rejected; existing scene slots are unchanged.";
+    setLocalizedStatus(effectSceneStatus, appLocaleCatalog,
+      "scene.status.importRejected", {
+        error: error instanceof Error ? error.message : "",
+      });
   }
 });
 

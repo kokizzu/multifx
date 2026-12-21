@@ -98,6 +98,11 @@ async function run() {
   assert(editorWindow && editor, "Session editor frame is unavailable.");
   const root = editor.querySelector("#session-project-editor");
   await waitFor(() => root?.dataset.ready === "true", "editor IndexedDB readiness");
+  const localeSelect = editor.querySelector("#session-editor-language");
+  assert(localeSelect && localeSelect.value === "en",
+    "The session editor should expose the persisted English/Indonesian locale.");
+  assert(editor.querySelector("h1")?.textContent === "Local session editor",
+    "The editor should start with its English project-authored title.");
   const exportUrls = new Map();
   const revokedExportUrls = new Set();
   const createObjectURL = editorWindow.URL.createObjectURL.bind(editorWindow.URL);
@@ -138,6 +143,35 @@ async function run() {
   const store = createSessionProjectStore({ databaseName });
   let loaded = await store.load(sessionId);
   assert(loaded?.document.segments.length === 1, "Initial take segment was not persisted.");
+  const persistedDocumentBeforeLocaleChange = JSON.stringify(loaded.document);
+  const updatedAtBeforeLocaleChange = loaded.updatedAt;
+  editor.querySelector("#session-range-start").value = "1";
+  editor.querySelector("#session-range-end").value = "3";
+  localeSelect.value = "id";
+  localeSelect.dispatchEvent(new Event("change", { bubbles: true }));
+  assert(editor.documentElement.lang === "id" && editor.querySelector("h1")?.textContent ===
+    "Editor sesi lokal", "Indonesian should translate the editor without reloading the page.");
+  assert(localeSelect.getAttribute("aria-label") === "Bahasa",
+    "The locale selector should retain a localized accessible label.");
+  assert(editor.querySelector("#create-session-project").textContent ===
+    "Buat proyek lokal", "The main project action should use the selected locale.");
+  assert(editor.querySelector("#session-editor-status").textContent.includes(
+    "Proyek dibuat dan disimpan secara lokal"),
+  "The current dynamic status should be translated when the locale changes.");
+  assert(editor.querySelector("#session-range-start").value === "1" &&
+    editor.querySelector("#session-range-end").value === "3" &&
+    editor.querySelector("#current-session-id").dataset.sessionId === sessionId,
+  "Changing language should preserve the current project and edit-range controls.");
+  const afterLocaleChange = await store.load(sessionId);
+  assert(JSON.stringify(afterLocaleChange.document) === persistedDocumentBeforeLocaleChange &&
+    afterLocaleChange.updatedAt === updatedAtBeforeLocaleChange,
+  "Changing language must not mutate or autosave the current project.");
+  localeSelect.value = "en";
+  localeSelect.dispatchEvent(new Event("change", { bubbles: true }));
+  assert(editor.documentElement.lang === "en" && editor.querySelector("h1")?.textContent ===
+    "Local session editor" && localeSelect.getAttribute("aria-label") === "Language" &&
+    editor.querySelector("#session-range-start").value === "1",
+  "Returning to English should preserve the live range and session identity.");
 
   const waveform = editor.querySelector('canvas.session-waveform[data-track-id="guitar-1"]');
   await waitFor(() => waveform?.dataset.renderState === "ready",

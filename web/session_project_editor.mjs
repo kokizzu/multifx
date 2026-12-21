@@ -20,8 +20,17 @@ import {
   zoomSessionProjectViewport,
   SESSION_PROJECT_WAVEFORM_LIMITS,
 } from "./session_project_waveform.mjs";
+import {
+  applySessionProjectEditorLocale,
+  createSessionProjectEditorLocalizer,
+} from "./session_project_editor_localization.mjs";
 
-const TRACK_LABELS = Object.freeze({
+const TRACK_LABEL_KEYS = Object.freeze({
+  "guitar-1": "track.guitar1",
+  "guitar-2": "track.guitar2",
+  [SESSION_PROJECT_LIMITS.backingTrackId]: "track.backing",
+});
+const TRACK_LABELS_EN = Object.freeze({
   "guitar-1": "Guitar 1",
   "guitar-2": "Guitar 2",
   [SESSION_PROJECT_LIMITS.backingTrackId]: "Backing",
@@ -210,13 +219,18 @@ function laneSegments(document, trackId) {
     : document.segments.filter((segment) => segment.track_id === trackId);
 }
 
-function segmentLines(document, trackId) {
+function segmentLines(document, trackId, localizer) {
   const segments = laneSegments(document, trackId);
   return segments.map((segment) => {
     const start = segment.timeline_start_frame;
     const end = start + segment.frames;
     const sourceStart = segment.source_start_frame;
-    return `${start}–${end} frames · source ${sourceStart}–${sourceStart + segment.frames}`;
+    return localizer.get("timeline.segment", {
+      start,
+      end,
+      sourceStart,
+      sourceEnd: sourceStart + segment.frames,
+    });
   });
 }
 
@@ -249,6 +263,19 @@ export function mountSessionProjectEditor(root, {
   const panRightButton = requireElement(root, "session-waveform-pan-right");
   const fitButton = requireElement(root, "session-waveform-fit");
   const viewOutput = requireElement(root, "session-waveform-view");
+  const languageSelect = requireElement(root, "session-editor-language");
+
+  const view = root.ownerDocument.defaultView;
+  let localeStorage = null;
+  try {
+    localeStorage = view.localStorage;
+  } catch {
+    // The editor stays usable in English if storage is unavailable.
+  }
+  const localizer = createSessionProjectEditorLocalizer({
+    storage: localeStorage,
+    systemLanguages: view.navigator?.languages ?? [view.navigator?.language],
+  });
 
   const state = {
     take: null,
@@ -278,7 +305,9 @@ export function mountSessionProjectEditor(root, {
   }
 
   function setStatus(message, stateName = "info") {
-    status.textContent = message;
+    const sourceMessage = String(message);
+    status.dataset.sourceMessage = sourceMessage;
+    status.textContent = localizer.translate(sourceMessage);
     status.dataset.state = stateName;
   }
 
@@ -294,8 +323,12 @@ export function mountSessionProjectEditor(root, {
     fitButton.disabled = !hasView ||
       (view.startFrame === 0 && view.endFrame === duration);
     viewOutput.textContent = hasView
-      ? `View ${view.startFrame}–${view.endFrame} of ${duration} frames`
-      : "No session view";
+      ? localizer.get("timeline.view", {
+        start: view.startFrame,
+        end: view.endFrame,
+        duration,
+      })
+      : localizer.get("timeline.noView");
     viewOutput.dataset.startFrame = hasView ? String(view.startFrame) : "";
     viewOutput.dataset.endFrame = hasView ? String(view.endFrame) : "";
   }
@@ -429,7 +462,8 @@ export function mountSessionProjectEditor(root, {
       } catch (error) {
         if (revision !== state.waveformRevision) return;
         canvas.dataset.renderState = "error";
-        canvas.title = error instanceof Error ? error.message : String(error);
+        const message = error instanceof Error ? error.message : String(error);
+        canvas.title = localizer.translate(message);
       }
     }
   }
@@ -444,9 +478,9 @@ export function mountSessionProjectEditor(root, {
   function renderTimeline(document) {
     timeline.replaceChildren();
     if (!document) {
-      summary.textContent = "No session project is open.";
+      summary.textContent = localizer.get("projects.none");
       current.dataset.sessionId = "";
-      current.textContent = "No project loaded";
+      current.textContent = localizer.get("projects.noLoaded");
       startInput.value = "0";
       endInput.value = "0";
       trackSelect.disabled = true;
@@ -467,14 +501,21 @@ export function mountSessionProjectEditor(root, {
     if (!state.viewport || state.viewport.endFrame > duration) {
       state.viewport = createSessionProjectViewport(duration);
     }
-    summary.textContent = `Session ${document.session_id} · ${document.sample_rate_hz} Hz · ` +
-      `${duration} frames (${(duration / document.sample_rate_hz).toFixed(3)} s) · ` +
-      `${document.schema_version === 2 ? "v2 with backing lane" : "v1"}`;
+    summary.textContent = localizer.get("timeline.summary", {
+      id: document.session_id,
+      rate: document.sample_rate_hz,
+      frames: duration,
+      seconds: (duration / document.sample_rate_hz).toFixed(3),
+      version: localizer.get(document.schema_version === 2
+        ? "timeline.v2" : "timeline.v1"),
+    });
     current.dataset.sessionId = document.session_id;
     current.textContent = document.session_id;
-    for (const [trackId, label] of Object.entries(TRACK_LABELS)) {
+    for (const [trackId, labelKey] of Object.entries(TRACK_LABEL_KEYS)) {
+      const label = localizer.get(labelKey);
       const section = root.ownerDocument.createElement("section");
       section.className = "session-lane";
+      section.dataset.sessionTrack = trackId;
       const heading = root.ownerDocument.createElement("h2");
       heading.textContent = label;
       section.append(heading);
@@ -484,8 +525,8 @@ export function mountSessionProjectEditor(root, {
       canvas.className = "session-waveform";
       canvas.dataset.trackId = trackId;
       canvas.setAttribute("role", "img");
-      canvas.setAttribute("aria-label", `${label} waveform. Drag to select a frame range.`);
-      canvas.title = "Drag across the waveform to set the half-open frame range.";
+      canvas.setAttribute("aria-label", localizer.get("timeline.canvasAria", { track: label }));
+      canvas.title = localizer.get("timeline.canvasTitle");
       canvas.addEventListener("pointerdown", (event) => {
         if (event.button !== 0 || !state.document || !state.viewport) return;
         state.drag = { canvas, startClientX: event.clientX,
@@ -501,13 +542,13 @@ export function mountSessionProjectEditor(root, {
       section.append(waveformWrap);
       const help = root.ownerDocument.createElement("p");
       help.className = "hint session-waveform-help";
-      help.textContent = "Drag here to select frames; empty space is silence.";
+      help.textContent = localizer.get("timeline.dragHelp");
       section.append(help);
       const list = root.ownerDocument.createElement("ol");
-      const lines = segmentLines(document, trackId);
+      const lines = segmentLines(document, trackId, localizer);
       if (lines.length === 0) {
         const item = root.ownerDocument.createElement("li");
-        item.textContent = "Empty";
+        item.textContent = localizer.get("timeline.empty");
         list.append(item);
       } else {
         for (const line of lines) {
@@ -556,14 +597,103 @@ export function mountSessionProjectEditor(root, {
     for (const project of projects) {
       const option = root.ownerDocument.createElement("option");
       option.value = project.sessionId;
-      option.textContent = `${project.sessionId} · ${project.durationFrames} frames · ` +
-        `${project.takeCount} take(s)`;
+      option.dataset.sessionId = project.sessionId;
+      option.dataset.durationFrames = String(project.durationFrames);
+      option.dataset.takeCount = String(project.takeCount);
+      option.textContent = localizer.get("projects.option", {
+        id: project.sessionId,
+        frames: project.durationFrames,
+        takeCount: project.takeCount,
+        takeLabel: localizer.get(project.takeCount === 1
+          ? "projects.takeOne" : "projects.takeMany"),
+      });
       projectSelect.append(option);
     }
     if (selectSessionId) projectSelect.value = selectSessionId;
     loadButton.disabled = projects.length === 0 || state.busy;
     return projects;
   }
+
+  function refreshProjectOptionLabels() {
+    for (const option of projectSelect.options) {
+      option.textContent = localizer.get("projects.option", {
+        id: option.dataset.sessionId,
+        frames: option.dataset.durationFrames,
+        takeCount: option.dataset.takeCount,
+        takeLabel: localizer.get(option.dataset.takeCount === "1"
+          ? "projects.takeOne" : "projects.takeMany"),
+      });
+    }
+  }
+
+  function refreshTimelineLabels() {
+    if (!state.document) {
+      summary.textContent = localizer.get("projects.none");
+      current.textContent = localizer.get("projects.noLoaded");
+      return;
+    }
+    const document = state.document;
+    summary.textContent = localizer.get("timeline.summary", {
+      id: document.session_id,
+      rate: document.sample_rate_hz,
+      frames: document.duration_frames,
+      seconds: (document.duration_frames / document.sample_rate_hz).toFixed(3),
+      version: localizer.get(document.schema_version === 2
+        ? "timeline.v2" : "timeline.v1"),
+    });
+    current.textContent = document.session_id;
+    for (const section of timeline.querySelectorAll(".session-lane[data-session-track]")) {
+      const trackId = section.dataset.sessionTrack;
+      const trackLabelKey = TRACK_LABEL_KEYS[trackId];
+      if (!trackLabelKey) continue;
+      const trackLabel = localizer.get(trackLabelKey);
+      const heading = section.querySelector("h2");
+      const canvas = section.querySelector("canvas.session-waveform");
+      const help = section.querySelector(".session-waveform-help");
+      const list = section.querySelector("ol");
+      if (heading) heading.textContent = trackLabel;
+      if (canvas) {
+        canvas.setAttribute("aria-label",
+          localizer.get("timeline.canvasAria", { track: trackLabel }));
+        canvas.title = localizer.get("timeline.canvasTitle");
+      }
+      if (help) help.textContent = localizer.get("timeline.dragHelp");
+      if (list) {
+        const lines = segmentLines(document, trackId, localizer);
+        list.replaceChildren();
+        if (lines.length === 0) {
+          const item = root.ownerDocument.createElement("li");
+          item.textContent = localizer.get("timeline.empty");
+          list.append(item);
+        } else {
+          for (const line of lines) {
+            const item = root.ownerDocument.createElement("li");
+            item.textContent = line;
+            list.append(item);
+          }
+        }
+      }
+    }
+  }
+
+  function applyLocale() {
+    applySessionProjectEditorLocale(root.ownerDocument, localizer);
+    languageSelect.value = localizer.current;
+    refreshProjectOptionLabels();
+    refreshTimelineLabels();
+    updateViewportControls();
+    if (Object.hasOwn(status.dataset, "sourceMessage")) {
+      status.textContent = localizer.translate(status.dataset.sourceMessage);
+    }
+  }
+
+  languageSelect.addEventListener("change", () => {
+    if (!localizer.select(languageSelect.value)) {
+      languageSelect.value = localizer.current;
+      return;
+    }
+    applyLocale();
+  });
 
   async function loadSelectedProject() {
     if (!projectSelect.value) return;
@@ -878,7 +1008,7 @@ export function mountSessionProjectEditor(root, {
       downloadLink.hidden = false;
       previewAudio.src = state.exportUrl;
       previewAudio.hidden = false;
-      const tracks = result.trackIds.map((trackId) => TRACK_LABELS[trackId] ?? trackId);
+      const tracks = result.trackIds.map((trackId) => TRACK_LABELS_EN[trackId] ?? trackId);
       setStatus(`Prepared ${result.frames} frames at ${result.sampleRate} Hz · ` +
         `${result.wavBytes} bytes · ${tracks.join(", ")}. Preview or download the WAV below.`,
       "export-ready");
@@ -901,6 +1031,7 @@ export function mountSessionProjectEditor(root, {
   if (databaseName) store = createSessionProjectStore({ databaseName });
   loadButton.disabled = true;
   createButton.disabled = true;
+  applyLocale();
   renderTimeline(null);
   setStatus("Opening local project storage…", "loading");
   refreshProjects().then(() => {

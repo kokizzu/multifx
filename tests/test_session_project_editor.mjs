@@ -9,6 +9,9 @@ import {
 } from "../web/session_project_editor.mjs";
 import { createSessionProjectDocumentV2 } from "../web/session_project_document.mjs";
 import {
+  createSessionProjectEditorLocalizer,
+} from "../web/session_project_editor_localization.mjs";
+import {
   createSessionTakeFileNames,
   createSessionTakeManifest,
   restoreSessionTakeFiles,
@@ -23,6 +26,45 @@ const SESSION_ID = "0f28e51b-a7ca-4a87-972b-2bbf43679840";
 const TAKE_ID = "4c9dc3f4-6b95-4fd8-8b0b-0c1d9b57c42e";
 const SAMPLE_RATE = 48_000;
 const FRAMES = 4;
+
+test("session editor localization prefers saved language and safely falls back to English", () => {
+  const values = new Map();
+  const storage = {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+  };
+  const localizer = createSessionProjectEditorLocalizer({
+    storage,
+    systemLanguages: ["id-ID", "en-US"],
+  });
+
+  assert.equal(localizer.current, "id");
+  assert.equal(localizer.get("page.heading"), "Editor sesi lokal");
+  assert.equal(localizer.select("en"), true);
+  assert.equal(values.get("multifx.locale.selected.v1"), "en");
+  assert.equal(localizer.current, "en");
+  assert.equal(localizer.get("page.heading"), "Local session editor");
+  assert.equal(localizer.select("fr"), false);
+  assert.equal(localizer.current, "en");
+  assert.equal(localizer.translate("An unknown editor message."),
+    "An unknown editor message.");
+});
+
+test("session editor translates validation and status messages with English fallback", () => {
+  const localizer = createSessionProjectEditorLocalizer({
+    systemLanguages: ["id"],
+  });
+
+  assert.equal(localizer.translate("Start must be a nonnegative integer frame."),
+    "Frame awal harus berupa bilangan bulat nonnegatif.");
+  assert.equal(localizer.translate("Validated one 48000 Hz take · 4 frames."),
+    "Satu rekaman 48000 Hz tervalidasi · 4 frame.");
+  assert.equal(localizer.translate("Edit is still unsaved: End must be a nonnegative integer frame."),
+    "Perubahan belum tersimpan: Frame akhir harus berupa bilangan bulat nonnegatif.");
+  assert.equal(localizer.select("en"), true);
+  assert.equal(localizer.translate("End must be a nonnegative integer frame."),
+    "End must be a nonnegative integer frame.");
+});
 
 function namedBlob(blob, name) {
   Object.defineProperty(blob, "name", { value: name, configurable: true });

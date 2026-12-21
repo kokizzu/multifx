@@ -1,4 +1,10 @@
 import { applyLocaleBindings, createLocaleCatalog } from "./localization.mjs";
+import {
+  applyLiveLocale,
+  LIVE_LOCALE_CHANGE_EVENT,
+  listenForLiveLocaleChanges,
+  setLocalizedStatus,
+} from "./live_localization.mjs";
 
 const result = document.querySelector("#browser-test-result");
 const storageKey = "multifx.firstRunAudioSetup.dismissed.v1";
@@ -149,6 +155,106 @@ async function run() {
       && boundInput.placeholder === "mis. chorus, kompresor",
     "Locale bindings should update text, accessible names, tooltips, and placeholders on the UI thread.");
 
+    const dynamicProbe = document.createElement("section");
+    const descriptorResponse = await fetch("/web/effect-descriptors.json");
+    assert(descriptorResponse.ok, "The browser test should load the checked-in effect descriptor manifest.");
+    const descriptorManifest = await descriptorResponse.json();
+    const appResponse = await fetch("/web/index.html");
+    assert(appResponse.ok, "The browser test should inspect the production app markup.");
+    const appDocument = new DOMParser().parseFromString(await appResponse.text(), "text/html");
+    const productionControls = [...appDocument.querySelectorAll(
+      "input[data-effect-descriptor][data-effect-parameter], select[data-effect-descriptor][data-effect-parameter]",
+    )];
+    const visibleParameters = descriptorManifest.effects.flatMap((descriptor) =>
+      descriptor.parameters.filter((parameter) => parameter.editorVisible)
+        .map((parameter) => ({ descriptor, parameter })));
+    const missingProductionLabels = visibleParameters.filter(({ descriptor, parameter }) => {
+        const control = productionControls.find((candidate) =>
+          candidate.dataset.effectDescriptor === descriptor.id &&
+          candidate.dataset.effectParameter === parameter.key);
+        return !control?.closest("label")?.querySelector("span");
+    }).map(({ descriptor, parameter }) => `${descriptor.id}.${parameter.key}`);
+    assert(productionControls.length >= visibleParameters.length &&
+      missingProductionLabels.length === 0,
+    `Every production descriptor parameter should have a localizable visible label: ` +
+      `${productionControls.length}/${visibleParameters.length}, missing ${missingProductionLabels.join(", ")}.`);
+    let liveInput = null;
+    let liveSelect = null;
+    for (const descriptor of descriptorManifest.effects) {
+      for (const parameter of descriptor.parameters) {
+        if (!parameter.editorVisible) continue;
+        const label = document.createElement("label");
+        const labelText = document.createElement("span");
+        labelText.textContent = parameter.label;
+        const output = document.createElement("output");
+        output.textContent = String(parameter.default);
+        const control = parameter.kind === "choice"
+          ? document.createElement("select") : document.createElement("input");
+        control.dataset.effectDescriptor = descriptor.id;
+        control.dataset.effectParameter = parameter.key;
+        if (parameter.kind === "choice") {
+          for (let value = parameter.minimum; value <= parameter.maximum; value += 1) {
+            const option = document.createElement("option");
+            option.value = String(value);
+            option.textContent = descriptor.id === "gate-expander" && parameter.key === "mode"
+              ? ["Classic Expander", "Classic Gate", "Modern Expander", "Modern Gate"][value]
+              : String(value);
+            control.append(option);
+          }
+        } else {
+          control.type = "range";
+          control.min = String(parameter.minimum);
+          control.max = String(parameter.maximum);
+          control.step = String(parameter.step);
+        }
+        control.value = descriptor.id === "fast-hard-gate" && parameter.key === "threshold_db"
+          ? "-55" : String(parameter.default);
+        if (descriptor.id === "fast-hard-gate" && parameter.key === "threshold_db") {
+          liveInput = control;
+        }
+        if (descriptor.id === "gate-expander" && parameter.key === "mode") {
+          liveSelect = control;
+        }
+        label.append(labelText, output, control);
+        dynamicProbe.append(label);
+      }
+    }
+    const liveStatus = document.createElement("p");
+    liveStatus.id = "dynamic-status";
+    liveStatus.setAttribute("role", "status");
+    dynamicProbe.append(liveStatus);
+    assert(liveInput && liveSelect && visibleParameters.length === 64 &&
+      applyLiveLocale(dynamicProbe, probeCatalog, descriptorManifest) === visibleParameters.length,
+    "The live locale binder should cover all current descriptor-backed parameters.");
+    liveSelect.value = "2";
+    const audioUiState = { playing: true, enabled: [true, false, true] };
+    setLocalizedStatus(liveStatus, probeCatalog, "recording.status.applySuccess");
+    listenForLiveLocaleChanges({
+      eventTarget: window,
+      root: dynamicProbe,
+      catalog: probeCatalog,
+      getManifest: () => descriptorManifest,
+    });
+    window.dispatchEvent(new CustomEvent(LIVE_LOCALE_CHANGE_EVENT, {
+      detail: { locale: "id" },
+    }));
+    assert(dynamicProbe.querySelector("label span").textContent === "Ambang"
+      && liveSelect.options[0].textContent === "Expander klasik"
+      && liveSelect.options[2].textContent === "Expander modern"
+      && liveStatus.textContent.includes("diterapkan melalui jalur scene yang ada")
+      && liveInput.value === "-55" && liveSelect.value === "2"
+      && audioUiState.playing && JSON.stringify(audioUiState.enabled) === "[true,false,true]"
+      && window.__onboardingAudioContextCreates === 0,
+    "Locale changes should translate dynamic effect parameters and status without changing live UI/audio state.");
+    window.dispatchEvent(new CustomEvent(LIVE_LOCALE_CHANGE_EVENT, {
+      detail: { locale: "en" },
+    }));
+    assert(dynamicProbe.querySelector("label span").textContent === "Threshold"
+      && liveSelect.options[2].textContent === "Modern Expander"
+      && liveStatus.textContent.includes("Applied the supported browser start-tone subset")
+      && liveInput.value === "-55" && liveSelect.value === "2",
+    "Returning to English should restore parameter and status labels while preserving current control values.");
+
     const unsafeTitle = "<img src=x onerror=window.__localeXss=1>";
     const validPack = JSON.stringify({
       version: 1,
@@ -162,6 +268,9 @@ async function run() {
     selectFile(packInput, validPack, "test-language.json");
     await waitForCondition(() => document.documentElement.lang === "zz-Test"
       && localeStatus.textContent === "Test pack loaded", "A valid local language pack should load.");
+    assert(liveStatus.textContent.includes("Applied the supported browser start-tone subset")
+      && dynamicProbe.querySelector("label span").textContent === "Threshold",
+    "A custom pack without app strings should apply the English fallback to dynamic status and effect parameters.");
     const title = dialog.querySelector("#first-run-audio-setup-title");
     assert(title.textContent === unsafeTitle && !title.querySelector("img") && !window.__localeXss,
       "Imported strings must be rendered as text, never interpreted as HTML.");

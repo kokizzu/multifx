@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Multifx · Session editor</title>
+  <title data-editor-locale-key="page.title">Multifx · Session editor</title>
   <style>
     :root {
       color-scheme: dark;
@@ -47,72 +47,81 @@
 </head>
 <body>
   <main id="session-project-editor">
-    <h1>Local session editor</h1>
-    <p class="hint">Import one validated dry/processed take, keep it in this browser, and edit a sample-aligned range on a session lane. Edits autosave locally. No files are uploaded.</p>
+    <div class="form-row">
+      <label for="session-editor-language"><span data-editor-locale-key="language.label">Language</span>
+        <select id="session-editor-language" aria-label="Language"
+          data-editor-locale-aria-label="language.label">
+          <option value="en">English</option>
+          <option value="id">Bahasa Indonesia</option>
+        </select>
+      </label>
+    </div>
+    <h1 data-editor-locale-key="page.heading">Local session editor</h1>
+    <p class="hint" data-editor-locale-key="page.intro">Import one validated dry/processed take, keep it in this browser, and edit a sample-aligned range on a session lane. Edits autosave locally. No files are uploaded.</p>
 
     <section class="card" aria-labelledby="take-heading">
-      <h2 id="take-heading">Create a project from a take</h2>
+      <h2 id="take-heading" data-editor-locale-key="take.heading">Create a project from a take</h2>
       <div class="form-row">
-        <label for="session-take-files">Select one manifest, two WAVs, and one tone snapshot</label>
+        <label for="session-take-files"><span data-editor-locale-key="take.files">Select one manifest, two WAVs, and one tone snapshot</span></label>
         <input id="session-take-files" type="file" accept=".json,.wav" multiple>
-        <button id="create-session-project" type="button" disabled>Create local project</button>
+        <button id="create-session-project" type="button" disabled data-editor-locale-key="take.create">Create local project</button>
       </div>
-      <p class="hint">A new project starts with the complete processed take on Guitar 1. Import validates the manifest and both WAV headers before saving.</p>
+      <p class="hint" data-editor-locale-key="take.hint">A new project starts with the complete processed take on Guitar 1. Import validates the manifest and both WAV headers before saving.</p>
     </section>
 
     <section class="card" aria-labelledby="project-heading">
-      <h2 id="project-heading">Open a saved project</h2>
+      <h2 id="project-heading" data-editor-locale-key="projects.heading">Open a saved project</h2>
       <div class="form-row">
-        <label for="session-project-list">Projects stored in this browser</label>
-        <select id="session-project-list" aria-label="Saved session projects"></select>
-        <button id="load-session-project" type="button" disabled>Load project</button>
-        <button id="refresh-session-projects" class="secondary" type="button">Refresh list</button>
+        <label for="session-project-list"><span data-editor-locale-key="projects.label">Projects stored in this browser</span></label>
+        <select id="session-project-list" aria-label="Saved session projects" data-editor-locale-aria-label="projects.aria"></select>
+        <button id="load-session-project" type="button" disabled data-editor-locale-key="projects.load">Load project</button>
+        <button id="refresh-session-projects" class="secondary" type="button" data-editor-locale-key="projects.refresh">Refresh list</button>
       </div>
-      <p id="session-editor-summary" class="hint">No session project is open.</p>
-      <p>Current project: <output id="current-session-id" data-session-id="">No project loaded</output></p>
+      <p id="session-editor-summary" class="hint" data-editor-locale-key="projects.none">No session project is open.</p>
+      <p><span data-editor-locale-key="projects.current">Current project:</span> <output id="current-session-id" data-session-id="">No project loaded</output></p>
     </section>
 
     <section class="card" aria-labelledby="timeline-heading">
-      <h2 id="timeline-heading">Sample-frame timeline</h2>
-      <p class="hint">Drag across a lane waveform to select a sample-aligned range. Zoom and pan to reach exact edits; the numeric frame fields remain available for precise entry. Ranges are half-open: start is included and end is excluded. Erasing never ripples later audio.</p>
-      <div class="form-row session-view-controls" role="group" aria-label="Waveform view controls">
-        <button id="session-waveform-zoom-in" class="secondary" type="button" disabled>Zoom in</button>
-        <button id="session-waveform-zoom-out" class="secondary" type="button" disabled>Zoom out</button>
-        <button id="session-waveform-pan-left" class="secondary" type="button" disabled>Pan left</button>
-        <button id="session-waveform-pan-right" class="secondary" type="button" disabled>Pan right</button>
-        <button id="session-waveform-fit" class="secondary" type="button" disabled>Fit session</button>
+      <h2 id="timeline-heading" data-editor-locale-key="timeline.heading">Sample-frame timeline</h2>
+      <p class="hint" data-editor-locale-key="timeline.intro">Drag across a lane waveform to select a sample-aligned range. Zoom and pan to reach exact edits; the numeric frame fields remain available for precise entry. Ranges are half-open: start is included and end is excluded. Erasing never ripples later audio.</p>
+      <div class="form-row session-view-controls" role="group" aria-label="Waveform view controls" data-editor-locale-aria-label="timeline.controls">
+        <button id="session-waveform-zoom-in" class="secondary" type="button" disabled data-editor-locale-key="timeline.zoomIn">Zoom in</button>
+        <button id="session-waveform-zoom-out" class="secondary" type="button" disabled data-editor-locale-key="timeline.zoomOut">Zoom out</button>
+        <button id="session-waveform-pan-left" class="secondary" type="button" disabled data-editor-locale-key="timeline.panLeft">Pan left</button>
+        <button id="session-waveform-pan-right" class="secondary" type="button" disabled data-editor-locale-key="timeline.panRight">Pan right</button>
+        <button id="session-waveform-fit" class="secondary" type="button" disabled data-editor-locale-key="timeline.fit">Fit session</button>
         <output id="session-waveform-view" aria-live="polite">No session view</output>
       </div>
-      <div id="session-editor-timeline" aria-label="Session timeline lanes"></div>
+      <div id="session-editor-timeline" aria-label="Session timeline lanes" data-editor-locale-aria-label="timeline.lanes"></div>
       <div class="form-row">
-        <label for="session-track-select">Lane
+        <label for="session-track-select"><span data-editor-locale-key="timeline.lane">Lane</span>
           <select id="session-track-select">
-            <option value="guitar-1">Guitar 1</option>
-            <option value="guitar-2">Guitar 2</option>
-            <option value="backing">Backing</option>
+            <option value="guitar-1" data-editor-locale-key="track.guitar1">Guitar 1</option>
+            <option value="guitar-2" data-editor-locale-key="track.guitar2">Guitar 2</option>
+            <option value="backing" data-editor-locale-key="track.backing">Backing</option>
           </select>
         </label>
-        <label for="session-range-start">Start frame
+        <label for="session-range-start"><span data-editor-locale-key="timeline.start">Start frame</span>
           <input id="session-range-start" type="number" min="0" step="1" value="0">
         </label>
-        <label for="session-range-end">End frame (exclusive)
+        <label for="session-range-end"><span data-editor-locale-key="timeline.end">End frame (exclusive)</span>
           <input id="session-range-end" type="number" min="0" step="1" value="0">
         </label>
-        <button id="erase-session-range" type="button" disabled>Erase range and autosave</button>
-        <button id="punch-session-take" type="button" disabled>Punch imported take and autosave</button>
-        <button id="export-session-mix" class="secondary" type="button" disabled>Prepare WAV export</button>
-        <a id="download-session-mix" class="download-link" hidden>Download stereo PCM16 WAV</a>
+        <button id="erase-session-range" type="button" disabled data-editor-locale-key="timeline.erase">Erase range and autosave</button>
+        <button id="punch-session-take" type="button" disabled data-editor-locale-key="timeline.punch">Punch imported take and autosave</button>
+        <button id="export-session-mix" class="secondary" type="button" disabled data-editor-locale-key="timeline.export">Prepare WAV export</button>
+        <a id="download-session-mix" class="download-link" hidden data-editor-locale-key="timeline.download">Download stereo PCM16 WAV</a>
         <audio id="preview-session-mix" controls hidden preload="none"
-          aria-label="Preview rendered processed session mix"></audio>
-        <button id="retry-session-save" class="secondary" type="button" hidden>Retry save</button>
+          aria-label="Preview rendered processed session mix" data-editor-locale-aria-label="timeline.preview"></audio>
+        <button id="retry-session-save" class="secondary" type="button" hidden data-editor-locale-key="timeline.retry">Retry save</button>
       </div>
-      <p class="hint">To punch a take, first import its manifest, dry/processed WAVs, and tone snapshot above. Choose Guitar 1 or Guitar 2 and a valid range; the first frames of the take replace that range without moving audio after it. Backing is edited separately.</p>
-      <p class="hint">Export uses the selected half-open frame range and mixes every non-empty guitar/backing lane with the project’s saved gain and mute settings. Rendering runs offline from attached WAVs and does not change the live audio chain.</p>
+      <p class="hint" data-editor-locale-key="timeline.punchHint">To punch a take, first import its manifest, dry/processed WAVs, and tone snapshot above. Choose Guitar 1 or Guitar 2 and a valid range; the first frames of the take replace that range without moving audio after it. Backing is edited separately.</p>
+      <p class="hint" data-editor-locale-key="timeline.exportHint">Export uses the selected half-open frame range and mixes every non-empty guitar/backing lane with the project’s saved gain and mute settings. Rendering runs offline from attached WAVs and does not change the live audio chain.</p>
       <p id="session-editor-status" role="status" aria-live="polite" data-state="loading">Opening local project storage…</p>
     </section>
 
-    <p class="resource-note">Editing and waveform display use <strong>0% audio callback DSP</strong>, <strong>0 B callback audio memory</strong>, and <strong>0 endpoint conversions</strong>. Waveform reads stream at most 16,384 frames (65,536 B for stereo PCM16) at a time and retain at most 24,576 B of peak data per lane; three 2,048 × 72 canvas surfaces use about 1.69 MiB of pixel storage before browser overhead. Offline export uses 4,096-frame chunks with at most 65,536 B of transient sample workspace and a five-minute limit; the browser-managed output Blob can be larger. The preview plays the already-rendered processed WAV through the browser media element; it does not open live guitar input or reconstruct/rerun the saved effect graph.</p>
-    <p><a href="/">Return to Multifx</a></p>
+    <p class="resource-note" data-editor-locale-key="resource.note">Editing and waveform display use 0% audio callback DSP, 0 B callback audio memory, and 0 endpoint conversions. Waveform reads stream at most 16,384 frames (65,536 B for stereo PCM16) at a time and retain at most 24,576 B of peak data per lane; three 2,048 × 72 canvas surfaces use about 1.69 MiB of pixel storage before browser overhead. Offline export uses 4,096-frame chunks with at most 65,536 B of transient sample workspace and a five-minute limit; the browser-managed output Blob can be larger. The preview plays the already-rendered processed WAV through the browser media element; it does not open live guitar input or reconstruct/rerun the saved effect graph.</p>
+    <p><a href="/" data-editor-locale-key="page.return">Return to Multifx</a></p>
   </main>
   <script type="module" src="/web/session_project_editor.mjs"></script>
 </body>

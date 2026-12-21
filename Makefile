@@ -238,7 +238,8 @@ test-jam-catalogue:
 
 .PHONY: test-localization web-test-onboarding
 test-localization:
-	$(NODE) --test web/localization_test.mjs
+	$(NODE) --check --input-type=module < web/app.js
+	$(NODE) --test web/localization_test.mjs web/live_localization_test.mjs
 
 web-test-onboarding: test-localization
 	$(PYTHON) scripts/web.py test-onboarding

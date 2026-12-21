@@ -3,6 +3,7 @@ import {
   createLocaleCatalog,
   MAX_LOCALE_PACK_BYTES,
 } from "./localization.mjs";
+import { LIVE_LOCALE_CHANGE_EVENT } from "./live_localization.mjs";
 
 const preferenceKey = "multifx.firstRunAudioSetup.dismissed.v1";
 const localeStorage = {
@@ -94,7 +95,12 @@ function closeSetup() {
 document.querySelector("#audio-setup-open")?.addEventListener("click", openSetup);
 
 localeSelect.addEventListener("change", () => {
-  if (localization.select(localeSelect.value)) renderLocale();
+  if (localization.select(localeSelect.value)) {
+    renderLocale();
+    window.dispatchEvent(new CustomEvent(LIVE_LOCALE_CHANGE_EVENT, {
+      detail: { locale: localization.current.locale, catalog: localization },
+    }));
+  }
   localeStatus.textContent = localization.persistenceSucceeded
     ? ""
     : localization.get("locale.notSaved");
@@ -111,6 +117,9 @@ importInput.addEventListener("change", async () => {
     localization.import(text);
     renderLocaleOptions();
     renderLocale();
+    window.dispatchEvent(new CustomEvent(LIVE_LOCALE_CHANGE_EVENT, {
+      detail: { locale: localization.current.locale, catalog: localization },
+    }));
     localeStatus.textContent = localization.get(
       localization.persistenceSucceeded ? "locale.imported" : "locale.notSaved",
     );
