@@ -186,6 +186,7 @@ void print_usage(const char* executable) {
               << "  , / .   move the selected stage left / right\n"
               << "  t       toggle the selected stage with a 256-frame fade\n"
               << "  e       edit a selected stage's numeric or choice parameter\n"
+              << "  b       cycle the active MBC stage's project profile with a prepared graph crossfade\n"
               << "  w       save the active preset to the --save-as destination\n"
               << "  i       attach the next verified Cabinet IR and crossfade\n"
               << "  n       attach the next exact-hash NAM model to --nam-stage and crossfade\n"
@@ -1735,7 +1736,7 @@ int main(int argc, char** argv) {
     print_active(active_document, active_scene, selected_stage);
     std::cout << "p preset | 0 base | 1..9 scene | s next scene | [ ] select | "
                  ", . move | "
-                 "t toggle | e edit parameter | w save as | ";
+                 "t toggle | e edit parameter | b MBC profile | w save as | ";
     if (cabinet_ir_library_configured) std::cout << "i next cabinet IR | ";
     if (!nam_runtime_stage_id.empty()) {
         std::cout << "n next NAM model for " << nam_runtime_stage_id << " | ";
@@ -2007,6 +2008,26 @@ int main(int argc, char** argv) {
                     midi_controller.cancel_learning();
                     midi_learn_armed = false;
                     std::cout << "MIDI Learn cancelled.\n";
+                }
+            } else if (key == 'b' || key == 'B') {
+                if (transition_pending) {
+                    std::cout << "Wait for the active graph transition to finish before selecting an MBC profile.\n";
+                } else {
+                    PresetDocument modified = presets[active_preset_index];
+                    std::string selected_profile_id;
+                    if (!preset_host::cycle_multiband_compressor_profile(
+                            modified, active_scene, selected_profile_id, error)) {
+                        std::cerr << "MBC profile selection rejected; active audio continues: "
+                                  << error << '\n';
+                    } else if (request_transition(
+                                   modified, active_preset_index, active_scene,
+                                   true)) {
+                        std::cout << "Prepared project MBC profile "
+                                  << selected_profile_id << " for "
+                                  << (active_scene.empty() ? "base scene" : "scene ")
+                                  << (active_scene.empty() ? "" : active_scene)
+                                  << " through the existing 256-frame graph handoff.\n";
+                    }
                 }
             } else if (key == 'r' || key == 'R') {
                 if (!midi_input.is_open()) {

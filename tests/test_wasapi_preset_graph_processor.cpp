@@ -505,6 +505,61 @@ void test_mbc_peak_maximize_preset_switch_on_wasapi() {
     require(processor.active_scene_id() == "scene.mbc.max" &&
                 processor.reclaim_retired(),
             "Windows MBC Peak Maximize scene activates and retires off callback");
+
+    // This is the same control-path sequence as the host's `b` command:
+    // copy the loaded document, cycle one project profile, then prepare the
+    // resulting scene graph before audio callbacks consume it.
+    PresetDocument profiled_preset = preset;
+    std::string selected_profile_id;
+    require(preset_host::cycle_multiband_compressor_profile(
+                profiled_preset, "scene.mbc.max", selected_profile_id, error) &&
+                selected_profile_id == "neutral-default",
+            "the WASAPI profile-switch path selects a complete project snapshot");
+    const auto profiled_scene = std::find_if(
+        profiled_preset.scenes.begin(), profiled_preset.scenes.end(),
+        [](const Scene& value) { return value.id == "scene.mbc.max"; });
+    require(profiled_scene != profiled_preset.scenes.end(),
+            "the profile switch preserves its active saved scene");
+    const auto profiled_mbc_override = std::find_if(
+        profiled_scene->overrides.begin(), profiled_scene->overrides.end(),
+        [](const SceneOverride& value) { return value.stage_id == "stage.mbc"; });
+    require(profiled_mbc_override != profiled_scene->overrides.end() &&
+                profiled_mbc_override->enabled == std::optional<bool>{true} &&
+                profiled_mbc_override->parameters.size() == 38U,
+            "profile selection preserves enabled state and supplies all MBC fields");
+    require(processor.request(profiled_preset, "scene.mbc.max",
+                              GraphTailPolicy::cut(), error),
+            "WASAPI prepares the profile graph on the control path before callbacks");
+
+    const std::size_t profile_allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    no_silent_blocks = true;
+    finite = true;
+    largest_step = 0.0F;
+    previous = output.back();
+    for (std::size_t block = 0U; block < 4U; ++block) {
+        fill_input();
+        require(processor.process(input.data(), 2U, output.data(), 2U, 128U),
+                "WASAPI profile handoff processes each prerecorded-guitar callback");
+        double energy = 0.0;
+        for (const float sample : output) {
+            finite = finite && std::isfinite(sample);
+            energy += static_cast<double>(sample) * sample;
+            largest_step = std::max(largest_step, std::abs(sample - previous));
+            previous = sample;
+        }
+        no_silent_blocks = no_silent_blocks && energy > 1.0e-9;
+    }
+    count_allocations.store(false, std::memory_order_release);
+    require(no_silent_blocks && finite && largest_step < 0.75F,
+            "WASAPI profile switch stays finite, audible, and bounded on every guitar block");
+    require(allocation_count.load(std::memory_order_relaxed) ==
+                profile_allocations_before,
+            "WASAPI MBC profile fade performs zero callback allocations");
+    require(processor.active_scene_id() == "scene.mbc.max" &&
+                processor.reclaim_retired(),
+            "WASAPI profile scene activates and retires off callback");
 }
 
 void test_gapless_scene_switch_has_no_callback_allocations() {

@@ -260,6 +260,187 @@ bool test_parameter_editor_rejects_out_of_range_values() {
     return ok;
 }
 
+bool test_multiband_profiles_apply_one_complete_scene_and_cycle() {
+    using tabletfx::audio::preset::Parameter;
+    using tabletfx::audio::preset::ParameterType;
+    using tabletfx::audio::preset::PresetDocument;
+    using tabletfx::audio::preset::Scene;
+    using tabletfx::audio::preset::SceneOverride;
+    using tabletfx::audio::preset::Stage;
+    using tabletfx::audio::preset_host::cycle_multiband_compressor_profile;
+    using tabletfx::audio::preset_host::multiband_profile_parameter_snapshot;
+    using tabletfx::multiband_compressor_profiles::profile_at;
+
+    const auto first = profile_at(0U);
+    if (!expect(first.has_value(), "the neutral MBC profile is present")) {
+        return false;
+    }
+    const auto neutral_parameters =
+        multiband_profile_parameter_snapshot(first->parameters);
+    const auto profile_value = [](const auto& parameters,
+                                  const std::string_view id) -> const Parameter* {
+        const auto found = std::find_if(
+            parameters.begin(), parameters.end(),
+            [id](const Parameter& value) { return value.id == id; });
+        return found == parameters.end() ? nullptr : &*found;
+    };
+    const Parameter* crossover_slope =
+        profile_value(neutral_parameters, "crossover_slope");
+    const Parameter* detector = profile_value(neutral_parameters, "low_detector");
+    const Parameter* band_muted = profile_value(neutral_parameters, "low_muted");
+    const Parameter* bypass = profile_value(neutral_parameters, "bypass_mode");
+    bool ok = expect(neutral_parameters.size() == 38U &&
+                         crossover_slope != nullptr &&
+                         crossover_slope->type == ParameterType::choice &&
+                         std::get<std::string>(crossover_slope->value) ==
+                             "24db-per-octave" &&
+                         detector != nullptr &&
+                         detector->type == ParameterType::choice &&
+                         std::get<std::string>(detector->value) == "rms" &&
+                         band_muted != nullptr &&
+                         band_muted->type == ParameterType::boolean &&
+                         !std::get<bool>(band_muted->value) &&
+                         bypass != nullptr && bypass->type == ParameterType::choice &&
+                         std::get<std::string>(bypass->value) == "thru",
+                     "profile snapshot maps all 38 graph fields to typed saved values");
+    PresetDocument document;
+    document.id = "preset.mbc-profile-test";
+    document.name = "MBC profile test";
+    Stage mbc;
+    mbc.id = "stage.mbc";
+    mbc.effect_id = "multiband-compressor";
+    mbc.effect_version = 2U;
+    mbc.enabled = true;
+    mbc.parameters.assign(neutral_parameters.begin(), neutral_parameters.end());
+    Stage boost;
+    boost.id = "stage.boost";
+    boost.effect_id = "clean-boost";
+    boost.parameters.push_back(Parameter{
+        "gain_db", ParameterType::number, 6.0});
+    document.stages = {mbc, boost};
+
+    Scene active_scene;
+    active_scene.id = "scene.live";
+    active_scene.name = "Live";
+    active_scene.overrides.push_back(SceneOverride{
+        "stage.mbc", false,
+        {Parameter{"mix", ParameterType::number, 0.5}}});
+    active_scene.overrides.push_back(SceneOverride{
+        "stage.boost", true,
+        {Parameter{"gain_db", ParameterType::number, 12.0}}});
+    Scene other_scene;
+    other_scene.id = "scene.other";
+    other_scene.name = "Other";
+    other_scene.overrides.push_back(SceneOverride{
+        "stage.boost", false,
+        {Parameter{"gain_db", ParameterType::number, 3.0}}});
+    document.scenes = {active_scene, other_scene};
+    std::string error;
+    if (!expect(tabletfx::audio::preset::validate(document, error),
+                "MBC profile test document starts valid")) {
+        return false;
+    }
+
+    const PresetDocument original = document;
+    std::string selected_profile;
+    ok = expect(cycle_multiband_compressor_profile(
+                    document, "scene.live", selected_profile, error),
+                "profile cycling applies a complete MBC snapshot") && ok;
+    ok = expect(selected_profile == "neutral-default",
+                "a custom scene starts cycling from the neutral project profile") && ok;
+    ok = expect(document.stages == original.stages,
+                "scene profile selection leaves base and non-MBC stages untouched") && ok;
+    ok = expect(document.scenes[1] == original.scenes[1],
+                "profile selection leaves every other scene untouched") && ok;
+    const auto mbc_override = std::find_if(
+        document.scenes[0].overrides.begin(), document.scenes[0].overrides.end(),
+        [](const SceneOverride& value) { return value.stage_id == "stage.mbc"; });
+    ok = expect(mbc_override != document.scenes[0].overrides.end() &&
+                    mbc_override->enabled == std::optional<bool>{false} &&
+                    mbc_override->parameters.size() == 38U,
+                "profile selection writes all 38 fields while preserving scene bypass") && ok;
+    ok = expect(document.scenes[0].overrides[1] == original.scenes[0].overrides[1],
+                "profile selection preserves another stage override in the active scene") && ok;
+    if (mbc_override != document.scenes[0].overrides.end()) {
+        const auto mix = std::find_if(
+            mbc_override->parameters.begin(), mbc_override->parameters.end(),
+            [](const Parameter& value) { return value.id == "mix"; });
+        ok = expect(mix != mbc_override->parameters.end() &&
+                        std::get<double>(mix->value) == 1.0,
+                    "the neutral profile resets the active scene's MBC mix") && ok;
+    }
+
+    ok = expect(cycle_multiband_compressor_profile(
+                    document, "scene.live", selected_profile, error) &&
+                    selected_profile == "low-anchor" &&
+                    tabletfx::audio::preset::validate(document, error),
+                "the next profile follows stable project-bank order and remains valid") && ok;
+    const auto updated_mbc_override = std::find_if(
+        document.scenes[0].overrides.begin(), document.scenes[0].overrides.end(),
+        [](const SceneOverride& value) { return value.stage_id == "stage.mbc"; });
+    if (updated_mbc_override != document.scenes[0].overrides.end()) {
+        const auto crossover = profile_value(
+            updated_mbc_override->parameters, "low_mid_crossover_hz");
+        const auto low_ratio = profile_value(
+            updated_mbc_override->parameters, "low_ratio");
+        ok = expect(crossover != nullptr && std::get<double>(crossover->value) == 130.0 &&
+                        low_ratio != nullptr && std::get<double>(low_ratio->value) == 3.0,
+                    "the next stable profile maps its Low Anchor values into the scene") && ok;
+    }
+
+    const auto smooth_support = profile_at(5U);
+    const auto bright_attack = profile_at(6U);
+    if (!expect(smooth_support.has_value() && bright_attack.has_value(),
+                "the decimal round-trip regression profiles are present")) {
+        return false;
+    }
+    PresetDocument decimal_round_trip;
+    decimal_round_trip.id = "preset.mbc-decimal-round-trip";
+    decimal_round_trip.name = "MBC decimal round-trip";
+    Stage rounded_mbc;
+    rounded_mbc.id = "stage.mbc";
+    rounded_mbc.effect_id = "multiband-compressor";
+    rounded_mbc.effect_version = 2U;
+    rounded_mbc.enabled = true;
+    const auto smooth_support_parameters = multiband_profile_parameter_snapshot(
+        smooth_support->parameters);
+    rounded_mbc.parameters.assign(smooth_support_parameters.begin(),
+                                  smooth_support_parameters.end());
+    const auto rounded_mix = std::find_if(
+        rounded_mbc.parameters.begin(), rounded_mbc.parameters.end(),
+        [](const Parameter& value) { return value.id == "mix"; });
+    if (!expect(rounded_mix != rounded_mbc.parameters.end(),
+                "the saved MBC snapshot includes its mix value")) {
+        return false;
+    }
+    // Simulate the JSON decimal 0.85. The DSP bank stores its float-rounded
+    // equivalent, so exact double equality would miss the current profile.
+    rounded_mix->value = 0.85;
+    decimal_round_trip.stages.push_back(rounded_mbc);
+    ok = expect(cycle_multiband_compressor_profile(
+                    decimal_round_trip, {}, selected_profile, error) &&
+                    selected_profile == bright_attack->id,
+                "decimal round-trip values identify Smooth Support and cycle to Bright Attack") && ok;
+
+    PresetDocument no_mbc = original;
+    no_mbc.stages.pop_back();
+    no_mbc.stages[0].effect_id = "clean-boost";
+    const PresetDocument no_mbc_before = no_mbc;
+    ok = expect(!cycle_multiband_compressor_profile(
+                    no_mbc, {}, selected_profile, error) &&
+                    no_mbc == no_mbc_before && !error.empty(),
+                "a preset without exactly one MBC stage fails without mutation") && ok;
+
+    PresetDocument duplicate_mbc = original;
+    duplicate_mbc.stages.push_back(mbc);
+    const PresetDocument duplicate_before = duplicate_mbc;
+    ok = expect(!cycle_multiband_compressor_profile(
+                    duplicate_mbc, {}, selected_profile, error) &&
+                    duplicate_mbc == duplicate_before && !error.empty(),
+                "a preset with multiple MBC stages fails without mutation") && ok;
+    return ok;
+}
+
 bool test_injected_midi_short_messages_reach_bound_commands() {
     using namespace tabletfx::audio::midi;
     using tabletfx::audio::midi::windows_host::enqueue_winmm_packed_short_message;
@@ -449,11 +630,12 @@ int main() {
         !test_tone_tilt_gain_is_editable_in_windows_presets() ||
         !test_supported_choice_parameters_are_editable() ||
         !test_parameter_editor_rejects_out_of_range_values() ||
+        !test_multiband_profiles_apply_one_complete_scene_and_cycle() ||
         !test_injected_midi_short_messages_reach_bound_commands() ||
         !test_injected_midi_learn_persists_before_commit() ||
         !test_midi_binding_reload_is_fail_closed()) {
         return 1;
     }
-    std::cout << "Windows preset host support tests passed (11/11)\n";
+    std::cout << "Windows preset host support tests passed (12/12)\n";
     return 0;
 }

@@ -4,6 +4,7 @@
 #include "tabletfx/audio/input_calibration_measurement.hpp"
 #include "tabletfx/audio/preset_document.hpp"
 #include "tabletfx/audio/wasapi_backend.hpp"
+#include "tabletfx/effects/multiband_compressor_profiles.hpp"
 
 #include <algorithm>
 #include <array>
@@ -19,6 +20,219 @@ namespace tabletfx::audio::preset_host {
 
 inline constexpr std::string_view kWasapiCaptureChannelZeroInputKey =
     "wasapi/capture/channel-0";
+
+// Project-authored MBC profile snapshots follow the saved graph's typed 38
+// parameter schema. They are built on the control thread and never enter the
+// real-time callback as a profile object.
+inline std::array<preset::Parameter,
+                  multiband_compressor_profiles::kBrowserParameterValueCount>
+multiband_profile_parameter_snapshot(
+    const MultibandCompressorParameters& parameters) {
+    using multiband_compressor_profiles::browser_parameter_values;
+    using multiband_compressor_profiles::kBrowserParameterValueCount;
+    constexpr std::array<std::string_view, kBrowserParameterValueCount> ids{
+        "low_mid_crossover_hz", "mid_high_crossover_hz", "crossover_slope",
+        "auto_attack_release", "low_threshold_db", "low_ratio", "low_knee_db",
+        "low_attack_ms", "low_release_ms", "low_level_db", "low_detector",
+        "low_muted", "mid_threshold_db", "mid_ratio", "mid_knee_db",
+        "mid_attack_ms", "mid_release_ms", "mid_level_db", "mid_detector",
+        "mid_muted", "high_threshold_db", "high_ratio", "high_knee_db",
+        "high_attack_ms", "high_release_ms", "high_level_db", "high_detector",
+        "high_muted", "output_level_db", "balance_percent", "bypass_mode",
+        "cross_band_link", "low_band_audio_high_pass", "peak_maximize", "mix",
+        "low_harmonic_mode", "mid_harmonic_mode", "high_harmonic_mode"};
+    const auto values = browser_parameter_values(parameters);
+    std::array<preset::Parameter, kBrowserParameterValueCount> result{};
+    for (std::size_t index = 0U; index < result.size(); ++index) {
+        auto& parameter = result[index];
+        parameter.id.assign(ids[index]);
+        if (index == 2U) {
+            parameter.type = preset::ParameterType::choice;
+            parameter.value = values[index] == 0.0F
+                ? std::string{"12db-per-octave"}
+                : std::string{"24db-per-octave"};
+        } else if (index == 3U || index == 11U || index == 19U ||
+                   index == 27U || index == 32U || index == 33U) {
+            parameter.type = preset::ParameterType::boolean;
+            parameter.value = values[index] != 0.0F;
+        } else if (index == 10U || index == 18U || index == 26U) {
+            parameter.type = preset::ParameterType::choice;
+            parameter.value = values[index] == 0.0F
+                ? std::string{"peak"} : std::string{"rms"};
+        } else if (index == 30U) {
+            parameter.type = preset::ParameterType::choice;
+            parameter.value = values[index] == 0.0F
+                ? std::string{"thru"} : std::string{"mute"};
+        } else if (index >= 35U) {
+            parameter.type = preset::ParameterType::choice;
+            const auto mode = static_cast<unsigned>(values[index]);
+            parameter.value = mode == 1U ? std::string{"dist2"}
+                : mode == 2U ? std::string{"dist3"}
+                             : std::string{"clean"};
+        } else {
+            parameter.type = preset::ParameterType::number;
+            parameter.value = static_cast<double>(values[index]);
+        }
+    }
+    return result;
+}
+
+// Apply the next project-authored MBC snapshot to the selected scene (or base
+// graph) as one transaction. Exactly one supported MBC stage is required.
+// Parameter documents, strings, and validation stay on the host control path;
+// the caller uses the existing prepared graph handoff to make the change.
+inline bool cycle_multiband_compressor_profile(
+    preset::PresetDocument& document, const std::string_view scene_id,
+    std::string& selected_profile_id, std::string& error) {
+    using multiband_compressor_profiles::profile_at;
+    using multiband_compressor_profiles::profiles;
+    using preset::Parameter;
+    using preset::ParameterType;
+    using preset::SceneOverride;
+
+    selected_profile_id.clear();
+    error.clear();
+    std::size_t mbc_index = document.stages.size();
+    std::size_t mbc_count = 0U;
+    for (std::size_t index = 0U; index < document.stages.size(); ++index) {
+        if (document.stages[index].effect_id == "multiband-compressor") {
+            mbc_index = index;
+            ++mbc_count;
+        }
+    }
+    if (mbc_count != 1U) {
+        error = "MBC profile selection requires exactly one multiband-compressor stage";
+        return false;
+    }
+
+    const auto& mbc_stage = document.stages[mbc_index];
+    if (mbc_stage.effect_version != 2U || mbc_stage.parameters.size() !=
+                                              multiband_compressor_profiles::
+                                                  kBrowserParameterValueCount) {
+        error = "MBC profile selection requires one complete supported v2 stage";
+        return false;
+    }
+    const auto canonical_parameters =
+        multiband_profile_parameter_snapshot(profiles().front().parameters);
+    for (const auto& expected : canonical_parameters) {
+        const auto found = std::find_if(
+            mbc_stage.parameters.begin(), mbc_stage.parameters.end(),
+            [&expected](const Parameter& item) { return item.id == expected.id; });
+        if (found == mbc_stage.parameters.end() || found->type != expected.type ||
+            std::count_if(mbc_stage.parameters.begin(), mbc_stage.parameters.end(),
+                          [&expected](const Parameter& item) {
+                              return item.id == expected.id;
+                          }) != 1) {
+            error = "MBC profile selection requires all 38 unique supported parameters";
+            return false;
+        }
+    }
+
+    const preset::Scene* scene = nullptr;
+    const SceneOverride* active_override = nullptr;
+    if (!scene_id.empty()) {
+        const auto scene_found = std::find_if(
+            document.scenes.begin(), document.scenes.end(),
+            [scene_id](const preset::Scene& item) { return item.id == scene_id; });
+        if (scene_found == document.scenes.end()) {
+            error = "MBC profile selection refers to an unknown scene";
+            return false;
+        }
+        scene = &*scene_found;
+        const auto override_found = std::find_if(
+            scene->overrides.begin(), scene->overrides.end(),
+            [&mbc_stage](const SceneOverride& item) {
+                return item.stage_id == mbc_stage.id;
+            });
+        if (override_found != scene->overrides.end()) {
+            active_override = &*override_found;
+        }
+    }
+
+    const auto current_parameter = [&](const std::string_view id) -> const Parameter* {
+        if (active_override != nullptr) {
+            const auto override_parameter = std::find_if(
+                active_override->parameters.begin(), active_override->parameters.end(),
+                [id](const Parameter& item) { return item.id == id; });
+            if (override_parameter != active_override->parameters.end()) {
+                return &*override_parameter;
+            }
+        }
+        const auto base_parameter = std::find_if(
+            mbc_stage.parameters.begin(), mbc_stage.parameters.end(),
+            [id](const Parameter& item) { return item.id == id; });
+        return base_parameter == mbc_stage.parameters.end() ? nullptr : &*base_parameter;
+    };
+
+    std::optional<std::size_t> current_profile_index;
+    for (std::size_t index = 0U; index < profiles().size(); ++index) {
+        const auto profile = profile_at(index);
+        if (!profile.has_value()) continue;
+        const auto expected = multiband_profile_parameter_snapshot(
+            profile->parameters);
+        const bool matches = std::all_of(
+            expected.begin(), expected.end(), [&](const Parameter& value) {
+                const Parameter* current = current_parameter(value.id);
+                if (current == nullptr || current->type != value.type) return false;
+                if (value.type != ParameterType::number) {
+                    return current->value == value.value;
+                }
+                const double* current_number = std::get_if<double>(&current->value);
+                const double* expected_number = std::get_if<double>(&value.value);
+                // Profile constants originate as float DSP parameters while
+                // saved JSON commonly round-trips their short decimal forms
+                // as doubles (for example 0.85 versus 0.8500000238).
+                return current_number != nullptr && expected_number != nullptr &&
+                       std::abs(*current_number - *expected_number) <= 1.0e-7;
+            });
+        if (matches) {
+            current_profile_index = index;
+            break;
+        }
+    }
+
+    const std::size_t next_index = current_profile_index.has_value()
+        ? (*current_profile_index + 1U) % profiles().size() : 0U;
+    const auto next_profile = profile_at(next_index);
+    if (!next_profile.has_value()) {
+        error = "project MBC profile bank does not contain the next entry";
+        return false;
+    }
+    const auto next_parameters =
+        multiband_profile_parameter_snapshot(next_profile->parameters);
+
+    preset::PresetDocument candidate = document;
+    if (scene_id.empty()) {
+        candidate.stages[mbc_index].parameters.assign(
+            next_parameters.begin(), next_parameters.end());
+    } else {
+        auto candidate_scene = std::find_if(
+            candidate.scenes.begin(), candidate.scenes.end(),
+            [scene_id](const preset::Scene& item) { return item.id == scene_id; });
+        if (candidate_scene == candidate.scenes.end()) {
+            error = "MBC profile selection refers to an unknown scene";
+            return false;
+        }
+        auto candidate_override = std::find_if(
+            candidate_scene->overrides.begin(), candidate_scene->overrides.end(),
+            [&mbc_stage](const SceneOverride& item) {
+                return item.stage_id == mbc_stage.id;
+            });
+        if (candidate_override == candidate_scene->overrides.end()) {
+            candidate_scene->overrides.push_back(SceneOverride{
+                mbc_stage.id, std::nullopt,
+                std::vector<Parameter>(next_parameters.begin(), next_parameters.end())});
+        } else {
+            candidate_override->parameters.assign(
+                next_parameters.begin(), next_parameters.end());
+        }
+    }
+    if (!preset::validate(candidate, error)) return false;
+    document = std::move(candidate);
+    selected_profile_id.assign(next_profile->id);
+    error.clear();
+    return true;
+}
 
 // Resolve only on the host control thread. WASAPI's opaque endpoint ID is not
 // logged or sent to the callback; missing identity/profile stays neutral.
