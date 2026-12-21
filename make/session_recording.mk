@@ -38,6 +38,15 @@ test-session-project-mix:
 	$(NODE) --check web/session_project_mix.mjs
 	$(NODE) --test tests/test_session_project_mix.mjs
 
+.PHONY: test-session-project-store
+test-session-project-store:
+	$(NODE) --check web/session_project_store.mjs
+	$(NODE) --test tests/test_session_project_store.mjs
+
+.PHONY: web-test-session-project-store
+web-test-session-project-store:
+	$(PYTHON) scripts/web.py test-session-project-store
+
 .PHONY: web-test-session-recorder
 web-test-session-recorder: web-build
 	$(PYTHON) scripts/web.py test-session-recorder

@@ -557,10 +557,15 @@ mixing loop uses 4,096-frame blocks with at most 65,536 B of source,
 accumulator, and output sample workspace; the five-minute output cap reaches
 57,600,044 B at 48 kHz stereo or 230,400,044 B at 192 kHz stereo. This runs
 after capture and adds 0% live callback DSP, callback audio memory, endpoint
-conversion, or live latency. It is an API checkpoint, not a session editor:
-the v2 document and offline mixer now provide a dedicated backing-track lane,
-but there is no UI wiring, full-session persistence, tone-graph restore, or
-Windows/Linux/Android session workflow yet.
+conversion, or live latency. A separate browser-local IndexedDB API now stores
+and reopens validated v1/v2 documents, take manifests and paired WAVs, their
+per-take tone snapshots, and referenced backing WAVs. The API caps storage at
+16 projects and 1 GiB aggregate, commits project and index together, validates
+WAV headers without reading PCM samples, and adds 0% callback DSP, no callback
+buffer, and no endpoint conversion. Browser quota may be lower than the project
+cap, and failed writes retain the prior record. The API is not connected to a
+user-facing editor or automatic save, does not reconstruct a complete tone
+graph, and has no Windows/Linux/Android session workflow yet.
 The Windows console host now records aligned
 dry-input and processed-output WAV pairs as a separate native host path; its
 portable callback, alignment, overflow, and file tests pass, while physical

@@ -1789,6 +1789,50 @@ def preset_library_browser_test() -> None:
         server_thread.join(timeout=5)
 
 
+def session_project_store_browser_test() -> None:
+    """Exercise session-project IndexedDB persistence in a real browser."""
+    required_files = (
+        ROOT / "web" / "session_project_store_test.html",
+        ROOT / "web" / "session_project_store_browser_test.mjs",
+        ROOT / "web" / "session_project_store.mjs",
+    )
+    missing = [str(path.relative_to(ROOT)) for path in required_files if not path.is_file()]
+    if missing:
+        raise SystemExit("Session-project browser test files are missing: " + ", ".join(missing))
+    chrome = shutil.which("google-chrome")
+    if chrome is None:
+        raise SystemExit("Google Chrome is required for `make web-test-session-project-store`")
+
+    LocalWebHandler.test_files = {}
+    LocalWebHandler.request_paths = []
+    server = ThreadingHTTPServer(("127.0.0.1", 0), LocalWebHandler)
+    server.daemon_threads = True
+    server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+    server_thread.start()
+    try:
+        with tempfile.TemporaryDirectory(prefix="multifx-session-project-store-test-") as temp_name:
+            temp_dir = Path(temp_name)
+            url = f"http://127.0.0.1:{server.server_port}/web/session_project_store_test.html"
+            result, chrome_log = run_chrome_page(
+                chrome,
+                temp_dir / "chrome-profile",
+                url,
+                temp_dir / "chrome-stderr.log",
+                timeout_seconds=20,
+            )
+            print(json.dumps(result, indent=2))
+            if chrome_log:
+                print("Chrome stderr tail:")
+                print(chrome_log)
+            if result.get("status") != "passed":
+                raise SystemExit("Local session-project store browser test failed.")
+            print("Session-project IndexedDB save/reopen, validation, atomic rejection, and cleanup passed.")
+    finally:
+        server.shutdown()
+        server.server_close()
+        server_thread.join(timeout=5)
+
+
 def midi_controller_browser_test() -> None:
     """Exercise the production Web MIDI controls against a synthetic input."""
     production_page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
@@ -3820,6 +3864,7 @@ def main() -> None:
         "test-scene-share",
         "test-preset-share",
         "test-preset-library",
+        "test-session-project-store",
         "test-midi-controller",
         "test-learn-notebook",
         "test-tone-tilt",
@@ -3996,6 +4041,8 @@ def main() -> None:
         preset_share_browser_test()
     elif action == "test-preset-library":
         preset_library_browser_test()
+    elif action == "test-session-project-store":
+        session_project_store_browser_test()
     elif action == "test-midi-controller":
         midi_controller_browser_test()
     elif action == "test-learn-notebook":
