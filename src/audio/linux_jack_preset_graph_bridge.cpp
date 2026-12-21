@@ -48,20 +48,66 @@ bool LinuxJackPresetGraphBridge::prepare(
     }
 
     try {
+        const std::uint64_t requested_graph_frames =
+            static_cast<std::uint64_t>(capacity_frames) *
+                kEngineSampleRateHz + sample_rate_hz - 1U;
+        const std::size_t graph_frames_for_callback = static_cast<std::size_t>(
+            requested_graph_frames / sample_rate_hz);
+        const std::size_t workspace_frames = std::min<std::size_t>(
+            kMaximumProcessorBlockFrames,
+            std::max(std::min<std::size_t>(capacity_frames,
+                                           kMaximumProcessorBlockFrames),
+                     graph_frames_for_callback));
         auto candidate = std::make_unique<WasapiPresetGraphProcessor>();
         const auto processor_block_frames = static_cast<std::uint32_t>(
-            std::min<std::size_t>(capacity_frames,
-                                  kMaximumProcessorBlockFrames));
+            workspace_frames);
         const WasapiRuntimeInfo runtime{
-            sample_rate_hz, processor_block_frames, channels, channels};
+            kEngineSampleRateHz, processor_block_frames, channels, channels};
         if (!candidate->configure_initial(
                 document, scene_id, runtime, asset_root, error,
                 input_calibration_reference_db_u)) {
             return false;
         }
 
-        const std::size_t workspace_frames = std::min<std::size_t>(
-            capacity_frames, kMaximumProcessorBlockFrames);
+        bool conversion_active = sample_rate_hz != kEngineSampleRateHz;
+        std::size_t input_chunk_frames = 0U;
+        std::size_t boundary_latency_frames = 0U;
+        if (conversion_active) {
+            constexpr std::size_t kRateBoundaryGuardFrames = 16U;
+            const std::size_t usable_graph_frames =
+                workspace_frames > kRateBoundaryGuardFrames
+                    ? workspace_frames - kRateBoundaryGuardFrames
+                    : 1U;
+            const std::uint64_t maximum_device_chunk =
+                static_cast<std::uint64_t>(usable_graph_frames) *
+                sample_rate_hz / kEngineSampleRateHz;
+            input_chunk_frames = std::max<std::size_t>(
+                1U, std::min({capacity_frames, workspace_frames,
+                              static_cast<std::size_t>(maximum_device_chunk)}));
+            const std::size_t input_adapter_capacity = input_chunk_frames +
+                detail::FloatRateBoundaryAdapter::kTapCount + 2U;
+            const std::size_t output_adapter_capacity = workspace_frames +
+                detail::FloatRateBoundaryAdapter::kTapCount * 2U + 2U;
+            if (!input_rate_adapter_.configure(
+                    sample_rate_hz, kEngineSampleRateHz, channels,
+                    input_adapter_capacity) ||
+                !output_rate_adapter_.configure(
+                    kEngineSampleRateHz, sample_rate_hz, channels,
+                    output_adapter_capacity)) {
+                input_rate_adapter_.disable();
+                output_rate_adapter_.disable();
+                error = "could not configure bounded Linux JACK rate converters";
+                return false;
+            }
+            const std::uint64_t input_latency_device_frames =
+                static_cast<std::uint64_t>(
+                    input_rate_adapter_.latency_output_frames()) *
+                    sample_rate_hz + kEngineSampleRateHz - 1U;
+            boundary_latency_frames = static_cast<std::size_t>(
+                input_latency_device_frames / kEngineSampleRateHz) +
+                output_rate_adapter_.latency_output_frames();
+        }
+
         const std::size_t samples = workspace_frames * channels;
         std::vector<float> input(samples, 0.0F);
         std::vector<float> output(samples, 0.0F);
@@ -71,8 +117,13 @@ bool LinuxJackPresetGraphBridge::prepare(
         sample_rate_hz_ = sample_rate_hz;
         channels_ = channels;
         capacity_frames_ = capacity_frames;
+        rate_input_chunk_frames_ = input_chunk_frames;
+        rate_boundary_latency_frames_ = boundary_latency_frames;
+        startup_silence_remaining_frames_ = boundary_latency_frames;
+        sample_rate_conversion_active_ = conversion_active;
         oversized_callback_count_.store(0U, std::memory_order_relaxed);
         requested_capacity_frames_.store(0U, std::memory_order_relaxed);
+        rate_boundary_underflow_frames_.store(0U, std::memory_order_relaxed);
         bridge_callback_failed_.store(false, std::memory_order_relaxed);
         error.clear();
         return true;
@@ -175,6 +226,11 @@ void LinuxJackPresetGraphBridge::process(
         return;
     }
 
+    if (sample_rate_conversion_active_) {
+        process_rate_converted(input_planes, output_planes, frames);
+        return;
+    }
+
     const auto channel_count = static_cast<std::size_t>(channels_);
     std::uint32_t processed_frames = 0U;
     while (processed_frames < frames) {
@@ -203,6 +259,102 @@ void LinuxJackPresetGraphBridge::process(
             }
         }
         processed_frames += block_frames;
+    }
+}
+
+void LinuxJackPresetGraphBridge::process_rate_converted(
+    const std::array<const float*, 2U>& input_planes,
+    const std::array<float*, 2U>& output_planes,
+    const std::uint32_t frames) noexcept {
+    const std::size_t channel_count = static_cast<std::size_t>(channels_);
+    const std::size_t workspace_frames =
+        input_interleaved_.size() / channel_count;
+    if (workspace_frames == 0U || rate_input_chunk_frames_ == 0U) {
+        clear_output(output_planes, frames);
+        bridge_callback_failed_.store(true, std::memory_order_release);
+        return;
+    }
+
+    std::uint32_t output_written = 0U;
+    if (startup_silence_remaining_frames_ > 0U) {
+        const std::uint32_t silence_frames = static_cast<std::uint32_t>(
+            std::min<std::size_t>(startup_silence_remaining_frames_, frames));
+        for (std::uint16_t channel = 0U; channel < channels_; ++channel) {
+            std::fill_n(output_planes[channel], silence_frames, 0.0F);
+        }
+        startup_silence_remaining_frames_ -= silence_frames;
+        output_written = silence_frames;
+    }
+
+    const auto drain_output = [&]() noexcept {
+        while (output_written < frames) {
+            const std::size_t requested_frames = std::min<std::size_t>(
+                workspace_frames, frames - output_written);
+            const std::size_t converted_frames = output_rate_adapter_.pull(
+                input_interleaved_.data(), requested_frames);
+            if (converted_frames == 0U) break;
+            for (std::size_t frame = 0U; frame < converted_frames; ++frame) {
+                const std::size_t interleaved_offset = frame * channel_count;
+                const std::size_t planar_offset = output_written + frame;
+                for (std::uint16_t channel = 0U; channel < channels_; ++channel) {
+                    output_planes[channel][planar_offset] =
+                        input_interleaved_[interleaved_offset + channel];
+                }
+            }
+            output_written += static_cast<std::uint32_t>(converted_frames);
+        }
+    };
+
+    drain_output();
+    std::uint32_t input_consumed = 0U;
+    while (input_consumed < frames) {
+        const std::uint32_t input_frames = static_cast<std::uint32_t>(
+            std::min<std::size_t>(rate_input_chunk_frames_,
+                                  frames - input_consumed));
+        for (std::uint32_t frame = 0U; frame < input_frames; ++frame) {
+            const std::size_t interleaved_offset =
+                static_cast<std::size_t>(frame) * channel_count;
+            const std::size_t planar_offset = input_consumed + frame;
+            for (std::uint16_t channel = 0U; channel < channels_; ++channel) {
+                input_interleaved_[interleaved_offset + channel] =
+                    input_planes[channel][planar_offset];
+            }
+        }
+        if (input_rate_adapter_.push(input_interleaved_.data(), input_frames) != 0U) {
+            clear_output(output_planes, frames);
+            bridge_callback_failed_.store(true, std::memory_order_release);
+            return;
+        }
+        input_consumed += input_frames;
+
+        while (true) {
+            const std::size_t graph_frames = input_rate_adapter_.pull(
+                input_interleaved_.data(), workspace_frames);
+            if (graph_frames == 0U) break;
+            WasapiPresetGraphProcessor::process_callback(
+                processor_.get(), input_interleaved_.data(), channels_,
+                output_interleaved_.data(), channels_,
+                static_cast<std::uint32_t>(graph_frames));
+            if (output_rate_adapter_.push(output_interleaved_.data(),
+                                          graph_frames) != 0U) {
+                clear_output(output_planes, frames);
+                bridge_callback_failed_.store(true, std::memory_order_release);
+                return;
+            }
+            drain_output();
+        }
+    }
+
+    if (output_written < frames) {
+        const std::uint32_t missing_frames = frames - output_written;
+        for (std::uint16_t channel = 0U; channel < channels_; ++channel) {
+            std::fill_n(output_planes[channel] + output_written,
+                        missing_frames, 0.0F);
+        }
+        if (startup_silence_remaining_frames_ == 0U) {
+            rate_boundary_underflow_frames_.fetch_add(
+                missing_frames, std::memory_order_relaxed);
+        }
     }
 }
 
@@ -279,6 +431,7 @@ std::size_t LinuxJackPresetGraphBridge::workspace_bytes() const noexcept {
 
 std::size_t LinuxJackPresetGraphBridge::memory_bytes() const noexcept {
     return sizeof(*this) + workspace_bytes() +
+        rate_boundary_memory_bytes() +
         (processor_ == nullptr ? 0U : processor_->memory_bytes());
 }
 

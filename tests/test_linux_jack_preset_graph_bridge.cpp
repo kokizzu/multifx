@@ -1540,6 +1540,16 @@ bool test_user_supplied_nam_preset_uses_asset_root() {
         return false;
     }
 
+    LinuxJackPresetGraphBridge non_48k_bridge;
+    if (!expect(non_48k_bridge.prepare(loaded, {}, 44100U, 2U, 256U,
+                                       asset_root, error),
+                "adapt a 44.1 kHz JACK boundary to the fixed 48 kHz NAM graph")) {
+        if (!error.empty()) {
+            std::fprintf(stderr, "44.1 kHz NAM prepare: %s\n", error.c_str());
+        }
+        return false;
+    }
+
     if (!expect(inspection.metadata.input_level_dbu.has_value() &&
                     std::abs(20.76 - *inspection.metadata.input_level_dbu - 6.0) <
                         1.0e-9,
@@ -1610,6 +1620,131 @@ bool test_user_supplied_nam_preset_uses_asset_root() {
                 "load the existing local stereo Guitar-TECHS recording for NAM calibration")) {
         return false;
     }
+
+    constexpr std::uint32_t kRateBlockFrames = 128U;
+    constexpr std::size_t kRateWarmupCallbacks = 128U;
+    constexpr std::size_t kRateMeasuredCallbacks = 2000U;
+    const std::size_t first_rate_frame =
+        maximum_graph_test::find_active_window(calibration_guitar, 4U);
+    const std::size_t required_source_frames = static_cast<std::size_t>(
+        std::ceil(static_cast<double>(
+                      (kRateWarmupCallbacks + kRateMeasuredCallbacks) *
+                          kRateBlockFrames) *
+                  48000.0 / 44100.0)) + 1U;
+    if (!expect(first_rate_frame + required_source_frames <=
+                    calibration_guitar.frames(),
+                "recorded guitar provides enough samples for the 44.1 kHz host fixture")) {
+        return false;
+    }
+    std::array<float, kRateBlockFrames> rate_input_left{};
+    std::array<float, kRateBlockFrames> rate_input_right{};
+    std::array<float, kRateBlockFrames> rate_output_left{};
+    std::array<float, kRateBlockFrames> rate_output_right{};
+    std::vector<std::uint64_t> rate_durations_ns(kRateMeasuredCallbacks, 0U);
+    std::uint64_t rate_callback_allocations = 0U;
+    std::size_t rate_deadline_misses = 0U;
+    std::size_t rate_silent_callbacks = 0U;
+    double rate_output_energy = 0.0;
+    const double rate_deadline_ns =
+        static_cast<double>(kRateBlockFrames) * 1.0e9 / 44100.0;
+    for (std::size_t callback = 0U;
+         callback < kRateWarmupCallbacks + kRateMeasuredCallbacks;
+         ++callback) {
+        for (std::size_t frame = 0U; frame < kRateBlockFrames; ++frame) {
+            const double source_position = static_cast<double>(first_rate_frame) +
+                static_cast<double>(callback * kRateBlockFrames + frame) *
+                    48000.0 / 44100.0;
+            const std::size_t source_frame =
+                static_cast<std::size_t>(source_position);
+            const float fraction = static_cast<float>(
+                source_position - static_cast<double>(source_frame));
+            const std::size_t source_offset = source_frame * 2U;
+            for (std::size_t channel = 0U; channel < 2U; ++channel) {
+                const float first = calibration_guitar.interleaved[
+                    source_offset + channel];
+                const float second = calibration_guitar.interleaved[
+                    source_offset + 2U + channel];
+                const float sample = first + (second - first) * fraction;
+                (channel == 0U ? rate_input_left : rate_input_right)[frame] = sample;
+            }
+        }
+
+        const bool measured = callback >= kRateWarmupCallbacks;
+        if (measured) {
+            allocations.store(0U, std::memory_order_relaxed);
+            count_allocations.store(true, std::memory_order_release);
+        }
+        const auto start = std::chrono::steady_clock::now();
+        non_48k_bridge.process(
+            {rate_input_left.data(), rate_input_right.data()},
+            {rate_output_left.data(), rate_output_right.data()}, kRateBlockFrames);
+        const auto finish = std::chrono::steady_clock::now();
+        if (measured) count_allocations.store(false, std::memory_order_release);
+        if (non_48k_bridge.callback_failed()) {
+            std::fprintf(stderr, "44.1 kHz NAM bridge callback failed\n");
+            return false;
+        }
+
+        double block_energy = 0.0;
+        for (std::size_t frame = 0U; frame < kRateBlockFrames; ++frame) {
+            const float left = rate_output_left[frame];
+            const float right = rate_output_right[frame];
+            if (!std::isfinite(left) || !std::isfinite(right)) {
+                return expect(false,
+                              "44.1 kHz NAM conversion keeps prerecorded output finite");
+            }
+            block_energy += static_cast<double>(left) * left +
+                            static_cast<double>(right) * right;
+        }
+        if (measured) {
+            const std::size_t measured_index = callback - kRateWarmupCallbacks;
+            const auto duration_ns = static_cast<std::uint64_t>(
+                std::chrono::duration_cast<std::chrono::nanoseconds>(finish - start)
+                    .count());
+            rate_durations_ns[measured_index] = duration_ns;
+            rate_callback_allocations +=
+                allocations.load(std::memory_order_relaxed);
+            if (static_cast<double>(duration_ns) > rate_deadline_ns) {
+                ++rate_deadline_misses;
+            }
+            rate_output_energy += block_energy;
+            if (block_energy <= 1.0e-8) ++rate_silent_callbacks;
+        }
+    }
+    std::sort(rate_durations_ns.begin(), rate_durations_ns.end());
+    const std::uint64_t rate_p95_ns = rate_durations_ns[
+        percentile_index(rate_durations_ns.size(), 95U)];
+    const std::uint64_t rate_maximum_ns = rate_durations_ns.back();
+    std::printf(
+        "LINUX_JACK_NAM_44100 block_frames=%u graph_rate=%u callbacks=%zu "
+        "warmup=%zu boundary_latency_frames=%zu boundary_memory_bytes=%zu "
+        "workspace_bytes=%zu route_memory_bytes=%zu "
+        "p95_ns=%llu p95_percent=%.5f max_ns=%llu max_percent=%.5f "
+        "deadline_misses=%zu/%zu allocations=%llu silent_callbacks=%zu "
+        "underflow_frames=%llu output_energy=%.9g\n",
+        kRateBlockFrames, LinuxJackPresetGraphBridge::kEngineSampleRateHz,
+        kRateMeasuredCallbacks, kRateWarmupCallbacks,
+        non_48k_bridge.rate_boundary_latency_frames(),
+        non_48k_bridge.rate_boundary_memory_bytes(),
+        non_48k_bridge.workspace_bytes(), non_48k_bridge.memory_bytes(),
+        static_cast<unsigned long long>(rate_p95_ns),
+        100.0 * static_cast<double>(rate_p95_ns) / rate_deadline_ns,
+        static_cast<unsigned long long>(rate_maximum_ns),
+        100.0 * static_cast<double>(rate_maximum_ns) / rate_deadline_ns,
+        rate_deadline_misses, kRateMeasuredCallbacks,
+        static_cast<unsigned long long>(rate_callback_allocations),
+        rate_silent_callbacks,
+        static_cast<unsigned long long>(
+            non_48k_bridge.rate_boundary_underflow_frames()),
+        rate_output_energy);
+    if (!expect(rate_deadline_misses == 0U &&
+                    rate_callback_allocations == 0U &&
+                    rate_silent_callbacks == 0U && rate_output_energy > 1.0e-5 &&
+                    non_48k_bridge.rate_boundary_underflow_frames() == 0U,
+                "44.1 kHz prerecorded NAM audio stays audible without callback allocations, deadline misses, or converter underflow")) {
+        return false;
+    }
+
     const std::size_t first_calibration_frame =
         maximum_graph_test::find_active_window(calibration_guitar, 4U);
     if (!expect(first_calibration_frame + 512U <= calibration_guitar.frames(),
@@ -2093,6 +2228,162 @@ bool test_large_jack_block_is_split_into_bounded_graph_calls() {
                   "large host event splits into bounded float32 graph calls without gaps or callback allocation");
 }
 
+bool test_jack_fixed_rate_graph_adaptation() {
+    constexpr std::array<std::uint32_t, 5U> kDeviceRates{
+        8000U, 44100U, 48000U, 96000U, 192000U};
+    constexpr std::uint32_t kBlockFrames = 128U;
+    constexpr std::size_t kCallbacks = 512U;
+    constexpr std::size_t kSwitchCallback = 256U;
+    constexpr double kPi = 3.14159265358979323846;
+
+    for (const std::uint32_t device_rate : kDeviceRates) {
+        LinuxJackPresetGraphBridge bridge;
+        std::string error;
+        const auto initial = boost_preset(
+            "preset.jack.rate-adaptation", 0.0);
+        const auto replacement = boost_preset(
+            "preset.jack.rate-adaptation-switched", 3.0);
+        if (!expect(bridge.prepare(initial, {}, device_rate, 2U,
+                                   kBlockFrames, error),
+                    "prepare a fixed 48 kHz graph for each supported JACK rate")) {
+            if (!error.empty()) {
+                std::fprintf(stderr, "rate %u prepare: %s\n", device_rate,
+                             error.c_str());
+            }
+            return false;
+        }
+        const bool conversion_expected =
+            device_rate != LinuxJackPresetGraphBridge::kEngineSampleRateHz;
+        if (!expect(bridge.sample_rate_conversion_active() == conversion_expected &&
+                        bridge.sample_rate_hz() == device_rate &&
+                        (conversion_expected
+                             ? bridge.rate_boundary_latency_frames() > 0U &&
+                                   bridge.rate_boundary_latency_frames() < 64U &&
+                                   bridge.rate_boundary_memory_bytes() > 0U
+                             : bridge.rate_boundary_latency_frames() == 0U &&
+                                   bridge.rate_boundary_memory_bytes() == 0U),
+                    "report active bounded rate conversion, latency, and storage")) {
+            return false;
+        }
+
+        std::array<float, kBlockFrames> input_left{};
+        std::array<float, kBlockFrames> input_right{};
+        std::array<float, kBlockFrames> output_left{};
+        std::array<float, kBlockFrames> output_right{};
+        std::vector<std::uint64_t> durations_ns(kCallbacks, 0U);
+        std::uint64_t callback_allocations = 0U;
+        std::uint32_t deadline_misses = 0U;
+        double output_energy = 0.0;
+        std::array<double, kCallbacks> block_energy{};
+        float largest_adjacent_delta = 0.0F;
+        std::array<float, 2U> previous_output{};
+        bool have_previous_output = false;
+        bool switched = false;
+        const double deadline_ns = static_cast<double>(kBlockFrames) * 1.0e9 /
+                                   static_cast<double>(device_rate);
+
+        for (std::size_t callback = 0U; callback < kCallbacks; ++callback) {
+            if (callback == kSwitchCallback) {
+                if (!expect(bridge.request(replacement, {},
+                                           GraphTailPolicy::cut(), error),
+                            "prepare a no-gap effect switch on the converted graph")) {
+                    if (!error.empty()) {
+                        std::fprintf(stderr, "rate %u switch: %s\n",
+                                     device_rate, error.c_str());
+                    }
+                    return false;
+                }
+            }
+            for (std::size_t frame = 0U; frame < kBlockFrames; ++frame) {
+                const double time = static_cast<double>(
+                    callback * kBlockFrames + frame) / device_rate;
+                const float sample = static_cast<float>(
+                    0.1 * std::sin(2.0 * kPi * 440.0 * time));
+                input_left[frame] = sample;
+                input_right[frame] = sample;
+            }
+
+            allocations.store(0U, std::memory_order_relaxed);
+            count_allocations.store(true, std::memory_order_release);
+            const auto start = std::chrono::steady_clock::now();
+            bridge.process({input_left.data(), input_right.data()},
+                           {output_left.data(), output_right.data()},
+                           kBlockFrames);
+            const auto finish = std::chrono::steady_clock::now();
+            count_allocations.store(false, std::memory_order_release);
+            callback_allocations += allocations.load(std::memory_order_relaxed);
+            const auto duration_ns = static_cast<std::uint64_t>(
+                std::chrono::duration_cast<std::chrono::nanoseconds>(finish - start)
+                    .count());
+            durations_ns[callback] = duration_ns;
+            if (static_cast<double>(duration_ns) > deadline_ns) {
+                ++deadline_misses;
+            }
+
+            double current_block_energy = 0.0;
+            for (std::size_t frame = 0U; frame < kBlockFrames; ++frame) {
+                const std::array<float, 2U> current{
+                    output_left[frame], output_right[frame]};
+                for (std::size_t channel = 0U; channel < current.size(); ++channel) {
+                    current_block_energy += static_cast<double>(current[channel]) *
+                                            static_cast<double>(current[channel]);
+                    output_energy += static_cast<double>(current[channel]) *
+                                     static_cast<double>(current[channel]);
+                    if (have_previous_output) {
+                        largest_adjacent_delta = std::max(
+                            largest_adjacent_delta,
+                            std::abs(current[channel] - previous_output[channel]));
+                    }
+                }
+                previous_output = current;
+                have_previous_output = true;
+            }
+            block_energy[callback] = current_block_energy;
+            if (callback >= kSwitchCallback && !switched &&
+                bridge.active_preset_id() == replacement.id) {
+                switched = bridge.active_preset_id() == replacement.id &&
+                           bridge.reclaim_retired();
+            }
+        }
+
+        std::sort(durations_ns.begin(), durations_ns.end());
+        const std::uint64_t p95_ns =
+            durations_ns[percentile_index(durations_ns.size(), 95U)];
+        const std::uint64_t maximum_ns = durations_ns.back();
+        const bool all_blocks_audible = std::all_of(
+            block_energy.begin(), block_energy.end(),
+            [](const double energy) { return energy > 1.0e-8; });
+        std::printf(
+            "LINUX_JACK_RATE_BOUNDARY device_rate=%u graph_rate=%u "
+            "latency_frames=%zu boundary_memory_bytes=%zu "
+            "workspace_bytes=%zu callbacks=%zu p95_ns=%llu "
+            "p95_percent=%.5f max_ns=%llu max_percent=%.5f "
+            "deadline_misses=%u/%zu allocations=%llu underflow_frames=%llu "
+            "output_energy=%.9g max_adjacent_delta=%.9g switched=%s\n",
+            device_rate, LinuxJackPresetGraphBridge::kEngineSampleRateHz,
+            bridge.rate_boundary_latency_frames(),
+            bridge.rate_boundary_memory_bytes(), bridge.workspace_bytes(),
+            kCallbacks, static_cast<unsigned long long>(p95_ns),
+            100.0 * static_cast<double>(p95_ns) / deadline_ns,
+            static_cast<unsigned long long>(maximum_ns),
+            100.0 * static_cast<double>(maximum_ns) / deadline_ns,
+            deadline_misses, kCallbacks,
+            static_cast<unsigned long long>(callback_allocations),
+            static_cast<unsigned long long>(
+                bridge.rate_boundary_underflow_frames()),
+            output_energy, largest_adjacent_delta, switched ? "yes" : "no");
+        if (!expect(!bridge.callback_failed() && switched &&
+                        all_blocks_audible && output_energy > 1.0e-5 &&
+                        largest_adjacent_delta < 0.2F &&
+                        deadline_misses == 0U && callback_allocations == 0U &&
+                        bridge.rate_boundary_underflow_frames() == 0U,
+                    "converted JACK graph preserves continuous audio and no-allocation deadline service")) {
+            return false;
+        }
+    }
+    return true;
+}
+
 } // namespace
 
 void* operator new(const std::size_t size) {
@@ -2154,7 +2445,8 @@ int main() {
         !test_delay_tail_rejection_preserves_active_graph() ||
         !test_global_gate_and_peaks_on_linux_jack_bridge() ||
         !test_oversized_callback_dry_through_requests_reprepare() ||
-        !test_large_jack_block_is_split_into_bounded_graph_calls()) {
+        !test_large_jack_block_is_split_into_bounded_graph_calls() ||
+        !test_jack_fixed_rate_graph_adaptation()) {
         return 1;
     }
     std::puts("Linux JACK preset graph bridge tests passed");

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "tabletfx/audio/float_rate_boundary_adapter.hpp"
 #include "tabletfx/audio/realtime_effect_graph_switcher.hpp"
 #include "tabletfx/audio/preset_document.hpp"
 #include "tabletfx/audio/wasapi_preset_graph_processor.hpp"
@@ -24,6 +25,7 @@ namespace tabletfx::audio {
 // boundaries and never occurs between effects.
 class LinuxJackPresetGraphBridge final {
 public:
+    static constexpr std::uint32_t kEngineSampleRateHz = 48000U;
     static constexpr std::size_t kMaximumCallbackFrames = 32768U;
     static constexpr std::uint32_t kMaximumProcessorBlockFrames = 8192U;
 
@@ -75,6 +77,19 @@ public:
     [[nodiscard]] std::uint32_t sample_rate_hz() const noexcept {
         return sample_rate_hz_;
     }
+    [[nodiscard]] bool sample_rate_conversion_active() const noexcept {
+        return sample_rate_conversion_active_;
+    }
+    [[nodiscard]] std::size_t rate_boundary_latency_frames() const noexcept {
+        return rate_boundary_latency_frames_;
+    }
+    [[nodiscard]] std::size_t rate_boundary_memory_bytes() const noexcept {
+        return input_rate_adapter_.memory_bytes() +
+               output_rate_adapter_.memory_bytes();
+    }
+    [[nodiscard]] std::uint64_t rate_boundary_underflow_frames() const noexcept {
+        return rate_boundary_underflow_frames_.load(std::memory_order_relaxed);
+    }
     [[nodiscard]] std::size_t capacity_frames() const noexcept {
         return capacity_frames_;
     }
@@ -102,15 +117,26 @@ public:
 private:
     void clear_output(const std::array<float*, 2U>& output_planes,
                       std::uint32_t frames) const noexcept;
+    void process_rate_converted(
+        const std::array<const float*, 2U>& input_planes,
+        const std::array<float*, 2U>& output_planes,
+        std::uint32_t frames) noexcept;
 
     std::unique_ptr<WasapiPresetGraphProcessor> processor_;
     std::vector<float> input_interleaved_;
     std::vector<float> output_interleaved_;
+    detail::FloatRateBoundaryAdapter input_rate_adapter_;
+    detail::FloatRateBoundaryAdapter output_rate_adapter_;
     std::uint32_t sample_rate_hz_ = 0U;
     std::uint16_t channels_ = 0U;
     std::size_t capacity_frames_ = 0U;
+    std::size_t rate_input_chunk_frames_ = 0U;
+    std::size_t rate_boundary_latency_frames_ = 0U;
+    std::size_t startup_silence_remaining_frames_ = 0U;
+    bool sample_rate_conversion_active_ = false;
     std::atomic<std::uint32_t> oversized_callback_count_{0U};
     std::atomic<std::uint32_t> requested_capacity_frames_{0U};
+    std::atomic<std::uint64_t> rate_boundary_underflow_frames_{0U};
     std::atomic<bool> bridge_callback_failed_{false};
 };
 
