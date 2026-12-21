@@ -26237,6 +26237,33 @@
       "qualification": "This is independent Multifx profile-path and host behavior. No ToneGrid code, assets, captures, or calibration values were copied. JACK port labels do not prove a persistent physical interface identity.",
       "implementation_commit": "c4ab357fb383c46d8e7587d46e1278e2d25ccfc3",
       "status": "Implementation c4ab357fb383c46d8e7587d46e1278e2d25ccfc3 is published on kokizzu/multifx main. Linux and Windows host checks plus calibration/profile and cross-platform audio-switch regressions pass; manual physical endpoint verification remains open."
+    },
+    {
+      "category": "browser-session-recording",
+      "date": "2026-12-22",
+      "name": "ToneGrid-inspired main browser recorder project/lane UI",
+      "feature": "Create a local session project from a validated paired take or append that take to a selected Guitar 1 or Guitar 2 lane.",
+      "source_revision": "ToneGrid public main at d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/README.md"
+        ]
+      },
+      "project_controls": "The main paired recorder exposes a local project selector, Guitar 1/Guitar 2 selector, refresh, create-project-from-take, and attach-take actions. Attachment requires a matching sample rate and appends at project end; saved manifest, dry WAV, processed WAV, tone snapshot, and lane segment are reloaded for verification.",
+      "qualification": "This is an explicit post-capture browser workflow using this project's IndexedDB store. It does not automatically arm capture into a selected project, provide simultaneous multitrack capture, reconstruct the full tone graph, or add any ToneGrid source or asset. Project data stays local to the browser profile.",
+      "verification": {
+        "browser": "make -s web-test-session-recorder-cached passes HeadlessChrome 151 with the repository-local prerecorded Guitar-TECHS stereo DI. It verifies project listing, sample-rate mismatch rejection and status, append to Guitar 2 at the project end, creation on Guitar 1, reload of the complete take bundle, and cleanup from the isolated test IndexedDB. The same Worklet and route remain active; the result reports 0 added DSP stages, 0 WASM bytes, and 0 PCM conversions inside the effect chain.",
+        "store": "make -s test-session-project-store web-test-session-project-store passes 9 native tests and 22 HeadlessChrome/IndexedDB checks, including append and reload of all take files.",
+        "localization_and_docs": "make -s test-localization web-test-onboarding test-docs research-verify passes; browser locale tests pass 14/14, docs verify 325 source requirements / 354 tracked rows, and research verification reports 421 completed checkpoints / 19 queued research items. jq empty and git diff --check pass."
+      },
+      "implementation_commit": "7af133d5f503b7310be5ef51e474bcfd6f04d9b9",
+      "status": "Implementation 7af133d5f503b7310be5ef51e474bcfd6f04d9b9 is published and verified on kokizzu/multifx main. The post-capture create/attach UI is automated-tested; project-bound arm/stop, simultaneous multitrack capture, full graph restore, other host workflows, and physical browser/device checks remain open.",
+      "remaining": [
+        "Add project-bound recording arm/stop if required by the remaining ToneGrid RECORD workflow.",
+        "Implement and test simultaneous multitrack capture and complete tone-graph restore where source evidence and project scope support them.",
+        "Run physical browser/file-picker and target-device listening checks."
+      ]
     }
   ],
   "constraints": [
