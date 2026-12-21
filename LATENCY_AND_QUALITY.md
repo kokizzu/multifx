@@ -6986,6 +6986,35 @@ The nine-slot graph adds 0.85316 percentage points at steady p95 on this host. E
 
 The shared graph remains Float32 from input through all effect stages. WASAPI decodes capture PCM once and encodes final render PCM once; Linux JACK receives planar Float32 and the bridge only interleaves/deinterleaves floating-point samples. The audio hardware performs ADC/DAC at its physical endpoints; no per-effect ADC/DAC or PCM conversion is present.
 
+### ToneGrid-inspired bounded multi-active NAM scenes (2026-12-21)
+
+ToneGrid's pinned pedalboard topology gives nine NAM positions independent capture selection and processes enabled positions serially. Multifx now permits up to four enabled NAM stages in a resolved native base preset or scene while retaining all nine slots. Five or more active engines reject during off-callback graph preparation before the active graph changes. Model inference stays serial in one shared Float32 graph. During an existing 256-frame graph handoff, the old and new graphs both run, so a four-engine scene briefly executes eight NAM instances. The shared native runtime covers the Linux/JACK graph and the Windows/WASAPI preset host. This does not add per-effect PCM conversion or software ADC/DAC. Browser/WASM remains at one local NAM stage and is not claimed as multi-model parity; Android still has no integrated preset application route.
+
+The benchmark used the local prerecorded 48 kHz stereo Guitar-TECHS DI and the repository-local full A2 model, with the same A2 file loaded independently into each active slot. The Linux Release host was an AMD Ryzen 9 5950X; callbacks were stereo, 128 frames (2.66667 ms budget), with 5,000 warm-up callbacks followed by 20,000 measured callbacks for each steady profile. Each transition profile measured 12 repeated 256-frame switches (24 callback samples). The first run began with host load averages 11.62/9.81/8.61; the repeat began at 8.21/10.68/9.61. These are desktop callback-time measurements under background load, not a whole-system CPU percentage or a target-device guarantee.
+
+| Active NAM stages per graph | Steady p95 run 1 | Steady p99.9 run 1 | Steady max run 1 | Misses run 1 | Steady p95 run 2 | Steady p99.9 run 2 | Steady max run 2 | Misses run 2 |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 6.36653% | 10.4001% | 29.2928% | 0/20,000 | 6.34106% | 9.63439% | 11.6144% | 0/20,000 |
+| 2 | 19.2103% | 104.806% | 334.337% | 26/20,000 | 13.0279% | 19.3865% | 41.7229% | 0/20,000 |
+| 4 | 26.0535% | 40.6125% | 59.1325% | 0/20,000 | 25.0867% | 36.8042% | 46.9989% | 0/20,000 |
+
+| Active NAM stages per graph | Crossfade p95 / max run 1 | Misses run 1 | Crossfade p95 / max run 2 | Misses run 2 |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 10.8022% / 10.9098% | 0/24 | 11.2492% / 11.2882% | 0/24 |
+| 2 | 42.8727% / 44.0708% | 0/24 | 23.6047% / 23.6961% | 0/24 |
+| 4 | 49.4522% / 55.0376% | 0/24 | 48.8691% / 56.9888% | 0/24 |
+
+One pre-cap nine-active diagnostic run measured 77.5922% steady p95, 222.215% p99.9, and 800.846% maximum with 212/20,000 missed callbacks. Its 24 crossfade callbacks measured 112.417% p95 and 125.528% maximum, with 21 misses. That result exceeds the callback budget often enough to reject nine active engines for now. The two-active steady profile also had one noisy run with 26 misses and one clean repeat; this variability is why the four-engine cap is a measured desktop limit, not a universal safety claim. The four-active profiles had zero misses across both 20,000-callback runs and both 24-callback transition runs.
+
+| Active NAM stages per graph | Steady known-memory lower bound | Peak old/new graph-pair lower bound | Control-thread preparation p95, repeat |
+| ---: | ---: | ---: | ---: |
+| 1 | 71,995 B | 140,548 B | 14.2492 ms |
+| 2 | 131,103 B | 258,764 B | 29.2111 ms |
+| 4 | 249,319 B | 495,196 B | 65.0574 ms |
+| 9 (diagnostic only) | 544,859 B | 1,086,276 B | 135.047 ms (first run) |
+
+These graph-memory figures include each model's exposed wrapper, scratch, weights, and existing graph workspaces. They exclude allocator metadata and NeuralAmpModelerCore activation/history storage. Four active models use eight inference instances only during the existing fade; the preparation time is control-thread work while the current graph remains active. Native local-DI regressions verify two- and four-active scene changes stay audible, finite, allocation-free in callbacks, and retire old graphs off callback; a five-active request is rejected without changing playback. MinGW/Wine verifies the Windows host path, but physical Windows audio, distinct capture-model load, quiet-host repeats, low-power hardware, browser multi-model loading, and human listening remain open.
+
 ### WASAPI preset-graph callback adapter (2026-12-16)
 
 The portable callback adapter attaches the supported native preset graph to WASAPI's 48 kHz float32 callback. During off-callback graph setup it continues dry float passthrough. A replacement graph is prepared on the control thread, accepted at a callback block boundary, and crossfaded for 256 frames. Native synthetic 440 Hz tests verify preset and CleanBoost on/off changes produce no silent blocks, stay below a 0.04 full-scale adjacent-sample bound at 12 dB boost, and allocate nothing in callback processing. They also verify an oversized host block is dry-through and reported as an error. The 100-switch guitar-DI benchmark checks each block remains audible when its input contains signal. Failed graph processing falls back to a float dry channel map and records the callback error.

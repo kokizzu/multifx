@@ -2601,6 +2601,23 @@ verify-tonegrid-native-nam-slot-graph-checkpoint:
 test-tonegrid-native-nam-slot-graph-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_native_nam_slot_graph_checkpoint.py
 
+# Native bounded multi-active NAM research ledger.
+.PHONY: plan-tonegrid-multi-active-nam-checkpoint \
+	apply-tonegrid-multi-active-nam-checkpoint \
+	verify-tonegrid-multi-active-nam-checkpoint \
+	test-tonegrid-multi-active-nam-checkpoint
+plan-tonegrid-multi-active-nam-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_multi_active_nam_checkpoint.py plan
+
+apply-tonegrid-multi-active-nam-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_multi_active_nam_checkpoint.py apply
+
+verify-tonegrid-multi-active-nam-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_multi_active_nam_checkpoint.py verify
+
+test-tonegrid-multi-active-nam-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_multi_active_nam_checkpoint.py
+
 # ToneGrid browser/WASM parameterized effect-scene research ledger.
 .PHONY: plan-tonegrid-browser-scene-checkpoint \
 	apply-tonegrid-browser-scene-checkpoint \
