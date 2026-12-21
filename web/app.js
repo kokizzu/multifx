@@ -59316,7 +59316,9 @@ async function runBrowserSelfTest() {
       new URLSearchParams(location.search).get("selftest") === "fet-compressor-sidechain" ||
       new URLSearchParams(location.search).get("selftest") === "stadium-tap-chorus";
     const multibandCompressorFocusedOnly =
-      new URLSearchParams(location.search).get("selftest") === "multiband-compressor";
+      ["multiband-compressor", "bass-rack"].includes(
+        new URLSearchParams(location.search).get("selftest"),
+      );
     const globalInputStageFocusedOnly =
       new URLSearchParams(location.search).get("selftest") ===
       "global-input-stage";
