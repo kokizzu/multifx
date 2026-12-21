@@ -194,6 +194,26 @@
           <output id="effect-count" class="effect-count" aria-live="polite">101 of 101</output>
       </div>
       <p id="effects-browse-note" class="effects-browse-note">Browse by effect type or name. Filtering keeps the current signal-chain order and settings.</p>
+      <details class="pedal-skin-panel" data-pedal-skin-ui>
+        <summary>Personalize effect-row skins</summary>
+        <p class="hint">Choose a local PNG and assign it to a categorized processor row. Images stay in this browser and are never sent to the audio engine or uploaded.</p>
+        <div class="pedal-skin-controls">
+          <label for="pedal-skin-effect">Processor
+            <select id="pedal-skin-effect"><option value="">Choose an effect</option></select>
+          </label>
+          <label for="pedal-skin-file">Local PNG · up to 1 MiB
+            <input id="pedal-skin-file" type="file" accept=".png,image/png">
+          </label>
+          <button id="pedal-skin-apply" class="button" type="button" disabled>Apply skin</button>
+          <button id="pedal-skin-clear" class="button" type="button" disabled>Clear skin</button>
+        </div>
+        <p id="pedal-skin-status" class="hint" role="status">Choose a local PNG no larger than 1 MiB.</p>
+        <div class="pedal-skin-preview-wrap">
+          <img id="pedal-skin-preview" class="pedal-skin-preview" alt="" hidden>
+          <p id="pedal-skin-preview-note" class="pedal-skin-preview-note">Choose an effect to preview its local skin.</p>
+        </div>
+        <p class="hint">Bounds: 16 skins, 8 MiB total, PNG dimensions no larger than 512 × 512. This changes only the picker appearance; effect controls, presets, DSP, and switching stay unchanged.</p>
+      </details>
       <section class="effect-parameter-group" aria-labelledby="effect-scene-title">
         <h3 id="effect-scene-title">Effect scenes · eight local slots</h3>
         <div class="effect-scene-controls">
@@ -4948,5 +4968,6 @@
   <script type="module" src="/web/preset_share.js"></script>
   <script type="module" src="/web/preset_library.js"></script>
   <script type="module" src="/web/midi_controller_ui.mjs"></script>
+  <script type="module" src="/web/pedal_skins_ui.mjs"></script>
 </body>
 </html>

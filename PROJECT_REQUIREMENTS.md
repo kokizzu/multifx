@@ -199,6 +199,22 @@ latency, and memory reporting aligned across the interface and DSP.
   unsupported or unknown behavior. Track each implementation by host and keep
   browser/WASM, Windows, Android, and Linux gaps visible; shared native DSP does
   not by itself prove every host exposes or persists the feature.
+- Browser user skins are UI-only and keyed to stable effect IDs, not preset
+  state. Accept project-independent, user-selected PNGs only after checking the
+  file size, PNG signature, dimensions, and browser decoder result. Bound each
+  image to 1 MiB and 512 × 512 pixels, the IndexedDB library to 16 images and
+  8 MiB, and decode/store everything outside the audio callback. Use a
+  deterministic CSS fallback and retain the last valid skin after rejected
+  imports. Current skins cover effect-picker row backgrounds only; do not claim
+  ToneGrid control/LED geometry, include remote or ToneGrid artwork, or add
+  per-effect/per-preset state. Full browser processor/preset localization also
+  remains open beyond the setup/audio controls.
+- Treat ToneGrid's `AudioInsert.h` as a host boundary contract, not as a plugin
+  host. Keep Audio Insert deferred until a supported and licensed plugin SDK,
+  explicit trust/consent flow, bounded resource and realtime behavior,
+  process/crash isolation, and validated no-gap handoff design are available.
+  Preserve the shared Float32 graph and endpoint-only sample conversion; measure
+  any IPC/worker latency instead of assuming it is safe.
 - Keep global route processing outside replaceable preset/scene graphs. The
   shared preset graph now accepts separate pre-chain input and post-chain output
   dB targets, both defaulting to unity and ramping over 10 ms; these project

@@ -1509,6 +1509,69 @@ def jam_tracks_browser_test() -> None:
         server_thread.join(timeout=5)
 
 
+def pedal_skins_browser_test() -> None:
+    """Exercise bounded local user skins on the production effect-row UI."""
+    production_html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+    required_mounts = (
+        'data-pedal-skin-ui',
+        'id="pedal-skin-effect"',
+        'id="pedal-skin-file"',
+        'id="pedal-skin-apply"',
+        'id="pedal-skin-clear"',
+        'id="pedal-skin-preview"',
+        'src="/web/pedal_skins_ui.mjs"',
+    )
+    missing_mounts = [marker for marker in required_mounts if marker not in production_html]
+    if missing_mounts:
+        raise SystemExit("The production pedal-skin UI is missing: " + ", ".join(missing_mounts))
+
+    chrome = shutil.which("google-chrome")
+    if chrome is None:
+        raise SystemExit("Google Chrome is required for `make web-test-pedal-skins`")
+
+    LocalWebHandler.test_files = {}
+    LocalWebHandler.request_paths = []
+    server = ThreadingHTTPServer(("127.0.0.1", 0), LocalWebHandler)
+    server.daemon_threads = True
+    server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+    server_thread.start()
+    try:
+        with tempfile.TemporaryDirectory(prefix="multifx-pedal-skins-test-") as temp_name:
+            temp_dir = Path(temp_name)
+            url = f"http://127.0.0.1:{server.server_port}/web/pedal_skins_test.html"
+            result, chrome_log = run_chrome_page(
+                chrome,
+                temp_dir / "chrome-profile",
+                url,
+                temp_dir / "chrome-stderr.log",
+                timeout_seconds=25,
+            )
+            print(json.dumps(result, indent=2))
+            if chrome_log:
+                print("Chrome stderr tail:")
+                print(chrome_log)
+            allowed_paths = {
+                "/web/pedal_skins_test.html",
+                "/web/style.css",
+                "/web/pedal_skins_ui.mjs",
+                "/web/pedal_skins.mjs",
+                "/web/pedal_skins_browser_test.mjs",
+                "/favicon.ico",
+            }
+            unexpected_paths = sorted(set(LocalWebHandler.request_paths) - allowed_paths)
+            print("Local pedal-skin browser requests: " + json.dumps(LocalWebHandler.request_paths))
+            if unexpected_paths:
+                raise SystemExit("The local pedal-skin test made unexpected requests: "
+                                 + ", ".join(unexpected_paths))
+            if result.get("status") != "passed":
+                raise SystemExit("Pedal-skin browser test failed.")
+            print("Pedal skins passed local import, reload, bounds, fallback, removal, and audio-isolation checks.")
+    finally:
+        server.shutdown()
+        server.server_close()
+        server_thread.join(timeout=5)
+
+
 def onboarding_browser_test() -> None:
     """Test the local first-run setup dialog in an isolated Chrome profile."""
     production_html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
@@ -3917,6 +3980,7 @@ def main() -> None:
         "test-jam-tracks",
         "test-jam-catalogue",
         "test-onboarding",
+        "test-pedal-skins",
         "test-diagnostics",
         "test-scene-share",
         "test-preset-share",
@@ -4091,6 +4155,8 @@ def main() -> None:
         run([node, "--test", str(ROOT / "tests" / "test_jam_catalogue.mjs")], cwd=ROOT)
     elif action == "test-onboarding":
         onboarding_browser_test()
+    elif action == "test-pedal-skins":
+        pedal_skins_browser_test()
     elif action == "test-diagnostics":
         diagnostics_browser_test()
     elif action == "test-scene-share":

@@ -126,6 +126,18 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .effects-browse-note, .effects-empty { margin: 7px 0 10px; color: #8999ac; font-size: 0.72rem; line-height: 1.45; }
 .effects-empty { padding: 18px; border: 1px dashed #344354; border-radius: 10px; text-align: center; }
 .effects-list { display: grid; gap: 7px; }
+.pedal-skin-panel { margin: 10px 0 16px; padding: 12px 14px; border: 1px solid #293442; border-radius: 12px; background: #141b24; }
+.pedal-skin-panel > summary { color: #dce5ef; font-size: 0.84rem; font-weight: 700; cursor: pointer; }
+.pedal-skin-panel > summary:focus-visible, .pedal-skin-panel input:focus-visible,
+.pedal-skin-panel select:focus-visible, .pedal-skin-panel button:focus-visible { outline: 2px solid #6ad7bd; outline-offset: 3px; }
+.pedal-skin-controls { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(180px, 1fr) auto auto; align-items: end; gap: 9px; margin-top: 12px; }
+.pedal-skin-controls label { display: grid; min-width: 0; gap: 6px; color: #aab7c7; font-size: 0.72rem; font-weight: 650; }
+.pedal-skin-controls select, .pedal-skin-controls input[type="file"] { box-sizing: border-box; width: 100%; min-width: 0; min-height: 42px; padding: 8px 10px; border: 1px solid #344354; border-radius: 8px; background: #111821; color: #e7edf4; font: inherit; }
+.pedal-skin-preview-wrap { min-height: 32px; margin-top: 10px; padding: 8px; border: 1px solid #293442; border-radius: 9px; background: #111821; }
+.pedal-skin-preview { display: block; width: min(100%, 320px); max-height: 160px; object-fit: contain; border-radius: 6px; }
+.pedal-skin-preview-note { margin: 0; color: #92a0b2; font-size: 0.72rem; overflow-wrap: anywhere; }
+.pedal-skin-preview:not([hidden]) + .pedal-skin-preview-note { margin-top: 6px; }
+.effect-row[data-pedal-skin="custom"] { background-color: #111821; background-image: linear-gradient(90deg, #111821f2 0%, #111821e8 56%, #111821b5 100%), var(--pedal-skin-image); background-position: center; background-size: cover; }
 .effect-parameter-group { margin-top: 18px; padding: 14px; border: 1px solid #293442; border-radius: 12px; background: #141b24; }
 .effect-parameter-group h3 { margin: 0 0 12px; color: #dce5ef; font-size: 0.88rem; }
 .effect-parameter-group .gain-controls { margin-top: 0; }
@@ -313,6 +325,7 @@ code { padding: 2px 5px; border-radius: 5px; background: #222b38; color: #d7e2ee
   .slicer-step-grid { grid-template-columns: repeat(8, minmax(24px, 1fr)); gap: 3px; }
   .slicer-step input { width: 24px; }
   .effect-browser-controls { grid-template-columns: 1fr; gap: 10px; }
+  .pedal-skin-controls { grid-template-columns: 1fr; }
   .effect-scene-controls { grid-template-columns: 1fr; gap: 10px; }
   .effect-scene-controls output { padding: 0; }
   .effect-scene-file-controls { display: grid; grid-template-columns: 1fr 1fr; }

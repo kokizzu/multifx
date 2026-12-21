@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en" data-pedal-skin-test="true">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TabletFX pedal skin browser test</title>
+  <link rel="stylesheet" href="/web/style.css">
+  <style>
+    body { font: 16px system-ui, sans-serif; color: #f1f5f9; background: #10141b; }
+    [data-pedal-skin-ui] { max-width: 42rem; padding: 1rem; }
+    .pedal-skin-controls { display: flex; flex-wrap: wrap; gap: .5rem; }
+    #effects-list { display: grid; gap: .5rem; margin-top: 1rem; }
+    .effect-row { display: flex; gap: .6rem; padding: .6rem; color: white; }
+  </style>
+</head>
+<body>
+  <p id="browser-test-result" data-status="running">Testing local pedal skin import and persistence…</p>
+  <details open data-pedal-skin-ui>
+    <summary>Personalize effect-row skins</summary>
+    <div class="pedal-skin-controls">
+      <label for="pedal-skin-effect">Processor <select id="pedal-skin-effect"></select></label>
+      <label for="pedal-skin-file">Local PNG <input id="pedal-skin-file" type="file" accept=".png,image/png"></label>
+      <button id="pedal-skin-apply" type="button" disabled>Apply</button>
+      <button id="pedal-skin-clear" type="button" disabled>Clear</button>
+    </div>
+    <p id="pedal-skin-status" role="status"></p>
+    <img id="pedal-skin-preview" alt="" hidden>
+    <p id="pedal-skin-preview-note"></p>
+  </details>
+  <div id="effects-list">
+    <label class="effect-row" data-category="drive">
+      <input type="checkbox" data-effect="5"><span class="effect-name">Test Drive</span>
+      <span class="effect-category-tag">Drive &amp; fuzz</span>
+    </label>
+    <label class="effect-row" data-category="delay">
+      <input type="checkbox" data-effect="21"><span class="effect-name">Test Delay</span>
+      <span class="effect-category-tag">Delay</span>
+    </label>
+  </div>
+  <script>
+    window.__pedalSkinDecodeCalls = 0;
+    window.__pedalSkinAudioContextCalls = 0;
+    const nativeCreateImageBitmap = window.createImageBitmap.bind(window);
+    window.createImageBitmap = (...args) => {
+      window.__pedalSkinDecodeCalls += 1;
+      return nativeCreateImageBitmap(...args);
+    };
+    window.AudioContext = class {
+      constructor() {
+        window.__pedalSkinAudioContextCalls += 1;
+        throw new Error("Pedal skin UI must never create an AudioContext.");
+      }
+    };
+  </script>
+  <script type="module" src="/web/pedal_skins_ui.mjs"></script>
+  <script type="module" src="/web/pedal_skins_browser_test.mjs"></script>
+</body>
+</html>

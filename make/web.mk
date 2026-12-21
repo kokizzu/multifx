@@ -6,6 +6,18 @@ web-smoke-three-band-drive:
 	$(PYTHON) scripts/web.py test-three-band-drive
 
 NODE ?= node
+
+# Bounded browser-local visual skins stay outside the audio route.
+.PHONY: test-pedal-skins web-test-pedal-skins
+test-pedal-skins:
+	$(NODE) --check web/pedal_skins.mjs
+	$(NODE) --check web/pedal_skins_ui.mjs
+	$(NODE) --check web/pedal_skins_browser_test.mjs
+	$(NODE) --test web/pedal_skins_test.mjs
+
+web-test-pedal-skins: test-pedal-skins
+	$(PYTHON) scripts/web.py test-pedal-skins
+
 .PHONY: test-bass-rack-spectrum-fft
 test-bass-rack-spectrum-fft:
 	$(NODE) --check web/bass_rack_spectrum_fft.mjs
