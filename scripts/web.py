@@ -1399,7 +1399,58 @@ def nam_runtime_browser_probe() -> None:
                                  + ", ".join(unexpected_paths))
             if result.get("status") != "passed":
                 raise SystemExit("NAM A2 Dedicated Worker feasibility probe failed.")
-            print("NAM A2 local-fixture Worker probe passed; no live audio, no-gap, or target-device claim is made.")
+            probe = result.get("namRuntimeProbe")
+            if not isinstance(probe, dict) or probe.get("status") != "passed":
+                raise SystemExit("HeadlessChrome did not return a passed NAM Worker probe report.")
+            single = probe.get("singleModelBaseline")
+            pair = probe.get("twoModelSerial")
+            memory = probe.get("memory")
+            if not isinstance(single, dict) or not isinstance(pair, dict) or not isinstance(memory, dict):
+                raise SystemExit("NAM Worker probe omitted single-model, paired-model, or memory measurements.")
+            for label, stage in (("single-model baseline", single), ("two-model serial run", pair)):
+                timings = stage.get("timings")
+                if not isinstance(timings, dict) or timings.get("measuredBlocks") != 5000:
+                    raise SystemExit(f"NAM Worker probe did not measure 5,000 blocks for the {label}.")
+                durations = [timings.get(name) for name in ("p50Ms", "p95Ms", "p99Ms", "maxMs")]
+                percentages = [timings.get(name) for name in (
+                    "p50BudgetPercent", "p95BudgetPercent", "p99BudgetPercent", "maxBudgetPercent",
+                )]
+                if any(not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0
+                       for value in durations + percentages):
+                    raise SystemExit(f"NAM Worker probe reported invalid timing values for the {label}.")
+                if durations != sorted(durations) or percentages != sorted(percentages):
+                    raise SystemExit(f"NAM Worker probe percentile ordering is invalid for the {label}.")
+                exceedances = timings.get("processingBudgetExceedances")
+                if not isinstance(exceedances, int) or not 0 <= exceedances <= 5000:
+                    raise SystemExit(f"NAM Worker probe reported an invalid budget-exceedance count for the {label}.")
+                if "not measured" not in str(timings.get("actualAudioDeadlineMisses", "")):
+                    raise SystemExit("NAM Worker probe must not present Worker intervals as actual audio deadline misses.")
+                output = stage.get("output")
+                if not isinstance(output, dict) or output.get("finiteSamples") != 256 or output.get("nonFiniteSamples") != 0:
+                    raise SystemExit(f"NAM Worker probe output validation failed for the {label}.")
+                if not math.isfinite(float(output.get("rms", float("nan")))) or output.get("peak", 0) < 1e-5:
+                    raise SystemExit(f"NAM Worker probe output was silent or non-finite for the {label}.")
+            if pair.get("modelHandleCount") != 2 or pair.get("handlesAreDistinct") is not True or \
+                    pair.get("bothHandlesUseSameLocalModel") is not True:
+                raise SystemExit("NAM Worker probe did not verify two distinct handles for the same local model.")
+            for key in (
+                "wasmLinearBytesAtModuleInit", "wasmLinearBytesAfterSingleModelLoad",
+                "wasmLinearBytesAfterSingleModelDestroy", "wasmLinearBytesAfterFirstPairedModelLoad",
+                "wasmLinearBytesAfterBothPairedModelLoads", "wasmLinearBytesAfterMeasurementAndBoundsTests",
+                "singleModelLowerBoundBytes", "firstPairedModelLowerBoundBytes", "secondPairedModelLowerBoundBytes",
+            ):
+                value = memory.get(key)
+                if not isinstance(value, int) or value <= 0:
+                    raise SystemExit(f"NAM Worker probe reported a missing or invalid memory measurement: {key}.")
+            if memory["wasmLinearBytesAfterBothPairedModelLoads"] < memory["wasmLinearBytesAfterFirstPairedModelLoad"]:
+                raise SystemExit("NAM Worker probe WASM linear memory shrank while loading the second pair handle.")
+            cleanup_report = probe.get("workerCleanup")
+            cleanup = cleanup_report.get("workerMessageCleanup") if isinstance(cleanup_report, dict) else None
+            if not isinstance(cleanup, dict) or cleanup.get("singleModelDestroyed") is not True or \
+                    cleanup.get("pairedModelsDestroyed") != 2 or cleanup.get("scratchFreed") is not True or \
+                    cleanup_report.get("pageTerminatedWorker") is not True:
+                raise SystemExit("NAM Worker probe did not destroy all three handles and free its scratch buffer.")
+            print("NAM A2 local-fixture single/two-handle Worker probe passed; no live audio, actual deadline, no-gap, or target-device claim is made.")
     finally:
         server.shutdown()
         server.server_close()

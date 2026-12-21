@@ -45,6 +45,7 @@ def emscripten_compiler() -> str:
 def build_command(compiler: str) -> list[str]:
     sources = [
         ROOT / "src" / "web" / "nam_runtime_wasm.cpp",
+        ROOT / "src" / "effects" / "shelf_tilt_eq.cpp",
         *(Path(source) for source in nam_source_paths(ROOT)),
     ]
     return [

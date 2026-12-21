@@ -57,13 +57,66 @@ async function loadRuntimeModule() {
   return createNamRuntimeModule({ locateFile: (path) => new URL(path, WASM_DIRECTORY_URL).href });
 }
 
+function summarizeDurations(durationsMs, callbackBudgetMs) {
+  let processingBudgetExceedances = 0;
+  for (const duration of durationsMs) {
+    if (duration > callbackBudgetMs) processingBudgetExceedances += 1;
+  }
+  const ordered = Float64Array.from(durationsMs);
+  ordered.sort();
+  const percentile = (p) => ordered[Math.ceil(ordered.length * p) - 1];
+  return {
+    measuredBlocks: ordered.length,
+    p50Ms: percentile(0.5),
+    p95Ms: percentile(0.95),
+    p99Ms: percentile(0.99),
+    maxMs: ordered[ordered.length - 1],
+    p50BudgetPercent: percentile(0.5) / callbackBudgetMs * 100,
+    p95BudgetPercent: percentile(0.95) / callbackBudgetMs * 100,
+    p99BudgetPercent: percentile(0.99) / callbackBudgetMs * 100,
+    maxBudgetPercent: ordered[ordered.length - 1] / callbackBudgetMs * 100,
+    processingBudgetExceedances,
+    actualAudioDeadlineMisses: "not measured; the probe runs in a Dedicated Worker, not an AudioWorklet",
+  };
+}
+
+function inspectOutput(module, scratchFloatOffset, blockSamples) {
+  const output = module.HEAPF32.subarray(
+    scratchFloatOffset, scratchFloatOffset + blockSamples,
+  );
+  let peak = 0;
+  let squareSum = 0;
+  let nonFiniteSamples = 0;
+  for (const sample of output) {
+    if (!Number.isFinite(sample)) {
+      nonFiniteSamples += 1;
+      continue;
+    }
+    peak = Math.max(peak, Math.abs(sample));
+    squareSum += sample * sample;
+  }
+  return {
+    peak,
+    rms: output.length > nonFiniteSamples
+      ? Math.sqrt(squareSum / (output.length - nonFiniteSamples)) : 0,
+    finiteSamples: output.length - nonFiniteSamples,
+    nonFiniteSamples,
+  };
+}
+
 self.addEventListener("message", async (event) => {
   const payload = event.data ?? {};
   const loadStarted = performance.now();
   let module;
   let modelHandle = 0;
+  let pairFirstHandle = 0;
+  let pairSecondHandle = 0;
   let scratchPointer = 0;
-  const cleanup = { modelDestroyed: false, scratchFreed: false };
+  const cleanup = {
+    singleModelDestroyed: false,
+    pairedModelsDestroyed: 0,
+    scratchFreed: false,
+  };
   try {
     const modelBytes = new Uint8Array(payload.modelBuffer ?? new ArrayBuffer(0));
     const samples = new Float32Array(payload.samplesBuffer ?? new ArrayBuffer(0));
@@ -82,23 +135,23 @@ self.addEventListener("message", async (event) => {
     module = await loadRuntimeModule();
     const moduleInitMs = performance.now() - moduleStarted;
     const moduleMemoryBytesAtInit = module.HEAPU8.buffer.byteLength;
-    self.postMessage({ phase: "Loading A2.nam and prewarming the Worker runtime" });
-    const createStarted = performance.now();
-    const valid = createFromBytes(module, modelBytes);
-    modelHandle = valid.handle;
-    const documentLoadMs = performance.now() - createStarted;
+    self.postMessage({ phase: "Loading and measuring one A2.nam baseline" });
+    const singleLoadStarted = performance.now();
+    const single = createFromBytes(module, modelBytes);
+    modelHandle = single.handle;
+    const singleDocumentLoadMs = performance.now() - singleLoadStarted;
     if (!modelHandle) {
-      throw new Error(`The vendored A2.nam fixture was rejected: ${valid.error?.message || "no C ABI error"}`);
+      throw new Error(`The vendored A2.nam fixture was rejected: ${single.error?.message || "no C ABI error"}`);
     }
-    const validModelError = errorDetails(module);
-    if (validModelError.code !== 0) {
-      throw new Error(`A2 model load left an error code ${validModelError.code}.`);
+    const singleModelError = errorDetails(module);
+    if (singleModelError.code !== 0) {
+      throw new Error(`A2 single-model load left an error code ${singleModelError.code}.`);
     }
-    const memoryLowerBoundBytes = Number(module._tf_nam_memory_lower_bound_bytes(modelHandle));
-    if (!Number.isFinite(memoryLowerBoundBytes) || memoryLowerBoundBytes <= 0) {
-      throw new Error("The loaded model did not report a positive memory lower bound.");
+    const singleMemoryLowerBoundBytes = Number(module._tf_nam_memory_lower_bound_bytes(modelHandle));
+    if (!Number.isFinite(singleMemoryLowerBoundBytes) || singleMemoryLowerBoundBytes <= 0) {
+      throw new Error("The single loaded model did not report a positive memory lower bound.");
     }
-    const wasmMemoryBytesAfterCreate = module.HEAPU8.buffer.byteLength;
+    const wasmMemoryBytesAfterSingleLoad = module.HEAPU8.buffer.byteLength;
     scratchPointer = module._malloc(128 * 2 * Float32Array.BYTES_PER_ELEMENT);
     if (!scratchPointer) throw new Error("WASM could not allocate one 128-frame stereo callback buffer.");
     const scratchFloatOffset = scratchPointer >>> 2;
@@ -110,44 +163,93 @@ self.addEventListener("message", async (event) => {
       module._tf_nam_process(modelHandle, scratchPointer, payload.blockFrames, 2);
     }
     if (module._tf_nam_processing_failed(modelHandle)) {
-      throw new Error("NAM processing failed during Worker prewarm.");
+      throw new Error("Single-model NAM processing failed during Worker prewarm.");
     }
-    const totalLoadToReadyMs = performance.now() - loadStarted;
-
+    const singleLoadAndPrewarmMs = performance.now() - singleLoadStarted;
     const callbackBudgetMs = payload.blockFrames / payload.sampleRateHz * 1000;
-    const durationsMs = new Float64Array(payload.measuredCalls);
-    let outputPeak = 0;
-    let outputSquareSum = 0;
-    let outputSamples = 0;
-    let nonFiniteOutputSamples = 0;
+    const singleDurationsMs = new Float64Array(payload.measuredCalls);
+    let singleOutput = null;
     for (let call = 0; call < payload.measuredCalls; call += 1) {
       const frameOffset = (call + 32) * payload.blockFrames * 2;
       const inputBlock = samples.subarray(frameOffset, frameOffset + blockSamples);
       const started = performance.now();
       module.HEAPF32.set(inputBlock, scratchFloatOffset);
       module._tf_nam_process(modelHandle, scratchPointer, payload.blockFrames, 2);
-      durationsMs[call] = performance.now() - started;
-      const output = module.HEAPF32.subarray(scratchFloatOffset, scratchFloatOffset + blockSamples);
-      for (let index = 0; index < output.length; index += 1) {
-        const sample = output[index];
-        if (!Number.isFinite(sample)) {
-          nonFiniteOutputSamples += 1;
-          continue;
-        }
-        outputPeak = Math.max(outputPeak, Math.abs(sample));
-        outputSquareSum += sample * sample;
-        outputSamples += 1;
-      }
+      singleDurationsMs[call] = performance.now() - started;
+      singleOutput = inspectOutput(module, scratchFloatOffset, blockSamples);
     }
     if (module._tf_nam_processing_failed(modelHandle)) {
-      throw new Error("NAM processing failed during the 5,000-call measurement.");
+      throw new Error("Single-model NAM processing failed during the 5,000-call measurement.");
     }
-    durationsMs.sort();
-    const percentile = (p) => durationsMs[Math.ceil(durationsMs.length * p) - 1];
-    const outputRms = outputSamples ? Math.sqrt(outputSquareSum / outputSamples) : 0;
-    if (nonFiniteOutputSamples !== 0 || !Number.isFinite(outputRms) || outputPeak < 1e-5) {
-      throw new Error(`NAM output was not finite and audible (peak ${outputPeak}, RMS ${outputRms}).`);
+    if (!singleOutput || singleOutput.nonFiniteSamples !== 0 || !Number.isFinite(singleOutput.rms) || singleOutput.peak < 1e-5) {
+      throw new Error(`Single-model NAM output was not finite and audible (peak ${singleOutput?.peak}, RMS ${singleOutput?.rms}).`);
     }
+    const singleModelTimings = summarizeDurations(singleDurationsMs, callbackBudgetMs);
+
+    module._tf_nam_destroy(modelHandle);
+    modelHandle = 0;
+    cleanup.singleModelDestroyed = true;
+    const wasmMemoryBytesAfterSingleDestroy = module.HEAPU8.buffer.byteLength;
+
+    self.postMessage({ phase: "Loading two independent A2.nam handles and measuring serial processing" });
+    const pairLoadStarted = performance.now();
+    const first = createFromBytes(module, modelBytes);
+    pairFirstHandle = first.handle;
+    if (!pairFirstHandle) {
+      throw new Error(`The first paired A2 handle was rejected: ${first.error?.message || "no C ABI error"}`);
+    }
+    const wasmMemoryBytesAfterFirstPairLoad = module.HEAPU8.buffer.byteLength;
+    const firstPairMemoryLowerBoundBytes = Number(module._tf_nam_memory_lower_bound_bytes(pairFirstHandle));
+    const second = createFromBytes(module, modelBytes);
+    pairSecondHandle = second.handle;
+    const pairDocumentLoadMs = performance.now() - pairLoadStarted;
+    if (!pairSecondHandle) {
+      throw new Error(`The second paired A2 handle was rejected: ${second.error?.message || "no C ABI error"}`);
+    }
+    if (pairFirstHandle === pairSecondHandle) {
+      throw new Error("The C ABI returned the same pointer for two supposedly independent NAM handles.");
+    }
+    const wasmMemoryBytesAfterBothPairLoads = module.HEAPU8.buffer.byteLength;
+    const secondPairMemoryLowerBoundBytes = Number(module._tf_nam_memory_lower_bound_bytes(pairSecondHandle));
+    if (![firstPairMemoryLowerBoundBytes, secondPairMemoryLowerBoundBytes].every(
+      (value) => Number.isFinite(value) && value > 0,
+    )) {
+      throw new Error("One paired model did not report a positive memory lower bound.");
+    }
+    if (errorDetails(module).code !== 0) {
+      throw new Error("Paired A2 model loading left a nonzero C ABI error.");
+    }
+
+    for (let call = 0; call < 32; call += 1) {
+      const frameOffset = call * payload.blockFrames * 2;
+      module.HEAPF32.set(samples.subarray(frameOffset, frameOffset + blockSamples), scratchFloatOffset);
+      module._tf_nam_process(pairFirstHandle, scratchPointer, payload.blockFrames, 2);
+      module._tf_nam_process(pairSecondHandle, scratchPointer, payload.blockFrames, 2);
+    }
+    if (module._tf_nam_processing_failed(pairFirstHandle) || module._tf_nam_processing_failed(pairSecondHandle)) {
+      throw new Error("Paired NAM processing failed during Worker prewarm.");
+    }
+    const pairLoadAndPrewarmMs = performance.now() - pairLoadStarted;
+
+    const pairDurationsMs = new Float64Array(payload.measuredCalls);
+    let pairOutput = null;
+    for (let call = 0; call < payload.measuredCalls; call += 1) {
+      const frameOffset = (call + 32) * payload.blockFrames * 2;
+      const inputBlock = samples.subarray(frameOffset, frameOffset + blockSamples);
+      const started = performance.now();
+      module.HEAPF32.set(inputBlock, scratchFloatOffset);
+      module._tf_nam_process(pairFirstHandle, scratchPointer, payload.blockFrames, 2);
+      module._tf_nam_process(pairSecondHandle, scratchPointer, payload.blockFrames, 2);
+      pairDurationsMs[call] = performance.now() - started;
+      pairOutput = inspectOutput(module, scratchFloatOffset, blockSamples);
+    }
+    if (module._tf_nam_processing_failed(pairFirstHandle) || module._tf_nam_processing_failed(pairSecondHandle)) {
+      throw new Error("Paired NAM processing failed during the 5,000-call measurement.");
+    }
+    if (!pairOutput || pairOutput.nonFiniteSamples !== 0 || !Number.isFinite(pairOutput.rms) || pairOutput.peak < 1e-5) {
+      throw new Error(`Paired NAM output was not finite and audible (peak ${pairOutput?.peak}, RMS ${pairOutput?.rms}).`);
+    }
+    const twoModelTimings = summarizeDurations(pairDurationsMs, callbackBudgetMs);
 
     const malformedError = expectRejected(module, "malformed JSON", new TextEncoder().encode('{"version":'));
     const oneByte = new Uint8Array([0x7b]);
@@ -160,9 +262,12 @@ self.addEventListener("message", async (event) => {
       throw new Error(`Mismatched weights_hash was rejected without a hash-specific error: ${hashError.message}`);
     }
 
-    module._tf_nam_destroy(modelHandle);
-    modelHandle = 0;
-    cleanup.modelDestroyed = true;
+    module._tf_nam_destroy(pairFirstHandle);
+    pairFirstHandle = 0;
+    cleanup.pairedModelsDestroyed += 1;
+    module._tf_nam_destroy(pairSecondHandle);
+    pairSecondHandle = 0;
+    cleanup.pairedModelsDestroyed += 1;
     module._free(scratchPointer);
     scratchPointer = 0;
     cleanup.scratchFreed = true;
@@ -171,33 +276,48 @@ self.addEventListener("message", async (event) => {
       status: "passed",
       execution: "Dedicated Worker; no AudioWorklet",
       moduleInitMs,
-      documentLoadMs,
-      totalLoadToReadyMs,
+      singleDocumentLoadMs,
+      singleLoadAndPrewarmMs,
+      pairDocumentLoadMs,
+      pairLoadAndPrewarmMs,
       totalProbeMs: performance.now() - loadStarted,
       prewarmCalls: 32,
       measuredCalls: payload.measuredCalls,
       blockFrames: payload.blockFrames,
       sampleRateHz: payload.sampleRateHz,
       callbackBudgetMs,
-      timings: {
-        p50Ms: percentile(0.5),
-        p95Ms: percentile(0.95),
-        maxMs: durationsMs[durationsMs.length - 1],
-        p50BudgetPercent: percentile(0.5) / callbackBudgetMs * 100,
-        p95BudgetPercent: percentile(0.95) / callbackBudgetMs * 100,
-        maxBudgetPercent: durationsMs[durationsMs.length - 1] / callbackBudgetMs * 100,
-        includesInputCopy: true,
-        excludesMainThreadSchedulingAndAudioOutputCopy: true,
+      singleModelBaseline: {
+        modelHandleCount: 1,
+        timings: singleModelTimings,
+        output: singleOutput,
       },
-      output: { peak: outputPeak, rms: outputRms, finiteSamples: outputSamples, nonFiniteSamples: nonFiniteOutputSamples },
+      twoModelSerial: {
+        modelHandleCount: 2,
+        handlesAreDistinct: true,
+        bothHandlesUseSameLocalModel: true,
+        processingOrder: "copy input once; A2 handle 1 in place; A2 handle 2 in place",
+        timings: twoModelTimings,
+        output: pairOutput,
+      },
       memory: {
         wasmLinearBytesAtModuleInit: moduleMemoryBytesAtInit,
-        wasmLinearBytesAfterModelLoad: wasmMemoryBytesAfterCreate,
+        wasmLinearBytesAfterSingleModelLoad: wasmMemoryBytesAfterSingleLoad,
+        wasmLinearBytesAfterSingleModelDestroy: wasmMemoryBytesAfterSingleDestroy,
+        wasmLinearBytesAfterFirstPairedModelLoad: wasmMemoryBytesAfterFirstPairLoad,
+        wasmLinearBytesAfterBothPairedModelLoads: wasmMemoryBytesAfterBothPairLoads,
         wasmLinearBytesAfterMeasurementAndBoundsTests: module.HEAPU8.buffer.byteLength,
-        namModelLowerBoundBytes: memoryLowerBoundBytes,
+        singleModelLowerBoundBytes: singleMemoryLowerBoundBytes,
+        firstPairedModelLowerBoundBytes: firstPairMemoryLowerBoundBytes,
+        secondPairedModelLowerBoundBytes: secondPairMemoryLowerBoundBytes,
+        pairedModelLowerBoundSumBytes: firstPairMemoryLowerBoundBytes + secondPairMemoryLowerBoundBytes,
         wholeWorkerProcessMemory: "unavailable in the browser sandbox",
       },
-      model: { path: "/third_party/NeuralAmpModelerCore/example_models/A2.nam", claimedWeightsHashPresent: false },
+      model: {
+        path: "/third_party/NeuralAmpModelerCore/example_models/A2.nam",
+        claimedWeightsHashPresent: false,
+        pairedHandlesUseSameModel: true,
+        distinctModelPairCapability: "not measured; both runtime handles load the same local fixture",
+      },
       rejectionTests: {
         malformedJson: { passed: true, errorCode: malformedError.code, errorMessageBytes: malformedError.messageBytes },
         oversizedDocument: { passed: true, errorCode: oversizedError.code, errorMessageBytes: oversizedError.messageBytes },
@@ -206,7 +326,10 @@ self.addEventListener("message", async (event) => {
       workerCleanup: cleanup,
       network: { sameOriginWorkerFetches: workerNetworkCalls, crossOriginCalls: crossOriginNetworkCalls },
       limitations: [
-        "The tight loop estimates callback-budget use; it does not test browser scheduling deadlines.",
+        "The timing interval includes input copy and NAM processing, but excludes output inspection, worker scheduling gaps, and audio output transfer.",
+        "Processing-budget exceedances are synchronous elapsed intervals, not observed AudioWorklet deadline misses.",
+        "Both handles load the same A2 fixture; this does not measure unlike models, varied model sizes, or simultaneous effect-chain placement.",
+        "The probe runs in a Dedicated Worker and does not test the production AudioWorklet, actual browser scheduling deadlines, or gapless switching.",
         "No live playback, audio-device integration, no-gap switching, or target-device performance was tested.",
       ],
     } });
@@ -218,6 +341,8 @@ self.addEventListener("message", async (event) => {
     } });
   } finally {
     if (module && modelHandle) module._tf_nam_destroy(modelHandle);
+    if (module && pairFirstHandle) module._tf_nam_destroy(pairFirstHandle);
+    if (module && pairSecondHandle) module._tf_nam_destroy(pairSecondHandle);
     if (module && scratchPointer) module._free(scratchPointer);
     self.close();
   }

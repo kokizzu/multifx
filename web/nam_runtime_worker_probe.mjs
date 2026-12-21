@@ -199,7 +199,8 @@ async function main() {
       wholeWorkerProcessMemory: "unavailable in the browser sandbox",
     },
   };
-  const cleanupPassed = report.workerCleanup?.modelDestroyed === true &&
+  const cleanupPassed = report.workerCleanup?.singleModelDestroyed === true &&
+    report.workerCleanup?.pairedModelsDestroyed === 2 &&
     report.workerCleanup?.scratchFreed === true;
   const workerNetworkPassed = report.network?.crossOriginCalls?.length === 0;
   const passed = report.status === "passed" && crossOriginNetworkCalls.length === 0 &&
