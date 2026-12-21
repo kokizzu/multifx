@@ -534,13 +534,216 @@ bool test_prerecorded_guitar_cabinet_library_handoff() {
             bridge.active_preset_id() == replacement.id &&
             bridge.active_scene_id() == active_scene.id &&
             bridge.reclaim_retired();
+
+        constexpr std::size_t measured_callbacks = 2000U;
+        constexpr std::size_t warmup_callbacks = 128U;
+        constexpr std::size_t overlap_transitions = 64U;
+        constexpr std::size_t overlap_callbacks_per_transition = 2U;
+        const double deadline_ns = static_cast<double>(block_frames) * 1.0e9 /
+                                   static_cast<double>(guitar.sample_rate);
+        const auto measure_steady = [&](LinuxJackPresetGraphBridge& route,
+                                        const char* const state) {
+            std::vector<std::uint64_t> durations;
+            durations.reserve(measured_callbacks);
+            std::array<float, block_frames> input_l{};
+            std::array<float, block_frames> input_r{};
+            std::array<float, block_frames> output_l{};
+            std::array<float, block_frames> output_r{};
+            std::array<const float*, 2U> route_inputs{
+                input_l.data(), input_r.data()};
+            std::array<float*, 2U> route_outputs{
+                output_l.data(), output_r.data()};
+            std::size_t source_frame = 12000U;
+            bool audio_ok = true;
+            allocations.store(0U, std::memory_order_relaxed);
+            count_allocations.store(true, std::memory_order_release);
+            for (std::size_t callback = 0U;
+                 callback < warmup_callbacks + measured_callbacks; ++callback) {
+                for (std::size_t frame = 0U; frame < block_frames; ++frame) {
+                    const auto source = (source_frame + frame) % guitar.frames();
+                    input_l[frame] = guitar.interleaved[source * 2U];
+                    input_r[frame] = guitar.interleaved[source * 2U + 1U];
+                }
+                source_frame = (source_frame + block_frames) % guitar.frames();
+                const auto start = std::chrono::steady_clock::now();
+                route.process(route_inputs, route_outputs,
+                              static_cast<std::uint32_t>(block_frames));
+                const auto stop = std::chrono::steady_clock::now();
+                if (callback >= warmup_callbacks) {
+                    durations.push_back(static_cast<std::uint64_t>(
+                        std::chrono::duration_cast<std::chrono::nanoseconds>(
+                            stop - start).count()));
+                }
+                double energy = 0.0;
+                for (std::size_t frame = 0U; frame < block_frames; ++frame) {
+                    audio_ok = audio_ok && std::isfinite(output_l[frame]) &&
+                               std::isfinite(output_r[frame]);
+                    energy += static_cast<double>(output_l[frame]) * output_l[frame] +
+                              static_cast<double>(output_r[frame]) * output_r[frame];
+                }
+                audio_ok = audio_ok && energy > 1.0e-10;
+            }
+            count_allocations.store(false, std::memory_order_release);
+            const auto route_allocations =
+                allocations.load(std::memory_order_relaxed);
+            std::sort(durations.begin(), durations.end());
+            const double p50 = static_cast<double>(durations[
+                percentile_index(durations.size(), 50U)]);
+            const double p95 = static_cast<double>(durations[
+                percentile_index(durations.size(), 95U)]);
+            const double p99 = static_cast<double>(durations[
+                percentile_index(durations.size(), 99U)]);
+            const auto misses = static_cast<std::size_t>(std::count_if(
+                durations.begin(), durations.end(), [deadline_ns](const auto ns) {
+                    return static_cast<double>(ns) > deadline_ns;
+                }));
+            std::printf("LINUX_CABINET_DSP state=%s rate_hz=%u block_frames=%zu "
+                        "warmup_callbacks=%zu measured_callbacks=%zu "
+                        "deadline_ns=%.1f p50_ns=%.1f p95_ns=%.1f p99_ns=%.1f "
+                        "max_ns=%llu p50_percent=%.5f p95_percent=%.5f "
+                        "p99_percent=%.5f max_percent=%.5f deadline_misses=%zu "
+                        "callback_allocations=%zu audio_ok=%s\n",
+                        state, guitar.sample_rate, block_frames, warmup_callbacks,
+                        measured_callbacks, deadline_ns, p50, p95, p99,
+                        static_cast<unsigned long long>(durations.back()),
+                        100.0 * p50 / deadline_ns, 100.0 * p95 / deadline_ns,
+                        100.0 * p99 / deadline_ns,
+                        100.0 * static_cast<double>(durations.back()) / deadline_ns,
+                        misses, route_allocations, audio_ok ? "true" : "false");
+            return audio_ok && route_allocations == 0U &&
+                   !route.callback_failed();
+        };
+
+        auto bypassed = initial;
+        bypassed.scenes.clear();
+        LinuxJackPresetGraphBridge bypass_bridge;
+        if (!expect(bypass_bridge.prepare(
+                        bypassed, {}, guitar.sample_rate, guitar.channels,
+                        512U, asset_root, error),
+                    "prepare the existing Cabinet IR stage bypassed for comparison")) {
+            if (!error.empty()) std::fprintf(stderr, "bypass prepare: %s\n", error.c_str());
+            cleanup();
+            return false;
+        }
+        const bool bypass_benchmark_ok = measure_steady(bypass_bridge, "bypassed");
+        const bool active_benchmark_ok = measure_steady(bridge, "active");
+
+        std::array<float, block_frames> overlap_input_l{};
+        std::array<float, block_frames> overlap_input_r{};
+        std::array<float, block_frames> overlap_output_l{};
+        std::array<float, block_frames> overlap_output_r{};
+        std::array<const float*, 2U> overlap_inputs{
+            overlap_input_l.data(), overlap_input_r.data()};
+        std::array<float*, 2U> overlap_outputs{
+            overlap_output_l.data(), overlap_output_r.data()};
+        std::vector<std::uint64_t> overlap_durations;
+        overlap_durations.reserve(overlap_transitions *
+                                  overlap_callbacks_per_transition);
+        std::size_t overlap_callback_allocations = 0U;
+        std::size_t overlap_deadline_misses = 0U;
+        std::size_t overlap_source_frame = 12000U;
+        std::size_t maximum_overlap_memory = overlap_memory;
+        bool overlap_audio_ok = true;
+        float overlap_previous_left = previous_left;
+        float overlap_previous_right = previous_right;
+        float overlap_largest_step = largest_step;
+        allocations.store(0U, std::memory_order_relaxed);
+        for (std::size_t transition = 0U;
+             transition < overlap_transitions; ++transition) {
+            const auto& candidate = transition % 2U == 0U ? initial : replacement;
+            if (!bridge.request(candidate, active_scene.id, GraphTailPolicy::cut(),
+                                asset_root, error)) {
+                overlap_audio_ok = false;
+                if (!error.empty()) std::fprintf(stderr, "overlap request: %s\n", error.c_str());
+                break;
+            }
+            maximum_overlap_memory = std::max(maximum_overlap_memory,
+                                              bridge.memory_bytes());
+            count_allocations.store(true, std::memory_order_release);
+            for (std::size_t block = 0U;
+                 block < overlap_callbacks_per_transition; ++block) {
+                for (std::size_t frame = 0U; frame < block_frames; ++frame) {
+                    const auto source = (overlap_source_frame + frame) % guitar.frames();
+                    overlap_input_l[frame] = guitar.interleaved[source * 2U];
+                    overlap_input_r[frame] = guitar.interleaved[source * 2U + 1U];
+                }
+                overlap_source_frame =
+                    (overlap_source_frame + block_frames) % guitar.frames();
+                const auto start = std::chrono::steady_clock::now();
+                bridge.process(overlap_inputs, overlap_outputs,
+                               static_cast<std::uint32_t>(block_frames));
+                const auto stop = std::chrono::steady_clock::now();
+                const auto duration = static_cast<std::uint64_t>(
+                    std::chrono::duration_cast<std::chrono::nanoseconds>(
+                        stop - start).count());
+                overlap_durations.push_back(duration);
+                if (static_cast<double>(duration) > deadline_ns) {
+                    ++overlap_deadline_misses;
+                }
+                double energy = 0.0;
+                for (std::size_t frame = 0U; frame < block_frames; ++frame) {
+                    const float left = overlap_output_l[frame];
+                    const float right = overlap_output_r[frame];
+                    overlap_audio_ok = overlap_audio_ok && std::isfinite(left) &&
+                                       std::isfinite(right);
+                    energy += static_cast<double>(left) * left +
+                              static_cast<double>(right) * right;
+                    overlap_largest_step = std::max(overlap_largest_step,
+                        std::abs(left - overlap_previous_left));
+                    overlap_largest_step = std::max(overlap_largest_step,
+                        std::abs(right - overlap_previous_right));
+                    overlap_previous_left = left;
+                    overlap_previous_right = right;
+                }
+                overlap_audio_ok = overlap_audio_ok && energy > 1.0e-10 &&
+                                   !bridge.callback_failed();
+            }
+            count_allocations.store(false, std::memory_order_release);
+            if (!overlap_audio_ok || !bridge.reclaim_retired()) {
+                overlap_audio_ok = false;
+                break;
+            }
+        }
+        overlap_callback_allocations = allocations.load(std::memory_order_relaxed);
+        std::sort(overlap_durations.begin(), overlap_durations.end());
+        const auto overlap_percentile = [&](const unsigned percentile) {
+            return overlap_durations.empty() ? 0.0 : static_cast<double>(
+                overlap_durations[percentile_index(overlap_durations.size(),
+                                                   percentile)]);
+        };
+        const double overlap_p50 = overlap_percentile(50U);
+        const double overlap_p95 = overlap_percentile(95U);
+        const double overlap_p99 = overlap_percentile(99U);
+        const auto overlap_max = overlap_durations.empty()
+            ? 0U : overlap_durations.back();
+        std::printf("LINUX_CABINET_DSP state=prepared-overlap transitions=%zu "
+                    "measured_callbacks=%zu deadline_ns=%.1f p50_ns=%.1f "
+                    "p95_ns=%.1f p99_ns=%.1f max_ns=%llu p50_percent=%.5f "
+                    "p95_percent=%.5f p99_percent=%.5f max_percent=%.5f "
+                    "deadline_misses=%zu overlap_graph_bytes=%zu "
+                    "callback_allocations=%zu largest_adjacent_step=%.8f "
+                    "audio_ok=%s\n",
+                    overlap_transitions, overlap_durations.size(), deadline_ns,
+                    overlap_p50, overlap_p95, overlap_p99,
+                    static_cast<unsigned long long>(overlap_max),
+                    100.0 * overlap_p50 / deadline_ns,
+                    100.0 * overlap_p95 / deadline_ns,
+                    100.0 * overlap_p99 / deadline_ns,
+                    100.0 * static_cast<double>(overlap_max) / deadline_ns,
+                    overlap_deadline_misses, maximum_overlap_memory,
+                    overlap_callback_allocations, overlap_largest_step,
+                    overlap_audio_ok ? "true" : "false");
         std::printf("LINUX_CABINET_IR_HANDOFF stable_graph_bytes=%zu "
                     "prepared_overlap_bytes=%zu reclaimed_graph_bytes=%zu "
                     "callback_allocations=%zu largest_adjacent_step=%.8f\n",
                     stable_memory, overlap_memory, bridge.memory_bytes(),
                     callback_allocations, largest_step);
         cleanup();
-        return expect(handoff_ok,
+        return expect(handoff_ok && bypass_benchmark_ok && active_benchmark_ok &&
+                          overlap_audio_ok && overlap_callback_allocations == 0U &&
+                          overlap_largest_step < 0.75F &&
+                          overlap_durations.size() ==
+                              overlap_transitions * overlap_callbacks_per_transition,
                       "prerecorded guitar Cabinet IR switch stays audible, bounded, allocation-free, and reclaims off callback");
     } catch (const std::exception& exception) {
         cleanup();
