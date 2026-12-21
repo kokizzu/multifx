@@ -27,6 +27,11 @@ test-session-project-render:
 	$(NODE) --check web/session_project_render.mjs
 	$(NODE) --test tests/test_session_project_render.mjs
 
+.PHONY: test-session-project-mix
+test-session-project-mix:
+	$(NODE) --check web/session_project_mix.mjs
+	$(NODE) --test tests/test_session_project_mix.mjs
+
 .PHONY: web-test-session-recorder
 web-test-session-recorder: web-build
 	$(PYTHON) scripts/web.py test-session-recorder

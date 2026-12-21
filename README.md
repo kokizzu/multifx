@@ -700,6 +700,11 @@ The model-attached normalization target is −18 LUFS with ±12 dB automatic cor
 
 The metadata-only inspector remains a separate import step: it caps and validates the file and records the exact file SHA-256, but does not itself load or execute weights. The [NAM `.nam` format documentation](https://neural-amp-modeler.readthedocs.io/en/latest/model-file.html) defines the format; the importer explicitly assumes 48 kHz when `sample_rate` is absent and supplies that default to Core. Multifx has a limited browser RECORD workflow, a JAM scale/key guide and user-file backing-track player, and a local LEARN notebook. It does not reproduce ToneGrid’s complete multi-track recording editor, backing/video synchronization, lesson/ToneBank catalogs and content, VST3 hosting, or TONE3000 access. The VST3/TONE3000 read-only audit is complete; both optional integrations remain disabled behind the gates above; local user-supplied models take priority. This application-level crosswalk is separate from the DSP feature map above; matching effect families does not establish whole-application parity. Before configuring the project from a fresh clone, initialize the NAM dependency with `git submodule update --init --recursive third_party/NeuralAmpModelerCore`.
 
+The browser also has a bounded offline API that mixes up to two validated
+session timeline tracks by integer frame offsets and exports an explicit range.
+It does not yet have a user-facing editor, a dedicated backing-track timeline
+type, full-session persistence, or a Windows/Linux/Android equivalent.
+
 # Current implementation note
 
 The Modulation picker now includes a project-authored **Manual Through-Zero Flanger** with editable minimum/maximum delay, manual crossing position, feedback, phase reversal, mix, and smoothing controls. The browser Play path processes local audio through it. This implementation currently covers manual mode only; it is not a Fractal firmware or DSP match, and automatic/LFO through-zero modes remain unimplemented.

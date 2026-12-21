@@ -548,8 +548,18 @@ output Blob can hold 57,600,044 B; browser peak memory and offline render
 throughput are not measured. This runs off-callback and adds 0% callback DSP;
 it does not run the effect chain, resample, or touch the AudioWorklet callback.
 The renderer is not yet wired into a user-facing multi-take session
-editor/export flow, and it does not mix guitar/backing tracks or restore the
-tone graph.
+editor/export flow or restore the tone graph. A separate offline mixer now
+accepts up to two of the current session timeline's guitar tracks, applies
+per-track gain to already-processed PCM16 takes, and exports an explicit
+half-open frame range. It defaults to unity for one active track and 0.5 per
+track for two, clips safely, and reports the number of clipped samples. The
+mixing loop uses 4,096-frame blocks with at most 65,536 B of source,
+accumulator, and output sample workspace; the five-minute output cap reaches
+57,600,044 B at 48 kHz stereo or 230,400,044 B at 192 kHz stereo. This runs
+after capture and adds 0% live callback DSP, callback audio memory, endpoint
+conversion, or live latency. It is an API checkpoint, not a session editor:
+there is no UI wiring, dedicated backing-track ID, full-session persistence,
+tone-graph restore, or Windows/Linux/Android session workflow yet.
 The Windows console host now records aligned
 dry-input and processed-output WAV pairs as a separate native host path; its
 portable callback, alignment, overflow, and file tests pass, while physical

@@ -7433,6 +7433,35 @@ original Blob references and full-length download links remained intact. Codec
 tests also cover mono, stereo, mono-dry/stereo-processed metadata, fresh RIFF
 headers, empty/reversed/out-of-bounds ranges, and source immutability.
 
+## Browser session timeline mix API — 2026-12-21
+
+The browser now has a bounded offline stereo mixer for up to two existing
+session timeline tracks. It validates the session document and every selected
+processed PCM16 WAV against the take manifest metadata, then maps source and
+timeline offsets by integer frame. A selected half-open frame range is exported
+as a new PCM16 WAV; gaps are silence, mono is duplicated to stereo, and stereo
+channel order is preserved. Per-track gain is bounded to 0–2. The default is
+unity for one active track or 0.5 for each of two tracks. There is no automatic
+normalizer or limiter; output saturates safely and counts clipped samples.
+
+Mixing is off the live callback and uses 4,096-frame chunks. The maximum sample
+workspace per chunk is 65,536 B: 32,768 B for the Int32 stereo accumulator plus
+up to 16,384 B each for a stereo PCM16 source slice and stereo PCM16 output
+chunk. The completed output is bounded by five minutes: 57,600,044 B at 48 kHz
+stereo or 230,400,044 B at the supported 192 kHz maximum. Browser Blob backing
+storage and full-duration heap peak are not measured. The API adds 0% live DSP,
+callback memory, endpoint conversions, and live-path latency. No real-time DSP
+or ADC/DAC work is repeated per track; the files were already decoded/encoded
+at their respective host recording boundaries.
+
+The six Node regressions check frame/sample alignment, explicit source offsets,
+gaps, half-open ranges, single/two-track defaults, gain bounds, safe clipping,
+metadata rejection, and a chunk boundary. A local 512-frame slice of the
+prerecorded Guitar-TECHS DI is mixed with a generated mono backing take. This
+test validates file/timeline math only, not the final feature's listening
+quality or a browser UI path. A full-duration throughput benchmark and
+user-facing editor/export controls remain open.
+
 ## Browser recording-start tone snapshot — 2026-12-19
 
 Each browser take now also offers a JSON sidecar containing only the
