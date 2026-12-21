@@ -223,8 +223,13 @@ latency, and memory reporting aligned across the interface and DSP.
   SHA-256. It re-resolves the model and sidecar under the library lock, validates
   staged metadata, and atomically replaces only `metadata.json`; stale or missing
   models, invalid fields, or failed writes preserve the prior sidecar. The model
-  bytes and embedded NAM calibration metadata are never rewritten. A worker
-  wrapper is available; no host command or graphical edit surface is wired yet.
+  bytes and embedded NAM calibration metadata are never rewritten. Windows and
+  Linux host CLIs expose offline exact-slot/hash edits with
+  `--update-nam-model-metadata` and `--nam-edit-metadata`, respectively. They
+  change only the user label and declared origin/license/attribution sidecar;
+  empty provenance values can clear a declaration. Both commands run before
+  opening an audio stream and reject playback or other library operations.
+  A worker wrapper is available, while a graphical edit surface is not.
   Import, refresh, metadata edit, and exact slot/hash resolution require a
   control/worker thread, with asynchronous wrappers for import, refresh, and
   metadata edit. Import and resolution require
@@ -248,9 +253,9 @@ latency, and memory reporting aligned across the interface and DSP.
   provenance and exact bytes, and writes a new preset with Save As without
   replacing its source. Both CLIs require user-declared origin, license, and
   attribution for each imported entry. Native graphical library selection is
-  not implemented. These storage and assignment operations add 0%
+  not implemented. These storage, assignment, and metadata-edit operations add 0%
   audio-callback DSP, no callback buffer or PCM conversion, and no fixed
-  latency. Interface-profile persistence, Windows/Linux graphical workflows,
+  latency. Interface-profile editing, Windows/Linux graphical workflows,
   Android app integration, and wider host-library parity remain open. The
   repeatable `bench-nam-model-library-pack` control-path run uses only the
   repository-local 665,758-byte NAM Core A2 fixture on a Ryzen 9 5950X Linux

@@ -1821,6 +1821,23 @@ verify-tonegrid-nam-metadata-edit-checkpoint:
 test-tonegrid-nam-metadata-edit-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_nam_metadata_edit_checkpoint.py
 
+# Record published offline Windows/Linux exact-hash NAM sidecar edit commands.
+.PHONY: plan-tonegrid-nam-metadata-cli-checkpoint \
+	apply-tonegrid-nam-metadata-cli-checkpoint \
+	verify-tonegrid-nam-metadata-cli-checkpoint \
+	test-tonegrid-nam-metadata-cli-checkpoint
+plan-tonegrid-nam-metadata-cli-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_nam_metadata_cli_checkpoint.py plan
+
+apply-tonegrid-nam-metadata-cli-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_nam_metadata_cli_checkpoint.py apply
+
+verify-tonegrid-nam-metadata-cli-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_nam_metadata_cli_checkpoint.py verify
+
+test-tonegrid-nam-metadata-cli-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_nam_metadata_cli_checkpoint.py
+
 # Published NAM embedded calibration-metadata status checkpoint.
 .PHONY: plan-tonegrid-nam-calibration-status \
 	apply-tonegrid-nam-calibration-status \
