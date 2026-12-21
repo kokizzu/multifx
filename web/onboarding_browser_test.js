@@ -126,18 +126,25 @@ async function run() {
       + '<label data-locale-key="processor.category">Category</label>'
       + '<option data-locale-key="processor.category.all">All categories</option>'
       + '<button data-locale-key="preset.save">Save loaded preset locally</button>'
+      + '<button data-locale-key="recording.applyTone">Apply supported start tone</button>'
+      + '<p data-locale-key="recording.applyToneHint"></p>'
       + '<input data-locale-aria-label="locale.label" data-locale-title="locale.importLabel"'
       + ' data-locale-placeholder="processor.searchPlaceholder">';
     const probeCatalog = createLocaleCatalog({ storage: localStorage, systemLanguages: ["en-US"] });
+    assert(probeCatalog.select("id"), "The locale binding probe should select Indonesian.");
     applyLocaleBindings(bindingProbe, probeCatalog);
     const boundButton = bindingProbe.querySelector("button");
     const boundButtons = bindingProbe.querySelectorAll("button");
+    const toneApplyButton = bindingProbe.querySelectorAll("button")[4];
+    const toneApplyHint = bindingProbe.querySelector("p");
     const boundInput = bindingProbe.querySelector("input");
     assert(boundButton.textContent === "Nanti saja" && boundInput.getAttribute("aria-label") === "Bahasa"
       && boundButtons[1].textContent === "Buka file audio" && boundButtons[2].textContent === "Putar rantai efek"
       && bindingProbe.querySelector("label").textContent === "Kategori"
       && bindingProbe.querySelector("option").textContent === "Semua kategori"
       && boundButtons[3].textContent === "Simpan preset yang dimuat secara lokal"
+      && toneApplyButton.textContent === "Terapkan tone awal yang didukung"
+      && toneApplyHint.textContent.includes("kalibrasi perangkat")
       && boundInput.title === "Impor paket bahasa (JSON)"
       && boundInput.placeholder === "mis. chorus, kompresor",
     "Locale bindings should update text, accessible names, tooltips, and placeholders on the UI thread.");

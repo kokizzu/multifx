@@ -615,6 +615,9 @@ bindings and does not promise a full re-render of the take. HeadlessChrome 151
 on local Guitar-TECHS stereo DI verifies the same Worklet stays active and
 capture continues; recorded RMS changes from 0.194666 to 0.041494 after apply.
 No DSP stage, WASM bytes, or PCM conversions are added inside the effect chain.
+The apply button and its static restore-limits hint have project-authored
+English and Indonesian translations, verified by `make -s web-test-onboarding`.
+Dynamic recording/apply status messages remain in the broader localization work.
 
 ### Importing a browser language pack
 

@@ -103,6 +103,8 @@
     "midi.connectToChoose": "Hubungkan untuk memilih input",
     "midi.disconnect": "Putuskan",
     "midi.effectToLearn": "Efek untuk dipelajari · dikelompokkan menurut kategori",
-    "midi.learnToggle": "Pelajari sakelar CC"
+    "midi.learnToggle": "Pelajari sakelar CC",
+    "recording.applyTone": "Terapkan tone awal yang didukung",
+    "recording.applyToneHint": "Untuk memulihkan rekaman, pilih manifest, WAV dry, WAV hasil proses, dan JSON tone secara bersamaan. File lokal diperiksa tanpa mengunggah, mendekode, atau merendernya. Snapshot yang cocok hanya mengubah kontrol scene yang didukung browser; aset model/IR, kalibrasi perangkat, dan pengikatan kontroler tidak dipulihkan."
   }
 }

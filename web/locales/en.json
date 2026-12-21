@@ -103,6 +103,8 @@
     "midi.connectToChoose": "Connect to choose an input",
     "midi.disconnect": "Disconnect",
     "midi.effectToLearn": "Effect to learn · grouped by category",
-    "midi.learnToggle": "Learn CC toggle"
+    "midi.learnToggle": "Learn CC toggle",
+    "recording.applyTone": "Apply supported start tone",
+    "recording.applyToneHint": "To restore a take, select its manifest, dry WAV, processed WAV, and tone JSON together. Import checks local files and does not upload, decode, or render them. Applying a compatible snapshot changes only browser-supported scene controls; it does not restore model or IR assets, device calibration, or controller bindings."
   }
 }

@@ -49,14 +49,14 @@
         <button id="session-record-button" class="button" type="button" disabled>Record dry DI + processed</button>
         <button id="session-record-stop" class="button" type="button" disabled>Stop recording</button>
         <button id="session-record-import-button" class="button" type="button">Import take files</button>
-        <button id="session-record-apply-tone" class="button" type="button" disabled hidden>Apply supported start tone</button>
+        <button id="session-record-apply-tone" class="button" type="button" data-locale-key="recording.applyTone" disabled hidden>Apply supported start tone</button>
         <input id="session-record-import-files" type="file" accept=".json,.wav,audio/wav,application/json" multiple hidden>
         <a id="session-record-dry-download" class="button" hidden>Download dry DI WAV</a>
         <a id="session-record-download" class="button" hidden>Download processed WAV</a>
         <a id="session-record-tone-download" class="button" hidden>Download start-tone snapshot JSON</a>
         <a id="session-record-manifest-download" class="button" hidden>Download take manifest JSON</a>
       </div>
-      <p class="hint">To restore a take later, select its manifest, both WAV files, and tone JSON together. Import checks the local files and does not upload, decode, or render them. Applying a compatible start snapshot changes only browser-supported scene controls; it does not restore model or IR assets, device calibration, or controller bindings.</p>
+      <p id="session-record-tone-hint" class="hint" data-locale-key="recording.applyToneHint">To restore a take, select its manifest, dry WAV, processed WAV, and tone JSON together. Import checks local files and does not upload, decode, or render them. Applying a compatible snapshot changes only browser-supported scene controls; it does not restore model or IR assets, device calibration, or controller bindings.</p>
       <div id="session-record-range" class="effect-browser-controls" aria-label="Trim aligned dry and processed takes" hidden>
         <label for="session-record-range-start">Start frame (inclusive)
           <input id="session-record-range-start" type="number" min="0" step="1" value="0">
