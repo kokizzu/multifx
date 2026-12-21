@@ -18,6 +18,8 @@ STATE = ROOT / "research-state.json"
 DATE = "2026-12-21"
 NAME = "ToneGrid comparison — Linux/JACK MBC profile selection"
 IMPL = "cc78ff5ff2fbfe3326593ce53e6546d89177cf70"
+SAVE_AS_NAME = "ToneGrid comparison — Linux/JACK MBC profile Save As"
+SAVE_AS_IMPL = "48cf5832cd03d2f26e1ba6742e6f9375586507e8"
 MAIN = "d1c6c58d9d4c36f3e6686228d0570c43df66004e"
 BASSV1 = "a148f8d77df108d98e5be14ebc354c0a29e05820"
 
@@ -51,6 +53,32 @@ RECORD: dict[str, object] = {
     "status": f"Linux/JACK MBC profile listing and active base/scene application are published in {IMPL} on origin/main. Focused host and local-guitar graph tests pass. Apply is in-session only; Android UI, physical listening, and isolated CPU/overlap-memory measurements remain open.",
 }
 
+SAVE_AS_RECORD: dict[str, object] = {
+    "name": SAVE_AS_NAME,
+    "date": DATE,
+    "device": f"ToneGrid main is pinned at {MAIN}; validation used an offline Linux/JACK preset-host command and the checked-in local Guitar-TECHS DI graph regression, not a physical interface.",
+    "feature": "Add an offline Save As path for the project-authored Linux/JACK Multiband Compressor profile bank.",
+    "category": "ToneGrid comparison / Linux JACK MBC profile persistence",
+    "source_revision": {"tonegrid_main": MAIN},
+    "project_controls": "`--mbc-profile STAGE-ID PROFILE-ID --save-as PATH` applies all 38 typed values of one known project profile to one complete v2 Multiband Compressor stage in the preset base; optional `--scene SCENE-ID` scopes the values to that scene. Save As requires a new sibling path, preserves the source and relative asset references, and exits before opening JACK. It rejects missing/invalid profiles, invalid targets, unrelated playback/library options, and occupied destinations without writing the source.",
+    "verification": {
+        "offline_save_as_cli": "`make -s test-linux-jack-mbc-profile-save-as` passes 1/1. It verifies base and scene-local values, all 38 parameters, source preservation, missing Save As rejection, occupied-target preservation, and unknown-profile rejection; successful commands do not start JACK.",
+        "host_and_audio_regressions": "`make -s test-linux-jack-host` passes 13/13; `make -s test-linux-jack-preset-graph` passes 1/1 on the checked-in Guitar-TECHS DI with finite/non-silent transition output, zero callback allocations, and zero deadline misses.",
+        "resource_and_boundaries": "This offline document operation adds 0% audio-callback DSP, no audio buffer or endpoint/inter-effect sample conversion, and no live latency. Control-path CPU/RSS are unmeasured; existing MBC profile-only CPU and graph-overlap memory are also unmeasured.",
+        "publication": f"Implementation {SAVE_AS_IMPL} is published on origin/main at zero ahead/behind; `git diff --check` passes.",
+    },
+    "remaining": [
+        "Android saved-preset and scene profile UI remains open because there is no integrated Android application shell.",
+        "Physical Linux/JACK endpoint playback and human audition remain manual.",
+        "Control-path CPU/RSS, profile-only CPU, and old/new graph overlap memory remain unmeasured.",
+        "Do not describe this project-authored control path as ToneGrid profile or saved-state parity.",
+    ],
+    "source_urls": [f"https://github.com/gbenselum/tonegrid-source/tree/{MAIN}"],
+    "qualification": "No ToneGrid source code, assets, or preset data were copied. The native Save As behavior is independently authored and remains distinct from ToneGrid's controls and preset format.",
+    "implementation_commit": SAVE_AS_IMPL,
+    "status": f"Linux/JACK MBC profile Save As is published in {SAVE_AS_IMPL} on origin/main and covered by offline CLI, host, and prerecorded graph regressions. Android UI, physical listening, and control-path/profile-specific resource measurements remain open.",
+}
+
 
 def git(*args: str) -> str:
     return subprocess.run(["git", *args], cwd=ROOT, check=True, capture_output=True, text=True).stdout.strip()
@@ -62,7 +90,8 @@ def require_published_main() -> None:
     head = git("rev-parse", "HEAD")
     if head != git("rev-parse", "origin/main") or head != git("rev-parse", "FETCH_HEAD"):
         raise ValueError("fetch and synchronize origin/main before ledger work")
-    subprocess.run(["git", "merge-base", "--is-ancestor", IMPL, "FETCH_HEAD"], cwd=ROOT, check=True, capture_output=True, text=True)
+    for implementation in (IMPL, SAVE_AS_IMPL):
+        subprocess.run(["git", "merge-base", "--is-ancestor", implementation, "FETCH_HEAD"], cwd=ROOT, check=True, capture_output=True, text=True)
 
 
 def validate(state: dict[str, object]) -> None:
@@ -81,27 +110,30 @@ def validate(state: dict[str, object]) -> None:
     matches = [item for item in records if item.get("name") == NAME]
     if len(matches) > 1 or (matches and matches[0] != RECORD):
         raise ValueError("duplicate or changed Linux MBC checkpoint record")
+    save_as_matches = [item for item in records if item.get("name") == SAVE_AS_NAME]
+    if len(save_as_matches) > 1 or (save_as_matches and save_as_matches[0] != SAVE_AS_RECORD):
+        raise ValueError("duplicate or changed Linux MBC Save As checkpoint record")
 
 
 def build_updated_state(source: dict[str, object]) -> dict[str, object]:
     validate(source)
     result = copy.deepcopy(source)
-    if not any(item.get("name") == NAME for item in result["completed_checkpoints"]):
+    if not any(item.get("name") == SAVE_AS_NAME for item in result["completed_checkpoints"]):
         result["updated"] = DATE
-        result["completed_checkpoints"].insert(0, copy.deepcopy(RECORD))
+        result["completed_checkpoints"].insert(0, copy.deepcopy(SAVE_AS_RECORD))
     return result
 
 
 def updated_text(original: str) -> str:
     source = json.loads(original)
     validate(source)
-    if any(item.get("name") == NAME for item in source["completed_checkpoints"]):
+    if any(item.get("name") == SAVE_AS_NAME for item in source["completed_checkpoints"]):
         return original
     match = re.search(r'(?m)^  "completed_checkpoints"\s*:\s*\[', original)
     if match is None:
         raise ValueError("completed_checkpoints array not found")
     opening = original.index("[", match.start())
-    serialized = textwrap.indent(json.dumps(RECORD, ensure_ascii=False, indent=2), "    ")
+    serialized = textwrap.indent(json.dumps(SAVE_AS_RECORD, ensure_ascii=False, indent=2), "    ")
     result = original[:opening + 1] + "\n" + serialized + "," + original[opening + 1:]
     result, count = re.subn(r'(?m)^(  "updated"\s*:\s*)"[^"]*"', rf'\g<1>"{DATE}"', result, count=1)
     expected = build_updated_state(source)
@@ -118,23 +150,23 @@ def main() -> int:
     original = STATE.read_text(encoding="utf-8")
     state = json.loads(original)
     validate(state)
-    present = any(item.get("name") == NAME for item in state["completed_checkpoints"])
+    present = any(item.get("name") == SAVE_AS_NAME for item in state["completed_checkpoints"])
     if action == "verify":
         if not present:
-            raise ValueError("Linux MBC profile record has not been applied")
-        print(f"Verified Linux MBC profile ledger: {len(state['completed_checkpoints'])} checkpoints; 19 queued; independent cursors preserved.")
+            raise ValueError("Linux MBC profile Save As record has not been applied")
+        print(f"Verified Linux MBC profile Save As ledger: {len(state['completed_checkpoints'])} checkpoints; 19 queued; independent cursors preserved.")
     elif present:
-        print("Linux MBC profile result is already recorded; no state changed.")
+        print("Linux MBC profile Save As result is already recorded; no state changed.")
     elif action == "plan":
-        print(f"published implementation: {IMPL}")
-        print("will prepend one Linux MBC profile checkpoint while preserving history, cursors, and all 19 queued items")
+        print(f"published implementation: {SAVE_AS_IMPL}")
+        print("will prepend one Linux MBC profile Save As checkpoint while preserving history, cursors, and all 19 queued items")
     else:
         content = updated_text(original)
         with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", newline="\n", dir=STATE.parent, prefix=".research-state-", suffix=".tmp", delete=False) as temporary:
             temporary.write(content)
             temporary_path = Path(temporary.name)
         os.replace(temporary_path, STATE)
-        print(f"Recorded {NAME}; prior history and independent queues are preserved.")
+        print(f"Recorded {SAVE_AS_NAME}; prior history and independent queues are preserved.")
     return 0
 
 

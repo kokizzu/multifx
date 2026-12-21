@@ -1991,7 +1991,7 @@ verify-tonegrid-mbc-windows-profile-checkpoint:
 test-tonegrid-mbc-windows-profile-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_mbc_windows_profile_checkpoint.py
 
-# Published Linux/JACK profile application is process-local until Save As exists.
+# Record the Linux/JACK live MBC profile and offline Save As checkpoints.
 .PHONY: plan-tonegrid-mbc-linux-profile-checkpoint \
 	apply-tonegrid-mbc-linux-profile-checkpoint \
 	verify-tonegrid-mbc-linux-profile-checkpoint \

@@ -75,6 +75,35 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid comparison — Linux/JACK MBC profile Save As",
+      "date": "2026-12-21",
+      "device": "ToneGrid main is pinned at d1c6c58d9d4c36f3e6686228d0570c43df66004e; validation used an offline Linux/JACK preset-host command and the checked-in local Guitar-TECHS DI graph regression, not a physical interface.",
+      "feature": "Add an offline Save As path for the project-authored Linux/JACK Multiband Compressor profile bank.",
+      "category": "ToneGrid comparison / Linux JACK MBC profile persistence",
+      "source_revision": {
+        "tonegrid_main": "d1c6c58d9d4c36f3e6686228d0570c43df66004e"
+      },
+      "project_controls": "`--mbc-profile STAGE-ID PROFILE-ID --save-as PATH` applies all 38 typed values of one known project profile to one complete v2 Multiband Compressor stage in the preset base; optional `--scene SCENE-ID` scopes the values to that scene. Save As requires a new sibling path, preserves the source and relative asset references, and exits before opening JACK. It rejects missing/invalid profiles, invalid targets, unrelated playback/library options, and occupied destinations without writing the source.",
+      "verification": {
+        "offline_save_as_cli": "`make -s test-linux-jack-mbc-profile-save-as` passes 1/1. It verifies base and scene-local values, all 38 parameters, source preservation, missing Save As rejection, occupied-target preservation, and unknown-profile rejection; successful commands do not start JACK.",
+        "host_and_audio_regressions": "`make -s test-linux-jack-host` passes 13/13; `make -s test-linux-jack-preset-graph` passes 1/1 on the checked-in Guitar-TECHS DI with finite/non-silent transition output, zero callback allocations, and zero deadline misses.",
+        "resource_and_boundaries": "This offline document operation adds 0% audio-callback DSP, no audio buffer or endpoint/inter-effect sample conversion, and no live latency. Control-path CPU/RSS are unmeasured; existing MBC profile-only CPU and graph-overlap memory are also unmeasured.",
+        "publication": "Implementation 48cf5832cd03d2f26e1ba6742e6f9375586507e8 is published on origin/main at zero ahead/behind; `git diff --check` passes."
+      },
+      "remaining": [
+        "Android saved-preset and scene profile UI remains open because there is no integrated Android application shell.",
+        "Physical Linux/JACK endpoint playback and human audition remain manual.",
+        "Control-path CPU/RSS, profile-only CPU, and old/new graph overlap memory remain unmeasured.",
+        "Do not describe this project-authored control path as ToneGrid profile or saved-state parity."
+      ],
+      "source_urls": [
+        "https://github.com/gbenselum/tonegrid-source/tree/d1c6c58d9d4c36f3e6686228d0570c43df66004e"
+      ],
+      "qualification": "No ToneGrid source code, assets, or preset data were copied. The native Save As behavior is independently authored and remains distinct from ToneGrid's controls and preset format.",
+      "implementation_commit": "48cf5832cd03d2f26e1ba6742e6f9375586507e8",
+      "status": "Linux/JACK MBC profile Save As is published in 48cf5832cd03d2f26e1ba6742e6f9375586507e8 on origin/main and covered by offline CLI, host, and prerecorded graph regressions. Android UI, physical listening, and control-path/profile-specific resource measurements remain open."
+    },
+    {
       "name": "ToneGrid source adoption — native Windows/Linux portable preset sharing",
       "date": "2026-12-21",
       "category": "ToneGrid source adoption — native preset sharing",
