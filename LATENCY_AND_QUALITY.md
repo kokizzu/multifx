@@ -8312,6 +8312,21 @@ external sidechain and 1.25362% with it on the prior measured host. The new
 selector adds no retained DSP state or steady-state sample work. The temporary
 old/new graph overlap memory and profile-only CPU remain unmeasured.
 
+Linux/JACK exposes `mbc-profiles` and `mbc-profile <STAGE-ID> <PROFILE-ID>`
+on its serialized host-control path. It maps all 38 typed fields into the
+active base or scene, updates the process's in-memory preset for later scene
+changes, and does not rewrite the loaded preset file. The host suite
+`make -s test-linux-jack-host` passes 13/13. The graph suite
+`make -s test-linux-jack-preset-graph` passes with the local Guitar-TECHS DI through an active-scene MBC profile
+handoff: four blocks remain finite and non-silent, adjacent sample steps stay
+below 0.75, callback allocations are zero, and the retired graph is reclaimed
+off callback. The general route reports p95 at 0.02775% of a 2.6667 ms
+callback budget with zero misses; that is not the profile's marginal CPU.
+Existing whole-MBC state is 2,528 B. Profile-specific CPU and temporary
+old/new graph overlap memory remain unmeasured. The selector adds no DSP stage,
+retained processor state, per-sample operation, or PCM conversion between
+effects; JACK Float32 is mapped into and out of the shared Float32 graph.
+
 ## Global input gate and final output peak (2026-12-21)
 
 The project-authored input gate runs after the global input trim and before the

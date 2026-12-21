@@ -75,6 +75,38 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid comparison — Linux/JACK MBC profile selection",
+      "date": "2026-12-21",
+      "device": "ToneGrid main is pinned at d1c6c58d9d4c36f3e6686228d0570c43df66004e; feature/bassv1 at a148f8d77df108d98e5be14ebc354c0a29e05820 remains unmerged. Validation used Linux JACK and the checked-in local Guitar-TECHS DI, not a physical interface.",
+      "feature": "Expose the independently authored eight-profile MBC bank in the Linux/JACK saved-preset host without adding an effect stage.",
+      "category": "ToneGrid comparison / Linux JACK MBC profiles",
+      "source_revision": {
+        "tonegrid_main": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "unmerged_feature_bassv1": "a148f8d77df108d98e5be14ebc354c0a29e05820"
+      },
+      "project_controls": "`mbc-profiles` lists stable project IDs; `mbc-profile <STAGE-ID> <PROFILE-ID>` applies all 38 typed values to one complete v2 MBC stage in the active base or scene. It preserves enabled/bypass state and other stages/scenes. Changes update the in-memory document for later scene changes in this process; they do not rewrite the loaded preset or survive restart.",
+      "verification": {
+        "host_tests": "`make -s test-linux-jack-host` passes 13/13, including command parsing and rejection of incomplete or trailing input.",
+        "prerecorded_audio_handoff": "`make -s test-linux-jack-preset-graph` passes with the checked-in local Guitar-TECHS DI. The MBC case applies a scene profile through the prepared graph bridge; four callback blocks remain finite and non-silent, adjacent steps stay below 0.75, callback allocations are zero, and retired graphs are reclaimed off callback. Tests cover all 38 typed values, rollback, bypass preservation, and independent base/scene/stage state.",
+        "performance_memory_and_boundaries": "The selector adds no stage, retained MBC DSP state, steady per-sample operation, fixed latency, or per-effect/endpoint PCM conversion. General Linux JACK graph p95 is 0.02775% of a 2.6667 ms budget with zero misses; this is not isolated profile cost. Existing whole-MBC state is 2,528 B. Profile-only CPU and graph-overlap memory are unmeasured.",
+        "publication": "Implementation cc78ff5ff2fbfe3326593ce53e6546d89177cf70 is published on origin/main at zero ahead/behind; `git diff --check` passes."
+      },
+      "remaining": [
+        "Linux live profile changes are process-local; native Save As for this command remains open.",
+        "Android saved-preset application and scene controls remain open because no application shell is integrated.",
+        "Physical Linux endpoint playback and human listening remain manual.",
+        "Browser callback CPU, profile-only CPU, and transition-overlap memory remain unmeasured.",
+        "Do not describe the project-authored profiles as ToneGrid macro, DSP, sound, preset, or saved-state parity."
+      ],
+      "source_urls": [
+        "https://github.com/gbenselum/tonegrid-source/tree/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "https://github.com/gbenselum/tonegrid-source/compare/d1c6c58d9d4c36f3e6686228d0570c43df66004e...a148f8d77df108d98e5be14ebc354c0a29e05820"
+      ],
+      "qualification": "No ToneGrid source code, assets, names, or parameter tuples were copied. The compared feature/bassv1 branch is unmerged and does not describe shipped main behavior.",
+      "implementation_commit": "cc78ff5ff2fbfe3326593ce53e6546d89177cf70",
+      "status": "Linux/JACK MBC profile listing and active base/scene application are published in cc78ff5ff2fbfe3326593ce53e6546d89177cf70 on origin/main. Focused host and local-guitar graph tests pass. Apply is in-session only; Android UI, physical listening, and isolated CPU/overlap-memory measurements remain open."
+    },
+    {
       "name": "ToneGrid bassv1 — Windows native MBC profile selector",
       "date": "2026-12-21",
       "device": "ToneGrid public main is pinned at d1c6c58d9d4c36f3e6686228d0570c43df66004e; feature/bassv1 remains unmerged at a148f8d77df108d98e5be14ebc354c0a29e05820. Windows validation used MinGW and Wine on Linux, not a physical Windows endpoint.",

@@ -1889,6 +1889,23 @@ verify-tonegrid-mbc-windows-profile-checkpoint:
 test-tonegrid-mbc-windows-profile-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_mbc_windows_profile_checkpoint.py
 
+# Published Linux/JACK profile application is process-local until Save As exists.
+.PHONY: plan-tonegrid-mbc-linux-profile-checkpoint \
+	apply-tonegrid-mbc-linux-profile-checkpoint \
+	verify-tonegrid-mbc-linux-profile-checkpoint \
+	test-tonegrid-mbc-linux-profile-checkpoint
+plan-tonegrid-mbc-linux-profile-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_mbc_linux_profile_checkpoint.py plan
+
+apply-tonegrid-mbc-linux-profile-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_mbc_linux_profile_checkpoint.py apply
+
+verify-tonegrid-mbc-linux-profile-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_mbc_linux_profile_checkpoint.py verify
+
+test-tonegrid-mbc-linux-profile-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_mbc_linux_profile_checkpoint.py
+
 # Full MBC preset and browser-scene persistence research ledger.
 .PHONY: plan-mbc-full-state-checkpoint apply-mbc-full-state-checkpoint \
 	verify-mbc-full-state-checkpoint test-mbc-full-state-checkpoint
