@@ -2634,6 +2634,23 @@ verify-tonegrid-session-manifest-checkpoint:
 test-tonegrid-session-manifest-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_session_manifest_checkpoint.py
 
+# Bounded offline browser session timeline mix research ledger.
+.PHONY: plan-tonegrid-session-mix-checkpoint \
+	apply-tonegrid-session-mix-checkpoint \
+	verify-tonegrid-session-mix-checkpoint \
+	test-tonegrid-session-mix-checkpoint
+plan-tonegrid-session-mix-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_session_mix_checkpoint.py plan
+
+apply-tonegrid-session-mix-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_session_mix_checkpoint.py apply
+
+verify-tonegrid-session-mix-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_session_mix_checkpoint.py verify
+
+test-tonegrid-session-mix-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_session_mix_checkpoint.py
+
 # Platform-neutral MIDI command/event core source-adoption checkpoint.
 .PHONY: plan-tonegrid-midi-controller-checkpoint \
 	apply-tonegrid-midi-controller-checkpoint \
