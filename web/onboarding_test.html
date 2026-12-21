@@ -12,11 +12,15 @@
     <section class="panel" aria-labelledby="test-title">
       <h1 id="test-title">Audio setup test</h1>
       <p>This isolated page verifies onboarding without starting audio.</p>
+      <button id="audio-setup-open" class="button" type="button" data-locale-key="app.openAudioSetup">Audio setup &amp; language</button>
+      <span class="local-badge" data-locale-key="app.localAudioOnly">Local audio only</span>
     </section>
     <pre id="browser-test-result" data-status="not-running" hidden></pre>
   </main>
   <script>
     window.__onboardingAudioContextCreates = 0;
+    Object.defineProperty(navigator, "languages", { configurable: true, value: ["en-US"] });
+    Object.defineProperty(navigator, "language", { configurable: true, value: "en-US" });
     window.AudioContext = class {
       constructor() { window.__onboardingAudioContextCreates += 1; }
     };

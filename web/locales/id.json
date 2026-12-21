@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "locale": "id",
+  "name": "Bahasa Indonesia",
+  "messages": {
+    "app.openAudioSetup": "Pengaturan audio & bahasa",
+    "app.localAudioOnly": "Audio lokal saja",
+    "audio.openFile": "Buka file audio",
+    "audio.playProcessed": "Putar rantai efek",
+    "onboarding.eyebrow": "PENGGUNAAN PERTAMA · AUDIO LOKAL",
+    "onboarding.title": "Coba efek pada rekaman gitar",
+    "onboarding.description": "Halaman ini memutar file pilihan Anda melalui efek yang diaktifkan. Mikrofon tidak diperlukan. Audio tetap di browser ini dan tidak diunggah.",
+    "onboarding.step.open": "Pilih rekaman gitar pendek melalui Buka file audio.",
+    "onboarding.step.enable": "Aktifkan efek di daftar prosesor, lalu tekan Putar rantai efek.",
+    "onboarding.step.listen": "Dengarkan melalui speaker atau headphone pilihan Anda. Periksa tab browser dan keluaran perangkat jika suaranya pelan.",
+    "onboarding.hint": "Pengaturan audio hanya untuk mendengarkan. Panduan ini tidak mengubah file, efek, atau perangkat audio Anda.",
+    "onboarding.notNow": "Nanti saja",
+    "onboarding.dismiss": "Jangan tampilkan lagi",
+    "locale.label": "Bahasa",
+    "locale.importLabel": "Impor paket bahasa (JSON)",
+    "locale.imported": "Paket bahasa berhasil dimuat.",
+    "locale.invalid": "Paket bahasa tidak valid atau ukurannya melewati batas.",
+    "locale.notSaved": "Penyimpanan browser tidak tersedia; pilihan ini akan diatur ulang setelah halaman dimuat ulang."
+  }
+}

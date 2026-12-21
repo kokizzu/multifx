@@ -1511,6 +1511,16 @@ def jam_tracks_browser_test() -> None:
 
 def onboarding_browser_test() -> None:
     """Test the local first-run setup dialog in an isolated Chrome profile."""
+    production_html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+    for required in (
+        'id="audio-setup-open"',
+        'data-locale-key="audio.openFile"',
+        'data-locale-key="audio.playProcessed"',
+        'src="/web/onboarding.js"',
+    ):
+        if required not in production_html:
+            raise SystemExit(f"Production web/index.html is missing localization binding {required}.")
+
     chrome = shutil.which("google-chrome")
     if chrome is None:
         raise SystemExit("Google Chrome is required for `make web-test-onboarding`")

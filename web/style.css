@@ -27,8 +27,13 @@
 .setup-dialog p:not(.eyebrow):not(.hint) { color: #c7d1dd; line-height: 1.55; }
 .setup-dialog ol { display: grid; gap: 10px; margin: 16px 0; padding-left: 24px; color: #d9e1ec; line-height: 1.5; }
 .setup-dialog li::marker { color: #76d8c1; font-weight: 750; }
+.setup-locale { display: grid; gap: 8px; margin-top: 16px; }
+.setup-locale > label:not(.file-picker) { color: #c7d1dd; font-size: 0.86rem; font-weight: 650; }
+.setup-locale select { min-height: 44px; padding: 8px 12px; border: 1px solid #526174; border-radius: 10px; color: #f1f5f9; background: #111821; font: inherit; }
+.setup-locale .file-picker { min-height: 48px; padding: 10px 12px; }
+.setup-locale .hint:empty { display: none; }
 .setup-dialog-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
-.setup-dialog button:focus-visible { outline: 3px solid #8fe8d1; outline-offset: 3px; }
+.setup-dialog button:focus-visible, .setup-dialog select:focus-visible, .setup-locale .file-picker:focus-within { outline: 3px solid #8fe8d1; outline-offset: 3px; }
 
 body {
   min-width: 320px;
@@ -40,8 +45,9 @@ body {
 button, input { font: inherit; }
 
 .app-shell { width: min(920px, calc(100% - 32px)); margin: 0 auto; padding: 36px 0 24px; }
-.topbar, .section-heading, .transport, .file-meta, .effect-row { display: flex; align-items: center; }
+.topbar, .topbar-actions, .section-heading, .transport, .file-meta, .effect-row { display: flex; align-items: center; }
 .topbar, .section-heading { justify-content: space-between; gap: 20px; }
+.topbar-actions { justify-content: flex-end; flex-wrap: wrap; gap: 10px; }
 .topbar { margin-bottom: 24px; }
 .eyebrow { margin: 0 0 7px; color: #76d8c1; font-size: 0.7rem; font-weight: 750; letter-spacing: 0.14em; }
 h1, h2, p { margin-top: 0; }

@@ -14,7 +14,10 @@
         <p class="eyebrow">TABLETFX · WEBASSEMBLY PROTOTYPE</p>
         <h1>Guitar chain tester</h1>
       </div>
-      <span class="local-badge">Local audio only</span>
+      <div class="topbar-actions">
+        <span class="local-badge" data-locale-key="app.localAudioOnly">Local audio only</span>
+        <button id="audio-setup-open" class="button" type="button" data-locale-key="app.openAudioSetup">Audio setup &amp; language</button>
+      </div>
     </header>
 
     <p class="hint"><a href="/web/nam_inspector.html">Inspect local NAM metadata</a> · isolated tool; no model playback.</p>
@@ -29,7 +32,7 @@
       </div>
       <label class="file-picker" for="audio-file">
         <span class="file-icon" aria-hidden="true">♫</span>
-        <span><strong>Open an audio file</strong><small>Decoded in this browser; nothing is uploaded.</small></span>
+        <span><strong data-locale-key="audio.openFile">Open an audio file</strong><small>Decoded in this browser; nothing is uploaded.</small></span>
         <input id="audio-file" type="file" accept="audio/*,.wav,.mp3,.ogg,.flac,.m4a">
       </label>
       <div class="file-meta">
@@ -37,7 +40,7 @@
         <span id="file-details">—</span>
       </div>
       <div class="transport" aria-label="Playback controls">
-        <button id="play-button" class="button button-primary" type="button" disabled>Play processed chain</button>
+        <button id="play-button" class="button button-primary" type="button" disabled data-locale-key="audio.playProcessed">Play processed chain</button>
         <button id="stop-button" class="button" type="button" disabled>Stop</button>
         <button id="rewind-button" class="button" type="button" disabled>Rewind</button>
         <button id="panic-mute" class="button button-danger" type="button" aria-pressed="false">Panic mute</button>

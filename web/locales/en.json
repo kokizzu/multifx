@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "locale": "en",
+  "name": "English",
+  "messages": {
+    "app.openAudioSetup": "Audio setup & language",
+    "app.localAudioOnly": "Local audio only",
+    "audio.openFile": "Open an audio file",
+    "audio.playProcessed": "Play processed chain",
+    "onboarding.eyebrow": "FIRST RUN · LOCAL AUDIO",
+    "onboarding.title": "Try an effect on a guitar recording",
+    "onboarding.description": "This page plays a file you choose through the enabled effects. It does not ask for microphone access, and your audio stays in this browser; it is not uploaded.",
+    "onboarding.step.open": "Choose a short guitar recording with Open an audio file.",
+    "onboarding.step.enable": "Enable an effect in the processor list, then press Play processed chain.",
+    "onboarding.step.listen": "Listen through your selected speakers or headphones. Check the browser tab and device output if it is quiet.",
+    "onboarding.hint": "Audio setup is only for listening. This guide does not change your file, effects, or audio device.",
+    "onboarding.notNow": "Not now",
+    "onboarding.dismiss": "Don’t show this again",
+    "locale.label": "Language",
+    "locale.importLabel": "Import a language pack (JSON)",
+    "locale.imported": "Language pack loaded.",
+    "locale.invalid": "That language pack is invalid or exceeds the size limit.",
+    "locale.notSaved": "Browser storage is unavailable; this choice will reset after the page reloads."
+  }
+}

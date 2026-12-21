@@ -236,8 +236,11 @@ web-test-jam-tracks: test-jam-catalogue
 test-jam-catalogue:
 	$(PYTHON) scripts/web.py test-jam-catalogue
 
-.PHONY: web-test-onboarding
-web-test-onboarding:
+.PHONY: test-localization web-test-onboarding
+test-localization:
+	$(NODE) --test web/localization_test.mjs
+
+web-test-onboarding: test-localization
 	$(PYTHON) scripts/web.py test-onboarding
 
 .PHONY: web-test-diagnostics

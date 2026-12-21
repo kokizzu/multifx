@@ -1,0 +1,171 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  createLocaleCatalog,
+  LOCALE_STORAGE_KEYS,
+  MAX_LOCALE_PACK_BYTES,
+  parseLocalePack,
+} from "./localization.mjs";
+
+const customPack = {
+  version: 1,
+  locale: "zz-Test",
+  name: "Test language",
+  messages: {
+    "onboarding.title": "A custom title",
+    "locale.imported": "Test pack loaded",
+  },
+};
+
+function memoryStorage(initial = {}) {
+  const values = new Map(Object.entries(initial));
+  return {
+    getItem(key) { return values.get(key) ?? null; },
+    setItem(key, value) { values.set(key, String(value)); },
+    inspect(key) { return values.get(key) ?? null; },
+  };
+}
+
+test("built-in locales and system language negotiation select a supported pack", () => {
+  const catalog = createLocaleCatalog({
+    storage: memoryStorage(),
+    systemLanguages: ["id-ID", "en-US"],
+  });
+  assert.equal(catalog.current.locale, "id");
+  assert.equal(catalog.get("onboarding.title"), "Coba efek pada rekaman gitar");
+  assert.deepEqual(catalog.available.map((pack) => pack.locale), ["en", "id"]);
+  assert.deepEqual(catalog.available.map((pack) => pack.name), ["English", "Bahasa Indonesia"]);
+});
+
+test("stored locale wins over the system language and persists a later selection", () => {
+  const storage = memoryStorage({ [LOCALE_STORAGE_KEYS.selected]: "en" });
+  const catalog = createLocaleCatalog({ storage, systemLanguages: ["id-ID"] });
+  assert.equal(catalog.current.locale, "en");
+  assert.equal(catalog.select("id"), true);
+  assert.equal(storage.inspect(LOCALE_STORAGE_KEYS.selected), "id");
+  assert.equal(catalog.get("onboarding.title"), "Coba efek pada rekaman gitar");
+});
+
+test("bounded project-authored packs accept partial messages and canonicalize locale IDs", () => {
+  const parsed = parseLocalePack(JSON.stringify(customPack));
+  assert.equal(parsed.locale, "zz-Test");
+  assert.equal(parsed.name, "Test language");
+  assert.equal(parsed.messages["onboarding.title"], "A custom title");
+  assert.equal(Object.isFrozen(parsed.messages), true);
+});
+
+test("custom packs persist, safely override a locale, and fall back to English keys", () => {
+  const storage = memoryStorage();
+  const first = createLocaleCatalog({ storage, systemLanguages: ["fr-FR"] });
+  const imported = first.import(JSON.stringify(customPack));
+  assert.equal(imported.locale, "zz-Test");
+  assert.equal(first.current.locale, "zz-Test");
+  assert.equal(first.get("onboarding.title"), "A custom title");
+  assert.equal(first.get("onboarding.description").includes("not uploaded"), true);
+  assert.equal(first.get("locale.imported"), "Test pack loaded");
+  assert.equal(storage.inspect(LOCALE_STORAGE_KEYS.selected), "zz-Test");
+
+  const second = createLocaleCatalog({ storage, systemLanguages: ["id-ID"] });
+  assert.equal(second.current.locale, "zz-Test");
+  assert.equal(second.get("onboarding.title"), "A custom title");
+  assert.equal(second.get("onboarding.notNow"), "Not now");
+});
+
+test("invalid, oversized, or unsupported locale data falls back without replacing a valid pack", () => {
+  const storage = memoryStorage();
+  const catalog = createLocaleCatalog({ storage });
+  catalog.import(JSON.stringify(customPack));
+  const validStoredPack = storage.inspect(LOCALE_STORAGE_KEYS.userPack);
+
+  assert.throws(() => parseLocalePack("{"), /JSON/);
+  assert.throws(() => parseLocalePack("x".repeat(MAX_LOCALE_PACK_BYTES + 1)), /size/);
+  assert.throws(() => parseLocalePack(JSON.stringify({ ...customPack, locale: "en" })), /built-in/i);
+  assert.throws(() => parseLocalePack(JSON.stringify({
+    ...customPack,
+    messages: { "onboarding.title": "ok", "unexpected.key": "reject" },
+  })), /key/);
+  assert.throws(() => parseLocalePack(JSON.stringify({
+    ...customPack,
+    messages: { "onboarding.title": "x".repeat(321) },
+  })), /length/);
+  assert.throws(() => catalog.import("{"));
+  assert.equal(storage.inspect(LOCALE_STORAGE_KEYS.userPack), validStoredPack);
+});
+
+test("corrupt stored data selects a safe built-in fallback", () => {
+  const storage = memoryStorage({
+    [LOCALE_STORAGE_KEYS.selected]: "missing-locale",
+    [LOCALE_STORAGE_KEYS.userPack]: "{",
+  });
+  const catalog = createLocaleCatalog({ storage, systemLanguages: ["unsupported-ZZ"] });
+  assert.equal(catalog.current.locale, "en");
+  assert.equal(catalog.get("onboarding.title"), "Try an effect on a guitar recording");
+  assert.equal(catalog.select("missing-locale"), false);
+});
+
+test("a malformed saved user pack does not hide a different valid saved pack", () => {
+  const storage = memoryStorage({
+    [LOCALE_STORAGE_KEYS.selected]: "zz-Test",
+    [LOCALE_STORAGE_KEYS.userPack]: JSON.stringify(["{", customPack]),
+  });
+  const catalog = createLocaleCatalog({ storage });
+  assert.equal(catalog.current.locale, "zz-Test");
+  assert.equal(catalog.get("onboarding.title"), "A custom title");
+});
+
+test("disabled storage keeps locale and pack changes usable for the current page", () => {
+  const storage = {
+    getItem() { throw new Error("blocked"); },
+    setItem() { throw new Error("blocked"); },
+  };
+  const catalog = createLocaleCatalog({ storage, systemLanguages: ["en-US"] });
+  assert.equal(catalog.select("id"), true);
+  assert.equal(catalog.current.locale, "id");
+  assert.equal(catalog.persistenceSucceeded, false);
+  catalog.import(JSON.stringify(customPack));
+  assert.equal(catalog.current.locale, "zz-Test");
+  assert.equal(catalog.get("onboarding.title"), "A custom title");
+  assert.equal(catalog.persistenceSucceeded, false);
+});
+
+test("custom pack count is bounded and an existing locale can be refreshed", () => {
+  const catalog = createLocaleCatalog({ storage: memoryStorage() });
+  for (let index = 0; index < 8; index += 1) {
+    catalog.import(JSON.stringify({
+      ...customPack,
+      locale: `xy-${String.fromCharCode(65 + index)}A`,
+      name: `Pack ${index}`,
+    }));
+  }
+  assert.equal(catalog.available.length, 10);
+  assert.throws(() => catalog.import(JSON.stringify({ ...customPack, locale: "xq-ZZ" })), /At most 8/);
+
+  const replacement = { ...customPack, locale: "xy-AA", name: "Updated pack" };
+  catalog.import(JSON.stringify(replacement));
+  assert.equal(catalog.available.length, 10);
+  assert.equal(catalog.current.name, "Updated pack");
+});
+
+test("aggregate storage limit rejects an import without changing the last valid pack", () => {
+  const catalog = createLocaleCatalog({ storage: memoryStorage() });
+  const allMessages = Object.fromEntries(
+    Object.keys(catalog.available[0].messages).map((key) => [key, "界".repeat(200)]),
+  );
+  for (let index = 0; index < 5; index += 1) {
+    catalog.import(JSON.stringify({
+      version: 1,
+      locale: `xy-${String.fromCharCode(65 + index)}A`,
+      name: `Pack ${index}`,
+      messages: allMessages,
+    }));
+  }
+  const priorLocale = catalog.current.locale;
+  assert.throws(() => catalog.import(JSON.stringify({
+    version: 1,
+    locale: "xy-FA",
+    name: "Pack 5",
+    messages: allMessages,
+  })), /total size limit/);
+  assert.equal(catalog.current.locale, priorLocale);
+  assert.equal(catalog.available.length, 7);
+});
