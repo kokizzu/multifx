@@ -75,6 +75,44 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid source adoption — browser session take punch UI",
+      "date": "2026-12-21",
+      "category": "browser RECORD session project imported-take punch and autosave",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "verified_at": "2026-12-21"
+      },
+      "feature": "Add a user-facing browser action to punch a separately validated take into a selected half-open guitar-lane session range.",
+      "project_controls": {
+        "import_and_range": "The existing local file input validates one manifest, dry WAV, processed WAV, and tone snapshot. Punch rejects a take already attached to the open project, a sample-rate mismatch, an invalid session range, a backing-lane selection, and a range longer than the imported take. It uses source frame zero for the selected range and edits only Guitar 1 or Guitar 2.",
+        "document_and_attachments": "The existing immutable session edit core revalidates the document and preserves left/right timeline and source offsets. The new take's four files and edited document go through one saveIfUnchanged project replacement. Attachment inputs are filtered to document references, so erased, unused takes and backings are not retained by that project record. A stale revision is rejected and requires reload.",
+        "audio_boundary": "Punch, validation, metadata edits, and IndexedDB save run outside the live audio callback. The UI adds 0% callback DSP, 0 B callback audio memory, 0 endpoint/inter-effect conversions, and no live latency."
+      },
+      "verification": {
+        "automated": "make -s test-session-project-editor test-session-project-edit test-session-project-document test-session-project-mix test-session-project-render test-session-project-store passes 5/10/7+11/6/5/6. make -s web-test-session-project-editor passes 42/42 HeadlessChrome checks against real IndexedDB, including a second imported take, guitar-only punch, exact processed WAV bytes for the punched export, preserved split offsets, attachment pruning, backing-lane rejection, and invalidation of the prior export. make -s test-docs test-tonegrid-source-crosswalk-checkpoint passes.",
+        "resources": "This bounded document and browser storage workflow does not run in the callback and adds 0% callback DSP, 0 B callback audio memory, zero endpoint/inter-effect conversions, and no audio latency. Additional control-path CPU/RSS and browser Blob backing-store memory were not measured.",
+        "publication": "Implementation 0398c73fb38ed457c63b001a0f9a8852d62c6c96 is published on origin/main; a fresh fetch confirms zero ahead and zero behind.",
+        "documentation": "README and project requirements describe imported-take punch, atomic attachment/document saving, attachment pruning, and the remaining frame-list and native-session limits."
+      },
+      "remaining": [
+        "Waveform selection, pan/zoom, recording arming, and simultaneous multitrack capture or overdub UX.",
+        "Complete tone-graph reconstruction and native Windows/Linux/Android session workflows.",
+        "Measure browser-managed Blob peak memory and full-duration IndexedDB throughput.",
+        "Manually exercise the OS file picker, keyboard/screen-reader behavior, physical endpoint, and listening."
+      ],
+      "official_sources": [
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Core/AudioTimeline.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Record/Model/RecordSession.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Record/RecordController.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Record/UI/RecordView.h"
+      ],
+      "qualification": "This independently authored browser workflow uses the project's existing take validator, edit core, renderer, and IndexedDB store; it does not claim ToneGrid UI, file-format, DSP, or sound parity. ToneGrid source is AGPL-3.0-only; no ToneGrid code or content assets were copied.",
+      "implementation_commit": "0398c73fb38ed457c63b001a0f9a8852d62c6c96",
+      "status": "Published in 0398c73fb38ed457c63b001a0f9a8852d62c6c96. A second validated take can be punched into a guitar lane and saved with the changed project; old export invalidation and unused attachment pruning pass the automated browser regression. Waveform editing, native session routes, browser Blob memory, and manual checks remain open."
+    },
+    {
       "name": "ToneGrid source adoption — browser session project stereo WAV export",
       "date": "2026-12-21",
       "category": "browser RECORD session project offline stereo WAV export",
@@ -17564,6 +17602,44 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "ToneGrid source adoption — browser session take punch UI",
+      "date": "2026-12-21",
+      "category": "browser RECORD session project imported-take punch and autosave",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "verified_at": "2026-12-21"
+      },
+      "feature": "Add a user-facing browser action to punch a separately validated take into a selected half-open guitar-lane session range.",
+      "project_controls": {
+        "import_and_range": "The existing local file input validates one manifest, dry WAV, processed WAV, and tone snapshot. Punch rejects a take already attached to the open project, a sample-rate mismatch, an invalid session range, a backing-lane selection, and a range longer than the imported take. It uses source frame zero for the selected range and edits only Guitar 1 or Guitar 2.",
+        "document_and_attachments": "The existing immutable session edit core revalidates the document and preserves left/right timeline and source offsets. The new take's four files and edited document go through one saveIfUnchanged project replacement. Attachment inputs are filtered to document references, so erased, unused takes and backings are not retained by that project record. A stale revision is rejected and requires reload.",
+        "audio_boundary": "Punch, validation, metadata edits, and IndexedDB save run outside the live audio callback. The UI adds 0% callback DSP, 0 B callback audio memory, 0 endpoint/inter-effect conversions, and no live latency."
+      },
+      "verification": {
+        "automated": "make -s test-session-project-editor test-session-project-edit test-session-project-document test-session-project-mix test-session-project-render test-session-project-store passes 5/10/7+11/6/5/6. make -s web-test-session-project-editor passes 42/42 HeadlessChrome checks against real IndexedDB, including a second imported take, guitar-only punch, exact processed WAV bytes for the punched export, preserved split offsets, attachment pruning, backing-lane rejection, and invalidation of the prior export. make -s test-docs test-tonegrid-source-crosswalk-checkpoint passes.",
+        "resources": "This bounded document and browser storage workflow does not run in the callback and adds 0% callback DSP, 0 B callback audio memory, zero endpoint/inter-effect conversions, and no audio latency. Additional control-path CPU/RSS and browser Blob backing-store memory were not measured.",
+        "publication": "Implementation 0398c73fb38ed457c63b001a0f9a8852d62c6c96 is published on origin/main; a fresh fetch confirms zero ahead and zero behind.",
+        "documentation": "README and project requirements describe imported-take punch, atomic attachment/document saving, attachment pruning, and the remaining frame-list and native-session limits."
+      },
+      "remaining": [
+        "Waveform selection, pan/zoom, recording arming, and simultaneous multitrack capture or overdub UX.",
+        "Complete tone-graph reconstruction and native Windows/Linux/Android session workflows.",
+        "Measure browser-managed Blob peak memory and full-duration IndexedDB throughput.",
+        "Manually exercise the OS file picker, keyboard/screen-reader behavior, physical endpoint, and listening."
+      ],
+      "official_sources": [
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Core/AudioTimeline.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Record/Model/RecordSession.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Record/RecordController.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Record/UI/RecordView.h"
+      ],
+      "qualification": "This independently authored browser workflow uses the project's existing take validator, edit core, renderer, and IndexedDB store; it does not claim ToneGrid UI, file-format, DSP, or sound parity. ToneGrid source is AGPL-3.0-only; no ToneGrid code or content assets were copied.",
+      "implementation_commit": "0398c73fb38ed457c63b001a0f9a8852d62c6c96",
+      "status": "Published in 0398c73fb38ed457c63b001a0f9a8852d62c6c96. A second validated take can be punched into a guitar lane and saved with the changed project; old export invalidation and unused attachment pruning pass the automated browser regression. Waveform editing, native session routes, browser Blob memory, and manual checks remain open."
+    },
     {
       "name": "ToneGrid source adoption — browser session project stereo WAV export",
       "date": "2026-12-21",

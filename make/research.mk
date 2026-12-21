@@ -2890,6 +2890,23 @@ verify-tonegrid-session-export-checkpoint:
 test-tonegrid-session-export-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_session_export_checkpoint.py
 
+# Append-only ledger record for validated browser session-project take punching.
+.PHONY: plan-tonegrid-session-punch-checkpoint \
+	apply-tonegrid-session-punch-checkpoint \
+	verify-tonegrid-session-punch-checkpoint \
+	test-tonegrid-session-punch-checkpoint
+plan-tonegrid-session-punch-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_session_punch_checkpoint.py plan
+
+apply-tonegrid-session-punch-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_session_punch_checkpoint.py apply
+
+verify-tonegrid-session-punch-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_session_punch_checkpoint.py verify
+
+test-tonegrid-session-punch-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_session_punch_checkpoint.py
+
 # Platform-neutral MIDI command/event core source-adoption checkpoint.
 .PHONY: plan-tonegrid-midi-controller-checkpoint \
 	apply-tonegrid-midi-controller-checkpoint \
