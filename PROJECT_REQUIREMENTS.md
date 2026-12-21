@@ -588,11 +588,15 @@ silent blocks or Worklet restart. The browser now supports non-destructive
 sample-aligned range trim/export for the captured pair. The browser can restore
 a local take bundle from its four selected files. A separate IndexedDB store
 persists validated v1/v2 session documents, take files and tone snapshots, and
-referenced backing WAVs; it does not yet provide a user-facing editor or
-automatic-save flow, and it does not reconstruct the tone graph. Full ToneGrid
-RECORD workflows remain open: user-facing editing and autosave, complete tone-graph
-reconstruction, simultaneous multitrack capture, broader formats, and
-Windows/Android/Linux recording workflows. The immutable
+referenced backing WAVs. The standalone `web/session_project_editor.html` page
+validates one take quartet, creates a project on Guitar 1, lists and reopens
+local projects, and erases a half-open integer-frame range on Guitar 1, Guitar
+2, or an attached v2 backing lane. Each erase autosaves with atomic
+compare-and-save; a stale revision stays intact and the editor asks the user to
+reload. This is a frame-list editor, not ToneGrid's waveform selection, pan,
+zoom, record-arm, or full session workflow. Complete tone-graph reconstruction,
+simultaneous multitrack capture, broader formats, Windows/Android/Linux session
+routes, and actual OS file-picker/device testing remain open. The immutable
 `web/session_project_edit.mjs` core deletes a bounded half-open frame interval
 or punch-replaces a range on one validated guitar lane or the v2 backing lane.
 Backing punches use an already attached local WAV; edits verify take and source
@@ -610,8 +614,8 @@ by at least one millisecond. Existing store limits remain 16 projects, 1 GiB
 per project, and 1 GiB aggregate. Compare-and-save follows the same validated
 full-project storage path as ordinary save; the concurrency check does not
 decode or process samples. It adds 0% callback DSP, 0 B callback audio memory,
-and 0 endpoint conversions. UI autosave and multi-window conflict resolution
-remain open.
+and 0 endpoint conversions. The editor now autosaves range erases; a stale
+multi-window revision requires an explicit reload and is not merged.
 The browser now has a separate offline renderer for a selected timeline track
 and half-open frame range from validated processed PCM16 take files. It preserves
 stereo bytes, duplicates mono to stereo, fills timeline gaps with silence, and
@@ -621,8 +625,8 @@ retained output chunks and the final Blob backing store. At 48 kHz stereo the
 output Blob can hold 57,600,044 B; browser peak memory and offline render
 throughput are not measured. This runs off-callback and adds 0% callback DSP;
 it does not run the effect chain, resample, or touch the AudioWorklet callback.
-The renderer is not yet wired into a user-facing multi-take session
-editor/export flow or restore the tone graph. A separate offline mixer now
+The editor does not yet wire this renderer into a user-facing multi-take
+export flow or restore the tone graph. A separate offline mixer now
 accepts up to two of the current session timeline's guitar tracks, applies
 per-track gain to already-processed PCM16 takes, and exports an explicit
 half-open frame range. It defaults to unity for one active track and 0.5 per
@@ -637,9 +641,9 @@ per-take tone snapshots, and referenced backing WAVs. The API caps storage at
 16 projects and 1 GiB aggregate, commits project and index together, validates
 WAV headers without reading PCM samples, and adds 0% callback DSP, no callback
 buffer, and no endpoint conversion. Browser quota may be lower than the project
-cap, and failed writes retain the prior record. The API is not connected to a
-user-facing editor or automatic save, does not reconstruct a complete tone
-graph, and has no Windows/Linux/Android session workflow yet.
+cap, and failed writes retain the prior record. The editor uses this API for
+local project persistence and range-edit autosave, but does not reconstruct a
+complete tone graph or provide Windows/Linux/Android session workflows yet.
 The Windows console host now records aligned
 dry-input and processed-output WAV pairs as a separate native host path; its
 portable callback, alignment, overflow, and file tests pass, while physical

@@ -1,0 +1,436 @@
+import {
+  createSessionProjectDocument,
+  SESSION_PROJECT_LIMITS,
+} from "./session_project_document.mjs";
+import {
+  eraseSessionBackingInterval,
+  eraseSessionProjectInterval,
+} from "./session_project_edit.mjs";
+import { restoreSessionTakeFiles } from "./session_recorder_manifest.mjs";
+import { inspectPcm16WavBlob } from "./session_recorder_wav.mjs";
+import { createSessionProjectStore } from "./session_project_store.mjs";
+
+const TRACK_LABELS = Object.freeze({
+  "guitar-1": "Guitar 1",
+  "guitar-2": "Guitar 2",
+  [SESSION_PROJECT_LIMITS.backingTrackId]: "Backing",
+});
+
+/** Build a v1 project containing the complete validated take on Guitar 1. */
+export function createSessionProjectFromTake(take, sessionId = globalThis.crypto.randomUUID()) {
+  if (take === null || typeof take !== "object" ||
+      typeof take.takeId !== "string" || !Number.isSafeInteger(take.frames) ||
+      !Number.isSafeInteger(take.sampleRate) ||
+      !(take.manifestBlob instanceof Blob) || !(take.dryBlob instanceof Blob) ||
+      !(take.processedBlob instanceof Blob) || !(take.toneBlob instanceof Blob) ||
+      typeof take.manifestBlob.name !== "string" || typeof take.dryBlob.name !== "string" ||
+      typeof take.processedBlob.name !== "string" || typeof take.toneBlob.name !== "string") {
+    throw new TypeError("Create a session project from one validated local take first.");
+  }
+  const knownTakes = new Map([[take.takeId, {
+    takeId: take.takeId,
+    manifestFilename: take.manifestBlob.name,
+    sampleRate: take.sampleRate,
+    frames: take.frames,
+  }]]);
+  const document = createSessionProjectDocument({
+    sessionId,
+    sampleRate: take.sampleRate,
+    takeIds: [take.takeId],
+    segments: [{
+      takeId: take.takeId,
+      trackId: "guitar-1",
+      timelineStartFrame: 0,
+      sourceStartFrame: 0,
+      frames: take.frames,
+    }],
+  }, knownTakes);
+  return Object.freeze({
+    document,
+    takeFiles: Object.freeze([Object.freeze({
+      takeId: take.takeId,
+      manifestBlob: take.manifestBlob,
+      dryBlob: take.dryBlob,
+      processedBlob: take.processedBlob,
+      toneBlob: take.toneBlob,
+    })]),
+    backingFiles: Object.freeze([]),
+  });
+}
+
+/** Parse an ordered, half-open [start, end) integer-frame interval. */
+export function parseSessionProjectFrameRange(startText, endText, durationFrames) {
+  if (!Number.isSafeInteger(durationFrames) || durationFrames < 1) {
+    throw new RangeError("Session duration must be a positive frame count.");
+  }
+  const parseFrame = (value, label) => {
+    if (typeof value !== "string" || !/^(0|[1-9][0-9]*)$/u.test(value)) {
+      throw new RangeError(`${label} must be a nonnegative integer frame.`);
+    }
+    const frame = Number(value);
+    if (!Number.isSafeInteger(frame)) {
+      throw new RangeError(`${label} must be a safe integer frame.`);
+    }
+    return frame;
+  };
+  const startFrame = parseFrame(startText, "Start");
+  const endFrame = parseFrame(endText, "End");
+  if (endFrame <= startFrame) {
+    throw new RangeError("End frame must be after start frame.");
+  }
+  if (endFrame > durationFrames) {
+    throw new RangeError("The frame range cannot exceed the session duration.");
+  }
+  return Object.freeze({ startFrame, endFrame });
+}
+
+function requireElement(root, id) {
+  const element = root.querySelector(`#${id}`);
+  if (!element) throw new Error(`Session editor is missing #${id}.`);
+  return element;
+}
+
+function takeInputs(loaded) {
+  return [...loaded.takeFiles].map(([takeId, files]) => ({
+    takeId,
+    manifestBlob: files.manifestBlob,
+    dryBlob: files.dryBlob,
+    processedBlob: files.processedBlob,
+    toneBlob: files.toneBlob,
+  }));
+}
+
+function backingInputs(loaded) {
+  return [...loaded.backingFiles].map(([sourceId, file]) => ({
+    sourceId,
+    fileName: file.fileName,
+    blob: file.blob,
+  }));
+}
+
+async function editIndexes(loaded) {
+  const document = loaded.document;
+  const knownTakes = new Map(document.takes.map((take) => {
+    const attached = loaded.takeFiles.get(take.take_id);
+    if (!attached) throw new TypeError("A project take attachment is missing.");
+    return [take.take_id, {
+      takeId: take.take_id,
+      manifestFilename: attached.manifestFilename,
+      sampleRate: document.sample_rate_hz,
+      frames: take.frames,
+    }];
+  }));
+  const knownBackings = new Map();
+  for (const source of document.backing_track?.sources ?? []) {
+    const attached = loaded.backingFiles.get(source.source_id);
+    if (!attached) throw new TypeError("A project backing attachment is missing.");
+    const wav = await inspectPcm16WavBlob(attached.blob);
+    knownBackings.set(source.source_id, {
+      sourceId: source.source_id,
+      fileName: attached.fileName,
+      byteLength: attached.blob.size,
+      sampleRate: wav.sampleRate,
+      channels: wav.channels,
+      frames: wav.frames,
+    });
+  }
+  return { knownTakes, knownBackings };
+}
+
+function laneSegments(document, trackId) {
+  return trackId === SESSION_PROJECT_LIMITS.backingTrackId
+    ? document.backing_track?.segments ?? []
+    : document.segments.filter((segment) => segment.track_id === trackId);
+}
+
+function segmentLines(document, trackId) {
+  const segments = laneSegments(document, trackId);
+  return segments.map((segment) => {
+    const start = segment.timeline_start_frame;
+    const end = start + segment.frames;
+    const sourceStart = segment.source_start_frame;
+    return `${start}–${end} frames · source ${sourceStart}–${sourceStart + segment.frames}`;
+  });
+}
+
+/** Bind the standalone local-only editor page to its controls. */
+export function mountSessionProjectEditor(root, {
+  store = createSessionProjectStore(),
+  sessionIdFactory = () => globalThis.crypto.randomUUID(),
+} = {}) {
+  const takeInput = requireElement(root, "session-take-files");
+  const createButton = requireElement(root, "create-session-project");
+  const projectSelect = requireElement(root, "session-project-list");
+  const loadButton = requireElement(root, "load-session-project");
+  const trackSelect = requireElement(root, "session-track-select");
+  const startInput = requireElement(root, "session-range-start");
+  const endInput = requireElement(root, "session-range-end");
+  const eraseButton = requireElement(root, "erase-session-range");
+  const retryButton = requireElement(root, "retry-session-save");
+  const status = requireElement(root, "session-editor-status");
+  const summary = requireElement(root, "session-editor-summary");
+  const timeline = requireElement(root, "session-editor-timeline");
+  const current = requireElement(root, "current-session-id");
+  const refreshButton = requireElement(root, "refresh-session-projects");
+
+  const state = {
+    take: null,
+    loaded: null,
+    document: null,
+    dirty: false,
+    conflict: false,
+    busy: false,
+  };
+
+  function setStatus(message, stateName = "info") {
+    status.textContent = message;
+    status.dataset.state = stateName;
+  }
+
+  function renderTimeline(document) {
+    timeline.replaceChildren();
+    if (!document) {
+      summary.textContent = "No session project is open.";
+      current.dataset.sessionId = "";
+      current.textContent = "No project loaded";
+      startInput.value = "0";
+      endInput.value = "0";
+      trackSelect.disabled = true;
+      startInput.disabled = true;
+      endInput.disabled = true;
+      eraseButton.disabled = true;
+      retryButton.hidden = true;
+      return;
+    }
+
+    const duration = document.duration_frames;
+    summary.textContent = `Session ${document.session_id} · ${document.sample_rate_hz} Hz · ` +
+      `${duration} frames (${(duration / document.sample_rate_hz).toFixed(3)} s) · ` +
+      `${document.schema_version === 2 ? "v2 with backing lane" : "v1"}`;
+    current.dataset.sessionId = document.session_id;
+    current.textContent = document.session_id;
+    for (const [trackId, label] of Object.entries(TRACK_LABELS)) {
+      const section = root.ownerDocument.createElement("section");
+      section.className = "session-lane";
+      const heading = root.ownerDocument.createElement("h2");
+      heading.textContent = label;
+      section.append(heading);
+      const list = root.ownerDocument.createElement("ol");
+      const lines = segmentLines(document, trackId);
+      if (lines.length === 0) {
+        const item = root.ownerDocument.createElement("li");
+        item.textContent = "Empty";
+        list.append(item);
+      } else {
+        for (const line of lines) {
+          const item = root.ownerDocument.createElement("li");
+          item.textContent = line;
+          list.append(item);
+        }
+      }
+      section.append(list);
+      timeline.append(section);
+    }
+    if (endInput.value === "0" || Number(endInput.value) > duration) {
+      startInput.value = "0";
+      endInput.value = String(duration);
+    }
+    const backingOption = trackSelect.querySelector(
+      `option[value="${SESSION_PROJECT_LIMITS.backingTrackId}"]`,
+    );
+    if (backingOption) {
+      backingOption.disabled = document.schema_version !== 2;
+      if (backingOption.disabled && trackSelect.value === backingOption.value) {
+        trackSelect.value = "guitar-1";
+      }
+    }
+    takeInput.disabled = state.busy;
+    createButton.disabled = state.busy || state.take === null;
+    loadButton.disabled = state.busy || projectSelect.options.length === 0;
+    trackSelect.disabled = state.busy;
+    startInput.disabled = state.busy;
+    endInput.disabled = state.busy;
+    eraseButton.disabled = state.busy || state.conflict;
+    retryButton.hidden = !state.dirty || state.conflict || state.busy;
+  }
+
+  async function refreshProjects(selectSessionId = "") {
+    const projects = await store.list();
+    projectSelect.replaceChildren();
+    for (const project of projects) {
+      const option = root.ownerDocument.createElement("option");
+      option.value = project.sessionId;
+      option.textContent = `${project.sessionId} · ${project.durationFrames} frames · ` +
+        `${project.takeCount} take(s)`;
+      projectSelect.append(option);
+    }
+    if (selectSessionId) projectSelect.value = selectSessionId;
+    loadButton.disabled = projects.length === 0 || state.busy;
+    return projects;
+  }
+
+  async function loadSelectedProject() {
+    if (!projectSelect.value) return;
+    const loaded = await store.load(projectSelect.value);
+    if (!loaded) throw new Error("Selected session project no longer exists.");
+    state.loaded = loaded;
+    state.document = loaded.document;
+    state.dirty = false;
+    state.conflict = false;
+    startInput.value = "0";
+    endInput.value = String(loaded.document.duration_frames);
+    renderTimeline(state.document);
+    setStatus("Project loaded from this browser's local storage.", "loaded");
+  }
+
+  async function saveDraft() {
+    if (!state.loaded || !state.document || !state.dirty) return;
+    try {
+      await store.saveIfUnchanged({
+        document: state.document,
+        takeFiles: takeInputs(state.loaded),
+        backingFiles: backingInputs(state.loaded),
+        expectedUpdatedAt: state.loaded.updatedAt,
+      });
+      const refreshed = await store.load(state.document.session_id);
+      if (!refreshed) throw new Error("Saved project disappeared from local storage.");
+      state.loaded = refreshed;
+      state.document = refreshed.document;
+      state.dirty = false;
+      state.conflict = false;
+      await refreshProjects(refreshed.document.session_id);
+      renderTimeline(state.document);
+      setStatus("Edit saved locally.", "saved");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      state.conflict = message.includes("changed since it was loaded");
+      renderTimeline(state.document);
+      if (state.conflict) {
+        setStatus("This project changed in another tab. Reload it before making more edits.",
+          "conflict");
+      } else {
+        setStatus(`Edit is still unsaved: ${message}`, "error");
+      }
+    }
+  }
+
+  takeInput.addEventListener("change", async () => {
+    state.take = null;
+    createButton.disabled = true;
+    try {
+      state.take = await restoreSessionTakeFiles([...takeInput.files]);
+      createButton.disabled = false;
+      setStatus(`Validated one ${state.take.sampleRate} Hz take · ${state.take.frames} frames.`,
+        "take-ready");
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : String(error), "error");
+    }
+  });
+
+  createButton.addEventListener("click", async () => {
+    if (!state.take) return;
+    createButton.disabled = true;
+    try {
+      const project = createSessionProjectFromTake(state.take, sessionIdFactory());
+      await store.save(project);
+      await refreshProjects(project.document.session_id);
+      await loadSelectedProject();
+      setStatus("Project created and saved locally. Editing stays outside audio playback.",
+        "saved");
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : String(error), "error");
+    } finally {
+      createButton.disabled = state.take === null;
+    }
+  });
+
+  refreshButton.addEventListener("click", async () => {
+    try {
+      await refreshProjects(state.document?.session_id ?? "");
+      setStatus("Local project list refreshed.", "loaded");
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : String(error), "error");
+    }
+  });
+
+  loadButton.addEventListener("click", async () => {
+    try {
+      await loadSelectedProject();
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : String(error), "error");
+    }
+  });
+
+  eraseButton.addEventListener("click", async () => {
+    if (!state.loaded || !state.document || state.conflict) return;
+    if (state.busy) return;
+    try {
+      const range = parseSessionProjectFrameRange(
+        startInput.value, endInput.value, state.document.duration_frames,
+      );
+      if (laneSegments(state.document, trackSelect.value).length === 0) {
+        setStatus("The selected lane is empty; choose a lane with recorded segments.", "error");
+        return;
+      }
+      state.busy = true;
+      refreshButton.disabled = true;
+      renderTimeline(state.document);
+      setStatus("Validating attached sources and applying the range…", "saving");
+      const { knownTakes, knownBackings } = await editIndexes(state.loaded);
+      const trackId = trackSelect.value;
+      const nextDocument = trackId === SESSION_PROJECT_LIMITS.backingTrackId
+        ? eraseSessionBackingInterval(state.document, range, knownTakes, knownBackings)
+        : eraseSessionProjectInterval(
+          state.document, { trackId, ...range }, knownTakes, knownBackings,
+        );
+      state.document = nextDocument;
+      state.dirty = true;
+      renderTimeline(state.document);
+      setStatus("Saving selected range…", "saving");
+      await saveDraft();
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : String(error), "error");
+    } finally {
+      state.busy = false;
+      refreshButton.disabled = false;
+      loadButton.disabled = projectSelect.options.length === 0;
+      renderTimeline(state.document);
+    }
+  });
+
+  retryButton.addEventListener("click", async () => {
+    if (state.busy) return;
+    state.busy = true;
+    refreshButton.disabled = true;
+    renderTimeline(state.document);
+    await saveDraft();
+    state.busy = false;
+    refreshButton.disabled = false;
+    loadButton.disabled = projectSelect.options.length === 0;
+    renderTimeline(state.document);
+  });
+
+  const databaseName = new URLSearchParams(root.ownerDocument.defaultView.location.search)
+    .get("db");
+  if (databaseName) store = createSessionProjectStore({ databaseName });
+  loadButton.disabled = true;
+  createButton.disabled = true;
+  renderTimeline(null);
+  setStatus("Opening local project storage…", "loading");
+  refreshProjects().then(() => {
+    root.dataset.ready = "true";
+    setStatus("Ready. Session files stay in this browser; no audio device is opened.", "ready");
+  }).catch((error) => {
+    setStatus(error instanceof Error ? error.message : String(error), "error");
+  });
+
+  return Object.freeze({
+    refresh: refreshProjects,
+    load: loadSelectedProject,
+  });
+}
+
+if (typeof document !== "undefined") {
+  const editorRoot = document.querySelector("#session-project-editor");
+  if (editorRoot) mountSessionProjectEditor(editorRoot);
+}

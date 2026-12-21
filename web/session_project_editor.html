@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Multifx · Session editor</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font: 16px/1.5 system-ui, sans-serif;
+      background: #10151a;
+      color: #edf2f5;
+    }
+    body { margin: 0; }
+    main { max-width: 920px; margin: 0 auto; padding: 1.25rem; }
+    h1, h2 { line-height: 1.2; }
+    h1 { margin: 0 0 .35rem; }
+    h2 { font-size: 1.05rem; }
+    p { max-width: 72ch; }
+    .card, .session-lane { margin: 1rem 0; padding: 1rem; border: 1px solid #34424c; border-radius: .75rem; background: #182129; }
+    .form-row { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; }
+    label { display: grid; gap: .25rem; }
+    input, select, button { min-height: 2.5rem; padding: .35rem .6rem; font: inherit; color: inherit; background: #0e171d; border: 1px solid #52636e; border-radius: .4rem; }
+    input[type=file] { max-width: 100%; }
+    button { cursor: pointer; background: #12684f; border-color: #25936e; }
+    button:disabled { cursor: not-allowed; opacity: .55; }
+    button.secondary { background: #263641; border-color: #52636e; }
+    .hint { color: #bcc9d0; }
+    #session-editor-status { min-height: 1.5rem; font-weight: 600; }
+    #session-editor-status[data-state="error"], #session-editor-status[data-state="conflict"] { color: #ffb4a9; }
+    #session-editor-status[data-state="saved"] { color: #72e0b1; }
+    #session-editor-timeline { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .75rem; }
+    #session-editor-timeline .session-lane { margin: 0; padding: .75rem; }
+    ol { margin-bottom: 0; padding-left: 1.5rem; }
+    .resource-note { border-left: .25rem solid #4ea98a; padding-left: .75rem; }
+    a { color: #8bd5ff; }
+    @media (max-width: 520px) { main { padding: .8rem; } .card { padding: .75rem; } }
+  </style>
+</head>
+<body>
+  <main id="session-project-editor">
+    <h1>Local session editor</h1>
+    <p class="hint">Import one validated dry/processed take, keep it in this browser, and edit a sample-aligned range on a session lane. Edits autosave locally. No files are uploaded.</p>
+
+    <section class="card" aria-labelledby="take-heading">
+      <h2 id="take-heading">Create a project from a take</h2>
+      <div class="form-row">
+        <label for="session-take-files">Select one manifest, two WAVs, and one tone snapshot</label>
+        <input id="session-take-files" type="file" accept=".json,.wav" multiple>
+        <button id="create-session-project" type="button" disabled>Create local project</button>
+      </div>
+      <p class="hint">A new project starts with the complete processed take on Guitar 1. Import validates the manifest and both WAV headers before saving.</p>
+    </section>
+
+    <section class="card" aria-labelledby="project-heading">
+      <h2 id="project-heading">Open a saved project</h2>
+      <div class="form-row">
+        <label for="session-project-list">Projects stored in this browser</label>
+        <select id="session-project-list" aria-label="Saved session projects"></select>
+        <button id="load-session-project" type="button" disabled>Load project</button>
+        <button id="refresh-session-projects" class="secondary" type="button">Refresh list</button>
+      </div>
+      <p id="session-editor-summary" class="hint">No session project is open.</p>
+      <p>Current project: <output id="current-session-id" data-session-id="">No project loaded</output></p>
+    </section>
+
+    <section class="card" aria-labelledby="timeline-heading">
+      <h2 id="timeline-heading">Sample-frame timeline</h2>
+      <p class="hint">The range is half-open: start frame is included and end frame is excluded. Erasing a range preserves audio after it in place and never ripples the timeline.</p>
+      <div id="session-editor-timeline" aria-label="Session timeline lanes"></div>
+      <div class="form-row">
+        <label for="session-track-select">Lane
+          <select id="session-track-select">
+            <option value="guitar-1">Guitar 1</option>
+            <option value="guitar-2">Guitar 2</option>
+            <option value="backing">Backing</option>
+          </select>
+        </label>
+        <label for="session-range-start">Start frame
+          <input id="session-range-start" type="number" min="0" step="1" value="0">
+        </label>
+        <label for="session-range-end">End frame (exclusive)
+          <input id="session-range-end" type="number" min="0" step="1" value="0">
+        </label>
+        <button id="erase-session-range" type="button" disabled>Erase range and autosave</button>
+        <button id="retry-session-save" class="secondary" type="button" hidden>Retry save</button>
+      </div>
+      <p id="session-editor-status" role="status" aria-live="polite" data-state="loading">Opening local project storage…</p>
+    </section>
+
+    <p class="resource-note">This editor only validates metadata and edits the offline session document. It uses <strong>0% audio callback DSP</strong>, <strong>0 B callback audio memory</strong>, and <strong>0 endpoint conversions</strong>. It does not open an audio device, play audio, or rebuild the saved tone graph.</p>
+    <p><a href="/">Return to Multifx</a></p>
+  </main>
+  <script type="module" src="/web/session_project_editor.mjs"></script>
+</body>
+</html>

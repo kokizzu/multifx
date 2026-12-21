@@ -48,9 +48,18 @@ test-session-project-store:
 	$(NODE) --check web/session_project_store.mjs
 	$(NODE) --test tests/test_session_project_store.mjs
 
+.PHONY: test-session-project-editor
+test-session-project-editor:
+	$(NODE) --check web/session_project_editor.mjs
+	$(NODE) --test tests/test_session_project_editor.mjs
+
 .PHONY: web-test-session-project-store
 web-test-session-project-store:
 	$(PYTHON) scripts/web.py test-session-project-store
+
+.PHONY: web-test-session-project-editor
+web-test-session-project-editor:
+	$(PYTHON) scripts/web.py test-session-project-editor
 
 .PHONY: web-test-session-recorder
 web-test-session-recorder: web-build
