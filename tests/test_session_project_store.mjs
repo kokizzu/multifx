@@ -355,6 +355,142 @@ test("compare-and-save rejects a stale session without replacing the newer edit"
   });
 });
 
+test("attaching a validated recorder take appends it to the selected guitar lane and reloads all files", async (t) => {
+  await withStore(t, async (store, indexedDBFactory) => {
+    const fixture = makeFixture();
+    await store.save({
+      document: fixture.document,
+      takeFiles: fixture.takeFiles,
+      backingFiles: fixture.backingFiles,
+    });
+    const appendedTake = makeTake(
+      "935c3c7e-17b4-4c93-92fd-0cbcc16173f1",
+      "2026-12-21T12-35-56.789Z",
+    );
+
+    const attached = await store.appendTakeToTrack({
+      sessionId: SESSION_ID,
+      trackId: "guitar-2",
+      take: appendedTake,
+    });
+
+    assert.equal(attached.document.session_id, SESSION_ID);
+    assert.equal(attached.document.duration_frames, 8);
+    assert.deepEqual(attached.document.segments.filter((segment) =>
+      segment.track_id === "guitar-1"), fixture.document.segments);
+    assert.deepEqual(attached.document.segments.filter((segment) =>
+      segment.track_id === "guitar-2"), [{
+      take_id: appendedTake.takeId,
+      track_id: "guitar-2",
+      timeline_start_frame: 4,
+      source_start_frame: 0,
+      frames: 4,
+    }]);
+    assert.equal(attached.document.backing_track.gain, fixture.document.backing_track.gain);
+    assert.equal(attached.document.backing_track.sources.length, 1);
+    assert.equal(attached.takeFiles.size, 2);
+    const restoredTake = attached.takeFiles.get(appendedTake.takeId);
+    assert.equal(restoredTake.manifestBlob.name, appendedTake.manifestBlob.name);
+    assert.equal(restoredTake.dryBlob.size, appendedTake.dryBlob.size);
+    assert.equal(restoredTake.processedBlob.size, appendedTake.processedBlob.size);
+    assert.equal(await restoredTake.toneBlob.text(), await appendedTake.toneBlob.text());
+    assert.equal(attached.backingFiles.get(BACKING_ID).blob.size,
+      fixture.backingFile.blob.size);
+
+    const reopened = createSessionProjectStore({
+      databaseName: `multifx-session-project-test-${databaseSequence}`,
+      indexedDBFactory,
+    });
+    const reloaded = await reopened.load(SESSION_ID);
+    assert.deepEqual(reloaded.document, attached.document);
+    assert.equal(reloaded.takeFiles.get(appendedTake.takeId).dryBlob.size,
+      appendedTake.dryBlob.size);
+    assert.equal(reloaded.takeFiles.get(appendedTake.takeId).processedBlob.size,
+      appendedTake.processedBlob.size);
+    assert.equal(await reloaded.takeFiles.get(appendedTake.takeId).toneBlob.text(),
+      await appendedTake.toneBlob.text());
+    assert.equal(reloaded.backingFiles.get(BACKING_ID).blob.size,
+      fixture.backingFile.blob.size);
+  });
+});
+
+test("take attachment preserves an existing v1 session without a backing lane", async (t) => {
+  await withStore(t, async (store) => {
+    const fixture = makeFixture({ includeBacking: false });
+    await store.save({
+      document: fixture.document,
+      takeFiles: fixture.takeFiles,
+      backingFiles: [],
+    });
+    const appendedTake = makeTake(
+      "935c3c7e-17b4-4c93-92fd-0cbcc16173f1",
+      "2026-12-21T12-35-56.789Z",
+    );
+
+    const attached = await store.appendTakeToTrack({
+      sessionId: SESSION_ID,
+      trackId: "guitar-1",
+      take: appendedTake,
+    });
+
+    assert.equal(attached.document.schema_version, 1);
+    assert.equal(Object.hasOwn(attached.document, "backing_track"), false);
+    assert.deepEqual(attached.document.segments.map((segment) => ({
+      takeId: segment.take_id,
+      trackId: segment.track_id,
+      timelineStartFrame: segment.timeline_start_frame,
+      sourceStartFrame: segment.source_start_frame,
+      frames: segment.frames,
+    })), [
+      { takeId: TAKE_ID, trackId: "guitar-1", timelineStartFrame: 0,
+        sourceStartFrame: 0, frames: 4 },
+      { takeId: appendedTake.takeId, trackId: "guitar-1", timelineStartFrame: 4,
+        sourceStartFrame: 0, frames: 4 },
+    ]);
+    assert.equal(attached.takeFiles.size, 2);
+    assert.equal(attached.backingFiles.size, 0);
+  });
+});
+
+test("take attachment rejects an invalid lane or duplicate without changing the saved project", async (t) => {
+  await withStore(t, async (store) => {
+    const fixture = makeFixture({ includeBacking: false });
+    const originalIndex = await store.save({
+      document: fixture.document,
+      takeFiles: fixture.takeFiles,
+      backingFiles: [],
+    });
+    const newTake = makeTake(
+      "935c3c7e-17b4-4c93-92fd-0cbcc16173f1",
+      "2026-12-21T12-35-56.789Z",
+    );
+
+    await assert.rejects(store.appendTakeToTrack({
+      sessionId: SESSION_ID,
+      trackId: "backing",
+      take: newTake,
+    }), /guitar-1 or guitar-2/u);
+    await assert.rejects(store.appendTakeToTrack({
+      sessionId: SESSION_ID,
+      trackId: "guitar-2",
+      take: fixture.take,
+    }), /already attached/u);
+    const invalidTake = {
+      ...newTake,
+      toneBlob: namedBlob(new Blob(["invalid tone snapshot"]), newTake.toneBlob.name),
+    };
+    await assert.rejects(store.appendTakeToTrack({
+      sessionId: SESSION_ID,
+      trackId: "guitar-2",
+      take: invalidTake,
+    }), /tone snapshot|recording metadata/iu);
+    const afterRejectedAttachment = await store.load(SESSION_ID);
+    assert.equal(afterRejectedAttachment.updatedAt, originalIndex.updatedAt);
+    assert.deepEqual(afterRejectedAttachment.document, fixture.document);
+    assert.equal(afterRejectedAttachment.takeFiles.size, 1);
+  });
+});
+
 test("v1 projects restore without backing references or fabricated tone graphs", async (t) => {
   await withStore(t, async (store) => {
     const fixture = makeFixture({ includeBacking: false });

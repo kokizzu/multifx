@@ -169,6 +169,66 @@ async function run() {
   assert(rejected, "a stale compare-and-save was not rejected");
   assert((await store.load(sessionId))?.document.backing_track.gain === 0.75,
     "a stale compare-and-save replaced the newer edit");
+  const appendedTakeId = "935c3c7e-17b4-4c93-92fd-0cbcc16173f1";
+  const appendedNames = createSessionTakeFileNames(
+    "2026-12-21T12-35-56.789Z", appendedTakeId,
+  );
+  const appendedToneText = completeSessionToneSnapshot(createSessionToneSnapshot({
+    takeId: appendedTakeId,
+    capturedAt: "2026-12-21T12:35:00.000Z",
+    sampleRate,
+    dryChannels: 1,
+    processedChannels: 2,
+    scene: { name: "Appended browser take", enabled: [true, true], outputDsp: {} },
+  }), recording);
+  const appendedManifest = createSessionTakeManifest({
+    takeId: appendedTakeId,
+    files: {
+      dryWav: appendedNames.dryWav,
+      processedWav: appendedNames.processedWav,
+      toneSnapshot: appendedNames.toneSnapshot,
+    },
+    recording,
+    toneSnapshotText: appendedToneText,
+  });
+  const appendedTake = {
+    takeId: appendedTakeId,
+    manifestBlob: namedBlob(new Blob([appendedManifest.manifestText]),
+      appendedNames.manifest),
+    dryBlob: namedBlob(wav([-100, 200, -300, 400], 1, sampleRate),
+      appendedNames.dryWav),
+    processedBlob: namedBlob(
+      wav([-100, 100, -200, 200, -300, 300, -400, 400], 2, sampleRate),
+      appendedNames.processedWav,
+    ),
+    toneBlob: namedBlob(new Blob([appendedToneText]), appendedNames.toneSnapshot),
+  };
+  const attached = await store.appendTakeToTrack({
+    sessionId,
+    trackId: "guitar-2",
+    take: appendedTake,
+  });
+  const appendedSegment = attached.document.segments.find((segment) =>
+    segment.take_id === appendedTakeId);
+  assert(appendedSegment?.track_id === "guitar-2" &&
+    appendedSegment.timeline_start_frame === frames &&
+    appendedSegment.frames === frames, "the recorded take was not appended to Guitar 2");
+  assert(attached.takeFiles.has(appendedTakeId),
+    "the aligned recorder files were not attached to the project");
+  const reopenedStore = createSessionProjectStore({ databaseName });
+  const reloaded = await reopenedStore.load(sessionId);
+  assert(reloaded?.document.segments.some((segment) =>
+    segment.take_id === appendedTakeId && segment.track_id === "guitar-2"),
+  "the appended guitar lane did not survive an IndexedDB reload");
+  assert(reloaded.takeFiles.get(appendedTakeId)?.manifestBlob.name ===
+    appendedNames.manifest &&
+    reloaded.takeFiles.get(appendedTakeId)?.dryBlob.size === appendedTake.dryBlob.size &&
+    reloaded.takeFiles.get(appendedTakeId)?.processedBlob.size ===
+      appendedTake.processedBlob.size &&
+    reloaded.takeFiles.get(appendedTakeId)?.toneBlob.size === appendedTake.toneBlob.size,
+  "the manifest, paired WAVs, or tone snapshot did not survive an IndexedDB reload");
+  assert(reloaded.backingFiles.get(backingId)?.blob.size === backingBlob.size,
+    "the existing backing WAV did not survive recorder-take attachment");
   assert(await store.delete(sessionId), "saved session could not be deleted");
   assert(await store.load(sessionId) === null, "deleted session remained readable");
   await new Promise((resolve, reject) => {
@@ -179,8 +239,8 @@ async function run() {
   });
   return {
     status: "passed",
-    checks: 16,
-    persistence: "IndexedDB reopen, Blob references, manifest and tone validation, atomic rejection and stale-write protection",
+    checks: 22,
+    persistence: "IndexedDB reopen, recorder take attachment to a guitar lane, paired WAVs and tone snapshot, atomic rejection and stale-write protection",
     callbackDspPercent: restored.callbackDspPercent,
     callbackAudioBufferBytes: restored.callbackAudioBufferBytes,
     callbackEndpointConversions: restored.callbackEndpointConversions,

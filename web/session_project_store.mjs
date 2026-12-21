@@ -1,7 +1,9 @@
 import {
   parseSessionProjectDocument,
   serializeSessionProjectDocument,
+  SESSION_PROJECT_LIMITS,
 } from "./session_project_document.mjs";
+import { punchSessionProjectTake } from "./session_project_edit.mjs";
 import { restoreSessionTakeFiles } from "./session_recorder_manifest.mjs";
 import { inspectPcm16WavBlob } from "./session_recorder_wav.mjs";
 
@@ -447,6 +449,107 @@ function loadedProject(record, document) {
   });
 }
 
+async function appendTakeToProjectLane(store, input) {
+  exactFields(input, ["sessionId", "trackId", "take"],
+    "Session recorder take attachment");
+  assertUuid(input.sessionId, "Session ID");
+  if (!SESSION_PROJECT_LIMITS.trackIds.includes(input.trackId)) {
+    throw new TypeError("Take attachment trackId must be guitar-1 or guitar-2.");
+  }
+
+  const normalized = await normalizeTake(input.take);
+  const current = await store.load(input.sessionId);
+  if (!current) throw new TypeError("Selected session project does not exist.");
+  if (current.takeFiles.has(normalized.take.takeId)) {
+    throw new TypeError("That take is already attached to this project.");
+  }
+  if (current.document.takes.length >= SESSION_PROJECT_LIMITS.maximumTakes) {
+    throw new RangeError("The session project already has the maximum number of takes.");
+  }
+  if (normalized.metadata.sampleRate !== current.document.sample_rate_hz) {
+    throw new TypeError("The recorded take sample rate must match the session project.");
+  }
+
+  const knownTakes = new Map(current.document.takes.map((reference) => {
+    const attached = current.takeFiles.get(reference.take_id);
+    if (!attached) throw new TypeError("A project take attachment is missing.");
+    return [reference.take_id, {
+      takeId: reference.take_id,
+      manifestFilename: attached.manifestFilename,
+      sampleRate: current.document.sample_rate_hz,
+      frames: reference.frames,
+    }];
+  }));
+  const knownBackings = new Map();
+  for (const source of current.document.backing_track?.sources ?? []) {
+    const attached = current.backingFiles.get(source.source_id);
+    if (!attached) throw new TypeError("A project backing attachment is missing.");
+    knownBackings.set(source.source_id, {
+      sourceId: source.source_id,
+      fileName: attached.fileName,
+      byteLength: attached.blob.size,
+      sampleRate: source.sample_rate_hz,
+      channels: source.channels,
+      frames: source.frames,
+    });
+  }
+  knownTakes.set(normalized.metadata.takeId, normalized.metadata);
+
+  const timelineStartFrame = current.document.duration_frames;
+  const document = punchSessionProjectTake(current.document, {
+    takeId: normalized.take.takeId,
+    trackId: input.trackId,
+    timelineStartFrame,
+    sourceStartFrame: 0,
+    frames: normalized.metadata.frames,
+  }, knownTakes, knownBackings);
+  const takeFiles = current.document.takes.map((reference) => {
+    const attached = current.takeFiles.get(reference.take_id);
+    return {
+      takeId: reference.take_id,
+      manifestBlob: attached.manifestBlob,
+      dryBlob: attached.dryBlob,
+      processedBlob: attached.processedBlob,
+      toneBlob: attached.toneBlob,
+    };
+  });
+  takeFiles.push({
+    takeId: normalized.take.takeId,
+    manifestBlob: normalized.take.manifestBlob,
+    dryBlob: normalized.take.dryBlob,
+    processedBlob: normalized.take.processedBlob,
+    toneBlob: normalized.take.toneBlob,
+  });
+  const backingFiles = [...current.backingFiles].map(([sourceId, attached]) => ({
+    sourceId,
+    fileName: attached.fileName,
+    blob: attached.blob,
+  }));
+
+  await store.saveIfUnchanged({
+    document,
+    takeFiles,
+    backingFiles,
+    expectedUpdatedAt: current.updatedAt,
+  });
+  const reloaded = await store.load(input.sessionId);
+  const segments = reloaded?.document.segments.filter((segment) =>
+    segment.take_id === normalized.take.takeId) ?? [];
+  const restoredTake = reloaded?.takeFiles.get(normalized.take.takeId);
+  if (!reloaded || !restoredTake || segments.length !== 1 ||
+      segments[0].track_id !== input.trackId ||
+      segments[0].timeline_start_frame !== timelineStartFrame ||
+      segments[0].source_start_frame !== 0 ||
+      segments[0].frames !== normalized.metadata.frames ||
+      restoredTake.manifestBlob.size !== normalized.take.manifestBlob.size ||
+      restoredTake.dryBlob.size !== normalized.take.dryBlob.size ||
+      restoredTake.processedBlob.size !== normalized.take.processedBlob.size ||
+      restoredTake.toneBlob.size !== normalized.take.toneBlob.size) {
+    throw new TypeError("The attached take did not survive session reload validation.");
+  }
+  return reloaded;
+}
+
 export function createSessionProjectStore({
   databaseName = DATABASE_NAME,
   indexedDBFactory = globalThis.indexedDB,
@@ -455,7 +558,7 @@ export function createSessionProjectStore({
       databaseName.length > 96) {
     throw new TypeError("Session database name is invalid.");
   }
-  return Object.freeze({
+  const store = {
     async save(input) {
       exactFields(input, ["document", "takeFiles", "backingFiles"], "Session save request");
       const prepared = await prepareProject(input, Date.now());
@@ -476,6 +579,10 @@ export function createSessionProjectStore({
       const index = projectIndex(prepared.record, prepared.document);
       return withDatabase(databaseName, indexedDBFactory, (database) =>
         saveRecord(database, prepared.record, index, input.expectedUpdatedAt));
+    },
+    // Attach a validated recorder bundle at the current session end and reload it.
+    async appendTakeToTrack(input) {
+      return appendTakeToProjectLane(store, input);
     },
     async load(sessionId) {
       assertUuid(sessionId, "Session ID");
@@ -506,7 +613,8 @@ export function createSessionProjectStore({
       return withDatabase(databaseName, indexedDBFactory, (database) =>
         deleteProject(database, sessionId));
     },
-  });
+  };
+  return Object.freeze(store);
 }
 
 export const SESSION_PROJECT_STORE_LIMITS = Object.freeze({
