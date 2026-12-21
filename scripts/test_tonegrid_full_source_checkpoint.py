@@ -55,6 +55,13 @@ class ToneGridFullSourceCheckpointTests(unittest.TestCase):
             sum(item.get("name") == NAME for item in once["completed_checkpoints"]), 1
         )
 
+    def test_preserves_a_newer_research_state_date(self) -> None:
+        current = fixture_state()
+        current["updated"] = "2026-12-22"
+        added = build_updated_state(current)
+        self.assertEqual(added["updated"], "2026-12-22")
+        self.assertEqual(build_updated_state(added), added)
+
     def test_rejects_duplicate_or_conflicting_record(self) -> None:
         duplicate = build_updated_state(fixture_state())
         duplicate["completed_checkpoints"].append(copy.deepcopy(RECORD))

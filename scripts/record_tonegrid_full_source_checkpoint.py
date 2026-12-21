@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+from datetime import date
 import json
 import subprocess
 
@@ -144,7 +145,16 @@ def build_updated_state(source: dict[str, object]) -> dict[str, object]:
     existing = matching_record(result)
     if existing is None:
         records(result).insert(0, copy.deepcopy(RECORD))
-    result["updated"] = STATE_UPDATED
+        current_updated = result.get("updated")
+        if isinstance(current_updated, str):
+            try:
+                current_date = date.fromisoformat(current_updated)
+            except ValueError as error:
+                raise ValueError("research-state updated must be an ISO date") from error
+        else:
+            current_date = date.fromisoformat(STATE_UPDATED)
+        checkpoint_date = date.fromisoformat(STATE_UPDATED)
+        result["updated"] = max(current_date, checkpoint_date).isoformat()
     return result
 
 
