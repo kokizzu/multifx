@@ -75,6 +75,46 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid source adoption — optional native MP3 session export",
+      "date": "2026-12-22",
+      "category": "ToneGrid source adoption / offline session export",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "source_path": "Source/Core/Mp3Encoder.h",
+        "blob_sha": "c477b12d31d8e40c554aa96e3df9e1b06bfa4f03",
+        "verified_at": "2026-12-22"
+      },
+      "feature": "Add optional native offline PCM16 WAV-to-MP3 export through an explicitly selected user-installed LAME executable. Encoding happens after rendering, outside the audio callback and outside the shared Float32 effect chain.",
+      "project_controls": {
+        "command": "make export-mp3 MP3_INPUT=<wav> MP3_OUTPUT=<new.mp3> MP3_ENCODER=<absolute executable path>",
+        "defaults": "Requests CBR 256 kbit/s; no encoder is bundled, installed, or downloaded.",
+        "input_bounds": "Existing mono/stereo PCM16 WAV, five minutes maximum, 64 MiB maximum, supported common sample rates.",
+        "publication": "Encode to a hidden same-directory temporary; validate bounded MPEG Layer III frames; publish without replacing an existing destination.",
+        "platforms": "Linux requires an absolute executable path with execute permission. Windows requires an absolute .exe path and has an atomic no-replace rename fallback if hard-link publication is unavailable.",
+        "audio_callback": "0% callback DSP, 0 B callback audio storage, and no endpoint conversion. External encoder process CPU is not measured."
+      },
+      "verification": {
+        "focused": "`make -s test-mp3-export` passes eight automated tests for CBR arguments, paths with spaces, WAV preservation, existing-target protection, encoder failure, malformed/truncated output, cancellation, temporary cleanup, rejected input, and the Windows no-hardlink fallback route.",
+        "docs": "`make -s test-docs` verifies 325 source requirements and 354 tracked rows.",
+        "publication": "Implementation 40a0232a3afffcb3ddd3f3146351ba6129464f08 is published on origin/main.",
+        "windows": "The platform-neutral route and Windows fallback selection are automated; native Windows execution with a real user-provided LAME executable was not run."
+      },
+      "remaining": [
+        "Run the native Windows MP3 export smoke check with an explicitly user-provided LAME .exe and verify no-replace behavior on a Windows filesystem."
+      ],
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Core/Mp3Encoder.h"
+        ]
+      },
+      "qualification": "The exporter and its tests are project-authored. This does not copy ToneGrid code or assets and makes no ToneGrid encoder/DSP parity claim. The encoder must be obtained and selected by the user under its applicable terms. Native Windows execution and encoder process CPU are unverified/unmeasured.",
+      "implementation_commit": "40a0232a3afffcb3ddd3f3146351ba6129464f08",
+      "status": "Optional native MP3 session export is published in 40a0232a3afffcb3ddd3f3146351ba6129464f08. All eight focused Linux tests and the repository documentation check pass. No audio callback or shared Float32 route work is added; native Windows execution with a user-provided LAME .exe remains manual."
+    },
+    {
       "name": "ToneGrid pinned-source export, media, localization, skin, and insert audit",
       "date": "2026-12-22",
       "category": "ToneGrid pinned full-source extension audit",
@@ -17083,7 +17123,7 @@
             "path": "Source/Core/Mp3Encoder.h",
             "blob_sha": "c477b12d31d8e40c554aa96e3df9e1b06bfa4f03",
             "finding": "Runs an externally supplied LAME executable at constant 256 kbit/s from an existing WAV. It stages the target, supports cancellation, opens the result for validation, and atomically commits only a valid MP3. The encoder binary is not bundled.",
-            "project_status": "Multifx exports PCM16 WAV; MP3 input decoding in browser JAM is not MP3 encoding. Optional native encoding remains unimplemented."
+            "project_status": "Published optional native offline export via `make export-mp3` with an explicit absolute user-installed LAME executable. It accepts bounded mono or stereo PCM16 WAV, requests CBR 256 kbit/s, validates a complete MPEG Layer III frame stream, stages output beside the destination, supports cancellation, preserves the WAV, and never replaces an existing target. Linux automated tests pass; native Windows execution with a user-provided LAME .exe remains a manual smoke check. No encoder is downloaded or bundled."
           },
           "video_reference": {
             "paths": [
@@ -17226,7 +17266,6 @@
         "Keep the nine ToneGrid NAM identities, captures, IRs, lesson media, partner logos, presets, and other third-party content under their separate rights. Do not bundle them or claim generic effects reproduce capture identities; review AGPL compatibility before any direct source-code reuse.",
         "Complete manual phone/tablet layout, screen-reader, live guitar/tuner, physical audio-route, and human listening checks after the automated work is complete.",
         "Complete remaining Cabinet IR host parity beyond the published browser preferences and Windows/Linux CLI routes: native and desktop graphical picker/state flows, Android app integration, and verified asset-bearing Windows/Linux host playback. Linux graph callback wall-time and overlap-memory measurement is published; physical Windows/Linux/Android listening and device checks remain open.",
-        "Add optional native MP3 export only with an explicit user-installed encoder path; validate staged output and preserve the WAV/destination on failure, cancellation, invalid output, and overwrite conflicts. Do not download or bundle an encoder.",
         "Evaluate an explicit user-URL backing-video reference for the local session backing lane; retain audio-only operation and require safe host validation, user initiation, synchronization tests, and content/provider policy review before enabling network playback.",
         "Add bounded project-authored localization packs with persisted choice, safe fallback, and UI-thread-only updates; do not reuse ToneGrid translation strings.",
         "Add user-created pedal skins only if the existing UI can consume them cleanly; require bounded decode, safe local selection, deterministic fallback, and original/properly licensed artwork.",
@@ -18010,6 +18049,46 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "ToneGrid source adoption — optional native MP3 session export",
+      "date": "2026-12-22",
+      "category": "ToneGrid source adoption / offline session export",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "source_path": "Source/Core/Mp3Encoder.h",
+        "blob_sha": "c477b12d31d8e40c554aa96e3df9e1b06bfa4f03",
+        "verified_at": "2026-12-22"
+      },
+      "feature": "Add optional native offline PCM16 WAV-to-MP3 export through an explicitly selected user-installed LAME executable. Encoding happens after rendering, outside the audio callback and outside the shared Float32 effect chain.",
+      "project_controls": {
+        "command": "make export-mp3 MP3_INPUT=<wav> MP3_OUTPUT=<new.mp3> MP3_ENCODER=<absolute executable path>",
+        "defaults": "Requests CBR 256 kbit/s; no encoder is bundled, installed, or downloaded.",
+        "input_bounds": "Existing mono/stereo PCM16 WAV, five minutes maximum, 64 MiB maximum, supported common sample rates.",
+        "publication": "Encode to a hidden same-directory temporary; validate bounded MPEG Layer III frames; publish without replacing an existing destination.",
+        "platforms": "Linux requires an absolute executable path with execute permission. Windows requires an absolute .exe path and has an atomic no-replace rename fallback if hard-link publication is unavailable.",
+        "audio_callback": "0% callback DSP, 0 B callback audio storage, and no endpoint conversion. External encoder process CPU is not measured."
+      },
+      "verification": {
+        "focused": "`make -s test-mp3-export` passes eight automated tests for CBR arguments, paths with spaces, WAV preservation, existing-target protection, encoder failure, malformed/truncated output, cancellation, temporary cleanup, rejected input, and the Windows no-hardlink fallback route.",
+        "docs": "`make -s test-docs` verifies 325 source requirements and 354 tracked rows.",
+        "publication": "Implementation 40a0232a3afffcb3ddd3f3146351ba6129464f08 is published on origin/main.",
+        "windows": "The platform-neutral route and Windows fallback selection are automated; native Windows execution with a real user-provided LAME executable was not run."
+      },
+      "remaining": [
+        "Run the native Windows MP3 export smoke check with an explicitly user-provided LAME .exe and verify no-replace behavior on a Windows filesystem."
+      ],
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Core/Mp3Encoder.h"
+        ]
+      },
+      "qualification": "The exporter and its tests are project-authored. This does not copy ToneGrid code or assets and makes no ToneGrid encoder/DSP parity claim. The encoder must be obtained and selected by the user under its applicable terms. Native Windows execution and encoder process CPU are unverified/unmeasured.",
+      "implementation_commit": "40a0232a3afffcb3ddd3f3146351ba6129464f08",
+      "status": "Optional native MP3 session export is published in 40a0232a3afffcb3ddd3f3146351ba6129464f08. All eight focused Linux tests and the repository documentation check pass. No audio callback or shared Float32 route work is added; native Windows execution with a user-provided LAME .exe remains manual."
+    },
     {
       "name": "ToneGrid source adoption — Windows typed preset parameter Save As",
       "date": "2026-12-22",

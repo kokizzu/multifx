@@ -13,6 +13,20 @@ export-mp3:
 test-mp3-export:
 	$(PYTHON) scripts/test_mp3_export.py
 
+.PHONY: plan-mp3-export-checkpoint apply-mp3-export-checkpoint \
+	verify-mp3-export-checkpoint test-mp3-export-checkpoint
+plan-mp3-export-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_mp3_export_checkpoint.py plan
+
+apply-mp3-export-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_mp3_export_checkpoint.py apply
+
+verify-mp3-export-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_mp3_export_checkpoint.py verify
+
+test-mp3-export-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_mp3_export_checkpoint.py
+
 .PHONY: test-windows-session-recorder
 test-windows-session-recorder:
 	$(PYTHON) scripts/run_cmake.py test-target \
