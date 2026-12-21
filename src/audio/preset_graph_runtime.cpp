@@ -50,6 +50,16 @@ constexpr float kMaximumFeedback = 0.95F;
 constexpr float kMinimumGlobalGainDb = -24.0F;
 constexpr float kMaximumGlobalGainDb = 12.0F;
 constexpr float kGlobalGainRampMilliseconds = 10.0F;
+constexpr float kMinimumGlobalGateThresholdDb = -80.0F;
+constexpr float kMaximumGlobalGateThresholdDb = -20.0F;
+constexpr float kDefaultGlobalGateThresholdDb = -62.0F;
+// 10^(-6 dB / 20); precomputed so live threshold changes need no pow() in the
+// audio callback.
+constexpr float kGlobalGateCloseThresholdRatio = 0.5011872336F;
+constexpr float kGlobalGateDetectorReleaseMilliseconds = 20.0F;
+constexpr float kGlobalGateAttackMilliseconds = 2.0F;
+constexpr float kGlobalGateHoldMilliseconds = 30.0F;
+constexpr float kGlobalGateReleaseMilliseconds = 80.0F;
 constexpr double kMinimumDattorroTimeSeconds = 0.2;
 constexpr double kMaximumDattorroTimeSeconds = 10.0;
 constexpr double kMaximumDattorroPredelayMs = 100.0;
@@ -120,6 +130,15 @@ public:
     void process_bypassed(std::span<float>, std::uint16_t) noexcept override {}
     void reset() noexcept override {}
 };
+
+void accumulate_peak(std::atomic<std::uint32_t>& peak_bits,
+                     const float peak) noexcept {
+    std::uint32_t previous_bits = peak_bits.load(std::memory_order_relaxed);
+    while (std::bit_cast<float>(previous_bits) < peak &&
+           !peak_bits.compare_exchange_weak(
+               previous_bits, std::bit_cast<std::uint32_t>(peak),
+               std::memory_order_relaxed, std::memory_order_relaxed)) {}
+}
 
 bool read_number(const preset::Parameter& parameter, double& value) noexcept {
     if (parameter.type != preset::ParameterType::number) return false;
@@ -616,6 +635,13 @@ struct PresetGraphRuntime::Impl final {
         std::bit_cast<std::uint32_t>(1.0F)};
     std::atomic<std::uint32_t> output_gain_target_bits{
         std::bit_cast<std::uint32_t>(1.0F)};
+    std::atomic<std::uint32_t> input_gate_enabled_bits{0U};
+    std::atomic<std::uint32_t> input_gate_threshold_db_bits{
+        std::bit_cast<std::uint32_t>(kDefaultGlobalGateThresholdDb)};
+    std::atomic<std::uint32_t> input_gate_threshold_linear_bits{
+        std::bit_cast<std::uint32_t>(0.0007943282347F)};
+    std::atomic<std::uint32_t> input_peak_bits{0U};
+    std::atomic<std::uint32_t> output_peak_bits{0U};
     float input_gain_target = 1.0F;
     float input_gain_current = 1.0F;
     float input_gain_step = 0.0F;
@@ -624,6 +650,17 @@ struct PresetGraphRuntime::Impl final {
     float output_gain_current = 1.0F;
     float output_gain_step = 0.0F;
     std::size_t output_gain_remaining = 0U;
+    float input_gate_threshold_db = kDefaultGlobalGateThresholdDb;
+    float input_gate_open_threshold = 0.0F;
+    float input_gate_close_threshold = 0.0F;
+    float input_gate_detector_envelope = 0.0F;
+    float input_gate_detector_release_coefficient = 0.0F;
+    float input_gate_attack_coefficient = 0.0F;
+    float input_gate_release_coefficient = 0.0F;
+    float input_gate_gain = 1.0F;
+    std::size_t input_gate_hold_duration_samples = 0U;
+    std::size_t input_gate_hold_remaining_samples = 0U;
+    bool input_gate_open = false;
     std::vector<float> active_audio;
     std::vector<float> active_dry_scratch;
     std::vector<float> replacement_dry_scratch;
@@ -1373,8 +1410,13 @@ bool PresetGraphRuntime::configure(float sample_rate_hz,
     try {
         if (impl_ == nullptr) impl_ = std::make_unique<Impl>();
         if (!impl_->input_gain_target_bits.is_lock_free() ||
-            !impl_->output_gain_target_bits.is_lock_free()) {
-            error = "global level target atomics must be lock-free";
+            !impl_->output_gain_target_bits.is_lock_free() ||
+            !impl_->input_gate_enabled_bits.is_lock_free() ||
+            !impl_->input_gate_threshold_db_bits.is_lock_free() ||
+            !impl_->input_gate_threshold_linear_bits.is_lock_free() ||
+            !impl_->input_peak_bits.is_lock_free() ||
+            !impl_->output_peak_bits.is_lock_free()) {
+            error = "global control and peak atomics must be lock-free";
             return false;
         }
         const std::size_t samples = max_block_frames * channels;
@@ -1387,6 +1429,33 @@ bool PresetGraphRuntime::configure(float sample_rate_hz,
         impl_->gain_ramp_frames = static_cast<std::size_t>(std::llround(
             static_cast<double>(sample_rate_hz) *
             static_cast<double>(kGlobalGainRampMilliseconds) / 1000.0));
+        impl_->input_gate_threshold_db = std::bit_cast<float>(
+            impl_->input_gate_threshold_db_bits.load(std::memory_order_relaxed));
+        impl_->input_gate_open_threshold = std::pow(
+            10.0F, impl_->input_gate_threshold_db * 0.05F);
+        impl_->input_gate_threshold_linear_bits.store(
+            std::bit_cast<std::uint32_t>(impl_->input_gate_open_threshold),
+            std::memory_order_relaxed);
+        impl_->input_gate_close_threshold = impl_->input_gate_open_threshold *
+            kGlobalGateCloseThresholdRatio;
+        impl_->input_gate_detector_envelope = 0.0F;
+        impl_->input_gate_detector_release_coefficient = std::exp(
+            -1.0F / (sample_rate_hz *
+                    kGlobalGateDetectorReleaseMilliseconds / 1000.0F));
+        impl_->input_gate_attack_coefficient = std::exp(
+            -1.0F / (sample_rate_hz *
+                    kGlobalGateAttackMilliseconds / 1000.0F));
+        impl_->input_gate_release_coefficient = std::exp(
+            -1.0F / (sample_rate_hz *
+                    kGlobalGateReleaseMilliseconds / 1000.0F));
+        impl_->input_gate_gain = 1.0F;
+        impl_->input_gate_hold_duration_samples = static_cast<std::size_t>(
+            std::llround(static_cast<double>(sample_rate_hz) *
+                         kGlobalGateHoldMilliseconds / 1000.0));
+        impl_->input_gate_hold_remaining_samples = 0U;
+        impl_->input_gate_open = false;
+        impl_->input_peak_bits.store(0U, std::memory_order_relaxed);
+        impl_->output_peak_bits.store(0U, std::memory_order_relaxed);
         impl_->input_calibration_reference_db_u =
             input_calibration_reference_db_u;
         impl_->configured = true;
@@ -1597,8 +1666,24 @@ bool PresetGraphRuntime::process(std::span<const float> input,
                   impl_->output_gain_target, impl_->output_gain_current,
                   impl_->output_gain_step, impl_->output_gain_remaining);
 
+    const bool input_gate_enabled =
+        impl_->input_gate_enabled_bits.load(std::memory_order_relaxed) != 0U;
+    const float requested_gate_threshold = std::bit_cast<float>(
+        impl_->input_gate_threshold_linear_bits.load(std::memory_order_relaxed));
+    if (requested_gate_threshold != impl_->input_gate_open_threshold) {
+        impl_->input_gate_open_threshold = requested_gate_threshold;
+        impl_->input_gate_close_threshold = requested_gate_threshold *
+            kGlobalGateCloseThresholdRatio;
+    }
+
+    const bool input_gain_active = impl_->input_gain_remaining != 0U ||
+                                   impl_->input_gain_current != 1.0F;
+    const bool input_gate_active = input_gate_enabled ||
+                                   impl_->input_gate_gain != 1.0F;
+    const bool input_stage_active = input_gain_active || input_gate_active;
     std::span<const float> graph_input = input;
-    if (impl_->input_gain_remaining != 0U || impl_->input_gain_current != 1.0F) {
+    float block_input_peak = 0.0F;
+    if (input_stage_active) {
         if (input.data() != output.data()) {
             std::copy(input.begin(), input.end(), output.begin());
         }
@@ -1612,18 +1697,68 @@ bool PresetGraphRuntime::process(std::span<const float> input,
                 }
             }
             const std::size_t offset = frame * impl_->channels;
+            float frame_peak = 0.0F;
             for (std::uint16_t channel = 0U; channel < impl_->channels; ++channel) {
-                output[offset + channel] *= impl_->input_gain_current;
+                float& sample = output[offset + channel];
+                if (input_gain_active) sample *= impl_->input_gain_current;
+                if (input_gate_active && !std::isfinite(sample)) sample = 0.0F;
+                if (std::isfinite(sample)) {
+                    frame_peak = std::max(frame_peak, std::abs(sample));
+                }
+            }
+            block_input_peak = std::max(block_input_peak, frame_peak);
+
+            if (!input_gate_active) continue;
+            if (input_gate_enabled) {
+                impl_->input_gate_detector_envelope = std::max(
+                    frame_peak,
+                    impl_->input_gate_detector_envelope *
+                        impl_->input_gate_detector_release_coefficient);
+                if (impl_->input_gate_detector_envelope >=
+                    impl_->input_gate_open_threshold) {
+                    impl_->input_gate_open = true;
+                    impl_->input_gate_hold_remaining_samples =
+                        impl_->input_gate_hold_duration_samples;
+                } else if (impl_->input_gate_open &&
+                           impl_->input_gate_detector_envelope <
+                               impl_->input_gate_close_threshold) {
+                    if (impl_->input_gate_hold_remaining_samples > 0U) {
+                        --impl_->input_gate_hold_remaining_samples;
+                    } else {
+                        impl_->input_gate_open = false;
+                    }
+                }
+            }
+            const float gate_target =
+                input_gate_enabled && !impl_->input_gate_open ? 0.0F : 1.0F;
+            const float coefficient = gate_target > impl_->input_gate_gain
+                ? impl_->input_gate_attack_coefficient
+                : impl_->input_gate_release_coefficient;
+            impl_->input_gate_gain = gate_target + coefficient *
+                (impl_->input_gate_gain - gate_target);
+            if (std::abs(impl_->input_gate_gain - gate_target) < 1.0e-6F) {
+                impl_->input_gate_gain = gate_target;
+            }
+            for (std::uint16_t channel = 0U; channel < impl_->channels; ++channel) {
+                output[offset + channel] *= impl_->input_gate_gain;
             }
         }
         graph_input = output;
+    } else {
+        for (const float sample : input) {
+            if (std::isfinite(sample)) {
+                block_input_peak = std::max(block_input_peak, std::abs(sample));
+            }
+        }
     }
+    accumulate_peak(impl_->input_peak_bits, block_input_peak);
 
     if (!impl_->switcher.process(
             graph_input, output, impl_->channels, impl_->active_audio,
             impl_->active_dry_scratch, impl_->replacement_dry_scratch)) {
         return false;
     }
+    float block_output_peak = 0.0F;
     if (impl_->output_gain_remaining != 0U ||
         impl_->output_gain_current != 1.0F) {
         const std::size_t frames = output.size() / impl_->channels;
@@ -1637,10 +1772,21 @@ bool PresetGraphRuntime::process(std::span<const float> input,
             }
             const std::size_t offset = frame * impl_->channels;
             for (std::uint16_t channel = 0U; channel < impl_->channels; ++channel) {
-                output[offset + channel] *= impl_->output_gain_current;
+                float& sample = output[offset + channel];
+                sample *= impl_->output_gain_current;
+                const float magnitude = std::isfinite(sample)
+                    ? std::abs(sample) : 2.0F;
+                block_output_peak = std::max(block_output_peak, magnitude);
             }
         }
+    } else {
+        for (const float sample : output) {
+            const float magnitude = std::isfinite(sample)
+                ? std::abs(sample) : 2.0F;
+            block_output_peak = std::max(block_output_peak, magnitude);
+        }
     }
+    accumulate_peak(impl_->output_peak_bits, block_output_peak);
     return true;
 }
 
@@ -1680,6 +1826,50 @@ float PresetGraphRuntime::output_gain_db() const noexcept {
     const float linear = std::bit_cast<float>(
         impl_->output_gain_target_bits.load(std::memory_order_relaxed));
     return linear == 1.0F ? 0.0F : 20.0F * std::log10(linear);
+}
+
+bool PresetGraphRuntime::set_input_gate_enabled(const bool enabled) noexcept {
+    if (impl_ == nullptr || !impl_->configured) return false;
+    impl_->input_gate_enabled_bits.store(enabled ? 1U : 0U,
+                                         std::memory_order_relaxed);
+    return true;
+}
+
+bool PresetGraphRuntime::set_input_gate_threshold_db(
+    const float threshold_db) noexcept {
+    if (impl_ == nullptr || !impl_->configured || !std::isfinite(threshold_db)) {
+        return false;
+    }
+    const float bounded = std::clamp(
+        threshold_db, kMinimumGlobalGateThresholdDb,
+        kMaximumGlobalGateThresholdDb);
+    const float linear = std::pow(10.0F, bounded * 0.05F);
+    impl_->input_gate_threshold_db_bits.store(
+        std::bit_cast<std::uint32_t>(bounded), std::memory_order_relaxed);
+    impl_->input_gate_threshold_linear_bits.store(
+        std::bit_cast<std::uint32_t>(linear), std::memory_order_relaxed);
+    return true;
+}
+
+bool PresetGraphRuntime::input_gate_enabled() const noexcept {
+    return impl_ != nullptr &&
+           impl_->input_gate_enabled_bits.load(std::memory_order_relaxed) != 0U;
+}
+
+float PresetGraphRuntime::input_gate_threshold_db() const noexcept {
+    return impl_ == nullptr ? kDefaultGlobalGateThresholdDb
+        : std::bit_cast<float>(impl_->input_gate_threshold_db_bits.load(
+              std::memory_order_relaxed));
+}
+
+float PresetGraphRuntime::take_input_peak() noexcept {
+    return impl_ == nullptr ? 0.0F : std::bit_cast<float>(
+        impl_->input_peak_bits.exchange(0U, std::memory_order_relaxed));
+}
+
+float PresetGraphRuntime::take_output_peak() noexcept {
+    return impl_ == nullptr ? 0.0F : std::bit_cast<float>(
+        impl_->output_peak_bits.exchange(0U, std::memory_order_relaxed));
 }
 
 bool PresetGraphRuntime::reclaim_retired() noexcept {

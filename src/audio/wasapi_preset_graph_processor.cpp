@@ -3,6 +3,8 @@
 #include "tabletfx/channel_conversion.hpp"
 
 #include <algorithm>
+#include <bit>
+#include <cmath>
 #include <limits>
 #include <utility>
 #include <vector>
@@ -12,6 +14,24 @@ namespace {
 
 bool supported_channels(const std::uint16_t channels) noexcept {
     return channels == 1U || channels == 2U;
+}
+
+void accumulate_peak(std::atomic<std::uint32_t>& peak_bits,
+                     const float peak) noexcept {
+    std::uint32_t previous_bits = peak_bits.load(std::memory_order_relaxed);
+    while (std::bit_cast<float>(previous_bits) < peak &&
+           !peak_bits.compare_exchange_weak(
+               previous_bits, std::bit_cast<std::uint32_t>(peak),
+               std::memory_order_relaxed, std::memory_order_relaxed)) {}
+}
+
+float block_peak(const std::span<const float> samples) noexcept {
+    float peak = 0.0F;
+    for (const float sample : samples) {
+        const float magnitude = std::isfinite(sample) ? std::abs(sample) : 2.0F;
+        peak = std::max(peak, magnitude);
+    }
+    return peak;
 }
 
 } // namespace
@@ -24,6 +44,11 @@ struct WasapiPresetGraphProcessor::Impl final {
     std::uint16_t graph_channels = 0U;
     std::atomic<bool> ready{false};
     std::atomic<bool> callback_failed{false};
+    std::atomic<std::uint32_t> final_output_peak_bits{0U};
+
+    void record_final_output_peak(const std::span<const float> output) noexcept {
+        accumulate_peak(final_output_peak_bits, block_peak(output));
+    }
 
     [[nodiscard]] std::size_t memory_bytes() const noexcept {
         return sizeof(WasapiPresetGraphProcessor) + sizeof(*this) +
@@ -145,6 +170,8 @@ bool WasapiPresetGraphProcessor::process(
     if (input_interleaved == nullptr || !supported_channels(input_channels)) {
         if (impl_ != nullptr) {
             impl_->callback_failed.store(true, std::memory_order_release);
+            impl_->record_final_output_peak(
+                std::span<const float>(output_interleaved, output_samples));
         }
         return false;
     }
@@ -156,14 +183,18 @@ bool WasapiPresetGraphProcessor::process(
     if (impl_ == nullptr || !impl_->ready.load(std::memory_order_acquire)) {
         const auto conversion = tabletfx::convert_channels(
             input, input_channels, output, output_channels);
-        if (!conversion.succeeded() && impl_ != nullptr) {
-            impl_->callback_failed.store(true, std::memory_order_release);
+        if (impl_ != nullptr) {
+            if (!conversion.succeeded()) {
+                impl_->callback_failed.store(true, std::memory_order_release);
+            }
+            impl_->record_final_output_peak(output);
         }
         return conversion.succeeded();
     }
     if (frames > impl_->runtime.max_block_frames) {
         (void)tabletfx::convert_channels(
             input, input_channels, output, output_channels);
+        impl_->record_final_output_peak(output);
         impl_->callback_failed.store(true, std::memory_order_release);
         return false;
     }
@@ -179,6 +210,7 @@ bool WasapiPresetGraphProcessor::process(
         if (!to_graph.succeeded()) {
             (void)tabletfx::convert_channels(
                 input, input_channels, output, output_channels);
+            impl_->record_final_output_peak(output);
             impl_->callback_failed.store(true, std::memory_order_release);
             return false;
         }
@@ -193,6 +225,7 @@ bool WasapiPresetGraphProcessor::process(
     if (!impl_->graph.process(graph_input, graph_output)) {
         (void)tabletfx::convert_channels(
             input, input_channels, output, output_channels);
+        impl_->record_final_output_peak(output);
         impl_->callback_failed.store(true, std::memory_order_release);
         return false;
     }
@@ -203,9 +236,11 @@ bool WasapiPresetGraphProcessor::process(
         if (!from_graph.succeeded()) {
             (void)tabletfx::convert_channels(
                 input, input_channels, output, output_channels);
+            impl_->record_final_output_peak(output);
             impl_->callback_failed.store(true, std::memory_order_release);
             return false;
         }
+        impl_->record_final_output_peak(output);
     }
     return true;
 }
@@ -226,6 +261,42 @@ float WasapiPresetGraphProcessor::input_gain_db() const noexcept {
 
 float WasapiPresetGraphProcessor::output_gain_db() const noexcept {
     return impl_ == nullptr ? 0.0F : impl_->graph.output_gain_db();
+}
+
+bool WasapiPresetGraphProcessor::set_input_gate_enabled(
+    const bool enabled) noexcept {
+    return impl_ != nullptr && impl_->ready.load(std::memory_order_acquire) &&
+           impl_->graph.set_input_gate_enabled(enabled);
+}
+
+bool WasapiPresetGraphProcessor::set_input_gate_threshold_db(
+    const float threshold_db) noexcept {
+    return impl_ != nullptr && impl_->ready.load(std::memory_order_acquire) &&
+           impl_->graph.set_input_gate_threshold_db(threshold_db);
+}
+
+bool WasapiPresetGraphProcessor::input_gate_enabled() const noexcept {
+    return impl_ != nullptr && impl_->graph.input_gate_enabled();
+}
+
+float WasapiPresetGraphProcessor::input_gate_threshold_db() const noexcept {
+    return impl_ == nullptr ? -62.0F : impl_->graph.input_gate_threshold_db();
+}
+
+float WasapiPresetGraphProcessor::take_input_peak() noexcept {
+    return impl_ == nullptr ? 0.0F : impl_->graph.take_input_peak();
+}
+
+float WasapiPresetGraphProcessor::take_output_peak() noexcept {
+    if (impl_ == nullptr) return 0.0F;
+    const float final_peak = std::bit_cast<float>(
+        impl_->final_output_peak_bits.exchange(0U, std::memory_order_relaxed));
+    if (!impl_->ready.load(std::memory_order_acquire)) return final_peak;
+    if (impl_->runtime.output_channels == impl_->graph_channels) {
+        return std::max(final_peak, impl_->graph.take_output_peak());
+    }
+    (void)impl_->graph.take_output_peak();
+    return final_peak;
 }
 
 void WasapiPresetGraphProcessor::process_callback(

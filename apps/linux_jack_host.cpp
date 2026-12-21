@@ -2,6 +2,7 @@
 #include "tabletfx/audio/linux_jack_preset_graph_bridge.hpp"
 #include "tabletfx/audio/input_calibration_profile.hpp"
 #include "tabletfx/audio/input_calibration_measurement.hpp"
+#include "tabletfx/audio/global_audio_settings.hpp"
 #include "tabletfx/audio/cabinet_ir_library.hpp"
 #include "tabletfx/audio/cabinet_ir_preset_attachment.hpp"
 #include "tabletfx/audio/preset_document.hpp"
@@ -81,6 +82,14 @@ struct Options {
     tabletfx::audio::CabinetIrLibraryScan cabinet_ir_library;
     std::optional<std::size_t> selected_cabinet_ir_index;
     std::filesystem::path input_calibration_profile_path;
+    std::filesystem::path global_audio_settings_path;
+    tabletfx::audio::global_audio::Settings global_audio_settings;
+    bool input_gain_cli_override = false;
+    bool output_gain_cli_override = false;
+    bool gate_enabled_cli_override = false;
+    bool gate_threshold_cli_override = false;
+    bool global_audio_settings_store_invalid = false;
+    bool global_audio_settings_save_warning_printed = false;
     std::filesystem::path calibration_reference_recording_path;
     struct NamSelection {
         std::size_t slot_index = 0U;
@@ -174,6 +183,10 @@ void print_usage(const char* program) {
         << "                         session key, not a persistent hardware ID.\n"
         << "                         Stereo activates only if both channel profiles\n"
         << "                         match and have the same reference level.\n"
+        << "  --input-gain-db -24..12 --output-gain-db -24..12\n"
+        << "  --input-gate on|off --input-gate-threshold-db -80..-20\n"
+        << "                         Override and save these user-global controls;\n"
+        << "                         defaults live in global-audio.json.\n"
         << "  --calibration-reference-recording WAV\n"
         << "  --calibration-reference-dbu DBU\n"
         << "                         Create/update a local profile from a known\n"
@@ -210,6 +223,43 @@ std::optional<std::filesystem::path> default_calibration_profile_path() {
         linux_default_profile_file_path(xdg, home);
 }
 
+std::optional<std::filesystem::path> default_global_audio_settings_path() {
+    const char* const xdg_text = std::getenv("XDG_CONFIG_HOME");
+    const char* const home_text = std::getenv("HOME");
+    const std::filesystem::path xdg =
+        xdg_text != nullptr ? std::filesystem::path(xdg_text)
+                            : std::filesystem::path{};
+    const std::filesystem::path home =
+        home_text != nullptr ? std::filesystem::path(home_text)
+                             : std::filesystem::path{};
+    return tabletfx::audio::global_audio::linux_default_file_path(xdg, home);
+}
+
+void persist_global_audio_settings(
+    Options& options,
+    const tabletfx::audio::global_audio::Settings& settings) {
+    if (settings == options.global_audio_settings) return;
+    options.global_audio_settings = settings;
+    if (options.global_audio_settings_store_invalid ||
+        options.global_audio_settings_path.empty()) {
+        if (!options.global_audio_settings_save_warning_printed) {
+            std::cerr << "Global audio settings changed for this session, but "
+                         "the user settings file is unavailable or invalid; "
+                         "the existing file was left untouched.\n";
+            options.global_audio_settings_save_warning_printed = true;
+        }
+        return;
+    }
+    std::string error;
+    if (!tabletfx::audio::global_audio::save_file(
+            options.global_audio_settings_path, settings, error)) {
+        if (!options.global_audio_settings_save_warning_printed) {
+            std::cerr << "Could not persist global audio settings: " << error << '\n';
+            options.global_audio_settings_save_warning_printed = true;
+        }
+    }
+}
+
 std::optional<std::filesystem::path> default_midi_binding_file_path() {
     const char* const xdg_text = std::getenv("XDG_CONFIG_HOME");
     const char* const home_text = std::getenv("HOME");
@@ -226,7 +276,9 @@ std::optional<std::filesystem::path> default_midi_binding_file_path() {
 
 void print_live_commands() {
     std::cout << "Live preset commands (Enter after each): base, scene <ID>, "
-                 "bypass <STAGE-ID> on|off, cabinet next, diagnostics, "
+                 "input-gain <-24..12>, output-gain <-24..12>, "
+                 "bypass <STAGE-ID> on|off, gate on|off, "
+                 "gate threshold <-80..-20>, meter, cabinet next, diagnostics, "
                  "midi learn preset <0-127>, midi clear preset <0-127>, "
                  "midi learn pedal <0-63>, midi clear pedal <0-63>, "
                  "midi bindings, help\n"
@@ -554,6 +606,56 @@ bool parse_options(int argc, char** argv, Options& options,
             options.input_calibration_profile_path.assign(value);
             continue;
         }
+        if (argument == "--input-gain-db" ||
+            argument == "--output-gain-db") {
+            const auto text = next_value(argument == "--input-gain-db"
+                ? "--input-gain-db" : "--output-gain-db");
+            if (!error.empty()) return false;
+            double value = 0.0;
+            if (!parse_finite_double(text, value) ||
+                value < tabletfx::audio::global_audio::kMinGainDb ||
+                value > tabletfx::audio::global_audio::kMaxGainDb) {
+                error = std::string(argument) +
+                        " requires a finite value from -24 through 12 dB";
+                return false;
+            }
+            if (argument == "--input-gain-db") {
+                options.global_audio_settings.input_gain_db = value;
+                options.input_gain_cli_override = true;
+            } else {
+                options.global_audio_settings.output_gain_db = value;
+                options.output_gain_cli_override = true;
+            }
+            continue;
+        }
+        if (argument == "--input-gate") {
+            const auto value = next_value("--input-gate");
+            if (!error.empty()) return false;
+            if (value == "on") {
+                options.global_audio_settings.input_gate_enabled = true;
+            } else if (value == "off") {
+                options.global_audio_settings.input_gate_enabled = false;
+            } else {
+                error = "--input-gate must be on or off";
+                return false;
+            }
+            options.gate_enabled_cli_override = true;
+            continue;
+        }
+        if (argument == "--input-gate-threshold-db") {
+            const auto text = next_value("--input-gate-threshold-db");
+            if (!error.empty()) return false;
+            double value = 0.0;
+            if (!parse_finite_double(text, value) ||
+                value < tabletfx::audio::global_audio::kMinGateThresholdDb ||
+                value > tabletfx::audio::global_audio::kMaxGateThresholdDb) {
+                error = "--input-gate-threshold-db requires a finite value from -80 through -20 dB";
+                return false;
+            }
+            options.global_audio_settings.input_gate_threshold_db = value;
+            options.gate_threshold_cli_override = true;
+            continue;
+        }
         if (argument == "--calibration-reference-recording") {
             const auto value = next_value("--calibration-reference-recording");
             if (!error.empty()) return false;
@@ -671,6 +773,18 @@ bool parse_options(int argc, char** argv, Options& options,
         return false;
     }
     const bool preset_mode = !options.preset_path.empty();
+    const bool has_global_audio_cli_override =
+        options.input_gain_cli_override || options.output_gain_cli_override ||
+        options.gate_enabled_cli_override ||
+        options.gate_threshold_cli_override;
+    if (has_global_audio_cli_override &&
+        (!preset_mode || options.list_ports || options.list_midi_ports ||
+         options.list_effects || options.list_scenes ||
+         options.list_cabinet_irs || options.list_nam_models ||
+         options.list_nam_packs)) {
+        error = "global audio CLI overrides require preset playback";
+        return false;
+    }
     if (options.list_midi_ports &&
         (options.list_ports || options.list_effects || options.list_scenes ||
          options.list_cabinet_irs || options.list_nam_models ||
@@ -1815,6 +1929,63 @@ bool handle_live_command(
         std::cout << tabletfx::audio::format_linux_jack_diagnostics_json(snapshot);
         return true;
     }
+    if (command.kind == LiveCommandKind::set_input_gain_db) {
+        if (!bridge.set_input_gain_db(command.gain_db)) {
+            std::cerr << "Global input gain command rejected: graph is not ready.\n";
+            return false;
+        }
+        auto settings = options.global_audio_settings;
+        settings.input_gain_db = bridge.input_gain_db();
+        persist_global_audio_settings(options, settings);
+        std::cout << "Global input gain set to " << bridge.input_gain_db()
+                  << " dB (10 ms ramp).\n";
+        return true;
+    }
+    if (command.kind == LiveCommandKind::set_output_gain_db) {
+        if (!bridge.set_output_gain_db(command.gain_db)) {
+            std::cerr << "Global output gain command rejected: graph is not ready.\n";
+            return false;
+        }
+        auto settings = options.global_audio_settings;
+        settings.output_gain_db = bridge.output_gain_db();
+        persist_global_audio_settings(options, settings);
+        std::cout << "Global output gain set to " << bridge.output_gain_db()
+                  << " dB (10 ms ramp).\n";
+        return true;
+    }
+    if (command.kind == LiveCommandKind::set_input_gate_enabled) {
+        if (!bridge.set_input_gate_enabled(command.gate_enabled)) {
+            std::cerr << "Global input gate command rejected: graph is not ready.\n";
+            return false;
+        }
+        auto settings = options.global_audio_settings;
+        settings.input_gate_enabled = bridge.input_gate_enabled();
+        persist_global_audio_settings(options, settings);
+        std::cout << "Global input gate "
+                  << (bridge.input_gate_enabled() ? "enabled" : "disabled")
+                  << " at " << bridge.input_gate_threshold_db() << " dB.\n";
+        return true;
+    }
+    if (command.kind == LiveCommandKind::set_input_gate_threshold) {
+        if (!bridge.set_input_gate_threshold_db(command.gate_threshold_db)) {
+            std::cerr << "Global input gate threshold command rejected: graph is not ready.\n";
+            return false;
+        }
+        auto settings = options.global_audio_settings;
+        settings.input_gate_threshold_db = bridge.input_gate_threshold_db();
+        persist_global_audio_settings(options, settings);
+        std::cout << "Global input gate threshold set to "
+                  << bridge.input_gate_threshold_db() << " dB.\n";
+        return true;
+    }
+    if (command.kind == LiveCommandKind::read_peaks) {
+        const float input_peak = bridge.take_input_peak();
+        const float output_peak = bridge.take_output_peak();
+        std::cout << "Input peak (post-trim, pre-gate): " << input_peak
+                  << " linear; output peak (post-graph): " << output_peak
+                  << " linear. Both holds reset.\n";
+        return true;
+    }
     if (command.kind == LiveCommandKind::midi_list_bindings) {
         if (session.midi_input_port == nullptr) {
             std::cerr << "MIDI bindings are unavailable without --midi-input-port.\n";
@@ -1987,6 +2158,11 @@ bool handle_live_command(
         }
         case LiveCommandKind::help:
         case LiveCommandKind::diagnostics:
+        case LiveCommandKind::set_input_gain_db:
+        case LiveCommandKind::set_output_gain_db:
+        case LiveCommandKind::set_input_gate_enabled:
+        case LiveCommandKind::set_input_gate_threshold:
+        case LiveCommandKind::read_peaks:
         case LiveCommandKind::midi_learn_preset:
         case LiveCommandKind::midi_clear_preset:
         case LiveCommandKind::midi_learn_pedal:
@@ -2414,6 +2590,19 @@ SessionResult run_session(Options& options, bool& open_failure_reported,
                       << "' for JACK at " << sample_rate << " Hz / quantum "
                       << quantum << ": " << error << "\n"
                       << "Playback has not started.\n";
+            jack_client_close(client);
+            return SessionResult::failed;
+        }
+        const auto& settings = options.global_audio_settings;
+        if (!session.preset_bridge->set_input_gain_db(
+                static_cast<float>(settings.input_gain_db)) ||
+            !session.preset_bridge->set_output_gain_db(
+                static_cast<float>(settings.output_gain_db)) ||
+            !session.preset_bridge->set_input_gate_threshold_db(
+                static_cast<float>(settings.input_gate_threshold_db)) ||
+            !session.preset_bridge->set_input_gate_enabled(
+                settings.input_gate_enabled)) {
+            std::cerr << "Could not apply bounded user-global audio settings.\n";
             jack_client_close(client);
             return SessionResult::failed;
         }
@@ -2859,6 +3048,42 @@ int main(int argc, char** argv) {
         print_effects();
         return 0;
     }
+
+    options.global_audio_settings_path =
+        default_global_audio_settings_path().value_or(std::filesystem::path{});
+    tabletfx::audio::global_audio::Settings stored_global_audio_settings;
+    const auto global_settings_load_status =
+        tabletfx::audio::global_audio::load_file_if_present(
+            options.global_audio_settings_path, stored_global_audio_settings, error);
+    options.global_audio_settings_store_invalid =
+        global_settings_load_status ==
+            tabletfx::audio::global_audio::FileLoadStatus::invalid;
+    if (options.global_audio_settings_store_invalid) {
+        std::cerr << "Warning: could not load global audio settings; using "
+                     "neutral defaults and leaving the existing file untouched: "
+                  << error << '\n';
+        error.clear();
+        options.global_audio_settings_save_warning_printed = true;
+    }
+    auto effective_global_audio_settings = stored_global_audio_settings;
+    if (options.input_gain_cli_override) {
+        effective_global_audio_settings.input_gain_db =
+            options.global_audio_settings.input_gain_db;
+    }
+    if (options.output_gain_cli_override) {
+        effective_global_audio_settings.output_gain_db =
+            options.global_audio_settings.output_gain_db;
+    }
+    if (options.gate_enabled_cli_override) {
+        effective_global_audio_settings.input_gate_enabled =
+            options.global_audio_settings.input_gate_enabled;
+    }
+    if (options.gate_threshold_cli_override) {
+        effective_global_audio_settings.input_gate_threshold_db =
+            options.global_audio_settings.input_gate_threshold_db;
+    }
+    options.global_audio_settings = stored_global_audio_settings;
+    persist_global_audio_settings(options, effective_global_audio_settings);
 
     std::optional<double> input_calibration_reference_db_u;
     const auto default_profile_path =

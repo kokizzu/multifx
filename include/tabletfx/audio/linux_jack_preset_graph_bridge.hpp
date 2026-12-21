@@ -80,6 +80,16 @@ public:
     }
     [[nodiscard]] std::string_view active_preset_id() const noexcept;
     [[nodiscard]] std::string_view active_scene_id() const noexcept;
+    [[nodiscard]] bool set_input_gain_db(float gain_db) noexcept;
+    [[nodiscard]] bool set_output_gain_db(float gain_db) noexcept;
+    [[nodiscard]] float input_gain_db() const noexcept;
+    [[nodiscard]] float output_gain_db() const noexcept;
+    [[nodiscard]] bool set_input_gate_enabled(bool enabled) noexcept;
+    [[nodiscard]] bool set_input_gate_threshold_db(float threshold_db) noexcept;
+    [[nodiscard]] bool input_gate_enabled() const noexcept;
+    [[nodiscard]] float input_gate_threshold_db() const noexcept;
+    [[nodiscard]] float take_input_peak() noexcept;
+    [[nodiscard]] float take_output_peak() noexcept;
     [[nodiscard]] std::size_t workspace_bytes() const noexcept;
     [[nodiscard]] std::size_t memory_bytes() const noexcept;
     [[nodiscard]] std::uint32_t oversized_callback_count() const noexcept {

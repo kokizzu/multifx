@@ -170,6 +170,14 @@ constexpr std::size_t kPhaseInvertWordCapacity =
 constexpr std::uint32_t kNamDocumentLimitBytes = 16U * 1024U * 1024U;
 constexpr std::size_t kNamErrorCapacity = 256U;
 constexpr std::size_t kNamPostProcessingValueCount = 19U;
+constexpr float kGlobalInputGateMinimumDb = -80.0F;
+constexpr float kGlobalInputGateMaximumDb = -20.0F;
+constexpr float kGlobalInputGateDefaultDb = -62.0F;
+constexpr float kGlobalInputGateHysteresisDb = 6.0F;
+constexpr float kGlobalInputGateDetectorReleaseMs = 20.0F;
+constexpr float kGlobalInputGateAttackMs = 2.0F;
+constexpr float kGlobalInputGateHoldMs = 30.0F;
+constexpr float kGlobalInputGateReleaseMs = 80.0F;
 
 [[nodiscard]] bool parse_nam_post_processing_values(
     const std::span<const float> values,
@@ -294,6 +302,19 @@ public:
               tabletfx::StudioPanDelayParameters{.bypass = true})),
           essex_vibe_(std::make_unique<tabletfx::EssexVibe>(
               static_cast<float>(sample_rate))) {
+        input_gate_detector_release_coefficient_ = std::exp(
+            -1.0F / (static_cast<float>(sample_rate_) *
+                     kGlobalInputGateDetectorReleaseMs * 0.001F));
+        input_gate_attack_coefficient_ = std::exp(
+            -1.0F / (static_cast<float>(sample_rate_) *
+                     kGlobalInputGateAttackMs * 0.001F));
+        input_gate_release_coefficient_ = std::exp(
+            -1.0F / (static_cast<float>(sample_rate_) *
+                     kGlobalInputGateReleaseMs * 0.001F));
+        input_gate_hold_duration_samples_ = static_cast<std::size_t>(
+            std::llround(static_cast<double>(sample_rate_) *
+                         kGlobalInputGateHoldMs * 0.001));
+        (void)set_input_gate_threshold_db(kGlobalInputGateDefaultDb);
         block_mix_percentages_.fill(
             tabletfx::audio::kDefaultBlockMixPercent);
         tabletfx::XR1GlobalEQParameters output_eq_defaults;
@@ -1500,7 +1521,6 @@ public:
         frames_ = frames;
         block_active_ = true;
         const std::size_t samples = static_cast<std::size_t>(frames) * channels_;
-        input_meter_.process(std::span<const float>(input_.data(), samples), channels_);
         signal_controls_.process_input(
             std::span<const float>(input_.data(), samples),
             std::span<float>(work_.data(), samples), channels_);
@@ -1543,7 +1563,6 @@ public:
                 work_[offset + 1U] = work_[offset];
             }
         }
-        std::copy_n(work_.begin(), samples, dry_.begin());
         lfo1_block_ = lfo1_controller_.begin_block(frames);
         return frames_;
     }
@@ -1606,6 +1625,15 @@ public:
         }
         if (pipeline_effect || extra_effect) {
             transition.end_block(audio_span, channels_);
+        }
+        if (index == 0U) {
+            // Slot 0 is the existing global input-trim stage. Keep its meter
+            // immediately after trim and before the independent route gate.
+            input_meter_.process(audio_span, channels_);
+            process_global_input_gate(audio_span);
+            // The dry/global-bypass path starts after route input processing
+            // too, so enabling bypass never removes the global gate.
+            std::copy_n(work_.begin(), samples, dry_.begin());
         }
         if (index == 4U) {
             pre_pedal_pitch_engine_.process_interleaved(
@@ -3040,6 +3068,10 @@ public:
         tuner_.reset();
         input_meter_.reset();
         output_meter_.reset();
+        global_input_gate_open_ = false;
+        global_input_gate_detector_envelope_ = 0.0F;
+        global_input_gate_hold_remaining_samples_ = 0U;
+        global_input_gate_gain_ = global_input_gate_enabled_ ? 0.0F : 1.0F;
         frames_ = 0;
         block_active_ = false;
         block_finished_ = false;
@@ -4702,6 +4734,75 @@ public:
 
     void ramp_input_gain(float gain_db) noexcept {
         static_cast<tabletfx::Gain*>(effects_[0].effect.get())->set_gain_db(gain_db);
+    }
+
+    [[nodiscard]] bool set_input_gate_enabled(bool enabled) noexcept {
+        global_input_gate_enabled_ = enabled;
+        return true;
+    }
+
+    [[nodiscard]] bool set_input_gate_threshold_db(float threshold_db) noexcept {
+        if (!std::isfinite(threshold_db)) return false;
+        global_input_gate_threshold_db_ = std::clamp(
+            threshold_db, kGlobalInputGateMinimumDb,
+            kGlobalInputGateMaximumDb);
+        global_input_gate_open_threshold_ = std::pow(
+            10.0F, global_input_gate_threshold_db_ * 0.05F);
+        global_input_gate_close_threshold_ =
+            global_input_gate_open_threshold_ * std::pow(
+                10.0F, -kGlobalInputGateHysteresisDb * 0.05F);
+        return true;
+    }
+
+    void process_global_input_gate(std::span<float> audio) noexcept {
+        const bool gate_active = global_input_gate_enabled_ ||
+                                 global_input_gate_gain_ != 1.0F;
+        if (!gate_active) return;
+        const std::size_t frames = audio.size() / channels_;
+        for (std::size_t frame = 0U; frame < frames; ++frame) {
+            const std::size_t offset = frame * channels_;
+            float frame_peak = 0.0F;
+            for (std::uint16_t channel = 0U; channel < channels_; ++channel) {
+                const float sample = audio[offset + channel];
+                if (std::isfinite(sample)) {
+                    frame_peak = std::max(frame_peak, std::abs(sample));
+                }
+            }
+            if (global_input_gate_enabled_) {
+                global_input_gate_detector_envelope_ = std::max(
+                    frame_peak, global_input_gate_detector_envelope_ *
+                        input_gate_detector_release_coefficient_);
+                if (global_input_gate_detector_envelope_ >=
+                    global_input_gate_open_threshold_) {
+                    global_input_gate_open_ = true;
+                    global_input_gate_hold_remaining_samples_ =
+                        input_gate_hold_duration_samples_;
+                } else if (global_input_gate_open_ &&
+                           global_input_gate_detector_envelope_ <
+                               global_input_gate_close_threshold_) {
+                    if (global_input_gate_hold_remaining_samples_ > 0U) {
+                        --global_input_gate_hold_remaining_samples_;
+                    } else {
+                        global_input_gate_open_ = false;
+                    }
+                }
+            }
+            const float target = global_input_gate_enabled_ &&
+                                 !global_input_gate_open_ ? 0.0F : 1.0F;
+            const float coefficient = target > global_input_gate_gain_
+                ? input_gate_attack_coefficient_
+                : input_gate_release_coefficient_;
+            global_input_gate_gain_ = target + coefficient *
+                (global_input_gate_gain_ - target);
+            if (std::abs(global_input_gate_gain_ - target) < 1.0e-6F) {
+                global_input_gate_gain_ = target;
+            }
+            for (std::uint16_t channel = 0U; channel < channels_; ++channel) {
+                float& sample = audio[offset + channel];
+                if (!std::isfinite(sample)) sample = 0.0F;
+                sample *= global_input_gate_gain_;
+            }
+        }
     }
 
     void ramp_output_gain(float gain_db) noexcept {
@@ -9036,6 +9137,18 @@ private:
     tabletfx::ChromaticTuner tuner_;
     tabletfx::LevelMeter input_meter_;
     tabletfx::LevelMeter output_meter_;
+    bool global_input_gate_enabled_ = false;
+    bool global_input_gate_open_ = false;
+    float global_input_gate_threshold_db_ = kGlobalInputGateDefaultDb;
+    float global_input_gate_open_threshold_ = 0.0F;
+    float global_input_gate_close_threshold_ = 0.0F;
+    float global_input_gate_detector_envelope_ = 0.0F;
+    float global_input_gate_gain_ = 1.0F;
+    float input_gate_detector_release_coefficient_ = 0.0F;
+    float input_gate_attack_coefficient_ = 0.0F;
+    float input_gate_release_coefficient_ = 0.0F;
+    std::size_t input_gate_hold_duration_samples_ = 0U;
+    std::size_t global_input_gate_hold_remaining_samples_ = 0U;
     tabletfx::PhaseInvert phase_invert_;
     std::array<std::uint64_t, kPhaseInvertWordCapacity> phase_invert_flags_{};
     tabletfx::CabinetIr cabinet_ir_;
@@ -9480,6 +9593,22 @@ TABLETFX_WASM_EXPORT void tf_chain_ramp_input_gain(void* opaque, float gain_db) 
     if (opaque != nullptr) {
         as_chain(opaque)->ramp_input_gain(gain_db);
     }
+}
+
+TABLETFX_WASM_EXPORT std::uint32_t tf_chain_set_input_gate_enabled(
+    void* opaque, std::uint32_t enabled) noexcept {
+    return opaque != nullptr &&
+                   as_chain(opaque)->set_input_gate_enabled(enabled != 0U)
+               ? 1U
+               : 0U;
+}
+
+TABLETFX_WASM_EXPORT std::uint32_t tf_chain_set_input_gate_threshold_db(
+    void* opaque, float threshold_db) noexcept {
+    return opaque != nullptr &&
+                   as_chain(opaque)->set_input_gate_threshold_db(threshold_db)
+               ? 1U
+               : 0U;
 }
 
 TABLETFX_WASM_EXPORT void tf_chain_ramp_output_gain(void* opaque, float gain_db) noexcept {

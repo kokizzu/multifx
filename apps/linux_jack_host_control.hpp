@@ -3,6 +3,7 @@
 #include "../include/tabletfx/audio/midi_controller.hpp"
 
 #include <charconv>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -18,6 +19,11 @@ enum class LiveCommandKind {
     select_base,
     select_scene,
     set_bypass,
+    set_input_gain_db,
+    set_output_gain_db,
+    set_input_gate_enabled,
+    set_input_gate_threshold,
+    read_peaks,
     next_cabinet_ir,
     diagnostics,
     midi_learn_preset,
@@ -32,6 +38,9 @@ struct LiveCommand {
     std::string scene_id;
     std::string stage_id;
     bool bypassed = false;
+    float gain_db = 0.0F;
+    bool gate_enabled = false;
+    float gate_threshold_db = -62.0F;
     std::uint32_t preset_slot = 0U;
     std::uint32_t pedal_slot = 0U;
 };
@@ -105,6 +114,38 @@ inline constexpr std::uint32_t kMaximumMidiEventsPerCallback =
     return !midi_learning_armed(controller);
 }
 
+[[nodiscard]] inline bool parse_gate_threshold_db(
+    const std::string_view text, float& threshold_db) noexcept {
+    if (text.empty()) return false;
+    float parsed = 0.0F;
+    const auto result = std::from_chars(
+        text.data(), text.data() + text.size(), parsed,
+        std::chars_format::general);
+    if (result.ec != std::errc{} || result.ptr != text.data() + text.size() ||
+        !std::isfinite(parsed) || parsed < -80.0F || parsed > -20.0F) {
+        return false;
+    }
+    threshold_db = parsed;
+    return true;
+}
+
+[[nodiscard]] inline bool parse_global_gain_db(
+    std::string_view text, float& gain_db) noexcept {
+    if (text.empty()) return false;
+    if (text.front() == '+') text.remove_prefix(1U);
+    if (text.empty()) return false;
+    float parsed = 0.0F;
+    const auto result = std::from_chars(
+        text.data(), text.data() + text.size(), parsed,
+        std::chars_format::general);
+    if (result.ec != std::errc{} || result.ptr != text.data() + text.size() ||
+        !std::isfinite(parsed) || parsed < -24.0F || parsed > 12.0F) {
+        return false;
+    }
+    gain_db = parsed;
+    return true;
+}
+
 // The JACK process callback uses this bounded helper to decode only supported
 // short messages and enqueue them for the serialized control thread.
 [[nodiscard]] inline bool enqueue_short_midi_message(
@@ -134,7 +175,9 @@ inline constexpr std::uint32_t kMaximumMidiEventsPerCallback =
     const auto action = next_token();
     if (action.empty()) {
         error = "enter a command: base, scene <ID>, "
-                "bypass <STAGE-ID> on|off, cabinet next, diagnostics, or help";
+                "input-gain <-24..12>, output-gain <-24..12>, "
+                "bypass <STAGE-ID> on|off, gate on|off, gate threshold <DB>, "
+                "meter, cabinet next, diagnostics, or help";
         return false;
     }
 
@@ -161,6 +204,32 @@ inline constexpr std::uint32_t kMaximumMidiEventsPerCallback =
         candidate.kind = LiveCommandKind::set_bypass;
         candidate.stage_id.assign(stage_id);
         candidate.bypassed = state == "on";
+    } else if (action == "input-gain" || action == "output-gain") {
+        if (!parse_global_gain_db(next_token(), candidate.gain_db)) {
+            error = "global gain must be a finite dB value from -24 through +12";
+            return false;
+        }
+        candidate.kind = action == "input-gain"
+            ? LiveCommandKind::set_input_gain_db
+            : LiveCommandKind::set_output_gain_db;
+    } else if (action == "gate") {
+        const auto operation = next_token();
+        if (operation == "on" || operation == "off") {
+            candidate.kind = LiveCommandKind::set_input_gate_enabled;
+            candidate.gate_enabled = operation == "on";
+        } else if (operation == "threshold") {
+            if (!parse_gate_threshold_db(
+                    next_token(), candidate.gate_threshold_db)) {
+                error = "gate threshold must be a finite dB value from -80 through -20";
+                return false;
+            }
+            candidate.kind = LiveCommandKind::set_input_gate_threshold;
+        } else {
+            error = "gate syntax is: gate on|off | gate threshold <-80..-20>";
+            return false;
+        }
+    } else if (action == "meter") {
+        candidate.kind = LiveCommandKind::read_peaks;
     } else if (action == "diagnostics") {
         candidate.kind = LiveCommandKind::diagnostics;
     } else if (action == "cabinet") {

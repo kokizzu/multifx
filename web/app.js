@@ -533,6 +533,7 @@ function makeDefaultXR1GlobalOutputEqParameters() {
 
 const XR1_GLOBAL_OUTPUT_EQ_PROFILE_STORAGE_KEY =
   "tabletfx.global-output-eq-profiles.v1";
+const GLOBAL_ROUTE_SETTINGS_STORAGE_KEY = "tabletfx.global-route-settings.v1";
 const XR1_GLOBAL_OUTPUT_EQ_PROFILE_DEFINITIONS = [
   { id: "flat", label: "Flat / no correction" },
   { id: "guitar-amp", label: "Guitar amp" },
@@ -705,6 +706,8 @@ const DEFAULT_PARAMETERS = {
   },
   inputGainDb: 0,
   outputGainDb: 0,
+  inputGateEnabled: false,
+  inputGateThresholdDb: -62,
   outputDsp: defaultOutputDspSettings(),
   primeGlobalEq: makeDefaultPrimeGlobalEqParameters(),
   primeRigWidthPercent: 100,
@@ -1017,6 +1020,52 @@ const DEFAULT_PARAMETERS = {
   filters: [80, 12000],
   pedalCompressor: [0.45, 0.45, 0.25, 0],
 };
+function readGlobalRouteSettings() {
+  const fallback = {
+    inputGainDb: 0,
+    outputGainDb: 0,
+    inputGateEnabled: false,
+    inputGateThresholdDb: -62,
+  };
+  try {
+    const stored = globalThis.localStorage.getItem(
+      GLOBAL_ROUTE_SETTINGS_STORAGE_KEY,
+    );
+    if (stored === null) return fallback;
+    const parsed = JSON.parse(stored);
+    const bounded = (value, minimum, maximum, defaultValue) => {
+      const number = Number(value);
+      return Number.isFinite(number)
+        ? Math.max(minimum, Math.min(maximum, number)) : defaultValue;
+    };
+    return {
+      inputGainDb: bounded(parsed?.inputGainDb, -24, 12, fallback.inputGainDb),
+      outputGainDb: bounded(parsed?.outputGainDb, -24, 12, fallback.outputGainDb),
+      inputGateEnabled: parsed?.inputGateEnabled === true,
+      inputGateThresholdDb: bounded(
+        parsed?.inputGateThresholdDb, -80, -20,
+        fallback.inputGateThresholdDb,
+      ),
+    };
+  } catch {
+    return fallback;
+  }
+}
+function persistGlobalRouteSettings() {
+  try {
+    globalThis.localStorage.setItem(GLOBAL_ROUTE_SETTINGS_STORAGE_KEY,
+      JSON.stringify({
+        inputGainDb: Number(DEFAULT_PARAMETERS.inputGainDb),
+        outputGainDb: Number(DEFAULT_PARAMETERS.outputGainDb),
+        inputGateEnabled: Boolean(DEFAULT_PARAMETERS.inputGateEnabled),
+        inputGateThresholdDb: Number(DEFAULT_PARAMETERS.inputGateThresholdDb),
+      }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+Object.assign(DEFAULT_PARAMETERS, readGlobalRouteSettings());
 DEFAULT_PARAMETERS.xr1GlobalOutputEqProfileState = loadXR1GlobalOutputEqProfileState();
 DEFAULT_PARAMETERS.xr1GlobalOutputEq = [
   ...DEFAULT_PARAMETERS.xr1GlobalOutputEqProfileState.profiles[
@@ -2326,8 +2375,20 @@ const modulationTap = document.querySelector("#modulation-tap");
 const panicMute = document.querySelector("#panic-mute");
 const inputTrim = document.querySelector("#input-trim-db");
 const inputTrimValue = document.querySelector("#input-trim-value");
+const inputGateEnabled = document.querySelector("#input-gate-enabled");
+const inputGateThreshold = document.querySelector("#input-gate-threshold-db");
+const inputGateThresholdValue = document.querySelector(
+  "#input-gate-threshold-value",
+);
 const outputGain = document.querySelector("#output-gain-db");
 const outputGainValue = document.querySelector("#output-gain-value");
+inputTrim.value = String(DEFAULT_PARAMETERS.inputGainDb);
+inputTrimValue.value = `${Number(DEFAULT_PARAMETERS.inputGainDb).toFixed(1)} dB`;
+inputGateEnabled.checked = Boolean(DEFAULT_PARAMETERS.inputGateEnabled);
+inputGateThreshold.value = String(DEFAULT_PARAMETERS.inputGateThresholdDb);
+inputGateThresholdValue.value = `${Number(DEFAULT_PARAMETERS.inputGateThresholdDb).toFixed(1)} dBFS`;
+outputGain.value = String(DEFAULT_PARAMETERS.outputGainDb);
+outputGainValue.value = `${Number(DEFAULT_PARAMETERS.outputGainDb).toFixed(1)} dB`;
 const outputModulationEnabled = document.querySelector("#output-modulation-enabled");
 const outputModulationType = document.querySelector("#output-modulation-type");
 const outputModulationRate = document.querySelector("#output-modulation-rate");
@@ -16215,6 +16276,32 @@ inputTrim.addEventListener("input", () => {
   inputTrimValue.value = `${value.toFixed(1)} dB`;
   if (workletNode) workletNode.port.postMessage({ type: "input-gain", value });
 });
+inputTrim.addEventListener("change", persistGlobalRouteSettings);
+
+function postGlobalInputGateSettings(requestId = -1) {
+  const thresholdDb = Math.max(-80, Math.min(-20, Number(inputGateThreshold.value)));
+  DEFAULT_PARAMETERS.inputGateEnabled = inputGateEnabled.checked;
+  DEFAULT_PARAMETERS.inputGateThresholdDb = thresholdDb;
+  inputGateThreshold.value = String(thresholdDb);
+  inputGateThresholdValue.value = `${thresholdDb.toFixed(1)} dBFS`;
+  const stateLabel = inputGateEnabled.closest("label")?.querySelector("output");
+  if (stateLabel) stateLabel.value = inputGateEnabled.checked ? "On" : "Off";
+  if (workletNode) {
+    workletNode.port.postMessage({
+      type: "input-gate-settings",
+      enabled: inputGateEnabled.checked,
+      thresholdDb,
+      requestId,
+    });
+  }
+}
+
+inputGateEnabled.addEventListener("change", () => {
+  postGlobalInputGateSettings();
+  persistGlobalRouteSettings();
+});
+inputGateThreshold.addEventListener("input", () => postGlobalInputGateSettings());
+inputGateThreshold.addEventListener("change", persistGlobalRouteSettings);
 
 function appendPrimeGlobalEqRange(parent, id, title, min, max, step, initial, format) {
   const label = document.createElement("label");
@@ -16985,6 +17072,7 @@ outputGain.addEventListener("input", () => {
   outputGainValue.value = `${value.toFixed(1)} dB`;
   if (workletNode) workletNode.port.postMessage({ type: "output-gain", value });
 });
+outputGain.addEventListener("change", persistGlobalRouteSettings);
 
 function setOutputDspUi(settings, post = false) {
   const next = parseBrowserOutputDspSettings(settings);
@@ -49137,6 +49225,272 @@ async function runNamModelWorkletBrowserSmokeTest(
   };
 }
 
+async function runGlobalInputStageBrowserSmokeTest(
+  reference, captureView, captureBuffer,
+) {
+  let originalNode = null;
+  const previousEffects = enabledEffects();
+  const previousRoute = {
+    inputGainDb: DEFAULT_PARAMETERS.inputGainDb,
+    outputGainDb: DEFAULT_PARAMETERS.outputGainDb,
+    inputGateEnabled: DEFAULT_PARAMETERS.inputGateEnabled,
+    inputGateThresholdDb: DEFAULT_PARAMETERS.inputGateThresholdDb,
+  };
+  const previousControls = [
+    inputTrim.value, outputGain.value, inputGateEnabled.checked,
+    inputGateThreshold.value,
+  ];
+  const previousTunerMuted = tunerMuteOutput.checked;
+  const previousRouteStorage = localStorage.getItem(
+    GLOBAL_ROUTE_SETTINGS_STORAGE_KEY,
+  );
+  const previousSceneStorage = localStorage.getItem(EFFECT_SCENE_STORAGE_KEY);
+  let requestId = 0;
+  const waitForGateApplied = (node, expectedRequestId) => new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      node.port.removeEventListener("message", onMessage);
+      reject(new Error("Timed out waiting for the global input gate acknowledgement."));
+    }, 5000);
+    const onMessage = (event) => {
+      if (event.data?.type !== "input-gate-applied" ||
+          event.data.requestId !== expectedRequestId) return;
+      clearTimeout(timeout);
+      node.port.removeEventListener("message", onMessage);
+      resolve(event.data);
+    };
+    node.port.addEventListener("message", onMessage);
+  });
+  const setGate = async (enabled, thresholdDb) => {
+    const node = workletNode;
+    if (!node) throw new Error("Global input gate test has no active Worklet.");
+    inputGateEnabled.checked = enabled;
+    inputGateThreshold.value = String(thresholdDb);
+    const id = ++requestId;
+    const resultPromise = waitForGateApplied(node, id);
+    postGlobalInputGateSettings(id);
+    const result = await resultPromise;
+    if (!result.accepted || result.requestId !== id ||
+        result.enabled !== enabled || result.thresholdDb !== thresholdDb ||
+        workletNode !== node || node !== originalNode) {
+      throw new Error(`Global input gate settings missed the live Worklet: ${JSON.stringify(result)}.`);
+    }
+    return result;
+  };
+  const capture = async (label) => {
+    const node = workletNode;
+    const token = ++requestId;
+    const resetPromise = new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        node.port.removeEventListener("message", onMessage);
+        reject(new Error(`Timed out resetting ${label} capture.`));
+      }, 5000);
+      const onMessage = (event) => {
+        if (event.data?.type !== "capture-reset-applied" ||
+            event.data.token !== token) return;
+        clearTimeout(timeout);
+        node.port.removeEventListener("message", onMessage);
+        resolve();
+      };
+      node.port.addEventListener("message", onMessage);
+    });
+    node.port.postMessage({ type: "capture-reset", token });
+    await resetPromise;
+    Atomics.store(captureView, 0, 0);
+    Atomics.store(captureView, 1, 0);
+    playbackOffset = 0;
+    playTask = startPlayback({
+      resetChain: true,
+      alignSourceStartOnQuantum: true,
+    });
+    await Promise.race([
+      playTask,
+      new Promise((_, reject) => setTimeout(
+        () => reject(new Error(`Timed out starting ${label} guitar playback.`)),
+        5000,
+      )),
+    ]);
+    await waitForCapture(captureView, reference.samples.length);
+    const samples = new Float32Array(captureBuffer)
+      .slice(0, reference.samples.length);
+    const meters = findLastNonSilentInputMeter();
+    const tuner = readLatestTuner();
+    await stopBrowserSmokePlaybackAndWait();
+    if (workletNode !== node || node !== originalNode) {
+      throw new Error(`The ${label} route control restarted the AudioWorklet.`);
+    }
+    return { samples, meters, tuner };
+  };
+  const summarize = (samples) => {
+    let squares = 0;
+    let peak = 0;
+    for (const sample of samples) {
+      if (!Number.isFinite(sample)) {
+        throw new Error("Global input gate produced non-finite guitar output.");
+      }
+      squares += sample * sample;
+      peak = Math.max(peak, Math.abs(sample));
+    }
+    return { rms: Math.sqrt(squares / Math.max(1, samples.length)), peak };
+  };
+  try {
+    if (!reference || reference.channels !== 2 || !decodedAudio ||
+        decodedAudio.numberOfChannels !== 2) {
+      throw new Error("Global input stage requires the local stereo Guitar-TECHS DI fixture.");
+    }
+    await audioContext.resume();
+    stopSource(false);
+    document.querySelectorAll("[data-effect]").forEach((box, index) => {
+      const enabled = index === 0;
+      box.checked = enabled;
+      workletNode?.port.postMessage({ type: "enable", index, value: enabled });
+    });
+    // Put the DI below the highest supported gate threshold so the closed
+    // gate test can silence it while the pre-gate meter stays live.
+    inputTrim.value = "-12";
+    inputTrim.dispatchEvent(new Event("input", { bubbles: true }));
+    inputTrim.dispatchEvent(new Event("change", { bubbles: true }));
+    outputGain.value = "0";
+    outputGain.dispatchEvent(new Event("input", { bubbles: true }));
+    outputGain.dispatchEvent(new Event("change", { bubbles: true }));
+    inputGateEnabled.checked = false;
+    inputGateThreshold.value = "-20";
+    inputGateThreshold.dispatchEvent(new Event("input", { bubbles: true }));
+    inputGateThreshold.dispatchEvent(new Event("change", { bubbles: true }));
+    if (inputGateThreshold.min !== "-80" || inputGateThreshold.max !== "-20" ||
+        inputGateEnabled.closest(".effect-row")) {
+      throw new Error("Global gate controls have invalid bounds or appear in the effect picker.");
+    }
+    const persisted = JSON.parse(localStorage.getItem(
+      GLOBAL_ROUTE_SETTINGS_STORAGE_KEY,
+    ) || "null");
+    if (!persisted || persisted.inputGainDb !== -12 ||
+        persisted.outputGainDb !== 0 || persisted.inputGateEnabled !== false ||
+        persisted.inputGateThresholdDb !== -20 ||
+        Object.keys(persisted).sort().join(",") !==
+          "inputGainDb,inputGateEnabled,inputGateThresholdDb,outputGainDb" ||
+        localStorage.getItem(EFFECT_SCENE_STORAGE_KEY) !== previousSceneStorage) {
+      throw new Error("Global route controls did not persist separately from effect scenes.");
+    }
+
+    await prepareProcessor(pendingProcessorOptions);
+    originalNode = workletNode;
+    if (!originalNode) {
+      throw new Error("Global input stage did not create its AudioWorklet.");
+    }
+    inputTrim.value = "-24";
+    inputTrim.dispatchEvent(new Event("input", { bubbles: true }));
+    await waitForBrowserSmokeWorkletBarrier(false);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const bypassed = await capture("bypassed");
+    const baseline = summarize(bypassed.samples);
+    const gateOpenAck = await setGate(true, -80);
+    persistGlobalRouteSettings();
+    const gateOpen = await capture("gate-open");
+    const gateOpenSummary = summarize(gateOpen.samples);
+    const thresholdAck = await setGate(true, -20);
+    persistGlobalRouteSettings();
+    const gated = await capture("gated");
+    const gatedSummary = summarize(gated.samples);
+    const gatedOutputToInputPeakRatio = gated.meters?.input.peak > 0
+      ? gated.meters.output.peak / gated.meters.input.peak : Infinity;
+    if (!bypassed.meters || !gated.meters ||
+        baseline.rms <= 1e-5 || baseline.peak <= 1e-5 ||
+        gateOpenSummary.rms < baseline.rms * 0.8 ||
+        gateOpen.meters.output.peak <= 1e-4 ||
+        gated.meters.input.peak <= 1e-4 ||
+        gatedOutputToInputPeakRatio >= 0.1 ||
+        gatedSummary.peak >= baseline.peak * 0.1 ||
+        gated.meters.output.invalidSamples !== 0 ||
+        gated.meters.input.invalidSamples !== 0) {
+      throw new Error(`Global gate or pre-gate meter regression failed: ${JSON.stringify({
+        baseline, gateOpenSummary, gatedSummary, gatedOutputToInputPeakRatio,
+        bypassedMeters: bypassed.meters, gatedMeters: gated.meters,
+      })}.`);
+    }
+    const tunerSame = bypassed.tuner && gated.tuner &&
+      bypassed.tuner.valid === gated.tuner.valid &&
+      bypassed.tuner.midiNote === gated.tuner.midiNote &&
+      Math.abs(bypassed.tuner.frequencyHz - gated.tuner.frequencyHz) <= 1 &&
+      Math.abs(bypassed.tuner.cents - gated.tuner.cents) <= 10;
+    if (!tunerSame) {
+      throw new Error(`The global input gate changed the raw-input tuner result: ${JSON.stringify({
+        bypassed: bypassed.tuner, gated: gated.tuner,
+      })}.`);
+    }
+    const tunerMuteGateAck = await setGate(true, -80);
+    tunerMuteOutput.checked = true;
+    updateTunerSettings();
+    await waitForBrowserSmokeWorkletBarrier(false);
+    const tunerMuted = await capture("tuner-muted");
+    const tunerMutedSummary = summarize(tunerMuted.samples);
+    if (!tunerMuted.meters || tunerMuted.meters.input.peak <= 0 ||
+        tunerMutedSummary.peak > 1e-8 ||
+        tunerMuted.meters.output.peak > 1e-8 ||
+        tunerMuted.meters.output.rms > 1e-8) {
+      throw new Error(`Final output meter did not follow tuner mute: ${JSON.stringify({
+        tunerMutedSummary, meters: tunerMuted.meters,
+      })}.`);
+    }
+    return {
+      fixture: "local stereo Guitar-TECHS DI",
+      channels: reference.channels,
+      frames: reference.frames,
+      thresholdAck,
+      baseline,
+      gateOpenAck,
+      tunerMuteGateAck,
+      gateOpen: gateOpenSummary,
+      gated: gatedSummary,
+      preGateInputMeterPeak: gated.meters.input.peak,
+      gatedOutputToInputPeakRatio,
+      postGateOutputMeter: gated.meters.output,
+      tunerMuteOutputMeter: tunerMuted.meters.output,
+      tunerMuteCapturePeak: tunerMutedSummary.peak,
+      tunerUnchangedFromRawInput: true,
+      sameWorkletAcrossParameterChanges: workletNode === originalNode,
+      globalRouteSettingsPersistedOutsideEffectScenes: true,
+    };
+  } finally {
+    stopSource(false);
+    inputTrim.value = previousControls[0];
+    outputGain.value = previousControls[1];
+    inputGateEnabled.checked = previousControls[2];
+    inputGateThreshold.value = previousControls[3];
+    tunerMuteOutput.checked = previousTunerMuted;
+    DEFAULT_PARAMETERS.inputGainDb = previousRoute.inputGainDb;
+    DEFAULT_PARAMETERS.outputGainDb = previousRoute.outputGainDb;
+    DEFAULT_PARAMETERS.inputGateEnabled = previousRoute.inputGateEnabled;
+    DEFAULT_PARAMETERS.inputGateThresholdDb = previousRoute.inputGateThresholdDb;
+    inputTrim.dispatchEvent(new Event("input", { bubbles: true }));
+    outputGain.dispatchEvent(new Event("input", { bubbles: true }));
+    updateTunerSettings();
+    if (workletNode) {
+      const restoreId = ++requestId;
+      const restorePromise = waitForGateApplied(workletNode, restoreId);
+      postGlobalInputGateSettings(restoreId);
+      await restorePromise;
+      document.querySelectorAll("[data-effect]").forEach((box, index) => {
+        box.checked = previousEffects[index];
+        workletNode.port.postMessage({
+          type: "enable", index, value: previousEffects[index],
+        });
+      });
+      workletNode.port.postMessage({ type: "reset" });
+      await waitForBrowserSmokeWorkletBarrier(false);
+    }
+    if (previousRouteStorage === null) {
+      localStorage.removeItem(GLOBAL_ROUTE_SETTINGS_STORAGE_KEY);
+    } else {
+      localStorage.setItem(
+        GLOBAL_ROUTE_SETTINGS_STORAGE_KEY, previousRouteStorage,
+      );
+    }
+    if (localStorage.getItem(EFFECT_SCENE_STORAGE_KEY) !== previousSceneStorage) {
+      throw new Error("Global route test changed the saved effect-scene document.");
+    }
+  }
+}
+
 async function runEffectSwitchContinuityBrowserSmokeTest(
   reference, captureView, captureBuffer, options = {},
 ) {
@@ -58963,10 +59317,14 @@ async function runBrowserSelfTest() {
       new URLSearchParams(location.search).get("selftest") === "stadium-tap-chorus";
     const multibandCompressorFocusedOnly =
       new URLSearchParams(location.search).get("selftest") === "multiband-compressor";
+    const globalInputStageFocusedOnly =
+      new URLSearchParams(location.search).get("selftest") ===
+      "global-input-stage";
     const guitarGraphicEQFocusedOnly =
       new URLSearchParams(location.search).get("selftest") === "guitar-graphic-eq";
         if (!focusedEffectOnly && !multibandCompressorFocusedOnly &&
-        !guitarGraphicEQFocusedOnly && (EFFECT_NAMES.length !== effectRows.length ||
+        !globalInputStageFocusedOnly && !guitarGraphicEQFocusedOnly &&
+        (EFFECT_NAMES.length !== effectRows.length ||
         (effectMemory.length > 0 && effectMemory.length !== EFFECT_NAMES.length) ||
         effectIds.join(",") !== expectedEffectIds.join(",") || initialEffectState[28] ||
         EFFECT_NAMES[64] !== "Auto-Swell Delay · project-authored" ||
@@ -61436,6 +61794,13 @@ async function runBrowserSelfTest() {
         "fractal-custom-shifter") {
       initialEnabled[146] = false;
     }
+    const globalInputStageSelftest =
+      new URLSearchParams(location.search).get("selftest") ===
+      "global-input-stage";
+    if (globalInputStageSelftest) {
+      initialEnabled.fill(false);
+      initialEnabled[0] = true;
+    }
     const testOptions = {
       enabled: initialEnabled,
       inputMuted: false,
@@ -61444,6 +61809,8 @@ async function runBrowserSelfTest() {
       parameters: {
         inputGainDb: 2,
         outputGainDb: -1,
+        inputGateEnabled: false,
+        inputGateThresholdDb: -62,
         stereoCrossover: { ...DEFAULT_PARAMETERS.stereoCrossover },
         doubleTake: [3, 0.65, 0.55, 0.75, 0.45, 0],
         eq5Graphic: [2, -3, 6, -3, 2, 0],
@@ -61966,6 +62333,22 @@ async function runBrowserSelfTest() {
         5000,
       )),
     ]);
+      if (new URLSearchParams(location.search).get("selftest") ===
+          "global-input-stage") {
+        testResult.textContent = "Checking global gate, route persistence, raw tuner input, and meters with local stereo Guitar-TECHS DI…";
+        const globalInputStage = await runGlobalInputStageBrowserSmokeTest(
+          reference, captureView, captureBuffer,
+        );
+        testResult.dataset.status = "passed";
+        testResult.textContent = JSON.stringify({
+          result: "passed",
+          browser: navigator.userAgent,
+          sampleRate: audioContext.sampleRate,
+          ...globalInputStage,
+        });
+        document.title = "PASS · TabletFX global input stage test";
+        return;
+      }
       const convolutionIrSelftest =
         new URLSearchParams(location.search).get("selftest");
       if (convolutionIrSelftest === "convolution-ir-opus") {
@@ -62084,6 +62467,10 @@ async function runBrowserSelfTest() {
             return new ArrayBuffer(0);
           },
         };
+    if (globalInputStageSelftest) {
+      testOptions.parameters.inputGainDb = 0;
+      testOptions.parameters.outputGainDb = 0;
+    }
         try {
           await loadConvolutionIRFile(oversizedFile);
         } catch (error) {

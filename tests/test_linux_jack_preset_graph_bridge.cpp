@@ -1909,6 +1909,120 @@ bool test_delay_tail_rejection_preserves_active_graph() {
                   "active delay continues with finite allocation-free output after rejection");
 }
 
+bool test_global_gate_and_peaks_on_linux_jack_bridge() {
+    LinuxJackPresetGraphBridge bridge;
+    std::string error;
+    const auto document = boost_preset("preset.jack.global-gate", 0.0);
+    if (!expect(bridge.prepare(document, {}, 48000U, 2U, 128U, error),
+                "prepare Linux JACK bridge for global gate controls")) {
+        return false;
+    }
+    const auto prepared_memory = bridge.memory_bytes();
+    if (!expect(!bridge.input_gate_enabled() &&
+                    std::abs(bridge.input_gate_threshold_db() + 62.0F) < 1.0e-4F,
+                "Linux JACK global gate starts disabled at the default threshold")) {
+        return false;
+    }
+
+    std::array<float, 128U> left{};
+    std::array<float, 128U> right{};
+    std::array<float, 128U> out_left{};
+    std::array<float, 128U> out_right{};
+    left.fill(0.0005F);
+    right.fill(0.0005F);
+    const std::array<const float*, 2U> low_inputs{left.data(), right.data()};
+    const std::array<float*, 2U> outputs{out_left.data(), out_right.data()};
+    bridge.process(low_inputs, outputs, 128U);
+    if (!expect(!bridge.callback_failed() &&
+                    std::abs(out_left.back() - 0.0005F) < 1.0e-7F &&
+                    std::abs(bridge.take_input_peak() - 0.0005F) < 1.0e-7F &&
+                    std::abs(bridge.take_output_peak() - 0.0005F) < 1.0e-7F,
+                "disabled gate preserves Float32 audio and reports both boundary peaks")) {
+        return false;
+    }
+    if (!expect(bridge.take_input_peak() == 0.0F &&
+                    bridge.take_output_peak() == 0.0F,
+                "reading the Linux JACK peak meters resets their holds")) {
+        return false;
+    }
+
+    if (!expect(bridge.set_input_gain_db(-6.0F) &&
+                    bridge.set_output_gain_db(6.0F) &&
+                    std::abs(bridge.input_gain_db() + 6.0F) < 1.0e-4F &&
+                    std::abs(bridge.output_gain_db() - 6.0F) < 1.0e-4F,
+                "Linux JACK exposes the bounded global input and output level targets")) {
+        return false;
+    }
+    allocations.store(0U, std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    bool gain_callbacks_ok = true;
+    for (std::size_t block = 0U; block < 5U; ++block) {
+        bridge.process(low_inputs, outputs, 128U);
+        gain_callbacks_ok = gain_callbacks_ok && !bridge.callback_failed();
+    }
+    count_allocations.store(false, std::memory_order_release);
+    if (!expect(gain_callbacks_ok &&
+                    allocations.load(std::memory_order_relaxed) == 0U,
+                "10 ms global level ramps allocate nothing in JACK callbacks")) {
+        return false;
+    }
+    (void)bridge.take_input_peak();
+    (void)bridge.take_output_peak();
+    bridge.process(low_inputs, outputs, 128U);
+    const float trimmed_low = 0.0005F * std::pow(10.0F, -6.0F / 20.0F);
+    if (!expect(std::abs(bridge.take_input_peak() - trimmed_low) < 1.0e-7F &&
+                    std::abs(bridge.take_output_peak() - 0.0005F) < 1.0e-7F,
+                "gain ramps preserve one Float32 chain and meter post-trim/post-output values")) {
+        return false;
+    }
+
+    if (!expect(bridge.set_input_gate_threshold_db(-40.0F) &&
+                    bridge.set_input_gate_enabled(true) &&
+                    bridge.input_gate_enabled() &&
+                    bridge.input_gate_threshold_db() == -40.0F,
+                "Linux JACK exposes global gate enable and threshold controls")) {
+        return false;
+    }
+    allocations.store(0U, std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    bool callback_ok = true;
+    for (std::size_t block = 0U; block < 150U; ++block) {
+        bridge.process(low_inputs, outputs, 128U);
+        callback_ok = callback_ok && !bridge.callback_failed();
+    }
+    count_allocations.store(false, std::memory_order_release);
+    if (!expect(callback_ok && allocations.load(std::memory_order_relaxed) == 0U,
+                "gate detector and peak holds add no JACK callback allocations")) {
+        return false;
+    }
+    const float post_trim_pre_gate_peak = bridge.take_input_peak();
+    const float transition_output_peak = bridge.take_output_peak();
+    bridge.process(low_inputs, outputs, 128U);
+    if (!expect(std::abs(out_left.back()) < 1.0e-5F &&
+                    std::abs(post_trim_pre_gate_peak - trimmed_low) < 1.0e-7F &&
+                    transition_output_peak <= 0.00051F &&
+                    bridge.take_output_peak() < 1.0e-5F,
+                "sub-threshold input fades out while its pre-gate meter remains active")) {
+        return false;
+    }
+
+    left.fill(0.5F);
+    right.fill(0.5F);
+    const float trimmed_high = 0.5F * std::pow(10.0F, -6.0F / 20.0F);
+    for (std::size_t block = 0U; block < 8U; ++block) {
+        bridge.process(low_inputs, outputs, 128U);
+        callback_ok = callback_ok && !bridge.callback_failed();
+    }
+    if (!expect(callback_ok && out_left.back() > 0.49F &&
+                    std::abs(bridge.take_input_peak() - trimmed_high) < 1.0e-6F &&
+                    bridge.take_output_peak() > 0.49F &&
+                    bridge.memory_bytes() == prepared_memory,
+                "above-threshold guitar signal opens the gate with bounded prepared memory")) {
+        return false;
+    }
+    return true;
+}
+
 bool test_oversized_callback_dry_through_requests_reprepare() {
     constexpr std::size_t kCapacity = 128U;
     constexpr std::uint32_t kOversized = 129U;
@@ -2038,6 +2152,7 @@ int main() {
         !test_linux_nam_library_saved_stage_assignment() ||
         !test_user_supplied_nam_preset_uses_asset_root() ||
         !test_delay_tail_rejection_preserves_active_graph() ||
+        !test_global_gate_and_peaks_on_linux_jack_bridge() ||
         !test_oversized_callback_dry_through_requests_reprepare() ||
         !test_large_jack_block_is_split_into_bounded_graph_calls()) {
         return 1;

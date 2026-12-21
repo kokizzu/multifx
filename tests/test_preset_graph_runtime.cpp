@@ -3045,6 +3045,98 @@ void test_global_input_output_gain_is_smoothed_bounded_and_gapless() {
             "global output level survives preset-scene graph replacement");
 }
 
+void test_global_input_gate_and_peak_holds_are_gapless() {
+    PresetGraphRuntime unconfigured;
+    require(!unconfigured.set_input_gate_enabled(true) &&
+                !unconfigured.set_input_gate_threshold_db(-62.0F),
+            "global input gate controls reject writes before configuration");
+
+    PresetGraphRuntime runtime;
+    std::string error;
+    const auto preset = document("preset.global-input-stage", {});
+    require(runtime.configure(48000.0F, 2U, 128U, error),
+            "global input-stage graph configures");
+    require(runtime.load_initial(preset, {}, error),
+            "global input-stage graph loads before playback");
+    require(!runtime.input_gate_enabled() &&
+                std::abs(runtime.input_gate_threshold_db() + 62.0F) < 1.0e-4F,
+            "global input gate defaults off at the documented threshold");
+
+    const std::size_t prepared_memory = runtime.memory_bytes();
+    std::array<float, 256U> input{};
+    std::array<float, 256U> output{};
+    input.fill(0.25F);
+    require(runtime.process(input, output),
+            "global peak hold processes the shared Float32 graph");
+    input.fill(0.125F);
+    require(runtime.process(input, output),
+            "global peak hold tracks consecutive lower-level callbacks");
+    require(std::abs(runtime.take_input_peak() - 0.25F) < 1.0e-6F &&
+                std::abs(runtime.take_output_peak() - 0.25F) < 1.0e-6F,
+            "input and final-output peaks are held until consumed");
+    require(runtime.take_input_peak() == 0.0F &&
+                runtime.take_output_peak() == 0.0F,
+            "taking a global peak clears only its held value");
+
+    require(runtime.set_input_gate_threshold_db(-40.0F) &&
+                runtime.input_gate_threshold_db() == -40.0F &&
+                runtime.set_input_gate_threshold_db(-100.0F) &&
+                runtime.input_gate_threshold_db() == -80.0F &&
+                runtime.set_input_gate_threshold_db(0.0F) &&
+                runtime.input_gate_threshold_db() == -20.0F &&
+                !runtime.set_input_gate_threshold_db(
+                    std::numeric_limits<float>::quiet_NaN()) &&
+                runtime.input_gate_threshold_db() == -20.0F,
+            "global input-gate threshold is bounded and rejects non-finite values");
+    require(runtime.set_input_gate_threshold_db(-40.0F) &&
+                runtime.set_input_gate_enabled(true),
+            "global input gate accepts a live threshold and enable change");
+    input.fill(0.0005F);
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    bool callbacks_ok = true;
+    for (std::size_t block = 0U; block < 150U; ++block) {
+        callbacks_ok = runtime.process(input, output) && callbacks_ok;
+    }
+    count_allocations.store(false, std::memory_order_release);
+    require(callbacks_ok &&
+                allocation_count.load(std::memory_order_relaxed) ==
+                    allocations_before,
+            "global input-gate processing succeeds without callback allocations");
+    require(std::abs(output.back()) < 1.0e-5F,
+            "below-threshold input fades to the configured closed gate state");
+    require(std::abs(runtime.take_input_peak() - 0.0005F) < 1.0e-6F,
+            "input peak is measured after trim and before gate attenuation");
+
+    input.fill(0.5F);
+    for (std::size_t block = 0U; block < 8U; ++block) {
+        require(runtime.process(input, output),
+                "above-threshold input opens the global gate smoothly");
+    }
+    require(output.back() > 0.49F,
+            "open gate preserves above-threshold input after its attack ramp");
+    const float held_output_peak = runtime.take_output_peak();
+    require(std::abs(held_output_peak - 0.5F) < 2.0e-5F,
+            "output peak sees the post-gate signal");
+    require(runtime.memory_bytes() == prepared_memory,
+            "global gate and peak updates use no sample workspace");
+
+    auto next = preset;
+    next.id = "preset.global-input-stage.next";
+    require(runtime.request(next, {}, GraphTailPolicy::cut(), error),
+            "replacement graph prepares with global input-stage settings active");
+    bool audible = true;
+    for (std::size_t block = 0U; block < 2U; ++block) {
+        audible = runtime.process(input, output) && audible;
+        for (const float sample : output) {
+            audible = audible && std::isfinite(sample) && sample > 0.49F;
+        }
+    }
+    require(audible && runtime.input_gate_enabled() && runtime.reclaim_retired(),
+            "global gate settings survive an audible preset graph replacement");
+}
+
 } // namespace
 
 void* operator new(std::size_t size) {
@@ -3089,6 +3181,7 @@ int main() {
         test_preset_graph_applies_persisted_nam_quality_choice();
         test_user_supplied_nam_stage_in_versioned_graph();
         test_global_input_output_gain_is_smoothed_bounded_and_gapless();
+        test_global_input_gate_and_peak_holds_are_gapless();
     } catch (const std::exception& error) {
         count_allocations.store(false, std::memory_order_release);
         std::cerr << error.what() << '\n';

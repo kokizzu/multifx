@@ -160,9 +160,13 @@ def main() -> int:
             ("Usage:", "Controls:", "switch to the next loaded preset",
              "edit a selected stage's numeric or choice parameter",
              "move the selected stage left / right",
+             "--input-gate on|off", "--input-gate-threshold-db -80..-20",
+             "g       toggle the global input gate",
+             "v       consume and display post-trim input / final output peaks",
              "--list-nam-packs", "--nam-pack-model SOURCE LABEL",
              "--nam-pack-assign PACK_ID SHA256 STAGE_ID",
              "--input-calibration-profile FILE",
+             "Global gains and input gate default to %LOCALAPPDATA%\\Multifx\\global-audio.json",
              "Input calibration defaults to %LOCALAPPDATA%\\Multifx\\input-calibration.json",
              "--calibration-reference-recording WAV",
              "--calibration-reference-source manual|manufacturer"),
@@ -201,6 +205,26 @@ def main() -> int:
             return 1
         missing_preset = Path(prefix) / "not-created-by-preset-host-test.json"
         wine_missing_preset = "Z:" + str(missing_preset).replace("/", "\\")
+        if not run_case(
+            wine, environment,
+            ["--preset", wine_missing_preset,
+             "--input-gain-db", "-24", "--output-gain-db", "12",
+             "--input-gate", "on", "--input-gate-threshold-db", "-40"],
+            1,
+            ("Could not load preset",), "stderr"
+        ):
+            return 1
+        for arguments, expected in (
+            (["--input-gain-db", "-24.1"], "--input-gain-db requires"),
+            (["--output-gain-db", "12.1"], "--output-gain-db requires"),
+            (["--input-gate", "maybe"], "--input-gate must be on or off"),
+            (["--input-gate-threshold-db", "-81"],
+             "--input-gate-threshold-db requires"),
+        ):
+            if not run_case(
+                wine, environment, arguments, 2, (expected,), "stderr"
+            ):
+                return 1
         if not run_case(
             wine, environment, ["--preset", wine_missing_preset], 1,
             ("Could not load preset",), "stderr"
@@ -753,7 +777,8 @@ def main() -> int:
 
     print(
         "Windows preset-host CLI smoke test passed (self-contained runtime, "
-        "help, invalid options, required arguments, calibration option validation, "
+        "help, invalid options, required arguments, bounded global gain/gate options, "
+        "calibration option validation, "
         "missing-file paths, loaded-preset Save As protection, NAM import/list, "
         "transactional NAM pack import/list, "
         "exact-hash assignment, and failure rollback)"

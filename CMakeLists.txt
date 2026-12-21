@@ -18,6 +18,7 @@ add_library(tabletfx_core
     src/audio/phrase_looper_slots.cpp
     src/audio/preset_document.cpp
     src/audio/input_calibration_profile.cpp
+    src/audio/global_audio_settings.cpp
     src/audio/input_calibration_measurement.cpp
     src/audio/output_dsp.cpp
     src/audio/preset_graph_runtime.cpp
@@ -917,6 +918,13 @@ if(BUILD_TESTING)
         PRIVATE tabletfx_core)
     add_test(NAME tabletfx_input_calibration_profile_tests
         COMMAND tabletfx_input_calibration_profile_tests)
+
+    add_executable(tabletfx_global_audio_settings_tests
+        tests/test_global_audio_settings.cpp)
+    target_link_libraries(tabletfx_global_audio_settings_tests
+        PRIVATE tabletfx_core)
+    add_test(NAME tabletfx_global_audio_settings_tests
+        COMMAND tabletfx_global_audio_settings_tests)
 
     add_executable(tabletfx_input_calibration_measurement_tests
         tests/test_input_calibration_measurement.cpp)

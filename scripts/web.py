@@ -186,6 +186,8 @@ def build_web() -> None:
         "_tf_chain_set_pitch_expression",
         "_tf_chain_set_filters",
         "_tf_chain_set_pedal_compressor", "_tf_chain_set_input_gain",
+        "_tf_chain_set_input_gate_enabled",
+        "_tf_chain_set_input_gate_threshold_db",
         "_tf_chain_set_output_gain", "_tf_chain_ramp_input_gain",
         "_tf_chain_ramp_output_gain", "_tf_chain_process_output_gain",
         "_tf_chain_process_output_limiter", "_tf_chain_set_volume_pedal",
@@ -2091,7 +2093,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                   spectral_reverb_only: bool = False,
                   chamber_reverb_only: bool = False,
                   dattorro_reverb_only: bool = False,
-                  plate_reverb_tone_only: bool = False) -> None:
+                  plate_reverb_tone_only: bool = False,
+                  global_input_stage_only: bool = False) -> None:
     effect_switch_continuity_only = (
         effect_switch_continuity_only or mbc_peak_maximize_scene_only
     )
@@ -2155,9 +2158,10 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             raise SystemExit(
                 "Focused XR1 Global Output EQ browser test requires the local prerecorded guitar DI fixture."
             )
-        if effect_switch_continuity_only and prerecorded_guitar_source is None:
+        if (effect_switch_continuity_only or global_input_stage_only) and \
+                prerecorded_guitar_source is None:
             raise SystemExit(
-                "Effect-switch continuity browser test requires the local prerecorded stereo Guitar-TECHS DI fixture."
+                "Effect-switch continuity and global input-stage browser tests require the local prerecorded stereo Guitar-TECHS DI fixture."
             )
         if nam_model_worklet_only and prerecorded_guitar_source is None:
             raise SystemExit(
@@ -2969,6 +2973,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=effect-switch-continuity"
             if mbc_peak_maximize_scene_only:
                 url += "&mbcPeakMaximizeSceneOnly=1"
+        elif global_input_stage_only:
+            url = base_url + "/web/index.html?selftest=global-input-stage"
         elif session_recorder_only:
             url = base_url + "/web/index.html?selftest=tonegrid-session-recorder"
         elif multi_delay_echo_drive_only:
@@ -3496,6 +3502,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                 or ladder_filter_only
                 or stereo_harmonic_tremolo_only
                 or ratchet_only or effect_switch_continuity_only or tone_tilt_only
+                or global_input_stage_only
                 or nam_model_worklet_only
                 or session_recorder_only
                 or nonlinear_reverb_only
@@ -3920,6 +3927,7 @@ def main() -> None:
         "test-stereo-harmonic-tremolo",
         "test-ratchet",
         "test-effect-switch-continuity",
+        "test-global-input-stage",
         "test-mbc-peak-maximize-scene",
         "test-session-recorder",
         "test-multi-delay-echo-drive",
@@ -4068,6 +4076,8 @@ def main() -> None:
         browser_test(ratchet_only=True)
     elif action == "test-effect-switch-continuity":
         browser_test(effect_switch_continuity_only=True)
+    elif action == "test-global-input-stage":
+        browser_test(global_input_stage_only=True)
     elif action == "test-mbc-peak-maximize-scene":
         browser_test(mbc_peak_maximize_scene_only=True)
     elif action == "test-session-recorder":

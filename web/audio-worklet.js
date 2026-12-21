@@ -890,6 +890,14 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       module._tf_chain_set_tuner_muted(this.chain, config.tunerMuted ? 1 : 0);
       module._tf_chain_set_input_gain(this.chain, parameters.inputGainDb ?? 0);
       module._tf_chain_set_output_gain(this.chain, parameters.outputGainDb ?? 0);
+      const inputGateThresholdDb = Number(parameters.inputGateThresholdDb ?? -62);
+      if (module._tf_chain_set_input_gate_threshold_db(
+        this.chain, inputGateThresholdDb,
+      ) !== 1 || module._tf_chain_set_input_gate_enabled(
+        this.chain, parameters.inputGateEnabled ? 1 : 0,
+      ) !== 1) {
+        throw new Error("WASM rejected the global input-gate settings.");
+      }
       const cabinetIrFilters = parameters.cabinetIrFilters || [0, 80, 0, 12000];
       module._tf_chain_set_cabinet_ir_filters(
         this.chain,
@@ -4626,6 +4634,23 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.module._tf_chain_set_tuner_muted(this.chain, message.muted ? 1 : 0);
     } else if (message.type === "input-gain" && this.ready) {
       this.module._tf_chain_ramp_input_gain(this.chain, Number(message.value));
+    } else if (message.type === "input-gate-settings" && this.ready) {
+      const thresholdDb = Number(message.thresholdDb);
+      const enabled = Boolean(message.enabled);
+      const accepted = Number.isFinite(thresholdDb) &&
+        this.module._tf_chain_set_input_gate_threshold_db(
+          this.chain, thresholdDb,
+        ) === 1 && this.module._tf_chain_set_input_gate_enabled(
+          this.chain, enabled ? 1 : 0,
+        ) === 1;
+      this.port.postMessage({
+        type: "input-gate-applied",
+        requestId: Number.isSafeInteger(message.requestId) ? message.requestId : -1,
+        accepted,
+        enabled,
+        thresholdDb: Math.max(-80, Math.min(-20, thresholdDb)),
+        captureSampleCount: this.captureOffset,
+      });
     } else if (message.type === "output-gain" && this.ready) {
       this.module._tf_chain_ramp_output_gain(this.chain, Number(message.value));
     } else if (message.type === "output-dsp" && this.ready) {

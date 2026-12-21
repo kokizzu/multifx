@@ -1,6 +1,7 @@
 #include "tabletfx/audio/preset_document.hpp"
 #include "tabletfx/audio/cabinet_ir_preset_attachment.hpp"
 #include "tabletfx/audio/input_calibration_profile.hpp"
+#include "tabletfx/audio/global_audio_settings.hpp"
 #include "tabletfx/audio/midi_binding_document.hpp"
 #include "tabletfx/audio/midi_controller.hpp"
 #include "tabletfx/audio/preset_tail_budget.hpp"
@@ -56,6 +57,7 @@ struct Options final {
     std::vector<std::filesystem::path> preset_paths;
     std::filesystem::path save_as_path;
     std::filesystem::path input_calibration_profile_path;
+    std::filesystem::path global_audio_settings_path;
     std::filesystem::path midi_bindings_path;
     std::filesystem::path calibration_reference_recording_path;
     std::filesystem::path cabinet_ir_user_library_path;
@@ -90,6 +92,10 @@ struct Options final {
     std::optional<std::string> nam_import_attribution;
     std::string nam_runtime_stage_id;
     std::optional<std::size_t> midi_input_index;
+    float input_gain_db = 0.0F;
+    float output_gain_db = 0.0F;
+    float input_gate_threshold_db = -62.0F;
+    global_audio::Settings global_audio_settings;
     std::size_t calibration_recording_channel = 0U;
     double calibration_reference_level_dbu = 0.0;
     double calibration_tone_frequency_hz = 1000.0;
@@ -101,6 +107,13 @@ struct Options final {
     bool list_nam_models = false;
     bool import_nam_pack = false;
     bool list_nam_packs = false;
+    bool input_gate_enabled = false;
+    bool input_gain_cli_override = false;
+    bool output_gain_cli_override = false;
+    bool gate_enabled_cli_override = false;
+    bool gate_threshold_cli_override = false;
+    bool global_audio_settings_store_invalid = false;
+    bool global_audio_settings_save_warning_printed = false;
     bool help = false;
 };
 
@@ -119,6 +132,8 @@ void print_usage(const char* executable) {
     std::cout << "Usage: " << executable
               << " --preset FILE [--preset FILE ...] [--scene ID]"
                  " [--save-as FILE] [--input-calibration-profile FILE]\n"
+                 " [--input-gain-db -24..12] [--output-gain-db -24..12]"
+                 " [--input-gate on|off] [--input-gate-threshold-db -80..-20]\n"
                  " [--midi-input INDEX] [--midi-bindings FILE]"
                  " [--list-midi-inputs]\n"
                  " [--cabinet-ir-library-user DIR]"
@@ -178,6 +193,8 @@ void print_usage(const char* executable) {
               << "  k       learn a MIDI message for the selected stage slot\n"
               << "  r       reload MIDI bindings from disk when Learn is idle\n"
               << "  x       cancel MIDI Learn\n"
+              << "  g       toggle the global input gate\n"
+              << "  v       consume and display post-trim input / final output peaks\n"
               << "  q       stop audio and quit\n\n"
               << "The host accepts only the native preset graph's supported stages.\n"
               << "Failed preset or scene requests leave the active graph playing.\n"
@@ -186,6 +203,8 @@ void print_usage(const char* executable) {
     std::cout << "Input calibration defaults to %LOCALAPPDATA%\\Multifx\\input-calibration.json;\n"
               << "--input-calibration-profile FILE overrides that per-user file.\n"
               << "Missing or unreadable profiles keep calibration neutral.\n";
+    std::cout << "Global gains and input gate default to %LOCALAPPDATA%\\Multifx\\global-audio.json;\n"
+              << "CLI overrides and live gate changes are saved there.\n";
     std::cout << "WinMM MIDI requires an explicit --midi-input INDEX. Bindings default to "
                  "%LOCALAPPDATA%\\Multifx\\midi-bindings.bin; "
                  "--midi-bindings FILE overrides it.\n";
@@ -205,6 +224,46 @@ std::optional<std::filesystem::path> default_calibration_profile_path() {
     local_app_data.resize(written);
     return input_calibration::windows_default_profile_file_path(
         std::filesystem::path(local_app_data));
+}
+
+std::optional<std::filesystem::path> default_global_audio_settings_path() {
+    const DWORD required = GetEnvironmentVariableW(L"LOCALAPPDATA", nullptr, 0U);
+    if (required == 0U || required > 32768U) return std::nullopt;
+    std::wstring local_app_data(required, L'\0');
+    const DWORD written = GetEnvironmentVariableW(
+        L"LOCALAPPDATA", local_app_data.data(), required);
+    if (written == 0U || written >= required) return std::nullopt;
+    local_app_data.resize(written);
+    return global_audio::windows_default_file_path(
+        std::filesystem::path(local_app_data));
+}
+
+void persist_global_audio_settings(
+    Options& options, const global_audio::Settings& settings) {
+    if (settings == options.global_audio_settings) return;
+    options.global_audio_settings = settings;
+    options.input_gain_db = static_cast<float>(settings.input_gain_db);
+    options.output_gain_db = static_cast<float>(settings.output_gain_db);
+    options.input_gate_enabled = settings.input_gate_enabled;
+    options.input_gate_threshold_db =
+        static_cast<float>(settings.input_gate_threshold_db);
+    if (options.global_audio_settings_store_invalid ||
+        options.global_audio_settings_path.empty()) {
+        if (!options.global_audio_settings_save_warning_printed) {
+            std::cerr << "Global audio settings changed for this session, but "
+                         "the user settings file is unavailable or invalid; "
+                         "the existing file was left untouched.\n";
+            options.global_audio_settings_save_warning_printed = true;
+        }
+        return;
+    }
+    std::string error;
+    if (!global_audio::save_file(options.global_audio_settings_path,
+                                 settings, error) &&
+        !options.global_audio_settings_save_warning_printed) {
+        std::cerr << "Could not persist global audio settings: " << error << '\n';
+        options.global_audio_settings_save_warning_printed = true;
+    }
 }
 
 std::optional<std::filesystem::path> default_midi_bindings_path() {
@@ -410,6 +469,50 @@ bool parse_options(int argc, char** argv, Options& options,
                 return false;
             }
             options.input_calibration_profile_path = argv[++index];
+        } else if (argument == "--input-gain-db" ||
+                   argument == "--output-gain-db") {
+            double value = 0.0;
+            if (index + 1 >= argc ||
+                !parse_finite_double(argv[index + 1], value) ||
+                value < -24.0 || value > 12.0) {
+                error = std::string(argument) +
+                        " requires a finite value from -24 through 12 dB";
+                return false;
+            }
+            if (argument == "--input-gain-db") {
+                options.input_gain_db = static_cast<float>(value);
+                options.input_gain_cli_override = true;
+            } else {
+                options.output_gain_db = static_cast<float>(value);
+                options.output_gain_cli_override = true;
+            }
+            ++index;
+        } else if (argument == "--input-gate") {
+            if (index + 1 >= argc) {
+                error = "--input-gate requires on or off";
+                return false;
+            }
+            const std::string_view value(argv[++index]);
+            if (value == "on") {
+                options.input_gate_enabled = true;
+            } else if (value == "off") {
+                options.input_gate_enabled = false;
+            } else {
+                error = "--input-gate must be on or off";
+                return false;
+            }
+            options.gate_enabled_cli_override = true;
+        } else if (argument == "--input-gate-threshold-db") {
+            double value = 0.0;
+            if (index + 1 >= argc ||
+                !parse_finite_double(argv[index + 1], value) ||
+                value < -80.0 || value > -20.0) {
+                error = "--input-gate-threshold-db requires a finite value from -80 through -20 dB";
+                return false;
+            }
+            options.input_gate_threshold_db = static_cast<float>(value);
+            options.gate_threshold_cli_override = true;
+            ++index;
         } else if (argument == "--midi-input") {
             if (index + 1 >= argc) {
                 error = "--midi-input requires a device index";
@@ -1092,6 +1195,19 @@ void print_active(const PresetDocument& document, std::string_view scene_id,
     std::cout << '\n';
 }
 
+void print_global_peaks(WasapiPresetGraphProcessor& processor) {
+    const float input_peak = processor.take_input_peak();
+    const float output_peak = processor.take_output_peak();
+    const auto dbfs = [](const float peak) {
+        return peak > 0.0F
+            ? 20.0 * std::log10(static_cast<double>(peak))
+            : -std::numeric_limits<double>::infinity();
+    };
+    std::cout << "Input peak (post-trim, pre-gate): " << dbfs(input_peak)
+              << " dBFS; final output peak: " << dbfs(output_peak)
+              << " dBFS. Meter holds consumed.\n";
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1398,6 +1514,49 @@ int main(int argc, char** argv) {
         }
     }
 
+    options.global_audio_settings_path =
+        default_global_audio_settings_path().value_or(
+            std::filesystem::path{});
+    global_audio::Settings stored_global_audio_settings;
+    const auto global_settings_load_status =
+        global_audio::load_file_if_present(
+            options.global_audio_settings_path,
+            stored_global_audio_settings, error);
+    options.global_audio_settings_store_invalid =
+        global_settings_load_status == global_audio::FileLoadStatus::invalid;
+    if (options.global_audio_settings_store_invalid) {
+        std::cerr << "Warning: could not load global audio settings; using "
+                     "neutral defaults and leaving the existing file untouched: "
+                  << error << '\n';
+        error.clear();
+        options.global_audio_settings_save_warning_printed = true;
+    }
+    auto effective_global_audio_settings = stored_global_audio_settings;
+    if (options.input_gain_cli_override) {
+        effective_global_audio_settings.input_gain_db = options.input_gain_db;
+    }
+    if (options.output_gain_cli_override) {
+        effective_global_audio_settings.output_gain_db = options.output_gain_db;
+    }
+    if (options.gate_enabled_cli_override) {
+        effective_global_audio_settings.input_gate_enabled =
+            options.input_gate_enabled;
+    }
+    if (options.gate_threshold_cli_override) {
+        effective_global_audio_settings.input_gate_threshold_db =
+            options.input_gate_threshold_db;
+    }
+    options.global_audio_settings = stored_global_audio_settings;
+    options.input_gain_db =
+        static_cast<float>(stored_global_audio_settings.input_gain_db);
+    options.output_gain_db =
+        static_cast<float>(stored_global_audio_settings.output_gain_db);
+    options.input_gate_enabled =
+        stored_global_audio_settings.input_gate_enabled;
+    options.input_gate_threshold_db =
+        static_cast<float>(stored_global_audio_settings.input_gate_threshold_db);
+    persist_global_audio_settings(options, effective_global_audio_settings);
+
     input_calibration::ProfileStore calibration_profiles;
     const auto default_profile_path = presets.empty()
         ? std::optional<std::filesystem::path>{}
@@ -1539,6 +1698,15 @@ int main(int argc, char** argv) {
         std::cerr << "Could not prepare the initial preset: " << error << '\n';
         return 1;
     }
+    if (!processor.set_input_gain_db(options.input_gain_db) ||
+        !processor.set_output_gain_db(options.output_gain_db) ||
+        !processor.set_input_gate_threshold_db(
+            options.input_gate_threshold_db) ||
+        !processor.set_input_gate_enabled(options.input_gate_enabled)) {
+        backend.stop();
+        std::cerr << "Could not apply bounded global audio settings.\n";
+        return 1;
+    }
 
     std::size_t active_preset_index = 0U;
     std::size_t selected_stage = 0U;
@@ -1560,6 +1728,10 @@ int main(int argc, char** argv) {
                       ? "exact capture profile matched"
                       : "neutral (no exact capture profile match)")
               << ".\n";
+    std::cout << "Global route: input " << options.input_gain_db
+              << " dB, output " << options.output_gain_db << " dB, gate "
+              << (options.input_gate_enabled ? "on" : "off")
+              << " at " << options.input_gate_threshold_db << " dB.\n";
     print_active(active_document, active_scene, selected_stage);
     std::cout << "p preset | 0 base | 1..9 scene | s next scene | [ ] select | "
                  ", . move | "
@@ -1572,7 +1744,7 @@ int main(int argc, char** argv) {
         std::cout << "m preset Learn | k stage Learn | r reload bindings | "
                      "x cancel Learn | ";
     }
-    std::cout << "q quit\n";
+    std::cout << "g gate on/off | v consume peak meters | q quit\n";
 
     auto request_transition = [&](
         const PresetDocument& target, const std::size_t target_preset_index,
@@ -1732,6 +1904,19 @@ int main(int argc, char** argv) {
             const int key = _getch();
             if (key == 'q' || key == 'Q') {
                 running = false;
+            } else if (key == 'g' || key == 'G') {
+                const bool enabled = !processor.input_gate_enabled();
+                if (processor.set_input_gate_enabled(enabled)) {
+                    auto settings = options.global_audio_settings;
+                    settings.input_gate_enabled = processor.input_gate_enabled();
+                    persist_global_audio_settings(options, settings);
+                    std::cout << "Global input gate "
+                              << (enabled ? "enabled" : "bypassed") << ".\n";
+                } else {
+                    std::cerr << "Could not change global input-gate state.\n";
+                }
+            } else if (key == 'v' || key == 'V') {
+                print_global_peaks(processor);
             } else if (key == 'i' || key == 'I') {
                 if (cabinet_ir_library.entries.empty()) {
                     std::cout << "The configured Cabinet IR library is empty.\n";

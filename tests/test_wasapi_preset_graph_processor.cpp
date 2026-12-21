@@ -134,6 +134,9 @@ void test_startup_dry_passthrough_and_channel_mapping() {
             "route downmixes graph output at the final channel boundary");
     require(mono_output[20U] > 0.38F && mono_output[20U] < 0.42F,
             "stereo graph output is averaged once at its mono exit boundary");
+    require(std::abs(downmix_route.take_input_peak() - 0.3F) < 1.0e-6F &&
+                std::abs(downmix_route.take_output_peak() - 0.4F) < 0.01F,
+            "route meters input before graph and output after final downmix");
     require(downmix_route.memory_bytes() == matched_layout.memory_bytes() +
                 128U * 2U * sizeof(float),
             "route allocates only the output channel-map scratch it needs");
@@ -147,12 +150,19 @@ void test_global_gain_controls_are_available_on_the_wasapi_route() {
     require(processor.configure_initial(preset, {}, runtime, error),
             "WASAPI route prepares before global gain is set");
     const std::size_t prepared_memory = processor.memory_bytes();
+    require(!processor.input_gate_enabled() &&
+                std::abs(processor.input_gate_threshold_db() + 62.0F) < 1.0e-4F,
+            "WASAPI route starts with the global gate disabled at its default");
     require(processor.set_input_gain_db(-6.0F) &&
-                processor.set_output_gain_db(6.0F),
-            "WASAPI route exposes global input and output dB controls");
+                processor.set_output_gain_db(6.0F) &&
+                processor.set_input_gate_threshold_db(-40.0F) &&
+                processor.set_input_gate_enabled(true),
+            "WASAPI route exposes global trim, gate and output dB controls");
     require(std::abs(processor.input_gain_db() + 6.0F) < 1.0e-3F &&
-                std::abs(processor.output_gain_db() - 6.0F) < 1.0e-3F,
-            "WASAPI route reports requested global levels");
+                std::abs(processor.output_gain_db() - 6.0F) < 1.0e-3F &&
+                processor.input_gate_enabled() &&
+                processor.input_gate_threshold_db() == -40.0F,
+            "WASAPI route reports requested global levels and gate state");
 
     std::array<float, 256U> input{};
     std::array<float, 256U> output{};
@@ -166,9 +176,26 @@ void test_global_gain_controls_are_available_on_the_wasapi_route() {
                 "WASAPI callback processes the global level ramps");
         for (const float sample : output) finite = finite && std::isfinite(sample);
     }
+    // Discard the transition window so the assertions below characterize the
+    // settled post-trim and post-output-gain meter positions.
+    (void)processor.take_input_peak();
+    (void)processor.take_output_peak();
+    require(processor.process(input.data(), 2U, output.data(), 2U, 128U),
+            "WASAPI callback processes settled global levels");
+    for (const float sample : output) finite = finite && std::isfinite(sample);
     count_allocations.store(false, std::memory_order_release);
     require(finite && std::abs(output.back() - 0.1F) < 2.0e-6F,
             "opposite settled levels cancel at the expected unity output");
+    const float input_peak = processor.take_input_peak();
+    const float output_peak = processor.take_output_peak();
+    require(std::abs(input_peak - 0.1F *
+                     std::pow(10.0F, -6.0F / 20.0F)) < 2.0e-5F,
+            "WASAPI input peak is after global trim and before the gate");
+    require(std::abs(output_peak - 0.1F) < 2.0e-5F,
+            "WASAPI output peak is after global output gain");
+    require(processor.take_input_peak() == 0.0F &&
+                processor.take_output_peak() == 0.0F,
+            "WASAPI peak reads consume their held values");
     require(allocation_count.load(std::memory_order_relaxed) == allocations_before,
             "WASAPI global level ramps allocate nothing in callbacks");
     require(processor.memory_bytes() == prepared_memory,
@@ -183,6 +210,10 @@ void test_global_gain_controls_are_available_on_the_wasapi_route() {
     require(benchmark_processor.configure_initial(
                 benchmark_preset, {}, runtime, error),
             "gain timing prepares the full 13-stage preset graph");
+    const std::size_t full_graph_prepared_bytes =
+        benchmark_processor.memory_bytes();
+    std::cout << "WASAPI_GLOBAL_ROUTE_MEMORY graph=13_stage prepared_bytes="
+              << full_graph_prepared_bytes << '\n';
     const auto guitar = maximum_graph_test::read_reference_guitar();
     const std::size_t guitar_start =
         maximum_graph_test::find_active_window(guitar, 4U);
@@ -242,6 +273,25 @@ void test_global_gain_controls_are_available_on_the_wasapi_route() {
     std::cout << " p95_percent=" << gain_p95_percent
               << " delta_p95_percentage_points="
               << gain_p95_percent - unity_p95_percent << '\n';
+    require(benchmark_processor.set_input_gain_db(0.0F) &&
+                benchmark_processor.set_output_gain_db(0.0F) &&
+                benchmark_processor.set_input_gate_threshold_db(-62.0F) &&
+                benchmark_processor.set_input_gate_enabled(false),
+            "full-graph gate timing starts with neutral levels and gate off");
+    std::vector<double> full_gate_off_samples;
+    std::cout << "WASAPI_GLOBAL_GATE_BENCH graph=13_stage profile=gate_off";
+    const double full_gate_off_p95_percent = measure_p95(
+        benchmark_processor, full_gate_off_samples);
+    std::cout << " p95_percent=" << full_gate_off_p95_percent << '\n';
+    require(benchmark_processor.set_input_gate_enabled(true),
+            "full-graph gate timing enables the global gate");
+    std::vector<double> full_gate_on_samples;
+    std::cout << "WASAPI_GLOBAL_GATE_BENCH graph=13_stage profile=gate_on_threshold_-62dB";
+    const double full_gate_on_p95_percent = measure_p95(
+        benchmark_processor, full_gate_on_samples);
+    std::cout << " p95_percent=" << full_gate_on_p95_percent
+              << " delta_p95_percentage_points="
+              << full_gate_on_p95_percent - full_gate_off_p95_percent << '\n';
 
     auto isolated_preset = benchmark_preset;
     isolated_preset.id = "preset.global-gain.isolated";
@@ -251,6 +301,10 @@ void test_global_gain_controls_are_available_on_the_wasapi_route() {
     require(isolated_processor.configure_initial(
                 isolated_preset, {}, runtime, error),
             "gain-only timing prepares an empty Float32 graph");
+    const std::size_t empty_graph_prepared_bytes =
+        isolated_processor.memory_bytes();
+    std::cout << "WASAPI_GLOBAL_ROUTE_MEMORY graph=empty prepared_bytes="
+              << empty_graph_prepared_bytes << '\n';
     std::vector<double> isolated_unity_samples;
     std::cout << "WASAPI_GLOBAL_GAIN_BENCH graph=empty profile=unity";
     const double isolated_unity_p95_percent = measure_p95(
@@ -266,6 +320,23 @@ void test_global_gain_controls_are_available_on_the_wasapi_route() {
     std::cout << " p95_percent=" << isolated_gain_p95_percent
               << " delta_p95_percentage_points="
               << isolated_gain_p95_percent - isolated_unity_p95_percent << '\n';
+    require(isolated_processor.set_input_gate_threshold_db(-62.0F) &&
+                isolated_processor.set_input_gate_enabled(false),
+            "empty-graph gate timing starts with the gate off");
+    std::vector<double> empty_gate_off_samples;
+    std::cout << "WASAPI_GLOBAL_GATE_BENCH graph=empty profile=gate_off";
+    const double empty_gate_off_p95_percent = measure_p95(
+        isolated_processor, empty_gate_off_samples);
+    std::cout << " p95_percent=" << empty_gate_off_p95_percent << '\n';
+    require(isolated_processor.set_input_gate_enabled(true),
+            "empty-graph gate timing enables the global gate");
+    std::vector<double> empty_gate_on_samples;
+    std::cout << "WASAPI_GLOBAL_GATE_BENCH graph=empty profile=gate_on_threshold_-62dB";
+    const double empty_gate_on_p95_percent = measure_p95(
+        isolated_processor, empty_gate_on_samples);
+    std::cout << " p95_percent=" << empty_gate_on_p95_percent
+              << " delta_p95_percentage_points="
+              << empty_gate_on_p95_percent - empty_gate_off_p95_percent << '\n';
 }
 
 void test_gapless_live_preset_switch_has_no_callback_allocations() {

@@ -226,6 +226,52 @@ std::string_view LinuxJackPresetGraphBridge::active_scene_id() const noexcept {
                                  : processor_->active_scene_id();
 }
 
+bool LinuxJackPresetGraphBridge::set_input_gain_db(
+    const float gain_db) noexcept {
+    return processor_ != nullptr && processor_->set_input_gain_db(gain_db);
+}
+
+bool LinuxJackPresetGraphBridge::set_output_gain_db(
+    const float gain_db) noexcept {
+    return processor_ != nullptr && processor_->set_output_gain_db(gain_db);
+}
+
+float LinuxJackPresetGraphBridge::input_gain_db() const noexcept {
+    return processor_ == nullptr ? 0.0F : processor_->input_gain_db();
+}
+
+float LinuxJackPresetGraphBridge::output_gain_db() const noexcept {
+    return processor_ == nullptr ? 0.0F : processor_->output_gain_db();
+}
+
+bool LinuxJackPresetGraphBridge::set_input_gate_enabled(
+    const bool enabled) noexcept {
+    return processor_ != nullptr && processor_->set_input_gate_enabled(enabled);
+}
+
+bool LinuxJackPresetGraphBridge::set_input_gate_threshold_db(
+    const float threshold_db) noexcept {
+    return processor_ != nullptr &&
+           processor_->set_input_gate_threshold_db(threshold_db);
+}
+
+bool LinuxJackPresetGraphBridge::input_gate_enabled() const noexcept {
+    return processor_ != nullptr && processor_->input_gate_enabled();
+}
+
+float LinuxJackPresetGraphBridge::input_gate_threshold_db() const noexcept {
+    return processor_ == nullptr ? -62.0F
+                                 : processor_->input_gate_threshold_db();
+}
+
+float LinuxJackPresetGraphBridge::take_input_peak() noexcept {
+    return processor_ == nullptr ? 0.0F : processor_->take_input_peak();
+}
+
+float LinuxJackPresetGraphBridge::take_output_peak() noexcept {
+    return processor_ == nullptr ? 0.0F : processor_->take_output_peak();
+}
+
 std::size_t LinuxJackPresetGraphBridge::workspace_bytes() const noexcept {
     return (input_interleaved_.capacity() + output_interleaved_.capacity()) *
            sizeof(float);

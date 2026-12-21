@@ -178,6 +178,11 @@ test-preset-document:
 test-input-calibration-profile:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_input_calibration_profile_tests --test-filter '^tabletfx_input_calibration_profile_tests$$' --verbose
 
+# Separate per-user global gain/gate settings; independent of calibration and MIDI data.
+.PHONY: test-global-audio-settings
+test-global-audio-settings:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_global_audio_settings_tests --test-filter '^tabletfx_global_audio_settings_tests$$' --verbose
+
 .PHONY: test-input-calibration-measurement
 test-input-calibration-measurement:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_input_calibration_measurement_tests --test-filter '^tabletfx_input_calibration_measurement_tests$$' --verbose
@@ -208,6 +213,14 @@ web-test-prime-block-mix: test-block-mix web-build
 .PHONY: web-test-effect-switch-continuity
 web-test-effect-switch-continuity: web-build
 	$(PYTHON) scripts/web.py test-effect-switch-continuity
+
+.PHONY: web-test-global-input-stage
+web-test-global-input-stage: web-build
+	$(PYTHON) scripts/web.py test-global-input-stage
+
+.PHONY: web-test-global-input-stage-cached
+web-test-global-input-stage-cached:
+	$(PYTHON) scripts/web.py test-global-input-stage
 
 .PHONY: web-test-pre-pedal-pitch-engine
 web-test-pre-pedal-pitch-engine: test-pre-pedal-pitch-engine web-test-effect-switch-continuity

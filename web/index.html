@@ -2007,15 +2007,27 @@
           <label class="mix-control" for="vibratone-dynamics-switch"><span>Dynamics Switch · project input-envelope mode</span><output>Off</output><input id="vibratone-dynamics-switch" type="checkbox"></label>
         </div>
       </div>
-      <div class="gain-controls">
+      <div class="effect-parameter-group" aria-label="Global route controls">
+        <h3>Global route controls</h3>
+        <p class="hint">Input trim and gate apply once before the effect chain and stay outside effect scenes and presets. Tuner analysis uses raw input before this gate. Gate defaults off; when enabled it uses 6 dB hysteresis, 30 ms hold, 2 ms attack, 80 ms release, and a 20 ms peak detector release. No lookahead or added sample latency.</p>
+        <div class="gain-controls">
         <label class="mix-control" for="input-trim-db">
           <span>Input trim</span><output id="input-trim-value" for="input-trim-db">0.0 dB</output>
           <input id="input-trim-db" type="range" min="-24" max="12" step="0.5" value="0">
+        </label>
+        <label class="mix-control" for="input-gate-enabled">
+          <span>Global input gate</span><output>Off</output>
+          <input id="input-gate-enabled" type="checkbox">
+        </label>
+        <label class="mix-control" for="input-gate-threshold-db">
+          <span>Gate threshold · −80 to −20 dBFS</span><output id="input-gate-threshold-value" for="input-gate-threshold-db">−62.0 dBFS</output>
+          <input id="input-gate-threshold-db" type="range" min="-80" max="-20" step="0.5" value="-62">
         </label>
         <label class="mix-control" for="output-gain-db">
           <span>Output level</span><output id="output-gain-value" for="output-gain-db">0.0 dB</output>
           <input id="output-gain-db" type="range" min="-24" max="12" step="0.5" value="0">
         </label>
+      </div>
       </div>
       <div class="gain-controls">
         <label class="mix-control" for="volume-position">

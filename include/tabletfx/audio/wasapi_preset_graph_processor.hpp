@@ -61,6 +61,13 @@ public:
     [[nodiscard]] bool set_output_gain_db(float gain_db) noexcept;
     [[nodiscard]] float input_gain_db() const noexcept;
     [[nodiscard]] float output_gain_db() const noexcept;
+    [[nodiscard]] bool set_input_gate_enabled(bool enabled) noexcept;
+    [[nodiscard]] bool set_input_gate_threshold_db(float threshold_db) noexcept;
+    [[nodiscard]] bool input_gate_enabled() const noexcept;
+    [[nodiscard]] float input_gate_threshold_db() const noexcept;
+    [[nodiscard]] float take_input_peak() noexcept;
+    // Peak is measured after graph processing and any final WASAPI channel map.
+    [[nodiscard]] float take_output_peak() noexcept;
     static void process_callback(
         void* context, const float* input_interleaved,
         std::uint16_t input_channels, float* output_interleaved,

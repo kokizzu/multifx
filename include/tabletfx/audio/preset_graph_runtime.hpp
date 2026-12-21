@@ -88,6 +88,19 @@ public:
     [[nodiscard]] float input_gain_db() const noexcept;
     [[nodiscard]] float output_gain_db() const noexcept;
 
+    // The independent global gate runs after input trim and before the
+    // replaceable preset graph. It defaults off at -62 dB and clamps finite
+    // thresholds to -80…-20 dB. Peak reads consume the held maximum since the
+    // prior read: input is measured after trim/before gating, and output after
+    // graph processing and global output gain. Hosts with later route stages
+    // must measure again at their actual final output boundary.
+    [[nodiscard]] bool set_input_gate_enabled(bool enabled) noexcept;
+    [[nodiscard]] bool set_input_gate_threshold_db(float threshold_db) noexcept;
+    [[nodiscard]] bool input_gate_enabled() const noexcept;
+    [[nodiscard]] float input_gate_threshold_db() const noexcept;
+    [[nodiscard]] float take_input_peak() noexcept;
+    [[nodiscard]] float take_output_peak() noexcept;
+
     // Control-thread reclamation. Returns true only when a fully retired old
     // graph was removed from the handoff and destroyed off callback.
     [[nodiscard]] bool reclaim_retired() noexcept;

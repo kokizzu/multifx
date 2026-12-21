@@ -44,6 +44,49 @@ bool test_live_command_mapping() {
                     command.stage_id == "delay-main" && command.bypassed,
                 "bypass-on maps to disabling a stage") && ok;
 
+    const bool parsed_input_gain = parse_live_command(
+        "input-gain -24", command, error);
+    ok = expect(parsed_input_gain &&
+                    command.kind == LiveCommandKind::set_input_gain_db &&
+                    command.gain_db == -24.0F,
+                "input gain accepts the lowest shared global dB bound") && ok;
+    const bool parsed_output_gain = parse_live_command(
+        "output-gain +12", command, error);
+    ok = expect(parsed_output_gain &&
+                    command.kind == LiveCommandKind::set_output_gain_db &&
+                    command.gain_db == 12.0F,
+                "output gain accepts an explicit positive upper dB bound") && ok;
+    ok = expect(!parse_live_command("input-gain -24.1", command, error) &&
+                    !parse_live_command("output-gain 12.1", command, error) &&
+                    !parse_live_command("input-gain nan", command, error) &&
+                    !parse_live_command("output-gain 6dB", command, error),
+                "global gain commands reject malformed and out-of-range values") && ok;
+
+    const bool parsed_gate_on = parse_live_command("gate on", command, error);
+    ok = expect(parsed_gate_on &&
+                    command.kind == LiveCommandKind::set_input_gate_enabled &&
+                    command.gate_enabled,
+                "gate on maps to the global gate enable control") && ok;
+    const bool parsed_gate_off = parse_live_command("gate off", command, error);
+    ok = expect(parsed_gate_off &&
+                    command.kind == LiveCommandKind::set_input_gate_enabled &&
+                    !command.gate_enabled,
+                "gate off maps to the global gate disable control") && ok;
+    const bool parsed_gate_threshold = parse_live_command(
+        "gate threshold -40.5", command, error);
+    ok = expect(parsed_gate_threshold &&
+                    command.kind == LiveCommandKind::set_input_gate_threshold &&
+                    command.gate_threshold_db == -40.5F,
+                "gate threshold parses a bounded fractional dB value") && ok;
+    ok = expect(!parse_live_command("gate threshold -80.1", command, error) &&
+                    !parse_live_command("gate threshold -19.9", command, error) &&
+                    !parse_live_command("gate threshold nan", command, error) &&
+                    !parse_live_command("gate threshold -40dB", command, error),
+                "gate threshold rejects non-finite, malformed, and out-of-range values") && ok;
+    const bool parsed_meter = parse_live_command("meter", command, error);
+    ok = expect(parsed_meter && command.kind == LiveCommandKind::read_peaks,
+                "meter maps to the held input/output peak read and reset") && ok;
+
     const bool parsed_diagnostics = parse_live_command(
         "diagnostics", command, error);
     ok = expect(parsed_diagnostics &&
