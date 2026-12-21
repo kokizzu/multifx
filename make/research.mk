@@ -1548,6 +1548,23 @@ verify-tonegrid-jam-catalogue-checkpoint:
 test-tonegrid-jam-catalogue-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_jam_catalogue_checkpoint.py
 
+# Append-only ledger and stale-roadmap reconciliation for the RECORD backing lane.
+.PHONY: plan-tonegrid-session-backing-checkpoint \
+	apply-tonegrid-session-backing-checkpoint \
+	verify-tonegrid-session-backing-checkpoint \
+	test-tonegrid-session-backing-checkpoint
+plan-tonegrid-session-backing-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_session_backing_checkpoint.py plan
+
+apply-tonegrid-session-backing-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_session_backing_checkpoint.py apply
+
+verify-tonegrid-session-backing-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_session_backing_checkpoint.py verify
+
+test-tonegrid-session-backing-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_session_backing_checkpoint.py
+
 # Pinned-source pedal-slot and output-DSP crosswalk; preserves the independent
 # flagship checkpoint, both research cursors, and the general research queue.
 .PHONY: plan-tonegrid-source-crosswalk-checkpoint \

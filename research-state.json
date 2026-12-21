@@ -75,6 +75,36 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid source adoption — browser session backing lane",
+      "date": "2026-12-21",
+      "device": "Linux local checkout; Node test runner with the repository's prerecorded Guitar-TECHS stereo DI fixture. No physical endpoint or browser heap benchmark.",
+      "feature": "Add a separate local WAV backing lane to the bounded offline browser session document and mixer without changing live capture or playback.",
+      "category": "Application workflow / RECORD",
+      "source_revision": {
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e"
+      },
+      "documented_controls": "The pinned ToneGrid source includes session, recording-controller, and audio-engine models. This comparison does not claim that the independently authored browser document or offline mixer reproduces ToneGrid's editor or persistence workflow.",
+      "project_controls": "Session-document v2 adds a separate backing lane while preserving v1 guitar-only documents. The lane references up to eight exact local PCM16 WAV attachments, 128 MiB and five minutes per source, 512 MiB aggregate, matching session sample rate, pathless basename and checked byte/frame/channel metadata. Gain is 0..2 and mute is independent. Up to 48 integer-frame segments may overlap guitar segments but cannot overlap one another. The offline renderer works in 4,096-frame chunks, does not read muted or zero-gain lanes, and does not invoke the live DSP graph.",
+      "verification": {
+        "tests": "make -s test-session-project-document test-session-project-mix test-session-project-render passes 7 document, 11 backing, 6 mix, and 5 render tests. Cases include v1 compatibility, strict attachment metadata, overlap and quota rejection, mute/zero-gain no-read behavior, the 4,096-frame boundary, and local prerecorded Guitar-TECHS DI mixed with a distinct generated backing WAV.",
+        "documentation": "make -s test-docs verifies 326 source requirements / 354 tracked rows; jq empty research-state.json and git diff --check pass.",
+        "resources": "Offline mixing uses fixed 4,096-frame chunks with at most 65,536 B transient sample workspace and an explicit five-minute export limit. Browser peak heap and full-duration throughput are not measured.",
+        "audio_boundary": "This is an offline post-capture export API. It adds 0% live callback DSP, no callback audio buffers, and no endpoint or inter-effect sample conversion. The live route retains one endpoint decode to shared Float32 processing and one final endpoint encode."
+      },
+      "source_urls": [
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Record/Model/RecordSession.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Record/RecordController.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Core/RecordAudioEngine.h"
+      ],
+      "qualification": "ToneGrid source is pinned at the exact commit above. No ToneGrid source code, assets, lesson/media, or session data is copied. Local attachment bytes are referenced only at runtime and are not bundled. This is a bounded project-authored RECORD slice, not ToneGrid application or workflow parity.",
+      "implementation_commit": "380c0761c5bcb2633d856627e23e74177ec06b1e",
+      "status": "The bounded browser session-document v2 and offline mixer backing lane are published in 380c0761c5bcb2633d856627e23e74177ec06b1e. Version-one guitar documents remain supported. The v2 lane references up to eight local WAV sources (128 MiB each, 512 MiB aggregate, five minutes per source), with sample-rate and attachment metadata checks, gain/mute, and nonoverlapping backing segments. Focused document/backing/mix/render tests pass 7/11/6/5, including local Guitar-TECHS DI and zero-gain no-read checks; documentation verifies 326/354. Four-thousand-ninety-six-frame offline chunks use at most 65,536 B transient sample workspace and add 0% live callback DSP, no callback buffers, and no endpoint conversion. User-facing editing, full-session persistence, full-duration browser memory/throughput measurements, and Windows/Linux/Android session routes remain open. No ToneGrid code/assets or application parity are claimed.",
+      "remaining": [
+        "User-facing session editor, automatic full-session persistence, and graph reconstruction remain open.",
+        "Full-duration browser heap/throughput measurement and native Windows/Linux/Android session routes remain open."
+      ]
+    },
+    {
       "name": "ToneGrid JAM user-authored metadata catalogue",
       "date": "2026-12-21",
       "device": "Node.js v24.18.0 and HeadlessChrome 151 with generated local WAV files.",
@@ -16329,10 +16359,9 @@
         "The native nine-slot library and exact-hash saved-stage assignment are published. Browser IndexedDB supports local multi-model pack import and loading; native Windows/Linux CLIs import, list, and assign exact-hash pack members into a new saved preset. Native graphical per-slot/pack selection, durable calibration/provenance editing, Android app support, and broader cross-host library parity remain open. Preserve separate content rights, exact-hash checks, and one-active-NAM runtime policy until representative combinations are measured.",
         "Complete cross-host NAM preset/library integration: native, Windows, and Linux saved graphs resolve supported user assets under canonical roots, and browser IndexedDB can persist exact-hash A2 attachments for its supported native-v2–v10 subset. Full graph editing, broader model-shape coverage, post-import edit persistence, asset-copy/portable packaging, safe live replacement, Android integration, and cross-host library parity remain incomplete. Keep loading/retirement off callback and measure overlap memory/CPU and no-gap transitions. Native preset NAM stage v2 now persists Full/Lite for compatible SlimmableModel A2 files by exact AssetRef SHA-256 and applies the choice before prewarm; the browser/WASM selector and preset round-trip are published in df247e01f39c421391d9fab49912b81110a2665f.",
         "Complete the 13-slot preset graph and supported stage/parameter coverage across native, browser/WASM, Windows, Linux, and Android. The fixed capacity is 13, while the runtime supports only a subset of stage types; browser editing, arbitrary routing/parameters, strict host-specific migration, off-callback preparation, bounded tails, rejection-without-mutation, and measured no-gap transitions remain open.",
-        "Complete controller assignments and cross-platform NAM asset lifecycle after safe loading, strict persistence, review, and each host's library path are implemented; keep canonical path confinement, exact-file hashes, and creator provenance. The pinned ToneGrid MIDI behavior itself maps Program Change to a slot and CC rising-edge bypass only; Multifx MIDI Learn remains separate work.",
+        "Complete cross-platform controller assignments and NAM asset lifecycle after safe loading, strict persistence, review, and each host's library path are implemented; keep canonical path confinement, exact-file hashes, and creator provenance. The pinned ToneGrid MIDI behavior maps Program Change to a slot and CC rising-edge bypass. Browser CC/Program Change Learn and recall plus Windows WinMM and Linux JACK binding Learn/dispatch are published. Android app-side MIDI and physical-device verification remain in the separate Android and manual-check items.",
         "Complete device-profile calibration beyond existing offline recorded-reference creation in Windows and Linux. Windows can match the opened capture endpoint/channel; Linux requires explicitly selected session ports and does not provide durable device identity. Live electrical measurement, Android profile creation/route identity, and durable Android/Linux identity remain open. Keep this separate from model compensation, static normalization, and Amp EQ.",
-        "Implement MIDI Learn end to end: control discovery, explicit learn/assignment, bounded parameter routing, and preset/scene save/restore without callback allocation or control-thread stalls.",
-        "Continue RECORD expansion beyond the published browser pair of frame-aligned dry-DI/processed WAVs, sample-accurate shared-range export, and recording-start tone snapshot. Multi-track guitar/backing, punch/overdub editing, broader formats, and Windows/Android/Linux session recording remain open.",
+        "Continue RECORD expansion beyond the published paired browser WAVs, bounded offline v1/v2 session documents, single-track timeline reconstruction, two-guitar/backing offline mix, explicit range export, and recording-start tone snapshot. User-facing session editing, automatic full-session persistence, full graph reconstruction, multi-track recording UX, broader formats, full-duration browser heap/throughput measurements, and Windows/Android/Linux session routes remain open.",
         "Build an Android application around the published Oboe callback adapter, with SDK/NDK configuration, permissions, foreground lifecycle, route selection, diagnostics, full graph support, and real-device verification.",
         "Verify Linux JACK/PipeWire live-server routing, physical Windows endpoint playback, Android app/device routing, device-clock drift, physical round-trip latency, and sustained target-device callback budgets; portable tests do not replace these device checks.",
         "Repeat the PitchEngine callback benchmark during a controlled quiet-host window; the previous desktop run recorded one down-only deadline outlier under shared-host load.",
@@ -16473,7 +16502,7 @@
         }
       },
       "qualification": "This is an adoption roadmap, not a claim of source or application parity. ToneGrid's original application code is AGPL-3.0-only; confirmed original illustrations and specific partner-contributed presets also fall under that grant to the extent applicable rights are held. NAM captures, IRs, lesson media, partner logos, and other third-party content keep separate terms. Multifx does not copy source or bundle those assets. VST3 and TONE3000 are separate optional integrations, not pedal DSP effects.",
-      "status": "The bounded offline browser session mixer is published in 03d6574d6739505e9aaf3583df9cbbabc681c2c0. Its six focused Node tests pass, alongside the existing timeline renderer and session codec/manifest/document/snapshot checks. It mixes up to two existing guitar timeline tracks in 4096-frame chunks with at most 65536 bytes of sample workspace and a five-minute export limit. User-facing editor wiring, a dedicated backing-track type, full-session persistence, native Windows/Linux/Android session parity, and full-duration browser heap/throughput measurements remain open.",
+      "status": "The bounded browser session-document v2 and offline mixer backing lane are published in 380c0761c5bcb2633d856627e23e74177ec06b1e. Version-one guitar documents remain supported. The v2 lane references up to eight local WAV sources (128 MiB each, 512 MiB aggregate, five minutes per source), with sample-rate and attachment metadata checks, gain/mute, and nonoverlapping backing segments. Focused document/backing/mix/render tests pass 7/11/6/5, including local Guitar-TECHS DI and zero-gain no-read checks; documentation verifies 326/354. Four-thousand-ninety-six-frame offline chunks use at most 65,536 B transient sample workspace and add 0% live callback DSP, no callback buffers, and no endpoint conversion. User-facing editing, full-session persistence, full-duration browser memory/throughput measurements, and Windows/Linux/Android session routes remain open. No ToneGrid code/assets or application parity are claimed.",
       "status_history": [
         {
           "date": "2026-12-16",
@@ -16775,6 +16804,12 @@
         "public_main_matches_pin": true,
         "implementation_commit": "355a19ae012e33d00e7a5ace7c236f804496ebe7",
         "status": "README crosswalk distinguishes the pre-pedal PitchEngine, separate post-chain modulation/delay, serial Dattorro/Tone Tilt/ADT modes, and NAM-attached Amp EQ/normalization. No ToneGrid code or assets were copied or downloaded."
+      },
+      "recording_workflow": {
+        "implementation_commit": "380c0761c5bcb2633d856627e23e74177ec06b1e",
+        "status": "Browser session-document v2 and the offline mixer now support a separate bounded backing WAV lane. User-facing editing, automatic full-session persistence, graph reconstruction, full-duration browser memory/throughput measurements, and native Windows/Linux/Android session routes remain open.",
+        "verification": "make -s test-session-project-document test-session-project-mix test-session-project-render passes 7 document, 11 backing, 6 mix, and 5 render tests. make -s test-docs verifies 326 source requirements / 354 tracked rows; jq empty research-state.json and git diff --check pass.",
+        "resource_boundary": "Offline mixing uses fixed 4,096-frame chunks with at most 65,536 B transient sample workspace and an explicit five-minute export limit. Browser peak heap and full-duration throughput are not measured."
       }
     },
     {
