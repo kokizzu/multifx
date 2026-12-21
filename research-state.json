@@ -75,6 +75,104 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid pinned-source export, media, localization, skin, and insert audit",
+      "date": "2026-12-22",
+      "category": "ToneGrid pinned full-source extension audit",
+      "source_revision": {
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "checked_at": "2026-12-22"
+      },
+      "verified_source_files": {
+        "mp3_export": {
+          "path": "Source/Core/Mp3Encoder.h",
+          "blob_sha": "c477b12d31d8e40c554aa96e3df9e1b06bfa4f03",
+          "finding": "Runs an externally supplied LAME executable at constant 256 kbit/s from an existing WAV. It stages the target, supports cancellation, opens the result for validation, and atomically commits only a valid MP3. The encoder binary is not bundled.",
+          "project_status": "Multifx exports PCM16 WAV; MP3 input decoding in browser JAM is not MP3 encoding. Optional native encoding remains unimplemented."
+        },
+        "video_reference": {
+          "paths": [
+            "Source/Shared/Media/VideoContent.h",
+            "Source/Shared/Media/VideoPlayer.h",
+            "Source/Modules/Record/YouTube/YouTubeReference.h",
+            "Source/Modules/Record/YouTube/YouTubeBridgeScript.h"
+          ],
+          "blob_shas": [
+            "3aa7c768422b62c26487b24ca744afca82496a4f",
+            "01e3afd6158c3a1a3dbff465ae08879031dce569",
+            "eaeb8b878279334b0bb66ed05b2fe7bf0917aafd",
+            "3677df093870aa353b47b271d34b23fdbb385cf5"
+          ],
+          "finding": "Accepts HTTPS YouTube hosts, embeds a user URL, and bridges position, play/pause, seek, fullscreen, readiness, and error state. Its drift guard requests correction after three observations over 150 ms, with a 2,000 ms correction cooldown. This uses remote playback; it is not a video download or catalog.",
+          "project_status": "Multifx supports local backing audio and an offline session backing lane/mixer but has no video player or backing-video synchronization."
+        },
+        "localization": {
+          "paths": [
+            "Source/Shared/Localization/Language.h",
+            "Source/Shared/Localization/Language.cpp",
+            "Source/Shared/Localization/LanguageUI.h"
+          ],
+          "blob_shas": [
+            "ce23eace0cb7b1850b64c73f85800af62d22ec02",
+            "6ebaf68f3535e1babd764667f987dc3d6a3208da",
+            "65fc70f2665856122bc0ff7cd3533c7faad686d1"
+          ],
+          "finding": "Loads shipped JSON packs and user-editable overrides, persists the locale, falls back through the system language, validates locale IDs and names, and retains the previous valid pack on malformed reload. UI bindings update labels, buttons, tooltips, placeholders, and menu items without notifying edit/audio callbacks.",
+          "project_status": "Multifx has no localization pack loader and remains English-only."
+        },
+        "pedal_skins": {
+          "paths": [
+            "Source/Modules/Play/UI/PedalAssetSkin.h",
+            "Source/Modules/Play/UI/PedalSkinFiles.h"
+          ],
+          "blob_shas": [
+            "3b5d5f667d3951e10d692b4a75624bc53573c623",
+            "4216d41149a7137cc423fc4c14803f051845c531"
+          ],
+          "finding": "Maps skin metadata and control/LED geometry to a resizable face. Searches configured user and bundled directories, verifies expected PNG dimensions, and uses a fallback when files are unavailable or invalid. Artwork remains separately licensed.",
+          "project_status": "Multifx does not load user pedal-skin files."
+        },
+        "audio_insert": {
+          "path": "Source/Core/AudioInsert.h",
+          "blob_sha": "7d7150066c3b88ab67a78f19396e315a54077f06",
+          "finding": "Defines enabled state, device-start/device-stop notifications, and input/output buffer callbacks. The comment locates the insert at the device boundary before input trim and after guitar DSP; this header does not itself supply a complete plugin host or trust boundary.",
+          "project_status": "No equivalent live insert host exists. VST3 hosting is optional and disabled behind existing platform, license, trust, realtime, and resource gates."
+        }
+      },
+      "feature": "Recheck pinned source modules for external MP3 encoding, user-selected YouTube backing-video reference playback, localization packs, pedal skins, and the device-boundary Audio Insert seam.",
+      "project_controls": "The README and implementation checklist record the current Multifx mapping and bounded next steps. No ToneGrid source, translations, artwork, executable, plugin, model, or media content is copied.",
+      "verification": {
+        "source_review": "Exact pinned file contents were read through the connected GitHub reader and matched to the blob IDs recorded above. The public main commit and tree remain the repository's pinned reference.",
+        "project_review": "README.md maps each additional source capability to existing Multifx behavior or an explicit gap. `make -s test-docs` and `git diff --check` passed for the documentation checkpoint.",
+        "audio_boundary": "These are export/control/UI/plugin-boundary findings; none changes audio callback work, shared Float32 routing, endpoint conversions, or effect latency. No implementation or performance claim is made."
+      },
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/tree/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Core/Mp3Encoder.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Shared/Media/VideoContent.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Shared/Media/VideoPlayer.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Record/YouTube/YouTubeReference.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Record/YouTube/YouTubeBridgeScript.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Shared/Localization/Language.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Shared/Localization/Language.cpp",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Shared/Localization/LanguageUI.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Play/UI/PedalAssetSkin.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Play/UI/PedalSkinFiles.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Core/AudioInsert.h"
+        ]
+      },
+      "remaining": [
+        "Add optional native MP3 export only with an explicit user-installed encoder path; validate staged output and preserve the WAV/destination on failure, cancellation, invalid output, and overwrite conflicts. Do not download or bundle an encoder.",
+        "Evaluate an explicit user-URL backing-video reference for the local session backing lane; retain audio-only operation and require safe host validation, user initiation, synchronization tests, and content/provider policy review before enabling network playback.",
+        "Add bounded project-authored localization packs with persisted choice, safe fallback, and UI-thread-only updates; do not reuse ToneGrid translation strings.",
+        "Add user-created pedal skins only if the existing UI can consume them cleanly; require bounded decode, safe local selection, deterministic fallback, and original/properly licensed artwork.",
+        "Keep Audio Insert/VST3 host work behind documented trust, supported compiler, crash recovery, realtime safety, and resource gates; do not adopt the interface by copying source."
+      ],
+      "qualification": "ToneGrid application source is AGPL-3.0-only. Its translations, skin artwork, video/media, and third-party dependencies retain separate terms. This is behavioral evidence only; it does not grant source or asset reuse rights, prove parity, or claim security/performance parity.",
+      "status": "The pinned source modules are mapped, but MP3 export, video sync, localization, user skins, and a live insert host are not thereby implemented. Their next steps remain separate from completed DSP and NAM workflows."
+    },
+    {
       "name": "ToneGrid source adoption — Windows typed preset parameter Save As",
       "date": "2026-12-22",
       "category": "Windows offline typed preset parameter editing",
@@ -16833,7 +16931,7 @@
       "feature": "Track all relevant ToneGrid DSP, audio-route, model, preset, and application features separately from Multifx's existing generic effect families.",
       "category": "source adoption audit",
       "source_inventory": {
-        "verified_at": "2026-12-21",
+        "verified_at": "2026-12-22",
         "branch": "main",
         "revision": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
         "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
@@ -16979,6 +17077,62 @@
         "platform_boundary": {
           "tonegrid_pinned_readme": "Windows x64 and macOS Apple Silicon distributions; Linux build support without a validated released Linux binary.",
           "multifx": "Browser/WASM, Windows, Android, and Linux targets; no native macOS application or host target."
+        },
+        "source_extensions": {
+          "mp3_export": {
+            "path": "Source/Core/Mp3Encoder.h",
+            "blob_sha": "c477b12d31d8e40c554aa96e3df9e1b06bfa4f03",
+            "finding": "Runs an externally supplied LAME executable at constant 256 kbit/s from an existing WAV. It stages the target, supports cancellation, opens the result for validation, and atomically commits only a valid MP3. The encoder binary is not bundled.",
+            "project_status": "Multifx exports PCM16 WAV; MP3 input decoding in browser JAM is not MP3 encoding. Optional native encoding remains unimplemented."
+          },
+          "video_reference": {
+            "paths": [
+              "Source/Shared/Media/VideoContent.h",
+              "Source/Shared/Media/VideoPlayer.h",
+              "Source/Modules/Record/YouTube/YouTubeReference.h",
+              "Source/Modules/Record/YouTube/YouTubeBridgeScript.h"
+            ],
+            "blob_shas": [
+              "3aa7c768422b62c26487b24ca744afca82496a4f",
+              "01e3afd6158c3a1a3dbff465ae08879031dce569",
+              "eaeb8b878279334b0bb66ed05b2fe7bf0917aafd",
+              "3677df093870aa353b47b271d34b23fdbb385cf5"
+            ],
+            "finding": "Accepts HTTPS YouTube hosts, embeds a user URL, and bridges position, play/pause, seek, fullscreen, readiness, and error state. Its drift guard requests correction after three observations over 150 ms, with a 2,000 ms correction cooldown. This uses remote playback; it is not a video download or catalog.",
+            "project_status": "Multifx supports local backing audio and an offline session backing lane/mixer but has no video player or backing-video synchronization."
+          },
+          "localization": {
+            "paths": [
+              "Source/Shared/Localization/Language.h",
+              "Source/Shared/Localization/Language.cpp",
+              "Source/Shared/Localization/LanguageUI.h"
+            ],
+            "blob_shas": [
+              "ce23eace0cb7b1850b64c73f85800af62d22ec02",
+              "6ebaf68f3535e1babd764667f987dc3d6a3208da",
+              "65fc70f2665856122bc0ff7cd3533c7faad686d1"
+            ],
+            "finding": "Loads shipped JSON packs and user-editable overrides, persists the locale, falls back through the system language, validates locale IDs and names, and retains the previous valid pack on malformed reload. UI bindings update labels, buttons, tooltips, placeholders, and menu items without notifying edit/audio callbacks.",
+            "project_status": "Multifx has no localization pack loader and remains English-only."
+          },
+          "pedal_skins": {
+            "paths": [
+              "Source/Modules/Play/UI/PedalAssetSkin.h",
+              "Source/Modules/Play/UI/PedalSkinFiles.h"
+            ],
+            "blob_shas": [
+              "3b5d5f667d3951e10d692b4a75624bc53573c623",
+              "4216d41149a7137cc423fc4c14803f051845c531"
+            ],
+            "finding": "Maps skin metadata and control/LED geometry to a resizable face. Searches configured user and bundled directories, verifies expected PNG dimensions, and uses a fallback when files are unavailable or invalid. Artwork remains separately licensed.",
+            "project_status": "Multifx does not load user pedal-skin files."
+          },
+          "audio_insert": {
+            "path": "Source/Core/AudioInsert.h",
+            "blob_sha": "7d7150066c3b88ab67a78f19396e315a54077f06",
+            "finding": "Defines enabled state, device-start/device-stop notifications, and input/output buffer callbacks. The comment locates the insert at the device boundary before input trim and after guitar DSP; this header does not itself supply a complete plugin host or trust boundary.",
+            "project_status": "No equivalent live insert host exists. VST3 hosting is optional and disabled behind existing platform, license, trust, realtime, and resource gates."
+          }
         }
       },
       "documented_controls": "The source includes a 13-slot board (nine NAM capture identities and four ordinary pedals), a distinct mono PitchEngine, Tone Tilt, ADT Stereo Spread, static model-metadata Amp Normalization, and model-attached Amp EQ. The wider application includes device-rate conversion, NAM_ENABLE_A2_FAST, optional VST3 hosting, TONE3000 library/download integration, calibration/compensation, local preset/library flows, session recording, and PLAY/JAM/LEARN/RECORD modules.",
@@ -17071,7 +17225,12 @@
         "Keep TONE3000 disabled until developer credentials, user-authorized OAuth PKCE, per-user download limits, creator attribution, upload consent, privacy/retention, and written terms are satisfied; never scrape, mirror, preload, rehost, or bundle its catalog.",
         "Keep the nine ToneGrid NAM identities, captures, IRs, lesson media, partner logos, presets, and other third-party content under their separate rights. Do not bundle them or claim generic effects reproduce capture identities; review AGPL compatibility before any direct source-code reuse.",
         "Complete manual phone/tablet layout, screen-reader, live guitar/tuner, physical audio-route, and human listening checks after the automated work is complete.",
-        "Complete remaining Cabinet IR host parity beyond the published browser preferences and Windows/Linux CLI routes: native and desktop graphical picker/state flows, Android app integration, and verified asset-bearing Windows/Linux host playback. Linux graph callback wall-time and overlap-memory measurement is published; physical Windows/Linux/Android listening and device checks remain open."
+        "Complete remaining Cabinet IR host parity beyond the published browser preferences and Windows/Linux CLI routes: native and desktop graphical picker/state flows, Android app integration, and verified asset-bearing Windows/Linux host playback. Linux graph callback wall-time and overlap-memory measurement is published; physical Windows/Linux/Android listening and device checks remain open.",
+        "Add optional native MP3 export only with an explicit user-installed encoder path; validate staged output and preserve the WAV/destination on failure, cancellation, invalid output, and overwrite conflicts. Do not download or bundle an encoder.",
+        "Evaluate an explicit user-URL backing-video reference for the local session backing lane; retain audio-only operation and require safe host validation, user initiation, synchronization tests, and content/provider policy review before enabling network playback.",
+        "Add bounded project-authored localization packs with persisted choice, safe fallback, and UI-thread-only updates; do not reuse ToneGrid translation strings.",
+        "Add user-created pedal skins only if the existing UI can consume them cleanly; require bounded decode, safe local selection, deterministic fallback, and original/properly licensed artwork.",
+        "Keep Audio Insert/VST3 host work behind documented trust, supported compiler, crash recovery, realtime safety, and resource gates; do not adopt the interface by copying source."
       ],
       "jam_learn_audit": {
         "checked_at": "2026-12-16",
