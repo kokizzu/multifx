@@ -23,6 +23,8 @@ import {
   SESSION_TONE_EFFECT_CATALOG_VERSION,
 } from "./session_tone_snapshot.mjs";
 import { trimSessionRecorderPair } from "./session_recorder_wav.mjs";
+import { createSessionProjectDocument } from "./session_project_document.mjs";
+import { createSessionProjectStore } from "./session_project_store.mjs";
 import { mountJamFretboard } from "./jam_fretboard.js";
 import {
   PRESET_DIAGNOSTIC_EVENT,
@@ -2384,6 +2386,17 @@ const sessionRecordRangeExport = document.querySelector("#session-record-range-e
 const sessionRecordTrimDryDownload = document.querySelector("#session-record-trim-dry-download");
 const sessionRecordTrimDownload = document.querySelector("#session-record-trim-download");
 const sessionRecordStatus = document.querySelector("#session-record-status");
+const sessionRecordProjectSelect = document.querySelector("#session-record-project-select");
+const sessionRecordProjectTrackSelect = document.querySelector("#session-record-project-track");
+const sessionRecordProjectRefreshButton = document.querySelector("#session-record-project-refresh");
+const sessionRecordProjectCreateButton = document.querySelector("#session-record-project-create");
+const sessionRecordProjectAttachButton = document.querySelector("#session-record-project-attach");
+const sessionRecordProjectStatus = document.querySelector("#session-record-project-status");
+const sessionRecorderTestMode =
+  new URLSearchParams(location.search).get("selftest") === "tonegrid-session-recorder";
+const sessionRecordProjectStore = createSessionProjectStore(sessionRecorderTestMode
+  ? { databaseName: "multifx-session-recorder-integration-test" }
+  : {});
 const audioStatus = document.querySelector("#audio-status");
 const inputPeakBar = document.querySelector("#input-peak-bar");
 const inputPeakValue = document.querySelector("#input-peak-value");
@@ -8772,6 +8785,14 @@ const pendingNamModelRequests = new Map();
 let namModelRequestId = 0;
 let sessionRecorder = null;
 let sessionRecordResult = null;
+let sessionRecordTake = null;
+let sessionRecordProjectRows = [];
+let sessionRecordProjectRefreshBusy = false;
+let sessionRecordProjectCreateBusy = false;
+let sessionRecordProjectAttachBusy = false;
+let sessionRecordProjectRefreshTask = Promise.resolve();
+let sessionRecordProjectCreateTask = Promise.resolve();
+let sessionRecordProjectAttachTask = Promise.resolve();
 let sessionRecordDryObjectUrl = null;
 let sessionRecordObjectUrl = null;
 let sessionRecordToneObjectUrl = null;
@@ -8810,6 +8831,21 @@ function updateSessionRecorderButtons() {
   sessionRecordImportButton.disabled = Boolean(sessionRecorder) || sessionRecordImportBusy;
   sessionRecordToneApplyButton.disabled = !sessionRecordImportedToneScene ||
     Boolean(sessionRecorder) || sessionRecordImportBusy || sessionRecordToneApplyBusy;
+  const selectedProject = sessionRecordProjectRows.find((project) =>
+    project.sessionId === sessionRecordProjectSelect.value);
+  const takeReady = Boolean(sessionRecordTake?.takeId &&
+    sessionRecordTake.manifestBlob instanceof Blob &&
+    sessionRecordTake.dryBlob instanceof Blob &&
+    sessionRecordTake.processedBlob instanceof Blob &&
+    sessionRecordTake.toneBlob instanceof Blob);
+  const projectBusy = sessionRecordProjectRefreshBusy ||
+    sessionRecordProjectCreateBusy || sessionRecordProjectAttachBusy;
+  sessionRecordProjectRefreshButton.disabled = sessionRecordProjectRefreshBusy;
+  sessionRecordProjectCreateButton.disabled = !takeReady || Boolean(sessionRecorder) ||
+    sessionRecordImportBusy || projectBusy;
+  sessionRecordProjectAttachButton.disabled = !takeReady || !selectedProject ||
+    selectedProject.sampleRateHz !== sessionRecordTake?.sampleRate ||
+    Boolean(sessionRecorder) || sessionRecordImportBusy || projectBusy;
   const startFrame = sessionRecordRangeStart.valueAsNumber;
   const endFrame = sessionRecordRangeEnd.valueAsNumber;
   sessionRecordRangeExport.disabled = !sessionRecordResult || Boolean(sessionRecorder) ||
@@ -8817,8 +8853,25 @@ function updateSessionRecorderButtons() {
     startFrame < 0 || endFrame > sessionRecordResult?.frames || startFrame >= endFrame;
 }
 
+function updateSessionRecorderProjectSelectionStatus() {
+  const selectedProject = sessionRecordProjectRows.find((project) =>
+    project.sessionId === sessionRecordProjectSelect.value);
+  if (selectedProject && sessionRecordTake &&
+      selectedProject.sampleRateHz !== sessionRecordTake.sampleRate) {
+    setLocalizedStatus(sessionRecordProjectStatus, appLocaleCatalog,
+      "recording.project.rateMismatch", {
+        takeRate: sessionRecordTake.sampleRate,
+        projectRate: selectedProject.sampleRateHz,
+      });
+    return;
+  }
+  setLocalizedStatus(sessionRecordProjectStatus, appLocaleCatalog,
+    selectedProject ? "recording.project.available" : "recording.project.empty");
+}
+
 function clearSessionRecordingPresentation() {
   sessionRecordResult = null;
+  sessionRecordTake = null;
   sessionRecordToneApplyResult = null;
   sessionRecordImportedToneScene = null;
   sessionRecordToneApplyUnavailableReason = "";
@@ -8857,8 +8910,31 @@ function clearSessionRecordingPresentation() {
   sessionRecordRange.hidden = true;
 }
 
-function presentSessionRecordingResult(result, fileNames, toneBlob, manifestBlob) {
+function sessionTakeBlobWithName(blob, name) {
+  if (!(blob instanceof Blob) || typeof name !== "string" || name.length < 1) {
+    return null;
+  }
+  const named = blob.slice(0, blob.size, blob.type);
+  Object.defineProperty(named, "name", { value: name, configurable: true });
+  return named;
+}
+
+function presentSessionRecordingResult(result, fileNames, toneBlob, manifestBlob, takeId) {
   sessionRecordResult = result;
+  const namedTake = takeId && toneBlob instanceof Blob && manifestBlob instanceof Blob
+    ? {
+      takeId,
+      manifestBlob: sessionTakeBlobWithName(manifestBlob, fileNames.manifest),
+      dryBlob: sessionTakeBlobWithName(result.dryBlob, fileNames.dryWav),
+      processedBlob: sessionTakeBlobWithName(result.processedBlob, fileNames.processedWav),
+      toneBlob: sessionTakeBlobWithName(toneBlob, fileNames.toneSnapshot),
+      sampleRate: result.sampleRate,
+      frames: result.frames,
+    }
+    : null;
+  sessionRecordTake = namedTake && Object.values(namedTake).slice(1, 5).every((blob) =>
+    blob instanceof Blob) ? namedTake : null;
+  updateSessionRecorderProjectSelectionStatus();
   sessionRecordDryObjectUrl = URL.createObjectURL(result.dryBlob);
   sessionRecordDryDownload.href = sessionRecordDryObjectUrl;
   sessionRecordDryDownload.download = fileNames.dryWav;
@@ -8934,7 +9010,9 @@ function finalizeSessionRecording(recorder, result) {
         manifestStatus = { localeKey: "recording.status.manifestFragmentUnavailable" };
       }
     }
-    presentSessionRecordingResult(result, fileNames, toneBlob, manifestBlob);
+    presentSessionRecordingResult(
+      result, fileNames, toneBlob, manifestBlob, recorder.takeId,
+    );
     const seconds = result.frames / result.sampleRate;
     const dropped = Number(result.droppedFrames) || 0;
     setLocalizedStatus(sessionRecordStatus, appLocaleCatalog,
@@ -8998,6 +9076,7 @@ async function importSessionRecordingFiles(files) {
     clearSessionRecordingPresentation();
     presentSessionRecordingResult(
       restored, fileNames, restored.toneBlob, restored.manifestBlob,
+      restored.takeId,
     );
     sessionRecordImportedToneScene = importedToneScene;
     sessionRecordToneApplyUnavailableReason = toneUnavailableReason;
@@ -9013,6 +9092,145 @@ async function importSessionRecordingFiles(files) {
     return restored;
   } finally {
     sessionRecordImportBusy = false;
+    updateSessionRecorderButtons();
+  }
+}
+
+function selectedSessionRecorderTrackLabel() {
+  return sessionRecordProjectTrackSelect.selectedOptions[0]?.textContent ??
+    sessionRecordProjectTrackSelect.value;
+}
+
+function sessionRecorderStoreTake(take) {
+  return {
+    takeId: take.takeId,
+    manifestBlob: take.manifestBlob,
+    dryBlob: take.dryBlob,
+    processedBlob: take.processedBlob,
+    toneBlob: take.toneBlob,
+  };
+}
+
+async function refreshSessionRecorderProjects() {
+  if (sessionRecordProjectRefreshBusy) return sessionRecordProjectRows;
+  sessionRecordProjectRefreshBusy = true;
+  updateSessionRecorderButtons();
+  const selectedId = sessionRecordProjectSelect.value;
+  try {
+    const projects = await sessionRecordProjectStore.list();
+    sessionRecordProjectRows = projects;
+    sessionRecordProjectSelect.replaceChildren();
+    for (const project of projects) {
+      const option = document.createElement("option");
+      option.value = project.sessionId;
+      option.textContent = `${project.sampleRateHz} Hz · ${project.takeCount} takes · ${project.durationFrames} frames`;
+      sessionRecordProjectSelect.append(option);
+    }
+    if (projects.some((project) => project.sessionId === selectedId)) {
+      sessionRecordProjectSelect.value = selectedId;
+    } else if (projects.length > 0) {
+      sessionRecordProjectSelect.selectedIndex = 0;
+    }
+    updateSessionRecorderProjectSelectionStatus();
+    return projects;
+  } catch (error) {
+    sessionRecordProjectRows = [];
+    sessionRecordProjectSelect.replaceChildren();
+    setUnlocalizedStatus(sessionRecordProjectStatus,
+      error instanceof Error ? error.message : String(error));
+    return [];
+  } finally {
+    sessionRecordProjectRefreshBusy = false;
+    updateSessionRecorderButtons();
+  }
+}
+
+async function createSessionRecorderProjectFromTake() {
+  const take = sessionRecordTake;
+  if (!take || sessionRecordProjectCreateBusy) {
+    throw new Error("Finish and validate a paired take before creating a session project.");
+  }
+  sessionRecordProjectCreateBusy = true;
+  updateSessionRecorderButtons();
+  const sessionId = crypto.randomUUID();
+  const trackId = sessionRecordProjectTrackSelect.value;
+  try {
+    const knownTakes = new Map([[take.takeId, {
+      takeId: take.takeId,
+      manifestFilename: take.manifestBlob.name,
+      sampleRate: take.sampleRate,
+      frames: take.frames,
+    }]]);
+    const document = createSessionProjectDocument({
+      sessionId,
+      sampleRate: take.sampleRate,
+      takeIds: [take.takeId],
+      segments: [{
+        takeId: take.takeId,
+        trackId,
+        timelineStartFrame: 0,
+        sourceStartFrame: 0,
+        frames: take.frames,
+      }],
+    }, knownTakes);
+    await sessionRecordProjectStore.save({
+      document,
+      takeFiles: [sessionRecorderStoreTake(take)],
+      backingFiles: [],
+    });
+    const reloaded = await sessionRecordProjectStore.load(sessionId);
+    const segment = reloaded?.document.segments.find((item) =>
+      item.take_id === take.takeId);
+    if (!reloaded || !reloaded.takeFiles.has(take.takeId) ||
+        segment?.track_id !== trackId || segment.frames !== take.frames) {
+      throw new Error("The new local session project did not pass reload verification.");
+    }
+    await refreshSessionRecorderProjects();
+    sessionRecordProjectSelect.value = sessionId;
+    setLocalizedStatus(sessionRecordProjectStatus, appLocaleCatalog,
+      "recording.project.created", { track: selectedSessionRecorderTrackLabel() });
+    return reloaded;
+  } finally {
+    sessionRecordProjectCreateBusy = false;
+    updateSessionRecorderButtons();
+  }
+}
+
+async function attachSessionRecorderTakeToProject() {
+  const take = sessionRecordTake;
+  const sessionId = sessionRecordProjectSelect.value;
+  const trackId = sessionRecordProjectTrackSelect.value;
+  const selectedProject = sessionRecordProjectRows.find((project) =>
+    project.sessionId === sessionId);
+  if (!take || !selectedProject || selectedProject.sampleRateHz !== take.sampleRate ||
+      sessionRecordProjectAttachBusy) {
+    throw new Error("Select a local project with a matching sample rate and a validated take.");
+  }
+  sessionRecordProjectAttachBusy = true;
+  updateSessionRecorderButtons();
+  try {
+    const reloaded = await sessionRecordProjectStore.appendTakeToTrack({
+      sessionId,
+      trackId,
+      take: sessionRecorderStoreTake(take),
+    });
+    const segment = reloaded.document.segments.find((item) =>
+      item.take_id === take.takeId);
+    const attached = reloaded.takeFiles.get(take.takeId);
+    if (!segment || segment.track_id !== trackId || !attached ||
+        attached.manifestBlob.size !== take.manifestBlob.size ||
+        attached.dryBlob.size !== take.dryBlob.size ||
+        attached.processedBlob.size !== take.processedBlob.size ||
+        attached.toneBlob.size !== take.toneBlob.size) {
+      throw new Error("The recorded take did not survive project/lane reload verification.");
+    }
+    await refreshSessionRecorderProjects();
+    sessionRecordProjectSelect.value = sessionId;
+    setLocalizedStatus(sessionRecordProjectStatus, appLocaleCatalog,
+      "recording.project.attached", { track: selectedSessionRecorderTrackLabel() });
+    return reloaded;
+  } finally {
+    sessionRecordProjectAttachBusy = false;
     updateSessionRecorderButtons();
   }
 }
@@ -15945,6 +16163,35 @@ sessionRecordImportFiles.addEventListener("change", () => {
       });
   });
 });
+
+sessionRecordProjectRefreshButton.addEventListener("click", () => {
+  sessionRecordProjectRefreshTask = refreshSessionRecorderProjects();
+});
+
+sessionRecordProjectSelect.addEventListener("change", () => {
+  updateSessionRecorderProjectSelectionStatus();
+  updateSessionRecorderButtons();
+});
+
+sessionRecordProjectTrackSelect.addEventListener("change", updateSessionRecorderButtons);
+
+sessionRecordProjectCreateButton.addEventListener("click", () => {
+  sessionRecordProjectCreateTask = createSessionRecorderProjectFromTake();
+  sessionRecordProjectCreateTask.catch((error) => {
+    setUnlocalizedStatus(sessionRecordProjectStatus,
+      error instanceof Error ? error.message : String(error));
+  });
+});
+
+sessionRecordProjectAttachButton.addEventListener("click", () => {
+  sessionRecordProjectAttachTask = attachSessionRecorderTakeToProject();
+  sessionRecordProjectAttachTask.catch((error) => {
+    setUnlocalizedStatus(sessionRecordProjectStatus,
+      error instanceof Error ? error.message : String(error));
+  });
+});
+
+sessionRecordProjectRefreshTask = refreshSessionRecorderProjects();
 
 sessionRecordToneApplyButton.addEventListener("click", () => {
   const scene = sessionRecordImportedToneScene;
@@ -48024,6 +48271,15 @@ async function runToneGridSessionRangeTrimBrowserCheck(
 async function runToneGridSessionRecorderBrowserSmokeTest(
   reference, captureView, captureBuffer, captureInputView, captureInputBuffer,
 ) {
+  const projectSelect = document.querySelector("#session-record-project-select");
+  const projectTrackSelect = document.querySelector("#session-record-project-track");
+  const projectRefreshButton = document.querySelector("#session-record-project-refresh");
+  const projectCreateButton = document.querySelector("#session-record-project-create");
+  const projectAttachButton = document.querySelector("#session-record-project-attach");
+  if (!projectSelect || !projectTrackSelect || !projectRefreshButton ||
+      !projectCreateButton || !projectAttachButton) {
+    throw new Error("The main paired recorder is missing project and guitar-lane controls.");
+  }
   await processorReady;
   if (!workletNode || !decodedAudio || !audioContext ||
       decodedAudio.numberOfChannels !== reference.channels ||
@@ -48536,6 +48792,146 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
     throw new Error("A mismatched catalog snapshot changed the active audio route or exposed an apply action.");
   }
   const catalogMismatchPreservedAudio = true;
+
+  await sessionRecordProjectRefreshTask;
+  if (sessionRecordProjectSelect.options.length !== 0 ||
+      !sessionRecordTake || sessionRecordProjectCreateButton.disabled) {
+    throw new Error("The recorder project integration test did not start from an empty test database and a valid take.");
+  }
+  const seedTakeId = crypto.randomUUID();
+  const seedSessionId = crypto.randomUUID();
+  const seedNames = createSessionTakeFileNames(
+    new Date().toISOString().replaceAll(":", "-"), seedTakeId,
+  );
+  const seedToneText = completeSessionToneSnapshot(
+    createRecordingToneSnapshot(seedTakeId, new Date().toISOString()), {
+      frames: result.frames,
+      sampleRate: result.sampleRate,
+      dryChannels: result.dryChannels,
+      channels: result.channels,
+      droppedFrames: result.droppedFrames,
+    },
+  );
+  const seedManifest = createSessionTakeManifest({
+    takeId: seedTakeId,
+    files: {
+      dryWav: seedNames.dryWav,
+      processedWav: seedNames.processedWav,
+      toneSnapshot: seedNames.toneSnapshot,
+    },
+    recording: result,
+    toneSnapshotText: seedToneText,
+  });
+  const seedTake = {
+    takeId: seedTakeId,
+    manifestBlob: nameBlob(
+      new Blob([seedManifest.manifestText], { type: "application/json" }),
+      seedNames.manifest,
+    ),
+    dryBlob: nameBlob(result.dryBlob.slice(0, result.dryBlob.size, "audio/wav"),
+      seedNames.dryWav),
+    processedBlob: nameBlob(
+      result.processedBlob.slice(0, result.processedBlob.size, "audio/wav"),
+      seedNames.processedWav,
+    ),
+    toneBlob: nameBlob(new Blob([seedToneText], { type: "application/json" }),
+      seedNames.toneSnapshot),
+  };
+  const seedDocument = createSessionProjectDocument({
+    sessionId: seedSessionId,
+    sampleRate: result.sampleRate,
+    takeIds: [seedTakeId],
+    segments: [{
+      takeId: seedTakeId,
+      trackId: "guitar-1",
+      timelineStartFrame: 0,
+      sourceStartFrame: 0,
+      frames: result.frames,
+    }],
+  }, new Map([[seedTakeId, {
+    takeId: seedTakeId,
+    manifestFilename: seedNames.manifest,
+    sampleRate: result.sampleRate,
+    frames: result.frames,
+  }]]));
+  await sessionRecordProjectStore.save({
+    document: seedDocument,
+    takeFiles: [seedTake],
+    backingFiles: [],
+  });
+  sessionRecordProjectRefreshButton.click();
+  await sessionRecordProjectRefreshTask;
+  if (sessionRecordProjectSelect.options.length !== 1 ||
+      sessionRecordProjectSelect.value !== seedSessionId) {
+    throw new Error("The main recorder did not list the local session project after refresh.");
+  }
+  const incompatibleProjectId = crypto.randomUUID();
+  const projectsWithMismatchFixture = sessionRecordProjectRows;
+  const incompatibleProjectOption = document.createElement("option");
+  incompatibleProjectOption.value = incompatibleProjectId;
+  incompatibleProjectOption.textContent = "44100 Hz · 0 takes · 0 frames";
+  sessionRecordProjectRows = [...projectsWithMismatchFixture, {
+    sessionId: incompatibleProjectId,
+    sampleRateHz: 44100,
+    takeCount: 0,
+    durationFrames: 0,
+  }];
+  sessionRecordProjectSelect.append(incompatibleProjectOption);
+  sessionRecordProjectSelect.value = incompatibleProjectId;
+  sessionRecordProjectSelect.dispatchEvent(new Event("change", { bubbles: true }));
+  if (!sessionRecordProjectAttachButton.disabled ||
+      !sessionRecordProjectStatus.textContent.includes("44100")) {
+    throw new Error("The recorder did not reject and explain a project sample-rate mismatch.");
+  }
+  sessionRecordProjectSelect.removeChild(incompatibleProjectOption);
+  sessionRecordProjectRows = projectsWithMismatchFixture;
+  sessionRecordProjectSelect.value = seedSessionId;
+  sessionRecordProjectSelect.dispatchEvent(new Event("change", { bubbles: true }));
+  sessionRecordProjectTrackSelect.value = "guitar-2";
+  sessionRecordProjectTrackSelect.dispatchEvent(new Event("change", { bubbles: true }));
+  if (sessionRecordProjectAttachButton.disabled) {
+    throw new Error("A matching local project and complete recorder bundle did not enable attachment.");
+  }
+  sessionRecordProjectAttachButton.click();
+  await sessionRecordProjectAttachTask;
+  const attachedProject = await sessionRecordProjectStore.load(seedSessionId);
+  const attachedSegment = attachedProject?.document.segments.find((item) =>
+    item.take_id === sessionRecordTake.takeId);
+  const attachedTake = attachedProject?.takeFiles.get(sessionRecordTake.takeId);
+  if (!attachedSegment || attachedSegment.track_id !== "guitar-2" ||
+      attachedSegment.timeline_start_frame !== result.frames ||
+      attachedSegment.frames !== result.frames || !attachedTake ||
+      attachedTake.dryBlob.size !== sessionRecordTake.dryBlob.size ||
+      attachedTake.processedBlob.size !== sessionRecordTake.processedBlob.size ||
+      attachedTake.toneBlob.size !== sessionRecordTake.toneBlob.size ||
+      attachedTake.manifestBlob.size !== sessionRecordTake.manifestBlob.size) {
+    throw new Error("The main recorder did not append and reload the paired take on the selected guitar lane.");
+  }
+
+  sessionRecordProjectTrackSelect.value = "guitar-1";
+  sessionRecordProjectTrackSelect.dispatchEvent(new Event("change", { bubbles: true }));
+  sessionRecordProjectCreateButton.click();
+  await sessionRecordProjectCreateTask;
+  const createdSessionId = sessionRecordProjectSelect.value;
+  const createdProject = await sessionRecordProjectStore.load(createdSessionId);
+  const createdSegment = createdProject?.document.segments.find((item) =>
+    item.take_id === sessionRecordTake.takeId);
+  if (!createdSessionId || createdSessionId === seedSessionId || !createdSegment ||
+      createdSegment.track_id !== "guitar-1" ||
+      createdSegment.timeline_start_frame !== 0 ||
+      createdSegment.frames !== result.frames ||
+      !createdProject?.takeFiles.has(sessionRecordTake.takeId) ||
+      sessionRecordProjectSelect.options.length !== 2) {
+    throw new Error("Create project from take did not save and reload a complete Guitar 1 project.");
+  }
+  await sessionRecordProjectStore.delete(seedSessionId);
+  await sessionRecordProjectStore.delete(createdSessionId);
+  sessionRecordProjectRefreshButton.click();
+  await sessionRecordProjectRefreshTask;
+  if (sessionRecordProjectSelect.options.length !== 0) {
+    throw new Error("Temporary project integration fixtures were not removed from the isolated test database.");
+  }
+
   stopSource(false);
   await waitForBrowserSmokeWorkletBarrier(false);
   globalBypass.checked = originalGlobalBypass;
@@ -48603,6 +48999,14 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
       boundaryRms,
       catalogMismatchPreservedAudio,
       catalogMismatchReportedUnsupported: true,
+    },
+    projectIntegration: {
+      listedLocalProject: true,
+      mismatchedProjectRejected: true,
+      attachedTakeToSelectedGuitar2AtProjectEnd: true,
+      createdAndReloadedNewGuitar1Project: true,
+      persistedWavToneAndManifestBundle: true,
+      temporaryIndexedDbFixturesRemoved: true,
     },
     sameWorklet: true,
     addedDspStages: 0,

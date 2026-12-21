@@ -56,6 +56,22 @@
         <a id="session-record-tone-download" class="button" hidden>Download start-tone snapshot JSON</a>
         <a id="session-record-manifest-download" class="button" hidden>Download take manifest JSON</a>
       </div>
+      <div class="transport" role="group" data-locale-aria-label="recording.project.controls">
+        <label for="session-record-project-select"><span data-locale-key="recording.project.select">Local session project</span>
+          <select id="session-record-project-select" aria-describedby="session-record-project-help"></select>
+        </label>
+        <label for="session-record-project-track"><span data-locale-key="recording.project.track">Guitar lane</span>
+          <select id="session-record-project-track">
+            <option value="guitar-1" data-locale-key="recording.project.guitar1">Guitar 1</option>
+            <option value="guitar-2" data-locale-key="recording.project.guitar2">Guitar 2</option>
+          </select>
+        </label>
+        <button id="session-record-project-refresh" class="button" type="button" data-locale-key="recording.project.refresh">Refresh projects</button>
+        <button id="session-record-project-create" class="button" type="button" disabled data-locale-key="recording.project.create">Create project from take</button>
+        <button id="session-record-project-attach" class="button" type="button" disabled data-locale-key="recording.project.attach">Attach take to project</button>
+      </div>
+      <p id="session-record-project-help" class="hint" data-locale-key="recording.project.help">Projects and complete take files are saved in this browser’s local IndexedDB. Choose Guitar 1 or Guitar 2; attaching appends at the project end and reloads the saved take for verification. Use the session editor below to inspect or edit the timeline.</p>
+      <p id="session-record-project-status" class="hint" role="status" aria-live="polite" data-locale-key="recording.project.empty">No local session projects yet. Create one from a validated take, or use the session editor.</p>
       <p id="session-record-tone-hint" class="hint" data-locale-key="recording.applyToneHint">To restore a take, select its manifest, dry WAV, processed WAV, and tone JSON together. Import checks local files and does not upload, decode, or render them. Applying a compatible snapshot changes only browser-supported scene controls; it does not restore model or IR assets, device calibration, or controller bindings.</p>
       <div id="session-record-range" class="effect-browser-controls" aria-label="Trim aligned dry and processed takes" hidden>
         <label for="session-record-range-start">Start frame (inclusive)

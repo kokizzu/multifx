@@ -651,10 +651,18 @@ backing PCM16 waveforms by scanning only the visible frame ranges in bounded
 numeric frame entry all map to half-open sample ranges. At 2,048 columns the
 peak envelope uses at most 24,576 B per lane, and three 2,048 × 72 canvases use
 about 1.69 MiB of pixel storage before browser overhead. Waveform work adds 0%
-callback DSP, 0 B callback audio memory, and no endpoint conversion. Complete
-tone-graph reconstruction, recording arming, simultaneous multitrack capture,
-broader formats, Windows/Android/Linux session routes, and actual OS
-file-picker/device testing remain open. The immutable
+callback DSP, 0 B callback audio memory, and no endpoint conversion. The main
+paired-recorder UI can create a local project from a validated take or append
+its manifest, dry WAV, processed WAV, and tone snapshot to Guitar 1 or Guitar 2
+in a selected local project. It requires a matching sample rate and reloads the
+saved project to verify the complete bundle and lane segment. This is an
+explicit post-capture action; it does not arm capture into a project in advance
+or start simultaneous multitrack recording. IndexedDB project files remain
+local to this browser profile. Complete tone-graph reconstruction, project-bound
+recording arm/stop, simultaneous multitrack capture, broader formats,
+Windows/Android/Linux session routes, and actual OS file-picker/device testing
+remain open. This UI adds 0% callback DSP, no callback audio buffer, endpoint
+conversion, or live latency. The immutable
 `web/session_project_edit.mjs` core deletes a bounded half-open frame interval
 or punch-replaces a range on one validated guitar lane or the v2 backing lane.
 Backing punches use an already attached local WAV; edits verify take and source
