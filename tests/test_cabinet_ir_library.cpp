@@ -1,4 +1,5 @@
 #include "tabletfx/audio/cabinet_ir_library.hpp"
+#include "tabletfx/audio/cabinet_ir_recommendations.hpp"
 #include "tabletfx/nam/model_inspector.hpp"
 #include "tabletfx/wav.hpp"
 
@@ -61,6 +62,15 @@ std::string file_bytes(const std::filesystem::path& path) {
     if (!input) throw std::runtime_error("could not read test IR bytes");
     return std::string(std::istreambuf_iterator<char>(input),
                        std::istreambuf_iterator<char>());
+}
+
+std::string test_hash(std::size_t value) {
+    std::string hash(64U, '0');
+    for (std::size_t index = 0U; index < 16U; ++index) {
+        hash[63U - index] = "0123456789abcdef"[value & 0x0fU];
+        value >>= 4U;
+    }
+    return hash;
 }
 
 void write_text(const std::filesystem::path& path, std::string_view text) {
@@ -244,6 +254,202 @@ int main() {
                         repeated.entries[index].sha256 == scan.entries[index].sha256,
                     "refresh order and identities are deterministic");
         }
+
+        tabletfx::audio::CabinetIrRecommendationStore recommendations;
+        const std::string nam_hash(64U, 'a');
+        std::string recommendation_error;
+        require(recommendations.set_recommendation(
+                    repeated, nam_hash, factory->sha256,
+                    recommendation_error),
+                "a recommendation accepts an exact IR hash from a fresh complete scan");
+        require(recommendations.size() == 1U &&
+                    recommendations.recommended_ir_sha256(nam_hash) ==
+                        factory->sha256,
+                "the native mapping binds a full NAM hash to a full IR hash");
+        const auto* manual_recommendation =
+            tabletfx::audio::find_cabinet_ir_recommendation(
+                recommendations, repeated, nam_hash);
+        require(manual_recommendation != nullptr &&
+                    manual_recommendation->sha256 == factory->sha256,
+                "manual lookup returns the exact indexed IR even while locked");
+        require(tabletfx::audio::resolve_automatic_cabinet_ir_recommendation(
+                    recommendations, repeated, nam_hash) == manual_recommendation,
+                "an unlocked exact-hash mapping resolves from the fresh scan");
+        recommendations.set_locked(true);
+        require(tabletfx::audio::find_cabinet_ir_recommendation(
+                    recommendations, repeated, nam_hash) != nullptr &&
+                    tabletfx::audio::resolve_automatic_cabinet_ir_recommendation(
+                        recommendations, repeated, nam_hash) == nullptr,
+                "the persisted lock suppresses automatic choice but not manual lookup");
+        require(recommendations.set_recommendation(
+                    repeated, nam_hash, user->sha256,
+                    recommendation_error) &&
+                    recommendations.recommended_ir_sha256(nam_hash) ==
+                        user->sha256,
+                "manual selection can replace a mapping while automatic selection is locked");
+
+        auto stale_recommendation_scan = repeated;
+        stale_recommendation_scan.from_persistent_cache = true;
+        const auto prior_recommendation =
+            recommendations.recommended_ir_sha256(nam_hash);
+        require(!recommendations.set_recommendation(
+                    stale_recommendation_scan, nam_hash, factory->sha256,
+                    recommendation_error) &&
+                    recommendations.recommended_ir_sha256(nam_hash) ==
+                        prior_recommendation &&
+                    tabletfx::audio::find_cabinet_ir_recommendation(
+                        recommendations, stale_recommendation_scan, nam_hash) ==
+                        nullptr,
+                "stale metadata cannot change or resolve a recommendation");
+        require(!recommendations.set_recommendation(
+                    repeated, std::string(64U, 'A'), factory->sha256,
+                    recommendation_error) &&
+                    !recommendations.set_recommendation(
+                        repeated, test_hash(99U), std::string(64U, 'f'),
+                        recommendation_error),
+                "uppercase model hashes and IR hashes absent from the fresh scan are rejected");
+
+        recommendations.set_locked(false);
+        std::string serialized_recommendations;
+        require(tabletfx::audio::serialize_cabinet_ir_recommendations(
+                    recommendations, serialized_recommendations,
+                    recommendation_error),
+                "a validated recommendation store serializes within its fixed limit");
+        tabletfx::audio::CabinetIrRecommendationStore parsed_recommendations;
+        require(tabletfx::audio::parse_cabinet_ir_recommendations(
+                    serialized_recommendations, parsed_recommendations,
+                    recommendation_error) &&
+                    parsed_recommendations.recommended_ir_sha256(nam_hash) ==
+                        user->sha256 &&
+                    !parsed_recommendations.locked(),
+                "strict JSON round-trip preserves the exact mapping and lock");
+        auto preserved_recommendations = parsed_recommendations;
+        const std::string malformed_duplicate =
+            "{\"format\":\"multifx.cabinet-ir-recommendations\","
+            "\"version\":1,\"locked\":false,\"locked\":true,"
+            "\"recommendations\":[]}";
+        require(!tabletfx::audio::parse_cabinet_ir_recommendations(
+                    malformed_duplicate, parsed_recommendations,
+                    recommendation_error) &&
+                    parsed_recommendations.recommended_ir_sha256(nam_hash) ==
+                        preserved_recommendations.recommended_ir_sha256(nam_hash),
+                "duplicate JSON keys are rejected without changing the current store");
+        const std::string upper_ir_json =
+            "{\"format\":\"multifx.cabinet-ir-recommendations\","
+            "\"version\":1,\"locked\":false,\"recommendations\":[{"
+            "\"nam_sha256\":\"" + nam_hash + "\",\"cabinet_ir_sha256\":\"" +
+            std::string(64U, 'A') + "\"}]}";
+        require(!tabletfx::audio::parse_cabinet_ir_recommendations(
+                    upper_ir_json, parsed_recommendations,
+                    recommendation_error) &&
+                    parsed_recommendations.recommended_ir_sha256(nam_hash) ==
+                        preserved_recommendations.recommended_ir_sha256(nam_hash),
+                "malformed serialized hashes leave the prior store untouched");
+
+        tabletfx::audio::CabinetIrRecommendationStore maximum_recommendations;
+        for (std::size_t index = 0U;
+             index < tabletfx::audio::kMaximumCabinetIrRecommendations;
+             ++index) {
+            require(maximum_recommendations.set_recommendation(
+                        repeated, test_hash(index + 1U), user->sha256,
+                        recommendation_error),
+                    "the fixed recommendation store accepts its documented capacity");
+        }
+        const auto full_recommendations = maximum_recommendations;
+        require(maximum_recommendations.size() ==
+                    tabletfx::audio::kMaximumCabinetIrRecommendations &&
+                    !maximum_recommendations.set_recommendation(
+                        repeated, test_hash(999U), user->sha256,
+                        recommendation_error) &&
+                    maximum_recommendations.size() == full_recommendations.size() &&
+                    sizeof(maximum_recommendations) <= 8U * 1024U + 32U,
+                "the 65th model is rejected without growth or replacing existing entries");
+        std::string full_recommendation_json;
+        require(tabletfx::audio::serialize_cabinet_ir_recommendations(
+                    maximum_recommendations, full_recommendation_json,
+                    recommendation_error) &&
+                    full_recommendation_json.size() <=
+                        tabletfx::audio::kMaximumCabinetIrRecommendationDocumentBytes,
+                "64 recommendations fit inside the strict 16 KiB document bound");
+
+        tabletfx::audio::CabinetIrRecommendationStore erase_test;
+        require(erase_test.set_recommendation(
+                    repeated, nam_hash, user->sha256, recommendation_error) &&
+                    erase_test.erase_recommendation(nam_hash) &&
+                    erase_test.size() == 0U &&
+                    !erase_test.erase_recommendation(nam_hash),
+                "forget removes one exact model mapping and remains idempotent");
+
+        const auto recommendation_path =
+            temporary.path() / "cabinet-ir-recommendations.json";
+        recommendations.set_locked(true);
+        require(tabletfx::audio::save_cabinet_ir_recommendations(
+                    recommendation_path, recommendations,
+                    recommendation_error),
+                "machine-local recommendations save via bounded atomic replacement");
+        tabletfx::audio::CabinetIrRecommendationStore loaded_recommendations;
+        require(tabletfx::audio::load_cabinet_ir_recommendations(
+                    recommendation_path, loaded_recommendations,
+                    recommendation_error) &&
+                    loaded_recommendations.locked() &&
+                    loaded_recommendations.recommended_ir_sha256(nam_hash) ==
+                        user->sha256,
+                "machine-local recommendation and lock settings reload exactly");
+        const auto saved_recommendation_bytes = file_bytes(recommendation_path);
+        write_text(recommendation_path, malformed_duplicate);
+        const auto loaded_before_failure = loaded_recommendations;
+        require(!tabletfx::audio::load_cabinet_ir_recommendations(
+                    recommendation_path, loaded_recommendations,
+                    recommendation_error) &&
+                    loaded_recommendations.locked() ==
+                        loaded_before_failure.locked() &&
+                    loaded_recommendations.recommended_ir_sha256(nam_hash) ==
+                        loaded_before_failure.recommended_ir_sha256(nam_hash),
+                "invalid preference files do not mutate already loaded settings");
+        require(tabletfx::audio::save_cabinet_ir_recommendations(
+                    recommendation_path, recommendations,
+                    recommendation_error) &&
+                    file_bytes(recommendation_path) == saved_recommendation_bytes,
+                "a valid store safely replaces an invalid local file");
+        require(!tabletfx::audio::save_cabinet_ir_recommendations(
+                    temporary.path() / "missing" / "preferences.json",
+                    recommendations, recommendation_error) &&
+                    file_bytes(recommendation_path) == saved_recommendation_bytes,
+                "a failed local settings save cannot corrupt the prior file");
+        const auto oversized_recommendation_path =
+            temporary.path() / "oversized-recommendations.json";
+        write_text(oversized_recommendation_path,
+                   std::string(
+                       tabletfx::audio::kMaximumCabinetIrRecommendationDocumentBytes +
+                           1U,
+                       ' '));
+        require(!tabletfx::audio::load_cabinet_ir_recommendations(
+                    oversized_recommendation_path, loaded_recommendations,
+                    recommendation_error) &&
+                    loaded_recommendations.locked() &&
+                    loaded_recommendations.recommended_ir_sha256(nam_hash) ==
+                        user->sha256,
+                "oversized preference files are rejected before replacing loaded state");
+#ifndef _WIN32
+        const auto linked_recommendation_path =
+            temporary.path() / "linked-recommendations.json";
+        std::error_code preference_symlink_error;
+        std::filesystem::create_symlink(recommendation_path,
+                                        linked_recommendation_path,
+                                        preference_symlink_error);
+        require(!preference_symlink_error,
+                "the recommendation symlink fixture is created");
+        require(!tabletfx::audio::load_cabinet_ir_recommendations(
+                    linked_recommendation_path, loaded_recommendations,
+                    recommendation_error) && loaded_recommendations.locked(),
+                "preference symlinks are rejected without changing loaded state");
+#endif
+
+        std::cout << "CABINET_IR_RECOMMENDATIONS capacity="
+                  << tabletfx::audio::kMaximumCabinetIrRecommendations
+                  << " store_bytes=" << sizeof(recommendations)
+                  << " full_json_bytes=" << full_recommendation_json.size()
+                  << " callback_dsp_percent=0 callback_allocations=0\n";
 
         const auto index_path = temporary.path() / "cabinet-ir-index.json";
         const auto first_refresh =

@@ -262,6 +262,18 @@ latency, and memory reporting aligned across the interface and DSP.
   and stay out of portable preset/share files. The recommendation and bypass UI
   must continue through the existing sample-counted effect transition without
   replacing the audio graph or converting samples between effect stages.
+- The native Cabinet IR recommendation core now stores up to 64 exact lowercase
+  NAM SHA-256 to Cabinet IR SHA-256 mappings and a lock in a fixed 8,208 B
+  machine-local store. Version 1 JSON is bounded to 16 KiB and saved by atomic
+  replacement to a host-selected local path; no mapping or lock is embedded in
+  portable preset/share documents. A complete noncached scan is required to add
+  or resolve a mapping. Lock suppresses automatic resolution while manual
+  selection can still update the map. The host must pass the selected entry
+  through the existing exact-byte packaging and prepared-graph handoff before
+  active preset mutation. Native tests serialize 64 entries to 12,595 B; these
+  control-path operations add 0% callback DSP, audio buffers, or latency. Windows
+  and Linux recommendation commands, GUI controls, Android app integration, and
+  asset-bearing live-host playback remain open.
 - Native preset association accepts only a complete fresh Cabinet IR library
   scan, packages the exact-hash WAV beneath that preset's asset root, and
   updates the one existing Cabinet IR stage plus its scene overrides as one

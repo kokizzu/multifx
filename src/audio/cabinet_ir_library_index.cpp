@@ -1,10 +1,12 @@
 #include "tabletfx/audio/cabinet_ir_library.hpp"
 
 #include "json.hpp"
+#include "tabletfx/audio/cabinet_ir_recommendations.hpp"
 #include "tabletfx/nam/model_inspector.hpp"
 #include "tabletfx/wav.hpp"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cerrno>
 #include <chrono>
@@ -12,12 +14,16 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <initializer_list>
 #include <iterator>
 #include <limits>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <unordered_set>
+#include <vector>
 #include <utility>
 
 #if defined(_WIN32)
@@ -40,6 +46,10 @@ constexpr std::string_view kIndexFormat = "multifx.cabinet-ir-library";
 constexpr std::uint64_t kIndexVersion = 1U;
 constexpr std::size_t kMaximumIndexBytes = 1024U * 1024U;
 constexpr std::size_t kMaximumIndexDepth = 8U;
+constexpr std::string_view kRecommendationFormat =
+    "multifx.cabinet-ir-recommendations";
+constexpr std::uint64_t kRecommendationVersion = 1U;
+constexpr std::size_t kMaximumRecommendationDepth = 4U;
 constexpr std::size_t kMaximumEntries = 4096U;
 constexpr std::size_t kMaximumIssues = 16384U;
 constexpr std::size_t kMaximumPathBytes = 4096U;
@@ -375,7 +385,8 @@ bool ensure_asset_root_contains(const CabinetIrLibraryScan& snapshot,
 }
 
 bool read_index_bytes(const std::filesystem::path& path, std::string& bytes,
-                      std::string& error) {
+                      std::string& error,
+                      std::size_t maximum_bytes = kMaximumIndexBytes) {
     std::error_code filesystem_error;
     const auto status = std::filesystem::symlink_status(path, filesystem_error);
     if (filesystem_error || !std::filesystem::is_regular_file(status) ||
@@ -384,7 +395,7 @@ bool read_index_bytes(const std::filesystem::path& path, std::string& bytes,
         return fail(error, "Cabinet IR index must be a regular non-link file");
     }
     const auto size = std::filesystem::file_size(path, filesystem_error);
-    if (filesystem_error || size == 0U || size > kMaximumIndexBytes ||
+    if (filesystem_error || size == 0U || size > maximum_bytes ||
         size > static_cast<std::uint64_t>(
                    std::numeric_limits<std::streamsize>::max())) {
         return fail(error, "Cabinet IR index is empty, unavailable, or too large");
@@ -1080,6 +1091,330 @@ CabinetIrLibraryPackageResult package_cabinet_ir_library_asset(
         result.error = "Cabinet IR asset packaging failed safely";
         return result;
     }
+}
+
+std::string_view CabinetIrRecommendation::nam_hash() const noexcept {
+    return {nam_sha256.data(), nam_sha256.size()};
+}
+
+std::string_view CabinetIrRecommendation::cabinet_ir_hash() const noexcept {
+    return {cabinet_ir_sha256.data(), cabinet_ir_sha256.size()};
+}
+
+std::size_t CabinetIrRecommendationStore::size() const noexcept {
+    return count_;
+}
+
+bool CabinetIrRecommendationStore::locked() const noexcept {
+    return locked_;
+}
+
+void CabinetIrRecommendationStore::set_locked(bool value) noexcept {
+    locked_ = value;
+}
+
+std::optional<std::string_view>
+CabinetIrRecommendationStore::recommended_ir_sha256(
+    std::string_view nam_sha256) const noexcept {
+    if (!valid_sha256(nam_sha256) || count_ > recommendations_.size()) {
+        return std::nullopt;
+    }
+    const auto found = std::find_if(
+        recommendations_.begin(), recommendations_.begin() +
+            static_cast<std::ptrdiff_t>(count_),
+        [nam_sha256](const CabinetIrRecommendation& item) {
+            return item.nam_hash() == nam_sha256;
+        });
+    if (found == recommendations_.begin() +
+                     static_cast<std::ptrdiff_t>(count_)) {
+        return std::nullopt;
+    }
+    return found->cabinet_ir_hash();
+}
+
+bool CabinetIrRecommendationStore::set_recommendation(
+    const CabinetIrLibraryScan& fresh_snapshot,
+    std::string_view nam_sha256, std::string_view cabinet_ir_sha256,
+    std::string& error) {
+    if (!fresh_snapshot.complete || fresh_snapshot.from_persistent_cache) {
+        error = "Cabinet IR recommendation requires a complete fresh library scan";
+        return false;
+    }
+    if (!valid_sha256(nam_sha256) || !valid_sha256(cabinet_ir_sha256)) {
+        error = "Cabinet IR recommendation hashes must be lowercase SHA-256 values";
+        return false;
+    }
+    const auto ir = std::find_if(
+        fresh_snapshot.entries.begin(), fresh_snapshot.entries.end(),
+        [cabinet_ir_sha256](const CabinetIrLibraryEntry& entry) {
+            return entry.sha256 == cabinet_ir_sha256;
+        });
+    if (ir == fresh_snapshot.entries.end()) {
+        error = "Cabinet IR recommendation target is absent from the fresh scan";
+        return false;
+    }
+
+    if (count_ > recommendations_.size()) {
+        error = "Cabinet IR recommendation store is invalid";
+        return false;
+    }
+    const auto existing = std::find_if(
+        recommendations_.begin(), recommendations_.begin() +
+            static_cast<std::ptrdiff_t>(count_),
+        [nam_sha256](const CabinetIrRecommendation& item) {
+            return item.nam_hash() == nam_sha256;
+        });
+    if (existing == recommendations_.begin() +
+                        static_cast<std::ptrdiff_t>(count_)) {
+        if (count_ == recommendations_.size()) {
+            error = "Cabinet IR recommendation store is full";
+            return false;
+        }
+        recommendations_[count_].nam_sha256.fill('\0');
+        recommendations_[count_].cabinet_ir_sha256.fill('\0');
+        std::copy(nam_sha256.begin(), nam_sha256.end(),
+                  recommendations_[count_].nam_sha256.begin());
+        std::copy(cabinet_ir_sha256.begin(), cabinet_ir_sha256.end(),
+                  recommendations_[count_].cabinet_ir_sha256.begin());
+        ++count_;
+    } else {
+        existing->cabinet_ir_sha256.fill('\0');
+        std::copy(cabinet_ir_sha256.begin(), cabinet_ir_sha256.end(),
+                  existing->cabinet_ir_sha256.begin());
+    }
+    error.clear();
+    return true;
+}
+
+bool CabinetIrRecommendationStore::erase_recommendation(
+    std::string_view nam_sha256) noexcept {
+    if (!valid_sha256(nam_sha256) || count_ > recommendations_.size()) {
+        return false;
+    }
+    const auto end = recommendations_.begin() +
+                     static_cast<std::ptrdiff_t>(count_);
+    const auto found = std::find_if(
+        recommendations_.begin(), end,
+        [nam_sha256](const CabinetIrRecommendation& item) {
+            return item.nam_hash() == nam_sha256;
+        });
+    if (found == end) return false;
+    std::move(found + 1, end, found);
+    --count_;
+    recommendations_[count_] = {};
+    return true;
+}
+
+const CabinetIrLibraryEntry* find_cabinet_ir_recommendation(
+    const CabinetIrRecommendationStore& store,
+    const CabinetIrLibraryScan& fresh_snapshot,
+    std::string_view nam_sha256) noexcept {
+    if (!fresh_snapshot.complete || fresh_snapshot.from_persistent_cache) {
+        return nullptr;
+    }
+    const auto cabinet_hash = store.recommended_ir_sha256(nam_sha256);
+    if (!cabinet_hash) return nullptr;
+    const auto entry = std::find_if(
+        fresh_snapshot.entries.begin(), fresh_snapshot.entries.end(),
+        [cabinet_hash](const CabinetIrLibraryEntry& item) {
+            return item.sha256 == *cabinet_hash;
+        });
+    return entry == fresh_snapshot.entries.end() ? nullptr : &*entry;
+}
+
+const CabinetIrLibraryEntry* resolve_automatic_cabinet_ir_recommendation(
+    const CabinetIrRecommendationStore& store,
+    const CabinetIrLibraryScan& fresh_snapshot,
+    std::string_view nam_sha256) noexcept {
+    return store.locked()
+        ? nullptr
+        : find_cabinet_ir_recommendation(store, fresh_snapshot, nam_sha256);
+}
+
+bool serialize_cabinet_ir_recommendations(
+    const CabinetIrRecommendationStore& store, std::string& json_text,
+    std::string& error) {
+    if (store.count_ > store.recommendations_.size()) {
+        return fail(error, "Cabinet IR recommendation store exceeds its capacity");
+    }
+    try {
+        Json document = Json::object();
+        document["format"] = kRecommendationFormat;
+        document["version"] = kRecommendationVersion;
+        document["locked"] = store.locked_;
+        document["recommendations"] = Json::array();
+        for (std::size_t index = 0U; index < store.count_; ++index) {
+            const auto& item = store.recommendations_[index];
+            if (!valid_sha256(item.nam_hash()) ||
+                !valid_sha256(item.cabinet_ir_hash())) {
+                return fail(error, "Cabinet IR recommendation contains an invalid hash");
+            }
+            for (std::size_t prior = 0U; prior < index; ++prior) {
+                if (store.recommendations_[prior].nam_hash() == item.nam_hash()) {
+                    return fail(error, "Cabinet IR recommendation duplicates a NAM hash");
+                }
+            }
+            document["recommendations"].push_back(Json{
+                {"nam_sha256", item.nam_hash()},
+                {"cabinet_ir_sha256", item.cabinet_ir_hash()}});
+        }
+        std::string encoded = document.dump(2) + "\n";
+        if (encoded.size() > kMaximumCabinetIrRecommendationDocumentBytes) {
+            return fail(error, "Cabinet IR recommendation document exceeds 16 KiB");
+        }
+        json_text = std::move(encoded);
+        error.clear();
+        return true;
+    } catch (...) {
+        return fail(error, "Cabinet IR recommendation serialization failed safely");
+    }
+}
+
+bool parse_cabinet_ir_recommendations(
+    std::string_view json_text, CabinetIrRecommendationStore& store,
+    std::string& error) {
+    if (json_text.empty() ||
+        json_text.size() > kMaximumCabinetIrRecommendationDocumentBytes) {
+        return fail(error, "Cabinet IR recommendation document is empty or exceeds 16 KiB");
+    }
+    try {
+        std::vector<std::unordered_set<std::string>> keys_by_depth;
+        const auto callback = [&keys_by_depth](
+            int depth, Json::parse_event_t event, Json& parsed) {
+            if (depth < 0 ||
+                static_cast<std::size_t>(depth) > kMaximumRecommendationDepth) {
+                throw std::invalid_argument(
+                    "Cabinet IR recommendation JSON exceeds its nesting limit");
+            }
+            const auto depth_index = static_cast<std::size_t>(depth);
+            if (event == Json::parse_event_t::object_start) {
+                if (keys_by_depth.size() <= depth_index) {
+                    keys_by_depth.resize(depth_index + 1U);
+                }
+                keys_by_depth[depth_index].clear();
+            } else if (event == Json::parse_event_t::key) {
+                if (depth_index == 0U || !parsed.is_string()) {
+                    throw std::invalid_argument(
+                        "Cabinet IR recommendation JSON key is invalid");
+                }
+                const auto object_depth = depth_index - 1U;
+                if (keys_by_depth.size() <= object_depth ||
+                    !keys_by_depth[object_depth].insert(
+                        parsed.get<std::string>()).second) {
+                    throw std::invalid_argument(
+                        "Cabinet IR recommendation JSON has a duplicate key");
+                }
+            } else if (event == Json::parse_event_t::object_end &&
+                       keys_by_depth.size() > depth_index) {
+                keys_by_depth[depth_index].clear();
+            }
+            return true;
+        };
+        const Json document = Json::parse(
+            json_text.begin(), json_text.end(), callback, true, false);
+        const auto only_keys = [](const Json& object,
+                                  std::initializer_list<std::string_view> expected) {
+            if (!object.is_object() || object.size() != expected.size()) {
+                return false;
+            }
+            for (const auto& item : object.items()) {
+                if (std::find(expected.begin(), expected.end(), item.key()) ==
+                    expected.end()) {
+                    return false;
+                }
+            }
+            return true;
+        };
+        if (!only_keys(document, {"format", "version", "locked", "recommendations"}) ||
+            !document.at("format").is_string() ||
+            document.at("format").get<std::string>() != kRecommendationFormat ||
+            !document.at("version").is_number_integer() ||
+            document.at("version").get<std::uint64_t>() !=
+                kRecommendationVersion ||
+            !document.at("locked").is_boolean() ||
+            !document.at("recommendations").is_array() ||
+            document.at("recommendations").size() >
+                kMaximumCabinetIrRecommendations) {
+            return fail(error, "Cabinet IR recommendation document has an unsupported shape");
+        }
+
+        CabinetIrRecommendationStore parsed;
+        parsed.locked_ = document.at("locked").get<bool>();
+        for (const auto& item : document.at("recommendations")) {
+            if (!only_keys(item, {"nam_sha256", "cabinet_ir_sha256"}) ||
+                !item.at("nam_sha256").is_string() ||
+                !item.at("cabinet_ir_sha256").is_string()) {
+                return fail(error, "Cabinet IR recommendation entry has an unsupported shape");
+            }
+            const auto nam_hash = item.at("nam_sha256").get<std::string>();
+            const auto ir_hash = item.at("cabinet_ir_sha256").get<std::string>();
+            if (!valid_sha256(nam_hash) || !valid_sha256(ir_hash)) {
+                return fail(error, "Cabinet IR recommendation contains an invalid hash");
+            }
+            for (std::size_t index = 0U; index < parsed.count_; ++index) {
+                if (parsed.recommendations_[index].nam_hash() == nam_hash) {
+                    return fail(error, "Cabinet IR recommendation duplicates a NAM hash");
+                }
+            }
+            auto& recommendation = parsed.recommendations_[parsed.count_++];
+            std::copy(nam_hash.begin(), nam_hash.end(),
+                      recommendation.nam_sha256.begin());
+            std::copy(ir_hash.begin(), ir_hash.end(),
+                      recommendation.cabinet_ir_sha256.begin());
+        }
+        store = std::move(parsed);
+        error.clear();
+        return true;
+    } catch (...) {
+        return fail(error, "Cabinet IR recommendation document could not be parsed safely");
+    }
+}
+
+bool save_cabinet_ir_recommendations(
+    const std::filesystem::path& path,
+    const CabinetIrRecommendationStore& store, std::string& error) {
+    std::string serialized;
+    if (!serialize_cabinet_ir_recommendations(store, serialized, error)) {
+        return false;
+    }
+    std::filesystem::path normalized;
+    if (!valid_destination(path, normalized, error)) return false;
+
+    std::filesystem::path temporary;
+    bool created = false;
+    for (std::size_t attempt = 0U; attempt < kMaximumTemporaryAttempts; ++attempt) {
+        const auto candidate = temporary_sibling_path(
+            normalized, static_cast<std::uint64_t>(attempt));
+        bool already_exists = false;
+        if (write_exclusive_file(candidate, serialized, already_exists, error)) {
+            temporary = candidate;
+            created = true;
+            break;
+        }
+        if (!already_exists) return false;
+    }
+    if (!created) {
+        return fail(error, "could not reserve a unique Cabinet IR preference temporary");
+    }
+    if (!replace_file_atomically(temporary, normalized, error)) {
+        std::error_code ignored;
+        std::filesystem::remove(temporary, ignored);
+        return false;
+    }
+    error.clear();
+    return true;
+}
+
+bool load_cabinet_ir_recommendations(
+    const std::filesystem::path& path,
+    CabinetIrRecommendationStore& store, std::string& error) {
+    std::string bytes;
+    if (!read_index_bytes(path, bytes, error,
+                          kMaximumCabinetIrRecommendationDocumentBytes)) {
+        error = "Cabinet IR recommendation file could not be read: " + error;
+        return false;
+    }
+    return parse_cabinet_ir_recommendations(bytes, store, error);
 }
 
 } // namespace tabletfx::audio
