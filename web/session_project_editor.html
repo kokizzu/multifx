@@ -32,6 +32,12 @@
     #session-editor-status[data-state="saved"] { color: #72e0b1; }
     #session-editor-timeline { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .75rem; }
     #session-editor-timeline .session-lane { margin: 0; padding: .75rem; }
+    .session-waveform-wrap { position: relative; min-width: 0; margin: .65rem 0; }
+    .session-waveform { display: block; width: 100%; height: 4.5rem; background: #0b1116; border: 1px solid #43535e; border-radius: .35rem; cursor: crosshair; touch-action: none; }
+    .session-waveform-selection { position: absolute; top: 1px; bottom: 1px; border-left: 2px solid #8bd5ff; border-right: 2px solid #8bd5ff; background: #3695b733; pointer-events: none; }
+    .session-waveform-help { margin: .25rem 0; font-size: .9rem; }
+    .session-view-controls { margin: .65rem 0; }
+    .session-view-controls output { min-width: 14ch; color: #bcc9d0; }
     ol { margin-bottom: 0; padding-left: 1.5rem; }
     .resource-note { border-left: .25rem solid #4ea98a; padding-left: .75rem; }
     a { color: #8bd5ff; }
@@ -67,7 +73,15 @@
 
     <section class="card" aria-labelledby="timeline-heading">
       <h2 id="timeline-heading">Sample-frame timeline</h2>
-      <p class="hint">The range is half-open: start frame is included and end frame is excluded. Erasing a range preserves audio after it in place and never ripples the timeline.</p>
+      <p class="hint">Drag across a lane waveform to select a sample-aligned range. Zoom and pan to reach exact edits; the numeric frame fields remain available for precise entry. Ranges are half-open: start is included and end is excluded. Erasing never ripples later audio.</p>
+      <div class="form-row session-view-controls" role="group" aria-label="Waveform view controls">
+        <button id="session-waveform-zoom-in" class="secondary" type="button" disabled>Zoom in</button>
+        <button id="session-waveform-zoom-out" class="secondary" type="button" disabled>Zoom out</button>
+        <button id="session-waveform-pan-left" class="secondary" type="button" disabled>Pan left</button>
+        <button id="session-waveform-pan-right" class="secondary" type="button" disabled>Pan right</button>
+        <button id="session-waveform-fit" class="secondary" type="button" disabled>Fit session</button>
+        <output id="session-waveform-view" aria-live="polite">No session view</output>
+      </div>
       <div id="session-editor-timeline" aria-label="Session timeline lanes"></div>
       <div class="form-row">
         <label for="session-track-select">Lane
@@ -94,7 +108,7 @@
       <p id="session-editor-status" role="status" aria-live="polite" data-state="loading">Opening local project storage…</p>
     </section>
 
-    <p class="resource-note">Editing and export use <strong>0% audio callback DSP</strong>, <strong>0 B callback audio memory</strong>, and <strong>0 endpoint conversions</strong>. Offline export uses 4,096-frame chunks with at most 65,536 B of transient sample workspace and a five-minute limit; the browser-managed output Blob can be larger. This editor does not open an audio device, play audio, or rebuild the saved tone graph.</p>
+    <p class="resource-note">Editing and waveform display use <strong>0% audio callback DSP</strong>, <strong>0 B callback audio memory</strong>, and <strong>0 endpoint conversions</strong>. Waveform reads stream at most 16,384 frames (65,536 B for stereo PCM16) at a time and retain at most 24,576 B of peak data per lane; three 2,048 × 72 canvas surfaces use about 1.69 MiB of pixel storage before browser overhead. Offline export uses 4,096-frame chunks with at most 65,536 B of transient sample workspace and a five-minute limit; the browser-managed output Blob can be larger. This editor does not open an audio device, play audio, or rebuild the saved tone graph.</p>
     <p><a href="/">Return to Multifx</a></p>
   </main>
   <script type="module" src="/web/session_project_editor.mjs"></script>

@@ -11,6 +11,15 @@ import { restoreSessionTakeFiles } from "./session_recorder_manifest.mjs";
 import { inspectPcm16WavBlob } from "./session_recorder_wav.mjs";
 import { createSessionProjectStore } from "./session_project_store.mjs";
 import { renderSessionMixWav } from "./session_project_mix.mjs";
+import {
+  addSessionProjectWaveformPcm16,
+  createSessionProjectViewport,
+  createSessionProjectWaveformEnvelope,
+  panSessionProjectViewport,
+  sessionProjectRangeFromClientX,
+  zoomSessionProjectViewport,
+  SESSION_PROJECT_WAVEFORM_LIMITS,
+} from "./session_project_waveform.mjs";
 
 const TRACK_LABELS = Object.freeze({
   "guitar-1": "Guitar 1",
@@ -233,6 +242,12 @@ export function mountSessionProjectEditor(root, {
   const timeline = requireElement(root, "session-editor-timeline");
   const current = requireElement(root, "current-session-id");
   const refreshButton = requireElement(root, "refresh-session-projects");
+  const zoomInButton = requireElement(root, "session-waveform-zoom-in");
+  const zoomOutButton = requireElement(root, "session-waveform-zoom-out");
+  const panLeftButton = requireElement(root, "session-waveform-pan-left");
+  const panRightButton = requireElement(root, "session-waveform-pan-right");
+  const fitButton = requireElement(root, "session-waveform-fit");
+  const viewOutput = requireElement(root, "session-waveform-view");
 
   const state = {
     take: null,
@@ -243,6 +258,9 @@ export function mountSessionProjectEditor(root, {
     busy: false,
     exportUrl: "",
     pendingTakeFiles: [],
+    viewport: null,
+    waveformRevision: 0,
+    drag: null,
   };
 
   function clearExport() {
@@ -257,6 +275,165 @@ export function mountSessionProjectEditor(root, {
   function setStatus(message, stateName = "info") {
     status.textContent = message;
     status.dataset.state = stateName;
+  }
+
+  function updateViewportControls() {
+    const duration = state.document?.duration_frames ?? 0;
+    const view = state.viewport;
+    const hasView = duration > 0 && view !== null;
+    zoomInButton.disabled = !hasView || view.endFrame - view.startFrame <= 1;
+    zoomOutButton.disabled = !hasView ||
+      (view.startFrame === 0 && view.endFrame === duration);
+    panLeftButton.disabled = !hasView || view.startFrame === 0;
+    panRightButton.disabled = !hasView || view.endFrame === duration;
+    fitButton.disabled = !hasView ||
+      (view.startFrame === 0 && view.endFrame === duration);
+    viewOutput.textContent = hasView
+      ? `View ${view.startFrame}–${view.endFrame} of ${duration} frames`
+      : "No session view";
+    viewOutput.dataset.startFrame = hasView ? String(view.startFrame) : "";
+    viewOutput.dataset.endFrame = hasView ? String(view.endFrame) : "";
+  }
+
+  function updateSelectionOverlays() {
+    if (!state.document || !state.viewport) return;
+    let range;
+    try {
+      range = parseSessionProjectFrameRange(
+        startInput.value, endInput.value, state.document.duration_frames,
+      );
+    } catch {
+      range = null;
+    }
+    for (const overlay of timeline.querySelectorAll(".session-waveform-selection")) {
+      const leftFrame = range === null
+        ? 0 : Math.max(range.startFrame, state.viewport.startFrame);
+      const rightFrame = range === null
+        ? 0 : Math.min(range.endFrame, state.viewport.endFrame);
+      if (range === null || rightFrame <= leftFrame) {
+        overlay.hidden = true;
+        continue;
+      }
+      const span = state.viewport.endFrame - state.viewport.startFrame;
+      overlay.style.left = `${(leftFrame - state.viewport.startFrame) / span * 100}%`;
+      overlay.style.width = `${(rightFrame - leftFrame) / span * 100}%`;
+      overlay.hidden = false;
+    }
+  }
+
+  function setRangeFromPointer(firstClientX, secondClientX, rect) {
+    if (!state.document || !state.viewport) return;
+    const range = sessionProjectRangeFromClientX(
+      firstClientX, secondClientX, rect, state.viewport,
+      state.document.duration_frames,
+    );
+    startInput.value = String(range.startFrame);
+    endInput.value = String(range.endFrame);
+    updateSelectionOverlays();
+  }
+
+  function waveformBlob(trackId, segment, loaded) {
+    if (trackId === SESSION_PROJECT_LIMITS.backingTrackId) {
+      return loaded.backingFiles.get(segment.source_id)?.blob ?? null;
+    }
+    return loaded.takeFiles.get(segment.take_id)?.processedBlob ?? null;
+  }
+
+  async function drawWaveforms() {
+    const revision = ++state.waveformRevision;
+    const document = state.document;
+    const loaded = state.loaded;
+    if (!document || !loaded || !state.viewport) return;
+    const view = state.viewport;
+    const metadataCache = new Map();
+    const metadataFor = (blob) => {
+      if (!metadataCache.has(blob)) metadataCache.set(blob, inspectPcm16WavBlob(blob));
+      return metadataCache.get(blob);
+    };
+
+    for (const canvas of timeline.querySelectorAll("canvas.session-waveform")) {
+      if (revision !== state.waveformRevision) return;
+      const trackId = canvas.dataset.trackId;
+      const segments = laneSegments(document, trackId);
+      const width = Math.max(1, Math.min(SESSION_PROJECT_WAVEFORM_LIMITS.maximumColumns,
+        Math.floor(canvas.clientWidth || 600)));
+      const height = 72;
+      canvas.width = width;
+      canvas.height = height;
+      canvas.dataset.renderState = "loading";
+      const context = canvas.getContext("2d");
+      if (!context) {
+        canvas.dataset.renderState = "unavailable";
+        continue;
+      }
+      const envelope = createSessionProjectWaveformEnvelope(width);
+      let scannedFrames = 0;
+      try {
+        for (const segment of segments) {
+          const segmentStart = segment.timeline_start_frame;
+          const visibleStart = Math.max(view.startFrame, segmentStart);
+          const visibleEnd = Math.min(view.endFrame, segmentStart + segment.frames);
+          if (visibleEnd <= visibleStart) continue;
+          const blob = waveformBlob(trackId, segment, loaded);
+          if (!blob) throw new Error("A waveform source file is missing from this local project.");
+          const wav = await metadataFor(blob);
+          if (revision !== state.waveformRevision) return;
+          const sourceStart = segment.source_start_frame + visibleStart - segmentStart;
+          const sourceEnd = sourceStart + visibleEnd - visibleStart;
+          if (sourceEnd > wav.frames || wav.sampleRate !== document.sample_rate_hz) {
+            throw new Error("A waveform source does not match its saved frame metadata.");
+          }
+          const bytesPerFrame = wav.channels * 2;
+          for (let sourceFrame = sourceStart; sourceFrame < sourceEnd;) {
+            const chunkFrames = Math.min(
+              SESSION_PROJECT_WAVEFORM_LIMITS.chunkFrames, sourceEnd - sourceFrame,
+            );
+            const byteStart = 44 + sourceFrame * bytesPerFrame;
+            const byteEnd = byteStart + chunkFrames * bytesPerFrame;
+            const bytes = new Uint8Array(await blob.slice(byteStart, byteEnd).arrayBuffer());
+            if (revision !== state.waveformRevision) return;
+            addSessionProjectWaveformPcm16(envelope, bytes, {
+              channels: wav.channels,
+              timelineStartFrame: visibleStart + sourceFrame - sourceStart,
+              viewStartFrame: view.startFrame,
+              viewEndFrame: view.endFrame,
+            });
+            scannedFrames += chunkFrames;
+            sourceFrame += chunkFrames;
+          }
+        }
+        if (revision !== state.waveformRevision) return;
+        context.clearRect(0, 0, width, height);
+        context.fillStyle = "#0b1116";
+        context.fillRect(0, 0, width, height);
+        context.strokeStyle = "#40515c";
+        context.beginPath();
+        context.moveTo(0, height / 2);
+        context.lineTo(width, height / 2);
+        context.stroke();
+        context.fillStyle = "#71d7ac";
+        for (let column = 0; column < width; column += 1) {
+          if (envelope.sampleFrames[column] === 0) continue;
+          const top = Math.max(1, (1 - envelope.maximum[column]) * height / 2);
+          const bottom = Math.min(height - 1,
+            (1 - envelope.minimum[column]) * height / 2);
+          context.fillRect(column, top, 1, Math.max(1, bottom - top));
+        }
+        canvas.dataset.sampleFrames = String(scannedFrames);
+        canvas.dataset.renderState = "ready";
+      } catch (error) {
+        if (revision !== state.waveformRevision) return;
+        canvas.dataset.renderState = "error";
+        canvas.title = error instanceof Error ? error.message : String(error);
+      }
+    }
+  }
+
+  function applyViewport(viewport) {
+    state.viewport = viewport;
+    updateViewportControls();
+    updateSelectionOverlays();
+    void drawWaveforms();
   }
 
   function renderTimeline(document) {
@@ -275,10 +452,16 @@ export function mountSessionProjectEditor(root, {
       exportButton.disabled = true;
       downloadLink.hidden = true;
       retryButton.hidden = true;
+      state.viewport = null;
+      state.waveformRevision += 1;
+      updateViewportControls();
       return;
     }
 
     const duration = document.duration_frames;
+    if (!state.viewport || state.viewport.endFrame > duration) {
+      state.viewport = createSessionProjectViewport(duration);
+    }
     summary.textContent = `Session ${document.session_id} · ${document.sample_rate_hz} Hz · ` +
       `${duration} frames (${(duration / document.sample_rate_hz).toFixed(3)} s) · ` +
       `${document.schema_version === 2 ? "v2 with backing lane" : "v1"}`;
@@ -290,6 +473,31 @@ export function mountSessionProjectEditor(root, {
       const heading = root.ownerDocument.createElement("h2");
       heading.textContent = label;
       section.append(heading);
+      const waveformWrap = root.ownerDocument.createElement("div");
+      waveformWrap.className = "session-waveform-wrap";
+      const canvas = root.ownerDocument.createElement("canvas");
+      canvas.className = "session-waveform";
+      canvas.dataset.trackId = trackId;
+      canvas.setAttribute("role", "img");
+      canvas.setAttribute("aria-label", `${label} waveform. Drag to select a frame range.`);
+      canvas.title = "Drag across the waveform to set the half-open frame range.";
+      canvas.addEventListener("pointerdown", (event) => {
+        if (event.button !== 0 || !state.document || !state.viewport) return;
+        state.drag = { canvas, startClientX: event.clientX,
+          pointerId: event.pointerId, rect: canvas.getBoundingClientRect() };
+        setRangeFromPointer(event.clientX, event.clientX, state.drag.rect);
+        event.preventDefault();
+      });
+      const selection = root.ownerDocument.createElement("div");
+      selection.className = "session-waveform-selection";
+      selection.setAttribute("aria-hidden", "true");
+      selection.hidden = true;
+      waveformWrap.append(canvas, selection);
+      section.append(waveformWrap);
+      const help = root.ownerDocument.createElement("p");
+      help.className = "hint session-waveform-help";
+      help.textContent = "Drag here to select frames; empty space is silence.";
+      section.append(help);
       const list = root.ownerDocument.createElement("ol");
       const lines = segmentLines(document, trackId);
       if (lines.length === 0) {
@@ -332,6 +540,9 @@ export function mountSessionProjectEditor(root, {
       trackSelect.value === SESSION_PROJECT_LIMITS.backingTrackId;
     exportButton.disabled = state.busy || state.conflict || state.dirty;
     retryButton.hidden = !state.dirty || state.conflict || state.busy;
+    updateViewportControls();
+    updateSelectionOverlays();
+    void drawWaveforms();
   }
 
   async function refreshProjects(selectSessionId = "") {
@@ -356,6 +567,7 @@ export function mountSessionProjectEditor(root, {
     clearExport();
     state.loaded = loaded;
     state.document = loaded.document;
+    state.viewport = null;
     state.pendingTakeFiles = [];
     state.dirty = false;
     state.conflict = false;
@@ -426,6 +638,64 @@ export function mountSessionProjectEditor(root, {
   });
 
   trackSelect.addEventListener("change", () => renderTimeline(state.document));
+  startInput.addEventListener("input", updateSelectionOverlays);
+  endInput.addEventListener("input", updateSelectionOverlays);
+
+  root.ownerDocument.addEventListener("pointermove", (event) => {
+    if (!state.drag || event.pointerId !== state.drag.pointerId) return;
+    setRangeFromPointer(state.drag.startClientX, event.clientX, state.drag.rect);
+  });
+  const finishPointerSelection = (event) => {
+    if (!state.drag || event.pointerId !== state.drag.pointerId) return;
+    setRangeFromPointer(state.drag.startClientX, event.clientX, state.drag.rect);
+    state.drag = null;
+  };
+  root.ownerDocument.addEventListener("pointerup", finishPointerSelection);
+  root.ownerDocument.addEventListener("pointercancel", (event) => {
+    if (state.drag && event.pointerId === state.drag.pointerId) state.drag = null;
+  });
+
+  const selectionCenter = () => {
+    try {
+      const range = parseSessionProjectFrameRange(
+        startInput.value, endInput.value, state.document.duration_frames,
+      );
+      return (range.startFrame + range.endFrame) / 2;
+    } catch {
+      return (state.viewport.startFrame + state.viewport.endFrame) / 2;
+    }
+  };
+  zoomInButton.addEventListener("click", () => {
+    if (!state.document || !state.viewport) return;
+    applyViewport(zoomSessionProjectViewport(state.viewport,
+      state.document.duration_frames, { factor: 2, anchorFrame: selectionCenter() }));
+  });
+  zoomOutButton.addEventListener("click", () => {
+    if (!state.document || !state.viewport) return;
+    applyViewport(zoomSessionProjectViewport(state.viewport,
+      state.document.duration_frames, { factor: 0.5,
+        anchorFrame: (state.viewport.startFrame + state.viewport.endFrame) / 2 }));
+  });
+  panLeftButton.addEventListener("click", () => {
+    if (!state.document || !state.viewport) return;
+    const distance = Math.max(1, Math.round(
+      (state.viewport.endFrame - state.viewport.startFrame) * 0.75,
+    ));
+    applyViewport(panSessionProjectViewport(state.viewport,
+      state.document.duration_frames, -distance));
+  });
+  panRightButton.addEventListener("click", () => {
+    if (!state.document || !state.viewport) return;
+    const distance = Math.max(1, Math.round(
+      (state.viewport.endFrame - state.viewport.startFrame) * 0.75,
+    ));
+    applyViewport(panSessionProjectViewport(state.viewport,
+      state.document.duration_frames, distance));
+  });
+  fitButton.addEventListener("click", () => {
+    if (!state.document) return;
+    applyViewport(createSessionProjectViewport(state.document.duration_frames));
+  });
 
   punchButton.addEventListener("click", async () => {
     if (!state.loaded || !state.document || !state.take || state.busy ||

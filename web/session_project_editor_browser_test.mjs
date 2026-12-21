@@ -139,6 +139,41 @@ async function run() {
   let loaded = await store.load(sessionId);
   assert(loaded?.document.segments.length === 1, "Initial take segment was not persisted.");
 
+  const waveform = editor.querySelector('canvas.session-waveform[data-track-id="guitar-1"]');
+  await waitFor(() => waveform?.dataset.renderState === "ready",
+    "local processed-audio waveform rendering");
+  assert(Number(waveform.dataset.sampleFrames) === FRAMES,
+    "The visible waveform should read the exact attached PCM16 frame range.");
+  const viewOutput = editor.querySelector("#session-waveform-view");
+  editor.querySelector("#session-waveform-zoom-in").click();
+  assert(viewOutput.dataset.startFrame === "1" && viewOutput.dataset.endFrame === "3",
+    "Zoom should preserve the selection-centered view and halve its frame span.");
+  editor.querySelector("#session-waveform-pan-right").click();
+  assert(viewOutput.dataset.startFrame === "2" && viewOutput.dataset.endFrame === "4",
+    "Pan should move the visible frame range without leaving the project.");
+  assert(editor.querySelector("#session-waveform-pan-right").disabled,
+    "Panning past the project end should be disabled.");
+  editor.querySelector("#session-waveform-fit").click();
+  assert(viewOutput.dataset.startFrame === "0" && viewOutput.dataset.endFrame === String(FRAMES),
+    "Fit should restore the full session view.");
+  editor.querySelector("#session-waveform-zoom-in").click();
+  const waveformRect = waveform.getBoundingClientRect();
+  const pointer = (type, clientX) => new editorWindow.PointerEvent(type, {
+    bubbles: true,
+    cancelable: true,
+    button: 0,
+    clientX,
+    pointerId: 17,
+    pointerType: "mouse",
+    isPrimary: true,
+  });
+  waveform.dispatchEvent(pointer("pointerdown", waveformRect.left + waveformRect.width * 0.25));
+  editor.dispatchEvent(pointer("pointermove", waveformRect.left + waveformRect.width * 0.75));
+  editor.dispatchEvent(pointer("pointerup", waveformRect.left + waveformRect.width * 0.75));
+  assert(editor.querySelector("#session-range-start").value === "1" &&
+    editor.querySelector("#session-range-end").value === "3",
+  "Dragging the zoomed waveform should select the correct half-open frame range.");
+
   const exportButton = editor.querySelector("#export-session-mix");
   const downloadLink = editor.querySelector("#download-session-mix");
   assert(!exportButton.disabled, "A saved project should enable offline WAV export.");
@@ -401,8 +436,8 @@ async function run() {
   iframe.remove();
   return {
     status: "passed",
-    checks: 42,
-    flow: "local take validation, project create/list/open, stereo WAV export, imported-take punch and exact-range render, attachment pruning, guitar/backing range erase autosave, stale-write rejection, reload",
+    checks: 48,
+    flow: "local take validation, PCM16 waveform draw, half-open drag selection, anchored zoom/pan/fit, project create/list/open, stereo WAV export, imported-take punch and exact-range render, attachment pruning, guitar/backing range erase autosave, stale-write rejection, reload",
     callbackDspPercent: 0,
     callbackAudioBufferBytes: 0,
     callbackEndpointConversions: 0,

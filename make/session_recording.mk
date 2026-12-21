@@ -49,9 +49,19 @@ test-session-project-store:
 	$(NODE) --test tests/test_session_project_store.mjs
 
 .PHONY: test-session-project-editor
-test-session-project-editor:
+test-session-project-editor: test-session-project-waveform
 	$(NODE) --check web/session_project_editor.mjs
 	$(NODE) --test tests/test_session_project_editor.mjs
+
+.PHONY: test-session-project-waveform
+test-session-project-waveform:
+	$(NODE) --check web/session_project_waveform.mjs
+	$(NODE) --test tests/test_session_project_waveform.mjs
+
+.PHONY: bench-session-project-waveform
+bench-session-project-waveform:
+	$(NODE) --check tests/bench_session_project_waveform.mjs
+	$(NODE) tests/bench_session_project_waveform.mjs
 
 .PHONY: web-test-session-project-store
 web-test-session-project-store:
