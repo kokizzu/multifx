@@ -7,8 +7,13 @@ import unittest
 
 from record_tonegrid_source_extension_checkpoint import (
     AUDIT_REMAINING,
+    CURRENT_EXPAND_LOCALIZATION_TASK,
+    CURRENT_PROCESSOR_LOCALIZATION_STATUS,
     EXPAND_LOCALIZATION_TASK,
     NAME,
+    PREVIOUS_EXPAND_LOCALIZATION_TASK,
+    PREVIOUS_PROCESSOR_LOCALIZATION_STATUS,
+    PROCESSOR_LOCALIZATION_NAME,
     RECORD,
     REMAINING,
     SKIN_INSERT_CHECKPOINT_NAME,
@@ -33,6 +38,13 @@ def fixture_state() -> dict:
                 "status": "Existing roadmap status.",
             }
         ],
+        "active_goal_checkpoints": [
+            {
+                "name": PROCESSOR_LOCALIZATION_NAME,
+                "status": PREVIOUS_PROCESSOR_LOCALIZATION_STATUS,
+                "remaining": [PREVIOUS_EXPAND_LOCALIZATION_TASK],
+            }
+        ],
         "current_checkpoint": {"name": "flagship"},
         "latest_audit": {"name": "flagship", "result": "kept"},
         "continuation_cursor": {"next_device": "HeadRush Prime"},
@@ -48,10 +60,17 @@ class ToneGridSourceExtensionCheckpointTests(unittest.TestCase):
         self.assertEqual(after["updated"], "2026-12-22")
         self.assertEqual(after["completed_checkpoints"][0], RECORD)
         roadmap = after["completed_checkpoints"][1]
-        self.assertEqual(roadmap["source_inventory"]["source_extensions"], SOURCE_FILES)
+        expected_extensions = copy.deepcopy(SOURCE_FILES)
+        expected_extensions["localization"]["project_status"] = (
+            CURRENT_PROCESSOR_LOCALIZATION_STATUS
+        )
+        self.assertEqual(roadmap["source_inventory"]["source_extensions"], expected_extensions)
         self.assertEqual(roadmap["source_inventory"]["verified_at"], "2026-12-22")
         self.assertEqual(roadmap["remaining"][-len(REMAINING):], REMAINING)
         self.assertEqual(roadmap["remaining"][0], "Keep the previous unrelated roadmap item.")
+        active = after["active_goal_checkpoints"][0]
+        self.assertEqual(active["status"], CURRENT_PROCESSOR_LOCALIZATION_STATUS)
+        self.assertEqual(active["remaining"], [CURRENT_EXPAND_LOCALIZATION_TASK])
         for key in (
             "current_checkpoint", "latest_audit", "continuation_cursor",
             "capability_audit_cursor", "next_research",
@@ -103,6 +122,10 @@ class ToneGridSourceExtensionCheckpointTests(unittest.TestCase):
         self.assertEqual(
             current["video_reference"]["project_status"], "YouTube embedding is deferred."
         )
+        self.assertEqual(
+            current["localization"]["project_status"],
+            CURRENT_PROCESSOR_LOCALIZATION_STATUS,
+        )
         self.assertEqual(REMAINING, [*AUDIT_REMAINING[3:], EXPAND_LOCALIZATION_TASK])
         self.assertEqual(
             updated["completed_checkpoints"][1]["remaining"],
@@ -126,6 +149,26 @@ class ToneGridSourceExtensionCheckpointTests(unittest.TestCase):
             roadmap["remaining"],
             ["Keep the previous unrelated roadmap item.", EXPAND_LOCALIZATION_TASK],
         )
+
+    def test_replaces_stale_localization_gap_without_touching_other_tasks(self) -> None:
+        state = fixture_state()
+        roadmap = state["completed_checkpoints"][0]
+        roadmap["source_inventory"]["source_extensions"] = copy.deepcopy(SOURCE_FILES)
+        roadmap["source_inventory"]["source_extensions"]["localization"]["project_status"] = (
+            "The browser localization status is stale."
+        )
+        roadmap["remaining"].append(PREVIOUS_EXPAND_LOCALIZATION_TASK)
+
+        updated = build_updated_state(state)
+
+        updated_roadmap = updated["completed_checkpoints"][1]
+        self.assertEqual(
+            updated_roadmap["source_inventory"]["source_extensions"]["localization"]["project_status"],
+            CURRENT_PROCESSOR_LOCALIZATION_STATUS,
+        )
+        self.assertNotIn(PREVIOUS_EXPAND_LOCALIZATION_TASK, updated_roadmap["remaining"])
+        self.assertEqual(updated_roadmap["remaining"].count(CURRENT_EXPAND_LOCALIZATION_TASK), 1)
+        self.assertEqual(updated_roadmap["remaining"][0], "Keep the previous unrelated roadmap item.")
 
     def test_rejects_unknown_later_skin_insert_checkpoint(self) -> None:
         state = fixture_state()

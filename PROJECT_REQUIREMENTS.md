@@ -207,12 +207,15 @@ latency, and memory reporting aligned across the interface and DSP.
   deterministic CSS fallback and retain the last valid skin after rejected
   imports. Current skins cover effect-picker row backgrounds only; do not claim
   ToneGrid control/LED geometry, include remote or ToneGrid artwork, or add
-  per-effect/per-preset state. Browser localization now includes the processor
+  per-effect/per-preset state. Browser localization covers processor
   category/search controls, signal controls, scenes, pedal-skin setup, local
-  preset/NAM library, and static MIDI controls. Effect parameter controls,
-  dynamic status/options, session/editor screens, remaining preset/help text,
-  and native/platform localization remain open; keep untranslated text in
-  English and do not claim full parity.
+  preset/NAM library, static MIDI controls, 64 descriptor-backed effect
+  parameters and choices, dynamic scene/recording statuses, the standalone
+  session editor, post-chain output controls, Prime Rig Width, and static
+  Advanced Block Edit controls. Remaining browser gaps are dynamic Prime Global
+  EQ controls, Advanced Block Edit target options, source/NAM controls, and
+  preset/share/help text; native/platform localization remains open. Keep
+  untranslated text in English and do not claim full parity.
 - Treat ToneGrid's `AudioInsert.h` as a host boundary contract, not as a plugin
   host. Keep Audio Insert deferred until a supported and licensed plugin SDK,
   explicit trust/consent flow, bounded resource and realtime behavior,

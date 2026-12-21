@@ -23,6 +23,42 @@ SKIN_INSERT_CHECKPOINT_NAME = (
     "ToneGrid source adoption — bounded browser pedal skins and Audio Insert gate"
 )
 SKIN_INSERT_IMPLEMENTATION_COMMIT = "f616c5e5a7329b15f9d748a070474a7fe120837f"
+PROCESSOR_LOCALIZATION_NAME = (
+    "ToneGrid source adoption — browser processor and preset localization"
+)
+PREVIOUS_PROCESSOR_LOCALIZATION_STATUS = (
+    "Published project-authored English and Indonesian translations for processor "
+    "category/search controls, signal and tempo/modulation controls, scene controls, "
+    "pedal-skin setup, local preset/NAM library controls, and static MIDI controls "
+    "in 091dfcf5f09839731432bdd9c1806b2b452fffb7. Production bindings are checked "
+    "against both built-in packs. Effect parameters, dynamic statuses/options, "
+    "session/editor screens, remaining preset/help text, and native/platform "
+    "localization remain open."
+)
+CURRENT_PROCESSOR_LOCALIZATION_STATUS = (
+    "Project-authored English and Indonesian browser localization now covers "
+    "processor and signal controls, 64 descriptor effect-parameter labels and "
+    "choices, scene/recording statuses, the standalone session editor, post-chain "
+    "output controls, Prime Rig Width, and the static Advanced Block Edit panel. "
+    "Commits 091dfcf5f09839731432bdd9c1806b2b452fffb7, "
+    "789dc28677a5e3caece861369e77fda9a06e4715, "
+    "e00c993f5e3b56fcd8244b16e84aaa3add8afb0b, "
+    "adbbbe9fc9f4576893b83a0037dbd832a8eb6ca0, and "
+    "7c5df05d062a02a1e7e537721bdcdfc2329ba6fd are published on main. "
+    "Remaining browser gaps are Prime Global EQ dynamic controls, Advanced Block "
+    "Edit target options, source/NAM controls, and preset/share/help text; native "
+    "and Android localization remain open."
+)
+PREVIOUS_EXPAND_LOCALIZATION_TASK = (
+    "Extend project-authored locale bindings from the setup guide to browser "
+    "processor, preset, tooltip, placeholder, and menu surfaces; keep unbound "
+    "strings in English until project-authored translations are verified."
+)
+CURRENT_EXPAND_LOCALIZATION_TASK = (
+    "Finish project-authored browser localization for the remaining Prime Global "
+    "EQ dynamic controls, Advanced Block Edit target options, source/NAM controls, "
+    "and preset/share/help text. Keep native and Android localization open."
+)
 
 SOURCE_FILES = {
     "mp3_export": {
@@ -125,11 +161,7 @@ AUDIT_REMAINING = [
     "Add user-created pedal skins only if the existing UI can consume them cleanly; require bounded decode, safe local selection, deterministic fallback, and original/properly licensed artwork.",
     "Keep Audio Insert/VST3 host work behind documented trust, supported compiler, crash recovery, realtime safety, and resource gates; do not adopt the interface by copying source.",
 ]
-EXPAND_LOCALIZATION_TASK = (
-    "Extend project-authored locale bindings from the setup guide to browser "
-    "processor, preset, tooltip, placeholder, and menu surfaces; keep unbound "
-    "strings in English until project-authored translations are verified."
-)
+EXPAND_LOCALIZATION_TASK = CURRENT_EXPAND_LOCALIZATION_TASK
 REMAINING = [*AUDIT_REMAINING[3:], EXPAND_LOCALIZATION_TASK]
 
 SOURCE_BASE = f"https://github.com/gbenselum/tonegrid-source/blob/{SOURCE_REVISION}"
@@ -263,6 +295,9 @@ def build_updated_state(source: dict[str, object]) -> dict[str, object]:
             if not isinstance(current.get("project_status"), str):
                 raise ValueError(f"ToneGrid source extension {key} status is invalid")
     inventory["verified_at"] = DATE
+    current_extensions["localization"]["project_status"] = (
+        CURRENT_PROCESSOR_LOCALIZATION_STATUS
+    )
     inventory["source_extensions"] = current_extensions
 
     later_skin_insert = [
@@ -283,6 +318,24 @@ def build_updated_state(source: dict[str, object]) -> dict[str, object]:
     for task in REMAINING:
         if task not in closed_later_tasks and task not in remaining:
             remaining.append(task)
+    if PREVIOUS_EXPAND_LOCALIZATION_TASK in remaining:
+        remaining.remove(PREVIOUS_EXPAND_LOCALIZATION_TASK)
+
+    active = result.get("active_goal_checkpoints")
+    if not isinstance(active, list) or any(not isinstance(item, dict) for item in active):
+        raise ValueError("active goal checkpoints must remain a list of objects")
+    active_matches = [item for item in active
+                      if item.get("name") == PROCESSOR_LOCALIZATION_NAME]
+    if len(active_matches) != 1:
+        raise ValueError("expected exactly one browser processor localization goal")
+    active_localization = active_matches[0]
+    if active_localization.get("status") not in (
+        PREVIOUS_PROCESSOR_LOCALIZATION_STATUS,
+        CURRENT_PROCESSOR_LOCALIZATION_STATUS,
+    ):
+        raise ValueError("browser processor localization status changed; inspect before updating")
+    active_localization["status"] = CURRENT_PROCESSOR_LOCALIZATION_STATUS
+    active_localization["remaining"] = [CURRENT_EXPAND_LOCALIZATION_TASK]
 
     if existing is None:
         records(result).insert(0, copy.deepcopy(RECORD))
@@ -345,8 +398,9 @@ def main() -> int:
         return 0
     if args.action == "plan":
         print(f"pinned source: {SOURCE_REVISION} / tree {SOURCE_TREE}")
-        print(f"will add one audit record ({len(records(state))} -> {len(records(updated))})")
-        print(f"will add {len(REMAINING)} scoped follow-up tasks to the existing roadmap")
+        print("will refresh current browser localization status and exact remaining UI gaps")
+        print(f"will add one audit record if absent ({len(records(state))} -> {len(records(updated))})")
+        print(f"will reconcile {len(REMAINING)} scoped follow-up tasks in the existing roadmap")
         print("current/latest audit, both independent cursors, and all 19 queued items are preserved")
         return 0
     write_atomic(STATE_PATH, json.dumps(updated, ensure_ascii=False, indent=2) + "\n")
