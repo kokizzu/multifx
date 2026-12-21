@@ -2839,6 +2839,23 @@ verify-tonegrid-session-backing-edit-checkpoint:
 test-tonegrid-session-backing-edit-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_session_backing_edit_checkpoint.py
 
+# Append-only ledger record for browser session-project stale-write protection.
+.PHONY: plan-tonegrid-session-compare-save-checkpoint \
+	apply-tonegrid-session-compare-save-checkpoint \
+	verify-tonegrid-session-compare-save-checkpoint \
+	test-tonegrid-session-compare-save-checkpoint
+plan-tonegrid-session-compare-save-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_session_compare_save_checkpoint.py plan
+
+apply-tonegrid-session-compare-save-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_session_compare_save_checkpoint.py apply
+
+verify-tonegrid-session-compare-save-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_session_compare_save_checkpoint.py verify
+
+test-tonegrid-session-compare-save-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_session_compare_save_checkpoint.py
+
 # Platform-neutral MIDI command/event core source-adoption checkpoint.
 .PHONY: plan-tonegrid-midi-controller-checkpoint \
 	apply-tonegrid-midi-controller-checkpoint \

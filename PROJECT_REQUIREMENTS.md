@@ -586,9 +586,11 @@ are at the audio interface endpoints. A separate HeadlessChrome local-guitar
 regression verifies 256-frame effect/preset transitions stay audible without
 silent blocks or Worklet restart. The browser now supports non-destructive
 sample-aligned range trim/export for the captured pair. The browser can restore
-a local take bundle from its four selected files; it does not yet persist a
-full session automatically or reconstruct the tone graph. Full ToneGrid RECORD
-workflows remain open: user-facing editing and autosave, complete tone-graph
+a local take bundle from its four selected files. A separate IndexedDB store
+persists validated v1/v2 session documents, take files and tone snapshots, and
+referenced backing WAVs; it does not yet provide a user-facing editor or
+automatic-save flow, and it does not reconstruct the tone graph. Full ToneGrid
+RECORD workflows remain open: user-facing editing and autosave, complete tone-graph
 reconstruction, simultaneous multitrack capture, broader formats, and
 Windows/Android/Linux recording workflows. The immutable
 `web/session_project_edit.mjs` core deletes a bounded half-open frame interval
@@ -599,8 +601,17 @@ backing gain/mute, and prune backing-source references no longer used. Pruning a
 document reference does not delete its stored WAV blob. The core revalidates the
 result through the existing v1/v2 document builders. Ten focused edit tests and
 18 existing document/backing tests pass. These document-only operations do not
-persist changes or touch audio; they add 0% callback DSP, no audio buffer or PCM
-conversion, and no latency.
+touch audio; they add 0% callback DSP, no audio buffer or PCM conversion, and no
+latency. Store writes can use `saveIfUnchanged` with the previously loaded
+`updatedAt`; the timestamp comparison and project/index replacement run in one
+IndexedDB readwrite transaction. A stale or missing revision is rejected
+without changing the latest project. Successful revisions advance the timestamp
+by at least one millisecond. Existing store limits remain 16 projects, 1 GiB
+per project, and 1 GiB aggregate. Compare-and-save follows the same validated
+full-project storage path as ordinary save; the concurrency check does not
+decode or process samples. It adds 0% callback DSP, 0 B callback audio memory,
+and 0 endpoint conversions. UI autosave and multi-window conflict resolution
+remain open.
 The browser now has a separate offline renderer for a selected timeline track
 and half-open frame range from validated processed PCM16 take files. It preserves
 stereo bytes, duplicates mono to stereo, fills timeline gaps with silence, and
