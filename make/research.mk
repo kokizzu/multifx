@@ -2720,6 +2720,23 @@ verify-tonegrid-session-mix-checkpoint:
 test-tonegrid-session-mix-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_session_mix_checkpoint.py
 
+# Bounded browser IndexedDB session-project persistence research ledger.
+.PHONY: plan-tonegrid-session-store-checkpoint \
+	apply-tonegrid-session-store-checkpoint \
+	verify-tonegrid-session-store-checkpoint \
+	test-tonegrid-session-store-checkpoint
+plan-tonegrid-session-store-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_session_store_checkpoint.py plan
+
+apply-tonegrid-session-store-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_session_store_checkpoint.py apply
+
+verify-tonegrid-session-store-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_session_store_checkpoint.py verify
+
+test-tonegrid-session-store-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_session_store_checkpoint.py
+
 # Platform-neutral MIDI command/event core source-adoption checkpoint.
 .PHONY: plan-tonegrid-midi-controller-checkpoint \
 	apply-tonegrid-midi-controller-checkpoint \
