@@ -2906,6 +2906,23 @@ verify-tonegrid-full-source-checkpoint:
 test-tonegrid-full-source-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_full_source_checkpoint.py
 
+# Global input gate and final output peak research ledger.
+.PHONY: plan-tonegrid-global-input-stage-checkpoint \
+	apply-tonegrid-global-input-stage-checkpoint \
+	verify-tonegrid-global-input-stage-checkpoint \
+	test-tonegrid-global-input-stage-checkpoint
+plan-tonegrid-global-input-stage-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_global_input_stage_checkpoint.py plan
+
+apply-tonegrid-global-input-stage-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_global_input_stage_checkpoint.py apply
+
+verify-tonegrid-global-input-stage-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_global_input_stage_checkpoint.py verify
+
+test-tonegrid-global-input-stage-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_global_input_stage_checkpoint.py
+
 # Browser-local NAM attachment capacity research ledger.
 .PHONY: plan-tonegrid-browser-nam-capacity-checkpoint \
 	apply-tonegrid-browser-nam-capacity-checkpoint \

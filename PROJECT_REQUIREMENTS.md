@@ -188,14 +188,18 @@ latency, and memory reporting aligned across the interface and DSP.
   dB targets, both defaulting to unity and ramping over 10 ms; these project
   controls do not enter a preset or add a stage. Apply them to the existing
   Float32 samples with no additional sample buffer, PCM conversion, or fixed
-  latency. Linux/JACK and Windows/WASAPI can reach the shared API, but host UI,
-  durable per-user settings, browser controls, and Android app integration are
-  still required before this is a user-facing global control. Keep ToneGrid's
-  separate InputStage gate and final OutputPeak behavior visible: the input
-  gate uses the post-trim signal, and output peak measurement belongs after the
-  final route including applicable tuner/recorder paths. Do not count the
-  project's existing per-NAM compensation, in-chain effect gain, or calibration
-  profile as global input trim.
+  latency. Linux/JACK and Windows/WASAPI expose saved global trim/output/gate
+  controls and final input/output peak readings; the browser exposes controls
+  persisted separately from effect scenes. Native gain/gate settings are stored
+  per user, while peak readings are transient. Android app integration remains
+  open. The project gate defaults Off, follows global input trim, and has a
+  −62 dBFS threshold default within −80…−20 dBFS, 6 dB hysteresis, 2 ms attack,
+  20 ms detector release, 30 ms hold, and 80 ms close release. Input peak is
+  measured post-trim and pre-gate. Final output peak is measured after the
+  complete host route, including browser tuner mute and looper output where
+  present; do not claim recorder-playback coverage unless a host routes it
+  through this meter. Do not count the project's existing per-NAM compensation,
+  in-chain effect gain, or calibration profile as global input trim.
 - Keep the browser's validated native-v2–v11 importer, local IndexedDB library,
   and portable share bounds aligned. Local storage may preserve one exact-hash
   NAM reference and its per-model values, including the v2 Full/Lite choice

@@ -8220,3 +8220,38 @@ web-test-mbc-peak-maximize-scene-cached
 web-test-effect-switch-continuity-cached` passes. The Windows preset-host test
 and MinGW cross-build also pass. Physical endpoint playback and human listening
 remain manual.
+
+## Global input gate and final output peak (2026-12-21)
+
+The project-authored input gate runs after the global input trim and before the
+replaceable effect graph. It is Off by default, uses a −62 dBFS default
+threshold bounded to −80…−20 dBFS, 6 dB opening/closing hysteresis, 2 ms attack,
+20 ms detector release, 30 ms hold, and 80 ms close release. Input peak is held
+after trim and before the gate. Final output peak is held after the full route
+and global output level. Gate state is fixed-size; this path adds no sample
+workspace, callback allocation, ADC/DAC conversion, or fixed latency. Browser
+route controls are persisted separately from preset/scene documents; native
+Windows/Linux settings are persisted per user, while peak readings are
+transient.
+
+The focused local Guitar-TECHS DI browser test passes in HeadlessChrome 151 at
+48 kHz. It checks the gate-open and gate-closed cases, confirms the pre-gate
+input meter remains live when output is gated, confirms the tuner still reads
+raw input, verifies tuner mute reaches the final output meter, and checks that
+the AudioWorklet is not restarted by global-control changes. The existing
+effect/preset/scene switching test also passes with the same Worklet. The
+browser's 1 ms timer cannot establish a useful DSP CPU percentage; gate-only
+browser CPU and memory deltas remain unmeasured. The observed full route/WASM
+memory is 103,906,932/120,848,384 B and remains stable across those switches;
+this is whole-chain memory, not a gate-specific allocation.
+
+On the portable WASAPI processor test running on the local Linux Release host,
+an empty 48 kHz stereo/128-frame graph measured p95 callback-budget use of
+0.022125% with the gate off and 0.037875% with it enabled at the −62 dBFS
+threshold, an observed difference of 0.01575 percentage points. Both runs had
+zero deadline misses. This is not a physical Windows WASAPI measurement. A
+focused Linux/JACK preset-graph test reports 0.02925% p95 of the 2.667 ms
+callback deadline, 8,192 B workspace, zero callback allocations, and no misses
+over 2,000 measured callbacks. These values describe one desktop Release host,
+not sustained target-device performance. Android has only the existing
+Float32/PCM16 boundary tests; no Android app gate or meter route is implemented.

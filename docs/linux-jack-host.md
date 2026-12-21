@@ -166,3 +166,27 @@ and [JACK object mapping](https://docs.pipewire.org/page_objects_design.html).
 This audit does not add a new audio backend, callback lookup, buffer, sample
 conversion, or ADC/DAC stage; the existing single host input/output boundary
 and Float32 effect path remain unchanged.
+
+## Global levels, gate, and meters
+
+Global input trim, output level, input gate, and held peak readings sit outside
+the replaceable preset/scene graph. Defaults are 0 dB input/output, gate Off,
+and a −62 dBFS threshold. Project gain bounds are −24…+12 dB; threshold bounds
+are −80…−20 dBFS. The gate processes the trimmed input before the graph, with
+6 dB hysteresis, 2 ms attack, 20 ms detector release, 30 ms hold, and 80 ms
+close release. It uses fixed state and does not allocate or add a sample buffer
+in the JACK callback.
+
+Startup options are `--input-gain-db -24..12`, `--output-gain-db -24..12`,
+`--input-gate on|off`, and `--input-gate-threshold-db -80..-20`. Live stdin
+commands are `input-gain <dB>`, `output-gain <dB>`, `gate on|off`,
+`gate threshold <dB>`, and `meter`. The input meter is post-trim and pre-gate;
+the output peak follows the complete graph and global output level. `meter`
+consumes and resets each held peak reading.
+
+Settings are saved per user in
+`$XDG_CONFIG_HOME/multifx/global-audio.json`, falling back to
+`$HOME/.config/multifx/global-audio.json`. Invalid files use neutral defaults
+and are left untouched. These controls remain active when presets or scenes
+change. The live JACK/PipeWire device route and human listening still require
+physical verification.
