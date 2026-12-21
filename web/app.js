@@ -30,6 +30,7 @@ import {
 } from "./preset_diagnostic.js";
 import { createLocaleCatalog } from "./localization.mjs";
 import {
+  LIVE_LOCALE_CHANGE_EVENT,
   applyLiveLocale,
   listenForLiveLocaleChanges,
   setLocalizedStatus,
@@ -16474,11 +16475,12 @@ inputGateEnabled.addEventListener("change", () => {
 inputGateThreshold.addEventListener("input", () => postGlobalInputGateSettings());
 inputGateThreshold.addEventListener("change", persistGlobalRouteSettings);
 
-function appendPrimeGlobalEqRange(parent, id, title, min, max, step, initial, format) {
+function appendPrimeGlobalEqRange(parent, id, title, min, max, step, initial, format, localeKey) {
   const label = document.createElement("label");
   label.className = "mix-control";
   label.htmlFor = id;
   const caption = document.createElement("span");
+  caption.dataset.localeKey = localeKey;
   caption.textContent = title;
   const value = document.createElement("output");
   value.htmlFor = id;
@@ -16494,11 +16496,12 @@ function appendPrimeGlobalEqRange(parent, id, title, min, max, step, initial, fo
   return { control, value, format };
 }
 
-function appendPrimeGlobalEqToggle(parent, id, title, initial) {
+function appendPrimeGlobalEqToggle(parent, id, title, initial, localeKey) {
   const label = document.createElement("label");
   label.className = "mix-control";
   label.htmlFor = id;
   const caption = document.createElement("span");
+  caption.dataset.localeKey = localeKey;
   caption.textContent = title;
   const value = document.createElement("output");
   value.htmlFor = id;
@@ -16511,19 +16514,21 @@ function appendPrimeGlobalEqToggle(parent, id, title, initial) {
   return { control, value };
 }
 
-function appendPrimeGlobalEqSelect(parent, id, title, choices, initial) {
+function appendPrimeGlobalEqSelect(parent, id, title, choices, initial, localeKey) {
   const label = document.createElement("label");
   label.className = "mix-control";
   label.htmlFor = id;
   const caption = document.createElement("span");
+  caption.dataset.localeKey = localeKey;
   caption.textContent = title;
   const value = document.createElement("output");
   value.htmlFor = id;
   const control = document.createElement("select");
   control.id = id;
-  for (const [choiceValue, choiceText] of choices) {
+  for (const [choiceValue, choiceText, choiceLocaleKey] of choices) {
     const option = document.createElement("option");
     option.value = String(choiceValue);
+    if (choiceLocaleKey) option.dataset.localeKey = choiceLocaleKey;
     option.textContent = choiceText;
     control.append(option);
   }
@@ -16540,8 +16545,13 @@ function primeGlobalEqBandLabel(index) {
 function syncPrimeGlobalEqProfileControls(parameters) {
   primeGlobalEqBrowserProfile.value = parameters.browserProfile === "xlr"
     ? "xlr" : "quarter-inch";
-  primeGlobalEqBrowserProfile.parentElement.querySelector("output").value =
-    primeGlobalEqBrowserProfile.value === "xlr" ? "XLR" : "1/4-inch";
+  setLocalizedStatus(
+    primeGlobalEqBrowserProfile.parentElement.querySelector("output"),
+    appLocaleCatalog,
+    primeGlobalEqBrowserProfile.value === "xlr"
+      ? "prime.globalEq.profileLabel.xlr"
+      : "prime.globalEq.profileLabel.quarterInch",
+  );
   for (const [key, profile] of [
     ["xlr", parameters.xlr],
     ["quarterInch", parameters.quarterInch],
@@ -16557,12 +16567,22 @@ function syncPrimeGlobalEqProfileControls(parameters) {
       controls.bands[index].gainDb.control.value = String(band.gainDb);
       controls.bands[index].quality.control.value = String(band.quality);
     });
-    controls.eqOn.value.value = profile.eqOn ? "On" : "Off";
+    setLocalizedStatus(
+      controls.eqOn.value,
+      appLocaleCatalog,
+      profile.eqOn ? "prime.globalEq.state.on" : "prime.globalEq.state.off",
+    );
     controls.levelDb.value.value = `${Number(profile.levelDb).toFixed(1)} dB`;
-    controls.lowBandMode.value.value =
-      controls.lowBandMode.control.selectedOptions[0].textContent;
-    controls.highBandMode.value.value =
-      controls.highBandMode.control.selectedOptions[0].textContent;
+    setLocalizedStatus(
+      controls.lowBandMode.value,
+      appLocaleCatalog,
+      profile.lowBandMode === 1 ? "prime.globalEq.mode.cut" : "prime.globalEq.mode.shelf",
+    );
+    setLocalizedStatus(
+      controls.highBandMode.value,
+      appLocaleCatalog,
+      profile.highBandMode === 1 ? "prime.globalEq.mode.cut" : "prime.globalEq.mode.shelf",
+    );
     profile.bands.forEach((band, index) => {
       const bandControls = controls.bands[index];
       bandControls.frequencyHz.value.value = bandControls.frequencyHz.format(band.frequencyHz);
@@ -16608,38 +16628,51 @@ function updatePrimeGlobalEqParameterState(sendToWorklet = true) {
 function buildPrimeGlobalEqProfileControls() {
   primeGlobalEqProfileContainer.replaceChildren();
   const parameters = DEFAULT_PARAMETERS.primeGlobalEq;
-  for (const [key, title] of [["xlr", "XLR profile"], ["quarterInch", "1/4-inch profile"]]) {
+  for (const [key, title, titleLocaleKey] of [
+    ["xlr", "XLR profile", "prime.globalEq.profile.xlr"],
+    ["quarterInch", "1/4-inch profile", "prime.globalEq.profile.quarterInch"],
+  ]) {
     const profile = parameters[key];
     const details = document.createElement("details");
     details.className = "global-output-eq-profile";
     details.open = key === "quarterInch";
     const summary = document.createElement("summary");
+    summary.dataset.localeKey = titleLocaleKey;
     summary.textContent = title;
     details.append(summary);
     const controlsContainer = document.createElement("div");
     controlsContainer.className = "gain-controls";
     const eqOn = appendPrimeGlobalEqToggle(
       controlsContainer, `prime-global-eq-${key}-on`, "EQ On", profile.eqOn,
+      "prime.globalEq.eqOn",
     );
     const levelDb = appendPrimeGlobalEqRange(
       controlsContainer, `prime-global-eq-${key}-level`, "Output Level · project scale",
       -24, 12, 0.5, profile.levelDb,
       (value) => `${Number(value).toFixed(1)} dB`,
+      "prime.globalEq.outputLevel",
     );
-    const modeChoices = [[0, "Shelf"], [1, "Cut"]];
+    const modeChoices = [
+      [0, "Shelf", "prime.globalEq.mode.shelf"],
+      [1, "Cut", "prime.globalEq.mode.cut"],
+    ];
     const lowBandMode = appendPrimeGlobalEqSelect(
       controlsContainer, `prime-global-eq-${key}-low-mode`, "Low Band mode · project mapping",
       modeChoices, profile.lowBandMode,
+      "prime.globalEq.lowBandMode",
     );
     const highBandMode = appendPrimeGlobalEqSelect(
       controlsContainer, `prime-global-eq-${key}-high-mode`, "High Band mode · project mapping",
       modeChoices, profile.highBandMode,
+      "prime.globalEq.highBandMode",
     );
     const bands = profile.bands.map((band, index) => {
       const bandTitle = primeGlobalEqBandLabel(index);
+      const bandLocaleKey = `prime.globalEq.band${index + 1}`;
       const section = document.createElement("section");
       section.className = "global-output-eq-band";
       const heading = document.createElement("h4");
+      heading.dataset.localeKey = bandLocaleKey;
       heading.textContent = bandTitle;
       section.append(heading);
       const bandControls = document.createElement("div");
@@ -16648,16 +16681,19 @@ function buildPrimeGlobalEqProfileControls() {
         bandControls, `prime-global-eq-${key}-band-${index}-frequency`,
         `${bandTitle} Frequency · project scale`, 20, 20000, 1,
         band.frequencyHz, (value) => `${Number(value)} Hz`,
+        `${bandLocaleKey}.frequency`,
       );
       const gainDb = appendPrimeGlobalEqRange(
         bandControls, `prime-global-eq-${key}-band-${index}-gain`,
         `${bandTitle} Gain · project scale`, -18, 18, 0.5,
         band.gainDb, (value) => `${Number(value) > 0 ? "+" : ""}${Number(value).toFixed(1)} dB`,
+        `${bandLocaleKey}.gain`,
       );
       const quality = appendPrimeGlobalEqRange(
         bandControls, `prime-global-eq-${key}-band-${index}-quality`,
         `${bandTitle} Quality · project scale`, 0.25, 4, 0.05,
         band.quality, (value) => Number(value).toFixed(2),
+        `${bandLocaleKey}.quality`,
       );
       section.append(bandControls);
       controlsContainer.append(section);
@@ -16688,6 +16724,7 @@ primeGlobalEqReset.addEventListener("click", () => {
   workletNode?.port.postMessage({ type: "reset" });
 });
 buildPrimeGlobalEqProfileControls();
+applyLiveLocale(document, appLocaleCatalog, activeEffectDescriptorManifest);
 
 function updatePrimeRigWidthParameterState() {
   const widthPercent = Number(primeRigWidthControl.value);
@@ -16715,8 +16752,10 @@ async function runPrimeGlobalEqBrowserSmokeTest({
   const previousParameters = JSON.parse(JSON.stringify(DEFAULT_PARAMETERS.primeGlobalEq));
   const previousCategory = effectCategoryFilter.value;
   const previousSearch = effectSearch.value;
+  const previousLocale = appLocaleCatalog.current.locale;
   const samplesToCapture = reference.samples.length;
   let barrierSequence = 0;
+  let localizationCheck = null;
 
   const waitForWorkletBarrier = () => new Promise((resolve, reject) => {
     const token = `prime-global-eq-${++barrierSequence}`;
@@ -16752,13 +16791,22 @@ async function runPrimeGlobalEqBrowserSmokeTest({
   };
 
   const captureCurrent = async (label) => {
-    workletNode.port.postMessage({ type: "reset" });
-    workletNode.port.postMessage({ type: "capture-reset" });
-    await waitForWorkletBarrier();
-    Atomics.store(captureView, 0, 0);
-    Atomics.store(captureView, 1, 0);
+    await stopBrowserSmokePlaybackAndWait();
     playbackOffset = 0;
-    playButton.click();
+    playTask = startPlayback({
+      resetChain: false,
+      alignSourceStartOnQuantum: true,
+      beforeSourceScheduled: () => {
+        Atomics.store(captureView, 0, 0);
+        Atomics.store(captureView, 1, 0);
+        workletNode.port.postMessage({
+          type: "capture-reset",
+          startOnInput: true,
+          resetChainAtInput: true,
+        });
+      },
+    });
+    playTask.catch((error) => setAudioStatus(error.message || String(error), "error"));
     await Promise.race([
       playTask,
       new Promise((_, reject) => setTimeout(
@@ -16767,14 +16815,73 @@ async function runPrimeGlobalEqBrowserSmokeTest({
       )),
     ]);
     await waitForCapture(captureView, samplesToCapture);
-    stopSource(false);
-    return new Float32Array(captureBuffer).slice(0, samplesToCapture);
+    const samples = new Float32Array(captureBuffer).slice(0, samplesToCapture);
+    await stopBrowserSmokePlaybackAndWait();
+    return samples;
   };
 
   const rms = (samples) => {
     let energy = 0;
     for (const sample of samples) energy += sample * sample;
     return Math.sqrt(energy / Math.max(1, samples.length));
+  };
+  const verifyPrimeGlobalEqLocalization = () => {
+    const panel = primeGlobalEqBrowserProfile.closest(".global-output-setting");
+    const localeElements = [...(panel?.querySelectorAll("[data-locale-key]") ?? [])];
+    const statusElements = [...(panel?.querySelectorAll("[data-locale-message-key]") ?? [])];
+    const controls = [...(panel?.querySelectorAll("input, select") ?? [])];
+    const controlState = controls.map((control) => ({
+      value: control.value,
+      checked: control.checked,
+      selectedIndex: control.selectedIndex,
+    }));
+    const openState = [...(panel?.querySelectorAll("details") ?? [])]
+      .map((details) => details.open);
+    const testLocale = previousLocale === "en" ? "id" : "en";
+    try {
+      window.dispatchEvent(new CustomEvent(LIVE_LOCALE_CHANGE_EVENT, {
+        detail: { locale: testLocale },
+      }));
+      const missingLabelKeys = localeElements.filter((element) =>
+        element.textContent !== appLocaleCatalog.get(element.dataset.localeKey))
+        .map((element) => element.dataset.localeKey);
+      const missingStatusKeys = statusElements.filter((element) =>
+        element.textContent !== appLocaleCatalog.get(element.dataset.localeMessageKey))
+        .map((element) => element.dataset.localeMessageKey);
+      const statePreserved = controls.every((control, index) =>
+        control.value === controlState[index].value &&
+        control.checked === controlState[index].checked &&
+        control.selectedIndex === controlState[index].selectedIndex) &&
+        [...panel.querySelectorAll("details")].every((details, index) =>
+          details.open === openState[index]);
+      if (!panel || appLocaleCatalog.current.locale !== testLocale ||
+          localeElements.length !== 56 || statusElements.length !== 7 ||
+          missingLabelKeys.length > 0 || missingStatusKeys.length > 0 ||
+          controls.length !== 33 || !statePreserved) {
+        throw new Error(`Prime Global EQ locale change failed its live-state check: ${JSON.stringify({
+          testLocale,
+          locale: appLocaleCatalog.current.locale,
+          labelCount: localeElements.length,
+          statusCount: statusElements.length,
+          controlCount: controls.length,
+          missingLabelKeys,
+          missingStatusKeys,
+          statePreserved,
+        })}`);
+      }
+      return {
+        result: "passed",
+        locale: testLocale,
+        localizedLabels: localeElements.length,
+        localizedStatuses: statusElements.length,
+        preservedControls: controls.length,
+        preservedProfileSections: openState.length,
+      };
+    } finally {
+      window.dispatchEvent(new CustomEvent(LIVE_LOCALE_CHANGE_EVENT, {
+        detail: { locale: previousLocale },
+      }));
+    }
   };
 
   try {
@@ -16800,6 +16907,7 @@ async function runPrimeGlobalEqBrowserSmokeTest({
         DEFAULT_PARAMETERS.primeGlobalEq.xlr === DEFAULT_PARAMETERS.primeGlobalEq.quarterInch) {
       throw new Error("Prime Global EQ profiles must serialize independently without aliasing.");
     }
+    localizationCheck = verifyPrimeGlobalEqLocalization();
 
     await setEffects(true);
     const baseline = await captureCurrent("bypassed Prime Global EQ");
@@ -16886,6 +16994,7 @@ async function runPrimeGlobalEqBrowserSmokeTest({
       resetMaxSampleDifference: resetDifference,
       fixedSampleLatencyAdded: 0,
       processorMemoryBytes: chainMemoryBytes,
+      localizationCheck,
     };
   } finally {
     stopSource(false);

@@ -491,18 +491,18 @@
         <p id="phase-invert-note" class="hint" data-locale-key="prime.blockEdit.phaseInvertHint">Off by default. The project applies polarity inversion after the selected enabled block on every channel. The setting is dormant while that block is bypassed; it adds no buffer or fixed delay.</p>
       </section>
       <section class="effect-parameter-group global-output-setting" aria-labelledby="prime-global-eq-title">
-        <h3 id="prime-global-eq-title">HeadRush Prime Global EQ · browser output setting</h3>
-        <p class="hint">The Prime User Guide v5.0, §4.21 describes separate XLR and 1/4-inch profiles, each with EQ On, Level, four Frequency/Gain/Quality bands, and Shelf/Cut modes on the edge bands. The guide gives no numeric ranges or factory defaults; the values here are project-authored. This selector applies one chosen profile to this browser’s single stereo output. It does not model physical jack routing or headphone EQ; headphone coverage and installed firmware are unknown. EQ is off and Level is 0 dB by default, with no additional fixed sample latency.</p>
+        <h3 id="prime-global-eq-title" data-locale-key="prime.globalEq.title">HeadRush Prime Global EQ · browser output setting</h3>
+        <p class="hint" data-locale-key="prime.globalEq.description">Prime Guide v5.0 §4.21 lists separate XLR/1/4-inch profiles, EQ On, Level, four Frequency/Gain/Q bands, and Shelf/Cut edge modes. Ranges/defaults are unpublished. Browser playback applies one profile to stereo output; headphone/jack routing and installed firmware are unknown. Default: EQ off, 0 dB; no added latency.</p>
         <div class="gain-controls">
           <label class="mix-control" for="prime-global-eq-browser-profile">
-            <span>Profile used for browser playback</span>
+            <span data-locale-key="prime.globalEq.browserProfile">Profile used for browser playback</span>
             <output for="prime-global-eq-browser-profile">1/4-inch</output>
             <select id="prime-global-eq-browser-profile">
-              <option value="quarter-inch" selected>1/4-inch</option>
-              <option value="xlr">XLR</option>
+              <option value="quarter-inch" selected data-locale-key="prime.globalEq.profile.quarterInch">1/4-inch</option>
+              <option value="xlr" data-locale-key="prime.globalEq.profile.xlr">XLR</option>
             </select>
           </label>
-          <button class="button" id="prime-global-eq-reset" type="button">Reset Prime Global EQ</button>
+          <button class="button" id="prime-global-eq-reset" type="button" data-locale-key="prime.globalEq.reset">Reset Prime Global EQ</button>
         </div>
         <div id="prime-global-eq-profile-controls" class="global-output-eq-profiles"></div>
       </section>

@@ -330,6 +330,72 @@ async function run() {
     "Switching Advanced Block Edit locale should preserve target, Mix, and polarity state.");
     assert(panelCatalog.select("id"), "The Prime Advanced Block Edit locale test should restore Indonesian.");
     applyLocaleBindings(primeBlockEditPanel.parentElement, panelCatalog);
+    const primeGlobalEqPanel = appDocument.querySelector("#prime-global-eq-title")?.closest(".global-output-setting");
+    const primeGlobalEqLocalePacks = panelCatalog.available.filter((pack) =>
+      pack.locale === "en" || pack.locale === "id");
+    const primeGlobalEqKeys = [
+      "prime.globalEq.title",
+      "prime.globalEq.description",
+      "prime.globalEq.browserProfile",
+      "prime.globalEq.profile.quarterInch",
+      "prime.globalEq.profile.xlr",
+      "prime.globalEq.reset",
+      "prime.globalEq.state.on",
+      "prime.globalEq.state.off",
+      "prime.globalEq.profileLabel.quarterInch",
+      "prime.globalEq.profileLabel.xlr",
+      "prime.globalEq.eqOn",
+      "prime.globalEq.outputLevel",
+      "prime.globalEq.lowBandMode",
+      "prime.globalEq.highBandMode",
+      "prime.globalEq.mode.shelf",
+      "prime.globalEq.mode.cut",
+      ...Array.from({ length: 4 }, (_, index) => {
+        const band = `prime.globalEq.band${index + 1}`;
+        return [band, `${band}.frequency`, `${band}.gain`, `${band}.quality`];
+      }).flat(),
+    ];
+    const primeGlobalEqProfileControl = primeGlobalEqPanel?.querySelector(
+      "#prime-global-eq-browser-profile",
+    );
+    const primeGlobalEqProfileBeforeLocale = {
+      value: primeGlobalEqProfileControl?.value,
+      selectedIndex: primeGlobalEqProfileControl?.selectedIndex,
+    };
+    const missingPrimeGlobalEqKeys = primeGlobalEqKeys.filter((key) =>
+      !primeGlobalEqLocalePacks.every((pack) => typeof pack.messages[key] === "string"));
+    assert(primeGlobalEqPanel && primeGlobalEqLocalePacks.length === 2 &&
+      missingPrimeGlobalEqKeys.length === 0 &&
+      primeGlobalEqPanel.querySelectorAll("[data-locale-key]").length === 6 &&
+      primeGlobalEqProfileControl &&
+      primeGlobalEqProfileControl.closest("label")?.querySelector("span[data-locale-key]"),
+    `Prime Global EQ static controls and locale keys should be covered by both built-in packs: ${JSON.stringify({
+      missingPrimeGlobalEqKeys,
+      localeBindingCount: primeGlobalEqPanel?.querySelectorAll("[data-locale-key]").length,
+      profileControl: Boolean(primeGlobalEqProfileControl),
+      localePackCount: primeGlobalEqLocalePacks.length,
+    })}`);
+    applyLocaleBindings(primeGlobalEqPanel, panelCatalog);
+    assert(primeGlobalEqPanel.querySelector("#prime-global-eq-title").textContent ===
+      panelCatalog.get("prime.globalEq.title") &&
+      primeGlobalEqPanel.querySelector("#prime-global-eq-reset").textContent ===
+        panelCatalog.get("prime.globalEq.reset") &&
+      primeGlobalEqProfileControl.closest("label").querySelector("span").textContent ===
+        panelCatalog.get("prime.globalEq.browserProfile") &&
+      primeGlobalEqProfileControl.options[0].textContent ===
+        panelCatalog.get("prime.globalEq.profile.quarterInch") &&
+      primeGlobalEqProfileControl.options[1].textContent ===
+        panelCatalog.get("prime.globalEq.profile.xlr"),
+    "Prime Global EQ static settings should render Indonesian labels and profile choices.");
+    assert(panelCatalog.select("en"), "The Prime Global EQ locale test should select English.");
+    applyLocaleBindings(primeGlobalEqPanel, panelCatalog);
+    assert(primeGlobalEqProfileControl.value === primeGlobalEqProfileBeforeLocale.value &&
+      primeGlobalEqProfileControl.selectedIndex === primeGlobalEqProfileBeforeLocale.selectedIndex &&
+      primeGlobalEqPanel.querySelector("#prime-global-eq-title").textContent ===
+        panelCatalog.get("prime.globalEq.title"),
+    "Switching Prime Global EQ locale should preserve its selected browser profile.");
+    assert(panelCatalog.select("id"), "The Prime Global EQ locale test should restore Indonesian.");
+    applyLocaleBindings(primeGlobalEqPanel, panelCatalog);
     let liveInput = null;
     let liveSelect = null;
     for (const descriptor of descriptorManifest.effects) {
