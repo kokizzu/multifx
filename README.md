@@ -717,10 +717,17 @@ The model-attached normalization target is −18 LUFS with ±12 dB automatic cor
 
 The metadata-only inspector remains a separate import step: it caps and validates the file and records the exact file SHA-256, but does not itself load or execute weights. The [NAM `.nam` format documentation](https://neural-amp-modeler.readthedocs.io/en/latest/model-file.html) defines the format; the importer explicitly assumes 48 kHz when `sample_rate` is absent and supplies that default to Core. Multifx has a limited browser RECORD workflow, a JAM scale/key guide and user-file backing-track player, and a local LEARN notebook. It does not reproduce ToneGrid’s complete multi-track recording editor, backing/video synchronization, lesson/ToneBank catalogs and content, VST3 hosting, or TONE3000 access. The VST3/TONE3000 read-only audit is complete; both optional integrations remain disabled behind the gates above; local user-supplied models take priority. This application-level crosswalk is separate from the DSP feature map above; matching effect families does not establish whole-application parity. Before configuring the project from a fresh clone, initialize the NAM dependency with `git submodule update --init --recursive third_party/NeuralAmpModelerCore`.
 
-The browser also has a bounded offline API that mixes up to two validated
-session timeline tracks by integer frame offsets and exports an explicit range.
-It does not yet have a user-facing editor, a dedicated backing-track timeline
-type, full-session persistence, or a Windows/Linux/Android equivalent.
+The browser also has a bounded offline session-document v2 and mixer. A separate
+backing lane references up to eight explicitly supplied local WAV files, with
+per-lane gain and mute plus sample-aligned, non-overlapping timeline segments;
+the original v1 guitar-session document remains readable. Each source is capped
+at 128 MiB and five minutes, with a 512 MiB aggregate reference limit. The
+offline mixer handles the two guitar lanes and backing lane in 4,096-frame
+chunks with at most 65,536 B of transient sample workspace and a five-minute
+export limit. A muted or zero-gain backing lane is not read and does not reduce
+guitar headroom. This API adds 0% live callback DSP, no callback audio buffers,
+and no endpoint conversion. It still lacks a user-facing editor, automatic
+full-session persistence, and Windows/Linux/Android session routes.
 
 # Current implementation note
 

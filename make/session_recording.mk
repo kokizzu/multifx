@@ -27,6 +27,12 @@ test-session-project-render:
 	$(NODE) --check web/session_project_render.mjs
 	$(NODE) --test tests/test_session_project_render.mjs
 
+.PHONY: test-session-project-document
+test-session-project-document:
+	$(NODE) --check web/session_project_document.mjs
+	$(NODE) --test tests/test_session_project_document.mjs
+	$(NODE) --test tests/test_session_project_backing.mjs
+
 .PHONY: test-session-project-mix
 test-session-project-mix:
 	$(NODE) --check web/session_project_mix.mjs

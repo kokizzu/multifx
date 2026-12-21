@@ -14,7 +14,7 @@ const MAX_TRACK_GAIN = 2;
 export const SESSION_MIX_LIMITS = Object.freeze({
   maximumExportSeconds: MAX_EXPORT_SECONDS,
   chunkFrames: MIX_CHUNK_FRAMES,
-  maximumActiveTracks: SESSION_PROJECT_LIMITS.trackIds.length,
+  maximumActiveTracks: SESSION_PROJECT_LIMITS.trackIds.length + 1,
   minimumTrackGain: 0,
   maximumTrackGain: MAX_TRACK_GAIN,
   outputChannels: OUTPUT_CHANNELS,
@@ -25,8 +25,8 @@ export const SESSION_MIX_LIMITS = Object.freeze({
     (4 + PCM16_BYTES_PER_SAMPLE * 2),
 });
 
-function assertMixInputs({ document, knownTakes, takeFiles, trackGains,
-  startFrame, endFrame }) {
+function assertMixInputs({ document, knownTakes, knownBackings, takeFiles,
+  backingFiles, trackGains, startFrame, endFrame }) {
   if (!(takeFiles instanceof Map)) {
     throw new TypeError("A map of validated session take files is required.");
   }
@@ -37,7 +37,7 @@ function assertMixInputs({ document, knownTakes, takeFiles, trackGains,
   }
 
   const validatedDocument = JSON.parse(
-    serializeSessionProjectDocument(document, knownTakes),
+    serializeSessionProjectDocument(document, knownTakes, knownBackings),
   );
   if (!Number.isSafeInteger(startFrame) || !Number.isSafeInteger(endFrame) ||
       startFrame < 0 || startFrame >= endFrame) {
@@ -55,15 +55,22 @@ function assertMixInputs({ document, knownTakes, takeFiles, trackGains,
     segment.timeline_start_frame < endFrame &&
     segment.timeline_start_frame + segment.frames > startFrame,
   );
-  if (selectedSegments.length === 0) {
+  const selectedBackingSegments = validatedDocument.schema_version === 2
+    ? validatedDocument.backing_track.segments.filter((segment) =>
+      segment.timeline_start_frame < endFrame &&
+      segment.timeline_start_frame + segment.frames > startFrame)
+    : [];
+  if (selectedSegments.length === 0 && selectedBackingSegments.length === 0) {
     throw new TypeError("Requested frame range contains no timeline segments.");
   }
-  const trackIds = SESSION_PROJECT_LIMITS.trackIds.filter((trackId) =>
+  const guitarTrackIds = SESSION_PROJECT_LIMITS.trackIds.filter((trackId) =>
     selectedSegments.some((segment) => segment.track_id === trackId),
   );
+  const backingSelected = selectedBackingSegments.length > 0;
   const suppliedGains = trackGains ?? {};
   for (const trackId of Object.keys(suppliedGains)) {
-    if (!SESSION_PROJECT_LIMITS.trackIds.includes(trackId)) {
+    if (!SESSION_PROJECT_LIMITS.trackIds.includes(trackId) &&
+        !(validatedDocument.schema_version === 2 && trackId === "backing")) {
       throw new TypeError("Session track gain uses an unsupported track ID.");
     }
     const gain = suppliedGains[trackId];
@@ -71,13 +78,28 @@ function assertMixInputs({ document, knownTakes, takeFiles, trackGains,
       throw new RangeError("Session track gain is outside its supported range.");
     }
   }
+  const requestedBackingGain = Object.hasOwn(suppliedGains, "backing")
+    ? suppliedGains.backing
+    : validatedDocument.backing_track?.gain ?? 0;
+  const backingActive = backingSelected &&
+    !validatedDocument.backing_track?.muted && requestedBackingGain > 0;
+  const activeGuitarTrackIds = guitarTrackIds.filter((trackId) =>
+    !Object.hasOwn(suppliedGains, trackId) || suppliedGains[trackId] > 0,
+  );
+  const trackIds = [...activeGuitarTrackIds, ...(backingActive ? ["backing"] : [])];
 
   return {
     validatedDocument,
     references: new Map(validatedDocument.takes.map((take) =>
       [take.take_id, take])),
     selectedSegments,
+    selectedBackingSegments,
+    backingReferences: new Map((validatedDocument.backing_track?.sources ?? [])
+      .map((source) => [source.source_id, source])),
+    backingFiles,
     trackIds,
+    guitarTrackIds,
+    backingActive,
     suppliedGains,
     frames,
   };
@@ -115,6 +137,46 @@ async function inspectSelectedWavs(selectedSegments, references, takeFiles,
   return inspected;
 }
 
+async function inspectSelectedBackingWavs(selectedSegments, references,
+  backingFiles, sampleRate) {
+  if (!(backingFiles instanceof Map)) {
+    throw new TypeError("A map of verified local backing WAV attachments is required.");
+  }
+  const inspected = new Map();
+  for (const segment of selectedSegments) {
+    if (inspected.has(segment.source_id)) continue;
+    const reference = references.get(segment.source_id);
+    const attachment = backingFiles.get(segment.source_id);
+    if (attachment === undefined || attachment === null ||
+        typeof attachment !== "object" || Array.isArray(attachment) ||
+        Object.getPrototypeOf(attachment) !== Object.prototype ||
+        Object.keys(attachment).length !== 2 ||
+        !Object.hasOwn(attachment, "fileName") || !Object.hasOwn(attachment, "blob") ||
+        attachment.fileName !== reference.file_name ||
+        !(attachment.blob instanceof Blob) ||
+        attachment.blob.size !== reference.byte_length) {
+      throw new TypeError("Backing WAV attachment does not match its stored local metadata.");
+    }
+    let info;
+    try {
+      info = await inspectPcm16WavBlob(attachment.blob);
+    } catch {
+      throw new TypeError("Backing WAV attachment does not match its stored local metadata.");
+    }
+    if (info.sampleRate !== sampleRate ||
+        info.sampleRate !== reference.sample_rate_hz ||
+        info.channels !== reference.channels || info.frames !== reference.frames ||
+        info.encoding !== "pcm_s16le") {
+      throw new TypeError("Backing WAV attachment does not match its stored local metadata.");
+    }
+    inspected.set(segment.source_id, {
+      blob: attachment.blob,
+      channels: info.channels,
+    });
+  }
+  return inspected;
+}
+
 function roundSample(value) {
   return value < 0 ? -Math.round(-value) : Math.round(value);
 }
@@ -123,20 +185,25 @@ function roundSample(value) {
  * Render an explicitly selected, half-open session frame range into a stereo
  * PCM16 WAV. Timeline and source offsets are integer frames; gaps are silence,
  * mono takes are copied to both output channels, and stereo takes keep their
- * channel order. Per-track gain is applied in one offline pass over already
- * processed takes, so this function does not run or reconfigure live DSP.
+ * channel order. A v2 document can include a separate local WAV backing lane.
+ * Per-track gain is applied in one offline pass over already processed takes,
+ * so this function does not run or reconfigure live DSP.
  *
- * Omitted gains default to unity for one contributing track and equal 0.5
- * headroom for two contributing tracks. Explicit gains are finite values from
- * 0 through 2. No normalization or limiter is applied; output is saturated
+ * Omitted gains default to unity for one audible track and equal headroom
+ * across audible tracks. Explicit gains are finite values from 0 through 2;
+ * muted or zero-gain lanes do not attenuate other default-gain tracks or read
+ * their audio. No normalization or limiter is applied; output is saturated
  * safely and the number of clipped channel samples is reported. `takeFiles`
  * maps take IDs to `{ manifestFilename, processedBlob }` values from the local
- * take restore flow.
+ * take restore flow; `backingFiles` maps backing source IDs to `{ fileName,
+ * blob }` attachments.
  */
 export async function renderSessionMixWav({
   document,
   knownTakes,
+  knownBackings,
   takeFiles,
+  backingFiles,
   trackGains,
   startFrame,
   endFrame,
@@ -145,21 +212,42 @@ export async function renderSessionMixWav({
     validatedDocument,
     references,
     selectedSegments,
+    selectedBackingSegments,
+    backingReferences,
+    backingActive,
     trackIds,
+    guitarTrackIds,
     suppliedGains,
     frames,
   } = assertMixInputs({
-    document, knownTakes, takeFiles, trackGains, startFrame, endFrame,
+    document, knownTakes, knownBackings, takeFiles, backingFiles, trackGains,
+    startFrame, endFrame,
   });
   const sampleRate = validatedDocument.sample_rate_hz;
-  const inspected = await inspectSelectedWavs(
-    selectedSegments, references, takeFiles, sampleRate,
+  const defaultGain = trackIds.length === 0 ? 0 : 1 / trackIds.length;
+  const appliedTrackGains = Object.fromEntries([
+    ...guitarTrackIds.map((trackId) => [
+      trackId,
+      Object.hasOwn(suppliedGains, trackId) ? suppliedGains[trackId] : defaultGain,
+    ]),
+    ...(selectedBackingSegments.length > 0 ? [[
+      "backing",
+      !backingActive ? 0 : Object.hasOwn(suppliedGains, "backing")
+        ? suppliedGains.backing
+        : defaultGain * validatedDocument.backing_track.gain,
+    ]] : []),
+  ]);
+  const activeSegments = selectedSegments.filter((segment) =>
+    appliedTrackGains[segment.track_id] > 0,
   );
-  const defaultGain = 1 / trackIds.length;
-  const appliedTrackGains = Object.fromEntries(trackIds.map((trackId) => [
-    trackId,
-    Object.hasOwn(suppliedGains, trackId) ? suppliedGains[trackId] : defaultGain,
-  ]));
+  const inspected = await inspectSelectedWavs(
+    activeSegments, references, takeFiles, sampleRate,
+  );
+  const inspectedBacking = backingActive
+    ? await inspectSelectedBackingWavs(
+      selectedBackingSegments, backingReferences, backingFiles, sampleRate,
+    )
+    : new Map();
   const parts = [makeWavHeader(OUTPUT_CHANNELS, sampleRate, frames)];
   let clippedSamples = 0;
 
@@ -169,7 +257,7 @@ export async function renderSessionMixWav({
     const blockFrames = blockEnd - blockStart;
     const accumulator = new Int32Array(blockFrames * OUTPUT_CHANNELS);
 
-    for (const segment of selectedSegments) {
+    for (const segment of activeSegments) {
       const overlapStart = Math.max(blockStart, segment.timeline_start_frame);
       const overlapEnd = Math.min(
         blockEnd, segment.timeline_start_frame + segment.frames,
@@ -200,6 +288,42 @@ export async function renderSessionMixWav({
           : left;
         accumulator[destinationOffset] += roundSample(left * gain);
         accumulator[destinationOffset + 1] += roundSample(right * gain);
+      }
+    }
+
+    if (backingActive) {
+      for (const segment of selectedBackingSegments) {
+        const overlapStart = Math.max(blockStart, segment.timeline_start_frame);
+        const overlapEnd = Math.min(
+          blockEnd, segment.timeline_start_frame + segment.frames,
+        );
+        if (overlapStart >= overlapEnd) continue;
+
+        const overlapFrames = overlapEnd - overlapStart;
+        const sourceStart = segment.source_start_frame + overlapStart -
+          segment.timeline_start_frame;
+        const source = inspectedBacking.get(segment.source_id);
+        const sourceBytesPerFrame = source.channels * PCM16_BYTES_PER_SAMPLE;
+        const sourceByteStart = WAV_HEADER_BYTES + sourceStart * sourceBytesPerFrame;
+        const sourceByteEnd = sourceByteStart + overlapFrames * sourceBytesPerFrame;
+        const sourceBytes = new Uint8Array(
+          await source.blob.slice(sourceByteStart, sourceByteEnd).arrayBuffer(),
+        );
+        const sourceView = new DataView(
+          sourceBytes.buffer, sourceBytes.byteOffset, sourceBytes.byteLength,
+        );
+        const gain = appliedTrackGains.backing;
+        const destinationFrame = overlapStart - blockStart;
+        for (let frame = 0; frame < overlapFrames; frame += 1) {
+          const sourceOffset = frame * sourceBytesPerFrame;
+          const destinationOffset = (destinationFrame + frame) * OUTPUT_CHANNELS;
+          const left = sourceView.getInt16(sourceOffset, true);
+          const right = source.channels === OUTPUT_CHANNELS
+            ? sourceView.getInt16(sourceOffset + PCM16_BYTES_PER_SAMPLE, true)
+            : left;
+          accumulator[destinationOffset] += roundSample(left * gain);
+          accumulator[destinationOffset + 1] += roundSample(right * gain);
+        }
       }
     }
 

@@ -6,7 +6,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { makeWavHeader, inspectPcm16WavBlob } from "../web/session_recorder_wav.mjs";
-import { createSessionProjectDocument } from "../web/session_project_document.mjs";
+import {
+  createSessionProjectDocument,
+  createSessionProjectDocumentV2,
+} from "../web/session_project_document.mjs";
 import {
   renderSessionMixWav,
   SESSION_MIX_LIMITS,
@@ -19,6 +22,7 @@ const TAKE_IDS = [
   "4c9dc3f4-6b95-4fd8-8b0b-0c1d9b57c42e",
   "935c3c7e-17b4-4c93-92fd-0cbcc16173f1",
 ];
+const BACKING_ID = "af2c44e5-c1aa-4635-8c43-35f3e2bba8c1";
 
 function makePcm16Wav(values, channels, sampleRate = SAMPLE_RATE) {
   const frames = values.length / channels;
@@ -189,6 +193,21 @@ test("defaults to unity for one active track and equal headroom for two", async 
   assert.deepEqual(single.trackIds, ["guitar-1"]);
   assert.deepEqual(single.appliedTrackGains, { "guitar-1": 1 });
   assert.deepEqual((await readStereoFrames(single.wav, 2))[0], [12000, 12000]);
+
+  const zeroTrack = await renderSessionMixWav({
+    ...fixture,
+    takeFiles: fixture.makeTakeFiles([
+      [TAKE_IDS[1], makePcm16Wav([30000, 30000, 30000, 30000, 30000], 1)],
+    ]),
+    trackGains: { "guitar-1": 0 },
+    startFrame: 0,
+    endFrame: 6,
+  });
+  assert.deepEqual(zeroTrack.trackIds, ["guitar-2"]);
+  assert.deepEqual(zeroTrack.appliedTrackGains, { "guitar-1": 0, "guitar-2": 1 });
+  assert.deepEqual((await readStereoFrames(zeroTrack.wav, 6)).slice(0, 3), [
+    [0, 0], [0, 0], [30000, 30000],
+  ]);
 });
 
 test("bounds gains, clips safely, and reports workspace and clipping", async () => {
@@ -280,7 +299,7 @@ const guitarFixture = process.env.MULTIFX_GUITAR_FIXTURE ?? path.join(
   "testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav",
 );
 
-test("mixes a local prerecorded Guitar-TECHS DI take with a local backing take", {
+test("mixes a local prerecorded Guitar-TECHS DI take with a distinct backing WAV lane", {
   skip: !existsSync(guitarFixture),
 }, async () => {
   const handle = await open(guitarFixture, "r");
@@ -332,31 +351,42 @@ test("mixes a local prerecorded Guitar-TECHS DI take with a local backing take",
     sampleRate: SAMPLE_RATE,
     frames: frameCount,
   }]));
-  const document = createSessionProjectDocument({
-    sessionId: SESSION_ID,
-    sampleRate: SAMPLE_RATE,
-    takeIds,
-    segments: [
-      { takeId: takeIds[0], trackId: "guitar-1", timelineStartFrame: 0,
-        sourceStartFrame: 0, frames: frameCount },
-      { takeId: takeIds[1], trackId: "guitar-2", timelineStartFrame: 64,
-        sourceStartFrame: 0, frames: frameCount - 64 },
-    ],
-  }, knownTakes);
   const backing = new Int16Array(frameCount);
   backing.fill(400);
-  const takeFiles = new Map([
-    [takeIds[0], {
-      manifestFilename: knownTakes.get(takeIds[0]).manifestFilename,
-      processedBlob: makePcm16Wav([...guitarPcm], 2),
-    }],
-    [takeIds[1], {
-      manifestFilename: knownTakes.get(takeIds[1]).manifestFilename,
-      processedBlob: makePcm16Wav([...backing], 1),
-    }],
-  ]);
+  const backingBlob = makePcm16Wav([...backing], 1);
+  const knownBackings = new Map([[BACKING_ID, {
+    sourceId: BACKING_ID,
+    fileName: "local-backing.wav",
+    byteLength: backingBlob.size,
+    sampleRate: SAMPLE_RATE,
+    channels: 1,
+    frames: frameCount,
+  }]]);
+  const document = createSessionProjectDocumentV2({
+    sessionId: SESSION_ID,
+    sampleRate: SAMPLE_RATE,
+    takeIds: [takeIds[0]],
+    segments: [{ takeId: takeIds[0], trackId: "guitar-1", timelineStartFrame: 0,
+      sourceStartFrame: 0, frames: frameCount }],
+    backingTrack: {
+      sourceIds: [BACKING_ID],
+      gain: 1,
+      muted: false,
+      segments: [{ sourceId: BACKING_ID, timelineStartFrame: 64,
+        sourceStartFrame: 0, frames: frameCount - 64 }],
+    },
+  }, knownTakes, knownBackings);
+  const takeFiles = new Map([[takeIds[0], {
+    manifestFilename: knownTakes.get(takeIds[0]).manifestFilename,
+    processedBlob: makePcm16Wav([...guitarPcm], 2),
+  }]]);
+  const backingFiles = new Map([[BACKING_ID, {
+    fileName: "local-backing.wav",
+    blob: backingBlob,
+  }]]);
   const mixed = await renderSessionMixWav({
-    document, knownTakes, takeFiles, startFrame: 0, endFrame: frameCount,
+    document, knownTakes, knownBackings, takeFiles, backingFiles,
+    startFrame: 0, endFrame: frameCount,
   });
   const frames = await readStereoFrames(mixed.wav, frameCount);
   assert.deepEqual(frames[0], [Math.round(guitarPcm[0] * 0.5), Math.round(guitarPcm[1] * 0.5)]);
