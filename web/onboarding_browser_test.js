@@ -396,6 +396,60 @@ async function run() {
     "Switching Prime Global EQ locale should preserve its selected browser profile.");
     assert(panelCatalog.select("id"), "The Prime Global EQ locale test should restore Indonesian.");
     applyLocaleBindings(primeGlobalEqPanel, panelCatalog);
+    const namPanel = appDocument.querySelector("#nam-model-panel");
+    const namLocalePacks = panelCatalog.available.filter((pack) =>
+      pack.locale === "en" || pack.locale === "id");
+    const namKeys = [
+      "nam.eyebrow", "nam.title", "nam.status.empty", "nam.load", "nam.fileHint",
+      "nam.quality.label", "nam.quality.full", "nam.quality.lite", "nam.quality.help",
+      "nam.controls.ariaLabel", "nam.controls.enable", "nam.compensation.label",
+      "nam.toneTilt.label", "nam.transitionHelp", "nam.status.loaded",
+      "nam.status.quality.choose", "nam.status.quality.stopPlayback",
+      "nam.status.qualityReloadRejected", "nam.status.loadRejected",
+      "nam.status.replacementRejected", "nam.status.quality.full",
+      "nam.status.quality.lite", "nam.status.quality.liteUnsupported",
+      "nam.status.enabled", "nam.status.bypassed", "nam.status.hashUnavailable",
+      "nam.status.normalization.on", "nam.status.normalization.off",
+      "nam.status.ampEq.on", "nam.status.ampEq.off",
+    ];
+    const namControls = [...(namPanel?.querySelectorAll("input, select") ?? [])];
+    const namControlState = namControls.map((control) => ({
+      value: control.value,
+      checked: control.checked,
+      selectedIndex: control.selectedIndex,
+      disabled: control.disabled,
+    }));
+    const missingNamKeys = namKeys.filter((key) =>
+      !namLocalePacks.every((pack) => typeof pack.messages[key] === "string"));
+    assert(namPanel && namLocalePacks.length === 2 && missingNamKeys.length === 0 &&
+      namPanel.querySelectorAll("[data-locale-key]").length === 12 &&
+      namPanel.getAttribute("data-locale-aria-label") === "nam.controls.ariaLabel" &&
+      namControls.length === 5,
+    `Browser NAM panel labels, controls, and both locale packs should be covered: ${JSON.stringify({
+      missingNamKeys,
+      localeBindingCount: namPanel?.querySelectorAll("[data-locale-key]").length,
+      controlCount: namControls.length,
+      localePackCount: namLocalePacks.length,
+    })}`);
+    applyLocaleBindings(namPanel.parentElement, panelCatalog);
+    assert(namPanel.querySelector("h3").textContent === panelCatalog.get("nam.title") &&
+      namPanel.querySelector("#nam-model-quality").options[0].textContent ===
+        panelCatalog.get("nam.quality.full") &&
+      namPanel.querySelector("#nam-model-quality").options[1].textContent ===
+        panelCatalog.get("nam.quality.lite") &&
+      namPanel.getAttribute("aria-label") === panelCatalog.get("nam.controls.ariaLabel"),
+    "Browser NAM controls should render Indonesian labels, quality options, and accessible name.");
+    assert(panelCatalog.select("en"), "The browser NAM locale test should select English.");
+    applyLocaleBindings(namPanel.parentElement, panelCatalog);
+    assert(namControls.every((control, index) =>
+      control.value === namControlState[index].value &&
+      control.checked === namControlState[index].checked &&
+      control.selectedIndex === namControlState[index].selectedIndex &&
+      control.disabled === namControlState[index].disabled) &&
+      namPanel.querySelector("h3").textContent === panelCatalog.get("nam.title"),
+    "Switching browser NAM locale should preserve quality, enable, and range control state.");
+    assert(panelCatalog.select("id"), "The browser NAM locale test should restore Indonesian.");
+    applyLocaleBindings(namPanel.parentElement, panelCatalog);
     let liveInput = null;
     let liveSelect = null;
     for (const descriptor of descriptorManifest.effects) {

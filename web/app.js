@@ -14923,22 +14923,28 @@ function updateNamControls() {
 
 function updateNamModelStatus() {
   if (!selectedNamModelFile) {
-    namModelStatus.textContent = "No NAM model loaded";
+    setLocalizedStatus(namModelStatus, appLocaleCatalog, "nam.status.empty");
     return;
   }
-  const hashText = namModelFileHash === "unavailable"
-    ? "exact-file SHA-256 unavailable"
+  const hash = namModelFileHash === "unavailable"
+    ? { localeKey: "nam.status.hashUnavailable" }
     : `SHA-256 ${namModelFileHash}`;
-  const state = namModelDesiredEnabled ? "enabled" : "loaded · bypassed";
-  const quality = namModelQuality === "lite" && !namModelQualityApplied
-    ? "Lite requested · this model uses its normal behavior"
-    : `${namModelQuality === "lite" ? "Lite" : "Full"} quality`;
-  const outputSettings = [
-    namPostProcessing?.normalization_enabled ? "normalization on" : "normalization off",
-    namPostProcessing?.amp_eq_enabled ? "Amp EQ on" : "Amp EQ off",
-  ].join(" · ");
-  namModelStatus.textContent =
-    `${selectedNamModelFile.name} · ${bytesLabel(selectedNamModelFile.size)} · ${hashText} · ${quality} · ${state} · input ${namInputCompensationDb.toFixed(1)} dB · Tone Tilt ${namToneTiltGainDb.toFixed(1)} dB · ${outputSettings}`;
+  const qualityKey = namModelQuality === "lite" && !namModelQualityApplied
+    ? "nam.status.quality.liteUnsupported"
+    : `nam.status.quality.${namModelQuality}`;
+  setLocalizedStatus(namModelStatus, appLocaleCatalog, "nam.status.loaded", {
+    name: selectedNamModelFile.name,
+    size: bytesLabel(selectedNamModelFile.size),
+    hash,
+    quality: { localeKey: qualityKey },
+    state: { localeKey: namModelDesiredEnabled ? "nam.status.enabled" : "nam.status.bypassed" },
+    inputDb: namInputCompensationDb.toFixed(1),
+    tiltDb: namToneTiltGainDb.toFixed(1),
+    normalization: { localeKey: namPostProcessing?.normalization_enabled
+      ? "nam.status.normalization.on" : "nam.status.normalization.off" },
+    ampEq: { localeKey: namPostProcessing?.amp_eq_enabled
+      ? "nam.status.ampEq.on" : "nam.status.ampEq.off" },
+  });
 }
 
 async function loadNamModelFile(file) {
@@ -14973,12 +14979,12 @@ async function setNamModelQualityFromControl() {
   const requested = String(namModelQualityInput.value);
   if (requested !== "full" && requested !== "lite") {
     namModelQualityInput.value = namModelQuality;
-    namModelStatus.textContent = "Choose Full or Lite NAM model quality.";
+    setLocalizedStatus(namModelStatus, appLocaleCatalog, "nam.status.quality.choose");
     return null;
   }
   if (activeSource) {
     namModelQualityInput.value = namModelQuality;
-    namModelStatus.textContent = "Stop playback before changing NAM model quality.";
+    setLocalizedStatus(namModelStatus, appLocaleCatalog, "nam.status.quality.stopPlayback");
     return null;
   }
   if (requested === namModelQuality) return null;
@@ -14990,8 +14996,10 @@ async function setNamModelQualityFromControl() {
     } catch (error) {
       namModelQuality = previous;
       namModelQualityInput.value = previous;
-      updateNamModelStatus();
-      namModelStatus.textContent = `${namModelStatus.textContent} · quality reload rejected: ${error instanceof Error ? error.message : String(error)}`;
+      setLocalizedStatus(namModelStatus, appLocaleCatalog, "nam.status.qualityReloadRejected", {
+        name: selectedNamModelFile?.name ?? "",
+        error: error instanceof Error ? error.message : String(error),
+      });
       updateNamControls();
       return null;
     }
@@ -15010,7 +15018,7 @@ async function setNamModelEnabledFromControl() {
     return result;
   } catch (error) {
     namModelEnabledInput.checked = namModelDesiredEnabled;
-    namModelStatus.textContent = error instanceof Error ? error.message : String(error);
+    setUnlocalizedStatus(namModelStatus, error instanceof Error ? error.message : String(error));
   }
 }
 
@@ -15021,7 +15029,7 @@ async function setNamInputCompensationFromControl() {
   } catch (error) {
     namInputCompensationInput.value = String(namInputCompensationDb);
     namInputCompensationValue.value = `${namInputCompensationDb.toFixed(1)} dB`;
-    namModelStatus.textContent = error instanceof Error ? error.message : String(error);
+    setUnlocalizedStatus(namModelStatus, error instanceof Error ? error.message : String(error));
   }
 }
 
@@ -15032,7 +15040,7 @@ async function setNamToneTiltFromControl() {
   } catch (error) {
     namToneTiltInput.value = String(namToneTiltGainDb);
     namToneTiltValue.value = `${namToneTiltGainDb.toFixed(1)} dB`;
-    namModelStatus.textContent = error instanceof Error ? error.message : String(error);
+    setUnlocalizedStatus(namModelStatus, error instanceof Error ? error.message : String(error));
   }
 }
 
@@ -15835,9 +15843,16 @@ namModelFileInput.addEventListener("change", () => {
       detail: { file, fileName: file?.name ?? "", message },
     }));
     updateNamModelStatus();
-    namModelStatus.textContent = selectedNamModelFile
-      ? `${namModelStatus.textContent} · replacement rejected; the loaded model remains active: ${message}`
-      : `NAM model rejected: ${message}`;
+    if (selectedNamModelFile) {
+      setLocalizedStatus(namModelStatus, appLocaleCatalog, "nam.status.replacementRejected", {
+        name: selectedNamModelFile.name,
+        error: message,
+      });
+    } else {
+      setLocalizedStatus(namModelStatus, appLocaleCatalog, "nam.status.loadRejected", {
+        error: message,
+      });
+    }
   }).finally(() => {
     namModelFileInput.value = "";
   });
@@ -48767,7 +48782,7 @@ async function runNamModelWorkletBrowserSmokeTest(
   namModelFileInput.dispatchEvent(new Event("change", { bubbles: true }));
   const modelLoadDeadline = performance.now() + 30000;
   while (selectedNamModelFile !== modelFile || namModelWorkletNode !== nodeAtStart) {
-    if (namModelStatus.textContent.startsWith("NAM model rejected:")) {
+    if (namModelStatus.dataset.localeMessageKey === "nam.status.loadRejected") {
       throw new Error(namModelStatus.textContent);
     }
     if (performance.now() >= modelLoadDeadline) {
@@ -48789,6 +48804,42 @@ async function runNamModelWorkletBrowserSmokeTest(
     throw new Error("A loaded browser NAM model must remain bypassed, enableable, and identified by exact-file SHA-256.");
   }
   const exactModelHash = namModelFileHash;
+  if (namModelStatus.dataset.localeMessageKey !== "nam.status.loaded") {
+    throw new Error("Loaded browser NAM status should use its live-localized message template.");
+  }
+  const previousNamLocale = appLocaleCatalog.current.locale;
+  const namControls = [...document.querySelectorAll("#nam-model-panel input, #nam-model-panel select")];
+  const namControlState = namControls.map((control) => ({
+    value: control.value,
+    checked: control.checked,
+    selectedIndex: control.selectedIndex,
+    disabled: control.disabled,
+  }));
+  const statusBeforeLocale = namModelStatus.textContent;
+  const testNamLocale = previousNamLocale === "en" ? "id" : "en";
+  try {
+    window.dispatchEvent(new CustomEvent(LIVE_LOCALE_CHANGE_EVENT, {
+      detail: { locale: testNamLocale },
+    }));
+    if (appLocaleCatalog.current.locale !== testNamLocale ||
+        namModelStatus.dataset.localeMessageKey !== "nam.status.loaded" ||
+        namModelStatus.textContent === statusBeforeLocale ||
+        !namModelStatus.textContent.includes(modelFile.name) ||
+        !namModelStatus.textContent.includes(exactModelHash) ||
+        !namModelStatus.textContent.includes(appLocaleCatalog.get("nam.status.quality.full")) ||
+        !namModelStatus.textContent.includes(appLocaleCatalog.get("nam.status.bypassed")) ||
+        !namControls.every((control, index) =>
+          control.value === namControlState[index].value &&
+          control.checked === namControlState[index].checked &&
+          control.selectedIndex === namControlState[index].selectedIndex &&
+          control.disabled === namControlState[index].disabled)) {
+      throw new Error("Browser NAM status localization should preserve model details and all control state.");
+    }
+  } finally {
+    window.dispatchEvent(new CustomEvent(LIVE_LOCALE_CHANGE_EVENT, {
+      detail: { locale: previousNamLocale },
+    }));
+  }
 
   const legacyNamOutputDsp = structuredClone(defaultOutputDspSettings());
   delete legacyNamOutputDsp.reverb;
