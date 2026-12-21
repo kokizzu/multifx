@@ -32,6 +32,31 @@ bool test_live_command_mapping() {
                     command.scene_id == "scene.lift",
                 "scene ID maps to selecting the saved scene") && ok;
 
+    const bool parsed_mbc_profile = parse_live_command(
+        "mbc-profile stage.mbc parallel-density", command, error);
+    ok = expect(parsed_mbc_profile &&
+                    command.kind == LiveCommandKind::set_multiband_profile &&
+                    command.stage_id == "stage.mbc" &&
+                    command.profile_id == "parallel-density",
+                "MBC profile command carries the exact stage and stable profile IDs") && ok;
+    const bool listed_mbc_profiles = parse_live_command(
+        "mbc-profiles", command, error);
+    ok = expect(listed_mbc_profiles &&
+                    command.kind == LiveCommandKind::list_multiband_profiles,
+                "MBC profile listing is an explicit user-facing command") && ok;
+    ok = parse_live_command(
+        "mbc-profile stage.mbc parallel-density", command, error) && ok;
+    const auto previous_profile_stage = command.stage_id;
+    const auto previous_profile_id = command.profile_id;
+    ok = expect(!parse_live_command("mbc-profile stage.mbc", command, error) &&
+                    !parse_live_command(
+                        "mbc-profile stage.mbc parallel-density trailing",
+                        command, error) &&
+                    command.kind == LiveCommandKind::set_multiband_profile &&
+                    command.stage_id == previous_profile_stage &&
+                    command.profile_id == previous_profile_id,
+                "MBC profile command rejects incomplete/trailing input transactionally") && ok;
+
     const bool parsed_bypass_off = parse_live_command(
         "bypass delay-main off", command, error);
     ok = expect(parsed_bypass_off && command.kind == LiveCommandKind::set_bypass &&

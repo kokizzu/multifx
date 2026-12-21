@@ -276,6 +276,8 @@ std::optional<std::filesystem::path> default_midi_binding_file_path() {
 
 void print_live_commands() {
     std::cout << "Live preset commands (Enter after each): base, scene <ID>, "
+                 "mbc-profile <STAGE-ID> <PROFILE-ID>, "
+                 "mbc-profiles, "
                  "input-gain <-24..12>, output-gain <-24..12>, "
                  "bypass <STAGE-ID> on|off, gate on|off, "
                  "gate threshold <-80..-20>, meter, cabinet next, diagnostics, "
@@ -1929,6 +1931,14 @@ bool handle_live_command(
         std::cout << tabletfx::audio::format_linux_jack_diagnostics_json(snapshot);
         return true;
     }
+    if (command.kind == LiveCommandKind::list_multiband_profiles) {
+        std::cout << "Project MBC profile IDs (not ToneGrid preset names/values):\n";
+        for (const auto& profile :
+             tabletfx::multiband_compressor_profiles::profiles()) {
+            std::cout << "  " << profile.id << " — " << profile.name << '\n';
+        }
+        return true;
+    }
     if (command.kind == LiveCommandKind::set_input_gain_db) {
         if (!bridge.set_input_gain_db(command.gain_db)) {
             std::cerr << "Global input gain command rejected: graph is not ready.\n";
@@ -2121,6 +2131,18 @@ bool handle_live_command(
             candidate_scene = command.scene_id;
             break;
         }
+        case LiveCommandKind::set_multiband_profile:
+            candidate = active_document;
+            candidate_scene = active_scene;
+            if (!tabletfx::audio::linux_jack::
+                    apply_multiband_compressor_profile(
+                        candidate, active_scene, command.stage_id,
+                        command.profile_id, error)) {
+                std::cerr << "MBC profile rejected; active graph remains unchanged: "
+                          << error << '\n';
+                return false;
+            }
+            break;
         case LiveCommandKind::set_bypass:
             candidate = active_document;
             candidate_scene = active_scene;
@@ -2158,6 +2180,7 @@ bool handle_live_command(
         }
         case LiveCommandKind::help:
         case LiveCommandKind::diagnostics:
+        case LiveCommandKind::list_multiband_profiles:
         case LiveCommandKind::set_input_gain_db:
         case LiveCommandKind::set_output_gain_db:
         case LiveCommandKind::set_input_gate_enabled:
@@ -2188,6 +2211,10 @@ bool handle_live_command(
     if (next_cabinet_ir_index) {
         options.preset_document = active_document;
         options.selected_cabinet_ir_index = next_cabinet_ir_index;
+    } else if (command.kind == LiveCommandKind::set_multiband_profile) {
+        // Keep the session's base and scene overrides coherent so later scene
+        // changes in this process retain the selected profile parameters.
+        options.preset_document = active_document;
     }
     switch_pending = true;
     if (command.kind == LiveCommandKind::next_cabinet_ir) {
@@ -2198,6 +2225,11 @@ bool handle_live_command(
                               tabletfx::audio::CabinetIrLibraryCollection::user
                           ? "user" : "factory")
                   << '/' << entry.relative_path.generic_string() << ".\n";
+    } else if (command.kind == LiveCommandKind::set_multiband_profile) {
+        std::cout << "Queued project MBC profile " << command.profile_id
+                  << " for stage " << command.stage_id;
+        if (!active_scene.empty()) std::cout << " in scene " << active_scene;
+        std::cout << " using the prepared graph transition.\n";
     } else if (command.kind == LiveCommandKind::set_bypass) {
         std::cout << "Queued bypass " << (command.bypassed ? "on" : "off")
                   << " for stage " << command.stage_id << ".\n";

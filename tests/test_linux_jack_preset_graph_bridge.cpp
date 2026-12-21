@@ -690,6 +690,13 @@ bool test_mbc_peak_maximize_saved_preset_switch_on_linux_jack() {
          Parameter{"mid_harmonic_mode", ParameterType::choice,
                    std::string("dist3")}}});
     document.scenes.push_back(scene);
+    Scene alternate_scene;
+    alternate_scene.id = "scene.mbc.alternate";
+    alternate_scene.name = "Alternate MBC";
+    alternate_scene.overrides.push_back(SceneOverride{
+        "stage.mbc", std::nullopt,
+        {Parameter{"cross_band_link", ParameterType::number, 0.2}}});
+    document.scenes.push_back(std::move(alternate_scene));
 
     std::string json;
     std::string error;
@@ -698,6 +705,183 @@ bool test_mbc_peak_maximize_saved_preset_switch_on_linux_jack() {
                     parse(json, loaded, error) && loaded == document,
                 "Linux JACK loads native schema-v11 MBC preset round-trip")) {
         if (!error.empty()) std::fprintf(stderr, "native preset: %s\n", error.c_str());
+        return false;
+    }
+    auto profile_document = loaded;
+    auto unrelated_stage = clean_boost(0.0);
+    unrelated_stage.id = "stage.clean";
+    profile_document.stages.push_back(unrelated_stage);
+    const auto profile_scene_before_apply = std::find_if(
+        profile_document.scenes.begin(), profile_document.scenes.end(),
+        [](const Scene& item) { return item.id == "scene.mbc.max"; });
+    if (!expect(profile_scene_before_apply != profile_document.scenes.end(),
+                "profile preservation fixture has its target scene")) {
+        return false;
+    }
+    profile_scene_before_apply->overrides.push_back(SceneOverride{
+        "stage.clean", false,
+        {Parameter{"gain_db", ParameterType::number, -6.0}}});
+    const auto unrelated_stage_before = profile_document.stages.back();
+    const auto unrelated_override_before = profile_scene_before_apply->overrides.back();
+    const auto before_unknown_profile = profile_document;
+    if (!expect(!tabletfx::audio::linux_jack::
+                    apply_multiband_compressor_profile(
+                        profile_document, "scene.mbc.max", "stage.mbc",
+                        "unknown-profile", error) &&
+                    profile_document == before_unknown_profile,
+                "unknown project profile is rejected without changing the saved graph")) {
+        return false;
+    }
+    const auto base_mbc_before_profile = profile_document.stages.front();
+    if (!expect(tabletfx::audio::linux_jack::apply_multiband_compressor_profile(
+                    profile_document, "scene.mbc.max", "stage.mbc", "parallel-density",
+                    error) &&
+                    profile_document.stages.front() == base_mbc_before_profile,
+                "Linux profile selection adds a complete scene-specific MBC snapshot")) {
+        if (!error.empty()) std::fprintf(stderr, "MBC profile: %s\n", error.c_str());
+        return false;
+    }
+    const auto selected_scene = std::find_if(
+        profile_document.scenes.begin(), profile_document.scenes.end(), [](const Scene& item) {
+            return item.id == "scene.mbc.max";
+        });
+    if (!expect(selected_scene != profile_document.scenes.end(),
+                "profile target scene remains present")) {
+        return false;
+    }
+    const auto selected_override = std::find_if(
+        selected_scene->overrides.begin(), selected_scene->overrides.end(),
+        [](const auto& item) { return item.stage_id == "stage.mbc"; });
+    if (!expect(selected_override != selected_scene->overrides.end() &&
+                    selected_override->enabled == std::optional<bool>(true) &&
+                    selected_override->parameters.size() == 38U,
+                "profile selection keeps the MBC enabled override and stores all 38 typed values")) {
+        return false;
+    }
+    const auto profile_parameter = [&selected_override](
+        const std::string_view id) -> const Parameter* {
+        const auto found = std::find_if(
+            selected_override->parameters.begin(),
+            selected_override->parameters.end(), [id](const Parameter& item) {
+                return item.id == id;
+            });
+        return found == selected_override->parameters.end() ? nullptr : &*found;
+    };
+    const auto low_mid = profile_parameter("low_mid_crossover_hz");
+    const auto mid_high = profile_parameter("mid_high_crossover_hz");
+    const auto low_ratio = profile_parameter("low_ratio");
+    const auto mix = profile_parameter("mix");
+    const auto link = profile_parameter("cross_band_link");
+    if (!expect(low_mid != nullptr && mid_high != nullptr && low_ratio != nullptr &&
+                    mix != nullptr && link != nullptr &&
+                    low_mid->type == ParameterType::number &&
+                    mid_high->type == ParameterType::number &&
+                    low_ratio->type == ParameterType::number &&
+                    mix->type == ParameterType::number &&
+                    link->type == ParameterType::number &&
+                    std::get_if<double>(&low_mid->value) != nullptr &&
+                    std::get_if<double>(&mid_high->value) != nullptr &&
+                    std::get_if<double>(&low_ratio->value) != nullptr &&
+                    std::get_if<double>(&mix->value) != nullptr &&
+                    std::get_if<double>(&link->value) != nullptr &&
+                    *std::get_if<double>(&low_mid->value) == 160.0 &&
+                    *std::get_if<double>(&mid_high->value) == 2400.0 &&
+                    *std::get_if<double>(&low_ratio->value) == 4.0 &&
+                    *std::get_if<double>(&mix->value) == static_cast<double>(0.68F) &&
+                    *std::get_if<double>(&link->value) == static_cast<double>(0.45F),
+                "scene snapshot receives the selected project's complete MBC settings")) {
+        return false;
+    }
+    if (!expect(tabletfx::audio::linux_jack::apply_multiband_compressor_profile(
+                    profile_document, {}, "stage.mbc", "low-anchor", error),
+                "base profile selection leaves scene profiles independently stored")) {
+        if (!error.empty()) std::fprintf(stderr, "base MBC profile: %s\n", error.c_str());
+        return false;
+    }
+    const auto base_low_mid = std::find_if(
+        profile_document.stages.front().parameters.begin(),
+        profile_document.stages.front().parameters.end(), [](const Parameter& item) {
+            return item.id == "low_mid_crossover_hz";
+        });
+    const auto selected_scene_after_base = std::find_if(
+        profile_document.scenes.begin(), profile_document.scenes.end(), [](const Scene& item) {
+            return item.id == "scene.mbc.max";
+        });
+    if (!expect(selected_scene_after_base != profile_document.scenes.end(),
+                "scene remains present after base selection")) {
+        return false;
+    }
+    const auto selected_override_after_base = std::find_if(
+        selected_scene_after_base->overrides.begin(),
+        selected_scene_after_base->overrides.end(), [](const auto& item) {
+            return item.stage_id == "stage.mbc";
+        });
+    if (!expect(selected_override_after_base !=
+                    selected_scene_after_base->overrides.end(),
+                "scene profile remains present after base selection")) {
+        return false;
+    }
+    const auto scene_low_mid = std::find_if(
+        selected_override_after_base->parameters.begin(),
+        selected_override_after_base->parameters.end(),
+        [](const Parameter& item) { return item.id == "low_mid_crossover_hz"; });
+    if (!expect(base_low_mid != profile_document.stages.front().parameters.end() &&
+                    scene_low_mid != selected_override_after_base->parameters.end() &&
+                    std::get_if<double>(&base_low_mid->value) != nullptr &&
+                    std::get_if<double>(&scene_low_mid->value) != nullptr &&
+                    *std::get_if<double>(&base_low_mid->value) == 130.0 &&
+                    *std::get_if<double>(&scene_low_mid->value) == 160.0,
+                "base and scene MBC profiles remain distinct and correctly applied")) {
+        return false;
+    }
+    const auto alternate_scene_after_profile = std::find_if(
+        profile_document.scenes.begin(), profile_document.scenes.end(), [](const Scene& item) {
+            return item.id == "scene.mbc.alternate";
+        });
+    if (!expect(alternate_scene_after_profile != profile_document.scenes.end(),
+                "alternate scene remains present after profile updates")) {
+        return false;
+    }
+    const auto alternate_override = std::find_if(
+        alternate_scene_after_profile->overrides.begin(),
+        alternate_scene_after_profile->overrides.end(),
+        [](const SceneOverride& item) { return item.stage_id == "stage.mbc"; });
+    if (!expect(alternate_override != alternate_scene_after_profile->overrides.end(),
+                "alternate scene's MBC override remains present")) {
+        return false;
+    }
+    const auto alternate_link = std::find_if(
+        alternate_override->parameters.begin(), alternate_override->parameters.end(),
+        [](const Parameter& item) { return item.id == "cross_band_link"; });
+    if (!expect(alternate_link != alternate_override->parameters.end() &&
+                    std::get_if<double>(&alternate_link->value) != nullptr &&
+                    *std::get_if<double>(&alternate_link->value) == 0.2,
+                "base and selected-scene profile updates preserve a different scene override")) {
+        return false;
+    }
+    const auto unrelated_stage_after = std::find_if(
+        profile_document.stages.begin(), profile_document.stages.end(),
+        [](const Stage& item) { return item.id == "stage.clean"; });
+    const auto scene_with_unrelated_override = std::find_if(
+        profile_document.scenes.begin(), profile_document.scenes.end(),
+        [](const Scene& item) { return item.id == "scene.mbc.max"; });
+    if (!expect(unrelated_stage_after != profile_document.stages.end() &&
+                    *unrelated_stage_after == unrelated_stage_before &&
+                    scene_with_unrelated_override != profile_document.scenes.end(),
+                "profile updates preserve an unrelated effect stage and target-scene override")) {
+        return false;
+    }
+    const auto unrelated_override_after = std::find_if(
+        scene_with_unrelated_override->overrides.begin(),
+        scene_with_unrelated_override->overrides.end(),
+        [](const SceneOverride& item) { return item.stage_id == "stage.clean"; });
+    if (!expect(unrelated_override_after != scene_with_unrelated_override->overrides.end() &&
+                    *unrelated_override_after == unrelated_override_before,
+                "unrelated stage override remains unchanged through both profile updates")) {
+        return false;
+    }
+    if (!expect(loaded == document,
+                "profile tests leave the graph-transition regression fixture unchanged")) {
         return false;
     }
 
@@ -777,6 +961,61 @@ bool test_mbc_peak_maximize_saved_preset_switch_on_linux_jack() {
     if (!expect(bridge.active_scene_id() == "scene.mbc.max" &&
                     bridge.reclaim_retired(),
                 "Linux JACK Peak Maximize scene activates and retires off callback")) {
+        return false;
+    }
+
+    PresetDocument profiled = loaded;
+    if (!expect(tabletfx::audio::linux_jack::apply_multiband_compressor_profile(
+                    profiled, "scene.mbc.max", "stage.mbc", "parallel-density",
+                    error),
+                "Linux JACK prepares an active-scene MBC profile snapshot")) {
+        if (!error.empty()) std::fprintf(stderr, "MBC profile: %s\n", error.c_str());
+        return false;
+    }
+    if (!expect(bridge.request(profiled, "scene.mbc.max",
+                               GraphTailPolicy::cut(), error),
+                "Linux JACK prepares the selected MBC profile graph off callback")) {
+        if (!error.empty()) std::fprintf(stderr, "MBC profile graph: %s\n", error.c_str());
+        return false;
+    }
+    previous_left = output_left.back();
+    previous_right = output_right.back();
+    largest_step = 0.0F;
+    no_silent_blocks = true;
+    finite = true;
+    allocations.store(0U, std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    for (std::size_t block = 0U; block < 4U; ++block) {
+        fill_input();
+        bridge.process(inputs, outputs, block_frames);
+        double energy = 0.0;
+        for (std::size_t frame = 0U; frame < block_frames; ++frame) {
+            finite = finite && std::isfinite(output_left[frame]) &&
+                     std::isfinite(output_right[frame]);
+            energy += static_cast<double>(output_left[frame]) * output_left[frame] +
+                      static_cast<double>(output_right[frame]) * output_right[frame];
+            largest_step = std::max(largest_step,
+                std::abs(output_left[frame] - previous_left));
+            largest_step = std::max(largest_step,
+                std::abs(output_right[frame] - previous_right));
+            previous_left = output_left[frame];
+            previous_right = output_right[frame];
+        }
+        no_silent_blocks = no_silent_blocks && energy > 1.0e-9;
+    }
+    count_allocations.store(false, std::memory_order_release);
+    if (!expect(!bridge.callback_failed() && finite && no_silent_blocks &&
+                    largest_step < 0.75F,
+                "Linux JACK profile handoff remains finite, audible, and bounded")) {
+        return false;
+    }
+    if (!expect(allocations.load(std::memory_order_relaxed) == 0U,
+                "Linux JACK MBC profile handoff allocates nothing in callbacks")) {
+        return false;
+    }
+    if (!expect(bridge.active_scene_id() == "scene.mbc.max" &&
+                    bridge.reclaim_retired(),
+                "Linux JACK profile scene activates and retires off callback")) {
         return false;
     }
 

@@ -18,6 +18,8 @@ enum class LiveCommandKind {
     help,
     select_base,
     select_scene,
+    list_multiband_profiles,
+    set_multiband_profile,
     set_bypass,
     set_input_gain_db,
     set_output_gain_db,
@@ -37,6 +39,7 @@ struct LiveCommand {
     LiveCommandKind kind = LiveCommandKind::help;
     std::string scene_id;
     std::string stage_id;
+    std::string profile_id;
     bool bypassed = false;
     float gain_db = 0.0F;
     bool gate_enabled = false;
@@ -175,6 +178,8 @@ inline constexpr std::uint32_t kMaximumMidiEventsPerCallback =
     const auto action = next_token();
     if (action.empty()) {
         error = "enter a command: base, scene <ID>, "
+                "mbc-profile <STAGE-ID> <PROFILE-ID>, "
+                "mbc-profiles, "
                 "input-gain <-24..12>, output-gain <-24..12>, "
                 "bypass <STAGE-ID> on|off, gate on|off, gate threshold <DB>, "
                 "meter, cabinet next, diagnostics, or help";
@@ -194,6 +199,18 @@ inline constexpr std::uint32_t kMaximumMidiEventsPerCallback =
         }
         candidate.kind = LiveCommandKind::select_scene;
         candidate.scene_id.assign(scene_id);
+    } else if (action == "mbc-profiles") {
+        candidate.kind = LiveCommandKind::list_multiband_profiles;
+    } else if (action == "mbc-profile") {
+        const auto stage_id = next_token();
+        const auto profile_id = next_token();
+        if (stage_id.empty() || profile_id.empty()) {
+            error = "MBC profile syntax is: mbc-profile <STAGE-ID> <PROFILE-ID>";
+            return false;
+        }
+        candidate.kind = LiveCommandKind::set_multiband_profile;
+        candidate.stage_id.assign(stage_id);
+        candidate.profile_id.assign(profile_id);
     } else if (action == "bypass") {
         const auto stage_id = next_token();
         const auto state = next_token();
