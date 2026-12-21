@@ -75,6 +75,38 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid bassv1 — Windows native MBC profile selector",
+      "date": "2026-12-21",
+      "device": "ToneGrid public main is pinned at d1c6c58d9d4c36f3e6686228d0570c43df66004e; feature/bassv1 remains unmerged at a148f8d77df108d98e5be14ebc354c0a29e05820. Windows validation used MinGW and Wine on Linux, not a physical Windows endpoint.",
+      "feature": "Expose the independently authored eight-profile Multiband Compressor bank in the Windows saved-preset host without adding an effect stage.",
+      "category": "ToneGrid comparison / native Windows MBC profiles",
+      "source_revision": {
+        "tonegrid_main": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "unmerged_feature_bassv1": "a148f8d77df108d98e5be14ebc354c0a29e05820"
+      },
+      "project_controls": "The `b` command cycles one complete, supported MBC v2 base or active-scene snapshot: all 38 typed fields are applied together; the stage enabled/bypass state and other stages/scenes remain unchanged. Numeric profile matching accepts an absolute 1e-7 float/double round-trip difference; choices and booleans match exactly. The resulting values are materialized in the in-memory preset and can be persisted with the existing Save As command.",
+      "verification": {
+        "support": "`make -s test-windows-preset-host-support` passes 12/12. It covers the complete typed 38-field snapshot, scene bypass and unrelated override preservation, stable profile order, invalid-stage rejection without mutation, and a decimal JSON round trip.",
+        "audio_handoff": "`make -s test-wasapi-preset-graph-processor` passes with local prerecorded Guitar-TECHS DI through the profile-to-prepared-graph path. Four callback blocks remain finite and non-silent, the largest adjacent step is below 0.75, scene enabled state is preserved, the retired graph is reclaimed off callback, and the callbacks allocate zero times.",
+        "windows_host": "`make -s test-windows-preset-host` builds the MinGW host and passes the existing Wine CLI smoke, including startup and Save As regressions. This is not physical endpoint testing.",
+        "dsp_memory_and_boundaries": "The selector adds no processing stage, steady-state per-sample operation, retained MBC state, sample buffer, fixed latency, or endpoint/inter-effect conversion. Existing whole-MBC state is 2,528 B with 11,472 B processor state. Prior whole-processor p95 use is 1.04250% without external sidechain and 1.25362% with it; profile-only CPU and temporary old/new graph overlap memory are not isolated.",
+        "publication": "Implementation 2c91b0bddc7793ddc627c1fb0c19e72fa4d900e7 is published on origin/main at zero ahead/behind. `git diff --check` passes."
+      },
+      "remaining": [
+        "Linux/JACK project MBC profile listing and base/scene selection remain a separate implementation checkpoint.",
+        "The running Windows profile change is materialized in memory; manual endpoint playback and human listening remain open.",
+        "Android saved-preset application/scene controls remain open because no application shell is integrated.",
+        "Do not describe these project-authored profiles as ToneGrid macro, DSP, sound, preset, or saved-state parity."
+      ],
+      "source_urls": [
+        "https://github.com/gbenselum/tonegrid-source/tree/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "https://github.com/gbenselum/tonegrid-source/compare/d1c6c58d9d4c36f3e6686228d0570c43df66004e...a148f8d77df108d98e5be14ebc354c0a29e05820"
+      ],
+      "qualification": "No ToneGrid source code, assets, names, or parameter tuples were copied. The compared feature/bassv1 branch is unmerged and is not a statement about shipped ToneGrid main behavior.",
+      "implementation_commit": "2c91b0bddc7793ddc627c1fb0c19e72fa4d900e7",
+      "status": "The Windows native profile selector is published in 2c91b0bddc7793ddc627c1fb0c19e72fa4d900e7 on origin/main. Automated portable graph, support, MinGW, and Wine checks pass; Linux/JACK, Android UI, physical endpoint playback, and listening remain separately tracked."
+    },
+    {
       "name": "ToneGrid source adoption — bounded browser session timeline mixer",
       "date": "2026-12-21",
       "device": "Node test runtime; local prerecorded Guitar-TECHS guitar DI plus generated mono PCM16 test data.",

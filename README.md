@@ -151,15 +151,20 @@ before and after MBC, places fixed-size records in a bounded race-free shared
 ring, and performs the 2048-frame FFT and canvas drawing in a worker. Capture
 stops while the panel is collapsed, stale windows are discarded, and the view
 adds no effect row, processing stage, fixed audio latency, or callback
-allocation. Multifx now has a static, project-authored bank of eight complete
-MBC parameter snapshots; Neutral Default matches the existing constructor and
-the other seven are independent starting points. The table is not connected to
-a user-facing selector or saved state, adds no DSP callback work, per-instance
-audio memory, buffer, latency, or picker row, and does not copy ToneGrid names
-or parameter tuples. It is not the branch's eight macro presets. ToneGrid's
-macro UI and version-1 Bass Rack serialization remain separate work; its
-comments, validators, and UI also disagree on some parameter bounds. These are
-source facts from
+allocation. Multifx has an independently authored bank of eight complete MBC
+snapshots. The browser picker applies and saves all 38 values; Windows preset
+host key `b` cycles the active base or scene profile and retains materialized
+values for the host's Save As command. The Windows profile identity compares
+numeric JSON values with a 1e-7 tolerance and keeps booleans and choices exact.
+The host uses the existing prepared 256-frame graph handoff, preserves stage
+bypass, and updates no other stage. Profiles add no effect row or steady-state
+DSP stage, retained MBC DSP state, sample buffer, or endpoint conversion. The old and
+prepared graphs overlap temporarily during a switch; profile-specific overlap
+memory and CPU are not measured. Existing full-MBC callback measurements
+remain the baseline, not an isolated profile-picker cost. These are not
+ToneGrid's macro presets or DSP parity, and no ToneGrid code or parameter
+tuples were copied. The unmerged branch's comments, validators, and UI also
+disagree on some parameter bounds. These are source facts from
 [`TriCompProcessor.h`](https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Effects/TriComp/TriCompProcessor.h),
 [`SpectrumFifo.h`](https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Effects/Multiband/SpectrumFifo.h),
 and [`BassRackView.h`](https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Modules/Play/UI/BassRackView.h),

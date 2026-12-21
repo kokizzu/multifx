@@ -1871,6 +1871,24 @@ verify-tonegrid-mbc-profile-bank-checkpoint:
 test-tonegrid-mbc-profile-bank-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_mbc_profile_bank_checkpoint.py
 
+# Published native Windows MBC profile controls; the independent Linux host
+# integration is tracked as a separate checkpoint.
+.PHONY: plan-tonegrid-mbc-windows-profile-checkpoint \
+	apply-tonegrid-mbc-windows-profile-checkpoint \
+	verify-tonegrid-mbc-windows-profile-checkpoint \
+	test-tonegrid-mbc-windows-profile-checkpoint
+plan-tonegrid-mbc-windows-profile-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_mbc_windows_profile_checkpoint.py plan
+
+apply-tonegrid-mbc-windows-profile-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_mbc_windows_profile_checkpoint.py apply
+
+verify-tonegrid-mbc-windows-profile-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_mbc_windows_profile_checkpoint.py verify
+
+test-tonegrid-mbc-windows-profile-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_mbc_windows_profile_checkpoint.py
+
 # Full MBC preset and browser-scene persistence research ledger.
 .PHONY: plan-mbc-full-state-checkpoint apply-mbc-full-state-checkpoint \
 	verify-mbc-full-state-checkpoint test-mbc-full-state-checkpoint

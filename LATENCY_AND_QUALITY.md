@@ -8288,6 +8288,30 @@ web-test-effect-switch-continuity-cached` passes. The Windows preset-host test
 and MinGW cross-build also pass. Physical endpoint playback and human listening
 remain manual.
 
+## Native MBC profile selection (2026-12-21)
+
+The Windows preset host now cycles the independently authored eight-profile
+bank with `b`. Selection writes all 38 typed fields into the active base or
+scene, preserves the stage enabled/bypass state and other stages, and enters
+the existing prepared 256-frame graph handoff. Windows Save As can persist the
+materialized preset values. Numeric profile matching uses an absolute 1e-7
+tolerance for JSON double versus float-bank round trips; choice and boolean
+values match exactly.
+
+`make -s test-windows-preset-host-support` passes 12/12, including a decimal
+round-trip profile-cycle case. `make -s test-wasapi-preset-graph-processor`
+passes the local Guitar-TECHS DI profile handoff: every tested callback block
+stays finite and non-silent, the largest adjacent sample step stays below
+0.75, the scene bypass state remains true, retired graph memory is reclaimed
+off callback, and callback allocations remain zero. The test calls the
+portable WASAPI graph processor on Linux; physical Windows playback remains
+manual. The MinGW host cross-build and its Wine CLI smoke also pass. The
+existing Windows whole-MBC figures remain the processor baseline: 2,528 B
+effect state and 11,472 B processor state, with p95 use of 1.04250% without
+external sidechain and 1.25362% with it on the prior measured host. The new
+selector adds no retained DSP state or steady-state sample work. The temporary
+old/new graph overlap memory and profile-only CPU remain unmeasured.
+
 ## Global input gate and final output peak (2026-12-21)
 
 The project-authored input gate runs after the global input trim and before the
