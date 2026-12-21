@@ -282,6 +282,30 @@ and adapts mismatched 8–192 kHz server rates only at the input and final-outpu
 boundaries. Android's tested PCM16 bridge is not yet integrated into an app or
 device host. A NAM stage performs no ADC/DAC or PCM conversion.
 
+### Android Oboe preset-graph stub integration (2026-12-21)
+
+The native graph test now compiles the real `AndroidOboeFullDuplex` adapter
+against the repository's local Oboe stub and passes
+`WasapiPresetGraphProcessor::process_callback` directly to it. On 48 kHz stereo
+128-frame Float32 streams, the prepared Clean Boost test graph switched scenes
+while the same pair stayed open. Four callback blocks remained finite and
+audible, with minimum block energy 0.015779, largest adjacent-sample change
+0.000390321, zero callback allocations, 0 B adapter conversion workspace, and
+5,989 B reported graph runtime memory. The PCM16-edge test processed 128 aligned
+frames with zero allocations and 2,048 B of fixed decode/encode workspace. PCM
+conversion remains only at the host input and output; no conversion or extra
+effect stage was added. These are small portable contract tests, not Android
+device measurements or a complete application graph UI.
+
+The separately timed Android Float32 bridge-plus-preset-graph test on this
+Release host reports p95 0.025125% and maximum 0.874125% of a 2.6667 ms callback
+budget across 20,000 calls, with zero deadline misses and allocations. The
+standalone Oboe-boundary bridge benchmark reports Float32 p95 0.012000% with
+0 B workspace, and PCM16-boundary p95 0.093000% with 2,048 B workspace; each
+has zero misses/allocations. The Oboe-plus-graph integration case itself is not
+separately timed, these figures are single-host runs without recorded load, and
+none establishes physical Android CPU, latency, routing, or sustained behavior.
+
 ### WASAPI device-rate adaptation (2026-12-16)
 
 The pinned [ToneGrid DeviceRateProcessor source](https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/DeviceRateProcessor.cpp)

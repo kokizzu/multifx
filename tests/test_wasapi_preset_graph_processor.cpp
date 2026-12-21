@@ -1,5 +1,6 @@
 #include "tabletfx/audio/wasapi_preset_graph_processor.hpp"
 #include "tabletfx/audio/android_pcm_float_bridge.hpp"
+#include "tabletfx/audio/android_oboe_full_duplex.hpp"
 #include "tabletfx/nam/model_inspector.hpp"
 #include "preset_graph_test_support.hpp"
 #include "windows_preset_host_support.hpp"
@@ -14,6 +15,7 @@
 #include <filesystem>
 #include <iostream>
 #include <limits>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -1195,6 +1197,161 @@ void test_android_float_boundary_runs_gapless_preset_scene_graph() {
               << '\n';
 }
 
+void test_android_oboe_adapter_runs_the_actual_preset_graph() {
+    WasapiPresetGraphProcessor graph;
+    PresetDocument document = boost_preset("preset.android.oboe", 0.0F);
+    Scene scene;
+    scene.id = "scene.android.oboe-lift";
+    scene.name = "Oboe Lift";
+    scene.overrides.push_back(SceneOverride{
+        "stage.boost", true,
+        {Parameter{"gain_db", ParameterType::number, 6.0}}});
+    document.scenes.push_back(std::move(scene));
+
+    const WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+    std::string error;
+    require(graph.configure_initial(document, {}, runtime, error),
+            "Oboe graph route prepares its initial preset off callback");
+
+    auto input_stream = std::make_shared<oboe::AudioStream>(
+        48000, 2, 128, oboe::AudioFormat::Float);
+    auto output_stream = std::make_shared<oboe::AudioStream>(
+        48000, 2, 128, oboe::AudioFormat::Float);
+    AndroidOboeFullDuplex host;
+    require(host.prepare(input_stream, output_stream,
+                         WasapiPresetGraphProcessor::process_callback, &graph),
+            "Oboe adapter accepts the real preset-graph callback");
+    require(host.ready() && host.workspace_bytes() == 0U &&
+                host.sample_rate_hz() == 48000U &&
+                host.input_format() == AndroidPcmFormat::Float32 &&
+                host.output_format() == AndroidPcmFormat::Float32,
+            "matched Float32 Oboe streams need no endpoint conversion workspace");
+    require(host.start_pair() == oboe::Result::OK && host.running(),
+            "Oboe adapter starts the prepared graph route");
+
+    std::array<float, 256U> input{};
+    std::array<float, 256U> output{};
+    input.fill(0.1F);
+    const auto initial_result = host.onBothStreamsReady(
+        input.data(), 128, output.data(), 128);
+    require(initial_result == oboe::DataCallbackResult::Continue &&
+                std::all_of(output.begin(), output.end(), [](const float sample) {
+                    return std::isfinite(sample) && std::abs(sample) > 0.05F;
+                }),
+            "actual graph callback produces finite audible Float32 output");
+
+    require(graph.request(document, "scene.android.oboe-lift",
+                          GraphTailPolicy::cut(), error),
+            "Oboe graph scene is prepared off callback while the pair stays open");
+
+    std::array<float, 2U> previous{output[254U], output[255U]};
+    float largest_adjacent_delta = 0.0F;
+    double minimum_block_energy = std::numeric_limits<double>::infinity();
+    const auto allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    for (std::size_t block = 0U; block < 4U; ++block) {
+        const auto callback_result = host.onBothStreamsReady(
+            input.data(), 128, output.data(), 128);
+        require(callback_result == oboe::DataCallbackResult::Continue,
+                "Oboe graph callback continues through the scene handoff");
+        double block_energy = 0.0;
+        for (std::size_t frame = 0U; frame < 128U; ++frame) {
+            for (std::size_t channel = 0U; channel < 2U; ++channel) {
+                const float sample = output[frame * 2U + channel];
+                require(std::isfinite(sample),
+                        "Oboe graph switch returns finite samples");
+                largest_adjacent_delta = std::max(
+                    largest_adjacent_delta,
+                    std::abs(sample - previous[channel]));
+                previous[channel] = sample;
+                block_energy += static_cast<double>(sample) * sample;
+            }
+        }
+        minimum_block_energy = std::min(minimum_block_energy,
+                                        block_energy / 256.0);
+    }
+    count_allocations.store(false, std::memory_order_release);
+    const auto callback_allocations =
+        allocation_count.load(std::memory_order_relaxed) - allocations_before;
+
+    require(minimum_block_energy > 0.0025 && largest_adjacent_delta < 0.01F,
+            "Oboe preset/scene handoff has no silent block or sample gap");
+    require(callback_allocations == 0U,
+            "Oboe adapter and graph handoff allocate no callback memory");
+    require(graph.active_preset_id() == document.id &&
+                graph.active_scene_id() == "scene.android.oboe-lift" &&
+                graph.reclaim_retired() && !graph.callback_failed(),
+            "Oboe graph publishes the switched scene and reclaims off callback");
+    require(host.stop_pair() == oboe::Result::OK && !host.running(),
+            "Oboe test pair stops on the control thread");
+
+    std::cout << "ANDROID_OBOE_PRESET_GRAPH boundary_workspace_bytes="
+              << host.workspace_bytes()
+              << " graph_runtime_bytes=" << graph.memory_bytes()
+              << " callback_allocations=" << callback_allocations
+              << " transition_callbacks=4 minimum_block_energy="
+              << minimum_block_energy
+              << " max_adjacent_delta=" << largest_adjacent_delta << '\n';
+}
+
+void test_android_oboe_adapter_limits_pcm16_conversion_to_the_boundary() {
+    WasapiPresetGraphProcessor graph;
+    const PresetDocument document = boost_preset("preset.android.pcm16", 0.0F);
+    const WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+    std::string error;
+    require(graph.configure_initial(document, {}, runtime, error),
+            "PCM16 Oboe graph route prepares off callback");
+
+    auto input_stream = std::make_shared<oboe::AudioStream>(
+        48000, 2, 128, oboe::AudioFormat::I16);
+    auto output_stream = std::make_shared<oboe::AudioStream>(
+        48000, 2, 128, oboe::AudioFormat::I16);
+    AndroidOboeFullDuplex host;
+    require(host.prepare(input_stream, output_stream,
+                         WasapiPresetGraphProcessor::process_callback, &graph),
+            "Oboe adapter accepts PCM16 edge formats around the Float32 graph");
+    constexpr std::size_t kExpectedWorkspaceBytes = 2048U;
+    require(host.workspace_bytes() == kExpectedWorkspaceBytes,
+            "PCM16 conversion uses only fixed input/output boundary scratch");
+    require(host.start_pair() == oboe::Result::OK,
+            "PCM16 Oboe graph route starts");
+
+    std::array<std::int16_t, 256U> input{};
+    std::array<std::int16_t, 256U> output{};
+    for (std::size_t frame = 0U; frame < 128U; ++frame) {
+        input[frame * 2U] = 16384;
+        input[frame * 2U + 1U] = -16384;
+    }
+    const auto allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    const auto callback_result = host.onBothStreamsReady(
+        input.data(), 128, output.data(), 128);
+    count_allocations.store(false, std::memory_order_release);
+    const auto callback_allocations =
+        allocation_count.load(std::memory_order_relaxed) - allocations_before;
+    const auto stats = host.stats();
+    require(callback_result == oboe::DataCallbackResult::Continue &&
+                output[0U] == 16384 && output[1U] == -16384 &&
+                output[254U] == 16384 && output[255U] == -16384,
+            "PCM16 is decoded once before the graph and encoded once at output");
+    require(callback_allocations == 0U && stats.callbacks == 1U &&
+                stats.input_frames == 128U && stats.output_frames == 128U &&
+                stats.missing_input_frames == 0U &&
+                stats.discarded_input_frames == 0U &&
+                !graph.callback_failed(),
+            "PCM16 host boundary stays allocation-free with aligned frames");
+    require(host.stop_pair() == oboe::Result::OK,
+            "PCM16 Oboe graph route stops");
+
+    std::cout << "ANDROID_OBOE_PCM16 boundary_workspace_bytes="
+              << host.workspace_bytes()
+              << " callback_allocations=" << callback_allocations
+              << " input_frames=" << stats.input_frames
+              << " output_frames=" << stats.output_frames << '\n';
+}
+
 void test_nine_nam_slots_switch_gaplessly_on_wasapi_and_android_bridges() {
     using maximum_graph_test::block_rms;
     using maximum_graph_test::find_active_window;
@@ -1583,6 +1740,8 @@ int main() {
         test_effect_on_off_switches_keep_audio_continuous();
         test_wasapi_float32_route_switches_envelope_wah_voice_without_gap();
         test_android_float_boundary_runs_gapless_preset_scene_graph();
+        test_android_oboe_adapter_runs_the_actual_preset_graph();
+        test_android_oboe_adapter_limits_pcm16_conversion_to_the_boundary();
         test_nine_nam_slots_switch_gaplessly_on_wasapi_and_android_bridges();
         test_oversized_callback_falls_back_to_audible_dry_audio();
         test_wasapi_calibration_profile_requires_exact_capture_identity();

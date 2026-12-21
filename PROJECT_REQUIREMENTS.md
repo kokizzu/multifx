@@ -143,12 +143,15 @@ latency, and memory reporting aligned across the interface and DSP.
   converts once at graph input and once after the final effect only when a
   boundary rate differs from 48 kHz; equal-rate processing bypasses both
   adapters. JACK/server still owns physical-interface ADC/DAC and PCM format.
-  The Android Oboe
-  callback adapter now decodes PCM16 once at capture when needed, passes only
-  float32 through the shared processor, and encodes once at final render when
-  needed. Its native stub tests cover this boundary; Android SDK/NDK, app
-  permissions/lifecycle/device-selection integration, and physical-device
-  performance and routing remain unverified.
+  The Android Oboe callback adapter decodes PCM16 once at capture when needed,
+  passes only float32 through the shared processor, and encodes once at final
+  render when needed. Native Oboe-stub tests also pass the prepared preset-graph
+  callback through the full-duplex adapter and exercise a 256-frame scene
+  handoff without callback allocations. Matching Float32 endpoints need 0 B of
+  boundary workspace; stereo PCM16 input/output use 2,048 B of preallocated
+  boundary scratch. This verifies the portable host contract, not Android app
+  lifecycle, SDK/NDK integration, device routing, hardware performance, or
+  physical playback.
 - The WASAPI preset-graph adapter uses the same callback boundary: dry float32
   passthrough remains active during control-thread graph preparation, and the
   prepared graph switches over 256 frames without a silent block or callback
