@@ -81,6 +81,12 @@ struct Options final {
         std::string label;
         AssetProvenance provenance;
     };
+    struct NamMetadataUpdate final {
+        std::size_t slot_index = 0U;
+        std::string model_sha256;
+        std::string label;
+        AssetProvenance provenance;
+    };
     struct NamPackAssignment final {
         std::string pack_id;
         std::string model_sha256;
@@ -90,6 +96,7 @@ struct Options final {
     std::optional<NamSelection> offline_nam_assignment;
     std::optional<NamPackAssignment> offline_nam_pack_assignment;
     std::optional<NamImport> nam_import;
+    std::optional<NamMetadataUpdate> nam_metadata_update;
     std::vector<tabletfx::nam::UserNamModelPackSource> nam_pack_sources;
     std::optional<std::string> nam_import_origin;
     std::optional<std::string> nam_import_license;
@@ -118,6 +125,7 @@ struct Options final {
     bool gate_threshold_cli_override = false;
     bool global_audio_settings_store_invalid = false;
     bool global_audio_settings_save_warning_printed = false;
+    bool has_non_metadata_operation_option = false;
     bool help = false;
 };
 
@@ -178,11 +186,18 @@ void print_usage(const char* executable) {
                  " --nam-origin TEXT --nam-license TEXT"
                  " --nam-attribution TEXT --nam-library-user DIR\n"
               << "       " << executable
+              << " --update-nam-model-metadata SLOT_1_TO_9 SHA256 LABEL"
+                 " --nam-origin TEXT --nam-license TEXT"
+                 " --nam-attribution TEXT --nam-library-user DIR\n"
+              << "       " << executable
               << " --preset FILE --save-as FILE --nam-library-user DIR"
                  " --nam-model-assign SLOT_1_TO_9 RELATIVE_PATH STAGE_ID\n"
               << "       " << executable
               << " --preset FILE --save-as FILE --nam-library-user DIR"
                  " --nam-pack-assign PACK_ID SHA256 STAGE_ID\n"
+              << "NAM metadata updates use the exact model SHA256 and edit only\n"
+              << "the user label and provenance sidecar; model bytes and embedded\n"
+              << "calibration are preserved, and no preset or audio stream is opened.\n"
               << "Loads up to 16 versioned preset JSON files. The first preset\n"
               << "starts by default; --scene applies only to that first file.\n\n"
               << "Controls:\n"
@@ -503,6 +518,12 @@ bool parse_options(int argc, char** argv, Options& options,
                    std::string& error) {
     for (int index = 1; index < argc; ++index) {
         const std::string_view argument(argv[index]);
+        if (argument != "--nam-library-user" &&
+            argument != "--update-nam-model-metadata" &&
+            argument != "--nam-origin" && argument != "--nam-license" &&
+            argument != "--nam-attribution") {
+            options.has_non_metadata_operation_option = true;
+        }
         if (argument == "--help" || argument == "-h") {
             options.help = true;
             return true;
@@ -708,6 +729,36 @@ bool parse_options(int argc, char** argv, Options& options,
             request.label = argv[index + 3];
             options.nam_import = std::move(request);
             index += 3;
+        } else if (argument == "--update-nam-model-metadata") {
+            if (options.nam_metadata_update) {
+                error = "--update-nam-model-metadata may be supplied only once";
+                return false;
+            }
+            if (index + 3 >= argc || argv[index + 1][0] == '\0' ||
+                argv[index + 2][0] == '\0' || argv[index + 3][0] == '\0' ||
+                std::string_view(argv[index + 1]).starts_with("--") ||
+                std::string_view(argv[index + 2]).starts_with("--") ||
+                std::string_view(argv[index + 3]).starts_with("--")) {
+                error = "--update-nam-model-metadata requires SLOT, SHA256, and LABEL";
+                return false;
+            }
+            std::size_t slot_number = 0U;
+            if (!parse_size(argv[index + 1], slot_number) ||
+                slot_number == 0U ||
+                slot_number > tabletfx::nam::kUserNamModelLibrarySlotCount) {
+                error = "--update-nam-model-metadata SLOT must be from 1 through 9";
+                return false;
+            }
+            if (!is_sha256_hex(argv[index + 2])) {
+                error = "--update-nam-model-metadata requires a 64-character lowercase hexadecimal SHA256";
+                return false;
+            }
+            Options::NamMetadataUpdate request;
+            request.slot_index = slot_number - 1U;
+            request.model_sha256 = argv[index + 2];
+            request.label = argv[index + 3];
+            options.nam_metadata_update = std::move(request);
+            index += 3;
         } else if (argument == "--import-nam-pack") {
             if (options.import_nam_pack) {
                 error = "--import-nam-pack may be supplied only once";
@@ -729,8 +780,9 @@ bool parse_options(int argc, char** argv, Options& options,
         } else if (argument == "--nam-origin" ||
                    argument == "--nam-license" ||
                    argument == "--nam-attribution") {
-            if (index + 1 >= argc || argv[index + 1][0] == '\0') {
-                error = std::string(argument) + " requires non-empty text";
+            if (index + 1 >= argc ||
+                std::string_view(argv[index + 1]).starts_with("--")) {
+                error = std::string(argument) + " requires text";
                 return false;
             }
             auto* destination = argument == "--nam-origin"
@@ -833,6 +885,7 @@ bool parse_options(int argc, char** argv, Options& options,
         options.nam_import_attribution.has_value();
     const bool has_nam_import = options.nam_import.has_value() ||
         options.import_nam_pack;
+    const bool has_nam_metadata_update = options.nam_metadata_update.has_value();
     if (options.nam_import && options.import_nam_pack) {
         error = "--import-nam-model and --import-nam-pack are mutually exclusive";
         return false;
@@ -845,8 +898,14 @@ bool parse_options(int argc, char** argv, Options& options,
         error = "NAM import requires --nam-origin, --nam-license, and --nam-attribution";
         return false;
     }
-    if (has_nam_provenance && !has_nam_import) {
-        error = "--nam-origin, --nam-license, and --nam-attribution require --import-nam-model or --import-nam-pack";
+    if (has_nam_provenance && !has_nam_import && !has_nam_metadata_update) {
+        error = "--nam-origin, --nam-license, and --nam-attribution require an NAM import or metadata update";
+        return false;
+    }
+    if (has_nam_metadata_update &&
+        (!options.nam_import_origin || !options.nam_import_license ||
+         !options.nam_import_attribution)) {
+        error = "--update-nam-model-metadata requires --nam-origin, --nam-license, and --nam-attribution (use an empty value to clear a declaration)";
         return false;
     }
     if (options.nam_import) {
@@ -872,11 +931,18 @@ bool parse_options(int argc, char** argv, Options& options,
             source.provenance = provenance;
         }
     }
+    if (options.nam_metadata_update) {
+        options.nam_metadata_update->provenance = {
+            *options.nam_import_origin,
+            *options.nam_import_license,
+            *options.nam_import_attribution};
+    }
     const bool cabinet_ir_lock_only =
         options.cabinet_ir_recommendations_lock_override.has_value() &&
         options.preset_paths.empty() && !options.list_cabinet_irs &&
         !options.list_nam_models && !options.list_nam_packs &&
         !options.list_midi_inputs && !options.nam_import &&
+        !options.nam_metadata_update &&
         !options.import_nam_pack && !options.offline_nam_pack_assignment &&
         !options.initial_cabinet_ir_selection && !options.initial_nam_selection &&
         !options.offline_nam_assignment;
@@ -884,6 +950,7 @@ bool parse_options(int argc, char** argv, Options& options,
         !options.list_cabinet_irs && !options.list_nam_models &&
         !options.list_nam_packs && !options.list_midi_inputs &&
         !options.nam_import &&
+        !options.nam_metadata_update &&
         !options.import_nam_pack && !options.offline_nam_pack_assignment &&
         !cabinet_ir_lock_only) {
         error = "at least one --preset file is required";
@@ -892,7 +959,8 @@ bool parse_options(int argc, char** argv, Options& options,
     if (options.cabinet_ir_recommendations_lock_override.has_value() &&
         (options.list_cabinet_irs || options.list_nam_models ||
          options.list_nam_packs || options.list_midi_inputs ||
-         options.nam_import || options.import_nam_pack ||
+         options.nam_import || options.nam_metadata_update ||
+         options.import_nam_pack ||
          options.offline_nam_assignment ||
          options.offline_nam_pack_assignment ||
          options.initial_cabinet_ir_selection ||
@@ -924,9 +992,14 @@ bool parse_options(int argc, char** argv, Options& options,
         return false;
     }
     if ((options.list_nam_models || options.list_nam_packs ||
-         options.nam_import || options.import_nam_pack) &&
+         options.nam_import || options.import_nam_pack ||
+         options.nam_metadata_update) &&
         options.nam_user_library_path.empty()) {
-        error = "NAM listing or import requires --nam-library-user DIR";
+        error = "NAM listing, import, or metadata update requires --nam-library-user DIR";
+        return false;
+    }
+    if (has_nam_metadata_update && options.has_non_metadata_operation_option) {
+        error = "--update-nam-model-metadata is an offline standalone operation and cannot be combined with preset, audio, listing, import, assignment, or calibration options";
         return false;
     }
     if ((options.initial_nam_selection || options.offline_nam_assignment) &&
@@ -1389,6 +1462,20 @@ int main(int argc, char** argv) {
     }
     if (options.help) {
         print_usage(argv[0]);
+        return 0;
+    }
+    if (options.nam_metadata_update) {
+        const auto& request = *options.nam_metadata_update;
+        const auto updated = tabletfx::nam::update_user_nam_model_metadata(
+            options.nam_user_library_path, request.slot_index,
+            request.model_sha256, request.label, request.provenance);
+        if (!updated.committed) {
+            std::cerr << "Could not update NAM model metadata: "
+                      << updated.error << '\n';
+            return 1;
+        }
+        std::cout << "Updated NAM model metadata: ";
+        print_nam_entry(updated.entry);
         return 0;
     }
     if (options.list_midi_inputs) return list_midi_inputs();

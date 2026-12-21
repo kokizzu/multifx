@@ -169,6 +169,7 @@ def main() -> int:
              "Cabinet recommendations default to %LOCALAPPDATA%\\Multifx\\cabinet-ir-recommendations.json",
              "--list-nam-packs", "--nam-pack-model SOURCE LABEL",
              "--nam-pack-assign PACK_ID SHA256 STAGE_ID",
+             "--update-nam-model-metadata SLOT_1_TO_9 SHA256 LABEL",
              "--input-calibration-profile FILE",
              "Global gains and input gate default to %LOCALAPPDATA%\\Multifx\\global-audio.json",
              "Input calibration defaults to %LOCALAPPDATA%\\Multifx\\input-calibration.json",
@@ -733,6 +734,140 @@ def main() -> int:
             print("Windows provenance backfill changed existing metadata or model bytes", file=sys.stderr)
             return 1
 
+        original_model_bytes = library_model.read_bytes()
+        original_sidecar_bytes = sidecar_path.read_bytes()
+        metadata_arguments = [
+            "--nam-library-user", wine_path(nam_library),
+            "--nam-origin", "Edited user declaration",
+            "--nam-license", "CC0-1.0 (user declared)",
+            "--nam-attribution", "",
+        ]
+        if not run_case(
+            wine,
+            environment,
+            [*metadata_arguments,
+             "--update-nam-model-metadata", "0", model_match.group(2),
+             "Must not update"],
+            2,
+            ("SLOT must be from 1 through 9",),
+            "stderr",
+        ):
+            return 1
+        if not run_case(
+            wine,
+            environment,
+            [*metadata_arguments,
+             "--update-nam-model-metadata", "4", "A" * 64,
+             "Must not update"],
+            2,
+            ("64-character lowercase hexadecimal SHA256",),
+            "stderr",
+        ):
+            return 1
+        if not run_case(
+            wine,
+            environment,
+            ["--nam-origin", "Edited user declaration",
+             "--nam-license", "CC0-1.0 (user declared)",
+             "--nam-attribution", "",
+             "--update-nam-model-metadata", "4", model_match.group(2),
+             "Must not update"],
+            2,
+            ("requires --nam-library-user DIR",),
+            "stderr",
+        ):
+            return 1
+        if not run_case(
+            wine,
+            environment,
+            [*metadata_arguments,
+             "--update-nam-model-metadata", "4", "0" * 64,
+             "Must not update"],
+            1,
+            ("Could not update NAM model metadata:",),
+            "stderr",
+        ):
+            return 1
+        if sidecar_path.read_bytes() != original_sidecar_bytes or library_model.read_bytes() != original_model_bytes:
+            print("A failed exact-hash metadata update changed the NAM model or sidecar", file=sys.stderr)
+            return 1
+        if not run_case(
+            wine,
+            environment,
+            ["--nam-library-user", wine_path(nam_library),
+             "--nam-origin", "Edited user declaration",
+             "--nam-license", "CC0-1.0 (user declared)",
+             "--update-nam-model-metadata", "4", model_match.group(2),
+             "Missing attribution"],
+            2,
+            ("requires --nam-origin, --nam-license, and --nam-attribution",),
+            "stderr",
+        ):
+            return 1
+        if not run_case(
+            wine,
+            environment,
+            ["--preset", wine_path(Path(prefix) / "must-not-open.json"),
+             *metadata_arguments,
+             "--update-nam-model-metadata", "4", model_match.group(2),
+             "Must not update"],
+            2,
+            ("offline standalone operation",),
+            "stderr",
+        ):
+            return 1
+
+        expected_provenance = {
+            "origin": "Edited user declaration",
+            "license": "CC0-1.0 (user declared)",
+            "attribution": "",
+        }
+        updated_label = "Updated local A2 label"
+        if not run_case(
+            wine,
+            environment,
+            [*metadata_arguments,
+             "--update-nam-model-metadata", "4", model_match.group(2),
+             updated_label],
+            0,
+            ("Updated NAM model metadata:", f"sha256={model_match.group(2)}",
+             f"label={updated_label}", "input_dbu=14.76 output_dbu=missing",
+             "origin=Edited user declaration", "license=CC0-1.0 (user declared)",
+             "attribution=missing"),
+            "stdout",
+        ):
+            return 1
+        listed_after_metadata_update = subprocess.run(
+            [wine, str(EXE), "--nam-library-user", wine_path(nam_library),
+             "--list-nam-models"],
+            cwd=ROOT,
+            env=environment,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        expected_updated_line = (
+            f"sha256={model_match.group(2)} bytes={model_match.group(3)} "
+            f"label={updated_label} calibration=Partial input_dbu=14.76 "
+            "output_dbu=missing origin=Edited user declaration "
+            "license=CC0-1.0 (user declared) attribution=missing"
+        )
+        if (
+            listed_after_metadata_update.returncode != 0
+            or expected_updated_line not in listed_after_metadata_update.stdout
+            or sidecar_path.read_bytes() == original_sidecar_bytes
+            or library_model.read_bytes() != original_model_bytes
+            or hashlib.sha256(library_model.read_bytes()).hexdigest() != model_match.group(2)
+        ):
+            print("Windows NAM metadata update did not preserve model bytes/hash and calibration metadata", file=sys.stderr)
+            print(listed_after_metadata_update.stdout, end="")
+            print(listed_after_metadata_update.stderr, end="", file=sys.stderr)
+            return 1
+        sidecar = json.loads(sidecar_path.read_text(encoding="utf-8"))
+        if sidecar.get("label") != updated_label or sidecar.get("provenance") != expected_provenance:
+            print("Windows NAM metadata update did not persist its exact sidecar fields", file=sys.stderr)
+            return 1
+
         nam_preset = Path(prefix) / "source-nam-preset.json"
         assigned_preset = Path(prefix) / "assigned-nam-preset.json"
         write_nam_preset(nam_preset)
@@ -760,7 +895,11 @@ def main() -> int:
             print("Saved NAM preset did not contain exactly one model with the listed hash", file=sys.stderr)
             return 1
         selected_model = matching_assets[0]
-        if selected_model.get("provenance") != expected_provenance:
+        expected_assigned_provenance = {
+            key: value if value else "Unknown"
+            for key, value in expected_provenance.items()
+        }
+        if selected_model.get("provenance") != expected_assigned_provenance:
             print("Windows assigned NAM asset lost library provenance", file=sys.stderr)
             return 1
         model_bytes = (assigned_preset.parent / selected_model["path"]).read_bytes()

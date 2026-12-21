@@ -287,6 +287,172 @@ def main() -> int:
             "Linux provenance backfill changed existing declarations or model bytes",
         )
 
+        metadata_label = "Reviewed A2 capture"
+        metadata_provenance = {
+            "origin": "https://example.invalid/reviewed-a2",
+            "license": "",
+            "attribution": "Metadata reviewed by the fixture owner",
+        }
+        metadata_before_edit = sidecar_path.read_bytes()
+        edited_metadata = run_host(
+            host,
+            "--nam-model-library-user",
+            str(library),
+            "--nam-edit-metadata",
+            "1",
+            digest,
+            metadata_label,
+            metadata_provenance["origin"],
+            metadata_provenance["license"],
+            metadata_provenance["attribution"],
+        )
+        require(
+            edited_metadata.returncode == 0
+            and "Updated NAM model metadata: slot=1 " in edited_metadata.stdout
+            and f"sha256={digest}" in edited_metadata.stdout
+            and f"label={metadata_label}" in edited_metadata.stdout,
+            "offline exact-hash metadata edit failed or did not report the updated identity: "
+            + edited_metadata.stderr.strip(),
+        )
+        metadata_after_edit_bytes = sidecar_path.read_bytes()
+        metadata_after_edit = json.loads(
+            metadata_after_edit_bytes.decode("utf-8")
+        )
+        require(
+            metadata_after_edit.get("label") == metadata_label
+            and metadata_after_edit.get("provenance") == metadata_provenance
+            and metadata_after_edit_bytes != metadata_before_edit,
+            "metadata command did not update the requested label and provenance sidecar",
+        )
+        require(
+            library_model.read_bytes() == model_bytes
+            and hashlib.sha256(library_model.read_bytes()).hexdigest() == digest,
+            "offline metadata edit changed the stored NAM model bytes",
+        )
+        listed_after_metadata_edit = run_host(
+            host,
+            "--nam-model-library-user",
+            str(library),
+            "--list-nam-models",
+        )
+        before_embedded_levels = re.search(
+            r"input_dbu=\S+ output_dbu=\S+", listed_after_backfill.stdout
+        )
+        after_embedded_levels = re.search(
+            r"input_dbu=\S+ output_dbu=\S+", listed_after_metadata_edit.stdout
+        )
+        require(
+            listed_after_metadata_edit.returncode == 0
+            and f"label={metadata_label}" in listed_after_metadata_edit.stdout
+            and all(
+                f"{field}={value}" in listed_after_metadata_edit.stdout
+                for field, value in metadata_provenance.items()
+                if value
+            )
+            and before_embedded_levels is not None
+            and after_embedded_levels is not None
+            and before_embedded_levels.group(0) == after_embedded_levels.group(0),
+            "fresh listing lost edited metadata or changed embedded NAM dBu values",
+        )
+
+        for arguments, expected_error, description in (
+            (("0", digest, "Invalid slot", "", "", ""),
+             "slot must be from 1 through 9", "out-of-range slot"),
+            (("1", "not-a-sha256", "Invalid hash", "", "", ""),
+             "lowercase 64-character SHA-256", "malformed hash"),
+        ):
+            before_rejection = sidecar_path.read_bytes()
+            rejected_metadata = run_host(
+                host,
+                "--nam-model-library-user",
+                str(library),
+                "--nam-edit-metadata",
+                *arguments,
+            )
+            require(
+                rejected_metadata.returncode == 2
+                and expected_error in rejected_metadata.stderr
+                and sidecar_path.read_bytes() == before_rejection,
+                f"offline metadata edit accepted {description}",
+            )
+
+        before_nonmatching_hash = sidecar_path.read_bytes()
+        nonmatching_hash_edit = run_host(
+            host,
+            "--nam-model-library-user",
+            str(library),
+            "--nam-edit-metadata",
+            "1",
+            hashlib.sha256(b"not the model in this slot").hexdigest(),
+            "Wrong identity",
+            "",
+            "",
+            "",
+        )
+        require(
+            nonmatching_hash_edit.returncode == 2
+            and sidecar_path.read_bytes() == before_nonmatching_hash,
+            "offline metadata edit accepted a valid-shaped hash that does not "
+            "identify the slot model",
+        )
+
+        before_missing_argument = sidecar_path.read_bytes()
+        missing_metadata_argument = run_host(
+            host,
+            "--nam-model-library-user",
+            str(library),
+            "--nam-edit-metadata",
+            "1",
+            digest,
+            "Incomplete declaration",
+            "",
+            "",
+        )
+        require(
+            missing_metadata_argument.returncode == 2
+            and "missing value after --nam-edit-metadata"
+            in missing_metadata_argument.stderr
+            and sidecar_path.read_bytes() == before_missing_argument,
+            "incomplete offline metadata command changed the library",
+        )
+
+        rejected_metadata_with_playback = run_host(
+            host,
+            "--nam-model-library-user",
+            str(library),
+            "--nam-edit-metadata",
+            "1",
+            digest,
+            "Should not apply",
+            "",
+            "",
+            "",
+            "--preset",
+            str(root / "missing.preset.json"),
+        )
+        require(
+            rejected_metadata_with_playback.returncode == 2
+            and "offline library command" in rejected_metadata_with_playback.stderr
+            and sidecar_path.read_bytes() == metadata_after_edit_bytes,
+            "offline metadata command accepted playback options or mutated the sidecar",
+        )
+
+        missing_metadata_library = run_host(
+            host,
+            "--nam-edit-metadata",
+            "1",
+            digest,
+            "No library configured",
+            "",
+            "",
+            "",
+        )
+        require(
+            missing_metadata_library.returncode == 2
+            and "requires --nam-model-library-user" in missing_metadata_library.stderr,
+            "offline metadata command without a library root was accepted",
+        )
+
         pack_root = root / "pack-without-provenance"
         rejected_pack = run_host(
             host,
@@ -663,11 +829,15 @@ def main() -> int:
         selected_asset = next(
             asset for asset in saved["assets"] if asset["id"] == expected_asset_id
         )
+        expected_selected_asset_provenance = {
+            field: value if value else "Unknown"
+            for field, value in metadata_provenance.items()
+        }
         require(
             selected_asset["kind"] == "nam_model"
             and selected_asset["path"] == f"nam-models/{digest}.nam"
             and selected_asset["sha256"] == digest
-            and selected_asset.get("provenance") == expected_provenance,
+            and selected_asset.get("provenance") == expected_selected_asset_provenance,
             "saved asset reference does not preserve the exact selected hash/path and provenance",
         )
         packaged_model = good_root / selected_asset["path"]

@@ -105,6 +105,12 @@ struct Options {
         std::string sha256;
         std::string stage_id;
     };
+    struct NamMetadataEdit {
+        std::size_t slot_index = 0U;
+        std::string sha256;
+        std::string label;
+        tabletfx::audio::preset::AssetProvenance provenance;
+    };
     struct MidiPresetSlot {
         std::uint32_t slot = 0U;
         std::filesystem::path path;
@@ -126,6 +132,7 @@ struct Options {
     tabletfx::audio::preset::AssetProvenance nam_import_provenance;
     std::optional<NamSelection> initial_nam_selection;
     std::optional<NamPackSelection> initial_nam_pack_selection;
+    std::optional<NamMetadataEdit> nam_metadata_edit;
     std::filesystem::path save_as_path;
     tabletfx::nam::UserNamModelLibraryScan nam_library;
     tabletfx::nam::UserNamModelPackScan nam_pack_library;
@@ -134,7 +141,10 @@ struct Options {
     tabletfx::audio::input_calibration::ReferenceSource calibration_reference_source =
         tabletfx::audio::input_calibration::ReferenceSource::manual;
     bool calibration_reference_level_set = false;
+    bool calibration_tone_explicit = false;
+    bool calibration_source_explicit = false;
     bool scene_explicit = false;
+    bool client_explicit = false;
     bool list_scenes = false;
     PresetDocument preset_document;
     std::filesystem::path preset_asset_root;
@@ -170,6 +180,9 @@ void print_usage(const char* program) {
         << "                         Scan/import exact-hash NAM models and packs.\n"
         << "  --list-nam-models      List configured NAM slots and exit.\n"
         << "  --nam-import SLOT FILE Import a supported model into slot 1-9.\n"
+        << "  --nam-edit-metadata SLOT SHA256 LABEL ORIGIN LICENSE ATTRIBUTION\n"
+        << "                         Edit user sidecar fields for an exact model hash;\n"
+        << "                         use empty provenance arguments to clear a field.\n"
         << "  --nam-pack-source FILE LABEL (repeatable)\n"
         << "                         Import all listed models as one atomic NAM pack.\n"
         << "  --list-nam-packs       List complete, verified NAM packs and entries.\n"
@@ -788,6 +801,51 @@ bool parse_options(int argc, char** argv, Options& options,
                 std::filesystem::path(source_text)};
             continue;
         }
+        if (argument == "--nam-edit-metadata") {
+            if (options.nam_metadata_edit) {
+                error = "--nam-edit-metadata may be supplied only once";
+                return false;
+            }
+            const auto slot_text = next_value("--nam-edit-metadata");
+            if (!error.empty()) return false;
+            const auto hash = next_value("--nam-edit-metadata");
+            if (!error.empty()) return false;
+            const auto label = next_value("--nam-edit-metadata");
+            if (!error.empty()) return false;
+            const auto origin = next_value("--nam-edit-metadata");
+            if (!error.empty()) return false;
+            const auto license = next_value("--nam-edit-metadata");
+            if (!error.empty()) return false;
+            const auto attribution = next_value("--nam-edit-metadata");
+            if (!error.empty()) return false;
+            unsigned slot = 0U;
+            if (!parse_unsigned(slot_text, slot) || slot == 0U ||
+                slot > tabletfx::nam::kUserNamModelLibrarySlotCount) {
+                error = "--nam-edit-metadata slot must be from 1 through 9";
+                return false;
+            }
+            if (!valid_sha256(hash)) {
+                error = "--nam-edit-metadata requires a lowercase 64-character SHA-256";
+                return false;
+            }
+            if (label.empty() || label.front() == '-') {
+                error = "--nam-edit-metadata requires a non-empty LABEL "
+                        "that does not start with '-'";
+                return false;
+            }
+            if ((!origin.empty() && origin.front() == '-') ||
+                (!license.empty() && license.front() == '-') ||
+                (!attribution.empty() && attribution.front() == '-')) {
+                error = "--nam-edit-metadata provenance values must be text "
+                        "or empty strings, not options";
+                return false;
+            }
+            options.nam_metadata_edit = Options::NamMetadataEdit{
+                static_cast<std::size_t>(slot - 1U), std::string(hash),
+                std::string(label), {std::string(origin), std::string(license),
+                                     std::string(attribution)}};
+            continue;
+        }
         if (argument == "--nam-pack-source") {
             const auto source_text = next_value("--nam-pack-source");
             if (!error.empty()) return false;
@@ -971,6 +1029,7 @@ bool parse_options(int argc, char** argv, Options& options,
                 error = "--calibration-tone-hz requires a positive finite number";
                 return false;
             }
+            options.calibration_tone_explicit = true;
             continue;
         }
         if (argument == "--calibration-reference-source") {
@@ -986,6 +1045,7 @@ bool parse_options(int argc, char** argv, Options& options,
                 error = "--calibration-reference-source must be manual or manufacturer";
                 return false;
             }
+            options.calibration_source_explicit = true;
             continue;
         }
         if (argument == "--scene") {
@@ -1018,6 +1078,7 @@ bool parse_options(int argc, char** argv, Options& options,
                 return false;
             }
             options.client_name.assign(value);
+            options.client_explicit = true;
             continue;
         }
         if (argument == "--capture-port") {
@@ -1100,6 +1161,7 @@ bool parse_options(int argc, char** argv, Options& options,
     const bool has_nam_pack_import = !options.nam_pack_sources.empty();
     const bool has_any_nam_import = options.nam_import.has_value() ||
         has_nam_pack_import;
+    const bool has_nam_metadata_edit = options.nam_metadata_edit.has_value();
     const bool has_nam_pack_selection =
         options.initial_nam_pack_selection.has_value();
     const bool has_any_nam_selection =
@@ -1110,6 +1172,12 @@ bool parse_options(int argc, char** argv, Options& options,
     }
     if (options.nam_import && has_nam_pack_import) {
         error = "--nam-import and --nam-pack-source cannot be combined";
+        return false;
+    }
+    if (has_nam_metadata_edit &&
+        (has_any_nam_import || options.list_nam_models || options.list_nam_packs ||
+         has_any_nam_selection)) {
+        error = "--nam-edit-metadata cannot be combined with NAM import, listing, or selection";
         return false;
     }
     if (has_any_nam_import &&
@@ -1137,10 +1205,12 @@ bool parse_options(int argc, char** argv, Options& options,
         options.list_nam_packs ||
         options.nam_import.has_value() ||
         has_nam_pack_import ||
+        has_nam_metadata_edit ||
         has_any_nam_selection;
     const bool has_nam_library = !options.nam_user_library_path.empty();
     if (has_nam_library_command && !has_nam_library) {
-        error = "NAM listing, import, or selection requires --nam-model-library-user";
+        error = "NAM listing, import, metadata edit, or selection requires "
+                "--nam-model-library-user";
         return false;
     }
     if ((options.list_nam_models || options.list_nam_packs) &&
@@ -1153,6 +1223,29 @@ bool parse_options(int argc, char** argv, Options& options,
          !options.input_calibration_profile_path.empty() ||
          !options.calibration_reference_recording_path.empty())) {
         error = "NAM model/pack listing cannot be combined with preset, import, selection, or other listing options";
+        return false;
+    }
+    if (has_nam_metadata_edit &&
+        (preset_mode || options.effect_explicit || options.scene_explicit ||
+         options.list_ports || options.list_midi_ports || options.list_effects ||
+         options.list_scenes || options.list_cabinet_irs || options.manual_routing ||
+         options.channels_explicit || !options.capture_ports.empty() ||
+         !options.playback_ports.empty() || !options.midi_input_port.empty() ||
+         !options.midi_binding_file_path.empty() ||
+         !options.midi_preset_slot_paths.empty() ||
+         options.initial_cabinet_ir_selection ||
+         !options.cabinet_ir_user_library_path.empty() ||
+         !options.cabinet_ir_factory_library_path.empty() ||
+         !options.cabinet_ir_recommendations_path.empty() ||
+         !options.save_as_path.empty() ||
+         !options.input_calibration_profile_path.empty() ||
+         !options.calibration_reference_recording_path.empty() ||
+         options.calibration_reference_level_set ||
+         options.calibration_tone_explicit || options.calibration_source_explicit ||
+         options.client_explicit || has_global_audio_cli_override)) {
+        error = "--nam-edit-metadata is an offline library command and cannot "
+                "be combined with playback, routing, calibration, or other "
+                "listing options";
         return false;
     }
     if (has_any_nam_import &&
@@ -3258,6 +3351,20 @@ int main(int argc, char** argv) {
         std::cerr << "Invalid options: " << error << '\n';
         print_usage(argv[0]);
         return 2;
+    }
+    if (options.nam_metadata_edit) {
+        const auto& edit = *options.nam_metadata_edit;
+        const auto updated = tabletfx::nam::update_user_nam_model_metadata_async(
+            options.nam_user_library_path, edit.slot_index, edit.sha256,
+            edit.label, edit.provenance).get();
+        if (!updated.committed) {
+            std::cerr << "Could not update NAM model metadata: "
+                      << updated.error << '\n';
+            return 2;
+        }
+        std::cout << "Updated NAM model metadata: ";
+        print_nam_model_entry(updated.entry);
+        return 0;
     }
     if (!load_midi_bindings(options, error)) {
         std::cerr << "Could not initialize MIDI bindings: " << error << '\n';
