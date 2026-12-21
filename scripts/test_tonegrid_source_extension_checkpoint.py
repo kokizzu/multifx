@@ -7,6 +7,7 @@ import unittest
 
 from record_tonegrid_source_extension_checkpoint import (
     AUDIT_REMAINING,
+    EXPAND_LOCALIZATION_TASK,
     NAME,
     RECORD,
     REMAINING,
@@ -100,7 +101,7 @@ class ToneGridSourceExtensionCheckpointTests(unittest.TestCase):
         self.assertEqual(
             current["video_reference"]["project_status"], "YouTube embedding is deferred."
         )
-        self.assertEqual(REMAINING, AUDIT_REMAINING[2:])
+        self.assertEqual(REMAINING, [*AUDIT_REMAINING[3:], EXPAND_LOCALIZATION_TASK])
         self.assertEqual(
             updated["completed_checkpoints"][1]["remaining"],
             ["Keep the previous unrelated roadmap item.", *REMAINING],

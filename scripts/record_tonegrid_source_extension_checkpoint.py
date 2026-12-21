@@ -121,7 +121,12 @@ AUDIT_REMAINING = [
     "Add user-created pedal skins only if the existing UI can consume them cleanly; require bounded decode, safe local selection, deterministic fallback, and original/properly licensed artwork.",
     "Keep Audio Insert/VST3 host work behind documented trust, supported compiler, crash recovery, realtime safety, and resource gates; do not adopt the interface by copying source.",
 ]
-REMAINING = AUDIT_REMAINING[2:]
+EXPAND_LOCALIZATION_TASK = (
+    "Extend project-authored locale bindings from the setup guide to browser "
+    "processor, preset, tooltip, placeholder, and menu surfaces; keep unbound "
+    "strings in English until project-authored translations are verified."
+)
+REMAINING = [*AUDIT_REMAINING[3:], EXPAND_LOCALIZATION_TASK]
 
 SOURCE_BASE = f"https://github.com/gbenselum/tonegrid-source/blob/{SOURCE_REVISION}"
 SOURCE_URLS = [

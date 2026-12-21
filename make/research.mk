@@ -3331,6 +3331,23 @@ verify-tonegrid-source-extension-checkpoint:
 test-tonegrid-source-extension-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_source_extension_checkpoint.py
 
+# Published bounded browser localization packs and their pinned-source ledger.
+.PHONY: plan-tonegrid-localization-checkpoint \
+	apply-tonegrid-localization-checkpoint \
+	verify-tonegrid-localization-checkpoint \
+	test-tonegrid-localization-checkpoint
+plan-tonegrid-localization-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_localization_checkpoint.py plan
+
+apply-tonegrid-localization-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_localization_checkpoint.py apply
+
+verify-tonegrid-localization-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_localization_checkpoint.py verify
+
+test-tonegrid-localization-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_localization_checkpoint.py
+
 # Global input gate and final output peak research ledger.
 .PHONY: plan-tonegrid-global-input-stage-checkpoint \
 	apply-tonegrid-global-input-stage-checkpoint \

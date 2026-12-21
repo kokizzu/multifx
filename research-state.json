@@ -75,6 +75,56 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid source adoption — bounded browser localization packs",
+      "date": "2026-12-22",
+      "category": "ToneGrid source adoption / browser localization",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "paths": [
+          "Source/Shared/Localization/Language.h",
+          "Source/Shared/Localization/Language.cpp",
+          "Source/Shared/Localization/LanguageUI.h"
+        ],
+        "blob_shas": [
+          "ce23eace0cb7b1850b64c73f85800af62d22ec02",
+          "6ebaf68f3535e1babd764667f987dc3d6a3208da",
+          "65fc70f2665856122bc0ff7cd3533c7faad686d1"
+        ],
+        "verified_at": "2026-12-22"
+      },
+      "feature": "Add bounded project-authored JSON locale packs, safe fallback, persistent choice, and UI-only bindings for the first-run audio setup path.",
+      "project_controls": {
+        "built_in_packs": "web/locales/en.json and web/locales/id.json are project-authored; no ToneGrid translation strings are copied.",
+        "user_import": "Up to eight custom packs; each input is capped at 16 KiB and aggregate localStorage data at 64 KiB. Schema, locale IDs, names, exact message keys, and message lengths are checked before selection.",
+        "fallback": "Use a valid saved locale first, otherwise negotiate navigator.languages and fall back to English. Missing custom messages use English; malformed imports preserve the last valid pack.",
+        "rendering": "The top-bar entry, file chooser, processed-playback button, setup guide, labels, ARIA names, titles, and placeholders use text/attribute bindings on the browser UI thread.",
+        "surface_limit": "Processor and preset strings outside the setup guide and two audio controls remain English; broader binding is a follow-up.",
+        "audio_callback": "0% callback DSP, 0 B callback audio memory, no endpoint/inter-effect conversion, and no effect latency."
+      },
+      "verification": {
+        "automated": "`make -s web-test-onboarding` passes 10 Node tests plus the isolated HeadlessChrome flow for system/saved language, user JSON import, size and count bounds, partial fallback, malformed-pack retention, safe text, keyboard dismissal, reload persistence, and zero AudioContext creation.",
+        "docs": "`make -s test-docs` verifies 325 source requirements and 354 tracked rows; `git diff --check` passes.",
+        "publication": "Implementation 983543b66c5958ebc07910bee4c3b307e7d3b853 is published on origin/main.",
+        "manual": "A human visual, screen-reader, and custom-pack check in the production browser page remains outstanding."
+      },
+      "remaining": [
+        "Extend project-authored locale bindings from the setup guide to browser processor, preset, tooltip, placeholder, and menu surfaces; keep unbound strings in English until project-authored translations are verified."
+      ],
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Shared/Localization/Language.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Shared/Localization/Language.cpp",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Shared/Localization/LanguageUI.h"
+        ]
+      },
+      "qualification": "This is an independently authored subset, not ToneGrid UI or translation parity. ToneGrid application source is AGPL-3.0-only; no source code, translation strings, or assets were copied. Browser storage may be disabled; the current page still changes locale and reports that it cannot persist.",
+      "implementation_commit": "983543b66c5958ebc07910bee4c3b307e7d3b853",
+      "status": "The browser setup localization slice is published and automated checks pass. Most processor/preset strings remain English, and human browser/accessibility checks remain outstanding."
+    },
+    {
       "name": "ToneGrid source adoption — YouTube backing-video sync policy deferral",
       "date": "2026-12-22",
       "category": "ToneGrid source adoption / remote backing-video sync deferral",
@@ -17206,7 +17256,7 @@
               "65fc70f2665856122bc0ff7cd3533c7faad686d1"
             ],
             "finding": "Loads shipped JSON packs and user-editable overrides, persists the locale, falls back through the system language, validates locale IDs and names, and retains the previous valid pack on malformed reload. UI bindings update labels, buttons, tooltips, placeholders, and menu items without notifying edit/audio callbacks.",
-            "project_status": "Multifx has no localization pack loader and remains English-only."
+            "project_status": "Published project-authored English and Indonesian JSON packs, bounded user pack import, saved locale choice, system-language fallback, and safe UI-only bindings for the setup guide, top-bar entry, file chooser, and processed-play button in 983543b66c5958ebc07910bee4c3b307e7d3b853. Most processor/preset text remains English."
           },
           "pedal_skins": {
             "paths": [
@@ -17319,9 +17369,9 @@
         "Keep the nine ToneGrid NAM identities, captures, IRs, lesson media, partner logos, presets, and other third-party content under their separate rights. Do not bundle them or claim generic effects reproduce capture identities; review AGPL compatibility before any direct source-code reuse.",
         "Complete manual phone/tablet layout, screen-reader, live guitar/tuner, physical audio-route, and human listening checks after the automated work is complete.",
         "Complete remaining Cabinet IR host parity beyond the published browser preferences and Windows/Linux CLI routes: native and desktop graphical picker/state flows, Android app integration, and verified asset-bearing Windows/Linux host playback. Linux graph callback wall-time and overlap-memory measurement is published; physical Windows/Linux/Android listening and device checks remain open.",
-        "Add bounded project-authored localization packs with persisted choice, safe fallback, and UI-thread-only updates; do not reuse ToneGrid translation strings.",
         "Add user-created pedal skins only if the existing UI can consume them cleanly; require bounded decode, safe local selection, deterministic fallback, and original/properly licensed artwork.",
-        "Keep Audio Insert/VST3 host work behind documented trust, supported compiler, crash recovery, realtime safety, and resource gates; do not adopt the interface by copying source."
+        "Keep Audio Insert/VST3 host work behind documented trust, supported compiler, crash recovery, realtime safety, and resource gates; do not adopt the interface by copying source.",
+        "Extend project-authored locale bindings from the setup guide to browser processor, preset, tooltip, placeholder, and menu surfaces; keep unbound strings in English until project-authored translations are verified."
       ],
       "jam_learn_audit": {
         "checked_at": "2026-12-16",
@@ -18101,6 +18151,56 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "ToneGrid source adoption — bounded browser localization packs",
+      "date": "2026-12-22",
+      "category": "ToneGrid source adoption / browser localization",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "paths": [
+          "Source/Shared/Localization/Language.h",
+          "Source/Shared/Localization/Language.cpp",
+          "Source/Shared/Localization/LanguageUI.h"
+        ],
+        "blob_shas": [
+          "ce23eace0cb7b1850b64c73f85800af62d22ec02",
+          "6ebaf68f3535e1babd764667f987dc3d6a3208da",
+          "65fc70f2665856122bc0ff7cd3533c7faad686d1"
+        ],
+        "verified_at": "2026-12-22"
+      },
+      "feature": "Add bounded project-authored JSON locale packs, safe fallback, persistent choice, and UI-only bindings for the first-run audio setup path.",
+      "project_controls": {
+        "built_in_packs": "web/locales/en.json and web/locales/id.json are project-authored; no ToneGrid translation strings are copied.",
+        "user_import": "Up to eight custom packs; each input is capped at 16 KiB and aggregate localStorage data at 64 KiB. Schema, locale IDs, names, exact message keys, and message lengths are checked before selection.",
+        "fallback": "Use a valid saved locale first, otherwise negotiate navigator.languages and fall back to English. Missing custom messages use English; malformed imports preserve the last valid pack.",
+        "rendering": "The top-bar entry, file chooser, processed-playback button, setup guide, labels, ARIA names, titles, and placeholders use text/attribute bindings on the browser UI thread.",
+        "surface_limit": "Processor and preset strings outside the setup guide and two audio controls remain English; broader binding is a follow-up.",
+        "audio_callback": "0% callback DSP, 0 B callback audio memory, no endpoint/inter-effect conversion, and no effect latency."
+      },
+      "verification": {
+        "automated": "`make -s web-test-onboarding` passes 10 Node tests plus the isolated HeadlessChrome flow for system/saved language, user JSON import, size and count bounds, partial fallback, malformed-pack retention, safe text, keyboard dismissal, reload persistence, and zero AudioContext creation.",
+        "docs": "`make -s test-docs` verifies 325 source requirements and 354 tracked rows; `git diff --check` passes.",
+        "publication": "Implementation 983543b66c5958ebc07910bee4c3b307e7d3b853 is published on origin/main.",
+        "manual": "A human visual, screen-reader, and custom-pack check in the production browser page remains outstanding."
+      },
+      "remaining": [
+        "Extend project-authored locale bindings from the setup guide to browser processor, preset, tooltip, placeholder, and menu surfaces; keep unbound strings in English until project-authored translations are verified."
+      ],
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Shared/Localization/Language.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Shared/Localization/Language.cpp",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Shared/Localization/LanguageUI.h"
+        ]
+      },
+      "qualification": "This is an independently authored subset, not ToneGrid UI or translation parity. ToneGrid application source is AGPL-3.0-only; no source code, translation strings, or assets were copied. Browser storage may be disabled; the current page still changes locale and reports that it cannot persist.",
+      "implementation_commit": "983543b66c5958ebc07910bee4c3b307e7d3b853",
+      "status": "The browser setup localization slice is published and automated checks pass. Most processor/preset strings remain English, and human browser/accessibility checks remain outstanding."
+    },
     {
       "name": "ToneGrid source adoption — YouTube backing-video sync policy deferral",
       "date": "2026-12-22",
