@@ -14,6 +14,15 @@ Keep the picker categorized by effect type and preserve stable IDs and existing 
 
 Project-wide completion remains open until documented high-priority gaps are either implemented and validated or explicitly marked as unsupported/documentation-limited, leaving only manual listening, physical-device comparison, and target-device runtime/timing checks.
 
+## ToneGrid full-source extension audit (2026-12-22)
+
+- [x] Recheck additional exact files in the pinned `gbenselum/tonegrid-source` `main` tree: external LAME MP3 export; user-supplied YouTube reference playback and drift guard; shipped/user JSON localization packs; user/bundled pedal skin loading; and the Audio Insert interface. Record exact source paths and revisions, distinguish remote/licensed content and external executables, and compare with existing Multifx workflows. The source remains pinned at `d1c6c58d9d4c36f3e6686228d0570c43df66004e` / tree `805ded65b61b76758a352598e5baf7a9a2d0cf5f`; no source or assets were copied.
+- [ ] Add a project-authored, optional native MP3 export route only with a user-provided encoder; test temporary output, preservation on failure, validation, cancellation, overwrite behavior, and Linux/Windows paths. Do not bundle or download binaries.
+- [ ] Decide and implement an explicit user-URL backing-video reference synchronized to the local backing lane, or record a concrete deferral; keep local audio independent and verify URL validation, seek/play/pause drift, stale callbacks, failures, and audio-only behavior.
+- [ ] Add project-authored, bounded localization packs with safe fallback and persisted selection, or record a concrete deferral; keep all loading and UI updates off the audio callback.
+- [ ] Add project-authored user pedal skins with bounded image decode and safe fallback, or record a concrete deferral; do not use ToneGrid art.
+- [ ] Reassess Audio Insert after the existing VST3 trust/realtime/resource gates; implement only a bounded, explicitly selected host integration that preserves the shared Float32 route and endpoint-only conversion.
+
 ## ToneGrid source checkpoint reconciliation (2026-12-21)
 
 - [x] 2026-12-21 05:08 (0:06) Verify the existing full-source inventory checkpoint and fix its date handling: preserve the source recheck date (2026-12-20) while keeping the current research-state update date (2026-12-21). The source-only regression passes 4/4, the guarded record verifies 387 completed / 19 queued with the current audit and both independent cursors preserved, `test-docs` verifies 326/354, `research-verify` passes 387/19, JSON parsing and `git diff --check` pass. The ToneGrid source is still pinned at `d1c6c58d9d4c36f3e6686228d0570c43df66004e`; this inventory does not claim full feature or platform parity. No source code or content assets were copied.

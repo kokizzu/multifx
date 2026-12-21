@@ -3314,6 +3314,23 @@ verify-tonegrid-full-source-checkpoint:
 test-tonegrid-full-source-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_full_source_checkpoint.py
 
+# Pinned ToneGrid MP3, backing-video, localization, skin, and Audio Insert audit.
+.PHONY: plan-tonegrid-source-extension-checkpoint \
+	apply-tonegrid-source-extension-checkpoint \
+	verify-tonegrid-source-extension-checkpoint \
+	test-tonegrid-source-extension-checkpoint
+plan-tonegrid-source-extension-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_source_extension_checkpoint.py plan
+
+apply-tonegrid-source-extension-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_source_extension_checkpoint.py apply
+
+verify-tonegrid-source-extension-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_source_extension_checkpoint.py verify
+
+test-tonegrid-source-extension-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_source_extension_checkpoint.py
+
 # Global input gate and final output peak research ledger.
 .PHONY: plan-tonegrid-global-input-stage-checkpoint \
 	apply-tonegrid-global-input-stage-checkpoint \

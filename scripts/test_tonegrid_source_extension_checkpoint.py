@@ -1,0 +1,84 @@
+"""Regression tests for the pinned ToneGrid source extension ledger update."""
+
+from __future__ import annotations
+
+import copy
+import unittest
+
+from record_tonegrid_source_extension_checkpoint import (
+    NAME,
+    RECORD,
+    REMAINING,
+    SOURCE_FILES,
+    build_updated_state,
+)
+
+
+def fixture_state() -> dict:
+    return {
+        "updated": "2026-12-21",
+        "completed_checkpoints": [
+            {
+                "name": "ToneGrid full-source feature adoption roadmap",
+                "source_inventory": {
+                    "revision": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+                    "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+                    "verified_at": "2026-12-21",
+                },
+                "remaining": ["Keep the previous unrelated roadmap item."],
+                "status": "Existing roadmap status.",
+            }
+        ],
+        "current_checkpoint": {"name": "flagship"},
+        "latest_audit": {"name": "flagship", "result": "kept"},
+        "continuation_cursor": {"next_device": "HeadRush Prime"},
+        "capability_audit_cursor": {"next_device": "Fractal FM9 Mark II Turbo"},
+        "next_research": [{"id": f"model-{index}"} for index in range(19)],
+    }
+
+
+class ToneGridSourceExtensionCheckpointTests(unittest.TestCase):
+    def test_adds_exact_sources_and_preserves_independent_state(self) -> None:
+        before = fixture_state()
+        after = build_updated_state(before)
+        self.assertEqual(after["updated"], "2026-12-22")
+        self.assertEqual(after["completed_checkpoints"][0], RECORD)
+        roadmap = after["completed_checkpoints"][1]
+        self.assertEqual(roadmap["source_inventory"]["source_extensions"], SOURCE_FILES)
+        self.assertEqual(roadmap["source_inventory"]["verified_at"], "2026-12-22")
+        self.assertEqual(roadmap["remaining"][-len(REMAINING):], REMAINING)
+        self.assertEqual(roadmap["remaining"][0], "Keep the previous unrelated roadmap item.")
+        for key in (
+            "current_checkpoint", "latest_audit", "continuation_cursor",
+            "capability_audit_cursor", "next_research",
+        ):
+            self.assertEqual(after[key], before[key], key)
+
+    def test_update_is_idempotent(self) -> None:
+        once = build_updated_state(fixture_state())
+        self.assertEqual(build_updated_state(once), once)
+        self.assertEqual(sum(item.get("name") == NAME for item in once["completed_checkpoints"]), 1)
+
+    def test_rejects_duplicate_or_modified_record(self) -> None:
+        duplicate = build_updated_state(fixture_state())
+        duplicate["completed_checkpoints"].append(copy.deepcopy(RECORD))
+        with self.assertRaises(ValueError):
+            build_updated_state(duplicate)
+        modified = build_updated_state(fixture_state())
+        modified["completed_checkpoints"][0]["status"] = "altered"
+        with self.assertRaises(ValueError):
+            build_updated_state(modified)
+
+    def test_rejects_source_or_independent_cursor_drift(self) -> None:
+        changed_source = fixture_state()
+        changed_source["completed_checkpoints"][0]["source_inventory"]["revision"] = "other"
+        with self.assertRaises(ValueError):
+            build_updated_state(changed_source)
+        changed_queue = fixture_state()
+        changed_queue["next_research"].pop()
+        with self.assertRaises(ValueError):
+            build_updated_state(changed_queue)
+
+
+if __name__ == "__main__":
+    unittest.main()
