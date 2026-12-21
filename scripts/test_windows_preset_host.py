@@ -334,6 +334,7 @@ def main() -> int:
              "--input-gate on|off", "--input-gate-threshold-db -80..-20",
              "g       toggle the global input gate",
              "v       consume and display post-trim input / final output peaks",
+             "f       refresh the configured Cabinet IR library without changing the active graph",
              "--cabinet-ir-recommendations FILE", "--cabinet-ir-lock on|off",
              "c       remember the active exact NAM/Cabinet pair",
              "l       toggle the persistent automatic Cabinet recommendation lock",

@@ -2,6 +2,7 @@
 #include "tabletfx/audio/cabinet_ir_recommendations.hpp"
 #include "tabletfx/nam/model_inspector.hpp"
 #include "tabletfx/wav.hpp"
+#include "../apps/cabinet_ir_host_support.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -79,6 +80,77 @@ void write_text(const std::filesystem::path& path, std::string_view text) {
     if (!output) throw std::runtime_error("could not write test metadata");
 }
 
+void test_live_host_refresh_is_transactional() {
+    TemporaryDirectory temporary;
+    const auto user_root = temporary.path() / "user";
+    const auto factory_root = temporary.path() / "factory";
+    std::filesystem::create_directories(user_root);
+    std::filesystem::create_directories(factory_root);
+    write_ir(user_root / "a-first.wav", 0.5F);
+
+    auto snapshot = tabletfx::audio::scan_cabinet_ir_library(
+        user_root, factory_root);
+    require(snapshot.complete && snapshot.entries.size() == 1U,
+            "host startup scan finds the first generated local IR");
+    const auto active_graph_hash = snapshot.entries.front().sha256;
+    auto selected_index = tabletfx::audio::cabinet_ir_host_support::
+        index_for_sha256(snapshot, active_graph_hash);
+    require(selected_index == 0U,
+            "startup selection tracks the active exact IR hash");
+    auto cursor = tabletfx::audio::cabinet_ir_host_support::
+        next_cursor_after_refresh(snapshot, active_graph_hash, 0U);
+
+    write_ir(user_root / "b-second.wav", 0.75F);
+    auto refreshed = tabletfx::audio::scan_cabinet_ir_library(
+        user_root, factory_root);
+    const auto refreshed_selection =
+        tabletfx::audio::cabinet_ir_host_support::index_for_sha256(
+            refreshed, active_graph_hash);
+    require(refreshed.complete && refreshed.entries.size() == 2U &&
+                refreshed_selection.has_value() &&
+                tabletfx::audio::cabinet_ir_host_support::
+                    commit_complete_snapshot(snapshot, std::move(refreshed)),
+            "complete host refresh discovers the new IR and commits the full snapshot");
+    selected_index = refreshed_selection;
+    cursor = tabletfx::audio::cabinet_ir_host_support::
+        next_cursor_after_refresh(snapshot, active_graph_hash, cursor);
+    require(selected_index &&
+                snapshot.entries[*selected_index].sha256 == active_graph_hash &&
+                cursor == 1U,
+            "refresh preserves the active exact hash and leaves the new entry next");
+    require(active_graph_hash == snapshot.entries[*selected_index].sha256,
+            "library refresh does not change the active graph's exact IR hash");
+    const auto new_asset_root = temporary.path() / "preset-assets";
+    const auto packaged =
+        tabletfx::audio::package_cabinet_ir_library_asset(
+            snapshot, snapshot.entries[cursor], new_asset_root);
+    require(packaged.committed &&
+                packaged.asset.sha256 == snapshot.entries[cursor].sha256,
+            "a newly discovered IR uses the existing exact-hash asset packaging path");
+
+    const auto last_good_hashes = std::vector<std::string>{
+        snapshot.entries[0].sha256, snapshot.entries[1].sha256};
+    const auto previous_selection = selected_index;
+    const auto previous_cursor = cursor;
+    tabletfx::audio::CabinetIrLibraryScanLimits incomplete_limits;
+    incomplete_limits.maximum_total_bytes = 1U;
+    auto incomplete = tabletfx::audio::scan_cabinet_ir_library(
+        user_root, factory_root, incomplete_limits);
+    require(!incomplete.complete,
+            "resource-limited host refresh produces an incomplete candidate");
+    require(!tabletfx::audio::cabinet_ir_host_support::
+                commit_complete_snapshot(snapshot, std::move(incomplete)),
+            "incomplete host refresh is rejected transactionally");
+    selected_index = tabletfx::audio::cabinet_ir_host_support::
+        index_for_sha256(snapshot, active_graph_hash);
+    require(snapshot.complete && snapshot.entries.size() == last_good_hashes.size() &&
+                snapshot.entries[0].sha256 == last_good_hashes[0] &&
+                snapshot.entries[1].sha256 == last_good_hashes[1] &&
+                selected_index == previous_selection && cursor == previous_cursor &&
+                active_graph_hash == snapshot.entries[*selected_index].sha256,
+            "incomplete refresh keeps the prior entries, selection, cursor, and active graph");
+}
+
 } // namespace
 
 int main() {
@@ -86,6 +158,7 @@ int main() {
     using tabletfx::audio::CabinetIrProvenanceStatus;
 
     try {
+        test_live_host_refresh_is_transactional();
         TemporaryDirectory temporary;
         const auto user_root = temporary.path() / "user";
         const auto factory_root = temporary.path() / "factory";

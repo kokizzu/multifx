@@ -14,6 +14,7 @@
 #include "tabletfx/nam/model_library_preset_attachment.hpp"
 #include "tabletfx/wav.hpp"
 #include "windows_preset_host_support.hpp"
+#include "cabinet_ir_host_support.hpp"
 #include "preset_share_cli.hpp"
 
 #include <conio.h>
@@ -230,6 +231,7 @@ void print_usage(const char* executable) {
               << "  b       cycle the active MBC stage's project profile with a prepared graph crossfade\n"
               << "  w       save the active preset to the --save-as destination\n"
               << "  i       attach the next verified Cabinet IR and crossfade\n"
+              << "  f       refresh the configured Cabinet IR library without changing the active graph\n"
               << "  n       attach the next exact-hash NAM model to --nam-stage and crossfade\n"
               << "  c       remember the active exact NAM/Cabinet pair\n"
               << "  l       toggle the persistent automatic Cabinet recommendation lock\n"
@@ -2502,6 +2504,43 @@ int main(int argc, char** argv) {
                 }
             } else if (key == 'v' || key == 'V') {
                 print_global_peaks(processor);
+            } else if (key == 'f' || key == 'F') {
+                if (!cabinet_ir_library_configured) {
+                    std::cout << "Configure a Cabinet IR library root before refreshing.\n";
+                } else if (transition_pending) {
+                    std::cout << "Wait for the active graph transition to finish before refreshing the Cabinet IR library.\n";
+                } else {
+                    auto refreshed = scan_cabinet_ir_library(
+                        options.cabinet_ir_user_library_path,
+                        options.cabinet_ir_factory_library_path);
+                    if (!refreshed.complete) {
+                        const std::string detail = refreshed.issues.empty()
+                            ? "scan was incomplete"
+                            : refreshed.issues.front().message;
+                        std::cerr << "Cabinet IR refresh failed; keeping the previous library and active graph: "
+                                  << detail << '\n';
+                    } else {
+                        const auto active_hash = preset_cabinet_ir_sha256(
+                            active_document, active_scene);
+                        const auto previous_cursor = cabinet_ir_cursor;
+                        if (tabletfx::audio::cabinet_ir_host_support::
+                                commit_complete_snapshot(
+                                    cabinet_ir_library, std::move(refreshed))) {
+                            cabinet_ir_cursor =
+                                tabletfx::audio::cabinet_ir_host_support::
+                                    next_cursor_after_refresh(
+                                        cabinet_ir_library,
+                                        active_hash ? std::string_view(*active_hash)
+                                                    : std::string_view{},
+                                        previous_cursor);
+                            std::cout << "Cabinet IR library refreshed: "
+                                      << cabinet_ir_library.entries.size()
+                                      << " verified entries; the active graph is unchanged.\n";
+                        } else {
+                            std::cerr << "Cabinet IR refresh failed; keeping the previous library and active graph.\n";
+                        }
+                    }
+                }
             } else if (key == 'i' || key == 'I') {
                 if (cabinet_ir_library.entries.empty()) {
                     std::cout << "The configured Cabinet IR library is empty.\n";

@@ -26,6 +26,7 @@ enum class LiveCommandKind {
     set_input_gate_enabled,
     set_input_gate_threshold,
     read_peaks,
+    refresh_cabinet_ir_library,
     next_cabinet_ir,
     remember_cabinet_ir_recommendation,
     set_cabinet_ir_recommendation_lock,
@@ -185,7 +186,7 @@ inline constexpr std::uint32_t kMaximumMidiEventsPerCallback =
                 "mbc-profiles, "
                 "input-gain <-24..12>, output-gain <-24..12>, "
                 "bypass <STAGE-ID> on|off, gate on|off, gate threshold <DB>, "
-                "meter, cabinet next|remember <NAM-STAGE-ID>|lock on|off, "
+                "meter, cabinet refresh|next|remember <NAM-STAGE-ID>|lock on|off, "
                 "diagnostics, or help";
         return false;
     }
@@ -255,7 +256,9 @@ inline constexpr std::uint32_t kMaximumMidiEventsPerCallback =
         candidate.kind = LiveCommandKind::diagnostics;
     } else if (action == "cabinet") {
         const auto operation = next_token();
-        if (operation == "next") {
+        if (operation == "refresh") {
+            candidate.kind = LiveCommandKind::refresh_cabinet_ir_library;
+        } else if (operation == "next") {
             candidate.kind = LiveCommandKind::next_cabinet_ir;
         } else if (operation == "remember") {
             const auto stage_id = next_token();
@@ -274,7 +277,7 @@ inline constexpr std::uint32_t kMaximumMidiEventsPerCallback =
             candidate.kind = LiveCommandKind::set_cabinet_ir_recommendation_lock;
             candidate.cabinet_ir_recommendation_locked = state == "on";
         } else {
-            error = "cabinet syntax is: cabinet next | cabinet remember <NAM-STAGE-ID> | cabinet lock on|off";
+            error = "cabinet syntax is: cabinet refresh | cabinet next | cabinet remember <NAM-STAGE-ID> | cabinet lock on|off";
             return false;
         }
     } else if (action == "midi") {

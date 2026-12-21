@@ -123,6 +123,11 @@ bool test_live_command_mapping() {
     ok = expect(parsed_cabinet &&
                     command.kind == LiveCommandKind::next_cabinet_ir,
                 "cabinet next maps to cycling the Cabinet IR") && ok;
+    const bool parsed_cabinet_refresh = parse_live_command(
+        "cabinet refresh", command, error);
+    ok = expect(parsed_cabinet_refresh &&
+                    command.kind == LiveCommandKind::refresh_cabinet_ir_library,
+                "cabinet refresh maps to the off-callback library rescan") && ok;
     const bool parsed_recommendation = parse_live_command(
         "cabinet remember stage.nam", command, error);
     ok = expect(parsed_recommendation &&
@@ -162,7 +167,7 @@ bool test_live_command_mapping() {
     const bool accepted_bad_cabinet = parse_live_command(
         "cabinet previous", command, error);
     ok = expect(!accepted_bad_cabinet &&
-                    error == "cabinet syntax is: cabinet next | cabinet remember <NAM-STAGE-ID> | cabinet lock on|off" &&
+                    error == "cabinet syntax is: cabinet refresh | cabinet next | cabinet remember <NAM-STAGE-ID> | cabinet lock on|off" &&
                     command.kind == previous_cabinet_kind,
                 "invalid Cabinet IR command preserves the previous command") && ok;
     const bool accepted_unknown_bypass = parse_live_command(

@@ -209,6 +209,37 @@ void test_cabinet_ir_asset_load_and_gapless_scene_switch() {
                 settled_bypass.maximum_adjacent_step < 0.1F &&
                 runtime.reclaim_retired(),
             "Cabinet IR bypass crossfade stays bounded and retires off callback");
+
+    const auto discovered_path = library_directory / "b-discovered.wav";
+    ir.interleaved[0U] = 0.35F;
+    ir.interleaved[139U] = -0.1F;
+    tabletfx::write_wav_float32(discovered_path, ir);
+    const auto refreshed_library = scan_cabinet_ir_library(library_directory, {});
+    const auto discovered_entry = std::find_if(
+        refreshed_library.entries.begin(), refreshed_library.entries.end(),
+        [](const CabinetIrLibraryEntry& entry) {
+            return entry.relative_path == "b-discovered.wav";
+        });
+    require(refreshed_library.complete && refreshed_library.entries.size() == 2U &&
+                discovered_entry != refreshed_library.entries.end(),
+            "a newly added local IR is available after the library rescan");
+    const auto discovered_package = package_cabinet_ir_library_asset(
+        refreshed_library, *discovered_entry, preset_asset_root);
+    require(discovered_package.committed,
+            "the refreshed IR packages by its exact verified hash");
+    auto refreshed_document = document;
+    refreshed_document.assets.front() = discovered_package.asset;
+    refreshed_document.stages.front().parameters.front().value =
+        discovered_package.asset.id;
+    require(runtime.request(refreshed_document, "scene.cabinet",
+                            GraphTailPolicy::cut(), preset_asset_root, error),
+            "selecting a refreshed Cabinet IR prepares through the existing graph handoff");
+    const RenderStats refreshed_enabled = render_blocks(runtime, 6U);
+    require(refreshed_enabled.callbacks_ok && refreshed_enabled.allocations == 0U &&
+                refreshed_enabled.maximum_adjacent_step < 0.1F &&
+                runtime.active_scene_id() == "scene.cabinet" &&
+                runtime.reclaim_retired(),
+            "the newly discovered Cabinet IR becomes active with no silent gap or callback allocation");
 }
 
 void test_cabinet_ir_changed_missing_and_symlink_assets_fail_closed() {

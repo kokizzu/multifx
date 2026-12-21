@@ -18,6 +18,7 @@
 
 #include "linux_jack_preset_host_support.hpp"
 #include "linux_jack_host_control.hpp"
+#include "cabinet_ir_host_support.hpp"
 #include "linux_jack_diagnostics.hpp"
 
 #include <jack/jack.h>
@@ -324,7 +325,7 @@ void print_live_commands() {
                  "mbc-profiles, "
                  "input-gain <-24..12>, output-gain <-24..12>, "
                  "bypass <STAGE-ID> on|off, gate on|off, "
-                 "gate threshold <-80..-20>, meter, cabinet next, "
+                 "gate threshold <-80..-20>, meter, cabinet refresh, cabinet next, "
                  "cabinet remember <NAM-STAGE-ID>, cabinet lock on|off, diagnostics, "
                  "midi learn preset <0-127>, midi clear preset <0-127>, "
                  "midi learn pedal <0-63>, midi clear pedal <0-63>, "
@@ -2854,6 +2855,43 @@ bool handle_live_command(
                   << " and persisted. Manual Cabinet IR selection remains available.\n";
         return true;
     }
+    if (command.kind == LiveCommandKind::refresh_cabinet_ir_library) {
+        if (switch_pending) {
+            std::cerr << "Wait for the current graph transition before refreshing the Cabinet IR library.\n";
+            return false;
+        }
+        if (options.cabinet_ir_user_library_path.empty() &&
+            options.cabinet_ir_factory_library_path.empty()) {
+            std::cerr << "Cabinet IR refresh rejected: configure a user or factory library root before starting the host.\n";
+            return false;
+        }
+        auto refreshed = tabletfx::audio::scan_cabinet_ir_library(
+            options.cabinet_ir_user_library_path,
+            options.cabinet_ir_factory_library_path);
+        if (!refreshed.complete) {
+            const std::string detail = refreshed.issues.empty()
+                ? "scan was incomplete" : refreshed.issues.front().message;
+            std::cerr << "Cabinet IR refresh failed; keeping the previous library and active graph: "
+                      << detail << '\n';
+            return false;
+        }
+        const auto active_hash = find_current_cabinet_ir_asset(
+            active_document, active_scene);
+        const auto selected_index =
+            tabletfx::audio::cabinet_ir_host_support::index_for_sha256(
+                refreshed, active_hash == nullptr ? std::string_view{}
+                                                  : std::string_view(active_hash->sha256));
+        if (!tabletfx::audio::cabinet_ir_host_support::commit_complete_snapshot(
+                options.cabinet_ir_library, std::move(refreshed))) {
+            std::cerr << "Cabinet IR refresh failed; keeping the previous library and active graph.\n";
+            return false;
+        }
+        options.selected_cabinet_ir_index = selected_index;
+        std::cout << "Cabinet IR library refreshed: "
+                  << options.cabinet_ir_library.entries.size()
+                  << " verified entries; the active graph is unchanged.\n";
+        return true;
+    }
     if (switch_pending) {
         std::cerr << "Live graph is still switching; retry after it completes.\n";
         return false;
@@ -2931,6 +2969,7 @@ bool handle_live_command(
         }
         case LiveCommandKind::remember_cabinet_ir_recommendation:
         case LiveCommandKind::set_cabinet_ir_recommendation_lock:
+        case LiveCommandKind::refresh_cabinet_ir_library:
         case LiveCommandKind::help:
         case LiveCommandKind::diagnostics:
         case LiveCommandKind::list_multiband_profiles:
