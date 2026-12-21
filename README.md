@@ -154,17 +154,18 @@ own WAV decoding and endpoint playback; their decoder memory and playback
 latency have not been measured. This closes one RECORD slice, not full ToneGrid
 recording parity.
 
-Linux/JACK also has a partial native control-path counterpart for editing
-existing effect parameters: `--set-stage-parameter` changes a base value and
-`--set-scene-parameter` changes one scene override. Both require explicit
-`--save-as`, preserve the source, and write beside it so relative assets remain
-valid. The CLI parses according to the saved number/boolean/choice type, rejects
-asset edits and invalid values, and prepares each affected graph at 48 kHz to
-validate it before writing. It does not start JACK or process audio; this adds
-0% callback DSP, no endpoint or inter-effect conversion, and no live switch
-latency. It is not a graphical editor or full ToneGrid preset/host parity.
-Temporary graph-validation memory and control-path CPU/RSS are unmeasured;
-Windows and browser native parameter-edit parity remain open.
+Linux/JACK and the Windows WASAPI preset host have partial native control-path
+counterparts for editing existing effect parameters: `--set-stage-parameter`
+changes a base value and `--set-scene-parameter` changes one scene override.
+Both require explicit `--save-as`, preserve the source, and write beside it so
+relative assets remain valid. The hosts parse according to the saved
+number/boolean/choice type, reject asset edits and invalid values, and prepare
+each affected graph at 48 kHz to validate it before writing. Neither command
+starts live audio or processes a callback; this adds 0% callback DSP, no
+endpoint or inter-effect conversion, and no live switch latency. These are
+command-line editing routes, not graphical editors or full ToneGrid preset/host
+parity. Temporary graph-validation memory and control-path CPU/RSS are
+unmeasured; browser/WASM parameter-edit parity remains open.
 
 The unmerged `feature/bassv1` TRI-COMP has a phase-aligned dry/wet Mix (default
 100% wet, 12 ms ramp), ±24 dB input/output trims and per-band levels, and no
