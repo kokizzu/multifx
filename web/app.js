@@ -27409,6 +27409,10 @@ async function runMultiDelayBrowserSmokeTest(reference, captureView, captureBuff
   const previousEffectState = enabledEffects();
   const previousControls = multiDelayControls.map((control) =>
     control.type === "checkbox" ? control.checked : control.value);
+  let workletBarrierSequence = 0;
+  const waitForWorkletSettings = () => waitForWorkletBarrier(
+    workletNode.port, `multi-delay-smoke-${++workletBarrierSequence}`,
+  );
   if (DEFAULT_PARAMETERS.multiDelay.killDry !== false ||
       multiDelayKillDryEnabled.checked ||
       DEFAULT_PARAMETERS.multiDelay.echoDrive?.enabled !== false ||
@@ -27469,6 +27473,10 @@ async function runMultiDelayBrowserSmokeTest(reference, captureView, captureBuff
       workletNode.port.postMessage({ type: "enable", index, value: testEnabled[index] });
     });
     const captureGuitar = async (name) => {
+      // Parameter and enable messages are asynchronous. Drain them before
+      // resetting and starting each capture so an earlier suite test cannot
+      // leave stale Multi-Delay state active for the first measured frames.
+      await waitForWorkletSettings();
       workletNode.port.postMessage({ type: "reset" });
       workletNode.port.postMessage({ type: "capture-reset" });
       const delayReapplied = waitForWorkletState(
