@@ -75,6 +75,41 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid source adoption — browser pedal-skin faceplate geometry",
+      "date": "2026-12-22",
+      "category": "ToneGrid source adoption / browser visual skin geometry",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "paths": [
+          "Source/Modules/Play/UI/PedalAssetSkin.h",
+          "Source/Modules/Play/UI/PedalSkinFiles.h"
+        ],
+        "verified_at": "2026-12-22"
+      },
+      "feature": "Persist and preview independently authored user-PNG faceplate, control, and LED layout geometry in the browser-only pedal-skin library.",
+      "project_controls": {
+        "schema": "Geometry v1 stores a normalized faceplate rectangle, zero to twelve control circles, and one LED circle. Every position, width, height, and diameter is a finite percentage in range; all circles must fit inside the faceplate and unknown fields or schema versions are rejected.",
+        "defaults_and_persistence": "The safe default is a full-image faceplate, three controls at (24,48), (50,48), and (76,48) with 14% diameters, and an LED at (82,17) with 7% diameter. New geometry is stored with the image in the existing local IndexedDB record. Legacy records without geometry use the default. Existing artwork can save a layout edit without re-uploading the PNG.",
+        "failure_and_scope": "Invalid geometry or image data cannot replace the last-good record; explicit clear restores the standard CSS row. Geometry markers are decorative and are not connected to effect parameters, presets, or DSP.",
+        "storage_bounds": "Existing limits are unchanged: 1 MiB per PNG, 512 × 512 pixels, 16 skins and 8 MiB aggregate encoded storage. Geometry is a small bounded JSON record; at most 12 controls are accepted.",
+        "audio_boundary": "The skin editor remains outside the audio graph: 0% callback DSP, 0 B callback audio memory, no added effect latency, and no endpoint or inter-effect conversion."
+      },
+      "verification": {
+        "automated": "make -s test-pedal-skins web-test-pedal-skins passes six Node tests and HeadlessChrome real-IndexedDB coverage for default/custom normalized faceplate/control/LED placement, range rejection, preservation of the last-good skin, geometry persistence after reload, layout-only save, PNG limits, explicit clear/fallback, and zero AudioContext or audio-node construction.",
+        "source_and_licensing": "Read-only source comparison used the pinned ToneGrid main files listed above. No ToneGrid code, artwork, or other content was copied."
+      },
+      "official_sources": [
+        "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Play/UI/PedalAssetSkin.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Play/UI/PedalSkinFiles.h"
+      ],
+      "qualification": "This is a project-authored browser visual layout feature, not ToneGrid source, artwork, UI, DSP, parameter mapping, or sound parity. ToneGrid application source is AGPL-3.0-only; source and separately licensed content were inspected as evidence only and were not copied.",
+      "implementation_commit": "f5f8e17dbee1d1b29eefbcbad5890db661da32f0",
+      "status": "Published on origin/main in f5f8e17dbee1d1b29eefbcbad5890db661da32f0; browser-local geometry is tested. Native host skin UI and human visual, keyboard, screen-reader, and physical-device review remain outside this slice."
+    },
+    {
       "name": "ToneGrid source adoption — output stereo correlation meter",
       "date": "2026-12-22",
       "device": "ToneGrid public source snapshot d1c6c58d9d4c36f3e6686228d0570c43df66004e; no device, firmware, sound, or algorithm parity is claimed.",
