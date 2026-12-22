@@ -3366,6 +3366,23 @@ verify-tonegrid-browser-preset-library-checkpoint:
 test-tonegrid-browser-preset-library-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_browser_preset_library_checkpoint.py
 
+# Browser-local edits to an opened saved preset research ledger.
+.PHONY: plan-tonegrid-browser-preset-edit-copy-checkpoint \
+	apply-tonegrid-browser-preset-edit-copy-checkpoint \
+	verify-tonegrid-browser-preset-edit-copy-checkpoint \
+	test-tonegrid-browser-preset-edit-copy-checkpoint
+plan-tonegrid-browser-preset-edit-copy-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_preset_edit_copy_checkpoint.py plan
+
+apply-tonegrid-browser-preset-edit-copy-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_preset_edit_copy_checkpoint.py apply
+
+verify-tonegrid-browser-preset-edit-copy-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_preset_edit_copy_checkpoint.py verify
+
+test-tonegrid-browser-preset-edit-copy-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_browser_preset_edit_copy_checkpoint.py
+
 # Native-v7 browser preset-library and share compatibility research ledger.
 .PHONY: plan-tonegrid-browser-preset-v7-checkpoint \
 	apply-tonegrid-browser-preset-v7-checkpoint \
