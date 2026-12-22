@@ -665,14 +665,29 @@ callback DSP, 0 B callback audio memory, and no endpoint conversion. The main
 paired-recorder UI can create a local project from a validated take or append
 its manifest, dry WAV, processed WAV, and tone snapshot to Guitar 1 or Guitar 2
 in a selected local project. It requires a matching sample rate and reloads the
-saved project to verify the complete bundle and lane segment. This is an
-explicit post-capture action; it does not arm capture into a project in advance
-or start simultaneous multitrack recording. IndexedDB project files remain
-local to this browser profile. Complete tone-graph reconstruction, project-bound
-recording arm/stop, simultaneous multitrack capture, broader formats,
-Windows/Android/Linux session routes, and actual OS file-picker/device testing
-remain open. This UI adds 0% callback DSP, no callback audio buffer, endpoint
-conversion, or live latency. The immutable
+saved project to verify the complete bundle and lane segment. Before capture,
+the main recorder can freeze a destination of a new local project or a selected
+same-rate project and one guitar lane. It accepts the playing-file route or a
+live microphone route; the browser requests microphone permission only after
+Record is clicked and disables echo cancellation, noise suppression, and
+automatic gain control for that request. The selected route and destination
+stay fixed while arming and recording. The microphone feeds the existing
+AudioWorklet chain as WebAudio Float32 input. The Worklet copies dry input into
+the existing paired ring before effect processing, copies final processed
+output after the chain, and publishes both streams together on the same frame
+clock. PCM16 encoding remains in the background worker. On stop, the browser
+stops the microphone track and retains the frozen destination with the take;
+creating or attaching the take bundle remains an explicit post-capture action.
+Permission denial leaves the existing project list and audio route unchanged.
+This does not start simultaneous multitrack recording. IndexedDB project files
+remain local to this browser profile. Complete tone-graph reconstruction,
+simultaneous multitrack capture, broader formats, Windows/Android/Linux session
+routes, and actual OS file-picker/device testing remain open. Capture adds no
+effect DSP stage, WASM memory, or endpoint/inter-effect PCM conversion. The
+matched Linux Node v24.18 V8 ring-helper run measures 1.156 µs/block for the
+processed-only copy and 2.394 µs/block for the paired dry/processed copy at
+48 kHz stereo/128 frames (0.043355% and 0.089779% of a 2.667 ms budget); this
+is not browser callback or hardware timing. The immutable
 `web/session_project_edit.mjs` core deletes a bounded half-open frame interval
 or punch-replaces a range on one validated guitar lane or the v2 backing lane.
 Backing punches use an already attached local WAV; edits verify take and source

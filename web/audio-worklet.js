@@ -1,8 +1,11 @@
 import createWasmModule from "../build/web/tabletfx_wasm.js";
 import {
+  abortSessionRecorderBlock,
+  completeSessionRecorderBlock,
+  dropSessionRecorderBlock,
+  reserveSessionRecorderBlock,
   SESSION_RECORDER_HEADER,
   SESSION_RECORDER_STATE,
-  writeSessionRecorderBlock,
 } from "./session_recorder_ring.mjs";
 import { BassRackSnapshotProducer } from "./bass_rack_snapshot_ring.mjs";
 
@@ -775,6 +778,17 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     this.sessionRecorderControl = null;
     this.sessionRecorderSamples = null;
     this.sessionRecorderActive = false;
+    this.sessionRecorderPendingBlock = {
+      active: false,
+      writeFrame: 0,
+      capturedFrames: 0,
+      wantedFrames: 0,
+      storedFrames: 0,
+      maxFrames: 0,
+      channels: 0,
+      dryChannels: 0,
+      capacityFrames: 0,
+    };
     this.primeRigWidthPercent = Number(config.primeRigWidthPercent ?? 100);
     this.outputDspSettings = config.parameters?.outputDsp ||
       DEFAULT_OUTPUT_DSP_SETTINGS;
@@ -6222,6 +6236,12 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     const outputChannels = outputs[0];
     if (!outputChannels || outputChannels.length === 0) return true;
     if (!this.ready || !this.active || outputChannels[0].length > MAX_BLOCK_FRAMES) {
+      if (this.sessionRecorderActive) {
+        dropSessionRecorderBlock(
+          this.sessionRecorderControl, outputChannels[0].length,
+        );
+        this.sessionRecorderActive = false;
+      }
       this.clearOutputs(outputs);
       if (this.ready && outputChannels[0].length > MAX_BLOCK_FRAMES && this.stats) {
         Atomics.store(this.stats, 1, 1);
@@ -6231,8 +6251,20 @@ class TabletFxProcessor extends AudioWorkletProcessor {
 
     const frames = outputChannels[0].length;
     const inputChannels = inputs[0];
-    const heap = this.module.HEAPF32;
     const startBlockMs = nowMs();
+    if (this.sessionRecorderActive && this.sessionRecorderControl &&
+        this.sessionRecorderSamples) {
+      reserveSessionRecorderBlock(
+        this.sessionRecorderControl, this.sessionRecorderSamples,
+        inputChannels, frames, this.sessionRecorderPendingBlock,
+      );
+      if (!this.sessionRecorderPendingBlock.active &&
+          Atomics.load(this.sessionRecorderControl, SESSION_HEADER.STATE) !==
+            SESSION_STATE.RECORDING) {
+        this.sessionRecorderActive = false;
+      }
+    }
+    const heap = this.module.HEAPF32;
     const samples = frames * this.channels;
     this.copyPendingLooperLayerChunk(frames);
     let captureStartFrame = 0;
@@ -6286,6 +6318,12 @@ class TabletFxProcessor extends AudioWorkletProcessor {
 
     const began = this.module._tf_chain_begin(this.chain, frames);
     if (began !== frames) {
+      if (this.sessionRecorderPendingBlock.active) {
+        abortSessionRecorderBlock(
+          this.sessionRecorderControl, this.sessionRecorderPendingBlock,
+        );
+        this.sessionRecorderActive = false;
+      }
       this.clearOutputs(outputs);
       if (this.stats) Atomics.store(this.stats, 1, 1);
       return true;
@@ -6389,11 +6427,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       }
     }
 
-    if (this.sessionRecorderActive && this.sessionRecorderControl &&
-        this.sessionRecorderSamples) {
-      writeSessionRecorderBlock(
+    if (this.sessionRecorderPendingBlock.active) {
+      completeSessionRecorderBlock(
         this.sessionRecorderControl, this.sessionRecorderSamples,
-        outputChannels, frames, inputChannels,
+        outputChannels, this.sessionRecorderPendingBlock,
       );
       if (Atomics.load(this.sessionRecorderControl, SESSION_HEADER.STATE) ===
           SESSION_STATE.SEALED) {

@@ -2414,6 +2414,27 @@ const sessionRecordProjectRefreshButton = document.querySelector("#session-recor
 const sessionRecordProjectCreateButton = document.querySelector("#session-record-project-create");
 const sessionRecordProjectAttachButton = document.querySelector("#session-record-project-attach");
 const sessionRecordProjectStatus = document.querySelector("#session-record-project-status");
+const SESSION_RECORD_NEW_PROJECT_TARGET = "__new-recording-project__";
+const sessionRecordInputSource = document.createElement("select");
+sessionRecordInputSource.id = "session-record-input-source";
+sessionRecordInputSource.setAttribute("aria-label", "Recording input source");
+for (const [value, label] of [
+  ["file", "Playing audio file"],
+  ["microphone", "Live microphone / guitar input"],
+]) {
+  const option = document.createElement("option");
+  option.value = value;
+  option.textContent = label;
+  sessionRecordInputSource.append(option);
+}
+const sessionRecordInputLabel = document.createElement("label");
+sessionRecordInputLabel.append("Recording input ", sessionRecordInputSource);
+sessionRecordButton.before(sessionRecordInputLabel);
+const sessionRecordInputHelp = document.createElement("span");
+sessionRecordInputHelp.className = "hint";
+sessionRecordInputHelp.textContent =
+  "Microphone permission is requested only after Record is clicked. Use headphones to prevent speaker feedback.";
+sessionRecordInputLabel.after(sessionRecordInputHelp);
 const sessionRecorderTestMode =
   new URLSearchParams(location.search).get("selftest") === "tonegrid-session-recorder";
 const sessionRecordProjectStore = createSessionProjectStore(sessionRecorderTestMode
@@ -8763,6 +8784,9 @@ let chainMemoryBytes = 0;
 let wasmMemoryBytes = 0;
 let timerResolution = "unknown";
 let activeSource = null;
+let activeMicrophoneStream = null;
+let sessionRecorderMediaRequestOverride = null;
+let sessionRecorderStartPending = false;
 let selectedNamModelFile = null;
 let namModelWorkletNode = null;
 let namModelMemoryBytes = 0;
@@ -8882,27 +8906,57 @@ function bytesLabel(bytes) {
 }
 
 function updateSessionRecorderButtons() {
-  const routeReady = Boolean(workletNode && decodedAudio && audioContext);
-  sessionRecordButton.disabled = !routeReady || Boolean(sessionRecorder);
+  const microphoneAvailable = window.isSecureContext &&
+    typeof navigator.mediaDevices?.getUserMedia === "function";
+  const fileRouteReady = Boolean(workletNode && decodedAudio && audioContext &&
+    activeSource && !activeMicrophoneStream);
+  const microphoneRouteReady = microphoneAvailable &&
+    (!activeSource || Boolean(activeMicrophoneStream));
+  const routeReady = sessionRecordInputSource.value === "microphone"
+    ? microphoneRouteReady : fileRouteReady;
+  const selectedProject = sessionRecordProjectRows.find((project) =>
+    project.sessionId === sessionRecordProjectSelect.value);
+  const targetRate = audioContext?.sampleRate || decodedAudio?.sampleRate || 0;
+  const projectTargetReady = sessionRecordProjectSelect.value ===
+    SESSION_RECORD_NEW_PROJECT_TARGET || Boolean(selectedProject &&
+      (!targetRate || selectedProject.sampleRateHz === targetRate));
+  const projectBusy = sessionRecordProjectRefreshBusy ||
+    sessionRecordProjectCreateBusy || sessionRecordProjectAttachBusy;
+  sessionRecordInputSource.disabled = Boolean(
+    sessionRecorder || sessionRecorderStartPending || activeSource,
+  );
+  sessionRecordProjectSelect.disabled = Boolean(
+    sessionRecorder || sessionRecorderStartPending,
+  );
+  sessionRecordProjectTrackSelect.disabled = Boolean(
+    sessionRecorder || sessionRecorderStartPending,
+  );
+  sessionRecordButton.disabled = !routeReady || !projectTargetReady ||
+    Boolean(sessionRecorder || sessionRecorderStartPending) ||
+    sessionRecordImportBusy || projectBusy;
   sessionRecordStopButton.disabled = !sessionRecorder ||
     sessionRecorder.state !== "recording";
   sessionRecordImportButton.disabled = Boolean(sessionRecorder) || sessionRecordImportBusy;
   sessionRecordToneApplyButton.disabled = !sessionRecordImportedToneScene ||
     Boolean(sessionRecorder) || sessionRecordImportBusy || sessionRecordToneApplyBusy;
-  const selectedProject = sessionRecordProjectRows.find((project) =>
-    project.sessionId === sessionRecordProjectSelect.value);
   const takeReady = Boolean(sessionRecordTake?.takeId &&
     sessionRecordTake.manifestBlob instanceof Blob &&
     sessionRecordTake.dryBlob instanceof Blob &&
     sessionRecordTake.processedBlob instanceof Blob &&
     sessionRecordTake.toneBlob instanceof Blob);
-  const projectBusy = sessionRecordProjectRefreshBusy ||
-    sessionRecordProjectCreateBusy || sessionRecordProjectAttachBusy;
-  sessionRecordProjectRefreshButton.disabled = sessionRecordProjectRefreshBusy;
+  const armedTarget = sessionRecordTake?.armedTarget || null;
+  const attachmentProjectId = armedTarget?.kind === "existing"
+    ? armedTarget.sessionId : sessionRecordProjectSelect.value;
+  const attachmentProject = sessionRecordProjectRows.find((project) =>
+    project.sessionId === attachmentProjectId);
+  const canCreateTargetProject = !armedTarget || armedTarget.kind === "new";
+  const canAttachTargetProject = !armedTarget || armedTarget.kind === "existing";
+  sessionRecordProjectRefreshButton.disabled = sessionRecordProjectRefreshBusy ||
+    Boolean(sessionRecorder || sessionRecorderStartPending);
   sessionRecordProjectCreateButton.disabled = !takeReady || Boolean(sessionRecorder) ||
-    sessionRecordImportBusy || projectBusy;
-  sessionRecordProjectAttachButton.disabled = !takeReady || !selectedProject ||
-    selectedProject.sampleRateHz !== sessionRecordTake?.sampleRate ||
+    sessionRecordImportBusy || projectBusy || !canCreateTargetProject;
+  sessionRecordProjectAttachButton.disabled = !takeReady || !canAttachTargetProject ||
+    !attachmentProject || attachmentProject.sampleRateHz !== sessionRecordTake?.sampleRate ||
     Boolean(sessionRecorder) || sessionRecordImportBusy || projectBusy;
   const startFrame = sessionRecordRangeStart.valueAsNumber;
   const endFrame = sessionRecordRangeEnd.valueAsNumber;
@@ -8914,6 +8968,11 @@ function updateSessionRecorderButtons() {
 function updateSessionRecorderProjectSelectionStatus() {
   const selectedProject = sessionRecordProjectRows.find((project) =>
     project.sessionId === sessionRecordProjectSelect.value);
+  if (sessionRecordProjectSelect.value === SESSION_RECORD_NEW_PROJECT_TARGET) {
+    setUnlocalizedStatus(sessionRecordProjectStatus,
+      `Next take will create a local project on ${selectedSessionRecorderTrackLabel()}.`);
+    return;
+  }
   if (selectedProject && sessionRecordTake &&
       selectedProject.sampleRateHz !== sessionRecordTake.sampleRate) {
     setLocalizedStatus(sessionRecordProjectStatus, appLocaleCatalog,
@@ -8977,7 +9036,9 @@ function sessionTakeBlobWithName(blob, name) {
   return named;
 }
 
-function presentSessionRecordingResult(result, fileNames, toneBlob, manifestBlob, takeId) {
+function presentSessionRecordingResult(
+  result, fileNames, toneBlob, manifestBlob, takeId, armedTarget = null,
+) {
   sessionRecordResult = result;
   const namedTake = takeId && toneBlob instanceof Blob && manifestBlob instanceof Blob
     ? {
@@ -8988,6 +9049,7 @@ function presentSessionRecordingResult(result, fileNames, toneBlob, manifestBlob
       toneBlob: sessionTakeBlobWithName(toneBlob, fileNames.toneSnapshot),
       sampleRate: result.sampleRate,
       frames: result.frames,
+      armedTarget,
     }
     : null;
   sessionRecordTake = namedTake && Object.values(namedTake).slice(1, 5).every((blob) =>
@@ -9070,6 +9132,7 @@ function finalizeSessionRecording(recorder, result) {
     }
     presentSessionRecordingResult(
       result, fileNames, toneBlob, manifestBlob, recorder.takeId,
+      recorder.armedTarget || null,
     );
     const seconds = result.frames / result.sampleRate;
     const dropped = Number(result.droppedFrames) || 0;
@@ -9089,6 +9152,7 @@ function finalizeSessionRecording(recorder, result) {
     else setLocalizedStatus(sessionRecordStatus, appLocaleCatalog,
       "recording.status.noPair");
   }
+  if (recorder.sourceKind === "microphone") stopSource(false);
   updateSessionRecorderButtons();
 }
 
@@ -9169,6 +9233,49 @@ function sessionRecorderStoreTake(take) {
   };
 }
 
+function getSessionRecorderArmTarget(sampleRate) {
+  const trackId = sessionRecordProjectTrackSelect.value;
+  if (trackId !== "guitar-1" && trackId !== "guitar-2") {
+    throw new Error("Choose Guitar 1 or Guitar 2 before recording.");
+  }
+  if (sessionRecordProjectSelect.value === SESSION_RECORD_NEW_PROJECT_TARGET) {
+    return Object.freeze({ kind: "new", trackId, sampleRate });
+  }
+  const project = sessionRecordProjectRows.find((item) =>
+    item.sessionId === sessionRecordProjectSelect.value);
+  if (!project) throw new Error("Choose a local project or a new project before recording.");
+  if (project.sampleRateHz !== sampleRate) {
+    throw new Error(`Selected project uses ${project.sampleRateHz} Hz; the audio route uses ${sampleRate} Hz.`);
+  }
+  return Object.freeze({
+    kind: "existing",
+    sessionId: project.sessionId,
+    trackId,
+    sampleRate,
+  });
+}
+
+function requestSessionRecorderMicrophone() {
+  if (sessionRecorderTestMode && typeof sessionRecorderMediaRequestOverride === "function") {
+    return sessionRecorderMediaRequestOverride();
+  }
+  if (!window.isSecureContext) {
+    throw new Error("Live input needs HTTPS or localhost so the browser can safely request microphone access.");
+  }
+  if (typeof navigator.mediaDevices?.getUserMedia !== "function") {
+    throw new Error("This browser does not expose microphone input. Use a current browser over HTTPS or localhost.");
+  }
+  return navigator.mediaDevices.getUserMedia({
+    audio: {
+      channelCount: { ideal: 1 },
+      echoCancellation: false,
+      noiseSuppression: false,
+      autoGainControl: false,
+    },
+    video: false,
+  });
+}
+
 async function refreshSessionRecorderProjects() {
   if (sessionRecordProjectRefreshBusy) return sessionRecordProjectRows;
   sessionRecordProjectRefreshBusy = true;
@@ -9178,6 +9285,10 @@ async function refreshSessionRecorderProjects() {
     const projects = await sessionRecordProjectStore.list();
     sessionRecordProjectRows = projects;
     sessionRecordProjectSelect.replaceChildren();
+    const newProjectOption = document.createElement("option");
+    newProjectOption.value = SESSION_RECORD_NEW_PROJECT_TARGET;
+    newProjectOption.textContent = "Create a new project from this take";
+    sessionRecordProjectSelect.append(newProjectOption);
     for (const project of projects) {
       const option = document.createElement("option");
       option.value = project.sessionId;
@@ -9186,8 +9297,8 @@ async function refreshSessionRecorderProjects() {
     }
     if (projects.some((project) => project.sessionId === selectedId)) {
       sessionRecordProjectSelect.value = selectedId;
-    } else if (projects.length > 0) {
-      sessionRecordProjectSelect.selectedIndex = 0;
+    } else {
+      sessionRecordProjectSelect.value = SESSION_RECORD_NEW_PROJECT_TARGET;
     }
     updateSessionRecorderProjectSelectionStatus();
     return projects;
@@ -9208,10 +9319,13 @@ async function createSessionRecorderProjectFromTake() {
   if (!take || sessionRecordProjectCreateBusy) {
     throw new Error("Finish and validate a paired take before creating a session project.");
   }
+  if (take.armedTarget && take.armedTarget.kind !== "new") {
+    throw new Error("This take was armed for an existing project; attach it to that project and lane.");
+  }
   sessionRecordProjectCreateBusy = true;
   updateSessionRecorderButtons();
   const sessionId = crypto.randomUUID();
-  const trackId = sessionRecordProjectTrackSelect.value;
+  const trackId = take.armedTarget?.trackId || sessionRecordProjectTrackSelect.value;
   try {
     const knownTakes = new Map([[take.takeId, {
       takeId: take.takeId,
@@ -9256,8 +9370,12 @@ async function createSessionRecorderProjectFromTake() {
 
 async function attachSessionRecorderTakeToProject() {
   const take = sessionRecordTake;
-  const sessionId = sessionRecordProjectSelect.value;
-  const trackId = sessionRecordProjectTrackSelect.value;
+  const armedTarget = take?.armedTarget || null;
+  if (armedTarget?.kind === "new") {
+    throw new Error("This take was armed for a new project; create that project from the take first.");
+  }
+  const sessionId = armedTarget?.sessionId || sessionRecordProjectSelect.value;
+  const trackId = armedTarget?.trackId || sessionRecordProjectTrackSelect.value;
   const selectedProject = sessionRecordProjectRows.find((project) =>
     project.sessionId === sessionId);
   if (!take || !selectedProject || selectedProject.sampleRateHz !== take.sampleRate ||
@@ -9334,40 +9452,89 @@ async function exportSelectedSessionRecordingRange() {
 
 async function startSessionRecording() {
   if (sessionRecorder) throw new Error("A dry/processed pair is already recording.");
-  await processorReady;
-  if (!workletNode || !decodedAudio || !audioContext || preparedChannels < 1) {
-    throw new Error("Load an audio file and wait for the processor before recording.");
+  const sourceKind = sessionRecordInputSource.value;
+  if (sourceKind !== "file" && sourceKind !== "microphone") {
+    throw new Error("Choose an audio file or live microphone input before recording.");
+  }
+  const context = sourceKind === "microphone" ? await getAudioContext() : audioContext;
+  if (!context) throw new Error("Start the browser audio route before recording.");
+  const armedTarget = getSessionRecorderArmTarget(context.sampleRate);
+
+  if (sourceKind === "microphone") {
+    if (activeSource) throw new Error("Stop the current audio source before opening the microphone.");
+    let stream = null;
+    let source = null;
+    try {
+      const streamTask = requestSessionRecorderMicrophone().then((value) => {
+        stream = value;
+        return value;
+      });
+      const [openedStream] = await Promise.all([streamTask, context.resume()]);
+      stream = openedStream;
+      await prepareProcessor(null, 1);
+      await processorReady;
+      await ensureConvolutionIRLoaded();
+      await ensureCabinetIRLoaded();
+      await activateWorkletForPlayback();
+      source = context.createMediaStreamSource(stream);
+      source.connect(workletNode);
+      activeSource = source;
+      activeMicrophoneStream = stream;
+      stopButton.disabled = false;
+      setAudioStatus("Live microphone through processed chain · use headphones", "ready");
+      updateSessionRecorderButtons();
+    } catch (error) {
+      if (source) {
+        try { source.disconnect(); } catch { /* Already disconnected. */ }
+      }
+      for (const track of stream?.getTracks() || []) track.stop();
+      throw error;
+    }
+  } else {
+    await processorReady;
+    if (!workletNode || !decodedAudio || !context || preparedChannels < 1 ||
+        !activeSource || activeMicrophoneStream) {
+      throw new Error("Load and play an audio file before recording from file input.");
+    }
   }
   const takeId = crypto.randomUUID();
   const toneSnapshotText = createRecordingToneSnapshot(
     takeId, new Date().toISOString(),
   );
-  const recorder = new BrowserSessionRecorder({
-    node: workletNode,
-    channels: preparedChannels,
-    sampleRate: audioContext.sampleRate,
-    onProgress: (message) => {
-      if (message.type === "started") {
-        updateSessionRecorderButtons();
-        const maxPairWavBytes = 2 * (44 + message.maximumFrames * message.channels * 2);
-        setLocalizedStatus(sessionRecordStatus, appLocaleCatalog,
-          "recording.status.captureLive", {
-            ringBytes: bytesLabel(message.ringBytes),
-            maximumBytes: bytesLabel(maxPairWavBytes),
-          });
-      } else if (message.type === "session-recorder-sealed" ||
-                 message.type === "session-recorder-limit" ||
-                 message.type === "session-recorder-overflow") {
-        updateSessionRecorderButtons();
-      } else if (message.type === "error") {
-        finalizeSessionRecording(recorder, { message: message.message });
-      } else if (message.type === "complete") {
-        finalizeSessionRecording(recorder, message);
-      }
-    },
-  });
+  let recorder;
+  try {
+    recorder = new BrowserSessionRecorder({
+      node: workletNode,
+      channels: preparedChannels,
+      sampleRate: audioContext.sampleRate,
+      onProgress: (message) => {
+        if (message.type === "started") {
+          updateSessionRecorderButtons();
+          const maxPairWavBytes = 2 * (44 + message.maximumFrames * message.channels * 2);
+          setLocalizedStatus(sessionRecordStatus, appLocaleCatalog,
+            "recording.status.captureLive", {
+              ringBytes: bytesLabel(message.ringBytes),
+              maximumBytes: bytesLabel(maxPairWavBytes),
+            });
+        } else if (message.type === "session-recorder-sealed" ||
+                   message.type === "session-recorder-limit" ||
+                   message.type === "session-recorder-overflow") {
+          updateSessionRecorderButtons();
+        } else if (message.type === "error") {
+          finalizeSessionRecording(recorder, { message: message.message });
+        } else if (message.type === "complete") {
+          finalizeSessionRecording(recorder, message);
+        }
+      },
+    });
+  } catch (error) {
+    if (sourceKind === "microphone") stopSource(false);
+    throw error;
+  }
   recorder.takeId = takeId;
   recorder.toneSnapshotText = toneSnapshotText;
+  recorder.sourceKind = sourceKind;
+  recorder.armedTarget = armedTarget;
   sessionRecorder = recorder;
   sessionRecordButton.disabled = true;
   sessionRecordStopButton.disabled = true;
@@ -14900,7 +15067,7 @@ async function getAudioContext() {
 
 function stopSource(updateOffset) {
   if (activeSource && audioContext) {
-    if (updateOffset) {
+    if (updateOffset && !activeMicrophoneStream) {
       playbackOffset = Math.max(0, Math.min(
         decodedAudio?.duration || 0,
         playbackOffset + audioContext.currentTime - playbackStartedAt,
@@ -14912,6 +15079,10 @@ function stopSource(updateOffset) {
     try { source.stop(); } catch { /* Already stopped. */ }
     try { source.disconnect(); } catch { /* Already disconnected. */ }
   }
+  if (activeMicrophoneStream) {
+    for (const track of activeMicrophoneStream.getTracks()) track.stop();
+    activeMicrophoneStream = null;
+  }
   if (workletNode) workletNode.port.postMessage({ type: "active", value: false });
   updateNamControls();
   stopButton.disabled = true;
@@ -14919,6 +15090,7 @@ function stopSource(updateOffset) {
     cancelAnimationFrame(progressTimer);
     progressTimer = 0;
   }
+  updateSessionRecorderButtons();
 }
 
 function activateWorkletForPlayback() {
@@ -14961,9 +15133,15 @@ function startSilentClock(context) {
   };
 }
 
-async function prepareProcessor(testOptions = null) {
+async function prepareProcessor(
+  testOptions = null,
+  sourceChannels = decodedAudio?.numberOfChannels,
+) {
+  if (!Number.isInteger(sourceChannels) || sourceChannels < 1 || sourceChannels > 2) {
+    throw new Error("Load an audio file or choose a microphone input before preparing the processor.");
+  }
   const channels = processorChannelCount(
-    decodedAudio.numberOfChannels,
+    sourceChannels,
     testOptions?.enabled || enabledEffects(),
     testOptions?.parameters || DEFAULT_PARAMETERS,
   );
@@ -14973,7 +15151,7 @@ async function prepareProcessor(testOptions = null) {
   } else if (processorSetupTask) {
     ready = processorSetupTask;
   } else {
-    processorSetupTask = setupProcessor(testOptions);
+    processorSetupTask = setupProcessor(testOptions, sourceChannels);
     ready = processorSetupTask;
   }
   try {
@@ -15459,10 +15637,16 @@ async function disposeProcessorNode(node) {
   try { node.port.close(); } catch { /* Already closed. */ }
 }
 
-async function setupProcessor(testOptions = null) {
+async function setupProcessor(
+  testOptions = null,
+  sourceChannels = decodedAudio?.numberOfChannels,
+) {
   const context = await getAudioContext();
+  if (!Number.isInteger(sourceChannels) || sourceChannels < 1 || sourceChannels > 2) {
+    throw new Error("Load an audio file or choose a microphone input before preparing the processor.");
+  }
   const channels = processorChannelCount(
-    decodedAudio.numberOfChannels,
+    sourceChannels,
     testOptions?.enabled || enabledEffects(),
     testOptions?.parameters || DEFAULT_PARAMETERS,
   );
@@ -15933,11 +16117,13 @@ async function startPlayback({
   source.buffer = decodedAudio;
   source.connect(workletNode);
   activeSource = source;
+  updateSessionRecorderButtons();
   updateNamControls();
   playbackStartedAt = context.currentTime;
   source.onended = () => {
     if (activeSource !== source) return;
     activeSource = null;
+    updateSessionRecorderButtons();
     if (workletNode) workletNode.port.postMessage({ type: "active", value: false });
     updateNamControls();
     playbackOffset = 0;
@@ -16300,8 +16486,22 @@ playButton.addEventListener("click", () => {
   playTask.catch((error) => setAudioStatus(error.message || String(error), "error"));
 });
 
+sessionRecordInputSource.addEventListener("change", () => {
+  updateSessionRecorderButtons();
+  setUnlocalizedStatus(sessionRecordStatus,
+    sessionRecordInputSource.value === "microphone"
+      ? "Live input permission will be requested only when you click Record. Choose a project and lane first."
+      : "File input records the currently playing audio file.");
+});
+
 sessionRecordButton.addEventListener("click", () => {
-  sessionRecordStartTask = startSessionRecording();
+  if (sessionRecorder || sessionRecorderStartPending) return;
+  sessionRecorderStartPending = true;
+  updateSessionRecorderButtons();
+  sessionRecordStartTask = startSessionRecording().finally(() => {
+    sessionRecorderStartPending = false;
+    updateSessionRecorderButtons();
+  });
   sessionRecordStartTask.catch((error) => {
     setUnlocalizedStatus(sessionRecordStatus, error.message || String(error));
   });
@@ -48447,13 +48647,20 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
       !projectCreateButton || !projectAttachButton) {
     throw new Error("The main paired recorder is missing project and guitar-lane controls.");
   }
+  await sessionRecordProjectRefreshTask;
+  projectSelect.value = SESSION_RECORD_NEW_PROJECT_TARGET;
+  projectTrackSelect.value = "guitar-1";
+  updateSessionRecorderProjectSelectionStatus();
+  updateSessionRecorderButtons();
   await processorReady;
   if (!workletNode || !decodedAudio || !audioContext ||
       decodedAudio.numberOfChannels !== reference.channels ||
       reference.channels < 1 || reference.channels > 2 || !window.crossOriginIsolated) {
     throw new Error("Processed-take recording needs the local guitar fixture and an isolated browser route.");
   }
-  if (sessionRecorder || sessionRecordButton.disabled ||
+  sessionRecordInputSource.value = "file";
+  updateSessionRecorderButtons();
+  if (sessionRecorder ||
       !(captureBuffer instanceof SharedArrayBuffer) ||
       !(captureInputBuffer instanceof SharedArrayBuffer) ||
       !(captureInputView instanceof Int32Array) || !sessionRecordRange.hidden) {
@@ -48508,30 +48715,6 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
   Atomics.store(captureInputView, 1, 0);
 
   const startingEnabledMask = enabledEffects();
-  sessionRecordButton.click();
-  const startInfo = await Promise.race([
-    sessionRecordStartTask,
-    new Promise((_, reject) => setTimeout(
-      () => reject(new Error("Timed out arming the UI processed-take recorder.")), 5000,
-    )),
-  ]);
-  if (startInfo.captureSampleCount % reference.channels !== 0 ||
-      startInfo.maximumFrames !== audioContext.sampleRate * 300 ||
-      sessionRecordStopButton.disabled) {
-    throw new Error(`The session recorder returned invalid start state: ${JSON.stringify({
-      startInfo,
-      stopDisabled: sessionRecordStopButton.disabled,
-      recorderState: sessionRecorder?.state,
-      routeReady: Boolean(workletNode && decodedAudio && audioContext),
-    })}.`);
-  }
-
-  const editedEffectIndex = effectCheckboxes.length > 0 ? 0 : -1;
-  if (editedEffectIndex < 0) throw new Error("The browser effect mask is unavailable.");
-  const editedEffectCheckbox = effectCheckboxes[editedEffectIndex];
-  editedEffectCheckbox.checked = !startingEnabledMask[editedEffectIndex];
-  editedEffectCheckbox.dispatchEvent(new Event("change", { bubbles: true }));
-
   playbackOffset = 0;
   if (playButton.disabled) {
     throw new Error("The local-guitar Play control is still disabled before recorder playback.");
@@ -48546,6 +48729,39 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
   if (!activeSource) {
     throw new Error(`The Play control returned without an active guitar source: ${audioStatus.textContent}`);
   }
+  updateSessionRecorderButtons();
+  if (sessionRecordButton.disabled) {
+    throw new Error("The recorder did not enable after file playback and a valid project/lane target were selected.");
+  }
+  sessionRecordButton.click();
+  const startInfo = await Promise.race([
+    sessionRecordStartTask,
+    new Promise((_, reject) => setTimeout(
+      () => reject(new Error("Timed out arming the UI processed-take recorder.")), 5000,
+    )),
+  ]);
+  if (startInfo.captureSampleCount % reference.channels !== 0 ||
+      startInfo.maximumFrames !== audioContext.sampleRate * 300 ||
+      sessionRecordStopButton.disabled) {
+    throw new Error(`The session recorder returned invalid start state: ${JSON.stringify({
+      startInfo,
+      stopDisabled: sessionRecordStopButton.disabled,
+      recorderState: sessionRecorder?.state,
+      routeReady: Boolean(workletNode && decodedAudio && audioContext && activeSource),
+    })}.`);
+  }
+  if (sessionRecorder?.armedTarget?.kind !== "new" ||
+      sessionRecorder.armedTarget.trackId !== "guitar-1" ||
+      sessionRecorder.armedTarget.sampleRate !== audioContext.sampleRate) {
+    throw new Error("The recorder did not freeze the selected new-project/guitar-lane target before arming.");
+  }
+
+  const editedEffectIndex = effectCheckboxes.length > 0 ? 0 : -1;
+  if (editedEffectIndex < 0) throw new Error("The browser effect mask is unavailable.");
+  const editedEffectCheckbox = effectCheckboxes[editedEffectIndex];
+  editedEffectCheckbox.checked = !startingEnabledMask[editedEffectIndex];
+  editedEffectCheckbox.dispatchEvent(new Event("change", { bubbles: true }));
+
   const playbackDeadline = performance.now() + decodedAudio.duration * 1000 + 5000;
   while (activeSource) {
     if (performance.now() >= playbackDeadline) {
@@ -48961,7 +49177,7 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
   const catalogMismatchPreservedAudio = true;
 
   await sessionRecordProjectRefreshTask;
-  if (sessionRecordProjectSelect.options.length !== 0 ||
+  if (sessionRecordProjectRows.length !== 0 ||
       !sessionRecordTake || sessionRecordProjectCreateButton.disabled) {
     throw new Error("The recorder project integration test did not start from an empty test database and a valid take.");
   }
@@ -49028,10 +49244,13 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
   });
   sessionRecordProjectRefreshButton.click();
   await sessionRecordProjectRefreshTask;
-  if (sessionRecordProjectSelect.options.length !== 1 ||
-      sessionRecordProjectSelect.value !== seedSessionId) {
+  if (sessionRecordProjectRows.length !== 1 ||
+      !Array.from(sessionRecordProjectSelect.options).some((option) =>
+        option.value === seedSessionId)) {
     throw new Error("The main recorder did not list the local session project after refresh.");
   }
+  sessionRecordProjectSelect.value = seedSessionId;
+  sessionRecordProjectSelect.dispatchEvent(new Event("change", { bubbles: true }));
   const incompatibleProjectId = crypto.randomUUID();
   const projectsWithMismatchFixture = sessionRecordProjectRows;
   const incompatibleProjectOption = document.createElement("option");
@@ -49088,14 +49307,57 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
       createdSegment.timeline_start_frame !== 0 ||
       createdSegment.frames !== result.frames ||
       !createdProject?.takeFiles.has(sessionRecordTake.takeId) ||
-      sessionRecordProjectSelect.options.length !== 2) {
+      sessionRecordProjectRows.length !== 2) {
     throw new Error("Create project from take did not save and reload a complete Guitar 1 project.");
   }
+
+  stopSource(false);
+  await waitForBrowserSmokeWorkletBarrier(false);
+  sessionRecordProjectSelect.value = createdSessionId;
+  sessionRecordProjectTrackSelect.value = "guitar-2";
+  sessionRecordInputSource.value = "microphone";
+  updateSessionRecorderProjectSelectionStatus();
+  updateSessionRecorderButtons();
+  const projectsBeforeMicrophoneDenial = await sessionRecordProjectStore.list();
+  const projectsBeforeMicrophoneDenialText = JSON.stringify(projectsBeforeMicrophoneDenial);
+  let microphonePermissionRequestCount = 0;
+  sessionRecorderMediaRequestOverride = () => {
+    microphonePermissionRequestCount += 1;
+    return Promise.reject(new DOMException(
+      "Synthetic permission denial", "NotAllowedError",
+    ));
+  };
+  sessionRecordButton.click();
+  const deniedMicrophoneStartTask = sessionRecordStartTask;
+  const recordDisabledWhilePermissionPending = sessionRecordButton.disabled;
+  sessionRecordButton.click();
+  let microphonePermissionRejected = false;
+  try {
+    await deniedMicrophoneStartTask;
+  } catch {
+    microphonePermissionRejected = true;
+  }
+  sessionRecorderMediaRequestOverride = null;
+  const projectsAfterMicrophoneDenial = await sessionRecordProjectStore.list();
+  if (!microphonePermissionRejected || microphonePermissionRequestCount !== 1 ||
+      !recordDisabledWhilePermissionPending || sessionRecorderStartPending ||
+      sessionRecordButton.disabled || sessionRecorder || activeSource ||
+      activeMicrophoneStream || projectsBeforeMicrophoneDenialText !==
+        JSON.stringify(projectsAfterMicrophoneDenial)) {
+    throw new Error(`A denied/doubled microphone request changed a pre-existing local project or the audio route: ${JSON.stringify({
+      microphonePermissionRejected,
+      microphonePermissionRequestCount,
+      recordDisabledWhilePermissionPending,
+      sessionRecorderStartPending,
+      recordEnabledAfterDenial: !sessionRecordButton.disabled,
+    })}.`);
+  }
+
   await sessionRecordProjectStore.delete(seedSessionId);
   await sessionRecordProjectStore.delete(createdSessionId);
   sessionRecordProjectRefreshButton.click();
   await sessionRecordProjectRefreshTask;
-  if (sessionRecordProjectSelect.options.length !== 0) {
+  if (sessionRecordProjectRows.length !== 0) {
     throw new Error("Temporary project integration fixtures were not removed from the isolated test database.");
   }
 
@@ -49116,6 +49378,228 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
     });
   });
   await waitForBrowserSmokeWorkletBarrier(false);
+
+  stopSource(false);
+  sessionRecordProjectSelect.value = SESSION_RECORD_NEW_PROJECT_TARGET;
+  sessionRecordProjectTrackSelect.value = "guitar-2";
+  sessionRecordInputSource.value = "microphone";
+  updateSessionRecorderProjectSelectionStatus();
+  updateSessionRecorderButtons();
+  const projectsBeforeMicrophoneTake = await sessionRecordProjectStore.list();
+  const projectIdsBeforeMicrophoneTake = projectsBeforeMicrophoneTake
+    .map((project) => project.sessionId).sort();
+
+  const microphoneCleanBoostIndex = cleanBoostIndex;
+  const microphoneCleanBoostControl = effectCheckboxes[microphoneCleanBoostIndex];
+  if (microphoneCleanBoostIndex < 0 || !microphoneCleanBoostControl) {
+    throw new Error("The Clean Boost switch needed for the live-input continuity test is unavailable.");
+  }
+  globalBypass.checked = false;
+  inputMute.checked = false;
+  setCleanBoostUi(6);
+  microphoneCleanBoostControl.checked = false;
+  microphoneCleanBoostControl.dispatchEvent(new Event("change", { bubbles: true }));
+
+  const microphoneStartedAt = performance.now();
+  sessionRecordButton.click();
+  const microphoneStartInfo = await Promise.race([
+    sessionRecordStartTask,
+    new Promise((_, reject) => setTimeout(
+      () => reject(new Error("Timed out opening the fake microphone and starting the live recorder.")), 10000,
+    )),
+  ]);
+  const microphoneCaptureStartedAt = performance.now();
+  const microphoneWorklet = workletNode;
+  const microphoneWasmBytes = wasmMemoryBytes;
+  const microphoneCaptureTarget = sessionRecorder?.armedTarget;
+  if (!activeSource || !activeMicrophoneStream ||
+      sessionRecorder?.sourceKind !== "microphone" ||
+      microphoneCaptureTarget?.kind !== "new" ||
+      microphoneCaptureTarget.trackId !== "guitar-2" ||
+      microphoneCaptureTarget.sampleRate !== audioContext.sampleRate ||
+      microphoneStartInfo.channels !== preparedChannels) {
+    throw new Error("Live microphone capture did not arm with the selected project/lane and route metadata.");
+  }
+  const microphoneTrack = activeMicrophoneStream.getAudioTracks()[0];
+  if (!microphoneTrack || microphoneTrack.readyState !== "live") {
+    throw new Error("The live microphone track was not active while the recorder was armed.");
+  }
+  const microphoneInitialWorklet = workletNode;
+  const microphoneInitialWasmBytes = wasmMemoryBytes;
+  const microphoneInitialChainBytes = chainMemoryBytes;
+  const microphoneToggleMarkers = [];
+  await new Promise((resolve) => setTimeout(resolve, 120));
+  microphoneToggleMarkers.push({
+    state: "on",
+    frame: Math.round((performance.now() - microphoneCaptureStartedAt) *
+      audioContext.sampleRate / 1000),
+  });
+  microphoneCleanBoostControl.checked = true;
+  microphoneCleanBoostControl.dispatchEvent(new Event("change", { bubbles: true }));
+  await waitForBrowserSmokeWorkletBarrier(true);
+  if (workletNode !== microphoneInitialWorklet) {
+    throw new Error("Enabling Clean Boost during live input restarted the prepared Worklet.");
+  }
+  await new Promise((resolve) => setTimeout(resolve, 120));
+  microphoneToggleMarkers.push({
+    state: "off",
+    frame: Math.round((performance.now() - microphoneCaptureStartedAt) *
+      audioContext.sampleRate / 1000),
+  });
+  microphoneCleanBoostControl.checked = false;
+  microphoneCleanBoostControl.dispatchEvent(new Event("change", { bubbles: true }));
+  await waitForBrowserSmokeWorkletBarrier(true);
+  if (workletNode !== microphoneInitialWorklet) {
+    throw new Error("Disabling Clean Boost during live input restarted the prepared Worklet.");
+  }
+  await new Promise((resolve) => setTimeout(resolve, 120));
+  sessionRecordStopButton.click();
+  const microphoneResult = await Promise.race([
+    sessionRecordStopTask,
+    new Promise((_, reject) => setTimeout(
+      () => reject(new Error("Timed out finalizing the live microphone take.")), 8000,
+    )),
+  ]);
+  const projectsAfterMicrophoneTake = await sessionRecordProjectStore.list();
+  const expectedMicrophoneRingBytes = 36 + 65536 *
+    (microphoneResult.dryChannels + microphoneResult.channels) * 4;
+  const processedMicrophoneAudio = await audioContext.decodeAudioData(
+    await microphoneResult.processedBlob.arrayBuffer(),
+  );
+  const dryMicrophoneAudio = await audioContext.decodeAudioData(
+    await microphoneResult.dryBlob.arrayBuffer(),
+  );
+  const microphoneBlockFrames = 128;
+  const microphoneSkipFrames = microphoneResult.sampleRate / 25;
+  // Only treat clear guitar input (> -40 dBFS) as an audible-block expectation;
+  // below that floor the default noise gate may legitimately close.
+  const microphoneDryRmsFloor = 0.01;
+  const microphoneOutputRmsFloor = 1e-4;
+  let microphoneMinimumBlockRms = Infinity;
+  let microphoneMinimumDryBlockRms = Infinity;
+  let microphoneCheckedBlocks = 0;
+  let microphoneSilentOutputBlocks = 0;
+  const microphoneSilentOutputExamples = [];
+  const microphoneAlignedBlockObservations = [];
+  let microphoneDrySquares = 0;
+  let microphoneDrySamples = 0;
+  for (let startFrame = microphoneSkipFrames;
+       startFrame + microphoneBlockFrames <= microphoneResult.frames;
+       startFrame += microphoneBlockFrames) {
+    let dryBlockSquares = 0;
+    let dryBlockSamples = 0;
+    for (let channel = 0; channel < dryMicrophoneAudio.numberOfChannels; channel += 1) {
+      const data = dryMicrophoneAudio.getChannelData(channel);
+      for (let frame = startFrame; frame < startFrame + microphoneBlockFrames; frame += 1) {
+        dryBlockSquares += data[frame] * data[frame];
+        dryBlockSamples += 1;
+      }
+    }
+    const dryBlockRms = Math.sqrt(dryBlockSquares / Math.max(1, dryBlockSamples));
+    if (dryBlockRms <= microphoneDryRmsFloor) continue;
+    microphoneMinimumDryBlockRms = Math.min(microphoneMinimumDryBlockRms, dryBlockRms);
+    microphoneDrySquares += dryBlockSquares;
+    microphoneDrySamples += dryBlockSamples;
+
+    let processedBlockSquares = 0;
+    let processedBlockSamples = 0;
+    for (let channel = 0; channel < processedMicrophoneAudio.numberOfChannels; channel += 1) {
+      const data = processedMicrophoneAudio.getChannelData(channel);
+      for (let frame = startFrame; frame < startFrame + microphoneBlockFrames; frame += 1) {
+        const sample = data[frame];
+        if (!Number.isFinite(sample)) {
+          throw new Error(`Live microphone output became non-finite at frame ${frame}.`);
+        }
+        processedBlockSquares += sample * sample;
+        processedBlockSamples += 1;
+      }
+    }
+    const processedBlockRms = Math.sqrt(
+      processedBlockSquares / Math.max(1, processedBlockSamples),
+    );
+    microphoneMinimumBlockRms = Math.min(microphoneMinimumBlockRms, processedBlockRms);
+    microphoneAlignedBlockObservations.push({
+      startFrame,
+      dryRms: dryBlockRms,
+      processedRms: processedBlockRms,
+    });
+    if (processedBlockRms <= microphoneOutputRmsFloor) {
+      microphoneSilentOutputBlocks += 1;
+      if (microphoneSilentOutputExamples.length < 8) {
+        microphoneSilentOutputExamples.push({
+          startFrame,
+          dryRms: Number(dryBlockRms.toFixed(6)),
+          processedRms: Number(processedBlockRms.toFixed(6)),
+        });
+      }
+    }
+    microphoneCheckedBlocks += 1;
+  }
+  const microphoneToggleEvidence = microphoneToggleMarkers.map((marker) => {
+    let eligibleBlocks = 0;
+    let audibleBlocks = 0;
+    for (const block of microphoneAlignedBlockObservations) {
+      if (Math.abs(block.startFrame + microphoneBlockFrames / 2 - marker.frame) >
+          microphoneBlockFrames * 2) continue;
+      eligibleBlocks += 1;
+      if (block.processedRms > microphoneOutputRmsFloor) audibleBlocks += 1;
+    }
+    return { ...marker, eligibleBlocks, audibleBlocks };
+  });
+  const microphoneDryRms = Math.sqrt(
+    microphoneDrySquares / Math.max(1, microphoneDrySamples),
+  );
+  if (microphoneResult.frames <= 0 || microphoneResult.droppedFrames !== 0 ||
+      microphoneResult.sampleRate !== audioContext.sampleRate ||
+      microphoneResult.ringBytes !== expectedMicrophoneRingBytes ||
+      sessionRecorder || activeSource || activeMicrophoneStream ||
+      microphoneTrack.readyState !== "ended" || workletNode !== microphoneWorklet ||
+      workletNode !== microphoneInitialWorklet ||
+      wasmMemoryBytes !== microphoneWasmBytes ||
+      wasmMemoryBytes !== microphoneInitialWasmBytes ||
+      chainMemoryBytes !== microphoneInitialChainBytes ||
+      microphoneCheckedBlocks < 4 ||
+      microphoneMinimumBlockRms <= microphoneOutputRmsFloor ||
+      microphoneDryRms <= microphoneDryRmsFloor ||
+      microphoneSilentOutputBlocks > 0 ||
+      JSON.stringify(projectIdsBeforeMicrophoneTake) !== JSON.stringify(
+        projectsAfterMicrophoneTake.map((project) => project.sessionId).sort()) ||
+      sessionRecordTake?.armedTarget?.trackId !== "guitar-2") {
+    throw new Error(`Live mic finalization did not retain the pre-armed target, stop the device track, or preserve the local project list: ${JSON.stringify({
+      frames: microphoneResult.frames,
+      droppedFrames: microphoneResult.droppedFrames,
+      sampleRate: microphoneResult.sampleRate,
+      ringBytes: microphoneResult.ringBytes,
+      expectedMicrophoneRingBytes,
+      microphoneMinimumBlockRms,
+      microphoneDryRmsFloor,
+      microphoneOutputRmsFloor,
+      microphoneMinimumDryBlockRms,
+      microphoneDryRms,
+      microphoneCheckedBlocks,
+      microphoneSilentOutputBlocks,
+      microphoneSilentOutputExamples,
+      microphoneToggleEvidence,
+      stopped: microphoneTrack.readyState,
+      sameWorklet: workletNode === microphoneWorklet,
+      sameWasmBytes: wasmMemoryBytes === microphoneWasmBytes,
+      projectCountBefore: projectIdsBeforeMicrophoneTake.length,
+      projectCountAfter: projectsAfterMicrophoneTake.length,
+      armedTarget: sessionRecordTake?.armedTarget,
+    })}.`);
+  }
+  setCleanBoostUi(originalCleanBoostDb);
+  workletNode.port.postMessage({ type: "clean-boost", value: originalCleanBoostDb });
+  microphoneCleanBoostControl.checked = originalEnabledMask[microphoneCleanBoostIndex];
+  microphoneCleanBoostControl.dispatchEvent(new Event("change", { bubbles: true }));
+  globalBypass.checked = originalGlobalBypass;
+  inputMute.checked = originalInputMute;
+  workletNode.port.postMessage({ type: "global-bypass", value: originalGlobalBypass });
+  workletNode.port.postMessage({ type: "input-mute", value: originalInputMute });
+  await waitForBrowserSmokeWorkletBarrier(false);
+  sessionRecordInputSource.value = "file";
+  updateSessionRecorderButtons();
+
   return {
     format: "frame-aligned dry + processed PCM16 WAV pair",
     sourceRms,
@@ -49174,6 +49658,34 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
       createdAndReloadedNewGuitar1Project: true,
       persistedWavToneAndManifestBundle: true,
       temporaryIndexedDbFixturesRemoved: true,
+    },
+    liveMicrophone: {
+      explicitPermissionRequest: true,
+      deniedPermissionPreservedProjects: true,
+      preArmedProjectAndLanePreserved: true,
+      frames: microphoneResult.frames,
+      channels: microphoneResult.channels,
+      dryChannels: microphoneResult.dryChannels,
+      sampleRate: microphoneResult.sampleRate,
+      ringBytes: microphoneResult.ringBytes,
+      wasmBytesUnchangedWhileRecording: true,
+      workletUnchangedWhileRecording: true,
+      microphoneTrackStoppedOnFinalize: true,
+      cleanBoostToggledOnAndOff: true,
+      sameWorkletAcrossEffectToggles: true,
+      nonSilent128FrameBlocks: microphoneCheckedBlocks,
+      minimumOutputBlockRms: microphoneMinimumBlockRms,
+      minimumEligibleInputBlockRms: microphoneMinimumDryBlockRms,
+      dryInputRms: microphoneDryRms,
+      dryInputRmsFloor: microphoneDryRmsFloor,
+      processedOutputRmsFloor: microphoneOutputRmsFloor,
+      silentOutputBlocksWithClearInput: microphoneSilentOutputBlocks,
+      silentOutputBlockExamples: microphoneSilentOutputExamples,
+      cleanBoostToggleEvidence: microphoneToggleEvidence,
+      chainBytesDuringToggles: microphoneInitialChainBytes,
+      projectCountPreserved: projectsAfterMicrophoneTake.length,
+      elapsedMs: Number((performance.now() - microphoneStartedAt).toFixed(2)),
+      noPerEffectAudioConversion: true,
     },
     sameWorklet: true,
     addedDspStages: 0,

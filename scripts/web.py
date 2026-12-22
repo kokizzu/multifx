@@ -716,6 +716,33 @@ def make_prerecorded_guitar_test_audio(
     return str(source_path)
 
 
+def verify_fake_audio_capture_wav(path: Path) -> dict:
+    """Require non-silent PCM16 guitar samples for Chrome's fake microphone."""
+    with wave.open(str(path), "rb") as source:
+        channels = source.getnchannels()
+        sample_width = source.getsampwidth()
+        sample_rate = source.getframerate()
+        frame_count = source.getnframes()
+        if (channels not in (1, 2) or sample_width != 2 or
+                sample_rate != 48000 or frame_count < 4800):
+            raise ValueError(
+                "The fake microphone fixture must be mono/stereo PCM16 at 48 kHz "
+                "with at least 100 ms of audio."
+            )
+        payload = source.readframes(frame_count)
+    samples = struct.unpack("<" + "h" * (len(payload) // 2), payload)
+    rms = math.sqrt(math.fsum(sample * sample for sample in samples) / len(samples)) / 32768
+    if not math.isfinite(rms) or rms <= 1e-4:
+        raise ValueError("The fake microphone guitar fixture is silent or malformed.")
+    return {
+        "channels": channels,
+        "sampleWidthBits": sample_width * 8,
+        "sampleRateHz": sample_rate,
+        "frames": frame_count,
+        "rms": round(rms, 6),
+    }
+
+
 def make_prerecorded_mono_guitar_note_test_audio(
     destination: Path, duration_seconds: float = 1.0,
 ) -> str | None:
@@ -960,7 +987,8 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                     post_test_report_key: str = "stereoTapeEcho",
                     drive_keyboard_waits: bool = False,
                     file_input_steps: list[tuple[str, Path]] | None = None,
-                    fake_media_devices: bool = True) -> tuple[dict, str]:
+                    fake_media_devices: bool = True,
+                    fake_audio_capture_path: Path | None = None) -> tuple[dict, str]:
     command = [
         chrome, "--headless=new", "--no-first-run", "--no-default-browser-check",
         "--no-sandbox", "--disable-dev-shm-usage", "--autoplay-policy=no-user-gesture-required",
@@ -970,6 +998,12 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
     ]
     if fake_media_devices:
         command.insert(-2, "--use-fake-device-for-media-stream")
+        command.insert(-2, "--use-fake-ui-for-media-stream")
+        if fake_audio_capture_path is not None:
+            command.insert(
+                -2,
+                "--use-file-for-fake-audio-capture=" + str(fake_audio_capture_path),
+            )
     print("+ " + " ".join(command), flush=True)
     with stderr_path.open("w", encoding="utf-8") as stderr_file:
         process = subprocess.Popen(command, cwd=ROOT, stdout=subprocess.DEVNULL,
@@ -2605,6 +2639,13 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             raise SystemExit(
                 "Session-recorder browser test requires the local prerecorded Guitar-TECHS DI fixture."
             )
+        if session_recorder_only:
+            fake_audio_info = verify_fake_audio_capture_wav(input_path)
+            print(
+                "Verified Chrome fake-microphone WAV: "
+                + json.dumps(fake_audio_info, sort_keys=True),
+                flush=True,
+            )
         if multi_delay_echo_drive_only and prerecorded_guitar_source is None:
             raise SystemExit(
                 "Multi-Delay Echo Drive browser test requires the local prerecorded Guitar-TECHS DI fixture."
@@ -3962,6 +4003,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                     "multitapGlobalMix"
                     if fractal_multitap_capacity_only else "stereoTapeEcho"
                 ),
+                fake_audio_capture_path=input_path if session_recorder_only else None,
             )
         finally:
             server.shutdown()

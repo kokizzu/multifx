@@ -155,3 +155,151 @@ export function writeSessionRecorderBlock(
   }
   return storedFrames;
 }
+
+/** Reserve a paired block and copy dry input before the effect chain runs. */
+export function reserveSessionRecorderBlock(
+  control, samples, inputChannels, frames, pending,
+) {
+  if (!(control instanceof Int32Array) || !(samples instanceof Float32Array) ||
+      !pending || typeof pending !== "object" ||
+      (inputChannels !== null && !Array.isArray(inputChannels)) ||
+      !Number.isInteger(frames) || frames <= 0 ||
+      control.length < SESSION_RECORDER_HEADER.WORDS) return 0;
+
+  pending.active = false;
+  const h = SESSION_RECORDER_HEADER;
+  if (Atomics.load(control, h.STATE) !== SESSION_RECORDER_STATE.RECORDING) return 0;
+
+  const channels = Atomics.load(control, h.CHANNELS);
+  const dryChannels = Atomics.load(control, h.DRY_CHANNELS);
+  const capacityFrames = Atomics.load(control, h.CAPACITY_FRAMES);
+  const maxFrames = Atomics.load(control, h.MAX_FRAMES);
+  const totalChannels = channels + dryChannels;
+  if ((channels !== 1 && channels !== 2) ||
+      (dryChannels !== 0 && dryChannels !== 1 && dryChannels !== 2) ||
+      !isPowerOfTwo(capacityFrames) || maxFrames <= 0 ||
+      samples.length < capacityFrames * totalChannels) {
+    Atomics.add(control, h.DROPPED_FRAMES, frames);
+    Atomics.store(control, h.STATE, SESSION_RECORDER_STATE.SEALED);
+    return 0;
+  }
+
+  const writeFrame = Atomics.load(control, h.WRITE_FRAME);
+  const readFrame = Atomics.load(control, h.READ_FRAME);
+  const capturedFrames = Atomics.load(control, h.CAPTURED_FRAMES);
+  const usedFrames = writeFrame - readFrame;
+  const remainingFrames = maxFrames - capturedFrames;
+  if (usedFrames < 0 || usedFrames > capacityFrames || capturedFrames < 0 ||
+      capturedFrames > maxFrames) {
+    Atomics.add(control, h.DROPPED_FRAMES, frames);
+    Atomics.store(control, h.STATE, SESSION_RECORDER_STATE.SEALED);
+    return 0;
+  }
+  if (remainingFrames <= 0) {
+    Atomics.store(control, h.STATE, SESSION_RECORDER_STATE.SEALED);
+    return 0;
+  }
+
+  const wantedFrames = Math.min(frames, remainingFrames);
+  const storedFrames = Math.min(wantedFrames, capacityFrames - usedFrames);
+  pending.writeFrame = writeFrame;
+  pending.capturedFrames = capturedFrames;
+  pending.wantedFrames = wantedFrames;
+  pending.storedFrames = storedFrames;
+  pending.maxFrames = maxFrames;
+  pending.channels = channels;
+  pending.dryChannels = dryChannels;
+  pending.capacityFrames = capacityFrames;
+  pending.active = true;
+
+  const mask = capacityFrames - 1;
+  for (let frame = 0; frame < storedFrames; frame += 1) {
+    const ringFrame = (writeFrame + frame) & mask;
+    const ringOffset = ringFrame * totalChannels;
+    for (let channel = 0; channel < dryChannels; channel += 1) {
+      const source = inputChannels?.[channel] || inputChannels?.[0];
+      samples[ringOffset + channel] = source ? source[frame] : 0;
+    }
+  }
+  return storedFrames;
+}
+
+/** Write processed samples, then publish the complete aligned pair. */
+export function completeSessionRecorderBlock(
+  control, samples, outputChannels, pending,
+) {
+  if (!pending?.active) return 0;
+  const h = SESSION_RECORDER_HEADER;
+  const storedFrames = pending.storedFrames;
+  const wantedFrames = pending.wantedFrames;
+  const channels = pending.channels;
+  const dryChannels = pending.dryChannels;
+  const capacityFrames = pending.capacityFrames;
+  const totalChannels = channels + dryChannels;
+  const ringStillValid = control instanceof Int32Array &&
+    samples instanceof Float32Array && Array.isArray(outputChannels) &&
+    control.length >= h.WORDS && channels >= 1 && channels <= 2 &&
+    dryChannels >= 0 && dryChannels <= 2 && isPowerOfTwo(capacityFrames) &&
+    samples.length >= capacityFrames * totalChannels &&
+    Atomics.load(control, h.STATE) === SESSION_RECORDER_STATE.RECORDING &&
+    Atomics.load(control, h.WRITE_FRAME) === pending.writeFrame &&
+    Atomics.load(control, h.CAPTURED_FRAMES) === pending.capturedFrames;
+  if (!ringStillValid || outputChannels.length === 0) {
+    abortSessionRecorderBlock(control, pending);
+    return 0;
+  }
+
+  const mask = capacityFrames - 1;
+  for (let frame = 0; frame < storedFrames; frame += 1) {
+    const ringFrame = (pending.writeFrame + frame) & mask;
+    const ringOffset = ringFrame * totalChannels + dryChannels;
+    for (let channel = 0; channel < channels; channel += 1) {
+      const source = outputChannels[channel] || outputChannels[0];
+      samples[ringOffset + channel] = source ? source[frame] : 0;
+    }
+  }
+
+  const droppedFrames = wantedFrames - storedFrames;
+  const capturedFrames = pending.capturedFrames + storedFrames;
+  Atomics.store(control, h.CAPTURED_FRAMES, capturedFrames);
+  Atomics.store(control, h.WRITE_FRAME, pending.writeFrame + storedFrames);
+  if (droppedFrames > 0) Atomics.add(control, h.DROPPED_FRAMES, droppedFrames);
+  if (droppedFrames > 0 || capturedFrames >= pending.maxFrames) {
+    Atomics.store(control, h.STATE, SESSION_RECORDER_STATE.SEALED);
+  }
+  pending.active = false;
+  return storedFrames;
+}
+
+/** Abandon an unpublished reservation and count its frames as dropped. */
+export function abortSessionRecorderBlock(control, pending) {
+  if (!pending?.active) return 0;
+  const droppedFrames = pending.wantedFrames;
+  if (control instanceof Int32Array &&
+      control.length >= SESSION_RECORDER_HEADER.WORDS &&
+      Atomics.load(control, SESSION_RECORDER_HEADER.STATE) ===
+        SESSION_RECORDER_STATE.RECORDING) {
+    if (droppedFrames > 0) {
+      Atomics.add(control, SESSION_RECORDER_HEADER.DROPPED_FRAMES, droppedFrames);
+    }
+    Atomics.store(control, SESSION_RECORDER_HEADER.STATE, SESSION_RECORDER_STATE.SEALED);
+  }
+  pending.active = false;
+  return droppedFrames;
+}
+
+/** Count a block that cannot be processed and seal the paired capture. */
+export function dropSessionRecorderBlock(control, frames) {
+  if (!(control instanceof Int32Array) ||
+      control.length < SESSION_RECORDER_HEADER.WORDS ||
+      !Number.isInteger(frames) || frames <= 0 ||
+      Atomics.load(control, SESSION_RECORDER_HEADER.STATE) !==
+        SESSION_RECORDER_STATE.RECORDING) return 0;
+  const h = SESSION_RECORDER_HEADER;
+  const remainingFrames = Atomics.load(control, h.MAX_FRAMES) -
+    Atomics.load(control, h.CAPTURED_FRAMES);
+  const droppedFrames = Math.max(0, Math.min(frames, remainingFrames));
+  if (droppedFrames > 0) Atomics.add(control, h.DROPPED_FRAMES, droppedFrames);
+  Atomics.store(control, h.STATE, SESSION_RECORDER_STATE.SEALED);
+  return droppedFrames;
+}

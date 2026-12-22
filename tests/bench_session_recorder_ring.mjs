@@ -4,7 +4,8 @@ import {
   createSessionRecorderBuffer,
   SESSION_RECORDER_HEADER as H,
   SESSION_RECORDER_STATE as S,
-  writeSessionRecorderBlock,
+  completeSessionRecorderBlock,
+  reserveSessionRecorderBlock,
 } from "../web/session_recorder_ring.mjs";
 
 const sampleRate = 48000;
@@ -21,27 +22,35 @@ const inputChannels = [
   Float32Array.from({ length: blockFrames }, (_, frame) => Math.cos(frame * 0.083)),
 ];
 
-function benchmark({ dryChannels }) {
+function benchmark({ recording, dryChannels }) {
   const ring = createSessionRecorderBuffer({
     channels,
     dryChannels,
     capacityFrames: 65536,
     maxFrames: 10_000_000,
   });
-  Atomics.store(ring.control, H.STATE, S.RECORDING);
-  const inputs = dryChannels ? inputChannels : null;
+  if (recording) Atomics.store(ring.control, H.STATE, S.RECORDING);
+  const pending = { active: false };
 
   function runBlocks(count) {
     for (let index = 0; index < count; index += 1) {
-      Atomics.store(
-        ring.control,
-        H.READ_FRAME,
-        Atomics.load(ring.control, H.WRITE_FRAME),
-      );
-      if (writeSessionRecorderBlock(
-        ring.control, ring.samples, outputChannels, blockFrames, inputs,
+      if (recording) {
+        reserveSessionRecorderBlock(
+          ring.control, ring.samples, dryChannels ? inputChannels : null,
+          blockFrames, pending,
+        );
+      }
+      if (pending.active && completeSessionRecorderBlock(
+        ring.control, ring.samples, outputChannels, pending,
       ) !== blockFrames) {
-        throw new Error("The realtime ring copy unexpectedly dropped a benchmark frame.");
+        throw new Error("The two-phase realtime ring copy dropped a benchmark frame.");
+      }
+      if (recording) {
+        Atomics.store(
+          ring.control,
+          H.READ_FRAME,
+          Atomics.load(ring.control, H.WRITE_FRAME),
+        );
       }
     }
   }
@@ -53,6 +62,7 @@ function benchmark({ dryChannels }) {
   const callbackBudgetMs = blockFrames * 1000 / sampleRate;
   const averageMsPerBlock = elapsedMs / measuredBlocks;
   return {
+    recording,
     dryChannels,
     processedChannels: channels,
     totalChannels: ring.totalChannels,
@@ -64,22 +74,25 @@ function benchmark({ dryChannels }) {
     averageUsPerBlock: Number((averageMsPerBlock * 1000).toFixed(3)),
     callbackBudgetMs: Number(callbackBudgetMs.toFixed(6)),
     callbackBudgetPercent: Number((averageMsPerBlock / callbackBudgetMs * 100).toFixed(6)),
-    ringBytes: ring.bytes,
+    ringBytes: recording ? ring.bytes : 0,
     droppedFrames: Atomics.load(ring.control, H.DROPPED_FRAMES),
   };
 }
 
-const processedOnly = benchmark({ dryChannels: 0 });
-const paired = benchmark({ dryChannels: channels });
+const inactive = benchmark({ recording: false, dryChannels: channels });
+const processedOnly = benchmark({ recording: true, dryChannels: 0 });
+const paired = benchmark({ recording: true, dryChannels: channels });
 console.log(JSON.stringify({
-  benchmark: "Matched processed-only and paired dry/processed AudioWorklet ring copies",
+  benchmark: "Matched inactive and two-phase paired dry/processed AudioWorklet ring copies",
   runtime: process.version,
   platform: process.platform,
+  inactive,
   processedOnly,
   paired,
   incrementalCallbackBudgetPercent: Number((
-    paired.callbackBudgetPercent - processedOnly.callbackBudgetPercent
+    paired.callbackBudgetPercent - inactive.callbackBudgetPercent
   ).toFixed(6)),
+  inactiveExtraRingCopyWork: 0,
   maxFiveMinutePcm16WavBytes: 2 * (44 + sampleRate * 300 * channels * 2),
-  note: "Node V8 microbenchmark of the shared JavaScript ring helper, not a browser or hardware callback measurement.",
+  note: "Node V8 microbenchmark of shared JavaScript ring helpers, not a browser or hardware callback measurement; inactive runs the same conditional path without ring copies.",
 }, null, 2));

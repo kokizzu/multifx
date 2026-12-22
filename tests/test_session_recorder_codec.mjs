@@ -5,6 +5,10 @@ import {
   createSessionRecorderBuffer,
   SESSION_RECORDER_HEADER as H,
   SESSION_RECORDER_STATE as S,
+  abortSessionRecorderBlock,
+  completeSessionRecorderBlock,
+  dropSessionRecorderBlock,
+  reserveSessionRecorderBlock,
   writeSessionRecorderBlock,
 } from "../web/session_recorder_ring.mjs";
 import {
@@ -91,6 +95,124 @@ test("keeps dry input and processed output in one aligned interleaved ring", () 
     4 * 3 * Float32Array.BYTES_PER_ELEMENT);
   assert.equal(Atomics.load(ring.control, H.CAPTURED_FRAMES), 3);
   assert.equal(Atomics.load(ring.control, H.WRITE_FRAME), 3);
+});
+
+test("copies dry input before effects and publishes only after processed output", () => {
+  const ring = recordingBuffer({
+    channels: 2, dryChannels: 1, capacityFrames: 4, maxFrames: 8,
+  });
+  const pending = { active: false };
+  const inputChannels = [Float32Array.of(0.125, 0.25, 0.375)];
+  assert.equal(reserveSessionRecorderBlock(
+    ring.control, ring.samples, inputChannels, 3, pending,
+  ), 3);
+  assert.deepEqual([...ring.samples.slice(0, 9)], [
+    0.125, 0, 0,
+    0.25, 0, 0,
+    0.375, 0, 0,
+  ]);
+  assert.equal(Atomics.load(ring.control, H.WRITE_FRAME), 0);
+  assert.equal(Atomics.load(ring.control, H.CAPTURED_FRAMES), 0);
+
+  const outputChannels = [
+    Float32Array.of(1, 2, 3),
+    Float32Array.of(-1, -2, -3),
+  ];
+  assert.equal(completeSessionRecorderBlock(
+    ring.control, ring.samples, outputChannels, pending,
+  ), 3);
+  assert.deepEqual([...ring.samples.slice(0, 9)], [
+    0.125, 1, -1,
+    0.25, 2, -2,
+    0.375, 3, -3,
+  ]);
+  assert.equal(Atomics.load(ring.control, H.WRITE_FRAME), 3);
+  assert.equal(Atomics.load(ring.control, H.CAPTURED_FRAMES), 3);
+  assert.equal(pending.active, false);
+});
+
+test("abandons an unpublished dry reservation without exposing partial frames", () => {
+  const ring = recordingBuffer({
+    channels: 1, dryChannels: 1, capacityFrames: 4, maxFrames: 8,
+  });
+  const pending = { active: false };
+  assert.equal(reserveSessionRecorderBlock(
+    ring.control, ring.samples, [Float32Array.of(0.1, 0.2)], 2, pending,
+  ), 2);
+  assert.equal(abortSessionRecorderBlock(ring.control, pending), 2);
+  assert.equal(Atomics.load(ring.control, H.WRITE_FRAME), 0);
+  assert.equal(Atomics.load(ring.control, H.CAPTURED_FRAMES), 0);
+  assert.equal(Atomics.load(ring.control, H.DROPPED_FRAMES), 2);
+  assert.equal(Atomics.load(ring.control, H.STATE), S.SEALED);
+});
+
+test("a stop that seals a pending block prevents partial-pair publication", () => {
+  const ring = recordingBuffer({
+    channels: 1, dryChannels: 1, capacityFrames: 4, maxFrames: 8,
+  });
+  const pending = { active: false };
+  assert.equal(reserveSessionRecorderBlock(
+    ring.control, ring.samples, [Float32Array.of(0.1, 0.2)], 2, pending,
+  ), 2);
+  Atomics.store(ring.control, H.STATE, S.SEALED);
+  assert.equal(completeSessionRecorderBlock(
+    ring.control, ring.samples, [Float32Array.of(1, 2)], pending,
+  ), 0);
+  assert.equal(Atomics.load(ring.control, H.WRITE_FRAME), 0);
+  assert.equal(Atomics.load(ring.control, H.CAPTURED_FRAMES), 0);
+  assert.equal(Atomics.load(ring.control, H.DROPPED_FRAMES), 0);
+  assert.equal(Atomics.load(ring.control, H.STATE), S.SEALED);
+  assert.equal(pending.active, false);
+});
+
+test("two-phase capture wraps while publishing only the available overflow prefix", () => {
+  const ring = recordingBuffer({
+    channels: 1, dryChannels: 1, capacityFrames: 4, maxFrames: 8,
+  });
+  const pending = { active: false };
+  assert.equal(reserveSessionRecorderBlock(
+    ring.control, ring.samples, [Float32Array.of(1, 2, 3)], 3, pending,
+  ), 3);
+  assert.equal(completeSessionRecorderBlock(
+    ring.control, ring.samples, [Float32Array.of(10, 20, 30)], pending,
+  ), 3);
+
+  Atomics.store(ring.control, H.READ_FRAME, 1);
+  assert.equal(reserveSessionRecorderBlock(
+    ring.control, ring.samples, [Float32Array.of(4, 5, 6)], 3, pending,
+  ), 2);
+  assert.equal(Atomics.load(ring.control, H.WRITE_FRAME), 3);
+  assert.equal(Atomics.load(ring.control, H.CAPTURED_FRAMES), 3);
+  assert.equal(completeSessionRecorderBlock(
+    ring.control, ring.samples, [Float32Array.of(40, 50, 60)], pending,
+  ), 2);
+  assert.deepEqual([...ring.samples], [5, 50, 2, 20, 3, 30, 4, 40]);
+  assert.equal(Atomics.load(ring.control, H.WRITE_FRAME), 5);
+  assert.equal(Atomics.load(ring.control, H.CAPTURED_FRAMES), 5);
+  assert.equal(Atomics.load(ring.control, H.DROPPED_FRAMES), 1);
+  assert.equal(Atomics.load(ring.control, H.STATE), S.SEALED);
+});
+
+test("invalid capacity and unprocessable blocks seal without publishing frames", () => {
+  const invalidRing = recordingBuffer({
+    channels: 1, dryChannels: 1, capacityFrames: 4, maxFrames: 8,
+  });
+  Atomics.store(invalidRing.control, H.CAPACITY_FRAMES, 3);
+  assert.equal(reserveSessionRecorderBlock(
+    invalidRing.control, invalidRing.samples, [Float32Array.of(0.1, 0.2)],
+    2, { active: false },
+  ), 0);
+  assert.equal(Atomics.load(invalidRing.control, H.WRITE_FRAME), 0);
+  assert.equal(Atomics.load(invalidRing.control, H.CAPTURED_FRAMES), 0);
+  assert.equal(Atomics.load(invalidRing.control, H.DROPPED_FRAMES), 2);
+  assert.equal(Atomics.load(invalidRing.control, H.STATE), S.SEALED);
+
+  const droppedRing = recordingBuffer({ channels: 1, capacityFrames: 4, maxFrames: 8 });
+  assert.equal(dropSessionRecorderBlock(droppedRing.control, 3), 3);
+  assert.equal(Atomics.load(droppedRing.control, H.WRITE_FRAME), 0);
+  assert.equal(Atomics.load(droppedRing.control, H.CAPTURED_FRAMES), 0);
+  assert.equal(Atomics.load(droppedRing.control, H.DROPPED_FRAMES), 3);
+  assert.equal(Atomics.load(droppedRing.control, H.STATE), S.SEALED);
 });
 
 test("writes interleaved blocks across ring wrap", () => {
