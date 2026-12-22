@@ -333,6 +333,22 @@ latency, and memory reporting aligned across the interface and DSP.
   stream and calls no audio processor: 0% callback DSP, zero endpoint or
   inter-effect conversions, and no audible latency. Temporary graph memory and
   control-path CPU/RSS have not been measured.
+- Linux/JACK also supports repeatable offline
+  `--insert-stage SOURCE-PRESET STAGE-ID NEW-STAGE-ID POSITION` with explicit
+  `--save-as`. It copies one asset-free stage's effect ID, version, and base
+  parameters, gives it a new stable ID, and inserts it at the requested
+  zero-based position in a bypassed state. It does not import source scenes or
+  source controllers and it does not copy external assets; the target's
+  existing assets, scenes, and controller records
+  remain unchanged. NAM and Cabinet IR stages, typed asset parameters, and
+  parameters that refer to source-document assets are rejected until their
+  exact-hash assets can be copied and verified safely. The host validates the
+  resulting base graph and each target scene before writing. Since the live
+  graph runtime does not yet implement controller assignments, validation uses
+  a temporary copy without those assignments; the saved target records remain
+  intact and schema-validated. The offline operation adds 0% callback DSP, 0 B
+  callback audio memory, no conversion, and no playback latency. Temporary
+  graph memory and control-path CPU/RSS are unmeasured.
 - The browser-local Cabinet IR library may store up to 64 user recommendations
   keyed by the complete NAM model SHA-256 and the exact indexed IR SHA-256. A
   persisted lock suppresses automatic recommendation changes; persisted bypass

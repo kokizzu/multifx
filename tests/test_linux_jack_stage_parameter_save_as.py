@@ -73,8 +73,10 @@ def main() -> int:
         help_result = run_host(host, "--help")
         require(help_result.returncode == 0 and
                 "--move-stage STAGE-ID POSITION" in help_result.stdout and
-                "in command order" in help_result.stdout,
-                "stage move usage is missing or unclear")
+                "in command order" in help_result.stdout and
+                "--insert-stage SOURCE-PRESET STAGE-ID NEW-STAGE-ID POSITION" in
+                help_result.stdout and "bypassed" in help_result.stdout,
+                "stage move/insertion usage is missing or unclear")
         source = root / "input.preset.json"
         document = json.loads(BASE_FIXTURE.read_text(encoding="utf-8"))
         document["schema_version"] = 11
@@ -358,7 +360,144 @@ def main() -> int:
                 removal_source.read_bytes() == removal_source_bytes,
                 "stage move overwrote an existing destination")
 
-    print("Linux JACK stage parameter/removal/reorder Save As tests passed without JACK startup.")
+        donor_document = json.loads(json.dumps(document))
+        donor_stage = make_mbc_stage()
+        donor_stage["id"] = "donor.mbc"
+        donor_document["stages"] = [donor_stage]
+        donor_document["assets"] = []
+        donor_document["controllers"] = [{
+            "id": "controller.donor", "source_id": "expression.3",
+            "target_stage_id": "donor.mbc", "target_parameter_id": "output_level_db",
+            "minimum": -12, "maximum": 12, "curve": "linear", "inverted": False,
+        }]
+        donor_document["scenes"] = [{
+            "id": "scene.donor", "name": "Donor scene", "overrides": [{
+                "stage_id": "donor.mbc", "parameters": [
+                    {"id": "low_muted", "type": "boolean", "value": True},
+                ],
+            }],
+        }]
+        donor_path = root / "donor.preset.json"
+        donor_bytes = (json.dumps(donor_document, indent=2) + "\n").encode("utf-8")
+        donor_path.write_bytes(donor_bytes)
+
+        inserted_path = root / "inserted-stage.preset.json"
+        inserted = run_host(
+            host, "--preset", str(removal_source),
+            "--insert-stage", str(donor_path), "donor.mbc", "inserted.mbc", "1",
+            "--save-as", str(inserted_path),
+        )
+        require(inserted.returncode == 0,
+                "configured stage insertion Save As failed: " + inserted.stderr.strip())
+        require(removal_source.read_bytes() == removal_source_bytes and
+                donor_path.read_bytes() == donor_bytes and inserted_path.is_file(),
+                "stage insertion modified a source preset or missed Save As")
+        inserted_document = json.loads(inserted_path.read_text(encoding="utf-8"))
+        inserted_stages = inserted_document["stages"]
+        expected_inserted_stage = dict(donor_stage)
+        expected_inserted_stage["id"] = "inserted.mbc"
+        expected_inserted_stage["enabled"] = False
+        require([stage["id"] for stage in inserted_stages] ==
+                ["boost-main", "inserted.mbc", "stage.mbc"] and
+                inserted_stages[1] == expected_inserted_stage and
+                inserted_document["assets"] == removal_document["assets"] and
+                inserted_document["scenes"] == removal_document["scenes"] and
+                inserted_document["controllers"] == removal_document["controllers"],
+                "stage insertion changed settings, did not default to bypass, or rewrote target references")
+        reopened_inserted = run_host(
+            host, "--preset", str(inserted_path), "--list-scenes",
+        )
+        require(reopened_inserted.returncode == 0 and "scene.mbc" in
+                reopened_inserted.stdout,
+                "the inserted Save As preset did not reopen with target scenes")
+
+        repeated_insert_path = root / "repeated-insert-stage.preset.json"
+        repeated_insert = run_host(
+            host, "--preset", str(removal_source),
+            "--insert-stage", str(donor_path), "donor.mbc", "inserted.first", "0",
+            "--insert-stage", str(donor_path), "donor.mbc", "inserted.last", "3",
+            "--save-as", str(repeated_insert_path),
+        )
+        require(repeated_insert.returncode == 0 and
+                [stage["id"] for stage in json.loads(
+                    repeated_insert_path.read_text(encoding="utf-8"))["stages"]] ==
+                ["inserted.first", "boost-main", "stage.mbc", "inserted.last"] and
+                removal_source.read_bytes() == removal_source_bytes and
+                donor_path.read_bytes() == donor_bytes,
+                "repeatable insertion or append-position ordering failed")
+
+        missing_insert_save_as = run_host(
+            host, "--preset", str(removal_source),
+            "--insert-stage", str(donor_path), "donor.mbc", "inserted.mbc", "1",
+        )
+        require(missing_insert_save_as.returncode == 2 and
+                removal_source.read_bytes() == removal_source_bytes,
+                "stage insertion without explicit Save As was not rejected safely")
+
+        for label, source_stage, new_stage, position in (
+            ("unknown donor stage", "missing.stage", "new.stage", "1"),
+            ("duplicate new ID", "donor.mbc", "boost-main", "1"),
+            ("position beyond stage count", "donor.mbc", "new.stage", "3"),
+            ("negative position", "donor.mbc", "new.stage", "-1"),
+            ("non-numeric position", "donor.mbc", "new.stage", "first"),
+        ):
+            invalid_insert_path = root / f"invalid-insert-{label.replace(' ', '-')}.preset.json"
+            invalid_insert = run_host(
+                host, "--preset", str(removal_source),
+                "--insert-stage", str(donor_path), source_stage, new_stage, position,
+                "--save-as", str(invalid_insert_path),
+            )
+            require(invalid_insert.returncode == 2 and
+                    not invalid_insert_path.exists() and
+                    removal_source.read_bytes() == removal_source_bytes,
+                    f"{label} created or changed a preset")
+
+        insert_occupied_path = root / "insert-occupied.preset.json"
+        insert_occupied_bytes = b"preserve this existing user file\n"
+        insert_occupied_path.write_bytes(insert_occupied_bytes)
+        insert_conflict = run_host(
+            host, "--preset", str(removal_source),
+            "--insert-stage", str(donor_path), "donor.mbc", "inserted.mbc", "1",
+            "--save-as", str(insert_occupied_path),
+        )
+        require(insert_conflict.returncode == 2 and
+                insert_occupied_path.read_bytes() == insert_occupied_bytes and
+                removal_source.read_bytes() == removal_source_bytes,
+                "stage insertion overwrote an existing destination")
+
+        asset_donor_document = json.loads(json.dumps(document))
+        asset_donor_document["stages"] = [{
+            "id": "donor.nam", "effect_id": "nam-amp", "effect_version": 1,
+            "enabled": False, "parameters": [
+                {"id": "model", "type": "asset", "value": "asset.source"},
+                {"id": "tone_tilt_gain_db", "type": "number", "value": 0},
+            ],
+        }]
+        asset_donor_document["assets"] = [{
+            "id": "asset.source", "kind": "nam_model", "path": "models/source.nam",
+            "sha256": "0" * 64,
+            "provenance": {
+                "origin": "local regression fixture",
+                "license": "fixture-only terms",
+                "attribution": "test source",
+            },
+        }]
+        asset_donor_document["controllers"] = []
+        asset_donor_document["scenes"] = []
+        asset_donor_path = root / "asset-donor.preset.json"
+        asset_donor_path.write_text(
+            json.dumps(asset_donor_document, indent=2) + "\n", encoding="utf-8")
+        asset_insert_path = root / "asset-insert.preset.json"
+        asset_insert = run_host(
+            host, "--preset", str(removal_source),
+            "--insert-stage", str(asset_donor_path), "donor.nam", "new.nam", "1",
+            "--save-as", str(asset_insert_path),
+        )
+        require(asset_insert.returncode == 2 and not asset_insert_path.exists() and
+                removal_source.read_bytes() == removal_source_bytes,
+                "asset-backed stage insertion was accepted without copying its exact-hash asset")
+
+    print("Linux JACK stage parameter/removal/reorder/insertion Save As tests passed without JACK startup.")
     return 0
 
 

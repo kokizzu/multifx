@@ -122,6 +122,12 @@ struct Options {
         std::string stage_id;
         std::size_t target_position = 0U;
     };
+    struct StageInsert {
+        std::filesystem::path source_path;
+        std::string source_stage_id;
+        std::string new_stage_id;
+        std::size_t target_position = 0U;
+    };
     struct NamMetadataEdit {
         std::size_t slot_index = 0U;
         std::string sha256;
@@ -153,6 +159,7 @@ struct Options {
     std::vector<ParameterEdit> parameter_edits;
     std::vector<std::string> stage_removals;
     std::vector<StageMove> stage_moves;
+    std::vector<StageInsert> stage_inserts;
     std::optional<NamMetadataEdit> nam_metadata_edit;
     std::filesystem::path save_as_path;
     tabletfx::nam::UserNamModelLibraryScan nam_library;
@@ -228,6 +235,9 @@ void print_usage(const char* program) {
         << "                         Remove a stage and its scene/controller references; requires --save-as.\n"
         << "  --move-stage STAGE-ID POSITION (repeatable)\n"
         << "                         Move to a zero-based final position in command order; requires --save-as.\n"
+        << "  --insert-stage SOURCE-PRESET STAGE-ID NEW-STAGE-ID POSITION (repeatable)\n"
+        << "                         Copy an asset-free stage at a zero-based position,\n"
+        << "                         bypassed by default; requires --save-as.\n"
         << "  --input-calibration-profile FILE\n"
         << "                         Override the per-user profile file. The\n"
         << "                         default is XDG_CONFIG_HOME/multifx/input-calibration.json\n"
@@ -1033,6 +1043,44 @@ bool parse_options(int argc, char** argv, Options& options,
                 Options::StageMove{std::string(stage_id), target_position});
             continue;
         }
+        if (argument == "--insert-stage") {
+            const auto source_path = next_value("--insert-stage");
+            if (!error.empty()) return false;
+            const auto source_stage_id = next_value("--insert-stage");
+            if (!error.empty()) return false;
+            const auto new_stage_id = next_value("--insert-stage");
+            if (!error.empty()) return false;
+            const auto position_text = next_value("--insert-stage");
+            if (!error.empty()) return false;
+            if (source_path.empty() || source_path.starts_with("-") ||
+                source_stage_id.empty() || source_stage_id.starts_with("-") ||
+                new_stage_id.empty() || new_stage_id.starts_with("-")) {
+                error = "--insert-stage requires a source preset, source stage ID, and new stage ID";
+                return false;
+            }
+            std::size_t target_position = 0U;
+            const auto parsed_position = std::from_chars(
+                position_text.data(), position_text.data() + position_text.size(),
+                target_position);
+            if (position_text.empty() || parsed_position.ec != std::errc{} ||
+                parsed_position.ptr != position_text.data() + position_text.size()) {
+                error = "--insert-stage POSITION must be a non-negative zero-based integer";
+                return false;
+            }
+            const auto duplicate = std::find_if(
+                options.stage_inserts.begin(), options.stage_inserts.end(),
+                [&new_stage_id](const Options::StageInsert& insertion) {
+                    return insertion.new_stage_id == new_stage_id;
+                });
+            if (duplicate != options.stage_inserts.end()) {
+                error = "--insert-stage may use each new stage ID only once";
+                return false;
+            }
+            options.stage_inserts.push_back(Options::StageInsert{
+                std::filesystem::path(source_path), std::string(source_stage_id),
+                std::string(new_stage_id), target_position});
+            continue;
+        }
         if (argument == "--set-stage-parameter" ||
             argument == "--set-scene-parameter") {
             const bool scene_scoped = argument == "--set-scene-parameter";
@@ -1314,8 +1362,10 @@ bool parse_options(int argc, char** argv, Options& options,
     const bool has_parameter_edits = !options.parameter_edits.empty();
     const bool has_stage_removals = !options.stage_removals.empty();
     const bool has_stage_moves = !options.stage_moves.empty();
+    const bool has_stage_inserts = !options.stage_inserts.empty();
     const bool has_offline_graph_edits =
-        has_parameter_edits || has_stage_removals || has_stage_moves;
+        has_parameter_edits || has_stage_removals || has_stage_moves ||
+        has_stage_inserts;
     const bool has_offline_preset_selection =
         has_any_nam_selection || has_mbc_profile_selection ||
         has_offline_graph_edits;
@@ -1346,6 +1396,13 @@ bool parse_options(int argc, char** argv, Options& options,
          has_mbc_profile_selection || has_any_nam_import ||
          has_nam_metadata_edit)) {
         error = "stage moves cannot be combined with parameter, removal, NAM, or MBC profile operations";
+        return false;
+    }
+    if (has_stage_inserts &&
+        (has_parameter_edits || has_stage_removals || has_stage_moves ||
+         has_any_nam_selection || has_mbc_profile_selection || has_any_nam_import ||
+         has_nam_metadata_edit)) {
+        error = "stage insertion cannot be combined with parameter, move, removal, NAM, or MBC profile operations";
         return false;
     }
     if (options.nam_import && has_nam_pack_import) {
@@ -1460,6 +1517,10 @@ bool parse_options(int argc, char** argv, Options& options,
         error = "--move-stage requires --preset";
         return false;
     }
+    if (has_stage_inserts && !preset_mode) {
+        error = "--insert-stage requires --preset";
+        return false;
+    }
     if (options.initial_nam_selection &&
         (has_any_nam_import || options.list_nam_models ||
          options.list_nam_packs ||
@@ -1551,6 +1612,10 @@ bool parse_options(int argc, char** argv, Options& options,
     }
     if (has_stage_moves && options.save_as_path.empty()) {
         error = "--move-stage requires an explicit --save-as destination";
+        return false;
+    }
+    if (has_stage_inserts && options.save_as_path.empty()) {
+        error = "--insert-stage requires an explicit --save-as destination";
         return false;
     }
     if (!has_offline_preset_selection && !options.save_as_path.empty()) {
@@ -2137,6 +2202,110 @@ bool save_stage_removals_as_new_preset(
     options.preset_path = absolute_destination.string();
     std::cout << "Saved " << options.stage_removals.size()
               << " stage removal(s) to " << absolute_destination << '\n';
+    return true;
+}
+
+bool save_stage_insertions_as_new_preset(
+    Options& options, const std::filesystem::path& absolute_input_path,
+    std::string& error) {
+    std::filesystem::path absolute_destination;
+    if (!resolve_offline_save_as_destination(
+            options, absolute_input_path, absolute_destination, error)) {
+        return false;
+    }
+
+    auto candidate = options.preset_document;
+    for (const auto& insertion : options.stage_inserts) {
+        PresetDocument source_document;
+        if (!tabletfx::audio::preset::load_file(
+                insertion.source_path, source_document, error)) {
+            error = "could not load stage source preset '" +
+                    insertion.source_path.string() + "': " + error;
+            return false;
+        }
+        const auto source_stage = std::find_if(
+            source_document.stages.begin(), source_document.stages.end(),
+            [&insertion](const Stage& stage) {
+                return stage.id == insertion.source_stage_id;
+            });
+        if (source_stage == source_document.stages.end()) {
+            error = "stage insertion refers to an unknown source stage: " +
+                    insertion.source_stage_id;
+            return false;
+        }
+
+        bool asset_backed = source_stage->effect_id == "nam-amp" ||
+                            source_stage->effect_id == "cabinet-ir";
+        for (const auto& parameter : source_stage->parameters) {
+            if (parameter.type == ParameterType::asset) {
+                asset_backed = true;
+                break;
+            }
+            const auto* value = std::get_if<std::string>(&parameter.value);
+            if (value != nullptr &&
+                std::any_of(source_document.assets.begin(),
+                            source_document.assets.end(),
+                            [value](const auto& asset) {
+                                return asset.id == *value;
+                            })) {
+                asset_backed = true;
+                break;
+            }
+        }
+        if (asset_backed) {
+            error = "asset-backed stages cannot be inserted from another preset; "
+                    "add them with an asset-aware preset editor";
+            return false;
+        }
+
+        auto stage = *source_stage;
+        stage.id = insertion.new_stage_id;
+        stage.enabled = false;
+        if (!tabletfx::audio::preset::insert_stage(
+                candidate, std::move(stage), insertion.target_position, error)) {
+            error = "could not insert stage as '" + insertion.new_stage_id +
+                    "': " + error;
+            return false;
+        }
+    }
+
+    const auto channels = static_cast<std::uint16_t>(
+        candidate.routing.input_layout ==
+                tabletfx::audio::preset::ChannelLayout::stereo
+            ? 2U : 1U);
+    auto runtime_candidate = candidate;
+    // Offline preset documents preserve controller assignments, but the live
+    // graph runtime does not implement them yet. Validate the audio graph with
+    // a copy that omits only those already document-validated assignments.
+    runtime_candidate.controllers.clear();
+    const auto validate_scene = [&](const std::string_view scene_id) {
+        tabletfx::audio::PresetGraphRuntime validator;
+        if (!validator.configure(48000.0F, channels, 512U, error) ||
+            !validator.load_initial(runtime_candidate, scene_id,
+                                    options.preset_asset_root, error)) {
+            error = "stage insertion would make the " +
+                    (scene_id.empty() ? std::string("base preset graph")
+                                      : "scene '" + std::string(scene_id) + "'") +
+                    " invalid: " + error;
+            return false;
+        }
+        return true;
+    };
+    if (!validate_scene({})) return false;
+    for (const auto& scene : candidate.scenes) {
+        if (!validate_scene(scene.id)) return false;
+    }
+
+    if (!tabletfx::audio::preset::save_as_file(
+            absolute_destination, candidate, {absolute_input_path}, error)) {
+        return false;
+    }
+
+    options.preset_document = std::move(candidate);
+    options.preset_path = absolute_destination.string();
+    std::cout << "Saved " << options.stage_inserts.size()
+              << " configured stage insertion(s) to " << absolute_destination
+              << '\n';
     return true;
 }
 
@@ -4037,12 +4206,19 @@ int main(int argc, char** argv) {
             std::cerr << "Could not save preset stage reorder: " << error << '\n';
             return 2;
         }
+        if (!options.stage_inserts.empty() &&
+            !save_stage_insertions_as_new_preset(
+                options, absolute_preset_path, error)) {
+            std::cerr << "Could not save preset stage insertion: " << error << '\n';
+            return 2;
+        }
         if (options.initial_nam_selection ||
             options.initial_nam_pack_selection ||
             options.initial_mbc_profile_selection ||
             !options.parameter_edits.empty() ||
             !options.stage_removals.empty() ||
-            !options.stage_moves.empty()) return 0;
+            !options.stage_moves.empty() ||
+            !options.stage_inserts.empty()) return 0;
         if (options.initial_cabinet_ir_selection) {
             const auto& [collection, relative_path] =
                 *options.initial_cabinet_ir_selection;
