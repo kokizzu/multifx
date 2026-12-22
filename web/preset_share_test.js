@@ -918,6 +918,23 @@ async function run() {
     assert(uiPackage.preset.stages.length === 3 && download.disabled &&
       !review.disabled && !review.checked,
     "A loaded preset should create a review-gated complete supported graph preview.");
+    const previewBeforeLocale = preview.textContent;
+    const localeBeforeSwitch = document.documentElement.lang || "en";
+    window.dispatchEvent(new CustomEvent("multifx-locale-change", {
+      detail: { locale: "id" },
+    }));
+    assert(status.textContent ===
+      "Pratinjau siap. Nama dan ID privat telah diganti; tinjau JSON sebelum mengunduh." &&
+      preview.textContent === previewBeforeLocale && !review.disabled && !review.checked &&
+      download.disabled,
+    "Switching locale should translate share status without replacing reviewed JSON or controls.");
+    window.dispatchEvent(new CustomEvent("multifx-locale-change", {
+      detail: { locale: localeBeforeSwitch },
+    }));
+    assert(status.textContent ===
+      "Preview ready. Private names and IDs were replaced; review the exact JSON before download." &&
+      preview.textContent === previewBeforeLocale,
+    "Restoring locale should retain the exact prepared share preview.");
 
     const originalCreateObjectUrl = Object.getOwnPropertyDescriptor(URL, "createObjectURL");
     const originalRevokeObjectUrl = Object.getOwnPropertyDescriptor(URL, "revokeObjectURL");

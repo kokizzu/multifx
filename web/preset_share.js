@@ -1,3 +1,10 @@
+import { createLocaleCatalog } from "./localization.mjs";
+import {
+  LIVE_LOCALE_CHANGE_EVENT,
+  refreshLocalizedStatuses,
+  setLocalizedStatus,
+} from "./live_localization.mjs";
+
 const SHARE_FORMAT = "multifx.preset-share";
 const SHARE_SCHEMA_VERSION = 1;
 const MAX_SHARE_BYTES = 1024 * 1024;
@@ -605,45 +612,92 @@ function initializePresetShare() {
   const importFile = document.querySelector("#preset-share-import-file");
   const presetFile = document.querySelector("#browser-preset-file");
   const presetStatus = document.querySelector("#browser-preset-status");
+  let localeStorage = null;
+  try {
+    localeStorage = window.localStorage;
+  } catch {
+    // The share flow remains available with the English fallback.
+  }
+  const localeCatalog = createLocaleCatalog({
+    storage: localeStorage,
+    systemLanguages: navigator.languages ?? [navigator.language],
+  });
   let loadedPreset = null;
   let reviewedText = null;
 
-  const invalidate = (message) => {
+  const setStatus = (key, values = {}) => {
+    setLocalizedStatus(status, localeCatalog, key, values);
+  };
+  const setPreviewMessage = (key) => {
+    setLocalizedStatus(preview, localeCatalog, key);
+  };
+  const invalidate = (key = null, values = {}) => {
     reviewedText = null;
     review.checked = false;
     review.disabled = true;
     download.disabled = true;
-    if (message) status.textContent = message;
+    if (key) setStatus(key, values);
   };
+
+  window.addEventListener(LIVE_LOCALE_CHANGE_EVENT, (event) => {
+    const locale = event.detail?.locale;
+    if (typeof locale !== "string") return;
+    if (!localeCatalog.select(locale)) {
+      const sourcePack = event.detail?.catalog?.current;
+      if (sourcePack?.locale !== locale || !sourcePack?.messages) return;
+      try {
+        localeCatalog.import(JSON.stringify({
+          version: 1,
+          locale: sourcePack.locale,
+          name: sourcePack.name,
+          messages: sourcePack.messages,
+        }));
+      } catch {
+        return;
+      }
+    }
+    refreshLocalizedStatuses(
+      document.querySelector("#browser-preset-share") ?? status.parentElement,
+      localeCatalog,
+    );
+  });
 
   window.addEventListener(PRESET_LOADED_EVENT, (event) => {
     try {
       validatePresetShape(event.detail?.preset);
       loadedPreset = event.detail.preset;
-      invalidate("A validated preset is loaded. Prepare and review a fresh share preview.");
+      invalidate("preset.share.status.loaded");
     } catch {
       loadedPreset = null;
-      invalidate("The app reported an invalid preset; sharing is disabled.");
+      invalidate("preset.share.status.invalidPreset");
     }
   });
 
   presetFile?.addEventListener("change", () => {
-    invalidate("Preset selection changed; wait for browser validation before sharing.");
+    invalidate("preset.share.status.selectionChanged");
   }, { capture: true });
 
   previewButton.addEventListener("click", () => {
     try {
       if (!loadedPreset) throw new Error("Load a supported preset before preparing a share file.");
       const { text } = buildPortablePresetShare(loadedPreset);
+      preview.removeAttribute("data-locale-key");
+      delete preview.dataset.localeMessageKey;
+      delete preview.dataset.localeMessageValues;
       preview.textContent = text;
       reviewedText = text;
       review.checked = false;
       review.disabled = false;
       download.disabled = true;
-      status.textContent = "Preview ready. Private names and IDs were replaced; review the exact JSON before download.";
+      setStatus("preset.share.status.previewReady");
     } catch (error) {
-      preview.textContent = "No preset share file is ready.";
-      invalidate(error instanceof Error ? error.message : "Could not prepare preset share file.");
+      setPreviewMessage("preset.share.preview.notReady");
+      if (!loadedPreset) invalidate("preset.share.status.noPreset");
+      else if (error instanceof Error) {
+        invalidate("preset.share.status.prepareFailed", { error: error.message });
+      } else {
+        invalidate("preset.share.status.invalidPreset");
+      }
     }
   });
 
@@ -653,7 +707,7 @@ function initializePresetShare() {
 
   download.addEventListener("click", () => {
     if (!reviewedText || !review.checked || preview.textContent !== reviewedText) {
-      invalidate("Review the current preview before downloading.");
+      invalidate("preset.share.status.reviewCurrent");
       return;
     }
     const blob = new Blob([reviewedText], { type: "application/json" });
@@ -666,7 +720,7 @@ function initializePresetShare() {
     anchor.click();
     anchor.remove();
     setTimeout(() => URL.revokeObjectURL(url), 0);
-    status.textContent = "Downloaded the reviewed preset file locally. It was not sent.";
+    setStatus("preset.share.status.downloaded");
   });
 
   importButton.addEventListener("click", () => importFile.click());
@@ -674,9 +728,9 @@ function initializePresetShare() {
     const file = importFile.files?.[0];
     importFile.value = "";
     if (!file) return;
-    invalidate("Validating the local preset share file.");
+    invalidate("preset.share.status.validating");
     if (file.size > MAX_SHARE_BYTES) {
-      status.textContent = "Preset share file exceeds the 1 MiB limit.";
+      setStatus("preset.share.status.tooLarge");
       return;
     }
     try {
@@ -725,11 +779,16 @@ function initializePresetShare() {
         presetFile.dispatchEvent(new Event("change", { bubbles: true }));
       });
       loadedPreset = applied;
-      invalidate("Preset share passed the native browser validator and is loaded for review. Choose a scene and apply it when ready.");
+      invalidate("preset.share.status.importLoaded");
     } catch (error) {
-      status.textContent = error instanceof Error
-        ? `Import rejected; the loaded preset is unchanged: ${error.message}`
-        : "Import rejected; the loaded preset is unchanged.";
+      if (error instanceof Error && error.message.includes(
+        "This browser cannot pass the validated preset")) {
+        setStatus("preset.share.status.browserCannotImport");
+      } else if (error instanceof Error) {
+        setStatus("preset.share.status.importRejected", { error: error.message });
+      } else {
+        setStatus("preset.share.status.importRejectedGeneric");
+      }
     }
   });
 }

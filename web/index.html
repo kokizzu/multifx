@@ -25,25 +25,25 @@
     <section class="panel source-panel" aria-labelledby="source-title">
       <div class="section-heading">
         <div>
-          <p class="eyebrow">SOURCE</p>
-          <h2 id="source-title">Choose guitar audio</h2>
+          <p class="eyebrow" data-locale-key="audio.source.eyebrow">SOURCE</p>
+          <h2 id="source-title" data-locale-key="audio.source.title">Choose guitar audio</h2>
         </div>
-        <span id="audio-status" class="status" role="status">Waiting for a file</span>
+        <span id="audio-status" class="status" role="status" data-locale-key="audio.source.waiting">Waiting for a file</span>
       </div>
       <label class="file-picker" for="audio-file">
         <span class="file-icon" aria-hidden="true">♫</span>
-        <span><strong data-locale-key="audio.openFile">Open an audio file</strong><small>Decoded in this browser; nothing is uploaded.</small></span>
+        <span><strong data-locale-key="audio.openFile">Open an audio file</strong><small data-locale-key="audio.source.fileHelp">Decoded in this browser; nothing is uploaded.</small></span>
         <input id="audio-file" type="file" accept="audio/*,.wav,.mp3,.ogg,.flac,.m4a">
       </label>
       <div class="file-meta">
-        <span id="file-name">No file selected</span>
+        <span id="file-name" data-locale-key="audio.source.noFile">No file selected</span>
         <span id="file-details">—</span>
       </div>
-      <div class="transport" aria-label="Playback controls">
+      <div class="transport" aria-label="Playback controls" data-locale-aria-label="audio.source.playbackControls">
         <button id="play-button" class="button button-primary" type="button" disabled data-locale-key="audio.playProcessed">Play processed chain</button>
-        <button id="stop-button" class="button" type="button" disabled>Stop</button>
-        <button id="rewind-button" class="button" type="button" disabled>Rewind</button>
-        <button id="panic-mute" class="button button-danger" type="button" aria-pressed="false">Panic mute</button>
+        <button id="stop-button" class="button" type="button" disabled data-locale-key="audio.source.stop">Stop</button>
+        <button id="rewind-button" class="button" type="button" disabled data-locale-key="audio.source.rewind">Rewind</button>
+        <button id="panic-mute" class="button button-danger" type="button" aria-pressed="false" data-locale-key="audio.source.panicMute">Panic mute</button>
       </div>
       <div class="transport" aria-label="Dry and processed take recording">
         <button id="session-record-button" class="button" type="button" disabled>Record dry DI + processed</button>
@@ -86,8 +86,8 @@
         <p class="hint session-record-range-hint">Choose an inclusive start frame and exclusive end frame. The same sample-aligned range is exported from both WAVs; full takes remain available above.</p>
       </div>
       <p id="session-record-status" class="hint" role="status" data-locale-key="recording.status.ready">Records dry input and final processed output as aligned local PCM16 WAV files, with a start-tone snapshot and take manifest. Import a manifest, its two WAVs, and its tone JSON together to restore range export. Five-minute limit; files stay local.</p>
-      <div class="progress-track" aria-label="Playback progress"><span id="progress-fill"></span></div>
-      <p class="hint">Play sends the selected file through the enabled processors and to your browser’s audio output.</p>
+      <div class="progress-track" aria-label="Playback progress" data-locale-aria-label="audio.source.progress"><span id="progress-fill"></span></div>
+      <p class="hint" data-locale-key="audio.source.playHelp">Play sends the selected file through enabled processors to your browser’s audio output.</p>
       <div id="nam-model-panel" class="nam-model-panel" role="group" data-locale-aria-label="nam.controls.ariaLabel">
         <div class="section-heading">
           <div>
@@ -414,37 +414,43 @@
         </div>
       </section>
       <section class="effect-parameter-group" aria-labelledby="browser-preset-title">
-        <h3 id="browser-preset-title">Versioned preset import · native format v2–v11</h3>
+        <h3 id="browser-preset-title" data-locale-key="preset.import.title">Versioned preset import · native format v2–v11</h3>
         <div class="effect-scene-controls">
-          <label for="browser-preset-file">Preset JSON
+          <label for="browser-preset-file"><span data-locale-key="preset.import.fileLabel">Preset JSON</span>
             <input id="browser-preset-file" type="file" accept="application/json,.json">
           </label>
-          <label for="browser-preset-scene">Base preset or scene
+          <label for="browser-preset-scene"><span data-locale-key="preset.import.sceneLabel">Base preset or scene</span>
             <select id="browser-preset-scene" disabled>
-              <option value="">Base preset</option>
+              <option value="" data-locale-key="preset.import.base">Base preset</option>
             </select>
           </label>
-          <button id="browser-preset-apply" class="button button-primary" type="button" disabled>Apply preset</button>
-          <output id="browser-preset-status" role="status" aria-live="polite">Choose a local Multifx preset JSON file.</output>
+          <button id="browser-preset-apply" class="button button-primary" type="button" disabled data-locale-key="preset.import.apply">Apply preset</button>
+          <output id="browser-preset-status" role="status" aria-live="polite" data-locale-key="preset.import.initialStatus">Choose a local Multifx preset JSON file.</output>
         </div>
-        <p id="browser-preset-note" class="hint">This browser imports a bounded native v2–v11 preset subset: stereo serial routing, balanced quality without oversampling, supported version-1 Compressor, Envelope Wah, Clean Boost, Delay, Guitar Graphic EQ, complete version-2 Multiband Compressor state in schema v11, project-authored Grunt Boost, Dattorro Reverb, and one final NAM stage in the supported browser order. Native schema v10 carries the three MBC harmonic modes; v1–v9 migrate them to Clean. Schema v9 carries MBC Mix with v1–v8 migrating to 100% wet; v8 carries Peak Maximize, v7 per-NAM Tone Tilt, and v6 introduced the separate post-chain Stereo Spread route alongside output modulation, delay, and reverb. A NAM stage may contain only a safe relative model reference and exact SHA-256, never model bytes; loading requires separately selecting that exact local file. Controller assignments and unsupported external assets remain excluded. Older schema versions migrate newer settings to neutral/off defaults. Unsupported stages or document settings are rejected before playback state changes. Applying updates the existing Float32 WASM chain with one worklet message; effect switches use the existing 256-frame fades and parameter controls use their existing ramps. It allocates no second chain or audio buffer and does no per-effect PCM conversion. Browser-only Delay extras are not encoded by native presets. This is a supported-subset loader, not arbitrary graph editing or full cross-platform parity.</p>
+        <p id="browser-preset-note-1" class="hint" data-locale-key="preset.import.help.1">This browser imports a bounded native v2–v11 preset subset: stereo serial routing, balanced quality without oversampling, supported Compressor, Envelope Wah, Clean Boost, Delay, Guitar Graphic EQ, Multiband Compressor, Grunt Boost, Dattorro Reverb, and one final NAM stage in the supported browser order.</p>
+        <p id="browser-preset-note-2" class="hint" data-locale-key="preset.import.help.2">Native schema v10 carries the three Multiband Compressor harmonic modes; v1–v9 migrate them to Clean. Schema v9 carries MBC Mix (v1–v8 default to 100% wet); v8 carries Peak Maximize; v7 adds per-NAM Tone Tilt; v6 adds separate post-chain Stereo Spread alongside output modulation, delay, and reverb.</p>
+        <p id="browser-preset-note-3" class="hint" data-locale-key="preset.import.help.3">A NAM stage stores only a safe relative model reference and exact SHA-256, never model bytes; select that exact local file separately. Controller assignments and unsupported external assets are excluded. Older schemas migrate newer settings to neutral/off defaults.</p>
+        <p id="browser-preset-note-4" class="hint" data-locale-key="preset.import.help.4">Unsupported stages/settings are rejected before audio changes. Apply updates the existing Float32 WASM chain with one worklet message; switches keep their 256-frame fades and controls keep existing ramps.</p>
+        <p id="browser-preset-note-5" class="hint" data-locale-key="preset.import.help.5">No second chain or audio buffer or per-effect PCM conversion is added. Browser-only Delay extras are not encoded by native presets.</p>
         <details class="scene-share-panel" id="browser-preset-share">
-          <summary>Share a supported full preset</summary>
-          <p class="hint">After a supported native v2–v11 preset passes the browser importer, prepare a portable file for its supported graph, stage parameters, and scenes. Private preset/stage/scene names and IDs are replaced. The package records its schema and effect versions, contains no external assets or controller assignments, and must pass the native browser validator when imported. NAM stages and their per-model Tone Tilt settings stay local because portable shares exclude external model assets. Review the exact JSON before download; import only loads the preset for review and does not apply it or change audio. This transfers the browser-supported preset subset, not native host/library attachments.</p>
+          <summary data-locale-key="preset.share.title">Share a supported full preset</summary>
+          <p class="hint" data-locale-key="preset.share.help.1">After a supported native v2–v11 preset passes the browser importer, prepare a portable file containing its supported graph, stage parameters, and scenes. Private preset/stage/scene names and IDs are replaced.</p>
+          <p class="hint" data-locale-key="preset.share.help.2">The package records schema and effect versions, contains no external assets or controller assignments, and must pass the browser validator on import. NAM stages and their per-model Tone Tilt stay local because portable shares exclude external model assets.</p>
+          <p class="hint" data-locale-key="preset.share.help.3">Review the exact JSON before download. Import only loads the preset for review; it does not apply it or change audio. This transfers the browser-supported preset subset, not native host/library attachments.</p>
           <div class="diagnostics-actions">
-            <button class="button" id="preset-share-preview-button" type="button">Prepare preview</button>
-            <button class="button" id="preset-share-import-button" type="button">Import share file</button>
+            <button class="button" id="preset-share-preview-button" type="button" data-locale-key="preset.share.preview">Prepare preview</button>
+            <button class="button" id="preset-share-import-button" type="button" data-locale-key="preset.share.import">Import share file</button>
             <input id="preset-share-import-file" type="file" accept="application/json,.json" hidden>
           </div>
           <label class="scene-share-review" for="preset-share-review">
             <input id="preset-share-review" type="checkbox" disabled>
-            I reviewed the exact preset JSON above
+            <span data-locale-key="preset.share.review">I reviewed the exact preset JSON above</span>
           </label>
           <div class="diagnostics-actions">
-            <button class="button button-primary" id="preset-share-download" type="button" disabled>Download reviewed preset</button>
+            <button class="button button-primary" id="preset-share-download" type="button" disabled data-locale-key="preset.share.download">Download reviewed preset</button>
           </div>
-          <p id="preset-share-status" class="status" role="status" aria-live="polite">Load a supported browser preset to prepare a share file.</p>
-          <pre id="preset-share-preview" class="diagnostics-preview" tabindex="0" aria-label="Preset share file preview">Prepare a preview to see exactly what will be saved.</pre>
+          <p id="preset-share-status" class="status" role="status" aria-live="polite" data-locale-key="preset.share.initialStatus">Load a supported browser preset to prepare a share file.</p>
+          <pre id="preset-share-preview" class="diagnostics-preview" tabindex="0" aria-label="Preset share file preview" data-locale-aria-label="preset.share.previewLabel" data-locale-key="preset.share.previewEmpty">Prepare a preview to see exactly what will be saved.</pre>
         </details>
       </section>
       <section class="effect-parameter-group" aria-labelledby="preset-library-title">
@@ -504,7 +510,11 @@
           <button id="preset-library-assign-nam" class="button" type="button" data-locale-key="preset.createAssignedCopy" disabled>Create assigned preset copy</button>
           <output id="preset-library-status" role="status" aria-live="polite">Opening local preset library.</output>
         </div>
-        <p class="hint">Stores at most 16 validated browser-supported presets (1 MiB each) in this browser's IndexedDB. Local NAM storage holds at most 9 unique models / 64 MiB total, 16 MiB per model. You may attach the currently loaded models from their matching slots or import up to 9 files together as one pack. Pack files are inspected off the audio path and keyed by exact SHA-256; original filenames and paths are not stored or exported. For a preset with one or two NAM stages, choose the target slot to create a new copy bound to another local model; the other stage and original stay unchanged, model bytes are reused by exact hash instead of copied, and settings for the reassigned model reset to neutral. The stored model references and byte sizes are checked atomically when saving; every exact byte hash is checked before explicit restore or assignment. Origin, license, and attribution are required and saved with the preset; use values you have verified. The copy does not change active audio. Each model still loads separately through the existing stopped-playback route, starts bypassed, and must be enabled separately. Browser model inspection does not guarantee runtime compatibility until a model is loaded. Other external assets and controller assignments remain unsupported.</p>
+        <p class="hint" data-locale-key="preset.library.help.1">Stores at most 16 validated browser presets (1 MiB each) in this browser’s IndexedDB. Local NAM storage holds at most 9 unique models / 64 MiB total, 16 MiB per model.</p>
+        <p class="hint" data-locale-key="preset.library.help.2">Attach currently loaded models from matching slots, or import up to 9 files as one pack. Files are inspected off the audio path and keyed by exact SHA-256; original file names and paths are not stored or exported.</p>
+        <p class="hint" data-locale-key="preset.library.help.3">For a preset with one or two NAM stages, choose a target slot to create a copy bound to another local model. The other stage and original stay unchanged; model bytes are reused by exact hash. Reassigned model settings reset to neutral.</p>
+        <p class="hint" data-locale-key="preset.library.help.4">Model references and byte sizes are checked when saving; exact hashes are checked before restore/assignment. Verified origin, license and attribution are required.</p>
+        <p class="hint" data-locale-key="preset.library.help.5">Copying does not change active audio; each model loads separately while stopped and starts bypassed. Inspection does not guarantee runtime compatibility; other assets and controller assignments stay unsupported.</p>
       </section>
       <section class="effect-parameter-group" data-multifx-midi-controller aria-labelledby="midi-controller-title">
         <h3 id="midi-controller-title" data-locale-key="midi.title">Global MIDI controller</h3>

@@ -215,6 +215,11 @@ bench-output-dsp:
 web-test-prime-block-mix: test-block-mix web-build
 	$(PYTHON) scripts/web.py test-prime-block-mix
 
+# Reuse the current WASM build for browser-only revisions to this smoke test.
+.PHONY: web-test-prime-block-mix-cached
+web-test-prime-block-mix-cached:
+	$(PYTHON) scripts/web.py test-prime-block-mix
+
 .PHONY: web-test-effect-switch-continuity
 web-test-effect-switch-continuity: web-build
 	$(PYTHON) scripts/web.py test-effect-switch-continuity

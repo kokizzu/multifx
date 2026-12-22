@@ -50,6 +50,19 @@ const appLocaleCatalog = createLocaleCatalog({
   storage: appLocaleStorage,
   systemLanguages: navigator.languages ?? [navigator.language],
 });
+const AUDIO_STATUS_LOCALE_KEYS = new Map([
+  ["Decoding locally…", "audio.status.decoding"],
+  ["Audio ready; chain initializes before playback", "audio.status.ready"],
+  ["Playing processed chain", "audio.status.playing"],
+  ["Playback finished", "audio.status.finished"],
+  ["Stopped", "audio.status.stopped"],
+  ["Rewound", "audio.status.rewound"],
+  ["Live microphone through processed chain · use headphones", "audio.status.liveMicrophone"],
+  ["Audio route closed", "audio.status.routeClosed"],
+  ["Chain ready", "audio.status.chainReady"],
+  ["Effect could not reserve memory", "audio.status.memoryError"],
+  ["Audio processor failed", "audio.status.processorError"],
+]);
 let activeEffectDescriptorManifest = null;
 listenForLiveLocaleChanges({
   eventTarget: window,
@@ -8895,8 +8908,15 @@ let sessionRecordImportedToneScene = null;
 let sessionRecordToneApplyUnavailableReason = "";
 
 function setAudioStatus(text, state = "") {
-  audioStatus.textContent = text;
+  const localeKey = AUDIO_STATUS_LOCALE_KEYS.get(String(text));
+  if (localeKey) setLocalizedStatus(audioStatus, appLocaleCatalog, localeKey);
+  else setUnlocalizedStatus(audioStatus, text);
   audioStatus.dataset.state = state;
+}
+
+function setBrowserPresetStatus(text) {
+  browserPresetStatus.removeAttribute("data-locale-key");
+  browserPresetStatus.value = String(text ?? "");
 }
 
 function bytesLabel(bytes) {
@@ -11537,8 +11557,8 @@ function stageBrowserPresetDocument(documentValue) {
   window.dispatchEvent(new CustomEvent("multifx-browser-preset-loaded", {
     detail: { preset: documentValue },
   }));
-  browserPresetStatus.value =
-    `Loaded ${documentValue.name}; choose the base preset or a scene, then apply.`;
+  setBrowserPresetStatus(
+    `Loaded ${documentValue.name}; choose the base preset or a scene, then apply.`);
 }
 
 window.addEventListener("multifx-browser-preset-capture-request", (event) => {
@@ -11559,16 +11579,16 @@ window.addEventListener("multifx-browser-preset-capture-request", (event) => {
 async function importBrowserPresetFile(file) {
   if (!file) return;
   if (file.size > MAX_BROWSER_PRESET_IMPORT_BYTES) {
-    browserPresetStatus.value = "Preset file exceeds the 1 MiB import limit.";
+    setBrowserPresetStatus("Preset file exceeds the 1 MiB import limit.");
     return;
   }
   try {
     const documentValue = parseBrowserPresetDocument(await file.text());
     stageBrowserPresetDocument(documentValue);
   } catch (error) {
-    browserPresetStatus.value = error instanceof Error
+    setBrowserPresetStatus(error instanceof Error
       ? `Preset rejected; the active preset is unchanged: ${error.message}`
-      : "Preset rejected; the active preset is unchanged.";
+      : "Preset rejected; the active preset is unchanged.");
   }
 }
 
@@ -11706,7 +11726,7 @@ function commitBrowserPresetState(state) {
 
 async function applyBrowserPresetSelection() {
   if (!browserPresetDocument) {
-    browserPresetStatus.value = "Choose a supported versioned preset file first.";
+    setBrowserPresetStatus("Choose a supported versioned preset file first.");
     return null;
   }
   let applyingPresetDocument;
@@ -11718,9 +11738,9 @@ async function applyBrowserPresetSelection() {
       applyingPresetDocument, browserPresetScene.value, enabledEffects(),
     );
   } catch (error) {
-    browserPresetStatus.value = error instanceof Error
+    setBrowserPresetStatus(error instanceof Error
       ? `Preset not applied: ${error.message}`
-      : "Preset not applied.";
+      : "Preset not applied.");
     return null;
   }
   for (let slotIndex = 0; slotIndex < state.namSlots.length; slotIndex += 1) {
@@ -11728,20 +11748,20 @@ async function applyBrowserPresetSelection() {
     if (!presetSlot.present) continue;
     const slot = namSlotState(slotIndex);
     if (!slot.file || slot.fileHash !== presetSlot.assetSha256) {
-      browserPresetStatus.value =
-        `Preset not applied: select and load the NAM file whose SHA-256 matches slot ${slotIndex + 1}.`;
+      setBrowserPresetStatus(
+        `Preset not applied: select and load the NAM file whose SHA-256 matches slot ${slotIndex + 1}.`);
       return null;
     }
     if (presetSlot.modelQualitySha256 &&
         presetSlot.modelQualitySha256 !== presetSlot.assetSha256) {
-      browserPresetStatus.value =
-        `Preset not applied: slot ${slotIndex + 1} quality is not bound to its exact model hash.`;
+      setBrowserPresetStatus(
+        `Preset not applied: slot ${slotIndex + 1} quality is not bound to its exact model hash.`);
       return null;
     }
     if (presetSlot.modelQuality !== null &&
         presetSlot.modelQuality !== slot.modelQuality) {
-      browserPresetStatus.value =
-        `Preset not applied: load slot ${slotIndex + 1} as ${presetSlot.modelQuality === "lite" ? "Lite" : "Full"} while playback is stopped, then apply again.`;
+      setBrowserPresetStatus(
+        `Preset not applied: load slot ${slotIndex + 1} as ${presetSlot.modelQuality === "lite" ? "Lite" : "Full"} while playback is stopped, then apply again.`);
       return null;
     }
   }
@@ -11749,16 +11769,16 @@ async function applyBrowserPresetSelection() {
     commitBrowserPresetState(state);
     browserPresetAppliedSceneId = browserPresetScene.value;
     browserPresetAppliedBaseline = browserPresetEditableSnapshot();
-    browserPresetStatus.value =
-      `Loaded ${applyingPresetDocument.name} · ${state.sceneName}; active when playback starts.`;
+    setBrowserPresetStatus(
+      `Loaded ${applyingPresetDocument.name} · ${state.sceneName}; active when playback starts.`);
     return { accepted: true, applied: false };
   }
   const node = workletNode;
   for (let slotIndex = 0; slotIndex < state.namSlots.length; slotIndex += 1) {
     if (state.namSlots[slotIndex].present &&
         namSlotState(slotIndex).workletNode !== node) {
-      browserPresetStatus.value =
-        `Preset not applied: load slot ${slotIndex + 1} into the current audio chain while playback is stopped.`;
+      setBrowserPresetStatus(
+        `Preset not applied: load slot ${slotIndex + 1} into the current audio chain while playback is stopped.`);
       return null;
     }
   }
@@ -11793,19 +11813,19 @@ async function applyBrowserPresetSelection() {
       const rollbackStatus = result.rollbackSucceeded === false
         ? "The audio state may be partially changed"
         : "the current audio state is unchanged";
-      browserPresetStatus.value = `Preset not applied; ${rollbackStatus} (${result.failedField || "validation"}).`;
+      setBrowserPresetStatus(`Preset not applied; ${rollbackStatus} (${result.failedField || "validation"}).`);
       return result;
     }
     commitBrowserPresetState(state);
     browserPresetAppliedSceneId = browserPresetScene.value;
     browserPresetAppliedBaseline = browserPresetEditableSnapshot();
-    browserPresetStatus.value =
-      `Loaded ${applyingPresetDocument.name} · ${state.sceneName} · 256-frame effect fades.`;
+    setBrowserPresetStatus(
+      `Loaded ${applyingPresetDocument.name} · ${state.sceneName} · 256-frame effect fades.`);
     return result;
   } catch (error) {
-    browserPresetStatus.value = error instanceof Error
+    setBrowserPresetStatus(error instanceof Error
       ? `Preset not applied: ${error.message}`
-      : "Preset not applied.";
+      : "Preset not applied.");
     return null;
   } finally {
     browserPresetApplyButton.disabled = !browserPresetDocument;
@@ -11824,9 +11844,9 @@ window.addEventListener("multifx-browser-midi-preset-recall-ready", async (event
   const presetId = event.detail?.presetId;
   let result = null;
   if (typeof presetId !== "string") {
-    browserPresetStatus.value = "MIDI preset recall was missing its local preset identity.";
+    setBrowserPresetStatus("MIDI preset recall was missing its local preset identity.");
   } else if (browserPresetApplyButton.disabled) {
-    browserPresetStatus.value = "MIDI preset recall was deferred because another preset is preparing.";
+    setBrowserPresetStatus("MIDI preset recall was deferred because another preset is preparing.");
   } else {
     result = await applyBrowserPresetSelection();
   }
@@ -12538,13 +12558,34 @@ function updateEffectBrowser() {
 
 function populatePhaseInvertTargets() {
   const previousTarget = phaseInvertTarget.value;
+  const categoryLocaleKeys = new Map([
+    ["Crossover", "prime.blockEdit.category.crossover"],
+    ["Delay", "prime.blockEdit.category.delay"],
+    ["Drive & fuzz", "prime.blockEdit.category.driveFuzz"],
+    ["Dynamics", "prime.blockEdit.category.dynamics"],
+    ["Equalizer", "prime.blockEdit.category.equalizer"],
+    ["Filters & wah", "prime.blockEdit.category.filtersWah"],
+    ["IR Loader", "prime.blockEdit.category.irLoader"],
+    ["Instrument simulation", "prime.blockEdit.category.instrumentSimulation"],
+    ["Loop & performance", "prime.blockEdit.category.loopPerformance"],
+    ["Modulation", "prime.blockEdit.category.modulation"],
+    ["Pitch", "prime.blockEdit.category.pitch"],
+    ["Resonator", "prime.blockEdit.category.resonator"],
+    ["Reverb", "prime.blockEdit.category.reverb"],
+    ["Stereo & image", "prime.blockEdit.category.stereoImage"],
+    ["Synth", "prime.blockEdit.category.synth"],
+    ["Utility", "prime.blockEdit.category.utility"],
+    ["Vocal FX", "prime.blockEdit.category.vocalFx"],
+  ]);
   const groups = new Map();
   for (const row of effectsList.querySelectorAll(".effect-row")) {
     const category = row.querySelector(".effect-category-tag")?.textContent.trim() || "Other";
     let group = groups.get(category);
     if (!group) {
       group = document.createElement("optgroup");
-      group.label = category;
+      const localeKey = categoryLocaleKeys.get(category);
+      if (localeKey) group.dataset.localeLabelKey = localeKey;
+      group.label = localeKey ? appLocaleCatalog.get(localeKey) : category;
       groups.set(category, group);
       phaseInvertTarget.append(group);
     }
@@ -16008,6 +16049,7 @@ async function loadFile(file, testOptions = null) {
   stopButton.disabled = true;
   rewindButton.disabled = true;
   setAudioStatus("Decoding locally…");
+  fileName.removeAttribute("data-locale-key");
   fileName.textContent = file.name;
   fileDetails.textContent = bytesLabel(file.size);
   try {
@@ -17938,6 +17980,7 @@ async function runPrimeBlockMixBrowserSmokeTest({
   const previousCategory = effectCategoryFilter.value;
   const previousSearch = effectSearch.value;
   const previousTarget = phaseInvertTarget.value;
+  const previousLocale = appLocaleCatalog.current.locale;
   const sampleCount = reference.samples.length;
   let barrierSequence = 0;
 
@@ -18005,9 +18048,101 @@ async function runPrimeBlockMixBrowserSmokeTest({
     const targetRows = [...phaseInvertTarget.options];
     const groups = [...phaseInvertTarget.querySelectorAll("optgroup")];
     if (targetRows.length !== EFFECT_NAMES.length || groups.length < 2 ||
-        !groups.some((group) => group.label === "Utility" &&
+        !groups.some((group) => group.dataset.localeLabelKey ===
+          "prime.blockEdit.category.utility" &&
           [...group.querySelectorAll("option")].some((option) => option.value === "1"))) {
       throw new Error("Advanced Block Edit must categorize the Volume Pedal target.");
+    }
+    const localeControls = [...document.querySelectorAll(
+      "#audio-file, #play-button, #stop-button, #rewind-button, #panic-mute, " +
+      "#browser-preset-file, #browser-preset-scene, #browser-preset-apply, " +
+      "#preset-share-preview-button, #preset-share-import-button, #preset-share-review, " +
+      "#preset-share-download, #phase-invert-target, #block-mix-percent, #phase-invert-enabled",
+    )];
+    const audioStatusBeforeLocale = audioStatus.textContent;
+    const audioStatusLocaleKey = audioStatus.dataset.localeMessageKey;
+    const localeDetails = [...document.querySelectorAll("#browser-preset-share")]
+      .map((details) => details.open);
+    const originalPhaseValues = phaseInvertByEffect.slice();
+    const originalMixValues = blockMixPercentByEffect.slice();
+    const localeBindings = [...document.querySelectorAll(
+      '[data-locale-key^="audio.source."], [data-locale-key^="preset.import."], ' +
+      '[data-locale-key^="preset.share."], [data-locale-key^="preset.library.help."]',
+    )];
+    const localeProbe = previousLocale === "en" ? "id" : "en";
+    let liveLocaleResult = null;
+    try {
+      phaseInvertTarget.value = "1";
+      phaseInvertByEffect[1] = 1;
+      blockMixPercentByEffect[1] = 73;
+      updatePhaseInvertControl();
+      const localeControlState = localeControls.map((control) => ({
+        value: control.value,
+        checked: control.checked,
+        disabled: control.disabled,
+        selectedIndex: control.selectedIndex,
+      }));
+      window.dispatchEvent(new CustomEvent(LIVE_LOCALE_CHANGE_EVENT, {
+        detail: { locale: localeProbe },
+      }));
+      const missingBindings = localeBindings.filter((element) =>
+        element.textContent !== appLocaleCatalog.get(element.dataset.localeKey))
+        .map((element) => element.dataset.localeKey);
+      const groupsHaveLocaleKeys = groups.every((group) =>
+        typeof group.dataset.localeLabelKey === "string" &&
+        group.label === appLocaleCatalog.get(group.dataset.localeLabelKey));
+      const preservedControls = localeControls.every((control, index) =>
+        control.value === localeControlState[index].value &&
+        control.checked === localeControlState[index].checked &&
+        control.disabled === localeControlState[index].disabled &&
+        control.selectedIndex === localeControlState[index].selectedIndex &&
+        control.isConnected && document.getElementById(control.id) === control);
+      const changedControls = localeControls.flatMap((control, index) => {
+        const before = localeControlState[index];
+        return control.value === before.value && control.checked === before.checked &&
+          control.disabled === before.disabled && control.selectedIndex === before.selectedIndex &&
+          control.isConnected && document.getElementById(control.id) === control
+          ? [] : [control.id];
+      });
+      const preservedDetails = [...document.querySelectorAll("#browser-preset-share")]
+        .every((details, index) => details.open === localeDetails[index]);
+      const preservedAudioStatus = audioStatusLocaleKey
+        ? audioStatus.textContent === appLocaleCatalog.get(audioStatusLocaleKey)
+        : audioStatus.textContent === audioStatusBeforeLocale;
+      if (appLocaleCatalog.current.locale !== localeProbe || missingBindings.length > 0 ||
+          !groupsHaveLocaleKeys || !preservedControls || !preservedDetails ||
+          !preservedAudioStatus ||
+          phaseInvertTarget.value !== "1" || blockMixPercent.value !== "73" ||
+          !phaseInvertEnabled.checked) {
+        throw new Error(`Browser source, preset, and Advanced Block Edit localization failed: ${JSON.stringify({
+          locale: appLocaleCatalog.current.locale,
+          expectedLocale: localeProbe,
+          missingBindings,
+          groupsHaveLocaleKeys,
+          preservedControls,
+          changedControls,
+          preservedDetails,
+          preservedAudioStatus,
+          target: phaseInvertTarget.value,
+          mix: blockMixPercent.value,
+          phaseInvert: phaseInvertEnabled.checked,
+        })}`);
+      }
+      liveLocaleResult = {
+        locale: localeProbe,
+        staticBindings: localeBindings.length,
+        targetGroups: groups.length,
+        preservedControls: localeControls.length,
+        preservedDetails: localeDetails.length,
+      };
+    } finally {
+      window.dispatchEvent(new CustomEvent(LIVE_LOCALE_CHANGE_EVENT, {
+        detail: { locale: previousLocale },
+      }));
+      phaseInvertByEffect.set(originalPhaseValues);
+      blockMixPercentByEffect.set(originalMixValues);
+      phaseInvertTarget.value = previousTarget;
+      updatePhaseInvertControl();
     }
     if (!effectRows[1]?.querySelector(".effect-name")?.textContent
       .toLowerCase().includes("volume pedal")) {
@@ -18064,6 +18199,7 @@ async function runPrimeBlockMixBrowserSmokeTest({
     return {
       browserPlaybackProfileOnly: true,
       pickerGroups: groups.map((group) => group.label),
+      liveLocalization: liveLocaleResult,
       targetEffectId: 1,
       wetRatios: { zero: 1, fiftyPercent: halfRatio, oneHundredPercent: wetRatio },
       processorMemoryBytes: chainMemoryBytes,
@@ -41293,7 +41429,8 @@ async function runHeadRushPhaseInvertBrowserSmokeTest(reference, captureView, ca
     const options = [...phaseInvertTarget.options];
     const groups = [...phaseInvertTarget.querySelectorAll("optgroup")];
     if (options.length !== EFFECT_NAMES.length || groups.length < 2 ||
-        !groups.some((group) => group.label === "Utility" &&
+        !groups.some((group) => group.dataset.localeLabelKey ===
+          "prime.blockEdit.category.utility" &&
           [...group.querySelectorAll("option")].some((option) => option.value === "0"))) {
       throw new Error("Advanced Block Edit must list every processor under its picker category.");
     }
@@ -58203,7 +58340,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       browserPresetScene.disabled = true;
       browserPresetApplyButton.disabled = true;
     }
-    browserPresetStatus.value = previousBrowserPresetStatus;
+    setBrowserPresetStatus(previousBrowserPresetStatus);
     browserPresetFile.value = "";
     delayMode.value = previousDelayUi.mode;
     delayPreset.value = previousDelayUi.preset;

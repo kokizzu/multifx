@@ -14,6 +14,7 @@ const ATTRIBUTE_BINDINGS = Object.freeze([
   ["data-locale-aria-label", "aria-label"],
   ["data-locale-title", "title"],
   ["data-locale-placeholder", "placeholder"],
+  ["data-locale-label-key", "label"],
 ]);
 
 const ENGLISH_MESSAGES = Object.freeze(englishPack.messages);

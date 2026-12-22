@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  applyLocaleBindings,
   createLocaleCatalog,
   LOCALE_STORAGE_KEYS,
   MAX_LOCALE_PACK_BYTES,
@@ -44,6 +45,47 @@ test("processor menus and preset-library labels have Indonesian built-in transla
   assert.equal(catalog.get("processor.searchPlaceholder"), "mis. chorus, kompresor");
   assert.equal(catalog.get("preset.libraryTitle"), "Pustaka preset lokal");
   assert.equal(catalog.get("preset.save"), "Simpan preset yang dimuat secara lokal");
+});
+
+test("audio, preset/share help, and target categories exist in both bounded locale packs", () => {
+  const catalog = createLocaleCatalog({ storage: memoryStorage() });
+  const requiredKeys = [
+    "audio.source.title", "audio.source.fileHelp", "audio.source.stop",
+    "audio.status.ready", "preset.import.title", "preset.import.help.4",
+    "preset.import.help.5", "preset.share.title", "preset.share.help.3",
+    "preset.library.help.4", "preset.library.help.5",
+    "prime.blockEdit.category.utility", "prime.blockEdit.category.instrumentSimulation",
+  ];
+  for (const pack of catalog.available) {
+    for (const key of requiredKeys) {
+      assert.equal(Object.hasOwn(pack.messages, key), true, `${pack.locale} is missing ${key}`);
+      assert.ok(pack.messages[key].length <= 320, `${pack.locale} ${key} exceeds the message bound`);
+    }
+  }
+});
+
+test("live locale bindings translate optgroup labels without touching option selection", () => {
+  const catalog = createLocaleCatalog({ storage: memoryStorage(), systemLanguages: ["id-ID"] });
+  const attributes = new Map([["data-locale-label-key", "prime.blockEdit.category.utility"]]);
+  const group = {
+    label: "Utility",
+    getAttribute(name) { return attributes.get(name) ?? null; },
+    setAttribute(name, value) {
+      if (name === "label") this.label = value;
+      else attributes.set(name, value);
+    },
+  };
+  const root = {
+    querySelectorAll(selector) {
+      return selector === "[data-locale-key]" ? []
+        : selector === "[data-locale-label-key]" ? [group] : [];
+    },
+  };
+  const option = { value: "1", selected: true };
+  applyLocaleBindings(root, catalog);
+  assert.equal(group.label, "Utilitas");
+  assert.equal(option.value, "1");
+  assert.equal(option.selected, true);
 });
 
 test("stored locale wins over the system language and persists a later selection", () => {
