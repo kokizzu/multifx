@@ -55,6 +55,16 @@ h1 { margin-bottom: 0; font-size: clamp(1.7rem, 4vw, 2.4rem); letter-spacing: -0
 h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .local-badge { padding: 8px 12px; border: 1px solid #2c6557; border-radius: 999px; color: #92e2cc; background: #153229; font-size: 0.8rem; white-space: nowrap; }
 .panel { margin-bottom: 16px; padding: 22px; border: 1px solid #293342; border-radius: 18px; background: #171e28; box-shadow: 0 12px 32px #0002; }
+.nam-slot-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.nam-slot-card { min-width: 0; padding: 16px; border: 1px solid #344354; border-radius: 13px; background: #111821; }
+.nam-slot-card .section-heading { align-items: flex-start; margin-bottom: 12px; }
+.nam-slot-card h4 { margin: 0; color: #e7edf4; font-size: 0.92rem; }
+.nam-slot-card .status { max-width: 65%; overflow-wrap: anywhere; text-align: right; }
+.nam-slot-card .file-picker { min-width: 0; box-sizing: border-box; }
+.nam-slot-card .control-row { min-width: 0; }
+@media (max-width: 680px) {
+  .nam-slot-grid { grid-template-columns: minmax(0, 1fr); }
+}
 .diagnostics-panel > summary { color: #dce5ef; font-size: 1rem; font-weight: 700; cursor: pointer; }
 .diagnostics-panel > summary:focus-visible, .diagnostics-panel button:focus-visible,
 .diagnostics-panel input:focus-visible, .diagnostics-preview:focus-visible { outline: 2px solid #6ad7bd; outline-offset: 3px; }

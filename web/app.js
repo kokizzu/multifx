@@ -1144,6 +1144,28 @@ const namInputCompensationValue = document.querySelector("#nam-input-compensatio
 const namToneTiltInput = document.querySelector("#nam-tone-tilt");
 const namToneTiltValue = document.querySelector("#nam-tone-tilt-value");
 const namModelStatus = document.querySelector("#nam-model-status");
+const namSlotControls = [
+  {
+    file: namModelFileInput,
+    quality: namModelQualityInput,
+    enabled: namModelEnabledInput,
+    compensation: namInputCompensationInput,
+    compensationValue: namInputCompensationValue,
+    toneTilt: namToneTiltInput,
+    toneTiltValue: namToneTiltValue,
+    status: namModelStatus,
+  },
+  {
+    file: document.querySelector("#nam-model-file-2"),
+    quality: document.querySelector("#nam-model-quality-2"),
+    enabled: document.querySelector("#nam-model-enabled-2"),
+    compensation: document.querySelector("#nam-input-compensation-2"),
+    compensationValue: document.querySelector("#nam-input-compensation-value-2"),
+    toneTilt: document.querySelector("#nam-tone-tilt-2"),
+    toneTiltValue: document.querySelector("#nam-tone-tilt-value-2"),
+    status: document.querySelector("#nam-model-status-2"),
+  },
+];
 const convolutionIrFileInput = document.querySelector("#convolution-ir-file");
 const convolutionIrStatus = document.querySelector("#convolution-ir-status");
 const cabinetIrFileInput = document.querySelector("#cabinet-ir-file");
@@ -8751,6 +8773,42 @@ let namModelQuality = "full";
 let namModelQualityApplied = false;
 let namPostProcessing = null;
 let namModelFileHash = "";
+const namSlotStates = [
+  {
+    get file() { return selectedNamModelFile; },
+    set file(value) { selectedNamModelFile = value; },
+    get workletNode() { return namModelWorkletNode; },
+    set workletNode(value) { namModelWorkletNode = value; },
+    get memoryBytes() { return namModelMemoryBytes; },
+    set memoryBytes(value) { namModelMemoryBytes = value; },
+    get desiredEnabled() { return namModelDesiredEnabled; },
+    set desiredEnabled(value) { namModelDesiredEnabled = value; },
+    get inputCompensationDb() { return namInputCompensationDb; },
+    set inputCompensationDb(value) { namInputCompensationDb = value; },
+    get toneTiltGainDb() { return namToneTiltGainDb; },
+    set toneTiltGainDb(value) { namToneTiltGainDb = value; },
+    get modelQuality() { return namModelQuality; },
+    set modelQuality(value) { namModelQuality = value; },
+    get qualityApplied() { return namModelQualityApplied; },
+    set qualityApplied(value) { namModelQualityApplied = value; },
+    get postProcessing() { return namPostProcessing; },
+    set postProcessing(value) { namPostProcessing = value; },
+    get fileHash() { return namModelFileHash; },
+    set fileHash(value) { namModelFileHash = value; },
+  },
+  {
+    file: null,
+    workletNode: null,
+    memoryBytes: 0,
+    desiredEnabled: false,
+    inputCompensationDb: 0,
+    toneTiltGainDb: 0,
+    modelQuality: "full",
+    qualityApplied: false,
+    postProcessing: null,
+    fileHash: "",
+  },
+];
 let playbackOffset = 0;
 let playbackStartedAt = 0;
 let progressTimer = 0;
@@ -14872,11 +14930,16 @@ async function prepareProcessor(testOptions = null) {
   }
   try {
     await ready;
-    if (selectedNamModelFile && namModelWorkletNode !== workletNode) {
-      stopSource(false);
-      await uploadNamModelToWorklet(selectedNamModelFile);
-      if (namModelDesiredEnabled) await requestNamModelEnabled(true);
-      updateNamModelStatus();
+    for (let slotIndex = 0; slotIndex < namSlotStates.length; slotIndex += 1) {
+      const slot = namSlotStates[slotIndex];
+      if (slot.file && slot.workletNode !== workletNode) {
+        stopSource(false);
+        await uploadNamModelToWorklet(slot.file, slot.modelQuality, slotIndex);
+        if (slot.desiredEnabled) {
+          await requestNamModelEnabled(true, slotIndex);
+        }
+        updateNamModelStatus(slotIndex);
+      }
     }
     return processorReady;
   } finally {
@@ -14986,6 +15049,18 @@ async function ensureCabinetIRLoaded() {
   await result;
 }
 
+function namSlotState(slotIndex = 0) {
+  if (!Number.isInteger(slotIndex) || slotIndex < 0 ||
+      slotIndex >= namSlotStates.length) {
+    throw new Error("NAM slot index is outside the supported range.");
+  }
+  const slot = namSlotStates[slotIndex];
+  if (!slot.postProcessing) {
+    slot.postProcessing = { ...BROWSER_PRESET_NAM_DEFAULT_POST_PROCESSING };
+  }
+  return slot;
+}
+
 function settleNamModelRequest(message) {
   const requestId = Number(message.requestId);
   const request = pendingNamModelRequests.get(requestId);
@@ -15021,9 +15096,11 @@ function requestNamModelMessage(type, payload = {}, transfer = []) {
   return result;
 }
 
-async function uploadNamModelToWorklet(file, modelQuality = namModelQuality) {
+async function uploadNamModelToWorklet(file, modelQuality = undefined, slotIndex = 0) {
+  const slot = namSlotState(slotIndex);
   if (!workletNode) throw new Error("Prepare the shared audio chain before loading a NAM model.");
   if (activeSource) throw new Error("Stop playback before loading or replacing a NAM model.");
+  const requestedQuality = modelQuality ?? slot.modelQuality;
   stopSource(false);
   const bytes = await file.arrayBuffer();
   if (bytes.byteLength === 0 || bytes.byteLength > 16 * 1024 * 1024) {
@@ -15041,224 +15118,257 @@ async function uploadNamModelToWorklet(file, modelQuality = namModelQuality) {
   }
   const result = await requestNamModelMessage(
     "nam-model-load", {
+      slotIndex,
       buffer: bytes,
-      inputCompensationDb: namInputCompensationDb,
-      toneTiltGainDb: namToneTiltGainDb,
+      inputCompensationDb: slot.inputCompensationDb,
+      toneTiltGainDb: slot.toneTiltGainDb,
       modelFileSha256: /^[0-9a-f]{64}$/.test(fileHash) ? fileHash : "",
-      modelQuality,
-      namPostProcessing,
+      modelQuality: requestedQuality,
+      namPostProcessing: slot.postProcessing,
     }, [bytes],
   );
-  namModelWorkletNode = workletNode;
-  namModelMemoryBytes = Number(result.modelMemoryBytes) || 0;
-  namModelQuality = result.modelQuality === "lite" ? "lite" : "full";
-  namModelQualityApplied = result.slimmableQualityApplied === true;
-  namInputCompensationDb = Number(result.inputCompensationDb) || 0;
-  namToneTiltGainDb = Number(result.toneTiltGainDb) || 0;
-  namPostProcessing = { ...result.namPostProcessing };
+  slot.workletNode = workletNode;
+  slot.memoryBytes = Number(result.slotMemoryBytes) || Number(result.modelMemoryBytes) || 0;
+  slot.modelQuality = result.modelQuality === "lite" ? "lite" : "full";
+  slot.qualityApplied = result.slimmableQualityApplied === true;
+  slot.inputCompensationDb = Number(result.inputCompensationDb) || 0;
+  slot.toneTiltGainDb = Number(result.toneTiltGainDb) || 0;
+  slot.postProcessing = { ...result.namPostProcessing };
+  slot.fileHash = fileHash;
   chainMemoryBytes = Number(result.chainMemoryBytes) || chainMemoryBytes;
   wasmMemoryBytes = Number(result.wasmMemoryBytes) || wasmMemoryBytes;
-  namModelFileHash = fileHash;
   document.querySelector("#wasm-memory-use").textContent = bytesLabel(wasmMemoryBytes);
   document.querySelector("#memory-use").textContent = bytesLabel(chainMemoryBytes);
   renderLoadRows(null);
-  updateNamControls();
+  updateNamControls(slotIndex);
   return { result, fileHash };
 }
 
-async function requestNamModelEnabled(enabled) {
-  if (!selectedNamModelFile || namModelWorkletNode !== workletNode) {
+async function requestNamModelEnabled(enabled, slotIndex = 0) {
+  const slot = namSlotState(slotIndex);
+  if (!slot.file || slot.workletNode !== workletNode) {
     throw new Error("Load a NAM model before enabling the NAM amp stage.");
   }
   const result = await requestNamModelMessage(
-    "nam-model-enable", { enabled: Boolean(enabled) },
+    "nam-model-enable", { slotIndex, enabled: Boolean(enabled) },
   );
-  namModelDesiredEnabled = Boolean(result.enabled);
-  namModelMemoryBytes = Number(result.modelMemoryBytes) || 0;
+  slot.desiredEnabled = Boolean(result.enabled);
+  slot.memoryBytes = Number(result.slotMemoryBytes) || slot.memoryBytes;
   chainMemoryBytes = Number(result.chainMemoryBytes) || chainMemoryBytes;
   wasmMemoryBytes = Number(result.wasmMemoryBytes) || wasmMemoryBytes;
   document.querySelector("#wasm-memory-use").textContent = bytesLabel(wasmMemoryBytes);
   document.querySelector("#memory-use").textContent = bytesLabel(chainMemoryBytes);
-  updateNamControls();
+  updateNamControls(slotIndex);
   renderLoadRows(null);
   return result;
 }
 
-async function requestNamInputCompensationDb(value) {
-  if (!selectedNamModelFile || namModelWorkletNode !== workletNode) {
+async function requestNamInputCompensationDb(value, slotIndex = 0) {
+  const slot = namSlotState(slotIndex);
+  if (!slot.file || slot.workletNode !== workletNode) {
     throw new Error("Load a NAM model before changing its input compensation.");
   }
   const result = await requestNamModelMessage(
-    "nam-model-input-compensation", { inputCompensationDb: value },
+    "nam-model-input-compensation", { slotIndex, inputCompensationDb: value },
   );
-  namInputCompensationDb = Number(result.inputCompensationDb);
-  namModelMemoryBytes = Number(result.modelMemoryBytes) || 0;
+  slot.inputCompensationDb = Number(result.inputCompensationDb);
+  slot.memoryBytes = Number(result.slotMemoryBytes) || slot.memoryBytes;
   chainMemoryBytes = Number(result.chainMemoryBytes) || chainMemoryBytes;
   wasmMemoryBytes = Number(result.wasmMemoryBytes) || wasmMemoryBytes;
   document.querySelector("#wasm-memory-use").textContent = bytesLabel(wasmMemoryBytes);
   document.querySelector("#memory-use").textContent = bytesLabel(chainMemoryBytes);
-  updateNamControls();
-  updateNamModelStatus();
+  updateNamControls(slotIndex);
+  updateNamModelStatus(slotIndex);
   renderLoadRows(null);
   return result;
 }
 
-async function requestNamToneTiltGainDb(value) {
-  if (!selectedNamModelFile || namModelWorkletNode !== workletNode) {
+async function requestNamToneTiltGainDb(value, slotIndex = 0) {
+  const slot = namSlotState(slotIndex);
+  if (!slot.file || slot.workletNode !== workletNode) {
     throw new Error("Load a NAM model before changing its per-pedal Tone Tilt.");
   }
   const result = await requestNamModelMessage(
-    "nam-model-tone-tilt", { toneTiltGainDb: value },
+    "nam-model-tone-tilt", { slotIndex, toneTiltGainDb: value },
   );
-  namToneTiltGainDb = Number(result.toneTiltGainDb);
-  namModelMemoryBytes = Number(result.modelMemoryBytes) || 0;
+  slot.toneTiltGainDb = Number(result.toneTiltGainDb);
+  slot.memoryBytes = Number(result.slotMemoryBytes) || slot.memoryBytes;
   chainMemoryBytes = Number(result.chainMemoryBytes) || chainMemoryBytes;
   wasmMemoryBytes = Number(result.wasmMemoryBytes) || wasmMemoryBytes;
   document.querySelector("#wasm-memory-use").textContent = bytesLabel(wasmMemoryBytes);
   document.querySelector("#memory-use").textContent = bytesLabel(chainMemoryBytes);
-  updateNamControls();
-  updateNamModelStatus();
+  updateNamControls(slotIndex);
+  updateNamModelStatus(slotIndex);
   renderLoadRows(null);
   return result;
 }
 
-function updateNamControls() {
-  const loadedInCurrentChain = Boolean(
-    selectedNamModelFile && workletNode && namModelWorkletNode === workletNode,
-  );
-  namModelFileInput.disabled = Boolean(activeSource) || !decodedAudio;
-  namModelQualityInput.disabled = Boolean(activeSource);
-  namModelQualityInput.value = namModelQuality;
-  namModelEnabledInput.disabled = !loadedInCurrentChain;
-  namInputCompensationInput.disabled = !loadedInCurrentChain;
-  namToneTiltInput.disabled = !loadedInCurrentChain;
-  namInputCompensationInput.value = String(namInputCompensationDb);
-  namInputCompensationValue.value = `${namInputCompensationDb.toFixed(1)} dB`;
-  namToneTiltInput.value = String(namToneTiltGainDb);
-  namToneTiltValue.value = `${namToneTiltGainDb.toFixed(1)} dB`;
-  namModelEnabledInput.checked = namModelDesiredEnabled;
+function updateNamControls(slotIndex = null) {
+  const slotIndices = slotIndex === null
+    ? namSlotControls.map((_, index) => index) : [slotIndex];
+  for (const index of slotIndices) {
+    const slot = namSlotState(index);
+    const controls = namSlotControls[index];
+    const loadedInCurrentChain = Boolean(
+      slot.file && workletNode && slot.workletNode === workletNode,
+    );
+    controls.file.disabled = Boolean(activeSource) || !decodedAudio;
+    controls.quality.disabled = Boolean(activeSource);
+    controls.quality.value = slot.modelQuality;
+    controls.enabled.disabled = !loadedInCurrentChain;
+    controls.compensation.disabled = !loadedInCurrentChain;
+    controls.toneTilt.disabled = !loadedInCurrentChain;
+    controls.compensation.value = String(slot.inputCompensationDb);
+    controls.compensationValue.value = `${slot.inputCompensationDb.toFixed(1)} dB`;
+    controls.toneTilt.value = String(slot.toneTiltGainDb);
+    controls.toneTiltValue.value = `${slot.toneTiltGainDb.toFixed(1)} dB`;
+    controls.enabled.checked = slot.desiredEnabled;
+  }
 }
 
-function updateNamModelStatus() {
-  if (!selectedNamModelFile) {
-    setLocalizedStatus(namModelStatus, appLocaleCatalog, "nam.status.empty");
+function updateNamModelStatus(slotIndex = null) {
+  if (slotIndex === null) {
+    namSlotControls.forEach((_, index) => updateNamModelStatus(index));
     return;
   }
-  const hash = namModelFileHash === "unavailable"
+  const slot = namSlotState(slotIndex);
+  const controls = namSlotControls[slotIndex];
+  if (!slot.file) {
+    setLocalizedStatus(controls.status, appLocaleCatalog, "nam.status.empty");
+    return;
+  }
+  const hash = slot.fileHash === "unavailable"
     ? { localeKey: "nam.status.hashUnavailable" }
-    : `SHA-256 ${namModelFileHash}`;
-  const qualityKey = namModelQuality === "lite" && !namModelQualityApplied
+    : `SHA-256 ${slot.fileHash}`;
+  const qualityKey = slot.modelQuality === "lite" && !slot.qualityApplied
     ? "nam.status.quality.liteUnsupported"
-    : `nam.status.quality.${namModelQuality}`;
-  setLocalizedStatus(namModelStatus, appLocaleCatalog, "nam.status.loaded", {
-    name: selectedNamModelFile.name,
-    size: bytesLabel(selectedNamModelFile.size),
+    : `nam.status.quality.${slot.modelQuality}`;
+  setLocalizedStatus(controls.status, appLocaleCatalog, "nam.status.loaded", {
+    name: slot.file.name,
+    size: bytesLabel(slot.file.size),
     hash,
     quality: { localeKey: qualityKey },
-    state: { localeKey: namModelDesiredEnabled ? "nam.status.enabled" : "nam.status.bypassed" },
-    inputDb: namInputCompensationDb.toFixed(1),
-    tiltDb: namToneTiltGainDb.toFixed(1),
-    normalization: { localeKey: namPostProcessing?.normalization_enabled
+    state: { localeKey: slot.desiredEnabled ? "nam.status.enabled" : "nam.status.bypassed" },
+    inputDb: slot.inputCompensationDb.toFixed(1),
+    tiltDb: slot.toneTiltGainDb.toFixed(1),
+    normalization: { localeKey: slot.postProcessing?.normalization_enabled
       ? "nam.status.normalization.on" : "nam.status.normalization.off" },
-    ampEq: { localeKey: namPostProcessing?.amp_eq_enabled
+    ampEq: { localeKey: slot.postProcessing?.amp_eq_enabled
       ? "nam.status.ampEq.on" : "nam.status.ampEq.off" },
   });
 }
 
-async function loadNamModelFile(file) {
+async function loadNamModelFile(file, slotIndex = 0) {
   if (!file) return;
+  const slot = namSlotState(slotIndex);
+  const controls = namSlotControls[slotIndex];
   if (!decodedAudio) throw new Error("Choose a guitar audio file before loading a NAM model.");
   if (activeSource) throw new Error("Stop playback before loading or replacing a NAM model.");
   if (file.size === 0 || file.size > 16 * 1024 * 1024) {
     throw new Error("NAM model files must be non-empty and no larger than 16 MiB.");
   }
   await prepareProcessor();
-  const { result, fileHash } = await uploadNamModelToWorklet(file);
-  selectedNamModelFile = file;
-  namModelQuality = result.modelQuality === "lite" ? "lite" : "full";
-  namModelQualityApplied = result.slimmableQualityApplied === true;
-  namModelDesiredEnabled = false;
-  namModelFileHash = fileHash;
-  namModelMemoryBytes = Number(result.modelMemoryBytes) || 0;
-  namModelEnabledInput.checked = false;
-  updateNamModelStatus();
-  updateNamControls();
+  const { result, fileHash } = await uploadNamModelToWorklet(
+    file, slot.modelQuality, slotIndex,
+  );
+  slot.file = file;
+  slot.desiredEnabled = false;
+  slot.fileHash = fileHash;
+  slot.memoryBytes = Number(result.slotMemoryBytes) || Number(result.modelMemoryBytes) || 0;
+  controls.enabled.checked = false;
+  updateNamModelStatus(slotIndex);
+  updateNamControls(slotIndex);
   renderLoadRows(null);
   window.dispatchEvent(new CustomEvent("multifx-browser-nam-model-loaded", {
     detail: {
       file, sha256: fileHash, byteLength: file.size,
-      modelQuality: namModelQuality,
-      slimmableQualityApplied: namModelQualityApplied,
+      slotIndex,
+      slotLoaded: true,
+      slotEnabled: false,
+      slotMemoryBytes: slot.memoryBytes,
+      modelMemoryBytes: Number(result.modelMemoryBytes) || slot.memoryBytes,
+      activeNamSlotCount: Number(result.activeNamSlotCount) || 0,
+      modelQuality: slot.modelQuality,
+      slimmableQualityApplied: slot.qualityApplied,
     },
   }));
+  return { result, fileHash };
 }
 
-async function setNamModelQualityFromControl() {
-  const requested = String(namModelQualityInput.value);
+async function setNamModelQualityFromControl(slotIndex = 0) {
+  const slot = namSlotState(slotIndex);
+  const controls = namSlotControls[slotIndex];
+  const requested = String(controls.quality.value);
   if (requested !== "full" && requested !== "lite") {
-    namModelQualityInput.value = namModelQuality;
-    setLocalizedStatus(namModelStatus, appLocaleCatalog, "nam.status.quality.choose");
+    controls.quality.value = slot.modelQuality;
+    setLocalizedStatus(controls.status, appLocaleCatalog, "nam.status.quality.choose");
     return null;
   }
   if (activeSource) {
-    namModelQualityInput.value = namModelQuality;
-    setLocalizedStatus(namModelStatus, appLocaleCatalog, "nam.status.quality.stopPlayback");
+    controls.quality.value = slot.modelQuality;
+    setLocalizedStatus(controls.status, appLocaleCatalog, "nam.status.quality.stopPlayback");
     return null;
   }
-  if (requested === namModelQuality) return null;
-  const previous = namModelQuality;
-  namModelQuality = requested;
-  if (selectedNamModelFile && namModelWorkletNode === workletNode) {
+  if (requested === slot.modelQuality) return null;
+  const previous = slot.modelQuality;
+  slot.modelQuality = requested;
+  if (slot.file && slot.workletNode === workletNode) {
     try {
-      await loadNamModelFile(selectedNamModelFile);
+      await loadNamModelFile(slot.file, slotIndex);
     } catch (error) {
-      namModelQuality = previous;
-      namModelQualityInput.value = previous;
-      setLocalizedStatus(namModelStatus, appLocaleCatalog, "nam.status.qualityReloadRejected", {
-        name: selectedNamModelFile?.name ?? "",
+      slot.modelQuality = previous;
+      controls.quality.value = previous;
+      setLocalizedStatus(controls.status, appLocaleCatalog, "nam.status.qualityReloadRejected", {
+        name: slot.file?.name ?? "",
         error: error instanceof Error ? error.message : String(error),
       });
-      updateNamControls();
+      updateNamControls(slotIndex);
       return null;
     }
   } else {
-    updateNamControls();
-    updateNamModelStatus();
+    updateNamControls(slotIndex);
+    updateNamModelStatus(slotIndex);
   }
-  return { accepted: true, modelQuality: namModelQuality };
+  return { accepted: true, modelQuality: slot.modelQuality };
 }
 
-async function setNamModelEnabledFromControl() {
-  const requested = namModelEnabledInput.checked;
+async function setNamModelEnabledFromControl(slotIndex = 0) {
+  const slot = namSlotState(slotIndex);
+  const controls = namSlotControls[slotIndex];
+  const requested = controls.enabled.checked;
   try {
-    const result = await requestNamModelEnabled(requested);
-    updateNamModelStatus();
+    const result = await requestNamModelEnabled(requested, slotIndex);
+    updateNamModelStatus(slotIndex);
     return result;
   } catch (error) {
-    namModelEnabledInput.checked = namModelDesiredEnabled;
-    setUnlocalizedStatus(namModelStatus, error instanceof Error ? error.message : String(error));
+    controls.enabled.checked = slot.desiredEnabled;
+    setUnlocalizedStatus(controls.status, error instanceof Error ? error.message : String(error));
   }
 }
 
-async function setNamInputCompensationFromControl() {
-  const requested = Number(namInputCompensationInput.value);
+async function setNamInputCompensationFromControl(slotIndex = 0) {
+  const slot = namSlotState(slotIndex);
+  const controls = namSlotControls[slotIndex];
+  const requested = Number(controls.compensation.value);
   try {
-    return await requestNamInputCompensationDb(requested);
+    return await requestNamInputCompensationDb(requested, slotIndex);
   } catch (error) {
-    namInputCompensationInput.value = String(namInputCompensationDb);
-    namInputCompensationValue.value = `${namInputCompensationDb.toFixed(1)} dB`;
-    setUnlocalizedStatus(namModelStatus, error instanceof Error ? error.message : String(error));
+    controls.compensation.value = String(slot.inputCompensationDb);
+    controls.compensationValue.value = `${slot.inputCompensationDb.toFixed(1)} dB`;
+    setUnlocalizedStatus(controls.status, error instanceof Error ? error.message : String(error));
   }
 }
 
-async function setNamToneTiltFromControl() {
-  const requested = Number(namToneTiltInput.value);
+async function setNamToneTiltFromControl(slotIndex = 0) {
+  const slot = namSlotState(slotIndex);
+  const controls = namSlotControls[slotIndex];
+  const requested = Number(controls.toneTilt.value);
   try {
-    return await requestNamToneTiltGainDb(requested);
+    return await requestNamToneTiltGainDb(requested, slotIndex);
   } catch (error) {
-    namToneTiltInput.value = String(namToneTiltGainDb);
-    namToneTiltValue.value = `${namToneTiltGainDb.toFixed(1)} dB`;
-    setUnlocalizedStatus(namModelStatus, error instanceof Error ? error.message : String(error));
+    controls.toneTilt.value = String(slot.toneTiltGainDb);
+    controls.toneTiltValue.value = `${slot.toneTiltGainDb.toFixed(1)} dB`;
+    setUnlocalizedStatus(controls.status, error instanceof Error ? error.message : String(error));
   }
 }
 
@@ -15996,6 +16106,11 @@ function renderLoadRows(load) {
   }
   if (load) {
     const total = EFFECT_NAMES.length;
+    const loadedNamSlots = namSlotStates.filter((slot) => slot.file);
+    const enabledNamSlots = loadedNamSlots.filter((slot) => slot.desiredEnabled);
+    const namModelMemoryBytesTotal = loadedNamSlots.reduce(
+      (sum, slot) => sum + slot.memoryBytes, 0,
+    );
     rows.push([
       "Chromatic tuner analysis",
       `${(load.sums[total] / load.count).toFixed(3)}%`,
@@ -16015,12 +16130,12 @@ function renderLoadRows(load) {
       bytesLabel(outputDspMemoryBytes),
     ]);
     rows.push([
-      selectedNamModelFile
-        ? `NAM amp model (${namModelDesiredEnabled ? "enabled" : "bypassed; state follows input"})`
-        : "NAM amp model (not loaded)",
+      loadedNamSlots.length > 0
+        ? `NAM amp models (${loadedNamSlots.length} loaded, ${enabledNamSlots.length} enabled)`
+        : "NAM amp models (not loaded)",
       `${(load.sums[total + 5] / load.count).toFixed(3)}%`,
       `${load.peaks[total + 5].toFixed(3)}%`,
-      bytesLabel(namModelMemoryBytes),
+      bytesLabel(namModelMemoryBytesTotal),
     ]);
     rows.push([
       "Compressor gain-reduction meter",
@@ -16053,35 +16168,39 @@ fileInput.addEventListener("change", () => {
   loadTask.catch(() => {});
 });
 
-namModelFileInput.addEventListener("change", () => {
-  const file = namModelFileInput.files?.[0] || null;
-  loadNamModelFile(file).catch((error) => {
-    const message = error instanceof Error ? error.message : String(error);
-    window.dispatchEvent(new CustomEvent("multifx-browser-nam-model-load-failed", {
-      detail: { file, fileName: file?.name ?? "", message },
-    }));
-    updateNamModelStatus();
-    if (selectedNamModelFile) {
-      setLocalizedStatus(namModelStatus, appLocaleCatalog, "nam.status.replacementRejected", {
-        name: selectedNamModelFile.name,
-        error: message,
-      });
-    } else {
-      setLocalizedStatus(namModelStatus, appLocaleCatalog, "nam.status.loadRejected", {
-        error: message,
-      });
-    }
-  }).finally(() => {
-    namModelFileInput.value = "";
+namSlotControls.forEach((controls, slotIndex) => {
+  controls.file.addEventListener("change", () => {
+    const file = controls.file.files?.[0] || null;
+    loadNamModelFile(file, slotIndex).catch((error) => {
+      const message = error instanceof Error ? error.message : String(error);
+      const slot = namSlotState(slotIndex);
+      window.dispatchEvent(new CustomEvent("multifx-browser-nam-model-load-failed", {
+        detail: { file, fileName: file?.name ?? "", slotIndex, message },
+      }));
+      updateNamModelStatus(slotIndex);
+      if (slot.file) {
+        setLocalizedStatus(controls.status, appLocaleCatalog, "nam.status.replacementRejected", {
+          name: slot.file.name,
+          error: message,
+        });
+      } else {
+        setLocalizedStatus(controls.status, appLocaleCatalog, "nam.status.loadRejected", {
+          error: message,
+        });
+      }
+    }).finally(() => {
+      controls.file.value = "";
+    });
   });
+  controls.enabled.addEventListener("change", () =>
+    setNamModelEnabledFromControl(slotIndex));
+  controls.quality.addEventListener("change", () =>
+    setNamModelQualityFromControl(slotIndex));
+  controls.compensation.addEventListener("change", () =>
+    setNamInputCompensationFromControl(slotIndex));
+  controls.toneTilt.addEventListener("change", () =>
+    setNamToneTiltFromControl(slotIndex));
 });
-
-namModelEnabledInput.addEventListener("change", setNamModelEnabledFromControl);
-namModelQualityInput.addEventListener("change", setNamModelQualityFromControl);
-namInputCompensationInput.addEventListener(
-  "change", setNamInputCompensationFromControl,
-);
-namToneTiltInput.addEventListener("change", setNamToneTiltFromControl);
 updateNamControls();
 updateNamModelStatus();
 
@@ -49026,6 +49145,8 @@ async function runNamModelWorkletBrowserSmokeTest(
     throw new Error("Browser NAM playback test requires the isolated stereo guitar capture route.");
   }
   if (selectedNamModelFile || namModelWorkletNode || namModelDesiredEnabled ||
+      namSlotState(1).file || namSlotState(1).workletNode ||
+      namSlotState(1).desiredEnabled ||
       namModelEnabledInput.checked || !namModelEnabledInput.disabled ||
       namInputCompensationDb !== 0 || namInputCompensationInput.value !== "0" ||
       !namInputCompensationInput.disabled) {
@@ -50062,16 +50183,39 @@ async function runNamModelWorkletBrowserSmokeTest(
   }
 
   const slot0ModelMemoryBytes = namModelMemoryBytes;
-  const secondSlotBytes = modelBytes.slice(0);
-  const secondSlotLoad = await requestNamModelMessage("nam-model-load", {
-    slotIndex: 1,
-    buffer: secondSlotBytes,
-    inputCompensationDb: 0,
-    toneTiltGainDb: 0,
-    modelFileSha256: exactModelHash,
-    modelQuality: "full",
-    namPostProcessing: { ...namPostProcessing },
-  }, [secondSlotBytes]);
+  const slot1FileInput = namSlotControls[1].file;
+  const secondSlotLoad = await new Promise((resolve, reject) => {
+    const cleanup = () => {
+      clearTimeout(timeout);
+      window.removeEventListener("multifx-browser-nam-model-loaded", onLoaded);
+      window.removeEventListener("multifx-browser-nam-model-load-failed", onFailed);
+    };
+    const onLoaded = (event) => {
+      if (event.detail?.slotIndex !== 1) return;
+      cleanup();
+      resolve(event.detail);
+    };
+    const onFailed = (event) => {
+      if (event.detail?.slotIndex !== 1) return;
+      cleanup();
+      reject(new Error(event.detail.message || "Second NAM slot load failed."));
+    };
+    const timeout = setTimeout(() => {
+      cleanup();
+      reject(new Error("Timed out loading the second NAM slot through its visible control."));
+    }, 10000);
+    window.addEventListener("multifx-browser-nam-model-loaded", onLoaded);
+    window.addEventListener("multifx-browser-nam-model-load-failed", onFailed);
+    try {
+      const transfer = new DataTransfer();
+      transfer.items.add(modelFile);
+      slot1FileInput.files = transfer.files;
+      slot1FileInput.dispatchEvent(new Event("change", { bubbles: true }));
+    } catch (error) {
+      cleanup();
+      reject(error);
+    }
+  });
   if (secondSlotLoad.slotIndex !== 1 || secondSlotLoad.slotLoaded !== true ||
       secondSlotLoad.slotEnabled !== false || secondSlotLoad.modelQuality !== "full" ||
       secondSlotLoad.slotMemoryBytes <= 0 ||
@@ -50080,6 +50224,22 @@ async function runNamModelWorkletBrowserSmokeTest(
       secondSlotLoad.activeNamSlotCount !== 0 ||
       workletNode !== nodeAtStart || activeSource !== null) {
     throw new Error(`The production AudioWorklet did not load the second NAM slot independently: ${JSON.stringify({ secondSlotLoad, slot0ModelMemoryBytes, sameWorklet: workletNode === nodeAtStart })}.`);
+  }
+  const combinedSlotModelMemoryBytes =
+    slot0ModelMemoryBytes + secondSlotLoad.slotMemoryBytes;
+  renderLoadRows({
+    sums: new Array(EFFECT_NAMES.length + 6).fill(0),
+    peaks: new Array(EFFECT_NAMES.length + 6).fill(0),
+    count: 1,
+    blockFrames: 128,
+    sampleRate: 48000,
+  });
+  const combinedNamRow = [...loadRows.querySelectorAll("tr")].find((row) =>
+    row.cells[0]?.textContent.startsWith("NAM amp models ("));
+  if (!combinedNamRow ||
+      combinedNamRow.cells[0].textContent !== "NAM amp models (2 loaded, 0 enabled)" ||
+      combinedNamRow.cells[3].textContent !== bytesLabel(combinedSlotModelMemoryBytes)) {
+    throw new Error(`The browser DSP table did not report both loaded NAM slots and their combined memory: ${JSON.stringify({ name: combinedNamRow?.cells[0]?.textContent, memory: combinedNamRow?.cells[3]?.textContent, combinedSlotModelMemoryBytes })}.`);
   }
   const thirdSlotBytes = modelBytes.slice(0);
   let thirdSlotRejected = false;
@@ -50107,12 +50267,8 @@ async function runNamModelWorkletBrowserSmokeTest(
       inputCompensationDb: -3,
     },
   );
-  const slot1Compensation = await requestNamModelMessage(
-    "nam-model-input-compensation", {
-      slotIndex: 1,
-      inputCompensationDb: 4,
-    },
-  );
+  namSlotControls[1].compensation.value = "4";
+  const slot1Compensation = await setNamInputCompensationFromControl(1);
   const slot0CompensationAfterSlot1 = await requestNamModelMessage(
     "nam-model-input-compensation", {
       slotIndex: 0,
@@ -50122,9 +50278,8 @@ async function runNamModelWorkletBrowserSmokeTest(
   const slot0ToneTilt = await requestNamModelMessage(
     "nam-model-tone-tilt", { slotIndex: 0, toneTiltGainDb: -2 },
   );
-  const slot1ToneTilt = await requestNamModelMessage(
-    "nam-model-tone-tilt", { slotIndex: 1, toneTiltGainDb: 2 },
-  );
+  namSlotControls[1].toneTilt.value = "2";
+  const slot1ToneTilt = await setNamToneTiltFromControl(1);
   const slot0ToneTiltAfterSlot1 = await requestNamModelMessage(
     "nam-model-tone-tilt", { slotIndex: 0, toneTiltGainDb: -2 },
   );
@@ -50139,9 +50294,8 @@ async function runNamModelWorkletBrowserSmokeTest(
 
   const dualSlotRun = await startCapture();
   await waitForSamples(8192);
-  const slot1Enabled = await requestNamModelMessage(
-    "nam-model-enable", { slotIndex: 1, enabled: true },
-  );
+  namSlotControls[1].enabled.checked = true;
+  const slot1Enabled = await setNamModelEnabledFromControl(1);
   await waitForSamples(16384);
   const bothSlotsEnabled = await requestNamModelMessage(
     "nam-model-enable", { slotIndex: 0, enabled: true },
@@ -50151,14 +50305,15 @@ async function runNamModelWorkletBrowserSmokeTest(
     "nam-model-enable", { slotIndex: 0, enabled: false },
   );
   await waitForSamples(32768);
-  const slot1Bypassed = await requestNamModelMessage(
-    "nam-model-enable", { slotIndex: 1, enabled: false },
-  );
+  namSlotControls[1].enabled.checked = false;
+  const slot1Bypassed = await setNamModelEnabledFromControl(1);
   await waitForSamples(40960);
   const dualSlotCapture = await finishCapture(dualSlotRun.startSequence);
   const dualSlotLoad = measureStage(
     dualSlotCapture.startSequence, dualSlotCapture.endSequence,
   );
+  const hasPreciseWorkletBudgetTiming =
+    readyState.timerResolution === "high-resolution";
   const dualSlotTransitions = [
     { slotIndex: 1, ...slot1Enabled },
     { slotIndex: 0, ...bothSlotsEnabled },
@@ -50193,7 +50348,8 @@ async function runNamModelWorkletBrowserSmokeTest(
       outputRms(dualSlotCapture.samples, 0,
         dualSlotCapture.sampleCount / 2) <= 1e-5 ||
       dualSlotLoad.callbacks === 0 ||
-      dualSlotLoad.maximumCallbackBudgetPercent >= 100 ||
+      (hasPreciseWorkletBudgetTiming &&
+        dualSlotLoad.maximumCallbackBudgetPercent >= 100) ||
       dualSlotTransitions.some((transition) =>
         transition.silentAudibleBlocks !== 0 ||
         !Number.isInteger(transition.captureSampleCount) ||
@@ -50314,6 +50470,9 @@ async function runNamModelWorkletBrowserSmokeTest(
       slot1ModelMemoryBytes: secondSlotLoad.slotMemoryBytes,
       callbackBudgetPercent: dualSlotLoad,
       callbackBudgetTimingResolution: readyState.timerResolution,
+      callbackBudgetVerdict: hasPreciseWorkletBudgetTiming
+        ? "measured against the callback budget"
+        : "unverified; coarse browser timer cannot resolve the callback deadline",
       callbackBudgetTimingNote: "HeadlessChrome's millisecond fallback quantizes short callback timings; this is not a precise sub-millisecond CPU profile.",
       transitions: dualSlotTransitions,
       silentAudibleTransitionBlocks: dualSlotTransitions.reduce(

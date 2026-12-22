@@ -1201,6 +1201,8 @@ export async function initializePresetLibrary() {
   });
 
   window.addEventListener(NAM_MODEL_LOADED_EVENT, (event) => {
+    const slotIndex = event.detail?.slotIndex;
+    if (slotIndex !== undefined && slotIndex !== 0) return;
     const { file, sha256, byteLength } = event.detail ?? {};
     currentNamAsset = file instanceof File && /^[0-9a-f]{64}$/u.test(sha256) &&
       Number.isSafeInteger(byteLength) && byteLength === file.size &&

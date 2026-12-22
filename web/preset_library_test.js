@@ -457,6 +457,14 @@ async function runFirstLoad() {
 
   const wrongModel = await createModelFile(71, "different-local-model.nam");
   await publishLoadedModel(wrongModel.file, wrongModel.sha256);
+  window.dispatchEvent(new CustomEvent(NAM_MODEL_LOADED_EVENT, {
+    detail: {
+      file: modelFile,
+      sha256: modelHash,
+      byteLength: modelFile.size,
+      slotIndex: 1,
+    },
+  }));
   includeNam.checked = true;
   dispatchLoadedPreset(namPresetFixture(2, modelHash));
   save.click();

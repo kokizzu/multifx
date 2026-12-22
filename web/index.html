@@ -92,37 +92,77 @@
         <div class="section-heading">
           <div>
             <p class="eyebrow" data-locale-key="nam.eyebrow">NAM · LOCAL MODEL</p>
-            <h3 data-locale-key="nam.title">Amplifier model</h3>
+            <h3 data-locale-key="nam.title">NAM amplifier models</h3>
           </div>
-          <span id="nam-model-status" class="status" role="status">No NAM model loaded</span>
         </div>
-        <label class="file-picker" for="nam-model-file">
-          <span class="file-icon" aria-hidden="true">NAM</span>
-          <span><strong data-locale-key="nam.load">Load local NAM model</strong><small data-locale-key="nam.fileHint">16 MiB maximum · supported A2 model shapes · stays on this device</small></span>
-          <input id="nam-model-file" type="file" accept=".nam,application/json">
-        </label>
-        <label class="control-row" for="nam-model-quality">
-          <span data-locale-key="nam.quality.label">NAM A2 model size</span>
-          <select id="nam-model-quality" aria-describedby="nam-model-quality-help">
-            <option value="full" selected data-locale-key="nam.quality.full">Full · maximum model size</option>
-            <option value="lite" data-locale-key="nam.quality.lite">Lite · lower processing cost</option>
-          </select>
-        </label>
-        <p class="hint" id="nam-model-quality-help" data-locale-key="nam.quality.help">Full is the default. Lite applies only to compatible slimmable A2 models; A1 and other models keep their normal behavior. A changed choice reloads the selected model while playback is stopped.</p>
-        <div class="transport" aria-label="NAM amp controls">
-          <label><input id="nam-model-enabled" type="checkbox" disabled> <span data-locale-key="nam.controls.enable">Enable NAM amp</span></label>
+        <div class="nam-slot-grid">
+          <section class="nam-slot-card" id="nam-slot-1" data-nam-slot="0" role="group" aria-labelledby="nam-slot-1-title">
+            <div class="section-heading">
+              <h4 id="nam-slot-1-title" data-locale-key="nam.slot.one">NAM slot 1</h4>
+              <span id="nam-model-status" class="status" role="status">No NAM model loaded</span>
+            </div>
+            <label class="file-picker" for="nam-model-file">
+              <span class="file-icon" aria-hidden="true">NAM</span>
+              <span><strong data-locale-key="nam.load">Load local NAM model</strong><small data-locale-key="nam.fileHint">16 MiB maximum · supported A2 model shapes · stays on this device</small></span>
+              <input id="nam-model-file" type="file" accept=".nam,application/json">
+            </label>
+            <label class="control-row" for="nam-model-quality">
+              <span data-locale-key="nam.quality.label">NAM A2 model size</span>
+              <select id="nam-model-quality" aria-describedby="nam-model-quality-help">
+                <option value="full" selected data-locale-key="nam.quality.full">Full · maximum model size</option>
+                <option value="lite" data-locale-key="nam.quality.lite">Lite · lower processing cost</option>
+              </select>
+            </label>
+            <p class="hint" id="nam-model-quality-help" data-locale-key="nam.quality.help">Full is the default. Lite applies only to compatible slimmable A2 models; A1 and other models keep their normal behavior. A changed choice reloads the selected model while playback is stopped.</p>
+            <div class="transport">
+              <label><input id="nam-model-enabled" type="checkbox" disabled> <span data-locale-key="nam.controls.enable">Enable NAM amp</span></label>
+            </div>
+            <label class="control-row" for="nam-input-compensation">
+              <span data-locale-key="nam.compensation.label">Model input compensation</span>
+              <input id="nam-input-compensation" type="range" min="-24" max="24" step="0.1" value="0" disabled>
+              <output id="nam-input-compensation-value" for="nam-input-compensation">0 dB</output>
+            </label>
+            <label class="control-row" for="nam-tone-tilt">
+              <span data-locale-key="nam.toneTilt.label">Per-NAM Tone Tilt · 1 kHz pivot</span>
+              <input id="nam-tone-tilt" type="range" min="-6" max="6" step="0.1" value="0" disabled>
+              <output id="nam-tone-tilt-value" for="nam-tone-tilt">0 dB</output>
+            </label>
+            <p class="hint" data-locale-key="nam.transitionHelp">Stop playback before loading or replacing a model. New models start bypassed. Enable/bypass uses a 256-frame transition in the same Float32 chain. Bypass keeps model state current for smooth re-enable and therefore uses the model’s normal DSP time.</p>
+          </section>
+          <section class="nam-slot-card" id="nam-slot-2" data-nam-slot="1" role="group" aria-labelledby="nam-slot-2-title">
+            <div class="section-heading">
+              <h4 id="nam-slot-2-title" data-locale-key="nam.slot.two">NAM slot 2</h4>
+              <span id="nam-model-status-2" class="status" role="status">No NAM model loaded</span>
+            </div>
+            <label class="file-picker" for="nam-model-file-2">
+              <span class="file-icon" aria-hidden="true">NAM</span>
+              <span><strong data-locale-key="nam.load">Load local NAM model</strong><small data-locale-key="nam.fileHint">16 MiB maximum · supported A2 model shapes · stays on this device</small></span>
+              <input id="nam-model-file-2" type="file" accept=".nam,application/json">
+            </label>
+            <label class="control-row" for="nam-model-quality-2">
+              <span data-locale-key="nam.quality.label">NAM A2 model size</span>
+              <select id="nam-model-quality-2" aria-describedby="nam-model-quality-help-2">
+                <option value="full" selected data-locale-key="nam.quality.full">Full · maximum model size</option>
+                <option value="lite" data-locale-key="nam.quality.lite">Lite · lower processing cost</option>
+              </select>
+            </label>
+            <p class="hint" id="nam-model-quality-help-2" data-locale-key="nam.quality.help">Full is the default. Lite applies only to compatible slimmable A2 models; A1 and other models keep their normal behavior. A changed choice reloads the selected model while playback is stopped.</p>
+            <div class="transport">
+              <label><input id="nam-model-enabled-2" type="checkbox" disabled> <span data-locale-key="nam.controls.enable">Enable NAM amp</span></label>
+            </div>
+            <label class="control-row" for="nam-input-compensation-2">
+              <span data-locale-key="nam.compensation.label">Model input compensation</span>
+              <input id="nam-input-compensation-2" type="range" min="-24" max="24" step="0.1" value="0" disabled>
+              <output id="nam-input-compensation-value-2" for="nam-input-compensation-2">0 dB</output>
+            </label>
+            <label class="control-row" for="nam-tone-tilt-2">
+              <span data-locale-key="nam.toneTilt.label">Per-NAM Tone Tilt · 1 kHz pivot</span>
+              <input id="nam-tone-tilt-2" type="range" min="-6" max="6" step="0.1" value="0" disabled>
+              <output id="nam-tone-tilt-value-2" for="nam-tone-tilt-2">0 dB</output>
+            </label>
+            <p class="hint" data-locale-key="nam.transitionHelp">Stop playback before loading or replacing a model. New models start bypassed. Enable/bypass uses a 256-frame transition in the same Float32 chain. Bypass keeps model state current for smooth re-enable and therefore uses the model’s normal DSP time.</p>
+          </section>
         </div>
-        <label class="control-row" for="nam-input-compensation">
-          <span data-locale-key="nam.compensation.label">Model input compensation</span>
-          <input id="nam-input-compensation" type="range" min="-24" max="24" step="0.1" value="0" disabled>
-          <output id="nam-input-compensation-value" for="nam-input-compensation">0 dB</output>
-        </label>
-        <label class="control-row" for="nam-tone-tilt">
-          <span data-locale-key="nam.toneTilt.label">Per-NAM Tone Tilt · 1 kHz pivot</span>
-          <input id="nam-tone-tilt" type="range" min="-6" max="6" step="0.1" value="0" disabled>
-          <output id="nam-tone-tilt-value" for="nam-tone-tilt">0 dB</output>
-        </label>
-        <p class="hint" data-locale-key="nam.transitionHelp">Stop playback before loading or replacing a model. New models start bypassed. Enable/bypass uses a 256-frame transition in the same Float32 chain. Bypass keeps model state current for smooth re-enable and therefore uses the model’s normal DSP time.</p>
       </div>
     </section>
 

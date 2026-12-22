@@ -400,7 +400,8 @@ async function run() {
     const namLocalePacks = panelCatalog.available.filter((pack) =>
       pack.locale === "en" || pack.locale === "id");
     const namKeys = [
-      "nam.eyebrow", "nam.title", "nam.status.empty", "nam.load", "nam.fileHint",
+      "nam.eyebrow", "nam.title", "nam.slot.one", "nam.slot.two",
+      "nam.status.empty", "nam.load", "nam.fileHint",
       "nam.quality.label", "nam.quality.full", "nam.quality.lite", "nam.quality.help",
       "nam.controls.ariaLabel", "nam.controls.enable", "nam.compensation.label",
       "nam.toneTilt.label", "nam.transitionHelp", "nam.status.loaded",
@@ -413,6 +414,9 @@ async function run() {
       "nam.status.ampEq.on", "nam.status.ampEq.off",
     ];
     const namControls = [...(namPanel?.querySelectorAll("input, select") ?? [])];
+    const namSlotPanels = [...(namPanel?.querySelectorAll("[data-nam-slot]") ?? [])];
+    const namSlotControlCounts = namSlotPanels.map((slot) =>
+      slot.querySelectorAll("input, select").length);
     const namControlState = namControls.map((control) => ({
       value: control.value,
       checked: control.checked,
@@ -422,13 +426,17 @@ async function run() {
     const missingNamKeys = namKeys.filter((key) =>
       !namLocalePacks.every((pack) => typeof pack.messages[key] === "string"));
     assert(namPanel && namLocalePacks.length === 2 && missingNamKeys.length === 0 &&
-      namPanel.querySelectorAll("[data-locale-key]").length === 12 &&
+      namPanel.querySelectorAll("[data-locale-key]").length === 24 &&
       namPanel.getAttribute("data-locale-aria-label") === "nam.controls.ariaLabel" &&
-      namControls.length === 5,
+      namControls.length === 10 && namSlotPanels.length === 2 &&
+      namSlotPanels.map((slot) => slot.dataset.namSlot).join(",") === "0,1" &&
+      namSlotControlCounts.every((count) => count === 5),
     `Browser NAM panel labels, controls, and both locale packs should be covered: ${JSON.stringify({
       missingNamKeys,
       localeBindingCount: namPanel?.querySelectorAll("[data-locale-key]").length,
       controlCount: namControls.length,
+      slotCount: namSlotPanels.length,
+      slotControlCounts: namSlotControlCounts,
       localePackCount: namLocalePacks.length,
     })}`);
     applyLocaleBindings(namPanel.parentElement, panelCatalog);
