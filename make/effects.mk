@@ -204,6 +204,11 @@ test-preset-graph-runtime:
 test-wasapi-preset-graph-processor:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_wasapi_preset_graph_processor_tests --test-filter '^tabletfx_wasapi_preset_graph_processor_tests$$' --verbose
 
+# Portable PCM decode/Float32 callback/PCM encode regression for the WASAPI boundary.
+.PHONY: test-wasapi-pcm-boundary
+test-wasapi-pcm-boundary:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_wasapi_pcm_boundary_tests --test-filter '^tabletfx_wasapi_pcm_boundary_tests$$' --verbose
+
 .PHONY: test-windows-preset-host
 test-windows-preset-host: windows-cross-build
 	$(PYTHON) scripts/test_windows_preset_host.py

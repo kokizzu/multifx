@@ -5,6 +5,7 @@
 #endif
 
 #include "tabletfx/audio/wasapi_backend.hpp"
+#include "tabletfx/audio/wasapi_sample_codec.hpp"
 
 #include <windows.h>
 #include <initguid.h>
@@ -26,6 +27,7 @@
 #include <limits>
 #include <memory>
 #include <mutex>
+#include <span>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -137,6 +139,11 @@ struct AudioFormat final {
     bool is_float = false;
 };
 
+[[nodiscard]] constexpr detail::WasapiSampleFormat sample_codec_format(
+    const AudioFormat& format) noexcept {
+    return {format.bits_per_sample, format.is_float};
+}
+
 [[nodiscard]] bool describe_format(const WAVEFORMATEX* source, AudioFormat& output,
                                    std::string& error) {
     if (source == nullptr || source->nChannels == 0 || source->nChannels > 8 ||
@@ -178,90 +185,6 @@ struct AudioFormat final {
     output.block_align = source->nBlockAlign;
     output.is_float = is_float;
     return true;
-}
-
-[[nodiscard]] float read_pcm_sample(const std::byte* source, const AudioFormat& format) noexcept {
-    if (format.is_float) {
-        float value = 0.0F;
-        std::memcpy(&value, source, sizeof(value));
-        return std::isfinite(value) ? value : 0.0F;
-    }
-
-    switch (format.bits_per_sample) {
-    case 8: {
-        const auto value = static_cast<unsigned char>(*source);
-        return (static_cast<float>(value) - 128.0F) / 128.0F;
-    }
-    case 16: {
-        std::int16_t value = 0;
-        std::memcpy(&value, source, sizeof(value));
-        return static_cast<float>(value) / 32768.0F;
-    }
-    case 24: {
-        const auto* bytes = reinterpret_cast<const unsigned char*>(source);
-        std::int32_t value = static_cast<std::int32_t>(bytes[0]) |
-                             (static_cast<std::int32_t>(bytes[1]) << 8U) |
-                             (static_cast<std::int32_t>(bytes[2]) << 16U);
-        if ((value & 0x00800000) != 0) {
-            value |= static_cast<std::int32_t>(0xff000000U);
-        }
-        return static_cast<float>(value) / 8388608.0F;
-    }
-    case 32: {
-        std::int32_t value = 0;
-        std::memcpy(&value, source, sizeof(value));
-        return static_cast<float>(static_cast<double>(value) / 2147483648.0);
-    }
-    default:
-        return 0.0F;
-    }
-}
-
-void write_pcm_sample(std::byte* destination, const AudioFormat& format, float sample) noexcept {
-    if (!std::isfinite(sample)) {
-        sample = 0.0F;
-    }
-    if (format.is_float) {
-        std::memcpy(destination, &sample, sizeof(sample));
-        return;
-    }
-
-    const float bounded = std::clamp(sample, -1.0F, 1.0F);
-    switch (format.bits_per_sample) {
-    case 8: {
-        const auto value = static_cast<unsigned char>(std::clamp(
-            static_cast<long>(std::lround(bounded * 127.0F + 128.0F)), 0L, 255L));
-        std::memcpy(destination, &value, sizeof(value));
-        break;
-    }
-    case 16: {
-        const auto value = static_cast<std::int16_t>(std::clamp(
-            static_cast<long>(std::lround(bounded * 32768.0F)), -32768L, 32767L));
-        std::memcpy(destination, &value, sizeof(value));
-        break;
-    }
-    case 24: {
-        const long long quantized = std::clamp(
-            std::llround(static_cast<double>(bounded) * 8388608.0),
-            -8388608LL, 8388607LL);
-        const auto value = static_cast<std::int32_t>(quantized);
-        auto* bytes = reinterpret_cast<unsigned char*>(destination);
-        const auto unsigned_value = static_cast<std::uint32_t>(value);
-        bytes[0] = static_cast<unsigned char>(unsigned_value & 0xffU);
-        bytes[1] = static_cast<unsigned char>((unsigned_value >> 8U) & 0xffU);
-        bytes[2] = static_cast<unsigned char>((unsigned_value >> 16U) & 0xffU);
-        break;
-    }
-    case 32: {
-        const auto value = static_cast<std::int32_t>(std::clamp(
-            static_cast<double>(bounded) * 2147483648.0,
-            -2147483648.0, 2147483647.0));
-        std::memcpy(destination, &value, sizeof(value));
-        break;
-    }
-    default:
-        break;
-    }
 }
 
 } // namespace
@@ -819,6 +742,8 @@ struct WasapiBackend::Impl final {
             const bool silent = (flags & AUDCLNT_BUFFERFLAGS_SILENT) != 0;
             const auto* bytes = reinterpret_cast<const std::byte*>(raw_data);
             const std::size_t bytes_per_sample = input_format.bits_per_sample / 8U;
+            const detail::WasapiSampleFormat input_codec_format =
+                sample_codec_format(input_format);
             const auto drop_oldest_capture_frame = [this]() noexcept {
                 ring_read_frame = (ring_read_frame + 1U) % ring_capacity_frames;
                 --ring_count_frames;
@@ -866,9 +791,9 @@ struct WasapiBackend::Impl final {
                                 (frame_offset + frame) * input_format.channels + channel;
                             capture_ring[ring_offset + channel] = silent
                                 ? 0.0F
-                                : read_pcm_sample(
+                                : detail::wasapi_decode_validated_sample(
                                       bytes + sample_index * bytes_per_sample,
-                                      input_format);
+                                      input_codec_format);
                         }
                         ring_write_frame =
                             (ring_write_frame + 1U) % ring_capacity_frames;
@@ -877,18 +802,22 @@ struct WasapiBackend::Impl final {
                     frame_offset += chunk_frames;
                     continue;
                 }
-                for (std::size_t frame = 0U; frame < chunk_frames; ++frame) {
-                    for (std::uint16_t channel = 0U;
-                         channel < input_format.channels; ++channel) {
-                        const std::size_t sample_index =
-                            (frame_offset + frame) * input_format.channels + channel;
-                        capture_decode_scratch[
-                            frame * input_format.channels + channel] = silent
-                                ? 0.0F
-                                : read_pcm_sample(
-                                      bytes + sample_index * bytes_per_sample,
-                                      input_format);
-                    }
+                const std::size_t chunk_sample_count =
+                    chunk_frames * input_format.channels;
+                if (silent) {
+                    std::fill_n(capture_decode_scratch.data(), chunk_sample_count,
+                                0.0F);
+                } else if (!detail::wasapi_decode_interleaved(
+                               std::span<const std::byte>{
+                                   bytes + frame_offset * input_format.block_align,
+                                   chunk_frames * input_format.block_align},
+                               std::span<float>{capture_decode_scratch.data(),
+                                                chunk_sample_count},
+                               input_codec_format, input_format.channels,
+                               chunk_frames)) {
+                    client->ReleaseBuffer(frames);
+                    failure = "WASAPI capture PCM decode rejected the validated endpoint block";
+                    return false;
                 }
                 const std::size_t dropped = capture_rate_adapter.push(
                     capture_decode_scratch.data(), chunk_frames);
@@ -945,26 +874,23 @@ struct WasapiBackend::Impl final {
 
         auto* bytes = reinterpret_cast<std::byte*>(raw_data);
         const std::size_t max_frames = config.max_block_frames;
-        const std::size_t output_bytes_per_sample = output_format.bits_per_sample / 8U;
+        const detail::WasapiSampleFormat output_codec_format =
+            sample_codec_format(output_format);
         UINT32 offset = 0;
         bool callback_underflow = false;
-        const auto encode_output = [this, bytes, output_bytes_per_sample](
+        const auto encode_output = [this, bytes, output_codec_format](
                                        UINT32 device_offset, const float* samples,
                                        std::uint32_t frame_count) noexcept {
-            for (std::uint32_t frame = 0U; frame < frame_count; ++frame) {
-                const std::size_t scratch_offset =
-                    static_cast<std::size_t>(frame) * output_format.channels;
-                const std::size_t device_frame_offset =
-                    static_cast<std::size_t>(device_offset) + frame;
-                for (std::uint16_t channel = 0U;
-                     channel < output_format.channels; ++channel) {
-                    const std::size_t sample_index = scratch_offset + channel;
-                    write_pcm_sample(
-                        bytes + device_frame_offset * output_format.block_align +
-                            static_cast<std::size_t>(channel) * output_bytes_per_sample,
-                        output_format, samples[sample_index]);
-                }
-            }
+            const std::size_t sample_count =
+                static_cast<std::size_t>(frame_count) * output_format.channels;
+            const std::size_t byte_count =
+                static_cast<std::size_t>(frame_count) * output_format.block_align;
+            const std::size_t byte_offset =
+                static_cast<std::size_t>(device_offset) * output_format.block_align;
+            return detail::wasapi_encode_interleaved(
+                std::span<const float>{samples, sample_count},
+                std::span<std::byte>{bytes + byte_offset, byte_count},
+                output_codec_format, output_format.channels, frame_count);
         };
         while (offset < available) {
             const std::uint32_t frames = static_cast<std::uint32_t>(
@@ -992,7 +918,11 @@ struct WasapiBackend::Impl final {
                                      available_input < frames;
                 callback(callback_context, input_scratch.data(), input_format.channels,
                          output_scratch.data(), output_format.channels, frames);
-                encode_output(offset, output_scratch.data(), frames);
+                if (!encode_output(offset, output_scratch.data(), frames)) {
+                    failure = "WASAPI render PCM encode rejected the validated endpoint block";
+                    client->ReleaseBuffer(available, 0U);
+                    return false;
+                }
                 offset += frames;
                 continue;
             }
@@ -1044,7 +974,11 @@ struct WasapiBackend::Impl final {
                 }
             }
 
-            encode_output(offset, render_rate_scratch.data(), frames);
+            if (!encode_output(offset, render_rate_scratch.data(), frames)) {
+                failure = "WASAPI render PCM encode rejected the validated endpoint block";
+                client->ReleaseBuffer(available, 0U);
+                return false;
+            }
             offset += frames;
         }
         if (callback_underflow) {

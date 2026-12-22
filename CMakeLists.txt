@@ -978,6 +978,13 @@ if(BUILD_TESTING)
     add_test(NAME tabletfx_wasapi_preset_graph_processor_tests
         COMMAND tabletfx_wasapi_preset_graph_processor_tests)
 
+    add_executable(tabletfx_wasapi_pcm_boundary_tests
+        tests/test_wasapi_pcm_boundary.cpp)
+    target_link_libraries(tabletfx_wasapi_pcm_boundary_tests
+        PRIVATE tabletfx_core)
+    add_test(NAME tabletfx_wasapi_pcm_boundary_tests
+        COMMAND tabletfx_wasapi_pcm_boundary_tests)
+
     add_executable(tabletfx_nam_model_inspector_tests
         tests/test_nam_model_inspector.cpp)
     target_link_libraries(tabletfx_nam_model_inspector_tests
