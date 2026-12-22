@@ -2380,6 +2380,23 @@ verify-tonegrid-browser-multi-nam-worklet-checkpoint:
 test-tonegrid-browser-multi-nam-worklet-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_browser_multi_nam_worklet_checkpoint.py
 
+# Visible browser NAM slot controls, separate from saved-preset binding.
+.PHONY: plan-tonegrid-browser-multi-nam-ui-checkpoint \
+	apply-tonegrid-browser-multi-nam-ui-checkpoint \
+	verify-tonegrid-browser-multi-nam-ui-checkpoint \
+	test-tonegrid-browser-multi-nam-ui-checkpoint
+plan-tonegrid-browser-multi-nam-ui-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_multi_nam_ui_checkpoint.py plan
+
+apply-tonegrid-browser-multi-nam-ui-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_multi_nam_ui_checkpoint.py apply
+
+verify-tonegrid-browser-multi-nam-ui-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_multi_nam_ui_checkpoint.py verify
+
+test-tonegrid-browser-multi-nam-ui-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_browser_multi_nam_ui_checkpoint.py
+
 # Native A2 NAM runtime research ledger, separate from host integration work.
 .PHONY: plan-tonegrid-nam-runtime-checkpoint \
 	apply-tonegrid-nam-runtime-checkpoint \
