@@ -51,6 +51,12 @@ latency, and memory reporting aligned across the interface and DSP.
   saved browser presets may contain at most two trailing NAM stages. Bind each
   stage by stable stage ID to its exact-hash model asset and its own Full/Lite,
   enable, input-compensation, Tone Tilt, normalization, and Amp EQ values.
+  The browser's loaded-copy editor captures supported per-stage NAM changes in
+  the preset base and named scenes by stable stage ID, then preserves those
+  values and exact asset hashes through local IndexedDB save and reopen. This
+  edit and persistence path adds 0% audio-callback DSP, 0 B callback audio
+  memory, no endpoint/inter-effect conversion, and no playback latency; an
+  explicit Apply remains on the existing prepared Worklet transition path.
   Deduplicate identical local model bytes by hash and keep those bytes in the
   local library rather than shared preset JSON. Restore or prewarm models only
   while playback is stopped. Apply preset and scene changes at a Worklet

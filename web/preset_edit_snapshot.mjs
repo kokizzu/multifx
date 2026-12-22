@@ -211,10 +211,20 @@ export function mergeBrowserPresetEditSnapshots(
   const result = clone(documentValue);
   const baseSnapshot = snapshots.get("") ?? null;
   const stagesByEffect = new Map(result.stages.map((stage) => [stage.effect_id, stage]));
+  const stagesById = new Map(result.stages.map((stage) => [stage.id, stage]));
+  const requireNamStage = (stageId, label) => {
+    const stage = stagesById.get(stageId);
+    if (!stage || stage.effect_id !== "nam-amp") {
+      throw new Error(`${label} references missing or unsupported NAM stage '${stageId}'.`);
+    }
+    return stage;
+  };
   const applyBaseSnapshot = (snapshot) => {
     ensureDeltaRecord(snapshot, "Base preset edit snapshot");
     ensureDeltaRecord(snapshot.enabledByEffect ?? {}, "Base enabled edits");
+    ensureDeltaRecord(snapshot.enabledByStageId ?? {}, "Base stage-enabled edits");
     ensureDeltaRecord(snapshot.parametersByEffect ?? {}, "Base parameter edits");
+    ensureDeltaRecord(snapshot.parametersByStageId ?? {}, "Base stage-parameter edits");
     for (const [effectId, enabled] of Object.entries(snapshot.enabledByEffect ?? {})) {
       const stage = stagesByEffect.get(effectId);
       if (stage && Object.hasOwn(effectIndex, effectId) && effectId !== "nam-amp") {
@@ -227,6 +237,19 @@ export function mergeBrowserPresetEditSnapshots(
       if (stage && Object.hasOwn(effectIndex, effectId) && effectId !== "nam-amp") {
         setStageParameters(stage, updates, result, parameterDefaults);
       }
+    }
+    for (const [stageId, enabled] of Object.entries(snapshot.enabledByStageId ?? {})) {
+      const stage = requireNamStage(stageId, "Base NAM enabled edit");
+      if (typeof enabled !== "boolean") {
+        throw new Error("Preset NAM stage enabled edits must be boolean.");
+      }
+      stage.enabled = enabled;
+    }
+    for (const [stageId, updates] of Object.entries(snapshot.parametersByStageId ?? {})) {
+      setStageParameters(
+        requireNamStage(stageId, "Base NAM parameter edit"),
+        updates, result, parameterDefaults,
+      );
     }
     const outputDspUpdates = snapshot.outputDsp ?? {};
     ensureDeltaRecord(outputDspUpdates, "Base output DSP edits");
@@ -244,8 +267,14 @@ export function mergeBrowserPresetEditSnapshots(
     stage.effect_id === "nam-amp"
       ? null : stageParameterValues(stage, result, parameterDefaults),
   ]));
+  const baseValuesByStageId = new Map(result.stages.map((stage) => [
+    stage.id, stageParameterValues(stage, result, parameterDefaults),
+  ]));
   const baseEnabledByEffect = new Map(result.stages.map((stage) => [
     stage.effect_id, stage.enabled,
+  ]));
+  const baseEnabledByStageId = new Map(result.stages.map((stage) => [
+    stage.id, stage.enabled,
   ]));
   const baseOutputDsp = result.schema_version >= 3
     ? clone(result.output_dsp) : null;
@@ -256,7 +285,9 @@ export function mergeBrowserPresetEditSnapshots(
     if (!scene) throw new Error(`Preset edit snapshot references unknown scene '${sceneId}'.`);
     ensureDeltaRecord(snapshot, `Scene '${sceneId}' edit snapshot`);
     ensureDeltaRecord(snapshot.enabledByEffect ?? {}, `Scene '${sceneId}' enabled edits`);
+    ensureDeltaRecord(snapshot.enabledByStageId ?? {}, `Scene '${sceneId}' stage-enabled edits`);
     ensureDeltaRecord(snapshot.parametersByEffect ?? {}, `Scene '${sceneId}' parameter edits`);
+    ensureDeltaRecord(snapshot.parametersByStageId ?? {}, `Scene '${sceneId}' stage-parameter edits`);
     for (const [effectId, enabled] of Object.entries(snapshot.enabledByEffect ?? {})) {
       const stage = stagesByEffect.get(effectId);
       if (!stage || !Object.hasOwn(effectIndex, effectId) || effectId === "nam-amp") continue;
@@ -274,11 +305,39 @@ export function mergeBrowserPresetEditSnapshots(
         scene.overrides = scene.overrides.filter((candidate) => candidate !== override);
       }
     }
+    for (const [stageId, enabled] of Object.entries(snapshot.enabledByStageId ?? {})) {
+      const stage = requireNamStage(stageId, `Scene '${sceneId}' NAM enabled edit`);
+      if (typeof enabled !== "boolean") {
+        throw new Error("Preset scene NAM stage enabled edits must be boolean.");
+      }
+      let override = sceneOverrideFor(scene, stageId);
+      if (enabled === baseEnabledByStageId.get(stageId)) {
+        if (override && override.parameters.length > 0) {
+          override.enabled = enabled;
+        } else if (override) {
+          delete override.enabled;
+        }
+      } else if (!override) {
+        override = { stage_id: stageId, parameters: [], enabled };
+        scene.overrides.push(override);
+      } else {
+        override.enabled = enabled;
+      }
+      if (override?.parameters?.length === 0 && override.enabled === undefined) {
+        scene.overrides = scene.overrides.filter((candidate) => candidate !== override);
+      }
+    }
     for (const [effectId, updates] of Object.entries(snapshot.parametersByEffect ?? {})) {
       const stage = stagesByEffect.get(effectId);
       if (!stage || !Object.hasOwn(effectIndex, effectId) || effectId === "nam-amp") continue;
       setSceneStageParameters(
         scene, stage, updates, baseValuesByEffect.get(effectId) ?? {}, result,
+      );
+    }
+    for (const [stageId, updates] of Object.entries(snapshot.parametersByStageId ?? {})) {
+      const stage = requireNamStage(stageId, `Scene '${sceneId}' NAM parameter edit`);
+      setSceneStageParameters(
+        scene, stage, updates, baseValuesByStageId.get(stageId) ?? {}, result,
       );
     }
     if (snapshot.outputDsp && Object.keys(snapshot.outputDsp).length > 0) {

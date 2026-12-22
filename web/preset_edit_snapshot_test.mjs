@@ -53,7 +53,17 @@ function fixture() {
 }
 
 function parameterDefaults(stage) {
-  return Object.fromEntries(stage.parameters.map(({ id, value }) => [id, value]));
+  const values = Object.fromEntries(stage.parameters.map(({ id, value }) => [id, value]));
+  return stage.effect_id === "nam-amp"
+    ? {
+      input_compensation_db: 0,
+      tone_tilt_gain_db: 0,
+      normalization_enabled: false,
+      normalization_trim_db: 0,
+      model_quality: "full",
+      ...values,
+    }
+    : values;
 }
 
 test("merges a base edit and active-scene override without changing the source or NAM reference", () => {
@@ -75,6 +85,108 @@ test("merges a base edit and active-scene override without changing the source o
   assert.equal(result.scenes[0].overrides[0].parameters[0].value, 0.7);
   assert.deepEqual(result.assets, source.assets);
   assert.deepEqual(result.scenes[0].overrides[1], original.scenes[0].overrides[1]);
+  assert.deepEqual(source, original);
+});
+
+test("merges per-stage NAM controls by stable ID without moving exact asset bindings", () => {
+  const source = fixture();
+  source.stages[1].parameters.push(
+    { id: "tone_tilt_gain_db", type: "number", value: 0 },
+    { id: "normalization_enabled", type: "boolean", value: false },
+    { id: "normalization_trim_db", type: "number", value: 0 },
+    { id: "model_quality", type: "choice", value: "full" },
+    { id: "model_quality_sha256", type: "string", value: "a".repeat(64) },
+  );
+  source.assets.push({
+    id: "asset-2",
+    kind: "nam-model",
+    sha256: "b".repeat(64),
+    provenance: { source: "local two", attribution: "Test creator two" },
+  });
+  source.stages.push({
+    id: "stage-nam-2",
+    effect_id: "nam-amp",
+    effect_version: 2,
+    enabled: true,
+    parameters: [
+      { id: "asset_id", type: "asset-ref", value: "asset-2" },
+      { id: "input_compensation_db", type: "number", value: -1 },
+      { id: "tone_tilt_gain_db", type: "number", value: 0 },
+      { id: "normalization_enabled", type: "boolean", value: true },
+      { id: "normalization_trim_db", type: "number", value: -3.5 },
+      { id: "model_quality", type: "choice", value: "lite" },
+      { id: "model_quality_sha256", type: "string", value: "b".repeat(64) },
+    ],
+  });
+  const original = structuredClone(source);
+  const stageOneUpdates = {
+    input_compensation_db: 6,
+    tone_tilt_gain_db: 0,
+    normalization_enabled: true,
+    normalization_trim_db: 2.5,
+    model_quality: "lite",
+  };
+  const result = mergeBrowserPresetEditSnapshots(source, new Map([
+    ["", {
+      enabledByEffect: {},
+      enabledByStageId: { "stage-nam-1": false },
+      parametersByEffect: {},
+      parametersByStageId: {
+        "stage-nam-1": stageOneUpdates,
+        "stage-nam-2": { input_compensation_db: -4 },
+      },
+      outputDsp: {},
+    }],
+    ["scene-one", {
+      enabledByEffect: {},
+      enabledByStageId: { "stage-nam-1": true },
+      parametersByEffect: {},
+      parametersByStageId: { "stage-nam-1": { tone_tilt_gain_db: -2 } },
+      outputDsp: {},
+    }],
+  ]), {
+    effectIndex: { "nam-amp": 164 },
+    parameterDefaults,
+  });
+  const stage = (documentValue, id) => documentValue.stages.find((item) => item.id === id);
+  const parameter = (documentValue, stageId, id) =>
+    stage(documentValue, stageId).parameters.find((item) => item.id === id)?.value;
+  const override = (documentValue, stageId) =>
+    documentValue.scenes[0].overrides.find((item) => item.stage_id === stageId);
+  assert.equal(stage(result, "stage-nam-1").enabled, false);
+  assert.equal(parameter(result, "stage-nam-1", "input_compensation_db"), 6);
+  assert.equal(parameter(result, "stage-nam-1", "normalization_enabled"), true);
+  assert.equal(parameter(result, "stage-nam-1", "normalization_trim_db"), 2.5);
+  assert.equal(parameter(result, "stage-nam-1", "model_quality"), "lite");
+  assert.equal(parameter(result, "stage-nam-2", "input_compensation_db"), -4);
+  assert.equal(parameter(result, "stage-nam-2", "normalization_trim_db"), -3.5);
+  assert.equal(stage(result, "stage-nam-2").enabled, true);
+  assert.equal(override(result, "stage-nam-1").enabled, true);
+  assert.equal(override(result, "stage-nam-1").parameters.find((item) =>
+    item.id === "tone_tilt_gain_db")?.value, -2);
+  assert.equal(parameter(result, "stage-nam-1", "asset_id"), "asset-1");
+  assert.equal(parameter(result, "stage-nam-2", "asset_id"), "asset-2");
+  assert.deepEqual(result.assets, source.assets);
+  assert.deepEqual(source, original);
+});
+
+test("rejects NAM edit snapshots that reference a missing or non-NAM stage ID", () => {
+  const source = fixture();
+  const original = structuredClone(source);
+  for (const stageId of ["missing-stage", "stage-mbc-1"]) {
+    assert.throws(() => mergeBrowserPresetEditSnapshots(source, new Map([
+      ["", {
+        enabledByEffect: {},
+        enabledByStageId: { [stageId]: false },
+        parametersByEffect: {},
+        parametersByStageId: {},
+        outputDsp: {},
+      }],
+    ]), {
+      effectIndex: { "nam-amp": 164 },
+      parameterDefaults,
+    }), /missing or unsupported NAM stage/u);
+  }
   assert.deepEqual(source, original);
 });
 

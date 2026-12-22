@@ -10947,13 +10947,14 @@ function browserPresetMultibandParameterSchemas(schemaVersion) {
 
 function browserPresetParameterValues(effectId, parameters, label,
                                       includeDefaults = true,
-                                      schemaVersion = 7) {
+                                      schemaVersion = 7,
+                                      stageVersion = 1) {
   if (!Array.isArray(parameters) || parameters.length > 64) {
     throw new Error(`${label} parameters must be a bounded array.`);
   }
   if (effectId === BROWSER_PRESET_NAM_EFFECT_ID) {
     return browserPresetNamParameterValues(
-      parameters, label, schemaVersion, includeDefaults,
+      parameters, label, schemaVersion, includeDefaults, stageVersion,
     );
   }
   const schemas = effectId === "compressor"
@@ -11537,6 +11538,25 @@ function browserPresetEditableSnapshot() {
   for (const [effectId, index] of Object.entries(BROWSER_PRESET_EFFECT_INDEX)) {
     if (index < scene.enabled.length) enabledByEffect[effectId] = scene.enabled[index];
   }
+  const enabledByStageId = {};
+  const parametersByStageId = {};
+  const namStages = (browserPresetDocument?.stages ?? []).filter(
+    (stage) => stage.effect_id === BROWSER_PRESET_NAM_EFFECT_ID,
+  );
+  for (const [slotIndex, stage] of namStages.entries()) {
+    const slot = namSlotState(slotIndex);
+    enabledByStageId[stage.id] = slot.desiredEnabled;
+    parametersByStageId[stage.id] = {
+      input_compensation_db: slot.inputCompensationDb,
+      ...slot.postProcessing,
+    };
+    if (browserPresetDocument.schema_version >= 7) {
+      parametersByStageId[stage.id].tone_tilt_gain_db = slot.toneTiltGainDb;
+    }
+    if (stage.effect_version === 2) {
+      parametersByStageId[stage.id].model_quality = slot.modelQuality;
+    }
+  }
   const graphicEq = scene.parameters[GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID];
   const parametersByEffect = {
     compressor: scene.parameters[STUDIO_COMPRESSOR_SCENE_EFFECT_ID],
@@ -11560,12 +11580,20 @@ function browserPresetEditableSnapshot() {
     [THREE_BAND_DRIVE_SCENE_EFFECT_ID]:
       scene.parameters[THREE_BAND_DRIVE_SCENE_EFFECT_ID],
   };
-  return { enabledByEffect, parametersByEffect, outputDsp: scene.outputDsp };
+  return {
+    enabledByEffect,
+    enabledByStageId,
+    parametersByEffect,
+    parametersByStageId,
+    outputDsp: scene.outputDsp,
+  };
 }
 
 function browserPresetSnapshotDelta(baseline, current) {
   const enabledByEffect = {};
+  const enabledByStageId = {};
   const parametersByEffect = {};
+  const parametersByStageId = {};
   for (const [effectId, enabled] of Object.entries(current.enabledByEffect)) {
     if (enabled !== baseline.enabledByEffect[effectId]) {
       enabledByEffect[effectId] = enabled;
@@ -11577,20 +11605,45 @@ function browserPresetSnapshotDelta(baseline, current) {
       JSON.stringify(value) !== JSON.stringify(previous[id])));
     if (Object.keys(changed).length > 0) parametersByEffect[effectId] = changed;
   }
+  for (const [stageId, enabled] of Object.entries(current.enabledByStageId)) {
+    if (enabled !== baseline.enabledByStageId?.[stageId]) {
+      enabledByStageId[stageId] = enabled;
+    }
+  }
+  for (const [stageId, values] of Object.entries(current.parametersByStageId)) {
+    const previous = baseline.parametersByStageId?.[stageId] ?? {};
+    const changed = Object.fromEntries(Object.entries(values).filter(([id, value]) =>
+      JSON.stringify(value) !== JSON.stringify(previous[id])));
+    if (Object.keys(changed).length > 0) parametersByStageId[stageId] = changed;
+  }
   const outputDsp = Object.fromEntries(Object.entries(current.outputDsp).filter(
     ([key, value]) => JSON.stringify(value) !== JSON.stringify(baseline.outputDsp[key]),
   ));
-  return { enabledByEffect, parametersByEffect, outputDsp };
+  return {
+    enabledByEffect,
+    enabledByStageId,
+    parametersByEffect,
+    parametersByStageId,
+    outputDsp,
+  };
 }
 
 function mergeBrowserPresetSnapshotDelta(previous, current) {
   const result = structuredClone(previous ?? {
-    enabledByEffect: {}, parametersByEffect: {}, outputDsp: {},
+    enabledByEffect: {}, enabledByStageId: {}, parametersByEffect: {},
+    parametersByStageId: {}, outputDsp: {},
   });
+  result.enabledByStageId ??= {};
+  result.parametersByStageId ??= {};
   Object.assign(result.enabledByEffect, current.enabledByEffect);
+  Object.assign(result.enabledByStageId, current.enabledByStageId);
   for (const [effectId, values] of Object.entries(current.parametersByEffect)) {
     result.parametersByEffect[effectId] ??= {};
     Object.assign(result.parametersByEffect[effectId], values);
+  }
+  for (const [stageId, values] of Object.entries(current.parametersByStageId)) {
+    result.parametersByStageId[stageId] ??= {};
+    Object.assign(result.parametersByStageId[stageId], values);
   }
   Object.assign(result.outputDsp, current.outputDsp);
   return result;
@@ -11620,6 +11673,7 @@ function buildEditedBrowserPresetDocument() {
       parameterDefaults: (stage, preset) => browserPresetParameterValues(
         stage.effect_id, stage.parameters,
         `Preset stage '${stage.id}'`, true, preset.schema_version,
+        stage.effect_version,
       ),
     },
   );
@@ -70184,20 +70238,21 @@ async function runBrowserPresetStageEditorSelfTest() {
       if (predicate()) return;
       await new Promise((resolve) => setTimeout(resolve, 5));
     }
-    throw new Error(`Timed out waiting for ${description}.`);
+    throw new Error(`Timed out waiting for ${description}; preset status='${browserPresetStatus.value}'.`);
   };
   try {
     result.hidden = false;
     result.dataset.status = "running";
     const stageEditorPreset = {
       format: "multifx.preset",
-      schema_version: 2,
+      schema_version: 10,
       id: "preset.stage-editor-source",
       name: "Browser stage editor source",
       revision: 1,
       routing: { mode: "serial", input_layout: "stereo", output_layout: "stereo" },
       tempo: { bpm: 120, sync: false },
       quality: { profile: "balanced", oversampling: 1 },
+      output_dsp: defaultOutputDspSettings(),
       stages: [
         {
           id: "stage.clean-boost",
@@ -70209,21 +70264,27 @@ async function runBrowserPresetStageEditorSelfTest() {
         {
           id: "stage.nam",
           effect_id: BROWSER_PRESET_NAM_EFFECT_ID,
-          effect_version: 1,
+          effect_version: 2,
           enabled: false,
           parameters: [
             { id: "model", type: "asset", value: "asset.nam" },
             { id: "input_compensation_db", type: "number", value: 0 },
+            { id: "tone_tilt_gain_db", type: "number", value: 0 },
+            { id: "model_quality", type: "choice", value: "full" },
+            { id: "model_quality_sha256", type: "string", value: "a".repeat(64) },
           ],
         },
         {
           id: "stage.nam-second",
           effect_id: BROWSER_PRESET_NAM_EFFECT_ID,
-          effect_version: 1,
+          effect_version: 2,
           enabled: true,
           parameters: [
             { id: "model", type: "asset", value: "asset.nam-second" },
             { id: "input_compensation_db", type: "number", value: 2 },
+            { id: "tone_tilt_gain_db", type: "number", value: 0 },
+            { id: "model_quality", type: "choice", value: "lite" },
+            { id: "model_quality_sha256", type: "string", value: "b".repeat(64) },
           ],
         },
       ],
@@ -70386,6 +70447,122 @@ async function runBrowserPresetStageEditorSelfTest() {
         browserPresetDocument.stages.at(-2)?.id !== "stage.nam-second") {
       throw new Error("A mismatched or unloaded NAM slot must fail closed without changing audio or the edited copy.");
     }
+    const namDocumentStage = (documentValue, stageId) =>
+      documentValue.stages.find((stage) => stage.id === stageId);
+    const namDocumentParameter = (documentValue, stageId, parameterId) =>
+      namDocumentStage(documentValue, stageId)?.parameters.find((parameter) =>
+        parameter.id === parameterId)?.value;
+    const namDocumentSceneOverride = (documentValue, sceneId, stageId) =>
+      documentValue.scenes.find((scene) => scene.id === sceneId)?.overrides.find(
+        (override) => override.stage_id === stageId,
+      );
+    browserPresetScene.value = "";
+    commitBrowserPresetState(resolveBrowserPresetState(
+      browserPresetDocument, "", enabledEffects(),
+    ));
+    browserPresetAppliedSceneId = "";
+    browserPresetAppliedBaseline = browserPresetEditableSnapshot();
+    const editedSecondNamSlot = namSlotState(0);
+    editedSecondNamSlot.desiredEnabled = false;
+    editedSecondNamSlot.inputCompensationDb = 4.5;
+    editedSecondNamSlot.toneTiltGainDb = 2.5;
+    editedSecondNamSlot.modelQuality = "full";
+    editedSecondNamSlot.postProcessing = {
+      ...editedSecondNamSlot.postProcessing,
+      normalization_enabled: true,
+      normalization_trim_db: 1.5,
+      amp_eq_enabled: true,
+      amp_eq_bass_db: 2.5,
+    };
+    saveCurrentBrowserPresetEdits();
+    const savedNamBaseEdits = buildEditedBrowserPresetDocument();
+    if (namDocumentParameter(savedNamBaseEdits, "stage.nam-second",
+          "input_compensation_db") !== 4.5 ||
+        namDocumentParameter(savedNamBaseEdits, "stage.nam-second",
+          "tone_tilt_gain_db") !== 2.5 ||
+        namDocumentParameter(savedNamBaseEdits, "stage.nam-second",
+          "normalization_enabled") !== true ||
+        namDocumentParameter(savedNamBaseEdits, "stage.nam-second",
+          "normalization_trim_db") !== 1.5 ||
+        namDocumentParameter(savedNamBaseEdits, "stage.nam-second",
+          "amp_eq_enabled") !== true ||
+        namDocumentParameter(savedNamBaseEdits, "stage.nam-second",
+          "amp_eq_bass_db") !== 2.5 ||
+        namDocumentParameter(savedNamBaseEdits, "stage.nam-second",
+          "model_quality") !== "full" ||
+        namDocumentStage(savedNamBaseEdits, "stage.nam-second")?.enabled !== false ||
+        namDocumentParameter(savedNamBaseEdits, "stage.nam-second", "model") !==
+          "asset.nam-second" || savedNamBaseEdits.assets[1]?.sha256 !== "b".repeat(64) ||
+        namDocumentParameter(savedNamBaseEdits, "stage.nam", "input_compensation_db") !== 0) {
+      throw new Error("Base NAM-slot edits were not captured by stable stage ID with their exact model binding.");
+    }
+    browserPresetScene.value = "scene.nam";
+    commitBrowserPresetState(resolveBrowserPresetState(
+      savedNamBaseEdits, "scene.nam", enabledEffects(),
+    ));
+    browserPresetAppliedSceneId = "scene.nam";
+    browserPresetAppliedBaseline = browserPresetEditableSnapshot();
+    const editedSecondNamSceneSlot = namSlotState(0);
+    editedSecondNamSceneSlot.desiredEnabled = true;
+    editedSecondNamSceneSlot.inputCompensationDb = 5.5;
+    editedSecondNamSceneSlot.toneTiltGainDb = 4;
+    editedSecondNamSceneSlot.postProcessing = {
+      ...editedSecondNamSceneSlot.postProcessing,
+      normalization_trim_db: 4.5,
+      amp_eq_treble_db: 1.5,
+    };
+    const editedFirstNamSceneSlot = namSlotState(1);
+    editedFirstNamSceneSlot.desiredEnabled = false;
+    editedFirstNamSceneSlot.inputCompensationDb = -6;
+    editedFirstNamSceneSlot.toneTiltGainDb = -1.5;
+    saveCurrentBrowserPresetEdits();
+    const savedNamSceneEdits = buildEditedBrowserPresetDocument();
+    const secondNamSceneOverride = namDocumentSceneOverride(
+      savedNamSceneEdits, "scene.nam", "stage.nam-second",
+    );
+    const firstNamSceneOverride = namDocumentSceneOverride(
+      savedNamSceneEdits, "scene.nam", "stage.nam",
+    );
+    const savedNamSceneState = resolveBrowserPresetState(
+      savedNamSceneEdits, "scene.nam", enabledEffects(),
+    );
+    if (secondNamSceneOverride?.enabled !== true ||
+        secondNamSceneOverride.parameters.find((parameter) =>
+          parameter.id === "input_compensation_db")?.value !== 5.5 ||
+        secondNamSceneOverride.parameters.find((parameter) =>
+          parameter.id === "tone_tilt_gain_db")?.value !== 4 ||
+        secondNamSceneOverride.parameters.find((parameter) =>
+          parameter.id === "normalization_trim_db")?.value !== 4.5 ||
+        secondNamSceneOverride.parameters.find((parameter) =>
+          parameter.id === "amp_eq_treble_db")?.value !== 1.5 ||
+        firstNamSceneOverride?.enabled !== false ||
+        savedNamSceneState.namSlots[0].enabled !== true ||
+        savedNamSceneState.namSlots[1].enabled !== false ||
+        firstNamSceneOverride.parameters.find((parameter) =>
+          parameter.id === "input_compensation_db")?.value !== -6 ||
+        firstNamSceneOverride.parameters.find((parameter) =>
+          parameter.id === "tone_tilt_gain_db")?.value !== -1.5 ||
+        namDocumentParameter(savedNamSceneEdits, "stage.nam-second",
+          "input_compensation_db") !== 4.5 ||
+        savedNamSceneEdits.assets[0]?.sha256 !== "a".repeat(64) ||
+        savedNamSceneEdits.assets[1]?.sha256 !== "b".repeat(64)) {
+      throw new Error(`Scene NAM-slot edits must stay attached to their stable stage IDs while preserving both exact model hashes: ${JSON.stringify({
+        secondNamSceneOverride,
+        firstNamSceneOverride,
+        baseSecondNam: namDocumentStage(savedNamSceneEdits, "stage.nam-second")?.parameters,
+        assets: savedNamSceneEdits.assets.map((asset) => ({ id: asset.id, sha256: asset.sha256 })),
+      })}`);
+    }
+    const emptyNamSceneOverrides = savedNamSceneEdits.scenes.flatMap((scene) =>
+      scene.overrides.filter((override) => override.enabled === undefined &&
+        override.parameters.length === 0).map((override) => ({
+        sceneId: scene.id,
+        stageId: override.stage_id,
+      })));
+    if (emptyNamSceneOverrides.length > 0) {
+      throw new Error(`The NAM edit snapshot retained empty scene overrides: ${JSON.stringify(emptyNamSceneOverrides)}.`);
+    }
+    publishBrowserPresetDiagnosticSummary(savedNamSceneEdits);
     libraryName.value = "Browser NAM swap saved copy";
     await waitFor(() => !librarySave.disabled, "the loaded preset save action");
     librarySave.click();
@@ -70421,7 +70598,38 @@ async function runBrowserPresetStageEditorSelfTest() {
         reopenedSwappedStageIds[3] !== "stage.nam-second" ||
         reopenedSwappedStageIds[4] !== "stage.nam" ||
         reopenedNamSlots[0].assetSha256 !== "b".repeat(64) ||
-        reopenedNamSlots[1].assetSha256 !== "a".repeat(64)) {
+        reopenedNamSlots[1].assetSha256 !== "a".repeat(64) ||
+        namDocumentParameter(browserPresetDocument, "stage.nam-second",
+          "input_compensation_db") !== 4.5 ||
+        namDocumentParameter(browserPresetDocument, "stage.nam-second",
+          "tone_tilt_gain_db") !== 2.5 ||
+        namDocumentParameter(browserPresetDocument, "stage.nam-second",
+          "normalization_enabled") !== true ||
+        namDocumentParameter(browserPresetDocument, "stage.nam-second",
+          "normalization_trim_db") !== 1.5 ||
+        namDocumentParameter(browserPresetDocument, "stage.nam-second",
+          "amp_eq_enabled") !== true ||
+        namDocumentParameter(browserPresetDocument, "stage.nam-second",
+          "amp_eq_bass_db") !== 2.5 ||
+        namDocumentParameter(browserPresetDocument, "stage.nam-second",
+          "model_quality") !== "full" ||
+        namDocumentStage(browserPresetDocument, "stage.nam-second")?.enabled !== false ||
+        namDocumentParameter(browserPresetDocument, "stage.nam", "input_compensation_db") !== 0 ||
+        namDocumentSceneOverride(browserPresetDocument, "scene.nam",
+          "stage.nam-second")?.parameters.find((parameter) =>
+            parameter.id === "input_compensation_db")?.value !== 5.5 ||
+        namDocumentSceneOverride(browserPresetDocument, "scene.nam",
+          "stage.nam-second")?.parameters.find((parameter) =>
+            parameter.id === "tone_tilt_gain_db")?.value !== 4 ||
+        namDocumentSceneOverride(browserPresetDocument, "scene.nam",
+          "stage.nam-second")?.parameters.find((parameter) =>
+            parameter.id === "normalization_trim_db")?.value !== 4.5 ||
+        namDocumentSceneOverride(browserPresetDocument, "scene.nam",
+          "stage.nam-second")?.parameters.find((parameter) =>
+            parameter.id === "amp_eq_treble_db")?.value !== 1.5 ||
+        namDocumentSceneOverride(browserPresetDocument, "scene.nam", "stage.nam")
+          ?.parameters.find((parameter) =>
+            parameter.id === "input_compensation_db")?.value !== -6) {
       throw new Error("Reopening the local copy lost swapped NAM order or stable exact-hash bindings.");
     }
 
@@ -70499,6 +70707,8 @@ async function runBrowserPresetStageEditorSelfTest() {
         "stable-ID stage selection",
         "canonical built-in insertion with safe defaults",
         "copy-only swap of exactly two final NAM stages",
+        "NAM enable, quality, compensation, Tone Tilt and post-processing saved by stable stage ID in base and scenes",
+        "exact-hash NAM bindings and sibling stage values survive local save/reopen",
         "stable exact-hash and scene binding across slot reorder",
         "fail-closed Apply when the new slot lacks its exact model",
         "swapped and asset-free local library save/reopen",

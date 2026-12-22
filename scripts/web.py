@@ -2220,7 +2220,7 @@ def preset_stage_editor_browser_test() -> None:
                 print(chrome_log)
             if result.get("status") != "passed":
                 raise SystemExit("Local preset stage editor browser test failed.")
-            print("Preset stage editing passed canonical insertion, copy-only NAM-slot swap, exact-hash rejection, stable scene bindings, removal/reference cleanup, and local-library persistence.")
+            print("Preset stage editing passed canonical insertion, copy-only NAM-slot swap, per-stage NAM base/scene edit save/reopen, exact-hash rejection, stable scene bindings, removal/reference cleanup, and local-library persistence.")
     finally:
         server.shutdown()
         server.server_close()
