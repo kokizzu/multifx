@@ -107,6 +107,7 @@ struct Options final {
     std::optional<NamImport> nam_import;
     std::optional<NamMetadataUpdate> nam_metadata_update;
     std::vector<ParameterEdit> parameter_edits;
+    std::vector<std::string> stage_removals;
     std::vector<tabletfx::nam::UserNamModelPackSource> nam_pack_sources;
     std::optional<std::string> nam_import_origin;
     std::optional<std::string> nam_import_license;
@@ -163,7 +164,8 @@ void print_usage(const char* executable) {
                  " [--midi-input INDEX] [--midi-bindings FILE]"
                  " [--list-midi-inputs]\n"
                  " [--set-stage-parameter STAGE-ID PARAMETER-ID VALUE]"
-                 " [--set-scene-parameter SCENE-ID STAGE-ID PARAMETER-ID VALUE]\n"
+                 " [--set-scene-parameter SCENE-ID STAGE-ID PARAMETER-ID VALUE]"
+                 " [--remove-stage STAGE-ID ...]\n"
                  " [--cabinet-ir-library-user DIR]"
                  " [--cabinet-ir-library-factory DIR]"
                  " [--cabinet-ir-select user|factory RELATIVE_PATH]"
@@ -211,7 +213,8 @@ void print_usage(const char* executable) {
               << "       " << executable
               << " --preset FILE --save-as FILE --nam-library-user DIR"
                  " --nam-pack-assign PACK_ID SHA256 STAGE_ID\n"
-              << "Typed parameter edits run offline, validate affected graphs, and require exactly one --preset with an explicit --save-as FILE.\n"
+              << "Offline graph edits (typed parameters and stage removal) require exactly one --preset and an explicit --save-as FILE.\n"
+              << "Stage removal clears only matching scene/controller references and preserves the source preset.\n"
               << "NAM metadata updates use the exact model SHA256 and edit only\n"
               << "the user label and provenance sidecar; model bytes and embedded\n"
               << "calibration are preserved, and no preset or audio stream is opened.\n"
@@ -538,6 +541,30 @@ bool save_parameter_edits_as_new_preset(
     return true;
 }
 
+bool save_stage_removals_as_new_preset(
+    const Options& options, const PresetDocument& original,
+    const std::filesystem::path& source_path, std::string& error) {
+    auto candidate = original;
+    for (const auto& stage_id : options.stage_removals) {
+        if (!tabletfx::audio::preset::remove_stage(
+                candidate, stage_id, error)) {
+            error = "could not remove stage '" + stage_id + "': " + error;
+            return false;
+        }
+    }
+    if (!preset_host::validate_asset_save_as_destination(
+            source_path, options.save_as_path, candidate, error)) {
+        return false;
+    }
+    if (!save_as_file(options.save_as_path, candidate, {source_path}, error)) {
+        return false;
+    }
+    std::cout << "Saved " << options.stage_removals.size()
+              << " stage removal(s) to "
+              << options.save_as_path.string() << '\n';
+    return true;
+}
+
 const tabletfx::nam::UserNamModelLibraryEntry* find_nam_entry(
     const tabletfx::nam::UserNamModelLibraryScan& library,
     const std::size_t slot_index,
@@ -658,7 +685,8 @@ bool parse_options(int argc, char** argv, Options& options,
         }
         if (argument != "--preset" && argument != "--save-as" &&
             argument != "--set-stage-parameter" &&
-            argument != "--set-scene-parameter") {
+            argument != "--set-scene-parameter" &&
+            argument != "--remove-stage") {
             options.has_non_parameter_edit_operation_option = true;
         }
         if (argument == "--help" || argument == "-h") {
@@ -687,6 +715,20 @@ bool parse_options(int argc, char** argv, Options& options,
                 return false;
             }
             options.save_as_path = argv[++index];
+        } else if (argument == "--remove-stage") {
+            if (index + 1 >= argc || argv[index + 1][0] == '\0' ||
+                std::string_view(argv[index + 1]).starts_with("--")) {
+                error = "--remove-stage requires a stage ID";
+                return false;
+            }
+            const std::string stage_id = argv[++index];
+            if (std::find(options.stage_removals.begin(),
+                          options.stage_removals.end(), stage_id) !=
+                options.stage_removals.end()) {
+                error = "--remove-stage may name each stage only once";
+                return false;
+            }
+            options.stage_removals.push_back(stage_id);
         } else if (argument == "--set-stage-parameter" ||
                    argument == "--set-scene-parameter") {
             const bool scene_scoped = argument == "--set-scene-parameter";
@@ -1113,17 +1155,23 @@ bool parse_options(int argc, char** argv, Options& options,
             *options.nam_import_license,
             *options.nam_import_attribution};
     }
-    if (!options.parameter_edits.empty()) {
+    const bool has_offline_graph_edits =
+        !options.parameter_edits.empty() || !options.stage_removals.empty();
+    if (!options.parameter_edits.empty() && !options.stage_removals.empty()) {
+        error = "stage removal cannot be combined with typed parameter edits";
+        return false;
+    }
+    if (has_offline_graph_edits) {
         if (options.preset_paths.size() != 1U) {
-            error = "typed parameter edits require exactly one --preset file";
+            error = "offline graph edits require exactly one --preset file";
             return false;
         }
         if (options.save_as_path.empty()) {
-            error = "typed parameter edits require --save-as FILE";
+            error = "offline graph edits require --save-as FILE";
             return false;
         }
         if (options.has_non_parameter_edit_operation_option) {
-            error = "typed parameter edits cannot be combined with audio, calibration, listing, model selection, or other operations";
+            error = "offline graph edits cannot be combined with audio, calibration, listing, model selection, or other operations";
             return false;
         }
     }
@@ -1797,6 +1845,14 @@ int main(int argc, char** argv) {
                                       options.preset_paths, error)) {
         std::cerr << "Invalid --save-as destination: " << error << '\n';
         return 2;
+    }
+    if (!options.stage_removals.empty()) {
+        if (!save_stage_removals_as_new_preset(
+                options, presets.front(), options.preset_paths.front(), error)) {
+            std::cerr << "Could not save preset stage removals: " << error << '\n';
+            return 1;
+        }
+        return 0;
     }
     if (!options.parameter_edits.empty()) {
         if (!save_parameter_edits_as_new_preset(

@@ -298,6 +298,142 @@ def test_parameter_save_as(wine: str, environment: dict[str, str], root: Path) -
     if invalid.returncode != 1 or invalid_value.exists():
         print("Windows out-of-range parameter edit was saved", file=sys.stderr)
         return False
+
+    removal_source = root / "stage-removal-source.preset.json"
+    removal_destination = root / "stage-removal-edited.preset.json"
+    removal_document = json.loads(source_bytes)
+    drive_scene = next(
+        scene for scene in removal_document["scenes"]
+        if scene["id"] == "scene.drive"
+    )
+    drive_scene["overrides"] = [
+        {
+            "stage_id": "space-main",
+            "parameters": [{"id": "mode", "type": "choice", "value": "room"}],
+        },
+        {
+            "stage_id": "stage.drive",
+            "parameters": [{"id": "low_mute", "type": "boolean", "value": False}],
+        },
+    ]
+    removal_document["controllers"] = [
+        {
+            "id": "controller.reverb", "source_id": "expression.1",
+            "target_stage_id": "space-main", "target_parameter_id": "mix_percent",
+            "minimum": 0, "maximum": 1, "curve": "linear", "inverted": False,
+        },
+        {
+            "id": "controller.drive", "source_id": "expression.2",
+            "target_stage_id": "stage.drive", "target_parameter_id": "mid_drive",
+            "minimum": 0, "maximum": 1, "curve": "linear", "inverted": False,
+        },
+        {
+            "id": "controller.boost", "source_id": "expression.3",
+            "target_stage_id": "boost-main", "target_parameter_id": "gain_db",
+            "minimum": 0, "maximum": 12, "curve": "linear", "inverted": False,
+        },
+    ]
+    removal_source.write_text(
+        json.dumps(removal_document, indent=2) + "\n", encoding="utf-8"
+    )
+    removal_source_bytes = removal_source.read_bytes()
+    removed = subprocess.run(
+        [wine, str(EXE), "--preset", wine_path(removal_source),
+         "--remove-stage", "space-main", "--remove-stage", "stage.drive",
+         "--save-as", wine_path(removal_destination)],
+        cwd=ROOT, env=environment, capture_output=True, text=True, check=False,
+    )
+    if (
+        removed.returncode != 0
+        or "Saved 2 stage removal(s)" not in removed.stdout
+        or removal_source.read_bytes() != removal_source_bytes
+        or not removal_destination.is_file()
+    ):
+        print("Windows offline stage-removal Save As failed", file=sys.stderr)
+        print(removed.stdout, end="")
+        print(removed.stderr, end="", file=sys.stderr)
+        return False
+    removed_document = json.loads(removal_destination.read_text(encoding="utf-8"))
+    removed_scenes = {
+        scene["id"]: scene["overrides"] for scene in removed_document["scenes"]
+    }
+    if not (
+        [stage["id"] for stage in removed_document["stages"]] == ["boost-main"]
+        and [controller["id"] for controller in removed_document["controllers"]]
+        == ["controller.boost"]
+        and removed_scenes["scene.drive"] == []
+        and removed_scenes["scene.lift"][0]["stage_id"] == "boost-main"
+    ):
+        print("Windows stage removal did not preserve unrelated references", file=sys.stderr)
+        return False
+
+    missing_remove_save_as = subprocess.run(
+        [wine, str(EXE), "--preset", wine_path(removal_source),
+         "--remove-stage", "space-main"],
+        cwd=ROOT, env=environment, capture_output=True, text=True, check=False,
+    )
+    if (
+        missing_remove_save_as.returncode != 2
+        or "require --save-as FILE" not in missing_remove_save_as.stderr
+        or removal_source.read_bytes() != removal_source_bytes
+    ):
+        print("Windows stage removal without Save As was not rejected safely", file=sys.stderr)
+        return False
+
+    invalid_removal_output = root / "invalid-stage-removal.preset.json"
+    invalid_removal = subprocess.run(
+        [wine, str(EXE), "--preset", wine_path(removal_source),
+         "--remove-stage", "missing.stage", "--save-as",
+         wine_path(invalid_removal_output)],
+        cwd=ROOT, env=environment, capture_output=True, text=True, check=False,
+    )
+    if (
+        invalid_removal.returncode != 1
+        or invalid_removal_output.exists()
+        or removal_source.read_bytes() != removal_source_bytes
+    ):
+        print("Windows unknown-stage removal was saved or changed its source", file=sys.stderr)
+        return False
+
+    duplicate_removal_output = root / "duplicate-stage-removal.preset.json"
+    duplicate_removal = subprocess.run(
+        [wine, str(EXE), "--preset", wine_path(removal_source),
+         "--remove-stage", "stage.drive", "--remove-stage", "stage.drive",
+         "--save-as", wine_path(duplicate_removal_output)],
+        cwd=ROOT, env=environment, capture_output=True, text=True, check=False,
+    )
+    if (
+        duplicate_removal.returncode != 2
+        or not duplicate_removal.stderr
+        or duplicate_removal_output.exists()
+        or removal_source.read_bytes() != removal_source_bytes
+    ):
+        print("Windows duplicate stage removal was not rejected safely", file=sys.stderr)
+        return False
+
+    occupied_removal_output = root / "occupied-stage-removal.preset.json"
+    occupied_removal_bytes = b"keep this existing file\n"
+    occupied_removal_output.write_bytes(occupied_removal_bytes)
+    occupied_removal = subprocess.run(
+        [wine, str(EXE), "--preset", wine_path(removal_source),
+         "--remove-stage", "space-main", "--save-as",
+         wine_path(occupied_removal_output)],
+        cwd=ROOT, env=environment, capture_output=True, text=True, check=False,
+    )
+    occupied_removal_backups = list(
+        root.glob(occupied_removal_output.name + ".bak.*")
+    )
+    if (
+        occupied_removal.returncode != 0
+        or not occupied_removal_output.is_file()
+        or len(occupied_removal_backups) != 1
+        or occupied_removal_backups[0].read_bytes() != occupied_removal_bytes
+        or removal_source.read_bytes() != removal_source_bytes
+    ):
+        print("Windows stage-removal Save As did not preserve its previous destination", file=sys.stderr)
+        print(occupied_removal.stdout, end="")
+        print(occupied_removal.stderr, end="", file=sys.stderr)
+        return False
     return True
 
 
