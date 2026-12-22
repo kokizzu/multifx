@@ -26,6 +26,7 @@ import { trimSessionRecorderPair } from "./session_recorder_wav.mjs";
 import { createSessionProjectDocument } from "./session_project_document.mjs";
 import { createSessionProjectStore } from "./session_project_store.mjs";
 import {
+  insertBrowserPresetStage,
   mergeBrowserPresetEditSnapshots,
   removeBrowserPresetStage,
 } from "./preset_edit_snapshot.mjs";
@@ -1275,6 +1276,10 @@ const effectSceneImportFile = document.querySelector("#effect-scene-import-file"
 const effectSceneStatus = document.querySelector("#effect-scene-status");
 const browserPresetFile = document.querySelector("#browser-preset-file");
 const browserPresetScene = document.querySelector("#browser-preset-scene");
+const browserPresetAddEffect = document.querySelector("#browser-preset-add-effect");
+const browserPresetAddStageButton = document.querySelector(
+  "#browser-preset-add-stage",
+);
 const browserPresetStage = document.querySelector("#browser-preset-stage");
 const browserPresetRemoveStageButton = document.querySelector(
   "#browser-preset-remove-stage",
@@ -10576,6 +10581,19 @@ const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
   "dattorro-reverb": 162,
   "three-band-drive": 163,
 });
+const BROWSER_PRESET_STAGE_ORDER = Object.freeze({
+  ...BROWSER_PRESET_EFFECT_INDEX,
+  [BROWSER_PRESET_NAM_EFFECT_ID]:
+    Math.max(...Object.values(BROWSER_PRESET_EFFECT_INDEX)) + 1,
+});
+const BROWSER_PRESET_CATEGORY_LOCALE_KEYS = Object.freeze({
+  "Delay": "prime.blockEdit.category.delay",
+  "Drive & fuzz": "prime.blockEdit.category.driveFuzz",
+  "Dynamics": "prime.blockEdit.category.dynamics",
+  "Equalizer": "prime.blockEdit.category.equalizer",
+  "Filters & wah": "prime.blockEdit.category.filtersWah",
+  "Reverb": "prime.blockEdit.category.reverb",
+});
 const BROWSER_PRESET_HOST_CONTROL_INDICES = new Set([0, 1, 94, 95]);
 
 function assertBrowserPresetObject(value, label, requiredKeys, optionalKeys = []) {
@@ -11633,6 +11651,42 @@ function renderBrowserPresetStages(documentValue) {
   }
   browserPresetStage.disabled = documentValue.stages.length === 0;
   browserPresetRemoveStageButton.disabled = true;
+  browserPresetAddEffect.replaceChildren();
+  const addPlaceholder = document.createElement("option");
+  addPlaceholder.value = "";
+  addPlaceholder.dataset.localeKey = "preset.edit.chooseEffect";
+  addPlaceholder.textContent = appLocaleCatalog.get("preset.edit.chooseEffect");
+  browserPresetAddEffect.append(addPlaceholder);
+  const addEffectGroups = new Map();
+  for (const effectId of Object.keys(BROWSER_PRESET_EFFECT_INDEX)) {
+    if (documentValue.stages.some((stage) => stage.effect_id === effectId)) {
+      continue;
+    }
+    const effectIndex = BROWSER_PRESET_EFFECT_INDEX[effectId];
+    const effectInput = document.querySelector(
+      `.effect-row [data-effect="${effectIndex}"]`,
+    );
+    const effectRow = effectInput?.closest(".effect-row");
+    const category = effectRow?.querySelector(".effect-category-tag")
+      ?.textContent.trim() || "Other";
+    let group = addEffectGroups.get(category);
+    if (!group) {
+      group = document.createElement("optgroup");
+      const localeKey = BROWSER_PRESET_CATEGORY_LOCALE_KEYS[category];
+      if (localeKey) group.dataset.localeLabelKey = localeKey;
+      group.label = localeKey ? appLocaleCatalog.get(localeKey) : category;
+      addEffectGroups.set(category, group);
+      browserPresetAddEffect.append(group);
+    }
+    const option = document.createElement("option");
+    option.value = effectId;
+    option.textContent = effectRow?.querySelector(".effect-name")
+      ?.textContent.trim() || effectId;
+    group.append(option);
+  }
+  browserPresetAddEffect.disabled = documentValue.stages.length >= 13 ||
+    browserPresetAddEffect.options.length <= 1;
+  browserPresetAddStageButton.disabled = true;
 }
 
 function stageBrowserPresetDocument(documentValue) {
@@ -11668,6 +11722,44 @@ function removeSelectedBrowserPresetStage() {
     setBrowserPresetStatus(error instanceof Error
       ? `Stage was not removed: ${error.message}`
       : "Stage was not removed; the loaded preset is unchanged.");
+  }
+}
+
+function addSelectedBrowserPresetStage() {
+  const effectId = browserPresetAddEffect.value;
+  if (!browserPresetDocument || !effectId) return;
+  try {
+    saveCurrentBrowserPresetEdits();
+    const edited = buildEditedBrowserPresetDocument();
+    const defaultValues = browserPresetParameterValues(
+      effectId, [], `New '${effectId}' stage`, true,
+      edited.schema_version,
+    );
+    const parameters = Object.entries(defaultValues).map(([id, value]) => ({
+      id,
+      type: typeof value === "number"
+        ? "number"
+        : typeof value === "boolean" ? "boolean" : "choice",
+      value,
+    }));
+    const stage = {
+      id: `stage.${globalThis.crypto.randomUUID()}`,
+      effect_id: effectId,
+      effect_version: effectId === "multiband-compressor" &&
+        edited.schema_version >= 11 ? 2 : 1,
+      enabled: false,
+      parameters,
+    };
+    const candidate = parseBrowserPresetDocument(JSON.stringify(
+      insertBrowserPresetStage(edited, stage, BROWSER_PRESET_STAGE_ORDER),
+    ));
+    stageBrowserPresetDocument(candidate);
+    setBrowserPresetStatus(
+      `Added ${effectId} with default controls to the loaded copy. It is bypassed; audio is unchanged until Apply. Save locally to keep the edit.`);
+  } catch (error) {
+    setBrowserPresetStatus(error instanceof Error
+      ? `Stage was not added: ${error.message}`
+      : "Stage was not added; the loaded preset is unchanged.");
   }
 }
 
@@ -11894,6 +11986,8 @@ async function applyBrowserPresetSelection() {
   }
   browserPresetApplyButton.disabled = true;
   browserPresetFile.disabled = true;
+  browserPresetAddEffect.disabled = true;
+  browserPresetAddStageButton.disabled = true;
   browserPresetStage.disabled = true;
   browserPresetRemoveStageButton.disabled = true;
   try {
@@ -11942,6 +12036,11 @@ async function applyBrowserPresetSelection() {
   } finally {
     browserPresetApplyButton.disabled = !browserPresetDocument;
     browserPresetFile.disabled = false;
+    browserPresetAddEffect.disabled = !browserPresetDocument ||
+      browserPresetDocument.stages.length >= 13 ||
+      browserPresetAddEffect.options.length <= 1;
+    browserPresetAddStageButton.disabled = browserPresetAddEffect.disabled ||
+      !browserPresetAddEffect.value;
     browserPresetStage.disabled = !browserPresetDocument ||
       browserPresetDocument.stages.length === 0;
     browserPresetRemoveStageButton.disabled = !browserPresetDocument ||
@@ -11955,6 +12054,13 @@ browserPresetFile.addEventListener("change", () => {
 });
 browserPresetApplyButton.addEventListener("click", () => {
   void applyBrowserPresetSelection();
+});
+browserPresetAddEffect.addEventListener("change", () => {
+  browserPresetAddStageButton.disabled = !browserPresetDocument ||
+    !browserPresetAddEffect.value || browserPresetDocument.stages.length >= 13;
+});
+browserPresetAddStageButton.addEventListener("click", () => {
+  addSelectedBrowserPresetStage();
 });
 browserPresetStage.addEventListener("change", () => {
   browserPresetRemoveStageButton.disabled = !browserPresetDocument ||
@@ -69956,13 +70062,15 @@ async function runBrowserPresetStageEditorSelfTest() {
     };
     const sourceText = JSON.stringify(stageEditorPreset);
     const stageSelect = document.querySelector("#browser-preset-stage");
+    const addEffectSelect = document.querySelector("#browser-preset-add-effect");
+    const addStageButton = document.querySelector("#browser-preset-add-stage");
     const removeButton = document.querySelector("#browser-preset-remove-stage");
     const librarySave = document.querySelector("#preset-library-save");
     const libraryName = document.querySelector("#preset-library-name");
     const librarySelect = document.querySelector("#preset-library-select");
     const libraryOpen = document.querySelector("#preset-library-open");
-    if (!stageSelect || !removeButton || !librarySave || !libraryName ||
-        !librarySelect || !libraryOpen) {
+    if (!stageSelect || !addEffectSelect || !addStageButton || !removeButton ||
+        !librarySave || !libraryName || !librarySelect || !libraryOpen) {
       throw new Error("Preset stage editor or local library controls are missing.");
     }
     await waitFor(() => document.querySelector("#preset-library-status")
@@ -69981,14 +70089,52 @@ async function runBrowserPresetStageEditorSelfTest() {
       option.value === "stage.nam")) {
       throw new Error("The stage selector did not expose the loaded NAM stage by stable ID.");
     }
+    let applyClicks = 0;
+    const countApply = () => { applyClicks += 1; };
+    browserPresetApplyButton.addEventListener("click", countApply);
+    const compressorOption = [...addEffectSelect.options].find((option) =>
+      option.value === "compressor");
+    if (!compressorOption || compressorOption.parentElement?.tagName !== "OPTGROUP") {
+      throw new Error("The stage editor did not categorize a supported built-in effect.");
+    }
+    addEffectSelect.value = "compressor";
+    addEffectSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    if (addStageButton.disabled) {
+      throw new Error("Selecting an available built-in effect did not enable insertion.");
+    }
+    addStageButton.click();
+    const addedStage = browserPresetDocument?.stages.find((stage) =>
+      stage.effect_id === "compressor");
+    const addedStageIndex = addedStage
+      ? browserPresetDocument.stages.findIndex((stage) => stage.id === addedStage.id)
+      : -1;
+    const cleanBoostIndex = browserPresetDocument?.stages.findIndex((stage) =>
+      stage.id === "stage.clean-boost") ?? -1;
+    if (!addedStage || addedStage.enabled || addedStage.effect_version !== 1 ||
+        addedStageIndex >= cleanBoostIndex ||
+        addedStage.parameters.find((parameter) => parameter.id === "ratio")?.value !== 3 ||
+        !browserPresetStatus.value.includes("bypassed") || applyClicks !== 0 ||
+        JSON.stringify(stageEditorPreset) !== sourceText) {
+      throw new Error(`Adding a stage violated the canonical default-off copy contract: ${JSON.stringify({
+        addedStage: addedStage ? {
+          id: addedStage.id,
+          enabled: addedStage.enabled,
+          effect_version: addedStage.effect_version,
+          ratio: addedStage.parameters.find((parameter) => parameter.id === "ratio")?.value,
+        } : null,
+        addedStageIndex,
+        cleanBoostIndex,
+        status: browserPresetStatus.value,
+        applyClicks,
+        sourcePreserved: JSON.stringify(stageEditorPreset) === sourceText,
+      })}`);
+    }
+    const addedStageId = addedStage.id;
     stageSelect.value = "stage.nam";
     stageSelect.dispatchEvent(new Event("change", { bubbles: true }));
     if (removeButton.disabled) {
       throw new Error("Selecting a loaded stage did not enable copy removal.");
     }
-    let applyClicks = 0;
-    const countApply = () => { applyClicks += 1; };
-    browserPresetApplyButton.addEventListener("click", countApply);
     removeButton.click();
     browserPresetApplyButton.removeEventListener("click", countApply);
     if (!browserPresetStatus.value.includes("Audio is unchanged until Apply") ||
@@ -70023,23 +70169,43 @@ async function runBrowserPresetStageEditorSelfTest() {
         "The saved copy did not reopen through the app importer.");
     }
     const reopenedStageIds = [...stageSelect.options].map((option) => option.value);
-    if (reopenedStageIds.length !== 2 ||
-        reopenedStageIds[1] !== "stage.clean-boost" ||
+    if (reopenedStageIds.length !== 3 ||
+        reopenedStageIds[1] !== addedStageId ||
+        reopenedStageIds[2] !== "stage.clean-boost" ||
         document.querySelector("#preset-library-include-nam")?.checked) {
-      throw new Error("Reopening the local copy restored a removed stage or stale NAM attachment.");
+      throw new Error("Reopening the local copy lost the inserted stage, restored the removed stage, or kept a stale NAM attachment.");
+    }
+    const workletBeforeApply = workletNode;
+    browserPresetApplyButton.addEventListener("click", countApply);
+    browserPresetApplyButton.click();
+    await waitFor(() => browserPresetStatus.value.includes(
+      "256-frame effect fades.") || browserPresetStatus.value.includes(
+      "active when playback starts.") || browserPresetStatus.value.startsWith(
+      "Preset not applied"), "the explicit preset application");
+    browserPresetApplyButton.removeEventListener("click", countApply);
+    if (!browserPresetStatus.value.includes("256-frame effect fades.") &&
+        !browserPresetStatus.value.includes("active when playback starts.")) {
+      throw new Error(`Explicit preset application failed: ${browserPresetStatus.value}`);
+    }
+    if (applyClicks !== 1 || workletNode !== workletBeforeApply) {
+      throw new Error("Applying the saved graph must use one explicit click and preserve the current AudioWorklet instance.");
     }
     result.dataset.status = "passed";
     result.textContent = JSON.stringify({
       status: "passed",
       checks: [
         "stable-ID stage selection",
+        "canonical built-in insertion with safe defaults",
         "copy-only removal before Apply",
         "scene override and unused asset cleanup",
         "local library save and review reopen",
         "source preset preservation",
+        "explicit Apply uses the active-Worklet transition or prepares the next start",
       ],
       remaining_stage_ids: reopenedStageIds.slice(1),
-      audio_apply_clicks_during_removal: applyClicks,
+      explicit_apply_clicks: applyClicks,
+      worklet_active_during_apply: workletBeforeApply !== null,
+      apply_status: browserPresetStatus.value,
     });
     document.title = "PASS · Preset stage editor";
   } catch (error) {

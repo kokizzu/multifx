@@ -2,6 +2,53 @@ function clone(value) {
   return structuredClone(value);
 }
 
+export function insertBrowserPresetStage(documentValue, stageValue, effectOrder) {
+  if (!documentValue || documentValue.format !== "multifx.preset" ||
+      !Array.isArray(documentValue.stages) || !Array.isArray(documentValue.assets) ||
+      !Array.isArray(documentValue.scenes) || !Array.isArray(documentValue.controllers) ||
+      !stageValue || typeof stageValue !== "object" ||
+      typeof stageValue.id !== "string" || stageValue.id.length < 1 ||
+      stageValue.id.length > 64 ||
+      !/^[A-Za-z0-9][A-Za-z0-9._:-]*$/.test(stageValue.id) ||
+      typeof stageValue.effect_id !== "string" ||
+      typeof stageValue.enabled !== "boolean" ||
+      !Array.isArray(stageValue.parameters) ||
+      !effectOrder || typeof effectOrder !== "object") {
+    throw new Error("Browser preset stage-insertion inputs are invalid.");
+  }
+  if (documentValue.stages.length >= 13) {
+    throw new Error("Browser presets cannot contain more than 13 stages.");
+  }
+  if (!Object.hasOwn(effectOrder, stageValue.effect_id) ||
+      !Number.isInteger(effectOrder[stageValue.effect_id])) {
+    throw new Error(`Stage effect '${stageValue.effect_id}' is unsupported.`);
+  }
+  if (documentValue.stages.some((stage) =>
+    stage?.id === stageValue.id)) {
+    throw new Error(`Stage ID '${stageValue.id}' already exists.`);
+  }
+  if (documentValue.stages.some((stage) =>
+    stage?.effect_id === stageValue.effect_id)) {
+    throw new Error(`Stage effect '${stageValue.effect_id}' already exists.`);
+  }
+  for (const stage of documentValue.stages) {
+    if (!stage || !Object.hasOwn(effectOrder, stage.effect_id) ||
+        !Number.isInteger(effectOrder[stage.effect_id])) {
+      throw new Error("Loaded preset contains an unsupported stage effect.");
+    }
+  }
+  const result = clone(documentValue);
+  const targetOrder = effectOrder[stageValue.effect_id];
+  const insertionIndex = result.stages.findIndex((stage) =>
+    effectOrder[stage.effect_id] > targetOrder);
+  result.stages.splice(
+    insertionIndex < 0 ? result.stages.length : insertionIndex,
+    0,
+    clone(stageValue),
+  );
+  return result;
+}
+
 export function removeBrowserPresetStage(documentValue, stageId) {
   if (!documentValue || documentValue.format !== "multifx.preset" ||
       !Array.isArray(documentValue.stages) || !Array.isArray(documentValue.assets) ||

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  insertBrowserPresetStage,
   mergeBrowserPresetEditSnapshots,
   removeBrowserPresetStage,
 } from "./preset_edit_snapshot.mjs";
@@ -137,5 +138,56 @@ test("rejects an unknown stage ID without mutating the loaded preset", () => {
   const original = structuredClone(source);
   assert.throws(() => removeBrowserPresetStage(source, "missing-stage"),
     /does not exist in the loaded copy/u);
+  assert.deepEqual(source, original);
+});
+
+test("inserts a default-off stage at its canonical position without changing the source", () => {
+  const source = fixture();
+  const original = structuredClone(source);
+  const stage = {
+    id: "stage-compressor-new",
+    effect_id: "compressor",
+    effect_version: 1,
+    enabled: false,
+    parameters: [
+      { id: "threshold_db", type: "number", value: -18 },
+      { id: "ratio", type: "number", value: 3 },
+    ],
+  };
+  const result = insertBrowserPresetStage(source, stage, {
+    compressor: 6,
+    "multiband-compressor": 45,
+    "nam-amp": 164,
+  });
+  assert.deepEqual(result.stages.map(({ effect_id }) => effect_id), [
+    "compressor", "multiband-compressor", "nam-amp",
+  ]);
+  assert.equal(result.stages[0].enabled, false);
+  assert.deepEqual(result.stages[0].parameters, stage.parameters);
+  assert.deepEqual(result.scenes, source.scenes);
+  assert.deepEqual(result.assets, source.assets);
+  assert.deepEqual(source, original);
+});
+
+test("rejects unsupported or duplicate stage insertions without mutation", () => {
+  const source = fixture();
+  const original = structuredClone(source);
+  const stage = {
+    id: "stage-mbc-2",
+    effect_id: "multiband-compressor",
+    effect_version: 2,
+    enabled: false,
+    parameters: [],
+  };
+  const effectOrder = {
+    compressor: 6,
+    "multiband-compressor": 45,
+    "nam-amp": 164,
+  };
+  assert.throws(() => insertBrowserPresetStage(source, stage, effectOrder),
+    /already exists/u);
+  assert.throws(() => insertBrowserPresetStage(source, {
+    ...stage, id: "stage-unsupported", effect_id: "unsupported",
+  }, effectOrder), /unsupported/u);
   assert.deepEqual(source, original);
 });

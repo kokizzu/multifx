@@ -2179,6 +2179,8 @@ def preset_stage_editor_browser_test() -> None:
     app_source = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
     required_mounts = (
         'id="browser-preset-stage"',
+        'id="browser-preset-add-effect"',
+        'id="browser-preset-add-stage"',
         'id="browser-preset-remove-stage"',
         'id="browser-preset-apply"',
         'id="preset-library-save"',
@@ -2218,7 +2220,7 @@ def preset_stage_editor_browser_test() -> None:
                 print(chrome_log)
             if result.get("status") != "passed":
                 raise SystemExit("Local preset stage editor browser test failed.")
-            print("Preset stage removal passed browser selection, copy-only review, scene and asset cleanup, and local-library persistence.")
+            print("Preset stage editing passed canonical insertion, copy-only removal, reference cleanup, and local-library persistence.")
     finally:
         server.shutdown()
         server.server_close()
