@@ -2173,6 +2173,58 @@ def preset_library_browser_test() -> None:
         server_thread.join(timeout=5)
 
 
+def preset_stage_editor_browser_test() -> None:
+    """Exercise loaded-copy stage removal and local preset persistence."""
+    production_page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+    app_source = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+    required_mounts = (
+        'id="browser-preset-stage"',
+        'id="browser-preset-remove-stage"',
+        'id="browser-preset-apply"',
+        'id="preset-library-save"',
+        'id="preset-library-open"',
+    )
+    missing_mounts = [marker for marker in required_mounts if marker not in production_page]
+    if 'selftestMode === "preset-stage-editor"' not in app_source:
+        missing_mounts.append("production preset stage editor browser self-test")
+    if missing_mounts:
+        raise SystemExit("The production preset stage editor is missing: "
+                         + ", ".join(missing_mounts))
+
+    chrome = shutil.which("google-chrome")
+    if chrome is None:
+        raise SystemExit("Google Chrome is required for `make web-test-preset-stage-editor`")
+
+    LocalWebHandler.test_files = {}
+    LocalWebHandler.request_paths = []
+    server = ThreadingHTTPServer(("127.0.0.1", 0), LocalWebHandler)
+    server.daemon_threads = True
+    server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+    server_thread.start()
+    try:
+        with tempfile.TemporaryDirectory(prefix="multifx-preset-stage-editor-test-") as temp_name:
+            temp_dir = Path(temp_name)
+            url = f"http://127.0.0.1:{server.server_port}/web/index.html?selftest=preset-stage-editor"
+            result, chrome_log = run_chrome_page(
+                chrome,
+                temp_dir / "chrome-profile",
+                url,
+                temp_dir / "chrome-stderr.log",
+                timeout_seconds=30,
+            )
+            print(json.dumps(result, indent=2))
+            if chrome_log:
+                print("Chrome stderr tail:")
+                print(chrome_log)
+            if result.get("status") != "passed":
+                raise SystemExit("Local preset stage editor browser test failed.")
+            print("Preset stage removal passed browser selection, copy-only review, scene and asset cleanup, and local-library persistence.")
+    finally:
+        server.shutdown()
+        server.server_close()
+        server_thread.join(timeout=5)
+
+
 def session_project_store_browser_test() -> None:
     """Exercise session-project IndexedDB persistence in a real browser."""
     required_files = (
@@ -4305,6 +4357,7 @@ def main() -> None:
         "test-scene-share",
         "test-preset-share",
         "test-preset-library",
+        "test-preset-stage-editor",
         "test-session-project-store",
         "test-session-project-editor",
         "test-midi-controller",
@@ -4487,6 +4540,8 @@ def main() -> None:
         preset_share_browser_test()
     elif action == "test-preset-library":
         preset_library_browser_test()
+    elif action == "test-preset-stage-editor":
+        preset_stage_editor_browser_test()
     elif action == "test-session-project-store":
         session_project_store_browser_test()
     elif action == "test-session-project-editor":

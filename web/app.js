@@ -25,7 +25,10 @@ import {
 import { trimSessionRecorderPair } from "./session_recorder_wav.mjs";
 import { createSessionProjectDocument } from "./session_project_document.mjs";
 import { createSessionProjectStore } from "./session_project_store.mjs";
-import { mergeBrowserPresetEditSnapshots } from "./preset_edit_snapshot.mjs";
+import {
+  mergeBrowserPresetEditSnapshots,
+  removeBrowserPresetStage,
+} from "./preset_edit_snapshot.mjs";
 import { mountJamFretboard } from "./jam_fretboard.js";
 import {
   PRESET_DIAGNOSTIC_EVENT,
@@ -1272,6 +1275,10 @@ const effectSceneImportFile = document.querySelector("#effect-scene-import-file"
 const effectSceneStatus = document.querySelector("#effect-scene-status");
 const browserPresetFile = document.querySelector("#browser-preset-file");
 const browserPresetScene = document.querySelector("#browser-preset-scene");
+const browserPresetStage = document.querySelector("#browser-preset-stage");
+const browserPresetRemoveStageButton = document.querySelector(
+  "#browser-preset-remove-stage",
+);
 const browserPresetApplyButton = document.querySelector("#browser-preset-apply");
 const browserPresetStatus = document.querySelector("#browser-preset-status");
 const effectCount = document.querySelector("#effect-count");
@@ -11611,6 +11618,23 @@ function renderBrowserPresetScenes(documentValue) {
   browserPresetApplyButton.disabled = false;
 }
 
+function renderBrowserPresetStages(documentValue) {
+  browserPresetStage.replaceChildren();
+  const placeholder = document.createElement("option");
+  placeholder.value = "";
+  placeholder.dataset.localeKey = "preset.edit.chooseStage";
+  placeholder.textContent = appLocaleCatalog.get("preset.edit.chooseStage");
+  browserPresetStage.append(placeholder);
+  for (const stage of documentValue.stages) {
+    const option = document.createElement("option");
+    option.value = stage.id;
+    option.textContent = `${stage.effect_id} · ${stage.id}`;
+    browserPresetStage.append(option);
+  }
+  browserPresetStage.disabled = documentValue.stages.length === 0;
+  browserPresetRemoveStageButton.disabled = true;
+}
+
 function stageBrowserPresetDocument(documentValue) {
   browserPresetDocument = documentValue;
   browserPresetAppliedSceneId = null;
@@ -11618,11 +11642,33 @@ function stageBrowserPresetDocument(documentValue) {
   browserPresetEditSnapshots.clear();
   publishBrowserPresetDiagnosticSummary(documentValue);
   renderBrowserPresetScenes(documentValue);
+  renderBrowserPresetStages(documentValue);
   window.dispatchEvent(new CustomEvent("multifx-browser-preset-loaded", {
     detail: { preset: documentValue },
   }));
   setBrowserPresetStatus(
     `Loaded ${documentValue.name}; choose the base preset or a scene, then apply.`);
+}
+
+function removeSelectedBrowserPresetStage() {
+  const stageId = browserPresetStage.value;
+  if (!browserPresetDocument || !stageId) return;
+  const stage = browserPresetDocument.stages.find((candidate) =>
+    candidate.id === stageId);
+  try {
+    saveCurrentBrowserPresetEdits();
+    const edited = buildEditedBrowserPresetDocument();
+    const candidate = parseBrowserPresetDocument(JSON.stringify(
+      removeBrowserPresetStage(edited, stageId),
+    ));
+    stageBrowserPresetDocument(candidate);
+    setBrowserPresetStatus(
+      `Removed ${stage.effect_id} from the loaded copy. Audio is unchanged until Apply; save locally to keep the edit.`);
+  } catch (error) {
+    setBrowserPresetStatus(error instanceof Error
+      ? `Stage was not removed: ${error.message}`
+      : "Stage was not removed; the loaded preset is unchanged.");
+  }
 }
 
 window.addEventListener("multifx-browser-preset-capture-request", (event) => {
@@ -11848,6 +11894,8 @@ async function applyBrowserPresetSelection() {
   }
   browserPresetApplyButton.disabled = true;
   browserPresetFile.disabled = true;
+  browserPresetStage.disabled = true;
+  browserPresetRemoveStageButton.disabled = true;
   try {
     await processorReady;
     if (workletNode !== node) throw new Error("The active audio processor changed during preset preparation.");
@@ -11894,6 +11942,10 @@ async function applyBrowserPresetSelection() {
   } finally {
     browserPresetApplyButton.disabled = !browserPresetDocument;
     browserPresetFile.disabled = false;
+    browserPresetStage.disabled = !browserPresetDocument ||
+      browserPresetDocument.stages.length === 0;
+    browserPresetRemoveStageButton.disabled = !browserPresetDocument ||
+      !browserPresetStage.value;
   }
 }
 
@@ -11903,6 +11955,13 @@ browserPresetFile.addEventListener("change", () => {
 });
 browserPresetApplyButton.addEventListener("click", () => {
   void applyBrowserPresetSelection();
+});
+browserPresetStage.addEventListener("change", () => {
+  browserPresetRemoveStageButton.disabled = !browserPresetDocument ||
+    !browserPresetStage.value;
+});
+browserPresetRemoveStageButton.addEventListener("click", () => {
+  removeSelectedBrowserPresetStage();
 });
 window.addEventListener("multifx-browser-midi-preset-recall-ready", async (event) => {
   const presetId = event.detail?.presetId;
@@ -69825,12 +69884,183 @@ async function runBrowserPresetDiagnosticSelfTest() {
   }
 }
 
+async function runBrowserPresetStageEditorSelfTest() {
+  const result = document.querySelector("#browser-test-result");
+  const originalFiles = Object.getOwnPropertyDescriptor(browserPresetFile, "files");
+  const waitFor = async (predicate, description) => {
+    for (let attempt = 0; attempt < 1400; attempt += 1) {
+      if (predicate()) return;
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    throw new Error(`Timed out waiting for ${description}.`);
+  };
+  try {
+    result.hidden = false;
+    result.dataset.status = "running";
+    const stageEditorPreset = {
+      format: "multifx.preset",
+      schema_version: 2,
+      id: "preset.stage-editor-source",
+      name: "Browser stage editor source",
+      revision: 1,
+      routing: { mode: "serial", input_layout: "stereo", output_layout: "stereo" },
+      tempo: { bpm: 120, sync: false },
+      quality: { profile: "balanced", oversampling: 1 },
+      stages: [
+        {
+          id: "stage.clean-boost",
+          effect_id: "clean-boost",
+          effect_version: 1,
+          enabled: true,
+          parameters: [{ id: "gain_db", type: "number", value: 6 }],
+        },
+        {
+          id: "stage.nam",
+          effect_id: BROWSER_PRESET_NAM_EFFECT_ID,
+          effect_version: 1,
+          enabled: false,
+          parameters: [
+            { id: "model", type: "asset", value: "asset.nam" },
+            { id: "input_compensation_db", type: "number", value: 0 },
+          ],
+        },
+      ],
+      assets: [{
+        id: "asset.nam",
+        kind: "nam_model",
+        path: "models/local-test.nam",
+        sha256: "a".repeat(64),
+        provenance: {
+          origin: "local test fixture",
+          license: "test-only",
+          attribution: "Multifx browser test",
+        },
+      }],
+      controllers: [],
+      scenes: [{
+        id: "scene.clean-boost",
+        name: "Clean Boost scene",
+        overrides: [{
+          stage_id: "stage.clean-boost",
+          parameters: [{ id: "gain_db", type: "number", value: 3 }],
+        }],
+      }, {
+        id: "scene.nam",
+        name: "NAM scene",
+        overrides: [{
+          stage_id: "stage.nam",
+          enabled: true,
+          parameters: [{ id: "input_compensation_db", type: "number", value: -3 }],
+        }],
+      }],
+    };
+    const sourceText = JSON.stringify(stageEditorPreset);
+    const stageSelect = document.querySelector("#browser-preset-stage");
+    const removeButton = document.querySelector("#browser-preset-remove-stage");
+    const librarySave = document.querySelector("#preset-library-save");
+    const libraryName = document.querySelector("#preset-library-name");
+    const librarySelect = document.querySelector("#preset-library-select");
+    const libraryOpen = document.querySelector("#preset-library-open");
+    if (!stageSelect || !removeButton || !librarySave || !libraryName ||
+        !librarySelect || !libraryOpen) {
+      throw new Error("Preset stage editor or local library controls are missing.");
+    }
+    await waitFor(() => document.querySelector("#preset-library-status")
+      ?.textContent.includes("Local library ready"), "the local preset library");
+    Object.defineProperty(browserPresetFile, "files", {
+      configurable: true,
+      writable: true,
+      value: [new File([sourceText], "stage-editor-source.json", {
+        type: "application/json",
+      })],
+    });
+    browserPresetFile.dispatchEvent(new Event("change"));
+    await waitFor(() => browserPresetStatus.value.startsWith(
+      "Loaded Browser stage editor source"), "the source preset import");
+    if (![...stageSelect.options].some((option) =>
+      option.value === "stage.nam")) {
+      throw new Error("The stage selector did not expose the loaded NAM stage by stable ID.");
+    }
+    stageSelect.value = "stage.nam";
+    stageSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    if (removeButton.disabled) {
+      throw new Error("Selecting a loaded stage did not enable copy removal.");
+    }
+    let applyClicks = 0;
+    const countApply = () => { applyClicks += 1; };
+    browserPresetApplyButton.addEventListener("click", countApply);
+    removeButton.click();
+    browserPresetApplyButton.removeEventListener("click", countApply);
+    if (!browserPresetStatus.value.includes("Audio is unchanged until Apply") ||
+        [...stageSelect.options].some((option) => option.value === "stage.nam") ||
+        browserPresetScene.options.length !== 3 || applyClicks !== 0 ||
+        JSON.stringify(stageEditorPreset) !== sourceText) {
+      throw new Error("Removing a stage must edit the loaded copy, preserve its scenes and source, and leave audio unapplied.");
+    }
+    libraryName.value = "Browser stage editor saved copy";
+    await waitFor(() => !librarySave.disabled, "the loaded preset save action");
+    librarySave.click();
+    await waitFor(() => document.querySelector("#preset-library-status")
+      ?.textContent === "Preset saved in this browser only.",
+    "the local edited-copy save");
+    if (librarySelect.options.length !== 2 || libraryOpen.disabled) {
+      throw new Error("The removed-stage preset copy was not saved to the local library.");
+    }
+    const savedRecordId = librarySelect.value;
+    let reopenedRecordId = null;
+    const onPresetLoaded = (event) => {
+      if (event.detail?.preset?.id === savedRecordId) reopenedRecordId = savedRecordId;
+    };
+    window.addEventListener("multifx-browser-preset-loaded", onPresetLoaded);
+    libraryOpen.click();
+    await waitFor(() => reopenedRecordId === savedRecordId ||
+      document.querySelector("#preset-library-status")?.textContent
+        .startsWith("Could not open the saved preset:"),
+    "the saved-copy review reopen");
+    window.removeEventListener("multifx-browser-preset-loaded", onPresetLoaded);
+    if (reopenedRecordId !== savedRecordId) {
+      throw new Error(document.querySelector("#preset-library-status")?.textContent ||
+        "The saved copy did not reopen through the app importer.");
+    }
+    const reopenedStageIds = [...stageSelect.options].map((option) => option.value);
+    if (reopenedStageIds.length !== 2 ||
+        reopenedStageIds[1] !== "stage.clean-boost" ||
+        document.querySelector("#preset-library-include-nam")?.checked) {
+      throw new Error("Reopening the local copy restored a removed stage or stale NAM attachment.");
+    }
+    result.dataset.status = "passed";
+    result.textContent = JSON.stringify({
+      status: "passed",
+      checks: [
+        "stable-ID stage selection",
+        "copy-only removal before Apply",
+        "scene override and unused asset cleanup",
+        "local library save and review reopen",
+        "source preset preservation",
+      ],
+      remaining_stage_ids: reopenedStageIds.slice(1),
+      audio_apply_clicks_during_removal: applyClicks,
+    });
+    document.title = "PASS · Preset stage editor";
+  } catch (error) {
+    result.hidden = false;
+    result.dataset.status = "failed";
+    result.textContent = error instanceof Error ? error.stack || error.message : String(error);
+    document.title = "FAIL · Preset stage editor";
+  } finally {
+    if (originalFiles === undefined) delete browserPresetFile.files;
+    else Object.defineProperty(browserPresetFile, "files", originalFiles);
+  }
+}
+
 
 const selftestMode = new URLSearchParams(location.search).get("selftest");
 if (selftestMode === "fractal-chorus-controls") {
   void runFractalChorusControlsBrowserSelfTest();
 } else if (selftestMode === "diagnostics-preset") {
   void runBrowserPresetDiagnosticSelfTest();
+} else if (selftestMode === "preset-stage-editor") {
+  void runBrowserPresetStageEditorSelfTest();
 } else if (selftestMode) {
   void runBrowserSelfTest();
 }

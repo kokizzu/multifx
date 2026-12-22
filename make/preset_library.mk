@@ -14,3 +14,11 @@ web-test-preset-edit-snapshot:
 
 web-test-preset-library: web-check-preset-library-syntax web-test-preset-edit-snapshot web-build-nam-inspector
 	$(PYTHON) scripts/web.py test-preset-library
+
+# Exercise the production preset stage editor and local-copy persistence in Chrome.
+.PHONY: web-test-preset-stage-editor web-smoke-preset-stage-editor
+web-test-preset-stage-editor: web-check-preset-library-syntax web-test-preset-edit-snapshot web-build
+	$(PYTHON) scripts/web.py test-preset-stage-editor
+
+web-smoke-preset-stage-editor: web-check-preset-library-syntax web-test-preset-edit-snapshot
+	$(PYTHON) scripts/web.py test-preset-stage-editor

@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mergeBrowserPresetEditSnapshots } from "./preset_edit_snapshot.mjs";
+import {
+  mergeBrowserPresetEditSnapshots,
+  removeBrowserPresetStage,
+} from "./preset_edit_snapshot.mjs";
 
 function fixture() {
   return {
@@ -103,4 +106,36 @@ test("rejects a changed parameter that the source schema cannot store", () => {
     parameterDefaults,
   }), /cannot store 'multiband-compressor.future_control'/u);
   assert.equal(source.stages[0].parameters[0].value, 0.4);
+});
+
+test("removes a selected stable-ID stage and only its scene and asset references", () => {
+  const source = fixture();
+  const original = structuredClone(source);
+  const result = removeBrowserPresetStage(source, "stage-nam-1");
+  assert.deepEqual(result.stages, [source.stages[0]]);
+  assert.deepEqual(result.assets, []);
+  assert.deepEqual(result.scenes[0].overrides, [source.scenes[0].overrides[0]]);
+  assert.equal(result.id, source.id);
+  assert.equal(result.revision, source.revision);
+  assert.deepEqual(source, original);
+});
+
+test("retains a shared asset when another stage still references it", () => {
+  const source = fixture();
+  source.stages[0].parameters.push({
+    id: "shared_asset", type: "asset", value: "asset-1",
+  });
+  const result = removeBrowserPresetStage(source, "stage-nam-1");
+  assert.deepEqual(result.assets, source.assets);
+  assert.deepEqual(result.stages[0].parameters.at(-1), {
+    id: "shared_asset", type: "asset", value: "asset-1",
+  });
+});
+
+test("rejects an unknown stage ID without mutating the loaded preset", () => {
+  const source = fixture();
+  const original = structuredClone(source);
+  assert.throws(() => removeBrowserPresetStage(source, "missing-stage"),
+    /does not exist in the loaded copy/u);
+  assert.deepEqual(source, original);
 });

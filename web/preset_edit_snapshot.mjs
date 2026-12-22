@@ -2,6 +2,39 @@ function clone(value) {
   return structuredClone(value);
 }
 
+export function removeBrowserPresetStage(documentValue, stageId) {
+  if (!documentValue || documentValue.format !== "multifx.preset" ||
+      !Array.isArray(documentValue.stages) || !Array.isArray(documentValue.assets) ||
+      !Array.isArray(documentValue.scenes) || typeof stageId !== "string" ||
+      stageId.length === 0) {
+    throw new Error("Browser preset stage-removal inputs are invalid.");
+  }
+  const result = clone(documentValue);
+  const stageIndex = result.stages.findIndex((stage) => stage?.id === stageId);
+  if (stageIndex < 0) {
+    throw new Error(`Preset stage '${stageId}' does not exist in the loaded copy.`);
+  }
+  result.stages.splice(stageIndex, 1);
+  for (const scene of result.scenes) {
+    if (!scene || !Array.isArray(scene.overrides)) {
+      throw new Error("Browser preset scene overrides are invalid.");
+    }
+    scene.overrides = scene.overrides.filter((override) =>
+      override?.stage_id !== stageId);
+  }
+  const referencedAssetIds = new Set();
+  for (const stage of result.stages) {
+    for (const parameter of stage?.parameters ?? []) {
+      if (["asset", "asset-ref"].includes(parameter?.type) &&
+          typeof parameter.value === "string") {
+        referencedAssetIds.add(parameter.value);
+      }
+    }
+  }
+  result.assets = result.assets.filter((asset) => referencedAssetIds.has(asset?.id));
+  return result;
+}
+
 function sameValue(left, right) {
   return JSON.stringify(left) === JSON.stringify(right);
 }
