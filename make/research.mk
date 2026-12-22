@@ -2414,6 +2414,23 @@ verify-tonegrid-browser-multi-nam-preset-library-checkpoint:
 test-tonegrid-browser-multi-nam-preset-library-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_browser_multi_nam_preset_library_checkpoint.py
 
+# Published selected-stage assignment for one- and two-slot browser NAM presets.
+.PHONY: plan-tonegrid-browser-multi-nam-assignment-checkpoint \
+	apply-tonegrid-browser-multi-nam-assignment-checkpoint \
+	verify-tonegrid-browser-multi-nam-assignment-checkpoint \
+	test-tonegrid-browser-multi-nam-assignment-checkpoint
+plan-tonegrid-browser-multi-nam-assignment-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_multi_nam_assignment_checkpoint.py plan
+
+apply-tonegrid-browser-multi-nam-assignment-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_multi_nam_assignment_checkpoint.py apply
+
+verify-tonegrid-browser-multi-nam-assignment-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_multi_nam_assignment_checkpoint.py verify
+
+test-tonegrid-browser-multi-nam-assignment-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_browser_multi_nam_assignment_checkpoint.py
+
 # Native A2 NAM runtime research ledger, separate from host integration work.
 .PHONY: plan-tonegrid-nam-runtime-checkpoint \
 	apply-tonegrid-nam-runtime-checkpoint \
