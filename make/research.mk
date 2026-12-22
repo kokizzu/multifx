@@ -1314,6 +1314,23 @@ verify-tonegrid-source-adoption-checkpoint:
 test-tonegrid-source-adoption-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_source_adoption_checkpoint.py
 
+# Record the published final-output correlation meter inspired by pinned main.
+.PHONY: plan-tonegrid-correlation-checkpoint \
+	apply-tonegrid-correlation-checkpoint \
+	verify-tonegrid-correlation-checkpoint \
+	test-tonegrid-correlation-checkpoint
+plan-tonegrid-correlation-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_correlation_checkpoint.py plan
+
+apply-tonegrid-correlation-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_correlation_checkpoint.py apply
+
+verify-tonegrid-correlation-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_correlation_checkpoint.py verify
+
+test-tonegrid-correlation-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_correlation_checkpoint.py
+
 # Guard published Linux/JACK and Windows typed parameter Save As checkpoints.
 .PHONY: plan-tonegrid-linux-parameter-edit-checkpoint \
 	apply-tonegrid-linux-parameter-edit-checkpoint \

@@ -75,6 +75,48 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid source adoption — output stereo correlation meter",
+      "date": "2026-12-22",
+      "device": "ToneGrid public source snapshot d1c6c58d9d4c36f3e6686228d0570c43df66004e; no device, firmware, sound, or algorithm parity is claimed.",
+      "feature": "Expose a project-authored, block-smoothed left/right correlation diagnostic for the final stereo output bus in the existing browser, native graph, WASAPI, and Linux JACK meter paths.",
+      "category": "source adoption audit",
+      "documented_behavior": "ToneGrid Stereo Spread derives normalized L/R correlation from block cross-power and channel powers, smooths those block means with a 300 ms one-pole, clamps the result to -1…+1, and reports +1 while idle or below its near-silence floor. The output value is a diagnostic, not a mono-compatibility guarantee.",
+      "project_behavior": "Multifx calculates the estimate in the existing final Float32 output meter pass, then exposes it read-only to native, WASAPI, Linux JACK, and the browser. Mono, idle, and near-silence report +1. Browser uses one extra float in each of 512 stats-ring blocks (2,048 B total), plus fixed scalar state; there is no new effect stage, audio buffer, processing allocation, fixed latency, or inter-effect/device PCM conversion.",
+      "verification": {
+        "native_and_hosts": "make -s test-stereo-correlation-meter test-preset-graph-runtime test-wasapi-preset-graph-processor test-linux-jack-preset-graph test-android-audio-boundary windows-cross-build pass. Tests cover dual mono, anti-phase, uncorrelated channels, silence, mono, non-finite samples, reset, variable block sizes, smoothing, and disabled tracking. Host callback checks report zero allocations and no measured deadline misses.",
+        "browser_wasm": "make -s web-test-global-input-stage passes in HeadlessChrome 151 with local prerecorded stereo Guitar-TECHS DI; the visible final output meter reports an in-range correlation and dual-mono bypass reports +1. Focused Rhythm Tap, Studio Pan Delay, and Treble Booster browser checks also pass. Two complete web-smoke-browser runs did not complete: one hit an audio-capture timeout and another found an order-sensitive Rhythm Tap endpoint comparison; the focused Rhythm Tap test passed independently.",
+        "memory_and_cpu": "The stats ring adds 2,048 B; no audio workspace or extra callback allocation is added. The diagnostic is folded into an existing output sample scan, not an effect, and its incremental callback CPU was not isolated, so no per-effect DSP percentage is claimed. The 1 ms HeadlessChrome timer cannot provide a precise callback budget.",
+        "publication": "Implementation/docs commit f9361b2 is published and verified on origin/main. The shared Float32 path and prepared 256-frame effect/preset transitions remain unchanged; endpoint PCM decoding and encoding still occur at the input and output boundaries."
+      },
+      "remaining": [
+        "Resolve the full HeadlessChrome suite's order-sensitive capture/comparison failures; individual meter and Rhythm Tap tests pass.",
+        "Extend browser pedal skins with bounded faceplate, control, and LED geometry, preserving the last valid skin after invalid metadata.",
+        "Continue the pinned-main audit for graph editing/persistence and recorded-session tone-graph restore; keep unsupported branches and assets excluded.",
+        "Android APK/device integration and physical Windows/Linux audio timing/listening remain unavailable or manual."
+      ],
+      "official_source": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/OutputDspParameters.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/StereoSpread/StereoSpreadProcessor.cpp",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/StereoSpread/StereoSpreadDeck.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/LICENSING.md"
+        ]
+      },
+      "source_urls": [
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/OutputDspParameters.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/StereoSpread/StereoSpreadProcessor.cpp",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/StereoSpread/StereoSpreadDeck.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/LICENSING.md"
+      ],
+      "source_revision": {
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f"
+      },
+      "qualification": "This is a project-authored final-output diagnostic inspired by pinned ToneGrid behavior. ToneGrid source is AGPL-3.0-only; no source code or assets were copied. The metric does not prove mono compatibility, ToneGrid DSP/sound parity, target-device CPU, or hardware behavior.",
+      "implementation_commit": "f9361b2f51fa40b4c42e6025461dcd9950a85de0",
+      "status": "Implementation is published on origin/main. Focused native, browser, host, documentation, and research checks pass; full-browser-suite failures and physical device checks remain open."
+    },
+    {
       "name": "ToneGrid source adoption — remaining browser localization",
       "date": "2026-12-22",
       "category": "ToneGrid source adoption / browser localization",
