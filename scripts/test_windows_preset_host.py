@@ -434,6 +434,151 @@ def test_parameter_save_as(wine: str, environment: dict[str, str], root: Path) -
         print(occupied_removal.stdout, end="")
         print(occupied_removal.stderr, end="", file=sys.stderr)
         return False
+
+    reordered_destination = root / "stage-reordered.preset.json"
+    reordered = subprocess.run(
+        [wine, str(EXE), "--preset", wine_path(removal_source),
+         "--move-stage", "stage.drive", "0",
+         "--save-as", wine_path(reordered_destination)],
+        cwd=ROOT, env=environment, capture_output=True, text=True, check=False,
+    )
+    if (
+        reordered.returncode != 0
+        or "Saved 1 stage reorder(s)" not in reordered.stdout
+        or removal_source.read_bytes() != removal_source_bytes
+        or not reordered_destination.is_file()
+    ):
+        print("Windows offline stage-reorder Save As failed", file=sys.stderr)
+        print(reordered.stdout, end="")
+        print(reordered.stderr, end="", file=sys.stderr)
+        return False
+    reordered_document = json.loads(reordered_destination.read_text(encoding="utf-8"))
+    if not (
+        [stage["id"] for stage in reordered_document["stages"]]
+        == ["stage.drive", "boost-main", "space-main"]
+        and reordered_document["controllers"] == removal_document["controllers"]
+        and reordered_document["scenes"] == removal_document["scenes"]
+    ):
+        print("Windows stage reordering changed order or stable references", file=sys.stderr)
+        return False
+
+    multi_reordered_destination = root / "stage-multi-reordered.preset.json"
+    multi_reordered = subprocess.run(
+        [wine, str(EXE), "--preset", wine_path(removal_source),
+         "--move-stage", "stage.drive", "0",
+         "--move-stage", "space-main", "1",
+         "--save-as", wine_path(multi_reordered_destination)],
+        cwd=ROOT, env=environment, capture_output=True, text=True, check=False,
+    )
+    if (
+        multi_reordered.returncode != 0
+        or [stage["id"] for stage in json.loads(
+            multi_reordered_destination.read_text(encoding="utf-8"))["stages"]]
+        != ["stage.drive", "space-main", "boost-main"]
+    ):
+        print("Windows sequential stage moves did not apply in command order", file=sys.stderr)
+        print(multi_reordered.stdout, end="")
+        print(multi_reordered.stderr, end="", file=sys.stderr)
+        return False
+
+    missing_move_save_as = subprocess.run(
+        [wine, str(EXE), "--preset", wine_path(removal_source),
+         "--move-stage", "stage.drive", "0"],
+        cwd=ROOT, env=environment, capture_output=True, text=True, check=False,
+    )
+    if (
+        missing_move_save_as.returncode != 2
+        or "require --save-as FILE" not in missing_move_save_as.stderr
+        or removal_source.read_bytes() != removal_source_bytes
+    ):
+        print("Windows stage move without Save As was not rejected safely", file=sys.stderr)
+        return False
+
+    invalid_move_destination = root / "invalid-stage-move.preset.json"
+    invalid_move = subprocess.run(
+        [wine, str(EXE), "--preset", wine_path(removal_source),
+         "--move-stage", "stage.drive", "3", "--save-as",
+         wine_path(invalid_move_destination)],
+        cwd=ROOT, env=environment, capture_output=True, text=True, check=False,
+    )
+    if (
+        invalid_move.returncode != 1
+        or invalid_move_destination.exists()
+        or removal_source.read_bytes() != removal_source_bytes
+    ):
+        print("Windows out-of-range stage move was saved or changed its source", file=sys.stderr)
+        return False
+
+    unknown_move_destination = root / "unknown-stage-move.preset.json"
+    unknown_move = subprocess.run(
+        [wine, str(EXE), "--preset", wine_path(removal_source),
+         "--move-stage", "missing.stage", "0", "--save-as",
+         wine_path(unknown_move_destination)],
+        cwd=ROOT, env=environment, capture_output=True, text=True, check=False,
+    )
+    if (
+        unknown_move.returncode != 1
+        or unknown_move_destination.exists()
+        or removal_source.read_bytes() != removal_source_bytes
+    ):
+        print("Windows unknown-stage move was saved or changed its source", file=sys.stderr)
+        return False
+
+    for label, position in (("negative", "-1"), ("non-numeric", "first")):
+        invalid_position_destination = root / f"invalid-stage-move-{label}.preset.json"
+        invalid_position = subprocess.run(
+            [wine, str(EXE), "--preset", wine_path(removal_source),
+             "--move-stage", "stage.drive", position, "--save-as",
+             wine_path(invalid_position_destination)],
+            cwd=ROOT, env=environment, capture_output=True, text=True, check=False,
+        )
+        if (
+            invalid_position.returncode != 2
+            or invalid_position_destination.exists()
+            or removal_source.read_bytes() != removal_source_bytes
+        ):
+            print(f"Windows {label} stage position was not rejected safely", file=sys.stderr)
+            return False
+
+    duplicate_move_destination = root / "duplicate-stage-move.preset.json"
+    duplicate_move = subprocess.run(
+        [wine, str(EXE), "--preset", wine_path(removal_source),
+         "--move-stage", "stage.drive", "0",
+         "--move-stage", "stage.drive", "1",
+         "--save-as", wine_path(duplicate_move_destination)],
+        cwd=ROOT, env=environment, capture_output=True, text=True, check=False,
+    )
+    if (
+        duplicate_move.returncode != 2
+        or duplicate_move_destination.exists()
+        or removal_source.read_bytes() != removal_source_bytes
+    ):
+        print("Windows duplicate stage movement was not rejected safely", file=sys.stderr)
+        return False
+
+    occupied_move_destination = root / "occupied-stage-move.preset.json"
+    occupied_move_bytes = b"keep this existing file\n"
+    occupied_move_destination.write_bytes(occupied_move_bytes)
+    occupied_move = subprocess.run(
+        [wine, str(EXE), "--preset", wine_path(removal_source),
+         "--move-stage", "stage.drive", "0", "--save-as",
+         wine_path(occupied_move_destination)],
+        cwd=ROOT, env=environment, capture_output=True, text=True, check=False,
+    )
+    occupied_move_backups = list(
+        root.glob(occupied_move_destination.name + ".bak.*")
+    )
+    if (
+        occupied_move.returncode != 0
+        or not occupied_move_destination.is_file()
+        or len(occupied_move_backups) != 1
+        or occupied_move_backups[0].read_bytes() != occupied_move_bytes
+        or removal_source.read_bytes() != removal_source_bytes
+    ):
+        print("Windows stage-move Save As did not preserve its previous destination", file=sys.stderr)
+        print(occupied_move.stdout, end="")
+        print(occupied_move.stderr, end="", file=sys.stderr)
+        return False
     return True
 
 
@@ -1331,7 +1476,7 @@ def main() -> int:
         "portable preset-share round trip, calibration option validation, "
         "missing-file paths, loaded-preset Save As protection, NAM import/list, "
         "transactional NAM pack import/list, "
-        "exact-hash assignment, and failure rollback)"
+        "exact-hash assignment, offline graph reordering, and failure rollback)"
     )
     return 0
 

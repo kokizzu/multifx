@@ -101,6 +101,10 @@ struct Options final {
         std::string parameter_id;
         std::string value;
     };
+    struct StageMove final {
+        std::string stage_id;
+        std::size_t target_position = 0U;
+    };
     std::optional<NamSelection> initial_nam_selection;
     std::optional<NamSelection> offline_nam_assignment;
     std::optional<NamPackAssignment> offline_nam_pack_assignment;
@@ -108,6 +112,7 @@ struct Options final {
     std::optional<NamMetadataUpdate> nam_metadata_update;
     std::vector<ParameterEdit> parameter_edits;
     std::vector<std::string> stage_removals;
+    std::vector<StageMove> stage_moves;
     std::vector<tabletfx::nam::UserNamModelPackSource> nam_pack_sources;
     std::optional<std::string> nam_import_origin;
     std::optional<std::string> nam_import_license;
@@ -165,7 +170,8 @@ void print_usage(const char* executable) {
                  " [--list-midi-inputs]\n"
                  " [--set-stage-parameter STAGE-ID PARAMETER-ID VALUE]"
                  " [--set-scene-parameter SCENE-ID STAGE-ID PARAMETER-ID VALUE]"
-                 " [--remove-stage STAGE-ID ...]\n"
+                 " [--remove-stage STAGE-ID ...]"
+                 " [--move-stage STAGE-ID POSITION ...]\n"
                  " [--cabinet-ir-library-user DIR]"
                  " [--cabinet-ir-library-factory DIR]"
                  " [--cabinet-ir-select user|factory RELATIVE_PATH]"
@@ -213,8 +219,9 @@ void print_usage(const char* executable) {
               << "       " << executable
               << " --preset FILE --save-as FILE --nam-library-user DIR"
                  " --nam-pack-assign PACK_ID SHA256 STAGE_ID\n"
-              << "Offline graph edits (typed parameters and stage removal) require exactly one --preset and an explicit --save-as FILE.\n"
+              << "Offline graph edits (typed parameters, stage removal, and stage moves) require exactly one --preset and an explicit --save-as FILE.\n"
               << "Stage removal clears only matching scene/controller references and preserves the source preset.\n"
+              << "Stage moves use zero-based final positions and apply in command order.\n"
               << "NAM metadata updates use the exact model SHA256 and edit only\n"
               << "the user label and provenance sidecar; model bytes and embedded\n"
               << "calibration are preserved, and no preset or audio stream is opened.\n"
@@ -565,6 +572,30 @@ bool save_stage_removals_as_new_preset(
     return true;
 }
 
+bool save_stage_moves_as_new_preset(
+    const Options& options, const PresetDocument& original,
+    const std::filesystem::path& source_path, std::string& error) {
+    auto candidate = original;
+    for (const auto& move : options.stage_moves) {
+        if (!tabletfx::audio::preset::move_stage(
+                candidate, move.stage_id, move.target_position, error)) {
+            error = "could not move stage '" + move.stage_id + "': " + error;
+            return false;
+        }
+    }
+    if (!preset_host::validate_asset_save_as_destination(
+            source_path, options.save_as_path, candidate, error)) {
+        return false;
+    }
+    if (!save_as_file(options.save_as_path, candidate, {source_path}, error)) {
+        return false;
+    }
+    std::cout << "Saved " << options.stage_moves.size()
+              << " stage reorder(s) to "
+              << options.save_as_path.string() << '\n';
+    return true;
+}
+
 const tabletfx::nam::UserNamModelLibraryEntry* find_nam_entry(
     const tabletfx::nam::UserNamModelLibraryScan& library,
     const std::size_t slot_index,
@@ -686,7 +717,8 @@ bool parse_options(int argc, char** argv, Options& options,
         if (argument != "--preset" && argument != "--save-as" &&
             argument != "--set-stage-parameter" &&
             argument != "--set-scene-parameter" &&
-            argument != "--remove-stage") {
+            argument != "--remove-stage" &&
+            argument != "--move-stage") {
             options.has_non_parameter_edit_operation_option = true;
         }
         if (argument == "--help" || argument == "-h") {
@@ -729,6 +761,35 @@ bool parse_options(int argc, char** argv, Options& options,
                 return false;
             }
             options.stage_removals.push_back(stage_id);
+        } else if (argument == "--move-stage") {
+            if (index + 2 >= argc || argv[index + 1][0] == '\0' ||
+                argv[index + 2][0] == '\0' ||
+                std::string_view(argv[index + 1]).starts_with("--")) {
+                error = "--move-stage requires STAGE-ID and POSITION";
+                return false;
+            }
+            const std::string stage_id = argv[++index];
+            const std::string_view position_text(argv[++index]);
+            std::size_t target_position = 0U;
+            const auto parsed_position = std::from_chars(
+                position_text.data(), position_text.data() + position_text.size(),
+                target_position);
+            if (parsed_position.ec != std::errc{} ||
+                parsed_position.ptr != position_text.data() + position_text.size()) {
+                error = "--move-stage POSITION must be a non-negative zero-based integer";
+                return false;
+            }
+            const auto duplicate = std::find_if(
+                options.stage_moves.begin(), options.stage_moves.end(),
+                [&stage_id](const Options::StageMove& move) {
+                    return move.stage_id == stage_id;
+                });
+            if (duplicate != options.stage_moves.end()) {
+                error = "--move-stage may name each stage only once";
+                return false;
+            }
+            options.stage_moves.push_back(
+                Options::StageMove{stage_id, target_position});
         } else if (argument == "--set-stage-parameter" ||
                    argument == "--set-scene-parameter") {
             const bool scene_scoped = argument == "--set-scene-parameter";
@@ -1155,10 +1216,14 @@ bool parse_options(int argc, char** argv, Options& options,
             *options.nam_import_license,
             *options.nam_import_attribution};
     }
+    const bool has_stage_moves = !options.stage_moves.empty();
     const bool has_offline_graph_edits =
-        !options.parameter_edits.empty() || !options.stage_removals.empty();
-    if (!options.parameter_edits.empty() && !options.stage_removals.empty()) {
-        error = "stage removal cannot be combined with typed parameter edits";
+        !options.parameter_edits.empty() || !options.stage_removals.empty() ||
+        has_stage_moves;
+    if ((!options.parameter_edits.empty() &&
+         (!options.stage_removals.empty() || has_stage_moves)) ||
+        (!options.stage_removals.empty() && has_stage_moves)) {
+        error = "stage removal and movement cannot be combined with other offline graph edits";
         return false;
     }
     if (has_offline_graph_edits) {
@@ -1850,6 +1915,14 @@ int main(int argc, char** argv) {
         if (!save_stage_removals_as_new_preset(
                 options, presets.front(), options.preset_paths.front(), error)) {
             std::cerr << "Could not save preset stage removals: " << error << '\n';
+            return 1;
+        }
+        return 0;
+    }
+    if (!options.stage_moves.empty()) {
+        if (!save_stage_moves_as_new_preset(
+                options, presets.front(), options.preset_paths.front(), error)) {
+            std::cerr << "Could not save preset stage reorder: " << error << '\n';
             return 1;
         }
         return 0;
