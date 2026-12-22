@@ -198,6 +198,32 @@ function loadDocument(module, chain, bytes, declaredLength = bytes.byteLength) {
   }
 }
 
+function loadNamSlotDocument(module, chain, slotIndex, bytes) {
+  const documentPointer = module._malloc(Math.max(1, bytes.byteLength));
+  const options = new Float32Array([
+    0, 0, 0, 0, 0, 0, 0, 80, 0, 8000,
+    250, 0, 1, 3000, 0, 1, 0, 100, 0,
+  ]);
+  const optionsPointer = module._malloc(options.byteLength);
+  if (!documentPointer || !optionsPointer) {
+    if (documentPointer) module._free(documentPointer);
+    if (optionsPointer) module._free(optionsPointer);
+    throw new Error("WASM could not allocate NAM slot import buffers.");
+  }
+  try {
+    module.HEAPU8.set(bytes, documentPointer);
+    module.HEAPF32.set(options, optionsPointer >>> 2);
+    const accepted = Number(module._tf_chain_load_nam_slot_document_with_post_processing(
+      chain, slotIndex, documentPointer, bytes.byteLength,
+      optionsPointer, options.length, 0, 0, 0,
+    )) === 1;
+    return { accepted, error: accepted ? null : errorDetails(module, chain) };
+  } finally {
+    module._free(optionsPointer);
+    module._free(documentPointer);
+  }
+}
+
 function rms(values) {
   let sum = 0;
   for (const value of values) sum += value * value;
@@ -263,6 +289,24 @@ async function main() {
     module = await createWasmModule({ noInitialRun: true });
     report.moduleInitMs = performance.now() - moduleStarted;
     const wasmMemoryAtModuleInitBytes = module.HEAPU8.buffer.byteLength;
+    const requiredMultiNamExports = [
+      "_tf_chain_load_nam_slot_document_with_post_processing",
+      "_tf_chain_set_nam_slot_enabled",
+      "_tf_chain_nam_slot_memory_lower_bound_bytes",
+      "_tf_chain_active_nam_slot_count",
+      "_tf_chain_nam_slot_is_loaded",
+      "_tf_chain_nam_slot_is_enabled",
+      "_tf_chain_set_nam_slot_input_compensation_db",
+      "_tf_chain_set_nam_slot_tone_tilt_gain_db",
+      "_tf_chain_set_nam_slot_post_processing",
+      "_tf_chain_nam_slot_post_processing_transition_frames",
+      "_tf_chain_nam_slot_slimmable_quality_applied",
+    ];
+    const missingMultiNamExports = requiredMultiNamExports.filter((name) =>
+      typeof module[name] !== "function");
+    if (missingMultiNamExports.length > 0) {
+      throw new Error(`Production WasmChain does not expose the bounded multi-NAM slot API: ${missingMultiNamExports.join(", ")}.`);
+    }
 
     const chainCreateStarted = performance.now();
     chain = module._tf_chain_create(sampleRateHz, 2, blockFrames);
@@ -488,6 +532,145 @@ async function main() {
       });
     }
 
+    const singleSlotStageTimings = percentiles(namStageDurationsMs);
+    const slotImportStarted = performance.now();
+    const secondSlotLoad = loadNamSlotDocument(module, chain, 1, modelBytes);
+    const secondSlotLoadMs = performance.now() - slotImportStarted;
+    if (!secondSlotLoad.accepted) {
+      throw new Error(`The production chain rejected NAM slot 2: ${secondSlotLoad.error?.message || "no error message"}`);
+    }
+    const firstSlotMemoryBytes = Number(
+      module._tf_chain_nam_slot_memory_lower_bound_bytes(chain, 0),
+    );
+    const secondSlotMemoryBytes = Number(
+      module._tf_chain_nam_slot_memory_lower_bound_bytes(chain, 1),
+    );
+    const totalSlotMemoryBytes = Number(module._tf_chain_nam_memory_lower_bound_bytes(chain));
+    if (!Number(module._tf_chain_nam_slot_is_loaded(chain, 1)) ||
+        Number(module._tf_chain_nam_slot_is_enabled(chain, 1)) ||
+        firstSlotMemoryBytes <= 0 || secondSlotMemoryBytes <= 0 ||
+        totalSlotMemoryBytes !== firstSlotMemoryBytes + secondSlotMemoryBytes ||
+        Number(module._tf_chain_active_nam_slot_count(chain)) !== 1) {
+      throw new Error("Loading NAM slot 2 did not preserve independent slot state and memory accounting.");
+    }
+
+    const defaultPostProcessing = new Float32Array([
+      0, 0, 0, 0, 0, 0, 0, 80, 0, 8000,
+      250, 0, 1, 3000, 0, 1, 0, 100, 0,
+    ]);
+    const postProcessingPointer = module._malloc(defaultPostProcessing.byteLength);
+    if (!postProcessingPointer) throw new Error("WASM could not allocate NAM post-processing test values.");
+    try {
+      module.HEAPF32.set(defaultPostProcessing, postProcessingPointer >>> 2);
+      const transitionFrames = Number(
+        module._tf_chain_nam_slot_post_processing_transition_frames(chain, 1),
+      );
+      const postProcessingAccepted = Number(module._tf_chain_set_nam_slot_post_processing(
+        chain, 1, postProcessingPointer, defaultPostProcessing.length,
+      ));
+      const slimmableQualityApplied = Number(
+        module._tf_chain_nam_slot_slimmable_quality_applied(chain, 1),
+      );
+      const slot0SlimmableQualityApplied = Number(
+        module._tf_chain_nam_slimmable_quality_applied(chain),
+      );
+      if (postProcessingAccepted !== 1 ||
+          slimmableQualityApplied !== slot0SlimmableQualityApplied ||
+          !Number.isFinite(transitionFrames) || transitionFrames < 0) {
+        throw new Error(`NAM slot 2 did not preserve valid post-processing and quality state (accepted=${postProcessingAccepted}, slot0Slimmable=${slot0SlimmableQualityApplied}, slot1Slimmable=${slimmableQualityApplied}, transitionFrames=${transitionFrames}).`);
+      }
+    } finally {
+      module._free(postProcessingPointer);
+    }
+    if (Number(module._tf_chain_set_nam_slot_input_compensation_db(chain, 1, 2.0)) !== 1 ||
+        Number(module._tf_chain_set_nam_slot_tone_tilt_gain_db(chain, 1, 0.5)) !== 1) {
+      throw new Error("NAM slot 2 rejected its slot-local input compensation or Tone Tilt controls.");
+    }
+    const invalidSlotLoad = loadNamSlotDocument(module, chain, 2, modelBytes);
+    const memoryAfterInvalidSlot = Number(module._tf_chain_nam_memory_lower_bound_bytes(chain));
+    if (invalidSlotLoad.accepted || memoryAfterInvalidSlot !== totalSlotMemoryBytes ||
+        Number(module._tf_chain_set_nam_slot_enabled(chain, 2, 1)) !== 0) {
+      throw new Error("An out-of-range NAM slot changed or was accepted by the production chain.");
+    }
+
+    const dualNamCalls = 1200;
+    const dualNamDurationsMs = new Float64Array(dualNamCalls);
+    const dualNamOutput = new Float32Array(dualNamCalls * blockSamples);
+    const dualNamToggleEvents = [];
+    const dualNamTransitionBlocks = [];
+    const availableAudioBlocks = Math.floor(audio.frames / blockFrames);
+    const runDualNamBlock = (audioBlockIndex, enabledSlot1 = null, target = null, targetOffset = 0) => {
+      const safeBlockIndex = audioBlockIndex % availableAudioBlocks;
+      const inputOffsetSamples = safeBlockIndex * blockSamples;
+      const input = audio.samples.subarray(inputOffsetSamples, inputOffsetSamples + blockSamples);
+      module.HEAPF32.set(input, inputOffset);
+      if (enabledSlot1 !== null && Number(module._tf_chain_set_nam_slot_enabled(
+        chain, 1, enabledSlot1,
+      )) !== 1) {
+        throw new Error(`The chain rejected NAM slot 2 enabled=${enabledSlot1}.`);
+      }
+      if (Number(module._tf_chain_begin(chain, blockFrames)) !== blockFrames) {
+        throw new Error("The production chain rejected a dual-NAM 128-frame block.");
+      }
+      module._tf_chain_finish(chain, blockFrames);
+      const started = performance.now();
+      module._tf_chain_process_nam(chain);
+      const namElapsedMs = performance.now() - started;
+      const output = module.HEAPF32.subarray(outputOffset, outputOffset + blockSamples);
+      if (target) target.set(output, targetOffset);
+      return { namElapsedMs, input, output };
+    };
+    for (let call = 0; call < 32; call += 1) {
+      runDualNamBlock(prewarmCalls + measuredCalls + rejectionInputs.length + call);
+    }
+    for (let call = 0; call < 8; call += 1) {
+      const targetEnabled = call === 0 ? 1 : call === 4 ? 0 : null;
+      const block = runDualNamBlock(
+        prewarmCalls + measuredCalls + rejectionInputs.length + 32 + call,
+        targetEnabled,
+        dualNamOutput,
+        call * blockSamples,
+      );
+      if (targetEnabled !== null) {
+        dualNamToggleEvents.push({
+          block: call,
+          enabled: targetEnabled === 1,
+          inputRms: rms(block.input),
+        });
+      }
+      if (call < 8) {
+        dualNamTransitionBlocks.push({
+          block: call,
+          inputRms: rms(block.input),
+          outputRms: rms(block.output),
+        });
+      }
+    }
+    const silentDualTransitionBlocks = dualNamTransitionBlocks.filter((block) =>
+      block.inputRms > 1e-4 && block.outputRms < 1e-7).length;
+    if (silentDualTransitionBlocks > 0 ||
+        Number(module._tf_chain_active_nam_slot_count(chain)) !== 1) {
+      throw new Error("NAM slot 2 switching introduced silent blocks or left the wrong active-slot count.");
+    }
+    if (Number(module._tf_chain_set_nam_slot_enabled(chain, 1, 1)) !== 1 ||
+        Number(module._tf_chain_active_nam_slot_count(chain)) !== 2) {
+      throw new Error("The production chain did not enable both NAM slots independently.");
+    }
+    for (let call = 0; call < dualNamCalls; call += 1) {
+      const audioBlockIndex = prewarmCalls + measuredCalls + rejectionInputs.length + 40 + call;
+      const block = runDualNamBlock(audioBlockIndex, null, dualNamOutput, call * blockSamples);
+      dualNamDurationsMs[call] = block.namElapsedMs;
+      if (block.output.some((sample) => !Number.isFinite(sample)) || rms(block.output) < 1e-8) {
+        throw new Error(`Dual-NAM processing produced invalid or silent output at block ${call}.`);
+      }
+    }
+    const dualNamTimings = percentiles(dualNamDurationsMs);
+    const dualNamOutputRms = rms(dualNamOutput);
+    if (!Number.isFinite(dualNamOutputRms) || dualNamOutputRms < 1e-6 ||
+        dualNamTimings.p95Ms > callbackBudgetMs) {
+      throw new Error(`Dual-NAM regression exceeded the block budget or produced inaudible output (p95=${dualNamTimings.p95Ms} ms, budget=${callbackBudgetMs} ms).`);
+    }
+
     const timings = percentiles(durationsMs);
     const namStageTimings = percentiles(namStageDurationsMs);
     const switchDistances = toggleEvents.slice(1).map((event, index) =>
@@ -541,6 +724,15 @@ async function main() {
       },
       p95WithinSingleCallbackBudget: timings.p95Ms <= callbackBudgetMs,
       maxWithinSingleCallbackBudget: timings.maxMs <= callbackBudgetMs,
+      singleNamBeforeSecondSlot: singleSlotStageTimings,
+      dualNam: {
+        ...dualNamTimings,
+        activeModels: 2,
+        sameBundledModelInBothSlots: true,
+        bypassedLoadedSlotStillAdvancesModel: true,
+        p95WithinSingleCallbackBudget: dualNamTimings.p95Ms <= callbackBudgetMs,
+        maximumWithinSingleCallbackBudget: dualNamTimings.maxMs <= callbackBudgetMs,
+      },
     };
     report.memory = {
       wasmLinearBytesAtModuleInit: wasmMemoryAtModuleInitBytes,
@@ -548,9 +740,30 @@ async function main() {
       wasmLinearBytesAfterPrewarm: wasmMemoryAfterPrewarmBytes,
       wasmLinearBytesAfterRejectionTests: module.HEAPU8.buffer.byteLength,
       namModelLowerBoundBytes: modelMemoryLowerBoundBytes,
+      multiNam: {
+        slotCapacity: 2,
+        slot0LowerBoundBytes: firstSlotMemoryBytes,
+        slot1LowerBoundBytes: secondSlotMemoryBytes,
+        totalLowerBoundBytes: totalSlotMemoryBytes,
+        bytesPerModelLowerBound: secondSlotMemoryBytes,
+        secondSlotLoadMs,
+      },
       totalWorkerOrProcessMemory: "unavailable; test runs in the browser page",
     };
     report.rejectionTests = rejectionResults;
+    report.multiNam = {
+      modelFixturePerSlot: modelPath,
+      distinctModelPair: false,
+      invalidSlotRejectedWithoutChangingMemory: true,
+      independentSlotControlSetters: true,
+      activeSlotCountAfterLoad: 1,
+      activeSlotCountWithBothEnabled: 2,
+      toggleEvents: dualNamToggleEvents,
+      transitionBlocks: dualNamTransitionBlocks,
+      silentTransitionBlocks: silentDualTransitionBlocks,
+      outputRms: dualNamOutputRms,
+      measuredCallbacks: dualNamCalls,
+    };
   } catch (error) {
     report.status = "failed";
     report.error = error instanceof Error ? error.message : String(error);

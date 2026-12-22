@@ -170,6 +170,7 @@ constexpr std::size_t kPhaseInvertWordCapacity =
 constexpr std::uint32_t kNamDocumentLimitBytes = 16U * 1024U * 1024U;
 constexpr std::size_t kNamErrorCapacity = 256U;
 constexpr std::size_t kNamPostProcessingValueCount = 19U;
+constexpr std::size_t kNamSlotCount = 2U;
 constexpr float kGlobalInputGateMinimumDb = -80.0F;
 constexpr float kGlobalInputGateMaximumDb = -20.0F;
 constexpr float kGlobalInputGateDefaultDb = -62.0F;
@@ -178,6 +179,15 @@ constexpr float kGlobalInputGateDetectorReleaseMs = 20.0F;
 constexpr float kGlobalInputGateAttackMs = 2.0F;
 constexpr float kGlobalInputGateHoldMs = 30.0F;
 constexpr float kGlobalInputGateReleaseMs = 80.0F;
+
+struct NamSlot final {
+    std::unique_ptr<tabletfx::nam::NamAmpModel> model;
+    tabletfx::audio::EffectSwitchTransition transition{};
+    bool enabled = false;
+    float input_compensation_db = 0.0F;
+    float tone_tilt_gain_db = 0.0F;
+    tabletfx::nam::PostProcessingOptions post_processing{};
+};
 
 [[nodiscard]] bool parse_nam_post_processing_values(
     const std::span<const float> values,
@@ -2342,9 +2352,10 @@ public:
     // Worklet caller must never invoke this from process().
     [[nodiscard]] bool load_nam_document(const char* document,
                                          std::uint32_t length) noexcept {
-        return load_nam_document(document, length,
-                                 nam_post_processing_options_,
-                                 tabletfx::nam::ModelQuality::Full, {});
+        const NamSlot& slot = nam_slots_[0U];
+        return load_nam_slot_document(0U, document, length,
+                                      slot.post_processing,
+                                      tabletfx::nam::ModelQuality::Full, {});
     }
 
     [[nodiscard]] bool load_nam_document(
@@ -2352,7 +2363,22 @@ public:
         const tabletfx::nam::PostProcessingOptions& post_processing,
         const tabletfx::nam::ModelQuality model_quality,
         const std::string_view expected_model_file_sha256) noexcept {
+        return load_nam_slot_document(0U, document, length, post_processing,
+                                      model_quality,
+                                      expected_model_file_sha256);
+    }
+
+    [[nodiscard]] bool load_nam_slot_document(
+        const std::uint32_t slot_index, const char* document,
+        const std::uint32_t length,
+        const tabletfx::nam::PostProcessingOptions& post_processing,
+        const tabletfx::nam::ModelQuality model_quality,
+        const std::string_view expected_model_file_sha256) noexcept {
         clear_nam_error();
+        if (slot_index >= kNamSlotCount) {
+            set_nam_error("NAM slot index is outside the supported range.");
+            return false;
+        }
         if (model_quality != tabletfx::nam::ModelQuality::Full &&
             model_quality != tabletfx::nam::ModelQuality::Lite) {
             set_nam_error("NAM model quality must be Full or Lite.");
@@ -2369,9 +2395,10 @@ public:
         }
 
         try {
+            NamSlot& slot = nam_slots_[slot_index];
             tabletfx::nam::ModelRuntimeOptions options;
             options.sample_rate_hz = static_cast<double>(sample_rate_);
-            options.input_compensation_db = nam_input_compensation_db_;
+            options.input_compensation_db = slot.input_compensation_db;
             options.model_quality = model_quality;
             options.post_processing = post_processing;
             if (!expected_model_file_sha256.empty()) {
@@ -2398,12 +2425,12 @@ public:
                 tabletfx::nam::NamAmpModel::load_document(
                     std::move(serialized), options));
             // Publish only after full validation and prewarming succeed. The
-            // previous model is retired here, on the stopped control path.
-            nam_model_.swap(candidate);
-            nam_enabled_ = false;
-            nam_post_processing_options_ = post_processing;
-            nam_tone_tilt_gain_db_ = post_processing.tone_tilt_gain_db;
-            nam_switch_transition_.reset();
+            // old slot model is retired here, on the stopped control path.
+            slot.model.swap(candidate);
+            slot.enabled = false;
+            slot.post_processing = post_processing;
+            slot.tone_tilt_gain_db = post_processing.tone_tilt_gain_db;
+            slot.transition.reset();
             nam_processed_this_block_ = false;
             return true;
         } catch (const std::exception& error) {
@@ -2415,23 +2442,43 @@ public:
     }
 
     [[nodiscard]] bool set_nam_enabled(std::uint32_t enabled) noexcept {
+        return set_nam_slot_enabled(0U, enabled);
+    }
+
+    [[nodiscard]] bool set_nam_slot_enabled(
+        const std::uint32_t slot_index, const std::uint32_t enabled) noexcept {
         clear_nam_error();
-        if (enabled > 1U || nam_model_ == nullptr) {
+        if (slot_index >= kNamSlotCount) {
+            set_nam_error("NAM slot index is outside the supported range.");
+            return false;
+        }
+        NamSlot& slot = nam_slots_[slot_index];
+        if (enabled > 1U || slot.model == nullptr) {
             set_nam_error(enabled > 1U
                 ? "NAM enabled must be 0 or 1."
-                : "Load a supported NAM model before enabling NAM.");
+                : "Load a supported NAM model into this slot before enabling it.");
             return false;
         }
         if (block_active_) {
             set_nam_error("Change NAM enable state between audio blocks.");
             return false;
         }
-        nam_enabled_ = enabled != 0U;
+        slot.enabled = enabled != 0U;
         return true;
     }
 
     [[nodiscard]] bool set_nam_input_compensation_db(float value) noexcept {
+        return set_nam_slot_input_compensation_db(0U, value);
+    }
+
+    [[nodiscard]] bool set_nam_slot_input_compensation_db(
+        const std::uint32_t slot_index, const float value) noexcept {
         clear_nam_error();
+        if (slot_index >= kNamSlotCount) {
+            set_nam_error("NAM slot index is outside the supported range.");
+            return false;
+        }
+        NamSlot& slot = nam_slots_[slot_index];
         if (!std::isfinite(value) || value < -24.0F || value > 24.0F) {
             set_nam_error("NAM input compensation must be finite and between -24 and +24 dB.");
             return false;
@@ -2440,21 +2487,31 @@ public:
             set_nam_error("Change NAM input compensation between audio blocks.");
             return false;
         }
-        if (nam_model_ != nullptr &&
-            !nam_model_->set_input_compensation_db(value)) {
+        if (slot.model != nullptr &&
+            !slot.model->set_input_compensation_db(value)) {
             set_nam_error("The loaded NAM model rejected input compensation.");
             return false;
         }
-        if (nam_model_ == nullptr && value != 0.0F) {
+        if (slot.model == nullptr && value != 0.0F) {
             set_nam_error("Load a NAM model before setting non-neutral compensation.");
             return false;
         }
-        nam_input_compensation_db_ = value;
+        slot.input_compensation_db = value;
         return true;
     }
 
     [[nodiscard]] bool set_nam_tone_tilt_gain_db(float value) noexcept {
+        return set_nam_slot_tone_tilt_gain_db(0U, value);
+    }
+
+    [[nodiscard]] bool set_nam_slot_tone_tilt_gain_db(
+        const std::uint32_t slot_index, const float value) noexcept {
         clear_nam_error();
+        if (slot_index >= kNamSlotCount) {
+            set_nam_error("NAM slot index is outside the supported range.");
+            return false;
+        }
+        NamSlot& slot = nam_slots_[slot_index];
         if (!std::isfinite(value) || value < -6.0F || value > 6.0F) {
             set_nam_error("Per-NAM Tone Tilt must be finite and between -6 and +6 dB.");
             return false;
@@ -2463,23 +2520,34 @@ public:
             set_nam_error("Change per-NAM Tone Tilt between audio blocks.");
             return false;
         }
-        if (nam_model_ != nullptr &&
-            !nam_model_->set_tone_tilt_gain_db(value)) {
+        if (slot.model != nullptr &&
+            !slot.model->set_tone_tilt_gain_db(value)) {
             set_nam_error("The loaded NAM model rejected per-pedal Tone Tilt.");
             return false;
         }
-        if (nam_model_ == nullptr && value != 0.0F) {
+        if (slot.model == nullptr && value != 0.0F) {
             set_nam_error("Load a NAM model before setting non-neutral Tone Tilt.");
             return false;
         }
-        nam_tone_tilt_gain_db_ = value;
-        nam_post_processing_options_.tone_tilt_gain_db = value;
+        slot.tone_tilt_gain_db = value;
+        slot.post_processing.tone_tilt_gain_db = value;
         return true;
     }
 
     [[nodiscard]] bool set_nam_post_processing(
         const tabletfx::nam::PostProcessingOptions& options) noexcept {
+        return set_nam_slot_post_processing(0U, options);
+    }
+
+    [[nodiscard]] bool set_nam_slot_post_processing(
+        const std::uint32_t slot_index,
+        const tabletfx::nam::PostProcessingOptions& options) noexcept {
         clear_nam_error();
+        if (slot_index >= kNamSlotCount) {
+            set_nam_error("NAM slot index is outside the supported range.");
+            return false;
+        }
+        NamSlot& slot = nam_slots_[slot_index];
         if (!tabletfx::nam::valid_post_processing_options(options)) {
             set_nam_error("NAM normalization and Amp EQ settings are outside the supported bounds.");
             return false;
@@ -2488,57 +2556,108 @@ public:
             set_nam_error("Change NAM output processing between audio blocks.");
             return false;
         }
-        if (nam_model_ == nullptr) {
+        if (slot.model == nullptr) {
             set_nam_error("Load a NAM model before setting its output processing.");
             return false;
         }
-        if (!nam_model_->set_post_processing_options(options)) {
+        if (!slot.model->set_post_processing_options(options)) {
             set_nam_error("Wait for the current NAM output processing fade to finish.");
             return false;
         }
-        nam_post_processing_options_ = options;
-        nam_tone_tilt_gain_db_ = options.tone_tilt_gain_db;
+        slot.post_processing = options;
+        slot.tone_tilt_gain_db = options.tone_tilt_gain_db;
         return true;
     }
 
     [[nodiscard]] std::uint32_t nam_post_processing_transition_frames() const noexcept {
-        return nam_model_ == nullptr ? 0U : static_cast<std::uint32_t>(
-            nam_model_->post_processing_transition_frames());
+        return nam_slot_post_processing_transition_frames(0U);
+    }
+
+    [[nodiscard]] std::uint32_t nam_slot_post_processing_transition_frames(
+        const std::uint32_t slot_index) const noexcept {
+        if (slot_index >= kNamSlotCount) return 0U;
+        const auto& model = nam_slots_[slot_index].model;
+        return model == nullptr ? 0U : static_cast<std::uint32_t>(
+            model->post_processing_transition_frames());
     }
 
     // Called after finish() and after all pedal stages, before output DSP. The
-    // model processes the existing interleaved float32 output in place; device
-    // PCM conversion remains exclusively at the host capture/render edges.
+    // loaded NAM slots process the existing interleaved float32 output in slot
+    // order; device PCM conversion remains exclusively at host capture/render
+    // edges.
     void process_nam() noexcept {
-        if (nam_model_ == nullptr || !block_finished_ ||
+        if (!block_finished_ ||
             nam_processed_this_block_ || frames_ == 0U) {
             return;
         }
         const std::size_t samples = static_cast<std::size_t>(frames_) * channels_;
         auto audio = std::span<float>(output_.data(), samples);
-        nam_switch_transition_.begin_block(audio, channels_, nam_enabled_);
-        if (nam_enabled_) {
-            nam_model_->process(audio, channels_);
-        } else {
-            // Advancing the recurrent model while bypassed costs the model's
-            // normal CPU, but avoids stale state and keeps re-enabling smooth.
-            nam_model_->process_bypassed(audio, channels_);
+        for (NamSlot& slot : nam_slots_) {
+            if (slot.model == nullptr) continue;
+            slot.transition.begin_block(audio, channels_, slot.enabled);
+            if (slot.enabled) {
+                slot.model->process(audio, channels_);
+            } else {
+                // Advancing each recurrent model while bypassed costs that
+                // model's normal CPU, but avoids stale state on re-enable.
+                slot.model->process_bypassed(audio, channels_);
+            }
+            slot.transition.end_block(audio, channels_);
         }
-        nam_switch_transition_.end_block(audio, channels_);
         nam_processed_this_block_ = true;
     }
 
+    [[nodiscard]] std::uint32_t nam_slot_memory_lower_bound_bytes(
+        const std::uint32_t slot_index) const noexcept {
+        if (slot_index >= kNamSlotCount ||
+            nam_slots_[slot_index].model == nullptr) return 0U;
+        const std::size_t bytes = nam_slots_[slot_index].model->memory_bytes();
+        return bytes > std::numeric_limits<std::uint32_t>::max()
+            ? std::numeric_limits<std::uint32_t>::max()
+            : static_cast<std::uint32_t>(bytes);
+    }
+
     [[nodiscard]] std::uint32_t nam_memory_lower_bound_bytes() const noexcept {
-        if (nam_model_ == nullptr) return 0U;
-        const std::size_t bytes = nam_model_->memory_bytes();
+        std::size_t bytes = 0U;
+        for (const NamSlot& slot : nam_slots_) {
+            if (slot.model != nullptr) bytes += slot.model->memory_bytes();
+        }
         return bytes > std::numeric_limits<std::uint32_t>::max()
             ? std::numeric_limits<std::uint32_t>::max()
             : static_cast<std::uint32_t>(bytes);
     }
 
     [[nodiscard]] std::uint32_t nam_slimmable_quality_applied() const noexcept {
-        return nam_model_ != nullptr && nam_model_->slimmable_quality_applied()
+        return nam_slot_slimmable_quality_applied(0U);
+    }
+
+    [[nodiscard]] std::uint32_t nam_slot_slimmable_quality_applied(
+        const std::uint32_t slot_index) const noexcept {
+        return slot_index < kNamSlotCount &&
+               nam_slots_[slot_index].model != nullptr &&
+               nam_slots_[slot_index].model->slimmable_quality_applied()
             ? 1U : 0U;
+    }
+
+    [[nodiscard]] std::uint32_t active_nam_slot_count() const noexcept {
+        std::uint32_t count = 0U;
+        for (const NamSlot& slot : nam_slots_) {
+            if (slot.model != nullptr && slot.enabled) ++count;
+        }
+        return count;
+    }
+
+    [[nodiscard]] bool nam_slot_is_loaded(
+        const std::uint32_t slot_index) const noexcept {
+        return slot_index < kNamSlotCount &&
+               nam_slots_[slot_index].model != nullptr;
+    }
+
+    [[nodiscard]] bool nam_slot_is_enabled(
+        const std::uint32_t slot_index) const noexcept {
+        return slot_index < kNamSlotCount &&
+               nam_slots_[slot_index].model != nullptr &&
+               nam_slots_[slot_index].enabled;
     }
 
     [[nodiscard]] const char* nam_last_error_message() const noexcept {
@@ -2546,11 +2665,11 @@ public:
     }
 
     [[nodiscard]] bool nam_is_loaded() const noexcept {
-        return nam_model_ != nullptr;
+        return nam_slot_is_loaded(0U);
     }
 
     [[nodiscard]] bool nam_is_enabled() const noexcept {
-        return nam_model_ != nullptr && nam_enabled_;
+        return nam_slot_is_enabled(0U);
     }
 
     [[nodiscard]] std::uint32_t configure_output_dsp(
@@ -3076,7 +3195,7 @@ public:
         block_active_ = false;
         block_finished_ = false;
         nam_processed_this_block_ = false;
-        nam_switch_transition_.reset();
+        for (NamSlot& slot : nam_slots_) slot.transition.reset();
     }
 
     void reset_modulation_phase() noexcept {
@@ -8086,7 +8205,9 @@ public:
         for (const EffectEntry& entry : effects_) {
             bytes += entry.effect->memory_bytes();
         }
-        if (nam_model_ != nullptr) bytes += nam_model_->memory_bytes();
+        for (const NamSlot& slot : nam_slots_) {
+            if (slot.model != nullptr) bytes += slot.model->memory_bytes();
+        }
         return bytes > std::numeric_limits<std::uint32_t>::max()
                    ? std::numeric_limits<std::uint32_t>::max()
                    : static_cast<std::uint32_t>(bytes);
@@ -9074,12 +9195,7 @@ private:
     bool block_active_ = false;
     bool block_finished_ = false;
     bool nam_processed_this_block_ = false;
-    std::unique_ptr<tabletfx::nam::NamAmpModel> nam_model_;
-    tabletfx::audio::EffectSwitchTransition nam_switch_transition_{};
-    bool nam_enabled_ = false;
-    float nam_input_compensation_db_ = 0.0F;
-    float nam_tone_tilt_gain_db_ = 0.0F;
-    tabletfx::nam::PostProcessingOptions nam_post_processing_options_{};
+    std::array<NamSlot, kNamSlotCount> nam_slots_{};
     std::array<char, kNamErrorCapacity> nam_last_error_{};
     bool compressor_pre_effect_detector_ = false;
     bool compressor_external_sidechain_ = false;
@@ -9676,9 +9792,47 @@ tf_chain_load_nam_document_with_post_processing(
         ? 1U : 0U;
 }
 
+TABLETFX_WASM_EXPORT std::uint32_t
+tf_chain_load_nam_slot_document_with_post_processing(
+    void* opaque, std::uint32_t slot_index, const char* document,
+    std::uint32_t length, const float* values, std::uint32_t value_count,
+    std::uint32_t model_quality, const char* expected_model_file_sha256,
+    std::uint32_t expected_model_file_sha256_length) noexcept {
+    if (opaque == nullptr || values == nullptr ||
+        value_count != kNamPostProcessingValueCount ||
+        (expected_model_file_sha256 == nullptr &&
+         expected_model_file_sha256_length != 0U) ||
+        expected_model_file_sha256_length > 64U) {
+        return 0U;
+    }
+    tabletfx::nam::PostProcessingOptions options;
+    if (!parse_nam_post_processing_values(
+            std::span<const float>(values, value_count), options)) {
+        return 0U;
+    }
+    const auto quality = model_quality == 1U
+        ? tabletfx::nam::ModelQuality::Lite
+        : static_cast<tabletfx::nam::ModelQuality>(model_quality);
+    const std::string_view expected_hash =
+        expected_model_file_sha256_length == 0U
+            ? std::string_view{}
+            : std::string_view(expected_model_file_sha256,
+                               expected_model_file_sha256_length);
+    return as_chain(opaque)->load_nam_slot_document(
+               slot_index, document, length, options, quality, expected_hash)
+        ? 1U : 0U;
+}
+
 TABLETFX_WASM_EXPORT std::uint32_t tf_chain_set_nam_enabled(
     void* opaque, std::uint32_t enabled) noexcept {
     return opaque != nullptr && as_chain(opaque)->set_nam_enabled(enabled)
+        ? 1U : 0U;
+}
+
+TABLETFX_WASM_EXPORT std::uint32_t tf_chain_set_nam_slot_enabled(
+    void* opaque, std::uint32_t slot_index, std::uint32_t enabled) noexcept {
+    return opaque != nullptr &&
+                   as_chain(opaque)->set_nam_slot_enabled(slot_index, enabled)
         ? 1U : 0U;
 }
 
@@ -9689,10 +9843,28 @@ TABLETFX_WASM_EXPORT std::uint32_t tf_chain_set_nam_input_compensation_db(
         ? 1U : 0U;
 }
 
+TABLETFX_WASM_EXPORT std::uint32_t
+tf_chain_set_nam_slot_input_compensation_db(
+    void* opaque, std::uint32_t slot_index, float value) noexcept {
+    return opaque != nullptr &&
+                   as_chain(opaque)->set_nam_slot_input_compensation_db(
+                       slot_index, value)
+        ? 1U : 0U;
+}
+
 TABLETFX_WASM_EXPORT std::uint32_t tf_chain_set_nam_tone_tilt_gain_db(
     void* opaque, float value) noexcept {
     return opaque != nullptr &&
                    as_chain(opaque)->set_nam_tone_tilt_gain_db(value)
+        ? 1U : 0U;
+}
+
+TABLETFX_WASM_EXPORT std::uint32_t
+tf_chain_set_nam_slot_tone_tilt_gain_db(
+    void* opaque, std::uint32_t slot_index, float value) noexcept {
+    return opaque != nullptr &&
+                   as_chain(opaque)->set_nam_slot_tone_tilt_gain_db(
+                       slot_index, value)
         ? 1U : 0U;
 }
 
@@ -9711,11 +9883,34 @@ TABLETFX_WASM_EXPORT std::uint32_t tf_chain_set_nam_post_processing(
     return as_chain(opaque)->set_nam_post_processing(options) ? 1U : 0U;
 }
 
+TABLETFX_WASM_EXPORT std::uint32_t tf_chain_set_nam_slot_post_processing(
+    void* opaque, std::uint32_t slot_index, const float* values,
+    std::uint32_t value_count) noexcept {
+    if (opaque == nullptr || values == nullptr ||
+        value_count != kNamPostProcessingValueCount) {
+        return 0U;
+    }
+    tabletfx::nam::PostProcessingOptions options;
+    if (!parse_nam_post_processing_values(
+            std::span<const float>(values, value_count), options)) {
+        return 0U;
+    }
+    return as_chain(opaque)->set_nam_slot_post_processing(
+        slot_index, options) ? 1U : 0U;
+}
+
 TABLETFX_WASM_EXPORT std::uint32_t
 tf_chain_nam_post_processing_transition_frames(void* opaque) noexcept {
     return opaque == nullptr
         ? 0U
         : as_chain(opaque)->nam_post_processing_transition_frames();
+}
+
+TABLETFX_WASM_EXPORT std::uint32_t
+tf_chain_nam_slot_post_processing_transition_frames(
+    void* opaque, std::uint32_t slot_index) noexcept {
+    return opaque == nullptr ? 0U :
+        as_chain(opaque)->nam_slot_post_processing_transition_frames(slot_index);
 }
 
 // Call after tf_chain_finish() and all pedal stages, before output DSP, once
@@ -9731,11 +9926,29 @@ tf_chain_nam_memory_lower_bound_bytes(void* opaque) noexcept {
                              : as_chain(opaque)->nam_memory_lower_bound_bytes();
 }
 
+TABLETFX_WASM_EXPORT std::uint32_t tf_chain_nam_slot_memory_lower_bound_bytes(
+    void* opaque, std::uint32_t slot_index) noexcept {
+    return opaque == nullptr ? 0U :
+        as_chain(opaque)->nam_slot_memory_lower_bound_bytes(slot_index);
+}
+
 TABLETFX_WASM_EXPORT std::uint32_t
 tf_chain_nam_slimmable_quality_applied(void* opaque) noexcept {
     return opaque == nullptr
         ? 0U
         : as_chain(opaque)->nam_slimmable_quality_applied();
+}
+
+TABLETFX_WASM_EXPORT std::uint32_t
+tf_chain_nam_slot_slimmable_quality_applied(
+    void* opaque, std::uint32_t slot_index) noexcept {
+    return opaque == nullptr ? 0U :
+        as_chain(opaque)->nam_slot_slimmable_quality_applied(slot_index);
+}
+
+TABLETFX_WASM_EXPORT std::uint32_t tf_chain_active_nam_slot_count(
+    void* opaque) noexcept {
+    return opaque == nullptr ? 0U : as_chain(opaque)->active_nam_slot_count();
 }
 
 TABLETFX_WASM_EXPORT const char* tf_chain_nam_last_error_message(
@@ -9752,6 +9965,18 @@ TABLETFX_WASM_EXPORT std::uint32_t tf_chain_nam_is_loaded(
 TABLETFX_WASM_EXPORT std::uint32_t tf_chain_nam_is_enabled(
     void* opaque) noexcept {
     return opaque != nullptr && as_chain(opaque)->nam_is_enabled() ? 1U : 0U;
+}
+
+TABLETFX_WASM_EXPORT std::uint32_t tf_chain_nam_slot_is_loaded(
+    void* opaque, std::uint32_t slot_index) noexcept {
+    return opaque != nullptr && as_chain(opaque)->nam_slot_is_loaded(slot_index)
+        ? 1U : 0U;
+}
+
+TABLETFX_WASM_EXPORT std::uint32_t tf_chain_nam_slot_is_enabled(
+    void* opaque, std::uint32_t slot_index) noexcept {
+    return opaque != nullptr && as_chain(opaque)->nam_slot_is_enabled(slot_index)
+        ? 1U : 0U;
 }
 
 TABLETFX_WASM_EXPORT void tf_chain_process_output_gain(void* opaque) noexcept {

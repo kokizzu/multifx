@@ -49870,22 +49870,24 @@ async function runNamModelWorkletBrowserSmokeTest(
     throw new Error("The production preset library did not accept the validated browser preset event.");
   }
   presetLibraryIncludeNam.checked = true;
+  const attachmentRecordsBeforeSave = presetLibrarySelect.options.length;
   const attachmentSaveStartedAt = performance.now();
   presetLibrarySave.click();
   const saveDeadline = performance.now() + 10000;
-  while (presetLibrarySelect.options.length < 2 && performance.now() < saveDeadline) {
+  while (presetLibrarySelect.options.length <= attachmentRecordsBeforeSave &&
+         performance.now() < saveDeadline) {
     if (presetLibraryStatus.textContent.startsWith("Could not") ||
         presetLibraryStatus.textContent.includes("limit is")) {
       throw new Error(`The production browser NAM attachment save failed: ${presetLibraryStatus.textContent}`);
     }
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
-  if (presetLibrarySelect.options.length !== 2 ||
+  if (presetLibrarySelect.options.length !== attachmentRecordsBeforeSave + 1 ||
       !presetLibraryStatus.textContent.includes("separate local NAM attachment")) {
-    throw new Error(`The production browser NAM attachment was not saved: ${presetLibraryStatus.textContent}`);
+    throw new Error(`The production browser NAM attachment was not saved: records before=${attachmentRecordsBeforeSave}, after=${presetLibrarySelect.options.length}, status=${presetLibraryStatus.textContent}`);
   }
   const attachmentSaveMs = performance.now() - attachmentSaveStartedAt;
-  const libraryRecord = presetLibrarySelect.options[1];
+  const libraryRecord = presetLibrarySelect.options[presetLibrarySelect.options.length - 1];
   presetLibrarySelect.value = libraryRecord.value;
   presetLibrarySelect.dispatchEvent(new Event("change", { bubbles: true }));
   if (presetLibraryRestoreNam.disabled) {
