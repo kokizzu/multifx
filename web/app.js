@@ -25,6 +25,7 @@ import {
 import { trimSessionRecorderPair } from "./session_recorder_wav.mjs";
 import { createSessionProjectDocument } from "./session_project_document.mjs";
 import { createSessionProjectStore } from "./session_project_store.mjs";
+import { mergeBrowserPresetEditSnapshots } from "./preset_edit_snapshot.mjs";
 import { mountJamFretboard } from "./jam_fretboard.js";
 import {
   PRESET_DIAGNOSTIC_EVENT,
@@ -11411,6 +11412,104 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
 
 let browserPresetDocument = null;
 let nextBrowserPresetRequestId = 1;
+let browserPresetAppliedSceneId = null;
+let browserPresetAppliedBaseline = null;
+const browserPresetEditSnapshots = new Map();
+
+function browserPresetEditableSnapshot() {
+  const scene = captureCurrentEffectScene("Browser preset edit");
+  const enabledByEffect = {};
+  for (const [effectId, index] of Object.entries(BROWSER_PRESET_EFFECT_INDEX)) {
+    if (index < scene.enabled.length) enabledByEffect[effectId] = scene.enabled[index];
+  }
+  const graphicEq = scene.parameters[GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID];
+  const parametersByEffect = {
+    compressor: scene.parameters[STUDIO_COMPRESSOR_SCENE_EFFECT_ID],
+    "clean-boost": { gain_db: scene.cleanBoostDb },
+    delay: scene.parameters[STANDARD_DELAY_SCENE_EFFECT_ID],
+    [GRUNT_BOOST_SCENE_EFFECT_ID]: scene.parameters[GRUNT_BOOST_SCENE_EFFECT_ID],
+    [DATTORRO_SCENE_EFFECT_ID]: scene.parameters[DATTORRO_SCENE_EFFECT_ID],
+    [ENVELOPE_WAH_SCENE_EFFECT_ID]: scene.parameters[ENVELOPE_WAH_SCENE_EFFECT_ID],
+    [GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID]: {
+      layout: graphicEq.layout,
+      bandwidth_mode: graphicEq.bandwidth_mode,
+      outer_band_mode: graphicEq.outer_band_mode,
+      master_q: graphicEq.master_q,
+      ...Object.fromEntries(graphicEq.gains_db.map((value, index) => [
+        `band_${index + 1}_db`, value,
+      ])),
+    },
+    [TONE_TILT_SCENE_EFFECT_ID]: scene.parameters[TONE_TILT_SCENE_EFFECT_ID],
+    [MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID]:
+      scene.parameters[MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID],
+    [THREE_BAND_DRIVE_SCENE_EFFECT_ID]:
+      scene.parameters[THREE_BAND_DRIVE_SCENE_EFFECT_ID],
+  };
+  return { enabledByEffect, parametersByEffect, outputDsp: scene.outputDsp };
+}
+
+function browserPresetSnapshotDelta(baseline, current) {
+  const enabledByEffect = {};
+  const parametersByEffect = {};
+  for (const [effectId, enabled] of Object.entries(current.enabledByEffect)) {
+    if (enabled !== baseline.enabledByEffect[effectId]) {
+      enabledByEffect[effectId] = enabled;
+    }
+  }
+  for (const [effectId, values] of Object.entries(current.parametersByEffect)) {
+    const previous = baseline.parametersByEffect[effectId] ?? {};
+    const changed = Object.fromEntries(Object.entries(values).filter(([id, value]) =>
+      JSON.stringify(value) !== JSON.stringify(previous[id])));
+    if (Object.keys(changed).length > 0) parametersByEffect[effectId] = changed;
+  }
+  const outputDsp = Object.fromEntries(Object.entries(current.outputDsp).filter(
+    ([key, value]) => JSON.stringify(value) !== JSON.stringify(baseline.outputDsp[key]),
+  ));
+  return { enabledByEffect, parametersByEffect, outputDsp };
+}
+
+function mergeBrowserPresetSnapshotDelta(previous, current) {
+  const result = structuredClone(previous ?? {
+    enabledByEffect: {}, parametersByEffect: {}, outputDsp: {},
+  });
+  Object.assign(result.enabledByEffect, current.enabledByEffect);
+  for (const [effectId, values] of Object.entries(current.parametersByEffect)) {
+    result.parametersByEffect[effectId] ??= {};
+    Object.assign(result.parametersByEffect[effectId], values);
+  }
+  Object.assign(result.outputDsp, current.outputDsp);
+  return result;
+}
+
+function saveCurrentBrowserPresetEdits() {
+  if (!browserPresetDocument || browserPresetAppliedSceneId === null ||
+      !browserPresetAppliedBaseline) return;
+  const current = browserPresetEditableSnapshot();
+  const delta = browserPresetSnapshotDelta(browserPresetAppliedBaseline, current);
+  if (Object.values(delta).some((record) => Object.keys(record).length > 0)) {
+    browserPresetEditSnapshots.set(
+      browserPresetAppliedSceneId,
+      mergeBrowserPresetSnapshotDelta(
+        browserPresetEditSnapshots.get(browserPresetAppliedSceneId), delta,
+      ),
+    );
+  }
+}
+
+function buildEditedBrowserPresetDocument() {
+  const documentValue = mergeBrowserPresetEditSnapshots(
+    browserPresetDocument,
+    browserPresetEditSnapshots,
+    {
+      effectIndex: BROWSER_PRESET_EFFECT_INDEX,
+      parameterDefaults: (stage, preset) => browserPresetParameterValues(
+        stage.effect_id, stage.parameters,
+        `Preset stage '${stage.id}'`, true, preset.schema_version,
+      ),
+    },
+  );
+  return parseBrowserPresetDocument(JSON.stringify(documentValue));
+}
 
 function renderBrowserPresetScenes(documentValue) {
   browserPresetScene.replaceChildren();
@@ -11430,6 +11529,9 @@ function renderBrowserPresetScenes(documentValue) {
 
 function stageBrowserPresetDocument(documentValue) {
   browserPresetDocument = documentValue;
+  browserPresetAppliedSceneId = null;
+  browserPresetAppliedBaseline = null;
+  browserPresetEditSnapshots.clear();
   publishBrowserPresetDiagnosticSummary(documentValue);
   renderBrowserPresetScenes(documentValue);
   window.dispatchEvent(new CustomEvent("multifx-browser-preset-loaded", {
@@ -11438,6 +11540,21 @@ function stageBrowserPresetDocument(documentValue) {
   browserPresetStatus.value =
     `Loaded ${documentValue.name}; choose the base preset or a scene, then apply.`;
 }
+
+window.addEventListener("multifx-browser-preset-capture-request", (event) => {
+  const detail = event.detail;
+  if (!detail || typeof detail !== "object" ||
+      detail.presetId !== browserPresetDocument?.id) return;
+  try {
+    saveCurrentBrowserPresetEdits();
+    detail.preset = buildEditedBrowserPresetDocument();
+    detail.captured = true;
+  } catch (error) {
+    detail.error = error instanceof Error
+      ? `Preset edit snapshot failed validation: ${error.message}`
+      : "Preset edit snapshot failed validation; no copy was saved.";
+  }
+});
 
 async function importBrowserPresetFile(file) {
   if (!file) return;
@@ -11592,9 +11709,11 @@ async function applyBrowserPresetSelection() {
     browserPresetStatus.value = "Choose a supported versioned preset file first.";
     return null;
   }
-  const applyingPresetDocument = browserPresetDocument;
+  let applyingPresetDocument;
   let state;
   try {
+    saveCurrentBrowserPresetEdits();
+    applyingPresetDocument = buildEditedBrowserPresetDocument();
     state = resolveBrowserPresetState(
       applyingPresetDocument, browserPresetScene.value, enabledEffects(),
     );
@@ -11628,6 +11747,8 @@ async function applyBrowserPresetSelection() {
   }
   if (!workletNode) {
     commitBrowserPresetState(state);
+    browserPresetAppliedSceneId = browserPresetScene.value;
+    browserPresetAppliedBaseline = browserPresetEditableSnapshot();
     browserPresetStatus.value =
       `Loaded ${applyingPresetDocument.name} · ${state.sceneName}; active when playback starts.`;
     return { accepted: true, applied: false };
@@ -11676,6 +11797,8 @@ async function applyBrowserPresetSelection() {
       return result;
     }
     commitBrowserPresetState(state);
+    browserPresetAppliedSceneId = browserPresetScene.value;
+    browserPresetAppliedBaseline = browserPresetEditableSnapshot();
     browserPresetStatus.value =
       `Loaded ${applyingPresetDocument.name} · ${state.sceneName} · 256-frame effect fades.`;
     return result;
@@ -51687,6 +51810,14 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
   const previousSceneName = sceneNameInput.value;
   const previousSceneStatus = effectSceneStatus.value;
   const previousBrowserPresetDocument = browserPresetDocument;
+  const previousBrowserPresetAppliedSceneId = browserPresetAppliedSceneId;
+  const previousBrowserPresetAppliedBaseline = browserPresetAppliedBaseline
+    ? structuredClone(browserPresetAppliedBaseline) : null;
+  const previousBrowserPresetEditSnapshots = new Map(
+    [...browserPresetEditSnapshots].map(([sceneId, snapshot]) => [
+      sceneId, structuredClone(snapshot),
+    ]),
+  );
   const previousBrowserPresetScene = browserPresetScene.value;
   const previousBrowserPresetStatus = browserPresetStatus.value;
   const previousDelayUi = {
@@ -53815,6 +53946,39 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     const parsedVersionedPreset = parseBrowserPresetDocument(
       JSON.stringify(versionedPresetFixture),
     );
+    const versionedPresetEditSourceText = JSON.stringify(parsedVersionedPreset);
+    const editedVersionedPreset = parseBrowserPresetDocument(JSON.stringify(
+      mergeBrowserPresetEditSnapshots(parsedVersionedPreset, new Map([
+        ["", {
+          enabledByEffect: {},
+          parametersByEffect: { "clean-boost": { gain_db: 8 } },
+          outputDsp: {},
+        }],
+        ["scene.delay-only", {
+          enabledByEffect: {},
+          parametersByEffect: { delay: { mix: 0.4 } },
+          outputDsp: {},
+        }],
+      ]), {
+        effectIndex: BROWSER_PRESET_EFFECT_INDEX,
+        parameterDefaults: (stage, preset) => browserPresetParameterValues(
+          stage.effect_id, stage.parameters,
+          `Preset stage '${stage.id}'`, true, preset.schema_version,
+        ),
+      }),
+    ));
+    const editedVersionedPresetBase = resolveBrowserPresetState(
+      editedVersionedPreset, "", initialState.value,
+    );
+    const editedVersionedPresetScene = resolveBrowserPresetState(
+      editedVersionedPreset, "scene.delay-only", initialState.value,
+    );
+    if (editedVersionedPresetBase.stageParameters["clean-boost"].gain_db !== 8 ||
+        editedVersionedPresetScene.stageParameters.delay.mix !== 0.4 ||
+        editedVersionedPresetScene.stageParameters["clean-boost"].gain_db !== 0 ||
+        JSON.stringify(parsedVersionedPreset) !== versionedPresetEditSourceText) {
+      throw new Error("Edited browser preset copies must validate base parameters and active-scene overrides without mutating the source document.");
+    }
     const basePresetState = resolveBrowserPresetState(
       parsedVersionedPreset, "", initialState.value,
     );
@@ -58025,6 +58189,12 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     sceneNameInput.value = previousSceneName;
     effectSceneStatus.value = previousSceneStatus;
     browserPresetDocument = previousBrowserPresetDocument;
+    browserPresetAppliedSceneId = previousBrowserPresetAppliedSceneId;
+    browserPresetAppliedBaseline = previousBrowserPresetAppliedBaseline;
+    browserPresetEditSnapshots.clear();
+    for (const [sceneId, snapshot] of previousBrowserPresetEditSnapshots) {
+      browserPresetEditSnapshots.set(sceneId, snapshot);
+    }
     if (previousBrowserPresetDocument) {
       renderBrowserPresetScenes(previousBrowserPresetDocument);
       browserPresetScene.value = previousBrowserPresetScene;

@@ -53,6 +53,7 @@
     window.__presetLibraryDeviceRequests = 0;
     window.__presetLibraryAudioContexts = 0;
     window.__presetLibraryApplyCalls = 0;
+    window.__presetLibraryImportedPresetIds = [];
     window.__presetLibraryNamModelLoads = 0;
     window.fetch = (...args) => {
       window.__presetLibraryNetworkCalls += 1;
@@ -87,6 +88,7 @@
       const file = browserPresetFile.files?.[0];
       if (!file) return;
       const preset = JSON.parse(await file.text());
+      window.__presetLibraryImportedPresetIds.push(preset.id);
       document.querySelector("#browser-preset-status").value = `Loaded ${preset.name}; choose a scene or apply.`;
       window.dispatchEvent(new CustomEvent("multifx-browser-preset-loaded", {
         detail: { preset },

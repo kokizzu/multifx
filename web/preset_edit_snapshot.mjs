@@ -1,0 +1,191 @@
+function clone(value) {
+  return structuredClone(value);
+}
+
+function sameValue(left, right) {
+  return JSON.stringify(left) === JSON.stringify(right);
+}
+
+function parameterType(value) {
+  if (typeof value === "boolean") return "boolean";
+  if (typeof value === "number") return "number";
+  if (typeof value === "string") return "choice";
+  throw new Error("Preset edit parameters must be finite JSON scalars.");
+}
+
+function ensureDeltaRecord(value, label) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error(`${label} must be an object.`);
+  }
+}
+
+function stageParameterValues(stage, documentValue, parameterDefaults) {
+  const values = parameterDefaults(stage, documentValue);
+  ensureDeltaRecord(values, `Preset stage '${stage.id}' parameter defaults`);
+  return values;
+}
+
+function setStageParameters(stage, updates, documentValue, parameterDefaults) {
+  ensureDeltaRecord(updates, `Preset stage '${stage.id}' edit parameters`);
+  const known = stageParameterValues(stage, documentValue, parameterDefaults);
+  const parameters = new Map(stage.parameters.map((parameter) => [parameter.id, parameter]));
+  for (const [id, value] of Object.entries(updates)) {
+    if (!Object.prototype.hasOwnProperty.call(known, id)) {
+      throw new Error(`Preset schema ${documentValue.schema_version} cannot store '${stage.effect_id}.${id}'.`);
+    }
+    const type = parameterType(value);
+    if (typeof known[id] !== typeof value) {
+      throw new Error(`Preset edit '${stage.effect_id}.${id}' has an incompatible value type.`);
+    }
+    const current = parameters.get(id);
+    if (current) {
+      current.value = value;
+    } else {
+      parameters.set(id, { id, type, value });
+    }
+  }
+  stage.parameters = [...parameters.values()];
+}
+
+function sceneOverrideFor(scene, stageId) {
+  return scene.overrides.find((override) => override.stage_id === stageId) ?? null;
+}
+
+function setSceneStageParameters(
+  scene, stage, updates, baseValues, documentValue,
+) {
+  ensureDeltaRecord(updates, `Scene '${scene.id}' stage edit parameters`);
+  let override = sceneOverrideFor(scene, stage.id);
+  const parameters = new Map((override?.parameters ?? []).map((parameter) => [
+    parameter.id, parameter,
+  ]));
+  for (const [id, value] of Object.entries(updates)) {
+    if (!Object.prototype.hasOwnProperty.call(baseValues, id)) {
+      throw new Error(`Preset schema ${documentValue.schema_version} cannot store '${stage.effect_id}.${id}'.`);
+    }
+    if (typeof baseValues[id] !== typeof value) {
+      throw new Error(`Scene edit '${stage.effect_id}.${id}' has an incompatible value type.`);
+    }
+    if (sameValue(value, baseValues[id])) {
+      parameters.delete(id);
+    } else {
+      const existing = parameters.get(id);
+      if (existing) existing.value = value;
+      else parameters.set(id, { id, type: parameterType(value), value });
+    }
+  }
+  if (parameters.size === 0) {
+    if (override) {
+      override.parameters = [];
+      if (override.enabled === undefined) {
+        scene.overrides = scene.overrides.filter((candidate) => candidate !== override);
+      }
+    }
+  } else {
+    if (!override) {
+      override = { stage_id: stage.id, parameters: [] };
+      scene.overrides.push(override);
+    }
+    override.parameters = [...parameters.values()];
+  }
+}
+
+function mergeSceneOutputDsp(scene, delta, baseOutputDsp) {
+  ensureDeltaRecord(delta, `Scene '${scene.id}' output DSP edit`);
+  if (Object.keys(delta).length === 0) return;
+  const effective = { ...(scene.output_dsp ?? baseOutputDsp), ...clone(delta) };
+  if (sameValue(effective, baseOutputDsp)) delete scene.output_dsp;
+  else scene.output_dsp = effective;
+}
+
+export function mergeBrowserPresetEditSnapshots(
+  documentValue, snapshots, { effectIndex, parameterDefaults },
+) {
+  if (!documentValue || documentValue.format !== "multifx.preset" ||
+      !Array.isArray(documentValue.stages) || !Array.isArray(documentValue.scenes) ||
+      !(snapshots instanceof Map) || typeof parameterDefaults !== "function" ||
+      !effectIndex || typeof effectIndex !== "object") {
+    throw new Error("Browser preset edit snapshot inputs are invalid.");
+  }
+  const result = clone(documentValue);
+  const baseSnapshot = snapshots.get("") ?? null;
+  const stagesByEffect = new Map(result.stages.map((stage) => [stage.effect_id, stage]));
+  const applyBaseSnapshot = (snapshot) => {
+    ensureDeltaRecord(snapshot, "Base preset edit snapshot");
+    ensureDeltaRecord(snapshot.enabledByEffect ?? {}, "Base enabled edits");
+    ensureDeltaRecord(snapshot.parametersByEffect ?? {}, "Base parameter edits");
+    for (const [effectId, enabled] of Object.entries(snapshot.enabledByEffect ?? {})) {
+      const stage = stagesByEffect.get(effectId);
+      if (stage && Object.hasOwn(effectIndex, effectId) && effectId !== "nam-amp") {
+        if (typeof enabled !== "boolean") throw new Error("Preset enabled edits must be boolean.");
+        stage.enabled = enabled;
+      }
+    }
+    for (const [effectId, updates] of Object.entries(snapshot.parametersByEffect ?? {})) {
+      const stage = stagesByEffect.get(effectId);
+      if (stage && Object.hasOwn(effectIndex, effectId) && effectId !== "nam-amp") {
+        setStageParameters(stage, updates, result, parameterDefaults);
+      }
+    }
+    const outputDspUpdates = snapshot.outputDsp ?? {};
+    ensureDeltaRecord(outputDspUpdates, "Base output DSP edits");
+    if (Object.keys(outputDspUpdates).length > 0) {
+      if (result.schema_version < 3 || !result.output_dsp) {
+        throw new Error("This preset schema cannot store edited output DSP settings.");
+      }
+      result.output_dsp = { ...result.output_dsp, ...clone(outputDspUpdates) };
+    }
+  };
+  if (baseSnapshot) applyBaseSnapshot(baseSnapshot);
+
+  const baseValuesByEffect = new Map(result.stages.map((stage) => [
+    stage.effect_id,
+    stage.effect_id === "nam-amp"
+      ? null : stageParameterValues(stage, result, parameterDefaults),
+  ]));
+  const baseEnabledByEffect = new Map(result.stages.map((stage) => [
+    stage.effect_id, stage.enabled,
+  ]));
+  const baseOutputDsp = result.schema_version >= 3
+    ? clone(result.output_dsp) : null;
+
+  for (const [sceneId, snapshot] of snapshots) {
+    if (sceneId === "") continue;
+    const scene = result.scenes.find((candidate) => candidate.id === sceneId);
+    if (!scene) throw new Error(`Preset edit snapshot references unknown scene '${sceneId}'.`);
+    ensureDeltaRecord(snapshot, `Scene '${sceneId}' edit snapshot`);
+    ensureDeltaRecord(snapshot.enabledByEffect ?? {}, `Scene '${sceneId}' enabled edits`);
+    ensureDeltaRecord(snapshot.parametersByEffect ?? {}, `Scene '${sceneId}' parameter edits`);
+    for (const [effectId, enabled] of Object.entries(snapshot.enabledByEffect ?? {})) {
+      const stage = stagesByEffect.get(effectId);
+      if (!stage || !Object.hasOwn(effectIndex, effectId) || effectId === "nam-amp") continue;
+      if (typeof enabled !== "boolean") throw new Error("Preset scene enabled edits must be boolean.");
+      let override = sceneOverrideFor(scene, stage.id);
+      if (enabled === baseEnabledByEffect.get(effectId)) {
+        if (override) delete override.enabled;
+      } else if (!override) {
+        override = { stage_id: stage.id, parameters: [], enabled };
+        scene.overrides.push(override);
+      } else {
+        override.enabled = enabled;
+      }
+      if (override?.parameters?.length === 0 && override.enabled === undefined) {
+        scene.overrides = scene.overrides.filter((candidate) => candidate !== override);
+      }
+    }
+    for (const [effectId, updates] of Object.entries(snapshot.parametersByEffect ?? {})) {
+      const stage = stagesByEffect.get(effectId);
+      if (!stage || !Object.hasOwn(effectIndex, effectId) || effectId === "nam-amp") continue;
+      setSceneStageParameters(
+        scene, stage, updates, baseValuesByEffect.get(effectId) ?? {}, result,
+      );
+    }
+    if (snapshot.outputDsp && Object.keys(snapshot.outputDsp).length > 0) {
+      if (!baseOutputDsp) {
+        throw new Error("This preset schema cannot store scene output DSP settings.");
+      }
+      mergeSceneOutputDsp(scene, snapshot.outputDsp, baseOutputDsp);
+    }
+  }
+  return result;
+}

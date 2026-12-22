@@ -14,6 +14,7 @@ const MAX_NAM_PACKS = 32;
 const MAX_NAM_PACK_FILES = 9;
 const MAX_NAM_PACK_INSPECT_MS = 30000;
 const PRESET_LOADED_EVENT = "multifx-browser-preset-loaded";
+const PRESET_CAPTURE_REQUEST_EVENT = "multifx-browser-preset-capture-request";
 const NAM_MODEL_LOADED_EVENT = "multifx-browser-nam-model-loaded";
 const NAM_MODEL_LOAD_FAILED_EVENT = "multifx-browser-nam-model-load-failed";
 
@@ -1689,15 +1690,32 @@ export async function initializePresetLibrary() {
       status.textContent = "Use a local preset name of 1 to 80 characters without control characters.";
       return;
     }
-    const record = {
-      id: randomId(),
-      name,
-      preset: JSON.parse(JSON.stringify(loadedPreset)),
-      updatedAt: Date.now(),
-      namAssets: [],
-    };
     saveButton.disabled = true;
     try {
+      const capture = {
+        presetId: loadedPreset.id,
+        preset: JSON.parse(JSON.stringify(loadedPreset)),
+        captured: false,
+        error: "",
+      };
+      window.dispatchEvent(new CustomEvent(PRESET_CAPTURE_REQUEST_EVENT, {
+        detail: capture,
+      }));
+      if (capture.error) throw new Error(capture.error);
+      if (capture.captured && (!objectRecord(capture.preset) ||
+          capture.preset.format !== "multifx.preset")) {
+        throw new Error("Preset edit snapshot is invalid; no copy was saved.");
+      }
+      const record = {
+        id: randomId(),
+        name,
+        preset: JSON.parse(JSON.stringify(
+          capture.captured ? capture.preset : loadedPreset,
+        )),
+        updatedAt: Date.now(),
+        namAssets: [],
+      };
+      record.preset.id = record.id;
       const namAssetPayloads = [];
       if (includeNamAsset.checked) {
         if (!namAttachmentsReady(record.preset, currentNamAssets)) {

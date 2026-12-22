@@ -3,6 +3,12 @@ const TEST_STATE_KEY = "multifx-preset-library-test-state-v2";
 const DATABASE_NAME = "multifx-browser-preset-library";
 const NAM_MODEL_LOADED_EVENT = "multifx-browser-nam-model-loaded";
 
+window.__presetLibraryCaptureProvider = null;
+window.addEventListener("multifx-browser-preset-capture-request", (event) => {
+  if (typeof window.__presetLibraryCaptureProvider !== "function") return;
+  Object.assign(event.detail, window.__presetLibraryCaptureProvider(event.detail));
+});
+
 async function sha256(bytes) {
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   return Array.from(new Uint8Array(digest),
@@ -768,6 +774,9 @@ async function runAfterReload() {
   const modelSelect = document.querySelector("#preset-library-nam-model-select");
   const loadModel = document.querySelector("#preset-library-load-nam-model");
   const status = document.querySelector("#preset-library-status");
+  if (await verifyEditedPresetCopyLifecycle(savedState, select, open, remove, status)) {
+    return;
+  }
   assert(Array.from(select.options).some((option) => option.value === savedState.recordId) &&
     Array.from(select.options).some((option) => option.textContent.includes("Legacy v1 preset")),
     "IndexedDB should retain both v1 and new preset records after a full page reload.");
@@ -879,9 +888,11 @@ async function runAfterReload() {
   select.dispatchEvent(new Event("change", { bubbles: true }));
   assert(!open.disabled && !remove.disabled && !restoreNam.disabled,
     "Selecting a stored preset should enable review, delete, and explicit NAM restore.");
+  const importsBeforeOpen = window.__presetLibraryImportedPresetIds.length;
   const openStartedAt = performance.now();
   open.click();
-  await waitFor(() => document.querySelector("#browser-preset-status").value.startsWith("Loaded Local guitar preset 1"),
+  await waitFor(() => window.__presetLibraryImportedPresetIds.length > importsBeforeOpen &&
+    window.__presetLibraryImportedPresetIds.at(-1) === savedState.recordId,
     "Opening a local preset should send it to the existing versioned-preset importer.");
   const openMs = performance.now() - openStartedAt;
   const reopenedPreset = JSON.parse(await document.querySelector("#browser-preset-file").files[0].text());
@@ -1277,6 +1288,109 @@ async function runAfterReload() {
     deviceRequests: window.__presetLibraryDeviceRequests,
     audioContexts: window.__presetLibraryAudioContexts,
   });
+}
+
+async function verifyEditedPresetCopyLifecycle(savedState, select, open, remove, status) {
+  const sourceRecord = await readLibraryEntry("presets", savedState.recordId);
+  assert(sourceRecord?.preset, "The source local preset should exist before edited-copy testing.");
+  if (!savedState.editedCopyId) {
+    const sourceSnapshot = JSON.stringify(sourceRecord);
+    const namAssetCount = await countLibraryEntries("nam_assets");
+    select.value = savedState.recordId;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    open.click();
+    await waitFor(() => document.querySelector("#browser-preset-status").value.startsWith(
+      "Loaded Local guitar preset 1",
+    ), "The library should reopen the source preset before copying edits.");
+    const opened = JSON.parse(await document.querySelector("#browser-preset-file").files[0].text());
+    const edited = structuredClone(opened);
+    const mbc = edited.stages.find((stage) => stage.effect_id === "multiband-compressor");
+    const scene = edited.scenes.find((candidate) => candidate.id === `scene-nam-1`);
+    const sceneMbc = scene?.overrides.find((override) => override.stage_id === mbc?.id);
+    mbc.parameters.find((parameter) => parameter.id === "mix").value = 0.65;
+    sceneMbc.parameters.find((parameter) => parameter.id === "mix").value = 0.7;
+    window.__presetLibraryCaptureProvider = ({ presetId }) => {
+      assert(presetId === opened.id, "Capture should target the preset that is currently open.");
+      return { preset: edited, captured: true };
+    };
+    document.querySelector("#preset-library-name").value = "Edited browser copy";
+    document.querySelector("#preset-library-include-nam").checked = false;
+    const beforeCount = select.options.length;
+    saveButton().click();
+    await waitFor(() => select.options.length === beforeCount + 1,
+      `The edited preset should be saved as a new local copy (status: ${status.textContent}).`);
+    const copyId = select.value;
+    const copy = await readLibraryEntry("presets", copyId);
+    const copiedMbc = copy?.preset?.stages.find((stage) =>
+      stage.effect_id === "multiband-compressor");
+    const copiedScene = copy?.preset?.scenes.find((candidate) =>
+      candidate.id === `scene-nam-1`);
+    const copiedSceneMbc = copiedScene?.overrides.find((override) =>
+      override.stage_id === copiedMbc?.id);
+    assert(copyId && copyId !== savedState.recordId && copy?.name === "Edited browser copy" &&
+      copy.preset.id === copyId && copy.preset.name === sourceRecord.preset.name &&
+      copiedMbc?.parameters.find((parameter) => parameter.id === "mix")?.value === 0.65 &&
+      copiedSceneMbc?.parameters.find((parameter) => parameter.id === "mix")?.value === 0.7,
+    "Saving after open should persist the edited base value and active-scene override in a distinct copy.");
+    assert(JSON.stringify(copy.preset.assets) === JSON.stringify(sourceRecord.preset.assets) &&
+      copy.preset.assets[0].sha256 === savedState.namSha256 &&
+      JSON.stringify(copy.preset.assets[0].provenance) ===
+        JSON.stringify(sourceRecord.preset.assets[0].provenance) &&
+      copy.namAssets.length === 0 && await countLibraryEntries("nam_assets") === namAssetCount &&
+      JSON.stringify(await readLibraryEntry("presets", savedState.recordId)) === sourceSnapshot,
+    "A new edited copy should preserve exact-hash/provenance data, keep NAM bytes opt-in, and not mutate its source.");
+
+    window.__presetLibraryCaptureProvider = () => ({
+      error: "Preset edit snapshot failed validation; no copy was saved.",
+    });
+    document.querySelector("#preset-library-name").value = "Rejected edit copy";
+    saveButton().click();
+    await waitFor(() => status.textContent.includes("snapshot failed validation"),
+      "An invalid edited preset snapshot should be rejected before storage.");
+    assert(select.options.length === beforeCount + 1 &&
+      JSON.stringify(await readLibraryEntry("presets", savedState.recordId)) === sourceSnapshot,
+    "Rejecting an invalid edited state must not create a partial copy or mutate its source.");
+    savedState.editedCopyId = copyId;
+    savedState.editedCopySourceSnapshot = sourceSnapshot;
+    sessionStorage.setItem(TEST_STATE_KEY, JSON.stringify(savedState));
+    location.reload();
+    return true;
+  }
+
+  const copy = await readLibraryEntry("presets", savedState.editedCopyId);
+  assert(copy?.id === savedState.editedCopyId &&
+    JSON.stringify(sourceRecord) === savedState.editedCopySourceSnapshot,
+  "The saved copy and unchanged source should both survive a page reload.");
+  select.value = savedState.editedCopyId;
+  select.dispatchEvent(new Event("change", { bubbles: true }));
+  const importsBeforeCopyOpen = window.__presetLibraryImportedPresetIds.length;
+  open.click();
+  await waitFor(() => window.__presetLibraryImportedPresetIds.length > importsBeforeCopyOpen &&
+    window.__presetLibraryImportedPresetIds.at(-1) === savedState.editedCopyId,
+  "The edited copy should reopen after reload through the validated preset importer.");
+  const reopened = JSON.parse(await document.querySelector("#browser-preset-file").files[0].text());
+  const reopenedMbc = reopened.stages.find((stage) =>
+    stage.effect_id === "multiband-compressor");
+  const reopenedScene = reopened.scenes.find((candidate) => candidate.id === "scene-nam-1");
+  const reopenedSceneMbc = reopenedScene?.overrides.find((override) =>
+    override.stage_id === reopenedMbc?.id);
+  assert(reopenedMbc?.parameters.find((parameter) => parameter.id === "mix")?.value === 0.65 &&
+    reopenedSceneMbc?.parameters.find((parameter) => parameter.id === "mix")?.value === 0.7 &&
+    reopened.assets[0].sha256 === savedState.namSha256 &&
+    JSON.stringify(reopened.assets[0].provenance) ===
+      JSON.stringify(sourceRecord.preset.assets[0].provenance),
+  "Reopening after reload should retain the base edit, active-scene override, and exact-hash provenance.");
+  remove.click();
+  await waitFor(() => !Array.from(select.options).some((option) =>
+    option.value === savedState.editedCopyId),
+  "The isolated edited-copy test record should clean up after verifying reload.");
+  assert(JSON.stringify(await readLibraryEntry("presets", savedState.recordId)) ===
+    savedState.editedCopySourceSnapshot,
+  "Removing the test copy should leave the original source record unchanged.");
+  delete savedState.editedCopyId;
+  delete savedState.editedCopySourceSnapshot;
+  sessionStorage.setItem(TEST_STATE_KEY, JSON.stringify(savedState));
+  return false;
 }
 
 function saveButton() {
