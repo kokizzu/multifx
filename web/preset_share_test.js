@@ -505,6 +505,186 @@ async function run() {
       invalidDiagnosticThreeBandCrossoverRejected &&
       invalidDiagnosticThreeBandOverrideRejected,
     "Native-v10 diagnostics should preserve all 23 Three-Band Drive parameters and reject unknown or invalid base/scene values.");
+
+    const namAsset = (id, path, sha256) => ({
+      id,
+      kind: "nam_model",
+      path,
+      sha256,
+      provenance: { origin: "user", license: "user", attribution: "user" },
+    });
+    const namStage = (id, assetId, sha256, quality = "full") => ({
+      id,
+      effect_id: "nam-amp",
+      effect_version: 2,
+      enabled: true,
+      parameters: [
+        { id: "model", type: "asset", value: assetId },
+        { id: "input_compensation_db", type: "number", value: 1.5 },
+        { id: "tone_tilt_gain_db", type: "number", value: -1 },
+        { id: "model_quality", type: "choice", value: quality },
+        { id: "model_quality_sha256", type: "string", value: sha256 },
+      ],
+    });
+    const legacyNam = clone(presetV7);
+    const legacyNamHash = "b".repeat(64);
+    legacyNam.assets = [namAsset(
+      "private-legacy-model", "models/legacy.nam", legacyNamHash,
+    )];
+    legacyNam.stages.push({
+      id: "private-legacy-nam-stage",
+      effect_id: "nam-amp",
+      effect_version: 1,
+      enabled: true,
+      parameters: [
+        { id: "model", type: "asset", value: "private-legacy-model" },
+        { id: "tone_tilt_gain_db", type: "number", value: 2 },
+      ],
+    });
+    legacyNam.scenes[0].overrides.push({
+      stage_id: "private-legacy-nam-stage",
+      enabled: false,
+      parameters: [],
+    });
+    const legacyNamBefore = JSON.stringify(legacyNam);
+    const legacyNamSummary = buildBrowserPresetDiagnosticSummary(legacyNam);
+    assert(legacyNamSummary.stages.at(-1).effect_id === "nam-amp" &&
+      !Object.hasOwn(legacyNamSummary.stages.at(-1), "model_asset_slot") &&
+      legacyNamSummary.scenes[0].overrides.at(-1).stage_slot ===
+        legacyNam.stages.length - 1 &&
+      !Object.hasOwn(sanitizeBrowserPresetDiagnosticSummary(
+        legacyNamSummary,
+      ).stages.at(-1), "model_asset_slot") &&
+      JSON.stringify(legacyNam) === legacyNamBefore,
+    "Legacy one-stage NAM diagnostics should retain model binding and scene-to-stage identity without mutating stable input IDs.");
+
+    const sharedNam = clone(presetV10);
+    const sharedNamHash = "c".repeat(64);
+    sharedNam.assets = [namAsset(
+      "private-shared-model", "models/shared.nam", sharedNamHash,
+    )];
+    const firstNamId = "private-nam-stage-first";
+    const secondNamId = "private-nam-stage-second";
+    sharedNam.stages.push(
+      namStage(firstNamId, "private-shared-model", sharedNamHash, "lite"),
+      namStage(secondNamId, "private-shared-model", sharedNamHash, "full"),
+    );
+    sharedNam.scenes[0].overrides.push(
+      {
+        stage_id: firstNamId,
+        enabled: false,
+        parameters: [],
+      },
+      {
+        stage_id: secondNamId,
+        enabled: true,
+        parameters: [],
+      },
+    );
+    const sharedNamBefore = JSON.stringify(sharedNam);
+    const sharedNamSummary = sanitizeBrowserPresetDiagnosticSummary(
+      buildBrowserPresetDiagnosticSummary(sharedNam),
+    );
+    const sharedNamStages = sharedNamSummary.stages.filter((stage) =>
+      stage.effect_id === "nam-amp",
+    );
+    const sharedNamOverrides = sharedNamSummary.scenes[0].overrides.slice(-2);
+    const sharedNamSummaryText = JSON.stringify(sharedNamSummary);
+    assert(sharedNamStages.length === 2 &&
+      sharedNamStages[0].slot === sharedNam.stages.length - 2 &&
+      sharedNamStages[1].slot === sharedNam.stages.length - 1 &&
+      sharedNamStages.every((stage) => stage.model_asset_slot === 0) &&
+      sharedNamStages[0].model_quality === "lite" &&
+      sharedNamStages[1].model_quality === "full" &&
+      sharedNamOverrides[0].stage_slot === sharedNam.stages.length - 2 &&
+      sharedNamOverrides[1].stage_slot === sharedNam.stages.length - 1 &&
+      sharedNamOverrides[0].enabled === false &&
+      sharedNamOverrides[1].enabled === true &&
+      !sharedNamSummaryText.includes(firstNamId) &&
+      !sharedNamSummaryText.includes(secondNamId) &&
+      !sharedNamSummaryText.includes(sharedNamHash) &&
+      JSON.stringify(sharedNam) === sharedNamBefore,
+    "Two trailing NAM diagnostics should preserve distinct stage and scene-slot associations, report the shared asset slot, redact raw IDs/hashes, and leave source IDs untouched.");
+
+    const invalidSharedAssetSlot = clone(sharedNamSummary);
+    invalidSharedAssetSlot.stages.at(-1).model_asset_slot = 2;
+    const nonTrailingNamSummary = clone(sharedNamSummary);
+    nonTrailingNamSummary.stages.push({
+      slot: nonTrailingNamSummary.stages.length,
+      effect_id: "clean-boost",
+      effect_version: 1,
+      enabled: true,
+      parameters: [{ id: "gain_db", type: "number", value: 3 }],
+    });
+    let invalidSharedAssetSlotRejected = false;
+    let nonTrailingNamSummaryRejected = false;
+    try {
+      sanitizeBrowserPresetDiagnosticSummary(invalidSharedAssetSlot);
+    } catch {
+      invalidSharedAssetSlotRejected = true;
+    }
+    try {
+      sanitizeBrowserPresetDiagnosticSummary(nonTrailingNamSummary);
+    } catch {
+      nonTrailingNamSummaryRejected = true;
+    }
+    assert(invalidSharedAssetSlotRejected && nonTrailingNamSummaryRejected,
+      "Sanitized diagnostics should reject out-of-range asset slots and NAM stages that are not trailing.");
+
+    const distinctNam = clone(sharedNam);
+    const secondNamHash = "d".repeat(64);
+    distinctNam.assets.push(namAsset(
+      "private-second-model", "models/second.nam", secondNamHash,
+    ));
+    distinctNam.stages.at(-1).parameters.find((parameter) =>
+      parameter.id === "model").value = "private-second-model";
+    distinctNam.stages.at(-1).parameters.find((parameter) =>
+      parameter.id === "model_quality_sha256").value = secondNamHash;
+    const distinctNamSummary = buildBrowserPresetDiagnosticSummary(distinctNam);
+    assert(distinctNamSummary.stages.at(-2).model_asset_slot === 0 &&
+      distinctNamSummary.stages.at(-1).model_asset_slot === 1,
+    "Two trailing NAM stages with separate exact-hash assets should summarize distinct redacted asset slots.");
+
+    const invalidMultiNamCases = [];
+    const nonTrailingNam = clone(sharedNam);
+    nonTrailingNam.stages.splice(nonTrailingNam.stages.length - 1, 0, {
+      id: "private-middle-stage",
+      effect_id: "clean-boost",
+      effect_version: 1,
+      enabled: true,
+      parameters: [{ id: "gain_db", type: "number", value: 3 }],
+    });
+    invalidMultiNamCases.push(nonTrailingNam);
+    const thirdNam = clone(sharedNam);
+    thirdNam.stages.push(namStage(
+      "private-third-nam-stage", "private-shared-model", sharedNamHash,
+    ));
+    invalidMultiNamCases.push(thirdNam);
+    const orphanNamAsset = clone(legacyNam);
+    orphanNamAsset.assets.push(namAsset(
+      "private-orphan-model", "models/orphan.nam", "e".repeat(64),
+    ));
+    invalidMultiNamCases.push(orphanNamAsset);
+    const mismatchedNamHash = clone(sharedNam);
+    mismatchedNamHash.stages.at(-1).parameters.find((parameter) =>
+      parameter.id === "model_quality_sha256").value = "f".repeat(64);
+    invalidMultiNamCases.push(mismatchedNamHash);
+    const duplicateNamStageId = clone(sharedNam);
+    duplicateNamStageId.stages.at(-1).id = duplicateNamStageId.stages.at(-2).id;
+    invalidMultiNamCases.push(duplicateNamStageId);
+    const overLimitNamAssets = clone(sharedNam);
+    overLimitNamAssets.assets.push(namAsset(
+      "private-extra-model", "models/extra.nam", "1".repeat(64),
+    ));
+    invalidMultiNamCases.push(overLimitNamAssets);
+    assert(invalidMultiNamCases.every((invalid) => {
+      try {
+        buildBrowserPresetDiagnosticSummary(invalid);
+        return false;
+      } catch {
+        return true;
+      }
+    }), "NAM diagnostics should reject non-trailing or excess stages/assets, orphan assets, duplicate stable IDs, and mismatched exact hashes.");
     const invalidThreeBandBoolean = clone(presetV10);
     invalidThreeBandBoolean.stages[4].parameters.find((parameter) =>
       parameter.id === "mid_mute").value = "true";

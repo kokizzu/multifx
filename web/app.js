@@ -10527,8 +10527,8 @@ function browserPresetNamParameterValues(parameters, label,
 }
 
 function browserPresetNamAssets(assets) {
-  if (!Array.isArray(assets) || assets.length > 1) {
-    throw new Error("Browser preset import supports at most one exact-hash NAM model reference.");
+  if (!Array.isArray(assets) || assets.length > 2) {
+    throw new Error("Browser preset import supports at most two exact-hash NAM model references.");
   }
   const result = new Map();
   for (const [index, asset] of assets.entries()) {
@@ -10545,7 +10545,7 @@ function browserPresetNamAssets(assets) {
           /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i.test(part)) ||
         typeof asset.sha256 !== "string" ||
         !/^[0-9a-f]{64}$/.test(asset.sha256)) {
-      throw new Error("Browser preset assets must be one safe, exact-hash NAM model reference.");
+      throw new Error("Browser preset assets must be safe, exact-hash NAM model references.");
     }
     assertBrowserPresetObject(asset.provenance, `Preset asset '${asset.id}' provenance`, [
       "origin", "license", "attribution",
@@ -10920,7 +10920,8 @@ function parseBrowserPresetDocument(documentText) {
   const stagesById = new Map();
   const effectIds = new Set();
   let previousEffectIndex = -1;
-  let referencedNamAsset = null;
+  const referencedNamAssetIds = new Set();
+  let namStageCount = 0;
   for (const [index, stage] of documentValue.stages.entries()) {
     assertBrowserPresetObject(stage, `Preset stage ${index + 1}`, [
       "id", "effect_id", "effect_version", "enabled", "parameters",
@@ -10931,7 +10932,7 @@ function parseBrowserPresetDocument(documentText) {
     if (!isNamStage && !Object.prototype.hasOwnProperty.call(
       BROWSER_PRESET_EFFECT_INDEX, stage.effect_id,
     )) {
-      throw new Error("Browser preset import currently supports Studio Compressor, Envelope Wah, Clean Boost, Delay, Guitar Graphic EQ, Tone Tilt, project-authored Grunt Boost, Dattorro Reverb, and one final NAM stage.");
+      throw new Error("Browser preset import currently supports Studio Compressor, Envelope Wah, Clean Boost, Delay, Guitar Graphic EQ, Tone Tilt, project-authored Grunt Boost, Dattorro Reverb, and up to two final NAM stages.");
     }
     const effectIndex = isNamStage
       ? Math.max(...Object.values(BROWSER_PRESET_EFFECT_INDEX)) + 1
@@ -10946,19 +10947,20 @@ function parseBrowserPresetDocument(documentText) {
         (isNamStage && stage.effect_version === 2 &&
          documentValue.schema_version < 10) ||
         typeof stage.enabled !== "boolean" ||
-        stagesById.has(stage.id) || effectIds.has(stage.effect_id) ||
+        stagesById.has(stage.id) ||
+        (effectIds.has(stage.effect_id) && !isNamStage) ||
+        (isNamStage && namStageCount >= 2) ||
         effectIndex < previousEffectIndex ||
-        (isNamStage && index !== documentValue.stages.length - 1)) {
+        (isNamStage && index < documentValue.stages.length - 2)) {
       throw new Error("Preset stages require unique supported versions and the supported browser chain order.");
     }
     if (isNamStage) {
-      if (referencedNamAsset) {
-        throw new Error("Browser preset import supports only one NAM model stage.");
-      }
-      referencedNamAsset = browserPresetNamAsset(
+      namStageCount += 1;
+      const namAsset = browserPresetNamAsset(
         stage.parameters, namAssetsById, `Preset stage '${stage.id}'`,
         documentValue.schema_version, stage.effect_version,
       ).asset;
+      referencedNamAssetIds.add(namAsset.id);
     } else {
       browserPresetParameterValues(
         stage.effect_id, stage.parameters, `Preset stage '${stage.id}'`,
@@ -10969,8 +10971,10 @@ function parseBrowserPresetDocument(documentText) {
     stagesById.set(stage.id, stage);
     effectIds.add(stage.effect_id);
   }
-  if (namAssetsById.size !== (referencedNamAsset ? 1 : 0)) {
-    throw new Error("Browser preset NAM assets must be referenced by its single final NAM stage.");
+  if (namAssetsById.size !== referencedNamAssetIds.size ||
+      [...namAssetsById.keys()].some((assetId) =>
+        !referencedNamAssetIds.has(assetId))) {
+    throw new Error("Browser preset NAM assets must be referenced by one or both final NAM stages.");
   }
 
   const sceneIds = new Set();
@@ -11061,17 +11065,9 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
         true, documentValue.schema_version,
       ),
   }]));
-  const namDocumentStage = documentValue.stages.find(
+  const namDocumentStages = documentValue.stages.filter(
     (stage) => stage.effect_id === BROWSER_PRESET_NAM_EFFECT_ID,
   );
-  const namConfiguration = namDocumentStage
-    ? browserPresetNamAsset(
-      namDocumentStage.parameters, namAssetsById,
-      `Preset stage '${namDocumentStage.id}'`, documentValue.schema_version,
-      namDocumentStage.effect_version,
-    )
-    : null;
-  const namAsset = namConfiguration?.asset ?? null;
   let sceneName = "Base preset";
   let outputDsp = documentValue.schema_version >= 3
     ? parseBrowserOutputDspSettings(
@@ -11116,9 +11112,47 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
       }
     }
   }
+  const namSlots = Array.from({ length: 2 }, (_, slotIndex) => {
+    const namDocumentStage = namDocumentStages[slotIndex] ?? null;
+    if (!namDocumentStage) {
+      return {
+        stageId: null,
+        present: false,
+        enabled: false,
+        inputCompensationDb: 0,
+        toneTiltGainDb: 0,
+        postProcessing: null,
+        assetSha256: "",
+        modelQuality: null,
+        modelQualitySha256: "",
+      };
+    }
+    const stage = stages.get(namDocumentStage.id);
+    const configuration = browserPresetNamAsset(
+      namDocumentStage.parameters, namAssetsById,
+      `Preset stage '${namDocumentStage.id}'`, documentValue.schema_version,
+      namDocumentStage.effect_version,
+    );
+    return {
+      stageId: namDocumentStage.id,
+      present: true,
+      enabled: stage.enabled,
+      inputCompensationDb: stage.parameters.input_compensation_db ?? 0,
+      toneTiltGainDb: stage.parameters.tone_tilt_gain_db ?? 0,
+      postProcessing: Object.fromEntries(
+        BROWSER_PRESET_NAM_POST_PROCESSING_KEYS.map((key) =>
+          [key, stage.parameters[key]]),
+      ),
+      assetSha256: configuration.asset.sha256,
+      modelQuality: configuration.modelQuality,
+      modelQualitySha256: configuration.modelQualitySha256,
+    };
+  });
+  const namStage = namDocumentStages[0]
+    ? stages.get(namDocumentStages[0].id) : null;
+  const firstNamSlot = namSlots[0];
   const enabled = currentEnabled.map((value, index) =>
     BROWSER_PRESET_HOST_CONTROL_INDICES.has(index) ? value : false);
-  const namStage = namDocumentStage ? stages.get(namDocumentStage.id) : null;
   const stageParameters = {
     compressor: {
       threshold_db: -18, ratio: 3, knee_db: 6, attack_ms: 8,
@@ -11195,19 +11229,15 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
     stageParameters,
     outputDsp,
     sceneName,
+    namSlots,
     namEnabled: Boolean(namStage?.enabled),
-    namInputCompensationDb:
-      namStage?.parameters.input_compensation_db ?? 0,
-    namToneTiltGainDb:
-      namStage?.parameters.tone_tilt_gain_db ?? 0,
-    namPostProcessing: namStage
-      ? Object.fromEntries(BROWSER_PRESET_NAM_POST_PROCESSING_KEYS.map(
-        (key) => [key, namStage.parameters[key]],
-      ))
-      : null,
-    namAssetSha256: namAsset?.sha256 ?? "",
-    namModelQuality: namConfiguration?.modelQuality ?? null,
-    namModelQualitySha256: namConfiguration?.modelQualitySha256 ?? "",
+    namInputCompensationDb: firstNamSlot.inputCompensationDb,
+    namToneTiltGainDb: firstNamSlot.toneTiltGainDb,
+    namPostProcessing: firstNamSlot.present
+      ? firstNamSlot.postProcessing : null,
+    namAssetSha256: firstNamSlot.assetSha256,
+    namModelQuality: firstNamSlot.modelQuality,
+    namModelQualitySha256: firstNamSlot.modelQualitySha256,
   };
 }
 
@@ -11372,21 +11402,19 @@ function commitBrowserPresetState(state) {
     ), false,
   );
   setOutputDspUi(state.outputDsp, false);
-  namModelDesiredEnabled = state.namEnabled;
-  if (state.namModelQuality !== null) {
-    namModelQuality = state.namModelQuality;
-    namModelQualityInput.value = namModelQuality;
+  for (let slotIndex = 0; slotIndex < namSlotStates.length; slotIndex += 1) {
+    const slot = namSlotState(slotIndex);
+    const presetSlot = state.namSlots[slotIndex];
+    slot.desiredEnabled = presetSlot.enabled;
+    slot.inputCompensationDb = presetSlot.inputCompensationDb;
+    slot.toneTiltGainDb = presetSlot.toneTiltGainDb;
+    if (presetSlot.modelQuality !== null) {
+      slot.modelQuality = presetSlot.modelQuality;
+    }
+    if (presetSlot.postProcessing) {
+      slot.postProcessing = { ...presetSlot.postProcessing };
+    }
   }
-  namInputCompensationDb = state.namInputCompensationDb;
-  namInputCompensationInput.value = String(namInputCompensationDb);
-  namInputCompensationValue.value = `${namInputCompensationDb.toFixed(1)} dB`;
-  namToneTiltGainDb = state.namToneTiltGainDb;
-  namToneTiltInput.value = String(namToneTiltGainDb);
-  namToneTiltValue.value = `${namToneTiltGainDb.toFixed(1)} dB`;
-  if (state.namPostProcessing) {
-    namPostProcessing = { ...state.namPostProcessing };
-  }
-  namModelEnabledInput.checked = state.namEnabled;
   updateNamControls();
   updateNamModelStatus();
 }
@@ -11408,16 +11436,27 @@ async function applyBrowserPresetSelection() {
       : "Preset not applied.";
     return null;
   }
-  if (state.namAssetSha256 &&
-      (!selectedNamModelFile || namModelFileHash !== state.namAssetSha256)) {
-    browserPresetStatus.value =
-      "Preset not applied: select and load the NAM file whose SHA-256 matches this preset.";
-    return null;
-  }
-  if (state.namAssetSha256 && state.namModelQuality !== namModelQuality) {
-    browserPresetStatus.value =
-      `Preset not applied: load its ${state.namModelQuality === "lite" ? "Lite" : "Full"} NAM quality while playback is stopped, then apply again.`;
-    return null;
+  for (let slotIndex = 0; slotIndex < state.namSlots.length; slotIndex += 1) {
+    const presetSlot = state.namSlots[slotIndex];
+    if (!presetSlot.present) continue;
+    const slot = namSlotState(slotIndex);
+    if (!slot.file || slot.fileHash !== presetSlot.assetSha256) {
+      browserPresetStatus.value =
+        `Preset not applied: select and load the NAM file whose SHA-256 matches slot ${slotIndex + 1}.`;
+      return null;
+    }
+    if (presetSlot.modelQualitySha256 &&
+        presetSlot.modelQualitySha256 !== presetSlot.assetSha256) {
+      browserPresetStatus.value =
+        `Preset not applied: slot ${slotIndex + 1} quality is not bound to its exact model hash.`;
+      return null;
+    }
+    if (presetSlot.modelQuality !== null &&
+        presetSlot.modelQuality !== slot.modelQuality) {
+      browserPresetStatus.value =
+        `Preset not applied: load slot ${slotIndex + 1} as ${presetSlot.modelQuality === "lite" ? "Lite" : "Full"} while playback is stopped, then apply again.`;
+      return null;
+    }
   }
   if (!workletNode) {
     commitBrowserPresetState(state);
@@ -11426,10 +11465,13 @@ async function applyBrowserPresetSelection() {
     return { accepted: true, applied: false };
   }
   const node = workletNode;
-  if (state.namAssetSha256 && namModelWorkletNode !== node) {
-    browserPresetStatus.value =
-      "Preset not applied: load its exact-hash NAM model into the current audio chain while playback is stopped.";
-    return null;
+  for (let slotIndex = 0; slotIndex < state.namSlots.length; slotIndex += 1) {
+    if (state.namSlots[slotIndex].present &&
+        namSlotState(slotIndex).workletNode !== node) {
+      browserPresetStatus.value =
+        `Preset not applied: load slot ${slotIndex + 1} into the current audio chain while playback is stopped.`;
+      return null;
+    }
   }
   browserPresetApplyButton.disabled = true;
   browserPresetFile.disabled = true;
@@ -11445,6 +11487,12 @@ async function applyBrowserPresetSelection() {
       enabled: state.enabled,
       stageParameters: state.stageParameters,
       outputDsp: state.outputDsp,
+      namSlots: state.namSlots.map((slot) => ({
+        enabled: slot.enabled,
+        inputCompensationDb: slot.inputCompensationDb,
+        toneTiltGainDb: slot.toneTiltGainDb,
+        postProcessing: slot.postProcessing,
+      })),
       namEnabled: state.namEnabled,
       namInputCompensationDb: state.namInputCompensationDb,
       namToneTiltGainDb: state.namToneTiltGainDb,
@@ -49443,6 +49491,65 @@ async function runNamModelWorkletBrowserSmokeTest(
       resolvedNamQualityPreset.namModelQualitySha256 !== exactModelHash) {
     throw new Error("Native NAM stage v2 must bind its selected quality to the exact model SHA-256.");
   }
+  const twoSlotNamPresetFixture = structuredClone(namQualityPresetFixture);
+  twoSlotNamPresetFixture.id = "browser-two-slot-nam-preset-smoke";
+  twoSlotNamPresetFixture.name = "Browser two-slot NAM preset smoke";
+  const secondNamStage = structuredClone(twoSlotNamPresetFixture.stages[0]);
+  secondNamStage.id = "stage.nam-second";
+  secondNamStage.enabled = false;
+  secondNamStage.parameters.find(
+    (parameter) => parameter.id === "input_compensation_db",
+  ).value = -4;
+  secondNamStage.parameters.find(
+    (parameter) => parameter.id === "tone_tilt_gain_db",
+  ).value = 1;
+  secondNamStage.parameters.find(
+    (parameter) => parameter.id === "model_quality",
+  ).value = "full";
+  twoSlotNamPresetFixture.stages.push(secondNamStage);
+  twoSlotNamPresetFixture.scenes = [{
+    id: "scene.nam-slot-swap",
+    name: "NAM slot swap",
+    overrides: [{
+      stage_id: "stage.nam", enabled: false,
+      parameters: [
+        { id: "input_compensation_db", type: "number", value: -2 },
+        { id: "tone_tilt_gain_db", type: "number", value: -1 },
+      ],
+    }, {
+      stage_id: "stage.nam-second", enabled: true,
+      parameters: [
+        { id: "input_compensation_db", type: "number", value: 5 },
+        { id: "tone_tilt_gain_db", type: "number", value: -3 },
+      ],
+    }],
+  }];
+  const parsedTwoSlotNamPreset = parseBrowserPresetDocument(
+    JSON.stringify(twoSlotNamPresetFixture),
+  );
+  const resolvedTwoSlotNamBase = resolveBrowserPresetState(
+    parsedTwoSlotNamPreset, "", enabledEffects(),
+  );
+  const resolvedTwoSlotNamScene = resolveBrowserPresetState(
+    parsedTwoSlotNamPreset, "scene.nam-slot-swap", enabledEffects(),
+  );
+  if (resolvedTwoSlotNamBase.namSlots.length !== 2 ||
+      resolvedTwoSlotNamBase.namSlots[0].stageId !== "stage.nam" ||
+      resolvedTwoSlotNamBase.namSlots[1].stageId !== "stage.nam-second" ||
+      resolvedTwoSlotNamBase.namSlots.some((slot) =>
+        slot.assetSha256 !== exactModelHash || !slot.present) ||
+      resolvedTwoSlotNamBase.namSlots[0].modelQuality !== "lite" ||
+      resolvedTwoSlotNamBase.namSlots[1].modelQuality !== "full" ||
+      resolvedTwoSlotNamBase.namSlots[1].inputCompensationDb !== -4 ||
+      resolvedTwoSlotNamBase.namSlots[1].toneTiltGainDb !== 1 ||
+      resolvedTwoSlotNamScene.namSlots[0].enabled !== false ||
+      resolvedTwoSlotNamScene.namSlots[0].inputCompensationDb !== -2 ||
+      resolvedTwoSlotNamScene.namSlots[0].toneTiltGainDb !== -1 ||
+      resolvedTwoSlotNamScene.namSlots[1].enabled !== true ||
+      resolvedTwoSlotNamScene.namSlots[1].inputCompensationDb !== 5 ||
+      resolvedTwoSlotNamScene.namSlots[1].toneTiltGainDb !== -3) {
+    throw new Error(`Two-slot browser NAM base/scene resolution lost stage identity, exact asset assignment, Full/Lite, or independent settings: ${JSON.stringify({ base: resolvedTwoSlotNamBase.namSlots, scene: resolvedTwoSlotNamScene.namSlots })}.`);
+  }
   const wrongNamQualityIdentity = structuredClone(namQualityPresetFixture);
   wrongNamQualityIdentity.stages[0].parameters.find(
     (parameter) => parameter.id === "model_quality_sha256",
@@ -49967,26 +50074,61 @@ async function runNamModelWorkletBrowserSmokeTest(
   const presetLibraryStatus = document.querySelector("#preset-library-status");
   const libraryReadyDeadline = performance.now() + 10000;
   while ((!presetLibraryStatus || !presetLibraryStatus.textContent.includes("library ready") ||
-          !presetLibraryIncludeNam || presetLibraryIncludeNam.disabled) &&
+          !presetLibraryIncludeNam) &&
          performance.now() < libraryReadyDeadline) {
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
   if (!presetLibraryName || !presetLibrarySave || !presetLibraryIncludeNam ||
       !presetLibrarySelect || !presetLibraryRestoreNam || !presetLibraryStatus ||
-      presetLibraryIncludeNam.disabled || presetLibraryIncludeNam.checked) {
-    throw new Error("The production local preset library did not enable its default-off NAM attachment control.");
+      presetLibraryIncludeNam.checked) {
+    throw new Error(`The production local preset library did not enable its default-off NAM attachment control: ${JSON.stringify({ disabled: presetLibraryIncludeNam?.disabled, checked: presetLibraryIncludeNam?.checked, status: presetLibraryStatus?.textContent, fileLoaded: selectedNamModelFile === modelFile, exactHash: namModelFileHash === exactModelHash })}.`);
   }
   const libraryPreset = {
     format: "multifx.preset",
     schema_version: 3,
     id: "browser-nam-attachment-smoke",
     name: "Browser NAM attachment smoke",
-    assets: [],
+    stages: [{
+      id: "stage.nam-library-smoke",
+      effect_id: BROWSER_PRESET_NAM_EFFECT_ID,
+      effect_version: 1,
+      enabled: false,
+      parameters: [
+        { id: "model", type: "asset", value: "asset.a2-library-smoke" },
+      ],
+    }],
+    assets: [{
+      id: "asset.a2-library-smoke",
+      kind: "nam_model",
+      path: "models/A2.nam",
+      sha256: exactModelHash,
+      provenance: {
+        origin: "local browser smoke fixture",
+        license: "repository test fixture",
+        attribution: "vendored A2 example",
+      },
+    }],
     controllers: [],
   };
   window.dispatchEvent(new CustomEvent("multifx-browser-preset-loaded", {
     detail: { preset: libraryPreset },
   }));
+  window.dispatchEvent(new CustomEvent("multifx-browser-nam-model-loaded", {
+    detail: {
+      file: modelFile,
+      sha256: exactModelHash,
+      byteLength: modelFile.size,
+      slotIndex: 0,
+    },
+  }));
+  const attachmentReadyDeadline = performance.now() + 10000;
+  while (presetLibraryIncludeNam.disabled &&
+         performance.now() < attachmentReadyDeadline) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  if (presetLibraryIncludeNam.disabled || presetLibraryIncludeNam.checked) {
+    throw new Error(`The production local preset library did not enable its default-off NAM attachment control after receiving an exact-hash NAM preset: ${JSON.stringify({ disabled: presetLibraryIncludeNam.disabled, checked: presetLibraryIncludeNam.checked, status: presetLibraryStatus.textContent })}.`);
+  }
   if (presetLibrarySave.disabled) {
     throw new Error("The production preset library did not accept the validated browser preset event.");
   }
@@ -50118,7 +50260,7 @@ async function runNamModelWorkletBrowserSmokeTest(
   if (qualityMismatchApply || namModelQuality !== "lite" ||
       namModelDesiredEnabled || namModelEnabledInput.checked ||
       JSON.stringify(enabledEffects()) !== JSON.stringify(qualityMismatchMask) ||
-      !browserPresetStatus.value.includes("Full NAM quality") ||
+      !browserPresetStatus.value.includes("load slot 1 as Full") ||
       workletNode !== nodeAtStart) {
     throw new Error("A legacy Full preset must reject before changing the loaded Lite model or active effects.");
   }
@@ -50362,6 +50504,185 @@ async function runNamModelWorkletBrowserSmokeTest(
     throw new Error(`The two-slot production Worklet path missed its callback budget, produced silent/non-finite audio, lost independent bypass state, or restarted playback: ${JSON.stringify({ dualSlotLoad, dualSlotTransitions, nonFiniteSamples: dualSlotCapture.samples.filter((sample) => !Number.isFinite(sample)).length, outputRms: outputRms(dualSlotCapture.samples, 0, dualSlotCapture.sampleCount / 2), sameWorklet: workletNode === nodeAtStart })}.`);
   }
 
+  const slotStateBeforeTwoPreset = namSlotStates.map((slot) => ({
+    enabled: slot.desiredEnabled,
+    inputCompensationDb: slot.inputCompensationDb,
+    toneTiltGainDb: slot.toneTiltGainDb,
+    fileHash: slot.fileHash,
+  }));
+  const effectMaskBeforeInvalidTwoSlotRequest = enabledEffects();
+  const invalidTwoSlotRequest = resolvedTwoSlotNamBase.namSlots.map((slot) => ({
+    enabled: slot.enabled,
+    inputCompensationDb: slot.inputCompensationDb,
+    toneTiltGainDb: slot.toneTiltGainDb,
+    postProcessing: slot.postProcessing,
+  }));
+  invalidTwoSlotRequest[1].inputCompensationDb = 24.01;
+  const invalidTwoSlotRequestId = nextBrowserPresetRequestId++;
+  const invalidTwoSlotAppliedPromise = waitForBrowserPresetApplied(
+    nodeAtStart, invalidTwoSlotRequestId,
+  );
+  nodeAtStart.port.postMessage({
+    type: "apply-versioned-preset",
+    requestId: invalidTwoSlotRequestId,
+    schemaVersion: twoSlotNamPresetFixture.schema_version,
+    enabled: resolvedTwoSlotNamBase.enabled,
+    stageParameters: resolvedTwoSlotNamBase.stageParameters,
+    outputDsp: resolvedTwoSlotNamBase.outputDsp,
+    namSlots: invalidTwoSlotRequest,
+    namEnabled: invalidTwoSlotRequest[0].enabled,
+    namInputCompensationDb: invalidTwoSlotRequest[0].inputCompensationDb,
+    namToneTiltGainDb: invalidTwoSlotRequest[0].toneTiltGainDb,
+    namPostProcessing: invalidTwoSlotRequest[0].postProcessing,
+  });
+  const invalidTwoSlotApplied = await invalidTwoSlotAppliedPromise;
+  if (invalidTwoSlotApplied.accepted ||
+      invalidTwoSlotApplied.failedField !== "namSlots" ||
+      JSON.stringify(enabledEffects()) !==
+        JSON.stringify(effectMaskBeforeInvalidTwoSlotRequest) ||
+      JSON.stringify(namSlotStates.map((slot) => ({
+        enabled: slot.desiredEnabled,
+        inputCompensationDb: slot.inputCompensationDb,
+        toneTiltGainDb: slot.toneTiltGainDb,
+        fileHash: slot.fileHash,
+      }))) !== JSON.stringify(slotStateBeforeTwoPreset)) {
+    throw new Error("An invalid second-slot request mutated the first NAM slot, the effect mask, or shared preset state.");
+  }
+  const wrongSecondNamAsset = structuredClone(twoSlotNamPresetFixture);
+  wrongSecondNamAsset.id = "browser-two-slot-nam-mismatch-smoke";
+  wrongSecondNamAsset.name = "Browser two-slot NAM mismatch smoke";
+  wrongSecondNamAsset.assets.push({
+    ...wrongSecondNamAsset.assets[0],
+    id: "asset.second-mismatch",
+    sha256: exactModelHash.startsWith("0")
+      ? `1${exactModelHash.slice(1)}` : `0${exactModelHash.slice(1)}`,
+  });
+  wrongSecondNamAsset.stages[1].parameters.find(
+    (parameter) => parameter.id === "model",
+  ).value = "asset.second-mismatch";
+  wrongSecondNamAsset.stages[1].parameters.find(
+    (parameter) => parameter.id === "model_quality_sha256",
+  ).value = wrongSecondNamAsset.assets[1].sha256;
+  await importBrowserPresetFile(new File([
+    JSON.stringify(wrongSecondNamAsset),
+  ], "two-slot-nam-mismatch.json", { type: "application/json" }));
+  const mismatchedSecondSlotApply = await applyBrowserPresetSelection();
+  if (mismatchedSecondSlotApply ||
+      JSON.stringify(namSlotStates.map((slot) => ({
+        enabled: slot.desiredEnabled,
+        inputCompensationDb: slot.inputCompensationDb,
+        toneTiltGainDb: slot.toneTiltGainDb,
+        fileHash: slot.fileHash,
+      }))) !== JSON.stringify(slotStateBeforeTwoPreset) ||
+      !browserPresetStatus.value.includes("slot 2")) {
+    throw new Error("A slot-2 hash mismatch changed slot 1, either NAM slot, or the selected audio state.");
+  }
+
+  const dualPresetMemoryBefore = {
+    chainBytes: chainMemoryBytes,
+    wasmBytes: wasmMemoryBytes,
+    modelBytes: namSlotStates.reduce((sum, slot) => sum + slot.memoryBytes, 0),
+  };
+  await importBrowserPresetFile(new File([
+    JSON.stringify(twoSlotNamPresetFixture),
+  ], "two-slot-nam-preset.json", { type: "application/json" }));
+  browserPresetScene.value = "";
+  const twoSlotPresetBaseApply = await applyBrowserPresetSelection();
+  if (!twoSlotPresetBaseApply?.accepted ||
+      twoSlotPresetBaseApply.namSlotTransitions?.length !== 2 ||
+      twoSlotPresetBaseApply.namSlotTransitions[0]?.enabled !== true ||
+      twoSlotPresetBaseApply.namSlotTransitions[1]?.enabled !== false ||
+      twoSlotPresetBaseApply.namSlotTransitions[0]?.transitionFrames !== 256 ||
+      twoSlotPresetBaseApply.namSlotTransitions[1]?.inputCompensationDb !== -4 ||
+      namSlotStates[0].modelQuality !== "lite" ||
+      namSlotStates[1].modelQuality !== "full" ||
+      namSlotStates.some((slot) => slot.workletNode !== nodeAtStart)) {
+    throw new Error(`A saved two-slot base preset did not restore independent model qualities and stage state on the existing Worklet: ${JSON.stringify(twoSlotPresetBaseApply)}.`);
+  }
+  const twoSlotPresetRun = await startCapture();
+  await waitForSamples(8192);
+  browserPresetScene.value = "scene.nam-slot-swap";
+  const twoSlotSwapApply = await applyBrowserPresetSelection();
+  await waitForSamples(16384);
+  browserPresetScene.value = "";
+  const twoSlotBaseRestoreApply = await applyBrowserPresetSelection();
+  await waitForSamples(24576);
+  await importBrowserPresetFile(new File([
+    JSON.stringify(browserPresetWithoutNamFixture),
+  ], "two-slot-nam-to-no-nam.json", { type: "application/json" }));
+  browserPresetScene.value = "";
+  const twoSlotToNoNamApply = await applyBrowserPresetSelection();
+  await waitForSamples(32768);
+  await importBrowserPresetFile(new File([
+    JSON.stringify(twoSlotNamPresetFixture),
+  ], "no-nam-to-two-slot.json", { type: "application/json" }));
+  browserPresetScene.value = "scene.nam-slot-swap";
+  const noNamToTwoSlotApply = await applyBrowserPresetSelection();
+  await waitForSamples(40960);
+  const dualPresetCapture = await finishCapture(twoSlotPresetRun.startSequence);
+  const dualPresetSwitchLoad = measureStage(
+    dualPresetCapture.startSequence, dualPresetCapture.endSequence,
+  );
+  const dualPresetTransitions = [
+    twoSlotSwapApply,
+    twoSlotBaseRestoreApply,
+    twoSlotToNoNamApply,
+    noNamToTwoSlotApply,
+  ].flatMap((transition) => transition?.namSlotTransitions ?? [])
+    .map((transition, index) => {
+      const boundaryFrame = transition.captureSampleCount / 2;
+      const firstFrame = Math.max(0, boundaryFrame - 128);
+      const endFrame = Math.min(
+        dualPresetCapture.sampleCount / 2, boundaryFrame + 384,
+      );
+      let silentAudibleBlocks = 0;
+      for (let blockStart = Math.floor(firstFrame / 128) * 128;
+           blockStart < endFrame; blockStart += 128) {
+        const blockEnd = Math.min(endFrame, blockStart + 128);
+        if (inputRms(inputFirstFrame + blockStart,
+                     inputFirstFrame + blockEnd) > 1e-4 &&
+            outputRms(dualPresetCapture.samples, blockStart, blockEnd) < 1e-7) {
+          silentAudibleBlocks += 1;
+        }
+      }
+      return {
+        index,
+        slotIndex: transition.slotIndex,
+        enabled: transition.enabled,
+        enabledChanged: transition.enabledChanged,
+        transitionFrames: transition.transitionFrames,
+        captureSampleCount: transition.captureSampleCount,
+        silentAudibleBlocks,
+      };
+    });
+  const dualPresetMemoryAfter = {
+    chainBytes: chainMemoryBytes,
+    wasmBytes: wasmMemoryBytes,
+    modelBytes: namSlotStates.reduce((sum, slot) => sum + slot.memoryBytes, 0),
+  };
+  if ([twoSlotSwapApply, twoSlotBaseRestoreApply,
+       twoSlotToNoNamApply, noNamToTwoSlotApply].some((transition) =>
+        !transition?.accepted || transition.namSlotTransitions?.length !== 2) ||
+      dualPresetTransitions.length !== 8 ||
+      dualPresetTransitions.some((transition) =>
+        !Number.isInteger(transition.captureSampleCount) ||
+        transition.captureSampleCount % 2 !== 0 ||
+        (transition.enabledChanged && transition.transitionFrames !== 256) ||
+        transition.silentAudibleBlocks !== 0) ||
+      dualPresetCapture.samples.some((sample) => !Number.isFinite(sample)) ||
+      outputRms(dualPresetCapture.samples, 0,
+        dualPresetCapture.sampleCount / 2) <= 1e-5 ||
+      dualPresetSwitchLoad.callbacks === 0 ||
+      (hasPreciseWorkletBudgetTiming &&
+        dualPresetSwitchLoad.maximumCallbackBudgetPercent >= 100) ||
+      JSON.stringify(dualPresetMemoryAfter) !==
+        JSON.stringify(dualPresetMemoryBefore) ||
+      namSlotStates[0].desiredEnabled !== false ||
+      namSlotStates[1].desiredEnabled !== true ||
+      workletNode !== nodeAtStart || activeSource !== null) {
+    throw new Error(`Saved two-slot NAM preset/scene switching changed memory, missed a 256-frame boundary, produced a silent block, or restarted playback: ${JSON.stringify({ dualPresetTransitions, dualPresetSwitchLoad, dualPresetMemoryBefore, dualPresetMemoryAfter, enabled: namSlotStates.map((slot) => slot.desiredEnabled), sameWorklet: workletNode === nodeAtStart })}.`);
+  }
+
   return {
     model: "vendored NeuralAmpModelerCore example A2.nam",
     localModelBytes: modelBytes.byteLength,
@@ -50377,6 +50698,7 @@ async function runNamModelWorkletBrowserSmokeTest(
       mismatchedHashRejectedWithoutMutation: true,
       outOfRangeNamCompensationPlacementAndExtraAssetsRejected: true,
       finalNamStageOnly: true,
+      supportsTwoTrailingNamStages: true,
       controllerAssignmentsRemainUnsupported: true,
       inputCompensationDb: {
         presetBase: resolvedNamCompensationBase.namInputCompensationDb,
@@ -50480,7 +50802,21 @@ async function runNamModelWorkletBrowserSmokeTest(
       ),
       workletRestarted: false,
     },
-    audioBoundary: "one float32 WASM chain; NAM is in-place before output DSP; no per-effect PCM conversion",
+    twoSlotSavedPreset: {
+      sameLocalModelFileInBothSlots: true,
+      exactHashMismatchRejectedWithoutMutation: true,
+      independentStableStageIdAndSceneSettings: true,
+      slotQuality: [namSlotStates[0].modelQuality, namSlotStates[1].modelQuality],
+      transitions: dualPresetTransitions,
+      silentAudibleTransitionBlocks: dualPresetTransitions.reduce(
+        (sum, transition) => sum + transition.silentAudibleBlocks, 0,
+      ),
+      callbackBudgetPercent: dualPresetSwitchLoad,
+      memoryBefore: dualPresetMemoryBefore,
+      memoryAfter: dualPresetMemoryAfter,
+      workletRestarted: false,
+    },
+    audioBoundary: "PCM-to-Float32 once at the host input boundary; one shared Float32 chain; Float32-to-PCM once at the output boundary; no conversion between effects",
   };
 }
 

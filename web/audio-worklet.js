@@ -3437,6 +3437,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       const hasNamEnabled = Object.prototype.hasOwnProperty.call(
         message, "namEnabled",
       );
+      const hasNamSlots = Object.prototype.hasOwnProperty.call(
+        message, "namSlots",
+      );
       const hasNamInputCompensation = Object.prototype.hasOwnProperty.call(
         message, "namInputCompensationDb",
       );
@@ -3450,8 +3453,65 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       const requestedNamInputCompensationDb = message.namInputCompensationDb;
       const requestedNamToneTiltGainDb = message.namToneTiltGainDb;
       const requestedNamPostProcessing = message.namPostProcessing;
+      const requestedNamSlots = message.namSlots;
       const requestedOutputDsp = message.outputDsp;
       const namSlot0 = this.namSlots[0];
+      const namSlotRequestKeys = [
+        "enabled", "inputCompensationDb", "toneTiltGainDb", "postProcessing",
+      ];
+      const namSlotsShapeValid = !hasNamSlots || (
+        Array.isArray(requestedNamSlots) &&
+        requestedNamSlots.length === this.namSlots.length &&
+        requestedNamSlots.every((request, slotIndex) => {
+          const slot = this.namSlots[slotIndex];
+          const requestIsObject = request !== null &&
+            typeof request === "object" && !Array.isArray(request);
+          const hasExactSlotKeys = requestIsObject &&
+            Object.keys(request).length === namSlotRequestKeys.length &&
+            namSlotRequestKeys.every((key) =>
+              Object.prototype.hasOwnProperty.call(request, key));
+          if (!hasExactSlotKeys) return false;
+          return typeof request.enabled === "boolean" &&
+            (!request.enabled || slot.loaded) &&
+            typeof request.inputCompensationDb === "number" &&
+            Number.isFinite(request.inputCompensationDb) &&
+            request.inputCompensationDb >= -24 &&
+            request.inputCompensationDb <= 24 &&
+            (slot.loaded || request.inputCompensationDb === 0) &&
+            typeof request.toneTiltGainDb === "number" &&
+            Number.isFinite(request.toneTiltGainDb) &&
+            request.toneTiltGainDb >= -6 && request.toneTiltGainDb <= 6 &&
+            (slot.loaded || request.toneTiltGainDb === 0) &&
+            (request.postProcessing === null || (
+              slot.loaded &&
+              validNamPostProcessingSettings(request.postProcessing) &&
+              typeof this.module._tf_chain_set_nam_slot_post_processing === "function" &&
+              typeof this.module._tf_chain_nam_slot_post_processing_transition_frames === "function"
+            ));
+        }) &&
+        (!hasNamEnabled || requestedNamEnabled === requestedNamSlots[0]?.enabled) &&
+        (!hasNamInputCompensation ||
+         requestedNamInputCompensationDb ===
+           requestedNamSlots[0]?.inputCompensationDb) &&
+        (!hasNamToneTilt ||
+         requestedNamToneTiltGainDb === requestedNamSlots[0]?.toneTiltGainDb) &&
+        (!hasNamPostProcessing ||
+         (requestedNamSlots[0]?.postProcessing !== null &&
+          equalNamPostProcessingSettings(
+           requestedNamPostProcessing, requestedNamSlots[0]?.postProcessing,
+          )))
+      );
+      const namSlotPostProcessingTransitionPending = hasNamSlots &&
+        namSlotsShapeValid && requestedNamSlots.some((request, slotIndex) => {
+          if (request.postProcessing === null ||
+              !this.namSlots[slotIndex].loaded ||
+              equalNamPostProcessingSettings(
+                this.namSlots[slotIndex].postProcessing, request.postProcessing,
+              )) return false;
+          return this.module._tf_chain_nam_slot_post_processing_transition_frames(
+            this.chain, slotIndex,
+          ) > 0;
+        });
       const namInputCompensationValid = !hasNamInputCompensation || (
         typeof requestedNamInputCompensationDb === "number" &&
         Number.isFinite(requestedNamInputCompensationDb) &&
@@ -3718,28 +3778,38 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       let changedCount = 0;
       let rollbackSucceeded = true;
       let namChanged = false;
-      if (accepted && hasNamEnabled &&
+      if (accepted && hasNamSlots && !namSlotsShapeValid) {
+        accepted = false;
+        failedField = "namSlots";
+      }
+      if (accepted && !hasNamSlots && hasNamEnabled &&
           typeof requestedNamEnabled !== "boolean") {
         accepted = false;
         failedField = "namEnabled";
       }
-      if (accepted && requestedNamEnabled === true && !namSlot0.loaded) {
+      if (accepted && !hasNamSlots &&
+          requestedNamEnabled === true && !namSlot0.loaded) {
         accepted = false;
         failedField = "namEnabled";
       }
-      if (accepted && !namInputCompensationValid) {
+      if (accepted && !hasNamSlots && !namInputCompensationValid) {
         accepted = false;
         failedField = "namInputCompensationDb";
       }
-      if (accepted && !namToneTiltValid) {
+      if (accepted && !hasNamSlots && !namToneTiltValid) {
         accepted = false;
         failedField = "namToneTiltGainDb";
       }
-      if (accepted && !namPostProcessingValid) {
+      if (accepted && !hasNamSlots && !namPostProcessingValid) {
         accepted = false;
         failedField = "namPostProcessing";
       }
-      if (accepted && namPostProcessingTransitionPending) {
+      if (accepted && !hasNamSlots && namPostProcessingTransitionPending) {
+        accepted = false;
+        failedField = "namPostProcessingTransition";
+      }
+      if (accepted && namSlotsShapeValid &&
+          namSlotPostProcessingTransitionPending) {
         accepted = false;
         failedField = "namPostProcessingTransition";
       }
@@ -3853,62 +3923,148 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           this.outputDspSettings = requestedOutputDsp;
         }
       }
-      if (accepted && hasNamEnabled &&
-          requestedNamEnabled !== namSlot0.enabled) {
-        if (this.module._tf_chain_set_nam_slot_enabled(
-          this.chain, 0, requestedNamEnabled ? 1 : 0,
-        ) !== 1) {
-          accepted = false;
-          failedField = "namEnabled";
-          rollbackSucceeded = false;
-        } else {
-          namSlot0.enabled = requestedNamEnabled;
-          namChanged = true;
-        }
-      }
       let namInputCompensationTransitionFrames = 0;
-      if (accepted && hasNamInputCompensation &&
-          requestedNamInputCompensationDb !== namSlot0.inputCompensationDb) {
-        if (this.module._tf_chain_set_nam_slot_input_compensation_db(
-          this.chain, 0, requestedNamInputCompensationDb,
-        ) !== 1) {
-          accepted = false;
-          failedField = "namInputCompensationDb";
-          rollbackSucceeded = false;
-        } else {
-          namSlot0.inputCompensationDb = requestedNamInputCompensationDb;
-          namInputCompensationTransitionFrames = 256;
-        }
-      }
       let namToneTiltTransitionFrames = 0;
-      if (accepted && hasNamToneTilt &&
-          requestedNamToneTiltGainDb !== namSlot0.toneTiltGainDb) {
-        if (this.module._tf_chain_set_nam_slot_tone_tilt_gain_db(
-          this.chain, 0, requestedNamToneTiltGainDb,
-        ) !== 1) {
-          accepted = false;
-          failedField = "namToneTiltGainDb";
-          rollbackSucceeded = false;
-        } else {
-          namSlot0.toneTiltGainDb = requestedNamToneTiltGainDb;
-          namToneTiltTransitionFrames = Math.round(
-            (globalThis.sampleRate || 48000) * 0.020,
-          );
-        }
-      }
       let namPostProcessingTransitionFrames = 0;
-      if (accepted && hasNamPostProcessing) {
-        const postProcessingResult = this.applyNamPostProcessingSettings(
-          requestedNamPostProcessing,
-          hasNamToneTilt ? requestedNamToneTiltGainDb : namSlot0.toneTiltGainDb,
+      const namSlotTransitions = [];
+      if (accepted && hasNamSlots) {
+        for (let slotIndex = 0; slotIndex < this.namSlots.length; slotIndex += 1) {
+          const slot = this.namSlots[slotIndex];
+          const request = requestedNamSlots[slotIndex];
+          const transition = {
+            slotIndex,
+            enabled: slot.enabled,
+            enabledChanged: false,
+            transitionFrames: 0,
+            inputCompensationDb: slot.inputCompensationDb,
+            inputCompensationTransitionFrames: 0,
+            toneTiltGainDb: slot.toneTiltGainDb,
+            toneTiltTransitionFrames: 0,
+            postProcessing: { ...slot.postProcessing },
+            postProcessingTransitionFrames: 0,
+          };
+          if (request.inputCompensationDb !== slot.inputCompensationDb) {
+            if (this.module._tf_chain_set_nam_slot_input_compensation_db(
+              this.chain, slotIndex, request.inputCompensationDb,
+            ) !== 1) {
+              accepted = false;
+              failedField = `namSlots[${slotIndex}].inputCompensationDb`;
+              rollbackSucceeded = false;
+              break;
+            }
+            slot.inputCompensationDb = request.inputCompensationDb;
+            transition.inputCompensationDb = slot.inputCompensationDb;
+            transition.inputCompensationTransitionFrames = 256;
+          }
+          if (request.toneTiltGainDb !== slot.toneTiltGainDb) {
+            if (this.module._tf_chain_set_nam_slot_tone_tilt_gain_db(
+              this.chain, slotIndex, request.toneTiltGainDb,
+            ) !== 1) {
+              accepted = false;
+              failedField = `namSlots[${slotIndex}].toneTiltGainDb`;
+              rollbackSucceeded = false;
+              break;
+            }
+            slot.toneTiltGainDb = request.toneTiltGainDb;
+            transition.toneTiltGainDb = slot.toneTiltGainDb;
+            transition.toneTiltTransitionFrames = Math.round(
+              (globalThis.sampleRate || 48000) * 0.020,
+            );
+          }
+          if (request.postProcessing !== null) {
+            const postProcessingResult = this.applyNamPostProcessingSettings(
+              request.postProcessing, request.toneTiltGainDb, slotIndex,
+            );
+            if (!postProcessingResult.accepted) {
+              accepted = false;
+              failedField = `namSlots[${slotIndex}].postProcessing`;
+              rollbackSucceeded = false;
+              break;
+            }
+            transition.postProcessing = { ...slot.postProcessing };
+            transition.postProcessingTransitionFrames =
+              postProcessingResult.transitionFrames;
+          }
+          if (request.enabled !== slot.enabled) {
+            if (this.module._tf_chain_set_nam_slot_enabled(
+              this.chain, slotIndex, request.enabled ? 1 : 0,
+            ) !== 1) {
+              accepted = false;
+              failedField = `namSlots[${slotIndex}].enabled`;
+              rollbackSucceeded = false;
+              break;
+            }
+            slot.enabled = request.enabled;
+            transition.enabled = slot.enabled;
+            transition.enabledChanged = true;
+            transition.transitionFrames = 256;
+            namChanged = true;
+          }
+          namSlotTransitions.push(transition);
+        }
+        const slot0Transition = namSlotTransitions.find(
+          (transition) => transition.slotIndex === 0,
         );
-        if (!postProcessingResult.accepted) {
-          accepted = false;
-          failedField = "namPostProcessing";
-          rollbackSucceeded = false;
-        } else {
-          namPostProcessingTransitionFrames =
-            postProcessingResult.transitionFrames;
+        namInputCompensationTransitionFrames =
+          slot0Transition?.inputCompensationTransitionFrames ?? 0;
+        namToneTiltTransitionFrames =
+          slot0Transition?.toneTiltTransitionFrames ?? 0;
+        namPostProcessingTransitionFrames =
+          slot0Transition?.postProcessingTransitionFrames ?? 0;
+      } else if (accepted) {
+        if (hasNamEnabled && requestedNamEnabled !== namSlot0.enabled) {
+          if (this.module._tf_chain_set_nam_slot_enabled(
+            this.chain, 0, requestedNamEnabled ? 1 : 0,
+          ) !== 1) {
+            accepted = false;
+            failedField = "namEnabled";
+            rollbackSucceeded = false;
+          } else {
+            namSlot0.enabled = requestedNamEnabled;
+            namChanged = true;
+          }
+        }
+        if (accepted && hasNamInputCompensation &&
+            requestedNamInputCompensationDb !== namSlot0.inputCompensationDb) {
+          if (this.module._tf_chain_set_nam_slot_input_compensation_db(
+            this.chain, 0, requestedNamInputCompensationDb,
+          ) !== 1) {
+            accepted = false;
+            failedField = "namInputCompensationDb";
+            rollbackSucceeded = false;
+          } else {
+            namSlot0.inputCompensationDb = requestedNamInputCompensationDb;
+            namInputCompensationTransitionFrames = 256;
+          }
+        }
+        if (accepted && hasNamToneTilt &&
+            requestedNamToneTiltGainDb !== namSlot0.toneTiltGainDb) {
+          if (this.module._tf_chain_set_nam_slot_tone_tilt_gain_db(
+            this.chain, 0, requestedNamToneTiltGainDb,
+          ) !== 1) {
+            accepted = false;
+            failedField = "namToneTiltGainDb";
+            rollbackSucceeded = false;
+          } else {
+            namSlot0.toneTiltGainDb = requestedNamToneTiltGainDb;
+            namToneTiltTransitionFrames = Math.round(
+              (globalThis.sampleRate || 48000) * 0.020,
+            );
+          }
+        }
+        if (accepted && hasNamPostProcessing) {
+          const postProcessingResult = this.applyNamPostProcessingSettings(
+            requestedNamPostProcessing,
+            hasNamToneTilt ? requestedNamToneTiltGainDb : namSlot0.toneTiltGainDb,
+          );
+          if (!postProcessingResult.accepted) {
+            accepted = false;
+            failedField = "namPostProcessing";
+            rollbackSucceeded = false;
+          } else {
+            namPostProcessingTransitionFrames =
+              postProcessingResult.transitionFrames;
+          }
         }
       }
       if (accepted) {
@@ -3932,6 +4088,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         namToneTiltTransitionFrames,
         namPostProcessing: { ...namSlot0.postProcessing },
         namPostProcessingTransitionFrames,
+        namSlotTransitions: namSlotTransitions.map((transition) => ({
+          ...transition,
+          captureSampleCount: this.captureOffset,
+        })),
         rollbackSucceeded,
         captureSampleCount: this.captureOffset,
         memoryBytes: this.module._tf_chain_memory_bytes(this.chain),

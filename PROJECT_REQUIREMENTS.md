@@ -48,8 +48,15 @@ latency, and memory reporting aligned across the interface and DSP.
   uses the existing 256-frame transition. The current bypass path keeps the
   recurrent model state warm and therefore continues to incur normal inference
   CPU. Do not add a chain-sized buffer or per-effect PCM conversion. Browser
-  preset/library persistence for NAM assets remains gated on explicit,
-  validated asset and provenance support.
+  saved browser presets may contain at most two trailing NAM stages. Bind each
+  stage by stable stage ID to its exact-hash model asset and its own Full/Lite,
+  enable, input-compensation, Tone Tilt, normalization, and Amp EQ values.
+  Deduplicate identical local model bytes by hash and keep those bytes in the
+  local library rather than shared preset JSON. Restore or prewarm models only
+  while playback is stopped. Apply preset and scene changes at a Worklet
+  callback boundary with the existing 256-frame transitions; keep audio
+  continuous without a silent block or processor restart. Preserve single-NAM
+  and older saved-preset compatibility.
 - Keep model-attached static normalization and Amp EQ distinct from serial
   effect-picker stages. Their defaults are neutral/off; browser preset/scene
   values apply only to a separately selected local NAM file whose exact hash

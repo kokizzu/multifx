@@ -94,6 +94,8 @@ const PARAMETER_RANGES = Object.freeze({
 });
 const MAX_SUMMARY_PARAMETERS = 256;
 const MAX_SUMMARY_BYTES = 32 * 1024;
+const MAX_NAM_STAGES = 2;
+const MAX_NAM_ASSETS = 2;
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
 const CHOICE_VALUES = Object.freeze({
   mode: new Set(["room", "plate", "large"]),
@@ -534,10 +536,12 @@ function normalizeSummary(value) {
   const stageSlots = new Map();
   const stages = value.stages.map((stage, index) => {
     const hasModelAsset = Object.hasOwn(stage, "has_model_asset");
+    const hasModelAssetSlot = Object.hasOwn(stage, "model_asset_slot");
     const hasModelQuality = Object.hasOwn(stage, "model_quality");
     requireExactKeys(stage, [
       "slot", "effect_id", "effect_version", "enabled", "parameters",
       ...(hasModelAsset ? ["has_model_asset"] : []),
+      ...(hasModelAssetSlot ? ["model_asset_slot"] : []),
       ...(hasModelQuality ? ["model_quality"] : []),
     ], `Preset stage ${index + 1}`);
     if (stage.slot !== index || !Object.hasOwn(EFFECT_PARAMETERS, stage.effect_id) ||
@@ -550,6 +554,10 @@ function normalizeSummary(value) {
           : stage.effect_version !== 1 || hasModelQuality) ||
         typeof stage.enabled !== "boolean" ||
         stageSlots.has(stage.slot) ||
+        (stage.effect_id === "nam-amp"
+          ? hasModelAssetSlot && (!Number.isInteger(stage.model_asset_slot) ||
+            stage.model_asset_slot < 0 || stage.model_asset_slot >= MAX_NAM_ASSETS)
+          : hasModelAssetSlot) ||
         (stage.effect_id === "nam-amp"
           ? stage.has_model_asset !== true
           : hasModelAsset)) {
@@ -567,11 +575,35 @@ function normalizeSummary(value) {
       ),
     };
     if (stage.effect_id === "nam-amp") normalized.has_model_asset = true;
+    if (hasModelAssetSlot) normalized.model_asset_slot = stage.model_asset_slot;
     if (stage.effect_id === "nam-amp" && stage.effect_version === 2) {
       normalized.model_quality = stage.model_quality;
     }
     return normalized;
   });
+
+  const namStages = stages.filter((stage) => stage.effect_id === "nam-amp");
+  if (namStages.length > MAX_NAM_STAGES ||
+      (namStages.length > 0 &&
+        namStages[0].slot !== stages.length - namStages.length)) {
+    throw new Error("Preset summary NAM stages must be limited to two trailing stages.");
+  }
+  if (namStages.length === 1 &&
+      Object.hasOwn(namStages[0], "model_asset_slot") &&
+      namStages[0].model_asset_slot !== 0) {
+    throw new Error("Preset summary NAM asset slot is unsupported.");
+  }
+  if (namStages.length === 2) {
+    const assetSlots = namStages.map((stage) => stage.model_asset_slot);
+    const uniqueAssetSlots = [...new Set(assetSlots)].sort((left, right) => left - right);
+    if (assetSlots[0] !== 0 ||
+        (assetSlots[1] !== 0 && assetSlots[1] !== 1) ||
+        assetSlots.some((slot) => !Number.isInteger(slot)) ||
+        uniqueAssetSlots.length < 1 || uniqueAssetSlots.length > MAX_NAM_ASSETS ||
+        uniqueAssetSlots.some((slot, index) => slot !== index)) {
+      throw new Error("Preset summary NAM asset slots are unsupported.");
+    }
+  }
 
   const scenes = value.scenes.map((scene, index) => {
     const hasOutputDsp = Object.hasOwn(scene, "output_dsp");
@@ -663,30 +695,52 @@ export function buildBrowserPresetDiagnosticSummary(documentValue) {
   if (documentValue.format !== "multifx.preset" ||
       ![2, 3, 4, 5, 6, 7, 8, 9, 10].includes(documentValue.schema_version) ||
       !Array.isArray(documentValue.stages) || !Array.isArray(documentValue.scenes) ||
-      !Array.isArray(documentValue.assets) || documentValue.assets.length > 1 ||
+      !Array.isArray(documentValue.assets) || documentValue.assets.length > MAX_NAM_ASSETS ||
       !Array.isArray(documentValue.controllers) || documentValue.controllers.length !== 0) {
     throw new Error("Only validated browser-supported native v2-v10 presets can be summarized.");
   }
-  const namAssetStage = documentValue.stages.find((stage) => stage.effect_id === "nam-amp");
-  const assetsById = new Map(documentValue.assets.map((asset) => {
+  // Resolve stable source IDs for scene overrides, but only expose redacted
+  // stage slots in the diagnostic summary.
+  const stageIds = new Set();
+  const namStages = [];
+  const stageSlots = new Map();
+  documentValue.stages.forEach((stage, index) => {
+    if (!isRecord(stage) || typeof stage.id !== "string" ||
+        !ID_PATTERN.test(stage.id) || stageIds.has(stage.id)) {
+      throw new Error("Preset stage IDs must be valid and unique.");
+    }
+    stageIds.add(stage.id);
+    stageSlots.set(stage.id, index);
+    if (stage.effect_id === "nam-amp") namStages.push({ stage, index });
+  });
+  if (namStages.length > MAX_NAM_STAGES ||
+      (namStages.length > 0 && namStages[0].index !==
+        documentValue.stages.length - namStages.length)) {
+    throw new Error("Only up to two trailing NAM stages can be summarized.");
+  }
+  const assetsById = new Map();
+  for (const asset of documentValue.assets) {
     const validated = validateNamAsset(asset);
-    if (documentValue.assets.filter((candidate) => candidate.id === validated.id).length !== 1) {
+    if (assetsById.has(validated.id)) {
       throw new Error("NAM asset IDs must be unique.");
     }
-    return [validated.id, validated];
-  }));
-  if (namAssetStage) {
-    if (documentValue.stages.at(-1) !== namAssetStage || documentValue.assets.length !== 1 ||
-        validateNamAssetBinding(
-          namAssetStage, assetsById, "NAM stage", documentValue.schema_version,
-        ) !==
-          documentValue.assets[0]) {
-      throw new Error("Only one final NAM stage with one matching NAM asset can be summarized.");
-    }
-  } else if (documentValue.assets.length !== 0) {
-    throw new Error("Only a final NAM stage may reference an asset in a browser preset summary.");
+    assetsById.set(validated.id, validated);
   }
-  const stageSlots = new Map(documentValue.stages.map((stage, index) => [stage.id, index]));
+  const usedNamAssets = new Set();
+  const namAssetSlots = new Map();
+  for (const { stage, index } of namStages) {
+    const asset = validateNamAssetBinding(
+      stage, assetsById, `NAM stage ${index + 1}`, documentValue.schema_version,
+    );
+    usedNamAssets.add(asset.id);
+    if (!namAssetSlots.has(asset.id)) {
+      namAssetSlots.set(asset.id, namAssetSlots.size);
+    }
+  }
+  if (usedNamAssets.size !== assetsById.size ||
+      (namStages.length === 0 && assetsById.size !== 0)) {
+    throw new Error("Every declared NAM asset must be referenced by a trailing NAM stage.");
+  }
   const budget = { remaining: MAX_SUMMARY_PARAMETERS, omitted: 0 };
   const summary = {
     source_schema_version: documentValue.schema_version,
@@ -714,6 +768,11 @@ export function buildBrowserPresetDiagnosticSummary(documentValue) {
           ),
       };
       if (stage.effect_id === "nam-amp") summary.has_model_asset = true;
+      if (stage.effect_id === "nam-amp" && namStages.length === 2) {
+        summary.model_asset_slot = namAssetSlots.get(
+          stage.parameters.find((parameter) => parameter.id === "model").value,
+        );
+      }
       if (stage.effect_id === "nam-amp" && stage.effect_version === 2) {
         const quality = stage.parameters.find((parameter) =>
           parameter.id === "model_quality");
