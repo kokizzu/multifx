@@ -16,9 +16,9 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 STATE_PATH = ROOT / "research-state.json"
 DATE = "2026-12-22"
-NAME = "ToneGrid source adoption — browser processor and preset localization"
+NAME = "ToneGrid source adoption — remaining browser localization"
 ROADMAP_NAME = "ToneGrid full-source feature adoption roadmap"
-IMPLEMENTATION_COMMIT = "091dfcf5f09839731432bdd9c1806b2b452fffb7"
+IMPLEMENTATION_COMMIT = "7e8ac59aac540e042c0ce9c9e820411bf81ca35a"
 TONEGRID_MAIN = "d1c6c58d9d4c36f3e6686228d0570c43df66004e"
 TONEGRID_TREE = "805ded65b61b76758a352598e5baf7a9a2d0cf5f"
 LOCALIZATION_PATHS = [
@@ -32,30 +32,41 @@ LOCALIZATION_BLOBS = [
     "65fc70f2665856122bc0ff7cd3533c7faad686d1",
 ]
 PREVIOUS_STATUS = (
-    "Published project-authored English and Indonesian JSON packs, bounded user "
-    "pack import, saved locale choice, system-language fallback, and safe UI-only "
-    "bindings for the setup guide, top-bar entry, file chooser, and processed-play "
-    f"button in 983543b66c5958ebc07910bee4c3b307e7d3b853. Most processor/preset text remains English."
+    "Project-authored English and Indonesian browser localization now covers "
+    "processor and signal controls, 64 descriptor effect-parameter labels and "
+    "choices, scene/recording statuses, the standalone session editor, post-chain "
+    "output controls, Prime Rig Width, the static Advanced Block Edit panel, "
+    "generated Prime Global EQ controls/status readouts, and browser NAM panel "
+    "controls/live status. Commits "
+    "091dfcf5f09839731432bdd9c1806b2b452fffb7, "
+    "789dc28677a5e3caece861369e77fda9a06e4715, "
+    "e00c993f5e3b56fcd8244b16e84aaa3add8afb0b, "
+    "adbbbe9fc9f4576893b83a0037dbd832a8eb6ca0, "
+    "7c5df05d062a02a1e7e537721bdcdfc2329ba6fd, "
+    "475de06399199b942bda6719571647d3f413d97e, and "
+    "1a8652e6353984f57942935d3fe25bbea94c9b1e are published on main. "
+    "Remaining browser gaps are audio source file controls, Advanced Block Edit "
+    "target options, and preset/share/help text; native and Android localization remain open."
 )
 CURRENT_TASK = (
-    "Extend project-authored locale bindings from the setup guide to browser "
-    "processor, preset, tooltip, placeholder, and menu surfaces; keep unbound "
-    "strings in English until project-authored translations are verified."
+    "Finish project-authored browser localization for remaining audio source file "
+    "controls, Advanced Block Edit target options, and preset/share/help text. "
+    "Keep native and Android localization open."
 )
 NEXT_TASK = (
-    "Finish project-authored browser localization for effect parameter controls, "
-    "dynamic status/options, session/editor screens, and remaining preset/share "
-    "text. Reapply locale changes without replacing live UI state and verify every "
-    "bound production key in both built-in packs; native and Android localization "
-    "remain open."
+    "Implement project-authored native desktop localization and localize the "
+    "Android app when its application shell is built; verify user locale storage, "
+    "safe fallback, and UI state preservation. Phone/tablet layout and screen-reader "
+    "checks remain manual."
 )
 CURRENT_STATUS = (
-    "Published project-authored English and Indonesian translations for processor "
-    "category/search controls, signal and tempo/modulation controls, scene controls, "
-    "pedal-skin setup, local preset/NAM library controls, and static MIDI controls "
-    f"in {IMPLEMENTATION_COMMIT}. Production bindings are checked against both "
-    "built-in packs. Effect parameters, dynamic statuses/options, session/editor "
-    "screens, remaining preset/help text, and native/platform localization remain open."
+    "Published project-authored English and Indonesian browser localization for "
+    "audio source/file controls and known playback/error statuses, all 17 dynamic "
+    "Advanced Block Edit target groups, and native v2-v11 preset import, sharing, "
+    f"and library help in {IMPLEMENTATION_COMMIT}. Live locale changes preserve "
+    "input nodes, selected controls, parameter values, and exact generated share "
+    "JSON. No browser localization gaps remain; native desktop and Android "
+    "localization remain open."
 )
 CURRENT_CHECKPOINT = "ToneGrid TRI-DRIVE-inspired seven-band post-EQ"
 
@@ -72,32 +83,33 @@ RECORD: dict[str, object] = {
         "verified_at": DATE,
     },
     "feature": (
-        "Extend project-authored localization to browser processor discovery, "
-        "signal and scene controls, pedal-skin controls, local preset/NAM library, "
-        "and static MIDI controls."
+        "Complete the remaining browser localization gaps from the pinned "
+        "ToneGrid comparison: local audio source/playback status, dynamic Advanced "
+        "Block Edit target groups, and preset import/share/library help."
     ),
     "project_controls": {
         "translated_surfaces": [
-            "Processor category menu, search label and placeholder, signal controls, and tap controls/tooltips.",
-            "Effect-scene actions and pedal-skin controls.",
-            "Local preset/NAM library and static MIDI controls.",
+            "Audio source/file controls and known playback, route, and processor statuses.",
+            "All 17 dynamically generated Advanced Block Edit effect-category labels.",
+            "Native v2-v11 browser preset import, preset-share workflow/status, and local library help.",
         ],
         "built_in_packs": "English and Indonesian are project-authored. Every data-locale key in web/index.html is checked against both packs.",
         "fallback_and_storage": "User packs remain bounded and partial packs fall back to English; malformed packs keep the last valid selection.",
         "callback_boundary": "UI text and attribute updates stay on the browser control thread; 0% callback DSP, 0 B callback audio memory, no endpoint conversion, and no effect latency.",
-        "remaining": "Effect parameter controls, dynamic status/options, session/editor screens, remaining preset/help text, and native/platform localization are still open.",
+        "remaining": "Native desktop localization and Android app localization remain open; browser visual/accessibility review remains manual.",
     },
     "verification": {
         "automated": (
-            "make -s web-test-onboarding passes 11 Node tests and the HeadlessChrome "
-            "binding/import/fallback/accessibility/audio-isolation flow. "
-            "make -s web-test-preset-library passes the local IndexedDB library flow; "
-            "make -s web-test-pedal-skins passes 5 Node tests and HeadlessChrome; "
-            "make -s web-test-midi-controller passes 8 Node tests and HeadlessChrome."
+            "make -s test-localization passes 16/16; make -s web-test-preset-share "
+            "passes HeadlessChrome privacy, review, import, and live locale-switch "
+            "checks; make -s web-test-preset-library passes local IndexedDB coverage; "
+            "make -s web-test-prime-block-mix-cached passes with local prerecorded "
+            "Guitar-TECHS DI and verifies 33 static bindings, 17 target groups, "
+            "15 preserved controls, and one preserved open-details state."
         ),
         "docs": "make -s test-docs verifies 325 source requirements and 354 tracked rows; git diff --check passes.",
         "publication": f"Implementation {IMPLEMENTATION_COMMIT} is published on origin/main.",
-        "manual": "Production-page visual layout, screen-reader use, and custom partial locale-pack behavior still need human review.",
+        "manual": "Production-page visual layout and screen-reader use still need human review; native and Android localization are separate remaining implementation items.",
     },
     "official_sources": {
         "urls": [
@@ -274,7 +286,7 @@ def main() -> int:
         print(f"Published implementation: {IMPLEMENTATION_COMMIT}")
         print(f"Completed records: {len(current['completed_checkpoints'])} -> {len(updated['completed_checkpoints'])}")
         print(f"Active records: {len(current['active_goal_checkpoints'])} -> {len(updated['active_goal_checkpoints'])}")
-        print("Close only the published static browser localization slice; preserve remaining localization and all independent research cursors.")
+        print("Close only the verified remaining browser localization; preserve native/Android localization and all independent research cursors.")
         return 0
     if stage == "verify":
         if updated != current:

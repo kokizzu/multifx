@@ -75,6 +75,59 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid source adoption — remaining browser localization",
+      "date": "2026-12-22",
+      "category": "ToneGrid source adoption / browser localization",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "paths": [
+          "Source/Shared/Localization/Language.h",
+          "Source/Shared/Localization/Language.cpp",
+          "Source/Shared/Localization/LanguageUI.h"
+        ],
+        "blob_shas": [
+          "ce23eace0cb7b1850b64c73f85800af62d22ec02",
+          "6ebaf68f3535e1babd764667f987dc3d6a3208da",
+          "65fc70f2665856122bc0ff7cd3533c7faad686d1"
+        ],
+        "verified_at": "2026-12-22"
+      },
+      "feature": "Complete the remaining browser localization gaps from the pinned ToneGrid comparison: local audio source/playback status, dynamic Advanced Block Edit target groups, and preset import/share/library help.",
+      "project_controls": {
+        "translated_surfaces": [
+          "Audio source/file controls and known playback, route, and processor statuses.",
+          "All 17 dynamically generated Advanced Block Edit effect-category labels.",
+          "Native v2-v11 browser preset import, preset-share workflow/status, and local library help."
+        ],
+        "built_in_packs": "English and Indonesian are project-authored. Every data-locale key in web/index.html is checked against both packs.",
+        "fallback_and_storage": "User packs remain bounded and partial packs fall back to English; malformed packs keep the last valid selection.",
+        "callback_boundary": "UI text and attribute updates stay on the browser control thread; 0% callback DSP, 0 B callback audio memory, no endpoint conversion, and no effect latency.",
+        "remaining": "Native desktop localization and Android app localization remain open; browser visual/accessibility review remains manual."
+      },
+      "verification": {
+        "automated": "make -s test-localization passes 16/16; make -s web-test-preset-share passes HeadlessChrome privacy, review, import, and live locale-switch checks; make -s web-test-preset-library passes local IndexedDB coverage; make -s web-test-prime-block-mix-cached passes with local prerecorded Guitar-TECHS DI and verifies 33 static bindings, 17 target groups, 15 preserved controls, and one preserved open-details state.",
+        "docs": "make -s test-docs verifies 325 source requirements and 354 tracked rows; git diff --check passes.",
+        "publication": "Implementation 7e8ac59aac540e042c0ce9c9e820411bf81ca35a is published on origin/main.",
+        "manual": "Production-page visual layout and screen-reader use still need human review; native and Android localization are separate remaining implementation items."
+      },
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Shared/Localization/Language.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Shared/Localization/Language.cpp",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Shared/Localization/LanguageUI.h"
+        ]
+      },
+      "qualification": "This is an independently authored UI subset, not ToneGrid translation, code, DSP, or platform parity. ToneGrid application code is AGPL-3.0-only; no source code, translation strings, or assets were copied.",
+      "implementation_commit": "7e8ac59aac540e042c0ce9c9e820411bf81ca35a",
+      "status": "Published project-authored English and Indonesian browser localization for audio source/file controls and known playback/error statuses, all 17 dynamic Advanced Block Edit target groups, and native v2-v11 preset import, sharing, and library help in 7e8ac59aac540e042c0ce9c9e820411bf81ca35a. Live locale changes preserve input nodes, selected controls, parameter values, and exact generated share JSON. No browser localization gaps remain; native desktop and Android localization remain open.",
+      "remaining": [
+        "Implement project-authored native desktop localization and localize the Android app when its application shell is built; verify user locale storage, safe fallback, and UI state preservation. Phone/tablet layout and screen-reader checks remain manual."
+      ]
+    },
+    {
       "name": "ToneGrid source adoption — browser saved-preset edit copies",
       "date": "2026-12-22",
       "device": "ToneGrid public main revision d1c6c58d9d4c36f3e6686228d0570c43df66004e; HeadlessChrome 151 and local prerecorded 48 kHz stereo Guitar-TECHS DI.",
@@ -17637,7 +17690,7 @@
               "65fc70f2665856122bc0ff7cd3533c7faad686d1"
             ],
             "finding": "Loads shipped JSON packs and user-editable overrides, persists the locale, falls back through the system language, validates locale IDs and names, and retains the previous valid pack on malformed reload. UI bindings update labels, buttons, tooltips, placeholders, and menu items without notifying edit/audio callbacks.",
-            "project_status": "Project-authored English and Indonesian browser localization now covers processor and signal controls, 64 descriptor effect-parameter labels and choices, scene/recording statuses, the standalone session editor, post-chain output controls, Prime Rig Width, the static Advanced Block Edit panel, generated Prime Global EQ controls/status readouts, and browser NAM panel controls/live status. Commits 091dfcf5f09839731432bdd9c1806b2b452fffb7, 789dc28677a5e3caece861369e77fda9a06e4715, e00c993f5e3b56fcd8244b16e84aaa3add8afb0b, adbbbe9fc9f4576893b83a0037dbd832a8eb6ca0, 7c5df05d062a02a1e7e537721bdcdfc2329ba6fd, 475de06399199b942bda6719571647d3f413d97e, and 1a8652e6353984f57942935d3fe25bbea94c9b1e are published on main. Remaining browser gaps are audio source file controls, Advanced Block Edit target options, and preset/share/help text; native and Android localization remain open."
+            "project_status": "Published project-authored English and Indonesian browser localization for audio source/file controls and known playback/error statuses, all 17 dynamic Advanced Block Edit target groups, and native v2-v11 preset import, sharing, and library help in 7e8ac59aac540e042c0ce9c9e820411bf81ca35a. Live locale changes preserve input nodes, selected controls, parameter values, and exact generated share JSON. No browser localization gaps remain; native desktop and Android localization remain open."
           },
           "pedal_skins": {
             "paths": [
@@ -17756,7 +17809,7 @@
         "Keep the nine ToneGrid NAM identities, captures, IRs, lesson media, partner logos, presets, and other third-party content under their separate rights. Do not bundle them or claim generic effects reproduce capture identities; review AGPL compatibility before any direct source-code reuse.",
         "Complete manual phone/tablet layout, screen-reader, live guitar/tuner, physical audio-route, and human listening checks after the automated work is complete.",
         "Complete remaining Cabinet IR host parity beyond the published browser preferences and Windows/Linux CLI routes: native and desktop graphical picker/state flows, Android app integration, and verified asset-bearing Windows/Linux host playback. Linux graph callback wall-time and overlap-memory measurement is published; physical Windows/Linux/Android listening and device checks remain open.",
-        "Finish project-authored browser localization for remaining audio source file controls, Advanced Block Edit target options, and preset/share/help text. Keep native and Android localization open."
+        "Implement project-authored native desktop localization and localize the Android app when its application shell is built; verify user locale storage, safe fallback, and UI state preservation. Phone/tablet layout and screen-reader checks remain manual."
       ],
       "jam_learn_audit": {
         "checked_at": "2026-12-16",
@@ -17971,6 +18024,10 @@
         {
           "date": "2026-12-22",
           "status": "Published project-authored English and Indonesian translations for processor category/search controls, signal and tempo/modulation controls, scene controls, pedal-skin setup, local preset/NAM library controls, and static MIDI controls in 091dfcf5f09839731432bdd9c1806b2b452fffb7. Production bindings are checked against both built-in packs. Effect parameters, dynamic statuses/options, session/editor screens, remaining preset/help text, and native/platform localization remain open."
+        },
+        {
+          "date": "2026-12-22",
+          "status": "Published project-authored English and Indonesian browser localization for audio source/file controls and known playback/error statuses, all 17 dynamic Advanced Block Edit target groups, and native v2-v11 preset import, sharing, and library help in 7e8ac59aac540e042c0ce9c9e820411bf81ca35a. Live locale changes preserve input nodes, selected controls, parameter values, and exact generated share JSON. No browser localization gaps remain; native desktop and Android localization remain open."
         }
       ],
       "status_checked_at": "2026-12-22",
@@ -18540,6 +18597,59 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "ToneGrid source adoption — remaining browser localization",
+      "date": "2026-12-22",
+      "category": "ToneGrid source adoption / browser localization",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "paths": [
+          "Source/Shared/Localization/Language.h",
+          "Source/Shared/Localization/Language.cpp",
+          "Source/Shared/Localization/LanguageUI.h"
+        ],
+        "blob_shas": [
+          "ce23eace0cb7b1850b64c73f85800af62d22ec02",
+          "6ebaf68f3535e1babd764667f987dc3d6a3208da",
+          "65fc70f2665856122bc0ff7cd3533c7faad686d1"
+        ],
+        "verified_at": "2026-12-22"
+      },
+      "feature": "Complete the remaining browser localization gaps from the pinned ToneGrid comparison: local audio source/playback status, dynamic Advanced Block Edit target groups, and preset import/share/library help.",
+      "project_controls": {
+        "translated_surfaces": [
+          "Audio source/file controls and known playback, route, and processor statuses.",
+          "All 17 dynamically generated Advanced Block Edit effect-category labels.",
+          "Native v2-v11 browser preset import, preset-share workflow/status, and local library help."
+        ],
+        "built_in_packs": "English and Indonesian are project-authored. Every data-locale key in web/index.html is checked against both packs.",
+        "fallback_and_storage": "User packs remain bounded and partial packs fall back to English; malformed packs keep the last valid selection.",
+        "callback_boundary": "UI text and attribute updates stay on the browser control thread; 0% callback DSP, 0 B callback audio memory, no endpoint conversion, and no effect latency.",
+        "remaining": "Native desktop localization and Android app localization remain open; browser visual/accessibility review remains manual."
+      },
+      "verification": {
+        "automated": "make -s test-localization passes 16/16; make -s web-test-preset-share passes HeadlessChrome privacy, review, import, and live locale-switch checks; make -s web-test-preset-library passes local IndexedDB coverage; make -s web-test-prime-block-mix-cached passes with local prerecorded Guitar-TECHS DI and verifies 33 static bindings, 17 target groups, 15 preserved controls, and one preserved open-details state.",
+        "docs": "make -s test-docs verifies 325 source requirements and 354 tracked rows; git diff --check passes.",
+        "publication": "Implementation 7e8ac59aac540e042c0ce9c9e820411bf81ca35a is published on origin/main.",
+        "manual": "Production-page visual layout and screen-reader use still need human review; native and Android localization are separate remaining implementation items."
+      },
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Shared/Localization/Language.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Shared/Localization/Language.cpp",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Shared/Localization/LanguageUI.h"
+        ]
+      },
+      "qualification": "This is an independently authored UI subset, not ToneGrid translation, code, DSP, or platform parity. ToneGrid application code is AGPL-3.0-only; no source code, translation strings, or assets were copied.",
+      "implementation_commit": "7e8ac59aac540e042c0ce9c9e820411bf81ca35a",
+      "status": "Published project-authored English and Indonesian browser localization for audio source/file controls and known playback/error statuses, all 17 dynamic Advanced Block Edit target groups, and native v2-v11 preset import, sharing, and library help in 7e8ac59aac540e042c0ce9c9e820411bf81ca35a. Live locale changes preserve input nodes, selected controls, parameter values, and exact generated share JSON. No browser localization gaps remain; native desktop and Android localization remain open.",
+      "remaining": [
+        "Implement project-authored native desktop localization and localize the Android app when its application shell is built; verify user locale storage, safe fallback, and UI state preservation. Phone/tablet layout and screen-reader checks remain manual."
+      ]
+    },
     {
       "name": "ToneGrid source adoption — browser processor and preset localization",
       "date": "2026-12-22",
