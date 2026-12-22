@@ -968,7 +968,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           this.chain, Number(parameters.autoSwellSidechainSource ?? 0) | 0,
         );
         const rotarySpeaker = parameters.rotarySpeaker || [6, 0, 120, 1, 0, 0.12, 0,
-          0.75, 1, 0.55, 0.5, 0.72, 800, 450, 0, 0, 0.25, 1, 1, 1, 0, 0];
+          0.75, 1, 0.55, 0.5, 0.72, 800, 450, 0, 0, 0.25, 1, 1, 1, 0, 0, 0];
         module._tf_chain_set_rotary_speaker(this.chain, ...rotarySpeaker);
        const ringModulator = Array.from(
          parameters.ringModulator || [0, 440, 1, 20000, 1, 0, 0],

@@ -366,6 +366,10 @@ bool parse_wasapi_live_effect_id(std::string_view text,
         effect = WasapiLiveEffectId::nam_amp;
         return true;
     }
+    if (text == "rotary-speaker") {
+        effect = WasapiLiveEffectId::rotary_speaker;
+        return true;
+    }
     return false;
 }
 
@@ -491,6 +495,8 @@ std::string_view wasapi_live_effect_id(WasapiLiveEffectId effect) noexcept {
         return "shuffling-looper";
     case WasapiLiveEffectId::nam_amp:
         return "nam-amp";
+    case WasapiLiveEffectId::rotary_speaker:
+        return "rotary-speaker";
     }
     return {};
 }
@@ -869,6 +875,19 @@ bool WasapiLiveEffectProcessor::configure_tone_master_tube_bias_tremolo(
         return false;
     }
     tone_master_tube_bias_tremolo_config_ = parameters;
+    return true;
+}
+
+bool WasapiLiveEffectProcessor::configure_rotary_speaker(
+    const RotarySpeakerParameters& parameters) noexcept {
+    if (selected_effect_ != WasapiLiveEffectId::rotary_speaker ||
+        ready_.load(std::memory_order_acquire) ||
+        !std::isfinite(parameters.tone_db) ||
+        parameters.tone_db < RotarySpeaker::kMinimumToneDb ||
+        parameters.tone_db > RotarySpeaker::kMaximumToneDb) {
+        return false;
+    }
+    rotary_speaker_config_ = parameters;
     return true;
 }
 
@@ -1867,6 +1886,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     std::unique_ptr<MiceDistortion> prepared_mice_distortion;
     std::unique_ptr<ToneMasterTubeBiasTremolo>
         prepared_tone_master_tube_bias_tremolo;
+    std::unique_ptr<RotarySpeaker> prepared_rotary_speaker;
     std::unique_ptr<effects::Feedbacker> prepared_stadium_feedbacker;
     std::unique_ptr<BarberPolePhaser> prepared_barber_pole_phaser;
     std::unique_ptr<Xr1WowFlutter> prepared_xr1_wow_flutter;
@@ -2088,6 +2108,10 @@ bool WasapiLiveEffectProcessor::configure_runtime(
             prepared_tone_master_tube_bias_tremolo =
                 std::make_unique<ToneMasterTubeBiasTremolo>(
                     sample_rate, tone_master_tube_bias_tremolo_config_);
+        }
+        if (selected_effect_ == WasapiLiveEffectId::rotary_speaker) {
+            prepared_rotary_speaker = std::make_unique<RotarySpeaker>(
+                sample_rate, processing_channels, rotary_speaker_config_);
         }
         if (selected_effect_ == WasapiLiveEffectId::stadium_feedbacker) {
             prepared_stadium_feedbacker = std::make_unique<effects::Feedbacker>(
@@ -2337,6 +2361,10 @@ bool WasapiLiveEffectProcessor::configure_runtime(
         !chain_.add(*prepared_tone_master_tube_bias_tremolo, true)) {
         return false;
     }
+    if (prepared_rotary_speaker &&
+        !chain_.add(*prepared_rotary_speaker, true)) {
+        return false;
+    }
     if (prepared_stadium_feedbacker &&
         !chain_.add(*prepared_stadium_feedbacker,
                     stadium_feedbacker_enabled_)) {
@@ -2467,6 +2495,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     mice_distortion_ = std::move(prepared_mice_distortion);
     tone_master_tube_bias_tremolo_ =
         std::move(prepared_tone_master_tube_bias_tremolo);
+    rotary_speaker_ = std::move(prepared_rotary_speaker);
     stadium_feedbacker_ = std::move(prepared_stadium_feedbacker);
     barber_pole_phaser_ = std::move(prepared_barber_pole_phaser);
     xr1_wow_flutter_ = std::move(prepared_xr1_wow_flutter);

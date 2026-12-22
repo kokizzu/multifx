@@ -575,6 +575,7 @@ bool parse_wasapi_live_host_options(
     bool stereo_harmonic_tremolo_option_seen = false;
     bool mice_distortion_option_seen = false;
     bool tone_master_tube_bias_tremolo_option_seen = false;
+    bool rotary_speaker_option_seen = false;
     bool stadium_feedbacker_option_seen = false;
     bool barber_pole_phaser_option_seen = false;
     bool xr1_wow_flutter_option_seen = false;
@@ -798,6 +799,19 @@ bool parse_wasapi_live_host_options(
                 parsed.shelf_tilt_eq.gain_db = value;
             }
             shelf_tilt_option_seen = true;
+            continue;
+        }
+        if (option == "--rotary-tone-db") {
+            float value = 0.0F;
+            if (argument >= arguments.size() ||
+                !parse_float(arguments[argument++], value) ||
+                value < RotarySpeaker::kMinimumToneDb ||
+                value > RotarySpeaker::kMaximumToneDb) {
+                error = "--rotary-tone-db must be within -12..12 dB";
+                return false;
+            }
+            parsed.rotary_speaker.tone_db = value;
+            rotary_speaker_option_seen = true;
             continue;
         }
         if (option == "--adt-spread-offset-ms" ||
@@ -4397,6 +4411,11 @@ bool parse_wasapi_live_host_options(
     if (shelf_tilt_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::shelf_tilt_eq) {
         error = "Shelf/Tilt EQ options require --effect shelf-tilt-eq";
+        return false;
+    }
+    if (rotary_speaker_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::rotary_speaker) {
+        error = "Rotary Speaker Tone requires --effect rotary-speaker";
         return false;
     }
     if (parsed.selected_effect == WasapiLiveEffectId::shelf_tilt_eq) {

@@ -1000,7 +1000,7 @@ const DEFAULT_PARAMETERS = {
   autoSwell: [-36, 250, 250, 6, 6, 1],
   autoSwellSidechainSource: 0,
   rotarySpeaker: [6, 0, 120, 1, 0, 0.12, 0, 0.75, 1, 0.55, 0.5, 0.72,
-    800, 450, 0, 0, 0.25, 1, 1, 1, 0, 0],
+    800, 450, 0, 0, 0.25, 1, 1, 1, 0, 0, 0],
   ringModulator: [0, 440, 1, 20000, 1, 0, 0],
   rhythmicSlicer: [1, 120, 8, 8, 1, 0.15, 1, 1, 0,
     1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0],
@@ -8336,6 +8336,8 @@ const rotarySlowSpeedMultiplier = document.querySelector("#rotary-slow-speed-mul
 const rotarySlowSpeedMultiplierValue = document.querySelector("#rotary-slow-speed-multiplier-value");
 const rotaryDrive = document.querySelector("#rotary-drive");
 const rotaryDriveValue = document.querySelector("#rotary-drive-value");
+const rotaryToneDb = document.querySelector("#rotary-tone-db");
+const rotaryToneDbValue = document.querySelector("#rotary-tone-db-value");
 const rotaryHighDepth = document.querySelector("#rotary-high-depth");
 const rotaryHighDepthValue = document.querySelector("#rotary-high-depth-value");
 const rotaryHighLevel = document.querySelector("#rotary-high-level");
@@ -22698,12 +22700,14 @@ function updateRotarySpeaker() {
     Number(rotaryLevel.value) / 100,
     Number(rotaryBalance.value) / 100,
     Number(rotaryInputSelect.value),
+    Number(rotaryToneDb.value),
   ];
   rotaryRateValue.value = `${values[0].toFixed(2)} Hz`;
   rotaryTempoBpmValue.value = `${values[2].toFixed(0)} BPM`;
   rotaryBeatsPerRotationValue.value = `${values[3].toFixed(3)} beats`;
   rotarySlowSpeedMultiplierValue.value = `${values[5].toFixed(3)}×`;
   rotaryDriveValue.value = `${Math.round(values[6] * 100)}%`;
+  rotaryToneDbValue.value = `${values[22].toFixed(1)} dB`;
   rotaryHighDepthValue.value = `${Math.round(values[7] * 100)}%`;
   rotaryHighLevelValue.value = `${Math.round(values[8] * 100)}%`;
   rotaryLowDepthValue.value = `${Math.round(values[9] * 100)}%`;
@@ -24067,7 +24071,7 @@ for (const input of [rotaryRate, rotaryTempoBpm, rotaryBeatsPerRotation,
   rotaryLowDepth, rotaryRotorLength, rotaryLowRateMultiplier,
   rotaryLowTimeConstant, rotaryHighTimeConstant, rotaryLowMicSpacing,
   rotaryHighMicSpacing, rotaryMicDistance,
-  rotaryStereoSpread, rotaryMix, rotaryLevel, rotaryBalance]) {
+  rotaryStereoSpread, rotaryMix, rotaryLevel, rotaryBalance, rotaryToneDb]) {
   input.addEventListener("input", updateRotarySpeaker);
   input.addEventListener("change", updateRotarySpeaker);
 }
@@ -38820,6 +38824,135 @@ async function runFractalBiasTremBrowserSmokeTest(reference, captureView, captur
       updateEffectBrowser();
       workletNode.port.postMessage({ type: "reset" });
       workletNode.port.postMessage({ type: "capture-reset" });
+    }
+  }
+}
+
+async function runRotaryToneBrowserSmokeTest(reference, captureView, captureBuffer) {
+  const previousEffectState = enabledEffects();
+  const previousCategory = effectCategoryFilter.value;
+  const controls = [rotaryRate, rotaryTempoSync, rotaryTempoBpm,
+    rotaryBeatsPerRotation, rotarySpeed, rotarySlowSpeedMultiplier,
+    rotaryDrive, rotaryHighDepth, rotaryHighLevel, rotaryLowDepth,
+    rotaryRotorLength, rotaryLowRateMultiplier, rotaryLowTimeConstant,
+    rotaryHighTimeConstant, rotaryLowMicSpacing, rotaryHighMicSpacing,
+    rotaryMicDistance, rotaryStereoSpread, rotaryMix, rotaryLevel,
+    rotaryBalance, rotaryInputSelect, rotaryToneDb];
+  const previousControls = controls.map((control) => control.value);
+  try {
+    await processorReady;
+    if (!workletNode || !decodedAudio || !audioContext ||
+        decodedAudio.numberOfChannels !== reference.channels) {
+      throw new Error("Rotary Tone browser smoke requires the local guitar fixture.");
+    }
+    await audioContext.resume();
+    stopSource(false);
+
+    const smokeValues = [6, "off", 120, 1, "fast", 0.12, 0, 0, 1, 0, 0,
+      0.72, 800, 450, 0, 0, 0.25, 100, 100, 100, 0, 0, 0];
+    controls.forEach((control, index) => {
+      control.value = String(smokeValues[index]);
+    });
+    updateRotarySpeaker();
+    effectCategoryFilter.value = "modulation";
+    updateEffectBrowser();
+
+    const row = document.querySelector('[data-effect="33"]')?.closest(".effect-row");
+    const checkbox = row?.querySelector("[data-effect]");
+    if (row?.dataset.category !== "modulation" ||
+        row.querySelector(".effect-category-tag")?.textContent.trim() !== "Modulation" ||
+        !row.querySelector(".effect-name")?.textContent.includes("Rotary Speaker") ||
+        !checkbox || effectMemory.length !== EFFECT_NAMES.length ||
+        !(effectMemory[33] > 0) || Number(rotaryToneDb.min) !== -12 ||
+        Number(rotaryToneDb.max) !== 12 || Number(rotaryToneDb.value) !== 0 ||
+        DEFAULT_PARAMETERS.rotarySpeaker.length !== 23 ||
+        DEFAULT_PARAMETERS.rotarySpeaker[22] !== 0) {
+      throw new Error("Rotary Speaker Tone is missing its Modulation row, bounds, or neutral default.");
+    }
+
+    const checkboxes = [...document.querySelectorAll("[data-effect]")];
+    checkboxes.forEach((box, index) => {
+      box.checked = false;
+      workletNode.port.postMessage({ type: "enable", index, value: false });
+    });
+    const inputBox = document.querySelector('[data-effect="0"]');
+    if (!inputBox) throw new Error("The local guitar input stage is missing.");
+    inputBox.click();
+    checkbox.click();
+
+    const captureTone = async (label) => {
+      workletNode.port.postMessage({ type: "capture-reset" });
+      Atomics.store(captureView, 0, 0);
+      Atomics.store(captureView, 1, 0);
+      playbackOffset = 0;
+      playButton.click();
+      await Promise.race([
+        playTask,
+        new Promise((_, reject) => setTimeout(
+          () => reject(new Error(`Timed out starting Rotary Tone ${label} playback.`)),
+          5000,
+        )),
+      ]);
+      await waitForCapture(captureView, reference.samples.length);
+      stopSource(false);
+      return new Float32Array(captureBuffer, 0, reference.samples.length).slice();
+    };
+
+    await waitForWorkletBarrier(workletNode.port, "rotary-tone-neutral-ready");
+    workletNode.port.postMessage({ type: "reset" });
+    const neutral = await captureTone("neutral");
+
+    rotaryToneDb.value = "12";
+    rotaryToneDb.dispatchEvent(new Event("input", { bubbles: true }));
+    await waitForWorkletBarrier(workletNode.port, "rotary-tone-bright-ready");
+    if (rotaryToneDbValue.value !== "12.0 dB") {
+      throw new Error("The Rotary Tone control did not update its visible dB value.");
+    }
+    const bright = await captureTone("bright");
+    let peak = 0;
+    let activeSamples = 0;
+    let differenceSquares = 0;
+    for (let index = 0; index < Math.min(neutral.length, bright.length); index += 1) {
+      const sample = bright[index];
+      if (!Number.isFinite(sample)) {
+        throw new Error("Rotary Tone produced non-finite local-guitar output.");
+      }
+      const magnitude = Math.abs(sample);
+      peak = Math.max(peak, magnitude);
+      if (magnitude > 1e-6) activeSamples += 1;
+      const difference = sample - neutral[index];
+      differenceSquares += difference * difference;
+    }
+    const sampleCount = Math.min(neutral.length, bright.length);
+    const differenceRms = Math.sqrt(differenceSquares / Math.max(1, sampleCount));
+    if (peak < 1e-5 || activeSamples < 32 || differenceRms < 1e-3) {
+      throw new Error(`Rotary Tone did not alter local guitar playback (peak ${peak}, difference RMS ${differenceRms}).`);
+    }
+    return {
+      category: "Modulation", enabledEffectIndex: 33, defaultToneDb: 0,
+      brightToneDb: 12, projectPivotHz: 2500, smoothingMs: 10,
+      playOutputCaptured: true, peak, activeSamples, differenceRms,
+      effectMemoryBytes: effectMemory[33],
+    };
+  } finally {
+    stopSource(false);
+    if (workletNode) {
+      controls.forEach((control, index) => {
+        control.value = previousControls[index];
+      });
+      updateRotarySpeaker();
+      const checkboxes = [...document.querySelectorAll("[data-effect]")];
+      checkboxes.forEach((box, index) => {
+        box.checked = previousEffectState[index];
+        workletNode.port.postMessage({
+          type: "enable", index, value: previousEffectState[index],
+        });
+      });
+      effectCategoryFilter.value = previousCategory;
+      updateEffectBrowser();
+      workletNode.port.postMessage({ type: "reset" });
+      workletNode.port.postMessage({ type: "capture-reset" });
+      await waitForWorkletBarrier(workletNode.port, "rotary-tone-after-restore");
     }
   }
 }
@@ -65148,7 +65281,7 @@ async function runBrowserSelfTest() {
         springReverb: [2.4, 0, 8000, 0.35, 0.2, 0, 0, 3, 0, 0.35, 0],
         autoSwell: [-90, 100, 150, 6, 0, 0.9],
          rotarySpeaker: [6, 0, 120, 1, 0, 0.12, 0.15, 0.75, 1, 0.55, 0.5,
-           0.72, 800, 450, 0.4, 0.75, 0.25, 1, 1, 1, 0, 0],
+           0.72, 800, 450, 0.4, 0.75, 0.25, 1, 1, 1, 0, 0, 0],
          ringModulator: [0, 713, 1.75, 9000, 0.83],
         rhythmicSlicer: [1, 120, 8, 8, 0.4, 0.15, 0.5, 1, 0,
           1, 0.25, 1, 0.25, 1, 0.25, 1, 0.25,
@@ -68757,6 +68890,24 @@ async function runBrowserSelfTest() {
           testResult.dataset.status = "passed";
           testResult.textContent = JSON.stringify(focusedReport);
           document.title = "PASS · TabletFX Vibratone browser test";
+          return;
+        }
+        if (new URLSearchParams(location.search).get("selftest") === "rotary-tone") {
+          testResult.textContent = "Checking Rotary Speaker Tone browser Play with the local guitar fixture…";
+          const rotaryToneSmoke = await runRotaryToneBrowserSmokeTest(
+            reference, captureView, captureBuffer,
+          );
+          const focusedReport = {
+            result: "passed",
+            browser: navigator.userAgent,
+            sampleRate: audioContext.sampleRate,
+            channels: reference.channels,
+            frames: reference.frames,
+            rotaryTone: rotaryToneSmoke,
+          };
+          testResult.dataset.status = "passed";
+          testResult.textContent = JSON.stringify(focusedReport);
+          document.title = "PASS · TabletFX Rotary Speaker Tone browser test";
           return;
         }
         if (new URLSearchParams(location.search).get("selftest") === "guitar-graphic-eq") {

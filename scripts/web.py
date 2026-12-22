@@ -2527,6 +2527,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                  step_tremolo_only: bool = False,
                  fractal_bias_trem_only: bool = False,
                  vibratone_only: bool = False,
+                 rotary_tone_only: bool = False,
                  uni_verse_vibe_only: bool = False,
                   four_osc_only: bool = False,
                   poly_detune_only: bool = False,
@@ -3611,6 +3612,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=fractal-bias-trem"
         elif vibratone_only:
             url = base_url + "/web/index.html?selftest=fender-vibratone"
+        elif rotary_tone_only:
+            url = base_url + "/web/index.html?selftest=rotary-tone"
         elif uni_verse_vibe_only:
             url = base_url + "/web/index.html?selftest=uni-verse-vibe"
         elif four_osc_only:
@@ -4015,7 +4018,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                 if mono_guitar_synth_arpeggiator_only else
                 None if convolution_ir_multichannel_only or convolution_ir_aiff_only or convolution_ir_opus_only or volume_pan_only or stereo_filter_only or stereo_panner_only or
                 step_tremolo_only or
-                fractal_bias_trem_only or vibratone_only or uni_verse_vibe_only
+                fractal_bias_trem_only or vibratone_only or rotary_tone_only
+                or uni_verse_vibe_only
                 or mercator_distortion_only
                 or four_osc_only or poly_detune_only or fractal_poly_pitch_only
                 or fractal_pitch_global_mix_only
@@ -4223,6 +4227,9 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         elif vibratone_only:
             print("Focused Vibratone browser/WASM local-guitar Play smoke passed.")
             print(json.dumps(report, indent=2))
+        elif rotary_tone_only:
+            print("Focused Rotary Speaker Tone browser/WASM local-guitar Play smoke passed.")
+            print(json.dumps(report, indent=2))
         elif uni_verse_vibe_only:
             print("Focused Uni-Verse Vibe browser/WASM local-guitar Play smoke passed.")
             print(json.dumps(report, indent=2))
@@ -4405,6 +4412,7 @@ def main() -> None:
         "test-mutant-filter", "test-step-tremolo",
         "test-fractal-bias-trem",
         "test-fender-vibratone",
+        "test-rotary-tone",
         "test-fender-universe-vibe",
         "test-line6-four-osc-generator",
         "test-line6-poly-detune",
@@ -4758,6 +4766,8 @@ def main() -> None:
         browser_test(fractal_bias_trem_only=True)
     elif action == "test-fender-vibratone":
         browser_test(vibratone_only=True)
+    elif action == "test-rotary-tone":
+        browser_test(rotary_tone_only=True)
     elif action == "test-fender-universe-vibe":
         browser_test(uni_verse_vibe_only=True)
     elif action == "test-line6-four-osc-generator":

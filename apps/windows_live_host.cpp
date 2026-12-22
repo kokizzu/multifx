@@ -49,7 +49,7 @@ void print_usage(const char* executable) {
                  "tone-master-tube-bias-tremolo|stadium-feedbacker|"
                  "barber-pole-phaser|xr1-wow-flutter|tesselator-delay|"
                  "poly-sustain|prime-bbd-delay|studio-pan-delay|phrase-looper|glooper|noise-gate|fast-hard-gate|"
-                 "convolution-reverb|shuffling-looper|nam-amp] [--convolution-ir IR.wav|aif|aiff]"
+                 "convolution-reverb|shuffling-looper|nam-amp|rotary-speaker] [--convolution-ir IR.wav|aif|aiff]"
                  " [--nam-model MODEL.nam]"
                  " [--nam-input-compensation-db -24..24]"
                  " [--grunt-boost-db 0..20]"
@@ -519,6 +519,9 @@ void print_usage(const char* executable) {
                  "Tone Tilt gain is limited to +/-6 dB and changes ramp over 20 ms. "
                  "Other project EQ modes use +/-12 dB and a sample-rate-capped "
                  "frequency.\n"
+              << "rotary-speaker uses a project-authored wet Tone shelf, neutral "
+                 "at 0 dB, adjustable from -12..12 dB with a 10 ms ramp via "
+                 "--rotary-tone-db.\n"
               << "adt-spread uses the project Enhancer ADT mode with a 15 ms offset, "
                  "25% wobble, 130 Hz crossover, enabled crossover/diffusion, and "
                  "100% wet mix by default. It requires stereo output; all DSP state "
@@ -639,6 +642,11 @@ int main(int argc, char** argv) {
     if (options.selected_effect == WasapiLiveEffectId::shelf_tilt_eq &&
         !processor.configure_shelf_tilt_eq(options.shelf_tilt_eq)) {
         std::cerr << "Could not configure Shelf/Tilt EQ before WASAPI startup.\n";
+        return 1;
+    }
+    if (options.selected_effect == WasapiLiveEffectId::rotary_speaker &&
+        !processor.configure_rotary_speaker(options.rotary_speaker)) {
+        std::cerr << "Could not configure Rotary Speaker before WASAPI startup.\n";
         return 1;
     }
     if (options.selected_effect == WasapiLiveEffectId::adt_spread &&

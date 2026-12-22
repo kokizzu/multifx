@@ -502,34 +502,50 @@ def check_auto_swell(executable: Path) -> None:
 def check_rotary_speaker(executable: Path) -> None:
     sample_rate = 8000
     source_samples = [
-        round(12000 * math.sin(2.0 * math.pi * 440.0 * frame / sample_rate))
+        round(10000 * math.sin(2.0 * math.pi * 440.0 * frame / sample_rate) +
+              5000 * math.sin(2.0 * math.pi * 3100.0 * frame / sample_rate))
         for frame in range(2400)
     ]
     with tempfile.TemporaryDirectory(prefix="tabletfx-rotary-cli-test-") as directory:
         root = Path(directory)
         source = root / "guitar.wav"
         output = root / "rotary.wav"
+        neutral_output = root / "rotary-neutral.wav"
         write_pcm16(source, sample_rate, source_samples)
+        render_options = [
+            "--rotary-speaker", "--rotary-rate-hz", "2.5",
+            "--rotary-tempo-sync", "on", "--rotary-tempo-bpm", "90",
+            "--rotary-beats-per-rotation", "0.5", "--rotary-speed", "fast",
+            "--rotary-slow-speed-multiplier", "0.2", "--rotary-drive", "0.15",
+            "--rotary-tone-db", "7.5",
+            "--rotary-hi-depth", "0.8", "--rotary-high-level", "0.9",
+            "--rotary-low-depth", "0.6", "--rotary-rotor-length", "0.6",
+            "--rotary-low-rate-multi", "0.7", "--rotary-low-time-constant-ms", "700",
+            "--rotary-hi-time-constant-ms", "400",
+            "--rotary-low-mic-spacing", "0.65",
+            "--rotary-high-mic-spacing", "0.8",
+            "--rotary-mic-distance", "0.3", "--rotary-stereo-spread", "1.2",
+            "--rotary-mix", "0.85", "--rotary-level", "0.95",
+            "--rotary-balance", "0.1", "--rotary-input-select", "stereo",
+        ]
         result = subprocess.run(
             [str(executable), "render", str(source), str(output),
-             "--rotary-speaker", "--rotary-rate-hz", "2.5",
-             "--rotary-tempo-sync", "on", "--rotary-tempo-bpm", "90",
-             "--rotary-beats-per-rotation", "0.5", "--rotary-speed", "fast",
-             "--rotary-slow-speed-multiplier", "0.2", "--rotary-drive", "0.15",
-             "--rotary-hi-depth", "0.8", "--rotary-high-level", "0.9",
-             "--rotary-low-depth", "0.6", "--rotary-rotor-length", "0.6",
-             "--rotary-low-rate-multi", "0.7", "--rotary-low-time-constant-ms", "700",
-              "--rotary-hi-time-constant-ms", "400",
-              "--rotary-low-mic-spacing", "0.65",
-              "--rotary-high-mic-spacing", "0.8",
-             "--rotary-mic-distance", "0.3", "--rotary-stereo-spread", "1.2",
-             "--rotary-mix", "0.85", "--rotary-level", "0.95",
-             "--rotary-balance", "0.1", "--rotary-input-select", "stereo"],
+             *render_options],
+            capture_output=True, text=True, check=True,
+        )
+        neutral_options = list(render_options)
+        neutral_options[neutral_options.index("--rotary-tone-db") + 1] = "0"
+        subprocess.run(
+            [str(executable), "render", str(source), str(neutral_output),
+             *neutral_options],
             capture_output=True, text=True, check=True,
         )
         if "processors=1" not in result.stdout:
             raise AssertionError(f"Rotary controls did not enable one processor: {result.stdout}")
         values = struct.unpack("<" + "f" * len(source_samples), output.read_bytes()[44:])
+        neutral_values = struct.unpack(
+            "<" + "f" * len(source_samples), neutral_output.read_bytes()[44:]
+        )
         if not all(math.isfinite(value) for value in values):
             raise AssertionError("Rotary Speaker produced non-finite output")
         source_float = [value / 32768.0 for value in source_samples]
@@ -537,6 +553,14 @@ def check_rotary_speaker(executable: Path) -> None:
             raise AssertionError("Rotary Speaker unexpectedly silenced the test tone")
         if max(abs(actual - expected) for actual, expected in zip(values, source_float, strict=True)) < 0.02:
             raise AssertionError("Rotary controls did not change the test tone")
+        tone_difference = math.sqrt(sum(
+            (actual - neutral) ** 2
+            for actual, neutral in zip(values, neutral_values, strict=True)
+        ) / len(values))
+        if tone_difference < 0.01:
+            raise AssertionError(
+                f"Rotary Tone CLI option did not change high-frequency guitar audio: {tone_difference}"
+            )
 
 
 def check_ring_modulator(executable: Path) -> None:

@@ -58,6 +58,7 @@ struct WasapiLiveHostOptions {
     StereoHarmonicTremoloParameters stereo_harmonic_tremolo{};
     MiceDistortionParameters mice_distortion{};
     ToneMasterTubeBiasTremoloParameters tone_master_tube_bias_tremolo{};
+    RotarySpeakerParameters rotary_speaker{};
     effects::FeedbackerParameters stadium_feedbacker{};
     bool stadium_feedbacker_enabled = false;
     BarberPolePhaserParameters barber_pole_phaser{};

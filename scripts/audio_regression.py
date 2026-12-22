@@ -481,7 +481,7 @@ def main() -> None:
 
     repo_root = args.repo_root.resolve()
     data_dir, selection = audio_fixtures.resolve_data_dir(args.data_dir, repo_root, args.link)
-    audio_fixtures.verify(repo_root, data_dir, args.link)
+    audio_fixtures.verify(repo_root, data_dir, args.link, audio_fixtures.selected_assets())
     print(f"Audio regression storage: {data_dir} ({selection})")
 
     clean_root = data_dir / "egfxset-clean"

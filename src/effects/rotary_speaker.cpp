@@ -48,6 +48,8 @@ void RotarySpeaker::set_parameters(RotarySpeakerParameters parameters) noexcept 
         parameters.slow_speed_multiplier, parameters_.slow_speed_multiplier,
         0.02F, 0.5F);
     parameters.drive = bounded(parameters.drive, parameters_.drive, 0.0F, 1.0F);
+    parameters.tone_db = bounded(parameters.tone_db, parameters_.tone_db,
+                                 kMinimumToneDb, kMaximumToneDb);
     parameters.hi_depth = bounded(parameters.hi_depth, parameters_.hi_depth,
                                   0.0F, 1.0F);
     parameters.high_level = bounded(parameters.high_level, parameters_.high_level,
@@ -77,6 +79,14 @@ void RotarySpeaker::set_parameters(RotarySpeakerParameters parameters) noexcept 
     parameters.balance = bounded(parameters.balance, parameters_.balance,
                                  -1.0F, 1.0F);
     parameters.input_select = sanitize_input_select(parameters.input_select);
+    if (parameters.tone_db != parameters_.tone_db) {
+        tone_gain_target_ = std::pow(10.0F, parameters.tone_db / 20.0F);
+        tone_ramp_remaining_ = static_cast<std::uint32_t>(std::max(
+            1.0F, std::round(sample_rate_ * kToneRampMs / 1000.0F)));
+        tone_gain_step_ = (tone_gain_target_ - tone_gain_current_) /
+                          static_cast<float>(tone_ramp_remaining_);
+        tone_active_ = true;
+    }
     parameters_ = parameters;
     prepare_parameters();
 }
@@ -175,6 +185,33 @@ void RotarySpeaker::process(std::span<float> interleaved,
             }
         }
 
+        if (tone_active_) {
+            if (tone_ramp_remaining_ > 0) {
+                tone_gain_current_ += tone_gain_step_;
+                --tone_ramp_remaining_;
+                if (tone_ramp_remaining_ == 0) {
+                    tone_gain_current_ = tone_gain_target_;
+                }
+            }
+
+            if (tone_ramp_remaining_ == 0 && tone_gain_target_ == 1.0F) {
+                tone_active_ = false;
+                tone_filter_initialized_ = false;
+            } else {
+                for (std::uint16_t channel = 0; channel < channels_; ++channel) {
+                    if (!tone_filter_initialized_) {
+                        tone_lowpass_state_[channel] = wet[channel];
+                    }
+                    tone_lowpass_state_[channel] += tone_alpha_ *
+                        (wet[channel] - tone_lowpass_state_[channel]);
+                    wet[channel] = tone_lowpass_state_[channel] +
+                        (wet[channel] - tone_lowpass_state_[channel]) *
+                            tone_gain_current_;
+                }
+                tone_filter_initialized_ = true;
+            }
+        }
+
         for (std::uint16_t channel = 0; channel < channels_; ++channel) {
             const float dry = std::isfinite(interleaved[offset + channel])
                                   ? interleaved[offset + channel]
@@ -198,7 +235,13 @@ void RotarySpeaker::reset_modulation_phase() noexcept {
 void RotarySpeaker::reset() noexcept {
     std::fill(rotor_delay_buffer_.begin(), rotor_delay_buffer_.end(), 0.0F);
     crossover_state_ = {};
+    tone_lowpass_state_ = {};
     delay_write_frame_ = 0;
+    tone_gain_current_ = tone_gain_target_;
+    tone_gain_step_ = 0.0F;
+    tone_ramp_remaining_ = 0;
+    tone_active_ = tone_gain_target_ != 1.0F;
+    tone_filter_initialized_ = false;
     reset_modulation_phase();
     current_low_rate_hz_ = 0.0F;
     current_hi_rate_hz_ = 0.0F;
@@ -274,6 +317,8 @@ void RotarySpeaker::prepare_parameters() noexcept {
         1.0F - std::exp(-1.0F / (hi_time_seconds * sample_rate_));
     crossover_alpha_ = 1.0F -
         std::exp(-kTwoPi * kCrossoverHz / sample_rate_);
+    tone_alpha_ = 1.0F -
+        std::exp(-kTwoPi * kTonePivotHz / sample_rate_);
     drive_gain_ = 1.0F + 4.0F * parameters_.drive;
     drive_normalization_ = std::tanh(drive_gain_);
 

@@ -59,6 +59,7 @@
 #include "tabletfx/effects/stereo_harmonic_tremolo.hpp"
 #include "tabletfx/effects/mice_distortion.hpp"
 #include "tabletfx/effects/tone_master_tube_bias_tremolo.hpp"
+#include "tabletfx/effects/rotary_speaker.hpp"
 #include "tabletfx/effects/feedbacker.hpp"
 #include "tabletfx/effects/barber_pole_phaser.hpp"
 #include "tabletfx/effects/xr1_wow_flutter.hpp"
@@ -135,6 +136,7 @@ enum class WasapiLiveEffectId : std::uint8_t {
     adt_spread,
     three_band_drive,
     nam_amp,
+    rotary_speaker,
 };
 
 struct WasapiGuitarGraphicEQConfig {
@@ -388,6 +390,9 @@ public:
     // Configure the project Tube Bias Tremolo before runtime startup.
     [[nodiscard]] bool configure_tone_master_tube_bias_tremolo(
         const ToneMasterTubeBiasTremoloParameters& parameters) noexcept;
+    // Configure project Rotary Speaker parameters before WASAPI startup.
+    [[nodiscard]] bool configure_rotary_speaker(
+        const RotarySpeakerParameters& parameters) noexcept;
     // Configure project Feedbacker before runtime startup. The host keeps it
     // bypassed unless explicitly enabled because it generates a feedback voice.
     [[nodiscard]] bool configure_stadium_feedbacker(
@@ -592,6 +597,9 @@ public:
     [[nodiscard]] std::size_t pre_pedal_pitch_memory_bytes() const noexcept;
     [[nodiscard]] std::uint32_t pre_pedal_pitch_latency_samples() const noexcept;
     [[nodiscard]] std::size_t standard_delay_memory_bytes() const noexcept;
+    [[nodiscard]] std::size_t rotary_speaker_memory_bytes() const noexcept {
+        return rotary_speaker_ ? rotary_speaker_->memory_bytes() : 0U;
+    }
     [[nodiscard]] float standard_delay_time_ms() const noexcept;
     [[nodiscard]] std::size_t fast_hard_gate_memory_bytes() const noexcept {
         return selected_effect_ == WasapiLiveEffectId::fast_hard_gate
@@ -704,6 +712,7 @@ private:
     StereoHarmonicTremoloParameters stereo_harmonic_tremolo_config_{};
     MiceDistortionParameters mice_distortion_config_{};
     ToneMasterTubeBiasTremoloParameters tone_master_tube_bias_tremolo_config_{};
+    RotarySpeakerParameters rotary_speaker_config_{};
     effects::FeedbackerParameters stadium_feedbacker_config_{};
     bool stadium_feedbacker_enabled_ = false;
     BarberPolePhaserParameters barber_pole_phaser_config_{};
@@ -741,6 +750,7 @@ private:
     std::unique_ptr<StereoHarmonicTremolo> stereo_harmonic_tremolo_;
     std::unique_ptr<MiceDistortion> mice_distortion_;
     std::unique_ptr<ToneMasterTubeBiasTremolo> tone_master_tube_bias_tremolo_;
+    std::unique_ptr<RotarySpeaker> rotary_speaker_;
     std::unique_ptr<effects::Feedbacker> stadium_feedbacker_;
     std::unique_ptr<BarberPolePhaser> barber_pole_phaser_;
     std::unique_ptr<Xr1WowFlutter> xr1_wow_flutter_;

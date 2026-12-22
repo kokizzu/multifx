@@ -1,5 +1,45 @@
 # Latency, quality, and DSP-load protocol
 
+## Rotary Speaker project Tone control — 2026-12-23
+
+The project-authored Tone control is 0 dB by default, bounded to −12…+12 dB,
+and applies a 2.5 kHz high shelf on the wet rotor signal. Parameter changes
+ramp over 10 ms. Fender's Tone Master Pro Model Guide v1.1.100 / Rev. A lists
+Tone for Rotary Speaker 122 and 147 but gives no numeric bounds/default, filter
+shape, topology, or DSP use. The effect is not a Fender algorithm or sound
+match. The newer Guide H is linked by Fender, but its Rotary-specific text was
+not verified here; exact firmware and installed-device applicability remain
+unknown.
+
+Five sequential Linux Release runs used an AMD Ryzen 9 5950X, 48 kHz stereo,
+128-frame callbacks (2.667 ms budget), 3,000 warm-up blocks, and 20,000
+measured calls per profile. Each benchmark times only `RotarySpeaker::process()`
+on the same deterministic input buffer. Values below are median-of-five run
+percentiles; maximum values include host scheduling variation.
+
+| Profile | p50 % | p95 % | p99 % | p99.9 % | Max % | Native state |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Neutral Tone (0 dB) | 0.4680 | 0.5693 | 0.7106 | 1.0347 | 2.1735 | 1,248 B |
+| Bright Tone (+12 dB) | 0.5119 | 0.6536 | 0.7560 | 1.3069 | 3.0166 | 1,248 B |
+
+The paired p95 difference between bright and neutral has a +0.0472 percentage
+point median and ranges from −0.0053 to +0.1252 points across five runs. This
+shows a small CPU cost from the active shelf but does not establish a stable
+incremental measurement. The median-of-five p95 remains below 0.66%; the
+highest observed p95 among the +12 dB runs is 0.7032%. Core tests verify zero
+process allocations; the benchmark does not measure or count deadline misses.
+The measured native state includes the effect's fixed
+rotor and wet-delay state. The browser reports 1,216 B active WASM effect
+state. Browser callback CPU is not isolated by its millisecond timer. No
+Windows device or Android target measurement is claimed.
+
+The effect stays inside the shared floating-point chain; endpoint conversion
+is handled at the existing input/output boundary, not repeated per effect.
+The wet rotor delay is internal effect state and does not insert a new
+chain-level callback buffer or fixed dry-path latency. Tone automation uses
+the project's existing 10 ms gain ramp. Physical Windows output and human
+listening remain manual checks.
+
 ## ToneGrid-inspired Clean Boost gain comparisons (2026-12-17)
 
 The browser selector exposes the pinned source's eight unlabeled gain entries

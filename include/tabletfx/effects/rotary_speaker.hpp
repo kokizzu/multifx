@@ -33,6 +33,9 @@ struct RotarySpeakerParameters {
     float slow_speed_multiplier = 0.12F;
 
     float drive = 0.0F;
+    // Project-authored output high-shelf tone around 2.5 kHz. Zero dB skips
+    // the shelf path entirely; no Fender range or default is published.
+    float tone_db = 0.0F;
     // High-frequency horn modulation depth. Zero leaves the high band
     // stationary and removes horn motion from the project-authored model.
     float hi_depth = 0.75F;
@@ -73,6 +76,9 @@ struct RotarySpeakerParameters {
 // mic mapping, rotor simulation, and acceleration math are project-authored.
 class RotarySpeaker final : public Effect {
 public:
+    static constexpr float kMinimumToneDb = -12.0F;
+    static constexpr float kMaximumToneDb = 12.0F;
+
     explicit RotarySpeaker(float sample_rate = 48000.0F,
                            std::uint16_t channels = 2,
                            RotarySpeakerParameters parameters = {});
@@ -119,6 +125,8 @@ private:
     static constexpr float kMaximumTimeConstantMs = 5000.0F;
     static constexpr float kMaximumRotorDelayMs = 2.5F;
     static constexpr float kCrossoverHz = 800.0F;
+    static constexpr float kTonePivotHz = 2500.0F;
+    static constexpr float kToneRampMs = 10.0F;
     static constexpr float kPi = 3.14159265358979323846F;
     static constexpr float kTwoPi = 2.0F * kPi;
 
@@ -150,11 +158,19 @@ private:
     std::size_t delay_write_frame_ = 0;
     std::vector<float> rotor_delay_buffer_;
     std::array<float, 2> crossover_state_{};
+    std::array<float, 2> tone_lowpass_state_{};
     std::array<float, 2> low_mic_offset_sine_{};
     std::array<float, 2> low_mic_offset_cosine_{};
     std::array<float, 2> high_mic_offset_sine_{};
     std::array<float, 2> high_mic_offset_cosine_{};
     float crossover_alpha_ = 0.0F;
+    float tone_alpha_ = 0.0F;
+    float tone_gain_target_ = 1.0F;
+    float tone_gain_current_ = 1.0F;
+    float tone_gain_step_ = 0.0F;
+    std::uint32_t tone_ramp_remaining_ = 0;
+    bool tone_active_ = false;
+    bool tone_filter_initialized_ = false;
     float drive_gain_ = 1.0F;
     float drive_normalization_ = 0.0F;
     float low_acceleration_coefficient_ = 0.0F;

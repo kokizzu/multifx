@@ -127,6 +127,22 @@ inspect-fractal-synth-bass-benchmark:
 bench-step-tremolo:
 	$(PYTHON) scripts/run_cmake.py bench-step-tremolo
 
+.PHONY: test-rotary-speaker
+test-rotary-speaker:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_rotary_speaker_tests --test-filter '^tabletfx_rotary_speaker_tests$$' --verbose
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_offline --test-filter '^tabletfx_offline_cli_test$$' --verbose
+
+.PHONY: test-wasapi-rotary-speaker
+test-wasapi-rotary-speaker:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_wasapi_rotary_speaker_tests --test-filter '^tabletfx_wasapi_rotary_speaker_tests$$' --verbose
+
+.PHONY: web-test-rotary-tone bench-rotary-tone
+web-test-rotary-tone: test-rotary-speaker web-build
+	$(PYTHON) scripts/web.py test-rotary-tone
+
+bench-rotary-tone:
+	$(PYTHON) scripts/run_cmake.py bench-rotary-tone
+
 .PHONY: test-tone-master-tube-bias-tremolo bench-tone-master-tube-bias-tremolo
 test-tone-master-tube-bias-tremolo:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_tone_master_tube_bias_tremolo_tests --test-filter '^tabletfx_tone_master_tube_bias_tremolo_tests$$' --verbose

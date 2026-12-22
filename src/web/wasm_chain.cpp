@@ -7158,7 +7158,7 @@ public:
         float hi_time_constant_ms, float low_mic_spacing,
         float high_mic_spacing, float mic_distance,
         float stereo_spread, float mix, float level, float balance,
-        std::uint32_t input_select) noexcept {
+        std::uint32_t input_select, float tone_db) noexcept {
         auto* rotary = static_cast<tabletfx::RotarySpeaker*>(effects_[33].effect.get());
         tabletfx::RotarySpeakerParameters parameters;
         parameters.rate_hz = rate_hz;
@@ -7183,6 +7183,7 @@ public:
         parameters.level = level;
         parameters.balance = balance;
         parameters.input_select = static_cast<tabletfx::RotaryInputSelect>(input_select);
+        parameters.tone_db = tone_db;
         rotary->set_parameters(parameters);
     }
 
@@ -10400,7 +10401,7 @@ TABLETFX_WASM_EXPORT void tf_chain_set_rotary_speaker(
     float hi_time_constant_ms, float low_mic_spacing,
     float high_mic_spacing, float mic_distance,
     float stereo_spread, float mix, float level, float balance,
-    std::uint32_t input_select) noexcept {
+    std::uint32_t input_select, float tone_db) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_rotary_speaker(
             rate_hz, tempo_sync, tempo_bpm, beats_per_rotation, speed,
@@ -10408,7 +10409,7 @@ TABLETFX_WASM_EXPORT void tf_chain_set_rotary_speaker(
             rotor_length, low_rate_multi, low_time_constant_ms,
             hi_time_constant_ms, low_mic_spacing, high_mic_spacing,
             mic_distance, stereo_spread,
-            mix, level, balance, input_select);
+            mix, level, balance, input_select, tone_db);
     }
 }
 

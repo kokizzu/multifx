@@ -1084,6 +1084,7 @@ def main() -> None:
             "bench-shelf-tilt-eq",
             "bench-guitar-graphic-eq",
             "bench-adt-spread",
+            "bench-rotary-tone",
             "bench-nam-model-runtime",
             "bench-nam-model-library-pack",
             "bench-cabinet-ir-library",
@@ -1481,6 +1482,8 @@ def main() -> None:
         bench_guitar_graphic_eq(cmake)
     elif action == "bench-adt-spread":
         bench_adt_spread(cmake)
+    elif action == "bench-rotary-tone":
+        bench_rotary_tone(cmake)
     elif action == "bench-nam-model-runtime":
         bench_nam_model_runtime(cmake)
     elif action == "bench-nam-model-library-pack":
@@ -1897,6 +1900,15 @@ def bench_adt_spread(cmake: str) -> None:
         "tabletfx_offline.exe" if os.name == "nt" else "tabletfx_offline"
     )
     run([str(executable), "--bench-adt-spread"])
+
+
+def bench_rotary_tone(cmake: str) -> None:
+    build(cmake, "tabletfx_offline")
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_offline.exe" if os.name == "nt" else "tabletfx_offline"
+    )
+    run([str(executable), "--bench-rotary-tone"])
 
 
 def bench_glooper(cmake: str) -> None:

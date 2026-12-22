@@ -30,6 +30,7 @@ void test_defaults_ranges_and_bounded_storage() {
     require(rotary.id() == "rotary-speaker",
             "rotary speaker stable ID changed");
     require(defaults.rate_hz == 6.0F &&
+                defaults.tone_db == 0.0F &&
                 defaults.speed == tabletfx::RotarySpeed::slow &&
                 defaults.low_rate_multi == 0.72F &&
                 defaults.mix == 1.0F && defaults.level == 1.0F &&
@@ -58,6 +59,7 @@ void test_defaults_ranges_and_bounded_storage() {
     parameters.mix = -1.0F;
     parameters.level = 3.0F;
     parameters.balance = -3.0F;
+    parameters.tone_db = 24.0F;
     parameters.speed = static_cast<tabletfx::RotarySpeed>(255);
     parameters.input_select = static_cast<tabletfx::RotaryInputSelect>(255);
     rotary.set_parameters(parameters);
@@ -76,9 +78,15 @@ void test_defaults_ranges_and_bounded_storage() {
                 bounded.mic_distance == 0.0F &&
                 bounded.stereo_spread == 2.0F && bounded.mix == 0.0F &&
                 bounded.level == 2.0F && bounded.balance == -1.0F &&
+                bounded.tone_db == 12.0F &&
                 bounded.speed == tabletfx::RotarySpeed::slow &&
                 bounded.input_select == tabletfx::RotaryInputSelect::stereo,
             "project-authored rotary parameter bounds or enum fallbacks changed");
+
+    parameters.tone_db = -24.0F;
+    rotary.set_parameters(parameters);
+    require(rotary.parameters().tone_db == -12.0F,
+            "project-authored Tone lower bound changed");
 
     parameters.tempo_sync = true;
     parameters.tempo_bpm = 120.0F;
@@ -89,6 +97,140 @@ void test_defaults_ranges_and_bounded_storage() {
     require(std::abs(rotary.target_hi_rate_hz() - 4.0F) < 1.0e-6F &&
                 std::abs(rotary.target_low_rate_hz() - 3.0F) < 1.0e-6F,
             "project-authored tempo rate or low-rate multiplier mapping changed");
+}
+
+std::vector<float> render_rotary_tone(float tone_db, float frequency_hz) {
+    tabletfx::RotarySpeakerParameters parameters;
+    parameters.tone_db = tone_db;
+    parameters.low_depth = 0.0F;
+    parameters.hi_depth = 0.0F;
+    parameters.rotor_length = 0.0F;
+    parameters.mix = 1.0F;
+    tabletfx::RotarySpeaker rotary(48000.0F, 1, parameters);
+    std::vector<float> audio(24000);
+    for (std::size_t frame = 0; frame < audio.size(); ++frame) {
+        audio[frame] = 0.5F * std::sin(
+            2.0F * 3.14159265358979323846F * frequency_hz *
+            static_cast<float>(frame) / 48000.0F);
+    }
+    rotary.process(audio, 1);
+    return {audio.begin() + 12000, audio.end()};
+}
+
+float rms(std::span<const float> samples) {
+    double sum = 0.0;
+    for (const float sample : samples) {
+        sum += static_cast<double>(sample) * sample;
+    }
+    return static_cast<float>(std::sqrt(sum / samples.size()));
+}
+
+void test_tone_shelf_bounds_response_and_stereo_state() {
+    tabletfx::RotarySpeakerParameters invalid_parameters;
+    invalid_parameters.tone_db = std::numeric_limits<float>::quiet_NaN();
+    tabletfx::RotarySpeaker invalid_tone(48000.0F, 1, invalid_parameters);
+    require(invalid_tone.parameters().tone_db == 0.0F,
+            "non-finite tone control did not fall back to the neutral default");
+
+    const auto low_neutral = render_rotary_tone(0.0F, 100.0F);
+    const auto low_bright = render_rotary_tone(12.0F, 100.0F);
+    const auto high_neutral = render_rotary_tone(0.0F, 6000.0F);
+    const auto high_bright = render_rotary_tone(12.0F, 6000.0F);
+    const auto high_dark = render_rotary_tone(-12.0F, 6000.0F);
+    const float low_ratio = rms(low_bright) / rms(low_neutral);
+    const float bright_ratio = rms(high_bright) / rms(high_neutral);
+    const float dark_ratio = rms(high_dark) / rms(high_neutral);
+    require(low_ratio > 0.98F && low_ratio < 1.08F,
+            "project Tone unexpectedly changed low-frequency level");
+    require(bright_ratio > 3.0F && bright_ratio < 3.6F,
+            "positive project Tone did not boost upper frequencies: " +
+                std::to_string(bright_ratio));
+    require(dark_ratio > 0.4F && dark_ratio < 0.7F,
+            "negative project Tone did not reduce upper frequencies");
+
+    tabletfx::RotarySpeakerParameters parameters;
+    parameters.tone_db = 8.0F;
+    parameters.low_depth = 0.0F;
+    parameters.hi_depth = 0.0F;
+    parameters.rotor_length = 0.0F;
+    tabletfx::RotarySpeaker stereo(48000.0F, 2, parameters);
+    tabletfx::RotarySpeaker left(48000.0F, 1, parameters);
+    tabletfx::RotarySpeaker right(48000.0F, 1, parameters);
+    std::vector<float> stereo_audio(4096);
+    std::vector<float> left_audio(2048);
+    std::vector<float> right_audio(2048);
+    for (std::size_t frame = 0; frame < left_audio.size(); ++frame) {
+        left_audio[frame] = 0.45F * std::sin(
+            2.0F * 3.14159265358979323846F * 400.0F *
+            static_cast<float>(frame) / 48000.0F);
+        right_audio[frame] = 0.4F * std::sin(
+            2.0F * 3.14159265358979323846F * 6000.0F *
+            static_cast<float>(frame) / 48000.0F);
+        stereo_audio[frame * 2] = left_audio[frame];
+        stereo_audio[frame * 2 + 1] = right_audio[frame];
+    }
+    stereo.process(stereo_audio, 2);
+    left.process(left_audio, 1);
+    right.process(right_audio, 1);
+    for (std::size_t frame = 0; frame < left_audio.size(); ++frame) {
+        require(std::abs(stereo_audio[frame * 2] - left_audio[frame]) < 1.0e-6F &&
+                    std::abs(stereo_audio[frame * 2 + 1] - right_audio[frame]) < 1.0e-6F,
+                "stereo Tone filter state leaked between channels");
+    }
+}
+
+void test_tone_updates_ramp_and_return_to_bit_exact_neutral() {
+    tabletfx::RotarySpeakerParameters parameters;
+    parameters.low_depth = 0.0F;
+    parameters.hi_depth = 0.0F;
+    parameters.rotor_length = 0.0F;
+    tabletfx::RotarySpeaker changing(48000.0F, 1, parameters);
+    tabletfx::RotarySpeaker reference(48000.0F, 1, parameters);
+
+    std::array<float, 1024> warmup{};
+    for (std::size_t frame = 0; frame < warmup.size(); ++frame) {
+        warmup[frame] = 0.5F * std::sin(
+            2.0F * 3.14159265358979323846F * 6000.0F *
+            static_cast<float>(frame) / 48000.0F);
+    }
+    auto reference_warmup = warmup;
+    changing.process(warmup, 1);
+    reference.process(reference_warmup, 1);
+
+    auto bright = changing.parameters();
+    bright.tone_db = 12.0F;
+    changing.set_parameters(bright);
+    std::array<float, 512> transition{};
+    for (std::size_t frame = 0; frame < transition.size(); ++frame) {
+        transition[frame] = 0.5F * std::sin(
+            2.0F * 3.14159265358979323846F * 6000.0F *
+            static_cast<float>(frame + warmup.size()) / 48000.0F);
+    }
+    auto neutral = transition;
+    changing.process(transition, 1);
+    reference.process(neutral, 1);
+    require(std::abs(transition.front() - neutral.front()) < 1.0e-6F,
+            "Tone update introduced a discontinuity at the block boundary");
+    require(std::abs(transition.back() - neutral.back()) > 0.05F,
+            "Tone update did not reach its target within the 10 ms ramp");
+
+    auto reset_to_neutral = changing.parameters();
+    reset_to_neutral.tone_db = 0.0F;
+    changing.set_parameters(reset_to_neutral);
+    std::array<float, 512> returning{};
+    for (std::size_t frame = 0; frame < returning.size(); ++frame) {
+        returning[frame] = 0.5F * std::sin(
+            2.0F * 3.14159265358979323846F * 6000.0F *
+            static_cast<float>(frame + warmup.size() + transition.size()) /
+            48000.0F);
+    }
+    auto neutral_return = returning;
+    changing.process(returning, 1);
+    reference.process(neutral_return, 1);
+    for (std::size_t frame = 480; frame < returning.size(); ++frame) {
+        require(returning[frame] == neutral_return[frame],
+                "neutral Tone path was not bit-exact after its 10 ms ramp");
+    }
 }
 
 void test_slow_fast_acceleration_and_deceleration() {
@@ -495,6 +637,21 @@ void test_reset_invalid_samples_layout_and_no_allocations() {
         allocation_count.load(std::memory_order_relaxed);
     require(before_allocations == after_allocations,
             "rotary effect allocated during process()");
+
+    tabletfx::RotarySpeakerParameters bright_parameters;
+    bright_parameters.tone_db = 12.0F;
+    tabletfx::RotarySpeaker bright(48000.0F, 2, bright_parameters);
+    std::array<float, 512> bright_block{};
+    bright_block.fill(0.25F);
+    const std::size_t before_tone_allocations =
+        allocation_count.load(std::memory_order_relaxed);
+    for (int iteration = 0; iteration < 100; ++iteration) {
+        bright.process(bright_block, 2);
+    }
+    const std::size_t after_tone_allocations =
+        allocation_count.load(std::memory_order_relaxed);
+    require(before_tone_allocations == after_tone_allocations,
+            "active rotary Tone path allocated during process()");
     require(std::all_of(block.begin(), block.end(),
                         [](float sample) { return std::isfinite(sample); }),
             "rotary effect generated non-finite output");
@@ -589,6 +746,8 @@ int main() {
         test_mix_bypass_input_select_and_stereo_width();
         test_low_and_high_mic_spacing_are_independent();
         test_rotor_controls_and_delay_are_finite();
+        test_tone_shelf_bounds_response_and_stereo_state();
+        test_tone_updates_ramp_and_return_to_bit_exact_neutral();
         test_hi_depth_zero_parks_horn_and_disables_its_doppler_motion();
         test_variable_blocks_preserve_motor_and_audio_state();
         test_modulation_phase_reset_preserves_motor_and_audio_history();

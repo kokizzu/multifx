@@ -4734,6 +4734,10 @@ Options parse_options(int argc, char** argv, int first) {
             options.rotary_speaker.drive = value;
             options.rotary_speaker_enabled = true;
         }
+        else if (key == "--rotary-tone-db") {
+            options.rotary_speaker.tone_db = value;
+            options.rotary_speaker_enabled = true;
+        }
         else if (key == "--rotary-hi-depth") {
             options.rotary_speaker.hi_depth = value;
             options.rotary_speaker_enabled = true;
@@ -7263,6 +7267,33 @@ void run_adt_spread_bench() {
     }, sample_rate, channels, block_frames, measured_blocks, warmup_blocks);
 }
 
+void run_rotary_tone_bench() {
+    constexpr std::uint32_t sample_rate = 48000U;
+    constexpr std::uint16_t channels = 2U;
+    constexpr std::size_t block_frames = 128U;
+    constexpr std::size_t warmup_blocks = 3000U;
+    constexpr std::size_t measured_blocks = 20000U;
+    std::cout << "# build=" << TABLETFX_BUILD_TYPE << " sample_rate_hz=" << sample_rate
+              << " block_frames=" << block_frames << " channels=" << channels
+              << " warmup_blocks=" << warmup_blocks << " measured_blocks=" << measured_blocks
+              << " metric=elapsed_block_us/callback_deadline_us*100\n";
+    std::cout << "processor,median_pct,p95_pct,p99_pct,p99_9_pct,max_pct,owned_memory_bytes,output_rms\n";
+    benchmark_one("rotary-speaker-tone-neutral", [=] {
+        tabletfx::RotarySpeakerParameters parameters;
+        parameters.drive = 0.15F;
+        parameters.tone_db = 0.0F;
+        return std::make_unique<tabletfx::RotarySpeaker>(
+            static_cast<float>(sample_rate), channels, parameters);
+    }, sample_rate, channels, block_frames, warmup_blocks, measured_blocks);
+    benchmark_one("rotary-speaker-tone-plus-12db", [=] {
+        tabletfx::RotarySpeakerParameters parameters;
+        parameters.drive = 0.15F;
+        parameters.tone_db = 12.0F;
+        return std::make_unique<tabletfx::RotarySpeaker>(
+            static_cast<float>(sample_rate), channels, parameters);
+    }, sample_rate, channels, block_frames, warmup_blocks, measured_blocks);
+}
+
 void print_usage() {
     std::cerr << "Usage:\n"
               << "  tabletfx_offline render INPUT.wav OUTPUT.wav [--gain-db dB] [--output-gain-db dB]"
@@ -7570,6 +7601,7 @@ void print_usage() {
                    " [--rotary-tempo-sync on|off] [--rotary-tempo-bpm 20..300]"
                    " [--rotary-beats-per-rotation 0.125..8] [--rotary-speed slow|fast]"
                    " [--rotary-slow-speed-multiplier 0..1] [--rotary-drive 0..1]"
+                   " [--rotary-tone-db -12..12]"
                    " [--rotary-hi-depth 0..1] [--rotary-high-level 0..2]"
                    " [--rotary-low-depth 0..1] [--rotary-rotor-length 0..1]"
                    " [--rotary-low-rate-multi 0..1] [--rotary-low-time-constant-ms ms]"
@@ -7706,7 +7738,8 @@ void print_usage() {
                << "  tabletfx_offline --bench\n"
                << "  tabletfx_offline --bench-shelf-tilt-eq\n"
                << "  tabletfx_offline --bench-guitar-graphic-eq\n"
-               << "  tabletfx_offline --bench-adt-spread\n";
+               << "  tabletfx_offline --bench-adt-spread\n"
+               << "  tabletfx_offline --bench-rotary-tone\n";
 }
 
 } // namespace
@@ -7727,6 +7760,10 @@ int main(int argc, char** argv) {
         }
         if (argc == 2 && std::string_view(argv[1]) == "--bench-adt-spread") {
             run_adt_spread_bench();
+            return 0;
+        }
+        if (argc == 2 && std::string_view(argv[1]) == "--bench-rotary-tone") {
+            run_rotary_tone_bench();
             return 0;
         }
         if (argc < 4 || std::string_view(argv[1]) != "render") {
