@@ -484,6 +484,11 @@
             </select>
           </label>
           <button id="preset-library-load-nam-model" class="button" type="button" data-locale-key="preset.loadNamModel" disabled>Load selected NAM model</button>
+          <label for="preset-library-assign-nam-stage"><span data-locale-key="preset.assignTargetNamStage">Target NAM stage</span>
+            <select id="preset-library-assign-nam-stage" disabled>
+              <option value="" data-locale-key="preset.chooseTargetNamStage">Choose a target NAM stage</option>
+            </select>
+          </label>
           <label for="preset-library-assign-nam-name"><span data-locale-key="preset.assignedCopyName">Assigned preset copy name</span>
             <input id="preset-library-assign-nam-name" type="text" maxlength="80" autocomplete="off">
           </label>
@@ -499,7 +504,7 @@
           <button id="preset-library-assign-nam" class="button" type="button" data-locale-key="preset.createAssignedCopy" disabled>Create assigned preset copy</button>
           <output id="preset-library-status" role="status" aria-live="polite">Opening local preset library.</output>
         </div>
-        <p class="hint">Stores at most 16 validated browser-supported presets (1 MiB each) in this browser's IndexedDB. Local NAM storage holds at most 9 unique models / 64 MiB total, 16 MiB per model. You may attach the currently loaded model to a preset or import up to 9 files together as one pack. Pack files are inspected off the audio path and keyed by exact SHA-256; original filenames and paths are not stored or exported. For a preset with one final NAM stage, you can create a new copy bound to another local model; the original stays unchanged, model bytes are reused by exact hash instead of copied, and model-specific compensation, normalization, tone tilt, and Amp EQ reset to neutral. The stored model reference and byte size are checked atomically when saving; its exact byte hash is checked before explicit restore. Origin, license, and attribution are required and saved with the preset; use values you have verified. The copy does not change active audio. Each model still loads separately through the existing stopped-playback route, starts bypassed, and must be enabled separately. Browser model inspection does not guarantee runtime compatibility until a model is loaded. Other external assets and controller assignments remain unsupported.</p>
+        <p class="hint">Stores at most 16 validated browser-supported presets (1 MiB each) in this browser's IndexedDB. Local NAM storage holds at most 9 unique models / 64 MiB total, 16 MiB per model. You may attach the currently loaded models from their matching slots or import up to 9 files together as one pack. Pack files are inspected off the audio path and keyed by exact SHA-256; original filenames and paths are not stored or exported. For a preset with one or two NAM stages, choose the target slot to create a new copy bound to another local model; the other stage and original stay unchanged, model bytes are reused by exact hash instead of copied, and settings for the reassigned model reset to neutral. The stored model references and byte sizes are checked atomically when saving; every exact byte hash is checked before explicit restore or assignment. Origin, license, and attribution are required and saved with the preset; use values you have verified. The copy does not change active audio. Each model still loads separately through the existing stopped-playback route, starts bypassed, and must be enabled separately. Browser model inspection does not guarantee runtime compatibility until a model is loaded. Other external assets and controller assignments remain unsupported.</p>
       </section>
       <section class="effect-parameter-group" data-multifx-midi-controller aria-labelledby="midi-controller-title">
         <h3 id="midi-controller-title" data-locale-key="midi.title">Global MIDI controller</h3>

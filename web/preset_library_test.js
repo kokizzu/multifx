@@ -475,7 +475,9 @@ function dispatchLoadedPreset(preset) {
 }
 
 async function runFirstLoad() {
+  result.textContent = "phase: first load starting";
   await presetLibraryReady;
+  result.textContent = "phase: library ready";
   const save = document.querySelector("#preset-library-save");
   const name = document.querySelector("#preset-library-name");
   const status = document.querySelector("#preset-library-status");
@@ -635,20 +637,11 @@ async function runFirstLoad() {
   "A preflight hash failure must not partially restore either NAM slot.");
   await replaceStoredNamBytes({ sha256: modelHash, byteLength: modelFile.size },
     await modelFile.arrayBuffer());
-  select.value = twoStageRecordId;
-  select.dispatchEvent(new Event("change", { bubbles: true }));
-  document.querySelector("#preset-library-delete").click();
-  await waitFor(() => select.options.length === 3 &&
-    !Array.from(select.options).some((option) => option.value === twoStageRecordId),
-  "Deleting the two-reference preset should remove just that record.");
-  assert(await countLibraryEntries("nam_assets") === 2,
-    "Deleting one preset must retain a deduplicated model referenced by other presets.");
-
   const sharedAssetIdPreset = twoNamStagesOneAssetFixture(32, modelHash);
   dispatchLoadedPreset(sharedAssetIdPreset);
   includeNam.checked = true;
   save.click();
-  await waitFor(() => select.options.length === 4 &&
+  await waitFor(() => select.options.length === 5 &&
     !document.querySelector("#preset-library-restore-nam").disabled,
   "Two NAM stages that reference one shared preset asset should be accepted.");
   const sharedAssetIdRecord = await readLibraryEntry("presets", select.value);
@@ -661,7 +654,7 @@ async function runFirstLoad() {
   select.value = sharedAssetIdRecord.id;
   select.dispatchEvent(new Event("change", { bubbles: true }));
   document.querySelector("#preset-library-delete").click();
-  await waitFor(() => select.options.length === 3,
+  await waitFor(() => select.options.length === 4,
     "The shared-asset preset should delete as one record without disturbing its deduplicated bytes.");
   assert(await countLibraryEntries("nam_assets") === 2,
     "The shared asset should remain because other presets reference its hash.");
@@ -675,6 +668,7 @@ async function runFirstLoad() {
   const importPack = document.querySelector("#preset-library-import-nam-pack");
   chooseFiles(packFileInput, [packFileA, packFileADuplicate, packFileB]);
   const packImportStartedAt = performance.now();
+  result.textContent = "phase: importing local NAM pack";
   importPack.click();
   await waitFor(() => status.textContent.includes("2 unique NAM models saved together"),
     `A local pack should inspect and store distinct valid models as one transaction (status: ${status.textContent}).`);
@@ -715,6 +709,7 @@ async function runFirstLoad() {
   await seedNamAssetIndex(quotaIndexes);
   const overQuotaPackFile = createValidNamFile(6, "over-quota-pack.nam");
   chooseFiles(packFileInput, [overQuotaPackFile]);
+  result.textContent = "phase: checking bounded 64 MiB rejection";
   importPack.click();
   await waitFor(() => status.textContent.includes("64 MiB total; no pack data was changed"),
     "A pack that exceeds the existing asset budget should fail atomically.");
@@ -728,7 +723,7 @@ async function runFirstLoad() {
   save.click();
   await waitFor(() => status.textContent.includes("64 MiB total"),
     "The 64 MiB total storage bound should reject another unique model.");
-  assert(select.options.length === 3 &&
+  assert(select.options.length === 4 &&
     await countLibraryEntries("nam_assets") === 4 &&
     await countLibraryEntries("nam_asset_index") === 8 &&
     await countLibraryEntries("nam_packs") === 1,
@@ -740,7 +735,7 @@ async function runFirstLoad() {
   name.value = "   ";
   save.click();
   assert(status.textContent.includes("1 to 80 characters") &&
-    select.options.length === 3,
+    select.options.length === 4,
     "An empty local display name must be rejected before storage.");
   sessionStorage.setItem(TEST_STATE_KEY, JSON.stringify({
     recordId,
@@ -750,6 +745,7 @@ async function runFirstLoad() {
     namHashes: [modelHash],
     namPackId: packId,
     namPackHashes: [packHashA, packHashB],
+    twoStageRecordId,
     packImportMs,
     packSelectedBytes: 2 * packFileA.size + packFileB.size,
     packStoredBytes: packFileA.size + packFileB.size,
@@ -758,7 +754,9 @@ async function runFirstLoad() {
 }
 
 async function runAfterReload() {
+  result.textContent = "phase: post-reload assignment test starting";
   await presetLibraryReady;
+  result.textContent = "phase: post-reload library ready";
   const savedState = JSON.parse(sessionStorage.getItem(TEST_STATE_KEY) ?? "null");
   assert(savedState?.recordId, "The reload test should have a saved local preset ID.");
   const select = document.querySelector("#preset-library-select");
@@ -781,6 +779,101 @@ async function runAfterReload() {
     savedState.namPackHashes.every((hash) =>
       Array.from(modelSelect.options).some((option) => option.value === hash)),
   "The verified NAM pack and its exact-hash model list should persist across a reload.");
+
+  const assignStage = document.querySelector("#preset-library-assign-nam-stage");
+  const assignName = document.querySelector("#preset-library-assign-nam-name");
+  const assignOrigin = document.querySelector("#preset-library-assign-nam-origin");
+  const assignLicense = document.querySelector("#preset-library-assign-nam-license");
+  const assignAttribution = document.querySelector("#preset-library-assign-nam-attribution");
+  const assignButton = document.querySelector("#preset-library-assign-nam");
+  assert(savedState.twoStageRecordId && assignStage && assignName && assignOrigin &&
+    assignLicense && assignAttribution && assignButton,
+  "The reloaded two-stage preset should have explicit stage-assignment controls.");
+  select.value = savedState.twoStageRecordId;
+  select.dispatchEvent(new Event("change", { bubbles: true }));
+  await waitFor(() => assignStage.options.length === 3 && !assignStage.disabled,
+    "The two-stage preset should expose both stable NAM stage targets.");
+  assert(assignStage.options[1].value === "stage-nam-31" &&
+    assignStage.options[2].value === "stage-nam-31-second",
+  "Assignment choices should identify the two stable NAM stages in slot order.");
+  const twoStageSourceBefore = await readLibraryEntry("presets", savedState.twoStageRecordId);
+  const twoStageSourceSnapshot = JSON.stringify(twoStageSourceBefore);
+  const twoSlotAssignmentHash = savedState.namPackHashes[1];
+  modelSelect.value = twoSlotAssignmentHash;
+  modelSelect.dispatchEvent(new Event("change", { bubbles: true }));
+  assignStage.value = "stage-nam-31-second";
+  assignStage.dispatchEvent(new Event("change", { bubbles: true }));
+  assignName.value = "Assigned second NAM slot";
+  assignOrigin.value = "user-supplied local NAM pack";
+  assignLicense.value = "user-confirmed model license";
+  assignAttribution.value = "user-entered model attribution";
+  for (const input of [assignName, assignOrigin, assignLicense, assignAttribution]) {
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  await waitFor(() => !assignButton.disabled,
+    `The second stage, selected pack model, and provenance should enable assignment (status: ${status.textContent}).`);
+  const sourceAsset = await readLibraryEntry("nam_assets", savedState.namSha256);
+  const sourceBytesBeforeCorruption = sourceAsset.bytes.slice(0);
+  const corruptedSourceBytes = new Uint8Array(sourceAsset.byteLength);
+  corruptedSourceBytes.fill(255);
+  await replaceStoredNamBytes({
+    sha256: savedState.namSha256,
+    byteLength: savedState.namByteLength,
+  }, corruptedSourceBytes.buffer);
+  assignButton.click();
+  await waitFor(() => status.textContent.includes("NAM assignment rejected") &&
+    status.textContent.includes("SHA-256 integrity check"),
+  "Assignment should reject corrupted source-slot bytes before creating a copy.");
+  assert(select.options.length === 4 &&
+    JSON.stringify(await readLibraryEntry("presets", savedState.twoStageRecordId)) ===
+      twoStageSourceSnapshot,
+  "A stale source hash must not mutate the original preset or add a partial copy.");
+  await replaceStoredNamBytes({
+    sha256: savedState.namSha256,
+    byteLength: savedState.namByteLength,
+  }, sourceBytesBeforeCorruption);
+  assignButton.click();
+  await waitFor(() => status.textContent.includes("new local preset copy") &&
+    select.options.length === 5,
+  `Assigning the selected second stage should create a new copy (status: ${status.textContent}; options: ${select.options.length}).`);
+  const assignedTwoStageId = select.value;
+  const assignedTwoStage = await readLibraryEntry("presets", assignedTwoStageId);
+  const assignedStageOne = assignedTwoStage?.preset?.stages?.find((stage) =>
+    stage.id === "stage-nam-31");
+  const assignedStageTwo = assignedTwoStage?.preset?.stages?.find((stage) =>
+    stage.id === "stage-nam-31-second");
+  const assetForStage = (preset, stage) => {
+    const assetId = stage?.parameters?.find((parameter) => parameter.id === "model")?.value;
+    return preset?.assets?.find((asset) => asset.id === assetId);
+  };
+  const firstStageAsset = assetForStage(assignedTwoStage?.preset, assignedStageOne);
+  const secondStageAsset = assetForStage(assignedTwoStage?.preset, assignedStageTwo);
+  assert(assignedTwoStage?.namAssets?.length === 2 &&
+    assignedTwoStage.namAssets[0].stageId === "stage-nam-31" &&
+    assignedTwoStage.namAssets[0].sha256 === savedState.namSha256 &&
+    assignedTwoStage.namAssets[1].stageId === "stage-nam-31-second" &&
+    assignedTwoStage.namAssets[1].sha256 === twoSlotAssignmentHash &&
+    firstStageAsset?.sha256 === savedState.namSha256 &&
+    firstStageAsset?.provenance?.origin === twoStageSourceBefore.preset.assets[0].provenance.origin &&
+    secondStageAsset?.sha256 === twoSlotAssignmentHash &&
+    secondStageAsset?.provenance?.origin === assignOrigin.value &&
+    assignedStageOne?.parameters.find((parameter) => parameter.id === "input_compensation_db")?.value === 6 &&
+    assignedStageTwo?.parameters.find((parameter) => parameter.id === "input_compensation_db")?.value === 0 &&
+    JSON.stringify(await readLibraryEntry("presets", savedState.twoStageRecordId)) ===
+      twoStageSourceSnapshot,
+  "Targeting slot two should preserve slot one's hash/provenance and the source preset while resetting only the assigned stage.");
+  select.value = assignedTwoStageId;
+  select.dispatchEvent(new Event("change", { bubbles: true }));
+  remove.click();
+  await waitFor(() => select.options.length === 4 && !Array.from(select.options).some((option) =>
+    option.value === assignedTwoStageId),
+  "The assigned copy should be independently removable without changing its source.");
+  select.value = savedState.twoStageRecordId;
+  select.dispatchEvent(new Event("change", { bubbles: true }));
+  remove.click();
+  await waitFor(() => select.options.length === 3 && !Array.from(select.options).some((option) =>
+    option.value === savedState.twoStageRecordId),
+  "Removing the two-stage source should restore the prior preset count.");
 
   select.value = savedState.recordId;
   select.dispatchEvent(new Event("change", { bubbles: true }));
@@ -1204,5 +1297,6 @@ async function run() {
 }
 
 if (sessionStorage.getItem(TEST_STATE_KEY) === null) await seedLegacyDatabase();
+result.textContent = "phase: test module loaded";
 const { presetLibraryReady } = await import("./preset_library.js");
 void run();
