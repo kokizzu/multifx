@@ -61884,6 +61884,7 @@ async function runEuclideanDelayBrowserSmokeTest(
       euclideanDelayControls[8]?.value,
       euclideanDelayControls[9]?.checked,
     ].join(",");
+    const preallocatedMemoryBytes = effectMemory[effectIndex];
     if (row?.dataset.category !== "delay" ||
         row.querySelector(".effect-category-tag")?.textContent.trim() !== "Delay" ||
         !row.querySelector(".effect-name")?.textContent.startsWith("Euclidean Delay") ||
@@ -61892,7 +61893,8 @@ async function runEuclideanDelayBrowserSmokeTest(
         DEFAULT_PARAMETERS.euclideanDelay.join(",") !== defaults ||
         uiDefaults !== "125,8,3,0,0.25,25,0,20,20000,false" ||
         euclideanDelayControls[9].checked ||
-        effectMemory[effectIndex] !== 0) {
+        !Number.isSafeInteger(preallocatedMemoryBytes) ||
+        preallocatedMemoryBytes <= 0) {
       throw new Error(`Euclidean Delay picker/default/memory check failed: category=${row?.dataset.category}, parameters=${DEFAULT_PARAMETERS.euclideanDelay.join(",")}, memory=${effectMemory.length}/${effectMemory[effectIndex]}.`);
     }
     for (const [control, minimum, maximum] of [
@@ -62047,8 +62049,8 @@ async function runEuclideanDelayBrowserSmokeTest(
 
     const activeParameters = [40, 4, 1, 0, 0.35, 1, 0, 20, 20000, 0];
     const wet = await capture(true, activeParameters);
-    if (effectMemory[effectIndex] <= 0) {
-      throw new Error("Euclidean Delay memory was not reported after enabling its lazily allocated buffer.");
+    if (effectMemory[effectIndex] !== preallocatedMemoryBytes) {
+      throw new Error(`Euclidean Delay changed its prepared buffer allocation on first use: before=${preallocatedMemoryBytes}, after=${effectMemory[effectIndex]}.`);
     }
     if (euclideanDelayControls[2].max !== "4" ||
         euclideanDelayControls[3].max !== "3") {
@@ -69480,6 +69482,25 @@ async function runBrowserSelfTest() {
     if (!tunerReadingOutput.textContent.startsWith("A4")) {
       throw new Error(`Browser tuner UI did not display A4: ${tunerReadingOutput.textContent}`);
     }
+    // The tuner fixture is intentionally only 0.5 seconds long. Restore the
+    // original local guitar DI and a clean bypassed chain before later effect
+    // Play smokes, which compare against a 1-second native reference.
+    fileInput.files = transfer.files;
+    tunerReference.value = "440";
+    updateTunerSettings();
+    const smokeBaselineEnabled = Array.from(
+      { length: EFFECT_NAMES.length }, () => false,
+    );
+    [...document.querySelectorAll("[data-effect]")].forEach((box, index) => {
+      box.checked = smokeBaselineEnabled[index];
+    });
+    testResult.textContent = "Restoring local prerecorded guitar audio…";
+    const restoreOptions = { ...testOptions, enabled: smokeBaselineEnabled };
+    await loadFile(file, restoreOptions);
+    await setupProcessor(restoreOptions);
+    await processorReady;
+    await ensureConvolutionIRLoaded();
+    await ensureCabinetIRLoaded();
     testResult.textContent = "Checking HeadRush BBD modes with local guitar playback…";
     const headRushBbdModeSmoke = await runHeadRushBbdModeBrowserSmokeTest(
       reference, captureView, captureBuffer,
