@@ -137,8 +137,8 @@ effects do not close a ToneGrid source item without an item-level comparison;
 the AGPL source and separately licensed captures, presets, models, and media
 remain outside this implementation.
 
-The 2026-12-21 GitHub API check confirms that `gbenselum/tonegrid-source` main
-still resolves to pinned commit `d1c6c58d9d4c36f3e6686228d0570c43df66004e`.
+The 2026-12-22 `git ls-remote` check confirms that `gbenselum/tonegrid-source`
+main still resolves to pinned commit `d1c6c58d9d4c36f3e6686228d0570c43df66004e`.
 That repository's README names `tonegrid/tonegrid-source` as the source home,
 but the named GitHub repository URL returned 404 during the same check. The
 relationship is unverified, so the supplied repository remains a pinned
@@ -146,6 +146,16 @@ feature-reference snapshot rather than independently confirmed canonical
 source. Multifx adopts project-feasible behavior through independent
 implementations; no ToneGrid code, vendor tree, workflow, or content asset is
 copied.
+
+The browser production NAM path now routes the bounded two-slot WasmChain API
+through slot-indexed AudioWorklet load, compensation, Tone Tilt, and
+enable/bypass messages. Local Guitar-TECHS testing with A2 Full and Lite
+variants verifies independent state, third-slot rejection, 256-frame audible
+transitions, and a 117,560 B combined model-memory lower bound. The 1 ms browser
+timer quantizes callback timing and does not establish a precise deadline. Both
+slots use the same local A2 capture; the visible NAM panel and saved-preset
+schema still expose one slot, and ToneGrid's broader graph has more slots and
+placement options than this browser route.
 
 The standalone browser RECORD editor now previews the exact already-rendered
 processed WAV Blob offered for download. It does not open live guitar input,

@@ -2362,6 +2362,24 @@ verify-tonegrid-browser-multi-nam-checkpoint:
 test-tonegrid-browser-multi-nam-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_browser_multi_nam_checkpoint.py
 
+# Production browser two-slot NAM AudioWorklet routing, separate from the
+# visible controls and saved-preset/library work still in progress.
+.PHONY: plan-tonegrid-browser-multi-nam-worklet-checkpoint \
+	apply-tonegrid-browser-multi-nam-worklet-checkpoint \
+	verify-tonegrid-browser-multi-nam-worklet-checkpoint \
+	test-tonegrid-browser-multi-nam-worklet-checkpoint
+plan-tonegrid-browser-multi-nam-worklet-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_multi_nam_worklet_checkpoint.py plan
+
+apply-tonegrid-browser-multi-nam-worklet-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_multi_nam_worklet_checkpoint.py apply
+
+verify-tonegrid-browser-multi-nam-worklet-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_multi_nam_worklet_checkpoint.py verify
+
+test-tonegrid-browser-multi-nam-worklet-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_browser_multi_nam_worklet_checkpoint.py
+
 # Native A2 NAM runtime research ledger, separate from host integration work.
 .PHONY: plan-tonegrid-nam-runtime-checkpoint \
 	apply-tonegrid-nam-runtime-checkpoint \
