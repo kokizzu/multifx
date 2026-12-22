@@ -741,13 +741,15 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     this.disposed = false;
     this.chain = 0;
     this.module = null;
-    this.namModelLoaded = false;
-    this.namModelEnabled = false;
-    this.namModelQuality = "full";
-    this.namSlimmableQualityApplied = false;
-    this.namInputCompensationDb = 0;
-    this.namToneTiltGainDb = 0;
-    this.namPostProcessing = { ...NAM_POST_PROCESSING_DEFAULTS };
+    this.namSlots = Array.from({ length: 2 }, () => ({
+      loaded: false,
+      enabled: false,
+      modelQuality: "full",
+      slimmableQualityApplied: false,
+      inputCompensationDb: 0,
+      toneTiltGainDb: 0,
+      postProcessing: { ...NAM_POST_PROCESSING_DEFAULTS },
+    }));
     this.pendingLooperLayerImport = null;
     this.pendingLooperSlotImport = null;
     this.completedLooperSlotImport = null;
@@ -2213,34 +2215,46 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     }
   }
 
+  getNamSlotState(slotIndex) {
+    return Number.isInteger(slotIndex) && slotIndex >= 0 &&
+      slotIndex < this.namSlots.length
+      ? this.namSlots[slotIndex] : null;
+  }
+
   loadNamModelDocument(message) {
+    const slotIndex = message.slotIndex === undefined ? 0 : message.slotIndex;
+    const slotState = this.getNamSlotState(slotIndex);
     const requestId = Number(message.requestId);
     const documentBuffer = message.buffer;
     const requestedInputCompensationDb =
-      message.inputCompensationDb === undefined
-        ? this.namInputCompensationDb : message.inputCompensationDb;
+      message.inputCompensationDb === undefined && slotState
+        ? slotState.inputCompensationDb : message.inputCompensationDb;
     const requestedToneTiltGainDb =
-      message.toneTiltGainDb === undefined
-        ? this.namToneTiltGainDb : message.toneTiltGainDb;
+      message.toneTiltGainDb === undefined && slotState
+        ? slotState.toneTiltGainDb : message.toneTiltGainDb;
     const requestedModelQuality = message.modelQuality === undefined
       ? "full" : message.modelQuality;
     const requestedModelFileSha256 = message.modelFileSha256 === undefined
       ? "" : message.modelFileSha256;
-    const requestedNamPostProcessing = message.namPostProcessing === undefined
-      ? this.namPostProcessing : message.namPostProcessing;
-    if (!this.ready || !this.module || !this.chain || !this.module.HEAPU8 ||
-        typeof this.module._tf_chain_load_nam_document_with_post_processing !== "function" ||
-        typeof this.module._tf_chain_nam_slimmable_quality_applied !== "function" ||
-        typeof this.module._tf_chain_set_nam_tone_tilt_gain_db !== "function") {
+    const requestedNamPostProcessing = message.namPostProcessing === undefined && slotState
+      ? slotState.postProcessing : message.namPostProcessing;
+    if (!slotState || !this.ready || !this.module || !this.chain ||
+        !this.module.HEAPU8 ||
+        typeof this.module._tf_chain_load_nam_slot_document_with_post_processing !== "function" ||
+        typeof this.module._tf_chain_nam_slot_slimmable_quality_applied !== "function" ||
+        typeof this.module._tf_chain_set_nam_slot_tone_tilt_gain_db !== "function") {
       this.port.postMessage({
         type: "nam-model-load-result", requestId, accepted: false,
-        message: "The shared NAM audio chain is not ready.",
+        slotIndex,
+        message: slotState ? "The shared NAM audio chain is not ready."
+          : "NAM slot index is outside the supported range.",
       });
       return;
     }
     if (requestedModelQuality !== "full" && requestedModelQuality !== "lite") {
       this.port.postMessage({
         type: "nam-model-load-result", requestId, accepted: false,
+        slotIndex,
         message: "NAM model quality must be Full or Lite.",
       });
       return;
@@ -2250,6 +2264,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
          !/^[0-9a-f]{64}$/.test(requestedModelFileSha256))) {
       this.port.postMessage({
         type: "nam-model-load-result", requestId, accepted: false,
+        slotIndex,
         message: "NAM model identity must be a lowercase SHA-256 digest.",
       });
       return;
@@ -2258,6 +2273,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         !/^[0-9a-f]{64}$/.test(requestedModelFileSha256)) {
       this.port.postMessage({
         type: "nam-model-load-result", requestId, accepted: false,
+        slotIndex,
         message: "Lite quality requires the exact SHA-256 of the selected NAM file.",
       });
       return;
@@ -2265,6 +2281,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     if (this.active) {
       this.port.postMessage({
         type: "nam-model-load-result", requestId, accepted: false,
+        slotIndex,
         message: "Stop playback before loading or replacing a NAM model.",
       });
       return;
@@ -2274,6 +2291,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         documentBuffer.byteLength > 16 * 1024 * 1024) {
       this.port.postMessage({
         type: "nam-model-load-result", requestId, accepted: false,
+        slotIndex,
         message: "Choose a non-empty NAM document no larger than 16 MiB.",
       });
       return;
@@ -2283,6 +2301,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         requestedInputCompensationDb < -24 || requestedInputCompensationDb > 24) {
       this.port.postMessage({
         type: "nam-model-load-result", requestId, accepted: false,
+        slotIndex,
         message: "NAM input compensation must be finite and between -24 and +24 dB.",
       });
       return;
@@ -2292,6 +2311,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         requestedToneTiltGainDb < -6 || requestedToneTiltGainDb > 6) {
       this.port.postMessage({
         type: "nam-model-load-result", requestId, accepted: false,
+        slotIndex,
         message: "Per-NAM Tone Tilt must be finite and between -6 and +6 dB.",
       });
       return;
@@ -2299,6 +2319,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     if (!validNamPostProcessingSettings(requestedNamPostProcessing)) {
       this.port.postMessage({
         type: "nam-model-load-result", requestId, accepted: false,
+        slotIndex,
         message: "NAM normalization and Amp EQ settings are invalid.",
       });
       return;
@@ -2338,20 +2359,20 @@ class TabletFxProcessor extends AudioWorkletProcessor {
             requestedModelFileSha256.charCodeAt(index);
         }
       }
-      accepted = this.module._tf_chain_load_nam_document_with_post_processing(
-        this.chain, pointer, documentBuffer.byteLength,
+      accepted = this.module._tf_chain_load_nam_slot_document_with_post_processing(
+        this.chain, slotIndex, pointer, documentBuffer.byteLength,
         settingsPointer, postProcessingValues.length,
         requestedModelQuality === "lite" ? 1 : 0,
         modelIdentityPointer, modelIdentityLength,
       ) === 1;
-      if (accepted && this.module._tf_chain_set_nam_input_compensation_db(
-        this.chain, requestedInputCompensationDb,
+      if (accepted && this.module._tf_chain_set_nam_slot_input_compensation_db(
+        this.chain, slotIndex, requestedInputCompensationDb,
       ) !== 1) {
         accepted = false;
         failureMessage = "The loaded NAM model rejected input compensation.";
       }
-      if (accepted && this.module._tf_chain_set_nam_tone_tilt_gain_db(
-        this.chain, requestedToneTiltGainDb,
+      if (accepted && this.module._tf_chain_set_nam_slot_tone_tilt_gain_db(
+        this.chain, slotIndex, requestedToneTiltGainDb,
       ) !== 1) {
         accepted = false;
         failureMessage = "The loaded NAM model rejected per-pedal Tone Tilt.";
@@ -2370,136 +2391,175 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       if (pointer) this.module._free(pointer);
     }
     if (accepted) {
-      this.namModelLoaded = true;
-      this.namModelEnabled = false;
-      this.namModelQuality = requestedModelQuality;
-      this.namSlimmableQualityApplied =
-        this.module._tf_chain_nam_slimmable_quality_applied(this.chain) === 1;
-      this.namInputCompensationDb = requestedInputCompensationDb;
-      this.namToneTiltGainDb = requestedToneTiltGainDb;
-      this.namPostProcessing = { ...requestedNamPostProcessing };
+      slotState.loaded = true;
+      slotState.enabled = false;
+      slotState.modelQuality = requestedModelQuality;
+      slotState.slimmableQualityApplied =
+        this.module._tf_chain_nam_slot_slimmable_quality_applied(
+          this.chain, slotIndex,
+        ) === 1;
+      slotState.inputCompensationDb = requestedInputCompensationDb;
+      slotState.toneTiltGainDb = requestedToneTiltGainDb;
+      slotState.postProcessing = { ...requestedNamPostProcessing };
     }
     this.port.postMessage({
       type: "nam-model-load-result", requestId, accepted,
+      slotIndex,
       message: accepted ? "NAM model loaded and starts bypassed." : failureMessage,
-      enabled: this.namModelEnabled,
-      modelQuality: this.namModelQuality,
-      slimmableQualityApplied: this.namSlimmableQualityApplied,
-      inputCompensationDb: this.namInputCompensationDb,
-      toneTiltGainDb: this.namToneTiltGainDb,
-      namPostProcessing: { ...this.namPostProcessing },
+      slotLoaded: slotState.loaded,
+      slotEnabled: slotState.enabled,
+      enabled: slotState.enabled,
+      modelQuality: slotState.modelQuality,
+      slimmableQualityApplied: slotState.slimmableQualityApplied,
+      inputCompensationDb: slotState.inputCompensationDb,
+      toneTiltGainDb: slotState.toneTiltGainDb,
+      namPostProcessing: { ...slotState.postProcessing },
+      slotMemoryBytes: accepted
+        ? this.module._tf_chain_nam_slot_memory_lower_bound_bytes(
+          this.chain, slotIndex,
+        ) : 0,
       modelMemoryBytes: accepted
         ? this.module._tf_chain_nam_memory_lower_bound_bytes(this.chain) : 0,
+      activeNamSlotCount: this.module._tf_chain_active_nam_slot_count(this.chain),
       chainMemoryBytes: this.module._tf_chain_memory_bytes(this.chain),
       wasmMemoryBytes: this.module.HEAPF32.buffer.byteLength,
     });
   }
 
   setNamModelEnabled(message) {
+    const slotIndex = message.slotIndex === undefined ? 0 : message.slotIndex;
+    const slotState = this.getNamSlotState(slotIndex);
     const requestId = Number(message.requestId);
     const enabled = message.enabled === true;
-    const available = this.ready && this.module && this.chain &&
-      typeof this.module._tf_chain_set_nam_enabled === "function";
-    const accepted = Boolean(available && this.module._tf_chain_set_nam_enabled(
-      this.chain, enabled ? 1 : 0,
-    ) === 1);
-    if (accepted) this.namModelEnabled = enabled;
+    const available = Boolean(slotState && this.ready && this.module && this.chain &&
+      typeof this.module._tf_chain_set_nam_slot_enabled === "function");
+    const accepted = Boolean(available &&
+      this.module._tf_chain_set_nam_slot_enabled(
+        this.chain, slotIndex, enabled ? 1 : 0,
+      ) === 1);
+    if (accepted) slotState.enabled = enabled;
     const errorPointer = !accepted && available
       ? this.module._tf_chain_nam_last_error_message(this.chain) : 0;
     this.port.postMessage({
-      type: "nam-model-enable-result", requestId, accepted,
-      enabled: this.namModelEnabled,
+      type: "nam-model-enable-result", requestId, accepted, slotIndex,
+      enabled: slotState ? slotState.enabled : false,
+      slotEnabled: slotState ? slotState.enabled : false,
+      activeNamSlotCount: available
+        ? this.module._tf_chain_active_nam_slot_count(this.chain) : 0,
       captureSampleCount: this.captureOffset,
       statsSequence: this.stats ? Atomics.load(this.stats, 0) : 0,
       message: accepted ? "NAM enable state applied with the existing 256-frame transition."
         : errorPointer ? this.module.UTF8ToString(errorPointer)
-          : "Load a NAM model before enabling the NAM stage.",
+          : "Load a NAM model into this slot before enabling it.",
       modelMemoryBytes: available
         ? this.module._tf_chain_nam_memory_lower_bound_bytes(this.chain) : 0,
+      slotMemoryBytes: available
+        ? this.module._tf_chain_nam_slot_memory_lower_bound_bytes(
+          this.chain, slotIndex,
+        ) : 0,
       chainMemoryBytes: available ? this.module._tf_chain_memory_bytes(this.chain) : 0,
       wasmMemoryBytes: available ? this.module.HEAPF32.buffer.byteLength : 0,
     });
   }
 
   setNamModelInputCompensation(message) {
+    const slotIndex = message.slotIndex === undefined ? 0 : message.slotIndex;
+    const slotState = this.getNamSlotState(slotIndex);
     const requestId = Number(message.requestId);
     const value = message.inputCompensationDb;
-    const available = this.ready && this.module && this.chain &&
-      this.namModelLoaded &&
-      typeof this.module._tf_chain_set_nam_input_compensation_db === "function";
+    const available = Boolean(slotState && this.ready && this.module && this.chain &&
+      slotState.loaded &&
+      typeof this.module._tf_chain_set_nam_slot_input_compensation_db === "function");
     const valid = typeof value === "number" && Number.isFinite(value) &&
       value >= -24 && value <= 24;
-    const previousValue = this.namInputCompensationDb;
+    const previousValue = slotState ? slotState.inputCompensationDb : 0;
     const accepted = Boolean(available && valid &&
-      this.module._tf_chain_set_nam_input_compensation_db(this.chain, value) === 1);
-    if (accepted) this.namInputCompensationDb = value;
+      this.module._tf_chain_set_nam_slot_input_compensation_db(
+        this.chain, slotIndex, value,
+      ) === 1);
+    if (accepted) slotState.inputCompensationDb = value;
     const errorPointer = !accepted && available && valid
       ? this.module._tf_chain_nam_last_error_message(this.chain) : 0;
     this.port.postMessage({
       type: "nam-model-input-compensation-result", requestId, accepted,
-      inputCompensationDb: this.namInputCompensationDb,
+      slotIndex,
+      inputCompensationDb: slotState ? slotState.inputCompensationDb : 0,
       transitionFrames: accepted && value !== previousValue ? 256 : 0,
       captureSampleCount: this.captureOffset,
       statsSequence: this.stats ? Atomics.load(this.stats, 0) : 0,
       modelMemoryBytes: available
         ? this.module._tf_chain_nam_memory_lower_bound_bytes(this.chain) : 0,
+      slotMemoryBytes: available
+        ? this.module._tf_chain_nam_slot_memory_lower_bound_bytes(
+          this.chain, slotIndex,
+        ) : 0,
       chainMemoryBytes: available ? this.module._tf_chain_memory_bytes(this.chain) : 0,
       wasmMemoryBytes: available ? this.module.HEAPF32.buffer.byteLength : 0,
       message: accepted ? "NAM compensation target accepted with a 256-frame input ramp."
         : errorPointer ? this.module.UTF8ToString(errorPointer)
-          : "Load a NAM model and choose compensation from -24 to +24 dB.",
+          : "Load a NAM model into this slot and choose compensation from -24 to +24 dB.",
     });
   }
 
   setNamModelToneTilt(message) {
+    const slotIndex = message.slotIndex === undefined ? 0 : message.slotIndex;
+    const slotState = this.getNamSlotState(slotIndex);
     const requestId = Number(message.requestId);
     const value = message.toneTiltGainDb;
-    const available = this.ready && this.module && this.chain &&
-      this.namModelLoaded &&
-      typeof this.module._tf_chain_set_nam_tone_tilt_gain_db === "function";
+    const available = Boolean(slotState && this.ready && this.module && this.chain &&
+      slotState.loaded &&
+      typeof this.module._tf_chain_set_nam_slot_tone_tilt_gain_db === "function");
     const valid = typeof value === "number" && Number.isFinite(value) &&
       value >= -6 && value <= 6;
-    const previousValue = this.namToneTiltGainDb;
+    const previousValue = slotState ? slotState.toneTiltGainDb : 0;
     const accepted = Boolean(available && valid &&
-      this.module._tf_chain_set_nam_tone_tilt_gain_db(this.chain, value) === 1);
-    if (accepted) this.namToneTiltGainDb = value;
+      this.module._tf_chain_set_nam_slot_tone_tilt_gain_db(
+        this.chain, slotIndex, value,
+      ) === 1);
+    if (accepted) slotState.toneTiltGainDb = value;
     const errorPointer = !accepted && available && valid
       ? this.module._tf_chain_nam_last_error_message(this.chain) : 0;
     this.port.postMessage({
       type: "nam-model-tone-tilt-result", requestId, accepted,
-      toneTiltGainDb: this.namToneTiltGainDb,
+      slotIndex,
+      toneTiltGainDb: slotState ? slotState.toneTiltGainDb : 0,
       transitionFrames: accepted && value !== previousValue
         ? Math.round((globalThis.sampleRate || 48000) * 0.020) : 0,
       captureSampleCount: this.captureOffset,
       statsSequence: this.stats ? Atomics.load(this.stats, 0) : 0,
       modelMemoryBytes: available
         ? this.module._tf_chain_nam_memory_lower_bound_bytes(this.chain) : 0,
+      slotMemoryBytes: available
+        ? this.module._tf_chain_nam_slot_memory_lower_bound_bytes(
+          this.chain, slotIndex,
+        ) : 0,
       chainMemoryBytes: available ? this.module._tf_chain_memory_bytes(this.chain) : 0,
       wasmMemoryBytes: available ? this.module.HEAPF32.buffer.byteLength : 0,
       message: accepted ? "Per-NAM Tone Tilt target accepted with a 20 ms ramp."
         : errorPointer ? this.module.UTF8ToString(errorPointer)
-          : "Load a NAM model and choose Tone Tilt from -6 to +6 dB.",
+          : "Load a NAM model into this slot and choose Tone Tilt from -6 to +6 dB.",
     });
   }
 
-  applyNamPostProcessingSettings(value, toneTiltGainDb) {
-    const available = this.ready && this.module && this.chain &&
-      this.namModelLoaded &&
-      typeof this.module._tf_chain_set_nam_post_processing === "function" &&
-      typeof this.module._tf_chain_nam_post_processing_transition_frames === "function";
+  applyNamPostProcessingSettings(value, toneTiltGainDb, slotIndex = 0) {
+    const slotState = this.getNamSlotState(slotIndex);
+    const available = Boolean(slotState && this.ready && this.module && this.chain &&
+      slotState.loaded &&
+      typeof this.module._tf_chain_set_nam_slot_post_processing === "function" &&
+      typeof this.module._tf_chain_nam_slot_post_processing_transition_frames === "function");
     if (!available || !validNamPostProcessingSettings(value)) {
       return { accepted: false, transitionFrames: 0,
         message: "The NAM model or its normalization/Amp EQ controls are unavailable." };
     }
     const changed = !equalNamPostProcessingSettings(
-      this.namPostProcessing, value,
-    ) || toneTiltGainDb !== this.namToneTiltGainDb;
+      slotState.postProcessing, value,
+    ) || toneTiltGainDb !== slotState.toneTiltGainDb;
     if (!changed) {
       return { accepted: true, transitionFrames: 0,
-        namPostProcessing: { ...this.namPostProcessing } };
+        namPostProcessing: { ...slotState.postProcessing } };
     }
-    if (this.module._tf_chain_nam_post_processing_transition_frames(
-      this.chain,
+    if (this.module._tf_chain_nam_slot_post_processing_transition_frames(
+      this.chain, slotIndex,
     ) > 0) {
       return { accepted: false, transitionFrames: 0,
         message: "Wait for the current NAM output processing fade to finish." };
@@ -2516,20 +2576,20 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     let accepted = false;
     try {
       this.module.HEAPF32.set(values, pointer >>> 2);
-      accepted = this.module._tf_chain_set_nam_post_processing(
-        this.chain, pointer, values.length,
+      accepted = this.module._tf_chain_set_nam_slot_post_processing(
+        this.chain, slotIndex, pointer, values.length,
       ) === 1;
     } finally {
       this.module._free(pointer);
     }
-    if (accepted) this.namPostProcessing = { ...value };
+    if (accepted) slotState.postProcessing = { ...value };
     const errorPointer = !accepted
       ? this.module._tf_chain_nam_last_error_message(this.chain) : 0;
     return {
       accepted,
       transitionFrames: accepted
         ? Math.round((globalThis.sampleRate || 48000) * 0.025) : 0,
-      namPostProcessing: { ...this.namPostProcessing },
+      namPostProcessing: { ...slotState.postProcessing },
       message: accepted
         ? "NAM normalization/Amp EQ applied with a 25 ms crossfade."
         : errorPointer
@@ -3391,36 +3451,39 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       const requestedNamToneTiltGainDb = message.namToneTiltGainDb;
       const requestedNamPostProcessing = message.namPostProcessing;
       const requestedOutputDsp = message.outputDsp;
+      const namSlot0 = this.namSlots[0];
       const namInputCompensationValid = !hasNamInputCompensation || (
         typeof requestedNamInputCompensationDb === "number" &&
         Number.isFinite(requestedNamInputCompensationDb) &&
         requestedNamInputCompensationDb >= -24 &&
         requestedNamInputCompensationDb <= 24 &&
-        (this.namModelLoaded || requestedNamInputCompensationDb === 0)
+        (namSlot0.loaded || requestedNamInputCompensationDb === 0)
       );
       const namToneTiltValid = !hasNamToneTilt || (
         typeof requestedNamToneTiltGainDb === "number" &&
         Number.isFinite(requestedNamToneTiltGainDb) &&
         requestedNamToneTiltGainDb >= -6 &&
         requestedNamToneTiltGainDb <= 6 &&
-        (this.namModelLoaded || requestedNamToneTiltGainDb === 0)
+        (namSlot0.loaded || requestedNamToneTiltGainDb === 0)
       );
       const namPostProcessingValid = !hasNamPostProcessing || (
-        this.namModelLoaded &&
+        namSlot0.loaded &&
         validNamPostProcessingSettings(requestedNamPostProcessing) &&
-        typeof this.module._tf_chain_set_nam_post_processing === "function" &&
-        typeof this.module._tf_chain_nam_post_processing_transition_frames === "function"
+        typeof this.module._tf_chain_set_nam_slot_post_processing === "function" &&
+        typeof this.module._tf_chain_nam_slot_post_processing_transition_frames === "function"
       );
       const namPostProcessingChanged = hasNamPostProcessing &&
         validNamPostProcessingSettings(requestedNamPostProcessing) &&
         !equalNamPostProcessingSettings(
-          this.namPostProcessing, requestedNamPostProcessing,
+          namSlot0.postProcessing, requestedNamPostProcessing,
         );
       const namPostProcessingTransitionPending =
-        namPostProcessingChanged && this.namModelLoaded &&
+        namPostProcessingChanged && namSlot0.loaded &&
         this.module && this.chain &&
-        typeof this.module._tf_chain_nam_post_processing_transition_frames === "function" &&
-        this.module._tf_chain_nam_post_processing_transition_frames(this.chain) > 0;
+        typeof this.module._tf_chain_nam_slot_post_processing_transition_frames === "function" &&
+        this.module._tf_chain_nam_slot_post_processing_transition_frames(
+          this.chain, 0,
+        ) > 0;
       const outputDspValid = !hasOutputDsp ||
         validOutputDspSettings(requestedOutputDsp, this.channels);
       const hasObject = (value) => value !== null &&
@@ -3660,7 +3723,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         accepted = false;
         failedField = "namEnabled";
       }
-      if (accepted && requestedNamEnabled === true && !this.namModelLoaded) {
+      if (accepted && requestedNamEnabled === true && !namSlot0.loaded) {
         accepted = false;
         failedField = "namEnabled";
       }
@@ -3791,43 +3854,43 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         }
       }
       if (accepted && hasNamEnabled &&
-          requestedNamEnabled !== this.namModelEnabled) {
-        if (this.module._tf_chain_set_nam_enabled(
-          this.chain, requestedNamEnabled ? 1 : 0,
+          requestedNamEnabled !== namSlot0.enabled) {
+        if (this.module._tf_chain_set_nam_slot_enabled(
+          this.chain, 0, requestedNamEnabled ? 1 : 0,
         ) !== 1) {
           accepted = false;
           failedField = "namEnabled";
           rollbackSucceeded = false;
         } else {
-          this.namModelEnabled = requestedNamEnabled;
+          namSlot0.enabled = requestedNamEnabled;
           namChanged = true;
         }
       }
       let namInputCompensationTransitionFrames = 0;
       if (accepted && hasNamInputCompensation &&
-          requestedNamInputCompensationDb !== this.namInputCompensationDb) {
-        if (this.module._tf_chain_set_nam_input_compensation_db(
-          this.chain, requestedNamInputCompensationDb,
+          requestedNamInputCompensationDb !== namSlot0.inputCompensationDb) {
+        if (this.module._tf_chain_set_nam_slot_input_compensation_db(
+          this.chain, 0, requestedNamInputCompensationDb,
         ) !== 1) {
           accepted = false;
           failedField = "namInputCompensationDb";
           rollbackSucceeded = false;
         } else {
-          this.namInputCompensationDb = requestedNamInputCompensationDb;
+          namSlot0.inputCompensationDb = requestedNamInputCompensationDb;
           namInputCompensationTransitionFrames = 256;
         }
       }
       let namToneTiltTransitionFrames = 0;
       if (accepted && hasNamToneTilt &&
-          requestedNamToneTiltGainDb !== this.namToneTiltGainDb) {
-        if (this.module._tf_chain_set_nam_tone_tilt_gain_db(
-          this.chain, requestedNamToneTiltGainDb,
+          requestedNamToneTiltGainDb !== namSlot0.toneTiltGainDb) {
+        if (this.module._tf_chain_set_nam_slot_tone_tilt_gain_db(
+          this.chain, 0, requestedNamToneTiltGainDb,
         ) !== 1) {
           accepted = false;
           failedField = "namToneTiltGainDb";
           rollbackSucceeded = false;
         } else {
-          this.namToneTiltGainDb = requestedNamToneTiltGainDb;
+          namSlot0.toneTiltGainDb = requestedNamToneTiltGainDb;
           namToneTiltTransitionFrames = Math.round(
             (globalThis.sampleRate || 48000) * 0.020,
           );
@@ -3837,7 +3900,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       if (accepted && hasNamPostProcessing) {
         const postProcessingResult = this.applyNamPostProcessingSettings(
           requestedNamPostProcessing,
-          hasNamToneTilt ? requestedNamToneTiltGainDb : this.namToneTiltGainDb,
+          hasNamToneTilt ? requestedNamToneTiltGainDb : namSlot0.toneTiltGainDb,
         );
         if (!postProcessingResult.accepted) {
           accepted = false;
@@ -3861,13 +3924,13 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         failedField,
         changedCount,
         namChanged,
-        namEnabled: this.namModelEnabled,
+        namEnabled: namSlot0.enabled,
         namTransitionFrames: namChanged ? 256 : 0,
-        namInputCompensationDb: this.namInputCompensationDb,
+        namInputCompensationDb: namSlot0.inputCompensationDb,
         namInputCompensationTransitionFrames,
-        namToneTiltGainDb: this.namToneTiltGainDb,
+        namToneTiltGainDb: namSlot0.toneTiltGainDb,
         namToneTiltTransitionFrames,
-        namPostProcessing: { ...this.namPostProcessing },
+        namPostProcessing: { ...namSlot0.postProcessing },
         namPostProcessingTransitionFrames,
         rollbackSucceeded,
         captureSampleCount: this.captureOffset,

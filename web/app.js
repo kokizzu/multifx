@@ -49874,7 +49874,8 @@ async function runNamModelWorkletBrowserSmokeTest(
   const attachmentSaveStartedAt = performance.now();
   presetLibrarySave.click();
   const saveDeadline = performance.now() + 10000;
-  while (presetLibrarySelect.options.length <= attachmentRecordsBeforeSave &&
+  while ((presetLibrarySelect.options.length <= attachmentRecordsBeforeSave ||
+          !presetLibraryStatus.textContent.includes("separate local NAM attachment")) &&
          performance.now() < saveDeadline) {
     if (presetLibraryStatus.textContent.startsWith("Could not") ||
         presetLibraryStatus.textContent.includes("limit is")) {
@@ -50060,6 +50061,151 @@ async function runNamModelWorkletBrowserSmokeTest(
     throw new Error(`Lite playback or active quality-change rejection failed finite audio, callback timing, bypass, memory, or Worklet invariants: ${JSON.stringify({ activeQualityChange, quality: namModelQuality, selector: namModelQualityInput.value, outputRms: liteQualityOutputRms, liteQualityLoad, enabled: namModelDesiredEnabled, sameWorklet: workletNode === nodeAtStart })}.`);
   }
 
+  const slot0ModelMemoryBytes = namModelMemoryBytes;
+  const secondSlotBytes = modelBytes.slice(0);
+  const secondSlotLoad = await requestNamModelMessage("nam-model-load", {
+    slotIndex: 1,
+    buffer: secondSlotBytes,
+    inputCompensationDb: 0,
+    toneTiltGainDb: 0,
+    modelFileSha256: exactModelHash,
+    modelQuality: "full",
+    namPostProcessing: { ...namPostProcessing },
+  }, [secondSlotBytes]);
+  if (secondSlotLoad.slotIndex !== 1 || secondSlotLoad.slotLoaded !== true ||
+      secondSlotLoad.slotEnabled !== false || secondSlotLoad.modelQuality !== "full" ||
+      secondSlotLoad.slotMemoryBytes <= 0 ||
+      secondSlotLoad.modelMemoryBytes !==
+        slot0ModelMemoryBytes + secondSlotLoad.slotMemoryBytes ||
+      secondSlotLoad.activeNamSlotCount !== 0 ||
+      workletNode !== nodeAtStart || activeSource !== null) {
+    throw new Error(`The production AudioWorklet did not load the second NAM slot independently: ${JSON.stringify({ secondSlotLoad, slot0ModelMemoryBytes, sameWorklet: workletNode === nodeAtStart })}.`);
+  }
+  const thirdSlotBytes = modelBytes.slice(0);
+  let thirdSlotRejected = false;
+  try {
+    await requestNamModelMessage("nam-model-load", {
+      slotIndex: 2,
+      buffer: thirdSlotBytes,
+      modelQuality: "full",
+      modelFileSha256: exactModelHash,
+      inputCompensationDb: 0,
+      toneTiltGainDb: 0,
+      namPostProcessing: { ...namPostProcessing },
+    }, [thirdSlotBytes]);
+  } catch (error) {
+    thirdSlotRejected = error instanceof Error &&
+      error.message.includes("NAM slot index is outside the supported range.");
+  }
+  if (!thirdSlotRejected) {
+    throw new Error("The production AudioWorklet accepted an unsupported third NAM slot.");
+  }
+
+  const slot0Compensation = await requestNamModelMessage(
+    "nam-model-input-compensation", {
+      slotIndex: 0,
+      inputCompensationDb: -3,
+    },
+  );
+  const slot1Compensation = await requestNamModelMessage(
+    "nam-model-input-compensation", {
+      slotIndex: 1,
+      inputCompensationDb: 4,
+    },
+  );
+  const slot0CompensationAfterSlot1 = await requestNamModelMessage(
+    "nam-model-input-compensation", {
+      slotIndex: 0,
+      inputCompensationDb: -3,
+    },
+  );
+  const slot0ToneTilt = await requestNamModelMessage(
+    "nam-model-tone-tilt", { slotIndex: 0, toneTiltGainDb: -2 },
+  );
+  const slot1ToneTilt = await requestNamModelMessage(
+    "nam-model-tone-tilt", { slotIndex: 1, toneTiltGainDb: 2 },
+  );
+  const slot0ToneTiltAfterSlot1 = await requestNamModelMessage(
+    "nam-model-tone-tilt", { slotIndex: 0, toneTiltGainDb: -2 },
+  );
+  if (slot0Compensation.inputCompensationDb !== -3 ||
+      slot1Compensation.inputCompensationDb !== 4 ||
+      slot0CompensationAfterSlot1.inputCompensationDb !== -3 ||
+      slot0ToneTilt.toneTiltGainDb !== -2 ||
+      slot1ToneTilt.toneTiltGainDb !== 2 ||
+      slot0ToneTiltAfterSlot1.toneTiltGainDb !== -2) {
+    throw new Error(`NAM slot settings were not isolated in the production AudioWorklet: ${JSON.stringify({ slot0Compensation, slot1Compensation, slot0CompensationAfterSlot1, slot0ToneTilt, slot1ToneTilt, slot0ToneTiltAfterSlot1 })}.`);
+  }
+
+  const dualSlotRun = await startCapture();
+  await waitForSamples(8192);
+  const slot1Enabled = await requestNamModelMessage(
+    "nam-model-enable", { slotIndex: 1, enabled: true },
+  );
+  await waitForSamples(16384);
+  const bothSlotsEnabled = await requestNamModelMessage(
+    "nam-model-enable", { slotIndex: 0, enabled: true },
+  );
+  await waitForSamples(24576);
+  const slot0Bypassed = await requestNamModelMessage(
+    "nam-model-enable", { slotIndex: 0, enabled: false },
+  );
+  await waitForSamples(32768);
+  const slot1Bypassed = await requestNamModelMessage(
+    "nam-model-enable", { slotIndex: 1, enabled: false },
+  );
+  await waitForSamples(40960);
+  const dualSlotCapture = await finishCapture(dualSlotRun.startSequence);
+  const dualSlotLoad = measureStage(
+    dualSlotCapture.startSequence, dualSlotCapture.endSequence,
+  );
+  const dualSlotTransitions = [
+    { slotIndex: 1, ...slot1Enabled },
+    { slotIndex: 0, ...bothSlotsEnabled },
+    { slotIndex: 0, ...slot0Bypassed },
+    { slotIndex: 1, ...slot1Bypassed },
+  ].map((transition) => {
+    const boundaryFrame = transition.captureSampleCount / 2;
+    const firstFrame = Math.max(0, boundaryFrame - 128);
+    const endFrame = Math.min(
+      dualSlotCapture.sampleCount / 2, boundaryFrame + 384,
+    );
+    let silentAudibleBlocks = 0;
+    for (let blockStart = Math.floor(firstFrame / 128) * 128;
+         blockStart < endFrame; blockStart += 128) {
+      const blockEnd = Math.min(endFrame, blockStart + 128);
+      if (inputRms(inputFirstFrame + blockStart,
+                   inputFirstFrame + blockEnd) > 1e-4 &&
+          outputRms(dualSlotCapture.samples, blockStart, blockEnd) < 1e-7) {
+        silentAudibleBlocks += 1;
+      }
+    }
+    return {
+      slotIndex: transition.slotIndex,
+      enabled: transition.enabled,
+      captureSampleCount: transition.captureSampleCount,
+      transitionFrames: 256,
+      activeNamSlotCount: transition.activeNamSlotCount,
+      silentAudibleBlocks,
+    };
+  });
+  if (dualSlotCapture.samples.some((sample) => !Number.isFinite(sample)) ||
+      outputRms(dualSlotCapture.samples, 0,
+        dualSlotCapture.sampleCount / 2) <= 1e-5 ||
+      dualSlotLoad.callbacks === 0 ||
+      dualSlotLoad.maximumCallbackBudgetPercent >= 100 ||
+      dualSlotTransitions.some((transition) =>
+        transition.silentAudibleBlocks !== 0 ||
+        !Number.isInteger(transition.captureSampleCount) ||
+        transition.captureSampleCount % 2 !== 0) ||
+      slot1Enabled.activeNamSlotCount !== 1 ||
+      bothSlotsEnabled.activeNamSlotCount !== 2 ||
+      slot0Bypassed.activeNamSlotCount !== 1 ||
+      slot1Bypassed.activeNamSlotCount !== 0 ||
+      workletNode !== nodeAtStart || activeSource !== null) {
+    throw new Error(`The two-slot production Worklet path missed its callback budget, produced silent/non-finite audio, lost independent bypass state, or restarted playback: ${JSON.stringify({ dualSlotLoad, dualSlotTransitions, nonFiniteSamples: dualSlotCapture.samples.filter((sample) => !Number.isFinite(sample)).length, outputRms: outputRms(dualSlotCapture.samples, 0, dualSlotCapture.sampleCount / 2), sameWorklet: workletNode === nodeAtStart })}.`);
+  }
+
   return {
     model: "vendored NeuralAmpModelerCore example A2.nam",
     localModelBytes: modelBytes.byteLength,
@@ -50156,6 +50302,24 @@ async function runNamModelWorkletBrowserSmokeTest(
         modelLowerBoundBytes: namModelMemoryBytes,
       },
       samples: { full: fullQualityCapture.sampleCount, lite: liteQualityCapture.sampleCount },
+    },
+    twoSlotWorklet: {
+      slots: 2,
+      thirdSlotRejected: true,
+      modelFilesAreDistinct: false,
+      note: "The production runtime currently has one locally supported NAM capture fixture; both slots use A2.nam, with slot 0 Lite and slot 1 Full.",
+      perSlotControlsAreIndependent: true,
+      aggregateModelMemoryBytes: secondSlotLoad.modelMemoryBytes,
+      slot0ModelMemoryBytes,
+      slot1ModelMemoryBytes: secondSlotLoad.slotMemoryBytes,
+      callbackBudgetPercent: dualSlotLoad,
+      callbackBudgetTimingResolution: readyState.timerResolution,
+      callbackBudgetTimingNote: "HeadlessChrome's millisecond fallback quantizes short callback timings; this is not a precise sub-millisecond CPU profile.",
+      transitions: dualSlotTransitions,
+      silentAudibleTransitionBlocks: dualSlotTransitions.reduce(
+        (sum, transition) => sum + transition.silentAudibleBlocks, 0,
+      ),
+      workletRestarted: false,
     },
     audioBoundary: "one float32 WASM chain; NAM is in-place before output DSP; no per-effect PCM conversion",
   };
