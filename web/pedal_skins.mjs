@@ -7,7 +7,77 @@ export const PEDAL_SKIN_LIMITS = Object.freeze({
   maxPixels: 262_144,
   maxDecodedBytes: 16_777_216,
   maxNameLength: 80,
+  maxControls: 12,
+  maxControlDiameterPercent: 50,
+  maxLedDiameterPercent: 25,
 });
+
+export const DEFAULT_PEDAL_SKIN_GEOMETRY = Object.freeze({
+  version: 1,
+  faceplate: Object.freeze({ x: 0, y: 0, width: 100, height: 100 }),
+  controls: Object.freeze([
+    Object.freeze({ x: 24, y: 48, diameter: 14 }),
+    Object.freeze({ x: 50, y: 48, diameter: 14 }),
+    Object.freeze({ x: 76, y: 48, diameter: 14 }),
+  ]),
+  led: Object.freeze({ x: 82, y: 17, diameter: 7 }),
+});
+
+function assertObjectKeys(value, expected, label) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new TypeError(`${label} geometry must be an object.`);
+  }
+  const actual = Object.keys(value).sort();
+  const wanted = [...expected].sort();
+  if (actual.length !== wanted.length || actual.some((key, index) => key !== wanted[index])) {
+    throw new Error(`${label} geometry has missing or unsupported fields.`);
+  }
+}
+
+function finitePercent(value, label, { minimum = 0, maximum = 100 } = {}) {
+  if (typeof value !== "number" || !Number.isFinite(value) ||
+      value < minimum || value > maximum) {
+    throw new Error(`${label} geometry must be a finite value from ${minimum} to ${maximum}%.`);
+  }
+  return value;
+}
+
+function normalizeCircle(value, label, maximumDiameter) {
+  assertObjectKeys(value, ["x", "y", "diameter"], label);
+  const x = finitePercent(value.x, `${label} horizontal position`);
+  const y = finitePercent(value.y, `${label} vertical position`);
+  const diameter = finitePercent(value.diameter, `${label} diameter`, {
+    minimum: 1,
+    maximum: maximumDiameter,
+  });
+  if (x - diameter / 2 < 0 || x + diameter / 2 > 100 ||
+      y - diameter / 2 < 0 || y + diameter / 2 > 100) {
+    throw new Error(`${label} geometry must fit inside the faceplate.`);
+  }
+  return { x, y, diameter };
+}
+
+export function normalizePedalSkinGeometry(value) {
+  assertObjectKeys(value, ["version", "faceplate", "controls", "led"], "Pedal skin");
+  if (value.version !== 1) throw new Error("Pedal skin geometry version must be 1.");
+  assertObjectKeys(value.faceplate, ["x", "y", "width", "height"], "Faceplate");
+  const faceplate = {
+    x: finitePercent(value.faceplate.x, "Faceplate horizontal position"),
+    y: finitePercent(value.faceplate.y, "Faceplate vertical position"),
+    width: finitePercent(value.faceplate.width, "Faceplate width", { minimum: 1 }),
+    height: finitePercent(value.faceplate.height, "Faceplate height", { minimum: 1 }),
+  };
+  if (faceplate.x + faceplate.width > 100 || faceplate.y + faceplate.height > 100) {
+    throw new Error("Faceplate geometry must fit inside the preview area.");
+  }
+  if (!Array.isArray(value.controls) || value.controls.length > PEDAL_SKIN_LIMITS.maxControls) {
+    throw new Error(`Pedal skin geometry supports up to ${PEDAL_SKIN_LIMITS.maxControls} controls.`);
+  }
+  const controls = value.controls.map((control, index) =>
+    normalizeCircle(control, `Control ${index + 1}`, PEDAL_SKIN_LIMITS.maxControlDiameterPercent));
+  const led = normalizeCircle(value.led, "LED", PEDAL_SKIN_LIMITS.maxLedDiameterPercent);
+  return { version: 1, faceplate, controls, led };
+}
 
 const PNG_SIGNATURE = new Uint8Array([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,

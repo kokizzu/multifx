@@ -23,8 +23,14 @@
       <button id="pedal-skin-apply" type="button" disabled>Apply</button>
       <button id="pedal-skin-clear" type="button" disabled>Clear</button>
     </div>
+    <label for="pedal-skin-geometry">Faceplate geometry (normalized %)</label>
+    <textarea id="pedal-skin-geometry" rows="8" spellcheck="false"></textarea>
+    <button id="pedal-skin-geometry-reset" type="button">Reset layout</button>
     <p id="pedal-skin-status" role="status"></p>
-    <img id="pedal-skin-preview" alt="" hidden>
+    <div id="pedal-skin-preview-stage" class="pedal-skin-preview-stage" hidden>
+      <img id="pedal-skin-preview" class="pedal-skin-preview" alt="">
+      <div id="pedal-skin-preview-overlays" class="pedal-skin-preview-overlays" aria-hidden="true"></div>
+    </div>
     <p id="pedal-skin-preview-note"></p>
   </details>
   <div id="effects-list">
@@ -39,18 +45,22 @@
   </div>
   <script>
     window.__pedalSkinDecodeCalls = 0;
-    window.__pedalSkinAudioContextCalls = 0;
+    window.__pedalSkinAudioGraphCalls = 0;
     const nativeCreateImageBitmap = window.createImageBitmap.bind(window);
     window.createImageBitmap = (...args) => {
       window.__pedalSkinDecodeCalls += 1;
       return nativeCreateImageBitmap(...args);
     };
-    window.AudioContext = class {
+    const rejectAudioGraph = class {
       constructor() {
-        window.__pedalSkinAudioContextCalls += 1;
-        throw new Error("Pedal skin UI must never create an AudioContext.");
+        window.__pedalSkinAudioGraphCalls += 1;
+        throw new Error("Pedal skin UI must never create or touch an audio graph.");
       }
     };
+    window.AudioContext = rejectAudioGraph;
+    window.webkitAudioContext = rejectAudioGraph;
+    window.AudioWorkletNode = rejectAudioGraph;
+    window.ScriptProcessorNode = rejectAudioGraph;
   </script>
   <script type="module" src="/web/pedal_skins_ui.mjs"></script>
   <script type="module" src="/web/pedal_skins_browser_test.mjs"></script>

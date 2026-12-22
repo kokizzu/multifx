@@ -1807,7 +1807,11 @@ def pedal_skins_browser_test() -> None:
         'id="pedal-skin-file"',
         'id="pedal-skin-apply"',
         'id="pedal-skin-clear"',
+        'id="pedal-skin-geometry"',
+        'id="pedal-skin-geometry-reset"',
         'id="pedal-skin-preview"',
+        'id="pedal-skin-preview-stage"',
+        'id="pedal-skin-preview-overlays"',
         'src="/web/pedal_skins_ui.mjs"',
     )
     missing_mounts = [marker for marker in required_mounts if marker not in production_html]
@@ -1854,7 +1858,7 @@ def pedal_skins_browser_test() -> None:
                                  + ", ".join(unexpected_paths))
             if result.get("status") != "passed":
                 raise SystemExit("Pedal-skin browser test failed.")
-            print("Pedal skins passed local import, reload, bounds, fallback, removal, and audio-isolation checks.")
+            print("Pedal skins passed local import, normalized geometry, reload, bounds, fallback, removal, and audio-isolation checks.")
     finally:
         server.shutdown()
         server.server_close()

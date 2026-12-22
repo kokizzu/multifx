@@ -269,9 +269,18 @@
           <button id="pedal-skin-apply" class="button" type="button" data-locale-key="skins.apply" disabled>Apply skin</button>
           <button id="pedal-skin-clear" class="button" type="button" data-locale-key="skins.clear" disabled>Clear skin</button>
         </div>
+        <div class="pedal-skin-geometry-controls">
+          <label for="pedal-skin-geometry" data-locale-key="skins.geometry">Faceplate layout · normalized %</label>
+          <textarea id="pedal-skin-geometry" rows="8" spellcheck="false" aria-describedby="pedal-skin-geometry-help"></textarea>
+          <button id="pedal-skin-geometry-reset" class="button" type="button" data-locale-key="skins.resetGeometry">Reset layout</button>
+          <p id="pedal-skin-geometry-help" class="hint" data-locale-key="skins.geometryHelp">Set the faceplate rectangle, up to 12 control centers and diameters, and one LED. Positions and sizes are percentages; markers are visual only.</p>
+        </div>
         <p id="pedal-skin-status" class="hint" role="status">Choose a local PNG no larger than 1 MiB.</p>
         <div class="pedal-skin-preview-wrap">
-          <img id="pedal-skin-preview" class="pedal-skin-preview" alt="" hidden>
+          <div id="pedal-skin-preview-stage" class="pedal-skin-preview-stage" hidden>
+            <img id="pedal-skin-preview" class="pedal-skin-preview" alt="">
+            <div id="pedal-skin-preview-overlays" class="pedal-skin-preview-overlays" aria-hidden="true"></div>
+          </div>
           <p id="pedal-skin-preview-note" class="pedal-skin-preview-note">Choose an effect to preview its local skin.</p>
         </div>
         <p class="hint" data-locale-key="skins.limits">Bounds: 16 skins, 8 MiB total, PNG dimensions no larger than 512 × 512. This changes only the picker appearance; effect controls, presets, DSP, and switching stay unchanged.</p>

@@ -1,5 +1,7 @@
 import {
   assertPedalSkinCapacity,
+  DEFAULT_PEDAL_SKIN_GEOMETRY,
+  normalizePedalSkinGeometry,
   validatePedalSkinFile,
 } from "/web/pedal_skins.mjs";
 
@@ -90,7 +92,10 @@ async function validateStoredRecord(record, createImageBitmapImpl) {
   if (validated.width !== record.width || validated.height !== record.height) {
     throw new Error("Stored pedal skin dimensions do not match its image.");
   }
-  return { ...record, name: validated.name };
+  const geometry = record.geometry === undefined
+    ? normalizePedalSkinGeometry(DEFAULT_PEDAL_SKIN_GEOMETRY)
+    : normalizePedalSkinGeometry(record.geometry);
+  return { ...record, geometry, name: validated.name };
 }
 
 export async function mountPedalSkinUi(root, {
@@ -102,8 +107,12 @@ export async function mountPedalSkinUi(root, {
   const fileInput = root.querySelector("#pedal-skin-file");
   const applyButton = root.querySelector("#pedal-skin-apply");
   const clearButton = root.querySelector("#pedal-skin-clear");
+  const geometryInput = root.querySelector("#pedal-skin-geometry");
+  const geometryResetButton = root.querySelector("#pedal-skin-geometry-reset");
   const status = root.querySelector("#pedal-skin-status");
   const preview = root.querySelector("#pedal-skin-preview");
+  const previewStage = root.querySelector("#pedal-skin-preview-stage");
+  const previewOverlays = root.querySelector("#pedal-skin-preview-overlays");
   const previewNote = root.querySelector("#pedal-skin-preview-note");
   const targetRows = Array.from(document.querySelectorAll("#effects-list .effect-row"))
     .map((row) => {
@@ -124,10 +133,15 @@ export async function mountPedalSkinUi(root, {
   let database = null;
   let destroyed = false;
 
-  if (!effectSelect || !fileInput || !applyButton || !clearButton || !status ||
-      !preview || !previewNote || targetsById.size === 0) {
+  if (!effectSelect || !fileInput || !applyButton || !clearButton || !geometryInput ||
+      !geometryResetButton || !status || !preview || !previewStage || !previewOverlays ||
+      !previewNote || targetsById.size === 0) {
     throw new Error("The pedal skin controls or categorized effect rows are incomplete.");
   }
+
+  const formatGeometry = (geometry) => JSON.stringify(geometry, null, 2);
+  const parseGeometry = () => normalizePedalSkinGeometry(JSON.parse(geometryInput.value));
+  geometryInput.value = formatGeometry(DEFAULT_PEDAL_SKIN_GEOMETRY);
 
   const setStatus = (message, kind = "ready") => {
     status.textContent = message;
@@ -143,7 +157,7 @@ export async function mountPedalSkinUi(root, {
 
   const updateButtons = () => {
     const id = selectedId();
-    applyButton.disabled = id === null || !fileInput.files?.[0] || !database;
+    applyButton.disabled = id === null || (!fileInput.files?.[0] && !skinsById.has(id)) || !database;
     clearButton.disabled = id === null || !storedIds.has(id) || !database;
   };
 
@@ -151,6 +165,67 @@ export async function mountPedalSkinUi(root, {
     const previous = objectUrls.get(effectId);
     if (previous) urlApi.revokeObjectURL(previous);
     objectUrls.delete(effectId);
+  };
+
+  const positionFaceplate = (image, geometry) => {
+    const face = geometry.faceplate;
+    image.style.left = `${face.x}%`;
+    image.style.top = `${face.y}%`;
+    image.style.width = `${face.width}%`;
+    image.style.height = `${face.height}%`;
+  };
+
+  const buildGeometryMarkers = (overlays, geometry, { includeOutline = true } = {}) => {
+    overlays.replaceChildren();
+    const face = geometry.faceplate;
+    if (includeOutline) {
+      const outline = document.createElement("span");
+      outline.className = "pedal-skin-faceplate-outline";
+      outline.dataset.skinFaceplate = "true";
+      outline.style.left = `${face.x}%`;
+      outline.style.top = `${face.y}%`;
+      outline.style.width = `${face.width}%`;
+      outline.style.height = `${face.height}%`;
+      overlays.append(outline);
+    }
+    const appendMarker = (kind, item, index) => {
+      const marker = document.createElement("span");
+      marker.className = `pedal-skin-marker pedal-skin-marker--${kind}`;
+      marker.dataset.skinMarker = kind;
+      if (index !== null) marker.dataset.skinControlIndex = String(index);
+      marker.style.left = `${face.x + item.x * face.width / 100}%`;
+      marker.style.top = `${face.y + item.y * face.height / 100}%`;
+      marker.style.width = `${item.diameter * face.width / 100}%`;
+      overlays.append(marker);
+    };
+    geometry.controls.forEach((control, index) => appendMarker("control", control, index));
+    appendMarker("led", geometry.led, null);
+  };
+
+  const renderRowGeometry = (target, record, objectUrl) => {
+    let rowStage = target.row.querySelector(".pedal-skin-row-stage");
+    if (!rowStage) {
+      rowStage = document.createElement("span");
+      rowStage.className = "pedal-skin-row-stage";
+      rowStage.setAttribute("aria-hidden", "true");
+      const image = document.createElement("img");
+      image.alt = "";
+      const overlays = document.createElement("span");
+      overlays.className = "pedal-skin-preview-overlays";
+      rowStage.append(image, overlays);
+      target.row.append(rowStage);
+    }
+    const ratio = record.width / record.height;
+    const width = Math.min(88, 42 * ratio);
+    const height = Math.min(42, 88 / ratio);
+    rowStage.style.width = `${width}px`;
+    rowStage.style.height = `${height}px`;
+    rowStage.style.aspectRatio = `${record.width} / ${record.height}`;
+    const image = rowStage.querySelector("img");
+    const overlays = rowStage.querySelector(".pedal-skin-preview-overlays");
+    image.src = objectUrl;
+    positionFaceplate(image, record.geometry);
+    buildGeometryMarkers(overlays, record.geometry, { includeOutline: false });
   };
 
   const applyVisual = (record) => {
@@ -161,7 +236,18 @@ export async function mountPedalSkinUi(root, {
     objectUrls.set(record.effectId, objectUrl);
     target.row.dataset.pedalSkin = "custom";
     target.row.style.setProperty("--pedal-skin-image", `url("${objectUrl}")`);
+    target.row.dataset.pedalSkinGeometryVersion = String(record.geometry.version);
+    renderRowGeometry(target, record, objectUrl);
     skinsById.set(record.effectId, record);
+  };
+
+  const renderGeometry = (record, geometry) => {
+    previewStage.style.aspectRatio = `${record.width} / ${record.height}`;
+    preview.src = objectUrls.get(record.effectId);
+    preview.alt = `User-supplied pedal faceplate for ${targetsById.get(record.effectId).name}`;
+    previewStage.hidden = false;
+    positionFaceplate(preview, geometry);
+    buildGeometryMarkers(previewOverlays, geometry);
   };
 
   const renderPreview = () => {
@@ -169,8 +255,9 @@ export async function mountPedalSkinUi(root, {
     const record = id === null ? null : skinsById.get(id);
     if (!record) {
       preview.removeAttribute("src");
+      previewStage.hidden = true;
+      previewOverlays.replaceChildren();
       preview.alt = "";
-      preview.hidden = true;
       previewNote.textContent = id === null
         ? "Choose an effect to preview its local skin."
         : storedIds.has(id)
@@ -179,10 +266,17 @@ export async function mountPedalSkinUi(root, {
       updateButtons();
       return;
     }
-    preview.src = objectUrls.get(id);
-    preview.alt = `User-supplied skin for ${targetsById.get(id).name}`;
-    preview.hidden = false;
-    previewNote.textContent = `${record.name} · ${record.width} × ${record.height} · local only`;
+    let geometry = record.geometry;
+    let draftIsValid = true;
+    try {
+      geometry = parseGeometry();
+    } catch {
+      draftIsValid = false;
+    }
+    renderGeometry(record, geometry);
+    previewNote.textContent = draftIsValid
+      ? `${record.name} · ${record.width} × ${record.height} · local faceplate layout`
+      : `${record.name} · showing last saved layout; fix the invalid draft before applying.`;
     updateButtons();
   };
 
@@ -208,7 +302,18 @@ export async function mountPedalSkinUi(root, {
     }
   };
 
-  const onSelectionChange = () => renderPreview();
+  const onSelectionChange = () => {
+    const id = selectedId();
+    geometryInput.value = formatGeometry(id === null
+      ? DEFAULT_PEDAL_SKIN_GEOMETRY
+      : skinsById.get(id)?.geometry ?? DEFAULT_PEDAL_SKIN_GEOMETRY);
+    renderPreview();
+  };
+  const onGeometryInput = () => renderPreview();
+  const onGeometryReset = () => {
+    geometryInput.value = formatGeometry(DEFAULT_PEDAL_SKIN_GEOMETRY);
+    renderPreview();
+  };
   const onFileChange = () => {
     const file = fileInput.files?.[0];
     if (file) setStatus(`Selected ${file.name} (${file.size} bytes); apply to save locally.`);
@@ -219,14 +324,19 @@ export async function mountPedalSkinUi(root, {
   const onApply = async () => {
     const effectId = selectedId();
     const file = fileInput.files?.[0];
-    if (effectId === null || !file || !database) return;
+    const previous = effectId === null ? null : skinsById.get(effectId);
+    if (effectId === null || (!file && !previous) || !database) return;
     applyButton.disabled = true;
     try {
-      const validated = await validatePedalSkinFile(file, { createImageBitmapImpl });
+      const geometry = parseGeometry();
+      const validated = file
+        ? await validatePedalSkinFile(file, { createImageBitmapImpl })
+        : previous;
       const record = {
         effectId,
         blob: validated.blob,
         byteLength: validated.byteLength,
+        geometry,
         height: validated.height,
         name: validated.name,
         width: validated.width,
@@ -235,7 +345,10 @@ export async function mountPedalSkinUi(root, {
       storedIds.add(effectId);
       applyVisual(record);
       fileInput.value = "";
-      setStatus(`Saved ${record.name} for ${targetsById.get(effectId).name}.`);
+      geometryInput.value = formatGeometry(record.geometry);
+      setStatus(file
+        ? `Saved ${record.name} for ${targetsById.get(effectId).name}.`
+        : `Saved the faceplate layout for ${targetsById.get(effectId).name}.`);
     } catch (error) {
       setStatus(error?.message ?? "Could not apply this pedal skin.", "error");
     } finally {
@@ -255,7 +368,9 @@ export async function mountPedalSkinUi(root, {
       revokeUrl(effectId);
       const row = targetsById.get(effectId).row;
       delete row.dataset.pedalSkin;
+      delete row.dataset.pedalSkinGeometryVersion;
       row.style.removeProperty("--pedal-skin-image");
+      row.querySelector(".pedal-skin-row-stage")?.remove();
       setStatus(`Cleared the local skin for ${targetsById.get(effectId).name}.`);
     } catch (error) {
       setStatus(error?.message ?? "Could not clear this pedal skin.", "error");
@@ -267,6 +382,8 @@ export async function mountPedalSkinUi(root, {
   buildEffectOptions();
   effectSelect.addEventListener("change", onSelectionChange);
   fileInput.addEventListener("change", onFileChange);
+  geometryInput.addEventListener("input", onGeometryInput);
+  geometryResetButton.addEventListener("click", onGeometryReset);
   applyButton.addEventListener("click", onApply);
   clearButton.addEventListener("click", onClear);
   setStatus("Loading local pedal skins…", "loading");
@@ -309,6 +426,8 @@ export async function mountPedalSkinUi(root, {
     fileInput.removeEventListener("change", onFileChange);
     applyButton.removeEventListener("click", onApply);
     clearButton.removeEventListener("click", onClear);
+    geometryInput.removeEventListener("input", onGeometryInput);
+    geometryResetButton.removeEventListener("click", onGeometryReset);
     for (const effectId of objectUrls.keys()) revokeUrl(effectId);
     database?.close();
   };

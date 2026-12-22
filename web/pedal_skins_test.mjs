@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 
 import {
   assertPedalSkinCapacity,
+  DEFAULT_PEDAL_SKIN_GEOMETRY,
+  normalizePedalSkinGeometry,
   parsePedalSkinPngDimensions,
   PEDAL_SKIN_LIMITS,
   sanitizePedalSkinName,
@@ -23,6 +25,50 @@ function pngHeader(width, height) {
   writeU32(height, 20);
   return bytes;
 }
+
+test("validates normalized faceplate, control, and LED geometry with a safe default", () => {
+  assert.deepEqual(normalizePedalSkinGeometry(DEFAULT_PEDAL_SKIN_GEOMETRY), {
+    version: 1,
+    faceplate: { x: 0, y: 0, width: 100, height: 100 },
+    controls: [
+      { x: 24, y: 48, diameter: 14 },
+      { x: 50, y: 48, diameter: 14 },
+      { x: 76, y: 48, diameter: 14 },
+    ],
+    led: { x: 82, y: 17, diameter: 7 },
+  });
+
+  const custom = normalizePedalSkinGeometry({
+    version: 1,
+    faceplate: { x: 5, y: 10, width: 90, height: 80 },
+    controls: [{ x: 25, y: 25, diameter: 12 }, { x: 50, y: 50, diameter: 10 }],
+    led: { x: 80, y: 20, diameter: 6 },
+  });
+  assert.deepEqual(custom, {
+    version: 1,
+    faceplate: { x: 5, y: 10, width: 90, height: 80 },
+    controls: [{ x: 25, y: 25, diameter: 12 }, { x: 50, y: 50, diameter: 10 }],
+    led: { x: 80, y: 20, diameter: 6 },
+  });
+  assert.notEqual(custom, DEFAULT_PEDAL_SKIN_GEOMETRY);
+
+  const invalid = [
+    { ...DEFAULT_PEDAL_SKIN_GEOMETRY, version: 2 },
+    { ...DEFAULT_PEDAL_SKIN_GEOMETRY, unexpected: true },
+    { ...DEFAULT_PEDAL_SKIN_GEOMETRY, faceplate: { x: NaN, y: 0, width: 100, height: 100 } },
+    { ...DEFAULT_PEDAL_SKIN_GEOMETRY, faceplate: { x: Infinity, y: 0, width: 10, height: 10 } },
+    { ...DEFAULT_PEDAL_SKIN_GEOMETRY, faceplate: { x: 1, y: 0, width: 100, height: 100 } },
+    { ...DEFAULT_PEDAL_SKIN_GEOMETRY, faceplate: { x: 0, y: 0, width: 0, height: 100 } },
+    { ...DEFAULT_PEDAL_SKIN_GEOMETRY, controls: Array(13).fill({ x: 50, y: 50, diameter: 10 }) },
+    { ...DEFAULT_PEDAL_SKIN_GEOMETRY, controls: [{ x: 2, y: 50, diameter: 10 }] },
+    { ...DEFAULT_PEDAL_SKIN_GEOMETRY, controls: [{ x: 50, y: 50, diameter: 51 }] },
+    { ...DEFAULT_PEDAL_SKIN_GEOMETRY, led: { x: 99, y: 50, diameter: 4 } },
+    { ...DEFAULT_PEDAL_SKIN_GEOMETRY, led: { x: 50, y: 50, diameter: 0 } },
+  ];
+  for (const geometry of invalid) {
+    assert.throws(() => normalizePedalSkinGeometry(geometry), /geometry|faceplate|control|LED/u);
+  }
+});
 
 test("parses bounded PNG dimensions from the header before decoding", () => {
   assert.deepEqual(parsePedalSkinPngDimensions(pngHeader(512, 512)), {

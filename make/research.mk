@@ -3604,6 +3604,23 @@ verify-tonegrid-browser-nam-assignment-checkpoint:
 test-tonegrid-browser-nam-assignment-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_browser_nam_assignment_checkpoint.py
 
+# Published browser-local faceplate/control/LED geometry research ledger.
+.PHONY: plan-tonegrid-browser-skin-geometry-checkpoint \
+	apply-tonegrid-browser-skin-geometry-checkpoint \
+	verify-tonegrid-browser-skin-geometry-checkpoint \
+	test-tonegrid-browser-skin-geometry-checkpoint
+plan-tonegrid-browser-skin-geometry-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_skin_geometry_checkpoint.py plan
+
+apply-tonegrid-browser-skin-geometry-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_skin_geometry_checkpoint.py apply
+
+verify-tonegrid-browser-skin-geometry-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_skin_geometry_checkpoint.py verify
+
+test-tonegrid-browser-skin-geometry-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_browser_skin_geometry_checkpoint.py
+
 # Browser NAM normalization and Amp EQ live-update research ledger.
 .PHONY: plan-tonegrid-browser-nam-output-settings-checkpoint \
 	apply-tonegrid-browser-nam-output-settings-checkpoint \

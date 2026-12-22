@@ -139,15 +139,32 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .pedal-skin-panel { margin: 10px 0 16px; padding: 12px 14px; border: 1px solid #293442; border-radius: 12px; background: #141b24; }
 .pedal-skin-panel > summary { color: #dce5ef; font-size: 0.84rem; font-weight: 700; cursor: pointer; }
 .pedal-skin-panel > summary:focus-visible, .pedal-skin-panel input:focus-visible,
+.pedal-skin-panel textarea:focus-visible,
 .pedal-skin-panel select:focus-visible, .pedal-skin-panel button:focus-visible { outline: 2px solid #6ad7bd; outline-offset: 3px; }
 .pedal-skin-controls { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(180px, 1fr) auto auto; align-items: end; gap: 9px; margin-top: 12px; }
 .pedal-skin-controls label { display: grid; min-width: 0; gap: 6px; color: #aab7c7; font-size: 0.72rem; font-weight: 650; }
 .pedal-skin-controls select, .pedal-skin-controls input[type="file"] { box-sizing: border-box; width: 100%; min-width: 0; min-height: 42px; padding: 8px 10px; border: 1px solid #344354; border-radius: 8px; background: #111821; color: #e7edf4; font: inherit; }
+.pedal-skin-geometry-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 7px 10px; margin-top: 12px; }
+.pedal-skin-geometry-controls label { grid-column: 1 / -1; color: #aab7c7; font-size: 0.72rem; font-weight: 650; }
+.pedal-skin-geometry-controls textarea { box-sizing: border-box; width: 100%; min-width: 0; min-height: 150px; padding: 9px 10px; resize: vertical; border: 1px solid #344354; border-radius: 8px; background: #111821; color: #e7edf4; font: 0.72rem/1.45 ui-monospace, SFMono-Regular, Consolas, monospace; }
+.pedal-skin-geometry-controls .hint { grid-column: 1 / -1; margin: 0; }
 .pedal-skin-preview-wrap { min-height: 32px; margin-top: 10px; padding: 8px; border: 1px solid #293442; border-radius: 9px; background: #111821; }
-.pedal-skin-preview { display: block; width: min(100%, 320px); max-height: 160px; object-fit: contain; border-radius: 6px; }
+.pedal-skin-preview-stage { position: relative; width: min(100%, 320px); overflow: hidden; isolation: isolate; border-radius: 6px; background: #202a35; }
+.pedal-skin-preview-stage[hidden] { display: none; }
+.pedal-skin-preview { position: absolute; z-index: 0; display: block; max-width: none; max-height: none; object-fit: fill; border-radius: 0; }
+.pedal-skin-preview-overlays { position: absolute; z-index: 1; inset: 0; pointer-events: none; }
+.pedal-skin-faceplate-outline { position: absolute; border: 1px dashed #ffffffb8; box-sizing: border-box; }
+.pedal-skin-marker { position: absolute; box-sizing: border-box; aspect-ratio: 1; transform: translate(-50%, -50%); }
+.pedal-skin-marker--control { border: 2px solid #f5f0dc; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #8b968d, #39434a 48%, #111821 72%); box-shadow: 0 1px 4px #000c, inset 0 1px 2px #ffffff72; }
+.pedal-skin-marker--led { border: 1px solid #cfffee; border-radius: 50%; background: #4de1a6; box-shadow: 0 0 8px 2px #4de1a699, inset 0 0 3px #ffffff; }
 .pedal-skin-preview-note { margin: 0; color: #92a0b2; font-size: 0.72rem; overflow-wrap: anywhere; }
-.pedal-skin-preview:not([hidden]) + .pedal-skin-preview-note { margin-top: 6px; }
+.pedal-skin-preview-stage:not([hidden]) + .pedal-skin-preview-note { margin-top: 6px; }
 .effect-row[data-pedal-skin="custom"] { background-color: #111821; background-image: linear-gradient(90deg, #111821f2 0%, #111821e8 56%, #111821b5 100%), var(--pedal-skin-image); background-position: center; background-size: cover; }
+.effect-row[data-pedal-skin="custom"] { position: relative; padding-right: 108px; }
+.effect-row[data-pedal-skin="custom"] .effect-category-tag { visibility: hidden; }
+.pedal-skin-row-stage { position: absolute; z-index: 2; top: 50%; right: 8px; display: block; max-width: 88px; max-height: 42px; overflow: hidden; transform: translateY(-50%); border: 1px solid #d2ded3a8; border-radius: 5px; background: #111821; box-shadow: 0 1px 5px #000a; pointer-events: none; }
+.pedal-skin-row-stage > img { position: absolute; z-index: 0; display: block; max-width: none; max-height: none; object-fit: fill; }
+.pedal-skin-row-stage .pedal-skin-preview-overlays { display: block; }
 .effect-parameter-group { margin-top: 18px; padding: 14px; border: 1px solid #293442; border-radius: 12px; background: #141b24; }
 .effect-parameter-group h3 { margin: 0 0 12px; color: #dce5ef; font-size: 0.88rem; }
 .effect-parameter-group .gain-controls { margin-top: 0; }
@@ -336,6 +353,8 @@ code { padding: 2px 5px; border-radius: 5px; background: #222b38; color: #d7e2ee
   .slicer-step input { width: 24px; }
   .effect-browser-controls { grid-template-columns: 1fr; gap: 10px; }
   .pedal-skin-controls { grid-template-columns: 1fr; }
+  .pedal-skin-geometry-controls { grid-template-columns: 1fr; }
+  .pedal-skin-geometry-controls label, .pedal-skin-geometry-controls .hint { grid-column: 1; }
   .effect-scene-controls { grid-template-columns: 1fr; gap: 10px; }
   .effect-scene-controls output { padding: 0; }
   .effect-scene-file-controls { display: grid; grid-template-columns: 1fr 1fr; }
