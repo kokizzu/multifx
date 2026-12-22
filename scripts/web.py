@@ -1309,6 +1309,7 @@ def nam_inspector_browser_test() -> None:
                     "gear_make": "Example",
                     "input_level_dbu": 14.76,
                     "output_level_dbu": -12,
+                    "Tonegrid_Normalization": {"version": 1, "trim_db": 6.25},
                 },
             }, ensure_ascii=False, separators=(",", ":"))
             valid_path = temp_dir / "valid.nam"
@@ -1338,7 +1339,8 @@ def nam_inspector_browser_test() -> None:
                 '{"version":"0.7.0","architecture":"Linear",'
                 '"config":{},"weights":[],"sample_rate":48000,'
                 '"metadata":{"input_level_dbu":14.76,'
-                '"output_level_dbu":60.01}}',
+                '"output_level_dbu":60.01,'
+                '"Tonegrid_Normalization":{"version":1,"trim_db":24.01}}}',
                 encoding="utf-8",
             )
             result, chrome_log = run_chrome_page(

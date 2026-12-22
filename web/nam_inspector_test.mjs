@@ -45,6 +45,7 @@ async function run() {
       gear_make: "Example",
       input_level_dbu: 14.76,
       output_level_dbu: -12,
+      Tonegrid_Normalization: { version: 1, trim_db: 6.25 },
     },
   });
   window.__namExpectedMetadataText = maliciousText;
@@ -72,6 +73,9 @@ async function run() {
     "The optional NAM weight hash claim was described as verified.");
   assert(firstResult.includes("NAM calibration metadata status") && firstResult.includes("Complete"),
     "Valid embedded input and output levels did not produce Complete calibration status.");
+  assert(firstResult.includes("ToneGrid normalization trim metadata (v1)") &&
+    firstResult.includes("6.25 dB"),
+  "Valid version-1 ToneGrid normalization metadata was not shown as a read-only value.");
 
   report.dataset.status = "waiting-duplicate";
   report.textContent = "Waiting for the duplicate-key local fixture…";
@@ -98,6 +102,9 @@ async function run() {
     "An absent sample rate was not explicitly labeled as an assumption.");
   assert(inferredResult.includes("NAM calibration metadata status") && inferredResult.includes("Missing"),
     "Absent input/output levels did not produce Missing calibration status.");
+  assert(inferredResult.includes("ToneGrid normalization trim metadata (v1)") &&
+    inferredResult.includes("Not present or supported"),
+  "Absent ToneGrid normalization metadata did not stay explicitly non-applicable.");
 
   report.dataset.status = "waiting-partial";
   report.textContent = "Waiting for the partial calibration metadata fixture…";
@@ -120,6 +127,9 @@ async function run() {
     invalidCalibrationResult.includes("Invalid") &&
     invalidCalibrationResult.includes("−60 to +60 dBu"),
   "An out-of-policy dBu value did not show Invalid with the project bound.");
+  assert(invalidCalibrationResult.includes("ToneGrid normalization trim metadata (v1)") &&
+    invalidCalibrationResult.includes("Not present or supported"),
+  "Unsupported out-of-range ToneGrid normalization metadata was shown as applicable.");
 
   const externalResources = performance.getEntriesByType("resource")
     .filter((entry) => new URL(entry.name).origin !== location.origin);
@@ -134,6 +144,7 @@ async function run() {
       "escaped metadata text", "duplicate-key rejection", "malformed JSON rejection",
       "unknown architecture and assumed sample-rate labels",
       "Missing/Partial/Complete/Invalid project calibration metadata status",
+      "version-1 ToneGrid normalization metadata shown without automatic application",
       "no external requests", "no audio/device/storage/chain access"],
     inspectorMemory: memoryReport,
   };

@@ -82,6 +82,11 @@ function showInspection(result, details) {
     ["inputLevelDbU", "Input level (dBu)"], ["outputLevelDbU", "Output level (dBu)"],
     ["loudnessDb", "Loudness (dB)"], ["gain", "Gain"],
   ]) addTextField(label, result.metadata?.[key]);
+  const tonegridTrim = result.metadata?.tonegridNormalizationTrimDb;
+  addTextField("ToneGrid normalization trim metadata (v1)",
+    Number.isFinite(tonegridTrim)
+      ? `${tonegridTrim} dB`
+      : "Not present or supported");
   addTextField("NAM calibration metadata status", calibrationMetadataStatus(result.metadata));
   addTextField("Inspector memory", `${(details.wasmMemoryBytes / (1024 * 1024)).toFixed(1)} MiB currently allocated (32 MiB maximum)`);
   addTextField("Parse time", `${details.inspectMilliseconds.toFixed(2)} ms on the inspector worker`);

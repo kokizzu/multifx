@@ -2459,6 +2459,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       type: "nam-model-enable-result", requestId, accepted, slotIndex,
       enabled: slotState ? slotState.enabled : false,
       slotEnabled: slotState ? slotState.enabled : false,
+      transitionFrames: accepted ? 256 : 0,
       activeNamSlotCount: available
         ? this.module._tf_chain_active_nam_slot_count(this.chain) : 0,
       captureSampleCount: this.captureOffset,
@@ -2556,6 +2557,43 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     });
   }
 
+  setNamModelPostProcessing(message) {
+    const slotIndex = message.slotIndex === undefined ? 0 : message.slotIndex;
+    const slotState = this.getNamSlotState(slotIndex);
+    const requestId = Number(message.requestId);
+    const settings = message.namPostProcessing;
+    const applied = slotState
+      ? this.applyNamPostProcessingSettings(
+        settings, slotState.toneTiltGainDb, slotIndex,
+      )
+      : { accepted: false, transitionFrames: 0,
+        namPostProcessing: null,
+        message: "NAM slot index is outside the supported range." };
+    const accepted = applied.accepted === true;
+    const available = Boolean(slotState && this.ready && this.module &&
+      this.chain && slotState.loaded);
+    this.port.postMessage({
+      type: "nam-model-post-processing-result", requestId, accepted,
+      slotIndex,
+      namPostProcessing: applied.namPostProcessing
+        ? { ...applied.namPostProcessing }
+        : slotState ? { ...slotState.postProcessing } : null,
+      transitionFrames: accepted ? applied.transitionFrames : 0,
+      captureSampleCount: this.captureOffset,
+      statsSequence: this.stats ? Atomics.load(this.stats, 0) : 0,
+      modelMemoryBytes: available
+        ? this.module._tf_chain_nam_memory_lower_bound_bytes(this.chain) : 0,
+      slotMemoryBytes: available
+        ? this.module._tf_chain_nam_slot_memory_lower_bound_bytes(
+          this.chain, slotIndex,
+        ) : 0,
+      chainMemoryBytes: available
+        ? this.module._tf_chain_memory_bytes(this.chain) : 0,
+      wasmMemoryBytes: available ? this.module.HEAPF32.buffer.byteLength : 0,
+      message: applied.message,
+    });
+  }
+
   applyNamPostProcessingSettings(value, toneTiltGainDb, slotIndex = 0) {
     const slotState = this.getNamSlotState(slotIndex);
     const available = Boolean(slotState && this.ready && this.module && this.chain &&
@@ -2565,6 +2603,23 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     if (!available || !validNamPostProcessingSettings(value)) {
       return { accepted: false, transitionFrames: 0,
         message: "The NAM model or its normalization/Amp EQ controls are unavailable." };
+    }
+    const disabledNormalizationTrimOnly =
+      !slotState.postProcessing.normalization_enabled &&
+      !value.normalization_enabled &&
+      slotState.postProcessing.normalization_trim_db !==
+        value.normalization_trim_db &&
+      toneTiltGainDb === slotState.toneTiltGainDb &&
+      Object.keys(value).every((key) => key === "normalization_trim_db" ||
+        value[key] === slotState.postProcessing[key]);
+    if (disabledNormalizationTrimOnly) {
+      slotState.postProcessing = { ...value };
+      return {
+        accepted: true,
+        transitionFrames: 0,
+        namPostProcessing: { ...slotState.postProcessing },
+        message: "Disabled normalization trim stored; audio remains unchanged.",
+      };
     }
     const changed = !equalNamPostProcessingSettings(
       slotState.postProcessing, value,
@@ -3155,6 +3210,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     }
     if (message.type === "nam-model-tone-tilt") {
       this.setNamModelToneTilt(message);
+      return;
+    }
+    if (message.type === "nam-model-post-processing") {
+      this.setNamModelPostProcessing(message);
       return;
     }
     if (message.type === "bass-rack-snapshot-start") {

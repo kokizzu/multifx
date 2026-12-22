@@ -270,6 +270,8 @@ async function run() {
     assert(assetPresetRejected,
       "Preset summaries must fail closed when a native document contains asset references.");
     const localNamPreset = structuredClone(privatePreset);
+    localNamPreset.output_dsp = structuredClone(spreadPresetForSummary.output_dsp);
+    localNamPreset.schema_version = 10;
     localNamPreset.stages = [{
       id: "stage.private-nam-id",
       effect_id: "nam-amp",
@@ -278,6 +280,14 @@ async function run() {
       parameters: [
         { id: "model", type: "asset", value: "asset.private" },
         { id: "input_compensation_db", type: "number", value: 6 },
+        { id: "normalization_enabled", type: "boolean", value: true },
+        { id: "normalization_trim_db", type: "number", value: 2.5 },
+        { id: "amp_eq_enabled", type: "boolean", value: true },
+        { id: "amp_eq_bass_db", type: "number", value: 3 },
+        { id: "amp_eq_low_cut_enabled", type: "boolean", value: true },
+        { id: "amp_eq_low_cut_hz", type: "number", value: 100 },
+        { id: "amp_eq_low_mid_hz", type: "number", value: 420 },
+        { id: "amp_eq_low_mid_q", type: "number", value: 0.8 },
       ],
     }];
     localNamPreset.assets = [{
@@ -290,7 +300,15 @@ async function run() {
       name: "private-nam-scene-name",
       overrides: [{
         stage_id: "stage.private-nam-id", enabled: false,
-        parameters: [{ id: "input_compensation_db", type: "number", value: -6 }],
+        parameters: [
+          { id: "input_compensation_db", type: "number", value: -6 },
+          { id: "normalization_enabled", type: "boolean", value: false },
+          { id: "normalization_trim_db", type: "number", value: -1.5 },
+          { id: "amp_eq_treble_db", type: "number", value: -2 },
+          { id: "amp_eq_high_cut_enabled", type: "boolean", value: true },
+          { id: "amp_eq_high_cut_hz", type: "number", value: 6500 },
+          { id: "amp_eq_presence_q", type: "number", value: 1.2 },
+        ],
       }],
     }];
     const localNamSummary = buildBrowserPresetDiagnosticSummary(localNamPreset);
@@ -300,7 +318,9 @@ async function run() {
       localNamSummary.stages[0].parameters.length === 0 &&
       localNamSummary.scenes[0].overrides[0].enabled === false &&
       localNamSummary.scenes[0].overrides[0].parameters.length === 0 &&
-      !localNamSummaryText.includes("input_compensation_db"),
+      !localNamSummaryText.includes("input_compensation_db") &&
+      !localNamSummaryText.includes("normalization_") &&
+      !localNamSummaryText.includes("amp_eq_"),
     "A valid final NAM stage should summarize only its presence and scene bypass state.");
     for (const privateText of [
       "private-nam-id", "private-nam-scene-name", "private-origin",
@@ -323,6 +343,14 @@ async function run() {
       liteNamSummary.stages[0].model_quality === "lite" &&
       !liteNamSummaryText.includes("a".repeat(64)),
     "The diagnostic summary should report Full/Lite without exposing the exact model hash.");
+    const currentNativeNamPreset = structuredClone(liteNamPreset);
+    currentNativeNamPreset.schema_version = 11;
+    const currentNativeNamSummary = buildBrowserPresetDiagnosticSummary(
+      currentNativeNamPreset,
+    );
+    assert(currentNativeNamSummary.source_schema_version === 11 &&
+      currentNativeNamSummary.stages[0].model_quality === "lite",
+    "The diagnostic summary should accept the current native-v11 NAM preset while redacting per-model settings.");
     const mismatchedNamQualityHash = structuredClone(liteNamPreset);
     mismatchedNamQualityHash.stages[0].parameters.find((parameter) =>
       parameter.id === "model_quality_sha256").value = "b".repeat(64);
@@ -344,6 +372,38 @@ async function run() {
     }
     assert(outOfRangeNamCompensationRejected,
       "NAM diagnostic validation must reject input compensation outside -24..+24 dB.");
+    const outOfRangeNamNormalization = structuredClone(localNamPreset);
+    outOfRangeNamNormalization.stages[0].parameters.find((parameter) =>
+      parameter.id === "normalization_trim_db").value = 24.01;
+    let outOfRangeNamNormalizationRejected = false;
+    try {
+      buildBrowserPresetDiagnosticSummary(outOfRangeNamNormalization);
+    } catch {
+      outOfRangeNamNormalizationRejected = true;
+    }
+    assert(outOfRangeNamNormalizationRejected,
+      "NAM diagnostic validation must reject normalization trim outside -24..+24 dB.");
+    const outOfRangeNamAmpEq = structuredClone(localNamPreset);
+    outOfRangeNamAmpEq.stages[0].parameters.find((parameter) =>
+      parameter.id === "amp_eq_low_mid_q").value = 4.01;
+    let outOfRangeNamAmpEqRejected = false;
+    try {
+      buildBrowserPresetDiagnosticSummary(outOfRangeNamAmpEq);
+    } catch {
+      outOfRangeNamAmpEqRejected = true;
+    }
+    assert(outOfRangeNamAmpEqRejected,
+      "NAM diagnostic validation must reject Amp EQ Q outside its supported range.");
+    const oldNamPostProcessing = structuredClone(localNamPreset);
+    oldNamPostProcessing.schema_version = 6;
+    let oldNamPostProcessingRejected = false;
+    try {
+      buildBrowserPresetDiagnosticSummary(oldNamPostProcessing);
+    } catch {
+      oldNamPostProcessingRejected = true;
+    }
+    assert(oldNamPostProcessingRejected,
+      "Pre-v7 NAM presets must reject non-neutral model post-processing values.");
     const invalidPresetSetting = structuredClone(privatePreset);
     invalidPresetSetting.stages[0].parameters[0].value = 25;
     let invalidPresetRejected = false;

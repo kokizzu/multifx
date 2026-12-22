@@ -1181,6 +1181,68 @@ const namSlotControls = [
     status: document.querySelector("#nam-model-status-2"),
   },
 ];
+const namNormalizationControlLabels = Object.freeze({
+  en: Object.freeze({ enable: "Fixed-gain normalization", trim: "Normalization trim" }),
+  id: Object.freeze({ enable: "Normalisasi gain tetap", trim: "Trim normalisasi" }),
+});
+function createNamNormalizationControls(controls, slotIndex) {
+  const suffix = slotIndex === 0 ? "" : `-${slotIndex + 1}`;
+  const card = document.querySelector(`#nam-slot-${slotIndex + 1}`);
+  const enableRow = document.createElement("div");
+  enableRow.className = "transport";
+  const enableLabel = document.createElement("label");
+  const enabled = document.createElement("input");
+  enabled.id = `nam-normalization-enabled${suffix}`;
+  enabled.type = "checkbox";
+  enabled.disabled = true;
+  const enableText = document.createElement("span");
+  enableLabel.append(enabled, " ", enableText);
+  enableRow.append(enableLabel);
+
+  const trimLabel = document.createElement("label");
+  trimLabel.className = "control-row";
+  const trimId = `nam-normalization-trim${suffix}`;
+  trimLabel.htmlFor = trimId;
+  const trimText = document.createElement("span");
+  const trim = document.createElement("input");
+  trim.id = trimId;
+  trim.type = "range";
+  trim.min = "-24";
+  trim.max = "24";
+  trim.step = "0.1";
+  trim.value = "0";
+  trim.disabled = true;
+  const trimValue = document.createElement("output");
+  trimValue.id = `nam-normalization-trim-value${suffix}`;
+  trimValue.htmlFor = trimId;
+  trimValue.value = "0.0 dB";
+  trimValue.textContent = trimValue.value;
+  trimLabel.append(trimText, trim, trimValue);
+
+  const toneTiltLabel = controls.toneTilt.closest("label");
+  if (!card || !toneTiltLabel) {
+    throw new Error(`NAM slot ${slotIndex + 1} is missing its post-processing control anchor.`);
+  }
+  toneTiltLabel.insertAdjacentElement("afterend", enableRow);
+  enableRow.insertAdjacentElement("afterend", trimLabel);
+  controls.normalizationEnabled = enabled;
+  controls.normalizationEnabledLabel = enableText;
+  controls.normalizationTrim = trim;
+  controls.normalizationTrimLabel = trimText;
+  controls.normalizationTrimValue = trimValue;
+}
+namSlotControls.forEach(createNamNormalizationControls);
+function updateNamNormalizationControlLabels() {
+  const labels = namNormalizationControlLabels[
+    appLocaleCatalog.current.locale === "id" ? "id" : "en"
+  ];
+  for (const controls of namSlotControls) {
+    controls.normalizationEnabledLabel.textContent = labels.enable;
+    controls.normalizationTrimLabel.textContent = labels.trim;
+  }
+}
+updateNamNormalizationControlLabels();
+window.addEventListener(LIVE_LOCALE_CHANGE_EVENT, updateNamNormalizationControlLabels);
 const convolutionIrFileInput = document.querySelector("#convolution-ir-file");
 const convolutionIrStatus = document.querySelector("#convolution-ir-status");
 const cabinetIrFileInput = document.querySelector("#cabinet-ir-file");
@@ -15596,6 +15658,29 @@ async function requestNamToneTiltGainDb(value, slotIndex = 0) {
   return result;
 }
 
+async function requestNamPostProcessing(value, slotIndex = 0) {
+  const slot = namSlotState(slotIndex);
+  if (!slot.file || slot.workletNode !== workletNode) {
+    throw new Error("Load a NAM model before changing its fixed-gain normalization.");
+  }
+  const result = await requestNamModelMessage(
+    "nam-model-post-processing", {
+      slotIndex,
+      namPostProcessing: value,
+    },
+  );
+  slot.postProcessing = { ...result.namPostProcessing };
+  slot.memoryBytes = Number(result.slotMemoryBytes) || slot.memoryBytes;
+  chainMemoryBytes = Number(result.chainMemoryBytes) || chainMemoryBytes;
+  wasmMemoryBytes = Number(result.wasmMemoryBytes) || wasmMemoryBytes;
+  document.querySelector("#wasm-memory-use").textContent = bytesLabel(wasmMemoryBytes);
+  document.querySelector("#memory-use").textContent = bytesLabel(chainMemoryBytes);
+  updateNamControls(slotIndex);
+  updateNamModelStatus(slotIndex);
+  renderLoadRows(null);
+  return result;
+}
+
 function updateNamControls(slotIndex = null) {
   const slotIndices = slotIndex === null
     ? namSlotControls.map((_, index) => index) : [slotIndex];
@@ -15611,10 +15696,19 @@ function updateNamControls(slotIndex = null) {
     controls.enabled.disabled = !loadedInCurrentChain;
     controls.compensation.disabled = !loadedInCurrentChain;
     controls.toneTilt.disabled = !loadedInCurrentChain;
+    controls.normalizationEnabled.disabled = !loadedInCurrentChain;
+    controls.normalizationTrim.disabled = !loadedInCurrentChain;
     controls.compensation.value = String(slot.inputCompensationDb);
     controls.compensationValue.value = `${slot.inputCompensationDb.toFixed(1)} dB`;
     controls.toneTilt.value = String(slot.toneTiltGainDb);
     controls.toneTiltValue.value = `${slot.toneTiltGainDb.toFixed(1)} dB`;
+    controls.normalizationEnabled.checked =
+      slot.postProcessing.normalization_enabled === true;
+    controls.normalizationTrim.value = String(
+      slot.postProcessing.normalization_trim_db,
+    );
+    controls.normalizationTrimValue.value =
+      `${slot.postProcessing.normalization_trim_db.toFixed(1)} dB`;
     controls.enabled.checked = slot.desiredEnabled;
   }
 }
@@ -15762,6 +15856,23 @@ async function setNamToneTiltFromControl(slotIndex = 0) {
     controls.toneTilt.value = String(slot.toneTiltGainDb);
     controls.toneTiltValue.value = `${slot.toneTiltGainDb.toFixed(1)} dB`;
     setUnlocalizedStatus(controls.status, error instanceof Error ? error.message : String(error));
+  }
+}
+
+async function setNamNormalizationFromControl(slotIndex = 0) {
+  const slot = namSlotState(slotIndex);
+  const controls = namSlotControls[slotIndex];
+  const requested = {
+    ...slot.postProcessing,
+    normalization_enabled: controls.normalizationEnabled.checked,
+    normalization_trim_db: Number(controls.normalizationTrim.value),
+  };
+  try {
+    return await requestNamPostProcessing(requested, slotIndex);
+  } catch (error) {
+    updateNamControls(slotIndex);
+    setUnlocalizedStatus(controls.status,
+      error instanceof Error ? error.message : String(error));
   }
 }
 
@@ -16015,7 +16126,8 @@ async function setupProcessor(
     } else if (message?.type === "nam-model-load-result" ||
                message?.type === "nam-model-enable-result" ||
                message?.type === "nam-model-input-compensation-result" ||
-               message?.type === "nam-model-tone-tilt-result") {
+               message?.type === "nam-model-tone-tilt-result" ||
+               message?.type === "nam-model-post-processing-result") {
       settleNamModelRequest(message);
     } else if (message?.type === "error") {
       setAudioStatus(message.message || "Audio processor failed", "error");
@@ -16612,6 +16724,10 @@ namSlotControls.forEach((controls, slotIndex) => {
     setNamInputCompensationFromControl(slotIndex));
   controls.toneTilt.addEventListener("change", () =>
     setNamToneTiltFromControl(slotIndex));
+  controls.normalizationEnabled.addEventListener("change", () =>
+    setNamNormalizationFromControl(slotIndex));
+  controls.normalizationTrim.addEventListener("change", () =>
+    setNamNormalizationFromControl(slotIndex));
 });
 updateNamControls();
 updateNamModelStatus();
@@ -49979,6 +50095,22 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
 async function runNamModelWorkletBrowserSmokeTest(
   reference, captureView, captureBuffer,
 ) {
+  const normalizationControls = [
+    {
+      enabled: document.querySelector("#nam-normalization-enabled"),
+      trim: document.querySelector("#nam-normalization-trim"),
+      trimValue: document.querySelector("#nam-normalization-trim-value"),
+    },
+    {
+      enabled: document.querySelector("#nam-normalization-enabled-2"),
+      trim: document.querySelector("#nam-normalization-trim-2"),
+      trimValue: document.querySelector("#nam-normalization-trim-value-2"),
+    },
+  ];
+  if (normalizationControls.some((controls) =>
+    !controls.enabled || !controls.trim || !controls.trimValue)) {
+    throw new Error("Both NAM slots must expose direct fixed-gain normalization enable and trim controls.");
+  }
   const readyState = await processorReady;
   const nodeAtStart = workletNode;
   if (!nodeAtStart || !decodedAudio || !audioContext ||
@@ -49990,9 +50122,15 @@ async function runNamModelWorkletBrowserSmokeTest(
       namSlotState(1).file || namSlotState(1).workletNode ||
       namSlotState(1).desiredEnabled ||
       namModelEnabledInput.checked || !namModelEnabledInput.disabled ||
+      normalizationControls.some((controls, index) =>
+        !controls.enabled.disabled || controls.enabled.checked ||
+        !controls.trim.disabled || controls.trim.value !== "0" ||
+        controls.trim.min !== "-24" || controls.trim.max !== "24" ||
+        controls.trim.step !== "0.1" || controls.trimValue.value !== "0.0 dB" ||
+        (index === 1 && namSlotState(index).file)) ||
       namInputCompensationDb !== 0 || namInputCompensationInput.value !== "0" ||
       !namInputCompensationInput.disabled) {
-    throw new Error("A fresh browser NAM test must start unloaded, bypassed, and not enableable.");
+    throw new Error("A fresh browser NAM test must start unloaded, bypassed, and with neutral disabled normalization controls in both slots.");
   }
 
   let testToken = 0;
@@ -50166,6 +50304,12 @@ async function runNamModelWorkletBrowserSmokeTest(
   if (namModelDesiredEnabled || namModelEnabledInput.checked ||
       namModelEnabledInput.disabled || namModelMemoryBytes <= 0 ||
       selectedNamModelFile !== modelFile || namModelFileHash.length !== 64 ||
+      normalizationControls[0].enabled.disabled ||
+      normalizationControls[0].enabled.checked ||
+      normalizationControls[0].trim.disabled ||
+      normalizationControls[0].trim.value !== "0" ||
+      !normalizationControls[1].enabled.disabled ||
+      !normalizationControls[1].trim.disabled ||
       namInputCompensationDb !== 0 || namInputCompensationInput.disabled ||
       namInputCompensationInput.value !== "0") {
     throw new Error("A loaded browser NAM model must remain bypassed, enableable, and identified by exact-file SHA-256.");
@@ -50206,6 +50350,45 @@ async function runNamModelWorkletBrowserSmokeTest(
     window.dispatchEvent(new CustomEvent(LIVE_LOCALE_CHANGE_EVENT, {
       detail: { locale: previousNamLocale },
     }));
+  }
+
+  const memoryBeforeDisabledNormalization = {
+    chainBytes: chainMemoryBytes,
+    wasmBytes: wasmMemoryBytes,
+    modelBytes: namModelMemoryBytes,
+  };
+  normalizationControls[0].trim.value = "6";
+  const disabledNormalizationWithTrim =
+    await setNamNormalizationFromControl(0);
+  const disabledNormalizationCapture = await capture(24576);
+  const exactDryIdentitySamples = 24576;
+  let disabledNormalizationDifference = 0;
+  if (disabledNormalizationCapture.samples.length < exactDryIdentitySamples ||
+      unloadedCapture.samples.length < exactDryIdentitySamples) {
+    throw new Error("The disabled-normalization dry-identity captures did not include the full compared guitar window.");
+  }
+  for (let index = 0; index < exactDryIdentitySamples; index += 1) {
+    const difference = Math.abs(
+      disabledNormalizationCapture.samples[index] -
+      unloadedCapture.samples[index],
+    );
+    if (difference > disabledNormalizationDifference) {
+      disabledNormalizationDifference = difference;
+    }
+  }
+  if (!disabledNormalizationWithTrim?.accepted ||
+      disabledNormalizationWithTrim.transitionFrames !== 0 ||
+      namSlotState(0).postProcessing.normalization_enabled !== false ||
+      namSlotState(0).postProcessing.normalization_trim_db !== 6 ||
+      disabledNormalizationDifference > 1e-12 ||
+      JSON.stringify(memoryBeforeDisabledNormalization) !==
+        JSON.stringify({
+          chainBytes: chainMemoryBytes,
+          wasmBytes: wasmMemoryBytes,
+          modelBytes: namModelMemoryBytes,
+        }) ||
+      workletNode !== nodeAtStart) {
+    throw new Error(`Fixed-gain normalization must stay exact dry identity while disabled, even with non-zero trim, and must not allocate or restart the Worklet: ${JSON.stringify({ disabledNormalizationWithTrim, disabledNormalizationDifference, slotPostProcessing: namSlotState(0).postProcessing, controlEnabled: normalizationControls[0].enabled.checked, controlTrim: normalizationControls[0].trim.value, status: namModelStatus.textContent, memoryBeforeDisabledNormalization, memoryAfter: { chainBytes: chainMemoryBytes, wasmBytes: wasmMemoryBytes, modelBytes: namModelMemoryBytes }, sameWorklet: workletNode === nodeAtStart })}.`);
   }
 
   const legacyNamOutputDsp = structuredClone(defaultOutputDspSettings());
@@ -50318,6 +50501,22 @@ async function runNamModelWorkletBrowserSmokeTest(
       ],
     }],
   }];
+  twoSlotNamPresetFixture.stages[0].parameters.push(
+    { id: "normalization_enabled", type: "boolean", value: true },
+    { id: "normalization_trim_db", type: "number", value: 2.5 },
+  );
+  twoSlotNamPresetFixture.stages[1].parameters.push(
+    { id: "normalization_enabled", type: "boolean", value: false },
+    { id: "normalization_trim_db", type: "number", value: -3.5 },
+  );
+  twoSlotNamPresetFixture.scenes[0].overrides[0].parameters.push(
+    { id: "normalization_enabled", type: "boolean", value: false },
+    { id: "normalization_trim_db", type: "number", value: -1.5 },
+  );
+  twoSlotNamPresetFixture.scenes[0].overrides[1].parameters.push(
+    { id: "normalization_enabled", type: "boolean", value: true },
+    { id: "normalization_trim_db", type: "number", value: 4.5 },
+  );
   const parsedTwoSlotNamPreset = parseBrowserPresetDocument(
     JSON.stringify(twoSlotNamPresetFixture),
   );
@@ -50336,13 +50535,21 @@ async function runNamModelWorkletBrowserSmokeTest(
       resolvedTwoSlotNamBase.namSlots[1].modelQuality !== "full" ||
       resolvedTwoSlotNamBase.namSlots[1].inputCompensationDb !== -4 ||
       resolvedTwoSlotNamBase.namSlots[1].toneTiltGainDb !== 1 ||
+      resolvedTwoSlotNamBase.namSlots[0].postProcessing.normalization_enabled !== true ||
+      resolvedTwoSlotNamBase.namSlots[0].postProcessing.normalization_trim_db !== 2.5 ||
+      resolvedTwoSlotNamBase.namSlots[1].postProcessing.normalization_enabled !== false ||
+      resolvedTwoSlotNamBase.namSlots[1].postProcessing.normalization_trim_db !== -3.5 ||
       resolvedTwoSlotNamScene.namSlots[0].enabled !== false ||
       resolvedTwoSlotNamScene.namSlots[0].inputCompensationDb !== -2 ||
       resolvedTwoSlotNamScene.namSlots[0].toneTiltGainDb !== -1 ||
+      resolvedTwoSlotNamScene.namSlots[0].postProcessing.normalization_enabled !== false ||
+      resolvedTwoSlotNamScene.namSlots[0].postProcessing.normalization_trim_db !== -1.5 ||
       resolvedTwoSlotNamScene.namSlots[1].enabled !== true ||
       resolvedTwoSlotNamScene.namSlots[1].inputCompensationDb !== 5 ||
-      resolvedTwoSlotNamScene.namSlots[1].toneTiltGainDb !== -3) {
-    throw new Error(`Two-slot browser NAM base/scene resolution lost stage identity, exact asset assignment, Full/Lite, or independent settings: ${JSON.stringify({ base: resolvedTwoSlotNamBase.namSlots, scene: resolvedTwoSlotNamScene.namSlots })}.`);
+      resolvedTwoSlotNamScene.namSlots[1].toneTiltGainDb !== -3 ||
+      resolvedTwoSlotNamScene.namSlots[1].postProcessing.normalization_enabled !== true ||
+      resolvedTwoSlotNamScene.namSlots[1].postProcessing.normalization_trim_db !== 4.5) {
+    throw new Error(`Two-slot browser NAM base/scene resolution lost stage identity, exact asset assignment, Full/Lite, normalization, or independent settings: ${JSON.stringify({ base: resolvedTwoSlotNamBase.namSlots, scene: resolvedTwoSlotNamScene.namSlots })}.`);
   }
   const wrongNamQualityIdentity = structuredClone(namQualityPresetFixture);
   wrongNamQualityIdentity.stages[0].parameters.find(
@@ -51040,6 +51247,11 @@ async function runNamModelWorkletBrowserSmokeTest(
       namToneTiltGainDb !== qualitySettingsBeforeSwitch.toneTiltGainDb ||
       JSON.stringify(namPostProcessing) !==
         JSON.stringify(qualitySettingsBeforeSwitch.postProcessing) ||
+      normalizationControls[0].enabled.checked !==
+        qualitySettingsBeforeSwitch.postProcessing.normalization_enabled ||
+      normalizationControls[0].trim.value !== String(
+        qualitySettingsBeforeSwitch.postProcessing.normalization_trim_db,
+      ) ||
       chainMemoryBytes !== memoryBeforeQualityReload.chainBytes ||
       wasmMemoryBytes !== memoryBeforeQualityReload.wasmBytes ||
       namModelMemoryBytes !== memoryBeforeQualityReload.modelLowerBoundBytes) {
@@ -51090,6 +51302,11 @@ async function runNamModelWorkletBrowserSmokeTest(
       namToneTiltGainDb !== qualitySettingsBeforeSwitch.toneTiltGainDb ||
       JSON.stringify(namPostProcessing) !==
         JSON.stringify(qualitySettingsBeforeSwitch.postProcessing) ||
+      normalizationControls[0].enabled.checked !==
+        qualitySettingsBeforeSwitch.postProcessing.normalization_enabled ||
+      normalizationControls[0].trim.value !== String(
+        qualitySettingsBeforeSwitch.postProcessing.normalization_trim_db,
+      ) ||
       workletNode !== nodeAtStart || activeSource !== null) {
     throw new Error(`An exact-hash Lite preset did not apply through the existing 256-frame NAM path: ${JSON.stringify({ litePresetApply, quality: namModelQuality, enabled: namModelDesiredEnabled, inputCompensationDb: namInputCompensationDb, toneTiltGainDb: namToneTiltGainDb, sameWorklet: workletNode === nodeAtStart })}.`);
   }
@@ -51228,6 +51445,11 @@ async function runNamModelWorkletBrowserSmokeTest(
     throw new Error(`NAM slot settings were not isolated in the production AudioWorklet: ${JSON.stringify({ slot0Compensation, slot1Compensation, slot0CompensationAfterSlot1, slot0ToneTilt, slot1ToneTilt, slot0ToneTiltAfterSlot1 })}.`);
   }
 
+  const dualSlotNormalizationMemory = {
+    chainBytes: chainMemoryBytes,
+    wasmBytes: wasmMemoryBytes,
+    modelBytes: namSlotStates.reduce((sum, slot) => sum + slot.memoryBytes, 0),
+  };
   const dualSlotRun = await startCapture();
   await waitForSamples(8192);
   namSlotControls[1].enabled.checked = true;
@@ -51237,13 +51459,33 @@ async function runNamModelWorkletBrowserSmokeTest(
     "nam-model-enable", { slotIndex: 0, enabled: true },
   );
   await waitForSamples(24576);
+  namSlotControls[0].normalizationEnabled.checked = true;
+  namSlotControls[0].normalizationTrim.value = "2.5";
+  const slot0NormalizationOn = await setNamNormalizationFromControl(0);
+  await waitForSamples(32768);
+  namSlotControls[1].normalizationEnabled.checked = true;
+  namSlotControls[1].normalizationTrim.value = "-3.5";
+  const slot1NormalizationOn = await setNamNormalizationFromControl(1);
+  if (namSlotState(0).postProcessing.normalization_enabled !== true ||
+      namSlotState(0).postProcessing.normalization_trim_db !== 2.5 ||
+      namSlotState(1).postProcessing.normalization_enabled !== true ||
+      namSlotState(1).postProcessing.normalization_trim_db !== -3.5) {
+    throw new Error("Changing slot 2 normalization must preserve the independent non-neutral slot 1 state.");
+  }
+  await waitForSamples(40960);
+  namSlotControls[0].normalizationEnabled.checked = false;
+  const slot0NormalizationOff = await setNamNormalizationFromControl(0);
+  await waitForSamples(49152);
+  namSlotControls[1].normalizationEnabled.checked = false;
+  const slot1NormalizationOff = await setNamNormalizationFromControl(1);
+  await waitForSamples(57344);
   const slot0Bypassed = await requestNamModelMessage(
     "nam-model-enable", { slotIndex: 0, enabled: false },
   );
-  await waitForSamples(32768);
+  await waitForSamples(65536);
   namSlotControls[1].enabled.checked = false;
   const slot1Bypassed = await setNamModelEnabledFromControl(1);
-  await waitForSamples(40960);
+  await waitForSamples(73728);
   const dualSlotCapture = await finishCapture(dualSlotRun.startSequence);
   const dualSlotLoad = measureStage(
     dualSlotCapture.startSequence, dualSlotCapture.endSequence,
@@ -51251,10 +51493,14 @@ async function runNamModelWorkletBrowserSmokeTest(
   const hasPreciseWorkletBudgetTiming =
     readyState.timerResolution === "high-resolution";
   const dualSlotTransitions = [
-    { slotIndex: 1, ...slot1Enabled },
-    { slotIndex: 0, ...bothSlotsEnabled },
-    { slotIndex: 0, ...slot0Bypassed },
-    { slotIndex: 1, ...slot1Bypassed },
+    { slotIndex: 1, expectedTransitionFrames: 256, ...slot1Enabled },
+    { slotIndex: 0, expectedTransitionFrames: 256, ...bothSlotsEnabled },
+    { slotIndex: 0, expectedTransitionFrames: Math.round(audioContext.sampleRate * 0.025), ...slot0NormalizationOn },
+    { slotIndex: 1, expectedTransitionFrames: Math.round(audioContext.sampleRate * 0.025), ...slot1NormalizationOn },
+    { slotIndex: 0, expectedTransitionFrames: Math.round(audioContext.sampleRate * 0.025), ...slot0NormalizationOff },
+    { slotIndex: 1, expectedTransitionFrames: Math.round(audioContext.sampleRate * 0.025), ...slot1NormalizationOff },
+    { slotIndex: 0, expectedTransitionFrames: 256, ...slot0Bypassed },
+    { slotIndex: 1, expectedTransitionFrames: 256, ...slot1Bypassed },
   ].map((transition) => {
     const boundaryFrame = transition.captureSampleCount / 2;
     const firstFrame = Math.max(0, boundaryFrame - 128);
@@ -51275,11 +51521,47 @@ async function runNamModelWorkletBrowserSmokeTest(
       slotIndex: transition.slotIndex,
       enabled: transition.enabled,
       captureSampleCount: transition.captureSampleCount,
-      transitionFrames: 256,
+      transitionFrames: transition.transitionFrames,
+      expectedTransitionFrames: transition.expectedTransitionFrames,
       activeNamSlotCount: transition.activeNamSlotCount,
       silentAudibleBlocks,
     };
   });
+  const dualSlotNormalizationMemoryAfter = {
+    chainBytes: chainMemoryBytes,
+    wasmBytes: wasmMemoryBytes,
+    modelBytes: namSlotStates.reduce((sum, slot) => sum + slot.memoryBytes, 0),
+  };
+  const dualSlotTestChecks = {
+    finite: !dualSlotCapture.samples.some((sample) => !Number.isFinite(sample)),
+    audible: outputRms(dualSlotCapture.samples, 0,
+      dualSlotCapture.sampleCount / 2) > 1e-5,
+    callbacks: dualSlotLoad.callbacks > 0,
+    budget: !hasPreciseWorkletBudgetTiming ||
+      dualSlotLoad.maximumCallbackBudgetPercent < 100,
+    transitionFrames: dualSlotTransitions.every((transition) =>
+      transition.transitionFrames === transition.expectedTransitionFrames),
+    captureBoundaries: dualSlotTransitions.every((transition) =>
+      Number.isInteger(transition.captureSampleCount) &&
+      transition.captureSampleCount % 2 === 0),
+    noSilentAudibleBlocks: dualSlotTransitions.every((transition) =>
+      transition.silentAudibleBlocks === 0),
+    memoryStable: JSON.stringify(dualSlotNormalizationMemoryAfter) ===
+      JSON.stringify(dualSlotNormalizationMemory),
+    activeNamSlotCounts: [
+      slot1Enabled.activeNamSlotCount,
+      bothSlotsEnabled.activeNamSlotCount,
+      slot0Bypassed.activeNamSlotCount,
+      slot1Bypassed.activeNamSlotCount,
+    ],
+    independentFinalNormalizerState:
+      namSlotStates[0].postProcessing.normalization_enabled === false &&
+      namSlotStates[0].postProcessing.normalization_trim_db === 2.5 &&
+      namSlotStates[1].postProcessing.normalization_enabled === false &&
+      namSlotStates[1].postProcessing.normalization_trim_db === -3.5,
+    sameWorklet: workletNode === nodeAtStart,
+    playbackStopped: activeSource === null,
+  };
   if (dualSlotCapture.samples.some((sample) => !Number.isFinite(sample)) ||
       outputRms(dualSlotCapture.samples, 0,
         dualSlotCapture.sampleCount / 2) <= 1e-5 ||
@@ -51288,14 +51570,21 @@ async function runNamModelWorkletBrowserSmokeTest(
         dualSlotLoad.maximumCallbackBudgetPercent >= 100) ||
       dualSlotTransitions.some((transition) =>
         transition.silentAudibleBlocks !== 0 ||
+        transition.transitionFrames !== transition.expectedTransitionFrames ||
         !Number.isInteger(transition.captureSampleCount) ||
         transition.captureSampleCount % 2 !== 0) ||
+      JSON.stringify(dualSlotNormalizationMemoryAfter) !==
+        JSON.stringify(dualSlotNormalizationMemory) ||
       slot1Enabled.activeNamSlotCount !== 1 ||
       bothSlotsEnabled.activeNamSlotCount !== 2 ||
       slot0Bypassed.activeNamSlotCount !== 1 ||
       slot1Bypassed.activeNamSlotCount !== 0 ||
+      namSlotStates[0].postProcessing.normalization_enabled !== false ||
+      namSlotStates[0].postProcessing.normalization_trim_db !== 2.5 ||
+      namSlotStates[1].postProcessing.normalization_enabled !== false ||
+      namSlotStates[1].postProcessing.normalization_trim_db !== -3.5 ||
       workletNode !== nodeAtStart || activeSource !== null) {
-    throw new Error(`The two-slot production Worklet path missed its callback budget, produced silent/non-finite audio, lost independent bypass state, or restarted playback: ${JSON.stringify({ dualSlotLoad, dualSlotTransitions, nonFiniteSamples: dualSlotCapture.samples.filter((sample) => !Number.isFinite(sample)).length, outputRms: outputRms(dualSlotCapture.samples, 0, dualSlotCapture.sampleCount / 2), sameWorklet: workletNode === nodeAtStart })}.`);
+    throw new Error(`The two-slot production Worklet path missed its callback budget, lost independent normalizer state, changed memory, produced silent/non-finite audio, missed a 25 ms ramp, or restarted playback: ${JSON.stringify({ dualSlotTestChecks, dualSlotLoad, dualSlotTransitions, finalNormalizationSettings: namSlotStates.map((slot) => slot.postProcessing), dualSlotNormalizationMemory, dualSlotNormalizationMemoryAfter })}.`);
   }
 
   const slotStateBeforeTwoPreset = namSlotStates.map((slot) => ({
@@ -51380,6 +51669,12 @@ async function runNamModelWorkletBrowserSmokeTest(
   await importBrowserPresetFile(new File([
     JSON.stringify(twoSlotNamPresetFixture),
   ], "two-slot-nam-preset.json", { type: "application/json" }));
+  const twoSlotNamSceneOptionValues =
+    [...browserPresetScene.options].map((option) => option.value);
+  if (!twoSlotNamSceneOptionValues.includes("scene.nam-slot-swap")) {
+    const currentSceneSelect = document.querySelector("#browser-preset-scene");
+    throw new Error(`The normal preset import path did not publish the saved two-slot scene in the picker: ${JSON.stringify({ twoSlotNamSceneOptionValues, documentSceneIds: browserPresetDocument?.scenes?.map((scene) => scene.id), activePresetId: browserPresetDocument?.id, importStatus: browserPresetStatus.value, selectConnected: browserPresetScene.isConnected, currentSelectMatchesStored: currentSceneSelect === browserPresetScene, currentOptionValues: currentSceneSelect ? [...currentSceneSelect.options].map((option) => option.value) : null })}.`);
+  }
   browserPresetScene.value = "";
   const twoSlotPresetBaseApply = await applyBrowserPresetSelection();
   if (!twoSlotPresetBaseApply?.accepted ||
@@ -51388,6 +51683,17 @@ async function runNamModelWorkletBrowserSmokeTest(
       twoSlotPresetBaseApply.namSlotTransitions[1]?.enabled !== false ||
       twoSlotPresetBaseApply.namSlotTransitions[0]?.transitionFrames !== 256 ||
       twoSlotPresetBaseApply.namSlotTransitions[1]?.inputCompensationDb !== -4 ||
+      twoSlotPresetBaseApply.namSlotTransitions[0]?.postProcessing?.normalization_enabled !== true ||
+      twoSlotPresetBaseApply.namSlotTransitions[0]?.postProcessing?.normalization_trim_db !== 2.5 ||
+      twoSlotPresetBaseApply.namSlotTransitions[0]?.postProcessingTransitionFrames !==
+        Math.round(audioContext.sampleRate * 0.025) ||
+      twoSlotPresetBaseApply.namSlotTransitions[1]?.postProcessing?.normalization_enabled !== false ||
+      twoSlotPresetBaseApply.namSlotTransitions[1]?.postProcessing?.normalization_trim_db !== -3.5 ||
+      twoSlotPresetBaseApply.namSlotTransitions[1]?.postProcessingTransitionFrames !== 0 ||
+      normalizationControls[0].enabled.checked !== true ||
+      normalizationControls[0].trim.value !== "2.5" ||
+      normalizationControls[1].enabled.checked !== false ||
+      normalizationControls[1].trim.value !== "-3.5" ||
       namSlotStates[0].modelQuality !== "lite" ||
       namSlotStates[1].modelQuality !== "full" ||
       namSlotStates.some((slot) => slot.workletNode !== nodeAtStart)) {
@@ -51396,10 +51702,41 @@ async function runNamModelWorkletBrowserSmokeTest(
   const twoSlotPresetRun = await startCapture();
   await waitForSamples(8192);
   browserPresetScene.value = "scene.nam-slot-swap";
+  const selectedSceneIdBeforeApply = browserPresetScene.value;
+  if (selectedSceneIdBeforeApply !== "scene.nam-slot-swap") {
+    const currentSceneSelect = document.querySelector("#browser-preset-scene");
+    throw new Error(`The two-slot NAM scene option was unavailable before apply: ${JSON.stringify({ selectedSceneIdBeforeApply, optionValues: [...browserPresetScene.options].map((option) => option.value), documentSceneIds: browserPresetDocument?.scenes?.map((scene) => scene.id), activePresetId: browserPresetDocument?.id, storedSelectConnected: browserPresetScene.isConnected, currentSelectMatchesStored: currentSceneSelect === browserPresetScene, currentOptionValues: currentSceneSelect ? [...currentSceneSelect.options].map((option) => option.value) : null })}.`);
+  }
+  const selectedTwoSlotSceneState = resolveBrowserPresetState(
+    buildEditedBrowserPresetDocument(), selectedSceneIdBeforeApply,
+    enabledEffects(),
+  );
   const twoSlotSwapApply = await applyBrowserPresetSelection();
+  if (!twoSlotSwapApply?.accepted ||
+      twoSlotSwapApply.namSlotTransitions?.[0]?.postProcessing?.normalization_enabled !== false ||
+      twoSlotSwapApply.namSlotTransitions?.[0]?.postProcessing?.normalization_trim_db !== -1.5 ||
+      twoSlotSwapApply.namSlotTransitions?.[0]?.postProcessingTransitionFrames !==
+        Math.round(audioContext.sampleRate * 0.025) ||
+      twoSlotSwapApply.namSlotTransitions?.[1]?.postProcessing?.normalization_enabled !== true ||
+      twoSlotSwapApply.namSlotTransitions?.[1]?.postProcessing?.normalization_trim_db !== 4.5 ||
+      twoSlotSwapApply.namSlotTransitions?.[1]?.postProcessingTransitionFrames !==
+        Math.round(audioContext.sampleRate * 0.025)) {
+    throw new Error(`The two-slot scene did not restore its independent normalizer states with 25 ms ramps: ${JSON.stringify({ sceneId: browserPresetScene.value, selectedScene: selectedTwoSlotSceneState.namSlots.map((slot) => slot.postProcessing), applied: twoSlotSwapApply })}.`);
+  }
   await waitForSamples(16384);
   browserPresetScene.value = "";
   const twoSlotBaseRestoreApply = await applyBrowserPresetSelection();
+  if (!twoSlotBaseRestoreApply?.accepted ||
+      twoSlotBaseRestoreApply.namSlotTransitions?.[0]?.postProcessing?.normalization_enabled !== true ||
+      twoSlotBaseRestoreApply.namSlotTransitions?.[0]?.postProcessing?.normalization_trim_db !== 2.5 ||
+      twoSlotBaseRestoreApply.namSlotTransitions?.[0]?.postProcessingTransitionFrames !==
+        Math.round(audioContext.sampleRate * 0.025) ||
+      twoSlotBaseRestoreApply.namSlotTransitions?.[1]?.postProcessing?.normalization_enabled !== false ||
+      twoSlotBaseRestoreApply.namSlotTransitions?.[1]?.postProcessing?.normalization_trim_db !== -3.5 ||
+      twoSlotBaseRestoreApply.namSlotTransitions?.[1]?.postProcessingTransitionFrames !==
+        Math.round(audioContext.sampleRate * 0.025)) {
+    throw new Error(`Restoring the two-slot preset base did not recover both independent normalizer states with 25 ms ramps: ${JSON.stringify(twoSlotBaseRestoreApply)}.`);
+  }
   await waitForSamples(24576);
   await importBrowserPresetFile(new File([
     JSON.stringify(browserPresetWithoutNamFixture),
@@ -51411,6 +51748,9 @@ async function runNamModelWorkletBrowserSmokeTest(
     JSON.stringify(twoSlotNamPresetFixture),
   ], "no-nam-to-two-slot.json", { type: "application/json" }));
   browserPresetScene.value = "scene.nam-slot-swap";
+  if (browserPresetScene.value !== "scene.nam-slot-swap") {
+    throw new Error(`Reloading the two-slot preset did not expose its saved scene in the picker: ${JSON.stringify({ optionValues: [...browserPresetScene.options].map((option) => option.value), activePresetId: browserPresetDocument?.id })}.`);
+  }
   const noNamToTwoSlotApply = await applyBrowserPresetSelection();
   await waitForSamples(40960);
   const dualPresetCapture = await finishCapture(twoSlotPresetRun.startSequence);
@@ -51513,7 +51853,11 @@ async function runNamModelWorkletBrowserSmokeTest(
         additionalChainSizedAudioBufferBytes: 0,
       },
       localAssetLoading: "separate explicit stopped-playback action",
-      normalizationAndAmpEq: "browser importer still accepts neutral values only",
+      normalizationAndAmpEq: {
+        normalizationTrimRangeDb: [-24, 24],
+        perSlotBaseAndSceneValuesVerified: true,
+        metadataDrivenCorrectionIngested: false,
+      },
     },
     liveInputCompensation: {
       targetDb: 9,
@@ -51591,6 +51935,11 @@ async function runNamModelWorkletBrowserSmokeTest(
         : "unverified; coarse browser timer cannot resolve the callback deadline",
       callbackBudgetTimingNote: "HeadlessChrome's millisecond fallback quantizes short callback timings; this is not a precise sub-millisecond CPU profile.",
       transitions: dualSlotTransitions,
+      normalizationTransitions: dualSlotTransitions.filter((transition) =>
+        transition.expectedTransitionFrames ===
+          Math.round(audioContext.sampleRate * 0.025)),
+      normalizationMemoryBefore: dualSlotNormalizationMemory,
+      normalizationMemoryAfter: dualSlotNormalizationMemoryAfter,
       silentAudibleTransitionBlocks: dualSlotTransitions.reduce(
         (sum, transition) => sum + transition.silentAudibleBlocks, 0,
       ),
@@ -51600,6 +51949,14 @@ async function runNamModelWorkletBrowserSmokeTest(
       sameLocalModelFileInBothSlots: true,
       exactHashMismatchRejectedWithoutMutation: true,
       independentStableStageIdAndSceneSettings: true,
+      normalizerBase: resolvedTwoSlotNamBase.namSlots.map((slot) => ({
+        enabled: slot.postProcessing.normalization_enabled,
+        trimDb: slot.postProcessing.normalization_trim_db,
+      })),
+      normalizerScene: resolvedTwoSlotNamScene.namSlots.map((slot) => ({
+        enabled: slot.postProcessing.normalization_enabled,
+        trimDb: slot.postProcessing.normalization_trim_db,
+      })),
       slotQuality: [namSlotStates[0].modelQuality, namSlotStates[1].modelQuality],
       transitions: dualPresetTransitions,
       silentAudibleTransitionBlocks: dualPresetTransitions.reduce(

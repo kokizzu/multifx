@@ -120,6 +120,8 @@ void append_metadata(std::string& json,
     append_optional_number(json, metadata.loudness_db);
     json += ",\"gain\":";
     append_optional_number(json, metadata.gain);
+    json += ",\"tonegridNormalizationTrimDb\":";
+    append_optional_number(json, metadata.tonegrid_normalization_trim_db);
     json.push_back('}');
 }
 

@@ -103,6 +103,67 @@ void test_calibration_metadata_status_is_bounded_and_non_mutating() {
             "non-finite metadata was not reported invalid or mutated its input level");
 }
 
+void test_tonegrid_normalization_trim_metadata_is_optional_and_bounded() {
+    const auto trim_for = [](std::string_view metadata) {
+        const std::string document =
+            R"({"version":"0.7.0","architecture":"Linear","config":{},"weights":[],"metadata":)" +
+            std::string(metadata) + "}";
+        return tabletfx::nam::inspect_nam_document(document)
+            .metadata.tonegrid_normalization_trim_db;
+    };
+
+    require(trim_for(R"({"Tonegrid_Normalization":{"version":1,"trim_db":6.25}})") == 6.25,
+            "version-1 ToneGrid normalization trim was not inspected");
+    require(trim_for(R"({"Tonegrid_Normalization":{"version":1,"trim_db":-24}})") ==
+                    tabletfx::nam::kToneGridNormalizationTrimMinDb &&
+                trim_for(R"({"Tonegrid_Normalization":{"version":1,"trim_db":24}})") ==
+                    tabletfx::nam::kToneGridNormalizationTrimMaxDb,
+            "inclusive ToneGrid trim bounds were not preserved");
+    require(!trim_for(R"({})") &&
+                !trim_for(R"({"Tonegrid_Normalization":{"version":1}})"),
+            "missing ToneGrid normalization trim metadata was not represented as optional");
+    require(trim_for(R"({"Tonegrid_Normalization":{"version":1,"trim_db":0}})") == 0.0,
+            "valid neutral ToneGrid normalization trim was not preserved");
+}
+
+void test_invalid_tonegrid_normalization_metadata_is_ignored_not_applied() {
+    const auto has_trim = [](std::string_view metadata) {
+        const std::string document =
+            R"({"version":"0.7.0","architecture":"Linear","config":{},"weights":[],"metadata":)" +
+            std::string(metadata) + "}";
+        return tabletfx::nam::inspect_nam_document(document)
+            .metadata.tonegrid_normalization_trim_db.has_value();
+    };
+
+    require(!has_trim(R"({"Tonegrid_Normalization":{"version":2,"trim_db":3}})"),
+            "unsupported ToneGrid normalization metadata version was accepted");
+    require(!has_trim(R"({"Tonegrid_Normalization":{"version":1.0,"trim_db":3}})"),
+            "non-integer ToneGrid normalization metadata version was accepted");
+    require(!has_trim(R"({"Tonegrid_Normalization":{"version":"1","trim_db":3}})"),
+            "string ToneGrid normalization metadata version was accepted");
+    require(!has_trim(R"({"Tonegrid_Normalization":{"version":1,"trim_db":"3"}})"),
+            "string ToneGrid normalization trim was accepted");
+    require(!has_trim(R"({"Tonegrid_Normalization":{"version":1,"trim_db":null}})"),
+            "null ToneGrid normalization trim was accepted");
+    require(!has_trim(R"({"Tonegrid_Normalization":{"version":1,"trim_db":true}})"),
+            "boolean ToneGrid normalization trim was accepted");
+    require(!has_trim(R"({"Tonegrid_Normalization":{"version":1,"trim_db":24.01}})"),
+            "out-of-range positive ToneGrid normalization trim was accepted");
+    require(!has_trim(R"({"Tonegrid_Normalization":{"version":1,"trim_db":-24.01}})"),
+            "out-of-range negative ToneGrid normalization trim was accepted");
+    require(!has_trim(R"({"Tonegrid_Normalization":null})") &&
+                !has_trim(R"({"Tonegrid_Normalization":3})"),
+            "non-object ToneGrid normalization metadata was treated as applicable");
+    expect_error(tabletfx::nam::InspectionErrorCode::MalformedJson,
+        [] { (void)tabletfx::nam::inspect_nam_document(
+            R"({"version":"0.7.0","architecture":"Linear","config":{},"weights":[],"metadata":{"Tonegrid_Normalization":{"version":1,"trim_db":,}}})"); },
+        "malformed nested ToneGrid normalization metadata was accepted");
+    expect_error(tabletfx::nam::InspectionErrorCode::DuplicateKey,
+        [] { (void)tabletfx::nam::inspect_nam_document(
+            R"({"version":"0.7.0","architecture":"Linear","config":{},"weights":[],"metadata":{"Tonegrid_Normalization":{"version":1,"trim_db":1,"trim_db":2}}})"); },
+        "duplicate ToneGrid normalization trim metadata was accepted");
+}
+
 void test_unknown_architecture_is_inspectable_but_not_guessed() {
     const auto info = tabletfx::nam::inspect_nam_document(
         R"({"version":"0.7.0","architecture":"FutureNet","config":{},"weights":[]})");
@@ -281,6 +342,8 @@ int main() {
         test_sha256_vectors();
         test_inspects_bounded_metadata_without_loading_weights();
         test_calibration_metadata_status_is_bounded_and_non_mutating();
+        test_tonegrid_normalization_trim_metadata_is_optional_and_bounded();
+        test_invalid_tonegrid_normalization_metadata_is_ignored_not_applied();
         test_unknown_architecture_is_inspectable_but_not_guessed();
         test_missing_sample_rate_is_explicitly_assumed();
         test_nested_model_weights_are_counted();

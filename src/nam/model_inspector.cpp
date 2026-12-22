@@ -29,6 +29,7 @@ enum class ObjectKind {
     Generic,
     Root,
     Metadata,
+    ToneGridNormalization,
 };
 
 class Parser final {
@@ -378,6 +379,10 @@ private:
 
     void parse_value(std::size_t depth) {
         count_value(depth);
+        parse_value_body(depth);
+    }
+
+    void parse_value_body(std::size_t depth) {
         skip_whitespace();
         switch (peek()) {
         case '"':
@@ -426,6 +431,71 @@ private:
         parse_object_body(depth, ObjectKind::Metadata);
     }
 
+    void parse_tonegrid_normalization_value(std::size_t depth) {
+        count_value(depth);
+        skip_whitespace();
+        if (peek() == 'n') {
+            parse_literal("null");
+            return;
+        }
+        if (peek() != '{') {
+            // ToneGrid treats a missing or non-object optional subsection as
+            // absent metadata, while the normal NAM JSON parser still checks
+            // that its value is structurally valid.
+            parse_value_body(depth);
+            return;
+        }
+
+        advance();
+        tonegrid_normalization_version_one_ = false;
+        tonegrid_normalization_trim_db_.reset();
+        parse_object_body(depth, ObjectKind::ToneGridNormalization);
+        if (tonegrid_normalization_version_one_ &&
+            tonegrid_normalization_trim_db_.has_value()) {
+            result_.metadata.tonegrid_normalization_trim_db =
+                tonegrid_normalization_trim_db_;
+        }
+    }
+
+    void parse_tonegrid_normalization_member(std::string_view key,
+                                             std::size_t depth) {
+        if (key == "version") {
+            count_value(depth);
+            skip_whitespace();
+            if (peek() == '-' || (peek() >= '0' && peek() <= '9')) {
+                const std::size_t start = position_;
+                (void)parse_number();
+                const std::string_view token = document_.substr(
+                    start, position_ - start);
+                tonegrid_normalization_version_one_ = token == "1";
+            } else {
+                parse_value_body(depth);
+                tonegrid_normalization_version_one_ = false;
+            }
+            return;
+        }
+
+        if (key == "trim_db") {
+            count_value(depth);
+            skip_whitespace();
+            if (peek() == '-' || (peek() >= '0' && peek() <= '9')) {
+                const double value = parse_number();
+                if (value >= kToneGridNormalizationTrimMinDb &&
+                    value <= kToneGridNormalizationTrimMaxDb) {
+                    tonegrid_normalization_trim_db_ = value;
+                } else {
+                    tonegrid_normalization_trim_db_.reset();
+                }
+            } else {
+                parse_value_body(depth);
+                tonegrid_normalization_trim_db_.reset();
+            }
+            return;
+        }
+
+        parse_value(depth);
+    }
+
     [[nodiscard]] std::optional<std::string>* metadata_string_field(
         std::string_view key) noexcept {
         if (key == "name") return &result_.metadata.name;
@@ -447,6 +517,10 @@ private:
     }
 
     void parse_metadata_member(std::string_view key, std::size_t depth) {
+        if (key == "Tonegrid_Normalization") {
+            parse_tonegrid_normalization_value(depth);
+            return;
+        }
         if (auto* field = metadata_string_field(key); field != nullptr) {
             *field = parse_string_value(depth, limits_.max_string_bytes);
             return;
@@ -535,6 +609,8 @@ private:
                 parse_root_member(key, value_depth);
             } else if (kind == ObjectKind::Metadata) {
                 parse_metadata_member(key, value_depth);
+            } else if (kind == ObjectKind::ToneGridNormalization) {
+                parse_tonegrid_normalization_member(key, value_depth);
             } else if (key == "weights") {
                 parse_weights_value(value_depth);
             } else {
@@ -644,6 +720,8 @@ private:
     std::size_t position_ = 0U;
     std::size_t value_count_ = 0U;
     unsigned root_fields_ = 0U;
+    bool tonegrid_normalization_version_one_ = false;
+    std::optional<double> tonegrid_normalization_trim_db_;
     Inspection result_;
 };
 

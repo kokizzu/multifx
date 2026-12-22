@@ -55,6 +55,51 @@ const NAM_NEUTRAL_PARAMETERS = Object.freeze({
   amp_eq_depth_db: ["number", 0],
   amp_eq_depth_hz: ["number", 100],
 });
+const NAM_POST_PROCESSING_RANGES = Object.freeze({
+  normalization_trim_db: [-24, 24],
+  amp_eq_bass_db: [-12, 12],
+  amp_eq_mid_db: [-12, 12],
+  amp_eq_treble_db: [-12, 12],
+  amp_eq_low_cut_hz: [20, 500],
+  amp_eq_high_cut_hz: [2000, 20000],
+  amp_eq_low_mid_hz: [80, 2000],
+  amp_eq_low_mid_db: [-12, 12],
+  amp_eq_low_mid_q: [0.3, 4],
+  amp_eq_presence_hz: [400, 12000],
+  amp_eq_presence_db: [-12, 12],
+  amp_eq_presence_q: [0.3, 4],
+  amp_eq_depth_db: [-6, 6],
+  amp_eq_depth_hz: [40, 250],
+});
+const NAM_SCENE_PARAMETER_IDS = new Set([
+  "input_compensation_db", "tone_tilt_gain_db",
+  ...Object.keys(NAM_NEUTRAL_PARAMETERS).filter((id) =>
+    id !== "input_compensation_db"),
+]);
+function validateNamPostProcessingParameter(parameter, label, schemaVersion) {
+  const neutral = NAM_NEUTRAL_PARAMETERS[parameter.id];
+  if (!neutral || parameter.type !== neutral[0]) {
+    throw new Error(`${label} NAM post-processing parameter is unsupported.`);
+  }
+  if (schemaVersion < 7) {
+    if (parameter.value !== neutral[1]) {
+      throw new Error(`${label} NAM post-processing settings require schema v7.`);
+    }
+    return;
+  }
+  if (parameter.type === "boolean") {
+    if (typeof parameter.value !== "boolean") {
+      throw new Error(`${label} NAM post-processing boolean is invalid.`);
+    }
+    return;
+  }
+  const range = NAM_POST_PROCESSING_RANGES[parameter.id];
+  if (!range) {
+    throw new Error(`${label} NAM post-processing range is unsupported.`);
+  }
+  requireFinite(parameter.value, range[0], range[1],
+    `${label} NAM post-processing ${parameter.id}`);
+}
 const PARAMETER_RANGES = Object.freeze({
   compressor: {
     threshold_db: [-60, 0], ratio: [1, 20], knee_db: [0, 18],
@@ -430,11 +475,7 @@ function validateNamAssetBinding(stage, assetsById, label, schemaVersion = 7) {
       modelQualitySha256 = parameter.value;
       continue;
     }
-    const expected = NAM_NEUTRAL_PARAMETERS[parameter.id];
-    if (!expected || parameter.type !== expected[0] ||
-        parameter.value !== expected[1]) {
-      throw new Error(`${label} NAM post-processing settings are unsupported.`);
-    }
+    validateNamPostProcessingParameter(parameter, label, schemaVersion);
   }
   if (!asset) throw new Error(`${label} NAM stage has no declared model reference.`);
   if (stage.effect_version === 1 &&
@@ -455,12 +496,18 @@ function validateNamSceneParameters(parameters, label, schemaVersion = 7) {
   const seen = new Set();
   for (const parameter of parameters) {
     requireExactKeys(parameter, ["id", "type", "value"], `${label} NAM parameter`);
-    if (!new Set(["input_compensation_db", "tone_tilt_gain_db"]).has(parameter.id) ||
-        seen.has(parameter.id) || parameter.type !== "number") {
+    const isPostProcessing =
+      Object.hasOwn(NAM_NEUTRAL_PARAMETERS, parameter.id) &&
+      parameter.id !== "input_compensation_db";
+    if (!NAM_SCENE_PARAMETER_IDS.has(parameter.id) || seen.has(parameter.id)) {
       throw new Error(`${label} has an unsupported NAM scene parameter.`);
     }
     seen.add(parameter.id);
-    if (parameter.id === "input_compensation_db") {
+    if (isPostProcessing) {
+      validateNamPostProcessingParameter(parameter, label, schemaVersion);
+    } else if (parameter.type !== "number") {
+      throw new Error(`${label} has an unsupported NAM scene parameter.`);
+    } else if (parameter.id === "input_compensation_db") {
       requireFinite(parameter.value, -24, 24,
         `${label} NAM input compensation`);
     } else {
@@ -502,7 +549,7 @@ function normalizeSummary(value) {
   const allowed = new Set([...required, ...optional]);
   if (Object.keys(value).some((key) => !allowed.has(key)) ||
       required.some((key) => !Object.hasOwn(value, key)) ||
-      ![2, 3, 4, 5, 6, 7, 8, 9, 10].includes(value.source_schema_version)) {
+      ![2, 3, 4, 5, 6, 7, 8, 9, 10, 11].includes(value.source_schema_version)) {
     throw new Error("Preset summary version is unsupported.");
   }
 
@@ -693,11 +740,11 @@ function normalizeSummary(value) {
 export function buildBrowserPresetDiagnosticSummary(documentValue) {
   requireRecord(documentValue, "Native preset");
   if (documentValue.format !== "multifx.preset" ||
-      ![2, 3, 4, 5, 6, 7, 8, 9, 10].includes(documentValue.schema_version) ||
+      ![2, 3, 4, 5, 6, 7, 8, 9, 10, 11].includes(documentValue.schema_version) ||
       !Array.isArray(documentValue.stages) || !Array.isArray(documentValue.scenes) ||
       !Array.isArray(documentValue.assets) || documentValue.assets.length > MAX_NAM_ASSETS ||
       !Array.isArray(documentValue.controllers) || documentValue.controllers.length !== 0) {
-    throw new Error("Only validated browser-supported native v2-v10 presets can be summarized.");
+    throw new Error("Only validated browser-supported native v2-v11 presets can be summarized.");
   }
   // Resolve stable source IDs for scene overrides, but only expose redacted
   // stage slots in the diagnostic summary.

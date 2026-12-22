@@ -71,7 +71,14 @@ struct ModelMetadata {
     std::optional<double> output_level_dbu;
     std::optional<double> loudness_db;
     std::optional<double> gain;
+    // Read-only version-1 metadata.Tonegrid_Normalization.trim_db, when its
+    // numeric value is inside ToneGrid's inclusive -24..+24 dB bounds. This
+    // inspection value is not applied to the model or user preset settings.
+    std::optional<double> tonegrid_normalization_trim_db;
 };
+
+inline constexpr double kToneGridNormalizationTrimMinDb = -24.0;
+inline constexpr double kToneGridNormalizationTrimMaxDb = 24.0;
 
 // This is an application acceptance bound for automatic calibration metadata,
 // not a range required by the NAM file format. It follows the conservative
