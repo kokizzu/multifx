@@ -2345,6 +2345,23 @@ verify-tonegrid-browser-nam-processing-checkpoint:
 test-tonegrid-browser-nam-processing-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_browser_nam_processing_checkpoint.py
 
+# Production browser two-slot NAM C API, separate from Worklet/UI integration.
+.PHONY: plan-tonegrid-browser-multi-nam-checkpoint \
+	apply-tonegrid-browser-multi-nam-checkpoint \
+	verify-tonegrid-browser-multi-nam-checkpoint \
+	test-tonegrid-browser-multi-nam-checkpoint
+plan-tonegrid-browser-multi-nam-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_multi_nam_checkpoint.py plan
+
+apply-tonegrid-browser-multi-nam-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_multi_nam_checkpoint.py apply
+
+verify-tonegrid-browser-multi-nam-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_multi_nam_checkpoint.py verify
+
+test-tonegrid-browser-multi-nam-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_browser_multi_nam_checkpoint.py
+
 # Native A2 NAM runtime research ledger, separate from host integration work.
 .PHONY: plan-tonegrid-nam-runtime-checkpoint \
 	apply-tonegrid-nam-runtime-checkpoint \
