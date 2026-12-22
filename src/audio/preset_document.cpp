@@ -1909,6 +1909,33 @@ bool insert_stage(PresetDocument& document, Stage stage,
     return true;
 }
 
+bool remove_stage(PresetDocument& document, const std::string_view stage_id,
+                  std::string& error) {
+    error.clear();
+    PresetDocument candidate = document;
+    const auto stage = std::find_if(
+        candidate.stages.begin(), candidate.stages.end(),
+        [stage_id](const Stage& item) { return item.id == stage_id; });
+    if (stage == candidate.stages.end()) {
+        return fail(error, "stage removal refers to an unknown stage");
+    }
+
+    candidate.stages.erase(stage);
+    for (auto& scene : candidate.scenes) {
+        std::erase_if(scene.overrides, [stage_id](const SceneOverride& item) {
+            return item.stage_id == stage_id;
+        });
+    }
+    std::erase_if(candidate.controllers,
+                  [stage_id](const ControllerAssignment& item) {
+                      return item.target_stage_id == stage_id;
+                  });
+
+    if (!validate(candidate, error)) return false;
+    document = std::move(candidate);
+    return true;
+}
+
 bool parse(std::string_view json_text, PresetDocument& document,
            std::string& error) {
     error.clear();

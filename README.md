@@ -152,10 +152,12 @@ the AGPL source and separately licensed captures, presets, models, and media
 remain outside this implementation.
 
 The native `PresetDocument` API now supports transactional insertion of a
-validated stage at any position in its ordered 13-stage graph. Stable scene and
-controller references remain bound to their stage IDs, and a prepared graph
-handoff regression verifies audible output through the 256-frame transition
-with no callback allocations. This is a core graph-editing primitive; full
+validated stage at any position in its ordered 13-stage graph and transactional
+stage removal. Removal clears only scene overrides and controller assignments
+that target the removed stage; document-level asset references and all other
+stage IDs remain intact. Prepared insertion and removal graph-handoff
+regressions verify audible output through the 256-frame transition with no
+callback allocations. These are core graph-editing primitives; full
 native/browser authoring interfaces and arbitrary cross-host effect support
 remain open.
 

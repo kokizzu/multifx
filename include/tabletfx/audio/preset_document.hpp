@@ -190,6 +190,11 @@ bool move_stage(PresetDocument& document, std::string_view stage_id,
 // all stage, asset, controller, and scene data unchanged.
 bool insert_stage(PresetDocument& document, Stage stage,
                   std::size_t target_index, std::string& error);
+// Removes a stage and its scene overrides and controller assignments. Asset
+// references are document-scoped and remain unchanged. Invalid requests leave
+// the document unchanged.
+bool remove_stage(PresetDocument& document, std::string_view stage_id,
+                  std::string& error);
 bool parse(std::string_view json_text, PresetDocument& document,
            std::string& error);
 bool serialize(const PresetDocument& document, std::string& json_text,

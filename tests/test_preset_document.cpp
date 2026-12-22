@@ -1755,6 +1755,70 @@ void test_insert_stage_preserves_references_and_is_transactional() {
            "inserted stage order and stable references round-trip");
 }
 
+void test_remove_stage_cleans_only_references_to_removed_stage() {
+    auto document = minimal_document();
+    document.stages.push_back(Stage{
+        "stage.delay", "delay", 1U, true,
+        {Parameter{"time_ms", ParameterType::number, 350.0},
+         Parameter{"feedback", ParameterType::number, 0.25},
+         Parameter{"mix", ParameterType::number, 0.25}}});
+    document.controllers.push_back(ControllerAssignment{
+        "controller.gain", "expression.1", "stage.gain", "level",
+        -12.0, 12.0, ControllerCurve::linear, false});
+    document.controllers.push_back(ControllerAssignment{
+        "controller.delay", "expression.2", "stage.delay", "feedback",
+        0.0, 0.75, ControllerCurve::linear, true});
+    document.assets.push_back(AssetRef{
+        "asset.shared", AssetKind::other, "shared/asset.bin",
+        "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        AssetProvenance{"test origin", "test license", "test attribution"}});
+    document.scenes.push_back(Scene{
+        "scene.lift", "Lift",
+        {SceneOverride{"stage.gain", true,
+                       {Parameter{"level", ParameterType::number, 6.0}}},
+         SceneOverride{"stage.delay", false,
+                       {Parameter{"feedback", ParameterType::number, 0.5}}}}});
+    const auto retained_asset = document.assets.front();
+
+    std::string error;
+    expect(remove_stage(document, "stage.delay", error),
+           "existing stage can be removed transactionally");
+    expect(document.stages.size() == 1U &&
+               document.stages.front().id == "stage.gain",
+           "removal leaves the other ordered stage intact");
+    expect(document.controllers.size() == 1U &&
+               document.controllers.front().id == "controller.gain",
+           "removal clears controllers targeting only the removed stage");
+    expect(document.scenes.size() == 1U &&
+               document.scenes.front().overrides.size() == 1U &&
+               document.scenes.front().overrides.front().stage_id == "stage.gain",
+           "removal clears only the matching scene override");
+    expect(document.assets == std::vector<AssetRef>{retained_asset},
+           "stage removal retains document assets that have no stage ownership");
+
+    std::string json;
+    expect(serialize(document, json, error),
+           "stage removal serializes with remaining references");
+    PresetDocument decoded;
+    expect(parse(json, decoded, error), "removed-stage preset reparses");
+    expect(decoded == document,
+           "stage removal and its reference updates survive a round-trip");
+
+    const auto before_failure = document;
+    expect(!remove_stage(document, "missing.stage", error),
+           "removal of an unknown stage is rejected");
+    expect(document == before_failure,
+           "unknown-stage rejection leaves the preset unchanged");
+
+    expect(remove_stage(document, "stage.gain", error),
+           "the last stage can be removed to create an empty graph");
+    expect(document.stages.empty() && document.controllers.empty() &&
+               document.scenes.front().overrides.empty(),
+           "last-stage removal clears only references that would be dangling");
+    expect(document.assets == std::vector<AssetRef>{retained_asset},
+           "last-stage removal preserves unrelated document assets");
+}
+
 void test_invalid_values_and_json_limits() {
     auto document = minimal_document();
     document.stages.front().parameters.front().value =
@@ -1887,6 +1951,7 @@ int main() {
     test_stage_parameter_edit_preserves_base_and_scene_data();
     test_move_stage_preserves_scene_references();
     test_insert_stage_preserves_references_and_is_transactional();
+    test_remove_stage_cleans_only_references_to_removed_stage();
     test_invalid_values_and_json_limits();
     test_atomic_save_backup_and_load();
     if (failures != 0) {
