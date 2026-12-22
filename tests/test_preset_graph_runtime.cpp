@@ -453,6 +453,54 @@ void test_reordered_graph_handoff_is_gapless() {
             "old ordered graph is reclaimed off callback");
 }
 
+void test_inserted_stage_handoff_is_gapless_and_allocation_free() {
+    auto initial = document("preset.insert-stage", {});
+    auto edited = initial;
+    std::string error;
+    require(insert_stage(
+                edited,
+                stage("stage.boost", "clean-boost", true,
+                      {number("gain_db", 6.0)}),
+                0U, error),
+            "a newly inserted supported stage validates in the preset graph");
+
+    PresetGraphRuntime runtime;
+    require(runtime.configure(48000.0F, 2U, 128U, error),
+            "runtime configures before an inserted-stage handoff");
+    require(runtime.load_initial(initial, {}, error),
+            "empty base graph loads before playback");
+    require(runtime.request(edited, {}, GraphTailPolicy::cut(), error),
+            "runtime prepares the inserted stage away from the callback");
+
+    std::array<float, 256U> input{};
+    std::array<float, 256U> output{};
+    input.fill(0.1F);
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    bool callback_ok = true;
+    bool every_sample_audible = true;
+    for (std::size_t block = 0U; block < 5U; ++block) {
+        callback_ok = runtime.process(input, output) && callback_ok;
+        for (const float sample_value : output) {
+            every_sample_audible = every_sample_audible &&
+                std::isfinite(sample_value) && std::abs(sample_value) > 0.01F;
+        }
+    }
+    count_allocations.store(false, std::memory_order_release);
+    require(callback_ok,
+            "inserted-stage graph processes every callback block");
+    require(every_sample_audible,
+            "inserted-stage graph handoff has no silent samples");
+    require(allocation_count.load(std::memory_order_relaxed) ==
+                allocations_before,
+            "inserted-stage handoff allocates nothing in callbacks");
+    require(runtime.reclaim_retired(),
+            "the replaced graph is reclaimed away from the callback");
+    require(runtime.active_graph_memory_bytes() > 0U,
+            "the inserted stage is owned by the active graph after handoff");
+}
+
 void test_maximum_capacity_guitar_preset_and_effect_switches_are_gapless() {
     using namespace maximum_graph_test;
     const auto guitar = read_reference_guitar();
@@ -3248,6 +3296,7 @@ int main() {
         test_grunt_boost_validation_preserves_active_graph();
         test_grunt_boost_memory_and_neutral_default();
         test_reordered_graph_handoff_is_gapless();
+        test_inserted_stage_handoff_is_gapless_and_allocation_free();
         test_maximum_capacity_guitar_preset_and_effect_switches_are_gapless();
         test_delay_tail_and_bounded_memory();
         test_dattorro_scene_choice_memory_and_validation();

@@ -1890,6 +1890,25 @@ bool move_stage(PresetDocument& document, const std::string_view stage_id,
     return true;
 }
 
+bool insert_stage(PresetDocument& document, Stage stage,
+                  const std::size_t target_index, std::string& error) {
+    error.clear();
+    PresetDocument candidate = document;
+    if (target_index > candidate.stages.size()) {
+        return fail(error, "stage insertion target is outside the preset order");
+    }
+    if (candidate.stages.size() >= kMaxStages) {
+        return fail(error, "preset already contains the maximum stage count");
+    }
+    candidate.stages.insert(
+        candidate.stages.begin() +
+            static_cast<std::vector<Stage>::difference_type>(target_index),
+        std::move(stage));
+    if (!validate(candidate, error)) return false;
+    document = std::move(candidate);
+    return true;
+}
+
 bool parse(std::string_view json_text, PresetDocument& document,
            std::string& error) {
     error.clear();

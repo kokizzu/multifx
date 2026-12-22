@@ -149,6 +149,14 @@ effects do not close a ToneGrid source item without an item-level comparison;
 the AGPL source and separately licensed captures, presets, models, and media
 remain outside this implementation.
 
+The native `PresetDocument` API now supports transactional insertion of a
+validated stage at any position in its ordered 13-stage graph. Stable scene and
+controller references remain bound to their stage IDs, and a prepared graph
+handoff regression verifies audible output through the 256-frame transition
+with no callback allocations. This is a core graph-editing primitive; full
+native/browser authoring interfaces and arbitrary cross-host effect support
+remain open.
+
 The 2026-12-22 `git ls-remote` check confirms that `gbenselum/tonegrid-source`
 main still resolves to pinned commit `d1c6c58d9d4c36f3e6686228d0570c43df66004e`.
 That repository's README names `tonegrid/tonegrid-source` as the source home,

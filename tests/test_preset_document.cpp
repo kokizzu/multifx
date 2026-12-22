@@ -1676,6 +1676,85 @@ void test_move_stage_preserves_scene_references() {
            "reordered stage order round-trips with scene references");
 }
 
+void test_insert_stage_preserves_references_and_is_transactional() {
+    auto document = minimal_document();
+    document.controllers.push_back(ControllerAssignment{
+        "controller.expression", "expression.1", "stage.gain", "level",
+        -12.0, 12.0, ControllerCurve::linear, false});
+    document.scenes.push_back(Scene{
+        "scene.boosted", "Boosted",
+        {SceneOverride{"stage.gain", true,
+                       {Parameter{"level", ParameterType::number, 6.0}}}}});
+    const auto original_scene = document.scenes.front();
+    const auto original_controller = document.controllers.front();
+    Stage delay{
+        "stage.delay", "delay", 1U, true,
+        {Parameter{"time_ms", ParameterType::number, 350.0},
+         Parameter{"feedback", ParameterType::number, 0.25},
+         Parameter{"mix", ParameterType::number, 0.25}}};
+
+    std::string error;
+    expect(insert_stage(document, delay, 1U, error),
+           "stage can be inserted at the end of the ordered graph");
+    expect(document.stages.size() == 2U &&
+               document.stages[1].id == "stage.delay",
+           "insertion uses the requested final position");
+    expect(document.scenes.front() == original_scene &&
+               document.controllers.front() == original_controller,
+           "insertion preserves existing stable scene and controller references");
+    expect(insert_stage(document, Stage{
+               "stage.before", "clean-boost", 1U, false,
+               {Parameter{"gain_db", ParameterType::number, 0.0}}},
+               0U, error),
+           "stage can be inserted before the current first stage");
+    expect(document.stages[0].id == "stage.before" &&
+               document.stages[1].id == "stage.gain" &&
+               document.stages[2].id == "stage.delay",
+           "insertion preserves the order of existing stages");
+    expect(document.scenes.front() == original_scene &&
+               document.controllers.front() == original_controller,
+           "insertion at the front keeps references bound by stable stage ID");
+
+    const auto before_failure = document;
+    expect(!insert_stage(document, Stage{
+               "stage.gain", "clean-boost", 1U, true,
+               {Parameter{"gain_db", ParameterType::number, 2.0}}},
+               1U, error),
+           "duplicate stage ID is rejected");
+    expect(document == before_failure,
+           "duplicate-ID rejection leaves the preset unchanged");
+    expect(!insert_stage(document, Stage{
+               "stage.too-far", "clean-boost", 1U, true,
+               {Parameter{"gain_db", ParameterType::number, 2.0}}},
+               document.stages.size() + 1U, error),
+           "insertion beyond the append position is rejected");
+    expect(document == before_failure,
+           "out-of-range insertion leaves the preset unchanged");
+
+    auto full_document = minimal_document();
+    full_document.stages.clear();
+    for (std::size_t index = 0U; index < kMaxStages; ++index) {
+        full_document.stages.push_back(Stage{
+            "stage.full." + std::to_string(index), "effect.test", 1U,
+            false, {}});
+    }
+    const auto before_capacity_failure = full_document;
+    expect(!insert_stage(full_document, Stage{
+               "stage.at-capacity", "effect.test", 1U, false, {}},
+               full_document.stages.size(), error),
+           "insertion at the 13-stage capacity is rejected");
+    expect(full_document == before_capacity_failure,
+           "capacity rejection leaves the preset unchanged");
+
+    std::string json;
+    expect(serialize(document, json, error),
+           "inserted graph serializes with its scenes and controllers");
+    PresetDocument decoded;
+    expect(parse(json, decoded, error), "inserted graph reparses");
+    expect(decoded == document,
+           "inserted stage order and stable references round-trip");
+}
+
 void test_invalid_values_and_json_limits() {
     auto document = minimal_document();
     document.stages.front().parameters.front().value =
@@ -1807,6 +1886,7 @@ int main() {
     test_stage_enabled_edit_preserves_scene_data();
     test_stage_parameter_edit_preserves_base_and_scene_data();
     test_move_stage_preserves_scene_references();
+    test_insert_stage_preserves_references_and_is_transactional();
     test_invalid_values_and_json_limits();
     test_atomic_save_backup_and_load();
     if (failures != 0) {

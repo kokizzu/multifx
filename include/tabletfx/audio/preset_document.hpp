@@ -185,6 +185,11 @@ bool set_output_dsp(PresetDocument& document, std::string_view scene_id,
 // and all scene references. Invalid requests leave the document unchanged.
 bool move_stage(PresetDocument& document, std::string_view stage_id,
                 std::size_t target_index, std::string& error);
+// Inserts a new stage at a zero-based position from 0 through stages.size().
+// The candidate document is validated before commit; invalid requests leave
+// all stage, asset, controller, and scene data unchanged.
+bool insert_stage(PresetDocument& document, Stage stage,
+                  std::size_t target_index, std::string& error);
 bool parse(std::string_view json_text, PresetDocument& document,
            std::string& error);
 bool serialize(const PresetDocument& document, std::string& json_text,
