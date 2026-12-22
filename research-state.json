@@ -75,6 +75,43 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid source adoption — live microphone and pre-armed browser project recording",
+      "date": "2026-12-22",
+      "device": "HeadlessChrome 151 using the existing repository-local prerecorded 48 kHz stereo Guitar-TECHS DI as a fake microphone input; no physical microphone or endpoint was used.",
+      "feature": "Pre-arm a local browser session project and Guitar 1/Guitar 2 lane, then capture file or microphone input as paired dry and processed tracks; save or attach the completed take explicitly after stop.",
+      "category": "browser session recording",
+      "source_revision": {
+        "main": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "checked_at": "2026-12-22"
+      },
+      "documented_controls": "The pinned ToneGrid main source crosswalk documents its RECORD workflow. The project-authored browser route adds pre-armed local project/lane selection and file or microphone capture; this does not claim ToneGrid UI, schema, or full RECORD workflow parity.",
+      "project_controls": "The main browser recorder lets the user select a new or existing same-rate local project and Guitar 1/Guitar 2 lane before capture. File and microphone input enter the existing paired dry/processed AudioWorklet path and bounded 65,536-frame ring. The frozen project and lane target is retained while recording; after stop, creating or attaching the take and its manifest, dry WAV, processed WAV, and tone snapshot is explicit. At 48 kHz stereo the ring is 1,048,612 B. This adds no effect stage, fixed latency, Worklet restart, chain/WASM memory growth, or per-effect PCM conversion.",
+      "verification": {
+        "browser_live_capture": "`make -s web-test-session-recorder-cached` passes HeadlessChrome 151 using the local Guitar-TECHS 48 kHz stereo WAV at RMS 0.047027 as fake microphone input. The live take contains 13,312 frames at 48 kHz, two dry plus two processed channels, a 1,048,612 B ring, and zero dropped frames. Across 89 aligned blocks with dry RMS > 0.01, processed RMS is > 0.0001; no clear input block produces silent processed output. Four of four effect-toggle windows remain audible. Worklet, WASM, and chain memory remain stable; the microphone track ends after stop.",
+        "project_and_permission_controls": "The same browser acceptance verifies project/lane pre-arm and post-stop create/attach behavior. Permission denial preserves the selected project; a double-click issues exactly one permission request. `globalPlaybackStopDisabledDuringCapture` is true. These checks use the fake Chrome WAV route, not a physical microphone.",
+        "globalPlaybackStopDisabledDuringCapture": true,
+        "helper_benchmark": "Node v24.18 Linux V8, 20,000 128-frame blocks: processed-only 1.463 us/block (0.054854% of a 2.666667 ms block budget); paired dry+processed 2.901 us/block (0.108797%); incremental paired copy work is 0.107877%; 1,048,612 B ring; zero drops. This is a helper benchmark, not browser/device callback CPU or DSP measurement.",
+        "switching_and_boundaries": "`make -s web-test-effect-switch-continuity-cached test-preset-graph-runtime test-wasapi-preset-graph-processor test-android-audio-boundary test-linux-jack-preset-graph` passes the automated no-gap and host-boundary regression set. Existing Float32 processing and endpoint-only conversion boundaries are preserved; no ADC/DAC or PCM conversion is inserted per effect.",
+        "source_and_scope": "The source crosswalk in README.md now states that the main recorder pre-arms a project/lane and supports file or microphone input, with explicit post-stop save/attach. The recorder remains a bounded browser slice, not full ToneGrid RECORD parity."
+      },
+      "remaining": [
+        "Test with a physical microphone and real browser permission/device selection on supported operating systems.",
+        "Exercise longer live captures and measure peak browser Blob/JavaScript heap and actual device callback timing.",
+        "Native Windows, Android, and Linux session-recording workflows and full tone-graph reconstruction remain open."
+      ],
+      "source_urls": [
+        "https://github.com/gbenselum/tonegrid-source/tree/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/README.md",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Record/RecordController.cpp",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Core/RecordAudioEngine.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Record/Model/RecordSession.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Record/Audio/OfflineGuitarRenderer.h"
+      ],
+      "qualification": "The main recorder route is an independent project implementation. The automated microphone test injects an existing local prerecorded guitar WAV through fake Chrome; it does not verify an electrical input, physical microphone, OS permission UI, or target-device timing. No ToneGrid source, assets, captures, or effect code were copied.",
+      "implementation_commit": "e40018bce8cb17cb522bd67db9bb990d9343c95c",
+      "status": "The live-microphone and pre-armed project/lane browser recorder is published in e40018bce8cb17cb522bd67db9bb990d9343c95c. A capture can target a newly created or existing local same-rate project and Guitar 1/Guitar 2 lane; file and microphone inputs use the same paired dry/processed capture. Saving or attaching the take remains an explicit post-stop action. The fake-Chrome WAV acceptance passes, while physical microphone/device behavior and longer-duration capture remain manual."
+    },
+    {
       "name": "ToneGrid source adoption — selected-stage browser NAM library assignment",
       "date": "2026-12-22",
       "device": "ToneGrid source revision d1c6c58d9d4c36f3e6686228d0570c43df66004e; HeadlessChrome 151 with the local browser NAM library.",

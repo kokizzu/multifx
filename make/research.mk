@@ -2890,6 +2890,23 @@ verify-tonegrid-paired-session-recorder-checkpoint:
 test-tonegrid-paired-session-recorder-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_paired_session_recorder_checkpoint.py
 
+# Live microphone and pre-armed project/lane browser recorder research ledger.
+.PHONY: plan-tonegrid-live-session-recorder-checkpoint \
+	apply-tonegrid-live-session-recorder-checkpoint \
+	verify-tonegrid-live-session-recorder-checkpoint \
+	test-tonegrid-live-session-recorder-checkpoint
+plan-tonegrid-live-session-recorder-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_live_session_recorder_checkpoint.py plan
+
+apply-tonegrid-live-session-recorder-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_live_session_recorder_checkpoint.py apply
+
+verify-tonegrid-live-session-recorder-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_live_session_recorder_checkpoint.py verify
+
+test-tonegrid-live-session-recorder-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_live_session_recorder_checkpoint.py
+
 # Portable local manifest for restoring the paired browser take bundle.
 .PHONY: plan-tonegrid-session-manifest-checkpoint \
 	apply-tonegrid-session-manifest-checkpoint \
