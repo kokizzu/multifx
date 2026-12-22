@@ -82,6 +82,27 @@ export function removeBrowserPresetStage(documentValue, stageId) {
   return result;
 }
 
+export function swapBrowserPresetNamStages(documentValue) {
+  if (!documentValue || documentValue.format !== "multifx.preset" ||
+      !Array.isArray(documentValue.stages) || !Array.isArray(documentValue.assets) ||
+      !Array.isArray(documentValue.scenes)) {
+    throw new Error("Browser preset NAM stage-swap inputs are invalid.");
+  }
+  const namIndices = [];
+  for (let index = 0; index < documentValue.stages.length; index += 1) {
+    if (documentValue.stages[index]?.effect_id === "nam-amp") namIndices.push(index);
+  }
+  if (namIndices.length !== 2 ||
+      namIndices[0] !== documentValue.stages.length - 2 ||
+      namIndices[1] !== documentValue.stages.length - 1) {
+    throw new Error("Browser preset stage swapping requires exactly two final NAM stages.");
+  }
+  const result = clone(documentValue);
+  [result.stages[namIndices[0]], result.stages[namIndices[1]]] =
+    [result.stages[namIndices[1]], result.stages[namIndices[0]]];
+  return result;
+}
+
 function sameValue(left, right) {
   return JSON.stringify(left) === JSON.stringify(right);
 }

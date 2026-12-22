@@ -29,6 +29,7 @@ import {
   insertBrowserPresetStage,
   mergeBrowserPresetEditSnapshots,
   removeBrowserPresetStage,
+  swapBrowserPresetNamStages,
 } from "./preset_edit_snapshot.mjs";
 import { mountJamFretboard } from "./jam_fretboard.js";
 import {
@@ -1283,6 +1284,9 @@ const browserPresetAddStageButton = document.querySelector(
 const browserPresetStage = document.querySelector("#browser-preset-stage");
 const browserPresetRemoveStageButton = document.querySelector(
   "#browser-preset-remove-stage",
+);
+const browserPresetSwapNamStagesButton = document.querySelector(
+  "#browser-preset-swap-nam-stages",
 );
 const browserPresetApplyButton = document.querySelector("#browser-preset-apply");
 const browserPresetStatus = document.querySelector("#browser-preset-status");
@@ -11651,6 +11655,10 @@ function renderBrowserPresetStages(documentValue) {
   }
   browserPresetStage.disabled = documentValue.stages.length === 0;
   browserPresetRemoveStageButton.disabled = true;
+  browserPresetSwapNamStagesButton.disabled =
+    documentValue.stages.length < 2 ||
+    documentValue.stages.at(-2)?.effect_id !== BROWSER_PRESET_NAM_EFFECT_ID ||
+    documentValue.stages.at(-1)?.effect_id !== BROWSER_PRESET_NAM_EFFECT_ID;
   browserPresetAddEffect.replaceChildren();
   const addPlaceholder = document.createElement("option");
   addPlaceholder.value = "";
@@ -11722,6 +11730,25 @@ function removeSelectedBrowserPresetStage() {
     setBrowserPresetStatus(error instanceof Error
       ? `Stage was not removed: ${error.message}`
       : "Stage was not removed; the loaded preset is unchanged.");
+  }
+}
+
+function swapSelectedBrowserPresetNamStages() {
+  if (!browserPresetDocument || browserPresetSwapNamStagesButton.disabled) return;
+  try {
+    saveCurrentBrowserPresetEdits();
+    const edited = buildEditedBrowserPresetDocument();
+    const candidate = parseBrowserPresetDocument(JSON.stringify(
+      swapBrowserPresetNamStages(edited),
+    ));
+    stageBrowserPresetDocument(candidate);
+    setBrowserPresetStatus(
+      "Swapped the two final NAM stages in the loaded copy. Their stable stage IDs, exact model hashes, and scene settings stay together. Audio is unchanged until Apply; each model must match its new slot.",
+    );
+  } catch (error) {
+    setBrowserPresetStatus(error instanceof Error
+      ? `NAM stages were not swapped: ${error.message}`
+      : "NAM stages were not swapped; the loaded preset is unchanged.");
   }
 }
 
@@ -11990,6 +12017,7 @@ async function applyBrowserPresetSelection() {
   browserPresetAddStageButton.disabled = true;
   browserPresetStage.disabled = true;
   browserPresetRemoveStageButton.disabled = true;
+  browserPresetSwapNamStagesButton.disabled = true;
   try {
     await processorReady;
     if (workletNode !== node) throw new Error("The active audio processor changed during preset preparation.");
@@ -12045,6 +12073,10 @@ async function applyBrowserPresetSelection() {
       browserPresetDocument.stages.length === 0;
     browserPresetRemoveStageButton.disabled = !browserPresetDocument ||
       !browserPresetStage.value;
+    browserPresetSwapNamStagesButton.disabled = !browserPresetDocument ||
+      browserPresetDocument.stages.length < 2 ||
+      browserPresetDocument.stages.at(-2)?.effect_id !== BROWSER_PRESET_NAM_EFFECT_ID ||
+      browserPresetDocument.stages.at(-1)?.effect_id !== BROWSER_PRESET_NAM_EFFECT_ID;
   }
 }
 
@@ -12068,6 +12100,9 @@ browserPresetStage.addEventListener("change", () => {
 });
 browserPresetRemoveStageButton.addEventListener("click", () => {
   removeSelectedBrowserPresetStage();
+});
+browserPresetSwapNamStagesButton.addEventListener("click", () => {
+  swapSelectedBrowserPresetNamStages();
 });
 window.addEventListener("multifx-browser-midi-preset-recall-ready", async (event) => {
   const presetId = event.detail?.presetId;
@@ -70030,6 +70065,16 @@ async function runBrowserPresetStageEditorSelfTest() {
             { id: "input_compensation_db", type: "number", value: 0 },
           ],
         },
+        {
+          id: "stage.nam-second",
+          effect_id: BROWSER_PRESET_NAM_EFFECT_ID,
+          effect_version: 1,
+          enabled: true,
+          parameters: [
+            { id: "model", type: "asset", value: "asset.nam-second" },
+            { id: "input_compensation_db", type: "number", value: 2 },
+          ],
+        },
       ],
       assets: [{
         id: "asset.nam",
@@ -70038,6 +70083,16 @@ async function runBrowserPresetStageEditorSelfTest() {
         sha256: "a".repeat(64),
         provenance: {
           origin: "local test fixture",
+          license: "test-only",
+          attribution: "Multifx browser test",
+        },
+      }, {
+        id: "asset.nam-second",
+        kind: "nam_model",
+        path: "models/local-test-second.nam",
+        sha256: "b".repeat(64),
+        provenance: {
+          origin: "second local test fixture",
           license: "test-only",
           attribution: "Multifx browser test",
         },
@@ -70057,6 +70112,10 @@ async function runBrowserPresetStageEditorSelfTest() {
           stage_id: "stage.nam",
           enabled: true,
           parameters: [{ id: "input_compensation_db", type: "number", value: -3 }],
+        }, {
+          stage_id: "stage.nam-second",
+          enabled: false,
+          parameters: [{ id: "input_compensation_db", type: "number", value: 4 }],
         }],
       }],
     };
@@ -70065,11 +70124,15 @@ async function runBrowserPresetStageEditorSelfTest() {
     const addEffectSelect = document.querySelector("#browser-preset-add-effect");
     const addStageButton = document.querySelector("#browser-preset-add-stage");
     const removeButton = document.querySelector("#browser-preset-remove-stage");
+    const swapNamStagesButton = document.querySelector(
+      "#browser-preset-swap-nam-stages",
+    );
     const librarySave = document.querySelector("#preset-library-save");
     const libraryName = document.querySelector("#preset-library-name");
     const librarySelect = document.querySelector("#preset-library-select");
     const libraryOpen = document.querySelector("#preset-library-open");
     if (!stageSelect || !addEffectSelect || !addStageButton || !removeButton ||
+        !swapNamStagesButton ||
         !librarySave || !libraryName || !librarySelect || !libraryOpen) {
       throw new Error("Preset stage editor or local library controls are missing.");
     }
@@ -70130,27 +70193,56 @@ async function runBrowserPresetStageEditorSelfTest() {
       })}`);
     }
     const addedStageId = addedStage.id;
-    stageSelect.value = "stage.nam";
-    stageSelect.dispatchEvent(new Event("change", { bubbles: true }));
-    if (removeButton.disabled) {
-      throw new Error("Selecting a loaded stage did not enable copy removal.");
+    if (swapNamStagesButton.disabled) {
+      throw new Error("Exactly two final NAM stages did not enable the copy-only swap.");
     }
-    removeButton.click();
-    browserPresetApplyButton.removeEventListener("click", countApply);
-    if (!browserPresetStatus.value.includes("Audio is unchanged until Apply") ||
-        [...stageSelect.options].some((option) => option.value === "stage.nam") ||
-        browserPresetScene.options.length !== 3 || applyClicks !== 0 ||
-        JSON.stringify(stageEditorPreset) !== sourceText) {
-      throw new Error("Removing a stage must edit the loaded copy, preserve its scenes and source, and leave audio unapplied.");
+    swapNamStagesButton.click();
+    const swappedStageIds = browserPresetDocument.stages.map((stage) => stage.id);
+    const swappedBaseSlots = resolveBrowserPresetState(
+      browserPresetDocument, "", enabledEffects(),
+    ).namSlots;
+    const swappedSceneSlots = resolveBrowserPresetState(
+      browserPresetDocument, "scene.nam", enabledEffects(),
+    ).namSlots;
+    if (swappedStageIds.at(-2) !== "stage.nam-second" ||
+        swappedStageIds.at(-1) !== "stage.nam" ||
+        swappedBaseSlots[0].stageId !== "stage.nam-second" ||
+        swappedBaseSlots[0].assetSha256 !== "b".repeat(64) ||
+        swappedBaseSlots[1].stageId !== "stage.nam" ||
+        swappedBaseSlots[1].assetSha256 !== "a".repeat(64) ||
+        swappedSceneSlots[0].enabled ||
+        swappedSceneSlots[0].inputCompensationDb !== 4 ||
+        !swappedSceneSlots[1].enabled ||
+        swappedSceneSlots[1].inputCompensationDb !== -3 ||
+        !browserPresetStatus.value.includes("Audio is unchanged until Apply") ||
+        applyClicks !== 0 || JSON.stringify(stageEditorPreset) !== sourceText) {
+      throw new Error(`Swapping NAM stages lost stable-ID assets/scenes or changed audio: ${JSON.stringify({
+        swappedStageIds,
+        baseSlots: swappedBaseSlots.map(({ stageId, assetSha256 }) => ({ stageId, assetSha256 })),
+        sceneSlots: swappedSceneSlots.map(({ stageId, enabled, inputCompensationDb }) => ({
+          stageId, enabled, inputCompensationDb,
+        })),
+        status: browserPresetStatus.value,
+        applyClicks,
+        sourcePreserved: JSON.stringify(stageEditorPreset) === sourceText,
+      })}`);
     }
-    libraryName.value = "Browser stage editor saved copy";
+    const workletBeforeRejectedApply = workletNode;
+    browserPresetApplyButton.click();
+    await waitFor(() => browserPresetStatus.value.includes(
+      "SHA-256 matches slot 1"), "exact-hash rejection after changing NAM slots");
+    if (applyClicks !== 1 || workletNode !== workletBeforeRejectedApply ||
+        browserPresetDocument.stages.at(-2)?.id !== "stage.nam-second") {
+      throw new Error("A mismatched or unloaded NAM slot must fail closed without changing audio or the edited copy.");
+    }
+    libraryName.value = "Browser NAM swap saved copy";
     await waitFor(() => !librarySave.disabled, "the loaded preset save action");
     librarySave.click();
     await waitFor(() => document.querySelector("#preset-library-status")
       ?.textContent === "Preset saved in this browser only.",
     "the local edited-copy save");
     if (librarySelect.options.length !== 2 || libraryOpen.disabled) {
-      throw new Error("The removed-stage preset copy was not saved to the local library.");
+      throw new Error("The swapped NAM preset copy was not saved to the local library.");
     }
     const savedRecordId = librarySelect.value;
     let reopenedRecordId = null;
@@ -70168,14 +70260,73 @@ async function runBrowserPresetStageEditorSelfTest() {
       throw new Error(document.querySelector("#preset-library-status")?.textContent ||
         "The saved copy did not reopen through the app importer.");
     }
+    const reopenedSwappedStageIds = [...stageSelect.options].map((option) => option.value);
+    const reopenedNamSlots = resolveBrowserPresetState(
+      browserPresetDocument, "", enabledEffects(),
+    ).namSlots;
+    if (reopenedSwappedStageIds.length !== 5 ||
+        reopenedSwappedStageIds[1] !== addedStageId ||
+        reopenedSwappedStageIds[2] !== "stage.clean-boost" ||
+        reopenedSwappedStageIds[3] !== "stage.nam-second" ||
+        reopenedSwappedStageIds[4] !== "stage.nam" ||
+        reopenedNamSlots[0].assetSha256 !== "b".repeat(64) ||
+        reopenedNamSlots[1].assetSha256 !== "a".repeat(64)) {
+      throw new Error("Reopening the local copy lost swapped NAM order or stable exact-hash bindings.");
+    }
+
+    stageSelect.value = "stage.nam";
+    stageSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    removeButton.click();
+    if (swapNamStagesButton.disabled !== true ||
+        browserPresetDocument.assets.length !== 1 ||
+        browserPresetDocument.assets[0].id !== "asset.nam-second") {
+      throw new Error("Removing one NAM stage must disable swapping and retain the other stage's referenced asset.");
+    }
+    stageSelect.value = "stage.nam-second";
+    stageSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    removeButton.click();
+    if (browserPresetDocument.stages.some((stage) =>
+      stage.effect_id === BROWSER_PRESET_NAM_EFFECT_ID) ||
+        browserPresetDocument.assets.length !== 0 ||
+        browserPresetScene.options.length !== 3 ||
+        JSON.stringify(stageEditorPreset) !== sourceText) {
+      throw new Error("Removing both NAM stages must clear only their scene/asset references and preserve the source.");
+    }
+    libraryName.value = "Browser stage editor without NAM";
+    librarySave.click();
+    await waitFor(() => document.querySelector("#preset-library-status")
+      ?.textContent === "Preset saved in this browser only.",
+    "the asset-free edited-copy save");
+    if (librarySelect.options.length !== 3 || libraryOpen.disabled) {
+      throw new Error("The asset-free edited copy was not added to the local library.");
+    }
+    const assetFreeSavedRecordId = librarySelect.value;
+    let assetFreeReopenedRecordId = null;
+    const onAssetFreePresetLoaded = (event) => {
+      if (event.detail?.preset?.id === assetFreeSavedRecordId) {
+        assetFreeReopenedRecordId = assetFreeSavedRecordId;
+      }
+    };
+    window.addEventListener("multifx-browser-preset-loaded", onAssetFreePresetLoaded);
+    libraryOpen.click();
+    await waitFor(() => assetFreeReopenedRecordId === assetFreeSavedRecordId ||
+      document.querySelector("#preset-library-status")?.textContent
+        .startsWith("Could not open the saved preset:"),
+    "the asset-free review reopen");
+    window.removeEventListener("multifx-browser-preset-loaded", onAssetFreePresetLoaded);
+    if (assetFreeReopenedRecordId !== assetFreeSavedRecordId) {
+      throw new Error(document.querySelector("#preset-library-status")?.textContent ||
+        "The asset-free copy did not reopen through the app importer.");
+    }
     const reopenedStageIds = [...stageSelect.options].map((option) => option.value);
     if (reopenedStageIds.length !== 3 ||
         reopenedStageIds[1] !== addedStageId ||
         reopenedStageIds[2] !== "stage.clean-boost" ||
         document.querySelector("#preset-library-include-nam")?.checked) {
-      throw new Error("Reopening the local copy lost the inserted stage, restored the removed stage, or kept a stale NAM attachment.");
+      throw new Error("Reopening the asset-free copy restored a removed NAM stage or retained a stale attachment.");
     }
     const workletBeforeApply = workletNode;
+    applyClicks = 0;
     browserPresetApplyButton.addEventListener("click", countApply);
     browserPresetApplyButton.click();
     await waitFor(() => browserPresetStatus.value.includes(
@@ -70196,9 +70347,11 @@ async function runBrowserPresetStageEditorSelfTest() {
       checks: [
         "stable-ID stage selection",
         "canonical built-in insertion with safe defaults",
-        "copy-only removal before Apply",
-        "scene override and unused asset cleanup",
-        "local library save and review reopen",
+        "copy-only swap of exactly two final NAM stages",
+        "stable exact-hash and scene binding across slot reorder",
+        "fail-closed Apply when the new slot lacks its exact model",
+        "swapped and asset-free local library save/reopen",
+        "copy-only removal and asset cleanup",
         "source preset preservation",
         "explicit Apply uses the active-Worklet transition or prepares the next start",
       ],

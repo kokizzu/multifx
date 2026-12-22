@@ -4,6 +4,7 @@ import {
   insertBrowserPresetStage,
   mergeBrowserPresetEditSnapshots,
   removeBrowserPresetStage,
+  swapBrowserPresetNamStages,
 } from "./preset_edit_snapshot.mjs";
 
 function fixture() {
@@ -190,4 +191,64 @@ test("rejects unsupported or duplicate stage insertions without mutation", () =>
     ...stage, id: "stage-unsupported", effect_id: "unsupported",
   }, effectOrder), /unsupported/u);
   assert.deepEqual(source, original);
+});
+
+test("swaps only the two final NAM stages and preserves stable-ID bindings", () => {
+  const source = fixture();
+  source.assets.push({
+    id: "asset-2",
+    kind: "nam-model",
+    sha256: "b".repeat(64),
+    provenance: { source: "local two", attribution: "Test creator two" },
+  });
+  source.stages.push({
+    id: "stage-nam-2",
+    effect_id: "nam-amp",
+    effect_version: 2,
+    enabled: false,
+    parameters: [
+      { id: "asset_id", type: "asset-ref", value: "asset-2" },
+      { id: "model_quality", type: "choice", value: "lite" },
+    ],
+  });
+  source.scenes[0].overrides.push({
+    stage_id: "stage-nam-2",
+    enabled: true,
+    parameters: [{ id: "tone_tilt_gain_db", type: "number", value: -2 }],
+  });
+  const original = structuredClone(source);
+  const result = swapBrowserPresetNamStages(source);
+  assert.deepEqual(result.stages.map(({ id }) => id), [
+    "stage-mbc-1", "stage-nam-2", "stage-nam-1",
+  ]);
+  assert.deepEqual(result.stages.slice(1).map((stage) =>
+    stage.parameters.find((parameter) => parameter.id === "asset_id").value),
+  ["asset-2", "asset-1"]);
+  assert.deepEqual(result.scenes, source.scenes);
+  assert.deepEqual(result.assets, source.assets);
+  assert.deepEqual(source, original);
+});
+
+test("rejects a browser preset without exactly two final NAM stages", () => {
+  const oneNam = fixture();
+  assert.throws(() => swapBrowserPresetNamStages(oneNam),
+    /exactly two final NAM stages/u);
+
+  const misplacedNam = fixture();
+  misplacedNam.stages.push({
+    id: "stage-compressor-after-nam",
+    effect_id: "compressor",
+    effect_version: 1,
+    enabled: false,
+    parameters: [],
+  });
+  misplacedNam.stages.push({
+    id: "stage-nam-2",
+    effect_id: "nam-amp",
+    effect_version: 2,
+    enabled: false,
+    parameters: [],
+  });
+  assert.throws(() => swapBrowserPresetNamStages(misplacedNam),
+    /exactly two final NAM stages/u);
 });
