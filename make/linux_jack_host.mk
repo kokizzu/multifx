@@ -24,8 +24,8 @@ test-linux-jack-preset-share:
 test-linux-jack-mbc-profile-save-as:
 	$(PYTHON) scripts/linux_jack_host.py mbc-profile-save-as-test
 
-# Typed base/scene parameter edits and stage removal are saved offline as a
-# new sibling preset. The historical target name is retained for compatibility.
+# Typed parameter edits, stage removal, and stage reordering are saved offline
+# as a new sibling preset. Keep the historical target name for compatibility.
 test-linux-jack-stage-parameter-save-as:
 	$(PYTHON) scripts/linux_jack_host.py stage-parameter-save-as-test
 

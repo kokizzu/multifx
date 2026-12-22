@@ -70,6 +70,11 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory(prefix="multifx-linux-stage-edit-") as temporary:
         root = Path(temporary)
+        help_result = run_host(host, "--help")
+        require(help_result.returncode == 0 and
+                "--move-stage STAGE-ID POSITION" in help_result.stdout and
+                "in command order" in help_result.stdout,
+                "stage move usage is missing or unclear")
         source = root / "input.preset.json"
         document = json.loads(BASE_FIXTURE.read_text(encoding="utf-8"))
         document["schema_version"] = 11
@@ -265,7 +270,95 @@ def main() -> int:
                 removal_source.read_bytes() == removal_source_bytes,
                 "stage removal overwrote an existing destination")
 
-    print("Linux JACK stage parameter/removal Save As tests passed without JACK startup.")
+        reordered_path = root / "reordered-stage.preset.json"
+        reordered = run_host(
+            host, "--preset", str(removal_source),
+            "--move-stage", "stage.mbc", "0",
+            "--save-as", str(reordered_path),
+        )
+        require(reordered.returncode == 0,
+                "stage move Save As failed: " + reordered.stderr.strip())
+        require(removal_source.read_bytes() == removal_source_bytes and
+                reordered_path.is_file(),
+                "stage move changed its input or failed to create Save As")
+        reordered_document = json.loads(reordered_path.read_text(encoding="utf-8"))
+        require([stage["id"] for stage in reordered_document["stages"]] ==
+                ["stage.mbc", "boost-main"] and
+                reordered_document["controllers"] == removal_document["controllers"] and
+                reordered_document["scenes"] == removal_document["scenes"],
+                "stage move changed preset order or stable scene/controller references")
+        reloaded_reorder = run_host(
+            host, "--preset", str(reordered_path), "--list-scenes",
+        )
+        require(reloaded_reorder.returncode == 0 and "scene.mbc" in
+                reloaded_reorder.stdout,
+                "the reordered Save As preset did not reopen with its scenes")
+
+        multi_reordered_path = root / "multi-reordered-stage.preset.json"
+        multi_reordered = run_host(
+            host, "--preset", str(removal_source),
+            "--move-stage", "stage.mbc", "0",
+            "--move-stage", "boost-main", "0",
+            "--save-as", str(multi_reordered_path),
+        )
+        require(multi_reordered.returncode == 0,
+                "sequential stage moves failed: " + multi_reordered.stderr.strip())
+        multi_reordered_document = json.loads(
+            multi_reordered_path.read_text(encoding="utf-8"))
+        require([stage["id"] for stage in multi_reordered_document["stages"]] ==
+                ["boost-main", "stage.mbc"],
+                "sequential zero-based stage positions were not applied in command order")
+
+        missing_move_save_as = run_host(
+            host, "--preset", str(removal_source),
+            "--move-stage", "stage.mbc", "0",
+        )
+        require(missing_move_save_as.returncode == 2 and
+                removal_source.read_bytes() == removal_source_bytes,
+                "stage move without explicit Save As was not rejected safely")
+
+        for label, stage_id, position in (
+            ("unknown stage", "missing.stage", "0"),
+            ("position at the stage count", "stage.mbc", "2"),
+            ("negative position", "stage.mbc", "-1"),
+            ("non-numeric position", "stage.mbc", "first"),
+        ):
+            invalid_move_path = root / f"invalid-move-{label.replace(' ', '-')}.preset.json"
+            invalid_move = run_host(
+                host, "--preset", str(removal_source),
+                "--move-stage", stage_id, position,
+                "--save-as", str(invalid_move_path),
+            )
+            require(invalid_move.returncode == 2 and
+                    not invalid_move_path.exists() and
+                    removal_source.read_bytes() == removal_source_bytes,
+                    f"{label} created or changed a preset")
+
+        duplicate_move = run_host(
+            host, "--preset", str(removal_source),
+            "--move-stage", "stage.mbc", "0",
+            "--move-stage", "stage.mbc", "1",
+            "--save-as", str(root / "duplicate-move.preset.json"),
+        )
+        require(duplicate_move.returncode == 2 and
+                not (root / "duplicate-move.preset.json").exists() and
+                removal_source.read_bytes() == removal_source_bytes,
+                "repeated stage movement was not rejected safely")
+
+        move_occupied_path = root / "move-occupied.preset.json"
+        move_occupied_bytes = b"preserve this existing user file\n"
+        move_occupied_path.write_bytes(move_occupied_bytes)
+        move_conflict = run_host(
+            host, "--preset", str(removal_source),
+            "--move-stage", "stage.mbc", "0",
+            "--save-as", str(move_occupied_path),
+        )
+        require(move_conflict.returncode == 2 and
+                move_occupied_path.read_bytes() == move_occupied_bytes and
+                removal_source.read_bytes() == removal_source_bytes,
+                "stage move overwrote an existing destination")
+
+    print("Linux JACK stage parameter/removal/reorder Save As tests passed without JACK startup.")
     return 0
 
 
