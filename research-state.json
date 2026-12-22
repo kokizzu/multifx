@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated": "2026-12-22",
+  "updated": "2026-12-23",
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
@@ -18405,6 +18405,35 @@
       "qualification": "The Linux rate adapter is independently authored and reuses the project's existing shared Float32 boundary converter; it does not copy ToneGrid code or claim ToneGrid DSP, firmware, hardware, or sound parity. JACK/server performs physical ADC/DAC and PCM handling. Drift correction and live physical routing are not established by callback tests.",
       "implementation_commit": "ce437bc8a8706c1ed6ff0cda2cd5712b8d0673c0",
       "status": "Linux JACK device-rate adaptation is published in ce437bc8a8706c1ed6ff0cda2cd5712b8d0673c0 on upstream main. Focused Linux, portable WASAPI, MinGW, and Wine CLI checks pass; physical-device and clock-drift checks remain manual."
+    },
+    {
+      "name": "Fender Tone Master Pro Rotary Speaker Tone control",
+      "date": "2026-12-23",
+      "device": "Fender Tone Master Pro Rotary Speaker 122 and Rotary Speaker 147; Model Guide v1.1.100 / Rev. A. Model Guide H applicability and installed device firmware are unknown.",
+      "category": "Rotary Speaker / wet-path Tone",
+      "feature": "Add a neutral-default project-authored Tone control to the existing Modulation effect without changing picker membership.",
+      "source": "The Model Guide lists TONE for Rotary Speaker 122 and 147 and describes overall tonal color. It publishes no range, default, transfer curve, topology, latency, or DSP cost. Current official firmware history lists v1.8.87 dated 2026-11-23; its release notes do not mention Rotary Tone.",
+      "source_urls": [
+        "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf",
+        "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+        "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
+      ],
+      "project_controls": "Tone defaults to 0 dB and is bounded to -12..+12 dB. A project-authored 2.5 kHz output high shelf affects the wet rotor signal; changes ramp over 10 ms. The parameter is available in the existing native, offline, browser/WASM and Windows WASAPI Rotary Speaker paths, including the Windows startup option --rotary-tone-db. The audio graph remains a shared Float32 chain with endpoint conversion at existing boundaries; this adds no per-effect ADC/DAC conversion, chain buffer or fixed dry-path latency.",
+      "verification": {
+        "native_and_cli": "make -s test-rotary-speaker passes 1/1 CTest, including neutral default, bounds, shelf response, reset/ramp, stereo state and zero process allocations. Its offline-render CLI test passes 1/1.",
+        "browser_wasm": "make -s web-test-rotary-tone passes on HeadlessChrome 151 with the repository-local prerecorded Guitar-TECHS stereo DI. The Modulation picker row and slider bounds/default are checked, Play output is captured, and neutral versus +12 dB difference RMS is 0.07631141778057524. Active WASM effect state is 1,216 B.",
+        "windows": "make -s test-wasapi-rotary-speaker passes the portable Windows callback/parser regression using local prerecorded guitar, with finite output and zero callback allocations. make -s windows-cross-build completes all 163 MinGW build steps. This does not exercise a physical Windows endpoint.",
+        "switching": "The shared effect-switch continuity regression passes with no Worklet restart and remains within its transition-step bound. This is common chain-switch coverage, not a rotary-only hardware transition test.",
+        "performance_and_memory": "Five sequential Linux Release runs on AMD Ryzen 9 5950X, 48 kHz stereo/128 frames (2.667 ms budget), 3,000 warm-up and 20,000 measured calls/profile. Median-of-five neutral p50/p95/p99/p99.9/max callback-budget use is 0.4680/0.5693/0.7106/1.0347/2.1735%; +12 dB is 0.5119/0.6536/0.7560/1.3069/3.0166%. Paired p95 marginal delta median +0.0472 percentage points, range -0.0053..+0.1252, too variable for a stable isolated estimate. State is 1,248 B native and 1,216 B active WASM. The benchmark does not count deadline misses; browser CPU timing is coarse.",
+        "repository_and_fixtures": "make -s test-docs verifies 325 source requirements / 354 rows; make -s research-verify and jq empty pass; git diff --check passes. make -s audio-fixtures-verify verifies the existing local fixture archives (690 EGFxSet and 32 Guitar-TECHS files), without downloading. The broader make audio-regression run passed the verifier and 19 pickup/DI renders before being interrupted during a later isolated effect render after about four minutes; it is not reported as a full pass."
+      },
+      "remaining": [
+        "Physical Windows playback, human listening, and sustained target-device CPU/timing remain manual.",
+        "Exact applicability of the newer Model Guide H and installed Tone Master Pro firmware remains unknown."
+      ],
+      "qualification": "TabletFX's 0 dB default, -12..+12 dB range, 2.5 kHz shelf and 10 ms ramp are project choices, not Fender settings or algorithm parity. Source documentation does not establish Fender response details, DSP cost, latency or simultaneous effect availability. Browser test uses a local fixture; it does not verify an analog input or physical device.",
+      "implementation_commit": "366f8dda26c6325b19c607174153109f24d770b8",
+      "status": "Implementation 366f8dda26c6325b19c607174153109f24d770b8 is published and verified on kokizzu/multifx main at zero ahead/behind. Native, browser/WASM, portable Windows callback and MinGW automated checks pass; physical output, listening and installed-firmware applicability remain open."
     }
   ],
   "previous_checkpoint": {
@@ -26738,6 +26767,35 @@
         "Implement and test simultaneous multitrack capture and complete tone-graph restore where source evidence and project scope support them.",
         "Run physical browser/file-picker and target-device listening checks."
       ]
+    },
+    {
+      "name": "Fender Tone Master Pro Rotary Speaker Tone control",
+      "date": "2026-12-23",
+      "device": "Fender Tone Master Pro Rotary Speaker 122 and Rotary Speaker 147; Model Guide v1.1.100 / Rev. A. Model Guide H applicability and installed device firmware are unknown.",
+      "category": "Rotary Speaker / wet-path Tone",
+      "feature": "Add a neutral-default project-authored Tone control to the existing Modulation effect without changing picker membership.",
+      "source": "The Model Guide lists TONE for Rotary Speaker 122 and 147 and describes overall tonal color. It publishes no range, default, transfer curve, topology, latency, or DSP cost. Current official firmware history lists v1.8.87 dated 2026-11-23; its release notes do not mention Rotary Tone.",
+      "source_urls": [
+        "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf",
+        "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+        "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
+      ],
+      "project_controls": "Tone defaults to 0 dB and is bounded to -12..+12 dB. A project-authored 2.5 kHz output high shelf affects the wet rotor signal; changes ramp over 10 ms. The parameter is available in the existing native, offline, browser/WASM and Windows WASAPI Rotary Speaker paths, including the Windows startup option --rotary-tone-db. The audio graph remains a shared Float32 chain with endpoint conversion at existing boundaries; this adds no per-effect ADC/DAC conversion, chain buffer or fixed dry-path latency.",
+      "verification": {
+        "native_and_cli": "make -s test-rotary-speaker passes 1/1 CTest, including neutral default, bounds, shelf response, reset/ramp, stereo state and zero process allocations. Its offline-render CLI test passes 1/1.",
+        "browser_wasm": "make -s web-test-rotary-tone passes on HeadlessChrome 151 with the repository-local prerecorded Guitar-TECHS stereo DI. The Modulation picker row and slider bounds/default are checked, Play output is captured, and neutral versus +12 dB difference RMS is 0.07631141778057524. Active WASM effect state is 1,216 B.",
+        "windows": "make -s test-wasapi-rotary-speaker passes the portable Windows callback/parser regression using local prerecorded guitar, with finite output and zero callback allocations. make -s windows-cross-build completes all 163 MinGW build steps. This does not exercise a physical Windows endpoint.",
+        "switching": "The shared effect-switch continuity regression passes with no Worklet restart and remains within its transition-step bound. This is common chain-switch coverage, not a rotary-only hardware transition test.",
+        "performance_and_memory": "Five sequential Linux Release runs on AMD Ryzen 9 5950X, 48 kHz stereo/128 frames (2.667 ms budget), 3,000 warm-up and 20,000 measured calls/profile. Median-of-five neutral p50/p95/p99/p99.9/max callback-budget use is 0.4680/0.5693/0.7106/1.0347/2.1735%; +12 dB is 0.5119/0.6536/0.7560/1.3069/3.0166%. Paired p95 marginal delta median +0.0472 percentage points, range -0.0053..+0.1252, too variable for a stable isolated estimate. State is 1,248 B native and 1,216 B active WASM. The benchmark does not count deadline misses; browser CPU timing is coarse.",
+        "repository_and_fixtures": "make -s test-docs verifies 325 source requirements / 354 rows; make -s research-verify and jq empty pass; git diff --check passes. make -s audio-fixtures-verify verifies the existing local fixture archives (690 EGFxSet and 32 Guitar-TECHS files), without downloading. The broader make audio-regression run passed the verifier and 19 pickup/DI renders before being interrupted during a later isolated effect render after about four minutes; it is not reported as a full pass."
+      },
+      "remaining": [
+        "Physical Windows playback, human listening, and sustained target-device CPU/timing remain manual.",
+        "Exact applicability of the newer Model Guide H and installed Tone Master Pro firmware remains unknown."
+      ],
+      "qualification": "TabletFX's 0 dB default, -12..+12 dB range, 2.5 kHz shelf and 10 ms ramp are project choices, not Fender settings or algorithm parity. Source documentation does not establish Fender response details, DSP cost, latency or simultaneous effect availability. Browser test uses a local fixture; it does not verify an analog input or physical device.",
+      "implementation_commit": "366f8dda26c6325b19c607174153109f24d770b8",
+      "status": "Implementation 366f8dda26c6325b19c607174153109f24d770b8 is published and verified on kokizzu/multifx main at zero ahead/behind. Native, browser/WASM, portable Windows callback and MinGW automated checks pass; physical output, listening and installed-firmware applicability remain open."
     }
   ],
   "constraints": [
