@@ -99,7 +99,11 @@ def main() -> int:
                        "crossover_enabled": True, "diffuse_enabled": True},
         }
         document["scenes"].append({
-            "id": "scene.mbc", "name": "MBC scene", "overrides": [],
+            "id": "scene.mbc", "name": "MBC scene", "overrides": [
+                {"stage_id": "stage.mbc", "parameters": [
+                    {"id": "low_muted", "type": "boolean", "value": True},
+                ]},
+            ],
         })
         source_bytes = (json.dumps(document, indent=2) + "\n").encode("utf-8")
         source.write_bytes(source_bytes)
@@ -181,7 +185,87 @@ def main() -> int:
                 not invalid_number_path.exists() and source.read_bytes() == source_bytes,
                 "runtime-invalid numeric parameter created or changed a preset")
 
-    print("Linux JACK typed stage-parameter Save As tests passed without JACK startup.")
+        removal_document = json.loads(json.dumps(document))
+        removal_document["controllers"] = [
+            {
+                "id": "controller.mbc", "source_id": "expression.1",
+                "target_stage_id": "stage.mbc",
+                "target_parameter_id": "output_level_db",
+                "minimum": -12, "maximum": 12, "curve": "linear",
+                "inverted": False,
+            },
+            {
+                "id": "controller.boost", "source_id": "expression.2",
+                "target_stage_id": "boost-main",
+                "target_parameter_id": "gain_db",
+                "minimum": 0, "maximum": 12, "curve": "linear",
+                "inverted": False,
+            },
+        ]
+        removal_source = root / "input-removal.preset.json"
+        removal_source_bytes = (
+            json.dumps(removal_document, indent=2) + "\n"
+        ).encode("utf-8")
+        removal_source.write_bytes(removal_source_bytes)
+
+        removed_path = root / "removed-stage.preset.json"
+        removed = run_host(
+            host, "--preset", str(removal_source),
+            "--remove-stage", "stage.mbc",
+            "--save-as", str(removed_path),
+        )
+        require(removed.returncode == 0,
+                "stage removal Save As failed: " + removed.stderr.strip())
+        require(removal_source.read_bytes() == removal_source_bytes,
+                "stage removal Save As changed the source preset")
+        require(removed_path.is_file(),
+                "stage removal Save As did not create its destination")
+        removed_document = json.loads(removed_path.read_text(encoding="utf-8"))
+        removed_stages = [stage["id"] for stage in removed_document["stages"]]
+        removed_scenes = {
+            scene["id"]: scene["overrides"]
+            for scene in removed_document["scenes"]
+        }
+        require(removed_stages == ["boost-main"] and
+                [controller["id"] for controller in removed_document["controllers"]]
+                == ["controller.boost"] and
+                removed_scenes["scene.mbc"] == [] and
+                removed_scenes["scene.lift"][0]["stage_id"] == "boost-main",
+                "stage removal did not clear only its scene/controller references")
+
+        missing_remove_save_as = run_host(
+            host, "--preset", str(removal_source),
+            "--remove-stage", "stage.mbc",
+        )
+        require(missing_remove_save_as.returncode == 2 and
+                removal_source.read_bytes() == removal_source_bytes,
+                "stage removal without explicit Save As was not rejected safely")
+
+        invalid_remove_path = root / "invalid-remove.preset.json"
+        invalid_remove = run_host(
+            host, "--preset", str(removal_source),
+            "--remove-stage", "missing.stage",
+            "--save-as", str(invalid_remove_path),
+        )
+        require(invalid_remove.returncode == 2 and
+                not invalid_remove_path.exists() and
+                removal_source.read_bytes() == removal_source_bytes,
+                "unknown stage created or changed a preset")
+
+        remove_occupied_path = root / "remove-occupied.preset.json"
+        remove_occupied_bytes = b"preserve this existing user file\n"
+        remove_occupied_path.write_bytes(remove_occupied_bytes)
+        remove_conflict = run_host(
+            host, "--preset", str(removal_source),
+            "--remove-stage", "stage.mbc",
+            "--save-as", str(remove_occupied_path),
+        )
+        require(remove_conflict.returncode == 2 and
+                remove_occupied_path.read_bytes() == remove_occupied_bytes and
+                removal_source.read_bytes() == removal_source_bytes,
+                "stage removal overwrote an existing destination")
+
+    print("Linux JACK stage parameter/removal Save As tests passed without JACK startup.")
     return 0
 
 

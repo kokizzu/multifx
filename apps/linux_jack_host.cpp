@@ -147,6 +147,7 @@ struct Options {
     std::optional<NamPackSelection> initial_nam_pack_selection;
     std::optional<MbcProfileSelection> initial_mbc_profile_selection;
     std::vector<ParameterEdit> parameter_edits;
+    std::vector<std::string> stage_removals;
     std::optional<NamMetadataEdit> nam_metadata_edit;
     std::filesystem::path save_as_path;
     tabletfx::nam::UserNamModelLibraryScan nam_library;
@@ -210,7 +211,7 @@ void print_usage(const char* program) {
         << "                         Required with either NAM import; stored with each exact-hash model.\n"
         << "  --nam-select SLOT SHA256 STAGE-ID\n"
         << "                         Assign an exact model to a saved NAM stage.\n"
-        << "  --save-as PATH         Required by offline NAM, MBC, or parameter edits.\n"
+        << "  --save-as PATH         Required by offline NAM, MBC, graph, or parameter edits.\n"
         << "                         writes a new sibling and never replaces input.\n"
         << "  --mbc-profile STAGE-ID PROFILE-ID\n"
         << "                         Apply a saved MBC profile offline and save a sibling preset.\n"
@@ -218,6 +219,8 @@ void print_usage(const char* program) {
         << "                         Set a typed base-stage value offline; requires --save-as.\n"
         << "  --set-scene-parameter SCENE-ID STAGE-ID PARAMETER-ID VALUE\n"
         << "                         Set one typed scene override offline; requires --save-as.\n"
+        << "  --remove-stage STAGE-ID (repeatable)\n"
+        << "                         Remove a stage and its scene/controller references; requires --save-as.\n"
         << "  --input-calibration-profile FILE\n"
         << "                         Override the per-user profile file. The\n"
         << "                         default is XDG_CONFIG_HOME/multifx/input-calibration.json\n"
@@ -975,6 +978,22 @@ bool parse_options(int argc, char** argv, Options& options,
                     std::string(stage_id), std::string(profile_id)};
             continue;
         }
+        if (argument == "--remove-stage") {
+            const auto stage_id = next_value("--remove-stage");
+            if (!error.empty()) return false;
+            if (stage_id.empty() || stage_id.starts_with("-")) {
+                error = "--remove-stage requires a non-empty stage ID";
+                return false;
+            }
+            if (std::find(options.stage_removals.begin(),
+                          options.stage_removals.end(), stage_id) !=
+                options.stage_removals.end()) {
+                error = "--remove-stage may name each stage only once";
+                return false;
+            }
+            options.stage_removals.emplace_back(stage_id);
+            continue;
+        }
         if (argument == "--set-stage-parameter" ||
             argument == "--set-scene-parameter") {
             const bool scene_scoped = argument == "--set-scene-parameter";
@@ -1254,9 +1273,12 @@ bool parse_options(int argc, char** argv, Options& options,
     const bool has_mbc_profile_selection =
         options.initial_mbc_profile_selection.has_value();
     const bool has_parameter_edits = !options.parameter_edits.empty();
+    const bool has_stage_removals = !options.stage_removals.empty();
+    const bool has_offline_graph_edits =
+        has_parameter_edits || has_stage_removals;
     const bool has_offline_preset_selection =
         has_any_nam_selection || has_mbc_profile_selection ||
-        has_parameter_edits;
+        has_offline_graph_edits;
     if (options.initial_nam_selection && has_nam_pack_selection) {
         error = "--nam-select and --nam-pack-assign cannot be combined";
         return false;
@@ -1270,6 +1292,13 @@ bool parse_options(int argc, char** argv, Options& options,
         (has_any_nam_selection || has_mbc_profile_selection ||
          has_any_nam_import || has_nam_metadata_edit)) {
         error = "generic parameter edits cannot be combined with NAM or MBC profile operations";
+        return false;
+    }
+    if (has_stage_removals &&
+        (has_parameter_edits || has_any_nam_selection ||
+         has_mbc_profile_selection || has_any_nam_import ||
+         has_nam_metadata_edit)) {
+        error = "stage removals cannot be combined with parameter, NAM, or MBC profile operations";
         return false;
     }
     if (options.nam_import && has_nam_pack_import) {
@@ -1376,6 +1405,10 @@ bool parse_options(int argc, char** argv, Options& options,
         error = "--set-stage-parameter and --set-scene-parameter require --preset";
         return false;
     }
+    if (has_stage_removals && !preset_mode) {
+        error = "--remove-stage requires --preset";
+        return false;
+    }
     if (options.initial_nam_selection &&
         (has_any_nam_import || options.list_nam_models ||
          options.list_nam_packs ||
@@ -1423,7 +1456,7 @@ bool parse_options(int argc, char** argv, Options& options,
                 "with playback, routing, calibration, or library options";
         return false;
     }
-    if (has_parameter_edits &&
+    if (has_offline_graph_edits &&
         (options.list_nam_models || options.list_nam_packs ||
          options.list_cabinet_irs || options.initial_cabinet_ir_selection ||
          options.list_scenes || options.list_effects || options.list_ports ||
@@ -1441,7 +1474,7 @@ bool parse_options(int argc, char** argv, Options& options,
          options.channels_explicit || options.calibration_reference_level_set ||
          options.calibration_tone_explicit || options.calibration_source_explicit ||
          options.client_explicit || has_global_audio_cli_override)) {
-        error = "generic parameter edits are offline preset commands and cannot be combined "
+        error = "offline graph edits are preset commands and cannot be combined "
                 "with playback, routing, calibration, or library options";
         return false;
     }
@@ -1461,8 +1494,12 @@ bool parse_options(int argc, char** argv, Options& options,
         error = "generic parameter edits require an explicit --save-as destination";
         return false;
     }
+    if (has_stage_removals && options.save_as_path.empty()) {
+        error = "--remove-stage requires an explicit --save-as destination";
+        return false;
+    }
     if (!has_offline_preset_selection && !options.save_as_path.empty()) {
-        error = "--save-as requires an offline NAM, MBC profile, or parameter-edit command";
+        error = "--save-as requires an offline NAM, MBC profile, graph, or parameter-edit command";
         return false;
     }
     if ((options.list_cabinet_irs || options.initial_cabinet_ir_selection) &&
@@ -2016,6 +2053,35 @@ bool save_parameter_edits_as_new_preset(
     std::cout << "Saved " << options.parameter_edits.size()
               << " typed preset parameter edit(s) to "
               << absolute_destination << '\n';
+    return true;
+}
+
+bool save_stage_removals_as_new_preset(
+    Options& options, const std::filesystem::path& absolute_input_path,
+    std::string& error) {
+    std::filesystem::path absolute_destination;
+    if (!resolve_offline_save_as_destination(
+            options, absolute_input_path, absolute_destination, error)) {
+        return false;
+    }
+
+    auto candidate = options.preset_document;
+    for (const auto& stage_id : options.stage_removals) {
+        if (!tabletfx::audio::preset::remove_stage(
+                candidate, stage_id, error)) {
+            error = "could not remove stage '" + stage_id + "': " + error;
+            return false;
+        }
+    }
+    if (!tabletfx::audio::preset::save_as_file(
+            absolute_destination, candidate, {absolute_input_path}, error)) {
+        return false;
+    }
+
+    options.preset_document = std::move(candidate);
+    options.preset_path = absolute_destination.string();
+    std::cout << "Saved " << options.stage_removals.size()
+              << " stage removal(s) to " << absolute_destination << '\n';
     return true;
 }
 
@@ -3874,10 +3940,18 @@ int main(int argc, char** argv) {
                       << error << '\n';
             return 2;
         }
+        if (!options.stage_removals.empty() &&
+            !save_stage_removals_as_new_preset(
+                options, absolute_preset_path, error)) {
+            std::cerr << "Could not save preset stage removals: "
+                      << error << '\n';
+            return 2;
+        }
         if (options.initial_nam_selection ||
             options.initial_nam_pack_selection ||
             options.initial_mbc_profile_selection ||
-            !options.parameter_edits.empty()) return 0;
+            !options.parameter_edits.empty() ||
+            !options.stage_removals.empty()) return 0;
         if (options.initial_cabinet_ir_selection) {
             const auto& [collection, relative_path] =
                 *options.initial_cabinet_ir_selection;

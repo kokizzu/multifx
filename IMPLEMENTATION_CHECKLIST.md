@@ -3209,3 +3209,7 @@ The handoff-named `make comparison-plan` and `make comparison-verify` targets ar
 ## Transactional native stage removal (2026-12-22)
 
 - [x] Add `remove_stage` to the native preset document API. Removal clears the selected stage's scene overrides and controller assignments, retains document-level assets and unrelated references, validates a candidate before commit, and rejects unknown IDs without mutation. Document tests cover reference handling, serialization round-trip, last-stage removal, and rejection rollback. The prepared graph runtime test verifies audible output across the 256-frame removal transition and zero callback allocations. This is a native graph primitive; user-facing creation/removal parity across Windows, Linux, and browser remains open.
+
+## Linux JACK offline stage removal (2026-12-22)
+
+- [x] Expose repeatable `--remove-stage STAGE-ID` with mandatory same-directory `--save-as`. The CLI removes the stage and only its associated scene overrides and controller assignments, leaves the source preset untouched, rejects unknown/duplicate IDs and existing destinations, and performs no JACK startup or audio callback work. The offline CLI regression passes with unrelated controller and scene references preserved; `make -s test-linux-jack-host` passes 13/13, and `make -s test-linux-jack-preset-graph` passes with audible transition output, 0/2,000 deadline misses, and zero callback allocations. CLI control-path CPU/RSS are not separately measured. Windows and browser graph-edit parity remain open.
