@@ -2839,6 +2839,23 @@ verify-tonegrid-browser-preset-v2-checkpoint:
 test-tonegrid-browser-preset-v2-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_browser_preset_v2_checkpoint.py
 
+# ToneGrid per-slot browser NAM normalization and trim metadata ledger.
+.PHONY: plan-tonegrid-browser-nam-normalization-checkpoint \
+	apply-tonegrid-browser-nam-normalization-checkpoint \
+	verify-tonegrid-browser-nam-normalization-checkpoint \
+	test-tonegrid-browser-nam-normalization-checkpoint
+plan-tonegrid-browser-nam-normalization-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_nam_normalization_checkpoint.py plan
+
+apply-tonegrid-browser-nam-normalization-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_nam_normalization_checkpoint.py apply
+
+verify-tonegrid-browser-nam-normalization-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_nam_normalization_checkpoint.py verify
+
+test-tonegrid-browser-nam-normalization-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_browser_nam_normalization_checkpoint.py
+
 # ToneGrid Dattorro browser/WASM picker and continuity research ledger.
 .PHONY: plan-tonegrid-dattorro-browser-checkpoint \
 	apply-tonegrid-dattorro-browser-checkpoint \
