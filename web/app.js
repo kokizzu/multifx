@@ -38669,6 +38669,9 @@ async function runVibratoneBrowserSmokeTest(reference, captureView, captureBuffe
     if (!checkbox.checked) {
       throw new Error("Vibratone picker row did not enable from its click handler.");
     }
+    await waitForWorkletBarrier(
+      workletNode.port, "vibratone-smoke-before-capture",
+    );
     workletNode.port.postMessage({ type: "reset" });
     workletNode.port.postMessage({ type: "capture-reset" });
     Atomics.store(captureView, 0, 0);
@@ -38732,6 +38735,9 @@ async function runVibratoneBrowserSmokeTest(reference, captureView, captureBuffe
       updateEffectBrowser();
       workletNode.port.postMessage({ type: "reset" });
       workletNode.port.postMessage({ type: "capture-reset" });
+      await waitForWorkletBarrier(
+        workletNode.port, "vibratone-smoke-after-restore",
+      );
     }
   }
 }
