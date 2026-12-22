@@ -2397,6 +2397,23 @@ verify-tonegrid-browser-multi-nam-ui-checkpoint:
 test-tonegrid-browser-multi-nam-ui-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_browser_multi_nam_ui_checkpoint.py
 
+# Saved two-slot browser NAM presets and exact-hash library restore.
+.PHONY: plan-tonegrid-browser-multi-nam-preset-library-checkpoint \
+	apply-tonegrid-browser-multi-nam-preset-library-checkpoint \
+	verify-tonegrid-browser-multi-nam-preset-library-checkpoint \
+	test-tonegrid-browser-multi-nam-preset-library-checkpoint
+plan-tonegrid-browser-multi-nam-preset-library-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_multi_nam_preset_library_checkpoint.py plan
+
+apply-tonegrid-browser-multi-nam-preset-library-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_multi_nam_preset_library_checkpoint.py apply
+
+verify-tonegrid-browser-multi-nam-preset-library-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_multi_nam_preset_library_checkpoint.py verify
+
+test-tonegrid-browser-multi-nam-preset-library-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_browser_multi_nam_preset_library_checkpoint.py
+
 # Native A2 NAM runtime research ledger, separate from host integration work.
 .PHONY: plan-tonegrid-nam-runtime-checkpoint \
 	apply-tonegrid-nam-runtime-checkpoint \
