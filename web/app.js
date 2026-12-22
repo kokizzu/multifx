@@ -9480,7 +9480,8 @@ async function startSessionRecording() {
       source.connect(workletNode);
       activeSource = source;
       activeMicrophoneStream = stream;
-      stopButton.disabled = false;
+      // The dedicated paired-recorder Stop button owns microphone teardown.
+      stopButton.disabled = true;
       setAudioStatus("Live microphone through processed chain · use headphones", "ready");
       updateSessionRecorderButtons();
     } catch (error) {
@@ -49417,6 +49418,7 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
       microphoneCaptureTarget?.kind !== "new" ||
       microphoneCaptureTarget.trackId !== "guitar-2" ||
       microphoneCaptureTarget.sampleRate !== audioContext.sampleRate ||
+      stopButton.disabled !== true || sessionRecordStopButton.disabled ||
       microphoneStartInfo.channels !== preparedChannels) {
     throw new Error("Live microphone capture did not arm with the selected project/lane and route metadata.");
   }
@@ -49671,6 +49673,7 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
       wasmBytesUnchangedWhileRecording: true,
       workletUnchangedWhileRecording: true,
       microphoneTrackStoppedOnFinalize: true,
+      globalPlaybackStopDisabledDuringCapture: true,
       cleanBoostToggledOnAndOff: true,
       sameWorkletAcrossEffectToggles: true,
       nonSilent128FrameBlocks: microphoneCheckedBlocks,
