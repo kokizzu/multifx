@@ -1,4 +1,5 @@
 .PHONY: test-euclidean-delay web-test-euclidean-delay bench-euclidean-delay
+.PHONY: test-stereo-correlation-meter
 .PHONY: test-euclidean-delay web-test-euclidean-delay bench-euclidean-delay
 .PHONY: web-test-studio-pan-delay
 web-test-studio-pan-delay: web-build
@@ -11,6 +12,9 @@ web-test-project-tap-tempo: test-fractal-global-mix-delay web-build
 	$(PYTHON) scripts/web.py test-project-tap-tempo
 test-euclidean-delay:
 	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_euclidean_delay_tests
+
+test-stereo-correlation-meter:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_level_meter_tests --test-filter '^tabletfx_level_meter_tests$$' --verbose
 
 web-test-euclidean-delay: test-euclidean-delay web-build
 	$(PYTHON) scripts/web.py test-euclidean-delay

@@ -249,6 +249,8 @@ void test_global_gain_controls_are_available_on_the_wasapi_route() {
             "WASAPI input peak is after global trim and before the gate");
     require(std::abs(output_peak - 0.1F) < 2.0e-5F,
             "WASAPI output peak is after global output gain");
+    require(std::abs(processor.output_correlation() - 1.0F) < 1.0e-6F,
+            "WASAPI exposes the final preset-graph stereo correlation");
     require(processor.take_input_peak() == 0.0F &&
                 processor.take_output_peak() == 0.0F,
             "WASAPI peak reads consume their held values");

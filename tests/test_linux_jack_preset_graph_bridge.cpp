@@ -2513,7 +2513,8 @@ bool test_global_gate_and_peaks_on_linux_jack_bridge() {
     if (!expect(!bridge.callback_failed() &&
                     std::abs(out_left.back() - 0.0005F) < 1.0e-7F &&
                     std::abs(bridge.take_input_peak() - 0.0005F) < 1.0e-7F &&
-                    std::abs(bridge.take_output_peak() - 0.0005F) < 1.0e-7F,
+                    std::abs(bridge.take_output_peak() - 0.0005F) < 1.0e-7F &&
+                    std::abs(bridge.output_correlation() - 1.0F) < 1.0e-6F,
                 "disabled gate preserves Float32 audio and reports both boundary peaks")) {
         return false;
     }

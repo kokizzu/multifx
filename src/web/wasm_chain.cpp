@@ -259,6 +259,8 @@ public:
           signal_controls_(static_cast<float>(sample_rate)),
           pre_pedal_pitch_engine_(static_cast<float>(sample_rate), max_frames),
           tuner_(static_cast<float>(sample_rate)),
+          input_meter_(0.999F, static_cast<float>(sample_rate), false),
+          output_meter_(0.999F, static_cast<float>(sample_rate)),
           cabinet_ir_(static_cast<float>(sample_rate),
                       static_cast<std::uint16_t>(channels)),
           octave_divider_(static_cast<float>(sample_rate),
@@ -3225,6 +3227,12 @@ public:
             return output_meter_.rms();
         }
         return 0.0F;
+    }
+
+    [[nodiscard]] float meter_correlation(std::uint32_t index) const noexcept {
+        if (index == 0U) return input_meter_.correlation();
+        if (index == 1U) return output_meter_.correlation();
+        return 1.0F;
     }
 
     [[nodiscard]] std::uint32_t meter_flags(std::uint32_t index) const noexcept {
@@ -10073,6 +10081,12 @@ TABLETFX_WASM_EXPORT float tf_chain_meter_peak(void* opaque,
 TABLETFX_WASM_EXPORT float tf_chain_meter_rms(void* opaque,
                                               std::uint32_t index) noexcept {
     return opaque == nullptr ? 0.0F : as_chain(opaque)->meter_rms(index);
+}
+
+TABLETFX_WASM_EXPORT float tf_chain_meter_correlation(
+    void* opaque, std::uint32_t index) noexcept {
+    return opaque == nullptr ? 1.0F
+                             : as_chain(opaque)->meter_correlation(index);
 }
 
 TABLETFX_WASM_EXPORT float tf_chain_compressor_gain_reduction_db(

@@ -252,11 +252,12 @@ latency, and memory reporting aligned across the interface and DSP.
   exact-hash NAM references bound by stable stage IDs and their per-model
   values, including the v2 Full/Lite choice bound to each exact model hash;
   model bytes stay in the separate opt-in sidecar. Legacy NAM stage v1 defaults
-  to Full. Saving and restoring two references is supported; assigning a new
-  library model to one chosen stage in an already two-stage preset remains an
-  open UI flow. Portable shares remain asset/controller-free and do not carry
-  NAM stages or per-NAM values. This is a supported subset, not full graph
-  editing or cross-host library parity.
+  to Full. Saving, restoring, and assigning a library model to one selected
+  stage in a one- or two-stage preset are supported, with preflight before
+  mutation and preservation of the other stage and source preset. Portable
+  shares remain asset/controller-free and do not carry NAM stages or per-NAM
+  values. This is a supported subset, not full graph editing or cross-host
+  library parity.
 - The native personal NAM model library now has nine per-slot collections,
   exact whole-file SHA-256 identities, and hard bounds of 32 MiB per model, 128
   total published-or-staged entries, and 512 MiB across models, sidecars, and

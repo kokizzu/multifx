@@ -13,6 +13,7 @@
 #include "tabletfx/nam/model_runtime.hpp"
 #include "tabletfx/effects/shelf_tilt_eq.hpp"
 #include "tabletfx/effects/three_band_drive.hpp"
+#include "tabletfx/level_meter.hpp"
 #include "tabletfx/wav.hpp"
 
 #include <algorithm>
@@ -645,6 +646,7 @@ struct PresetGraphRuntime::Impl final {
         std::bit_cast<std::uint32_t>(0.0007943282347F)};
     std::atomic<std::uint32_t> input_peak_bits{0U};
     std::atomic<std::uint32_t> output_peak_bits{0U};
+    tabletfx::StereoCorrelationMeter output_correlation;
     float input_gain_target = 1.0F;
     float input_gain_current = 1.0F;
     float input_gain_step = 0.0F;
@@ -1428,6 +1430,7 @@ bool PresetGraphRuntime::configure(float sample_rate_hz,
         impl_->active_dry_scratch.assign(samples, 0.0F);
         impl_->replacement_dry_scratch.assign(samples, 0.0F);
         impl_->sample_rate_hz = sample_rate_hz;
+        impl_->output_correlation.configure(sample_rate_hz);
         impl_->channels = channels;
         impl_->max_block_frames = max_block_frames;
         impl_->gain_ramp_frames = static_cast<std::size_t>(std::llround(
@@ -1763,6 +1766,9 @@ bool PresetGraphRuntime::process(std::span<const float> input,
         return false;
     }
     float block_output_peak = 0.0F;
+    double output_lr_sum = 0.0;
+    double output_ll_sum = 0.0;
+    double output_rr_sum = 0.0;
     if (impl_->output_gain_remaining != 0U ||
         impl_->output_gain_current != 1.0F) {
         const std::size_t frames = output.size() / impl_->channels;
@@ -1782,14 +1788,37 @@ bool PresetGraphRuntime::process(std::span<const float> input,
                     ? std::abs(sample) : 2.0F;
                 block_output_peak = std::max(block_output_peak, magnitude);
             }
+            if (impl_->channels == 2U) {
+                const double left = std::isfinite(output[offset])
+                    ? static_cast<double>(output[offset]) : 0.0;
+                const double right = std::isfinite(output[offset + 1U])
+                    ? static_cast<double>(output[offset + 1U]) : 0.0;
+                output_lr_sum += left * right;
+                output_ll_sum += left * left;
+                output_rr_sum += right * right;
+            }
         }
     } else {
-        for (const float sample : output) {
+        for (std::size_t index = 0U; index < output.size(); ++index) {
+            const float sample = output[index];
             const float magnitude = std::isfinite(sample)
                 ? std::abs(sample) : 2.0F;
             block_output_peak = std::max(block_output_peak, magnitude);
+            if (impl_->channels == 2U && (index % 2U) == 0U) {
+                const double left = std::isfinite(sample)
+                    ? static_cast<double>(sample) : 0.0;
+                const float raw_right = output[index + 1U];
+                const double right = std::isfinite(raw_right)
+                    ? static_cast<double>(raw_right) : 0.0;
+                output_lr_sum += left * right;
+                output_ll_sum += left * left;
+                output_rr_sum += right * right;
+            }
         }
     }
+    impl_->output_correlation.update(
+        output_lr_sum, output_ll_sum, output_rr_sum,
+        output.size() / impl_->channels, impl_->channels);
     accumulate_peak(impl_->output_peak_bits, block_output_peak);
     return true;
 }
@@ -1874,6 +1903,10 @@ float PresetGraphRuntime::take_input_peak() noexcept {
 float PresetGraphRuntime::take_output_peak() noexcept {
     return impl_ == nullptr ? 0.0F : std::bit_cast<float>(
         impl_->output_peak_bits.exchange(0U, std::memory_order_relaxed));
+}
+
+float PresetGraphRuntime::output_correlation() const noexcept {
+    return impl_ == nullptr ? 1.0F : impl_->output_correlation.value();
 }
 
 bool PresetGraphRuntime::reclaim_retired() noexcept {

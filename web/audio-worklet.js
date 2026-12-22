@@ -152,12 +152,13 @@ function readMbcProfileBank(module) {
 }
 const STATS_HEADER_WORDS = 2;
 const STATS_RING_BLOCKS = 512;
-const STATS_EFFECT_SLOTS = EFFECTS.length + 25;
+const STATS_EFFECT_SLOTS = EFFECTS.length + 26;
 const COMPRESSOR_GAIN_REDUCTION_READ_INTERVAL_BLOCKS = 16;
 const METER_INPUT_PEAK = EFFECTS.length + 2;
 const METER_INPUT_RMS = EFFECTS.length + 3;
 const METER_OUTPUT_PEAK = EFFECTS.length + 4;
 const METER_OUTPUT_RMS = EFFECTS.length + 5;
+const METER_OUTPUT_CORRELATION = EFFECTS.length + 25;
 const METER_FLAGS = EFFECTS.length + 6;
 const METER_INPUT_INVALID = EFFECTS.length + 7;
 const METER_OUTPUT_INVALID = EFFECTS.length + 8;
@@ -6463,6 +6464,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.statsFloats[ringOffset + METER_INPUT_RMS] = this.module._tf_chain_meter_rms(this.chain, 0);
       this.statsFloats[ringOffset + METER_OUTPUT_PEAK] = this.module._tf_chain_meter_peak(this.chain, 1);
       this.statsFloats[ringOffset + METER_OUTPUT_RMS] = this.module._tf_chain_meter_rms(this.chain, 1);
+      this.statsFloats[ringOffset + METER_OUTPUT_CORRELATION] =
+        this.module._tf_chain_meter_correlation(this.chain, 1);
       const inputFlags = this.module._tf_chain_meter_flags(this.chain, 0);
       const outputFlags = this.module._tf_chain_meter_flags(this.chain, 1);
       this.stats[ringOffset + METER_FLAGS] = (inputFlags & 0x3) | ((outputFlags & 0x3) << 2);

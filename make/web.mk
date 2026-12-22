@@ -7,6 +7,15 @@ web-smoke-three-band-drive:
 
 NODE ?= node
 
+# Rerun the complete HeadlessChrome suite after a build without repeating CTest.
+.PHONY: web-test-browser
+web-test-browser: web-build
+	$(PYTHON) scripts/web.py test
+
+.PHONY: web-smoke-browser
+web-smoke-browser:
+	$(PYTHON) scripts/web.py test
+
 # Bounded browser-local visual skins stay outside the audio route.
 .PHONY: test-pedal-skins web-test-pedal-skins
 test-pedal-skins:

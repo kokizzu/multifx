@@ -100,6 +100,8 @@ public:
     [[nodiscard]] float input_gate_threshold_db() const noexcept;
     [[nodiscard]] float take_input_peak() noexcept;
     [[nodiscard]] float take_output_peak() noexcept;
+    // 300 ms smoothed correlation at the final preset-graph Float32 output.
+    [[nodiscard]] float output_correlation() const noexcept;
 
     // Control-thread reclamation. Returns true only when a fully retired old
     // graph was removed from the handoff and destroyed off callback.

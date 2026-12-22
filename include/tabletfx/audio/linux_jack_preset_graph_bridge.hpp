@@ -105,6 +105,7 @@ public:
     [[nodiscard]] float input_gate_threshold_db() const noexcept;
     [[nodiscard]] float take_input_peak() noexcept;
     [[nodiscard]] float take_output_peak() noexcept;
+    [[nodiscard]] float output_correlation() const noexcept;
     [[nodiscard]] std::size_t workspace_bytes() const noexcept;
     [[nodiscard]] std::size_t memory_bytes() const noexcept;
     [[nodiscard]] std::uint32_t oversized_callback_count() const noexcept {

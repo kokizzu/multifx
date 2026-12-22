@@ -3161,6 +3161,8 @@ void test_global_input_gate_and_peak_holds_are_gapless() {
     require(std::abs(runtime.take_input_peak() - 0.25F) < 1.0e-6F &&
                 std::abs(runtime.take_output_peak() - 0.25F) < 1.0e-6F,
             "input and final-output peaks are held until consumed");
+    require(std::abs(runtime.output_correlation() - 1.0F) < 1.0e-6F,
+            "final shared-Float32 output meter reports dual-mono correlation");
     require(runtime.take_input_peak() == 0.0F &&
                 runtime.take_output_peak() == 0.0F,
             "taking a global peak clears only its held value");

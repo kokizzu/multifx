@@ -424,6 +424,10 @@ float LinuxJackPresetGraphBridge::take_output_peak() noexcept {
     return processor_ == nullptr ? 0.0F : processor_->take_output_peak();
 }
 
+float LinuxJackPresetGraphBridge::output_correlation() const noexcept {
+    return processor_ == nullptr ? 1.0F : processor_->output_correlation();
+}
+
 std::size_t LinuxJackPresetGraphBridge::workspace_bytes() const noexcept {
     return (input_interleaved_.capacity() + output_interleaved_.capacity()) *
            sizeof(float);

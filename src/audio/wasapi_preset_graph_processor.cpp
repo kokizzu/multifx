@@ -299,6 +299,10 @@ float WasapiPresetGraphProcessor::take_output_peak() noexcept {
     return final_peak;
 }
 
+float WasapiPresetGraphProcessor::output_correlation() const noexcept {
+    return impl_ == nullptr ? 1.0F : impl_->graph.output_correlation();
+}
+
 void WasapiPresetGraphProcessor::process_callback(
     void* const context, const float* const input_interleaved,
     const std::uint16_t input_channels, float* const output_interleaved,

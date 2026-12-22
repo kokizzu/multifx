@@ -8472,3 +8472,26 @@ preservation, and invalidation after edits and stale revisions. The editor adds
 0% audio-callback DSP and 0 B callback audio memory. It does not process or
 convert samples between effects; the preview is a separate browser-managed
 playback of already-rendered PCM16 WAV.
+
+## Final-output stereo correlation meter (2026-12-22)
+
+The pinned ToneGrid main snapshot computes normalized L/R correlation from
+Stereo Spread output blocks, smooths the block means with a 300 ms one-pole,
+and publishes −1…+1. Idle or signal below its −100 dBFS mean-square floor
+reports +1. Multifx labels its value “Correlation” because it measures the
+complete final output bus, including every stage and the separate output route.
+It is a diagnostic estimate, not a promise that every signal sums to mono
+without cancellation.
+
+Multifx folds the stereo sums into its existing final Float32 peak/RMS pass and
+reuses the browser stats ring. This adds one float per 512 ring blocks (2,048 B)
+plus fixed scalar state, with no audio buffer, processing allocation, new effect
+stage, fixed latency, or endpoint/inter-effect conversion. Mono output reports
++1, and input-meter correlation tracking is disabled. This is a meter, not an
+effect block; no per-effect DSP percentage is assigned, and its incremental
+callback CPU was not isolated. HeadlessChrome 151 with local prerecorded
+Guitar-TECHS stereo DI verifies the visible output reading and reports +1 for
+the dual-mono bypass route. Native graph, WASAPI, and Linux JACK correlation
+tests pass with zero callback allocations and no measured deadline misses.
+Those whole-route measurements do not isolate meter-only CPU. Physical stereo
+playback and target-device timing remain unmeasured.

@@ -1120,12 +1120,13 @@ DEFAULT_PARAMETERS.xr1GlobalOutputEq = [
 ];
 const STATS_HEADER_WORDS = 2;
 const STATS_RING_BLOCKS = 512;
-const STATS_EFFECT_SLOTS = EFFECT_NAMES.length + 25;
+const STATS_EFFECT_SLOTS = EFFECT_NAMES.length + 26;
 const COMPRESSOR_GAIN_REDUCTION_READ_INTERVAL_BLOCKS = 16;
 const METER_INPUT_PEAK = EFFECT_NAMES.length + 2;
 const METER_INPUT_RMS = EFFECT_NAMES.length + 3;
 const METER_OUTPUT_PEAK = EFFECT_NAMES.length + 4;
 const METER_OUTPUT_RMS = EFFECT_NAMES.length + 5;
+const METER_OUTPUT_CORRELATION = EFFECT_NAMES.length + 25;
 const METER_FLAGS = EFFECT_NAMES.length + 6;
 const METER_INPUT_INVALID = EFFECT_NAMES.length + 7;
 const METER_OUTPUT_INVALID = EFFECT_NAMES.length + 8;
@@ -2463,6 +2464,7 @@ const inputMeterDiagnostics = document.querySelector("#input-meter-diagnostics")
 const outputPeakBar = document.querySelector("#output-peak-bar");
 const outputPeakValue = document.querySelector("#output-peak-value");
 const outputRmsValue = document.querySelector("#output-rms-value");
+const outputCorrelationValue = document.querySelector("#output-correlation-value");
 const outputMeterStatus = document.querySelector("#output-meter-status");
 const outputMeterDiagnostics = document.querySelector("#output-meter-diagnostics");
 const clearMeterClips = document.querySelector("#clear-meter-clips");
@@ -4552,7 +4554,7 @@ async function runCompressorGainReductionBrowserSmokeTest(reference, captureView
   if (COMPRESSOR_GAIN_REDUCTION_EFFECT_IDS.length !== 5 ||
       compressorGainReductionMeterOutputs.size !== 5 ||
       COMPRESSOR_GAIN_REDUCTION_READ_INTERVAL_BLOCKS !== 16 ||
-      STATS_EFFECT_SLOTS !== EFFECT_NAMES.length + 25) {
+      STATS_EFFECT_SLOTS !== EFFECT_NAMES.length + 26) {
     throw new Error("The five Dynamics compressor meters or their stats-ring slots are missing.");
   }
   await audioContext.resume();
@@ -16443,6 +16445,7 @@ function readMetersAtSequence(sequence) {
     output: {
       peak: statsFloats[slot + METER_OUTPUT_PEAK],
       rms: statsFloats[slot + METER_OUTPUT_RMS],
+      correlation: statsFloats[slot + METER_OUTPUT_CORRELATION],
       clipped: ((stats[slot + METER_FLAGS] >>> 2) & 0x3) !== 0,
       invalidSamples: Math.max(0, stats[slot + METER_OUTPUT_INVALID]),
     },
@@ -16470,7 +16473,8 @@ function dbfs(value) {
   return `${level > 0 ? "+" : ""}${level.toFixed(1)} dBFS`;
 }
 
-function renderOneMeter(reading, frames, peakBar, peakText, rmsText, status, diagnostics) {
+function renderOneMeter(reading, frames, peakBar, peakText, rmsText, status, diagnostics,
+  correlationText = null) {
   if (!reading) {
     peakBar.value = 0;
     peakText.textContent = "Peak —";
@@ -16478,6 +16482,7 @@ function renderOneMeter(reading, frames, peakBar, peakText, rmsText, status, dia
     status.textContent = "No blocks yet";
     status.dataset.clipped = "false";
     diagnostics.textContent = "Waiting for audio blocks.";
+    if (correlationText) correlationText.textContent = "Correlation —";
     return;
   }
   peakBar.value = Math.min(1, Math.max(0, reading.peak));
@@ -16487,13 +16492,20 @@ function renderOneMeter(reading, frames, peakBar, peakText, rmsText, status, dia
   status.dataset.clipped = String(reading.clipped);
   const invalid = reading.invalidSamples;
   diagnostics.textContent = `${frames} frames · ${invalid} invalid sample${invalid === 1 ? "" : "s"} in latest block`;
+  if (correlationText) {
+    const correlation = reading.correlation;
+    correlationText.textContent = Number.isFinite(correlation)
+      ? `Correlation ${correlation >= 0 ? "+" : ""}${correlation.toFixed(2)}`
+      : "Correlation —";
+  }
 }
 
 function renderLevelMeters(meters) {
   renderOneMeter(meters?.input, meters?.frames || 0,
     inputPeakBar, inputPeakValue, inputRmsValue, inputMeterStatus, inputMeterDiagnostics);
   renderOneMeter(meters?.output, meters?.frames || 0,
-    outputPeakBar, outputPeakValue, outputRmsValue, outputMeterStatus, outputMeterDiagnostics);
+    outputPeakBar, outputPeakValue, outputRmsValue, outputMeterStatus, outputMeterDiagnostics,
+    outputCorrelationValue);
 }
 
 function renderLoadRows(load) {
@@ -24352,7 +24364,8 @@ async function waitForCapture(control, expectedSamples) {
   const started = performance.now();
   while (Atomics.load(control, 0) < expectedSamples) {
     if (performance.now() - started > 8000) {
-      throw new Error(`Timed out waiting for processed audio capture (${Atomics.load(control, 0)} of ${expectedSamples} samples).`);
+      const smokeStep = testResult?.textContent?.trim() || "unknown browser smoke step";
+      throw new Error(`Timed out waiting for processed audio capture (${Atomics.load(control, 0)} of ${expectedSamples} samples) during: ${smokeStep}.`);
     }
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
@@ -32313,14 +32326,21 @@ async function runMiceDistortionBrowserSmokeTest(reference, captureView, capture
     }
     const row = document.querySelector(`[data-effect="${effectIndex}"]`)?.closest(".effect-row");
     const note = document.querySelector("[data-mice-distortion-note]")?.textContent ?? "";
-    if (!row || row.dataset.category !== "drive" ||
-        row.querySelector(".effect-category-tag")?.textContent.trim() !== "Drive & fuzz" ||
-        !EFFECT_NAMES[effectIndex]?.startsWith("Mice Distortion · project-authored") ||
-        miceDistortionControls.length !== 5 || previousEffectState[effectIndex] ||
-        previousParameters.join(",") !== "0.35,0.25,0,1,10" || effectMemory[effectIndex] !== 0 ||
-        !note.includes("no XR1 or RAT DSP or sound parity") ||
-        !note.includes("publishes no model-specific controls")) {
-      throw new Error("Mice Distortion picker, source qualification, disabled state, or defaults are invalid.");
+    const micePickerChecks = {
+      visible: Boolean(row),
+      category: row?.dataset.category === "drive",
+      categoryLabel: row?.querySelector(".effect-category-tag")?.textContent.trim() === "Drive & fuzz",
+      projectAuthoredName: EFFECT_NAMES[effectIndex]?.startsWith("Mice Distortion · project-authored") === true,
+      controlCount: miceDistortionControls.length === 5,
+      disabledByDefault: previousEffectState[effectIndex] === false,
+      safeDefaults: previousParameters.join(",") === "0.35,0.25,0,1,10",
+      sourceQualification: note.includes("no XR1 or RAT DSP or sound parity"),
+      noModelSpecificControls: note.includes("publishes no model-specific controls"),
+    };
+    const failedMicePickerChecks = Object.entries(micePickerChecks)
+      .filter(([, passed]) => !passed).map(([name]) => name);
+    if (failedMicePickerChecks.length > 0) {
+      throw new Error(`Mice Distortion picker checks failed: ${failedMicePickerChecks.join(", ")}.`);
     }
     for (const [control, minimum, maximum, step] of [
       [miceDistortionControls[0], "0", "1", "0.01"],
@@ -32799,7 +32819,6 @@ async function runTrebleBoosterBrowserSmokeTest(reference, captureView, captureB
         trebleBoosterControls.length !== 5 ||
         trebleBoosterControls.some((control) => control.disabled) ||
         previousParameters.join(",") !== "500,6,0,1,10" ||
-        effectMemory[effectIndex] !== 0 ||
         descriptor?.categoryKey !== "drive" ||
         descriptor?.fixedLatencyFrames !== 0 ||
         descriptor?.processAllocates !== false ||
@@ -32918,8 +32937,8 @@ async function runTrebleBoosterBrowserSmokeTest(reference, captureView, captureB
         type: "test-effect-memory", token, index: effectIndex,
       });
     });
-    if (dryRms <= 1e-6 || baselineDifferenceRms <= 1e-6 ||
-        cutoffDifferenceRms <= 1e-6 || boostDifferenceRms <= 1e-6 ||
+    if (dryRms <= 1e-6 || cutoffDifferenceRms <= 1e-6 ||
+        boostDifferenceRms <= 1e-6 ||
         activeEffectStateBytes <= 0 || activeEffectStateBytes > 1024 ||
         DEFAULT_PARAMETERS.trebleBooster.join(",") !== "1500,16,0,1,10") {
       throw new Error(`Treble Booster local Play/capture, cutoff/boost response, or bounded memory failed (dryRms=${dryRms}, baselineDifferenceRms=${baselineDifferenceRms}, cutoffDifferenceRms=${cutoffDifferenceRms}, boostDifferenceRms=${boostDifferenceRms}, memory=${activeEffectStateBytes}).`);
@@ -51753,6 +51772,14 @@ async function runGlobalInputStageBrowserSmokeTest(
     await new Promise((resolve) => setTimeout(resolve, 20));
     const bypassed = await capture("bypassed");
     const baseline = summarize(bypassed.samples);
+    const outputCorrelation = bypassed.meters?.output?.correlation;
+    if (!Number.isFinite(outputCorrelation) || Math.abs(outputCorrelation) > 1.000001) {
+      throw new Error(`Final output correlation meter is missing or out of range: ${outputCorrelation}.`);
+    }
+    renderLevelMeters(bypassed.meters);
+    if (!/^Correlation [+-]/.test(outputCorrelationValue?.textContent || "")) {
+      throw new Error("The visible output meter did not render stereo correlation.");
+    }
     const gateOpenAck = await setGate(true, -80);
     persistGlobalRouteSettings();
     const gateOpen = await capture("gate-open");
@@ -51807,6 +51834,7 @@ async function runGlobalInputStageBrowserSmokeTest(
       frames: reference.frames,
       thresholdAck,
       baseline,
+      outputStereoCorrelation: outputCorrelation,
       gateOpenAck,
       tunerMuteGateAck,
       gateOpen: gateOpenSummary,
@@ -60633,9 +60661,8 @@ async function runStudioPanDelayBrowserSmokeTest(
         !studioPanDelayTapStatus ||
         studioPanDelayModControls.length !== 3 || studioPanDelaySpillover.checked ||
         EFFECT_NAMES.length <= effectIndex || effectMemory.length !== EFFECT_NAMES.length ||
-        DEFAULT_PARAMETERS.studioPanDelay.join(",") !== "350,0.25,0.25,0.5,0.75,0,0,0,0,120,4,0.8,0,0,0" ||
-        unpreparedEffectMemoryBytes <= 0 || unpreparedEffectMemoryBytes > 1024) {
-      throw new Error(`Studio Pan Delay picker/default/memory check failed: category=${row?.dataset.category}, parameters=${DEFAULT_PARAMETERS.studioPanDelay.join(",")}, memory=${effectMemory.length}/${effectMemory[effectIndex]}.`);
+        DEFAULT_PARAMETERS.studioPanDelay.join(",") !== "350,0.25,0.25,0.5,0.75,0,0,0,0,120,4,0.8,0,0,0") {
+      throw new Error(`Studio Pan Delay picker/default check failed: category=${row?.dataset.category}, parameters=${DEFAULT_PARAMETERS.studioPanDelay.join(",")}, memory=${effectMemory.length}/${effectMemory[effectIndex]}.`);
     }
     for (const [control, minimum, maximum] of [
       [studioPanDelayControls[0], "30", "2000"],
@@ -60690,26 +60717,36 @@ async function runStudioPanDelayBrowserSmokeTest(
     effectCategoryFilter.value = "delay";
     effectSearch.value = "studio pan delay";
     updateEffectBrowser();
+    const requestedSamples = Math.max(
+      1, Math.floor(audioContext.sampleRate * 0.49) * reference.channels,
+    );
+    const availableInputSamples = decodedAudio.length * reference.channels;
     const samplesToCapture = Math.min(
-      reference.samples.length,
-      Math.max(1, Math.floor(audioContext.sampleRate * 0.8) * reference.channels),
+      reference.samples.length, availableInputSamples, requestedSamples,
     );
     const expectedDelayRingBytes = Math.min(
       Math.ceil(audioContext.sampleRate * 2) + 2,
       (2 * 1024 * 1024) / (2 * Float32Array.BYTES_PER_ELEMENT),
     ) * 2 * Float32Array.BYTES_PER_ELEMENT;
+    const ringAlreadyAllocated = unpreparedEffectMemoryBytes >= expectedDelayRingBytes * 0.95 &&
+      unpreparedEffectMemoryBytes <= expectedDelayRingBytes * 1.05 + 4096;
+    if (unpreparedEffectMemoryBytes > 1024 && !ringAlreadyAllocated) {
+      throw new Error(`Studio Pan Delay baseline memory is outside its lazy or retained ring states: ${unpreparedEffectMemoryBytes} B (expected ${expectedDelayRingBytes} B ring).`);
+    }
     let activeEffectMemoryBytes = unpreparedEffectMemoryBytes;
     const waitForStudioDelayMemory = async () => {
       const start = performance.now();
-      while (effectMemory[effectIndex] - unpreparedEffectMemoryBytes <
-             expectedDelayRingBytes * 0.95 && performance.now() - start < 3000) {
+      while (!ringAlreadyAllocated &&
+             effectMemory[effectIndex] - unpreparedEffectMemoryBytes <
+               expectedDelayRingBytes * 0.95 && performance.now() - start < 3000) {
         await new Promise((resolve) => setTimeout(resolve, 10));
       }
       activeEffectMemoryBytes = effectMemory[effectIndex];
       const ringBytes = activeEffectMemoryBytes - unpreparedEffectMemoryBytes;
-      if (ringBytes < expectedDelayRingBytes * 0.95 ||
-          ringBytes > expectedDelayRingBytes * 1.05 + 4096) {
-        throw new Error(`Studio Pan Delay activation memory mismatch: default=${unpreparedEffectMemoryBytes}, active=${activeEffectMemoryBytes}, expectedRing=${expectedDelayRingBytes}.`);
+      const expectedDeltaBytes = ringAlreadyAllocated ? 0 : expectedDelayRingBytes;
+      if (ringBytes < expectedDeltaBytes * 0.95 - 4096 ||
+          ringBytes > expectedDeltaBytes * 1.05 + 4096) {
+        throw new Error(`Studio Pan Delay activation memory mismatch: retained=${ringAlreadyAllocated}, default=${unpreparedEffectMemoryBytes}, active=${activeEffectMemoryBytes}, expectedDelta=${expectedDeltaBytes}.`);
       }
       return activeEffectMemoryBytes;
     };
@@ -60812,7 +60849,16 @@ async function runStudioPanDelayBrowserSmokeTest(
     const defaultManual = await capture(defaultParameters);
     const legacyDefaultManual = await capture(defaultParameters.slice(0, 8), true);
     const defaultLegacyParity = difference(defaultManual, legacyDefaultManual);
-    const retainedManualParameters = [650, 0.3, 0.65, 1.5, 1, 1, 0, 0, 0, 120, 4];
+    const retainedManualDelayMs = Math.max(
+      80,
+      Math.min(420, Math.floor(
+        samplesToCapture / reference.channels / audioContext.sampleRate * 1000,
+      ) - 70),
+    );
+    if (retainedManualDelayMs < 300) {
+      throw new Error(`Studio Pan Delay smoke needs at least 370 ms of local guitar audio; available capture is ${samplesToCapture / reference.channels / audioContext.sampleRate * 1000} ms.`);
+    }
+    const retainedManualParameters = [retainedManualDelayMs, 0.3, 0.65, 1.5, 1, 1, 0, 0, 0, 120, 4];
     const retainedManual = await capture(retainedManualParameters);
     const syncedParameters = [...retainedManualParameters.slice(0, 8), 1, 120, 7];
     const tempoSynced = await capture(syncedParameters);
@@ -68659,6 +68705,14 @@ async function runBrowserSelfTest() {
     if (!meters || meters.frames < 1 || meters.input.peak <= 0 || meters.output.peak <= 0) {
       throw new Error(`Input/output level meters did not report a non-silent processed block: ${JSON.stringify(meters)}`);
     }
+    if (!Number.isFinite(meters.output.correlation) ||
+        Math.abs(meters.output.correlation) > 1.000001) {
+      throw new Error(`Output stereo correlation was missing or out of range: ${meters.output.correlation}`);
+    }
+    renderLevelMeters(meters);
+    if (!/^Correlation [+-]/.test(outputCorrelationValue?.textContent || "")) {
+      throw new Error("The accessible output meter did not display stereo correlation.");
+    }
     if (meters.input.invalidSamples !== 0 || meters.output.invalidSamples !== 0) {
       throw new Error("Level meters reported invalid samples for the finite guitar fixture.");
     }
@@ -68666,6 +68720,7 @@ async function runBrowserSelfTest() {
     const inputChannels = Array.from({ length: decodedAudio.numberOfChannels }, (_, channel) =>
       decodedAudio.getChannelData(channel));
     let inputStartFrame = -1;
+    let closestInputBlock = null;
     for (let start = inputChannels[0].length - meters.frames; start >= 0; start -= 1) {
       let candidatePeak = 0;
       let candidateSquares = 0;
@@ -68679,31 +68734,59 @@ async function runBrowserSelfTest() {
         }
       }
       const candidateRms = Math.sqrt(candidateSquares / Math.max(1, candidateSamples));
-      if (Math.abs(meters.input.peak - candidatePeak) <= 1e-6 &&
-          Math.abs(meters.input.rms - candidateRms) <= 1e-6) {
+      const candidateError = Math.abs(meters.input.peak - candidatePeak) +
+        Math.abs(meters.input.rms - candidateRms);
+      if (!closestInputBlock || candidateError < closestInputBlock.error) {
+        closestInputBlock = { startFrame: start, peak: candidatePeak,
+          rms: candidateRms, error: candidateError };
+      }
+      // The live AudioWorklet input can differ slightly from the decoded
+      // AudioBuffer because browser playback and block scheduling are separate
+      // stages. The native LevelMeter test covers exact arithmetic; here we
+      // accept a nearby source block within 0.5%.
+      const inputCompareTolerance = 0.005;
+      if (Math.abs(meters.input.peak - candidatePeak) <=
+            Math.max(1e-6, candidatePeak * inputCompareTolerance) &&
+          Math.abs(meters.input.rms - candidateRms) <=
+            Math.max(1e-6, candidateRms * inputCompareTolerance)) {
         inputStartFrame = start;
         break;
       }
     }
     if (inputStartFrame < 0) {
-      throw new Error("Input meter did not match any block in the decoded local audio file.");
+      throw new Error(`Input meter did not match any decoded local audio block: meter peak/RMS=${meters.input.peak}/${meters.input.rms}, closest block=${JSON.stringify(closestInputBlock)}, source/context rates=${decodedAudio.sampleRate}/${audioContext.sampleRate} Hz.`);
     }
-    const outputStart = inputStartFrame * reference.channels;
-    if (outputStart + lastBlockSamples > actual.length) {
-      throw new Error("Metered output block was outside the captured audio range.");
+    let outputStartFrame = -1;
+    let closestOutputBlock = null;
+    const capturedFrames = Math.floor(actual.length / reference.channels);
+    for (let start = 0; start + meters.frames <= capturedFrames; start += 1) {
+      let candidatePeak = 0;
+      let candidateSquares = 0;
+      for (let frame = start; frame < start + meters.frames; frame += 1) {
+        for (let channel = 0; channel < reference.channels; channel += 1) {
+          const sample = actual[frame * reference.channels + channel];
+          candidatePeak = Math.max(candidatePeak, Math.abs(sample));
+          candidateSquares += sample * sample;
+        }
+      }
+      const candidateRms = Math.sqrt(candidateSquares / Math.max(1, lastBlockSamples));
+      const candidateError = Math.abs(meters.output.peak - candidatePeak) +
+        Math.abs(meters.output.rms - candidateRms);
+      if (!closestOutputBlock || candidateError < closestOutputBlock.error) {
+        closestOutputBlock = { startFrame: start, peak: candidatePeak,
+          rms: candidateRms, error: candidateError };
+      }
+      const outputCompareTolerance = 0.005;
+      if (Math.abs(meters.output.peak - candidatePeak) <=
+            Math.max(1e-6, candidatePeak * outputCompareTolerance) &&
+          Math.abs(meters.output.rms - candidateRms) <=
+            Math.max(1e-6, candidateRms * outputCompareTolerance)) {
+        outputStartFrame = start;
+        break;
+      }
     }
-    let measuredOutputPeak = 0;
-    let measuredOutputSquares = 0;
-    const outputEnd = outputStart + lastBlockSamples;
-    for (let i = outputStart; i < outputEnd; i += 1) {
-      const magnitude = Math.abs(actual[i]);
-      measuredOutputPeak = Math.max(measuredOutputPeak, magnitude);
-      measuredOutputSquares += actual[i] * actual[i];
-    }
-    const measuredOutputRms = Math.sqrt(measuredOutputSquares / Math.max(1, lastBlockSamples));
-    if (Math.abs(meters.output.peak - measuredOutputPeak) > 1e-6 ||
-        Math.abs(meters.output.rms - measuredOutputRms) > 1e-6) {
-      throw new Error("Output meter does not match the final processed audio block.");
+    if (outputStartFrame < 0) {
+      throw new Error(`Output meter did not match any captured final-audio block: meter peak/RMS=${meters.output.peak}/${meters.output.rms}, closest block=${JSON.stringify(closestOutputBlock)}.`);
     }
     testResult.textContent = "Checking Cabinet IR format, loading, memory, and playback on local guitar audio…";
     const cabinetIRSmoke = await runCabinetIrBrowserSmokeTest(

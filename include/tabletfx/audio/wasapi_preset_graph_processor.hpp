@@ -68,6 +68,8 @@ public:
     [[nodiscard]] float take_input_peak() noexcept;
     // Peak is measured after graph processing and any final WASAPI channel map.
     [[nodiscard]] float take_output_peak() noexcept;
+    // Graph-output correlation, before any host-side output channel mapping.
+    [[nodiscard]] float output_correlation() const noexcept;
     static void process_callback(
         void* context, const float* input_interleaved,
         std::uint16_t input_channels, float* output_interleaved,
