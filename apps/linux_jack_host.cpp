@@ -12,6 +12,7 @@
 #include "tabletfx/audio/preset_tail_budget.hpp"
 #include "tabletfx/audio/realtime_effect_graph_switcher.hpp"
 #include "tabletfx/audio/midi_binding_document.hpp"
+#include "tabletfx/audio/wasapi_session_recorder.hpp"
 #include "tabletfx/nam/model_library.hpp"
 #include "tabletfx/nam/model_library_preset_attachment.hpp"
 #include "tabletfx/wav.hpp"
@@ -79,6 +80,7 @@ struct Options {
     bool effect_explicit = false;
     std::string preset_path;
     std::string initial_scene;
+    std::filesystem::path session_recordings_directory;
     std::filesystem::path cabinet_ir_user_library_path;
     std::filesystem::path cabinet_ir_factory_library_path;
     std::optional<std::pair<tabletfx::audio::CabinetIrLibraryCollection,
@@ -272,6 +274,8 @@ void print_usage(const char* program) {
         << "  --capture-port NAME    JACK capture port; repeat for stereo\n"
         << "  --playback-port NAME   JACK playback port; repeat for stereo\n"
         << "  --manual-routing       Register ports without auto-connecting\n"
+        << "  --session-recordings DIR  Auto-record paired JACK input/output WAVs\n"
+        << "                         after routes connect; stop with Ctrl+C.\n"
         << "  --client NAME          JACK client name (default: Multifx)\n"
         << "  --list-ports           Print the current server's audio ports and exit\n"
         << "  --list-midi-ports      Print registered JACK MIDI ports and exit\n"
@@ -749,6 +753,16 @@ bool parse_options(int argc, char** argv, Options& options,
         }
         if (argument == "--manual-routing") {
             options.manual_routing = true;
+            continue;
+        }
+        if (argument == "--session-recordings") {
+            const auto value = next_value("--session-recordings");
+            if (!error.empty()) return false;
+            if (value.empty()) {
+                error = "--session-recordings directory must not be empty";
+                return false;
+            }
+            options.session_recordings_directory.assign(value);
             continue;
         }
         if (argument == "--effect") {
@@ -2508,11 +2522,38 @@ struct Session {
     std::atomic<bool> all_routes_connected{false};
     std::atomic<bool> midi_callback_truncated{false};
     bool route_status_initialized = false;
+    bool session_recording_start_attempted = false;
+    bool session_recording_completion_reported = false;
+    std::unique_ptr<tabletfx::audio::PairedSessionRecorder> recorder;
     bool midi_pedals_disabled_after_callback_overrun = false;
     std::atomic<unsigned> xruns{0U};
     std::atomic<jack_nframes_t> changed_buffer_size{0U};
     std::atomic<jack_nframes_t> changed_sample_rate{0U};
 };
+
+void report_session_recording(Session& session) {
+    if (session.recorder == nullptr ||
+        session.session_recording_completion_reported) {
+        return;
+    }
+    const auto state = session.recorder->state();
+    if (state == tabletfx::audio::WasapiSessionRecorderState::complete) {
+        const auto stats = session.recorder->stats();
+        const auto paths = session.recorder->output_paths();
+        std::cout << "Paired JACK recording complete: frames=" << stats.frames
+                  << " dropped=" << stats.dropped_frames
+                  << "\n  dry: " << paths[0].string()
+                  << "\n  processed: " << paths[1].string()
+                  << "\n  manifest: " << session.recorder->manifest_path().string()
+                  << "\n  project: " << session.recorder->project_path().string()
+                  << '\n';
+        session.session_recording_completion_reported = true;
+    } else if (state == tabletfx::audio::WasapiSessionRecorderState::failed) {
+        std::cerr << "Paired JACK recording failed: "
+                  << session.recorder->error_message() << '\n';
+        session.session_recording_completion_reported = true;
+    }
+}
 
 void enqueue_midi_events(Session& session,
                          const jack_nframes_t frames) noexcept {
@@ -2551,6 +2592,23 @@ int process_callback(const jack_nframes_t frames, void* argument) noexcept {
             jack_port_get_buffer(session.output_ports[channel], frames));
     }
 
+    const auto record_pair = [&session, &input_planes, &output_planes,
+                              frames]() noexcept {
+        if (session.recorder == nullptr) return;
+        std::array<const float*, 2U> processed_planes{};
+        for (unsigned channel = 0U; channel < session.channels; ++channel) {
+            if (input_planes[channel] == nullptr ||
+                output_planes[channel] == nullptr) {
+                return;
+            }
+            processed_planes[channel] = output_planes[channel];
+        }
+        session.recorder->append_planar_block(
+            input_planes.data(), static_cast<std::uint16_t>(session.channels),
+            processed_planes.data(), static_cast<std::uint16_t>(session.channels),
+            static_cast<std::uint32_t>(frames));
+    };
+
     if (session.reconfigure.load(std::memory_order_acquire) ||
         session.route_changed.load(std::memory_order_relaxed) ||
         !session.all_routes_connected.load(std::memory_order_relaxed) ||
@@ -2560,6 +2618,7 @@ int process_callback(const jack_nframes_t frames, void* argument) noexcept {
                 std::fill_n(output_planes[channel], frames, 0.0F);
             }
         }
+        record_pair();
         return 0;
     }
 
@@ -2575,6 +2634,8 @@ int process_callback(const jack_nframes_t frames, void* argument) noexcept {
         : session.bridge->callback_failed();
     if (callback_failed) {
         session.reconfigure.store(true, std::memory_order_release);
+    } else {
+        record_pair();
     }
     return 0;
 }
@@ -3952,6 +4013,20 @@ SessionResult run_session(Options& options, bool& open_failure_reported,
         }
     }
 
+    if (!options.session_recordings_directory.empty()) {
+        session.recorder = std::make_unique<
+            tabletfx::audio::PairedSessionRecorder>();
+        if (!session.recorder->configure_route(
+                sample_rate, static_cast<std::uint16_t>(options.channels),
+                static_cast<std::uint16_t>(options.channels))) {
+            std::cerr << "Could not configure paired JACK recording at "
+                      << sample_rate << " Hz / " << options.channels
+                      << " channel(s); supported sample rates are 8–192 kHz.\n";
+            jack_client_close(client);
+            return SessionResult::failed;
+        }
+    }
+
     for (unsigned channel = 0U; channel < options.channels; ++channel) {
         const auto suffix = std::to_string(channel + 1U);
         session.input_ports[channel] = jack_port_register(
@@ -4067,6 +4142,26 @@ SessionResult run_session(Options& options, bool& open_failure_reported,
         try_connect_targets(session);
         session.route_changed.store(false, std::memory_order_relaxed);
 
+        if (session.recorder != nullptr &&
+            !session.session_recording_start_attempted &&
+            session.all_routes_connected.load(std::memory_order_relaxed)) {
+            session.session_recording_start_attempted = true;
+            std::string recording_error;
+            if (session.recorder->start_recording(
+                    options.session_recordings_directory, recording_error)) {
+                std::cout << "Paired JACK recording started at " << sample_rate
+                          << " Hz; maximum duration is "
+                          << tabletfx::audio::PairedSessionRecorder::
+                                 kDefaultMaximumSeconds
+                          << " seconds.\n";
+            } else {
+                std::cerr << "Could not start paired JACK recording: "
+                          << recording_error << '\n';
+            }
+        }
+
+        report_session_recording(session);
+
         if (session.preset_bridge != nullptr) {
             if (switch_pending && session.preset_bridge->reclaim_retired()) {
                 switch_pending = false;
@@ -4144,6 +4239,27 @@ SessionResult run_session(Options& options, bool& open_failure_reported,
     }
     jack_deactivate(client);
     jack_client_close(client);
+
+    if (session.recorder != nullptr) {
+        session.recorder->audio_stopped();
+        const auto recorder_state = session.recorder->state();
+        if (recorder_state != tabletfx::audio::WasapiSessionRecorderState::ready &&
+            recorder_state !=
+                tabletfx::audio::WasapiSessionRecorderState::unconfigured) {
+            if (!session.recorder->wait_for_completion(
+                    std::chrono::seconds(10))) {
+                std::cerr << "Paired JACK recording finalization did not finish "
+                             "within 10 seconds.\n";
+            }
+        }
+        report_session_recording(session);
+        if (session.recorder->state() ==
+                tabletfx::audio::WasapiSessionRecorderState::ready &&
+            !session.session_recording_start_attempted) {
+            std::cerr << "No paired JACK recording was created because the "
+                         "input and output routes did not connect.\n";
+        }
+    }
 
     if (stop_requested != 0) return SessionResult::stopped;
     if (changed_quantum > LinuxJackAudioBridge::kMaximumCallbackFrames) {

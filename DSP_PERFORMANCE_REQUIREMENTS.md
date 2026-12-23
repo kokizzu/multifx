@@ -402,4 +402,17 @@ to this project's existing architecture rather than copying its stack.
   The measured mean and p99 deltas are within desktop timing noise and do not
   establish a CPU winner or HeadRush DSP parity. Manual listening and target-
   device measurements remain open.
+
+## Opt-in Linux/JACK paired session capture
+
+`--session-recordings DIR` taps native planar Float32 input and final processed
+output once per JACK callback, after the existing graph finishes. The recorder
+reuses the 65,536-frame SPSC ring and worker writer, adds no effect stage or
+inter-effect conversion, and is disabled by default. The default 2+2-channel
+ring uses 1,048,576 B; total fixed recorder buffers use 1,105,920 B, excluding
+the worker stack and runtime metadata. Three Release runs with 2,000 measured
+128-frame blocks report median p95 copy time 540 ns (510–590 ns), 0.02025% of
+the 2.667 ms callback budget. All runs have zero callback allocations, dropped
+frames, and deadline misses. This isolates the ring copy from effect DSP and
+does not replace physical JACK endpoint or sustained-device measurements.
 *** End of File

@@ -93,7 +93,7 @@ def main() -> None:
             test_regex = (
                 "^tabletfx_linux_jack_host_"
                 "(tests|control_tests|help|effect_list|cabinet_ir_.*|"
-                "scene_list|missing_preset|unknown_scene|calibration_.*)$")
+                "scene_list|session_recordings_parse|missing_preset|unknown_scene|calibration_.*)$")
         run([ctest, "--test-dir", str(BUILD_DIR), "-C", "Release",
              "--output-on-failure", "-V", "-R",
              test_regex])

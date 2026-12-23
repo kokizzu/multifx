@@ -32,6 +32,9 @@ public:
     [[nodiscard]] std::size_t write(const float* dry_interleaved,
                                     const float* processed_interleaved,
                                     std::uint32_t frames) noexcept;
+    [[nodiscard]] std::size_t write_planar(
+        const float* const* dry_planes, const float* const* processed_planes,
+        std::uint32_t frames) noexcept;
     [[nodiscard]] std::size_t read(float* paired_interleaved,
                                    std::size_t max_frames) noexcept;
     void reset() noexcept;
@@ -80,13 +83,15 @@ struct WasapiSessionRecorderStats {
     double worker_write_ms = 0.0;
 };
 
-// Records pre-effect graph input and final processed graph output at the
-// processor's shared 48 kHz float32 boundary. A callback only copies into a
-// fixed SPSC ring; a separate worker writes two PCM16 WAV files.
+// Records pre-effect graph input and final processed graph output at a shared
+// float32 boundary. A callback only copies into a fixed SPSC ring; a separate
+// worker writes two PCM16 WAV files. WASAPI supplies interleaved blocks and
+// JACK supplies native planar device-rate buffers.
 class WasapiSessionRecorder final {
 public:
     static constexpr std::size_t kDefaultRingCapacityFrames = 65536U;
     static constexpr std::uint32_t kMaximumCallbackFrames = 128U;
+    static constexpr std::uint32_t kMaximumPlanarCallbackFrames = 32768U;
     static constexpr std::uint32_t kDefaultMaximumSeconds = 300U;
 
     explicit WasapiSessionRecorder(
@@ -120,6 +125,11 @@ public:
                       const float* processed_interleaved,
                       std::uint16_t processed_channels,
                       std::uint32_t frames) noexcept;
+    void append_planar_block(const float* const* dry_planes,
+                             std::uint16_t dry_channels,
+                             const float* const* processed_planes,
+                             std::uint16_t processed_channels,
+                             std::uint32_t frames) noexcept;
 
     [[nodiscard]] WasapiSessionRecorderStats stats() const noexcept;
     [[nodiscard]] WasapiSessionRecorderState state() const noexcept {
@@ -159,6 +169,8 @@ private:
     std::filesystem::path manifest_path_;
     std::filesystem::path project_path_;
 };
+
+using PairedSessionRecorder = WasapiSessionRecorder;
 
 struct WasapiSessionRecordingCallbackContext {
     WasapiProcessCallback processor_callback = nullptr;

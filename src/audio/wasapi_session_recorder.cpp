@@ -35,7 +35,8 @@
 namespace tabletfx::audio {
 namespace {
 
-constexpr std::uint32_t kGraphSampleRateHz = 48000U;
+constexpr std::uint32_t kMinimumRecordingSampleRateHz = 8000U;
+constexpr std::uint32_t kMaximumRecordingSampleRateHz = 192000U;
 constexpr std::size_t kWorkerBatchFrames = 1024U;
 constexpr std::size_t kWriterBufferBytes = 16384U;
 using Json = nlohmann::json;
@@ -200,6 +201,45 @@ std::size_t PairedAudioSpscRing::write(
                     samples_.data() + slot);
         std::copy_n(processed_interleaved + frame * processed_channels_,
                     processed_channels_, samples_.data() + slot + dry_channels_);
+    }
+    write_sequence_.store(write_sequence + static_cast<std::uint32_t>(accepted),
+                          std::memory_order_release);
+    return accepted;
+}
+
+std::size_t PairedAudioSpscRing::write_planar(
+    const float* const* dry_planes,
+    const float* const* processed_planes,
+    const std::uint32_t frames) noexcept {
+    if (frames == 0U) return 0U;
+    if (dry_planes == nullptr || processed_planes == nullptr) return 0U;
+    for (std::uint16_t channel = 0U; channel < dry_channels_; ++channel) {
+        if (dry_planes[channel] == nullptr) return 0U;
+    }
+    for (std::uint16_t channel = 0U; channel < processed_channels_; ++channel) {
+        if (processed_planes[channel] == nullptr) return 0U;
+    }
+    const std::uint32_t write_sequence =
+        write_sequence_.load(std::memory_order_relaxed);
+    const std::uint32_t read_sequence =
+        read_sequence_.load(std::memory_order_acquire);
+    const auto queued = static_cast<std::uint32_t>(write_sequence - read_sequence);
+    if (queued > capacity_frames_) return 0U;
+    const std::size_t accepted = std::min<std::size_t>(
+        frames, capacity_frames_ - static_cast<std::size_t>(queued));
+    const std::size_t channels = channels_per_frame();
+    for (std::size_t frame = 0U; frame < accepted; ++frame) {
+        const std::size_t slot =
+            (static_cast<std::size_t>(write_sequence +
+                                      static_cast<std::uint32_t>(frame)) &
+             capacity_mask_) * channels;
+        for (std::uint16_t channel = 0U; channel < dry_channels_; ++channel) {
+            samples_[slot + channel] = dry_planes[channel][frame];
+        }
+        for (std::uint16_t channel = 0U; channel < processed_channels_; ++channel) {
+            samples_[slot + dry_channels_ + channel] =
+                processed_planes[channel][frame];
+        }
     }
     write_sequence_.store(write_sequence + static_cast<std::uint32_t>(accepted),
                           std::memory_order_release);
@@ -550,7 +590,8 @@ bool WasapiSessionRecorder::configure_route(
     const std::uint32_t maximum_frames) noexcept {
     if (state_.load(std::memory_order_acquire) !=
             WasapiSessionRecorderState::unconfigured ||
-        sample_rate_hz != kGraphSampleRateHz || dry_channels == 0U ||
+        sample_rate_hz < kMinimumRecordingSampleRateHz ||
+        sample_rate_hz > kMaximumRecordingSampleRateHz || dry_channels == 0U ||
         dry_channels > 2U || processed_channels == 0U ||
         processed_channels > 2U || !is_power_of_two(ring_capacity_frames_)) {
         return false;
@@ -704,6 +745,58 @@ void WasapiSessionRecorder::append_block(
     const auto requested = std::min(frames, remaining);
     const std::size_t accepted = ring_->write(dry_interleaved,
                                                processed_interleaved, requested);
+    frames_written_.store(captured + static_cast<std::uint32_t>(accepted),
+                          std::memory_order_relaxed);
+    if (accepted < requested) {
+        dropped_frames_.fetch_add(frames - static_cast<std::uint32_t>(accepted),
+                                  std::memory_order_relaxed);
+        state_.store(WasapiSessionRecorderState::sealed,
+                     std::memory_order_release);
+        return;
+    }
+    if (requested < frames) {
+        dropped_frames_.fetch_add(frames - requested,
+                                  std::memory_order_relaxed);
+        state_.store(WasapiSessionRecorderState::sealed,
+                     std::memory_order_release);
+        return;
+    }
+    if (stop_requested_.load(std::memory_order_acquire) ||
+        captured + static_cast<std::uint32_t>(accepted) >= maximum_frames_) {
+        state_.store(WasapiSessionRecorderState::sealed,
+                     std::memory_order_release);
+    }
+}
+
+void WasapiSessionRecorder::append_planar_block(
+    const float* const* dry_planes, const std::uint16_t dry_channels,
+    const float* const* processed_planes,
+    const std::uint16_t processed_channels,
+    const std::uint32_t frames) noexcept {
+    if (state_.load(std::memory_order_acquire) !=
+        WasapiSessionRecorderState::recording) {
+        return;
+    }
+    if (stop_requested_.load(std::memory_order_acquire)) {
+        state_.store(WasapiSessionRecorderState::sealed,
+                     std::memory_order_release);
+        return;
+    }
+    if (frames == 0U) return;
+    if (frames > kMaximumPlanarCallbackFrames || dry_planes == nullptr ||
+        processed_planes == nullptr || dry_channels != dry_channels_ ||
+        processed_channels != processed_channels_) {
+        state_.store(WasapiSessionRecorderState::failed,
+                     std::memory_order_release);
+        return;
+    }
+    const std::uint32_t captured = frames_written_.load(std::memory_order_relaxed);
+    const std::uint32_t remaining = captured < maximum_frames_
+                                        ? maximum_frames_ - captured
+                                        : 0U;
+    const auto requested = std::min(frames, remaining);
+    const std::size_t accepted = ring_->write_planar(
+        dry_planes, processed_planes, requested);
     frames_written_.store(captured + static_cast<std::uint32_t>(accepted),
                           std::memory_order_relaxed);
     if (accepted < requested) {

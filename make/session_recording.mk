@@ -43,11 +43,13 @@ verify-youtube-video-deferral-checkpoint:
 test-youtube-video-deferral-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_video_reference_deferral.py
 
-.PHONY: test-windows-session-recorder
-test-windows-session-recorder:
+.PHONY: test-paired-session-recorder test-windows-session-recorder
+test-paired-session-recorder:
 	$(PYTHON) scripts/run_cmake.py test-target \
 		--build-target tabletfx_wasapi_session_recorder_tests \
 		--test-filter '^tabletfx_wasapi_session_recorder_tests$$' --verbose
+
+test-windows-session-recorder: test-paired-session-recorder
 
 .PHONY: test-session-recorder-codec
 test-session-recorder-codec:

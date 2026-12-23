@@ -173,6 +173,16 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
                     --list-scenes)
             set_tests_properties(tabletfx_linux_jack_host_scene_list
                 PROPERTIES PASS_REGULAR_EXPRESSION "scene.lift")
+            add_test(NAME tabletfx_linux_jack_host_session_recordings_parse
+                COMMAND tabletfx_linux_jack_host
+                    --preset
+                    "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/linux_jack_host_cli.preset.json"
+                    --session-recordings
+                    "${CMAKE_CURRENT_BINARY_DIR}/session-recording-parse-only"
+                    --list-scenes)
+            set_tests_properties(
+                tabletfx_linux_jack_host_session_recordings_parse
+                PROPERTIES PASS_REGULAR_EXPRESSION "scene.lift")
             add_test(NAME tabletfx_linux_jack_host_missing_preset
                 COMMAND tabletfx_linux_jack_host
                     --preset

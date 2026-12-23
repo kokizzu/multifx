@@ -1,4 +1,5 @@
 #include "tabletfx/audio/linux_jack_preset_graph_bridge.hpp"
+#include "tabletfx/audio/wasapi_session_recorder.hpp"
 #include "tabletfx/audio/cabinet_ir_preset_attachment.hpp"
 #include "tabletfx/nam/model_library.hpp"
 #include "tabletfx/nam/model_library_preset_attachment.hpp"
@@ -43,6 +44,24 @@ bool expect(const bool condition, const char* label) {
     if (!condition) std::fprintf(stderr, "LINUX_JACK_PRESET_GRAPH_FAIL %s\n", label);
     return condition;
 }
+
+class ScopedTempDirectory final {
+public:
+    explicit ScopedTempDirectory(const char* label)
+        : path_(std::filesystem::temp_directory_path() /
+                (std::string("multifx-") + label + "-" +
+                 std::to_string(std::chrono::steady_clock::now()
+                                    .time_since_epoch().count()))) {}
+    ~ScopedTempDirectory() {
+        std::error_code ignored;
+        std::filesystem::remove_all(path_, ignored);
+    }
+    [[nodiscard]] const std::filesystem::path& path() const noexcept {
+        return path_;
+    }
+private:
+    std::filesystem::path path_;
+};
 
 Stage clean_boost(const double gain_db) {
     Stage stage;
@@ -186,6 +205,15 @@ bool test_prerecorded_guitar_scene_switch() {
         return false;
     }
 
+    ScopedTempDirectory recording_directory("linux-jack-switch-recording");
+    PairedSessionRecorder recorder;
+    if (!expect(recorder.configure_route(guitar.sample_rate, guitar.channels,
+                                         guitar.channels) &&
+                    recorder.start_recording(recording_directory.path(), error),
+                "start paired capture before the graph scene transition")) {
+        return false;
+    }
+
     float largest_adjacent_delta = 0.0F;
     std::array<float, 2U> previous{
         output_planes[0][offset + kBlockFrames - 1U],
@@ -206,6 +234,11 @@ bool test_prerecorded_guitar_scene_switch() {
         outputs = {output_planes[0].data() + offset,
                    output_planes[1].data() + offset};
         bridge.process(inputs, outputs, kBlockFrames);
+        const std::array<const float*, 2U> processed_planes{
+            outputs[0], outputs[1]};
+        recorder.append_planar_block(
+            inputs.data(), guitar.channels, processed_planes.data(),
+            guitar.channels, kBlockFrames);
         process_ok = process_ok && !bridge.callback_failed();
         for (std::size_t frame = 0U; frame < kBlockFrames; ++frame) {
             double sample_energy = 0.0;
@@ -255,6 +288,50 @@ bool test_prerecorded_guitar_scene_switch() {
                     bridge.active_scene_id() == "scene.lift" &&
                     bridge.reclaim_retired(),
                 "control thread observes and reclaims the completed scene handoff")) {
+        return false;
+    }
+
+    recorder.audio_stopped();
+    const bool recorder_completed =
+        recorder.wait_for_completion(std::chrono::seconds(5));
+    const auto recording_stats = recorder.stats();
+    bool recording_pair_ok = false;
+    if (recorder_completed) {
+        try {
+            const auto paths = recorder.output_paths();
+            const auto recorded_dry = tabletfx::read_wav(paths[0]);
+            const auto recorded_processed = tabletfx::read_wav(paths[1]);
+            recording_pair_ok =
+                recorded_dry.sample_rate == guitar.sample_rate &&
+                recorded_processed.sample_rate == guitar.sample_rate &&
+                recorded_dry.channels == guitar.channels &&
+                recorded_processed.channels == guitar.channels &&
+                recorded_dry.frames() == transition_frames &&
+                recorded_processed.frames() == transition_frames &&
+                recording_stats.frames == transition_frames &&
+                recording_stats.dropped_frames == 0U;
+            for (std::size_t frame = 0U;
+                 frame < transition_frames && recording_pair_ok; ++frame) {
+                const std::size_t source_frame = switch_offset + frame;
+                for (std::size_t channel = 0U; channel < guitar.channels;
+                     ++channel) {
+                    const std::size_t sample = frame * guitar.channels + channel;
+                    const float dry = input_planes[channel][source_frame];
+                    const float processed = output_planes[channel][source_frame];
+                    recording_pair_ok =
+                        recording_pair_ok &&
+                        std::abs(recorded_dry.interleaved[sample] - dry) <=
+                            1.1F / 32768.0F &&
+                        std::abs(recorded_processed.interleaved[sample] -
+                                 processed) <= 1.1F / 32768.0F;
+                }
+            }
+        } catch (...) {
+            recording_pair_ok = false;
+        }
+    }
+    if (!expect(recorder_completed && recording_pair_ok,
+                "paired JACK take preserves exact dry/output alignment across every scene-switch block")) {
         return false;
     }
 

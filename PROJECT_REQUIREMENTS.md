@@ -854,18 +854,22 @@ WAV headers without reading PCM samples, and adds 0% callback DSP, no callback
 buffer, and no endpoint conversion. Browser quota may be lower than the project
 cap, and failed writes retain the prior record. The editor uses this API for
 local project persistence and range-edit autosave and renders exports outside
-the callback; it does not reconstruct a complete tone graph or provide
-Windows/Linux/Android session workflows yet. A one-run Linux x64 Node v24.18
+the callback; it does not reconstruct a complete tone graph. Native Windows
+WASAPI and Linux/JACK paired capture are separate host workflows; Android
+app-side session recording remains open. A one-run Linux x64 Node v24.18
 synthetic 60-second, 48 kHz stereo two-guitar-plus-mono-backing export took
 170.253 ms wall and 203.604 ms process CPU (0.339% of the audio duration);
 process RSS rose from 91,029,504 B to 110,002,176 B, and `/usr/bin/time -v`
 reported a 108,568 KiB whole-script peak including fixture setup. CPU sums
 worker threads and may exceed wall time. This does not measure browser-managed
 Blob heap, a physical browser, or Windows performance.
-The Windows console host now records aligned
-dry-input and processed-output WAV pairs as a separate native host path; its
-portable callback, alignment, overflow, and file tests pass, while physical
-WASAPI endpoint recording remains a manual check.
+The Windows console host records aligned dry-input and processed-output WAV
+pairs through a separate native host path. Linux/JACK can opt in with
+`--session-recordings DIR`; capture starts after both route directions connect,
+uses planar Float32 input and processed output at 8–192 kHz, and writes the same
+paired PCM16 WAVs, v2 take manifest, and v1 Guitar 1 project. Both paths use a
+bounded ring and background worker; physical WASAPI and JACK endpoint
+recording remain manual checks. Android app-side capture remains open.
 
 On Windows, F9 toggles recording under `multifx-recordings/`. The host copies
 Float32 capture immediately before graph processing and processed Float32 output
