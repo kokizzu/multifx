@@ -75,6 +75,60 @@ effect/preset transition guarantee applies while the same stream remains open.
 This library layer does not own Android permissions,
 foreground-service notifications, Activity lifecycle, or device-selection UI.
 
+## Opt-in paired session capture
+
+`AndroidSessionRecordingProcessor` decorates the existing float processor for
+paired dry-input/processed-output capture. After the app opens its Oboe pair
+and learns the negotiated rate and channels, prepare the wrapper with the
+existing graph callback and pass its static `process_callback` plus the wrapper
+as the callback/context to `AndroidOboeFullDuplex::prepare()`:
+
+```cpp
+AndroidSessionRecordingProcessor session;
+session.prepare(info.sample_rate_hz, info.input_channels, info.output_channels,
+                graph_callback, graph_context);
+host.prepare(input_stream, output_stream,
+             &AndroidSessionRecordingProcessor::process_callback, &session);
+```
+
+The app starts and stops a take on its control thread. `start_recording()`
+allocates the bounded recorder ring and starts the background writer; the idle
+processor has no recorder ring or worker storage. The decorator calls the
+existing graph first, then copies the same aligned Float32 input and final
+Float32 output into the paired ring. For PCM16 endpoints, this sees samples
+after the one capture decode and before the one final render encode. No file I/O,
+sample conversion, locking, or allocation is added to the audio callback.
+
+`request_stop()` asks the next callback to seal the take. If the Oboe pair is
+stopped first, call `audio_stopped()` after `stop_pair()` returns and then wait
+for `wait_for_completion()` on the control thread. Completed output paths,
+manifest, project, recorder statistics, and errors are exposed by the wrapper.
+Each take retains the shared 300-second cap and produces aligned PCM16 WAV
+pairs, a schema-version 2 manifest with no tone snapshot, and a schema-version
+1 Guitar 1 project. Reprepare the wrapper only after stopping audio and
+finalizing the active take; preserve or import its completed paths before
+replacing the wrapper for a new route.
+
+`make -s test-android-audio-boundary` also checks the callback decorator using
+the local Oboe stub. It captures PCM16 input/output, checks the WAV headers and
+first dry/wet samples plus manifest/project files, verifies idle recorder
+storage is zero, and asserts no callback allocations. Six native Release runs
+each measure 480 Float32 callbacks against a matched non-recording bridge.
+Baseline/capture p95 values are 240/940 ns, 390/1,670 ns, 260/1,080 ns,
+400/1,650 ns, 240/1,110 ns, and 230/1,020 ns. Median baseline/capture p95 is
+250/1,095 ns; median added p95 is 845 ns (0.03169% of the 2.667 ms deadline),
+with median whole capture p95 of 1,095 ns (0.04106%). Every run records 63,488
+frames with zero drops, zero deadline misses, and zero callback allocations.
+Active recorder storage is 1,105,920 B fixed. This is a small host-side
+callback-copy measurement with a test processor, not Android device CPU or
+full-chain DSP performance.
+
+There is still no Android application project, so permission prompts, a user
+record button, foreground-service lifecycle, file-location UI, Oboe/NDK build,
+APK integration, and device routing remain app/device integration work. The
+native stub verifies the callback contract but cannot establish Android-device
+performance or physical route behavior.
+
 ## Local checks and limits
 
 Run the dependency-free native callback contract suite from the repository root:

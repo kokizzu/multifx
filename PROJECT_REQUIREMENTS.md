@@ -855,8 +855,13 @@ buffer, and no endpoint conversion. Browser quota may be lower than the project
 cap, and failed writes retain the prior record. The editor uses this API for
 local project persistence and range-edit autosave and renders exports outside
 the callback; it does not reconstruct a complete tone graph. Native Windows
-WASAPI and Linux/JACK paired capture are separate host workflows; Android
-app-side session recording remains open. A one-run Linux x64 Node v24.18
+WASAPI and Linux/JACK use separate host workflows. Android now exposes an
+opt-in `AndroidSessionRecordingProcessor` callback decorator over the shared
+Float32 graph; it writes the same paired WAV, v2 take manifest, and v1 project
+format, allocates the recorder ring only when recording starts, and adds no
+inter-effect format conversion. A native Oboe-stub test verifies aligned files
+and callback behavior, but no Android app, NDK/APK build, permission/lifecycle
+integration, or physical-device check exists. A one-run Linux x64 Node v24.18
 synthetic 60-second, 48 kHz stereo two-guitar-plus-mono-backing export took
 170.253 ms wall and 203.604 ms process CPU (0.339% of the audio duration);
 process RSS rose from 91,029,504 B to 110,002,176 B, and `/usr/bin/time -v`
@@ -867,9 +872,10 @@ The Windows console host records aligned dry-input and processed-output WAV
 pairs through a separate native host path. Linux/JACK can opt in with
 `--session-recordings DIR`; capture starts after both route directions connect,
 uses planar Float32 input and processed output at 8–192 kHz, and writes the same
-paired PCM16 WAVs, v2 take manifest, and v1 Guitar 1 project. Both paths use a
-bounded ring and background worker; physical WASAPI and JACK endpoint
-recording remain manual checks. Android app-side capture remains open.
+paired PCM16 WAVs, v2 take manifest, and v1 Guitar 1 project. All three native
+host paths use bounded paired capture and a background worker; physical WASAPI
+and JACK endpoints remain manual checks, and Android application integration
+remains open.
 
 On Windows, F9 toggles recording under `multifx-recordings/`. The host copies
 Float32 capture immediately before graph processing and processed Float32 output

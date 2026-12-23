@@ -13,6 +13,7 @@ if(ANDROID)
     add_library(tabletfx_android_oboe_host STATIC
         src/audio/android_pcm_float_bridge.cpp
         src/audio/android_oboe_full_duplex.cpp
+        src/audio/android_session_recording_processor.cpp
         src/audio/android_oboe_stream_factory.cpp)
     target_include_directories(tabletfx_android_oboe_host PUBLIC include)
     target_compile_features(tabletfx_android_oboe_host PUBLIC cxx_std_17)

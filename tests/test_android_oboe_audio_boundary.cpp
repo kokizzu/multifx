@@ -1,4 +1,5 @@
 #include "tabletfx/audio/android_oboe_full_duplex.hpp"
+#include "tabletfx/audio/android_session_recording_processor.hpp"
 #include "tabletfx/audio/android_oboe_stream_factory.hpp"
 #include "tabletfx/audio/android_pcm_float_bridge.hpp"
 
@@ -11,9 +12,12 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <limits>
 #include <memory>
 #include <new>
+#include <string>
 #include <string_view>
 #include <type_traits>
 #include <vector>
@@ -302,6 +306,120 @@ bool test_oboe_full_duplex_adapter_and_reconnect_signal() {
                   "duplex pair stops cleanly on the control thread");
 }
 
+bool test_android_paired_session_recording() {
+    using namespace tabletfx::audio;
+    AndroidSessionRecordingProcessor session(512U);
+    ProcessorHarness processor{0.5F, 0.0F};
+    if (!expect(session.prepare(48000U, 2U, 2U, test_processor, &processor),
+                "prepare Android session capture around the shared processor")) {
+        return false;
+    }
+    if (!expect(session.stats().fixed_memory_bytes == 0U,
+                "idle Android session capture does not allocate a recorder ring")) {
+        return false;
+    }
+
+    const auto directory = std::filesystem::temp_directory_path() /
+        (std::string("multifx-android-session-") +
+         std::to_string(std::chrono::steady_clock::now()
+                            .time_since_epoch().count()));
+    std::string error;
+    if (!expect(session.start_recording(directory, error),
+                "start Android paired session recording on the control thread")) {
+        std::error_code ignored;
+        std::filesystem::remove_all(directory, ignored);
+        return false;
+    }
+
+    AndroidPcmFloatBridge bridge;
+    if (!expect(bridge.prepare(
+                    AndroidPcmFormat::Int16, AndroidPcmFormat::Int16,
+                    2U, 2U, 256U,
+                    AndroidSessionRecordingProcessor::process_callback, &session),
+                "connect paired capture to the Oboe float boundary")) {
+        session.audio_stopped();
+        static_cast<void>(session.wait_for_completion(std::chrono::seconds(5)));
+        std::error_code ignored;
+        std::filesystem::remove_all(directory, ignored);
+        return false;
+    }
+
+    constexpr std::size_t frames = 256U;
+    std::array<std::int16_t, frames * 2U> input{};
+    std::array<std::int16_t, frames * 2U> output{};
+    for (std::size_t frame = 0U; frame < frames; ++frame) {
+        input[frame * 2U] = 16384;
+        input[frame * 2U + 1U] = -8192;
+    }
+    allocation_count.store(0U, std::memory_order_relaxed);
+    track_allocations.store(true, std::memory_order_release);
+    bridge.process(input.data(), frames, output.data(), frames);
+    track_allocations.store(false, std::memory_order_release);
+    const bool processed = output[0] == 8192 && output[1] == -4096;
+    const bool callback_allocations =
+        allocation_count.load(std::memory_order_relaxed) != 0U;
+
+    if (!expect(session.request_stop(),
+                "request Android take stop without blocking the callback")) {
+        session.audio_stopped();
+        static_cast<void>(session.wait_for_completion(std::chrono::seconds(5)));
+        std::error_code ignored;
+        std::filesystem::remove_all(directory, ignored);
+        return false;
+    }
+    const std::array<std::int16_t, 2U> tail_input{8192, -4096};
+    std::array<std::int16_t, 2U> tail_output{};
+    bridge.process(tail_input.data(), 1U, tail_output.data(), 1U);
+    session.audio_stopped();
+    const bool completed = session.wait_for_completion(std::chrono::seconds(5));
+    const auto paths = session.output_paths();
+    const auto recording_stats = session.stats();
+
+    const auto valid_wave = [](const std::filesystem::path& path,
+                               const std::uint32_t rate,
+                               const std::uint16_t channels,
+                               const std::uint32_t expected_frames,
+                               const std::int16_t first_left,
+                               const std::int16_t first_right) {
+        std::ifstream input_file(path, std::ios::binary);
+        std::array<unsigned char, 52U> bytes{};
+        input_file.read(reinterpret_cast<char*>(bytes.data()),
+                        static_cast<std::streamsize>(bytes.size()));
+        const auto u16 = [&bytes](const std::size_t offset) {
+            return static_cast<std::uint16_t>(bytes[offset] |
+                (static_cast<std::uint16_t>(bytes[offset + 1U]) << 8U));
+        };
+        const auto u32 = [&bytes](const std::size_t offset) {
+            return static_cast<std::uint32_t>(bytes[offset]) |
+                (static_cast<std::uint32_t>(bytes[offset + 1U]) << 8U) |
+                (static_cast<std::uint32_t>(bytes[offset + 2U]) << 16U) |
+                (static_cast<std::uint32_t>(bytes[offset + 3U]) << 24U);
+        };
+        return input_file.gcount() == static_cast<std::streamsize>(bytes.size()) &&
+               std::string(reinterpret_cast<const char*>(bytes.data()), 4U) == "RIFF" &&
+               std::string(reinterpret_cast<const char*>(bytes.data() + 8U), 4U) == "WAVE" &&
+               u16(20U) == 1U && u16(22U) == channels && u32(24U) == rate &&
+               u16(34U) == 16U && u32(40U) == expected_frames * channels * 2U &&
+               static_cast<std::int16_t>(u16(44U)) == first_left &&
+               static_cast<std::int16_t>(u16(46U)) == first_right;
+    };
+    const bool aligned_files = completed &&
+        valid_wave(paths[0], 48000U, 2U, static_cast<std::uint32_t>(frames),
+                   16384, -8192) &&
+        valid_wave(paths[1], 48000U, 2U, static_cast<std::uint32_t>(frames),
+                   8192, -4096) &&
+        std::filesystem::exists(session.manifest_path()) &&
+        std::filesystem::exists(session.project_path());
+    const bool stats_ok = recording_stats.frames == frames &&
+                          recording_stats.dropped_frames == 0U &&
+                          recording_stats.fixed_memory_bytes > 0U;
+    std::error_code cleanup_error;
+    std::filesystem::remove_all(directory, cleanup_error);
+    return expect(processed && !callback_allocations && aligned_files &&
+                      stats_ok && !cleanup_error,
+                  "Android session writes aligned dry/wet WAV and metadata off callback");
+}
+
 bool test_oboe_factory_opens_output_then_matched_input() {
     using namespace tabletfx::audio;
     oboe::AudioStreamBuilder::open_directions.clear();
@@ -500,13 +618,108 @@ bool run_benchmark_profile(const char* const label,
 }
 
 bool run_benchmark() {
+    using namespace tabletfx::audio;
     const bool float32_ok = run_benchmark_profile<float, float>(
         "float32", tabletfx::audio::AndroidPcmFormat::Float32,
         tabletfx::audio::AndroidPcmFormat::Float32);
     const bool pcm16_ok = run_benchmark_profile<std::int16_t, std::int16_t>(
         "pcm16-boundaries", tabletfx::audio::AndroidPcmFormat::Int16,
         tabletfx::audio::AndroidPcmFormat::Int16);
-    return float32_ok && pcm16_ok;
+    constexpr std::size_t kMeasuredBlocks = 480U;
+    constexpr std::size_t kWarmupBlocks = 16U;
+    constexpr std::uint32_t kFrames = 128U;
+    constexpr double kDeadlineNs = 128.0 / 48000.0 * 1.0e9;
+    const auto directory = std::filesystem::temp_directory_path() /
+        (std::string("multifx-android-session-bench-") +
+         std::to_string(std::chrono::steady_clock::now()
+                            .time_since_epoch().count()));
+    AndroidSessionRecordingProcessor session;
+    ProcessorHarness baseline_processor{0.99F, 0.001F};
+    ProcessorHarness capture_processor{0.99F, 0.001F};
+    AndroidPcmFloatBridge baseline_bridge;
+    AndroidPcmFloatBridge capture_bridge;
+    std::array<float, kFrames * 2U> input{};
+    std::array<float, kFrames * 2U> output{};
+    input.fill(0.1F);
+    bool session_ok = session.prepare(48000U, 2U, 2U, test_processor,
+                                      &capture_processor) &&
+        baseline_bridge.prepare(AndroidPcmFormat::Float32,
+                                AndroidPcmFormat::Float32, 2U, 2U, kFrames,
+                                test_processor, &baseline_processor) &&
+        capture_bridge.prepare(
+            AndroidPcmFormat::Float32, AndroidPcmFormat::Float32,
+            2U, 2U, kFrames,
+            AndroidSessionRecordingProcessor::process_callback, &session);
+    std::string error;
+    session_ok = session_ok && session.start_recording(directory, error);
+    std::vector<double> baseline_samples;
+    std::vector<double> capture_samples;
+    baseline_samples.reserve(kMeasuredBlocks);
+    capture_samples.reserve(kMeasuredBlocks);
+    if (session_ok) {
+        for (std::size_t block = 0U; block < kWarmupBlocks; ++block) {
+            baseline_bridge.process(input.data(), kFrames, output.data(), kFrames);
+            capture_bridge.process(input.data(), kFrames, output.data(), kFrames);
+        }
+        allocation_count.store(0U, std::memory_order_relaxed);
+        track_allocations.store(true, std::memory_order_release);
+        for (std::size_t block = 0U; block < kMeasuredBlocks; ++block) {
+            auto begin = std::chrono::steady_clock::now();
+            baseline_bridge.process(input.data(), kFrames, output.data(), kFrames);
+            auto end = std::chrono::steady_clock::now();
+            baseline_samples.push_back(static_cast<double>(
+                std::chrono::duration_cast<std::chrono::nanoseconds>(end - begin)
+                    .count()));
+            begin = std::chrono::steady_clock::now();
+            capture_bridge.process(input.data(), kFrames, output.data(), kFrames);
+            end = std::chrono::steady_clock::now();
+            capture_samples.push_back(static_cast<double>(
+                std::chrono::duration_cast<std::chrono::nanoseconds>(end - begin)
+                    .count()));
+        }
+        track_allocations.store(false, std::memory_order_release);
+    }
+    const bool allocation_free =
+        allocation_count.load(std::memory_order_relaxed) == 0U;
+    if (session.state() == WasapiSessionRecorderState::recording) {
+        static_cast<void>(session.request_stop());
+        capture_bridge.process(input.data(), 1U, output.data(), 1U);
+        session.audio_stopped();
+    }
+    const bool finalized = session_ok &&
+        session.wait_for_completion(std::chrono::seconds(10));
+    const auto session_stats = session.stats();
+    double baseline_p95_ns = 0.0;
+    double capture_p95_ns = 0.0;
+    std::size_t capture_deadline_misses = 0U;
+    if (!baseline_samples.empty() && !capture_samples.empty()) {
+        std::sort(baseline_samples.begin(), baseline_samples.end());
+        std::sort(capture_samples.begin(), capture_samples.end());
+        baseline_p95_ns = baseline_samples[percentile_index(
+            baseline_samples.size(), 95U)];
+        capture_p95_ns = capture_samples[percentile_index(
+            capture_samples.size(), 95U)];
+        capture_deadline_misses = static_cast<std::size_t>(std::count_if(
+            capture_samples.begin(), capture_samples.end(),
+            [](const double sample) { return sample > kDeadlineNs; }));
+        std::printf("ANDROID_SESSION_CAPTURE_BENCH blocks=%zu baseline_p95_ns=%.0f "
+                    "capture_p95_ns=%.0f added_ns=%.0f capture_pct=%.5f%% "
+                    "added_pct=%.5f%% fixed_bytes=%zu frames=%u dropped=%u "
+                    "misses=%zu allocations=%s\n",
+                    kMeasuredBlocks, baseline_p95_ns, capture_p95_ns,
+                    capture_p95_ns - baseline_p95_ns,
+                    capture_p95_ns / kDeadlineNs * 100.0,
+                    (capture_p95_ns - baseline_p95_ns) / kDeadlineNs * 100.0,
+                    session_stats.fixed_memory_bytes, session_stats.frames,
+                    session_stats.dropped_frames, capture_deadline_misses,
+                    allocation_free ? "0" : "nonzero");
+    }
+    std::error_code cleanup_error;
+    std::filesystem::remove_all(directory, cleanup_error);
+    return float32_ok && pcm16_ok && session_ok && finalized && allocation_free &&
+        capture_deadline_misses == 0U &&
+        session_stats.frames == (kWarmupBlocks + kMeasuredBlocks) * kFrames &&
+        session_stats.dropped_frames == 0U && !cleanup_error;
 }
 
 } // namespace
@@ -540,7 +753,8 @@ int main(const int argc, char** argv) {
     ok = test_channel_layout_and_excess_input() && ok;
     ok = test_invalid_alias_and_oversize_silence() && ok;
     ok = test_oboe_full_duplex_adapter_and_reconnect_signal() && ok;
+    ok = test_android_paired_session_recording() && ok;
     ok = test_oboe_factory_opens_output_then_matched_input() && ok;
-    if (ok) std::puts("ANDROID_AUDIO_BOUNDARY_TESTS_PASS cases=8");
+    if (ok) std::puts("ANDROID_AUDIO_BOUNDARY_TESTS_PASS cases=9");
     return ok ? 0 : 1;
 }
