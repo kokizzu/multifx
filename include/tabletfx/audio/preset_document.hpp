@@ -181,6 +181,11 @@ bool set_stage_parameter(PresetDocument& document, std::string_view scene_id,
 // override. The document remains unchanged if the target or settings are invalid.
 bool set_output_dsp(PresetDocument& document, std::string_view scene_id,
                     const OutputDspSettings& settings, std::string& error);
+// Creates an empty scene without changing existing stages, assets, controllers,
+// or scene overrides. Invalid IDs/names and capacity failures leave the
+// document unchanged.
+bool create_scene(PresetDocument& document, std::string_view scene_id,
+                  std::string_view name, std::string& error);
 // Moves a stage to a final zero-based position while preserving its stable ID
 // and all scene references. Invalid requests leave the document unchanged.
 bool move_stage(PresetDocument& document, std::string_view stage_id,

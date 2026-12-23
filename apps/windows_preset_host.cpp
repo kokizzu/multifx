@@ -101,6 +101,10 @@ struct Options final {
         std::string parameter_id;
         std::string value;
     };
+    struct SceneCreate final {
+        std::string scene_id;
+        std::string name;
+    };
     struct StageMove final {
         std::string stage_id;
         std::size_t target_position = 0U;
@@ -117,6 +121,7 @@ struct Options final {
     std::optional<NamImport> nam_import;
     std::optional<NamMetadataUpdate> nam_metadata_update;
     std::vector<ParameterEdit> parameter_edits;
+    std::vector<SceneCreate> scene_creations;
     std::vector<std::string> stage_removals;
     std::vector<StageMove> stage_moves;
     std::vector<StageInsert> stage_inserts;
@@ -177,6 +182,7 @@ void print_usage(const char* executable) {
                  " [--list-midi-inputs]\n"
                  " [--set-stage-parameter STAGE-ID PARAMETER-ID VALUE]"
                  " [--set-scene-parameter SCENE-ID STAGE-ID PARAMETER-ID VALUE]"
+                 " [--create-scene SCENE-ID NAME ...]"
                  " [--remove-stage STAGE-ID ...]"
                  " [--move-stage STAGE-ID POSITION ...]"
                  " [--insert-stage SOURCE-PRESET STAGE-ID NEW-STAGE-ID POSITION ...]\n"
@@ -227,7 +233,7 @@ void print_usage(const char* executable) {
               << "       " << executable
               << " --preset FILE --save-as FILE --nam-library-user DIR"
                  " --nam-pack-assign PACK_ID SHA256 STAGE_ID\n"
-              << "Offline graph edits (typed parameters, stage removal, stage moves, and stage insertion) require exactly one --preset and an explicit --save-as FILE.\n"
+              << "Offline graph edits (typed parameters, named scene creation, stage removal, stage moves, and stage insertion) require exactly one --preset and an explicit --save-as FILE.\n"
               << "Stage removal clears only matching scene/controller references and preserves the source preset.\n"
               << "Stage moves use zero-based final positions and apply in command order.\n"
               << "Stage insertion copies only the selected asset-free source stage, assigns a new ID, starts bypassed, and uses a zero-based target position.\n"
@@ -557,6 +563,29 @@ bool save_parameter_edits_as_new_preset(
     return true;
 }
 
+bool save_scene_creations_as_new_preset(
+    const Options& options, const PresetDocument& original,
+    const std::filesystem::path& source_path, std::string& error) {
+    auto candidate = original;
+    for (const auto& creation : options.scene_creations) {
+        if (!create_scene(candidate, creation.scene_id, creation.name, error)) {
+            error = "could not create scene '" + creation.scene_id + "': " + error;
+            return false;
+        }
+    }
+    if (!preset_host::validate_asset_save_as_destination(
+            source_path, options.save_as_path, candidate, error)) {
+        return false;
+    }
+    if (!save_as_file(options.save_as_path, candidate, {source_path}, error)) {
+        return false;
+    }
+    std::cout << "Saved " << options.scene_creations.size()
+              << " scene creation(s) to " << options.save_as_path.string()
+              << '\n';
+    return true;
+}
+
 bool save_stage_removals_as_new_preset(
     const Options& options, const PresetDocument& original,
     const std::filesystem::path& source_path, std::string& error) {
@@ -825,6 +854,7 @@ bool parse_options(int argc, char** argv, Options& options,
         if (argument != "--preset" && argument != "--save-as" &&
             argument != "--set-stage-parameter" &&
             argument != "--set-scene-parameter" &&
+            argument != "--create-scene" &&
             argument != "--remove-stage" &&
             argument != "--move-stage" &&
             argument != "--insert-stage") {
@@ -932,6 +962,29 @@ bool parse_options(int argc, char** argv, Options& options,
                 return false;
             }
             options.stage_inserts.push_back(std::move(insertion));
+        } else if (argument == "--create-scene") {
+            if (index + 2 >= argc || argv[index + 1][0] == '\0' ||
+                argv[index + 2][0] == '\0' ||
+                std::string_view(argv[index + 1]).starts_with("--")) {
+                error = "--create-scene requires a scene ID and name";
+                return false;
+            }
+            Options::SceneCreate creation{argv[++index], argv[++index]};
+            if (creation.scene_id.empty() || creation.name.empty() ||
+                creation.name.starts_with("--")) {
+                error = "--create-scene requires a non-empty scene ID and name";
+                return false;
+            }
+            const auto duplicate = std::find_if(
+                options.scene_creations.begin(), options.scene_creations.end(),
+                [&creation](const Options::SceneCreate& existing) {
+                    return existing.scene_id == creation.scene_id;
+                });
+            if (duplicate != options.scene_creations.end()) {
+                error = "--create-scene may use each scene ID only once";
+                return false;
+            }
+            options.scene_creations.push_back(std::move(creation));
         } else if (argument == "--set-stage-parameter" ||
                    argument == "--set-scene-parameter") {
             const bool scene_scoped = argument == "--set-scene-parameter";
@@ -1360,9 +1413,16 @@ bool parse_options(int argc, char** argv, Options& options,
     }
     const bool has_stage_moves = !options.stage_moves.empty();
     const bool has_stage_inserts = !options.stage_inserts.empty();
+    const bool has_scene_creations = !options.scene_creations.empty();
     const bool has_offline_graph_edits =
-        !options.parameter_edits.empty() || !options.stage_removals.empty() ||
-        has_stage_moves || has_stage_inserts;
+        !options.parameter_edits.empty() || has_scene_creations ||
+        !options.stage_removals.empty() || has_stage_moves || has_stage_inserts;
+    if (has_scene_creations &&
+        (!options.parameter_edits.empty() || !options.stage_removals.empty() ||
+         has_stage_moves || has_stage_inserts)) {
+        error = "scene creation cannot be combined with other offline graph edits";
+        return false;
+    }
     if ((!options.parameter_edits.empty() &&
          (!options.stage_removals.empty() || has_stage_moves ||
           has_stage_inserts)) ||
@@ -2056,6 +2116,14 @@ int main(int argc, char** argv) {
                                       options.preset_paths, error)) {
         std::cerr << "Invalid --save-as destination: " << error << '\n';
         return 2;
+    }
+    if (!options.scene_creations.empty()) {
+        if (!save_scene_creations_as_new_preset(
+                options, presets.front(), options.preset_paths.front(), error)) {
+            std::cerr << "Could not save preset scene creation: " << error << '\n';
+            return 1;
+        }
+        return 0;
     }
     if (!options.stage_inserts.empty()) {
         if (!save_stage_insertions_as_new_preset(

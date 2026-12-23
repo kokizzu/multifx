@@ -72,6 +72,7 @@ def main() -> int:
         root = Path(temporary)
         help_result = run_host(host, "--help")
         require(help_result.returncode == 0 and
+                "--create-scene SCENE-ID NAME" in help_result.stdout and
                 "--move-stage STAGE-ID POSITION" in help_result.stdout and
                 "in command order" in help_result.stdout and
                 "--insert-stage SOURCE-PRESET STAGE-ID NEW-STAGE-ID POSITION" in
@@ -114,6 +115,65 @@ def main() -> int:
         })
         source_bytes = (json.dumps(document, indent=2) + "\n").encode("utf-8")
         source.write_bytes(source_bytes)
+
+        scene_destination = root / "scenes-created.preset.json"
+        created_scenes = run_host(
+            host, "--preset", str(source),
+            "--create-scene", "scene.clean", "Clean channel",
+            "--create-scene", "scene.lead", "Lead channel",
+            "--save-as", str(scene_destination),
+        )
+        require(created_scenes.returncode == 0,
+                "scene creation Save As failed: " + created_scenes.stderr.strip())
+        require(source.read_bytes() == source_bytes and scene_destination.is_file(),
+                "scene creation changed the source or missed its Save As output")
+        scene_output = json.loads(scene_destination.read_text(encoding="utf-8"))
+        scene_by_id = {scene["id"]: scene for scene in scene_output["scenes"]}
+        require(scene_by_id["scene.clean"]["name"] == "Clean channel" and
+                scene_by_id["scene.clean"]["overrides"] == [] and
+                scene_by_id["scene.lead"]["overrides"] == [] and
+                scene_by_id["scene.lift"] == document["scenes"][0] and
+                scene_by_id["scene.mbc"] == document["scenes"][1],
+                "created scenes were not empty or existing scenes changed")
+
+        scene_edit_destination = root / "scene-reopened-edit.preset.json"
+        edited_scene = run_host(
+            host, "--preset", str(scene_destination),
+            "--set-scene-parameter", "scene.clean", "boost-main", "gain_db", "7.5",
+            "--save-as", str(scene_edit_destination),
+        )
+        require(edited_scene.returncode == 0 and scene_edit_destination.is_file(),
+                "created scene could not be reopened and edited: " +
+                edited_scene.stderr.strip())
+        edited_scene_output = json.loads(
+            scene_edit_destination.read_text(encoding="utf-8"))
+        clean_override = next(
+            item for item in edited_scene_output["scenes"]
+            if item["id"] == "scene.clean"
+        )["overrides"]
+        require(clean_override == [{
+            "stage_id": "boost-main",
+            "parameters": [{"id": "gain_db", "type": "number", "value": 7.5}],
+        }], "saved scene parameter edit did not persist on the reopened scene")
+
+        missing_scene_save_as = run_host(
+            host, "--preset", str(source), "--create-scene",
+            "scene.no-save", "No save",
+        )
+        require(missing_scene_save_as.returncode == 2 and
+                "--create-scene requires an explicit --save-as destination" in
+                missing_scene_save_as.stderr and source.read_bytes() == source_bytes,
+                "scene creation without explicit Save As was not rejected safely")
+        duplicate_scene_destination = root / "duplicate-scene.preset.json"
+        duplicate_scene = run_host(
+            host, "--preset", str(source), "--create-scene",
+            "scene.lift", "Duplicate ID", "--save-as",
+            str(duplicate_scene_destination),
+        )
+        require(duplicate_scene.returncode == 2 and
+                not duplicate_scene_destination.exists() and
+                source.read_bytes() == source_bytes,
+                "duplicate scene ID was not rejected transactionally")
 
         destination = root / "edited.preset.json"
         edited = run_host(

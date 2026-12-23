@@ -1676,6 +1676,71 @@ void test_move_stage_preserves_scene_references() {
            "reordered stage order round-trips with scene references");
 }
 
+void test_create_scene_is_transactional_and_round_trips() {
+    auto document = minimal_document();
+    document.assets.push_back(AssetRef{
+        "asset.shared", AssetKind::other, "shared/asset.bin",
+        "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        AssetProvenance{"test origin", "test license", "test attribution"}});
+    document.controllers.push_back(ControllerAssignment{
+        "controller.expression", "expression.1", "stage.gain", "level",
+        -12.0, 12.0, ControllerCurve::linear, false});
+    document.scenes.push_back(Scene{
+        "scene.existing", "Existing",
+        {SceneOverride{"stage.gain", true,
+                       {Parameter{"level", ParameterType::number, 6.0}}}}});
+    const auto original = document;
+
+    std::string error;
+    expect(create_scene(document, "scene.clean", "Clean", error),
+           "new named scene can be created");
+    expect(document.scenes.size() == 2U &&
+               document.scenes.back() == Scene{"scene.clean", "Clean", {}, std::nullopt},
+           "new scene starts empty and preserves existing scene data");
+    expect(document.stages == original.stages &&
+               document.assets == original.assets &&
+               document.controllers == original.controllers &&
+               document.scenes.front() == original.scenes.front(),
+           "scene creation preserves stages, assets, controllers, and old scenes");
+
+    std::string json;
+    expect(serialize(document, json, error),
+           "created scene serializes with its preset");
+    PresetDocument decoded;
+    expect(parse(json, decoded, error), "created scene reparses");
+    expect(decoded == document, "created scene survives a preset round-trip");
+
+    const auto before_failure = document;
+    expect(!create_scene(document, "scene.clean", "Another", error),
+           "duplicate scene ID is rejected");
+    expect(document == before_failure,
+           "duplicate scene ID rejection is transactional");
+    expect(!create_scene(document, "scene.other", "Clean", error),
+           "duplicate scene name is rejected");
+    expect(document == before_failure,
+           "duplicate scene name rejection is transactional");
+    expect(!create_scene(document, "", "Missing ID", error),
+           "empty scene ID is rejected");
+    expect(document == before_failure,
+           "invalid scene ID rejection is transactional");
+    expect(!create_scene(document, "scene.other", "", error),
+           "empty scene name is rejected");
+    expect(document == before_failure,
+           "invalid scene name rejection is transactional");
+
+    auto full_document = minimal_document();
+    for (std::size_t index = 0U; index < kMaxScenes; ++index) {
+        full_document.scenes.push_back(Scene{
+            "scene.full." + std::to_string(index),
+            "Scene " + std::to_string(index), {}, std::nullopt});
+    }
+    const auto before_capacity_failure = full_document;
+    expect(!create_scene(full_document, "scene.overflow", "Overflow", error),
+           "scene creation at maximum capacity is rejected");
+    expect(full_document == before_capacity_failure,
+           "scene capacity rejection is transactional");
+}
+
 void test_insert_stage_preserves_references_and_is_transactional() {
     auto document = minimal_document();
     document.controllers.push_back(ControllerAssignment{
@@ -1950,6 +2015,7 @@ int main() {
     test_stage_enabled_edit_preserves_scene_data();
     test_stage_parameter_edit_preserves_base_and_scene_data();
     test_move_stage_preserves_scene_references();
+    test_create_scene_is_transactional_and_round_trips();
     test_insert_stage_preserves_references_and_is_transactional();
     test_remove_stage_cleans_only_references_to_removed_stage();
     test_invalid_values_and_json_limits();

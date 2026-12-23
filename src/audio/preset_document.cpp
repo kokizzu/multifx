@@ -1861,6 +1861,17 @@ bool set_output_dsp(PresetDocument& document, const std::string_view scene_id,
     return true;
 }
 
+bool create_scene(PresetDocument& document, const std::string_view scene_id,
+                  const std::string_view name, std::string& error) {
+    error.clear();
+    PresetDocument candidate = document;
+    candidate.scenes.push_back(Scene{
+        std::string(scene_id), std::string(name), {}, std::nullopt});
+    if (!validate(candidate, error)) return false;
+    document = std::move(candidate);
+    return true;
+}
+
 bool move_stage(PresetDocument& document, const std::string_view stage_id,
                 const std::size_t target_index, std::string& error) {
     error.clear();

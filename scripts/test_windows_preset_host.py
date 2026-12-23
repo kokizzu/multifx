@@ -887,6 +887,95 @@ def test_parameter_save_as(wine: str, environment: dict[str, str], root: Path) -
     return True
 
 
+def test_scene_creation_save_as(
+    wine: str, environment: dict[str, str], root: Path
+) -> bool:
+    source = root / "scene-create-source.preset.json"
+    destination = root / "scene-create-output.preset.json"
+    write_parameter_preset(source)
+    source_bytes = source.read_bytes()
+    created = subprocess.run(
+        [wine, str(EXE), "--preset", wine_path(source),
+         "--create-scene", "scene.clean", "Clean channel",
+         "--create-scene", "scene.lead", "Lead channel",
+         "--save-as", wine_path(destination)],
+        cwd=ROOT, env=environment, capture_output=True, text=True, check=False,
+    )
+    if (
+        created.returncode != 0
+        or "Saved 2 scene creation(s)" not in created.stdout
+        or source.read_bytes() != source_bytes
+        or not destination.is_file()
+    ):
+        print("Windows scene-creation Save As failed", file=sys.stderr)
+        print(created.stdout, end="")
+        print(created.stderr, end="", file=sys.stderr)
+        return False
+    saved = json.loads(destination.read_text(encoding="utf-8"))
+    scenes = {scene["id"]: scene for scene in saved["scenes"]}
+    if not (
+        scenes["scene.clean"]["name"] == "Clean channel"
+        and scenes["scene.clean"]["overrides"] == []
+        and scenes["scene.lead"]["overrides"] == []
+        and scenes["scene.lift"]["name"] == "Lift"
+        and scenes["scene.drive"]["name"] == "Drive"
+    ):
+        print("Windows scene creation changed or populated unrelated scenes", file=sys.stderr)
+        return False
+
+    edited_destination = root / "scene-create-reopened-edit.preset.json"
+    edited = subprocess.run(
+        [wine, str(EXE), "--preset", wine_path(destination),
+         "--set-scene-parameter", "scene.clean", "boost-main", "gain_db", "7.5",
+         "--save-as", wine_path(edited_destination)],
+        cwd=ROOT, env=environment, capture_output=True, text=True, check=False,
+    )
+    if edited.returncode != 0 or not edited_destination.is_file():
+        print("Windows could not edit the saved new scene", file=sys.stderr)
+        print(edited.stdout, end="")
+        print(edited.stderr, end="", file=sys.stderr)
+        return False
+    edited_scenes = {
+        scene["id"]: scene
+        for scene in json.loads(edited_destination.read_text(encoding="utf-8"))["scenes"]
+    }
+    if edited_scenes["scene.clean"]["overrides"] != [{
+        "stage_id": "boost-main",
+        "parameters": [{"id": "gain_db", "type": "number", "value": 7.5}],
+    }]:
+        print("Windows reopened scene parameter edit did not persist", file=sys.stderr)
+        return False
+
+    missing_save_as = subprocess.run(
+        [wine, str(EXE), "--preset", wine_path(source),
+         "--create-scene", "scene.unsaved", "Unsaved"],
+        cwd=ROOT, env=environment, capture_output=True, text=True, check=False,
+    )
+    if (
+        missing_save_as.returncode != 2
+        or "offline graph edits require --save-as FILE" not in missing_save_as.stderr
+        or source.read_bytes() != source_bytes
+    ):
+        print("Windows scene creation without Save As was not rejected", file=sys.stderr)
+        return False
+
+    for scene_id, name in (("scene.lift", "Duplicate ID"),
+                           ("scene.other", "Lift")):
+        invalid_destination = root / f"invalid-{scene_id.replace('.', '-')}.preset.json"
+        invalid = subprocess.run(
+            [wine, str(EXE), "--preset", wine_path(source),
+             "--create-scene", scene_id if name != "Lift" else "scene.other", name,
+             "--save-as", wine_path(invalid_destination)],
+            cwd=ROOT, env=environment, capture_output=True, text=True, check=False,
+        )
+        if invalid.returncode != 1 or invalid_destination.exists():
+            print("Windows duplicate scene ID/name was not rejected safely", file=sys.stderr)
+            print(invalid.stdout, end="")
+            print(invalid.stderr, end="", file=sys.stderr)
+            return False
+    return True
+
+
 def wine_path(path: Path) -> str:
     return "Z:" + str(path.resolve()).replace("/", "\\")
 
@@ -928,6 +1017,7 @@ def main() -> int:
              "--list-nam-packs", "--nam-pack-model SOURCE LABEL",
              "--nam-pack-assign PACK_ID SHA256 STAGE_ID",
              "--update-nam-model-metadata SLOT_1_TO_9 SHA256 LABEL",
+             "--create-scene SCENE-ID NAME",
              "--insert-stage SOURCE-PRESET STAGE-ID NEW-STAGE-ID POSITION",
              "--input-calibration-profile FILE",
              "Global gains and input gate default to %LOCALAPPDATA%\\Multifx\\global-audio.json",
@@ -1054,6 +1144,8 @@ def main() -> int:
         write_minimal_preset(source_preset)
         wine_source_preset = "Z:" + str(source_preset).replace("/", "\\")
         if not test_parameter_save_as(wine, environment, Path(prefix)):
+            return 1
+        if not test_scene_creation_save_as(wine, environment, Path(prefix)):
             return 1
         if not run_case(
             wine, environment,
