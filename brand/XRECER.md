@@ -73,12 +73,13 @@ has no named-profile selector or GUI. These project paths do not reproduce
 XR1 dry-DI bypass or named hardware output routing. No XR1 parameter, DSP,
 latency, or sound parity is claimed.
 
-As checked on 2026-12-09, XRecer's Download Center lists the Windows ASIO driver
-v6.16.0 dated 2026-09-01 and no visible firmware package. The FAQ says XR1
-firmware updates arrive over Wi-Fi and the installed version is shown under
-Settings > System. The launch announcement planned firmware 1.1 for the
-shipping date, but the public pages do not verify that it has shipped or is
-installed on any particular unit.
+XRecer's December 14, 2026 release note says XR1 firmware 1.1 is available and
+recommends updating: every XR1 shipped so far has firmware 1.0. It adds a Width
+control to all stereo delays, but does not publish its units, range, default,
+signal position, or mono behavior. The exact-model V1.1.0 manual revision is
+not proof of installed firmware. The FAQ says updates arrive over Wi-Fi and
+the installed version is shown under Settings > System; the installed version
+of any particular unit remains unknown. [Firmware 1.1 release note](https://www.xrecer.com/blogs/article/xr1-firmware-1-1-our-first-update).
 
 ### Spring reverb models (2026-12-08)
 
