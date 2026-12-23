@@ -1,3 +1,5 @@
+import { insertBrowserPresetNamStage } from "./preset_edit_snapshot.mjs";
+
 const DATABASE_NAME = "multifx-browser-preset-library";
 const DATABASE_VERSION = 4;
 const STORE_NAME = "presets";
@@ -17,6 +19,7 @@ const PRESET_LOADED_EVENT = "multifx-browser-preset-loaded";
 const PRESET_CAPTURE_REQUEST_EVENT = "multifx-browser-preset-capture-request";
 const NAM_MODEL_LOADED_EVENT = "multifx-browser-nam-model-loaded";
 const NAM_MODEL_LOAD_FAILED_EVENT = "multifx-browser-nam-model-load-failed";
+const ADD_NAM_STAGE_VALUE = "__add_new_nam_stage__";
 
 function objectRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -347,6 +350,38 @@ function assignedNamPresetCopy(preset, reference, provenance, id, name, targetSt
     throw new Error("The new NAM preset copy failed exact-hash validation.");
   }
   return copy;
+}
+
+function namStagePresetCopy(preset, reference, provenance, id, name) {
+  if (!validNamAssetReference(reference) || !objectRecord(provenance) ||
+      ["origin", "license", "attribution"].some((key) =>
+        !validNamProvenance(provenance[key])) || !validLocalName(name)) {
+    throw new Error("NAM stage insertion needs a valid model, preset name, origin, license, and attribution.");
+  }
+  const assetId = `added-nam-${id}`;
+  const stageId = `stage-nam-${id}`;
+  const asset = {
+    id: assetId,
+    kind: "nam_model",
+    path: `models/${reference.sha256}.nam`,
+    sha256: reference.sha256,
+    provenance: {
+      origin: provenance.origin.trim(),
+      license: provenance.license.trim(),
+      attribution: provenance.attribution.trim(),
+    },
+  };
+  const copy = insertBrowserPresetNamStage(preset, { stageId, asset });
+  copy.id = id;
+  copy.name = name;
+  const bindings = presetNamBindings(copy);
+  const addedBinding = Array.isArray(bindings)
+    ? bindings.find((binding) => binding.stageId === stageId)
+    : null;
+  if (!addedBinding || addedBinding.sha256 !== reference.sha256) {
+    throw new Error("The new NAM stage failed exact-hash validation.");
+  }
+  return { preset: copy, stageId };
 }
 
 async function digestSha256(bytes) {
@@ -1262,7 +1297,7 @@ export async function initializePresetLibrary() {
   let selectedRecord = null;
   let namPacks = [];
   let namModels = [];
-  let selectedRecordHasNamStage = false;
+  let selectedRecordCanAddNamStage = false;
   let selectedRecordBindings = [];
   let storageReady = false;
   let storageFailure = "";
@@ -1270,15 +1305,17 @@ export async function initializePresetLibrary() {
   const updateNamAssignmentControls = () => {
     const provenanceReady = [assignNamOrigin, assignNamLicense,
       assignNamAttribution].every((input) => validNamProvenance(input.value));
-    const targetStageReady = selectedRecordBindings.some((binding) =>
-      binding.stageId === assignNamStage.value);
+    const addingStage = assignNamStage.value === ADD_NAM_STAGE_VALUE;
+    const targetStageReady = addingStage
+      ? selectedRecordCanAddNamStage
+      : selectedRecordBindings.some((binding) =>
+        binding.stageId === assignNamStage.value);
     assignNamButton.disabled = !storageReady || !selectedRecord ||
-      !selectedRecordHasNamStage ||
       !targetStageReady ||
       !namModels.some((model) => model.sha256 === namModelSelect.value) ||
       !validLocalName(assignNamName.value) || !provenanceReady;
   };
-  const renderNamAssignmentStages = (bindings) => {
+  const renderNamAssignmentStages = (bindings, canAddStage = false) => {
     const previousStageId = assignNamStage.value;
     assignNamStage.replaceChildren();
     const placeholder = document.createElement("option");
@@ -1297,13 +1334,24 @@ export async function initializePresetLibrary() {
         ? `Slot NAM ${binding.slotIndex + 1}` : `NAM slot ${binding.slotIndex + 1}`;
       assignNamStage.append(option);
     }
+    if (canAddStage) {
+      const option = document.createElement("option");
+      option.value = ADD_NAM_STAGE_VALUE;
+      option.dataset.localeKey = "preset.addNamStage";
+      option.textContent = document.documentElement.lang.toLowerCase().startsWith("id")
+        ? "Tambahkan slot NAM baru" : "Add a new NAM stage";
+      assignNamStage.append(option);
+    }
     const previousStillExists = bindings.some((binding) =>
       binding.stageId === previousStageId);
     assignNamStage.value = previousStillExists
-      ? previousStageId : bindings[0]?.stageId ?? "";
-    assignNamStage.disabled = !storageReady || bindings.length === 0;
+      ? previousStageId
+      : canAddStage && bindings.length === 0
+        ? ADD_NAM_STAGE_VALUE : bindings[0]?.stageId ?? "";
+    assignNamStage.disabled = !storageReady || assignNamStage.options.length <= 1;
   };
   const clearNamAssignmentStages = () => {
+    selectedRecordCanAddNamStage = false;
     selectedRecordBindings = [];
     renderNamAssignmentStages([]);
   };
@@ -1338,7 +1386,7 @@ export async function initializePresetLibrary() {
     deleteButton.disabled = true;
     restoreNamAsset.disabled = true;
     selectedRecord = null;
-    selectedRecordHasNamStage = false;
+    selectedRecordCanAddNamStage = false;
     clearNamAssignmentStages();
     updateNamAssignmentControls();
   };
@@ -1456,7 +1504,7 @@ export async function initializePresetLibrary() {
   presetSelect.addEventListener("change", () => {
     selectedRecord = records.find((record) => record.id === presetSelect.value) ?? null;
     const selectedId = selectedRecord?.id ?? "";
-    selectedRecordHasNamStage = false;
+    selectedRecordCanAddNamStage = false;
     clearNamAssignmentStages();
     openButton.disabled = !selectedRecord;
     deleteButton.disabled = !selectedRecord;
@@ -1473,12 +1521,18 @@ export async function initializePresetLibrary() {
         selectedRecordBindings = Array.isArray(bindings) &&
           Array.isArray(attachments) && attachments.length === bindings.length
           ? bindings : [];
-        selectedRecordHasNamStage = selectedRecordBindings.length > 0;
-        renderNamAssignmentStages(selectedRecordBindings);
+        selectedRecordCanAddNamStage = Array.isArray(bindings) &&
+          Array.isArray(attachments) && attachments.length === bindings.length &&
+          record.preset.schema_version >= 7 &&
+          record.preset.stages.length < 13 && bindings.length < 2;
+        renderNamAssignmentStages(
+          selectedRecordBindings,
+          selectedRecordCanAddNamStage,
+        );
         updateNamAssignmentControls();
       }).catch(() => {
         if (presetSelect.value !== selectedId) return;
-        selectedRecordHasNamStage = false;
+        selectedRecordCanAddNamStage = false;
         clearNamAssignmentStages();
         updateNamAssignmentControls();
       });
@@ -1589,21 +1643,28 @@ export async function initializePresetLibrary() {
     const model = namModels.find((candidate) =>
       candidate.sha256 === namModelSelect.value);
     const name = assignNamName.value.trim();
+    const addingStage = assignNamStage.value === ADD_NAM_STAGE_VALUE;
     const provenance = {
       origin: assignNamOrigin.value.trim(),
       license: assignNamLicense.value.trim(),
       attribution: assignNamAttribution.value.trim(),
     };
-    if (!item || !model || !selectedRecordHasNamStage ||
+    if (!item || !model ||
+        (addingStage
+          ? !selectedRecordCanAddNamStage
+          : !selectedRecordBindings.some((binding) =>
+            binding.stageId === assignNamStage.value)) ||
         !validLocalName(name) ||
         ![provenance.origin, provenance.license, provenance.attribution]
           .every(validNamProvenance)) {
-      status.textContent = "Choose a saved preset with one or two attached NAM stages and a local model; enter its verified origin, license, and attribution.";
+      status.textContent = "Choose a supported saved preset, a local model, a target NAM stage or Add a new NAM stage, and verified origin, license, and attribution.";
       updateNamAssignmentControls();
       return;
     }
     assignNamButton.disabled = true;
-    status.textContent = "Verifying the local model and preparing a separate assigned preset copy.";
+    status.textContent = addingStage
+      ? "Verifying the local model and preparing a separate preset copy with a new NAM stage."
+      : "Verifying the local model and preparing a separate assigned preset copy.";
     try {
       const targetStageId = assignNamStage.value;
       const source = await loadRecord(database, item.id);
@@ -1613,12 +1674,16 @@ export async function initializePresetLibrary() {
       const targetBinding = Array.isArray(sourceBindings)
         ? sourceBindings.find((binding) => binding.stageId === targetStageId)
         : null;
+      const sourceCanAddStage = source && Array.isArray(sourceBindings) &&
+        source.preset.schema_version >= 7 && source.preset.stages.length < 13 &&
+        sourceBindings.length < 2;
       if (!source || source.id !== item.id ||
           !supportedLoadedPreset(source.preset) ||
-          !Array.isArray(sourceBindings) || sourceBindings.length === 0 ||
           !Array.isArray(sourceReferences) ||
-          sourceReferences.length !== sourceBindings.length || !targetBinding) {
-        throw new Error("The selected preset or target NAM stage changed; no copy was created.");
+          !Array.isArray(sourceBindings) ||
+          sourceReferences.length !== sourceBindings.length ||
+          (addingStage ? !sourceCanAddStage : !targetBinding)) {
+        throw new Error("The selected preset, model references, or NAM stage capacity changed; no copy was created.");
       }
       const verifyByHash = new Map();
       for (const reference of [...sourceReferences, model]) {
@@ -1635,16 +1700,30 @@ export async function initializePresetLibrary() {
         sha256: model.sha256,
         byteLength: model.byteLength,
       };
-      status.textContent = "Validating the assigned preset copy and existing model reference.";
       const id = randomId();
-      const preset = assignedNamPresetCopy(source.preset, reference,
-        provenance, id, name, targetStageId);
+      let preset;
+      let changedStageId;
+      if (addingStage) {
+        status.textContent = "Validating the new NAM stage and its exact model hash.";
+        changedStageId = `stage-nam-${id}`;
+        const added = namStagePresetCopy(source.preset, reference,
+          provenance, id, name);
+        preset = added.preset;
+        changedStageId = added.stageId;
+      } else {
+        status.textContent = "Validating the assigned preset copy and existing model reference.";
+        preset = assignedNamPresetCopy(source.preset, reference,
+          provenance, id, name, targetStageId);
+        changedStageId = targetStageId;
+      }
       const bindings = presetNamBindings(preset);
       if (!Array.isArray(bindings)) {
-        throw new Error("The assigned preset copy has invalid NAM stages; no copy was created.");
+        throw new Error("The edited preset copy has invalid NAM stages; no copy was created.");
       }
       const namAssets = bindings.map((binding) => {
-        if (binding.stageId === targetStageId) return reference;
+        if (binding.stageId === changedStageId) {
+          return { ...reference, stageId: changedStageId };
+        }
         const prior = sourceReferences.find((candidate) =>
           candidate.stageId === binding.stageId);
         if (!prior || prior.sha256 !== binding.sha256) {
@@ -1664,13 +1743,16 @@ export async function initializePresetLibrary() {
         namAssets,
       };
       if (canonicalRecordSize(name, preset, namAssets) > MAX_PRESET_BYTES) {
-        throw new Error("The assigned preset copy exceeds the 1 MiB local library limit.");
+        throw new Error("The edited preset copy exceeds the 1 MiB local library limit.");
       }
       await addRecord(database, record, null, namAssets);
       await renderRecords();
       presetSelect.value = record.id;
       presetSelect.dispatchEvent(new Event("change"));
-      status.textContent = `Created a new local preset copy with the exact NAM hash for slot ${targetBinding.slotIndex + 1} and user-entered provenance. The original and active audio are unchanged; restore the models explicitly before applying the copy.`;
+      const slotIndex = addingStage ? sourceBindings.length : targetBinding.slotIndex;
+      status.textContent = addingStage
+        ? `Created a new local preset copy with a bypassed NAM stage bound to the exact model hash for slot ${slotIndex + 1} and user-entered provenance. The original and active audio are unchanged; restore each model explicitly before applying the copy.`
+        : `Created a new local preset copy with the exact NAM hash for slot ${slotIndex + 1} and user-entered provenance. The original and active audio are unchanged; restore the models explicitly before applying the copy.`;
     } catch (error) {
       status.textContent = error instanceof Error
         ? `NAM assignment rejected; no preset copy was created: ${error.message}`

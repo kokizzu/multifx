@@ -26,6 +26,7 @@ import { trimSessionRecorderPair } from "./session_recorder_wav.mjs";
 import { createSessionProjectDocument } from "./session_project_document.mjs";
 import { createSessionProjectStore } from "./session_project_store.mjs";
 import {
+  insertBrowserPresetNamStage,
   insertBrowserPresetStage,
   mergeBrowserPresetEditSnapshots,
   removeBrowserPresetStage,
@@ -70243,7 +70244,7 @@ async function runBrowserPresetStageEditorSelfTest() {
   try {
     result.hidden = false;
     result.dataset.status = "running";
-    const stageEditorPreset = {
+    const stageEditorPresetBase = {
       format: "multifx.preset",
       schema_version: 10,
       id: "preset.stage-editor-source",
@@ -70274,19 +70275,6 @@ async function runBrowserPresetStageEditorSelfTest() {
             { id: "model_quality_sha256", type: "string", value: "a".repeat(64) },
           ],
         },
-        {
-          id: "stage.nam-second",
-          effect_id: BROWSER_PRESET_NAM_EFFECT_ID,
-          effect_version: 2,
-          enabled: true,
-          parameters: [
-            { id: "model", type: "asset", value: "asset.nam-second" },
-            { id: "input_compensation_db", type: "number", value: 2 },
-            { id: "tone_tilt_gain_db", type: "number", value: 0 },
-            { id: "model_quality", type: "choice", value: "lite" },
-            { id: "model_quality_sha256", type: "string", value: "b".repeat(64) },
-          ],
-        },
       ],
       assets: [{
         id: "asset.nam",
@@ -70295,16 +70283,6 @@ async function runBrowserPresetStageEditorSelfTest() {
         sha256: "a".repeat(64),
         provenance: {
           origin: "local test fixture",
-          license: "test-only",
-          attribution: "Multifx browser test",
-        },
-      }, {
-        id: "asset.nam-second",
-        kind: "nam_model",
-        path: "models/local-test-second.nam",
-        sha256: "b".repeat(64),
-        provenance: {
-          origin: "second local test fixture",
           license: "test-only",
           attribution: "Multifx browser test",
         },
@@ -70324,13 +70302,34 @@ async function runBrowserPresetStageEditorSelfTest() {
           stage_id: "stage.nam",
           enabled: true,
           parameters: [{ id: "input_compensation_db", type: "number", value: -3 }],
-        }, {
-          stage_id: "stage.nam-second",
-          enabled: false,
-          parameters: [{ id: "input_compensation_db", type: "number", value: 4 }],
         }],
       }],
     };
+    const stageEditorPreset = insertBrowserPresetNamStage(stageEditorPresetBase, {
+      stageId: "stage.nam-second",
+      asset: {
+        id: "asset.nam-second",
+        kind: "nam_model",
+        path: `models/${"b".repeat(64)}.nam`,
+        sha256: "b".repeat(64),
+        provenance: {
+          origin: "second local test fixture",
+          license: "test-only",
+          attribution: "Multifx browser test",
+        },
+      },
+    });
+    const insertedNamStage = stageEditorPreset.stages.at(-1);
+    insertedNamStage.enabled = true;
+    insertedNamStage.parameters.find((parameter) =>
+      parameter.id === "input_compensation_db").value = 2;
+    insertedNamStage.parameters.find((parameter) =>
+      parameter.id === "model_quality").value = "lite";
+    stageEditorPreset.scenes[1].overrides.push({
+      stage_id: "stage.nam-second",
+      enabled: false,
+      parameters: [{ id: "input_compensation_db", type: "number", value: 4 }],
+    });
     const sourceText = JSON.stringify(stageEditorPreset);
     const stageSelect = document.querySelector("#browser-preset-stage");
     const addEffectSelect = document.querySelector("#browser-preset-add-effect");
@@ -70633,6 +70632,17 @@ async function runBrowserPresetStageEditorSelfTest() {
       throw new Error("Reopening the local copy lost swapped NAM order or stable exact-hash bindings.");
     }
 
+    const missingNamApplyClicks = applyClicks;
+    const workletBeforeMissingNamApply = workletNode;
+    browserPresetApplyButton.click();
+    await waitFor(() => browserPresetStatus.value.includes(
+      "SHA-256 matches slot 1",
+    ), "fail-closed Apply for the inserted NAM stage without its exact model");
+    if (applyClicks !== missingNamApplyClicks + 1 ||
+        workletNode !== workletBeforeMissingNamApply) {
+      throw new Error("A missing exact-hash NAM file must reject Apply before audio state changes.");
+    }
+
     stageSelect.value = "stage.nam";
     stageSelect.dispatchEvent(new Event("change", { bubbles: true }));
     removeButton.click();
@@ -70706,6 +70716,7 @@ async function runBrowserPresetStageEditorSelfTest() {
       checks: [
         "stable-ID stage selection",
         "canonical built-in insertion with safe defaults",
+        "exact-hash NAM stage insertion from the browser-local model library",
         "copy-only swap of exactly two final NAM stages",
         "NAM enable, quality, compensation, Tone Tilt and post-processing saved by stable stage ID in base and scenes",
         "exact-hash NAM bindings and sibling stage values survive local save/reopen",

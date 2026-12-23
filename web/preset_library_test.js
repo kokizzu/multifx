@@ -1257,6 +1257,215 @@ async function runAfterReload() {
   assert(await readLibraryEntry("nam_assets", secondPackHash) === null &&
     await readLibraryEntry("nam_asset_index", secondPackHash) === null,
   "The assigned model bytes should be pruned after the copy and pack are both removed.");
+
+  const existingNamFile = createValidNamFile(210, "private-existing-stage-model.nam");
+  const existingNamHash = await sha256(await existingNamFile.arrayBuffer());
+  const addStageFile = createValidNamFile(211, "private-add-stage-model.nam");
+  const addStageHash = await sha256(await addStageFile.arrayBuffer());
+  const addStagePackInput = document.querySelector("#preset-library-nam-pack-files");
+  const addStagePackButton = document.querySelector("#preset-library-import-nam-pack");
+  chooseFiles(addStagePackInput, [existingNamFile, addStageFile]);
+  addStagePackButton.click();
+  await waitFor(() => status.textContent.includes("2 unique NAM models saved together"),
+    `Both insertion fixture models should enter the local library by exact hash (status: ${status.textContent}).`);
+  const addStagePackId = packSelect.value;
+  assert(addStagePackId && [existingNamHash, addStageHash].every((hash) =>
+    Array.from(modelSelect.options).some((option) => option.value === hash)),
+  "The local model selector should expose both newly verified insertion models.");
+
+  const namStageSource = nativeV11MbcProfilePreset(71);
+  namStageSource.name = "NAM stage insertion source";
+  dispatchLoadedPreset(namStageSource);
+  const libraryName = document.querySelector("#preset-library-name");
+  const librarySave = document.querySelector("#preset-library-save");
+  libraryName.value = "NAM stage insertion source";
+  librarySave.click();
+  await waitFor(() => status.textContent === "Preset saved in this browser only.",
+    `The asset-free source preset should save before a NAM stage is added (status: ${status.textContent}).`);
+  const namStageSourceId = select.value;
+  const namStageSourceRecord = await readLibraryEntry("presets", namStageSourceId);
+  const namStageSourceSnapshot = JSON.stringify(namStageSourceRecord);
+  assert(namStageSourceId && namStageSourceRecord?.preset?.schema_version === 11 &&
+    namStageSourceRecord.namAssets?.length === 0,
+  "The insertion source should be a saved native-v11 preset without NAM assets.");
+
+  select.value = namStageSourceId;
+  select.dispatchEvent(new Event("change", { bubbles: true }));
+  open.click();
+  await waitFor(() => document.querySelector("#browser-preset-status").value.startsWith(
+    "Loaded NAM stage insertion source",
+  ), "The saved source should open through the strict browser preset importer.");
+  const targetStage = document.querySelector("#preset-library-assign-nam-stage");
+  await waitFor(() => Array.from(targetStage.options).some((option) =>
+    option.value === "__add_new_nam_stage__"),
+  "An asset-free preset with room should offer exact-hash NAM stage insertion.");
+  const addStageCopyName = document.querySelector("#preset-library-assign-nam-name");
+  const addStageOrigin = document.querySelector("#preset-library-assign-nam-origin");
+  const addStageLicense = document.querySelector("#preset-library-assign-nam-license");
+  const addStageAttribution = document.querySelector("#preset-library-assign-nam-attribution");
+  const addStageButton = document.querySelector("#preset-library-assign-nam");
+  const applyCallsBeforeNamInsertion = window.__presetLibraryApplyCalls;
+
+  modelSelect.value = existingNamHash;
+  modelSelect.dispatchEvent(new Event("change", { bubbles: true }));
+  targetStage.value = "__add_new_nam_stage__";
+  targetStage.dispatchEvent(new Event("change", { bubbles: true }));
+  addStageCopyName.value = "Preset with existing NAM";
+  addStageOrigin.value = "user-confirmed existing model origin";
+  addStageLicense.value = "user-confirmed existing model license";
+  addStageAttribution.value = "user-confirmed existing model attribution";
+  for (const input of [addStageCopyName, addStageOrigin,
+    addStageLicense, addStageAttribution]) {
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  await waitFor(() => !addStageButton.disabled,
+    `A verified local model and explicit provenance should enable the first NAM assignment (status: ${status.textContent}).`);
+  addStageButton.click();
+  await waitFor(() => status.textContent.includes(
+    "Created a new local preset copy with a bypassed NAM stage",
+  ), `A first NAM stage should be added as a separate preset copy (status: ${status.textContent}).`);
+  const existingNamRecordId = select.value;
+  const existingNamRecord = await readLibraryEntry("presets", existingNamRecordId);
+  const existingNamRecordSnapshot = JSON.stringify(existingNamRecord);
+  const existingNamStage = existingNamRecord?.preset?.stages?.find((stage) =>
+    stage.effect_id === "nam-amp");
+  assert(existingNamRecordId && existingNamRecordId !== namStageSourceId &&
+    existingNamRecord?.namAssets?.length === 1 &&
+    existingNamRecord.namAssets[0].stageId === existingNamStage?.id &&
+    existingNamRecord.namAssets[0].sha256 === existingNamHash,
+  "The first saved NAM stage should keep its exact local model reference.");
+
+  select.value = existingNamRecordId;
+  select.dispatchEvent(new Event("change", { bubbles: true }));
+  open.click();
+  await waitFor(() => document.querySelector("#browser-preset-status").value.startsWith(
+    "Loaded Preset with existing NAM",
+  ), "The one-stage NAM copy should reopen before adding another stage.");
+  await waitFor(() => Array.from(targetStage.options).some((option) =>
+    option.value === "__add_new_nam_stage__"),
+  "A one-stage NAM preset should still offer insertion of a second stage.");
+
+  modelSelect.value = addStageHash;
+  modelSelect.dispatchEvent(new Event("change", { bubbles: true }));
+  targetStage.value = "__add_new_nam_stage__";
+  targetStage.dispatchEvent(new Event("change", { bubbles: true }));
+  addStageCopyName.value = "Preset with added NAM";
+  addStageOrigin.value = "user-confirmed local model origin";
+  addStageLicense.value = "user-confirmed local model license";
+  addStageAttribution.value = "user-confirmed local model attribution";
+  for (const input of [addStageCopyName, addStageOrigin,
+    addStageLicense, addStageAttribution]) {
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  await waitFor(() => !addStageButton.disabled,
+    `A second verified local model and explicit provenance should enable NAM insertion (status: ${status.textContent}).`);
+  addStageButton.click();
+  await waitFor(() => status.textContent.includes(
+    "Created a new local preset copy with a bypassed NAM stage",
+  ), `NAM insertion should create a separate local copy (status: ${status.textContent}).`);
+  const addedNamRecordId = select.value;
+  const addedNamRecord = await readLibraryEntry("presets", addedNamRecordId);
+  const addedNamStage = addedNamRecord?.preset?.stages?.at(-1);
+  const addedNamModelParameter = addedNamStage?.parameters?.find((parameter) =>
+    parameter.id === "model");
+  const addedNamQualityParameter = addedNamStage?.parameters?.find((parameter) =>
+    parameter.id === "model_quality_sha256");
+  assert(addedNamRecordId && addedNamRecordId !== namStageSourceId &&
+    addedNamRecord?.name === "Preset with added NAM" &&
+    addedNamRecord.namAssets?.length === 2 &&
+    addedNamRecord.namAssets.some((reference) =>
+      reference.stageId === existingNamStage.id &&
+      reference.sha256 === existingNamHash &&
+      reference.byteLength === existingNamFile.size) &&
+    addedNamRecord.namAssets.some((reference) =>
+      reference.stageId === addedNamStage.id &&
+      reference.sha256 === addStageHash &&
+      reference.byteLength === addStageFile.size) &&
+    addedNamStage.effect_version === 2 && addedNamStage.enabled === false &&
+    typeof addedNamModelParameter?.value === "string" &&
+    addedNamRecord.preset.assets.some((asset) =>
+      asset.id === addedNamModelParameter?.value && asset.sha256 === addStageHash) &&
+    addedNamQualityParameter?.value === addStageHash &&
+    addedNamStage.parameters.find((parameter) =>
+      parameter.id === "model_quality")?.value === "full" &&
+    JSON.stringify(addedNamRecord.preset.stages.slice(0,
+      existingNamRecord.preset.stages.length)) ===
+      JSON.stringify(existingNamRecord.preset.stages) &&
+    JSON.stringify(addedNamRecord.preset.assets.slice(0,
+      existingNamRecord.preset.assets.length)) ===
+      JSON.stringify(existingNamRecord.preset.assets) &&
+    JSON.stringify(addedNamRecord.preset.scenes) ===
+      JSON.stringify(existingNamRecord.preset.scenes) &&
+    addedNamRecord.preset.scenes[0].overrides[0].stage_id ===
+      existingNamRecord.preset.scenes[0].overrides[0].stage_id &&
+    JSON.stringify(await readLibraryEntry("presets", existingNamRecordId)) ===
+      existingNamRecordSnapshot &&
+    JSON.stringify(await readLibraryEntry("presets", namStageSourceId)) ===
+      namStageSourceSnapshot &&
+    window.__presetLibraryApplyCalls === applyCallsBeforeNamInsertion,
+  "NAM insertion should bind the exact stored hash, start bypassed with native defaults, preserve source scenes, and leave audio unchanged.");
+
+  packSelect.value = addStagePackId;
+  packSelect.dispatchEvent(new Event("change", { bubbles: true }));
+  deletePack.click();
+  await waitFor(() => status.textContent.includes("NAM pack removed from this browser"),
+    "Deleting the source pack should keep model bytes while the preset copy references them.");
+  assert(await readLibraryEntry("nam_assets", existingNamHash) !== null &&
+    await readLibraryEntry("nam_assets", addStageHash) !== null,
+  "Both saved preset references should retain exact-hash model bytes after their source pack is removed.");
+  select.value = addedNamRecordId;
+  select.dispatchEvent(new Event("change", { bubbles: true }));
+  open.click();
+  await waitFor(() => document.querySelector("#browser-preset-status").value.startsWith(
+    "Loaded Preset with added NAM",
+  ), "The new NAM stage should reopen through the strict browser preset importer.");
+  const reopenedAddedNam = JSON.parse(
+    await document.querySelector("#browser-preset-file").files[0].text(),
+  );
+  const reopenedAddedNamStage = reopenedAddedNam.stages.at(-1);
+  assert(reopenedAddedNam.assets.some((asset) => asset.sha256 === addStageHash) &&
+    reopenedAddedNamStage.enabled === false &&
+    reopenedAddedNamStage.parameters.find((parameter) =>
+      parameter.id === "model_quality_sha256")?.value === addStageHash &&
+    reopenedAddedNam.scenes[0].overrides[0].stage_id ===
+      existingNamRecord.preset.scenes[0].overrides[0].stage_id &&
+    reopenedAddedNam.assets.some((asset) => asset.sha256 === existingNamHash),
+  "Reopening should retain both exact model hashes, bypassed stage, and existing scene binding.");
+  assert(document.querySelector("#browser-preset-status").value.startsWith(
+    "Loaded Preset with added NAM;") &&
+    window.__presetLibraryApplyCalls === applyCallsBeforeNamInsertion,
+  "Reopening the added-stage copy should stage the exact-hash graph for review without applying audio.");
+
+  select.value = addedNamRecordId;
+  select.dispatchEvent(new Event("change", { bubbles: true }));
+  remove.click();
+  await waitFor(() => select.value === "" &&
+    !Array.from(select.options).some((option) => option.value === addedNamRecordId),
+  "Deleting the inserted-stage copy should remove only that copy.");
+  assert(await readLibraryEntry("nam_assets", addStageHash) === null &&
+    await readLibraryEntry("nam_assets", existingNamHash) !== null &&
+    JSON.stringify(await readLibraryEntry("presets", existingNamRecordId)) ===
+      existingNamRecordSnapshot,
+  "Removing the added-stage copy should prune only its model bytes and leave the prior NAM copy unchanged.");
+  select.value = existingNamRecordId;
+  select.dispatchEvent(new Event("change", { bubbles: true }));
+  remove.click();
+  await waitFor(() => select.value === "" &&
+    !Array.from(select.options).some((option) => option.value === existingNamRecordId),
+  "The one-stage NAM copy should remove after the two-stage copy is deleted.");
+  assert(await readLibraryEntry("nam_assets", existingNamHash) === null &&
+    await readLibraryEntry("nam_asset_index", existingNamHash) === null,
+  "Deleting the final NAM reference should prune its exact-hash model bytes.");
+  select.value = namStageSourceId;
+  select.dispatchEvent(new Event("change", { bubbles: true }));
+  remove.click();
+  await waitFor(() => select.value === "" &&
+    !Array.from(select.options).some((option) => option.value === namStageSourceId),
+  "The temporary source preset should clean up after its copy test.");
+  assert(await readLibraryEntry("nam_assets", existingNamHash) === null &&
+    await readLibraryEntry("nam_asset_index", existingNamHash) === null,
+  "Removing the last source reference should prune its exact-hash model bytes.");
+
   assert(status.textContent.includes("removed from this browser") &&
     window.__presetLibraryNetworkCalls === 0 &&
     window.__presetLibraryDeviceRequests === 0 &&

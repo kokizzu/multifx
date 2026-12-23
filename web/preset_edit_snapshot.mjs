@@ -2,6 +2,76 @@ function clone(value) {
   return structuredClone(value);
 }
 
+export function insertBrowserPresetNamStage(documentValue, { stageId, asset }) {
+  if (!documentValue || documentValue.format !== "multifx.preset" ||
+      !Number.isInteger(documentValue.schema_version) ||
+      documentValue.schema_version < 7 || documentValue.schema_version > 11 ||
+      !Array.isArray(documentValue.stages) ||
+      !Array.isArray(documentValue.assets) ||
+      !Array.isArray(documentValue.scenes) ||
+      !Array.isArray(documentValue.controllers) ||
+      typeof stageId !== "string" || stageId.length < 1 || stageId.length > 64 ||
+      !/^[A-Za-z0-9][A-Za-z0-9._:-]*$/.test(stageId)) {
+    throw new Error("Browser NAM stage-insertion inputs or schema are invalid.");
+  }
+  if (documentValue.stages.length >= 13) {
+    throw new Error("Browser presets cannot contain more than 13 stages.");
+  }
+  const namIndices = [];
+  for (let index = 0; index < documentValue.stages.length; index += 1) {
+    if (documentValue.stages[index]?.effect_id === "nam-amp") namIndices.push(index);
+  }
+  if (namIndices.length >= 2 || documentValue.assets.length >= 2) {
+    throw new Error("Browser presets cannot contain more than two NAM stages.");
+  }
+  if (namIndices.length > 0 && namIndices[0] < documentValue.stages.length - namIndices.length) {
+    throw new Error("NAM stages must remain at the end of the supported browser graph.");
+  }
+  if (documentValue.stages.some((stage) => stage?.id === stageId)) {
+    throw new Error(`Stage ID '${stageId}' already exists.`);
+  }
+  if (!asset || typeof asset !== "object" || Array.isArray(asset) ||
+      typeof asset.id !== "string" ||
+      !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/.test(asset.id) ||
+      asset.kind !== "nam_model" || typeof asset.sha256 !== "string" ||
+      !/^[0-9a-f]{64}$/.test(asset.sha256) ||
+      asset.path !== `models/${asset.sha256}.nam` ||
+      !asset.provenance || typeof asset.provenance !== "object" ||
+      Array.isArray(asset.provenance) ||
+      ["origin", "license", "attribution"].some((key) =>
+        typeof asset.provenance[key] !== "string" ||
+        asset.provenance[key].trim().length === 0 ||
+        asset.provenance[key].length > 512)) {
+    throw new Error("NAM stage insertion requires a valid exact-hash model asset and provenance.");
+  }
+  if (documentValue.assets.some((candidate) => candidate?.id === asset.id)) {
+    throw new Error(`NAM asset ID '${asset.id}' already exists.`);
+  }
+
+  const stageVersion = documentValue.schema_version >= 10 ? 2 : 1;
+  const parameters = [
+    { id: "model", type: "asset", value: asset.id },
+    { id: "input_compensation_db", type: "number", value: 0 },
+    { id: "tone_tilt_gain_db", type: "number", value: 0 },
+  ];
+  if (stageVersion === 2) {
+    parameters.push(
+      { id: "model_quality", type: "choice", value: "full" },
+      { id: "model_quality_sha256", type: "string", value: asset.sha256 },
+    );
+  }
+  const result = clone(documentValue);
+  result.stages.push({
+    id: stageId,
+    effect_id: "nam-amp",
+    effect_version: stageVersion,
+    enabled: false,
+    parameters,
+  });
+  result.assets.push(clone(asset));
+  return result;
+}
+
 export function insertBrowserPresetStage(documentValue, stageValue, effectOrder) {
   if (!documentValue || documentValue.format !== "multifx.preset" ||
       !Array.isArray(documentValue.stages) || !Array.isArray(documentValue.assets) ||

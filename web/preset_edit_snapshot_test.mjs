@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  insertBrowserPresetNamStage,
   insertBrowserPresetStage,
   mergeBrowserPresetEditSnapshots,
   removeBrowserPresetStage,
@@ -280,6 +281,81 @@ test("inserts a default-off stage at its canonical position without changing the
   assert.deepEqual(result.scenes, source.scenes);
   assert.deepEqual(result.assets, source.assets);
   assert.deepEqual(source, original);
+});
+
+test("adds a bypassed exact-hash NAM stage after the supported graph without changing existing bindings", () => {
+  const source = fixture();
+  source.schema_version = 11;
+  const original = structuredClone(source);
+  const addedAsset = {
+    id: "asset-2",
+    kind: "nam_model",
+    path: `models/${"b".repeat(64)}.nam`,
+    sha256: "b".repeat(64),
+    provenance: {
+      origin: "user-confirmed model origin",
+      license: "user-confirmed license",
+      attribution: "user-confirmed attribution",
+    },
+  };
+  const result = insertBrowserPresetNamStage(source, {
+    stageId: "stage-nam-2",
+    asset: addedAsset,
+  });
+  const addedStage = result.stages.at(-1);
+  const parameter = (id) => addedStage.parameters.find((entry) => entry.id === id);
+  assert.equal(result.stages.length, 3);
+  assert.equal(addedStage.effect_id, "nam-amp");
+  assert.equal(addedStage.enabled, false);
+  assert.equal(parameter("model").type, "asset");
+  assert.equal(parameter("model").value, addedAsset.id);
+  assert.equal(parameter("model_quality").value, "full");
+  assert.equal(parameter("model_quality_sha256").value, addedAsset.sha256);
+  assert.equal(parameter("input_compensation_db").value, 0);
+  assert.equal(result.assets.length, 2);
+  assert.deepEqual(result.assets[0], original.assets[0]);
+  assert.deepEqual(result.assets[1], addedAsset);
+  assert.deepEqual(result.scenes, original.scenes);
+  assert.deepEqual(source, original);
+});
+
+test("rejects NAM insertion when schema, stage count, hash, provenance, or identity is invalid", () => {
+  const asset = {
+    id: "asset-new",
+    kind: "nam_model",
+    path: `models/${"b".repeat(64)}.nam`,
+    sha256: "b".repeat(64),
+    provenance: { origin: "origin", license: "license", attribution: "attribution" },
+  };
+  const source = fixture();
+  source.schema_version = 11;
+  const full = structuredClone(source);
+  for (let index = full.stages.length; index < 13; index += 1) {
+    full.stages.push({
+      id: `stage-extra-${index}`,
+      effect_id: "multiband-compressor",
+      effect_version: 1,
+      enabled: false,
+      parameters: [],
+    });
+  }
+  const overfull = structuredClone(source);
+  const second = structuredClone(source.stages[1]);
+  second.id = "stage-nam-2";
+  second.parameters[0].value = "asset-1";
+  overfull.stages.push(second);
+  for (const [documentValue, addition, pattern] of [
+    [{ ...source, schema_version: 6 }, { stageId: "stage-nam-2", asset }, /schema/u],
+    [full, { stageId: "stage-nam-2", asset }, /13 stages/u],
+    [overfull, { stageId: "stage-nam-3", asset }, /two NAM stages/u],
+    [source, { stageId: "stage-nam-2", asset: { ...asset, sha256: "bad" } }, /asset/u],
+    [source, { stageId: "stage-nam-2", asset: { ...asset, provenance: { ...asset.provenance, license: " " } } }, /provenance/u],
+    [source, { stageId: "stage-mbc-1", asset }, /already exists/u],
+  ]) {
+    assert.throws(() => insertBrowserPresetNamStage(documentValue, addition), pattern);
+  }
+  assert.equal(source.stages.length, 2);
+  assert.equal(source.assets.length, 1);
 });
 
 test("rejects unsupported or duplicate stage insertions without mutation", () => {

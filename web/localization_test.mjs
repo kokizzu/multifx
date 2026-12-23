@@ -200,7 +200,7 @@ test("custom pack count is bounded and an existing locale can be refreshed", () 
 test("aggregate storage limit rejects an import without changing the last valid pack", () => {
   const catalog = createLocaleCatalog({ storage: memoryStorage() });
   const allMessages = Object.fromEntries(
-    Object.keys(catalog.available[0].messages).map((key) => [key, "x".repeat(10)]),
+    Object.keys(catalog.available[0].messages).map((key) => [key, "x".repeat(8)]),
   );
   let rejectedForAggregateSize = false;
   for (let index = 0; index < 8; index += 1) {

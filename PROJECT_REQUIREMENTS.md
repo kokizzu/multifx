@@ -57,6 +57,13 @@ latency, and memory reporting aligned across the interface and DSP.
   edit and persistence path adds 0% audio-callback DSP, 0 B callback audio
   memory, no endpoint/inter-effect conversion, and no playback latency; an
   explicit Apply remains on the existing prepared Worklet transition path.
+  From a verified model already in the browser-local library, the editor can
+  also add a new bypassed NAM stage to a separate saved-preset copy when the
+  graph and two-slot limits allow it. Require exact SHA-256, user-entered
+  provenance, and a unique stable stage ID; preserve existing stages, scene
+  bindings, and attachments. Reject missing or mismatched models before Apply
+  changes audio. This copy-edit path adds no callback DSP, callback audio
+  memory, PCM conversion, or playback latency.
   Deduplicate identical local model bytes by hash and keep those bytes in the
   local library rather than shared preset JSON. Restore or prewarm models only
   while playback is stopped. Apply preset and scene changes at a Worklet
