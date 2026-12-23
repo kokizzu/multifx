@@ -9385,8 +9385,19 @@ async function runDeformerPracticeBrowserSelfTest() {
       "Selecting the electric-guitar stem did not load its aligned WAV in the player.");
     assert(activeSource && workletNode && !activeMicrophoneStream,
       "The isolated stem did not start through the normal local-file Play chain.");
+    await waitFor(() => {
+      const meter = findLastNonSilentInputMeter();
+      return meter && meter.input.peak > 0 && meter.output.peak > 0 &&
+        meter.input.invalidSamples === 0 && meter.output.invalidSamples === 0;
+    }, "The isolated electric-guitar stem did not produce finite, non-silent processed-chain output.");
+    const isolatedStemMeter = findLastNonSilentInputMeter();
+    assert(isolatedStemMeter && isolatedStemMeter.input.peak > 0 &&
+      isolatedStemMeter.output.peak > 0 && isolatedStemMeter.input.invalidSamples === 0 &&
+      isolatedStemMeter.output.invalidSamples === 0,
+    "Playing the isolated electric-guitar stem did not produce finite, non-silent processed-chain output.");
     assert(deformerSession.id === sourceSessionId,
       "Isolating a stem unexpectedly replaced the separation session.");
+    const workletBeforeLoop = workletNode;
 
     await new Promise((resolve) => setTimeout(resolve, 80));
     practiceLoopMarkAButton.click();
@@ -9398,6 +9409,69 @@ async function runDeformerPracticeBrowserSelfTest() {
     practiceLoopToggleButton.click();
     assert(practiceLoopEnabled && practiceLoopToggleButton.getAttribute("aria-pressed") === "true",
       "A–B looping could not be enabled for the isolated guitar stem.");
+    playButton.click();
+    await waitFor(() => activeSource && audioStatus.textContent.trim() === "Playing processed chain",
+      "The Play control did not restart the isolated guitar stem through the processed chain.");
+    await waitFor(() => {
+      const meter = readLatestMeters();
+      return meter && meter.input.peak > 0 && meter.output.peak > 0;
+    }, "The isolated guitar stem did not produce audio after A–B loop playback started.");
+
+    const loopSource = activeSource;
+    const loopWorklet = workletNode;
+    assert(loopSource && loopSource.loop && loopWorklet === workletBeforeLoop &&
+      loopSource.loopStart === practiceLoopStartSeconds &&
+      loopSource.loopEnd === practiceLoopEndSeconds,
+    "A–B playback did not retain the marked stem source, exact loop points, and existing Worklet.");
+    let sourceEndedEvents = 0;
+    loopSource.addEventListener("ended", () => { sourceEndedEvents += 1; });
+    const loopLength = practiceLoopEndSeconds - practiceLoopStartSeconds;
+    const positions = [];
+    let wraps = 0;
+    let previousPosition = null;
+    const runForMs = Math.max(500, Math.ceil(loopLength * 3000) + 120);
+    let meterSequence = Math.max(0, Atomics.load(stats, 0) - 1);
+    let checkedBlockCount = 0;
+    let silentOrInvalidBlocks = 0;
+    let minimumOutputBlockPeak = Number.POSITIVE_INFINITY;
+    let meterRingOverrun = false;
+    const collectLoopMeters = () => {
+      const endSequence = Atomics.load(stats, 0);
+      if (endSequence - meterSequence > STATS_RING_BLOCKS) {
+        meterRingOverrun = true;
+        meterSequence = endSequence - STATS_RING_BLOCKS;
+      }
+      for (; meterSequence < endSequence; meterSequence += 1) {
+        const meter = readMetersAtSequence(meterSequence);
+        checkedBlockCount += 1;
+        if (!meter || meter.frames <= 0 || meter.input.peak <= 0 || meter.output.peak <= 0 ||
+            meter.input.invalidSamples !== 0 || meter.output.invalidSamples !== 0) {
+          silentOrInvalidBlocks += 1;
+        } else {
+          minimumOutputBlockPeak = Math.min(minimumOutputBlockPeak, meter.output.peak);
+        }
+      }
+    };
+    const loopDeadline = performance.now() + runForMs;
+    while (performance.now() < loopDeadline) {
+      assert(activeSource === loopSource && workletNode === loopWorklet,
+        "The isolated stem source or Worklet changed at an A–B boundary.");
+      const position = currentPlaybackPosition();
+      positions.push(position);
+      if (previousPosition !== null && position < previousPosition - loopLength * 0.5) wraps += 1;
+      previousPosition = position;
+      collectLoopMeters();
+      await new Promise((resolve) => setTimeout(resolve, 8));
+    }
+    collectLoopMeters();
+    assert(wraps >= 2,
+      `The isolated stem did not cross at least two A–B boundaries (wraps ${wraps}).`);
+    assert(sourceEndedEvents === 0,
+      "The isolated stem source ended while its A–B loop was active.");
+    assert(stats && statsFloats && checkedBlockCount >= 10 && !meterRingOverrun,
+      `The output meter ring could not cover the isolated-stem loop (${checkedBlockCount} blocks).`);
+    assert(silentOrInvalidBlocks === 0,
+      `The isolated A–B loop had ${silentOrInvalidBlocks} silent or invalid processed blocks.`);
 
     testResult.dataset.status = "passed";
     testResult.textContent = JSON.stringify({
@@ -9410,6 +9484,14 @@ async function runDeformerPracticeBrowserSelfTest() {
       frames: decodedAudio.length,
       workletReady: Boolean(workletNode),
       alignedABLoopEnabled: practiceLoopEnabled,
+      loopLengthSeconds: loopLength,
+      observedWraps: wraps,
+      sameSourceAcrossLoopBoundaries: true,
+      sameWorkletAcrossStemAndLoop: true,
+      checkedAudioBlocks: checkedBlockCount,
+      silentOrInvalidBlocks,
+      minimumOutputBlockPeak,
+      sourceEndedEventsDuringLoop: sourceEndedEvents,
     });
     document.title = "PASS · DeFormer practice";
   } catch (error) {
