@@ -860,6 +860,8 @@ struct PresetGraphRuntime::Impl final {
             "makeup_db", "mix"};
         constexpr std::array<std::string_view, 3> delay_parameters{
             "time_ms", "feedback", "mix"};
+        constexpr std::array<std::string_view, 4> delay_v2_parameters{
+            "time_ms", "feedback", "mix", "stereo_wet_width"};
         constexpr std::array<std::string_view, 5> dattorro_parameters{
             "mode", "time_seconds", "predelay_ms", "color_percent",
             "mix_percent"};
@@ -880,6 +882,8 @@ struct PresetGraphRuntime::Impl final {
                 !(stage.effect_id == "nam-amp" &&
                   stage.effect_version == 2U) &&
                 !(stage.effect_id == "multiband-compressor" &&
+                  stage.effect_version == 2U) &&
+                !(stage.effect_id == "delay" &&
                   stage.effect_version == 2U)) {
                 error = "unsupported effect version for '" + stage.effect_id + "'";
                 return nullptr;
@@ -1113,10 +1117,16 @@ struct PresetGraphRuntime::Impl final {
                 drive->set_parameters(parameters);
                 effect = std::move(drive);
             } else if (stage.effect_id == "delay") {
-                if (!only_parameters(stage, delay_parameters, error)) return nullptr;
+                const bool version_two = stage.effect_version == 2U;
+                if (!only_parameters(
+                        stage, version_two
+                            ? std::span<const std::string_view>{delay_v2_parameters}
+                            : std::span<const std::string_view>{delay_parameters},
+                        error)) return nullptr;
                 float time_ms = 350.0F;
                 float feedback = 0.25F;
                 float mix = 0.25F;
+                float stereo_wet_width = Delay::default_stereo_wet_width;
                 if (!parameter_value(stage, "time_ms", 350.0,
                                     kMinimumDelayMs, kMaximumDelayMs,
                                     time_ms, error) ||
@@ -1124,6 +1134,13 @@ struct PresetGraphRuntime::Impl final {
                                     kMaximumFeedback, feedback, error) ||
                     !parameter_value(stage, "mix", 0.25, 0.0, 1.0,
                                     mix, error)) return nullptr;
+                if (version_two &&
+                    !parameter_value(
+                        stage, "stereo_wet_width",
+                        Delay::default_stereo_wet_width,
+                        Delay::minimum_stereo_wet_width,
+                        Delay::maximum_stereo_wet_width,
+                        stereo_wet_width, error)) return nullptr;
                 if (stage.enabled) {
                     const double delay_frames = std::ceil(
                         static_cast<double>(sample_rate_hz) *
@@ -1143,6 +1160,10 @@ struct PresetGraphRuntime::Impl final {
                 // fixed two-second allocation for short-delay presets.
                 effect = std::make_unique<Delay>(
                     sample_rate_hz, channels, time_ms, time_ms, feedback, mix);
+                if (version_two) {
+                    static_cast<Delay*>(effect.get())
+                        ->configure_stereo_wet_width(stereo_wet_width);
+                }
             } else if (stage.effect_id == "dattorro-reverb") {
                 if (!only_parameters(stage, dattorro_parameters, error)) {
                     return nullptr;

@@ -2353,6 +2353,18 @@ bool parse_wasapi_live_host_options(
             standard_delay_option_seen = true;
             continue;
         }
+        if (option == "--delay-stereo-wet-width-percent") {
+            float value = 0.0F;
+            if (argument >= arguments.size() ||
+                !parse_float(arguments[argument++], value) ||
+                value < 0.0F || value > 200.0F) {
+                error = "--delay-stereo-wet-width-percent must be within 0..200%";
+                return false;
+            }
+            parsed.standard_delay.stereo_wet_width_percent = value;
+            standard_delay_option_seen = true;
+            continue;
+        }
         if (option == "--delay-tempo-sync") {
             bool enabled = false;
             if (argument >= arguments.size() ||

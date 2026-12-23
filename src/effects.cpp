@@ -339,6 +339,27 @@ void Delay::configure(float delay_ms, float feedback, float mix) noexcept {
     retarget_parameters();
 }
 
+void Delay::configure_stereo_wet_width(float width) noexcept {
+    if (!std::isfinite(width)) return;
+    const float bounded_width = std::clamp(
+        width, minimum_stereo_wet_width, maximum_stereo_wet_width);
+    if (bounded_width == target_stereo_wet_width_ &&
+        stereo_wet_width_ramp_remaining_ > 0) {
+        return;
+    }
+    target_stereo_wet_width_ = bounded_width;
+    if (parameter_ramp_total_ <= 1 || bounded_width == stereo_wet_width_) {
+        stereo_wet_width_ = bounded_width;
+        stereo_wet_width_step_ = 0.0F;
+        stereo_wet_width_ramp_remaining_ = 0;
+        return;
+    }
+    stereo_wet_width_ramp_remaining_ = parameter_ramp_total_;
+    stereo_wet_width_step_ =
+        (bounded_width - stereo_wet_width_) /
+        static_cast<float>(stereo_wet_width_ramp_remaining_);
+}
+
 float Delay::target_effective_mix() const noexcept {
     const float offset = global_mix_offset_enabled_ ? global_mix_offset_ : 0.0F;
     return std::clamp(target_mix_ + offset, 0.0F, 1.0F);
@@ -906,6 +927,14 @@ void Delay::advance_ramps() noexcept {
             mix_step_ = 0.0F;
         }
     }
+    if (stereo_wet_width_ramp_remaining_ > 0) {
+        stereo_wet_width_ += stereo_wet_width_step_;
+        --stereo_wet_width_ramp_remaining_;
+        if (stereo_wet_width_ramp_remaining_ == 0) {
+            stereo_wet_width_ = target_stereo_wet_width_;
+            stereo_wet_width_step_ = 0.0F;
+        }
+    }
     if (bbd_ramp_remaining_ > 0) {
         bbd_mix_ += bbd_mix_step_;
         --bbd_ramp_remaining_;
@@ -995,6 +1024,10 @@ void Delay::process(std::span<float> interleaved, std::uint16_t channels) noexce
             classic_wet + amount * (equal_power_wet - classic_wet)};
     };
     const bool use_bbd_mod_mix = bbd_mod_mix_ > 0.0F;
+    const bool use_stereo_wet_width = channels_ == 2U &&
+        (stereo_wet_width_ != default_stereo_wet_width ||
+         target_stereo_wet_width_ != default_stereo_wet_width ||
+         stereo_wet_width_ramp_remaining_ > 0U);
     std::array<float, 2> mod_mix_coefficients{};
     std::array<std::array<float, 2>, 2> mod_dual_mix_coefficients{};
     if (use_bbd_mod_mix) {
@@ -1026,6 +1059,7 @@ void Delay::process(std::span<float> interleaved, std::uint16_t channels) noexce
                   static_cast<float>(delay_transition_total_);
         std::array<float, 2> multitap_feedback_taps{};
         std::array<float, 2> multitap_output{};
+        std::array<float, 2> stereo_wet_output{};
         const float multitap_weight = std::clamp(multitap_route_mix_, 0.0F, 1.0F);
         if (routed_path && (multitap_weight > 0.0F || multitap_route_ramp_remaining_ > 0)) {
             float feedback_level_sum = 0.0F;
@@ -1060,7 +1094,48 @@ void Delay::process(std::span<float> interleaved, std::uint16_t channels) noexce
                 }
             }
         }
-        if (!routed_path) {
+        if (!routed_path && use_stereo_wet_width) {
+            std::array<float, 2> inputs;
+            std::array<float, 2> delayed;
+            for (std::uint16_t channel = 0; channel < 2U; ++channel) {
+                const std::size_t input_index = frame * 2U + channel;
+                inputs[channel] = std::isfinite(interleaved[input_index])
+                    ? interleaved[input_index] : 0.0F;
+                const float new_delay = read_delay(delay_samples_, channel);
+                if (delay_transition_remaining_ > 0) {
+                    const float old_delay = read_fractional_delay(
+                        transition_from_delay_samples_, channel);
+                    delayed[channel] = old_delay +
+                        (new_delay - old_delay) * transition_progress;
+                } else {
+                    delayed[channel] = new_delay;
+                }
+            }
+            const double dry_gain = use_bbd_mod_mix
+                ? static_cast<double>(mod_mix_coefficients[0])
+                : 1.0 - static_cast<double>(mix_);
+            const double wet_gain = use_bbd_mod_mix
+                ? static_cast<double>(mod_mix_coefficients[1])
+                : static_cast<double>(mix_);
+            const double wet_left = static_cast<double>(delayed[0]) * wet_gain;
+            const double wet_right = static_cast<double>(delayed[1]) * wet_gain;
+            const double wet_mid = (wet_left + wet_right) * 0.5;
+            const double wet_side = (wet_left - wet_right) * 0.5 *
+                static_cast<double>(stereo_wet_width_);
+            interleaved[frame * 2U] = bound(
+                static_cast<double>(inputs[0]) * dry_gain + wet_mid + wet_side);
+            interleaved[frame * 2U + 1U] = bound(
+                static_cast<double>(inputs[1]) * dry_gain + wet_mid - wet_side);
+            for (std::uint16_t channel = 0; channel < 2U; ++channel) {
+                const std::size_t write_index =
+                    write_frame_ * storage_channels_ + channel;
+                const double feedback_value =
+                    static_cast<double>(inputs[channel]) +
+                    static_cast<double>(delayed[channel]) * feedback_;
+                storage_[write_index] = shape_delay_feedback(
+                    bound(feedback_value), channel);
+            }
+        } else if (!routed_path) {
             for (std::uint16_t channel = 0; channel < channels_; ++channel) {
                 const std::size_t input_index = frame * channels_ + channel;
                 const std::size_t write_index = write_frame_ * storage_channels_ + channel;
@@ -1160,6 +1235,19 @@ void Delay::process(std::span<float> interleaved, std::uint16_t channels) noexce
                     static_cast<double>(dual_weight) * dual_output +
                     static_cast<double>(multitap_weight) * multitap_output_channel;
                 interleaved[frame * 2 + channel] = bound(output_value);
+                if (use_stereo_wet_width) {
+                    const float wet_mix = use_bbd_mod_mix
+                        ? mod_mix_coefficients[1]
+                        : mix_;
+                    const float dual_wet_mix = use_bbd_mod_mix
+                        ? mod_dual_mix_coefficients[channel][1]
+                        : dual_mix_[channel];
+                    stereo_wet_output[channel] =
+                        normal_weight * normal_taps[channel] * wet_mix +
+                        ping_weight * ping_pong_taps[channel] * wet_mix +
+                        dual_weight * dual_taps[channel] * dual_wet_mix +
+                        multitap_weight * multitap_output[channel] * wet_mix;
+                }
 
                 const float normal_feedback = inputs[channel] +
                                               normal_taps[channel] * feedback_;
@@ -1243,6 +1331,19 @@ void Delay::process(std::span<float> interleaved, std::uint16_t channels) noexce
                 storage_[write_frame_ * storage_channels_ + line] =
                     shape_delay_feedback(bound(feedback_value), line);
             }
+        }
+        if (routed_path && use_stereo_wet_width &&
+            stereo_wet_width_ != default_stereo_wet_width) {
+            const double side =
+                (static_cast<double>(stereo_wet_output[0]) -
+                 static_cast<double>(stereo_wet_output[1])) * 0.5;
+            const double side_delta =
+                side * static_cast<double>(stereo_wet_width_ -
+                                           default_stereo_wet_width);
+            interleaved[frame * 2] = bound(
+                static_cast<double>(interleaved[frame * 2]) + side_delta);
+            interleaved[frame * 2 + 1] = bound(
+                static_cast<double>(interleaved[frame * 2 + 1]) - side_delta);
         }
         write_frame_ = write_frame_ + 1 == capacity_frames_ ? 0 : write_frame_ + 1;
         advance_ramps();
@@ -1369,6 +1470,9 @@ void Delay::reset() noexcept {
     bypassed_cleared_ = false;
     feedback_ = target_feedback_;
     mix_ = target_effective_mix();
+    stereo_wet_width_ = target_stereo_wet_width_;
+    stereo_wet_width_step_ = 0.0F;
+    stereo_wet_width_ramp_remaining_ = 0;
     feedback_step_ = 0.0F;
     mix_step_ = 0.0F;
     parameter_ramp_remaining_ = 0;

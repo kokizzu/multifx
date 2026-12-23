@@ -965,6 +965,40 @@ void test_delay_tail_and_bounded_memory() {
             "long-delay graph is reclaimed after its delayed echo");
 }
 
+void test_stereo_wet_width_is_versioned_and_applied_by_saved_graph() {
+    auto preset = document("preset.delay-width", {
+        stage("stage.delay", "delay", true,
+              {number("time_ms", 1.0), number("feedback", 0.0),
+               number("mix", 1.0), number("stereo_wet_width", 0.0)})});
+    preset.stages.front().effect_version = 2U;
+
+    PresetGraphRuntime runtime;
+    std::string error;
+    require(runtime.configure(48000.0F, 2U, 128U, error) &&
+                runtime.load_initial(preset, {}, error),
+            "version 2 delay stage with wet-width parameter loads");
+    std::array<float, 256U> input{};
+    std::array<float, 256U> output{};
+    for (std::size_t block = 0U; block < 5U; ++block) {
+        require(runtime.process(input, output),
+                "delay width finishes its initial parameter ramp");
+    }
+    input[0] = 1.0F;
+    require(runtime.process(input, output),
+            "version 2 delay processes an asymmetric stereo impulse");
+    require(std::abs(output[96U] - 0.5F) < 1.0e-5F &&
+                std::abs(output[97U] - 0.5F) < 1.0e-5F,
+            "saved version 2 width centers wet-only delayed stereo output");
+
+    auto invalid_v1 = preset;
+    invalid_v1.id = "preset.delay-width-v1";
+    invalid_v1.stages.front().effect_version = 1U;
+    require(!runtime.request(invalid_v1, {}, GraphTailPolicy::cut(), error),
+            "version 1 delay rejects a version 2 width parameter");
+    require(runtime.active_preset_id() == "preset.delay-width",
+            "invalid version 1 delay leaves the active graph unchanged");
+}
+
 void test_dattorro_scene_choice_memory_and_validation() {
     auto preset = document("preset.dattorro", {dattorro_stage()});
     Scene plate;
@@ -3507,6 +3541,7 @@ int main() {
         test_removed_stage_handoff_is_gapless_and_allocation_free();
         test_maximum_capacity_guitar_preset_and_effect_switches_are_gapless();
         test_delay_tail_and_bounded_memory();
+        test_stereo_wet_width_is_versioned_and_applied_by_saved_graph();
         test_dattorro_scene_choice_memory_and_validation();
         test_host_tail_budget_matches_runtime_float_values();
         test_dattorro_gapless_tail_aware_graph_switch();

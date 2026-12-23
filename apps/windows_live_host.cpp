@@ -227,6 +227,7 @@ void print_usage(const char* executable) {
                  " [--rhythm-tap-mono on|off]"
                  " [--delay-tempo-sync on|off] [--delay-tempo-bpm 20..300]"
                  " [--delay-time-ms 1..16000]"
+                 " [--delay-stereo-wet-width-percent 0..200]"
                  " [--delay-tap-division <note-division>]"
                  " [--delay-repeat-filters on|off]"
                  " [--delay-low-cut-hz 20..1000] [--delay-high-cut-hz 2000..20000]"
@@ -1341,6 +1342,8 @@ int main(int argc, char** argv) {
                   << processor.standard_delay_time_ms()
                   << ", effect-state-bytes="
                   << processor.standard_delay_memory_bytes()
+                  << ", stereo-wet-width-percent="
+                  << options.standard_delay.stereo_wet_width_percent
                   << ", tempo_sync="
                   << (options.standard_delay.tempo_sync ? "on" : "off")
                   << ", tempo_bpm=" << options.standard_delay.tempo_bpm

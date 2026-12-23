@@ -2074,6 +2074,8 @@ bool WasapiLiveEffectProcessor::configure_runtime(
                 sample_rate, processing_channels,
                 standard_delay_maximum_ms,
                 standard_delay_config_.delay_time_ms);
+            prepared_standard_delay->configure_stereo_wet_width(
+                standard_delay_config_.stereo_wet_width_percent * 0.01F);
             if (standard_delay_config_.tempo_sync) {
                 prepared_standard_delay->configure_tempo(
                     standard_delay_config_.tempo_bpm,

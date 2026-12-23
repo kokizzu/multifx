@@ -1026,6 +1026,13 @@ class TabletFxProcessor extends AudioWorkletProcessor {
        }
       const delay = parameters.delay || [350, 0.25, 0.25];
       module._tf_chain_set_delay(this.chain, ...delay);
+      const delayStereoWetWidth = Number(
+        parameters.delayStereoWetWidth ?? 1,
+      );
+      module._tf_chain_set_delay_stereo_wet_width(
+        this.chain,
+        Number.isFinite(delayStereoWetWidth) ? delayStereoWetWidth : 1,
+      );
       const delayRepeatFilters = parameters.delayRepeatFilters || [0, 120, 6000];
       module._tf_chain_set_delay_repeat_filters(
         this.chain, delayRepeatFilters[0], delayRepeatFilters[1],
@@ -1547,9 +1554,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       ));
     const fullShapeRequired =
       (schemaKind === "preset" && schemaVersion === 11) ||
-      (schemaKind === "scene" && schemaVersion === 18);
+      (schemaKind === "scene" && schemaVersion >= 18 && schemaVersion <= 19);
     const fullShapeAllowed = !schemaKind || (
-      schemaKind === "preset" ? schemaVersion === 11 : schemaVersion === 18
+      schemaKind === "preset" ? schemaVersion === 11
+        : schemaVersion >= 18 && schemaVersion <= 19
     );
     const hasFullShape = hasExactKeys(MULTIBAND_COMPRESSOR_PARAMETER_IDS);
     if ((fullShapeRequired && !hasFullShape) ||
@@ -3445,6 +3453,16 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       });
       return;
     }
+    if (message.type === "test-delay-stereo-wet-width-state") {
+      const ready = this.module && this.chain;
+      this.port.postMessage({
+        type: "test-delay-stereo-wet-width-state-result",
+        token: message.token,
+        stereoWetWidth: ready
+          ? this.module._tf_chain_delay_stereo_wet_width(this.chain) : 1,
+      });
+      return;
+    }
     if (message.type === "active") {
       this.active = Boolean(message.value);
       if (Number.isSafeInteger(message.token)) {
@@ -3643,6 +3661,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
             value >= minimum && value <= maximum;
         });
       const delayKeys = ["time_ms", "feedback", "mix"];
+      const delayV2Keys = [...delayKeys, "stereo_wet_width"];
       const gruntBoostKeys = ["gain_db"];
       const dattorroValues = stageParameters?.["dattorro-reverb"];
       const envelopeWahParameters = stageParameters?.["envelope-wah"];
@@ -3665,6 +3684,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       const cleanBoostDb = hasObject(stageParameters?.["clean-boost"])
         ? stageParameters["clean-boost"].gain_db : Number.NaN;
       const delay = stageParameters?.delay;
+      const delayStereoWetWidth = hasObject(delay) &&
+        Object.prototype.hasOwnProperty.call(delay, "stereo_wet_width")
+        ? delay.stereo_wet_width : 1;
       const gruntBoost = stageParameters?.["grunt-boost-project-authored"];
       const gruntBoostDb = hasObject(gruntBoost)
         ? gruntBoost.gain_db : Number.NaN;
@@ -3890,7 +3912,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       if (accepted && (!stageParameterShapeValid ||
           !compressorValid ||
           !hasExactKeys(stageParameters["clean-boost"], cleanBoostKeys) ||
-          !hasExactKeys(delay, delayKeys) ||
+          !(hasExactKeys(delay, delayKeys) ||
+            hasExactKeys(delay, delayV2Keys)) ||
           !hasExactKeys(gruntBoost, gruntBoostKeys) ||
           typeof cleanBoostDb !== "number" || !Number.isFinite(cleanBoostDb) ||
           cleanBoostDb < 0 || cleanBoostDb > 24 ||
@@ -3900,6 +3923,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           delay.feedback < 0 || delay.feedback > 0.95 ||
           typeof delay.mix !== "number" || !Number.isFinite(delay.mix) ||
           delay.mix < 0 || delay.mix > 1 ||
+          typeof delayStereoWetWidth !== "number" ||
+          !Number.isFinite(delayStereoWetWidth) ||
+          delayStereoWetWidth < 0 || delayStereoWetWidth > 2 ||
           typeof gruntBoostDb !== "number" || !Number.isFinite(gruntBoostDb) ||
           gruntBoostDb < 0 || gruntBoostDb > 20 || !dattorroValid ||
           !envelopeWahValid || !guitarGraphicEQValid || !toneTiltValid ||
@@ -3957,6 +3983,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         this.module._tf_chain_set_clean_boost(this.chain, cleanBoostDb);
         this.module._tf_chain_set_delay(
           this.chain, delay.time_ms, delay.feedback, delay.mix,
+        );
+        this.module._tf_chain_set_delay_stereo_wet_width(
+          this.chain, delayStereoWetWidth,
         );
         this.module._tf_chain_set_grunt_boost(this.chain, gruntBoostDb);
         this.module._tf_chain_set_dattorro_reverb(
@@ -4221,7 +4250,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       );
       const sourceSchemaVersionValid = !hasSourceSchemaVersion ||
         (Number.isInteger(sourceSchemaVersion) &&
-         sourceSchemaVersion >= 1 && sourceSchemaVersion <= 18);
+         sourceSchemaVersion >= 1 && sourceSchemaVersion <= 19);
       let parametersValid = sourceSchemaVersionValid && !hasParameters;
       if (sourceSchemaVersionValid && hasParameters &&
           message.type === "apply-effect-scene" &&
@@ -4384,16 +4413,32 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         }
         if (parametersValid && effectIds.includes("delay")) {
           standardDelayParameters = requestedParameters.delay;
-          const expectedKeys = [
+          const legacyKeys = [
             "time_ms", "feedback", "mix", "tempo_sync", "bpm", "division",
           ];
-          const hasExactKeys = standardDelayParameters !== null &&
+          const expectedKeys = [...legacyKeys, "stereo_wet_width"];
+          const hasObject = standardDelayParameters !== null &&
+            typeof standardDelayParameters === "object" &&
+            !Array.isArray(standardDelayParameters);
+          const hasExactKeys = hasObject && (
+            (Object.keys(standardDelayParameters).length === expectedKeys.length &&
+             expectedKeys.every((key) => Object.prototype.hasOwnProperty.call(
+               standardDelayParameters, key,
+             ))) ||
+            ((!hasSourceSchemaVersion || sourceSchemaVersion < 19) &&
+             Object.keys(standardDelayParameters).length === legacyKeys.length &&
+             legacyKeys.every((key) => Object.prototype.hasOwnProperty.call(
+               standardDelayParameters, key,
+             )))
+          );
+          const hasStereoWetWidth = standardDelayParameters !== null &&
             typeof standardDelayParameters === "object" &&
             !Array.isArray(standardDelayParameters) &&
-            Object.keys(standardDelayParameters).length === expectedKeys.length &&
-            expectedKeys.every((key) => Object.prototype.hasOwnProperty.call(
-              standardDelayParameters, key,
-            ));
+            Object.prototype.hasOwnProperty.call(
+              standardDelayParameters, "stereo_wet_width",
+            );
+          const stereoWetWidth = hasStereoWetWidth
+            ? standardDelayParameters.stereo_wet_width : 1;
           const feedbackScaled = typeof standardDelayParameters?.feedback === "number"
             ? standardDelayParameters.feedback * 100 : Number.NaN;
           const mixScaled = typeof standardDelayParameters?.mix === "number"
@@ -4420,7 +4465,18 @@ class TabletFxProcessor extends AudioWorkletProcessor {
             typeof standardDelayParameters.division === "number" &&
             Number.isInteger(standardDelayParameters.division) &&
             standardDelayParameters.division >= 0 &&
-            standardDelayParameters.division <= 13;
+            standardDelayParameters.division <= 13 &&
+            typeof stereoWetWidth === "number" &&
+            Number.isFinite(stereoWetWidth) &&
+            stereoWetWidth >= 0 && stereoWetWidth <= 2 &&
+            (hasStereoWetWidth || !hasSourceSchemaVersion ||
+             sourceSchemaVersion < 19);
+          if (hasStandardDelayParameters && !hasStereoWetWidth) {
+            standardDelayParameters = {
+              ...standardDelayParameters,
+              stereo_wet_width: 1,
+            };
+          }
           parametersValid = hasStandardDelayParameters;
         }
         if (parametersValid && effectIds.includes("tone-tilt")) {
@@ -4648,6 +4704,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
             standardDelayParameters.mix,
           );
         }
+        this.module._tf_chain_set_delay_stereo_wet_width(
+          this.chain, standardDelayParameters.stereo_wet_width,
+        );
       }
       if (accepted && hasToneTiltParameters) {
         this.module._tf_chain_set_shelf_tilt_eq(
@@ -4731,7 +4790,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         const fullParameters = this.multibandCompressorParametersFromValues(
           multibandCompressorValues,
         );
-        const fullSnapshot = sourceSchemaVersion === 18 ||
+        const fullSnapshot = sourceSchemaVersion >= 18 ||
           Object.keys(requestedParameters["multiband-compressor"]).length ===
             MULTIBAND_COMPRESSOR_PARAMETER_IDS.length;
         const responseParameters = fullSnapshot
@@ -5951,6 +6010,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         this.module._tf_chain_set_delay(this.chain, delay.delayMs,
           delay.feedback, delay.mix);
       }
+      this.module._tf_chain_set_delay_stereo_wet_width(
+        this.chain, Number(delay.stereoWetWidth ?? 1),
+      );
       this.module._tf_chain_set_delay_global_mix(
         this.chain, delay.globalMixEnabled ? 1 : 0, delay.globalMixOffset,
       );

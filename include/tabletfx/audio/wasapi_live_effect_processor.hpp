@@ -198,6 +198,10 @@ struct WasapiStandardDelayConfig {
     bool repeat_filters_enabled = false;
     float repeat_low_cut_hz = 120.0F;
     float repeat_high_cut_hz = 6000.0F;
+    // Project-authored wet mid/side width. 100% preserves the wet stereo
+    // field; 0% centers it and 200% doubles its side signal. Kept last so
+    // existing positional aggregate initializers retain their field order.
+    float stereo_wet_width_percent = 100.0F;
 };
 
 struct WasapiPhraseLooperConfig {

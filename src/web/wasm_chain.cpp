@@ -4654,6 +4654,16 @@ public:
             ->configure(delay_ms, feedback, mix);
     }
 
+    void configure_delay_stereo_wet_width(float width) noexcept {
+        static_cast<tabletfx::Delay*>(effects_[21].effect.get())
+            ->configure_stereo_wet_width(width);
+    }
+
+    [[nodiscard]] float delay_stereo_wet_width() const noexcept {
+        return static_cast<const tabletfx::Delay*>(effects_[21].effect.get())
+            ->stereo_wet_width();
+    }
+
     void configure_delay_repeat_filters(bool enabled, float low_cut_hz,
                                         float high_cut_hz) noexcept {
         static_cast<tabletfx::Delay*>(effects_[21].effect.get())
@@ -12572,6 +12582,19 @@ TABLETFX_WASM_EXPORT void tf_chain_set_delay(void* opaque, float delay_ms,
     if (opaque != nullptr) {
         as_chain(opaque)->configure_delay(delay_ms, feedback, mix);
     }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_set_delay_stereo_wet_width(
+    void* opaque, float width) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->configure_delay_stereo_wet_width(width);
+    }
+}
+
+TABLETFX_WASM_EXPORT float tf_chain_delay_stereo_wet_width(
+    void* opaque) noexcept {
+    return opaque != nullptr
+        ? as_chain(opaque)->delay_stereo_wet_width() : 1.0F;
 }
 
 TABLETFX_WASM_EXPORT void tf_chain_set_delay_repeat_filters(

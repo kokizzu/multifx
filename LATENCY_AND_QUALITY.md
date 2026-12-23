@@ -1,5 +1,40 @@
 # Latency, quality, and DSP-load protocol
 
+## XRecer XR1 firmware 1.1 stereo-delay Width — project control (2026-12-23)
+
+XRecer's December 14 firmware 1.1 note says Width was added to every stereo
+delay, but publishes no units, bounds, default, signal position, or mono
+behavior. TabletFX's existing Standard Delay ID 21 now has a project-authored
+0–200% wet-only stereo side scale, 100% default, and a 10 ms parameter ramp.
+Mono processing and dry samples are unchanged. It adds no ring, audio buffer,
+or fixed latency; the native active object grows by 24 B to 848 B, while its
+48 kHz stereo ring remains 6,144,008 B. The native effect totals 6,144,856 B.
+The browser test reports 6,144,664 B active effect memory, 103,907,340 B chain
+memory, and a 120,848,384 B WASM heap; all remain unchanged while widths are
+edited and played. These are project resources and not XR1 DSP or memory
+figures.
+
+`make -s bench-standard-delay-range` ran three rounds on an AMD Ryzen 9 5950X
+Linux Release build at 48 kHz stereo, 128 frames (2.666667 ms per callback),
+with 3,000 warm-up and 20,000 measured callbacks per profile. The bench uses
+anti-phase stereo input so the side path is active. Values are the full
+Standard Delay processor's p95 elapsed time as a percentage of one callback
+budget, not the isolated marginal cost of Width:
+
+| Width | Run 1 p95 % | Run 2 p95 % | Run 3 p95 % | Allocations / misses |
+| ---: | ---: | ---: | ---: | ---: |
+| 0% | 0.214 | 0.125 | 0.128 | 0 / 0 in each 20,000 callbacks |
+| 100% default | 0.242 | 0.203 | 0.240 | 0 / 0 in each 20,000 callbacks |
+| 200% | 0.203 | 0.208 | 0.201 | 0 / 0 in each 20,000 callbacks |
+
+The measured full-Delay p95 range is 0.125–0.242% of budget. Paired p95
+differences versus 100% range from −0.112 to −0.028 percentage points at 0%,
+and −0.039 to +0.005 points at 200%; the sign and size vary, so no stable
+incremental CPU percentage can be isolated from scheduler and measurement
+noise. Browser HeadlessChrome verifies parameter delivery and local stereo
+guitar output, but its timing path does not isolate callback DSP CPU. Physical
+device timing and listening remain separate manual checks.
+
 ## Rotary Speaker project Tone control — 2026-12-23
 
 The project-authored Tone control is 0 dB by default, bounded to −12…+12 dB,

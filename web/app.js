@@ -1051,6 +1051,7 @@ const DEFAULT_PARAMETERS = {
     8000, 0, 0.707, 0, 12, 0],
   fiveBandEqBandEnabled: [true, true, true, true, true],
   delay: [350, 0.25, 0.25],
+  delayStereoWetWidth: 1,
   delayGlobalMix: [0, 0],
   delayTrailsOnBypass: false,
   delayRepeatFilters: [0, 120, 6000],
@@ -8137,6 +8138,12 @@ const delayFeedback = document.querySelector("#delay-feedback");
 const delayFeedbackValue = document.querySelector("#delay-feedback-value");
 const delayMix = document.querySelector("#delay-mix");
 const delayMixValue = document.querySelector("#delay-mix-value");
+const delayStereoWetWidth = document.querySelector(
+  "#delay-stereo-wet-width-percent",
+);
+const delayStereoWetWidthValue = document.querySelector(
+  "#delay-stereo-wet-width-value",
+);
 const delayRepeatFiltersEnabled = document.querySelector("#delay-repeat-filters-enabled");
 const delayRepeatLowCut = document.querySelector("#delay-repeat-low-cut-hz");
 const delayRepeatLowCutValue = document.querySelector("#delay-repeat-low-cut-hz-value");
@@ -10092,12 +10099,13 @@ function enabledEffects() {
   return [...document.querySelectorAll("[data-effect]")].map((box) => box.checked);
 }
 
-const EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v18";
+const EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v19";
 const LEGACY_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v10";
 const OLDER_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v6";
 const SECOND_OLDER_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v5";
 const OLDEST_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v1";
 const LEGACY_EFFECT_SCENE_STORAGE_KEYS = [
+  "tabletfx.effect-scenes.v18",
   "tabletfx.effect-scenes.v17",
   "tabletfx.effect-scenes.v16",
   "tabletfx.effect-scenes.v15",
@@ -10117,7 +10125,7 @@ const LEGACY_EFFECT_SCENE_STORAGE_KEYS = [
   OLDEST_EFFECT_SCENE_STORAGE_KEY,
 ];
 const EFFECT_SCENE_SLOT_COUNT = 8;
-const EFFECT_SCENE_SCHEMA_VERSION = 18;
+const EFFECT_SCENE_SCHEMA_VERSION = 19;
 const MAX_EFFECT_SCENE_IMPORT_BYTES = 65536;
 const GRUNT_BOOST_SCENE_EFFECT_ID = "grunt-boost-project-authored";
 const GRUNT_BOOST_SCENE_PARAMETER_ID = "gain_db";
@@ -10457,13 +10465,20 @@ function validateSavedGuitarGraphicEQSceneParameters(parameters) {
   };
 }
 
-function validateSavedStandardDelaySceneParameters(parameters) {
+function validateSavedStandardDelaySceneParameters(
+  parameters, storageSchemaVersion = EFFECT_SCENE_SCHEMA_VERSION,
+) {
   if (!isPlainRecord(parameters)) {
     throw new Error("Saved Standard Delay parameters must be a keyed object.");
   }
-  const expectedKeys = [
+  const legacyKeys = [
     "time_ms", "feedback", "mix", "tempo_sync", "bpm", "division",
   ];
+  const expectedKeys = storageSchemaVersion >= 19
+    ? [...legacyKeys, "stereo_wet_width"] : legacyKeys;
+  const stereoWetWidth = Object.prototype.hasOwnProperty.call(
+    parameters, "stereo_wet_width",
+  ) ? parameters.stereo_wet_width : 1;
   if (Object.keys(parameters).length !== expectedKeys.length ||
       expectedKeys.some((key) => !Object.prototype.hasOwnProperty.call(parameters, key))) {
     throw new Error("Saved Standard Delay parameters are incomplete or unsupported.");
@@ -10487,7 +10502,10 @@ function validateSavedStandardDelaySceneParameters(parameters) {
       parameters.bpm < 20 || parameters.bpm > 300 ||
       typeof parameters.division !== "number" ||
       !Number.isInteger(parameters.division) ||
-      parameters.division < 0 || parameters.division > 13) {
+      parameters.division < 0 || parameters.division > 13 ||
+      typeof stereoWetWidth !== "number" ||
+      !Number.isFinite(stereoWetWidth) || stereoWetWidth < 0 ||
+      stereoWetWidth > 2) {
     throw new Error("Saved Standard Delay values are outside their supported ranges.");
   }
   return {
@@ -10497,6 +10515,7 @@ function validateSavedStandardDelaySceneParameters(parameters) {
     tempo_sync: parameters.tempo_sync,
     bpm: parameters.bpm,
     division: parameters.division,
+    stereo_wet_width: stereoWetWidth,
   };
 }
 
@@ -10517,7 +10536,7 @@ function validateSavedToneTiltSceneParameters(parameters) {
 function validateSavedMultibandCompressorSceneParameters(
   parameters, schemaVersion,
 ) {
-  if (schemaVersion >= EFFECT_SCENE_SCHEMA_VERSION) {
+  if (schemaVersion >= 18) {
     const numericRanges = {
       low_mid_crossover_hz: [50, 5000],
       mid_high_crossover_hz: [100, 10000],
@@ -10609,7 +10628,7 @@ function validateSavedMultibandCompressorSceneParameters(
 }
 
 function defaultMultibandCompressorSceneParameters(schemaVersion) {
-  if (schemaVersion < 14 || schemaVersion >= EFFECT_SCENE_SCHEMA_VERSION) {
+  if (schemaVersion < 14 || schemaVersion >= 18) {
     return undefined;
   }
   const result = { peak_maximize: false };
@@ -10712,7 +10731,9 @@ function validateSavedThreeBandDriveSceneParameters(parameters) {
     [parameterId, parameters[parameterId]]));
 }
 
-function validateSavedEffectSceneParameters(parameters, schemaVersion) {
+function validateSavedEffectSceneParameters(
+  parameters, schemaVersion, storageSchemaVersion = schemaVersion,
+) {
   if (!isPlainRecord(parameters)) {
     throw new Error("Saved scene parameters must be a keyed object.");
   }
@@ -10800,6 +10821,7 @@ function validateSavedEffectSceneParameters(parameters, schemaVersion) {
     result[STANDARD_DELAY_SCENE_EFFECT_ID] =
       validateSavedStandardDelaySceneParameters(
         parameters[STANDARD_DELAY_SCENE_EFFECT_ID],
+        storageSchemaVersion,
       );
   }
   if (schemaVersion >= 10 && Object.prototype.hasOwnProperty.call(
@@ -10839,6 +10861,7 @@ function standardDelaySceneParameterObject() {
     tempo_sync: Number(tempo?.[0]) === 1,
     bpm: Number(tempo?.[1] ?? 120),
     division: Number(tempo?.[2] ?? 4),
+    stereo_wet_width: Number(DEFAULT_PARAMETERS.delayStereoWetWidth ?? 1),
   };
 }
 
@@ -10908,7 +10931,7 @@ function emptyEffectSceneSlots() {
 
 function parseEffectSceneDocument(parsed) {
   if (!isPlainRecord(parsed) ||
-      ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
+      ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
       !Array.isArray(parsed.slots) ||
       parsed.slots.length !== EFFECT_SCENE_SLOT_COUNT) {
     throw new Error("Saved scenes use an unsupported format; existing data was left untouched.");
@@ -10921,7 +10944,7 @@ function parseEffectSceneDocument(parsed) {
       ? scene.source_schema_version
       : parsed.schemaVersion;
     if (hasSourceSchemaVersion &&
-        (parsed.schemaVersion !== EFFECT_SCENE_SCHEMA_VERSION ||
+        (parsed.schemaVersion < 18 ||
          !Number.isInteger(sourceSchemaVersion) || sourceSchemaVersion < 1 ||
          sourceSchemaVersion > parsed.schemaVersion)) {
       throw new Error("Saved scene source schema version is invalid.");
@@ -10968,7 +10991,7 @@ function parseEffectSceneDocument(parsed) {
     if (parsed.schemaVersion >= 3 &&
         Object.prototype.hasOwnProperty.call(scene, "parameters")) {
       result.parameters = validateSavedEffectSceneParameters(
-        scene.parameters, sourceSchemaVersion,
+        scene.parameters, sourceSchemaVersion, parsed.schemaVersion,
       );
       if (!Object.prototype.hasOwnProperty.call(
         result.parameters, MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID,
@@ -11420,6 +11443,17 @@ function browserPresetParameterValues(effectId, parameters, label,
               { type: "number", minimum: -12, maximum: 12, defaultValue: 0 },
             ])),
           }
+        : effectId === "delay"
+          ? {
+            time_ms: { type: "number", minimum: 1, maximum: 2000, defaultValue: 350 },
+            feedback: { type: "number", minimum: 0, maximum: 0.95, defaultValue: 0.25 },
+            mix: { type: "number", minimum: 0, maximum: 1, defaultValue: 0.25 },
+            ...(stageVersion === 2 ? {
+              stereo_wet_width: {
+                type: "number", minimum: 0, maximum: 2, defaultValue: 1,
+              },
+            } : {}),
+          }
           : effectId === "tone-tilt"
             ? {
               gain_db: { type: "number", minimum: -6, maximum: 6, defaultValue: 0 },
@@ -11636,11 +11670,14 @@ function parseBrowserPresetDocument(documentText) {
       ? Math.max(...Object.values(BROWSER_PRESET_EFFECT_INDEX)) + 1
       : BROWSER_PRESET_EFFECT_INDEX[stage.effect_id];
     const isMultibandStage = stage.effect_id === "multiband-compressor";
+    const isDelayStage = stage.effect_id === "delay";
     const supportedStageVersion = isNamStage
       ? stage.effect_version === 1 || stage.effect_version === 2
       : isMultibandStage
         ? stage.effect_version === (documentValue.schema_version >= 11 ? 2 : 1)
-      : stage.effect_version === 1;
+      : isDelayStage
+        ? stage.effect_version === 1 || stage.effect_version === 2
+        : stage.effect_version === 1;
     if (!supportedStageVersion ||
         (isNamStage && stage.effect_version === 2 &&
          documentValue.schema_version < 10) ||
@@ -11660,9 +11697,17 @@ function parseBrowserPresetDocument(documentText) {
       ).asset;
       referencedNamAssetIds.add(namAsset.id);
     } else {
+      if (isDelayStage && stage.effect_version === 2 &&
+          (!Array.isArray(stage.parameters) ||
+           !stage.parameters.some((parameter) =>
+             parameter?.id === "stereo_wet_width"))) {
+        throw new Error(
+          `Preset stage '${stage.id}' Delay v2 requires stereo_wet_width.`,
+        );
+      }
       browserPresetParameterValues(
         stage.effect_id, stage.parameters, `Preset stage '${stage.id}'`,
-        true, documentValue.schema_version,
+        true, documentValue.schema_version, stage.effect_version,
       );
     }
     previousEffectIndex = effectIndex;
@@ -11723,7 +11768,7 @@ function parseBrowserPresetDocument(documentText) {
       browserPresetParameterValues(
         baseStage.effect_id, override.parameters,
         `Preset scene '${scene.id}' override`, false,
-        documentValue.schema_version,
+        documentValue.schema_version, baseStage.effect_version,
       );
       if (baseStage.effect_id === BROWSER_PRESET_NAM_EFFECT_ID &&
           documentValue.schema_version < 7 &&
@@ -11746,6 +11791,7 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
   const namAssetsById = browserPresetNamAssets(documentValue.assets);
   const stages = new Map(documentValue.stages.map((stage) => [stage.id, {
     effect_id: stage.effect_id,
+    effect_version: stage.effect_version,
     enabled: stage.enabled,
     parameters: stage.effect_id === BROWSER_PRESET_NAM_EFFECT_ID
       ? (() => {
@@ -11761,7 +11807,7 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
       })()
       : browserPresetParameterValues(
         stage.effect_id, stage.parameters, `Preset stage '${stage.id}'`,
-        true, documentValue.schema_version,
+        true, documentValue.schema_version, stage.effect_version,
       ),
   }]));
   const namDocumentStages = documentValue.stages.filter(
@@ -11795,7 +11841,7 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
         stage.effect_id, override.parameters,
         `Preset scene '${scene.id}' override`,
         false,
-        documentValue.schema_version,
+        documentValue.schema_version, stage.effect_version,
       );
       Object.assign(stage.parameters, overrideParameters);
       if (stage.effect_id === "multiband-compressor" &&
@@ -12088,9 +12134,30 @@ function saveCurrentBrowserPresetEdits() {
   }
 }
 
+function promoteEditedBrowserPresetDelayWidth(documentValue, snapshots) {
+  const editedWidth = [...snapshots.values()].some((snapshot) => {
+    const width = snapshot?.parametersByEffect?.delay?.stereo_wet_width;
+    return typeof width === "number" && Number.isFinite(width) && width !== 1;
+  });
+  if (!editedWidth) return documentValue;
+  const delayStage = documentValue.stages.find(
+    (stage) => stage.effect_id === "delay",
+  );
+  if (delayStage?.effect_version === 1) {
+    delayStage.effect_version = 2;
+    delayStage.parameters.push({
+      id: "stereo_wet_width", type: "number", value: 1,
+    });
+  }
+  return documentValue;
+}
+
 function buildEditedBrowserPresetDocument() {
+  const editableDocument = promoteEditedBrowserPresetDelayWidth(
+    structuredClone(browserPresetDocument), browserPresetEditSnapshots,
+  );
   const documentValue = mergeBrowserPresetEditSnapshots(
-    browserPresetDocument,
+    editableDocument,
     browserPresetEditSnapshots,
     {
       effectIndex: BROWSER_PRESET_EFFECT_INDEX,
@@ -12343,9 +12410,12 @@ function addSelectedBrowserPresetStage() {
   try {
     saveCurrentBrowserPresetEdits();
     const edited = buildEditedBrowserPresetDocument();
+    const effectVersion = effectId === "delay" ||
+      (effectId === "multiband-compressor" && edited.schema_version >= 11)
+      ? 2 : 1;
     const defaultValues = browserPresetParameterValues(
       effectId, [], `New '${effectId}' stage`, true,
-      edited.schema_version,
+      edited.schema_version, effectVersion,
     );
     const parameters = Object.entries(defaultValues).map(([id, value]) => ({
       id,
@@ -12357,8 +12427,7 @@ function addSelectedBrowserPresetStage() {
     const stage = {
       id: `stage.${globalThis.crypto.randomUUID()}`,
       effect_id: effectId,
-      effect_version: effectId === "multiband-compressor" &&
-        edited.schema_version >= 11 ? 2 : 1,
+      effect_version: effectVersion,
       enabled: false,
       parameters,
     };
@@ -12495,6 +12564,9 @@ function waitForBrowserPresetApplied(node, requestId) {
 
 function setBrowserPresetDelayUi(delay) {
   DEFAULT_PARAMETERS.delay = [delay.time_ms, delay.feedback, delay.mix];
+  DEFAULT_PARAMETERS.delayStereoWetWidth = Number(
+    delay.stereo_wet_width ?? 1,
+  );
   DEFAULT_PARAMETERS.delayTempo = [0, Number(delayBpm.value), Number(delayDivision.value)];
   delayMode.value = "free";
   delayMs.value = String(delay.time_ms);
@@ -12506,11 +12578,18 @@ function setBrowserPresetDelayUi(delay) {
   delayFeedbackValue.value = `${Math.round(delay.feedback * 100)}%`;
   delayMix.value = String(delay.mix);
   delayMixValue.value = `${Math.round(delay.mix * 100)}%`;
+  delayStereoWetWidth.value = String(
+    Math.round(DEFAULT_PARAMETERS.delayStereoWetWidth * 100),
+  );
+  delayStereoWetWidthValue.value = `${delayStereoWetWidth.value}%`;
   delayPreset.value = "custom";
 }
 
 function setBrowserSceneDelayUi(delay) {
   DEFAULT_PARAMETERS.delay = [delay.time_ms, delay.feedback, delay.mix];
+  DEFAULT_PARAMETERS.delayStereoWetWidth = Number(
+    delay.stereo_wet_width ?? 1,
+  );
   DEFAULT_PARAMETERS.delayTempo = [
     delay.tempo_sync ? 1 : 0, delay.bpm, delay.division,
   ];
@@ -12527,6 +12606,10 @@ function setBrowserSceneDelayUi(delay) {
   delayFeedbackValue.value = `${Math.round(delay.feedback * 100)}%`;
   delayMix.value = String(delay.mix);
   delayMixValue.value = `${Math.round(delay.mix * 100)}%`;
+  delayStereoWetWidth.value = String(
+    Math.round(DEFAULT_PARAMETERS.delayStereoWetWidth * 100),
+  );
+  delayStereoWetWidthValue.value = `${delayStereoWetWidth.value}%`;
   delayPreset.value = "custom";
 }
 
@@ -13066,7 +13149,7 @@ function downloadEffectSceneLibrary() {
   const objectUrl = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = objectUrl;
-  link.download = "tabletfx-effect-scenes-v17.json";
+  link.download = "tabletfx-effect-scenes-v19.json";
   link.hidden = true;
   document.body.append(link);
   link.click();
@@ -22778,6 +22861,7 @@ function updateDelay(keepPreset = false) {
   const division = Number(delayDivision.value);
   const feedback = Number(delayFeedback.value);
   const mix = Number(delayMix.value);
+  const stereoWetWidth = Number(delayStereoWetWidth.value) / 100;
   const repeatFiltersEnabled = delayRepeatFiltersEnabled.checked;
   const repeatLowCutHz = Number(delayRepeatLowCut.value);
   const repeatHighCutHz = Number(delayRepeatHighCut.value);
@@ -22785,6 +22869,7 @@ function updateDelay(keepPreset = false) {
   const globalMixOffset = Number(delayGlobalMixOffset.value) / 100;
   const trailsOnBypass = delayTrailsOnBypass.checked;
   DEFAULT_PARAMETERS.delay = [delayMsNumber, feedback, mix];
+  DEFAULT_PARAMETERS.delayStereoWetWidth = stereoWetWidth;
   DEFAULT_PARAMETERS.delayRepeatFilters = [
     repeatFiltersEnabled ? 1 : 0, repeatLowCutHz, repeatHighCutHz,
   ];
@@ -22795,6 +22880,7 @@ function updateDelay(keepPreset = false) {
   delayBpmValue.value = `${bpm.toFixed(0)} BPM`;
   delayFeedbackValue.value = `${Math.round(feedback * 100)}%`;
   delayMixValue.value = `${Math.round(mix * 100)}%`;
+  delayStereoWetWidthValue.value = `${Math.round(stereoWetWidth * 100)}%`;
   delayRepeatLowCutValue.value = `${repeatLowCutHz.toFixed(0)} Hz`;
   delayRepeatHighCutValue.value = `${(repeatHighCutHz / 1000).toFixed(
     repeatHighCutHz % 1000 === 0 ? 0 : 1,
@@ -22804,7 +22890,7 @@ function updateDelay(keepPreset = false) {
     workletNode.port.postMessage({
       type: "delay",
       value: { tempoSync, delayMs: delayMsNumber, bpm, division, feedback, mix,
-        globalMixEnabled, globalMixOffset, trailsOnBypass },
+        stereoWetWidth, globalMixEnabled, globalMixOffset, trailsOnBypass },
     });
     workletNode.port.postMessage({
       type: "delay-repeat-filters",
@@ -25341,6 +25427,7 @@ for (const controls of delayMultiTapInputs) {
   }
 }
 for (const control of [delayMode, delayMs, delayDivision, delayFeedback, delayMix,
+  delayStereoWetWidth,
   delayRepeatFiltersEnabled, delayRepeatLowCut, delayRepeatHighCut,
   delayGlobalMixEnabled, delayGlobalMixOffset]) {
   control.addEventListener("input", () => updateDelay());
@@ -54426,7 +54513,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     )) {
       throw new Error("A v18 scene with no MBC override must leave current MBC controls untouched.");
     }
-    for (const schemaVersion of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, EFFECT_SCENE_SCHEMA_VERSION]) {
+    for (const schemaVersion of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, EFFECT_SCENE_SCHEMA_VERSION]) {
       for (const malformedLength of [EFFECT_NAMES.length - 2,
         EFFECT_NAMES.length + 1]) {
         const malformed = { schemaVersion, slots: emptyEffectSceneSlots() };
@@ -57033,7 +57120,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       const downloadedSceneDocument = downloadedSceneText
         ? JSON.parse(downloadedSceneText) : null;
       if (!downloadedBlob || downloadedFilename !==
-          "tabletfx-effect-scenes-v17.json" ||
+          "tabletfx-effect-scenes-v19.json" ||
           downloadedSceneDocument?.schemaVersion !== EFFECT_SCENE_SCHEMA_VERSION ||
           JSON.stringify(parseEffectSceneDocument(downloadedSceneDocument)) !==
             JSON.stringify(effectSceneStorage.slots)) {
@@ -61119,6 +61206,355 @@ async function runStandardDelayRangeBrowserSmokeTest(
     delayMs.value = previousControls.timeMs;
     delayFeedback.value = previousControls.feedback;
     delayMix.value = previousControls.mix;
+    updateDelay(true);
+    if (workletNode) {
+      [...document.querySelectorAll("[data-effect]")].forEach((box) => {
+        const enabled = previousEffectState[Number(box.dataset.effect)];
+        box.checked = enabled;
+        workletNode.port.postMessage({
+          type: "enable", index: Number(box.dataset.effect), value: enabled,
+        });
+      });
+      workletNode.port.postMessage({ type: "reset" });
+      workletNode.port.postMessage({ type: "capture-reset" });
+    }
+    effectCategoryFilter.value = previousCategory;
+    effectSearch.value = previousSearch;
+    updateEffectBrowser();
+    if (workletNode) await waitForBrowserSmokeWorkletBarrier(false);
+  }
+}
+
+async function runStandardDelayStereoWetWidthBrowserSmokeTest(
+  reference, captureView, captureBuffer,
+) {
+  const effectIndex = 21;
+  const previousEffectState = enabledEffects();
+  const previousDelay = standardDelaySceneParameterObject();
+  const previousDelayPreset = delayPreset.value;
+  const previousSceneSlot = effectSceneSlot.value;
+  const previousSceneName = effectSceneName.value;
+  const previousCategory = effectCategoryFilter.value;
+  const previousSearch = effectSearch.value;
+  const storageBefore = localStorage.getItem(EFFECT_SCENE_STORAGE_KEY);
+  const legacyStorageBefore = localStorage.getItem("tabletfx.effect-scenes.v18");
+  let tokenSequence = 0;
+  const assert = (condition, message) => {
+    if (!condition) throw new Error(message);
+  };
+  const readWasmWidth = () => new Promise((resolve, reject) => {
+    const token = `standard-delay-stereo-wet-width-${++tokenSequence}`;
+    const timeout = setTimeout(() => {
+      workletNode.port.removeEventListener("message", onMessage);
+      reject(new Error("Timed out reading Standard Delay wet width from WASM."));
+    }, 5000);
+    const onMessage = (event) => {
+      if (event.data?.type !== "test-delay-stereo-wet-width-state-result" ||
+          event.data.token !== token) return;
+      clearTimeout(timeout);
+      workletNode.port.removeEventListener("message", onMessage);
+      resolve(event.data.stereoWetWidth);
+    };
+    workletNode.port.addEventListener("message", onMessage);
+    workletNode.port.postMessage({
+      type: "test-delay-stereo-wet-width-state", token,
+    });
+  });
+  const readWasmMemoryState = () => new Promise((resolve, reject) => {
+    const token = `standard-delay-stereo-wet-width-memory-${++tokenSequence}`;
+    const timeout = setTimeout(() => {
+      workletNode.port.removeEventListener("message", onMessage);
+      reject(new Error("Timed out reading Standard Delay WASM memory."));
+    }, 5000);
+    const onMessage = (event) => {
+      if (event.data?.type !== "test-delay-range-state-result" ||
+          event.data.token !== token) return;
+      clearTimeout(timeout);
+      workletNode.port.removeEventListener("message", onMessage);
+      resolve(event.data);
+    };
+    workletNode.port.addEventListener("message", onMessage);
+    workletNode.port.postMessage({ type: "test-delay-range-state", token });
+  });
+  const makeDelayParameter = (id, value) => ({
+    id,
+    type: "number",
+    value,
+  });
+  const makeNativeDelayPreset = (effectVersion, width = 1) => {
+    const parameters = [
+      makeDelayParameter("time_ms", 100),
+      makeDelayParameter("feedback", 0),
+      makeDelayParameter("mix", 1),
+    ];
+    if (effectVersion === 2) {
+      parameters.push(makeDelayParameter("stereo_wet_width", width));
+    }
+    return {
+      format: "multifx.preset",
+      schema_version: 11,
+      id: `preset.delay-width-v${effectVersion}`,
+      name: `Delay Width v${effectVersion}`,
+      revision: 1,
+      routing: {
+        mode: "serial", input_layout: "stereo", output_layout: "stereo",
+      },
+      tempo: { bpm: 120, sync: false },
+      quality: { profile: "balanced", oversampling: 1 },
+      stages: [{
+        id: "stage.delay",
+        effect_id: "delay",
+        effect_version: effectVersion,
+        enabled: true,
+        parameters,
+      }],
+      assets: [],
+      controllers: [],
+      scenes: [{ id: "scene.width", name: "Wide", overrides: [] }],
+      output_dsp: defaultOutputDspSettings(),
+    };
+  };
+  try {
+    await processorReady;
+    if (!workletNode || !decodedAudio || !audioContext ||
+        reference.channels !== 2 || decodedAudio.numberOfChannels !== 2) {
+      throw new Error("Wet Stereo Width test requires the local stereo Guitar-TECHS DI fixture.");
+    }
+    if (delayStereoWetWidth.min !== "0" || delayStereoWetWidth.max !== "200" ||
+        delayStereoWetWidth.step !== "1" || delayStereoWetWidth.defaultValue !== "100") {
+      throw new Error("Standard Delay wet width control must expose 0–200%, 1% steps, and 100% default.");
+    }
+    const delayRow = document.querySelector(`[data-effect="${effectIndex}"]`)
+      ?.closest(".effect-row");
+    assert(delayRow?.dataset.category === "delay",
+      "Standard Delay wet width was attached to a non-Delay picker entry.");
+    const startupWidth = await readWasmWidth();
+    assert(Math.abs(startupWidth - 1) < 1e-6,
+      `Standard Delay startup wet width should be 1, received ${startupWidth}.`);
+    const initialWasmMemory = await readWasmMemoryState();
+
+    const nativeV1 = parseBrowserPresetDocument(JSON.stringify(
+      makeNativeDelayPreset(1),
+    ));
+    const nativeV1State = resolveBrowserPresetState(
+      nativeV1, "", previousEffectState,
+    );
+    assert((nativeV1State.stageParameters.delay.stereo_wet_width ?? 1) === 1,
+      "Native Delay v1 must retain the 100% wet width default.");
+    const nativeV2 = parseBrowserPresetDocument(JSON.stringify(
+      makeNativeDelayPreset(2, 1.37),
+    ));
+    const nativeV2State = resolveBrowserPresetState(
+      nativeV2, "", previousEffectState,
+    );
+    assert(nativeV2State.stageParameters.delay.stereo_wet_width === 1.37,
+      "Native Delay v2 did not preserve stereo_wet_width during browser conversion.");
+    const nativeV2WithoutWidth = makeNativeDelayPreset(2);
+    nativeV2WithoutWidth.stages[0].parameters =
+      nativeV2WithoutWidth.stages[0].parameters.filter(
+        (parameter) => parameter.id !== "stereo_wet_width",
+      );
+    let missingNativeV2WidthRejected = false;
+    try {
+      parseBrowserPresetDocument(JSON.stringify(nativeV2WithoutWidth));
+    } catch {
+      missingNativeV2WidthRejected = true;
+    }
+    assert(missingNativeV2WidthRejected,
+      "Native Delay v2 without its required stereo_wet_width was accepted.");
+    const delayEditSnapshots = new Map([[
+      "scene.width",
+      { parametersByEffect: { delay: { stereo_wet_width: 1.37 } } },
+    ]]);
+    const promotedNativeDelay = promoteEditedBrowserPresetDelayWidth(
+      structuredClone(nativeV1), delayEditSnapshots,
+    );
+    const mergedNativeDelay = mergeBrowserPresetEditSnapshots(
+      promotedNativeDelay,
+      delayEditSnapshots,
+      {
+        effectIndex: BROWSER_PRESET_EFFECT_INDEX,
+        parameterDefaults: (stage, preset) => browserPresetParameterValues(
+          stage.effect_id, stage.parameters, `Preset stage '${stage.id}'`,
+          true, preset.schema_version, stage.effect_version,
+        ),
+      },
+    );
+    const convertedNativeDelay = parseBrowserPresetDocument(JSON.stringify(
+      mergedNativeDelay,
+    ));
+    const convertedNativeDelayState = resolveBrowserPresetState(
+      convertedNativeDelay, "scene.width", previousEffectState,
+    );
+    assert(convertedNativeDelay.stages[0].effect_version === 2 &&
+        convertedNativeDelayState.stageParameters.delay.stereo_wet_width === 1.37,
+      "Editing a v1 Delay preset scene did not promote it to native Delay v2.");
+
+    const legacyScene = captureCurrentEffectScene("Width migration");
+    legacyScene.source_schema_version = 18;
+    delete legacyScene.parameters[STANDARD_DELAY_SCENE_EFFECT_ID].stereo_wet_width;
+    const legacySlots = emptyEffectSceneSlots();
+    legacySlots[0] = legacyScene;
+    localStorage.removeItem(EFFECT_SCENE_STORAGE_KEY);
+    localStorage.setItem("tabletfx.effect-scenes.v18", JSON.stringify({
+      schemaVersion: 18,
+      slots: legacySlots,
+    }));
+    const migratedLegacyScenes = readEffectSceneStorage();
+    assert(!migratedLegacyScenes.error &&
+        migratedLegacyScenes.slots[0].source_schema_version === 18 &&
+        migratedLegacyScenes.slots[0].parameters[
+          STANDARD_DELAY_SCENE_EFFECT_ID
+        ].stereo_wet_width === 1,
+      "Schema v18 browser scenes did not migrate with the unchanged 100% width default.");
+    const reloadedMigratedScenes = parseEffectSceneDocument({
+      schemaVersion: 19,
+      slots: migratedLegacyScenes.slots,
+    });
+    assert(reloadedMigratedScenes[0]?.source_schema_version === 18 &&
+        reloadedMigratedScenes[0]?.parameters[
+          STANDARD_DELAY_SCENE_EFFECT_ID
+        ]?.stereo_wet_width === 1,
+      "Migrated schema v18 scenes did not survive a schema v19 save and reload.");
+    effectSceneStorage = { slots: migratedLegacyScenes.slots, error: "" };
+    renderEffectSceneOptions();
+
+    effectSceneSlot.value = "7";
+    effectSceneName.value = "Delay Width 137";
+    delayStereoWetWidth.value = "137";
+    delayStereoWetWidth.dispatchEvent(new Event("input", { bubbles: true }));
+    effectSceneSaveButton.click();
+    const savedScenes = JSON.parse(
+      localStorage.getItem(EFFECT_SCENE_STORAGE_KEY) || "null",
+    );
+    assert(savedScenes?.schemaVersion === 19 &&
+        savedScenes.slots?.[0]?.source_schema_version === 18 &&
+        savedScenes.slots?.[0]?.parameters?.[
+          STANDARD_DELAY_SCENE_EFFECT_ID
+        ]?.stereo_wet_width === 1 &&
+        savedScenes.slots?.[7]?.parameters?.[
+          STANDARD_DELAY_SCENE_EFFECT_ID
+        ]?.stereo_wet_width === 1.37,
+      "Browser scene save did not preserve migrated slots and persist wet width in schema v19.");
+    delayStereoWetWidth.value = "0";
+    delayStereoWetWidth.dispatchEvent(new Event("input", { bubbles: true }));
+    const appliedScene = await loadSelectedEffectScene();
+    const restoredWidth = await readWasmWidth();
+    assert(appliedScene?.applied === true &&
+        delayStereoWetWidth.value === "137" &&
+        Math.abs(restoredWidth - 1.37) < 1e-6,
+      "Loading a saved scene did not restore its wet width to the UI and WASM chain.");
+
+    const effectBoxes = [...document.querySelectorAll("[data-effect]")];
+    effectBoxes.forEach((box) => {
+      const enabled = Number(box.dataset.effect) === 0 ||
+        Number(box.dataset.effect) === effectIndex;
+      box.checked = enabled;
+      workletNode.port.postMessage({
+        type: "enable", index: Number(box.dataset.effect), value: enabled,
+      });
+    });
+    await waitForBrowserSmokeWorkletBarrier(false);
+    await audioContext.resume();
+    const samplesToCapture = Math.min(
+      reference.samples.length,
+      Math.floor(audioContext.sampleRate * 0.8) * reference.channels,
+    );
+    const captureAtWidth = async (percent) => {
+      delayMode.value = "free";
+      delayMs.value = "100";
+      delayFeedback.value = "0";
+      delayMix.value = "1";
+      delayStereoWetWidth.value = String(percent);
+      updateDelay(true);
+      const actualWidth = await readWasmWidth();
+      const expectedWidth = percent / 100;
+      assert(Math.abs(actualWidth - expectedWidth) < 1e-6,
+        `WASM wet width expected ${expectedWidth}, received ${actualWidth}.`);
+      workletNode.port.postMessage({
+        type: "capture-reset", startOnInput: true, resetChainAtInput: true,
+      });
+      await waitForBrowserSmokeWorkletBarrier(false);
+      Atomics.store(captureView, 0, 0);
+      Atomics.store(captureView, 1, 0);
+      playbackOffset = 0;
+      playButton.click();
+      await Promise.race([
+        playTask,
+        new Promise((_, reject) => setTimeout(
+          () => reject(new Error("Timed out starting Standard Delay width Play.")),
+          5000,
+        )),
+      ]);
+      await waitForCapture(captureView, samplesToCapture);
+      await stopBrowserSmokePlaybackAndWait();
+      return new Float32Array(captureBuffer).slice(0, samplesToCapture);
+    };
+    const narrow = await captureAtWidth(0);
+    const wide = await captureAtWidth(200);
+    let widthDifferenceSquares = 0;
+    let outputSquares = 0;
+    let outputPeak = 0;
+    const analysisStart = Math.floor(audioContext.sampleRate * 0.05) * 2;
+    for (let index = analysisStart; index < samplesToCapture; index += 1) {
+      const narrowSample = narrow[index];
+      const wideSample = wide[index];
+      if (!Number.isFinite(narrowSample) || !Number.isFinite(wideSample)) {
+        throw new Error("Wet Stereo Width Play produced non-finite output.");
+      }
+      const difference = wideSample - narrowSample;
+      widthDifferenceSquares += difference * difference;
+      outputSquares += wideSample * wideSample;
+      outputPeak = Math.max(outputPeak, Math.abs(wideSample));
+    }
+    const analyzedSamples = Math.max(1, samplesToCapture - analysisStart);
+    const widthDifferenceRms = Math.sqrt(widthDifferenceSquares / analyzedSamples);
+    const outputRms = Math.sqrt(outputSquares / analyzedSamples);
+    const finalWasmMemory = await readWasmMemoryState();
+    assert(outputPeak > 0.001 && outputRms > 0.0001 &&
+        widthDifferenceRms > 1e-7,
+      `Stereo wet width did not produce audible stereo DI output and a measurable width change: ${JSON.stringify({
+        outputPeak, outputRms, widthDifferenceRms,
+      })}.`);
+    assert(initialWasmMemory.effectMemoryBytes ===
+        finalWasmMemory.effectMemoryBytes &&
+        initialWasmMemory.memoryBytes === finalWasmMemory.memoryBytes &&
+        initialWasmMemory.wasmMemoryBytes === finalWasmMemory.wasmMemoryBytes,
+      "Changing Standard Delay wet width must not grow WASM/effect memory.");
+    return {
+      effect: "Standard Delay wet stereo width",
+      localFixture: "prerecorded Guitar-TECHS stereo DI",
+      sceneSchema: 19,
+      schema18MigrationDefault: 1,
+      nativeDelayV1DefaultWidth: 1,
+      nativeDelayV2Width: 1.37,
+      nativeV1EditPromotedTo: convertedNativeDelay.stages[0].effect_version,
+      sceneRoundTripWidth: restoredWidth,
+      captureSamples: samplesToCapture,
+      effectMemoryBytes: finalWasmMemory.effectMemoryBytes,
+      totalChainMemoryBytes: finalWasmMemory.memoryBytes,
+      wasmMemoryBytes: finalWasmMemory.wasmMemoryBytes,
+      widthDifferenceRms,
+      outputRms,
+      outputPeak,
+    };
+  } finally {
+    stopSource(false);
+    if (storageBefore === null) {
+      localStorage.removeItem(EFFECT_SCENE_STORAGE_KEY);
+    } else {
+      localStorage.setItem(EFFECT_SCENE_STORAGE_KEY, storageBefore);
+    }
+    if (legacyStorageBefore === null) {
+      localStorage.removeItem("tabletfx.effect-scenes.v18");
+    } else {
+      localStorage.setItem("tabletfx.effect-scenes.v18", legacyStorageBefore);
+    }
+    refreshEffectSceneStorage();
+    effectSceneSlot.value = previousSceneSlot;
+    effectSceneName.value = previousSceneName;
+    setBrowserSceneDelayUi(previousDelay);
+    delayPreset.value = previousDelayPreset;
     updateDelay(true);
     if (workletNode) {
       [...document.querySelectorAll("[data-effect]")].forEach((box) => {
@@ -70266,6 +70702,24 @@ async function runBrowserSelfTest() {
           standardDelayRange,
         });
         document.title = "PASS · TabletFX Standard Delay 16-second browser test";
+        return;
+      }
+      if (new URLSearchParams(location.search).get("selftest") === "standard-delay-stereo-wet-width") {
+        testResult.textContent = "Checking Standard Delay wet stereo width, scene migration, preset conversion, and local guitar Play…";
+        const stereoWetWidth =
+          await runStandardDelayStereoWetWidthBrowserSmokeTest(
+            reference, captureView, captureBuffer,
+          );
+        testResult.dataset.status = "passed";
+        testResult.textContent = JSON.stringify({
+          result: "passed",
+          browser: navigator.userAgent,
+          sampleRate: audioContext.sampleRate,
+          channels: reference.channels,
+          frames: reference.frames,
+          stereoWetWidth,
+        });
+        document.title = "PASS · TabletFX Standard Delay wet width browser test";
         return;
       }
       if (new URLSearchParams(location.search).get("selftest") === "project-tap-tempo") {

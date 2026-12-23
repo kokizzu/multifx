@@ -81,6 +81,16 @@ not proof of installed firmware. The FAQ says updates arrive over Wi-Fi and
 the installed version is shown under Settings > System; the installed version
 of any particular unit remains unknown. [Firmware 1.1 release note](https://www.xrecer.com/blogs/article/xr1-firmware-1-1-our-first-update).
 
+TabletFX also adds a project-authored **Stereo Wet Width** control to its
+existing Standard Delay (Delay ID 21). It scales only the delayed stereo wet
+side signal from 0% (mono) to 200% (double side), defaults to 100%, and ramps
+changes over 10 ms; mono processing ignores it and the dry path is unchanged.
+This generic control is not evidence of the XR1 Width units, range, topology,
+or algorithm and makes no XR1 parity claim. Native Delay v1 presets retain
+neutral width; v2 stores the explicit setting. Tests, state size, and
+callback-budget measurements are in the
+[latency report](../LATENCY_AND_QUALITY.md).
+
 ### Spring reverb models (2026-12-08)
 
 The official XR1 User Manual V1.1.0 (November 2026) Effects List names

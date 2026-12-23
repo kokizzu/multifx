@@ -240,6 +240,14 @@ public:
     // interpretation below is an additive project-authored percentage-point offset.
     [[nodiscard]] float mix() const noexcept { return target_mix_; }
     [[nodiscard]] float effective_mix() const noexcept { return mix_; }
+    // Project-authored stereo wet mid/side scale: 0 is mono, 1 preserves the
+    // wet stereo field, and 2 doubles the side signal. Mono processing ignores it.
+    static constexpr float minimum_stereo_wet_width = 0.0F;
+    static constexpr float maximum_stereo_wet_width = 2.0F;
+    static constexpr float default_stereo_wet_width = 1.0F;
+    [[nodiscard]] float stereo_wet_width() const noexcept {
+        return target_stereo_wet_width_;
+    }
     [[nodiscard]] bool global_mix_offset_enabled() const noexcept {
         return global_mix_offset_enabled_;
     }
@@ -250,6 +258,7 @@ public:
     [[nodiscard]] DelayDivision division() const noexcept { return division_; }
     [[nodiscard]] DelayTimeMode time_mode() const noexcept { return time_mode_; }
     void configure(float delay_ms, float feedback, float mix) noexcept;
+    void configure_stereo_wet_width(float width) noexcept;
     // Project interpretation of Fractal Global Mix for this Delay's shared Mix:
     // effective Mix = clamp(base Mix + offset, 0, 1). The offset is normalized
     // wet-ratio units, bounded to +/-0.50 (50 percentage points). Disabled/zero
@@ -330,6 +339,10 @@ private:
     float feedback_step_ = 0.0F;
     float mix_;
     float target_mix_;
+    float stereo_wet_width_ = default_stereo_wet_width;
+    float target_stereo_wet_width_ = default_stereo_wet_width;
+    float stereo_wet_width_step_ = 0.0F;
+    std::size_t stereo_wet_width_ramp_remaining_ = 0;
     float global_mix_offset_ = 0.0F;
     bool global_mix_offset_enabled_ = false;
     float mix_step_ = 0.0F;

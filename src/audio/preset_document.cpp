@@ -906,6 +906,41 @@ const Parameter* find_parameter(const Stage& stage, std::string_view id) noexcep
     return iterator == stage.parameters.end() ? nullptr : &*iterator;
 }
 
+bool validate_delay_stage(const Stage& stage, std::string& error) {
+    if (stage.effect_version != 1U && stage.effect_version != 2U) {
+        return fail(error, "unsupported Delay stage effect version");
+    }
+    const std::size_t expected_parameters =
+        stage.effect_version == 2U ? 4U : 3U;
+    if (stage.parameters.size() != expected_parameters) {
+        return fail(error, "Delay v" + std::to_string(stage.effect_version) +
+                           " has an invalid parameter count");
+    }
+    const auto number = [&](std::string_view id, double minimum,
+                            double maximum) {
+        const Parameter* parameter = find_parameter(stage, id);
+        const auto* value = parameter == nullptr ||
+                parameter->type != ParameterType::number
+            ? nullptr : std::get_if<double>(&parameter->value);
+        if (value == nullptr || !std::isfinite(*value) ||
+            *value < minimum || *value > maximum) {
+            return fail(error, "Delay parameter '" + std::string(id) +
+                               "' is outside its supported finite range");
+        }
+        return true;
+    };
+    if (!number("time_ms", 1.0, 2000.0) ||
+        !number("feedback", 0.0, 0.95) ||
+        !number("mix", 0.0, 1.0)) {
+        return false;
+    }
+    if (stage.effect_version == 2U &&
+        !number("stereo_wet_width", 0.0, 2.0)) {
+        return false;
+    }
+    return true;
+}
+
 bool validate_three_band_drive_stage(const Stage& stage,
                                      std::string& error) {
     if (stage.effect_version != 1U) {
@@ -1486,6 +1521,8 @@ bool validate(const PresetDocument& document, std::string& error) {
             if (!validate_multiband_parameters(stage.parameters, true, error)) {
                 return false;
             }
+        } else if (stage.effect_id == "delay") {
+            if (!validate_delay_stage(stage, error)) return false;
         } else if (stage.effect_id == "three-band-drive") {
             if (!validate_three_band_drive_stage(stage, error)) return false;
         } else if (find_parameter(stage, "peak_maximize") != nullptr) {

@@ -180,6 +180,8 @@ def build_web() -> None:
         "_tf_chain_set_round_fuzz",
         "_tf_chain_set_eq", "_tf_chain_set_five_band_eq",
         "_tf_chain_set_delay", "_tf_chain_delay_time_ms",
+        "_tf_chain_set_delay_stereo_wet_width",
+        "_tf_chain_delay_stereo_wet_width",
         "_tf_chain_delay_storage_peak",
         "_tf_chain_delay_tap_sample",
         "_tf_chain_delay_write_frame", "_tf_chain_effect_enabled",
@@ -2688,6 +2690,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                  fractal_three_voice_synth_mix_only: bool = False,
                  fractal_global_mix_delay_only: bool = False,
                  standard_delay_range_only: bool = False,
+                 standard_delay_stereo_wet_width_only: bool = False,
                  delay_tap_tempo_only: bool = False,
                  project_tap_tempo_only: bool = False,
                  rhythm_tap_delay_only: bool = False,
@@ -2819,6 +2822,10 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                 fractal_global_mix_additional_only) and prerecorded_guitar_source is None:
             raise SystemExit(
                 "Focused pitch/Global Mix browser test requires the local prerecorded guitar DI fixture."
+            )
+        if standard_delay_stereo_wet_width_only and prerecorded_guitar_source is None:
+            raise SystemExit(
+                "Focused Standard Delay wet width browser test requires the local prerecorded stereo Guitar-TECHS DI fixture."
             )
         if (prime_global_eq_only or prime_block_mix_only or
                 prime_rig_width_only) and prerecorded_guitar_source is None:
@@ -3865,6 +3872,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=fractal-global-mix-delay"
         if standard_delay_range_only:
             url = base_url + "/web/index.html?selftest=standard-delay-range"
+        if standard_delay_stereo_wet_width_only:
+            url = base_url + "/web/index.html?selftest=standard-delay-stereo-wet-width"
         if delay_tap_tempo_only:
             url = base_url + "/web/index.html?selftest=delay-tap-tempo"
         if project_tap_tempo_only:
@@ -4585,6 +4594,7 @@ def main() -> None:
         "test-sweep-delay",
         "test-fractal-global-mix-delay",
         "test-standard-delay-range",
+        "test-standard-delay-stereo-wet-width",
         "test-delay-tap-tempo",
         "test-project-tap-tempo",
         "test-rhythm-tap-delay",
@@ -4985,6 +4995,8 @@ def main() -> None:
         browser_test(fractal_global_mix_delay_only=True)
     elif action == "test-standard-delay-range":
         browser_test(standard_delay_range_only=True)
+    elif action == "test-standard-delay-stereo-wet-width":
+        browser_test(standard_delay_stereo_wet_width_only=True)
     elif action == "test-delay-tap-tempo":
         browser_test(delay_tap_tempo_only=True)
     elif action == "test-project-tap-tempo":

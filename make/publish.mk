@@ -1122,6 +1122,10 @@ test-standard-delay-range:
 web-test-standard-delay-range: test-standard-delay-range web-build
 	$(PYTHON) scripts/web.py test-standard-delay-range
 
+.PHONY: web-test-standard-delay-stereo-wet-width
+web-test-standard-delay-stereo-wet-width: test-standard-delay-range web-build
+	$(PYTHON) scripts/web.py test-standard-delay-stereo-wet-width
+
 bench-standard-delay-range:
 	$(PYTHON) scripts/run_cmake.py bench-standard-delay-range
 

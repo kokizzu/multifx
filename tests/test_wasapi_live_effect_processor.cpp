@@ -1866,6 +1866,7 @@ bool test_standard_delay_option_parser() {
                     options.standard_delay.delay_time_ms == 350.0F &&
                     options.standard_delay.tempo_bpm == 120.0F &&
                     options.standard_delay.tap_division == DelayDivision::quarter &&
+                    options.standard_delay.stereo_wet_width_percent == 100.0F &&
                     !options.standard_delay.repeat_filters_enabled &&
                     options.standard_delay.repeat_low_cut_hz == 120.0F &&
                     options.standard_delay.repeat_high_cut_hz == 6000.0F,
@@ -1873,6 +1874,16 @@ bool test_standard_delay_option_parser() {
     constexpr std::array<std::string_view, 8U> tempo_args{
         "--effect", "delay", "--delay-tempo-sync", "on",
         "--delay-tempo-bpm", "92", "--delay-tap-division", "eighth"};
+    constexpr std::array<std::string_view, 4U> wet_width_min{
+        "--effect", "delay", "--delay-stereo-wet-width-percent", "0"};
+    constexpr std::array<std::string_view, 4U> wet_width_max{
+        "--effect", "delay", "--delay-stereo-wet-width-percent", "200"};
+    constexpr std::array<std::string_view, 4U> wet_width_below_min{
+        "--effect", "delay", "--delay-stereo-wet-width-percent", "-0.01"};
+    constexpr std::array<std::string_view, 4U> wet_width_above_max{
+        "--effect", "delay", "--delay-stereo-wet-width-percent", "200.01"};
+    constexpr std::array<std::string_view, 4U> wet_width_wrong_effect{
+        "--effect", "peak-limiter", "--delay-stereo-wet-width-percent", "50"};
     constexpr std::array<std::string_view, 4U> invalid_bpm{
         "--effect", "delay", "--delay-tempo-bpm", "301"};
     constexpr std::array<std::string_view, 4U> maximum_delay_args{
@@ -1917,6 +1928,13 @@ bool test_standard_delay_option_parser() {
                       !parse_wasapi_live_host_options(invalid_short_delay_args, options, error) &&
                       !parse_wasapi_live_host_options(invalid_long_delay_args, options, error) &&
                       !parse_wasapi_live_host_options(wrong_delay_effect, options, error) &&
+                      parse_wasapi_live_host_options(wet_width_min, options, error) &&
+                      options.standard_delay.stereo_wet_width_percent == 0.0F &&
+                      parse_wasapi_live_host_options(wet_width_max, options, error) &&
+                      options.standard_delay.stereo_wet_width_percent == 200.0F &&
+                      !parse_wasapi_live_host_options(wet_width_below_min, options, error) &&
+                      !parse_wasapi_live_host_options(wet_width_above_max, options, error) &&
+                      !parse_wasapi_live_host_options(wet_width_wrong_effect, options, error) &&
                       parse_wasapi_live_host_options(tempo_args, options, error) &&
                       options.selected_effect == WasapiLiveEffectId::delay &&
                       options.standard_delay.tempo_sync &&
@@ -1942,7 +1960,7 @@ bool test_standard_delay_option_parser() {
                       parse_wasapi_live_host_options(high_cut_max_bound, options, error) &&
                       options.standard_delay.repeat_high_cut_hz == 20000.0F &&
                       !parse_wasapi_live_host_options(wrong_filter_effect, options, error),
-                  "parse and validate standard Delay tempo and repeat-filter startup options");
+                  "parse and validate standard Delay tempo, wet-width, and repeat-filter startup options");
 }
 
 bool test_standard_delay_repeat_filter_callback() {
@@ -2026,6 +2044,63 @@ bool test_standard_delay_repeat_filter_callback() {
                       baseline.ready() && filtered.ready() &&
                       !baseline.callback_failed() && !filtered.callback_failed(),
                   "standard Delay repeat cuts preserve dry input and filter delayed repeats without callback allocation");
+}
+
+bool test_standard_delay_stereo_wet_width_callback() {
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveEffectProcessor;
+    using tabletfx::audio::WasapiRuntimeInfo;
+
+    tabletfx::audio::WasapiStandardDelayConfig width_config;
+    width_config.delay_time_ms = 1.0F;
+    width_config.stereo_wet_width_percent = 0.0F;
+    WasapiLiveEffectProcessor processor(
+        WasapiLiveEffectId::delay,
+        {}, // Mono guitar synth
+        {}, // Guitar graphic EQ
+        {}, // Greer Lightspeed
+        {}, // Gate expander
+        {}, // Adaptive noise reducer
+        {}, // Fractal Chromatic Pitch
+        {}, // Five-band Parametric EQ
+        {}, // Manual Through-Zero Flanger
+        {}, // Prime Drum Machine
+        {}, // Plate Reverb
+        {}, // Four-band Resonator
+        {}, // Multi-Delay
+        {}, // Room Reverb
+        {}, // Plex Delay
+        true, // Four-band Resonator enabled
+        {}, // Rhythm Tap Delay
+        {}, // Chorus
+        width_config);
+    constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+    if (!expect(processor.supported() && processor.configure_runtime(runtime),
+                "prepare stereo Standard Delay with zero wet width")) {
+        return false;
+    }
+
+    std::array<float, 256U> input{};
+    std::array<float, 256U> output{};
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    for (std::size_t callback = 0U; callback < 4U; ++callback) {
+        WasapiLiveEffectProcessor::process_callback(
+            &processor, input.data(), 2U, output.data(), 2U, 128U);
+    }
+    input[0] = 1.0F;
+    WasapiLiveEffectProcessor::process_callback(
+        &processor, input.data(), 2U, output.data(), 2U, 128U);
+    const std::size_t allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+
+    return expect(std::fabs(output[0] - 0.75F) < 1.0e-5F &&
+                      output[1] == 0.0F &&
+                      std::fabs(output[96] - 0.125F) < 1.0e-5F &&
+                      std::fabs(output[97] - 0.125F) < 1.0e-5F &&
+                      allocations_before == allocations_after &&
+                      processor.ready() && !processor.callback_failed(),
+                  "zero wet width centers the delayed stereo echo without changing dry input or allocating in the callback");
 }
 
 bool test_standard_delay_sixteen_second_windows_configuration() {
@@ -12832,6 +12907,7 @@ int main(int argc, char** argv) {
         std::string_view(argv[1]) == "--standard-delay-range-only") {
         if (!test_standard_delay_option_parser()) return 1;
         if (!test_standard_delay_sixteen_second_windows_configuration()) return 1;
+        if (!test_standard_delay_stereo_wet_width_callback()) return 1;
         return 0;
     }
     if (argc == 2 && std::string_view(argv[1]) == "--compressor-sidechain-only") {
@@ -12969,6 +13045,7 @@ int main(int argc, char** argv) {
     if (!test_step_tremolo_wasapi_path()) return 1;
     if (!test_standard_delay_option_parser()) return 1;
     if (!test_standard_delay_sixteen_second_windows_configuration()) return 1;
+    if (!test_standard_delay_stereo_wet_width_callback()) return 1;
     if (!test_standard_delay_repeat_filter_callback()) return 1;
     if (!test_tap_tempo_estimator()) return 1;
     if (!test_standard_delay_live_tap_tempo()) return 1;

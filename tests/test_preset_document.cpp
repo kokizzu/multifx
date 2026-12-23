@@ -1406,6 +1406,47 @@ void test_stage_and_collection_bounds() {
     expect(!validate(document, error), "excess parameters are rejected");
 }
 
+void test_delay_stereo_wet_width_requires_stage_version_two() {
+    auto document = minimal_document();
+    auto& delay = document.stages.front();
+    delay.effect_id = "delay";
+    delay.effect_version = 2U;
+    delay.parameters = {
+        Parameter{"time_ms", ParameterType::number, 350.0},
+        Parameter{"feedback", ParameterType::number, 0.25},
+        Parameter{"mix", ParameterType::number, 0.25},
+        Parameter{"stereo_wet_width", ParameterType::number, 0.0}};
+
+    std::string error;
+    expect(validate(document, error),
+           "Delay v2 accepts an explicit stereo wet width in range");
+    std::string json;
+    PresetDocument decoded;
+    expect(serialize(document, json, error) && parse(json, decoded, error) &&
+               decoded == document,
+           "Delay v2 stereo wet width round-trips in native presets");
+
+    auto legacy_with_new_parameter = document;
+    legacy_with_new_parameter.stages.front().effect_version = 1U;
+    expect(!validate(legacy_with_new_parameter, error),
+           "Delay v1 rejects the v2 stereo wet width parameter");
+
+    auto unsupported_version = document;
+    unsupported_version.stages.front().effect_version = 3U;
+    expect(!validate(unsupported_version, error),
+           "Delay rejects an unsupported stage effect version");
+
+    auto missing_width = document;
+    missing_width.stages.front().parameters.pop_back();
+    expect(!validate(missing_width, error),
+           "Delay v2 requires its stereo wet width field");
+
+    auto out_of_range = document;
+    out_of_range.stages.front().parameters.back().value = 2.01;
+    expect(!validate(out_of_range, error),
+           "Delay v2 rejects a stereo wet width above 200 percent");
+}
+
 void test_asset_path_hash_and_provenance() {
     auto document = minimal_document();
     const std::string digest(64U, 'a');
@@ -2010,6 +2051,7 @@ int main() {
     test_v2_migration_defaults_output_dsp_off();
     test_legacy_v1_migration();
     test_stage_and_collection_bounds();
+    test_delay_stereo_wet_width_requires_stage_version_two();
     test_asset_path_hash_and_provenance();
     test_scene_and_controller_references();
     test_stage_enabled_edit_preserves_scene_data();

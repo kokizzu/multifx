@@ -37,9 +37,12 @@ double budget_percent(double microseconds) {
     return microseconds * 100.0 / kBudgetUs;
 }
 
-bool run_profile(std::string_view name, float maximum_ms, float delay_ms) {
+bool run_profile(
+    std::string_view name, float maximum_ms, float delay_ms,
+    float stereo_wet_width = tabletfx::Delay::default_stereo_wet_width) {
     tabletfx::Delay delay(kSampleRate, kChannels, maximum_ms, delay_ms,
                           0.35F, 0.3F);
+    delay.configure_stereo_wet_width(stereo_wet_width);
     std::array<float, kBlockSamples> source{};
     std::array<float, kBlockSamples> block{};
     for (std::size_t frame = 0; frame < kBlockFrames; ++frame) {
@@ -47,7 +50,7 @@ bool run_profile(std::string_view name, float maximum_ms, float delay_ms) {
                             3.14159265358979323846F * 220.0F / kSampleRate;
         const float sample = 0.4F * std::sin(phase);
         source[frame * kChannels] = sample;
-        source[frame * kChannels + 1U] = sample;
+        source[frame * kChannels + 1U] = -sample;
     }
 
     std::vector<double> durations;
@@ -87,8 +90,12 @@ bool run_profile(std::string_view name, float maximum_ms, float delay_ms) {
               << kBudgetUs
               << " maximum_delay_ms=" << maximum_ms
               << " configured_delay_ms=" << delay.delay_time_ms()
+              << " stereo_wet_width_percent="
+              << static_cast<unsigned>(std::lround(
+                     stereo_wet_width * 100.0F))
               << " ring_memory_bytes=" << ring_bytes
               << " effect_memory_bytes=" << delay.memory_bytes()
+              << " effect_object_bytes=" << sizeof(delay)
               << " fixed_added_latency_frames=0"
               << " process_allocations=" << process_allocations
               << " deadline_misses=" << deadline_misses
@@ -128,5 +135,14 @@ int main() {
     const bool extended_max = run_profile("sixteen_second_capacity_max_time",
                                           tabletfx::standard_delay_maximum_ms,
                                           tabletfx::standard_delay_maximum_ms);
-    return baseline && extended_default && extended_max ? 0 : 1;
+    const bool width_narrow = run_profile(
+        "sixteen_second_capacity_default_time_width_zero",
+        tabletfx::standard_delay_maximum_ms, 350.0F, 0.0F);
+    const bool width_expanded = run_profile(
+        "sixteen_second_capacity_default_time_width_two",
+        tabletfx::standard_delay_maximum_ms, 350.0F, 2.0F);
+    return baseline && extended_default && extended_max && width_narrow &&
+                   width_expanded
+        ? 0
+        : 1;
 }

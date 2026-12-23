@@ -227,6 +227,96 @@ void test_stereo_impulses_feedback_and_no_extra_dry_latency() {
             "stereo feedback repeats have the wrong sign or level");
 }
 
+void test_project_stereo_wet_width_is_stereo_only_bounded_and_smoothed() {
+    tabletfx::Delay neutral(1000.0F, 2, 20.0F, 1.0F, 0.0F, 1.0F);
+    require(near(neutral.stereo_wet_width(), 1.0F),
+            "project stereo wet width must default to unity");
+    std::array<float, 4> neutral_impulse{1.0F, 0.0F, 0.0F, 0.0F};
+    neutral.process(neutral_impulse, 2);
+    require(near(neutral_impulse[2], 1.0F) && neutral_impulse[3] == 0.0F,
+            "unity wet width must preserve the original stereo echo");
+
+    tabletfx::Delay mono(1000.0F, 1, 20.0F, 1.0F, 0.0F, 1.0F);
+    mono.configure_stereo_wet_width(2.0F);
+    std::array<float, 12> mono_settle{};
+    mono.process(mono_settle, 1);
+    std::array<float, 4> mono_impulse{1.0F, 0.0F, 0.0F, 0.0F};
+    mono.process(mono_impulse, 1);
+    require(near(mono_impulse[1], 1.0F),
+            "stereo wet width must leave mono delay output unchanged");
+
+    tabletfx::Delay narrowed(1000.0F, 2, 20.0F, 1.0F, 0.0F, 1.0F);
+    narrowed.configure_stereo_wet_width(0.0F);
+    require(near(narrowed.stereo_wet_width(), 0.0F),
+            "zero stereo wet width must remain inside project bounds");
+    std::array<float, 20> settle{};
+    narrowed.process(settle, 2);
+    std::array<float, 4> left_impulse{1.0F, 0.0F, 0.0F, 0.0F};
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    narrowed.process(left_impulse, 2);
+    const std::size_t allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    require(allocations_after == allocations_before,
+            "stereo wet width processing must not allocate");
+    require(near(left_impulse[2], 0.5F) && near(left_impulse[3], 0.5F),
+            "zero wet width must center the delayed stereo side signal");
+
+    tabletfx::Delay expanded(1000.0F, 2, 20.0F, 1.0F, 0.0F, 1.0F);
+    expanded.configure_stereo_wet_width(2.0F);
+    std::array<float, 20> expanded_settle{};
+    expanded.process(expanded_settle, 2);
+    std::array<float, 4> expanded_impulse{1.0F, 0.0F, 0.0F, 0.0F};
+    expanded.process(expanded_impulse, 2);
+    require(near(expanded_impulse[2], 1.5F) && near(expanded_impulse[3], -0.5F),
+            "200% wet width must scale only the delayed side signal");
+
+    tabletfx::Delay ping_pong(1000.0F, 2, 20.0F, 1.0F, 0.0F, 1.0F);
+    ping_pong.configure_ping_pong(true);
+    ping_pong.configure_stereo_wet_width(0.0F);
+    std::array<float, 40> ping_pong_settle{};
+    ping_pong.process(ping_pong_settle, 2);
+    std::array<float, 4> ping_pong_impulse{1.0F, 0.0F, 0.0F, 0.0F};
+    ping_pong.process(ping_pong_impulse, 2);
+    require(near(ping_pong_impulse[2], 0.5F) &&
+                near(ping_pong_impulse[3], 0.5F),
+            "wet width must center a ping-pong echo after stereo routing");
+
+    tabletfx::Delay dry_only(1000.0F, 2, 20.0F, 1.0F, 0.0F, 0.0F);
+    dry_only.configure_stereo_wet_width(0.0F);
+    std::array<float, 20> dry_width_settle{};
+    dry_only.process(dry_width_settle, 2);
+    std::array<float, 4> dry_impulse{0.25F, -0.5F, 0.0F, 0.0F};
+    dry_only.process(dry_impulse, 2);
+    require(near(dry_impulse[0], 0.25F) && near(dry_impulse[1], -0.5F),
+            "wet width must leave dry stereo samples unchanged");
+    require(dry_impulse[2] == 0.0F && dry_impulse[3] == 0.0F,
+            "zero wet mix must not expose a delayed signal through stereo width");
+
+    expanded.configure_stereo_wet_width(-1.0F);
+    require(near(expanded.stereo_wet_width(), 0.0F),
+            "negative wet width must clamp to zero");
+    expanded.configure_stereo_wet_width(std::numeric_limits<float>::infinity());
+    require(near(expanded.stereo_wet_width(), 0.0F),
+            "non-finite wet width must preserve the current target");
+
+    tabletfx::Delay ramp(1000.0F, 2, 20.0F, 1.0F, 0.0F, 1.0F);
+    ramp.configure_stereo_wet_width(0.0F);
+    std::array<float, 24> anti_phase{};
+    for (std::size_t frame = 0; frame < anti_phase.size() / 2; ++frame) {
+        anti_phase[frame * 2] = 1.0F;
+        anti_phase[frame * 2 + 1] = -1.0F;
+    }
+    ramp.process(anti_phase, 2);
+    for (std::size_t frame = 2; frame < 20; frame += 2) {
+        require(std::abs(anti_phase[frame + 2]) <=
+                    std::abs(anti_phase[frame]) + 1.0e-5F,
+                "wet-width transition must not jump wider between repeated frames");
+    }
+    require(near(anti_phase[20], 0.0F) && near(anti_phase[21], 0.0F),
+            "wet-width transition must reach mono at the end of its 10 ms ramp");
+}
+
 void test_ping_pong_echoes_alternate_channels() {
     tabletfx::Delay delay(1000.0F, 2, 100.0F, 4.0F, 0.5F, 1.0F);
     delay.configure_ping_pong(true);
@@ -1282,6 +1372,7 @@ int main() {
         test_delay_bounds_and_non_finite_controls_are_safe();
         test_standard_delay_sixteen_second_capacity_and_immediate_dry_path();
         test_stereo_impulses_feedback_and_no_extra_dry_latency();
+        test_project_stereo_wet_width_is_stereo_only_bounded_and_smoothed();
         test_ping_pong_echoes_alternate_channels();
         test_ping_pong_mode_crossfade_and_mono_fallback();
         test_independent_dual_times_and_feedback();
