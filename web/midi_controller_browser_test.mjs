@@ -22,6 +22,10 @@ try {
   const expressionBindings = document.querySelector("#midi-controller-expression-bindings");
   const programBindings = document.querySelector("#midi-controller-program-bindings");
   const fixture = window.__midiBrowserTest;
+  const presetExpressionRoutes = [];
+  window.addEventListener("multifx-midi-expression-source", (event) => {
+    presetExpressionRoutes.push(event.detail);
+  });
   if (!fixture || !connect || !inputSelect || !effectSelect || !expressionTargetSelect ||
       !presetSelect || !learn || !learnExpression || !learnProgram || !status ||
       !bindings || !expressionBindings || !programBindings) {
@@ -44,8 +48,8 @@ try {
     "explicit MIDI permission and input enumeration");
   if (fixture.requests[0].sysex !== false ||
       effectSelect.querySelectorAll("optgroup").length !== 2 ||
-      expressionTargetSelect.querySelectorAll("optgroup").length !== 1 ||
-      expressionTargetSelect.options.length !== 3) {
+      expressionTargetSelect.querySelectorAll("optgroup").length !== 2 ||
+      expressionTargetSelect.options.length !== 67) {
     throw new Error("MIDI access requested SysEx or a categorized MIDI target picker was missing.");
   }
   window.dispatchEvent(new CustomEvent("multifx-locale-change", {
@@ -136,6 +140,22 @@ try {
   if (JSON.stringify(gruntValues) !== JSON.stringify([0, 20]) || gruntBoost.value !== "20") {
     throw new Error(`Continuous Grunt Boost mapping did not use its 0–20 dB range: ${gruntValues}.`);
   }
+  expressionTargetSelect.value = "expression.1";
+  expressionTargetSelect.dispatchEvent(new Event("change", { bubbles: true }));
+  learnExpression.click();
+  fixture.input.send(0xb0, 5, 64);
+  fixture.input.send(0xb0, 5, 0);
+  fixture.input.send(0xb0, 5, 127);
+  if (presetExpressionRoutes.length !== 2 ||
+      presetExpressionRoutes[0].sourceId !== "expression.1" ||
+      presetExpressionRoutes[0].normalizedValue !== 0 ||
+      presetExpressionRoutes[1].normalizedValue !== 1 ||
+      expressionBindings.children.length !== 3) {
+    throw new Error(`Learned preset expression sources did not dispatch normalized control values: ${JSON.stringify({
+      routes: presetExpressionRoutes,
+      bindings: expressionBindings.children.length,
+    })}.`);
+  }
   const expressionStored = localStorage.getItem("multifx-midi-expression-bindings.v1");
   if (!expressionStored || expressionStored.includes(fixture.input.id) ||
       expressionStored.includes("Test controller")) {
@@ -172,13 +192,13 @@ try {
     storage: localStorage,
     getEffectIds: () => [5, 6],
     getExpressionTargetIds: () => [
-      "clean-boost.gain_db", "grunt-boost-project-authored.gain_db",
+      "clean-boost.gain_db", "grunt-boost-project-authored.gain_db", "expression.1",
     ],
   });
   if (!reloaded.storageReady || reloaded.bindings.length !== 2) {
     throw new Error("The global bindings did not survive browser-controller reload.");
   }
-  if (!reloaded.expressionStorageReady || reloaded.expressionBindings.length !== 2) {
+  if (!reloaded.expressionStorageReady || reloaded.expressionBindings.length !== 3) {
     throw new Error("The continuous MIDI assignments did not survive browser-controller reload.");
   }
   if (!reloaded.programStorageReady || reloaded.programBindings.length !== 1 ||
@@ -205,9 +225,12 @@ try {
     .find((button) => button.getAttribute("aria-label")?.includes("Clean Boost gain"));
   if (!removeExpression) throw new Error("The continuous MIDI assignment has no remove control.");
   removeExpression.click();
-  if (expressionBindings.children.length !== 1 ||
-      JSON.parse(localStorage.getItem("multifx-midi-expression-bindings.v1")).bindings[0].targetId !==
-        "grunt-boost-project-authored.gain_db") {
+  const remainingExpressionIds = JSON.parse(
+    localStorage.getItem("multifx-midi-expression-bindings.v1"),
+  ).bindings.map((binding) => binding.targetId);
+  if (expressionBindings.children.length !== 2 ||
+      !remainingExpressionIds.includes("grunt-boost-project-authored.gain_db") ||
+      !remainingExpressionIds.includes("expression.1")) {
     throw new Error("Removing a continuous assignment did not persist the remaining mapping.");
   }
 
@@ -215,7 +238,7 @@ try {
   await waitFor(() => fixture.input.closeCalls === 1, "input disconnect");
   result.dataset.status = "passed";
   result.textContent = JSON.stringify({
-    checks: 22,
+    checks: 24,
     sysex: false,
     categorizedEffectTargets: 2,
     toggles: fixture.toggles,

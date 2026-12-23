@@ -28,7 +28,7 @@ if (root) {
     })
     .filter(Boolean);
   const targetById = new Map(targets.map((target) => [target.id, target]));
-  const expressionTargets = Array.from(document.querySelectorAll(
+  const directExpressionTargets = Array.from(document.querySelectorAll(
     "[data-multifx-midi-expression-target]",
   )).map((control) => ({
     id: control.dataset.multifxMidiExpressionTarget,
@@ -46,6 +46,17 @@ if (root) {
     target.control.type === "range" && Number.isFinite(target.minimum) &&
     Number.isFinite(target.maximum) && target.maximum > target.minimum &&
     Number.isFinite(target.step) && target.step > 0);
+  const presetExpressionTargets = Array.from({ length: 64 }, (_, index) => {
+    const number = index + 1;
+    return {
+      id: `expression.${number}`,
+      labelEn: `Preset controller source ${number}`,
+      labelId: `Sumber kontroler preset ${number}`,
+      category: "Preset controller sources",
+      control: null,
+    };
+  });
+  const expressionTargets = [...directExpressionTargets, ...presetExpressionTargets];
   const expressionTargetById = new Map(
     expressionTargets.map((target) => [target.id, target]),
   );
@@ -79,7 +90,8 @@ if (root) {
       let group = expressionGroups.get(target.category);
       if (!group) {
         group = document.createElement("optgroup");
-        group.label = target.category;
+        group.label = target.category === "Preset controller sources" && indonesian
+          ? "Sumber kontroler preset" : target.category;
         expressionGroups.set(target.category, group);
         expressionTargetSelect.append(group);
       }
@@ -222,6 +234,12 @@ if (root) {
       const target = expressionTargetById.get(targetId);
       if (!target || !Number.isFinite(normalizedValue) ||
           normalizedValue < 0 || normalizedValue > 1) return;
+      if (target.control === null) {
+        window.dispatchEvent(new CustomEvent("multifx-midi-expression-source", {
+          detail: { sourceId: targetId, normalizedValue },
+        }));
+        return;
+      }
       const steps = Math.round(
         normalizedValue * (target.maximum - target.minimum) / target.step,
       );

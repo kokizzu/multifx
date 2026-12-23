@@ -1,4 +1,7 @@
-import { insertBrowserPresetNamStage } from "./preset_edit_snapshot.mjs";
+import {
+  insertBrowserPresetNamStage,
+  validateBrowserPresetControllerAssignments,
+} from "./preset_edit_snapshot.mjs";
 
 const DATABASE_NAME = "multifx-browser-preset-library";
 const DATABASE_VERSION = 4;
@@ -398,8 +401,12 @@ function supportedLoadedPreset(value) {
       ![2, 3, 4, 5, 6, 7, 8, 9, 10, 11].includes(value.schema_version) ||
       typeof value.id !== "string" ||
       typeof value.name !== "string" || !Array.isArray(value.assets) ||
-      presetNamBindings(value) === false || !Array.isArray(value.controllers) ||
-      value.controllers.length !== 0) {
+      presetNamBindings(value) === false || !Array.isArray(value.controllers)) {
+    return false;
+  }
+  try {
+    validateBrowserPresetControllerAssignments(value);
+  } catch {
     return false;
   }
   const multibandStages = Array.isArray(value.stages)

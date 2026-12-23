@@ -1,4 +1,5 @@
 import { createLocaleCatalog } from "./localization.mjs";
+import { validateBrowserPresetControllerAssignments } from "./preset_edit_snapshot.mjs";
 import {
   LIVE_LOCALE_CHANGE_EVENT,
   refreshLocalizedStatuses,
@@ -369,9 +370,10 @@ function validatePresetShape(preset) {
       !Array.isArray(preset.scenes) || preset.scenes.length > 16) {
     throw new Error("Preset stage, asset, controller, or scene counts exceed the limits.");
   }
-  if (preset.assets.length !== 0 || preset.controllers.length !== 0) {
-    throw new Error("Browser preset sharing cannot include external assets or controllers.");
+  if (preset.assets.length !== 0) {
+    throw new Error("Browser preset sharing cannot include external assets.");
   }
+  validateBrowserPresetControllerAssignments(preset);
 
   const stageIds = new Set();
   const stagesById = new Map();
@@ -469,6 +471,7 @@ function cloneJson(value) {
 function sanitizedPreset(source) {
   validatePresetShape(source);
   const preset = cloneJson(source);
+  preset.controllers = [];
   preset.id = "shared-preset";
   preset.name = "Shared preset";
   const stageIds = new Map();

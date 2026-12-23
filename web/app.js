@@ -29,8 +29,11 @@ import {
   insertBrowserPresetNamStage,
   insertBrowserPresetStage,
   mergeBrowserPresetEditSnapshots,
+  removeBrowserPresetControllerAssignment,
   removeBrowserPresetStage,
   swapBrowserPresetNamStages,
+  upsertBrowserPresetControllerAssignment,
+  validateBrowserPresetControllerAssignments,
 } from "./preset_edit_snapshot.mjs";
 import { mountJamFretboard } from "./jam_fretboard.js";
 import {
@@ -1283,6 +1286,30 @@ const browserPresetAddStageButton = document.querySelector(
   "#browser-preset-add-stage",
 );
 const browserPresetStage = document.querySelector("#browser-preset-stage");
+const browserPresetControllerSource = document.querySelector(
+  "#browser-preset-controller-source",
+);
+const browserPresetControllerStage = document.querySelector(
+  "#browser-preset-controller-stage",
+);
+const browserPresetControllerMinimum = document.querySelector(
+  "#browser-preset-controller-minimum",
+);
+const browserPresetControllerMaximum = document.querySelector(
+  "#browser-preset-controller-maximum",
+);
+const browserPresetControllerInverted = document.querySelector(
+  "#browser-preset-controller-inverted",
+);
+const browserPresetControllerAddButton = document.querySelector(
+  "#browser-preset-controller-add",
+);
+const browserPresetControllerAssignment = document.querySelector(
+  "#browser-preset-controller-assignment",
+);
+const browserPresetControllerRemoveButton = document.querySelector(
+  "#browser-preset-controller-remove",
+);
 const browserPresetRemoveStageButton = document.querySelector(
   "#browser-preset-remove-stage",
 );
@@ -11586,9 +11613,6 @@ function parseBrowserPresetDocument(documentText) {
       !Array.isArray(documentValue.scenes) || documentValue.scenes.length > 16) {
     throw new Error("Preset stage, asset, controller, or scene counts exceed the format limits.");
   }
-  if (documentValue.controllers.length !== 0) {
-    throw new Error("Browser preset import does not support controller assignments yet.");
-  }
   const namAssetsById = browserPresetNamAssets(documentValue.assets);
 
   const stagesById = new Map();
@@ -11645,6 +11669,7 @@ function parseBrowserPresetDocument(documentText) {
     stagesById.set(stage.id, stage);
     effectIds.add(stage.effect_id);
   }
+  validateBrowserPresetControllerAssignments(documentValue);
   if (namAssetsById.size !== referencedNamAssetIds.size ||
       [...namAssetsById.keys()].some((assetId) =>
         !referencedNamAssetIds.has(assetId))) {
@@ -11920,6 +11945,8 @@ let nextBrowserPresetRequestId = 1;
 let browserPresetAppliedSceneId = null;
 let browserPresetAppliedBaseline = null;
 const browserPresetEditSnapshots = new Map();
+let browserPresetActiveControllers = [];
+const browserPresetControllerTransientValues = new Map();
 
 function browserPresetEditableSnapshot() {
   const scene = captureCurrentEffectScene("Browser preset edit");
@@ -11969,6 +11996,14 @@ function browserPresetEditableSnapshot() {
     [THREE_BAND_DRIVE_SCENE_EFFECT_ID]:
       scene.parameters[THREE_BAND_DRIVE_SCENE_EFFECT_ID],
   };
+  for (const [effectId, transient] of browserPresetControllerTransientValues) {
+    const current = parametersByEffect[effectId]?.gain_db;
+    const savedBase = browserPresetAppliedBaseline?.parametersByEffect?.[effectId]?.gain_db;
+    if (Number.isFinite(savedBase) && Number.isFinite(current) &&
+        Math.abs(current - transient.value) < 1e-7) {
+      parametersByEffect[effectId].gain_db = savedBase;
+    }
+  }
   return {
     enabledByEffect,
     enabledByStageId,
@@ -12140,6 +12175,110 @@ function renderBrowserPresetStages(documentValue) {
   browserPresetAddEffect.disabled = documentValue.stages.length >= 13 ||
     browserPresetAddEffect.options.length <= 1;
   browserPresetAddStageButton.disabled = true;
+  renderBrowserPresetControllers(documentValue);
+}
+
+function browserPresetControllerStageRange(stage) {
+  if (stage?.effect_id === "clean-boost") return { maximum: 24, step: 0.5 };
+  if (stage?.effect_id === GRUNT_BOOST_SCENE_EFFECT_ID) {
+    return { maximum: 20, step: 0.1 };
+  }
+  return null;
+}
+
+function renderBrowserPresetControllers(documentValue) {
+  const previousSource = browserPresetControllerSource.value;
+  const previousStageId = browserPresetControllerStage.value;
+  const previousAssignmentId = browserPresetControllerAssignment.value;
+  browserPresetControllerSource.replaceChildren();
+  const sourcePlaceholder = document.createElement("option");
+  sourcePlaceholder.value = "";
+  sourcePlaceholder.textContent = appLocaleCatalog.get("preset.controller.sourceChoose");
+  browserPresetControllerSource.append(sourcePlaceholder);
+  for (let index = 1; index <= 64; index += 1) {
+    const option = document.createElement("option");
+    option.value = `expression.${index}`;
+    option.textContent = appLocaleCatalog.get("preset.controller.sourceOption")
+      .replace("{number}", String(index));
+    browserPresetControllerSource.append(option);
+  }
+  browserPresetControllerSource.value =
+    [...browserPresetControllerSource.options].some((option) =>
+      option.value === previousSource) ? previousSource : "";
+  browserPresetControllerSource.disabled = !documentValue;
+
+  browserPresetControllerStage.replaceChildren();
+  const stagePlaceholder = document.createElement("option");
+  stagePlaceholder.value = "";
+  stagePlaceholder.textContent = appLocaleCatalog.get("preset.controller.stageChoose");
+  browserPresetControllerStage.append(stagePlaceholder);
+  const supportedStages = (documentValue?.stages ?? []).filter((stage) =>
+    browserPresetControllerStageRange(stage));
+  for (const stage of supportedStages) {
+    const option = document.createElement("option");
+    option.value = stage.id;
+    option.textContent = `${stage.effect_id} · ${stage.id}`;
+    browserPresetControllerStage.append(option);
+  }
+  const defaultStage = documentValue?.controllers?.find((controller) =>
+    supportedStages.some((stage) => stage.id === controller.target_stage_id))
+    ?.target_stage_id ?? supportedStages[0]?.id ?? "";
+  browserPresetControllerStage.value = supportedStages.some((stage) =>
+    stage.id === previousStageId) ? previousStageId : defaultStage;
+  browserPresetControllerStage.disabled = supportedStages.length === 0;
+
+  browserPresetControllerAssignment.replaceChildren();
+  const assignmentPlaceholder = document.createElement("option");
+  assignmentPlaceholder.value = "";
+  assignmentPlaceholder.textContent = appLocaleCatalog.get(
+    "preset.controller.assignmentChoose",
+  );
+  browserPresetControllerAssignment.append(assignmentPlaceholder);
+  for (const controller of documentValue?.controllers ?? []) {
+    const stage = documentValue.stages.find((candidate) =>
+      candidate.id === controller.target_stage_id);
+    const option = document.createElement("option");
+    option.value = controller.id;
+    option.textContent = `${controller.source_id} → ${stage?.effect_id ?? controller.target_stage_id} · ${controller.minimum}…${controller.maximum} dB${controller.inverted ? " · inverted" : ""}`;
+    browserPresetControllerAssignment.append(option);
+  }
+  browserPresetControllerAssignment.value =
+    [...browserPresetControllerAssignment.options].some((option) =>
+      option.value === previousAssignmentId) ? previousAssignmentId : "";
+  const selectedAssignment = documentValue?.controllers.find((controller) =>
+    controller.id === browserPresetControllerAssignment.value) ?? null;
+  browserPresetControllerAssignment.disabled = !documentValue ||
+    browserPresetControllerAssignment.options.length <= 1;
+  browserPresetControllerRemoveButton.disabled =
+    !browserPresetControllerAssignment.value;
+  browserPresetControllerMinimum.disabled = supportedStages.length === 0;
+  browserPresetControllerMaximum.disabled = supportedStages.length === 0;
+  browserPresetControllerInverted.disabled = supportedStages.length === 0;
+  browserPresetControllerAddButton.disabled = !documentValue ||
+    !browserPresetControllerSource.value || !browserPresetControllerStage.value;
+  updateBrowserPresetControllerRangeFields(selectedAssignment);
+}
+
+function updateBrowserPresetControllerRangeFields(controller = null) {
+  const stage = browserPresetDocument?.stages.find((candidate) =>
+    candidate.id === browserPresetControllerStage.value);
+  const range = browserPresetControllerStageRange(stage);
+  if (!range) {
+    browserPresetControllerAddButton.disabled = true;
+    return;
+  }
+  browserPresetControllerMinimum.min = "0";
+  browserPresetControllerMinimum.max = String(range.maximum);
+  browserPresetControllerMinimum.step = String(range.step);
+  browserPresetControllerMaximum.min = "0";
+  browserPresetControllerMaximum.max = String(range.maximum);
+  browserPresetControllerMaximum.step = String(range.step);
+  browserPresetControllerMinimum.value = String(controller?.minimum ?? 0);
+  browserPresetControllerMaximum.value = String(controller?.maximum ?? range.maximum);
+  browserPresetControllerInverted.checked = controller?.inverted ?? false;
+  if (controller) browserPresetControllerSource.value = controller.source_id;
+  browserPresetControllerAddButton.disabled = !browserPresetDocument ||
+    !browserPresetControllerSource.value;
 }
 
 function stageBrowserPresetDocument(documentValue) {
@@ -12147,6 +12286,7 @@ function stageBrowserPresetDocument(documentValue) {
   browserPresetAppliedSceneId = null;
   browserPresetAppliedBaseline = null;
   browserPresetEditSnapshots.clear();
+  browserPresetControllerTransientValues.clear();
   publishBrowserPresetDiagnosticSummary(documentValue);
   renderBrowserPresetScenes(documentValue);
   renderBrowserPresetStages(documentValue);
@@ -12232,6 +12372,75 @@ function addSelectedBrowserPresetStage() {
     setBrowserPresetStatus(error instanceof Error
       ? `Stage was not added: ${error.message}`
       : "Stage was not added; the loaded preset is unchanged.");
+  }
+}
+
+function addOrUpdateBrowserPresetController() {
+  if (!browserPresetDocument) return;
+  try {
+    saveCurrentBrowserPresetEdits();
+    const edited = buildEditedBrowserPresetDocument();
+    const targetStageId = browserPresetControllerStage.value;
+    const existing = edited.controllers.find((controller) =>
+      controller.target_stage_id === targetStageId &&
+      controller.target_parameter_id === "gain_db");
+    let controllerId = existing?.id;
+    if (!controllerId) {
+      const usedIds = new Set(edited.controllers.map((controller) => controller.id));
+      for (let index = 1; index <= 64; index += 1) {
+        const candidate = `controller.browser.${index}`;
+        if (!usedIds.has(candidate)) {
+          controllerId = candidate;
+          break;
+        }
+      }
+    }
+    if (!controllerId) throw new Error("The 64 preset controller slots are full.");
+    const candidate = parseBrowserPresetDocument(JSON.stringify(
+      upsertBrowserPresetControllerAssignment(edited, {
+        id: controllerId,
+        source_id: browserPresetControllerSource.value,
+        target_stage_id: targetStageId,
+        target_parameter_id: "gain_db",
+        minimum: Number(browserPresetControllerMinimum.value),
+        maximum: Number(browserPresetControllerMaximum.value),
+        curve: "linear",
+        inverted: browserPresetControllerInverted.checked,
+      }),
+    ));
+    stageBrowserPresetDocument(candidate);
+    const savedAssignment = candidate.controllers.find((controller) =>
+      controller.target_stage_id === targetStageId &&
+      controller.target_parameter_id === "gain_db");
+    browserPresetControllerAssignment.value = savedAssignment?.id ?? "";
+    browserPresetControllerAssignment.dispatchEvent(new Event("change", {
+      bubbles: true,
+    }));
+    setBrowserPresetStatus(
+      `Saved ${browserPresetControllerSource.value} → ${candidate.stages.find((stage) => stage.id === targetStageId)?.effect_id} gain in the loaded copy. Audio is unchanged until Apply; save locally to keep the assignment.`);
+  } catch (error) {
+    setBrowserPresetStatus(error instanceof Error
+      ? `Controller assignment was not saved: ${error.message}`
+      : "Controller assignment was not saved; the loaded preset is unchanged.");
+  }
+}
+
+function removeSelectedBrowserPresetController() {
+  const controllerId = browserPresetControllerAssignment.value;
+  if (!browserPresetDocument || !controllerId) return;
+  try {
+    saveCurrentBrowserPresetEdits();
+    const edited = buildEditedBrowserPresetDocument();
+    const candidate = parseBrowserPresetDocument(JSON.stringify(
+      removeBrowserPresetControllerAssignment(edited, controllerId),
+    ));
+    stageBrowserPresetDocument(candidate);
+    setBrowserPresetStatus(
+      "Removed the controller assignment from the loaded copy. Audio is unchanged until Apply; save locally to keep the edit.");
+  } catch (error) {
+    setBrowserPresetStatus(error instanceof Error
+      ? `Controller assignment was not removed: ${error.message}`
+      : "Controller assignment was not removed; the loaded preset is unchanged.");
   }
 }
 
@@ -12398,6 +12607,46 @@ function commitBrowserPresetState(state) {
   updateNamModelStatus();
 }
 
+function activateBrowserPresetControllers(documentValue) {
+  browserPresetControllerTransientValues.clear();
+  browserPresetActiveControllers = documentValue.controllers.map((controller) => ({
+    ...controller,
+    effect_id: documentValue.stages.find((stage) =>
+      stage.id === controller.target_stage_id)?.effect_id ?? "",
+  }));
+}
+
+window.addEventListener("multifx-midi-expression-source", (event) => {
+  const sourceId = event.detail?.sourceId;
+  const normalizedValue = event.detail?.normalizedValue;
+  if (typeof sourceId !== "string" || !Number.isFinite(normalizedValue) ||
+      normalizedValue < 0 || normalizedValue > 1) return;
+  for (const assignment of browserPresetActiveControllers) {
+    if (assignment.source_id !== sourceId) continue;
+    const control = assignment.effect_id === "clean-boost"
+      ? cleanBoost
+      : assignment.effect_id === GRUNT_BOOST_SCENE_EFFECT_ID
+        ? gruntBoostControl : null;
+    const range = browserPresetControllerStageRange({ effect_id: assignment.effect_id });
+    if (!control || !range) continue;
+    const previousValue = Number(control.value);
+    const transient = browserPresetControllerTransientValues.get(assignment.effect_id);
+    if (browserPresetAppliedSceneId !== null && browserPresetAppliedBaseline &&
+        (!transient || Math.abs(previousValue - transient.value) >= 1e-7)) {
+      saveCurrentBrowserPresetEdits();
+      browserPresetAppliedBaseline = browserPresetEditableSnapshot();
+    }
+    const position = assignment.inverted ? 1 - normalizedValue : normalizedValue;
+    const unquantized = assignment.minimum +
+      position * (assignment.maximum - assignment.minimum);
+    const value = Math.min(range.maximum, Math.max(0,
+      Math.round(unquantized / range.step) * range.step));
+    control.value = String(Number(value.toFixed(6)));
+    control.dispatchEvent(new Event("input", { bubbles: true }));
+    browserPresetControllerTransientValues.set(assignment.effect_id, { value });
+  }
+});
+
 async function applyBrowserPresetSelection() {
   if (!browserPresetDocument) {
     setBrowserPresetStatus("Choose a supported versioned preset file first.");
@@ -12441,6 +12690,7 @@ async function applyBrowserPresetSelection() {
   }
   if (!workletNode) {
     commitBrowserPresetState(state);
+    activateBrowserPresetControllers(applyingPresetDocument);
     browserPresetAppliedSceneId = browserPresetScene.value;
     browserPresetAppliedBaseline = browserPresetEditableSnapshot();
     setBrowserPresetStatus(
@@ -12463,6 +12713,14 @@ async function applyBrowserPresetSelection() {
   browserPresetStage.disabled = true;
   browserPresetRemoveStageButton.disabled = true;
   browserPresetSwapNamStagesButton.disabled = true;
+  browserPresetControllerSource.disabled = true;
+  browserPresetControllerStage.disabled = true;
+  browserPresetControllerMinimum.disabled = true;
+  browserPresetControllerMaximum.disabled = true;
+  browserPresetControllerInverted.disabled = true;
+  browserPresetControllerAddButton.disabled = true;
+  browserPresetControllerAssignment.disabled = true;
+  browserPresetControllerRemoveButton.disabled = true;
   try {
     await processorReady;
     if (workletNode !== node) throw new Error("The active audio processor changed during preset preparation.");
@@ -12496,6 +12754,7 @@ async function applyBrowserPresetSelection() {
       return result;
     }
     commitBrowserPresetState(state);
+    activateBrowserPresetControllers(applyingPresetDocument);
     browserPresetAppliedSceneId = browserPresetScene.value;
     browserPresetAppliedBaseline = browserPresetEditableSnapshot();
     setBrowserPresetStatus(
@@ -12522,6 +12781,7 @@ async function applyBrowserPresetSelection() {
       browserPresetDocument.stages.length < 2 ||
       browserPresetDocument.stages.at(-2)?.effect_id !== BROWSER_PRESET_NAM_EFFECT_ID ||
       browserPresetDocument.stages.at(-1)?.effect_id !== BROWSER_PRESET_NAM_EFFECT_ID;
+    renderBrowserPresetControllers(browserPresetDocument);
   }
 }
 
@@ -12542,6 +12802,31 @@ browserPresetAddStageButton.addEventListener("click", () => {
 browserPresetStage.addEventListener("change", () => {
   browserPresetRemoveStageButton.disabled = !browserPresetDocument ||
     !browserPresetStage.value;
+});
+browserPresetControllerSource.addEventListener("change", () => {
+  browserPresetControllerAddButton.disabled = !browserPresetDocument ||
+    !browserPresetControllerSource.value || !browserPresetControllerStage.value;
+});
+browserPresetControllerStage.addEventListener("change", () => {
+  updateBrowserPresetControllerRangeFields();
+});
+browserPresetControllerAssignment.addEventListener("change", () => {
+  const assignment = browserPresetDocument?.controllers.find((controller) =>
+    controller.id === browserPresetControllerAssignment.value) ?? null;
+  browserPresetControllerRemoveButton.disabled = !assignment;
+  if (assignment) {
+    browserPresetControllerStage.value = assignment.target_stage_id;
+    updateBrowserPresetControllerRangeFields(assignment);
+  }
+});
+browserPresetControllerAddButton.addEventListener("click", () => {
+  addOrUpdateBrowserPresetController();
+});
+browserPresetControllerRemoveButton.addEventListener("click", () => {
+  removeSelectedBrowserPresetController();
+});
+window.addEventListener(LIVE_LOCALE_CHANGE_EVENT, () => {
+  if (browserPresetDocument) renderBrowserPresetControllers(browserPresetDocument);
 });
 browserPresetRemoveStageButton.addEventListener("click", () => {
   removeSelectedBrowserPresetStage();
@@ -70957,6 +71242,27 @@ async function runBrowserPresetStageEditorSelfTest() {
     const addEffectSelect = document.querySelector("#browser-preset-add-effect");
     const addStageButton = document.querySelector("#browser-preset-add-stage");
     const removeButton = document.querySelector("#browser-preset-remove-stage");
+    const controllerSourceSelect = document.querySelector(
+      "#browser-preset-controller-source",
+    );
+    const controllerStageSelect = document.querySelector(
+      "#browser-preset-controller-stage",
+    );
+    const controllerMinimum = document.querySelector(
+      "#browser-preset-controller-minimum",
+    );
+    const controllerMaximum = document.querySelector(
+      "#browser-preset-controller-maximum",
+    );
+    const controllerInverted = document.querySelector(
+      "#browser-preset-controller-inverted",
+    );
+    const controllerAddButton = document.querySelector(
+      "#browser-preset-controller-add",
+    );
+    const controllerAssignmentSelect = document.querySelector(
+      "#browser-preset-controller-assignment",
+    );
     const swapNamStagesButton = document.querySelector(
       "#browser-preset-swap-nam-stages",
     );
@@ -70965,7 +71271,9 @@ async function runBrowserPresetStageEditorSelfTest() {
     const librarySelect = document.querySelector("#preset-library-select");
     const libraryOpen = document.querySelector("#preset-library-open");
     if (!stageSelect || !addEffectSelect || !addStageButton || !removeButton ||
-        !swapNamStagesButton ||
+        !controllerSourceSelect || !controllerStageSelect || !controllerMinimum ||
+        !controllerMaximum || !controllerInverted || !controllerAddButton ||
+        !controllerAssignmentSelect || !swapNamStagesButton ||
         !librarySave || !libraryName || !librarySelect || !libraryOpen) {
       throw new Error("Preset stage editor or local library controls are missing.");
     }
@@ -70988,6 +71296,28 @@ async function runBrowserPresetStageEditorSelfTest() {
     let applyClicks = 0;
     const countApply = () => { applyClicks += 1; };
     browserPresetApplyButton.addEventListener("click", countApply);
+    controllerSourceSelect.value = "expression.1";
+    controllerSourceSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    controllerStageSelect.value = "stage.clean-boost";
+    controllerStageSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    controllerMinimum.value = "2";
+    controllerMaximum.value = "18";
+    controllerInverted.checked = true;
+    controllerAddButton.click();
+    const savedController = browserPresetDocument.controllers[0];
+    if (browserPresetDocument.controllers.length !== 1 ||
+        savedController?.source_id !== "expression.1" ||
+        savedController?.target_stage_id !== "stage.clean-boost" ||
+        savedController?.target_parameter_id !== "gain_db" ||
+        savedController?.minimum !== 2 || savedController?.maximum !== 18 ||
+        savedController?.inverted !== true || applyClicks !== 0 ||
+        JSON.stringify(stageEditorPreset) !== sourceText) {
+      throw new Error(`Browser controller assignment did not stay in the loaded copy: ${JSON.stringify({
+        controllers: browserPresetDocument.controllers,
+        applyClicks,
+        sourcePreserved: JSON.stringify(stageEditorPreset) === sourceText,
+      })}`);
+    }
     const compressorOption = [...addEffectSelect.options].find((option) =>
       option.value === "compressor");
     if (!compressorOption || compressorOption.parentElement?.tagName !== "OPTGROUP") {
@@ -71253,6 +71583,13 @@ async function runBrowserPresetStageEditorSelfTest() {
             parameter.id === "input_compensation_db")?.value !== -6) {
       throw new Error("Reopening the local copy lost swapped NAM order or stable exact-hash bindings.");
     }
+    if (browserPresetDocument.controllers.length !== 1 ||
+        browserPresetDocument.controllers[0].source_id !== "expression.1" ||
+        browserPresetDocument.controllers[0].minimum !== 2 ||
+        browserPresetDocument.controllers[0].maximum !== 18 ||
+        browserPresetDocument.controllers[0].inverted !== true) {
+      throw new Error("Local preset save/reopen lost its browser expression assignment.");
+    }
 
     const missingNamApplyClicks = applyClicks;
     const workletBeforeMissingNamApply = workletNode;
@@ -71318,7 +71655,6 @@ async function runBrowserPresetStageEditorSelfTest() {
     }
     const workletBeforeApply = workletNode;
     applyClicks = 0;
-    browserPresetApplyButton.addEventListener("click", countApply);
     browserPresetApplyButton.click();
     await waitFor(() => browserPresetStatus.value.includes(
       "256-frame effect fades.") || browserPresetStatus.value.includes(
@@ -71332,6 +71668,34 @@ async function runBrowserPresetStageEditorSelfTest() {
     if (applyClicks !== 1 || workletNode !== workletBeforeApply) {
       throw new Error("Applying the saved graph must use one explicit click and preserve the current AudioWorklet instance.");
     }
+    window.dispatchEvent(new CustomEvent("multifx-midi-expression-source", {
+      detail: { sourceId: "expression.1", normalizedValue: 0.25 },
+    }));
+    if (cleanBoost.value !== "14" || DEFAULT_PARAMETERS.cleanBoostDb !== 14) {
+      throw new Error(`The active preset controller did not map inverted MIDI position to its configured gain range: ${cleanBoost.value} dB.`);
+    }
+    const controllerMessages = [];
+    const controllerWorklet = workletNode;
+    workletNode = { port: { postMessage: (message) => controllerMessages.push(message) } };
+    try {
+      window.dispatchEvent(new CustomEvent("multifx-midi-expression-source", {
+        detail: { sourceId: "expression.1", normalizedValue: 0.25 },
+      }));
+    } finally {
+      workletNode = controllerWorklet;
+    }
+    if (controllerMessages.length !== 1 ||
+        controllerMessages[0]?.type !== "clean-boost" ||
+        controllerMessages[0]?.value !== 14) {
+      throw new Error(`The controller did not use the existing Clean Boost Worklet parameter message: ${JSON.stringify(controllerMessages)}.`);
+    }
+    saveCurrentBrowserPresetEdits();
+    const afterControllerMove = buildEditedBrowserPresetDocument();
+    if (afterControllerMove.stages.find((stage) =>
+      stage.id === "stage.clean-boost")?.parameters.find((parameter) =>
+      parameter.id === "gain_db")?.value !== 6) {
+      throw new Error("A live controller position was incorrectly persisted as the preset's base gain.");
+    }
     result.dataset.status = "passed";
     result.textContent = JSON.stringify({
       status: "passed",
@@ -71342,6 +71706,8 @@ async function runBrowserPresetStageEditorSelfTest() {
         "copy-only swap of exactly two final NAM stages",
         "NAM enable, quality, compensation, Tone Tilt and post-processing saved by stable stage ID in base and scenes",
         "exact-hash NAM bindings and sibling stage values survive local save/reopen",
+        "bounded Clean/Grunt gain controller assignment survives local save/reopen",
+        "active preset controller routes normalized MIDI source without persisting its transient position",
         "stable exact-hash and scene binding across slot reorder",
         "fail-closed Apply when the new slot lacks its exact model",
         "swapped and asset-free local library save/reopen",

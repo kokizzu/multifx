@@ -5,7 +5,10 @@ import {
   insertBrowserPresetStage,
   mergeBrowserPresetEditSnapshots,
   removeBrowserPresetStage,
+  removeBrowserPresetControllerAssignment,
   swapBrowserPresetNamStages,
+  upsertBrowserPresetControllerAssignment,
+  validateBrowserPresetControllerAssignments,
 } from "./preset_edit_snapshot.mjs";
 
 function fixture() {
@@ -439,4 +442,109 @@ test("rejects a browser preset without exactly two final NAM stages", () => {
   });
   assert.throws(() => swapBrowserPresetNamStages(misplacedNam),
     /exactly two final NAM stages/u);
+});
+
+function controllerFixture() {
+  const documentValue = fixture();
+  documentValue.stages.unshift({
+    id: "stage-clean-boost",
+    effect_id: "clean-boost",
+    effect_version: 1,
+    enabled: true,
+    parameters: [{ id: "gain_db", type: "number", value: 0 }],
+  });
+  documentValue.stages.splice(1, 0, {
+    id: "stage-grunt-boost",
+    effect_id: "grunt-boost-project-authored",
+    effect_version: 1,
+    enabled: true,
+    parameters: [{ id: "gain_db", type: "number", value: 0 }],
+  });
+  return documentValue;
+}
+
+test("stores bounded expression assignments by stable stage and parameter IDs", () => {
+  const source = controllerFixture();
+  const original = structuredClone(source);
+  const assignment = {
+    id: "controller-clean-gain",
+    source_id: "expression.1",
+    target_stage_id: "stage-clean-boost",
+    target_parameter_id: "gain_db",
+    minimum: 1,
+    maximum: 18,
+    curve: "linear",
+    inverted: false,
+  };
+  const result = upsertBrowserPresetControllerAssignment(source, assignment);
+  assert.deepEqual(result.controllers, [assignment]);
+  assert.deepEqual(validateBrowserPresetControllerAssignments(result), [assignment]);
+  assert.deepEqual(source, original);
+
+  const updated = upsertBrowserPresetControllerAssignment(result, {
+    ...assignment,
+    id: "controller-clean-gain-v2",
+    source_id: "expression.2",
+    minimum: 0,
+    maximum: 24,
+    inverted: true,
+  });
+  assert.deepEqual(updated.controllers, [{
+    ...assignment,
+    id: "controller-clean-gain-v2",
+    source_id: "expression.2",
+    minimum: 0,
+    maximum: 24,
+    inverted: true,
+  }]);
+});
+
+test("rejects unsupported source, target, range, curve, duplicate target, and extra keys", () => {
+  const source = controllerFixture();
+  const valid = {
+    id: "controller-clean-gain",
+    source_id: "expression.1",
+    target_stage_id: "stage-clean-boost",
+    target_parameter_id: "gain_db",
+    minimum: 0,
+    maximum: 24,
+    curve: "linear",
+    inverted: false,
+  };
+  for (const invalid of [
+    { ...valid, source_id: "expression.65" },
+    { ...valid, target_stage_id: "stage-nam-1" },
+    { ...valid, target_parameter_id: "mix" },
+    { ...valid, maximum: 24.5 },
+    { ...valid, maximum: 23.75 },
+    { ...valid, curve: "logarithmic" },
+    { ...valid, inverted: 1 },
+    { ...valid, extra: true },
+  ]) {
+    assert.throws(() => upsertBrowserPresetControllerAssignment(source, invalid));
+  }
+  const duplicate = structuredClone(source);
+  duplicate.controllers = [valid, { ...valid, id: "controller-clean-gain-2" }];
+  assert.throws(() => validateBrowserPresetControllerAssignments(duplicate),
+    /only one controller/u);
+});
+
+test("removes an assignment explicitly and when its target stage is removed", () => {
+  const source = controllerFixture();
+  const assignment = {
+    id: "controller-grunt-gain",
+    source_id: "expression.3",
+    target_stage_id: "stage-grunt-boost",
+    target_parameter_id: "gain_db",
+    minimum: 0,
+    maximum: 20,
+    curve: "linear",
+    inverted: false,
+  };
+  source.controllers = [assignment];
+  const removed = removeBrowserPresetControllerAssignment(source, assignment.id);
+  assert.deepEqual(removed.controllers, []);
+  const removedStage = removeBrowserPresetStage(source, "stage-grunt-boost");
+  assert.deepEqual(removedStage.controllers, []);
+  assert.deepEqual(source.controllers, [assignment]);
 });

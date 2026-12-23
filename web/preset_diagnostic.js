@@ -1,3 +1,5 @@
+import { validateBrowserPresetControllerAssignments } from "./preset_edit_snapshot.mjs";
+
 export const PRESET_DIAGNOSTIC_EVENT = "multifx:preset-diagnostic-summary";
 
 const EFFECT_PARAMETERS = Object.freeze({
@@ -743,9 +745,10 @@ export function buildBrowserPresetDiagnosticSummary(documentValue) {
       ![2, 3, 4, 5, 6, 7, 8, 9, 10, 11].includes(documentValue.schema_version) ||
       !Array.isArray(documentValue.stages) || !Array.isArray(documentValue.scenes) ||
       !Array.isArray(documentValue.assets) || documentValue.assets.length > MAX_NAM_ASSETS ||
-      !Array.isArray(documentValue.controllers) || documentValue.controllers.length !== 0) {
+      !Array.isArray(documentValue.controllers)) {
     throw new Error("Only validated browser-supported native v2-v11 presets can be summarized.");
   }
+  validateBrowserPresetControllerAssignments(documentValue);
   // Resolve stable source IDs for scene overrides, but only expose redacted
   // stage slots in the diagnostic summary.
   const stageIds = new Set();

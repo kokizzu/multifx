@@ -98,6 +98,23 @@ latency, and memory reporting aligned across the interface and DSP.
   callback boundary with the existing 256-frame transitions; keep audio
   continuous without a silent block or processor restart. Preserve single-NAM
   and older saved-preset compatibility.
+- Browser native-preset controller editing is restricted to one linear
+  assignment per exact Clean Boost or project-authored Grunt Boost `gain_db`
+  stage ID. Each assignment has a stable document ID, a source ID from
+  `expression.1` through `expression.64`, finite min/max values aligned to the
+  target's 0–24 dB / 0.5 dB or 0–20 dB / 0.1 dB range, and an optional
+  inversion flag. Validate imported assignments before state changes; reject
+  unknown sources, parameters, effects, ranges, curves, duplicate targets, and
+  malformed records. The loaded-copy editor must preserve assignments through
+  local IndexedDB save/reopen, and removing a target stage must remove only its
+  assignments. A global Web MIDI source binding is separate from the preset
+  assignment. Apply activates the assignment; incoming normalized CC values
+  use the existing gain input handlers, and transient controller positions
+  must not silently replace saved base/scene values. Portable share and
+  diagnostic output omit assignments. This UI/control path adds no audio
+  callback DSP, callback audio memory, PCM conversion, or playback latency;
+  MIDI event-to-sound latency remains unmeasured. Arbitrary effect-parameter
+  controller assignment and other-platform GUI parity remain open.
 - Keep model-attached static normalization and Amp EQ distinct from serial
   effect-picker stages. Their defaults are neutral/off; browser preset/scene
   values apply only to a separately selected local NAM file whose exact hash
@@ -536,16 +553,19 @@ uses the existing prepared preset-apply route. A NAM attachment is never
 loaded automatically; the existing exact-model hash checks must pass for an
 attached model binding, or audio remains unchanged. Synthetic browser tests
 cover Learn, persistence, channel-specific recall, invalid storage, removal,
-and duplicate concurrent recall. Browser continuous CC Learn currently exposes
-two explicit gain targets: Clean Boost (0–24 dB, 0.5 dB step) and project-
-authored Grunt Boost (0–20 dB, 0.1 dB step), both neutral at 0 dB. A saved
-channel/CC sends every normalized 0–127 value through the existing parameter
-input handler; learning a source does not move the parameter. These global
-continuous bindings use a separate bounded version-1 browser-local document,
-do not persist device identity, and are not written into preset/share files.
-This is not arbitrary browser assignment to every graph parameter. Dispatch
-adds no per-sample DSP or audio workspace; browser/device event-to-sound
-latency is unmeasured. The Windows WASAPI preset host accepts
+and duplicate concurrent recall. Browser continuous CC Learn exposes two
+direct gain controls: Clean Boost (0–24 dB, 0.5 dB step) and project-authored
+Grunt Boost (0–20 dB, 0.1 dB step), both neutral at 0 dB, plus stable
+`expression.1` through `expression.64` sources for assignments in the
+currently applied browser preset. Global bindings use a separate bounded
+version-1 browser-local document and do not persist device identity. Learning
+a source does not move a parameter; direct targets use the existing input
+handler, while expression sources route only to matching saved preset
+assignments. Assignments remain in the local preset and are excluded from
+portable shares and diagnostic summaries. This is not arbitrary browser
+assignment to every graph parameter. Dispatch adds no per-sample DSP or audio
+workspace; browser/device event-to-sound latency is unmeasured. The Windows
+WASAPI preset host accepts
 explicit WinMM device selection (`--list-midi-inputs`, `--midi-input INDEX`),
 loads a bounded global binding file at startup, and supports transactional
 Learn for preset, stage-position, and expression-source targets plus explicit

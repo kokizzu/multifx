@@ -2,6 +2,100 @@ function clone(value) {
   return structuredClone(value);
 }
 
+const CONTROLLER_SOURCE_PATTERN = /^expression\.(?:[1-9]|[1-5][0-9]|6[0-4])$/u;
+const CONTROLLER_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/u;
+
+function controllerTarget(stage) {
+  if (stage?.effect_id === "clean-boost") {
+    return { maximum: 24, step: 0.5 };
+  }
+  if (stage?.effect_id === "grunt-boost-project-authored") {
+    return { maximum: 20, step: 0.1 };
+  }
+  return null;
+}
+
+function validateControllerAssignment(documentValue, assignment) {
+  const keys = [
+    "id", "source_id", "target_stage_id", "target_parameter_id",
+    "minimum", "maximum", "curve", "inverted",
+  ];
+  if (!assignment || typeof assignment !== "object" || Array.isArray(assignment) ||
+      Object.keys(assignment).length !== keys.length ||
+      keys.some((key) => !Object.hasOwn(assignment, key)) ||
+      typeof assignment.id !== "string" || !CONTROLLER_ID_PATTERN.test(assignment.id) ||
+      typeof assignment.source_id !== "string" ||
+      !CONTROLLER_SOURCE_PATTERN.test(assignment.source_id) ||
+      typeof assignment.target_stage_id !== "string" ||
+      !CONTROLLER_ID_PATTERN.test(assignment.target_stage_id) ||
+      assignment.target_parameter_id !== "gain_db" ||
+      !Number.isFinite(assignment.minimum) || !Number.isFinite(assignment.maximum) ||
+      assignment.minimum > assignment.maximum || assignment.curve !== "linear" ||
+      typeof assignment.inverted !== "boolean") {
+    throw new Error("Browser preset controller assignment is invalid.");
+  }
+  const stage = documentValue.stages.find((candidate) =>
+    candidate?.id === assignment.target_stage_id);
+  const target = controllerTarget(stage);
+  const parameter = stage?.parameters?.find((candidate) =>
+    candidate?.id === "gain_db");
+  const onStep = (value) => Math.abs(value / target.step - Math.round(value / target.step)) < 1e-7;
+  if (!target || parameter?.type !== "number" ||
+      !Number.isFinite(parameter.value) || parameter.value < 0 ||
+      parameter.value > target.maximum ||
+      assignment.minimum < 0 || assignment.maximum > target.maximum ||
+      !onStep(assignment.minimum) || !onStep(assignment.maximum)) {
+    throw new Error("Browser preset controllers support only in-range Clean Boost or Grunt Boost gain parameters.");
+  }
+  return assignment;
+}
+
+export function validateBrowserPresetControllerAssignments(documentValue) {
+  if (!documentValue || documentValue.format !== "multifx.preset" ||
+      !Number.isInteger(documentValue.schema_version) ||
+      documentValue.schema_version < 2 || documentValue.schema_version > 11 ||
+      !Array.isArray(documentValue.stages) ||
+      !Array.isArray(documentValue.controllers) || documentValue.controllers.length > 64) {
+    throw new Error("Browser preset controller document is invalid.");
+  }
+  const ids = new Set();
+  const targets = new Set();
+  for (const assignment of documentValue.controllers) {
+    validateControllerAssignment(documentValue, assignment);
+    const targetKey = `${assignment.target_stage_id}:${assignment.target_parameter_id}`;
+    if (ids.has(assignment.id) || targets.has(targetKey)) {
+      throw new Error("Browser preset controller IDs must be unique and a parameter may have only one controller assignment.");
+    }
+    ids.add(assignment.id);
+    targets.add(targetKey);
+  }
+  return clone(documentValue.controllers);
+}
+
+export function upsertBrowserPresetControllerAssignment(documentValue, assignment) {
+  validateBrowserPresetControllerAssignments(documentValue);
+  validateControllerAssignment(documentValue, assignment);
+  const targetKey = `${assignment.target_stage_id}:${assignment.target_parameter_id}`;
+  const controllers = documentValue.controllers.filter((candidate) =>
+    `${candidate.target_stage_id}:${candidate.target_parameter_id}` !== targetKey);
+  const result = clone(documentValue);
+  result.controllers = [...controllers, clone(assignment)];
+  validateBrowserPresetControllerAssignments(result);
+  return result;
+}
+
+export function removeBrowserPresetControllerAssignment(documentValue, controllerId) {
+  validateBrowserPresetControllerAssignments(documentValue);
+  if (typeof controllerId !== "string" ||
+      !documentValue.controllers.some((assignment) => assignment.id === controllerId)) {
+    throw new Error(`Preset controller '${controllerId}' does not exist in the loaded copy.`);
+  }
+  const result = clone(documentValue);
+  result.controllers = result.controllers.filter((assignment) =>
+    assignment.id !== controllerId);
+  return result;
+}
+
 export function insertBrowserPresetNamStage(documentValue, { stageId, asset }) {
   if (!documentValue || documentValue.format !== "multifx.preset" ||
       !Number.isInteger(documentValue.schema_version) ||
@@ -122,7 +216,8 @@ export function insertBrowserPresetStage(documentValue, stageValue, effectOrder)
 export function removeBrowserPresetStage(documentValue, stageId) {
   if (!documentValue || documentValue.format !== "multifx.preset" ||
       !Array.isArray(documentValue.stages) || !Array.isArray(documentValue.assets) ||
-      !Array.isArray(documentValue.scenes) || typeof stageId !== "string" ||
+      !Array.isArray(documentValue.scenes) || !Array.isArray(documentValue.controllers) ||
+      typeof stageId !== "string" ||
       stageId.length === 0) {
     throw new Error("Browser preset stage-removal inputs are invalid.");
   }
@@ -132,6 +227,8 @@ export function removeBrowserPresetStage(documentValue, stageId) {
     throw new Error(`Preset stage '${stageId}' does not exist in the loaded copy.`);
   }
   result.stages.splice(stageIndex, 1);
+  result.controllers = result.controllers.filter((assignment) =>
+    assignment?.target_stage_id !== stageId);
   for (const scene of result.scenes) {
     if (!scene || !Array.isArray(scene.overrides)) {
       throw new Error("Browser preset scene overrides are invalid.");

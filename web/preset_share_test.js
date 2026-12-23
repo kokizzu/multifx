@@ -339,6 +339,24 @@ async function run() {
     assert(roundTrip.schema_version === 3 &&
       roundTrip.scenes[0].overrides[0].stage_id === "stage-2",
     "Schema-v3 shares should validate and retain remapped stage references.");
+    const presetWithController = clone(presetV3);
+    presetWithController.controllers = [{
+      id: "private-controller-id",
+      source_id: "expression.1",
+      target_stage_id: "private-stage-boost",
+      target_parameter_id: "gain_db",
+      minimum: 0,
+      maximum: 24,
+      curve: "linear",
+      inverted: false,
+    }];
+    const generatedWithoutController = buildPortablePresetShare(presetWithController);
+    const controllerFreeShare = JSON.parse(generatedWithoutController.text);
+    assert(presetWithController.controllers.length === 1 &&
+      controllerFreeShare.preset.controllers.length === 0 &&
+      !generatedWithoutController.text.includes("private-controller-id") &&
+      !generatedWithoutController.text.includes("expression.1"),
+    "Portable shares should omit valid local controller assignments without mutating the saved preset.");
     const generatedV2 = buildPortablePresetShare(presetV2);
     assert(parsePortablePresetShare(generatedV2.text).schema_version === 2,
       "Schema-v2 shares should remain supported without output DSP fields.");
