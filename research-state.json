@@ -75,6 +75,36 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid source adoption — repeated five-minute session export benchmark",
+      "date": "2026-12-23",
+      "category": "browser RECORD session project offline export performance",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "verified_at": "2026-12-23"
+      },
+      "feature": "Quantify repeat-to-repeat variation in the existing five-minute browser session-project WAV export benchmark without changing audio behavior.",
+      "project_controls": "Three repeated offline runs use the same synthetic PCM16 workload: two 48 kHz stereo guitar lanes and mono backing, 14,400,000 frames, 86,400,088 B of input, and 57,600,044 B of output. The render remains capped at five minutes and uses at most 65,536 B transient sample workspace.",
+      "verification": {
+        "automated": "Three consecutive `make -s bench-session-project-editor-export` invocations pass on Linux x64 Node v24.18. Each reports the same frame and byte counts, the 65,536 B block-workspace bound, 0% callback DSP, 0 B callback audio memory, and zero endpoint conversions.",
+        "performance": "Across the three follow-up runs, render wall time has median 747.033 ms and range 695.981–779.230 ms (0.2490% and 0.2320–0.2597% of audio duration). Process CPU has median 815.776 ms and range 770.191–846.244 ms (0.2719% and 0.2567–0.2821%). Whole-process peak RSS, including fixture setup, has median 271,056 KiB and range 270,796–272,312 KiB. Process CPU sums threads and can exceed wall time.",
+        "qualification": "These are three repeated synthetic offline Node runs on one host. They quantify local run variation but not browser Blob heap, physical Windows/device timing, live callback deadlines, or listening quality."
+      },
+      "remaining": [
+        "Measure browser-managed Blob memory if the available browser API can report it reliably.",
+        "Windows/device timing, real user audio, physical output, and listening remain manual."
+      ],
+      "official_sources": [
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Core/AudioTimeline.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Record/Model/RecordSession.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Record/UI/RecordView.h"
+      ],
+      "qualification": "The benchmark uses synthetic PCM16 and offline export. Whole-process RSS includes setup, and process CPU is summed process-thread time. This does not establish browser heap, physical device, live callback, or perceptual results.",
+      "implementation_commit": "c00339b5d421c3ce7a8f13eb1fb916da9106c405",
+      "status": "Three repeated benchmark runs passed and are documented. Repeat variation is now measured; browser-managed Blob heap and platform/device checks remain open."
+    },
+    {
       "name": "ToneGrid source adoption — five-minute browser session export performance recheck",
       "date": "2026-12-23",
       "category": "browser RECORD session project offline export performance",
@@ -18774,6 +18804,36 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "ToneGrid source adoption — repeated five-minute session export benchmark",
+      "date": "2026-12-23",
+      "category": "browser RECORD session project offline export performance",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "verified_at": "2026-12-23"
+      },
+      "feature": "Quantify repeat-to-repeat variation in the existing five-minute browser session-project WAV export benchmark without changing audio behavior.",
+      "project_controls": "Three repeated offline runs use the same synthetic PCM16 workload: two 48 kHz stereo guitar lanes and mono backing, 14,400,000 frames, 86,400,088 B of input, and 57,600,044 B of output. The render remains capped at five minutes and uses at most 65,536 B transient sample workspace.",
+      "verification": {
+        "automated": "Three consecutive `make -s bench-session-project-editor-export` invocations pass on Linux x64 Node v24.18. Each reports the same frame and byte counts, the 65,536 B block-workspace bound, 0% callback DSP, 0 B callback audio memory, and zero endpoint conversions.",
+        "performance": "Across the three follow-up runs, render wall time has median 747.033 ms and range 695.981–779.230 ms (0.2490% and 0.2320–0.2597% of audio duration). Process CPU has median 815.776 ms and range 770.191–846.244 ms (0.2719% and 0.2567–0.2821%). Whole-process peak RSS, including fixture setup, has median 271,056 KiB and range 270,796–272,312 KiB. Process CPU sums threads and can exceed wall time.",
+        "qualification": "These are three repeated synthetic offline Node runs on one host. They quantify local run variation but not browser Blob heap, physical Windows/device timing, live callback deadlines, or listening quality."
+      },
+      "remaining": [
+        "Measure browser-managed Blob memory if the available browser API can report it reliably.",
+        "Windows/device timing, real user audio, physical output, and listening remain manual."
+      ],
+      "official_sources": [
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Core/AudioTimeline.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Record/Model/RecordSession.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Record/UI/RecordView.h"
+      ],
+      "qualification": "The benchmark uses synthetic PCM16 and offline export. Whole-process RSS includes setup, and process CPU is summed process-thread time. This does not establish browser heap, physical device, live callback, or perceptual results.",
+      "implementation_commit": "c00339b5d421c3ce7a8f13eb1fb916da9106c405",
+      "status": "Three repeated benchmark runs passed and are documented. Repeat variation is now measured; browser-managed Blob heap and platform/device checks remain open."
+    },
     {
       "name": "ToneGrid source adoption — five-minute browser session export performance recheck",
       "date": "2026-12-23",

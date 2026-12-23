@@ -7684,15 +7684,19 @@ test validates file/timeline math only, not the final feature's listening
 quality.
 
 The user-facing project editor and export path are covered separately by
-HeadlessChrome tests. A one-run five-minute maximum benchmark on Linux x64 Node
-v24.18 used synthetic PCM16 for two 48 kHz stereo guitar lanes and mono backing:
-86,400,088 B of inputs produced 57,600,044 B of stereo output in 764.731 ms
-measured render wall time and 841.704 ms process CPU (0.255% and 0.281% of the
-300-second audio duration). Whole-process peak RSS, including fixture setup,
-was 271,864 KiB; maximum per-block audio workspace was 65,536 B. The output
-uses 0% callback DSP, 0 B callback audio memory, and zero endpoint conversions.
-This is one synthetic offline Node run, not browser Blob-heap, physical-device,
-or Windows timing. Browser Blob heap and repeat-to-repeat variation remain
+HeadlessChrome tests. The initial one-run five-minute maximum benchmark on
+Linux x64 Node v24.18 used synthetic PCM16 for two 48 kHz stereo guitar lanes
+and mono backing: 86,400,088 B of inputs produced 57,600,044 B of stereo output
+in 764.731 ms measured render wall time and 841.704 ms process CPU (0.255% and
+0.281% of the 300-second audio duration). Three subsequent identical runs had
+median render wall time 747.033 ms (range 695.981–779.230 ms; 0.2490%, range
+0.2320–0.2597% of audio duration) and median process CPU 815.776 ms (range
+770.191–846.244 ms; 0.2719%, range 0.2567–0.2821%). Whole-process peak RSS,
+including fixture setup, had a three-run median of 271,056 KiB (range
+270,796–272,312 KiB); maximum per-block audio workspace was 65,536 B. The
+output uses 0% callback DSP, 0 B callback audio memory, and zero endpoint
+conversions. These are synthetic offline Node measurements, not browser
+Blob-heap, physical-device, or Windows timing. Browser Blob heap remains
 unmeasured.
 
 ## Browser recording-start tone snapshot — 2026-12-19
