@@ -312,6 +312,7 @@ include make/publish.mk
 
 include make/performance.mk
 include make/web.mk
+include make/deformer_practice_test.mk
 include make/xr1_wow_flutter.mk
 include make/xr1_wow_flutter_browser.mk
 include make/session_recording.mk

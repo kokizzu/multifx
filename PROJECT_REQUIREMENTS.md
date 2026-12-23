@@ -39,6 +39,34 @@ latency, and memory reporting aligned across the interface and DSP.
 - Support a browser/WebAssembly test path using existing prerecorded plain
   guitar DI audio. The user must be able to select and play the audio through an
   effect chain and hear or capture the processed result.
+- Add an optional browser practice workflow for local source separation. It
+  must accept a user-selected local audio file, separate the 12 DeFormer
+  instrument-family stems, let the user isolate a stem such as electric guitar,
+  and play it through the existing shared Float32 AudioWorklet chain. Add
+  playhead-marked A/B loop points that repeat on the same audio source without
+  stopping/recreating the Worklet or inserting a silent block. Full-file play
+  remains the default, and all marker/loop state resets when a new source file
+  is selected.
+- DeFormer is opt-in and must remain outside the audio callback. Do not bundle
+  its source, dependencies, or weights, and do not install or download them
+  automatically. Require an explicit user-provided local DeFormer checkout and
+  checkpoint; reject remote checkpoint URLs. Any uploaded audio goes only to a
+  loopback service bound to 127.0.0.1, with bounded input size/duration,
+  safe temporary output files, and explicit cleanup. When the local runtime is
+  unavailable, show that separation is unavailable while keeping local file
+  playback and A/B looping usable. DeFormer's code and model weights are
+  CC-BY-NC 4.0, so do not redistribute them as part of TabletFX; see the
+  [official repository](https://github.com/facebookresearch/DeFormer) and
+  [checkpoint/model card](https://huggingface.co/facebook/DeFormer).
+- Keep only the currently selected stem decoded in the browser where practical.
+  Separation output must preserve source sample rate, channel layout, frame
+  count, and alignment so A/B points refer to the same audio positions on every
+  stem. DeFormer expects stereo, so expand mono input for inference and restore
+  the separated stems to mono afterward. Report model-load, inference, and
+  full-processing wall time, process CPU seconds/percentage of one CPU core,
+  and peak host/accelerator memory for an actual locally supplied model; do not
+  infer device performance from the published model size or training
+  environment. The offline separation path adds 0% audio-callback DSP.
 - Browser NAM import is an explicit local-file action, capped at 16 MiB and
   limited to the runtime's validated A2 model shapes and sample rate. Verify
   the model's supported architecture and any claimed `weights_hash`; show the

@@ -70,6 +70,42 @@ The XR1 V1.1.0 manual also documents Double during first-pass recording. TabletF
 
 See [`brand/XRECER.md`](brand/XRECER.md) and [`FLAGSHIP_EFFECT_COMPARISON.md`](FLAGSHIP_EFFECT_COMPARISON.md) for current limits and measurements.
 
+## Optional DeFormer instrument-isolation practice
+
+The browser player can use a local DeFormer checkout to split a selected song
+into its 12 instrument-family stems. Separation is opt-in and runs on a local
+background service; it adds **0% audio-callback DSP**. Pick a stem such as
+electric guitar to load and play it through the existing effect chain, then
+mark A and B during playback, stop, and enable the gapless practice loop.
+
+Use a Python environment where you have already installed the dependencies
+required by your own DeFormer checkout and supplied a model checkpoint:
+
+```sh
+make web-serve-deformer \
+  PYTHON=python3 \
+  DEFORMER_ROOT=/absolute/path/to/DeFormer \
+  DEFORMER_CHECKPOINT=/absolute/path/to/deformer_s.pt \
+  DEFORMER_DEVICE=auto
+```
+
+On Windows, pass the Python launcher through `PYTHON="py -3"` if that is how
+the selected environment is invoked. Open the printed `127.0.0.1` URL. The
+service accepts WAV, FLAC, OGG, AIFF, and AIF files up to 128 MiB and 60 seconds
+of decoded audio. It binds only to loopback, does not fetch code, dependencies,
+or weights, and deletes its temporary source and stem files when the session is
+cleared, replaced, or the server exits. A normal `make web-serve` does not start
+this service.
+
+DeFormer's code and checkpoints use CC-BY-NC 4.0. This feature requires your
+own local checkout, environment, and checkpoint. The UI reports checkpoint
+SHA-256, selected device, model-load and inference/full-processing times,
+process CPU time as a percentage of one CPU core, and peak host/accelerator
+memory where available. These are offline resource measurements, not a
+real-time DSP budget or a guarantee of desktop speed. No model is bundled or
+downloaded. The automated test uses a stub, so real-model quality, speed, and
+memory remain manual checks on the target computer.
+
 ## DSP and architecture inspiration
 
 These projects are references for effect design, real-time safety, testing, and UI organization. TabletFX implementations remain independently authored; no source code, presets, graphics, or other assets are copied from them.

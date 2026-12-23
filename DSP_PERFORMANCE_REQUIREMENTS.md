@@ -68,6 +68,33 @@ checks after the automated gates pass.
   implementation must be built and tested; a Linux-only result is not evidence
   of Windows support.
 
+## Optional offline source separation
+
+- DeFormer separation is an explicit practice-preparation action, never an
+  audio callback operation. Model loading, resampling, windowed inference,
+  overlap-add, file access, and temporary-file cleanup stay on a background or
+  control path. Playing an isolated stem still uses the existing shared
+  Float32 AudioWorklet and endpoint-only format conversion.
+- Use only a user-supplied local DeFormer source tree, environment, and regular
+  checkpoint file. Do not bundle, auto-install, auto-download, or accept a URL
+  as a checkpoint. Bind any optional browser bridge to 127.0.0.1 and send only
+  the file the user explicitly chooses.
+- DeFormer's published model uses 44.1 kHz stereo and 4-second windows, with
+  overlap-add for arbitrary-length audio. Keep each separated stem aligned to
+  the original frame count/rate and record the checkpoint hash, selected
+  device, source duration, inference and full-processing wall time, process CPU
+  seconds and percentage of one CPU core, and peak host/accelerator memory for
+  real runs. The reported CPU percentage can exceed 100% when several cores are
+  active. Its published H100 evaluation environment is not a
+  desktop performance guarantee; if no local runtime/checkpoint is available,
+  test the bridge with a stub and leave real inference performance unknown.
+- Stem selection and A/B repeat add no processor or conversion between effects.
+  Measure their control-path and browser-memory costs separately from DSP;
+  retain only the selected decoded stem where practical, and remove temporary
+  source/output files when the practice session ends. Source separation is an
+  offline preparation operation and reports 0% audio-callback DSP; do not
+  compare its background CPU time with the 2.667 ms real-time callback budget.
+
 ## Continuous audio and format boundaries
 
 - Perform the interface ADC once at physical capture and DAC once at final

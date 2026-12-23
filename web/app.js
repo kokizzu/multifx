@@ -2490,6 +2490,10 @@ const practiceLoopMarkAButton = document.querySelector("#practice-loop-mark-a");
 const practiceLoopMarkBButton = document.querySelector("#practice-loop-mark-b");
 const practiceLoopToggleButton = document.querySelector("#practice-loop-toggle");
 const practiceLoopStatus = document.querySelector("#practice-loop-status");
+const deformerPracticeStatus = document.querySelector("#deformer-practice-status");
+const deformerPracticeSeparateButton = document.querySelector("#deformer-practice-separate");
+const deformerPracticeClearButton = document.querySelector("#deformer-practice-clear");
+const deformerPracticeStems = document.querySelector("#deformer-practice-stems");
 const sessionRecordButton = document.querySelector("#session-record-button");
 const sessionRecordStopButton = document.querySelector("#session-record-stop");
 const sessionRecordDryDownload = document.querySelector("#session-record-dry-download");
@@ -8940,6 +8944,10 @@ let progressTimer = 0;
 let practiceLoopStartSeconds = null;
 let practiceLoopEndSeconds = null;
 let practiceLoopEnabled = false;
+let deformerServiceInfo = null;
+let deformerSession = null;
+let deformerPracticeBusy = false;
+let deformerTask = Promise.resolve();
 let loadTask = Promise.resolve();
 let playTask = Promise.resolve();
 let preparedChannels = 0;
@@ -9058,6 +9066,323 @@ function resetPracticeLoop() {
   practiceLoopEndSeconds = null;
   practiceLoopEnabled = false;
   updatePracticeLoopControls();
+}
+
+const DEFORMER_SUPPORTED_EXTENSIONS = new Set([".wav", ".flac", ".ogg", ".aif", ".aiff"]);
+const STEM_IDS = [
+  "drums", "bass", "vocals", "piano", "ac_guitar", "e_guitar", "wind",
+  "pitched_perc", "keys", "sitar", "sfx", "strings",
+];
+
+function updateDeformerPracticeControls() {
+  const selectedFile = fileInput.files?.[0] || null;
+  const extension = selectedFile ? `.${selectedFile.name.split(".").pop().toLowerCase()}` : "";
+  const fileWithinByteLimit = !selectedFile || !deformerServiceInfo ||
+    selectedFile.size <= deformerServiceInfo.max_input_bytes;
+  const audioWithinDurationLimit = !decodedAudio || !deformerServiceInfo ||
+    decodedAudio.duration <= deformerServiceInfo.max_duration_seconds;
+  deformerPracticeSeparateButton.disabled = !deformerServiceInfo?.available ||
+    deformerPracticeBusy || !selectedFile || !decodedAudio ||
+    !DEFORMER_SUPPORTED_EXTENSIONS.has(extension) || !fileWithinByteLimit ||
+    !audioWithinDurationLimit;
+  deformerPracticeClearButton.disabled = deformerPracticeBusy || !deformerSession;
+  deformerPracticeStems.querySelectorAll("button").forEach((button) => {
+    button.disabled = deformerPracticeBusy;
+  });
+}
+
+function renderDeformerPracticeStems() {
+  deformerPracticeStems.replaceChildren();
+  if (!deformerSession) {
+    updateDeformerPracticeControls();
+    return;
+  }
+  for (const stem of deformerSession.stems) {
+    if (!STEM_IDS.includes(stem.id)) continue;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "button";
+    button.dataset.stemId = stem.id;
+    setLocalizedStatus(button, appLocaleCatalog, "deformer.practice.isolate", {
+      stem: { localeKey: `deformer.stem.${stem.id}` },
+    });
+    button.addEventListener("click", () => {
+      deformerTask = loadDeformerPracticeStem(stem);
+      deformerTask.catch(() => {});
+    });
+    deformerPracticeStems.append(button);
+  }
+  updateDeformerPracticeControls();
+}
+
+function setDeformerSessionStatus(session, key) {
+  const hostMemory = session.peak_host_rss_bytes === null
+    ? { localeKey: "deformer.practice.notMeasured" }
+    : bytesLabel(session.peak_host_rss_bytes);
+  const acceleratorMemory = session.peak_accelerator_memory_bytes === null
+    ? { localeKey: "deformer.practice.notMeasured" }
+    : bytesLabel(session.peak_accelerator_memory_bytes);
+  setLocalizedStatus(deformerPracticeStatus, appLocaleCatalog, key, {
+    name: session.source_name,
+    duration: session.duration_seconds.toFixed(2),
+    seconds: session.separation_seconds.toFixed(2),
+    processingSeconds: session.processing_seconds.toFixed(2),
+    realTimeRatio: (session.processing_seconds / session.duration_seconds).toFixed(2),
+    cpuCorePercent: session.cpu_core_percent.toFixed(0),
+    loadSeconds: session.model_load_seconds.toFixed(2),
+    device: session.device,
+    hostMemory,
+    acceleratorMemory,
+    hash: session.checkpoint_sha256.slice(0, 12),
+  });
+}
+
+async function refreshDeformerPracticeStatus() {
+  setLocalizedStatus(deformerPracticeStatus, appLocaleCatalog, "deformer.practice.checking");
+  try {
+    const response = await fetch("/api/deformer/status", { cache: "no-store" });
+    const payload = await response.json();
+    if (!response.ok || payload.available !== true) {
+      throw new Error(payload.error || "Local DeFormer service is unavailable.");
+    }
+    deformerServiceInfo = payload;
+    deformerSession = payload.session || null;
+    renderDeformerPracticeStems();
+    if (deformerSession) {
+      setDeformerSessionStatus(deformerSession, "deformer.practice.done");
+    } else {
+      setLocalizedStatus(deformerPracticeStatus, appLocaleCatalog, "deformer.practice.ready", {
+        device: payload.device || "unknown",
+        hash: payload.checkpoint_sha256?.slice(0, 12) || "unknown",
+        loadSeconds: Number(payload.model_load_seconds || 0).toFixed(2),
+      });
+    }
+  } catch {
+    deformerServiceInfo = null;
+    deformerSession = null;
+    renderDeformerPracticeStems();
+    setLocalizedStatus(deformerPracticeStatus, appLocaleCatalog, "deformer.practice.unavailable");
+  }
+  updateDeformerPracticeControls();
+}
+
+async function separateSelectedDeformerAudio() {
+  const file = fileInput.files?.[0] || null;
+  if (!file || !deformerServiceInfo?.available || deformerPracticeBusy) return;
+  deformerPracticeBusy = true;
+  updateDeformerPracticeControls();
+  setLocalizedStatus(deformerPracticeStatus, appLocaleCatalog, "deformer.practice.separating", {
+    name: file.name,
+  });
+  try {
+    const response = await fetch("/api/deformer/separate", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/octet-stream",
+        "X-Audio-Filename": encodeURIComponent(file.name),
+      },
+      body: file,
+      cache: "no-store",
+    });
+    const payload = await response.json();
+    if (!response.ok || !payload.session) {
+      throw new Error(payload.error || "The local DeFormer service rejected separation.");
+    }
+    deformerSession = payload.session;
+    renderDeformerPracticeStems();
+    setDeformerSessionStatus(deformerSession, "deformer.practice.done");
+  } catch (error) {
+    setLocalizedStatus(deformerPracticeStatus, appLocaleCatalog, "deformer.practice.failed", {
+      message: error instanceof Error ? error.message : String(error),
+    });
+  } finally {
+    deformerPracticeBusy = false;
+    updateDeformerPracticeControls();
+  }
+}
+
+async function loadDeformerPracticeStem(stem) {
+  const session = deformerSession;
+  if (!session || deformerPracticeBusy || !STEM_IDS.includes(stem.id)) return;
+  const expectedURL = `/api/deformer/sessions/${session.id}/stems/${stem.id}.wav`;
+  if (stem.url !== expectedURL || stem.filename !== `${stem.id}.wav`) {
+    setLocalizedStatus(deformerPracticeStatus, appLocaleCatalog, "deformer.practice.failed", {
+      message: "The stem reference did not match the local session.",
+    });
+    return;
+  }
+  deformerPracticeBusy = true;
+  updateDeformerPracticeControls();
+  setLocalizedStatus(deformerPracticeStatus, appLocaleCatalog, "deformer.practice.loadingStem", {
+    stem: { localeKey: `deformer.stem.${stem.id}` },
+  });
+  try {
+    const response = await fetch(stem.url, { cache: "no-store" });
+    if (!response.ok) throw new Error("The local stem file is no longer available.");
+    const bytes = await response.arrayBuffer();
+    if (bytes.byteLength <= 44 || bytes.byteLength > 384 * 1024 * 1024) {
+      throw new Error("The local stem WAV has an invalid size.");
+    }
+    await loadFile(new File([bytes], stem.filename, { type: "audio/wav" }));
+    playButton.click();
+    await playTask;
+    setLocalizedStatus(deformerPracticeStatus, appLocaleCatalog, "deformer.practice.isolated", {
+      stem: { localeKey: `deformer.stem.${stem.id}` },
+    });
+  } catch (error) {
+    setLocalizedStatus(deformerPracticeStatus, appLocaleCatalog, "deformer.practice.failed", {
+      message: error instanceof Error ? error.message : String(error),
+    });
+  } finally {
+    deformerPracticeBusy = false;
+    updateDeformerPracticeControls();
+  }
+}
+
+async function clearDeformerPracticeSession() {
+  const session = deformerSession;
+  if (!session || deformerPracticeBusy) return;
+  deformerPracticeBusy = true;
+  updateDeformerPracticeControls();
+  try {
+    const response = await fetch(`/api/deformer/sessions/${session.id}`, {
+      method: "DELETE",
+      cache: "no-store",
+    });
+    const payload = await response.json();
+    if (!response.ok || payload.cleared !== true) {
+      throw new Error(payload.error || "The local DeFormer session could not be cleared.");
+    }
+    deformerSession = null;
+    renderDeformerPracticeStems();
+    setLocalizedStatus(deformerPracticeStatus, appLocaleCatalog, "deformer.practice.cleared");
+  } catch (error) {
+    setLocalizedStatus(deformerPracticeStatus, appLocaleCatalog, "deformer.practice.failed", {
+      message: error instanceof Error ? error.message : String(error),
+    });
+  } finally {
+    deformerPracticeBusy = false;
+    updateDeformerPracticeControls();
+  }
+}
+
+async function runDeformerPracticeBrowserSelfTest() {
+  testResult.hidden = false;
+  testResult.dataset.status = "running";
+  testResult.textContent = "Checking local DeFormer separation, isolated-stem playback, and A–B practice…";
+  document.title = "RUN · DeFormer practice";
+
+  const assert = (condition, message) => {
+    if (!condition) throw new Error(message);
+  };
+  const waitFor = async (predicate, message, timeoutMs = 5000) => {
+    const deadline = performance.now() + timeoutMs;
+    while (performance.now() < deadline) {
+      if (predicate()) return;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    throw new Error(message);
+  };
+  const makeLocalToneFile = () => {
+    const sampleRate = 48000;
+    const frames = sampleRate;
+    const buffer = new ArrayBuffer(44 + frames * 2);
+    const view = new DataView(buffer);
+    const tag = (offset, value) => {
+      for (let index = 0; index < value.length; index += 1) {
+        view.setUint8(offset + index, value.charCodeAt(index));
+      }
+    };
+    tag(0, "RIFF");
+    view.setUint32(4, buffer.byteLength - 8, true);
+    tag(8, "WAVE");
+    tag(12, "fmt ");
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    tag(36, "data");
+    view.setUint32(40, frames * 2, true);
+    for (let frame = 0; frame < frames; frame += 1) {
+      const sample = Math.round(Math.sin(2 * Math.PI * 220 * frame / sampleRate) * 12000);
+      view.setInt16(44 + frame * 2, sample, true);
+    }
+    return new File([buffer], "local-practice-song.wav", { type: "audio/wav" });
+  };
+  const selectLocalFile = async (file) => {
+    const transfer = new DataTransfer();
+    transfer.items.add(file);
+    fileInput.files = transfer.files;
+    fileInput.dispatchEvent(new Event("change", { bubbles: true }));
+    await loadTask;
+  };
+
+  try {
+    await waitFor(() => deformerServiceInfo?.available === true,
+      "The loopback DeFormer test service did not become available.");
+    await selectLocalFile(makeLocalToneFile());
+    assert(decodedAudio && deformerPracticeSeparateButton.disabled === false,
+      "A supported, decoded local audio file should enable separation.");
+    assert(!practiceLoopEnabled && !hasValidPracticeLoop(),
+      "A–B markers should be clear before selecting a separated stem.");
+
+    deformerPracticeSeparateButton.click();
+    await deformerTask;
+    assert(deformerSession?.stems.length === STEM_IDS.length,
+      "The browser did not receive all 12 ordered DeFormer stems.");
+    assert(deformerSession.stems.map((stem) => stem.id).join(",") === STEM_IDS.join(","),
+      "The separated stems did not retain DeFormer's stable output order.");
+    assert(deformerSession.frames === decodedAudio.length &&
+      deformerSession.sample_rate === decodedAudio.sampleRate,
+    "Separated stem frame count/rate is not aligned with the selected source.");
+
+    const sourceSessionId = deformerSession.id;
+    const electricGuitarButton = deformerPracticeStems.querySelector(
+      '[data-stem-id="e_guitar"]',
+    );
+    assert(electricGuitarButton && !electricGuitarButton.disabled,
+      "The electric-guitar isolation control was not available.");
+    electricGuitarButton.click();
+    await deformerTask;
+    assert(fileName.textContent === "e_guitar.wav" && decodedAudio?.duration >= 0.99,
+      "Selecting the electric-guitar stem did not load its aligned WAV in the player.");
+    assert(activeSource && workletNode && !activeMicrophoneStream,
+      "The isolated stem did not start through the normal local-file Play chain.");
+    assert(deformerSession.id === sourceSessionId,
+      "Isolating a stem unexpectedly replaced the separation session.");
+
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    practiceLoopMarkAButton.click();
+    await new Promise((resolve) => setTimeout(resolve, 140));
+    practiceLoopMarkBButton.click();
+    assert(hasValidPracticeLoop() && practiceLoopEndSeconds > practiceLoopStartSeconds,
+      "A and B could not be marked on the isolated guitar stem.");
+    stopButton.click();
+    practiceLoopToggleButton.click();
+    assert(practiceLoopEnabled && practiceLoopToggleButton.getAttribute("aria-pressed") === "true",
+      "A–B looping could not be enabled for the isolated guitar stem.");
+
+    testResult.dataset.status = "passed";
+    testResult.textContent = JSON.stringify({
+      result: "passed",
+      browser: navigator.userAgent,
+      separation: "stub-backed local loopback API; no model or dependency downloaded",
+      stemCount: deformerSession.stems.length,
+      isolatedStem: fileName.textContent,
+      sampleRate: decodedAudio.sampleRate,
+      frames: decodedAudio.length,
+      workletReady: Boolean(workletNode),
+      alignedABLoopEnabled: practiceLoopEnabled,
+    });
+    document.title = "PASS · DeFormer practice";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error instanceof Error ? error.stack || error.message : String(error);
+    document.title = "FAIL · DeFormer practice";
+  }
 }
 
 function setBrowserPresetStatus(text) {
@@ -16478,6 +16803,7 @@ async function loadFile(file, testOptions = null) {
   stopSource(false);
   decodedAudio = null;
   resetPracticeLoop();
+  updateDeformerPracticeControls();
   playButton.disabled = true;
   stopButton.disabled = true;
   rewindButton.disabled = true;
@@ -16504,8 +16830,10 @@ async function loadFile(file, testOptions = null) {
     rewindButton.disabled = false;
     setAudioStatus("Audio ready; chain initializes before playback", "ready");
     updateNamControls();
+    updateDeformerPracticeControls();
   } catch (error) {
     decodedAudio = null;
+    updateDeformerPracticeControls();
     setAudioStatus(error instanceof Error ? error.message : String(error), "error");
     throw error;
   }
@@ -17019,9 +17347,22 @@ function renderLoadRows(load) {
 }
 
 fileInput.addEventListener("change", () => {
+  updateDeformerPracticeControls();
   loadTask = loadFile(fileInput.files?.[0] || null);
   loadTask.catch(() => {});
 });
+
+deformerPracticeSeparateButton.addEventListener("click", () => {
+  deformerTask = separateSelectedDeformerAudio();
+  deformerTask.catch(() => {});
+});
+
+deformerPracticeClearButton.addEventListener("click", () => {
+  deformerTask = clearDeformerPracticeSession();
+  deformerTask.catch(() => {});
+});
+
+void refreshDeformerPracticeStatus();
 
 namSlotControls.forEach((controls, slotIndex) => {
   controls.file.addEventListener("change", () => {
@@ -71029,6 +71370,8 @@ async function runBrowserPresetStageEditorSelfTest() {
 const selftestMode = new URLSearchParams(location.search).get("selftest");
 if (selftestMode === "practice-loop") {
   void runPracticeLoopBrowserSelfTest();
+} else if (selftestMode === "deformer-practice") {
+  void runDeformerPracticeBrowserSelfTest();
 } else if (selftestMode === "fractal-chorus-controls") {
   void runFractalChorusControlsBrowserSelfTest();
 } else if (selftestMode === "diagnostics-preset") {

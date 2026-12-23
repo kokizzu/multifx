@@ -24,6 +24,23 @@ web-test-practice-loop: web-build
 web-smoke-practice-loop:
 	$(PYTHON) scripts/web.py test-practice-loop
 
+# Optional local-only DeFormer bridge. The supplied Python must already have
+# DeFormer's user-installed dependencies; these targets never install them.
+DEFORMER_ROOT ?=
+DEFORMER_CHECKPOINT ?=
+DEFORMER_DEVICE ?= auto
+DEFORMER_PORT ?= 8001
+
+.PHONY: web-serve-deformer web-test-deformer-practice web-smoke-deformer-practice
+web-serve-deformer: web-build
+	$(PYTHON) scripts/web.py serve-deformer --deformer-root "$(DEFORMER_ROOT)" --checkpoint "$(DEFORMER_CHECKPOINT)" --device "$(DEFORMER_DEVICE)" --port "$(DEFORMER_PORT)"
+
+web-test-deformer-practice: web-build test-deformer-practice
+	$(PYTHON) scripts/web.py test-deformer-practice
+
+web-smoke-deformer-practice: test-deformer-practice
+	$(PYTHON) scripts/web.py test-deformer-practice
+
 # Bounded browser-local visual skins stay outside the audio route.
 .PHONY: test-pedal-skins web-test-pedal-skins
 test-pedal-skins:

@@ -2526,6 +2526,108 @@ def practice_loop_browser_test() -> None:
         server_thread.join(timeout=5)
 
 
+def deformer_practice_browser_test() -> None:
+    """Exercise local DeFormer upload, stem isolation, and playback with a stub."""
+    from deformer_practice import STEM_IDS
+    from deformer_web_server import make_handler
+
+    chrome = shutil.which("google-chrome")
+    if chrome is None:
+        raise SystemExit("Google Chrome is required for `make web-test-deformer-practice`")
+
+    class BrowserFakeRunner:
+        max_input_bytes = 128 * 1024 * 1024
+        max_duration_seconds = 60.0
+        device = "cpu"
+        checkpoint_sha256 = "b" * 64
+        model_load_seconds = 0.01
+
+        def separate_file(self, input_path: Path, output_root: Path) -> dict[str, object]:
+            with wave.open(str(input_path), "rb") as source:
+                channels = source.getnchannels()
+                sample_rate = source.getframerate()
+                frames = source.getnframes()
+            session_dir = output_root / ("deformer-" + "1".zfill(32))
+            session_dir.mkdir(mode=0o700)
+            stems: list[dict[str, object]] = []
+            samples = bytearray()
+            for frame in range(frames):
+                value = int(math.sin(2 * math.pi * 440 * frame / sample_rate) * 3000)
+                samples.extend(struct.pack("<h", value))
+                if channels == 2:
+                    samples.extend(struct.pack("<h", value))
+            for stem_id in STEM_IDS:
+                filename = f"{stem_id}.wav"
+                path = session_dir / filename
+                with wave.open(str(path), "wb") as output:
+                    output.setnchannels(channels)
+                    output.setsampwidth(2)
+                    output.setframerate(sample_rate)
+                    output.writeframes(samples)
+                stems.append({"id": stem_id, "filename": filename, "path": str(path), "frames": frames})
+            return {
+                "session_directory": str(session_dir),
+                "sample_rate": sample_rate,
+                "channels": channels,
+                "source_channels": channels,
+                "frames": frames,
+                "duration_seconds": frames / sample_rate,
+                "model_load_seconds": self.model_load_seconds,
+                "separation_seconds": 0.05,
+                "processing_seconds": 0.08,
+                "cpu_seconds": 0.03,
+                "checkpoint_sha256": self.checkpoint_sha256,
+                "device": self.device,
+                "peak_host_rss_bytes": 100_000,
+                "host_rss_growth_bytes_since_model_load": 0,
+                "model_accelerator_memory_bytes": None,
+                "peak_accelerator_memory_bytes": None,
+                "output_bytes": sum(path.stat().st_size for path in session_dir.glob("*.wav")),
+                "stems": stems,
+            }
+
+    LocalWebHandler.request_paths = []
+    with tempfile.TemporaryDirectory(prefix="multifx-deformer-browser-test-") as temp_name:
+        sessions_root = Path(temp_name) / "sessions"
+        sessions_root.mkdir(mode=0o700)
+        handler = make_handler(LocalWebHandler, BrowserFakeRunner(), sessions_root)
+        server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        server.daemon_threads = True
+        server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+        server_thread.start()
+        try:
+            temp_dir = Path(temp_name) / "browser"
+            temp_dir.mkdir()
+            url = (
+                f"http://127.0.0.1:{server.server_port}/web/index.html"
+                "?selftest=deformer-practice"
+            )
+            result, chrome_log = run_chrome_page(
+                chrome,
+                temp_dir / "chrome-profile",
+                url,
+                temp_dir / "chrome-stderr.log",
+                timeout_seconds=45,
+                fake_media_devices=False,
+            )
+            print(json.dumps(result, indent=2))
+            if chrome_log:
+                print("Chrome stderr tail:")
+                print(chrome_log)
+            if result.get("status") != "passed":
+                raise SystemExit("Local DeFormer practice browser test failed.")
+            print("The stub-backed local upload isolated and played an aligned stem through the existing chain.")
+        finally:
+            server.shutdown()
+            server.server_close()
+            server_thread.join(timeout=5)
+            with handler._state_lock:
+                active = handler._active_session
+                handler._active_session = None
+            if active is not None:
+                handler._remove_session_path(active["path"])
+
+
 def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = False,
                  volume_pedal_only: bool = False,
                  guitar_graphic_eq_only: bool = False,
@@ -4388,9 +4490,14 @@ def inspect_web_smoke_path() -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--deformer-root", type=Path)
+    parser.add_argument("--checkpoint", type=Path)
+    parser.add_argument("--device", default="auto")
+    parser.add_argument("--port", type=int, default=8001)
     parser.add_argument("action", choices=(
         "bootstrap-toolchain", "verify-toolchain", "build", "serve", "test",
         "test-practice-loop",
+        "serve-deformer", "test-deformer-practice",
         "test-guitar-graphic-eq",
         "test-jam-fretboard",
         "test-nam-inspector",
@@ -4548,7 +4655,8 @@ def main() -> None:
         "test-optical-compressor-sidechain",
         "test-fet-compressor-sidechain",
     ))
-    action = parser.parse_args().action
+    args = parser.parse_args()
+    action = args.action
     if action == "bootstrap-toolchain":
         bootstrap_toolchain()
     elif action == "verify-toolchain":
@@ -4559,6 +4667,21 @@ def main() -> None:
         browser_test()
     elif action == "test-practice-loop":
         practice_loop_browser_test()
+    elif action == "serve-deformer":
+        if args.deformer_root is None or args.checkpoint is None:
+            raise SystemExit(
+                "serve-deformer requires --deformer-root and --checkpoint with absolute local paths."
+            )
+        from deformer_practice import DeFormerPracticeError, DeFormerRunner
+        from deformer_web_server import serve_deformer_web
+
+        try:
+            runner = DeFormerRunner(args.deformer_root, args.checkpoint, args.device)
+        except (DeFormerPracticeError, OSError, ValueError) as error:
+            raise SystemExit(str(error)) from error
+        serve_deformer_web(LocalWebHandler, runner, args.port)
+    elif action == "test-deformer-practice":
+        deformer_practice_browser_test()
     elif action == "test-guitar-graphic-eq":
         browser_test(guitar_graphic_eq_only=True)
     elif action == "test-jam-fretboard":

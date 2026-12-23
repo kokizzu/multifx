@@ -103,6 +103,22 @@
         </div>
         <p class="hint practice-loop-help" data-locale-key="practice.loop.help">Play the audio and mark A and B at the phrase boundaries. Stop, enable the loop, then play. One continuous audio source avoids a restart gap; mismatched waveforms at A and B can still click.</p>
       </section>
+      <section class="practice-loop-panel deformer-practice-panel" aria-labelledby="deformer-practice-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow" data-locale-key="deformer.practice.eyebrow">OPTIONAL OFFLINE PRACTICE</p>
+            <h3 id="deformer-practice-title" data-locale-key="deformer.practice.title">Instrument isolation</h3>
+          </div>
+          <span id="deformer-practice-status" class="status" role="status" aria-live="polite" data-locale-key="deformer.practice.checking">Checking for the local DeFormer runtime…</span>
+        </div>
+        <p class="hint" data-locale-key="deformer.practice.help">Separate the selected audio with a DeFormer checkout and checkpoint you already installed. The file is sent only to a local service on this computer; inference runs outside the audio callback. Isolating a stem loads it in the player, where A–B looping is available.</p>
+        <div class="transport" role="group" data-locale-aria-label="deformer.practice.controls">
+          <button id="deformer-practice-separate" class="button" type="button" disabled data-locale-key="deformer.practice.separate">Separate selected audio</button>
+          <button id="deformer-practice-clear" class="button" type="button" disabled data-locale-key="deformer.practice.clear">Clear stems</button>
+        </div>
+        <div id="deformer-practice-stems" class="deformer-stem-grid" role="group" aria-label="Separated instrument stems" data-locale-aria-label="deformer.practice.stems"></div>
+        <p class="hint deformer-license" data-locale-key="deformer.practice.license">DeFormer code and model weights are CC-BY-NC 4.0. They are not included or fetched by TabletFX.</p>
+      </section>
       <div id="nam-model-panel" class="nam-model-panel" role="group" data-locale-aria-label="nam.controls.ariaLabel">
         <div class="section-heading">
           <div>
