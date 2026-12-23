@@ -4,34 +4,35 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "0dae41973db110f91d6e34add6fdaca2332b7894",
+  "previous_checkpoint_commit": "a3c045dec27cbd06455b24c5647240d527a6886c",
   "latest_audit": {
-    "name": "ToneGrid-inspired Linux/JACK paired session recording",
+    "name": "ToneGrid-inspired Android Oboe paired session recording",
     "date": "2026-12-24",
-    "category": "Linux/JACK session recording",
-    "feature": "Add opt-in paired dry-input and final-processed-output session capture to the native JACK host, using the existing recorder ring and background writer.",
+    "category": "Android Oboe session recording",
+    "feature": "Add an opt-in callback decorator for paired dry-input and final-processed-output session capture around the existing Android Float32 processor.",
     "source_revision": {
-      "multifx_base": "9a870dfdb594092c3b2d3cd434033f30c4f5934e",
-      "implementation_commit": "9880afd84d74311b3ffd3ba28e372b73e6759921"
+      "multifx_base": "737580a89f013c3feb147d0c9464668b8702c5bf",
+      "implementation_commit": "a3c045dec27cbd06455b24c5647240d527a6886c",
+      "android_application": "No Android application/Gradle project or installed NDK compiler is present in this checkout."
     },
-    "project_controls": "The --session-recordings DIR route begins after input and output routes connect. It taps native planar Float32 around the existing shared graph and writes aligned PCM16 WAV pairs, a schema-v2 take manifest without a tone snapshot, and a schema-v1 Guitar 1 project. Capture is capped at 300 seconds; no effect stage or per-effect ADC/DAC conversion is added.",
+    "project_controls": "AndroidSessionRecordingProcessor decorates the existing Float32 graph callback. On the control thread, start_recording lazily allocates the bounded paired recorder and starts its background writer; the idle wrapper has no recorder ring or writer storage. The callback captures aligned Float32 input and final graph output, before the existing final PCM endpoint encode. It publishes aligned PCM16 WAV pairs, a schema-v2 take manifest without a tone snapshot, and a schema-v1 Guitar 1 project, with the shared 300-second take cap. No effect stage or per-effect ADC/DAC conversion is added.",
     "verification": {
-      "automated": "make -s test-paired-session-recorder (CTest 1/1), make -s build-linux-jack-host, make -s test-linux-jack-host (14/14), make -s test-linux-jack-preset-graph (1/1, local Guitar-TECHS DI), make -s windows-cross-build (27 targets), make -s test-docs (325/354), make -s research-verify, JSON parse, and git diff --check pass.",
-      "callback_cost_and_storage": "Three Release runs report median p95 copy cost 540 ns (510–590 ns), 0.02025% of a 2.667 ms callback budget, with zero allocations, drops, or deadline misses. Fixed recorder storage is 1,105,920 B. This is recorder-copy overhead, not effect DSP cost."
+      "automated": "Six make -s test-android-audio-boundary runs pass CTest 1/1 and all 9 callback cases; each checks the actual PCM16 bridge, aligned dry/wet WAV and metadata, zero idle ring storage, and zero callback allocations. make -s test-docs verifies 325 source requirements / 354 tracked rows. research-state.json parses and git diff --check passes.",
+      "callback_cost_and_storage": "Six Release runs each measure 480 Float32 callbacks at 48 kHz stereo/128 frames against a matched non-recording bridge. Baseline/capture p95 pairs are 240/940, 390/1670, 260/1080, 400/1650, 240/1110, and 230/1020 ns. Median baseline/capture p95 is 250/1095 ns; median added p95 is 845 ns (0.03169% of a 2.667 ms callback budget), with median whole capture p95 1095 ns (0.04106%). All runs capture 63,488 frames with zero allocations, drops, or deadline misses. Fixed recorder storage is 1,105,920 B. This measures host-side recorder-copy overhead with a test processor, not Android device CPU or full-chain DSP cost."
     },
     "remaining": [
-      "Physical JACK/PipeWire route and listening check.",
-      "Android app-side paired capture, physical Windows endpoint verification, and full tone-graph/asset restore remain separate work."
+      "No Android app project exists to wire the wrapper to a record button, permission/foreground-service lifecycle, file-location UI, Oboe/NDK build, or APK; an Android app project and toolchain are required to finish this integration.",
+      "Run physical Android routing/performance, Windows endpoint, and JACK/PipeWire checks; complete the separate full tone-graph/asset restore design."
     ],
-    "qualification": "The implementation reuses the shared Float32 graph and existing callback ring; PCM conversion occurs only at recording-file output and existing audio-device boundaries, never between effect stages. Portable tests do not establish physical-device behavior.",
-    "implementation_commit": "9880afd84d74311b3ffd3ba28e372b73e6759921",
-    "status": "Published on kokizzu/multifx main and verified at zero ahead/behind; automated route and recording checks pass, with physical and Android checks open."
+    "qualification": "The callback copies the shared Float32 graph input/output to the shared recorder ring; no file I/O, sample conversion, locking, or allocation runs in the audio callback. Portable native Oboe-stub tests do not establish Android app integration, physical route behavior, or target-device timing.",
+    "implementation_commit": "a3c045dec27cbd06455b24c5647240d527a6886c",
+    "status": "Published on kokizzu/multifx main and verified at zero ahead/behind. Native Oboe-stub recording and docs checks pass; Android app/toolchain/device integration and other physical endpoint checks remain open."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
-    "next_device": "ToneGrid main/Android session route and remaining independent flagship effects",
-    "next_feature": "Linux/JACK paired recording is published and verified. Assess the existing Android audio boundary for an app-side paired recording route without creating a desktop shell or adding per-effect conversion; preserve endpoint and full-tone-graph limitations. Then continue pinned-main ToneGrid gaps and remaining source-backed comparison items. Keep the Bass mode/rack-order decision separate and preserve independent device queues. DeFormer stem isolation and A/B loop practice is already published in 12c8696f5d114f09147c0fc9b70c52d37ced1d67.",
-    "qualification": "Linux/JACK paired capture commit 9880afd84d74311b3ffd3ba28e372b73e6759921 is verified on upstream main. Its callback-copy p95 is 0.02025% of a 128-frame/48 kHz deadline with zero allocations, drops, or misses; this is recorder overhead, not effect DSP cost. Physical JACK/PipeWire verification, Android app-side capture, Windows endpoint playback, full tone-graph restore, human listening, hardware comparison, installed firmware, and sustained target-device timing remain open."
+    "next_device": "Remaining independent source-backed ToneGrid gaps and Android app integration when an app project/toolchain is available",
+    "next_feature": "The native Android Oboe callback now has an opt-in paired-recording decorator, published and tested with the Oboe stub. No Android app project, Gradle wrapper, or NDK compiler exists here; keep user controls, permissions, APK wiring, and device verification pending. Continue pinned-main ToneGrid gaps and remaining source-backed comparison items. Keep Bass mode/rack-order separate and preserve independent queues. DeFormer stem isolation and A/B loop practice is already published in 12c8696f5d114f09147c0fc9b70c52d37ced1d67.",
+    "qualification": "Android callback capture commit a3c045dec27cbd06455b24c5647240d527a6886c and Linux/JACK capture commit 9880afd84d74311b3ffd3ba28e372b73e6759921 are verified on upstream main. Android recorder-copy median added p95 is 0.03169% of a 128-frame/48 kHz deadline; Linux recorder-copy median p95 is 0.02025%; both have zero callback allocations/drops/misses in their reported runs. These measure recorder overhead, not effect DSP or device CPU. Android app/device integration, physical JACK/PipeWire and Windows endpoints, full tone-graph restore, human listening, hardware comparison, firmware applicability, and sustained target-device timing remain open."
   },
   "completed_checkpoints": [
     {
@@ -18660,19 +18661,27 @@
       "qualification": "The recorder tap uses the shared Float32 route; format conversion is at the recording-file writer and existing audio-device boundaries, not between effect stages. Portable tests do not establish physical-device behavior.",
       "implementation_commit": "9880afd84d74311b3ffd3ba28e372b73e6759921",
       "status": "Published on kokizzu/multifx main and verified at zero ahead/behind. Automated recording, Linux host, local-guitar graph-switch, MinGW, docs, and research checks pass; endpoint and Android checks remain open."
+    },
+    {
+      "name": "ToneGrid-inspired Android Oboe paired session recording",
+      "date": "2026-12-24",
+      "category": "Android Oboe session recording",
+      "feature": "Add an opt-in callback decorator for paired dry-input and final-processed-output capture around the existing Android Float32 processor.",
+      "implementation_commit": "a3c045dec27cbd06455b24c5647240d527a6886c",
+      "status": "Published and verified on upstream main. The Oboe-stub callback suite passes 9/9 cases, including aligned PCM16 WAVs plus v2 manifest/v1 project, zero idle ring storage, and zero callback allocations. Six Release runs report median added p95 845 ns (0.03169% of a 2.667 ms callback budget), zero drops and deadline misses, and 1,105,920 B fixed recorder storage. No Android app project, NDK build, permissions/lifecycle UI, or physical-device test is available."
     }
   ],
   "previous_checkpoint": {
-    "name": "Project-authored Brit Viceroy role coverage",
-    "date": "2026-12-24",
-    "category": "Drive & fuzz / project-authored diode drive and tone controls",
-    "status": "Project-authored Brit Viceroy role coverage is published as 0dae41973db110f91d6e34add6fdaca2332b7894 on upstream main. Native, browser/WASM, portable WASAPI, 172-target MinGW, switching, docs, manifest, memory, and desktop callback checks pass; human/device validation remains open."
-  },
-  "current_checkpoint": {
     "name": "ToneGrid-inspired Linux/JACK paired session recording",
     "date": "2026-12-24",
     "category": "Linux/JACK session recording",
-    "status": "Implementation 9880afd84d74311b3ffd3ba28e372b73e6759921 is published on upstream main. Native planar capture, aligned dry/processed files across a local-guitar scene switch, Linux host checks, MinGW build, docs, and research checks pass; physical JACK/PipeWire, Android, Windows endpoint, and full tone-graph checks remain open."
+    "status": "Linux/JACK implementation 9880afd84d74311b3ffd3ba28e372b73e6759921 is published on upstream main; Linux host, local-guitar graph-switch capture, MinGW, and docs/research checks pass. Physical JACK/PipeWire, Windows endpoint, Android app/device, and full tone-graph checks remain open."
+  },
+  "current_checkpoint": {
+    "name": "ToneGrid-inspired Android Oboe paired session recording",
+    "date": "2026-12-24",
+    "category": "Android Oboe session recording",
+    "status": "Implementation a3c045dec27cbd06455b24c5647240d527a6886c is published on upstream main. Native Oboe-stub callback tests pass 9/9; six Release runs show median added recorder-copy p95 of 845 ns (0.03169% of deadline), zero allocations/drops/misses, and 1,105,920 B fixed storage. Android app, NDK/APK, permissions/lifecycle, and physical-device integration remain open."
   },
   "next_research": [
     {
@@ -27258,6 +27267,14 @@
       "qualification": "The callback measurement is the paired-recorder copy path only, not a percentage of the effect chain's DSP. JACK supplies planar Float32 to the existing shared graph; conversion remains at endpoint boundaries. The portable tests do not verify a real JACK server, physical interface, or user listening experience.",
       "implementation_commit": "9880afd84d74311b3ffd3ba28e372b73e6759921",
       "status": "Published on kokizzu/multifx main and verified at zero ahead/behind. Automated recorder, Linux host, local-guitar graph-switch, MinGW, docs, and research checks pass; endpoint and Android checks remain open."
+    },
+    {
+      "name": "ToneGrid-inspired Android Oboe paired session recording",
+      "date": "2026-12-24",
+      "category": "Android Oboe session recording",
+      "feature": "Add an opt-in callback decorator for paired dry-input and final-processed-output capture around the existing Android Float32 processor.",
+      "implementation_commit": "a3c045dec27cbd06455b24c5647240d527a6886c",
+      "status": "Published and verified on upstream main. The Oboe-stub callback suite passes 9/9 cases, including aligned PCM16 WAVs plus v2 manifest/v1 project, zero idle ring storage, and zero callback allocations. Six Release runs report median added p95 845 ns (0.03169% of a 2.667 ms callback budget), zero drops and deadline misses, and 1,105,920 B fixed recorder storage. No Android app project, NDK build, permissions/lifecycle UI, or physical-device test is available."
     }
   ],
   "constraints": [
