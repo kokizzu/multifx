@@ -1550,6 +1550,17 @@ The stress maximum is a host timing outlier; its cause is unverified, and no dea
 
 Recheck on 2026-12-23: `make -s -f /home/kyz/.local/opt/agent-tools/Makefile heavy TARGET=web-test-fractal-tzf-auto` passed the native suite (260/260 CTests), WebAssembly build, and HeadlessChrome 151 browser/native comparison. The legacy 17-value payload comparison reported RMS 0; the 13-, 15-, 16-, 19-, and 20-value compatibility comparisons also reported RMS 0. The historical assertion failure does not reproduce on the current `main` checkout; the earlier result above is retained as a dated historical observation.
 
+The same native suite verifies the project default: Manual mode; 0.34–8 ms delay range; Manual 5/10 and Dry Delay 0.5; feedback 0%; Phase Reverse Both; Mix 50%; 10 ms control smoothing; and LFO controls at 0.25 Hz, depth 5/10, sine waveform, 50 Hz High Cut, phase 180°, no tempo sync, no quantization, Auto Depth Off, and bypass reset Off. At the default midpoint, both dry and wet taps are 4.17 ms (about 200.16 frames at 48 kHz), so they meet at the through-zero point. Off mode uses an immediate dry path. The reported 384-frame maximum (8 ms at 48 kHz) is the configured path ceiling; the effect does not compensate other graph paths.
+
+`make -s -f /home/kyz/.local/opt/agent-tools/Makefile heavy TARGET=bench-fractal-flanger-vco` remeasured on an AMD Ryzen 9 5950X Release build with 48 kHz stereo, 128-frame callbacks (2.667 ms budget), 3,000 warm-up and 20,000 measured callbacks. Both Auto-mode profiles produced finite output, reported 15,760 B state and 384 configured maximum-latency frames, and remained below one callback deadline:
+
+| Profile (Auto mode) | p50 / p95 / p99 / p99.9 / max (% of 2.667 ms callback) |
+| --- | --- |
+| 50 Hz High Cut (smoothing bypassed) | 0.190 / 0.332 / 0.359 / 0.586 / 2.168% |
+| 2 Hz High Cut | 0.198 / 0.272 / 0.319 / 0.482 / 0.827% |
+
+These are isolated desktop processor-call timings, not full-chain or device guarantees; the benchmark profiles are Auto mode, not the Manual project default.
+
 ## Line 6 Helix Stadium Tesselator Delay — project-authored (2026-12-02)
 
 The project effect uses a preallocated stereo history capped at 1 MiB. At 48 kHz, the native object reports 768,200 B total state, including 768,000 B of sample storage; the active browser/WASM effect reports 768,160 B. `process()` performs no heap allocation. The ordinary dry path has zero fixed sample latency, and the pre-trigger ring lets the wet sequence start from captured input immediately when enabled. The browser smoke requested activation at 48,000 interleaved samples and observed it at 48,128; this 128-sample boundary is worklet scheduling quantization, not DSP latency.
