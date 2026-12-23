@@ -356,6 +356,45 @@ documented model roles and existing TabletFX coverage, not a fresh audit of
 every catalogue model. The online Effects manual is category-level for most
 models and does not provide a complete per-model parameter inventory.
 
+### Stadium v1.5 distortion additions — source audit (2026-12-24)
+
+The Helix Stadium v1.5 release notes say the update was released on
+2026-12-15 and the notes were published on 2026-12-18. The notes recommend
+the release for Stadium XL, Stadium Floor, and Stadium Native. The live Blocks
+manual is versioned v1.5 and says Stadium XL and Stadium use identical effect
+blocks. This does not identify firmware installed on any device.
+
+The release notes add two Distortion models. **Reel Distorted** is described
+as Line 6 original tape-machine saturation/distortion, based on the drive
+circuit of the Ben Adrian Cartographer Retro Reel Modulation. Its documented
+controls are Saturation, Tape Speed, Texture, Low Cut, High Cut, and Level:
+Saturation moves from warming toward distortion; Tape Speed changes the
+emulation's filtering; Texture adjusts simulated NAB tape EQ and is inaudible
+at zero Saturation; higher Low Cut settings increase the lo-fi effect; and
+higher High Cut settings reproduce old-tape high-frequency rolloff. These
+descriptions establish control roles, not numeric bounds, defaults, filter
+topology, internal processing order, DSP cost, latency, or implementation
+sound parity. Reel Distorted is distinct from TabletFX Tape Echo, which
+colors delay repeats rather than applying a standalone drive stage.
+
+**Brit Viceroy** is based on the Marshall Guv'nor distortion pedal. Its
+documented roles are Gain, Diodes, Bass, Mid, Treble, Volume, and Level.
+Diodes selects a clipping-diode type; the note describes original symmetric
+hard clipping with red LEDs and a common modification using one silicon diode.
+Volume controls post-distortion output and a low-pass effect that is strongest
+around the middle of its range; Level adjusts block output without changing
+tone. The source does not give numeric bounds/defaults, exact diode choices,
+filter response, DSP cost, latency, or circuit/sound parity. This audit does
+not infer Brit Viceroy coverage from unrelated existing distortion effects.
+
+TabletFX has no dedicated Reel Distorted or Brit Viceroy project-authored
+entry yet. Any implementation will use independently chosen processing and
+settings, carry a project-authored label, and make no Line 6/Cartographer or
+Marshall/Guv'nor DSP, circuit, settings, latency, or sound parity claim.
+Sources: [Helix Stadium v1.5 release notes](https://line6.jp/news/1300/),
+[Helix Stadium v1.5 Blocks manual](https://manuals.line6.com/en/helix-stadium/v1.5/the-blocks),
+and [Helix Stadium v1.5 Effects manual](https://manuals.line6.com/en/helix-stadium/v1.5/effect-blocks).
+
 The live manual selector reads `v1.4 Rev D`; its cover identifies firmware
 v1.4, while its footer identifies `Rev. E - Firmware v1.4.1`. Line 6's hardware
 release page lists firmware v1.4.2, released 2026-10-27, with preset recall and

@@ -89,6 +89,19 @@ verify-stadium-source-audit-checkpoint:
 test-stadium-source-audit-checkpoint:
 	$(PYTHON) scripts/test_stadium_source_audit_checkpoint.py
 
+.PHONY: plan-stadium-v15-distortion-audit apply-stadium-v15-distortion-audit verify-stadium-v15-distortion-audit test-stadium-v15-distortion-audit
+plan-stadium-v15-distortion-audit:
+	$(PYTHON) scripts/record_stadium_v15_distortion_audit.py plan
+
+apply-stadium-v15-distortion-audit:
+	$(PYTHON) scripts/record_stadium_v15_distortion_audit.py apply --documentation-commit $(DOCS_COMMIT)
+
+verify-stadium-v15-distortion-audit:
+	$(PYTHON) scripts/record_stadium_v15_distortion_audit.py verify --documentation-commit $(DOCS_COMMIT)
+
+test-stadium-v15-distortion-audit:
+	$(PYTHON) scripts/test_stadium_v15_distortion_audit.py
+
 .PHONY: plan-stadium-shuffling-looper-wasapi-checkpoint apply-stadium-shuffling-looper-wasapi-checkpoint verify-stadium-shuffling-looper-wasapi-checkpoint test-stadium-shuffling-looper-wasapi-checkpoint
 plan-stadium-shuffling-looper-wasapi-checkpoint:
 	$(PYTHON) scripts/record_stadium_shuffling_looper_wasapi_checkpoint.py plan
