@@ -2486,6 +2486,10 @@ buildFourOscGeneratorControls();
 const playButton = document.querySelector("#play-button");
 const stopButton = document.querySelector("#stop-button");
 const rewindButton = document.querySelector("#rewind-button");
+const practiceLoopMarkAButton = document.querySelector("#practice-loop-mark-a");
+const practiceLoopMarkBButton = document.querySelector("#practice-loop-mark-b");
+const practiceLoopToggleButton = document.querySelector("#practice-loop-toggle");
+const practiceLoopStatus = document.querySelector("#practice-loop-status");
 const sessionRecordButton = document.querySelector("#session-record-button");
 const sessionRecordStopButton = document.querySelector("#session-record-stop");
 const sessionRecordDryDownload = document.querySelector("#session-record-dry-download");
@@ -8933,6 +8937,9 @@ const namSlotStates = [
 let playbackOffset = 0;
 let playbackStartedAt = 0;
 let progressTimer = 0;
+let practiceLoopStartSeconds = null;
+let practiceLoopEndSeconds = null;
+let practiceLoopEnabled = false;
 let loadTask = Promise.resolve();
 let playTask = Promise.resolve();
 let preparedChannels = 0;
@@ -8995,6 +9002,62 @@ function setAudioStatus(text, state = "") {
   if (localeKey) setLocalizedStatus(audioStatus, appLocaleCatalog, localeKey);
   else setUnlocalizedStatus(audioStatus, text);
   audioStatus.dataset.state = state;
+}
+
+function hasValidPracticeLoop() {
+  return Number.isFinite(practiceLoopStartSeconds) &&
+    Number.isFinite(practiceLoopEndSeconds) &&
+    practiceLoopEndSeconds > practiceLoopStartSeconds;
+}
+
+function currentPlaybackPosition() {
+  const duration = decodedAudio?.duration || 0;
+  if (duration <= 0) return 0;
+  const elapsed = activeSource && audioContext
+    ? Math.max(0, audioContext.currentTime - playbackStartedAt)
+    : 0;
+  let position = Math.max(0, Math.min(duration, playbackOffset + elapsed));
+  if (practiceLoopEnabled && hasValidPracticeLoop() &&
+      position >= practiceLoopEndSeconds) {
+    const loopLength = practiceLoopEndSeconds - practiceLoopStartSeconds;
+    position = practiceLoopStartSeconds +
+      ((position - practiceLoopStartSeconds) % loopLength);
+  }
+  return position;
+}
+
+function updatePracticeLoopControls(statusKey = null) {
+  const valid = hasValidPracticeLoop();
+  const playingFile = Boolean(decodedAudio && activeSource && !activeMicrophoneStream &&
+    !practiceLoopEnabled);
+  practiceLoopMarkAButton.disabled = !playingFile;
+  practiceLoopMarkBButton.disabled = !playingFile;
+  practiceLoopToggleButton.disabled = !decodedAudio || !valid || Boolean(activeSource);
+  practiceLoopToggleButton.setAttribute("aria-pressed", String(practiceLoopEnabled));
+  if (statusKey) {
+    setLocalizedStatus(practiceLoopStatus, appLocaleCatalog, statusKey);
+    return;
+  }
+  if (practiceLoopStartSeconds === null && practiceLoopEndSeconds === null) {
+    setLocalizedStatus(practiceLoopStatus, appLocaleCatalog, "practice.loop.status.empty");
+    return;
+  }
+  const formatTime = (seconds) => Number.isFinite(seconds)
+    ? `${seconds.toFixed(2)} s`
+    : { localeKey: "practice.loop.status.notSet" };
+  setLocalizedStatus(practiceLoopStatus, appLocaleCatalog, "practice.loop.status.markers", {
+    a: formatTime(practiceLoopStartSeconds),
+    b: formatTime(practiceLoopEndSeconds),
+    state: { localeKey: practiceLoopEnabled
+      ? "practice.loop.status.on" : "practice.loop.status.off" },
+  });
+}
+
+function resetPracticeLoop() {
+  practiceLoopStartSeconds = null;
+  practiceLoopEndSeconds = null;
+  practiceLoopEnabled = false;
+  updatePracticeLoopControls();
 }
 
 function setBrowserPresetStatus(text) {
@@ -15554,10 +15617,7 @@ async function getAudioContext() {
 function stopSource(updateOffset) {
   if (activeSource && audioContext) {
     if (updateOffset && !activeMicrophoneStream) {
-      playbackOffset = Math.max(0, Math.min(
-        decodedAudio?.duration || 0,
-        playbackOffset + audioContext.currentTime - playbackStartedAt,
-      ));
+      playbackOffset = currentPlaybackPosition();
     }
     const source = activeSource;
     activeSource = null;
@@ -15571,6 +15631,7 @@ function stopSource(updateOffset) {
   }
   if (workletNode) workletNode.port.postMessage({ type: "active", value: false });
   updateNamControls();
+  updatePracticeLoopControls();
   stopButton.disabled = true;
   if (progressTimer) {
     cancelAnimationFrame(progressTimer);
@@ -16416,6 +16477,7 @@ async function loadFile(file, testOptions = null) {
   if (sessionRecorder) await stopSessionRecording();
   stopSource(false);
   decodedAudio = null;
+  resetPracticeLoop();
   playButton.disabled = true;
   stopButton.disabled = true;
   rewindButton.disabled = true;
@@ -16607,7 +16669,7 @@ async function loadCabinetIRFile(file, expectedSha256 = null) {
 
 function updateProgress() {
   if (!audioContext || !decodedAudio || !activeSource) return;
-  const seconds = playbackOffset + audioContext.currentTime - playbackStartedAt;
+  const seconds = currentPlaybackPosition();
   const ratio = decodedAudio.duration > 0 ? Math.max(0, Math.min(1, seconds / decodedAudio.duration)) : 0;
   progressFill.style.width = `${ratio * 100}%`;
   progressTimer = requestAnimationFrame(updateProgress);
@@ -16644,7 +16706,12 @@ async function startPlayback({
   await ensureConvolutionIRLoaded();
   await ensureCabinetIRLoaded();
   stopSource(false);
-  if (playbackOffset >= decodedAudio.duration) playbackOffset = 0;
+  if (practiceLoopEnabled && hasValidPracticeLoop() &&
+      (playbackOffset < practiceLoopStartSeconds || playbackOffset >= practiceLoopEndSeconds)) {
+    playbackOffset = practiceLoopStartSeconds;
+  } else if (playbackOffset >= decodedAudio.duration) {
+    playbackOffset = 0;
+  }
   if (resetChain) workletNode.port.postMessage({ type: "reset" });
   await activateWorkletForPlayback();
   if (typeof beforeSourceScheduled === "function") {
@@ -16652,6 +16719,11 @@ async function startPlayback({
   }
   const source = context.createBufferSource();
   source.buffer = decodedAudio;
+  source.loop = practiceLoopEnabled && hasValidPracticeLoop();
+  if (source.loop) {
+    source.loopStart = practiceLoopStartSeconds;
+    source.loopEnd = practiceLoopEndSeconds;
+  }
   source.connect(workletNode);
   activeSource = source;
   updateSessionRecorderButtons();
@@ -16661,6 +16733,7 @@ async function startPlayback({
     if (activeSource !== source) return;
     activeSource = null;
     updateSessionRecorderButtons();
+    updatePracticeLoopControls();
     if (workletNode) workletNode.port.postMessage({ type: "active", value: false });
     updateNamControls();
     playbackOffset = 0;
@@ -16676,6 +16749,7 @@ async function startPlayback({
   playbackStartedAt = sourceStartAt > 0 ? sourceStartAt : context.currentTime;
   if (!testResult.hidden) testResult.textContent = "Audio source is playing through the processed chain…";
   stopButton.disabled = false;
+  updatePracticeLoopControls();
   setAudioStatus("Playing processed chain", "ready");
   if (progressTimer) cancelAnimationFrame(progressTimer);
   progressTimer = requestAnimationFrame(updateProgress);
@@ -17037,6 +17111,41 @@ playButton.addEventListener("click", () => {
   playTask.catch((error) => setAudioStatus(error.message || String(error), "error"));
 });
 
+practiceLoopMarkAButton.addEventListener("click", () => {
+  if (!decodedAudio || !activeSource || activeMicrophoneStream || practiceLoopEnabled) return;
+  const sampleRate = decodedAudio.sampleRate;
+  practiceLoopStartSeconds = Math.round(currentPlaybackPosition() * sampleRate) / sampleRate;
+  if (practiceLoopEndSeconds !== null && practiceLoopEndSeconds <= practiceLoopStartSeconds) {
+    practiceLoopEndSeconds = null;
+  }
+  practiceLoopEnabled = false;
+  updatePracticeLoopControls();
+});
+
+practiceLoopMarkBButton.addEventListener("click", () => {
+  if (!decodedAudio || !activeSource || activeMicrophoneStream || practiceLoopEnabled) return;
+  const sampleRate = decodedAudio.sampleRate;
+  const position = Math.round(currentPlaybackPosition() * sampleRate) / sampleRate;
+  if (practiceLoopStartSeconds === null) practiceLoopStartSeconds = 0;
+  if (position <= practiceLoopStartSeconds) {
+    updatePracticeLoopControls("practice.loop.status.invalid");
+    return;
+  }
+  practiceLoopEndSeconds = position;
+  practiceLoopEnabled = false;
+  updatePracticeLoopControls();
+});
+
+practiceLoopToggleButton.addEventListener("click", () => {
+  if (!decodedAudio || !hasValidPracticeLoop() || activeSource) return;
+  practiceLoopEnabled = !practiceLoopEnabled;
+  if (practiceLoopEnabled &&
+      (playbackOffset < practiceLoopStartSeconds || playbackOffset >= practiceLoopEndSeconds)) {
+    playbackOffset = practiceLoopStartSeconds;
+  }
+  updatePracticeLoopControls();
+});
+
 sessionRecordInputSource.addEventListener("change", () => {
   updateSessionRecorderButtons();
   setUnlocalizedStatus(sessionRecordStatus,
@@ -17159,6 +17268,7 @@ rewindButton.addEventListener("click", () => {
   playbackOffset = 0;
   progressFill.style.width = "0%";
   if (decodedAudio) setAudioStatus("Rewound", "ready");
+  updatePracticeLoopControls();
 });
 
 for (const button of document.querySelectorAll("[data-looper-command]")) {
@@ -62764,6 +62874,177 @@ async function runEuclideanDelayBrowserSmokeTest(
   }
 }
 
+async function runPracticeLoopBrowserSelfTest() {
+  testResult.hidden = false;
+  testResult.dataset.status = "running";
+  testResult.textContent = "Checking the local-file A–B practice loop…";
+  document.title = "RUN · A–B practice loop";
+
+  const assert = (condition, message) => {
+    if (!condition) throw new Error(message);
+  };
+  const waitFor = async (predicate, message, timeoutMs = 5000) => {
+    const deadline = performance.now() + timeoutMs;
+    while (performance.now() < deadline) {
+      if (predicate()) return;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    throw new Error(message);
+  };
+  const makeLocalToneFile = (name, frequency) => {
+    const sampleRate = 48000;
+    const frames = sampleRate;
+    const buffer = new ArrayBuffer(44 + frames * 2);
+    const view = new DataView(buffer);
+    const tag = (offset, value) => {
+      for (let index = 0; index < value.length; index += 1) {
+        view.setUint8(offset + index, value.charCodeAt(index));
+      }
+    };
+    tag(0, "RIFF");
+    view.setUint32(4, buffer.byteLength - 8, true);
+    tag(8, "WAVE");
+    tag(12, "fmt ");
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    tag(36, "data");
+    view.setUint32(40, frames * 2, true);
+    for (let frame = 0; frame < frames; frame += 1) {
+      const sample = Math.round(Math.sin(2 * Math.PI * frequency * frame / sampleRate) * 12000);
+      view.setInt16(44 + frame * 2, sample, true);
+    }
+    return new File([buffer], name, { type: "audio/wav" });
+  };
+  const selectLocalFile = async (file) => {
+    const transfer = new DataTransfer();
+    transfer.items.add(file);
+    fileInput.files = transfer.files;
+    fileInput.dispatchEvent(new Event("change", { bubbles: true }));
+    await loadTask;
+  };
+
+  try {
+    await selectLocalFile(makeLocalToneFile("practice-loop-a.wav", 220));
+    assert(decodedAudio && decodedAudio.duration >= 0.99,
+      "The local practice-loop WAV did not load through the audio picker.");
+    assert(!practiceLoopEnabled && !hasValidPracticeLoop(),
+      "A–B markers or looping were not clear on the first file.");
+    assert(practiceLoopMarkAButton.disabled && practiceLoopMarkBButton.disabled &&
+      practiceLoopToggleButton.disabled,
+    "Practice controls should be disabled until a local file is playing and marked.");
+
+    playButton.click();
+    await waitFor(() => activeSource && audioStatus.textContent.trim() === "Playing processed chain",
+      "The normal Play button did not start the local-file audio source.");
+    const sourceBeforeMarks = activeSource;
+    const workletBeforeMarks = workletNode;
+    assert(sourceBeforeMarks && workletBeforeMarks && !sourceBeforeMarks.loop,
+      "Normal playback must start with a non-looping source and an initialized Worklet.");
+
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    assert(!practiceLoopMarkAButton.disabled && !practiceLoopMarkBButton.disabled,
+      "A and B controls should enable while normal local-file playback is active.");
+    practiceLoopMarkAButton.click();
+    const markedA = practiceLoopStartSeconds;
+    await new Promise((resolve) => setTimeout(resolve, 180));
+    practiceLoopMarkBButton.click();
+    const markedB = practiceLoopEndSeconds;
+    assert(activeSource === sourceBeforeMarks && workletNode === workletBeforeMarks,
+      "Marking A and B replaced the active source or Worklet.");
+    assert(hasValidPracticeLoop() && markedB > markedA,
+      "The playhead marks did not produce a valid increasing A–B range.");
+    assert(Math.abs(markedA * decodedAudio.sampleRate - Math.round(markedA * decodedAudio.sampleRate)) < 1e-6 &&
+      Math.abs(markedB * decodedAudio.sampleRate - Math.round(markedB * decodedAudio.sampleRate)) < 1e-6,
+    "A or B was not aligned to a decoded audio sample.");
+
+    stopButton.click();
+    assert(!activeSource && !practiceLoopToggleButton.disabled,
+      "Stopping playback did not make a valid loop available to enable.");
+    practiceLoopToggleButton.click();
+    assert(practiceLoopEnabled && practiceLoopToggleButton.getAttribute("aria-pressed") === "true",
+      "The A–B loop toggle did not enter its enabled state.");
+    playButton.click();
+    await waitFor(() => activeSource && audioStatus.textContent.trim() === "Playing processed chain",
+      "The normal Play button did not start A–B loop playback.");
+
+    const loopSource = activeSource;
+    const loopWorklet = workletNode;
+    let sourceEndedEvents = 0;
+    loopSource.addEventListener("ended", () => { sourceEndedEvents += 1; });
+    assert(loopSource.loop && loopSource.loopStart === markedA && loopSource.loopEnd === markedB,
+      "The active native source did not receive the exact marked loop points.");
+    assert(loopWorklet === workletBeforeMarks,
+      "Starting loop playback replaced the already initialized Worklet.");
+    assert(practiceLoopMarkAButton.disabled && practiceLoopMarkBButton.disabled,
+      "Markers must be locked during loop playback to keep source and UI state aligned.");
+
+    const loopLength = markedB - markedA;
+    const positions = [];
+    let wraps = 0;
+    let previousPosition = null;
+    const runForMs = Math.max(500, Math.ceil(loopLength * 3000) + 120);
+    const loopDeadline = performance.now() + runForMs;
+    while (performance.now() < loopDeadline) {
+      assert(activeSource === loopSource && workletNode === loopWorklet,
+        "The source or Worklet changed while the loop crossed its boundary.");
+      const position = currentPlaybackPosition();
+      positions.push(position);
+      if (previousPosition !== null && position < previousPosition - loopLength * 0.5) wraps += 1;
+      previousPosition = position;
+      await new Promise((resolve) => setTimeout(resolve, 8));
+    }
+    assert(positions.length >= 10 && wraps >= 2,
+      `Playback did not cross at least two A–B boundaries (samples ${positions.length}, wraps ${wraps}).`);
+    assert(positions.every((position) => position >= markedA - 0.01 && position <= markedB + 0.01),
+      "Reported playhead positions escaped the selected A–B range.");
+    assert(sourceEndedEvents === 0,
+      "The active AudioBufferSourceNode ended while the A–B loop was running.");
+    const sourceEndedEventsDuringLoop = sourceEndedEvents;
+
+    stopButton.click();
+    await selectLocalFile(makeLocalToneFile("practice-loop-replacement.wav", 330));
+    assert(practiceLoopStartSeconds === null && practiceLoopEndSeconds === null && !practiceLoopEnabled,
+      "Loading another local audio file did not clear A, B, and loop enable state.");
+    assert(practiceLoopMarkAButton.disabled && practiceLoopMarkBButton.disabled &&
+      practiceLoopToggleButton.disabled,
+    "Practice controls should return to their inactive state after file replacement.");
+    playButton.click();
+    await waitFor(() => activeSource && audioStatus.textContent.trim() === "Playing processed chain",
+      "The replacement local file did not use the normal Play path.");
+    assert(!activeSource.loop,
+      "Playback of a newly loaded file should default to the full-file non-looping source.");
+    stopButton.click();
+
+    testResult.dataset.status = "passed";
+    testResult.textContent = JSON.stringify({
+      result: "passed",
+      browser: navigator.userAgent,
+      sampleRate: decodedAudio.sampleRate,
+      localFilePicker: true,
+      defaultLooping: false,
+      aSeconds: markedA,
+      bSeconds: markedB,
+      loopLengthSeconds: loopLength,
+      observedWraps: wraps,
+      playheadSamples: positions.length,
+      sameSourceAcrossLoopBoundaries: true,
+      sameWorkletAcrossPlaybackAndBoundaries: true,
+      sourceEndedEventsDuringLoop,
+      markersResetAfterLocalFileReplacement: true,
+    });
+    document.title = "PASS · A–B practice loop";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error instanceof Error ? error.stack || error.message : String(error);
+    document.title = "FAIL · A–B practice loop";
+  }
+}
+
 async function runBrowserSelfTest() {
   testResult.hidden = false;
   testResult.dataset.status = "running";
@@ -70746,7 +71027,9 @@ async function runBrowserPresetStageEditorSelfTest() {
 
 
 const selftestMode = new URLSearchParams(location.search).get("selftest");
-if (selftestMode === "fractal-chorus-controls") {
+if (selftestMode === "practice-loop") {
+  void runPracticeLoopBrowserSelfTest();
+} else if (selftestMode === "fractal-chorus-controls") {
   void runFractalChorusControlsBrowserSelfTest();
 } else if (selftestMode === "diagnostics-preset") {
   void runBrowserPresetDiagnosticSelfTest();

@@ -88,6 +88,21 @@
       <p id="session-record-status" class="hint" role="status" data-locale-key="recording.status.ready">Records dry input and final processed output as aligned local PCM16 WAV files, with a start-tone snapshot and take manifest. Import a manifest, its two WAVs, and its tone JSON together to restore range export. Five-minute limit; files stay local.</p>
       <div class="progress-track" aria-label="Playback progress" data-locale-aria-label="audio.source.progress"><span id="progress-fill"></span></div>
       <p class="hint" data-locale-key="audio.source.playHelp">Play sends the selected file through enabled processors to your browser’s audio output.</p>
+      <section class="practice-loop-panel" aria-labelledby="practice-loop-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow" data-locale-key="practice.loop.eyebrow">PRACTICE</p>
+            <h3 id="practice-loop-title" data-locale-key="practice.loop.title">A–B practice loop</h3>
+          </div>
+          <span id="practice-loop-status" class="status" role="status" aria-live="polite" data-locale-key="practice.loop.status.empty">Mark A and B while playing; looping starts off.</span>
+        </div>
+        <div class="transport" role="group" data-locale-aria-label="practice.loop.controls">
+          <button id="practice-loop-mark-a" class="button" type="button" disabled data-locale-key="practice.loop.markA">Set A at playhead</button>
+          <button id="practice-loop-mark-b" class="button" type="button" disabled data-locale-key="practice.loop.markB">Set B at playhead</button>
+          <button id="practice-loop-toggle" class="button" type="button" disabled aria-pressed="false" data-locale-key="practice.loop.toggle">A–B loop</button>
+        </div>
+        <p class="hint practice-loop-help" data-locale-key="practice.loop.help">Play the audio and mark A and B at the phrase boundaries. Stop, enable the loop, then play. One continuous audio source avoids a restart gap; mismatched waveforms at A and B can still click.</p>
+      </section>
       <div id="nam-model-panel" class="nam-model-panel" role="group" data-locale-aria-label="nam.controls.ariaLabel">
         <div class="section-heading">
           <div>

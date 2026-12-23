@@ -2487,6 +2487,45 @@ def learn_notebook_browser_test() -> None:
         server_thread.join(timeout=5)
 
 
+def practice_loop_browser_test() -> None:
+    """Verify local-file A–B looping through the production browser player."""
+    chrome = shutil.which("google-chrome")
+    if chrome is None:
+        raise SystemExit("Google Chrome is required for `make web-test-practice-loop`")
+
+    LocalWebHandler.request_paths = []
+    server = ThreadingHTTPServer(("127.0.0.1", 0), LocalWebHandler)
+    server.daemon_threads = True
+    server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+    server_thread.start()
+    try:
+        with tempfile.TemporaryDirectory(prefix="multifx-practice-loop-test-") as temp_name:
+            temp_dir = Path(temp_name)
+            url = (
+                f"http://127.0.0.1:{server.server_port}/web/index.html"
+                "?selftest=practice-loop"
+            )
+            result, chrome_log = run_chrome_page(
+                chrome,
+                temp_dir / "chrome-profile",
+                url,
+                temp_dir / "chrome-stderr.log",
+                timeout_seconds=45,
+                fake_media_devices=False,
+            )
+            print(json.dumps(result, indent=2))
+            if chrome_log:
+                print("Chrome stderr tail:")
+                print(chrome_log)
+            if result.get("status") != "passed":
+                raise SystemExit("Local-file A–B practice-loop browser test failed.")
+            print("A–B loop reused one source and Worklet across native loop boundaries.")
+    finally:
+        server.shutdown()
+        server.server_close()
+        server_thread.join(timeout=5)
+
+
 def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = False,
                  volume_pedal_only: bool = False,
                  guitar_graphic_eq_only: bool = False,
@@ -4351,6 +4390,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=(
         "bootstrap-toolchain", "verify-toolchain", "build", "serve", "test",
+        "test-practice-loop",
         "test-guitar-graphic-eq",
         "test-jam-fretboard",
         "test-nam-inspector",
@@ -4517,6 +4557,8 @@ def main() -> None:
         serve_web()
     elif action == "test":
         browser_test()
+    elif action == "test-practice-loop":
+        practice_loop_browser_test()
     elif action == "test-guitar-graphic-eq":
         browser_test(guitar_graphic_eq_only=True)
     elif action == "test-jam-fretboard":

@@ -112,6 +112,11 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .project-tempo-control > output { max-width: 330px; color: #aeb9c6; font-size: 0.68rem; line-height: 1.35; }
 .progress-track { height: 4px; margin-top: 16px; overflow: hidden; border-radius: 8px; background: #2b3542; }
 .progress-track span { display: block; width: 0; height: 100%; border-radius: inherit; background: #6ad7bd; transition: width 80ms linear; }
+.practice-loop-panel { margin-top: 18px; padding: 14px; border: 1px solid #293442; border-radius: 12px; background: #111821; }
+.practice-loop-panel .section-heading { margin-bottom: 0; }
+.practice-loop-panel h3 { margin: 0; color: #e7edf4; font-size: 0.94rem; }
+.practice-loop-panel .status { max-width: 58%; overflow-wrap: anywhere; text-align: right; font-variant-numeric: tabular-nums; }
+.practice-loop-help { margin: 10px 0 0; line-height: 1.45; }
 .hint { margin: 12px 0 0; font-size: 0.75rem; line-height: 1.5; }
 .mix-control { display: grid; grid-template-columns: auto auto; align-items: center; gap: 2px 8px; color: #c7d1dd; font-size: 0.78rem; white-space: nowrap; }
 .mix-control output { color: #8fe2cb; text-align: right; font-variant-numeric: tabular-nums; }

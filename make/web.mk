@@ -16,6 +16,14 @@ web-test-browser: web-build
 web-smoke-browser:
 	$(PYTHON) scripts/web.py test
 
+# Exercise A–B practice looping in the existing local-audio browser player.
+.PHONY: web-test-practice-loop web-smoke-practice-loop
+web-test-practice-loop: web-build
+	$(PYTHON) scripts/web.py test-practice-loop
+
+web-smoke-practice-loop:
+	$(PYTHON) scripts/web.py test-practice-loop
+
 # Bounded browser-local visual skins stay outside the audio route.
 .PHONY: test-pedal-skins web-test-pedal-skins
 test-pedal-skins:
