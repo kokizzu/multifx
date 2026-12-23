@@ -1,79 +1,117 @@
 {
   "schema_version": 1,
-  "updated": "2026-12-23",
+  "updated": "2026-12-24",
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "39bb5fc6907b1f3f40512536245b3be86ab57462",
+  "previous_checkpoint_commit": "e91dc14dbf91043d15ffb81db8bb931c9c98fab0",
   "latest_audit": {
-    "name": "ToneGrid TRI-DRIVE-inspired seven-band post-EQ",
-    "date": "2026-12-19",
-    "device": "AMD Ryzen 9 5950X Release benchmark, portable WASAPI processor test, 144-target MinGW cross-build, and HeadlessChrome 151 using the existing local prerecorded 48 kHz stereo Guitar-TECHS DI. No physical endpoint or human listening test was performed.",
+    "name": "Line 6 Helix Stadium v1.5 Reel Distorted and Brit Viceroy source audit",
+    "date": "2026-12-24",
+    "device": "Helix Stadium XL/Stadium and Stadium Native. v1.5 release notes were published 2026-12-18 and say v1.5 released 2026-12-15; installed hardware or Native firmware is unknown.",
+    "feature": "Recheck the two Stadium v1.5 Distortion additions, record their documented control roles and source limits, and reconcile the categorized picker count. No DSP was added in this audit.",
+    "category": "source audit",
     "source_revision": {
-      "pinned_main": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
-      "unmerged_feature_bassv1": "a148f8d77df108d98e5be14ebc354c0a29e05820",
-      "source_path": "Source/Effects/TriDrive/TriDriveProcessor.h"
+      "release_notes": "Helix Stadium v1.5; release 2026-12-15, notes published 2026-12-18",
+      "blocks_manual": "Helix Stadium Blocks manual v1.5",
+      "effects_manual": "Helix Stadium Effects manual v1.5",
+      "installed_firmware": "Unknown"
     },
-    "feature": "Add a project-authored seven-band peaking EQ after the complete ThreeBandDrive band sum, keep every gain flat by default, bound and smooth updates, and expose supported native/browser/Windows controls. This is not a ToneGrid port or DSP/sound-parity claim.",
-    "category": "Drive & fuzz / TRI-DRIVE-inspired seven-band post-EQ",
-    "target_effect": "ThreeBandDrive picker ID 163 / display 164",
-    "project_controls": {
-      "center_frequencies_hz": [
-        80,
-        180,
-        400,
-        800,
-        1600,
-        3000,
-        5000
-      ],
-      "filter": "fixed-center peaking biquads; project Q=0.707",
-      "gain_range_db": [
-        -12,
-        12
-      ],
-      "default": "0 dB on all bands; neutral output",
-      "coefficient_smoothing_ms": 10,
-      "position": "after the complete Low+Mid+High sum and optional FIR",
-      "native_effect_state_bytes": 8544,
-      "browser_wasm_effect_state_bytes": 8368,
-      "fixed_audio_buffer_bytes": 0,
-      "fixed_audio_path_latency_frames": 0,
-      "native": "project-authored effect parameters",
-      "browser_wasm": "seven categorized picker sliders; not preset-persisted",
-      "windows": "WASAPI startup option --three-band-drive-post-eq-db; not preset-persisted",
-      "linux_android": "no live-host controls"
-    },
+    "documented_controls": "Reel Distorted is described as Line 6 original tape-machine saturation/distortion based on the drive circuit of Ben Adrian Cartographer Retro Reel Modulation. Its controls are Saturation, Tape Speed, Texture, Low Cut, High Cut, and Level. Brit Viceroy is based on Marshall The Guv'nor; its controls are Gain, Diodes, Bass, Mid, Treble, Volume, and Level. Neither model has numeric bounds/defaults, exact transfer curves or topology, DSP cost, or latency documented in the checked pages.",
+    "project_controls": "No project DSP or picker row was added by this source audit. The browser picker currently contains 164 contiguous rows, stable IDs 0-163; Dattorro Reverb is 162 and Three-Band Drive is 163. Reel Distorted and Brit Viceroy are not current entries.",
     "verification": {
-      "native": "make -s test-three-band-drive passes exact flat-default output after startup, finite/bounded gain sanitization, frequency-selective response, coefficient smoothing, block partition invariance, finite output, and zero processing allocations.",
-      "performance": "Ryzen 9 5950X, GCC 13.3.0 Release, 48 kHz stereo/128 frames, 3,000 warm-up and 20,000 measured callbacks per profile; 2.667 ms callback budget. EQ-only p50/p95/p99/p99.9/max uses 0.3101/0.3221/0.4309/0.6176/1.4348% of budget. 4x Fuzz/Fizz plus 512-tap FIR and EQ uses 4.4761/5.7448/6.5769/8.9200/15.3780%. Both report 8,544 B state, zero allocations, and 0/20,000 missed deadlines. These are one-host processor timings, not target-device costs.",
-      "windows": "make -s test-windows-three-band-drive passes the portable WASAPI processor and option bounds. At 48 kHz stereo/128 frames, p95 is 1.657% and max 3.788% of the 2.6667 ms callback budget; state is 8,544 B with zero allocations and 0/4,096 misses. make -s windows-cross-build builds all 144 MinGW targets. This is not physical Windows playback.",
-      "browser_wasm": "make -s web-test-three-band-drive passes WASM build and HeadlessChrome 151 Play on the existing local Guitar-TECHS stereo DI. Neutral output is bit-identical; post-EQ change RMS difference is 0.0116606. The 50% 4x block-Mix reference error is 1.4901161193847656e-8. Switching max adjacent step is 0.0112507 versus a 0.0255900 limit; there is no Worklet restart, silent interval, or memory growth. Effect/chain/WASM memory is 8,368/103,915,460/120,848,384 B. Only three active callback samples were measurable, below the 64-sample minimum; browser DSP CPU remains unmeasured.",
-      "audio_boundary": "The EQ stays in the shared Float32 chain after one endpoint input decode; final output is encoded once. No per-effect ADC/DAC, PCM conversion, added buffer, or fixed latency.",
-      "implementation_commit": "39bb5fc6907b1f3f40512536245b3be86ab57462"
+      "sources": "Read the official v1.5 release notes and the live v1.5 Blocks and Effects manuals. The release notes identify the two new Distortion models and their control descriptions. The Blocks manual says Stadium XL and Stadium use identical effect blocks.",
+      "documentation": "brand/LINE6.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, and IMPLEMENTATION_CHECKLIST.md record the source roles, unavailable specifications, and corrected 164-row picker count.",
+      "automated_checks": "make -s test-docs, this updater's unit tests, `jq empty research-state.json`, and `git diff --check` pass."
     },
-    "remaining": [
-      "Add bounded mono IR file validation, off-callback preparation, and safe prepared live replacement; preserve the active IR on failed imports.",
-      "Measure FIR group delay and phase, then define alignment for Low, block-Mix dry, and bypass paths before treating the cabinet as integrated.",
-      "Persist supported ThreeBandDrive mode, FIR, and post-EQ state across native, browser/WASM, Windows, Linux, and Android routes; add supported Linux/Android controls.",
-      "Implement project-authored Bass mode and eight Bass Rack macro presets with tested cross-host persistence and measured CPU/memory.",
-      "Human listening, physical endpoint playback, and sustained target-device timing remain manual."
+    "official_sources": [
+      {
+        "title": "Helix Stadium v1.5 release notes",
+        "url": "https://line6.jp/news/1300/",
+        "revision": "Published 2026-12-18; states v1.5 was released 2026-12-15 for Stadium XL, Stadium Floor, and Stadium Native."
+      },
+      {
+        "title": "Helix Stadium Blocks manual v1.5",
+        "url": "https://manuals.line6.com/en/helix-stadium/v1.5/the-blocks",
+        "revision": "Live v1.5 page; states all Amp, Cab, and Effect blocks are identical between Stadium XL and Stadium."
+      },
+      {
+        "title": "Helix Stadium Effects manual v1.5",
+        "url": "https://manuals.line6.com/en/helix-stadium/v1.5/effect-blocks",
+        "revision": "Live v1.5 page; provides effect-category context."
+      }
     ],
     "source_urls": [
-      "https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Effects/TriDrive/TriDriveProcessor.h",
-      "https://github.com/gbenselum/tonegrid-source/compare/d1c6c58d9d4c36f3e6686228d0570c43df66004e...a148f8d77df108d98e5be14ebc354c0a29e05820"
+      "https://line6.jp/news/1300/",
+      "https://manuals.line6.com/en/helix-stadium/v1.5/the-blocks",
+      "https://manuals.line6.com/en/helix-stadium/v1.5/effect-blocks"
     ],
-    "qualification": "The source seven-band behavior is documented on the unmerged ToneGrid feature/bassv1 branch and is not pinned ToneGrid main behavior. This independently authored filter bank does not reproduce ToneGrid DSP, implementation, controls, presets, or sound. ToneGrid application code is AGPL-3.0-only and bundled content has separate terms; no source code or assets were copied.",
-    "implementation_commit": "39bb5fc6907b1f3f40512536245b3be86ab57462",
-    "status": "Project-authored seven-band post-EQ is published in 39bb5fc6907b1f3f40512536245b3be86ab57462. It processes the complete Low+Mid+High sum after the optional Mid/High cabinet FIR, with fixed 80/180/400/800/1600/3000/5000 Hz centers, Q=0.707, a flat default, ±12 dB bounds, and 10 ms coefficient smoothing. Native, HeadlessChrome local-guitar Play, Windows host, MinGW, docs, and repository checks pass. On Ryzen 9 5950X Release at 48 kHz stereo/128 frames, the EQ-only p95 uses 0.3221% of a 2.667 ms callback budget; 4x Fuzz/Fizz plus 512-tap FIR and EQ uses 5.7448%. Both profiles use 8,544 B state with zero processing allocations and deadline misses. The Windows portable WASAPI test uses 1.657% p95 with 8,544 B state, 12 frames through the surrounding 4x route, zero allocations, and 0/4,096 misses. The browser local Guitar-TECHS DI test has bit-identical neutral output and audible post-EQ change; its 8,368 B effect state and 103,915,460/120,848,384 B chain/WASM memory remain stable across switching. Browser callback CPU is unmeasured. No ToneGrid code/assets or DSP/sound parity are claimed."
+    "remaining": [
+      "No numeric bounds/defaults, exact topology or transfer curve, DSP cost, or latency are published for Reel Distorted or Brit Viceroy.",
+      "Implement and measure Reel Distorted project-authored coverage separately; review Brit Viceroy as a distinct gap rather than inferring it from an existing effect name.",
+      "Installed device/Native firmware, physical playback, and human listening remain unverified or manual."
+    ],
+    "qualification": "This is a source audit, not an implementation or parity claim. Project-authored control ranges, DSP, circuit behavior, latency, and sound must not be attributed to Line 6, Ben Adrian/Cartographer, Marshall, or The Guv'nor. The active picker inventory has 164 rows; the older 162-row statement was stale.",
+    "implementation_commit": "e91dc14dbf91043d15ffb81db8bb931c9c98fab0",
+    "status": "Source-audit documentation commit e91dc14dbf91043d15ffb81db8bb931c9c98fab0 is published on upstream main. The exact v1.5 model/control roles, unknown specifications, and current 164-row picker count are recorded. No DSP was added; Reel Distorted implementation and Brit Viceroy review remain open."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Line 6 Helix Stadium XL",
-    "next_feature": "Continue the exact-source Helix Stadium XL audit one control at a time. The 3 OSC Synth parameter table remains unverified; do not infer it from the model name or generator blocks. Select the next useful feature from the current official manual and model list, and preserve the independent XR1, Fractal, expression-volume, footswitch-display, capability, and general-research queues.",
-    "qualification": "The project Chorus phase reset is covered across native and browser/WASM with retained state; the official manual documents generic LFO-based TAP reset but does not explicitly name Chorus or its phase. Continue the exact-source Stadium audit while preserving the blocked 3 OSC Synth question and all independent research queues."
+    "next_feature": "Implement and validate a distinct project-authored Reel Distorted role coverage stage, then decide separately whether Brit Viceroy warrants another distinct stage. Keep project settings and DSP claims separate from Line 6, Cartographer, Marshall, and Guv'nor sources. Preserve all independent research queues.",
+    "qualification": "The v1.5 Reel Distorted and Brit Viceroy source audit is recorded. Continue with the distinct project-authored Reel Distorted candidate, then review Brit Viceroy separately. Preserve all independent research and capability cursors and the 19-item general queue."
   },
   "completed_checkpoints": [
+    {
+      "name": "Line 6 Helix Stadium v1.5 Reel Distorted and Brit Viceroy source audit",
+      "date": "2026-12-24",
+      "device": "Helix Stadium XL/Stadium and Stadium Native. v1.5 release notes were published 2026-12-18 and say v1.5 released 2026-12-15; installed hardware or Native firmware is unknown.",
+      "feature": "Recheck the two Stadium v1.5 Distortion additions, record their documented control roles and source limits, and reconcile the categorized picker count. No DSP was added in this audit.",
+      "category": "source audit",
+      "source_revision": {
+        "release_notes": "Helix Stadium v1.5; release 2026-12-15, notes published 2026-12-18",
+        "blocks_manual": "Helix Stadium Blocks manual v1.5",
+        "effects_manual": "Helix Stadium Effects manual v1.5",
+        "installed_firmware": "Unknown"
+      },
+      "documented_controls": "Reel Distorted is described as Line 6 original tape-machine saturation/distortion based on the drive circuit of Ben Adrian Cartographer Retro Reel Modulation. Its controls are Saturation, Tape Speed, Texture, Low Cut, High Cut, and Level. Brit Viceroy is based on Marshall The Guv'nor; its controls are Gain, Diodes, Bass, Mid, Treble, Volume, and Level. Neither model has numeric bounds/defaults, exact transfer curves or topology, DSP cost, or latency documented in the checked pages.",
+      "project_controls": "No project DSP or picker row was added by this source audit. The browser picker currently contains 164 contiguous rows, stable IDs 0-163; Dattorro Reverb is 162 and Three-Band Drive is 163. Reel Distorted and Brit Viceroy are not current entries.",
+      "verification": {
+        "sources": "Read the official v1.5 release notes and the live v1.5 Blocks and Effects manuals. The release notes identify the two new Distortion models and their control descriptions. The Blocks manual says Stadium XL and Stadium use identical effect blocks.",
+        "documentation": "brand/LINE6.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, and IMPLEMENTATION_CHECKLIST.md record the source roles, unavailable specifications, and corrected 164-row picker count.",
+        "automated_checks": "make -s test-docs, this updater's unit tests, `jq empty research-state.json`, and `git diff --check` pass."
+      },
+      "official_sources": [
+        {
+          "title": "Helix Stadium v1.5 release notes",
+          "url": "https://line6.jp/news/1300/",
+          "revision": "Published 2026-12-18; states v1.5 was released 2026-12-15 for Stadium XL, Stadium Floor, and Stadium Native."
+        },
+        {
+          "title": "Helix Stadium Blocks manual v1.5",
+          "url": "https://manuals.line6.com/en/helix-stadium/v1.5/the-blocks",
+          "revision": "Live v1.5 page; states all Amp, Cab, and Effect blocks are identical between Stadium XL and Stadium."
+        },
+        {
+          "title": "Helix Stadium Effects manual v1.5",
+          "url": "https://manuals.line6.com/en/helix-stadium/v1.5/effect-blocks",
+          "revision": "Live v1.5 page; provides effect-category context."
+        }
+      ],
+      "source_urls": [
+        "https://line6.jp/news/1300/",
+        "https://manuals.line6.com/en/helix-stadium/v1.5/the-blocks",
+        "https://manuals.line6.com/en/helix-stadium/v1.5/effect-blocks"
+      ],
+      "remaining": [
+        "No numeric bounds/defaults, exact topology or transfer curve, DSP cost, or latency are published for Reel Distorted or Brit Viceroy.",
+        "Implement and measure Reel Distorted project-authored coverage separately; review Brit Viceroy as a distinct gap rather than inferring it from an existing effect name.",
+        "Installed device/Native firmware, physical playback, and human listening remain unverified or manual."
+      ],
+      "qualification": "This is a source audit, not an implementation or parity claim. Project-authored control ranges, DSP, circuit behavior, latency, and sound must not be attributed to Line 6, Ben Adrian/Cartographer, Marshall, or The Guv'nor. The active picker inventory has 164 rows; the older 162-row statement was stale.",
+      "implementation_commit": "e91dc14dbf91043d15ffb81db8bb931c9c98fab0",
+      "status": "Source-audit documentation commit e91dc14dbf91043d15ffb81db8bb931c9c98fab0 is published on upstream main. The exact v1.5 model/control roles, unknown specifications, and current 164-row picker count are recorded. No DSP was added; Reel Distorted implementation and Brit Viceroy review remain open."
+    },
     {
       "name": "ToneGrid source adoption — repeated five-minute session export benchmark",
       "date": "2026-12-23",
@@ -18499,18 +18537,17 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "ToneGrid TRI-DRIVE-inspired native bounded cabinet FIR core",
-    "date": "2026-12-19",
-    "category": "Drive & fuzz / TRI-DRIVE-inspired custom FIR core",
-    "target_effect": "ThreeBandDrive picker ID 163 / display 164",
-    "status": "The native ThreeBandDrive custom-cabinet FIR core is published in 6be694e22a7b159ad58969a9a09362d54da75552. It stores 1–512 finite mono taps in fixed capacity, rejects coefficients outside ±16 without replacing the previous IR, is disabled by default, warms history while bypassed, and ramps enable/disable over 10 ms. It filters only the shaped Mid+High sum; the Low band remains outside the FIR. At 48 kHz stereo/128 frames, 20,000 callbacks use 4.044% p95 of a 2.667 ms callback budget at 512 taps and 5.651% with 4x plus FIR; effect state is 7,920 B, with zero callback allocations and deadline misses. The latest combined maximum is 65.355% of budget (1.743 ms), below the 2.667 ms deadline. No ToneGrid code/assets or DSP/sound parity are claimed. This is native core only: file loading, prepared live IR replacement, phase alignment, post-EQ, UI, saved state, browser/WASM, Windows, Linux, and Android routes remain open."
-  },
-  "current_checkpoint": {
     "name": "ToneGrid TRI-DRIVE-inspired seven-band post-EQ",
     "date": "2026-12-19",
     "category": "Drive & fuzz / TRI-DRIVE-inspired seven-band post-EQ",
     "target_effect": "ThreeBandDrive picker ID 163 / display 164",
     "status": "Project-authored seven-band post-EQ is published in 39bb5fc6907b1f3f40512536245b3be86ab57462. It processes the complete Low+Mid+High sum after the optional Mid/High cabinet FIR, with fixed 80/180/400/800/1600/3000/5000 Hz centers, Q=0.707, a flat default, ±12 dB bounds, and 10 ms coefficient smoothing. Native, HeadlessChrome local-guitar Play, Windows host, MinGW, docs, and repository checks pass. On Ryzen 9 5950X Release at 48 kHz stereo/128 frames, the EQ-only p95 uses 0.3221% of a 2.667 ms callback budget; 4x Fuzz/Fizz plus 512-tap FIR and EQ uses 5.7448%. Both profiles use 8,544 B state with zero processing allocations and deadline misses. The Windows portable WASAPI test uses 1.657% p95 with 8,544 B state, 12 frames through the surrounding 4x route, zero allocations, and 0/4,096 misses. The browser local Guitar-TECHS DI test has bit-identical neutral output and audible post-EQ change; its 8,368 B effect state and 103,915,460/120,848,384 B chain/WASM memory remain stable across switching. Browser callback CPU is unmeasured. No ToneGrid code/assets or DSP/sound parity are claimed."
+  },
+  "current_checkpoint": {
+    "name": "Line 6 Helix Stadium v1.5 Reel Distorted and Brit Viceroy source audit",
+    "date": "2026-12-24",
+    "category": "source audit",
+    "status": "Source-audit documentation commit e91dc14dbf91043d15ffb81db8bb931c9c98fab0 is published on upstream main. The exact v1.5 model/control roles, unknown specifications, and current 164-row picker count are recorded. No DSP was added; Reel Distorted implementation and Brit Viceroy review remain open."
   },
   "next_research": [
     {
@@ -18804,6 +18841,56 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "Line 6 Helix Stadium v1.5 Reel Distorted and Brit Viceroy source audit",
+      "date": "2026-12-24",
+      "device": "Helix Stadium XL/Stadium and Stadium Native. v1.5 release notes were published 2026-12-18 and say v1.5 released 2026-12-15; installed hardware or Native firmware is unknown.",
+      "feature": "Recheck the two Stadium v1.5 Distortion additions, record their documented control roles and source limits, and reconcile the categorized picker count. No DSP was added in this audit.",
+      "category": "source audit",
+      "source_revision": {
+        "release_notes": "Helix Stadium v1.5; release 2026-12-15, notes published 2026-12-18",
+        "blocks_manual": "Helix Stadium Blocks manual v1.5",
+        "effects_manual": "Helix Stadium Effects manual v1.5",
+        "installed_firmware": "Unknown"
+      },
+      "documented_controls": "Reel Distorted is described as Line 6 original tape-machine saturation/distortion based on the drive circuit of Ben Adrian Cartographer Retro Reel Modulation. Its controls are Saturation, Tape Speed, Texture, Low Cut, High Cut, and Level. Brit Viceroy is based on Marshall The Guv'nor; its controls are Gain, Diodes, Bass, Mid, Treble, Volume, and Level. Neither model has numeric bounds/defaults, exact transfer curves or topology, DSP cost, or latency documented in the checked pages.",
+      "project_controls": "No project DSP or picker row was added by this source audit. The browser picker currently contains 164 contiguous rows, stable IDs 0-163; Dattorro Reverb is 162 and Three-Band Drive is 163. Reel Distorted and Brit Viceroy are not current entries.",
+      "verification": {
+        "sources": "Read the official v1.5 release notes and the live v1.5 Blocks and Effects manuals. The release notes identify the two new Distortion models and their control descriptions. The Blocks manual says Stadium XL and Stadium use identical effect blocks.",
+        "documentation": "brand/LINE6.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, and IMPLEMENTATION_CHECKLIST.md record the source roles, unavailable specifications, and corrected 164-row picker count.",
+        "automated_checks": "make -s test-docs, this updater's unit tests, `jq empty research-state.json`, and `git diff --check` pass."
+      },
+      "official_sources": [
+        {
+          "title": "Helix Stadium v1.5 release notes",
+          "url": "https://line6.jp/news/1300/",
+          "revision": "Published 2026-12-18; states v1.5 was released 2026-12-15 for Stadium XL, Stadium Floor, and Stadium Native."
+        },
+        {
+          "title": "Helix Stadium Blocks manual v1.5",
+          "url": "https://manuals.line6.com/en/helix-stadium/v1.5/the-blocks",
+          "revision": "Live v1.5 page; states all Amp, Cab, and Effect blocks are identical between Stadium XL and Stadium."
+        },
+        {
+          "title": "Helix Stadium Effects manual v1.5",
+          "url": "https://manuals.line6.com/en/helix-stadium/v1.5/effect-blocks",
+          "revision": "Live v1.5 page; provides effect-category context."
+        }
+      ],
+      "source_urls": [
+        "https://line6.jp/news/1300/",
+        "https://manuals.line6.com/en/helix-stadium/v1.5/the-blocks",
+        "https://manuals.line6.com/en/helix-stadium/v1.5/effect-blocks"
+      ],
+      "remaining": [
+        "No numeric bounds/defaults, exact topology or transfer curve, DSP cost, or latency are published for Reel Distorted or Brit Viceroy.",
+        "Implement and measure Reel Distorted project-authored coverage separately; review Brit Viceroy as a distinct gap rather than inferring it from an existing effect name.",
+        "Installed device/Native firmware, physical playback, and human listening remain unverified or manual."
+      ],
+      "qualification": "This is a source audit, not an implementation or parity claim. Project-authored control ranges, DSP, circuit behavior, latency, and sound must not be attributed to Line 6, Ben Adrian/Cartographer, Marshall, or The Guv'nor. The active picker inventory has 164 rows; the older 162-row statement was stale.",
+      "implementation_commit": "e91dc14dbf91043d15ffb81db8bb931c9c98fab0",
+      "status": "Source-audit documentation commit e91dc14dbf91043d15ffb81db8bb931c9c98fab0 is published on upstream main. The exact v1.5 model/control roles, unknown specifications, and current 164-row picker count are recorded. No DSP was added; Reel Distorted implementation and Brit Viceroy review remain open."
+    },
     {
       "name": "ToneGrid source adoption — repeated five-minute session export benchmark",
       "date": "2026-12-23",
