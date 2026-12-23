@@ -1548,6 +1548,8 @@ Latest rerun 2026-12-08 on the same AMD Ryzen 9 5950X Release, 48 kHz stereo/128
 
 The stress maximum is a host timing outlier; its cause is unverified, and no deadline was missed. `make test` passed all 150 native CTests, the focused browser/WASM Play test passed, and `make windows-cross-build` compiled the MinGW shared core and offline renderer. The broader `make web-test` run is blocked by a Through-Zero Flanger legacy 17-value-payload assertion; no failure occurred in either focused new-effect browser test.
 
+Recheck on 2026-12-23: `make -s -f /home/kyz/.local/opt/agent-tools/Makefile heavy TARGET=web-test-fractal-tzf-auto` passed the native suite (260/260 CTests), WebAssembly build, and HeadlessChrome 151 browser/native comparison. The legacy 17-value payload comparison reported RMS 0; the 13-, 15-, 16-, 19-, and 20-value compatibility comparisons also reported RMS 0. The historical assertion failure does not reproduce on the current `main` checkout; the earlier result above is retained as a dated historical observation.
+
 ## Line 6 Helix Stadium Tesselator Delay — project-authored (2026-12-02)
 
 The project effect uses a preallocated stereo history capped at 1 MiB. At 48 kHz, the native object reports 768,200 B total state, including 768,000 B of sample storage; the active browser/WASM effect reports 768,160 B. `process()` performs no heap allocation. The ordinary dry path has zero fixed sample latency, and the pre-trigger ring lets the wet sequence start from captured input immediately when enabled. The browser smoke requested activation at 48,000 interleaved samples and observed it at 48,128; this 128-sample boundary is worklet scheduling quantization, not DSP latency.
