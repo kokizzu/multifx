@@ -4,17 +4,17 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "ea2eea598e6b70d899dd5bd427149c47355dbeec",
+  "previous_checkpoint_commit": "0dae41973db110f91d6e34add6fdaca2332b7894",
   "latest_audit": {
-    "name": "Project-authored Reel Distorted role coverage",
+    "name": "Project-authored Brit Viceroy role coverage",
     "date": "2026-12-24",
-    "device": "Project-authored role coverage for the Line 6 Helix Stadium v1.5 Reel Distorted control names. No Line 6 or Cartographer hardware was used; installed firmware remains unknown.",
-    "feature": "Add a separate low-latency tape-colour drive role with project-owned defaults and ranges. Do not reproduce or claim vendor DSP, circuit, parameter transfer, latency, or sound parity.",
-    "category": "Drive & fuzz / project-authored tape-colour drive",
+    "device": "Project-authored role coverage for Helix Stadium v1.5 Brit Viceroy controls based on Marshall The Guv'nor. No Line 6 or Marshall hardware was used; installed firmware remains unknown.",
+    "feature": "Add a distinct, disabled-by-default, low-latency drive role with project-owned diode modes, three-band tone, post-drive Volume and separate Level. Do not claim manufacturer DSP, circuit, numeric settings, latency, or sound parity.",
+    "category": "Drive & fuzz / project-authored diode drive and tone controls",
     "target_effect": {
-      "stable_id": "reel-distorted-project-authored",
-      "picker_id": 164,
-      "display_number": 165,
+      "stable_id": "brit-viceroy-project-authored",
+      "picker_id": 165,
+      "display_number": 166,
       "category": "Drive & fuzz"
     },
     "source_revision": {
@@ -24,14 +24,14 @@
       "installed_firmware": "Unknown",
       "numeric_vendor_ranges_and_defaults": "Not published in the checked sources"
     },
-    "documented_controls": "The v1.5 source audit records Saturation, Tape Speed, Texture, Low Cut, High Cut, and Level. It does not publish their numeric ranges/defaults, exact transfer curves/topology, DSP cost, or latency.",
-    "project_controls": "Project defaults: Saturation 0.24, Tape Speed 0.55, Texture 0.40, Low Cut 0 Hz, High Cut 0%, Level 0 dB; picker row is disabled by default. Project ranges: first three and High Cut 0–100%, Low Cut 0–300 Hz, Level −24…+12 dB. The rational soft clipper and fixed one-pole filters are separate project-authored role coverage, not Helix Stadium or Cartographer parity.",
+    "documented_controls": "The v1.5 source lists Gain, Diodes, Bass, Mid, Treble, Volume, and Level and says Brit Viceroy is based on Marshall The Guv'nor. Numeric bounds/defaults, exact diode choices and topology, DSP cost, and latency are not published in the checked sources.",
+    "project_controls": "Project defaults: Gain 0.45, symmetric diode mode, flat Bass/Mid/Treble, Volume 0.75, and Level 0 dB; picker ID 165/display 166 is disabled by default. Project ranges: Gain/Volume 0–1, each EQ band −12…+12 dB, and Level −24…+12 dB. The rational clipper, symmetric/asymmetric thresholds, fixed 180 Hz/2.2 kHz one-pole tone bands, Volume-dependent low-pass, and 5 ms ramps are project-authored, not Line 6 or Marshall behavior or sound parity.",
     "verification": {
-      "native_and_portable_windows": "make -s test-reel-distorted test-windows-reel-distorted passes 1/1 each on local Guitar-TECHS stereo DI; finite audible output, parameter bounds/defaults, fixed memory, and zero processing allocations are covered.",
-      "browser_and_switching": "HeadlessChrome 151 local 48 kHz stereo DI capture verifies the disabled default, six controls, parameter response, scheduled on/off boundaries, continuing audio, stable Worklet, and stable 144 B effect state. Focused boundary max step is 0.0178723 against 0.0255900 allowed; cached generic switch continuity also passes.",
-      "windows_build": "MinGW cross-build succeeds for all 169 targets, including Reel Distorted, the portable WASAPI test, benchmark, and live host. Physical Windows audio-device audition remains manual.",
-      "memory_latency_and_cpu": "Native state is 152 B; active WASM state 144 B; fixed latency 0 frames; no callback allocations. Three serial Ryzen 9 5950X Release runs at 48 kHz stereo/128 frames (2,000 warm-up and 20,000 measured callbacks each) report median p95 CPU of 0.084750% default, 0.055875% neutral, and 0.109500% maximum project controls, with zero deadline misses in all profiles.",
-      "repository": "make -s test-effect-descriptor-manifest passes 6/6; make -s test-docs effect-descriptor-manifest-verify passes (325 source requirements / 354 tracked rows; 13 native descriptors match the browser manifest); git diff --check passes."
+      "native_and_portable_windows": "make -s test-brit-viceroy test-windows-brit-viceroy passes native and portable WASAPI CTests 1/1 each. Coverage includes defaults, neutral identity, diode modes, Volume response, sanitization, filter reset priming, finite output, and zero callback allocations; the WASAPI regression uses the local prerecorded stereo guitar DI.",
+      "browser_and_switching": "The full make -s web-test-brit-viceroy target passes on HeadlessChrome 151 with local Guitar-TECHS stereo DI at 48 kHz/48,000 frames. It verifies the disabled default, seven controls, default/control output changes, active state 168 B, a 256-frame switch with no silent blocks or Worklet restart, and stable chain/WASM memory. The full-build capture records 0.17302 RMS difference from dry; changed controls differ from defaults by 0.08011 RMS.",
+      "windows_build": "make -s windows-cross-build succeeds for all 172 MinGW targets, including the live host, portable WASAPI test, and benchmark. Physical Windows playback remains manual.",
+      "memory_latency_and_cpu": "Native state is 176 B; active WASM state 168 B; fixed latency 0 frames; no callback allocations or locks. Three serial Ryzen 9 5950X Release runs at 48 kHz stereo/128 frames (2,000 warm-up and 20,000 measured callbacks per profile) report median p95 callback-budget use of 0.086250% default, 0.035625% neutral, and 0.084375% maximum project controls, with zero deadline misses in all profiles.",
+      "repository": "make -s test-docs effect-descriptor-manifest-verify reports 325 source requirements / 354 tracked rows and verifies 14 native descriptors against the browser manifest; make -s research-verify and jq empty research-state.json pass; git diff --check passes."
     },
     "official_sources": [
       {
@@ -56,21 +56,66 @@
       "https://manuals.line6.com/en/helix-stadium/v1.5/effect-blocks"
     ],
     "remaining": [
-      "Brit Viceroy still needs a separate decision on whether distinct project-authored coverage is useful.",
-      "Human listening, physical processor comparison, installed-firmware applicability, and sustained target-device timing remain manual or unknown.",
-      "The desktop callback benchmark is not browser/device CPU or vendor DSP utilization."
+      "Human listening and physical comparison with Stadium/Marshall hardware remain manual; installed firmware is unknown.",
+      "The desktop callback benchmark is not browser/device CPU or manufacturer DSP utilization; sustained Android/Linux/Windows target-device timing remains manual."
     ],
-    "qualification": "Project-owned ranges, defaults, DSP, state size, CPU, latency, circuit behavior, and sound are not Line 6 or Cartographer claims. This effect is distinct from Tape Echo and does not establish Reel Distorted emulation.",
-    "implementation_commit": "ea2eea598e6b70d899dd5bd427149c47355dbeec",
-    "status": "Project-authored Reel Distorted is published as ea2eea598e6b70d899dd5bd427149c47355dbeec on upstream main. Native, browser/WASM, portable WASAPI, MinGW, switch-continuity, docs, manifest, memory, and desktop callback checks pass. Brit Viceroy and human/device validation remain open."
+    "qualification": "Project-owned ranges, defaults, DSP, state size, CPU, latency, circuit behavior, and sound are not Line 6, Marshall, or Guv'nor claims. The effect does not change active model membership or claim similarity to Reel Distorted.",
+    "implementation_commit": "0dae41973db110f91d6e34add6fdaca2332b7894",
+    "status": "Project-authored Brit Viceroy role coverage is published as 0dae41973db110f91d6e34add6fdaca2332b7894 on upstream main. Native, browser/WASM, portable WASAPI, 172-target MinGW, switch-continuity, docs, manifest, memory, and desktop callback checks pass. Human/device validation remains open."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
-    "next_device": "Line 6 Helix Stadium XL",
-    "next_feature": "Review Brit Viceroy separately for a useful source-supported, project-authored role implementation. Preserve its Guv'nor distinction, all independent research queues, and manual/device limitations.",
-    "qualification": "Reel Distorted role coverage is published and automated-verified. Review Brit Viceroy separately, then continue all independent research and capability queues; only human/device checks remain for this effect."
+    "next_device": "ToneGrid source/main and remaining independent flagship effects",
+    "next_feature": "Re-audit pinned ToneGrid main and complete eligible recording/session gaps without adding a desktop shell or new assets. Decide Bass mode/rack order only after main-branch evidence, then proceed through the remaining source-backed comparison items while preserving independent device queues. DeFormer stem isolation and A/B loop practice is already published in 12c8696f5d114f09147c0fc9b70c52d37ced1d67.",
+    "qualification": "Brit Viceroy and Reel Distorted project-authored roles are published and automated-verified. Human listening, hardware comparison, installed firmware, and sustained target-device timing remain open for those effects."
   },
   "completed_checkpoints": [
+    {
+      "name": "Project-authored Brit Viceroy role coverage",
+      "date": "2026-12-24",
+      "device": "Project-authored role coverage for Helix Stadium v1.5 Brit Viceroy controls based on Marshall The Guv'nor. No vendor hardware was used; installed firmware remains unknown.",
+      "feature": "Add a distinct, disabled-by-default drive role with project-owned diode modes, three-band tone, post-drive Volume, and separate Level.",
+      "category": "Drive & fuzz / project-authored diode drive and tone controls",
+      "target_effect": {
+        "stable_id": "brit-viceroy-project-authored",
+        "picker_id": 165,
+        "display_number": 166,
+        "category": "Drive & fuzz"
+      },
+      "source_revision": {
+        "release_notes": "Helix Stadium v1.5; released 2026-12-15, notes published 2026-12-18",
+        "blocks_manual": "Helix Stadium Blocks manual v1.5",
+        "effects_manual": "Helix Stadium Effects manual v1.5",
+        "installed_firmware": "Unknown",
+        "vendor_numeric_ranges_and_defaults": "Not published in checked sources"
+      },
+      "documented_controls": "Gain, Diodes, Bass, Mid, Treble, Volume, and Level. Source says Brit Viceroy is based on Marshall The Guv'nor; numeric bounds/defaults, exact diode choices/topology, DSP cost, and latency remain unpublished.",
+      "project_controls": "Defaults: Gain 0.45, symmetric diode mode, flat Bass/Mid/Treble, Volume 0.75, Level 0 dB; row disabled by default. Project ranges: Gain/Volume 0–1, each EQ band −12…+12 dB, Level −24…+12 dB. The rational clipper, 180 Hz/2.2 kHz tone splits, Volume-dependent low-pass, and 5 ms ramps are project choices, not Line 6 or Marshall parity.",
+      "verification": {
+        "native_and_portable_windows": "make -s test-brit-viceroy test-windows-brit-viceroy passes 1/1 each; native bounds, neutral identity, diode modes, Volume response, reset priming, finite output, and zero processing allocations are covered.",
+        "browser_and_switching": "make -s web-test-brit-viceroy passes on HeadlessChrome 151 with local Guitar-TECHS stereo DI at 48 kHz/48,000 frames. Default and changed-control output changes, 168 B active state, 256-frame no-silent-block switching, stable Worklet, and stable chain/WASM memory are verified.",
+        "windows_build": "make -s windows-cross-build passes all 172 MinGW targets, including live host, portable WASAPI test, and benchmark; physical endpoint playback remains manual.",
+        "memory_latency_and_cpu": "Native state 176 B, active WASM state 168 B, fixed latency 0 frames, processing allocations 0. Three sequential Ryzen 9 5950X Release runs at 48 kHz stereo/128 frames and 2,000 warm-up/20,000 measured callbacks report median p95 callback-budget use 0.086250% default, 0.035625% neutral, and 0.084375% maximum; all profiles have 0 deadline misses.",
+        "repository": "make -s test-docs effect-descriptor-manifest-verify passes (325 source requirements / 354 tracked rows; 14 native descriptors match browser manifest); make -s research-verify, jq empty, and git diff --check pass."
+      },
+      "official_sources": [
+        {"title": "Helix Stadium v1.5 release notes", "url": "https://line6.jp/news/1300/", "revision": "Published 2026-12-18; says v1.5 released 2026-12-15."},
+        {"title": "Helix Stadium Blocks manual v1.5", "url": "https://manuals.line6.com/en/helix-stadium/v1.5/the-blocks", "revision": "Live v1.5 page; establishes Stadium XL/Stadium block identity."},
+        {"title": "Helix Stadium Effects manual v1.5", "url": "https://manuals.line6.com/en/helix-stadium/v1.5/effect-blocks", "revision": "Live v1.5 page; documents control roles."}
+      ],
+      "source_urls": [
+        "https://line6.jp/news/1300/",
+        "https://manuals.line6.com/en/helix-stadium/v1.5/the-blocks",
+        "https://manuals.line6.com/en/helix-stadium/v1.5/effect-blocks"
+      ],
+      "remaining": [
+        "Human listening, physical Stadium/Marshall comparison, and installed-firmware applicability remain manual or unknown.",
+        "Desktop callback measurements do not establish browser/device CPU or manufacturer DSP use; sustained target-device timing remains manual."
+      ],
+      "qualification": "Project controls, ranges, defaults, DSP, state size, CPU, latency, diode behavior, circuit, and sound are not Line 6, Marshall, or Guv'nor claims; active model membership is unchanged.",
+      "implementation_commit": "0dae41973db110f91d6e34add6fdaca2332b7894",
+      "status": "Published and verified on kokizzu/multifx main at zero ahead/behind in 0dae41973db110f91d6e34add6fdaca2332b7894. Native, browser/WASM, portable WASAPI, MinGW, switching, docs, descriptor, memory, and desktop callback checks pass; human/device checks remain open."
+    },
     {
       "name": "Project-authored Reel Distorted role coverage",
       "date": "2026-12-24",
@@ -18605,16 +18650,16 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "Line 6 Helix Stadium v1.5 Reel Distorted and Brit Viceroy source audit",
-    "date": "2026-12-24",
-    "category": "source audit",
-    "status": "Source-audit documentation commit e91dc14dbf91043d15ffb81db8bb931c9c98fab0 is published on upstream main. The exact v1.5 model/control roles, unknown specifications, and current 164-row picker count are recorded. No DSP was added; Reel Distorted implementation and Brit Viceroy review remain open."
-  },
-  "current_checkpoint": {
     "name": "Project-authored Reel Distorted role coverage",
     "date": "2026-12-24",
     "category": "Drive & fuzz / project-authored tape-colour drive",
-    "status": "Project-authored Reel Distorted is published as ea2eea598e6b70d899dd5bd427149c47355dbeec on upstream main. Native, browser/WASM, portable WASAPI, MinGW, switch-continuity, docs, manifest, memory, and desktop callback checks pass. Brit Viceroy and human/device validation remain open."
+    "status": "Reel Distorted implementation ea2eea598e6b70d899dd5bd427149c47355dbeec is published. Native, browser/WASM, portable WASAPI, MinGW, switch-continuity, docs, manifest, memory, and desktop callback checks pass."
+  },
+  "current_checkpoint": {
+    "name": "Project-authored Brit Viceroy role coverage",
+    "date": "2026-12-24",
+    "category": "Drive & fuzz / project-authored diode drive and tone controls",
+    "status": "Project-authored Brit Viceroy role coverage is published as 0dae41973db110f91d6e34add6fdaca2332b7894 on upstream main. Native, browser/WASM, portable WASAPI, 172-target MinGW, switching, docs, manifest, memory, and desktop callback checks pass; human/device validation remains open."
   },
   "next_research": [
     {
@@ -18908,6 +18953,17 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "Project-authored Brit Viceroy role coverage",
+      "date": "2026-12-24",
+      "device": "Project-authored role coverage for Helix Stadium v1.5 Brit Viceroy controls based on Marshall The Guv'nor. No vendor hardware was used; installed firmware remains unknown.",
+      "feature": "Add a distinct, disabled-by-default drive role with project-owned diode modes, three-band tone, post-drive Volume, and separate Level.",
+      "category": "Drive & fuzz / project-authored diode drive and tone controls",
+      "target_effect": {"stable_id": "brit-viceroy-project-authored", "picker_id": 165, "display_number": 166, "category": "Drive & fuzz"},
+      "source_urls": ["https://line6.jp/news/1300/", "https://manuals.line6.com/en/helix-stadium/v1.5/the-blocks", "https://manuals.line6.com/en/helix-stadium/v1.5/effect-blocks"],
+      "implementation_commit": "0dae41973db110f91d6e34add6fdaca2332b7894",
+      "status": "Published and verified on upstream main. Native, browser/WASM, portable WASAPI, 172-target MinGW, switching, docs, memory, and desktop callback checks pass; human/device checks remain open."
+    },
     {
       "name": "Project-authored Reel Distorted role coverage",
       "date": "2026-12-24",
