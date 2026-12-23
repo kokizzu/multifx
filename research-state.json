@@ -26879,18 +26879,18 @@
         ]
       },
       "project_controls": "The main paired recorder exposes a local project selector, Guitar 1/Guitar 2 selector, refresh, create-project-from-take, and attach-take actions. Attachment requires a matching sample rate and appends at project end; saved manifest, dry WAV, processed WAV, tone snapshot, and lane segment are reloaded for verification.",
-      "qualification": "This is an explicit post-capture browser workflow using this project's IndexedDB store. It does not automatically arm capture into a selected project, provide simultaneous multitrack capture, reconstruct the full tone graph, or add any ToneGrid source or asset. Project data stays local to the browser profile.",
+      "qualification": "This is an independent browser workflow using this project's IndexedDB store. The later live recorder pre-arms one project/lane and still saves or attaches explicitly after stop. The pinned ToneGrid main RecordController supports two separate guitar tracks but starts one take on the active editable track; it does not document simultaneous multitrack capture. The take tone sidecar records only browser-supported scene fields and does not reconstruct the full effect graph or external assets. Project data stays local to the browser profile; no ToneGrid source or asset is copied.",
       "verification": {
         "browser": "make -s web-test-session-recorder-cached passes HeadlessChrome 151 with the repository-local prerecorded Guitar-TECHS stereo DI. It verifies project listing, sample-rate mismatch rejection and status, append to Guitar 2 at the project end, creation on Guitar 1, reload of the complete take bundle, and cleanup from the isolated test IndexedDB. The same Worklet and route remain active; the result reports 0 added DSP stages, 0 WASM bytes, and 0 PCM conversions inside the effect chain.",
         "store": "make -s test-session-project-store web-test-session-project-store passes 9 native tests and 22 HeadlessChrome/IndexedDB checks, including append and reload of all take files.",
         "localization_and_docs": "make -s test-localization web-test-onboarding test-docs research-verify passes; browser locale tests pass 14/14, docs verify 325 source requirements / 354 tracked rows, and research verification reports 421 completed checkpoints / 19 queued research items. jq empty and git diff --check pass."
       },
       "implementation_commit": "7af133d5f503b7310be5ef51e474bcfd6f04d9b9",
-      "status": "Implementation 7af133d5f503b7310be5ef51e474bcfd6f04d9b9 is published and verified on kokizzu/multifx main. The post-capture create/attach UI is automated-tested; project-bound arm/stop, simultaneous multitrack capture, full graph restore, other host workflows, and physical browser/device checks remain open.",
+      "status": "The post-capture project create/attach UI is published in 7af133d5f503b7310be5ef51e474bcfd6f04d9b9, and project/lane pre-arm plus file or microphone capture is subsequently published in e40018bce8cb17cb522bd67db9bb990d9343c95c. The pinned ToneGrid main source has two guitar tracks but one pending take at a time; simultaneous two-input capture is not a source-parity requirement. Full tone-graph reconstruction, native session routes, and physical browser/device checks remain open.",
       "remaining": [
-        "Add project-bound recording arm/stop if required by the remaining ToneGrid RECORD workflow.",
-        "Implement and test simultaneous multitrack capture and complete tone-graph restore where source evidence and project scope support them.",
-        "Run physical browser/file-picker and target-device listening checks."
+        "Define and implement a bounded portable full-tone-graph snapshot/restore path, including explicit missing or user-supplied NAM/IR asset handling; current recording-start snapshots cover only supported browser scene fields.",
+        "Implement equivalent native Windows, Linux, and Android session-recording workflows.",
+        "Run physical microphone/browser file-picker and target-device listening checks."
       ]
     },
     {
