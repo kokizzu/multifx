@@ -47,6 +47,23 @@ double rms(std::span<const float> samples, std::uint16_t channels,
     return count == 0U ? 0.0 : std::sqrt(sum / static_cast<double>(count));
 }
 
+double tone_amplitude(std::span<const float> samples, std::uint16_t channels,
+                      std::uint16_t channel, std::size_t start_frame,
+                      std::size_t end_frame, double frequency_hz) {
+    double sine_projection = 0.0;
+    double cosine_projection = 0.0;
+    const std::size_t count = end_frame - start_frame;
+    for (std::size_t frame = start_frame; frame < end_frame; ++frame) {
+        const double angle = 2.0 * kPi * frequency_hz *
+                             static_cast<double>(frame) / kSampleRate;
+        const double sample = samples[frame * channels + channel];
+        sine_projection += sample * std::sin(angle);
+        cosine_projection += sample * std::cos(angle);
+    }
+    const double scale = 2.0 / static_cast<double>(count);
+    return std::hypot(sine_projection * scale, cosine_projection * scale);
+}
+
 void require_finite(std::span<const float> samples) {
     assert(std::all_of(samples.begin(), samples.end(), [](float sample) {
         return std::isfinite(sample);
@@ -168,6 +185,55 @@ void test_reduces_sibilance_band_and_retains_low_frequencies() {
     assert(low_ratio > 0.95);
 }
 
+void test_default_handles_synthetic_voiced_and_fricative_fixture() {
+    using namespace tabletfx::effects;
+    constexpr std::size_t frames = 16384U;
+    constexpr std::array<double, 8U> fricative_frequencies{
+        5100.0, 5400.0, 6000.0, 6300.0,
+        6600.0, 6900.0, 7200.0, 7500.0,
+    };
+    std::array<float, frames> fixture{};
+    for (std::size_t frame = 0U; frame < frames; ++frame) {
+        const double phase = 2.0 * kPi * 150.0 *
+                             static_cast<double>(frame) / kSampleRate;
+        double sample = 0.16 * std::sin(phase);
+        for (std::size_t harmonic = 2U; harmonic <= 16U; ++harmonic) {
+            sample += 0.16 / static_cast<double>(harmonic) *
+                      std::sin(phase * static_cast<double>(harmonic));
+        }
+        for (const double frequency_hz : fricative_frequencies) {
+            sample += 0.045 * std::sin(
+                2.0 * kPi * frequency_hz * static_cast<double>(frame) /
+                kSampleRate);
+        }
+        fixture[frame] = static_cast<float>(sample);
+    }
+    const auto original = fixture;
+
+    DeEsser effect(kSampleRate, 1U);
+    effect.process(fixture, 1U);
+    require_finite(fixture);
+
+    double original_fricative_energy = 0.0;
+    double processed_fricative_energy = 0.0;
+    for (const double frequency_hz : fricative_frequencies) {
+        const double original_amplitude = tone_amplitude(
+            original, 1U, 0U, 0U, frames, frequency_hz);
+        const double processed_amplitude = tone_amplitude(
+            fixture, 1U, 0U, 0U, frames, frequency_hz);
+        original_fricative_energy += original_amplitude * original_amplitude;
+        processed_fricative_energy +=
+            processed_amplitude * processed_amplitude;
+    }
+    const double fricative_ratio = std::sqrt(
+        processed_fricative_energy / original_fricative_energy);
+    const double fundamental_ratio = tone_amplitude(
+        fixture, 1U, 0U, 0U, frames, 150.0) /
+        tone_amplitude(original, 1U, 0U, 0U, frames, 150.0);
+    assert(fricative_ratio < 0.80);
+    assert(fundamental_ratio > 0.98);
+}
+
 void test_stereo_channels_are_independent() {
     using namespace tabletfx::effects;
     constexpr std::size_t frames = 16384U;
@@ -276,6 +342,7 @@ void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); 
 int main() {
     test_defaults_bounds_and_invalid_parameters();
     test_reduces_sibilance_band_and_retains_low_frequencies();
+    test_default_handles_synthetic_voiced_and_fricative_fixture();
     test_stereo_channels_are_independent();
     test_reset_invalid_samples_and_channel_mismatch();
     test_processing_does_not_allocate();

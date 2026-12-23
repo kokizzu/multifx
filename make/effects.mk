@@ -360,6 +360,13 @@ test-fast-hard-gate:
 test-noise-gate:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_noise_gate_tests --test-filter '^tabletfx_noise_gate_tests$$'
 
+.PHONY: test-de-esser bench-de-esser
+test-de-esser:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_de_esser_tests --test-filter '^tabletfx_de_esser_tests$$' --verbose
+
+bench-de-esser:
+	$(PYTHON) scripts/run_cmake.py bench-de-esser
+
 .PHONY: test-auto-swell web-test-auto-swell-sidechain bench-auto-swell-sidechain
 test-auto-swell:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_auto_swell_tests --test-filter '^tabletfx_auto_swell_tests$$' --verbose

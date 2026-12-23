@@ -589,6 +589,9 @@ target_link_libraries(tabletfx_auto_swell_sidechain_bench PRIVATE tabletfx_core)
 add_executable(tabletfx_fast_hard_gate_bench apps/fast_hard_gate_bench.cpp)
 target_link_libraries(tabletfx_fast_hard_gate_bench PRIVATE tabletfx_core)
 
+add_executable(tabletfx_de_esser_bench apps/de_esser_bench.cpp)
+target_link_libraries(tabletfx_de_esser_bench PRIVATE tabletfx_core)
+
 add_executable(tabletfx_gate_expander_bench apps/gate_expander_bench.cpp)
 target_link_libraries(tabletfx_gate_expander_bench PRIVATE tabletfx_core)
 

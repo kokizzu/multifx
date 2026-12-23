@@ -445,6 +445,17 @@ def bench_fast_hard_gate(cmake: str) -> None:
     run([str(executable)])
 
 
+def bench_de_esser(cmake: str) -> None:
+    build(cmake, "tabletfx_de_esser_bench")
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_de_esser_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_de_esser_bench"
+    )
+    run([str(executable)])
+
+
 def bench_gate_expander(cmake: str) -> None:
     build(cmake)
     print(f"CPU: {cpu_name()}")
@@ -1148,6 +1159,7 @@ def main() -> None:
                   "bench-compressor-gain-reduction",
             "bench-auto-swell-sidechain",
             "bench-fast-hard-gate",
+            "bench-de-esser",
             "bench-gate-expander",
             "bench-adaptive-noise-reducer",
             "bench-plex-verb",
@@ -1363,6 +1375,8 @@ def main() -> None:
         bench_auto_swell_sidechain(cmake)
     elif action == "bench-fast-hard-gate":
         bench_fast_hard_gate(cmake)
+    elif action == "bench-de-esser":
+        bench_de_esser(cmake)
     elif action == "bench-gate-expander":
         bench_gate_expander(cmake)
     elif action == "bench-adaptive-noise-reducer":
