@@ -18647,6 +18647,32 @@
       "qualification": "TabletFX's 0 dB default, -12..+12 dB range, 2.5 kHz shelf and 10 ms ramp are project choices, not Fender settings or algorithm parity. Source documentation does not establish Fender response details, DSP cost, latency or simultaneous effect availability. Browser test uses a local fixture; it does not verify an analog input or physical device.",
       "implementation_commit": "366f8dda26c6325b19c607174153109f24d770b8",
       "status": "Implementation 366f8dda26c6325b19c607174153109f24d770b8 is published and verified on kokizzu/multifx main at zero ahead/behind. Native, browser/WASM, portable Windows callback and MinGW automated checks pass; physical output, listening and installed-firmware applicability remain open."
+    },
+    {
+      "name": "ToneGrid proposal-only Low-End Sculptor branch audit",
+      "date": "2026-12-24",
+      "category": "ToneGrid source-boundary audit / multiband compression",
+      "source_revision": {
+        "pinned_main": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "unmerged_branch": "d37e80a8acfa8de8151a287241f48f205c21da70",
+        "comparison_status": "one commit ahead, zero behind; four files added, all documentation or mockup images"
+      },
+      "feature": "Recheck the proposal-only Low-End Sculptor branch against pinned ToneGrid main and Multifx's existing multiband compressor without treating branch content as shipped behavior.",
+      "documented_controls": "The draft spec is marked not implemented. Its proposed LOW SC HPF is an off-by-default second-order 80 Hz Butterworth high-pass on the Low-band detector only; the program-audio path is not filtered by this control.",
+      "project_controls": "Multifx's existing low_band_audio_high_pass is a separate project-authored, default-off 80 Hz second-order Butterworth filter on processed Low-band audio. Its documented detector path remains unchanged. No new detector control was added.",
+      "verification": {
+        "source": "GitHub compare from pinned main d1c6c58d9d4c36f3e6686228d0570c43df66004e to d37e80a8acfa8de8151a287241f48f205c21da70 reports one commit ahead and four added files: two Markdown request/spec files and two mockup images. The exact spec labels the feature draft/not implemented.",
+        "local": "Reviewed include/tabletfx/effects/multiband_compressor.hpp and its existing low-band audio-high-pass coverage in tests/test_multiband_compressor.cpp; the audio filter and proposed detector filter are distinct. This was a documentation/source-boundary audit; no code or tests were changed or run."
+      },
+      "source_urls": [
+        "https://github.com/gbenselum/tonegrid-source/compare/d1c6c58d9d4c36f3e6686228d0570c43df66004e...d37e80a8acfa8de8151a287241f48f205c21da70",
+        "https://github.com/gbenselum/tonegrid-source/blob/d37e80a8acfa8de8151a287241f48f205c21da70/docs/feature-requests/lowend-sculptor/multiband-compressor-spec.md"
+      ],
+      "qualification": "This branch is unmerged and is not ToneGrid main behavior. The proposed control does not establish a shipped product feature. No ToneGrid source or assets were copied, and no Multifx vendor-parity claim is made.",
+      "remaining": [
+        "Any project-authored low-band detector HPF is a separate feature decision and needs its own focused DSP tests, host persistence checks, and measured CPU/memory results."
+      ],
+      "status": "Source audit complete as proposal-only. No code change was justified in this ToneGrid main-source parity pass."
     }
   ],
   "previous_checkpoint": {
