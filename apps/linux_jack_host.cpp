@@ -2350,9 +2350,9 @@ bool save_stage_insertions_as_new_preset(
                 tabletfx::audio::preset::ChannelLayout::stereo
             ? 2U : 1U);
     auto runtime_candidate = candidate;
-    // Offline preset documents preserve controller assignments, but this host
-    // does not yet have an input route for publishing controller values.
-    // Validate the audio graph using a copy without the saved assignments.
+    // The live JACK session routes expression values to graph assignments.
+    // The temporary validator checks audio setup separately from live MIDI
+    // dispatch; it uses a controller-free copy and preserves the saved document.
     runtime_candidate.controllers.clear();
     const auto validate_scene = [&](const std::string_view scene_id) {
         tabletfx::audio::PresetGraphRuntime validator;

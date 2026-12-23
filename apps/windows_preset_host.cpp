@@ -698,9 +698,9 @@ bool save_stage_insertions_as_new_preset(
     const auto channels = static_cast<std::uint16_t>(
         candidate.routing.input_layout == ChannelLayout::stereo ? 2U : 1U);
     auto runtime_candidate = candidate;
-    // Keep saved controller assignments intact. This console host does not yet
-    // have an input route for publishing controller values, so validate the
-    // base graph and scenes using a copy without those assignments.
+    // Preserve controller assignments in the candidate; the live host has
+    // a WinMM expression route. This temporary validator checks audio setup
+    // with a controller-free copy, separate from live MIDI dispatch.
     runtime_candidate.controllers.clear();
     const auto validate_scene = [&](const std::string_view scene_id) {
         PresetGraphRuntime validator;
