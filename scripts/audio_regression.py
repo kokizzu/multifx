@@ -97,7 +97,8 @@ def run_input(renderer: Path, source: Path, output: Path,
               output_channels: str | None = None,
               delay_character: str = "digital",
               delay_tape_heads: bool = False,
-              three_stage_distortion: bool = False) -> str:
+              three_stage_distortion: bool = False,
+              formant_control_lfo: bool = True) -> str:
     command = [
         str(renderer), "render", str(source), str(output),
         "--gain-db", "2", "--output-gain-db", "-1",
@@ -342,10 +343,6 @@ def run_input(renderer: Path, source: Path, output: Path,
         "--formant-filter", "--formant-filter-vowel-position", "1.5",
         "--formant-filter-q", "6", "--formant-filter-mix", "0.72",
         "--formant-filter-level-db", "-2",
-         "--formant-filter-control-lfo", "--formant-filter-control-lfo-waveform-index", "1",
-         "--formant-filter-control-lfo-rate-hz", "1",
-         "--formant-filter-control-lfo-min-percent", "0",
-         "--formant-filter-control-lfo-max-percent", "100",
         "--harmonic-resonator", "--harmonic-resonator-root-frequency-hz", "110",
         "--harmonic-resonator-decay-seconds", "1.2",
         "--harmonic-resonator-brightness", "0.55",
@@ -380,6 +377,14 @@ def run_input(renderer: Path, source: Path, output: Path,
             "--delay-tape-heads",
             "--delay-head-spacing-ms", "110",
             "--delay-heads", "all",
+        ])
+    if formant_control_lfo:
+        command.extend([
+            "--formant-filter-control-lfo",
+            "--formant-filter-control-lfo-waveform-index", "1",
+            "--formant-filter-control-lfo-rate-hz", "1",
+            "--formant-filter-control-lfo-min-percent", "0",
+            "--formant-filter-control-lfo-max-percent", "100",
         ])
     if three_stage_distortion:
         command.append("--three-stage-distortion")
@@ -438,6 +443,26 @@ def run_stereo_crossover_input(renderer: Path, source: Path, output: Path) -> st
     return report
 
 
+def run_mercator_default_input(renderer: Path, source: Path, output: Path) -> str:
+    command = [str(renderer), "render", str(source), str(output), "--three-stage-distortion"]
+    result = subprocess.run(command, check=False, capture_output=True, text=True)
+    if result.returncode != 0:
+        raise RuntimeError(
+            f"Default Three-Stage Distortion render failed for {source}: {result.stderr.strip()}")
+    report = result.stdout.strip()
+    match = re.search(
+        r"rendered frames=(\d+).*?processors=(\d+).*?output_peak=([0-9.eE+-]+).*?output_rms=([0-9.eE+-]+)",
+        report,
+    )
+    if not match or int(match.group(1)) <= 0 or int(match.group(2)) != 1:
+        raise RuntimeError(f"Unexpected default Three-Stage Distortion report: {report}")
+    if not all(math.isfinite(float(match.group(index))) for index in (3, 4)):
+        raise RuntimeError(f"Default Three-Stage Distortion produced non-finite output: {report}")
+    if not output.is_file() or output.stat().st_size <= 44:
+        raise RuntimeError(f"Renderer did not write default Three-Stage Distortion output: {output}")
+    return report
+
+
 def run_asheville_pattrn_input(renderer: Path, source: Path, output: Path) -> str:
     command = [
         str(renderer), "render", str(source), str(output),
@@ -471,25 +496,48 @@ def run_asheville_pattrn_input(renderer: Path, source: Path, output: Path) -> st
     return report
 
 
-def main() -> None:
+def build_argument_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo-root", type=Path, default=Path.cwd())
     parser.add_argument("--data-dir", default="auto")
     parser.add_argument("--link", default="testdata/reference_audio")
     parser.add_argument("--renderer", type=Path, required=True)
+    parser.add_argument(
+        "--uncovered-tail", action="store_true",
+        help="run only the isolated Three-Stage Distortion, Stereo Crossover, and Asheville Pattrn renders",
+    )
+    return parser
+
+
+def main() -> None:
+    parser = build_argument_parser()
     args = parser.parse_args()
 
     repo_root = args.repo_root.resolve()
     data_dir, selection = audio_fixtures.resolve_data_dir(args.data_dir, repo_root, args.link)
-    audio_fixtures.verify(repo_root, data_dir, args.link, audio_fixtures.selected_assets())
+    selected = audio_fixtures.selected_assets()
+    if args.uncovered_tail:
+        selected = tuple(asset for asset in selected if asset["key"] == "egfxset-clean")
+        if not selected:
+            raise RuntimeError(
+                "--uncovered-tail requires the existing egfxset-clean fixture; "
+                "it will not download fixtures")
+    audio_fixtures.verify(repo_root, data_dir, args.link, selected)
     print(f"Audio regression storage: {data_dir} ({selection})")
 
     clean_root = data_dir / "egfxset-clean"
-    music_root = data_dir / "guitar-techs-p3-music"
     note, pickups = matching_pickup_set(clean_root)
-    music_files = sorted(path for path in music_root.rglob("*.wav") if is_direct_input(path, music_root))
-    if not music_files:
-        raise RuntimeError(f"No Guitar-TECHS P3 music file is clearly labeled as direct input under {music_root}")
+    music_root = data_dir / "guitar-techs-p3-music"
+    music_files: list[Path] = []
+    if not args.uncovered_tail:
+        music_files = sorted(
+            path for path in music_root.rglob("*.wav")
+            if is_direct_input(path, music_root)
+        )
+        if not music_files:
+            raise RuntimeError(
+                "No Guitar-TECHS P3 music file is clearly labeled as direct input "
+                f"under {music_root}")
 
     renderer = args.renderer.resolve()
     if not renderer.is_file():
@@ -498,48 +546,57 @@ def main() -> None:
         output_root = Path(temp_dir)
         convolution_ir = output_root / "local-regression-impulse.wav"
         write_regression_ir(convolution_ir)
-        for label in PICKUP_ORDER:
-            source = pickups[label]
-            report = run_input(renderer, source, output_root / f"{label.replace('-', '_')}.wav",
+        if not args.uncovered_tail:
+            for label in PICKUP_ORDER:
+                source = pickups[label]
+                report = run_input(
+                    renderer, source, output_root / f"{label.replace('-', '_')}.wav",
+                    convolution_ir)
+                print(f"OK EGFxSet note {note}, {label}: {source.relative_to(clean_root)}; {report}")
+                tape_report = run_input(
+                    renderer, source, output_root / f"{label.replace('-', '_')}-tape.wav",
+                    convolution_ir,
+                    delay_character="tape",
+                )
+                print(f"OK EGFxSet Tape Echo note {note}, {label}: {tape_report}")
+                heads_report = run_input(
+                    renderer, source, output_root / f"{label.replace('-', '_')}-multi-head.wav",
+                    convolution_ir,
+                    delay_tape_heads=True,
+                )
+                print(f"OK EGFxSet Multi-head Echo note {note}, {label}: {heads_report}")
+            source = music_files[0]
+            report = run_input(renderer, source, output_root / "guitar-techs-music.wav",
                                convolution_ir)
-            print(f"OK EGFxSet note {note}, {label}: {source.relative_to(clean_root)}; {report}")
+            print(f"OK Guitar-TECHS DI performance: {source.relative_to(music_root)}; {report}")
             tape_report = run_input(
-                renderer, source, output_root / f"{label.replace('-', '_')}-tape.wav",
+                renderer, source, output_root / "guitar-techs-music-tape.wav",
                 convolution_ir,
                 delay_character="tape",
             )
-            print(f"OK EGFxSet Tape Echo note {note}, {label}: {tape_report}")
+            print(f"OK Guitar-TECHS DI Tape Echo performance: {tape_report}")
             heads_report = run_input(
-                renderer, source, output_root / f"{label.replace('-', '_')}-multi-head.wav",
+                renderer, source, output_root / "guitar-techs-music-multi-head.wav",
                 convolution_ir,
                 delay_tape_heads=True,
             )
-            print(f"OK EGFxSet Multi-head Echo note {note}, {label}: {heads_report}")
-        source = music_files[0]
-        report = run_input(renderer, source, output_root / "guitar-techs-music.wav",
-                           convolution_ir)
-        print(f"OK Guitar-TECHS DI performance: {source.relative_to(music_root)}; {report}")
-        tape_report = run_input(
-            renderer, source, output_root / "guitar-techs-music-tape.wav",
-            convolution_ir,
-            delay_character="tape",
-        )
-        print(f"OK Guitar-TECHS DI Tape Echo performance: {tape_report}")
-        heads_report = run_input(
-            renderer, source, output_root / "guitar-techs-music-multi-head.wav",
-            convolution_ir,
-            delay_tape_heads=True,
-        )
-        print(f"OK Guitar-TECHS DI Multi-head Echo performance: {heads_report}")
-        report = run_input(renderer, source, output_root / "guitar-techs-mono.wav",
-                           convolution_ir, "mono")
-        print(f"OK Guitar-TECHS DI stereo-to-mono (average): {source.relative_to(music_root)}; {report}")
+            print(f"OK Guitar-TECHS DI Multi-head Echo performance: {heads_report}")
+            report = run_input(renderer, source, output_root / "guitar-techs-mono.wav",
+                               convolution_ir, "mono")
+            print(f"OK Guitar-TECHS DI stereo-to-mono (average): {source.relative_to(music_root)}; {report}")
         source = pickups["bridge"]
+        without_formant_lfo_report = run_input(
+            renderer, source, output_root / "mercator-bridge-no-formant-lfo.wav",
+            convolution_ir,
+            three_stage_distortion=True,
+            formant_control_lfo=False,
+        )
+        print(f"OK Three-Stage Distortion on prerecorded EGFxSet bridge pickup with Formant Control LFO off: {without_formant_lfo_report}")
         report = run_input(
             renderer, source, output_root / "mercator-bridge.wav", convolution_ir,
             three_stage_distortion=True,
         )
-        print(f"OK Three-Stage Distortion on prerecorded EGFxSet bridge pickup: {report}")
+        print(f"OK Three-Stage Distortion on prerecorded EGFxSet bridge pickup with Formant Control LFO on: {report}")
         source = pickups["bridge"]
         report = run_stereo_crossover_input(
             renderer, source, output_root / "stereo-crossover-bridge.wav",
@@ -549,7 +606,14 @@ def main() -> None:
             renderer, source, output_root / "asheville-pattrn-bridge.wav",
         )
         print(f"OK isolated Asheville Pattrn BASS pattern 0 on prerecorded EGFxSet bridge pickup: {source.relative_to(clean_root)}; {report}")
-    print("All prerecorded clean guitar inputs rendered through the 70-stage chain with a deterministic local convolution IR, including the project-authored Octave Fuzz, Harmonic Tremolo, Manual Thru-Zero Flanger, Fender-guide-named Auto-Swell Delay control set, five-band parametric EQ, monophonic oscillator synth, Feedback Generator, Shimmer Reverb, Convolution Reverb, Pitch Arpeggiator and Diatonic Harmonizer, Bit Crusher, Dimension Chorus, Triple-Double Chorus, four-band Resonator, Grain Delay, pitch-feedback delay, Plex Matrix Delay, Room, Hall, Plate, Spring Reverb, Auto Swell, Rotary Speaker, Ring Modulator, Rhythmic Slicer, Step Filter, Notch Filter, Formant Filter, Harmonic Resonator, three-band compression, Reverse Delay, Ducking Delay, Modulated Delay, Filtered Delay, Resonant Delay, and Swept Delay, five pickup positions, and DI music with Tape Echo and multi-head echo. Separate bridge-pickup renders enable the project-authored Three-Stage Distortion in a 71-stage chain, isolated high-band-only Stereo Crossover, and isolated Asheville Pattrn in the offline CLI.")
+        report = run_mercator_default_input(
+            renderer, source, output_root / "mercator-bridge-default.wav",
+        )
+        print(f"OK isolated Three-Stage Distortion project defaults on prerecorded EGFxSet bridge pickup: {report}")
+    if args.uncovered_tail:
+        print("Uncovered prerecorded guitar regression tail passed: isolated Three-Stage Distortion project defaults, Three-Stage Distortion in the 71-stage chain with and without Formant Control LFO, isolated high-band-only Stereo Crossover, and isolated Asheville Pattrn. Earlier pickup/DI renders were not repeated.")
+    else:
+        print("All prerecorded clean guitar inputs rendered through the 70-stage chain with a deterministic local convolution IR, including the project-authored Octave Fuzz, Harmonic Tremolo, Manual Thru-Zero Flanger, Fender-guide-named Auto-Swell Delay control set, five-band parametric EQ, monophonic oscillator synth, Feedback Generator, Shimmer Reverb, Convolution Reverb, Pitch Arpeggiator and Diatonic Harmonizer, Bit Crusher, Dimension Chorus, Triple-Double Chorus, four-band Resonator, Grain Delay, pitch-feedback delay, Plex Matrix Delay, Room, Hall, Plate, Spring Reverb, Auto Swell, Rotary Speaker, Ring Modulator, Rhythmic Slicer, Step Filter, Notch Filter, Formant Filter, Harmonic Resonator, three-band compression, Reverse Delay, Ducking Delay, Modulated Delay, Filtered Delay, Resonant Delay, and Swept Delay, five pickup positions, and DI music with Tape Echo and multi-head echo. Separate bridge-pickup renders enable the project-authored Three-Stage Distortion in a 71-stage chain, isolated high-band-only Stereo Crossover, and isolated Asheville Pattrn in the offline CLI.")
 
 
 if __name__ == "__main__":

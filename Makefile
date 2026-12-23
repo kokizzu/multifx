@@ -1,6 +1,6 @@
 PYTHON ?= python3
 
-.PHONY: bootstrap-docs doctor repo-status inspect-effect-draft test-docs test build configure bench audio-regression \
+.PHONY: bootstrap-docs doctor repo-status inspect-effect-draft test-docs test build configure bench audio-regression audio-regression-uncovered \
 	test-pitch-ring-mod test-tuner test-peak-limiter \
 	audio-fixtures-plan audio-fixtures-fetch audio-fixtures-verify audio-fixtures-inspect \
 	test-audio-fixtures test-web-chrome-startup test-jam-catalogue windows-cross-build web-toolchain-bootstrap web-toolchain-verify \
@@ -22,7 +22,7 @@ PYTHON ?= python3
 	web-test-multi-delay-echo-drive web-test-multi-delay-kill-dry web-test-pre-pedal-pitch-engine test-pre-pedal-pitch-engine bench-pre-pedal-pitch-engine \
 	web-test-prime-block-mix-cached \
 	web-test-mercator-distortion web-serve diff-check bench-pitch-ring-mod \
-	bench-mercator-distortion bench-muff-fuzz bench-multi-delay-echo-drive plan-stadium-tap-modulation-wasapi-checkpoint apply-stadium-tap-modulation-wasapi-checkpoint verify-stadium-tap-modulation-wasapi-checkpoint test-stadium-tap-modulation-wasapi-checkpoint
+	test-mercator-distortion bench-mercator-distortion bench-muff-fuzz bench-multi-delay-echo-drive plan-stadium-tap-modulation-wasapi-checkpoint apply-stadium-tap-modulation-wasapi-checkpoint verify-stadium-tap-modulation-wasapi-checkpoint test-stadium-tap-modulation-wasapi-checkpoint
 
 DATA_DIR ?= auto
 FIXTURE_LINK ?= testdata/reference_audio
@@ -77,6 +77,9 @@ bench-pitch-ring-mod:
 bench-mercator-distortion:
 	$(PYTHON) scripts/run_cmake.py bench-mercator-distortion
 
+test-mercator-distortion:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_mercator_distortion_tests --test-filter '^tabletfx_mercator_distortion_tests$$' --verbose
+
 bench-muff-fuzz:
 	$(PYTHON) scripts/run_cmake.py bench-muff-fuzz
 
@@ -115,6 +118,9 @@ web-test-multi-delay-kill-dry: web-test-multi-delay-echo-drive
 
 audio-regression: build
 	$(PYTHON) scripts/audio_regression.py --repo-root . --data-dir "$(DATA_DIR)" --link "$(FIXTURE_LINK)" --renderer build/native/tabletfx_offline
+
+audio-regression-uncovered: build
+	$(PYTHON) scripts/audio_regression.py --repo-root . --data-dir "$(DATA_DIR)" --link "$(FIXTURE_LINK)" --renderer build/native/tabletfx_offline --uncovered-tail
 
 audio-fixtures-plan:
 	$(PYTHON) scripts/audio_fixtures.py plan --repo-root . --data-dir "$(DATA_DIR)" --link "$(FIXTURE_LINK)"

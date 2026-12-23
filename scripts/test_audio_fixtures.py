@@ -20,6 +20,15 @@ import audio_regression  # noqa: E402
 
 
 class AudioFixtureSafetyTests(unittest.TestCase):
+    def test_audio_regression_parser_can_select_only_uncovered_tail_cases(self) -> None:
+        parser = audio_regression.build_argument_parser()
+        defaults = parser.parse_args(["--renderer", "renderer"])
+        resumed = parser.parse_args([
+            "--renderer", "renderer", "--uncovered-tail",
+        ])
+        self.assertFalse(defaults.uncovered_tail)
+        self.assertTrue(resumed.uncovered_tail)
+
     def test_fixture_selection_can_limit_download_to_guitar_dataset(self) -> None:
         with patch.dict(os.environ, {"MULTIFX_AUDIO_FIXTURES": "guitar-techs-p3-music"}):
             selected = audio_fixtures.selected_assets()
