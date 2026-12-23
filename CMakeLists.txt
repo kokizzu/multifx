@@ -71,6 +71,7 @@ add_library(tabletfx_core
     src/effects/greer_lightspeed.cpp
     src/effects/mice_distortion.cpp
     src/effects/treble_booster.cpp
+    src/effects/reel_distorted.cpp
     src/effects/twelve_string_doubler.cpp
     src/effects/rock_box_boost.cpp
     src/effects/stereo_panner.cpp
@@ -445,6 +446,13 @@ target_link_libraries(tabletfx_wasapi_treble_booster_tests
 target_compile_definitions(tabletfx_wasapi_treble_booster_tests PRIVATE
     TABLETFX_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 
+add_executable(tabletfx_wasapi_reel_distorted_tests
+    tests/test_wasapi_reel_distorted.cpp)
+target_link_libraries(tabletfx_wasapi_reel_distorted_tests
+    PRIVATE tabletfx_wasapi_live_processor)
+target_compile_definitions(tabletfx_wasapi_reel_distorted_tests PRIVATE
+    TABLETFX_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+
 add_executable(tabletfx_wasapi_hall_dispersion_tests
     tests/test_wasapi_hall_dispersion.cpp)
 target_link_libraries(tabletfx_wasapi_hall_dispersion_tests
@@ -757,6 +765,8 @@ target_link_libraries(tabletfx_mice_distortion_bench PRIVATE tabletfx_core)
 
 add_executable(tabletfx_treble_booster_bench apps/treble_booster_bench.cpp)
 target_link_libraries(tabletfx_treble_booster_bench PRIVATE tabletfx_core)
+add_executable(tabletfx_reel_distorted_bench apps/reel_distorted_bench.cpp)
+target_link_libraries(tabletfx_reel_distorted_bench PRIVATE tabletfx_core)
 add_executable(tabletfx_twelve_string_doubler_bench apps/twelve_string_doubler_bench.cpp)
 target_link_libraries(tabletfx_twelve_string_doubler_bench PRIVATE tabletfx_core)
 add_executable(tabletfx_audio_driven_synth_bench apps/audio_driven_synth_bench.cpp)
@@ -1071,6 +1081,10 @@ if(BUILD_TESTING)
     add_executable(tabletfx_treble_booster_tests tests/test_treble_booster.cpp)
     target_link_libraries(tabletfx_treble_booster_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_treble_booster_tests COMMAND tabletfx_treble_booster_tests)
+
+    add_executable(tabletfx_reel_distorted_tests tests/test_reel_distorted.cpp)
+    target_link_libraries(tabletfx_reel_distorted_tests PRIVATE tabletfx_core)
+    add_test(NAME tabletfx_reel_distorted_tests COMMAND tabletfx_reel_distorted_tests)
 
     add_executable(tabletfx_twelve_string_doubler_tests tests/test_twelve_string_doubler.cpp)
     target_link_libraries(tabletfx_twelve_string_doubler_tests PRIVATE tabletfx_core)
@@ -1851,6 +1865,8 @@ add_test(NAME tabletfx_sweep_delay_goose_parity_tests
         COMMAND tabletfx_wasapi_chorus_width_tests)
     add_test(NAME tabletfx_wasapi_treble_booster_tests
         COMMAND tabletfx_wasapi_treble_booster_tests)
+    add_test(NAME tabletfx_wasapi_reel_distorted_tests
+        COMMAND tabletfx_wasapi_reel_distorted_tests)
     add_test(NAME tabletfx_wasapi_hall_dispersion_tests
         COMMAND tabletfx_wasapi_hall_dispersion_tests)
     add_test(NAME tabletfx_wasapi_room_reverb_size_tests

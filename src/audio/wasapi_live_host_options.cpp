@@ -615,6 +615,7 @@ bool parse_wasapi_live_host_options(
     bool nam_input_compensation_option_seen = false;
     bool grunt_boost_option_seen = false;
     bool treble_booster_option_seen = false;
+    bool reel_distorted_option_seen = false;
     bool fractal_three_voice_synth_option_seen = false;
     std::array<bool, GuitarGraphicEQ::kMaximumBands> guitar_eq_band_seen{};
 
@@ -767,6 +768,58 @@ bool parse_wasapi_live_host_options(
                 parsed.treble_booster.smoothing_ms = value;
             }
             treble_booster_option_seen = true;
+            continue;
+        }
+        if (option == "--reel-distorted-saturation" ||
+            option == "--reel-distorted-tape-speed" ||
+            option == "--reel-distorted-texture" ||
+            option == "--reel-distorted-low-cut-hz" ||
+            option == "--reel-distorted-high-cut" ||
+            option == "--reel-distorted-level-db") {
+            float value = 0.0F;
+            if (argument >= arguments.size() ||
+                !parse_float(arguments[argument++], value)) {
+                error = std::string(option) + " requires a finite numeric value";
+                return false;
+            }
+            if (option == "--reel-distorted-saturation") {
+                if (value < 0.0F || value > 1.0F) {
+                    error = "--reel-distorted-saturation must be within 0..1";
+                    return false;
+                }
+                parsed.reel_distorted.saturation = value;
+            } else if (option == "--reel-distorted-tape-speed") {
+                if (value < 0.0F || value > 1.0F) {
+                    error = "--reel-distorted-tape-speed must be within 0..1";
+                    return false;
+                }
+                parsed.reel_distorted.tape_speed = value;
+            } else if (option == "--reel-distorted-texture") {
+                if (value < 0.0F || value > 1.0F) {
+                    error = "--reel-distorted-texture must be within 0..1";
+                    return false;
+                }
+                parsed.reel_distorted.texture = value;
+            } else if (option == "--reel-distorted-low-cut-hz") {
+                if (value < 0.0F || value > 300.0F) {
+                    error = "--reel-distorted-low-cut-hz must be within 0..300 Hz";
+                    return false;
+                }
+                parsed.reel_distorted.low_cut_hz = value;
+            } else if (option == "--reel-distorted-high-cut") {
+                if (value < 0.0F || value > 1.0F) {
+                    error = "--reel-distorted-high-cut must be within 0..1";
+                    return false;
+                }
+                parsed.reel_distorted.high_cut = value;
+            } else {
+                if (value < -24.0F || value > 12.0F) {
+                    error = "--reel-distorted-level-db must be within -24..12 dB";
+                    return false;
+                }
+                parsed.reel_distorted.level_db = value;
+            }
+            reel_distorted_option_seen = true;
             continue;
         }
         if (option == "--shelf-tilt-mode") {
@@ -4413,6 +4466,11 @@ bool parse_wasapi_live_host_options(
     if (treble_booster_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::treble_booster) {
         error = "Treble Booster options require --effect treble-booster";
+        return false;
+    }
+    if (reel_distorted_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::reel_distorted) {
+        error = "Reel Distorted options require --effect reel-distorted";
         return false;
     }
     if (guitar_eq_option_seen &&

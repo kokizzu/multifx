@@ -119,6 +119,7 @@
 #include "tabletfx/effects/grunt_boost.hpp"
 #include "tabletfx/effects/mice_distortion.hpp"
 #include "tabletfx/effects/treble_booster.hpp"
+#include "tabletfx/effects/reel_distorted.hpp"
 #include "tabletfx/effects/twelve_string_doubler.hpp"
 #include "tabletfx/effects/audio_driven_synth.hpp"
 #include "tabletfx/effects/tone_master_tube_bias_tremolo.hpp"
@@ -163,8 +164,9 @@ struct EffectEntry {
 
 constexpr std::uint32_t kDattorroReverbIndex = 162U;
 constexpr std::uint32_t kThreeBandDriveIndex = 163U;
+constexpr std::uint32_t kReelDistortedIndex = 164U;
 constexpr std::size_t kEffectSlotCapacity =
-    static_cast<std::size_t>(kThreeBandDriveIndex) + 1U;
+    static_cast<std::size_t>(kReelDistortedIndex) + 1U;
 constexpr std::size_t kPhaseInvertWordCapacity =
     (kEffectSlotCapacity + 63U) / 64U;
 constexpr std::uint32_t kNamDocumentLimitBytes = 16U * 1024U * 1024U;
@@ -648,7 +650,7 @@ public:
     }
 
     [[nodiscard]] std::size_t effect_count() const noexcept {
-        return effects_.size() + 70; // Optional IDs through 163 are exposed here.
+        return effects_.size() + 71; // Optional IDs through 164 are exposed here.
     }
 
     bool acoustic_simulator_enabled_ = false;
@@ -1387,6 +1389,22 @@ public:
             if (!enabled && three_band_drive_) three_band_drive_->reset();
             return true;
         }
+        if (index == kReelDistortedIndex) {
+            if (enabled && !reel_distorted_) {
+                try {
+                    reel_distorted_ = std::make_unique<
+                        tabletfx::ReelDistorted>(
+                            static_cast<float>(sample_rate_),
+                            reel_distorted_parameters_);
+                } catch (...) {
+                    reel_distorted_enabled_ = false;
+                    return false;
+                }
+            }
+            reel_distorted_enabled_ = enabled;
+            if (!enabled && reel_distorted_) reel_distorted_->reset();
+            return true;
+        }
         if (index >= effects_.size()) {
             return false;
         }
@@ -1502,7 +1520,7 @@ public:
     }
 
     [[nodiscard]] std::uint32_t index_capacity_self_test() noexcept {
-        constexpr std::uint32_t last_index = kThreeBandDriveIndex;
+        constexpr std::uint32_t last_index = kReelDistortedIndex;
         constexpr std::uint32_t past_last_index = last_index + 1U;
         if (effect_count() != kEffectSlotCapacity) return 4U;
         if (!set_block_mix_percent(last_index, 73U) ||
@@ -2258,6 +2276,15 @@ public:
                     three_band_drive_->process(block, channels_);
                 } else {
                     three_band_drive_->process_bypassed(block, channels_);
+                }
+            }
+            return;
+        }
+        if (index == kReelDistortedIndex) {
+            if (reel_distorted_) {
+                if (reel_distorted_enabled_) {
+                    reel_distorted_->process(
+                        std::span<float>(output_.data(), samples), channels_);
                 }
             }
             return;
@@ -3148,6 +3175,7 @@ public:
         if (adaptive_noise_reducer_) adaptive_noise_reducer_->reset();
         if (grunt_boost_) grunt_boost_->reset();
         if (treble_booster_) treble_booster_->reset();
+        if (reel_distorted_) reel_distorted_->reset();
         if (reverse_reverb_) reverse_reverb_->reset();
         if (barber_pole_phaser_) barber_pole_phaser_->reset();
         studio_pan_delay_->reset();
@@ -6540,6 +6568,18 @@ public:
         }
     }
 
+    void configure_reel_distorted(float saturation, float tape_speed,
+                                  float texture, float low_cut_hz,
+                                  float high_cut, float level_db) noexcept {
+        reel_distorted_parameters_ = {
+            saturation, tape_speed, texture, low_cut_hz, high_cut, level_db,
+        };
+        if (reel_distorted_) {
+            reel_distorted_->configure(reel_distorted_parameters_);
+            reel_distorted_parameters_ = reel_distorted_->parameters();
+        }
+    }
+
     void configure_three_band_drive(
         float low_mid_crossover_hz, float mid_high_crossover_hz,
         float mid_drive, float high_drive, float low_level_db,
@@ -8183,6 +8223,7 @@ public:
         if (treble_booster_) bytes += treble_booster_->memory_bytes();
         if (dattorro_reverb_) bytes += dattorro_reverb_->memory_bytes();
         if (three_band_drive_) bytes += three_band_drive_->memory_bytes();
+        if (reel_distorted_) bytes += reel_distorted_->memory_bytes();
         if (gate_expander_) bytes += gate_expander_->memory_bytes();
         if (adaptive_noise_reducer_) {
             bytes += adaptive_noise_reducer_->memory_bytes();
@@ -8638,6 +8679,12 @@ public:
                        ? std::numeric_limits<std::uint32_t>::max()
                        : static_cast<std::uint32_t>(bytes);
         }
+        if (index == kReelDistortedIndex && reel_distorted_) {
+            const std::size_t bytes = reel_distorted_->memory_bytes();
+            return bytes > std::numeric_limits<std::uint32_t>::max()
+                       ? std::numeric_limits<std::uint32_t>::max()
+                       : static_cast<std::uint32_t>(bytes);
+        }
         if (index >= effects_.size()) {
             return 0;
         }
@@ -8735,6 +8782,8 @@ private:
             return dattorro_reverb_ != nullptr && dattorro_reverb_enabled_;
         case kThreeBandDriveIndex:
             return three_band_drive_ != nullptr && three_band_drive_enabled_;
+        case kReelDistortedIndex:
+            return reel_distorted_ != nullptr && reel_distorted_enabled_;
         default: return false;
         }
     }
@@ -9411,6 +9460,9 @@ private:
     std::unique_ptr<tabletfx::ThreeBandDrive> three_band_drive_;
     tabletfx::ThreeBandDriveParameters three_band_drive_parameters_{};
     bool three_band_drive_enabled_ = false;
+    std::unique_ptr<tabletfx::ReelDistorted> reel_distorted_;
+    tabletfx::ReelDistortedParameters reel_distorted_parameters_{};
+    bool reel_distorted_enabled_ = false;
     std::unique_ptr<tabletfx::GateExpander> gate_expander_;
     tabletfx::GateExpanderParameters gate_expander_parameters_{};
     bool gate_expander_enabled_ = false;
@@ -11537,6 +11589,15 @@ TABLETFX_WASM_EXPORT void tf_chain_set_treble_booster(
     if (opaque != nullptr) {
         as_chain(opaque)->configure_treble_booster(
             index, cutoff_hz, boost_db, level_db, mix, smoothing_ms);
+    }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_set_reel_distorted(
+    void* opaque, float saturation, float tape_speed, float texture,
+    float low_cut_hz, float high_cut, float level_db) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->configure_reel_distorted(
+            saturation, tape_speed, texture, low_cut_hz, high_cut, level_db);
     }
 }
 

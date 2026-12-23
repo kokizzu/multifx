@@ -97,10 +97,11 @@ EFFECTS.push("grunt-boost");
 EFFECTS.push("treble-booster");
 EFFECTS.push("dattorro-reverb");
 EFFECTS.push("three-band-drive");
+EFFECTS.push("reel-distorted");
 const EFFECTS_REQUIRING_LAZY_PREPARATION = [
   112, 115, 123, 125, 126, 127, 129, 130, 131, 132, 133, 134,
   135, 136, 137, 138, 139, 146, 149, 150, 151, 152, 153, 154,
-  155, 156, 157, 158, 159, 160, 161, 162, 163,
+  155, 156, 157, 158, 159, 160, 161, 162, 163, 164,
 ];
 const EFFECT_PIPELINE_EFFECT_COUNT = 96;
 const FIRST_EXTRA_EFFECT_INDEX = 96;
@@ -1127,6 +1128,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         [0, 1.5, 12, 40, 15]);
       this.configureThreeBandDrive(parameters.threeBandDrive ||
         [180, 2500, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+      this.configureReelDistorted(parameters.reelDistorted ||
+        [0.24, 0.55, 0.4, 0, 0, 0]);
       const plexVerb = parameters.plexVerb || [0.5, 3, 25, 0];
       module._tf_chain_set_plex_verb(this.chain, ...plexVerb);
        const shimmerVerb = parameters.shimmerVerb || [1, 3, 3, 0, 0, 0, 0];
@@ -2036,6 +2039,16 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     this.module._tf_chain_set_treble_booster(
       this.chain, 161, Number(values[0]), Number(values[1]), Number(values[2]),
       Number(values[3]), Number(values[4]),
+    );
+  }
+
+  configureReelDistorted(values) {
+    if (!this.module || !this.chain || !Array.isArray(values) ||
+        values.length !== 6) {
+      return;
+    }
+    this.module._tf_chain_set_reel_distorted(
+      this.chain, ...values.map(Number),
     );
   }
 
@@ -5967,6 +5980,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.configureGruntBoost(message.value);
     } else if (message.type === "treble-booster" && this.ready) {
       this.configureTrebleBooster(message.value);
+    } else if (message.type === "reel-distorted" && this.ready) {
+      this.configureReelDistorted(message.value);
     } else if (message.type === "dattorro-reverb" && this.ready) {
       this.configureDattorroReverb(message.value);
     } else if (message.type === "three-band-drive" && this.ready) {

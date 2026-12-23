@@ -1165,6 +1165,22 @@ bench-treble-booster:
 bench-treble-booster-language:
 	$(PYTHON) scripts/run_cmake.py bench-treble-booster-language
 
+.PHONY: test-reel-distorted test-windows-reel-distorted web-test-reel-distorted web-smoke-reel-distorted bench-reel-distorted
+test-reel-distorted:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_reel_distorted_tests --test-filter '^tabletfx_reel_distorted_tests$$' --verbose
+
+test-windows-reel-distorted:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_wasapi_reel_distorted_tests --test-filter '^tabletfx_wasapi_reel_distorted_tests$$' --verbose
+
+web-test-reel-distorted: test-reel-distorted test-windows-reel-distorted web-build
+	$(PYTHON) scripts/web.py test-reel-distorted
+
+web-smoke-reel-distorted:
+	$(PYTHON) scripts/web.py test-reel-distorted
+
+bench-reel-distorted:
+	$(PYTHON) scripts/run_cmake.py bench-reel-distorted
+
 .PHONY: test-greer-lightspeed web-test-greer-lightspeed web-smoke-greer-lightspeed
 test-greer-lightspeed:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_greer_lightspeed_tests --test-filter '^tabletfx_greer_lightspeed_tests$$' --verbose

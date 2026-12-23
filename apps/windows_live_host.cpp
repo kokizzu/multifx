@@ -36,7 +36,7 @@ void request_stop(int) noexcept {
 
 void print_usage(const char* executable) {
     std::cout << "Usage: " << executable
-              << " [--effect clean-boost|grunt-boost-project-authored|treble-booster|peak-limiter|pedal-compressor|compressor|"
+              << " [--effect clean-boost|grunt-boost-project-authored|treble-booster|reel-distorted|peak-limiter|pedal-compressor|compressor|"
                  "optical-compressor|fet-compressor|multiband-compressor|audio-driven-synth|"
                  "prime-drum-machine|prime-drum-machine-count-in|"
                  "mono-guitar-synth|fractal-three-voice-synth|guitar-graphic-eq|shelf-tilt-eq|adt-spread|three-band-drive|greer-lightspeed|gate-expander|"
@@ -59,6 +59,12 @@ void print_usage(const char* executable) {
                  " [--treble-booster-level-db -24..12]"
                  " [--treble-booster-mix 0..1]"
                  " [--treble-booster-smoothing-ms 0..100]"
+                 " [--reel-distorted-saturation 0..1]"
+                 " [--reel-distorted-tape-speed 0..1]"
+                 " [--reel-distorted-texture 0..1]"
+                 " [--reel-distorted-low-cut-hz 0..300]"
+                 " [--reel-distorted-high-cut 0..1]"
+                 " [--reel-distorted-level-db -24..12]"
                  " [--rhythm-tap-input-gain-db -24..12]"
                  " [--rhythm-tap-balance-percent -100..100]"
                  " [--mono-guitar-synth-arpeggiator on|off]"
@@ -665,6 +671,11 @@ int main(int argc, char** argv) {
         std::cerr << "Could not configure Treble Booster before WASAPI startup.\n";
         return 1;
     }
+    if (options.selected_effect == WasapiLiveEffectId::reel_distorted &&
+        !processor.configure_reel_distorted(options.reel_distorted)) {
+        std::cerr << "Could not configure Reel Distorted before WASAPI startup.\n";
+        return 1;
+    }
     if (options.selected_effect ==
             WasapiLiveEffectId::fractal_three_voice_synth &&
         !processor.configure_fractal_three_voice_synth(
@@ -1046,6 +1057,16 @@ int main(int argc, char** argv) {
                   << options.treble_booster.smoothing_ms
                   << ", effect_state_bytes="
                   << processor.treble_booster_memory_bytes();
+    }
+    if (options.selected_effect == WasapiLiveEffectId::reel_distorted) {
+        std::cout << ", saturation=" << options.reel_distorted.saturation
+                  << ", tape_speed=" << options.reel_distorted.tape_speed
+                  << ", texture=" << options.reel_distorted.texture
+                  << ", low_cut_hz=" << options.reel_distorted.low_cut_hz
+                  << ", high_cut=" << options.reel_distorted.high_cut
+                  << ", level_db=" << options.reel_distorted.level_db
+                  << ", effect_state_bytes="
+                  << processor.reel_distorted_memory_bytes();
     }
     if (options.selected_effect ==
         WasapiLiveEffectId::convolution_reverb) {

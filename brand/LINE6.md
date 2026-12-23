@@ -387,10 +387,21 @@ tone. The source does not give numeric bounds/defaults, exact diode choices,
 filter response, DSP cost, latency, or circuit/sound parity. This audit does
 not infer Brit Viceroy coverage from unrelated existing distortion effects.
 
-TabletFX has no dedicated Reel Distorted or Brit Viceroy project-authored
-entry yet. Any implementation will use independently chosen processing and
-settings, carry a project-authored label, and make no Line 6/Cartographer or
-Marshall/Guv'nor DSP, circuit, settings, latency, or sound parity claim.
+TabletFX now has a distinct **Reel Distorted · project-authored** Drive & fuzz
+entry at stable picker ID 164 / display 165, disabled by default. It uses
+Saturation 0.24, Tape Speed 0.55, Texture 0.40, Low Cut 0 Hz, High Cut 0%, and
+Level 0 dB. Its 0–100% saturation/speed/texture controls, 0–300 Hz Low Cut,
+0–100% High Cut amount, and −24…+12 dB Level are project choices, not Stadium
+ranges. The implementation uses a rational soft clipper and fixed one-pole
+filters with 5 ms ramps; it is not the Reel Distorted or Cartographer circuit
+or DSP and makes no sound-parity claim. Native state is 152 B and active WASM
+state is 144 B; fixed latency and processing allocations are zero. Focused
+native, local Guitar-TECHS browser/WASM Play and scheduled on/off checks,
+portable Windows host tests, MinGW build, and callback-budget benchmark pass.
+The measured CPU share and transition metrics are in
+`LATENCY_AND_QUALITY.md`. Physical listening and device timing remain manual.
+Brit Viceroy remains a separate review item; its role is not inferred from
+other project distortions.
 Sources: [Helix Stadium v1.5 release notes](https://line6.jp/news/1300/),
 [Helix Stadium v1.5 Blocks manual](https://manuals.line6.com/en/helix-stadium/v1.5/the-blocks),
 and [Helix Stadium v1.5 Effects manual](https://manuals.line6.com/en/helix-stadium/v1.5/effect-blocks).

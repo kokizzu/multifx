@@ -138,6 +138,10 @@ bool parse_wasapi_live_effect_id(std::string_view text,
         effect = WasapiLiveEffectId::treble_booster;
         return true;
     }
+    if (text == "reel-distorted") {
+        effect = WasapiLiveEffectId::reel_distorted;
+        return true;
+    }
     if (text == "peak-limiter") {
         effect = WasapiLiveEffectId::peak_limiter;
         return true;
@@ -381,6 +385,8 @@ std::string_view wasapi_live_effect_id(WasapiLiveEffectId effect) noexcept {
         return "grunt-boost-project-authored";
     case WasapiLiveEffectId::treble_booster:
         return "treble-booster";
+    case WasapiLiveEffectId::reel_distorted:
+        return "reel-distorted";
     case WasapiLiveEffectId::peak_limiter:
         return "peak-limiter";
     case WasapiLiveEffectId::pedal_compressor:
@@ -698,6 +704,29 @@ bool WasapiLiveEffectProcessor::configure_treble_booster(
         return false;
     }
     treble_booster_parameters_ = parameters;
+    return true;
+}
+
+bool WasapiLiveEffectProcessor::configure_reel_distorted(
+    const ReelDistortedParameters& parameters) noexcept {
+    if (!supported_ ||
+        selected_effect_ != WasapiLiveEffectId::reel_distorted ||
+        ready_.load(std::memory_order_acquire) ||
+        !std::isfinite(parameters.saturation) ||
+        !std::isfinite(parameters.tape_speed) ||
+        !std::isfinite(parameters.texture) ||
+        !std::isfinite(parameters.low_cut_hz) ||
+        !std::isfinite(parameters.high_cut) ||
+        !std::isfinite(parameters.level_db) ||
+        parameters.saturation < 0.0F || parameters.saturation > 1.0F ||
+        parameters.tape_speed < 0.0F || parameters.tape_speed > 1.0F ||
+        parameters.texture < 0.0F || parameters.texture > 1.0F ||
+        parameters.low_cut_hz < 0.0F || parameters.low_cut_hz > 300.0F ||
+        parameters.high_cut < 0.0F || parameters.high_cut > 1.0F ||
+        parameters.level_db < -24.0F || parameters.level_db > 12.0F) {
+        return false;
+    }
+    reel_distorted_parameters_ = parameters;
     return true;
 }
 
@@ -1729,6 +1758,11 @@ std::size_t WasapiLiveEffectProcessor::treble_booster_memory_bytes()
     return treble_booster_ ? treble_booster_->memory_bytes() : 0U;
 }
 
+std::size_t WasapiLiveEffectProcessor::reel_distorted_memory_bytes()
+    const noexcept {
+    return reel_distorted_ ? reel_distorted_->memory_bytes() : 0U;
+}
+
 std::size_t WasapiLiveEffectProcessor::fractal_diatonic_harmonizer_memory_bytes()
     const noexcept {
     return fractal_diatonic_harmonizer_
@@ -1863,6 +1897,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     std::unique_ptr<ThreeBandDrive> prepared_three_band_drive;
     std::unique_ptr<GruntBoost> prepared_grunt_boost;
     std::unique_ptr<TrebleBooster> prepared_treble_booster;
+    std::unique_ptr<ReelDistorted> prepared_reel_distorted;
     std::unique_ptr<GreerLightspeed> prepared_greer_lightspeed;
     std::unique_ptr<FractalChromaticPitch> prepared_fractal_chromatic_pitch;
     std::unique_ptr<PolyPitchShifter> prepared_poly_pitch_shifter;
@@ -1988,6 +2023,10 @@ bool WasapiLiveEffectProcessor::configure_runtime(
         if (selected_effect_ == WasapiLiveEffectId::treble_booster) {
             prepared_treble_booster = std::make_unique<TrebleBooster>(
                 sample_rate, treble_booster_parameters_);
+        }
+        if (selected_effect_ == WasapiLiveEffectId::reel_distorted) {
+            prepared_reel_distorted = std::make_unique<ReelDistorted>(
+                sample_rate, reel_distorted_parameters_);
         }
         if (selected_effect_ == WasapiLiveEffectId::fractal_chromatic_pitch) {
             prepared_fractal_chromatic_pitch =
@@ -2282,6 +2321,10 @@ bool WasapiLiveEffectProcessor::configure_runtime(
         !chain_.add(*prepared_treble_booster, true)) {
         return false;
     }
+    if (prepared_reel_distorted &&
+        !chain_.add(*prepared_reel_distorted, true)) {
+        return false;
+    }
     if (prepared_fractal_chromatic_pitch &&
         !chain_.add(*prepared_fractal_chromatic_pitch,
                     !fractal_chromatic_pitch_bypassed_)) {
@@ -2457,6 +2500,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     three_band_drive_enabled_applied_ = true;
     grunt_boost_ = std::move(prepared_grunt_boost);
     treble_booster_ = std::move(prepared_treble_booster);
+    reel_distorted_ = std::move(prepared_reel_distorted);
     mono_guitar_synth_ = std::move(prepared_mono_guitar_synth);
     fractal_three_voice_synth_ =
         std::move(prepared_fractal_three_voice_synth);

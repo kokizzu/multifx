@@ -8733,3 +8733,60 @@ Windows console host and Linux JACK CLI preserve saved controller
 records but do not yet expose a physical MIDI/expression input route; their
 offline graph validation omits assignments from its temporary validation
 copy. Browser/WASM and Android do not yet wire this API.
+
+## Helix Stadium Reel Distorted role coverage (2026-12-24)
+
+The official Helix Stadium v1.5 notes list Reel Distorted controls but publish
+no numeric bounds/defaults, transfer curve, topology, DSP use, or latency.
+TabletFX adds a separate project-authored Drive & fuzz row at stable ID 164 /
+display 165, disabled by default. Defaults are Saturation 0.24, Tape Speed
+0.55, Texture 0.40, Low Cut 0 Hz, High Cut 0%, and Level 0 dB. Project bounds
+are 0–100% for Saturation, Tape Speed, Texture, and High Cut; 0–300 Hz for Low
+Cut; and −24…+12 dB for Level. The code uses a rational soft clipper, fixed
+one-pole filters, static mono/stereo state, and 5 ms parameter ramps. This
+provides role coverage only, not Line 6/Cartographer circuit, DSP, control, or
+sound parity.
+
+Native state is 152 B; active browser/WASM state is 144 B. Fixed latency is
+zero frames, and the native process path allocates no memory or takes locks.
+`make -s test-reel-distorted` passes default/bounds, neutral identity,
+frequency shaping, finite-output, reset, partition/ramp, and zero-allocation
+checks. `make -s test-windows-reel-distorted` passes the portable WASAPI
+processor/parser checks, including preset defaults and recorded stereo-guitar
+processing. `make -s windows-cross-build` compiled all 169 MinGW targets,
+including the live host, portable test, and benchmark; this does not test a
+physical Windows endpoint.
+
+HeadlessChrome 151 Play used the repository-local prerecorded Guitar-TECHS
+stereo DI at 48 kHz for 48,000 frames. Neutral enabled output is bit-identical
+to bypass after the initial 1,024-frame comparison window. Driven and changed
+control captures differ from their references (RMS 0.10979 and 0.05015).
+The focused scheduled on/off test applies transitions near frames 1,792 and
+10,368. Maximum boundary step is 0.01787 against a 0.02559 limit, and all
+128-frame windows before and after both transitions remain above 0.0274 RMS.
+The same Worklet stays active, with 144 B effect state, 103,907,516 B chain
+memory, and 120,848,384 B WASM memory unchanged. The cached whole
+`make -s web-test-effect-switch-continuity-cached` suite also passes; its
+Reel case uses the standard 256-frame transition, measures a maximum step of
+0.00673 against a 0.02483 limit, and reports stable state/memory and no
+Worklet restart. These are automated local-browser switching checks, not a
+real-time device guarantee.
+
+Three serial Linux Release benchmark runs on an AMD Ryzen 9 5950X each used
+48 kHz stereo, 128-frame callbacks (2.666667 ms budget), 2,000 warm-up calls,
+and 20,000 measured callbacks per profile. The table reports the median of
+the three runs for each percentile; all nine profiles had 0/20,000 deadline
+misses. Percentages are of one callback budget and describe this isolated
+processor, not application-wide CPU or manufacturer DSP use.
+
+| Project profile | State | p50 | p95 | p99 | p99.9 | Median of run maxima | Deadline misses |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Defaults | 152 B | 0.055875% | 0.084750% | 0.088125% | 0.339750% | 2.781070% | 0/20,000 per run |
+| Neutral controls | 152 B | 0.031875% | 0.055875% | 0.071625% | 0.135750% | 0.445500% | 0/20,000 per run |
+| Maximum project controls | 152 B | 0.070538% | 0.109500% | 0.114000% | 0.310538% | 0.980250% | 0/20,000 per run |
+
+The max column includes scheduler outliers; one default-profile run reached
+7.34044% of budget, still below one callback budget. The benchmark does not
+measure browser callback CPU, the WASAPI endpoint, Android, other CPUs, or
+combined-chain headroom. Human listening and sustained device timing remain
+manual.

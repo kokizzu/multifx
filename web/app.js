@@ -555,6 +555,7 @@ const EFFECT_NAMES = [
   "Treble Booster · project-authored high-pass boost, no Rangemaster parity",
   "Dattorro Reverb · project-authored plate-class tank",
   "Three-Band Drive · project-authored partial 1x/4x design",
+  "Reel Distorted · project-authored tape-colour drive",
 ];
 const phaseInvertByEffect = new Uint8Array(EFFECT_NAMES.length);
 const blockMixPercentByEffect = new Uint8Array(EFFECT_NAMES.length).fill(100);
@@ -742,6 +743,7 @@ const DEFAULT_PARAMETERS = {
   dattorroReverb: [0, 1.5, 12, 40, 15],
   threeBandDrive: [180, 2500, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1,
     0, 0, 0, 0, 0, 0, 0],
+  reelDistorted: [0.24, 0.55, 0.4, 0, 0, 0],
   greerLightspeed: [0.25, 0.5, 0, 10],
   gruntBoostDb: 0,
   trebleBooster: [500, 6, 0, 1, 10],
@@ -1984,6 +1986,14 @@ const trebleBoosterControls = [
   document.querySelector("#treble-booster-level-db"),
   document.querySelector("#treble-booster-mix-percent"),
   document.querySelector("#treble-booster-smoothing-ms"),
+];
+const reelDistortedControls = [
+  document.querySelector("#reel-distorted-saturation"),
+  document.querySelector("#reel-distorted-tape-speed"),
+  document.querySelector("#reel-distorted-texture"),
+  document.querySelector("#reel-distorted-low-cut-hz"),
+  document.querySelector("#reel-distorted-high-cut-percent"),
+  document.querySelector("#reel-distorted-level-db"),
 ];
 const threeBandDriveControls = [
   document.querySelector("#three-band-drive-low-mid-hz"),
@@ -13670,7 +13680,7 @@ function verifyEffectDescriptorEditorMetadata() {
       }
     }
   }
-  if (visibleCount !== 64) throw new Error(`Expected 64 visible descriptor controls; found ${visibleCount}.`);
+  if (visibleCount !== 70) throw new Error(`Expected 70 visible descriptor controls; found ${visibleCount}.`);
 
   const tremolo = effectDescriptorsById.get("stereo-harmonic-tremolo");
   const crossover = tremolo.parameters.find((parameter) => parameter.key === "crossover_hz");
@@ -21133,6 +21143,32 @@ for (const control of trebleBoosterControls) {
   control.addEventListener("change", updateTrebleBooster);
 }
 updateTrebleBooster();
+
+function updateReelDistorted() {
+  const values = reelDistortedControls.map((control) =>
+    Number(control.value) /
+      (control.dataset.effectParameterScale === "100" ? 100 : 1));
+  DEFAULT_PARAMETERS.reelDistorted = values;
+  reelDistortedControls[0].parentElement.querySelector("output").value =
+    `${Math.round(values[0] * 100)}%`;
+  reelDistortedControls[1].parentElement.querySelector("output").value =
+    `${Math.round(values[1] * 100)}%`;
+  reelDistortedControls[2].parentElement.querySelector("output").value =
+    `${Math.round(values[2] * 100)}%`;
+  reelDistortedControls[3].parentElement.querySelector("output").value =
+    `${values[3].toFixed(0)} Hz`;
+  reelDistortedControls[4].parentElement.querySelector("output").value =
+    `${Math.round(values[4] * 100)}%`;
+  reelDistortedControls[5].parentElement.querySelector("output").value =
+    `${values[5].toFixed(1)} dB`;
+  workletNode?.port.postMessage({ type: "reel-distorted", value: values });
+}
+
+for (const control of reelDistortedControls) {
+  control.addEventListener("input", updateReelDistorted);
+  control.addEventListener("change", updateReelDistorted);
+}
+updateReelDistorted();
 
 function updateThreeBandDrive(post = true) {
   const lowMidMinimum = Number(threeBandDriveControls[0].value) + 100;
@@ -33781,8 +33817,8 @@ async function runGreerLightspeedBrowserSmokeTest(reference, captureView, captur
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
     const descriptor = effectDescriptorsById.get("greer-lightspeed-project-authored");
     const note = document.querySelector("[data-greer-lightspeed-note]")?.textContent ?? "";
-    if (EFFECT_NAMES.length !== 164 || rows.length !== 164 ||
-        effectMemory.length !== 164 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 165 || rows.length !== 165 ||
+        effectMemory.length !== 165 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Lightspeed · project-authored") ||
         row?.dataset.category !== "drive" ||
         row?.dataset.effectDescriptor !== "greer-lightspeed-project-authored" ||
@@ -33954,8 +33990,8 @@ async function runGruntBoostBrowserSmokeTest(reference, captureView, captureBuff
     const row = document.querySelector(`[data-effect="${effectIndex}"]`)?.closest(".effect-row");
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
-    if (EFFECT_NAMES.length !== 164 || rows.length !== 164 ||
-        effectMemory.length !== 164 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 165 || rows.length !== 165 ||
+        effectMemory.length !== 165 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Grunt Boost · project-authored") ||
         row?.dataset.category !== "drive" ||
         row?.dataset.effectDescriptor !== "grunt-boost-project-authored" ||
@@ -34095,8 +34131,8 @@ async function runTrebleBoosterBrowserSmokeTest(reference, captureView, captureB
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
     const note = document.querySelector("[data-treble-booster-note]")?.textContent ?? "";
-    if (EFFECT_NAMES.length !== 164 || rows.length !== 164 ||
-        effectMemory.length !== 164 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 165 || rows.length !== 165 ||
+        effectMemory.length !== 165 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Treble Booster · project-authored") ||
         row?.dataset.category !== "drive" ||
         row?.dataset.effectDescriptor !== "treble-booster" ||
@@ -34257,6 +34293,415 @@ async function runTrebleBoosterBrowserSmokeTest(reference, captureView, captureB
     });
     DEFAULT_PARAMETERS.miceDistortion = previousMiceParameters;
     updateMiceDistortion();
+    document.querySelectorAll("[data-effect]").forEach((box, index) => {
+      box.checked = previousEffectState[index];
+      workletNode?.port.postMessage({
+        type: "enable", index, value: previousEffectState[index],
+      });
+    });
+    effectCategoryFilter.value = previousCategory;
+    effectSearch.value = previousSearch;
+    updateEffectBrowser();
+    workletNode?.port.postMessage({ type: "reset" });
+    workletNode?.port.postMessage({ type: "capture-reset" });
+  }
+}
+
+async function runReelDistortedBrowserSmokeTest(reference, captureView, captureBuffer) {
+  const effectIndex = 164;
+  const descriptor = effectDescriptorsById.get("reel-distorted-project-authored");
+  const previousEffectState = enabledEffects();
+  const previousCategory = effectCategoryFilter.value;
+  const previousSearch = effectSearch.value;
+  const previousControls = reelDistortedControls.map((control) => control.value);
+  const previousParameters = [...DEFAULT_PARAMETERS.reelDistorted];
+  const originalWorkletNode = workletNode;
+  let barrierSequence = 0;
+  let switchSequence = 0;
+  const waitForMessage = (type, predicate = () => true) => new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      originalWorkletNode.port.removeEventListener("message", onMessage);
+      reject(new Error(`Timed out waiting for ${type} during Reel Distorted smoke.`));
+    }, 5000);
+    const onMessage = (event) => {
+      if (event.data?.type !== type || !predicate(event.data)) return;
+      clearTimeout(timeout);
+      originalWorkletNode.port.removeEventListener("message", onMessage);
+      resolve(event.data);
+    };
+    originalWorkletNode.port.addEventListener("message", onMessage);
+  });
+  try {
+    await processorReady;
+    if (!workletNode || !decodedAudio || !audioContext || !reference ||
+        decodedAudio.numberOfChannels !== 2 || reference.channels !== 2 ||
+        decodedAudio.sampleRate !== 48000) {
+      throw new Error("Reel Distorted smoke requires local stereo guitar DI at 48 kHz.");
+    }
+    const rows = [...effectsList.querySelectorAll(".effect-row")];
+    const row = document.querySelector(`[data-effect="${effectIndex}"]`)
+      ?.closest(".effect-row");
+    const checkbox = row?.querySelector("[data-effect]");
+    const ids = rows.map((effectRow) =>
+      Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
+    const note = document.querySelector("[data-reel-distorted-note]")?.textContent ?? "";
+    if (EFFECT_NAMES.length !== 165 || rows.length !== 165 ||
+        effectMemory.length !== 165 || ids.some((id, index) => id !== index) ||
+        !EFFECT_NAMES[effectIndex]?.startsWith("Reel Distorted · project-authored") ||
+        row?.dataset.category !== "drive" ||
+        row?.dataset.effectDescriptor !== "reel-distorted-project-authored" ||
+        row.querySelector(".effect-number")?.textContent.trim() !== "165" ||
+        row.querySelector(".effect-category-tag")?.textContent.trim() !== "Drive & fuzz" ||
+        checkbox?.checked || checkbox?.defaultChecked || previousEffectState[effectIndex] ||
+        reelDistortedControls.length !== 6 ||
+        reelDistortedControls.some((control) => control.disabled) ||
+        previousParameters.join(",") !== "0.24,0.55,0.4,0,0,0" ||
+        descriptor?.categoryKey !== "drive" || descriptor?.fixedLatencyFrames !== 0 ||
+        descriptor?.processAllocates !== false || descriptor?.processUsesLocks !== false ||
+        descriptor?.parameters.map((parameter) => parameter.key).join(",") !==
+          "saturation,tape_speed,texture,low_cut_hz,high_cut,level_db" ||
+        descriptor?.nativeStateBytes <= 0 ||
+        !note.includes("not Helix Stadium DSP or sound parity") ||
+        !note.includes("does not publish numeric ranges")) {
+      throw new Error(`Reel Distorted picker/descriptor/defaults failed: ${JSON.stringify({
+        names: EFFECT_NAMES.length, rows: rows.length, memorySlots: effectMemory.length,
+        maxId: ids.at(-1), category: row?.dataset.category,
+        effectNumber: row?.querySelector(".effect-number")?.textContent.trim(),
+        defaults: previousParameters, enabled: previousEffectState[effectIndex],
+      })}`);
+    }
+    for (const [control, minimum, maximum, step] of [
+      [reelDistortedControls[0], "0", "100", "1"],
+      [reelDistortedControls[1], "0", "100", "1"],
+      [reelDistortedControls[2], "0", "100", "1"],
+      [reelDistortedControls[3], "0", "300", "1"],
+      [reelDistortedControls[4], "0", "100", "1"],
+      [reelDistortedControls[5], "-24", "12", "0.1"],
+    ]) {
+      if (control.min !== minimum || control.max !== maximum || control.step !== step) {
+        throw new Error(`Reel Distorted control bounds mismatch for ${control.id}.`);
+      }
+    }
+
+    effectCategoryFilter.value = "drive";
+    effectSearch.value = "reel distorted";
+    updateEffectBrowser();
+    if (row.hidden) throw new Error("The Drive & fuzz picker cannot find Reel Distorted.");
+    await audioContext.resume();
+    stopSource(false);
+
+    const setParameters = (values) => {
+      reelDistortedControls[0].value = String(values[0] * 100);
+      reelDistortedControls[1].value = String(values[1] * 100);
+      reelDistortedControls[2].value = String(values[2] * 100);
+      reelDistortedControls[3].value = String(values[3]);
+      reelDistortedControls[4].value = String(values[4] * 100);
+      reelDistortedControls[5].value = String(values[5]);
+      updateReelDistorted();
+    };
+    const capture = async (parameters, enabled) => {
+      setParameters(parameters);
+      document.querySelectorAll("[data-effect]").forEach((box, index) => {
+        box.checked = index === 0 || (enabled && index === effectIndex);
+        originalWorkletNode.port.postMessage({
+          type: "enable", index, value: box.checked,
+        });
+      });
+      await waitForWorkletBarrier(
+        originalWorkletNode.port,
+        `reel-distorted-config-${++barrierSequence}`,
+      );
+      const output = await captureLocalGuitarForNewEffect(
+        "Reel Distorted", reference, captureView, captureBuffer,
+      );
+      if (workletNode !== originalWorkletNode ||
+          output.length !== reference.samples.length ||
+          output.some((sample) => !Number.isFinite(sample))) {
+        throw new Error("Reel Distorted capture changed the Worklet or produced invalid audio.");
+      }
+      return output;
+    };
+    const differenceRms = (left, right, firstSample = 0) => {
+      const count = Math.min(left.length, right.length);
+      const first = Math.min(count, firstSample);
+      let squares = 0;
+      for (let index = first; index < count; index += 1) {
+        const difference = left[index] - right[index];
+        squares += difference * difference;
+      }
+      return Math.sqrt(squares / Math.max(1, count - first));
+    };
+    const rms = (samples) => Math.sqrt(
+      samples.reduce((sum, sample) => sum + sample * sample, 0) /
+        Math.max(1, samples.length),
+    );
+    const rmsWindow = (samples, firstFrame, lastFrame) => {
+      const first = Math.max(0, firstFrame) * reference.channels;
+      const last = Math.min(samples.length / reference.channels, lastFrame) *
+        reference.channels;
+      let squares = 0;
+      for (let index = first; index < last; index += 1) squares += samples[index] ** 2;
+      return Math.sqrt(squares / Math.max(1, last - first));
+    };
+    const maxStep = (samples, firstFrame, lastFrame) => {
+      let maximum = 0;
+      const first = Math.max(1, firstFrame) * reference.channels;
+      const last = Math.min(samples.length / reference.channels, lastFrame) *
+        reference.channels;
+      for (let index = first; index < last; index += 1) {
+        maximum = Math.max(maximum,
+          Math.abs(samples[index] - samples[index - reference.channels]));
+      }
+      return maximum;
+    };
+    const strongestFrame = (samples, firstFrame, lastFrame) => {
+      const windowFrames = Math.max(128, Math.floor(audioContext.sampleRate * 0.04));
+      let bestFrame = Math.floor((firstFrame + lastFrame) / 2);
+      let bestEnergy = 0;
+      for (let start = firstFrame; start + windowFrames <= lastFrame;
+           start += Math.max(64, Math.floor(windowFrames / 4))) {
+        let energy = 0;
+        for (let frame = start; frame < start + windowFrames; frame += 1) {
+          const base = frame * reference.channels;
+          for (let channel = 0; channel < reference.channels; channel += 1) {
+            energy += samples[base + channel] ** 2;
+          }
+        }
+        if (energy > bestEnergy) {
+          bestFrame = start + Math.floor(windowFrames / 2);
+          bestEnergy = energy;
+        }
+      }
+      return { frame: bestFrame, energy: bestEnergy };
+    };
+    const readMemory = async () => {
+      const token = `reel-distorted-switch-memory-${++switchSequence}`;
+      const resultPromise = waitForMessage(
+        "test-effect-memory-result", (data) => data.token === token,
+      );
+      originalWorkletNode.port.postMessage({
+        type: "test-effect-memory", token, index: effectIndex,
+      });
+      return resultPromise;
+    };
+    const captureScheduledSwitches = async (dry) => {
+      const firstFrame = strongestFrame(
+        dry, 256, Math.min(reference.frames - 512, Math.floor(reference.frames * 0.45)),
+      );
+      const secondFrame = strongestFrame(
+        dry,
+        Math.min(reference.frames - 512, firstFrame.frame +
+          Math.floor(audioContext.sampleRate * 0.16)),
+        reference.frames - 256,
+      );
+      let leadingFrames = 0;
+      for (; leadingFrames < decodedAudio.length; leadingFrames += 1) {
+        if (Array.from({ length: reference.channels }, (_, channel) =>
+          decodedAudio.getChannelData(channel)[leadingFrames]).some((sample) =>
+          Math.abs(sample) > 1e-6)) break;
+      }
+      const firstSampleCount = Math.max(1, firstFrame.frame - leadingFrames) *
+        reference.channels;
+      const secondSampleCount = Math.max(
+        firstSampleCount + 128 * reference.channels,
+        Math.max(1, secondFrame.frame - leadingFrames) * reference.channels,
+      );
+      const onScheduled = waitForMessage("test-effect-enable-scheduled",
+        (data) => data.index === effectIndex && data.value === true &&
+          data.sampleCount === firstSampleCount);
+      const onApplied = waitForMessage("test-effect-enable-applied",
+        (data) => data.index === effectIndex && data.enabled === true &&
+          data.scheduledSampleCount === firstSampleCount);
+      const offScheduled = waitForMessage("test-effect-enable-scheduled",
+        (data) => data.index === effectIndex && data.value === false &&
+          data.sampleCount === secondSampleCount);
+      const offApplied = waitForMessage("test-effect-enable-applied",
+        (data) => data.index === effectIndex && data.enabled === false &&
+          data.scheduledSampleCount === secondSampleCount);
+      const captureToken = ++switchSequence;
+      const resetApplied = waitForMessage(
+        "capture-reset-applied", (data) => data.token === captureToken,
+      );
+      const checkbox = document.querySelector(`[data-effect="${effectIndex}"]`);
+      playbackOffset = 0;
+      playTask = startPlayback({
+        resetChain: true,
+        alignSourceStartOnQuantum: true,
+        beforeSourceScheduled: async () => {
+          originalWorkletNode.port.postMessage({
+            type: "capture-reset", token: captureToken, startOnInput: true,
+            resetChainAtInput: true,
+          });
+          originalWorkletNode.port.postMessage({
+            type: "test-enable-at-capture-sample", index: effectIndex,
+            value: true, sampleCount: firstSampleCount,
+          });
+          const [reset, scheduled] = await Promise.all([resetApplied, onScheduled]);
+          if (reset.token !== captureToken ||
+              scheduled.captureSampleCount > firstSampleCount) {
+            throw new Error("Reel Distorted enable was not queued at the live capture boundary.");
+          }
+        },
+      });
+      playTask.catch((error) => setAudioStatus(error.message || String(error), "error"));
+      await Promise.race([
+        playTask,
+        new Promise((_, reject) => setTimeout(
+          () => reject(new Error("Timed out starting Reel Distorted live-switch playback.")),
+          5000,
+        )),
+      ]);
+      const appliedOn = await onApplied;
+      if (!appliedOn.accepted || firstFrame.energy <= 1e-5 ||
+          Math.abs(appliedOn.captureSampleCount - firstSampleCount) >
+            256 * reference.channels) {
+        throw new Error(`Reel Distorted enable missed its live sample boundary: ${JSON.stringify({
+          firstFrame, appliedOn,
+        })}.`);
+      }
+      checkbox.checked = true;
+      originalWorkletNode.port.postMessage({
+        type: "test-enable-at-capture-sample", index: effectIndex,
+        value: false, sampleCount: secondSampleCount,
+      });
+      const queuedOff = await offScheduled;
+      if (queuedOff.captureSampleCount >= secondSampleCount) {
+        throw new Error("Reel Distorted bypass was queued after its requested capture boundary.");
+      }
+      const expectedSamples = Math.max(
+        0, reference.samples.length - leadingFrames * reference.channels,
+      );
+      await waitForCapture(captureView, expectedSamples);
+      stopSource(false);
+      const appliedOff = await offApplied;
+      if (!appliedOff.accepted ||
+          Math.abs(appliedOff.captureSampleCount - secondSampleCount) >
+            256 * reference.channels || workletNode !== originalWorkletNode) {
+        throw new Error(`Reel Distorted bypass missed its live boundary or restarted the Worklet: ${JSON.stringify(appliedOff)}.`);
+      }
+      checkbox.checked = false;
+      const output = new Float32Array(reference.samples.length);
+      output.set(
+        new Float32Array(captureBuffer).subarray(0, expectedSamples),
+        leadingFrames * reference.channels,
+      );
+      const switchFrames = [
+        leadingFrames + appliedOn.captureSampleCount / reference.channels,
+        leadingFrames + appliedOff.captureSampleCount / reference.channels,
+      ];
+      return {
+        output,
+        switchFrames,
+        firstFrame,
+        secondFrame,
+        requestedSampleCounts: [firstSampleCount, secondSampleCount],
+        workletRestarted: workletNode !== originalWorkletNode,
+      };
+    };
+
+    const neutral = [0, 1, 1, 0, 0, 0];
+    const driven = [0.75, 0.35, 0.9, 120, 0.3, 0];
+    const changed = [0.75, 0.35, 0.0, 300, 0.9, 3];
+    const dry = await capture(neutral, false);
+    const neutralEnabled = await capture(neutral, true);
+    const drivenOutput = await capture(driven, true);
+    setParameters(driven);
+    document.querySelectorAll("[data-effect]").forEach((box, index) => {
+      box.checked = index === 0;
+      originalWorkletNode.port.postMessage({
+        type: "enable", index, value: box.checked,
+      });
+    });
+    await waitForWorkletBarrier(
+      originalWorkletNode.port,
+      `reel-distorted-live-ready-${++barrierSequence}`,
+    );
+    const memoryBeforeSwitches = await readMemory();
+    const switched = await captureScheduledSwitches(dry);
+    const switchFrames = switched.switchFrames;
+    const transitionEnd = switchFrames.map((frame) => frame + 256);
+    const baselineStep = Math.max(...switchFrames.map((frame) =>
+      maxStep(dry, frame - 128, frame + 384)));
+    const switchStep = Math.max(...switchFrames.map((frame) =>
+      maxStep(switched.output, frame - 128, frame + 384)));
+    const surroundingRms = switchFrames.map((frame, index) => ({
+      before: rmsWindow(switched.output, Math.max(0, frame - 128), frame),
+      after: rmsWindow(switched.output, transitionEnd[index], transitionEnd[index] + 128),
+    }));
+    const memoryAfterSwitches = await readMemory();
+    const changedOutput = await capture(changed, true);
+    const dryRms = rms(dry);
+    const neutralDifferenceRms = differenceRms(dry, neutralEnabled, 1024 * 2);
+    const drivenDifferenceRms = differenceRms(neutralEnabled, drivenOutput);
+    const controlDifferenceRms = differenceRms(drivenOutput, changedOutput);
+    const token = `reel-distorted-memory-${Date.now()}-${Math.random()}`;
+    const activeEffectStateBytes = await new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        originalWorkletNode.port.removeEventListener("message", onMessage);
+        reject(new Error("Timed out reading active Reel Distorted memory."));
+      }, 5000);
+      const onMessage = (event) => {
+        if (event.data?.type !== "test-effect-memory-result" ||
+            event.data.token !== token) return;
+        clearTimeout(timeout);
+        originalWorkletNode.port.removeEventListener("message", onMessage);
+        resolve(Number(event.data.bytes));
+      };
+      originalWorkletNode.port.addEventListener("message", onMessage);
+      originalWorkletNode.port.postMessage({
+        type: "test-effect-memory", token, index: effectIndex,
+      });
+    });
+    const switchLimit = baselineStep + 0.02;
+    if (dryRms <= 1e-6 || neutralDifferenceRms > 1e-6 ||
+        drivenDifferenceRms <= 1e-6 || controlDifferenceRms <= 1e-6 ||
+        activeEffectStateBytes !== 144 || descriptor.nativeStateBytes !== 152 ||
+        switched.firstFrame.energy <= 1e-5 || switched.secondFrame.energy <= 1e-5 ||
+        switchStep > switchLimit ||
+        surroundingRms.some(({ before, after }) => before <= 1e-5 || after <= 1e-5) ||
+        switched.workletRestarted || memoryBeforeSwitches.bytes !== memoryAfterSwitches.bytes ||
+        memoryBeforeSwitches.chainMemoryBytes !== memoryAfterSwitches.chainMemoryBytes ||
+        memoryBeforeSwitches.wasmMemoryBytes !== memoryAfterSwitches.wasmMemoryBytes ||
+        DEFAULT_PARAMETERS.reelDistorted.join(",") !== changed.join(",")) {
+      throw new Error(`Reel Distorted local Play/switch/control/memory check failed: ${JSON.stringify({
+        dryRms, neutralDifferenceRms, drivenDifferenceRms, controlDifferenceRms,
+        activeEffectStateBytes, descriptorStateBytes: descriptor.nativeStateBytes,
+        switchFrames, baselineStep, switchStep, switchLimit, surroundingRms,
+        memoryBeforeSwitches, memoryAfterSwitches, parameters: DEFAULT_PARAMETERS.reelDistorted,
+      })}`);
+    }
+    return {
+      effectIndex,
+      category: "Drive & fuzz",
+      fixedLatencyFrames: descriptor.fixedLatencyFrames,
+      activeEffectStateBytes,
+      nativeDescriptorStateBytes: descriptor.nativeStateBytes,
+      workletRecreatedDuringSwitches: false,
+      captureMetrics: {
+        dryRms, neutralDifferenceRms, drivenDifferenceRms, controlDifferenceRms,
+      },
+      liveOnOffSwitch: {
+        frames: switchFrames,
+        requestedSampleCounts: switched.requestedSampleCounts,
+        baselineMaximumStep: baselineStep,
+        switchMaximumStep: switchStep,
+        maximumAllowedStep: switchLimit,
+        surroundingRms,
+        workletRestarted: switched.workletRestarted,
+        memoryStable: memoryBeforeSwitches.bytes === memoryAfterSwitches.bytes &&
+          memoryBeforeSwitches.chainMemoryBytes === memoryAfterSwitches.chainMemoryBytes &&
+          memoryBeforeSwitches.wasmMemoryBytes === memoryAfterSwitches.wasmMemoryBytes,
+      },
+      testedParameters: { neutral, driven, changed },
+      HelixStadiumDspOrSoundParity: false,
+    };
+  } finally {
+    stopSource(false);
+    reelDistortedControls.forEach((control, index) => {
+      control.value = previousControls[index];
+    });
+    DEFAULT_PARAMETERS.reelDistorted = previousParameters;
+    updateReelDistorted();
     document.querySelectorAll("[data-effect]").forEach((box, index) => {
       box.checked = previousEffectState[index];
       workletNode?.port.postMessage({
@@ -34552,8 +34997,8 @@ async function runThreeBandDriveBrowserSmokeTest(reference, captureView, capture
     if (!originalWorkletNode || !decodedAudio || !audioContext || !reference ||
         decodedAudio.numberOfChannels !== 2 || reference.channels !== 2 ||
         decodedAudio.sampleRate !== 48000 || threeBandDriveControls.length !== 23 ||
-        EFFECT_NAMES.length !== 164 || effectMemory.length !== 164) {
-      throw new Error("Three-Band Drive smoke requires local stereo guitar DI and 164 stable effect slots.");
+        EFFECT_NAMES.length !== 165 || effectMemory.length !== 165) {
+      throw new Error("Three-Band Drive smoke requires local stereo guitar DI and 165 stable effect slots.");
     }
     originalWorkletNode.port.addEventListener("message", onReady);
     const rows = [...effectsList.querySelectorAll(".effect-row")];
@@ -34563,7 +35008,7 @@ async function runThreeBandDriveBrowserSmokeTest(reference, captureView, capture
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
     if (ready.indexCapacitySelfTest !== 0 || ready.effects?.[effectIndex] !== "three-band-drive" ||
-        rows.length !== 164 || ids.some((id, index) => id !== index) ||
+        rows.length !== 165 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Three-Band Drive · project-authored partial 1x/4x") ||
         row?.dataset.category !== "drive" ||
         row?.querySelector(".effect-number")?.textContent.trim() !== "164" ||
@@ -35177,8 +35622,8 @@ async function runToneMasterTubeBiasTremoloBrowserSmokeTest(reference, captureVi
     const checkbox = row?.querySelector("[data-effect]");
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
-    if (EFFECT_NAMES.length !== 164 || rows.length !== 164 ||
-        effectMemory.length !== 164 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 165 || rows.length !== 165 ||
+        effectMemory.length !== 165 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Tube Bias Tremolo") ||
         row?.dataset.category !== "modulation" ||
         row.querySelector(".effect-number")?.textContent.trim() !== "155" ||
@@ -35393,8 +35838,8 @@ async function runSpectralReverbBrowserSmokeTest(reference, captureView, capture
     const checkbox = row?.querySelector("[data-effect]");
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
-    if (EFFECT_NAMES.length !== 164 || rows.length !== 164 ||
-        effectMemory.length !== 164 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 165 || rows.length !== 165 ||
+        effectMemory.length !== 165 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Spectral Reverb · project-authored") ||
         row?.dataset.category !== "reverb" ||
         row.querySelector(".effect-number")?.textContent.trim() !== "156" ||
@@ -35577,8 +36022,8 @@ async function runChamberReverbBrowserSmokeTest(reference, captureView, captureB
     const checkbox = row?.querySelector("[data-effect]");
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
-    if (EFFECT_NAMES.length !== 164 || rows.length !== 164 ||
-        effectMemory.length !== 164 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 165 || rows.length !== 165 ||
+        effectMemory.length !== 165 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Chamber Reverb · project-authored") ||
         row?.dataset.category !== "reverb" ||
         row.querySelector(".effect-number")?.textContent.trim() !== "157" ||
@@ -35784,8 +36229,8 @@ async function runDattorroReverbBrowserSmokeTest(reference, captureView, capture
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
     if (ready.indexCapacitySelfTest !== 0 || ready.effects?.[effectIndex] !== "dattorro-reverb" ||
-        EFFECT_NAMES.length !== 164 || rows.length !== 164 ||
-        effectMemory.length !== 164 || ids.some((id, index) => id !== index) ||
+        EFFECT_NAMES.length !== 165 || rows.length !== 165 ||
+        effectMemory.length !== 165 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Dattorro Reverb · project-authored") ||
         row?.dataset.category !== "reverb" ||
         row.querySelector(".effect-number")?.textContent.trim() !== "163" ||
@@ -38829,7 +39274,7 @@ async function runToneTiltBrowserSmokeTest(reference, captureView, captureBuffer
     const modeValues = [...shelfTiltMode.options].map((option) => option.value);
     if (!row || row.dataset.category !== "eq" ||
         row.querySelector(".effect-category-tag")?.textContent.trim() !== "Equalizer" ||
-        !checkbox || pickerRows.length !== 164 || EFFECT_NAMES.length !== 164 ||
+        !checkbox || pickerRows.length !== 165 || EFFECT_NAMES.length !== 165 ||
         effectMemory.length !== EFFECT_NAMES.length || !(effectMemory[effectIndex] > 0) ||
         modeValues.join(",") !== "0,1,2,3" ||
         shelfTiltMode.options[0].value !== "0" ||
@@ -39195,8 +39640,8 @@ async function runAdtSpreadBrowserSmokeTest(reference, captureView, captureBuffe
         decodedAudio.numberOfChannels !== 2 || reference.channels !== 2 ||
         !row || row.dataset.category !== "stereo" ||
         row.querySelector(".effect-category-tag")?.textContent.trim() !== "Stereo & image" ||
-        document.querySelectorAll(".effect-row").length !== 164 ||
-        EFFECT_NAMES.length !== 164 || effectMemory.length !== EFFECT_NAMES.length ||
+        document.querySelectorAll(".effect-row").length !== 165 ||
+        EFFECT_NAMES.length !== 165 || effectMemory.length !== EFFECT_NAMES.length ||
         modeOptions.join(",") !== "0,1,2,3" ||
         adtControls.length !== 6 ||
         enhancerControls[11].min !== "-24" || enhancerControls[11].max !== "24" ||
@@ -43273,7 +43718,7 @@ async function runFastHardGateBrowserSmokeTest(reference, captureView, captureBu
       floorMaximum: fastHardGateFloor.max,
       sidechainSource: previousSidechainSource,
     };
-    if (EFFECT_NAMES.length !== 164 || rows.length !== 164 ||
+    if (EFFECT_NAMES.length !== 165 || rows.length !== 165 ||
         effectMemory.length !== EFFECT_NAMES.length || ids.some((id, index) => id !== index) ||
         !row || row.dataset.category !== "dynamics" ||
         row.querySelector(".effect-category-tag")?.textContent.trim() !== "Dynamics" ||
@@ -53563,9 +54008,9 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     throw new Error("Effect-switch continuity test requires the local stereo guitar DI fixture.");
   }
   const preparedLazyEffectIndices = [
-    112, 115, 123, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134,
+    112, 115, 123, 125, 126, 127, 129, 130, 131, 132, 133, 134,
     135, 136, 137, 138, 139, 146, 149, 150, 151, 152, 153, 154,
-    155, 156, 157, 158, 159, 160, 161, 162,
+    155, 156, 157, 158, 159, 160, 161, 162, 163, 164,
   ];
   const unpreparedLazyEffectIndices = preparedLazyEffectIndices.filter(
     (index) => !Number.isFinite(readyState.effectMemoryBytes?.[index]) ||
@@ -54675,6 +55120,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
           tempo_sync: false,
           bpm: 120,
           division: 4,
+          stereo_wet_width: 1,
         },
       },
     };
@@ -54686,7 +55132,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         error.message.includes("outside their supported ranges");
     }
     if (!invalidStandardDelaySceneRejected) {
-      throw new Error("Schema-v9 scene import must reject invalid Standard Delay values before replacing saved slots.");
+      throw new Error("Current-schema scene import must reject invalid Standard Delay values before replacing saved slots.");
     }
     const sceneStorageBeforeInvalidDelayImport =
       localStorage.getItem(EFFECT_SCENE_STORAGE_KEY);
@@ -54701,7 +55147,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         localStorage.getItem(EFFECT_SCENE_STORAGE_KEY) !==
           sceneStorageBeforeInvalidDelayImport ||
         JSON.stringify(effectSceneStorage.slots) !== sceneSlotsBeforeInvalidDelayImport) {
-      throw new Error("Invalid schema-v10 Standard Delay import must be rejected before replacing browser storage or scene state.");
+      throw new Error("Invalid current-schema Standard Delay import must be rejected before replacing browser storage or scene state.");
     }
 
     const invalidToneTiltSceneDocument = {
@@ -56545,6 +56991,13 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         requiresAllocatedState: true,
         lazilyPrepared: true,
       },
+      {
+        index: 164,
+        dispatchBucket: "extra 96–164",
+        tailResetSensitive: true,
+        requiresAllocatedState: true,
+        lazilyPrepared: true,
+      },
     ];
     const effectDispatchCoverage = [];
     for (const testCase of effectDispatchCases) {
@@ -57122,6 +57575,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       tempo_sync: true,
       bpm: 96,
       division: 7,
+      stereo_wet_width: 1,
     };
     delayMode.value = "tempo";
     delayMs.value = String(savedDelaySceneParameters.time_ms);
@@ -58542,6 +58996,9 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     delete legacyPeakMaximizeDocument.slots[7].parameters[
       THREE_BAND_DRIVE_SCENE_EFFECT_ID
     ];
+    delete legacyPeakMaximizeDocument.slots[7].parameters[
+      STANDARD_DELAY_SCENE_EFFECT_ID
+    ].stereo_wet_width;
     const legacyPeakMaximizeScene = parseEffectSceneDocument(
       legacyPeakMaximizeDocument,
     )[7];
@@ -64221,7 +64678,7 @@ async function runBrowserSelfTest() {
     }
     const knownCategories = new Set([...effectCategoryFilter.options].map((option) => option.value));
         const expectedEffectIds = Array.from({ length: EFFECT_NAMES.length }, (_, index) => index);
-    const focusedEffectOnly = ["studio-pan-delay", "essex-vibe", "stadium-dynamics-sidechain", "fast-hard-gate", "gate-expander", "adaptive-noise-reducer", "fractal-plex-verb", "fractal-plex-detune", "fractal-plex-time-lfo", "cabinet-ir-filters", "muff-fuzz", "glooper", "deluxe-looper", "phrase-looper", "shuffling-looper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "step-tremolo", "heliosphere-delay", "dynamic-bloom", "crystal-echoes", "crisscross-delay", "tesselator-delay", "acoustic-simulator", "porta-box424", "prime-eleven-reverb", "spring-reverb", "room-reverb-tail-modes", "reverse-reverb", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter", "mice-distortion", "treble-booster", "three-band-drive", "audio-driven-synth", "tone-master-tube-bias-tremolo", "synth-texture-reverb", "five-band-eq", "prime-drum-machine", "fractal-global-mix-delay", "delay-tap-tempo", "project-tap-tempo", "fractal-multitap-global-mix", "fractal-resonator", "fractal-resonator-input-gain", "fractal-chromatic-pitch", "compressor-gain-reduction", "pedal-compressor-sidechain", "optical-compressor-sidechain", "fet-compressor-sidechain", "rhythm-tap-delay", "fractal-tzf-auto", "tonegrid-session-recorder", "dattorro-reverb", "nonlinear-reverb", "effect-switch-continuity"].includes(
+    const focusedEffectOnly = ["studio-pan-delay", "essex-vibe", "stadium-dynamics-sidechain", "fast-hard-gate", "gate-expander", "adaptive-noise-reducer", "fractal-plex-verb", "fractal-plex-detune", "fractal-plex-time-lfo", "cabinet-ir-filters", "muff-fuzz", "glooper", "deluxe-looper", "phrase-looper", "shuffling-looper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "step-tremolo", "heliosphere-delay", "dynamic-bloom", "crystal-echoes", "crisscross-delay", "tesselator-delay", "acoustic-simulator", "porta-box424", "prime-eleven-reverb", "spring-reverb", "room-reverb-tail-modes", "reverse-reverb", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter", "mice-distortion", "treble-booster", "reel-distorted", "three-band-drive", "audio-driven-synth", "tone-master-tube-bias-tremolo", "synth-texture-reverb", "five-band-eq", "prime-drum-machine", "fractal-global-mix-delay", "delay-tap-tempo", "project-tap-tempo", "fractal-multitap-global-mix", "fractal-resonator", "fractal-resonator-input-gain", "fractal-chromatic-pitch", "compressor-gain-reduction", "pedal-compressor-sidechain", "optical-compressor-sidechain", "fet-compressor-sidechain", "rhythm-tap-delay", "fractal-tzf-auto", "tonegrid-session-recorder", "dattorro-reverb", "nonlinear-reverb", "effect-switch-continuity"].includes(
       new URLSearchParams(location.search).get("selftest"),
     ) || new URLSearchParams(location.search).get("selftest") === "noise-gate-sidechain" ||
       new URLSearchParams(location.search).get("selftest") === "optical-compressor-sidechain" ||
@@ -65772,10 +66229,10 @@ async function runBrowserSelfTest() {
     effectCategoryFilter.dispatchEvent(new Event("change", { bubbles: true }));
     const driveIds = effectRows.filter((row) => !row.hidden)
       .map((row) => Number(row.querySelector("[data-effect]").dataset.effect));
-      if (driveIds.join(",") !== "9,10,11,12,13,14,46,70,73,80,82,85,88,89,130,142,151,157,160,161,163" ||
-          effectCount.value !== `21 of ${effectRows.length}` ||
+      if (driveIds.join(",") !== "9,10,11,12,13,14,46,70,73,80,82,85,88,89,130,142,151,157,160,161,163,164" ||
+          effectCount.value !== `22 of ${effectRows.length}` ||
         JSON.stringify(enabledEffects()) !== JSON.stringify(initialEffectState)) {
-      throw new Error("The Drive & fuzz filter must include Treble/Grunt Boost, Three-Band Drive, distortion, fuzz, crusher, and three-stage processors while preserving the current chain state.");
+      throw new Error("The Drive & fuzz filter must include Reel Distorted, Treble/Grunt Boost, Three-Band Drive, distortion, fuzz, crusher, and three-stage processors while preserving the current chain state.");
     }
     const originalMercatorParameters = [...DEFAULT_PARAMETERS.mercatorDistortion];
     mercatorDistortionControls[0].value = "0.62";
@@ -66659,6 +67116,8 @@ async function runBrowserSelfTest() {
     parityEnabled[162] = false;
     // Three-Band Drive has focused browser/WASM coverage, not a CLI reference stage.
     parityEnabled[163] = false;
+    // Reel Distorted has focused browser/WASM coverage, not a CLI reference stage.
+    parityEnabled[164] = false;
     const activeProcessorIndices = parityEnabled
         .map((enabled, index) => enabled && index > 0 && index !== 94 && index !== 95
         ? index : -1)
@@ -67737,6 +68196,23 @@ async function runBrowserSelfTest() {
           trebleBooster: smoke,
         });
         document.title = "PASS · Treble Booster browser test";
+        return;
+      }
+      if (new URLSearchParams(location.search).get("selftest") === "reel-distorted") {
+        testResult.textContent = "Playing local guitar DI through project-authored Reel Distorted…";
+        const smoke = await runReelDistortedBrowserSmokeTest(
+          reference, captureView, captureBuffer,
+        );
+        testResult.dataset.status = "passed";
+        testResult.textContent = JSON.stringify({
+          result: "passed",
+          browser: navigator.userAgent,
+          sampleRate: audioContext.sampleRate,
+          channels: reference.channels,
+          frames: reference.frames,
+          reelDistorted: smoke,
+        });
+        document.title = "PASS · Reel Distorted browser test";
         return;
       }
       if (new URLSearchParams(location.search).get("selftest") === "greer-lightspeed") {

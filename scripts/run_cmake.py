@@ -233,6 +233,20 @@ def bench_treble_booster(cmake: str) -> None:
     run([str(executable)])
 
 
+def bench_reel_distorted(cmake: str) -> None:
+    configure(cmake)
+    print(f"CPU: {cpu_name()}")
+    run([cmake, "--build", str(BUILD_DIR), "--target",
+         "tabletfx_reel_distorted_bench", "--parallel",
+         str(min(4, os.cpu_count() or 1))])
+    executable = BUILD_DIR / (
+        "tabletfx_reel_distorted_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_reel_distorted_bench"
+    )
+    run([str(executable)])
+
+
 def bench_treble_booster_language(cmake: str) -> None:
     configure(cmake)
     print(f"CPU: {cpu_name()}")
@@ -1163,6 +1177,7 @@ def main() -> None:
                    "bench-muff-fuzz",
             "bench-mice-distortion",
             "bench-treble-booster",
+            "bench-reel-distorted",
             "bench-treble-booster-language",
             "bench-greer-lightspeed",
             "bench-grunt-boost",
@@ -1283,6 +1298,8 @@ def main() -> None:
         bench_mice_distortion(cmake)
     elif action == "bench-treble-booster":
         bench_treble_booster(cmake)
+    elif action == "bench-reel-distorted":
+        bench_reel_distorted(cmake)
     elif action == "bench-treble-booster-language":
         bench_treble_booster_language(cmake)
     elif action == "bench-greer-lightspeed":

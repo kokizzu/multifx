@@ -17,6 +17,7 @@ struct WasapiLiveHostOptions {
     float nam_input_compensation_db = 0.0F;
     GruntBoostParameters grunt_boost{};
     TrebleBoosterParameters treble_booster{};
+    ReelDistortedParameters reel_distorted{};
     // Chain-level shared phase source for effects opting into LFO1 routing.
     float lfo1_rate_hz = 0.8F;
     // Project-authored wet mix for the selected Windows effect block.
