@@ -7681,8 +7681,19 @@ gaps, half-open ranges, single/two-track defaults, gain bounds, safe clipping,
 metadata rejection, and a chunk boundary. A local 512-frame slice of the
 prerecorded Guitar-TECHS DI is mixed with a generated mono backing take. This
 test validates file/timeline math only, not the final feature's listening
-quality or a browser UI path. A full-duration throughput benchmark and
-user-facing editor/export controls remain open.
+quality.
+
+The user-facing project editor and export path are covered separately by
+HeadlessChrome tests. A one-run five-minute maximum benchmark on Linux x64 Node
+v24.18 used synthetic PCM16 for two 48 kHz stereo guitar lanes and mono backing:
+86,400,088 B of inputs produced 57,600,044 B of stereo output in 764.731 ms
+measured render wall time and 841.704 ms process CPU (0.255% and 0.281% of the
+300-second audio duration). Whole-process peak RSS, including fixture setup,
+was 271,864 KiB; maximum per-block audio workspace was 65,536 B. The output
+uses 0% callback DSP, 0 B callback audio memory, and zero endpoint conversions.
+This is one synthetic offline Node run, not browser Blob-heap, physical-device,
+or Windows timing. Browser Blob heap and repeat-to-repeat variation remain
+unmeasured.
 
 ## Browser recording-start tone snapshot — 2026-12-19
 

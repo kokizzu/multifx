@@ -7,7 +7,7 @@ import { createSessionTakeFileNames } from "../web/session_recorder_manifest.mjs
 import { renderSessionProjectWav } from "../web/session_project_editor.mjs";
 
 const sampleRate = 48_000;
-const durationSeconds = 60;
+const durationSeconds = 300;
 const frames = sampleRate * durationSeconds;
 const takeId = "b7000000-0000-4000-8000-000000000001";
 const backingId = "b7000000-0000-4000-8000-000000000002";
@@ -95,7 +95,7 @@ async function main() {
   }
   console.log(JSON.stringify({
     runtime: `${process.version} ${process.platform} ${os.arch()}`,
-    workload: "60 seconds of 48 kHz stereo guitar lanes plus mono backing",
+    workload: `${durationSeconds} seconds of 48 kHz stereo guitar lanes plus mono backing`,
     inputPcm16Bytes: processedBlob.size + backingBlob.size,
     outputPcm16Bytes: result.wavBytes,
     frames: result.frames,
