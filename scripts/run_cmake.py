@@ -864,6 +864,16 @@ def bench_multi_delay_echo_drive(cmake: str) -> None:
     run([str(executable)])
 
 
+def bench_multi_delay_ringmod(cmake: str) -> None:
+    configure(cmake)
+    print(f"CPU: {cpu_name()}")
+    target = "tabletfx_multi_delay_ringmod_bench"
+    run([cmake, "--build", str(BUILD_DIR), "--target", target,
+         "--parallel", str(min(4, os.cpu_count() or 1))])
+    executable = BUILD_DIR / (target + (".exe" if os.name == "nt" else ""))
+    run([str(executable)])
+
+
 def cpu_name() -> str:
     if os.name == "nt":
         return os.environ.get("PROCESSOR_IDENTIFIER", platform.processor() or "unknown")
@@ -1077,6 +1087,7 @@ def main() -> None:
             "bench-hall-reverb-dispersion",
             "bench-prime-drum-machine",
             "bench-multi-delay-echo-drive",
+            "bench-multi-delay-ringmod",
             "test-delay-unit",
             "test-target",
             "test-plex-delay-bypass-metrics",
@@ -1468,6 +1479,8 @@ def main() -> None:
         bench_prime_drum_machine(cmake)
     elif action == "bench-multi-delay-echo-drive":
         bench_multi_delay_echo_drive(cmake)
+    elif action == "bench-multi-delay-ringmod":
+        bench_multi_delay_ringmod(cmake)
     elif action == "bench-fractal-three-voice-synth-mix":
         bench_fractal_three_voice_synth_mix(cmake)
     elif action == "bench-fractal-three-voice-synth-bass":

@@ -665,6 +665,10 @@ add_executable(tabletfx_multi_delay_echo_drive_bench
     apps/multi_delay_echo_drive_bench.cpp)
 target_link_libraries(tabletfx_multi_delay_echo_drive_bench PRIVATE tabletfx_core)
 
+add_executable(tabletfx_multi_delay_ringmod_bench
+    apps/multi_delay_ringmod_bench.cpp)
+target_link_libraries(tabletfx_multi_delay_ringmod_bench PRIVATE tabletfx_core)
+
 add_executable(tabletfx_fractal_plex_shift_bench
     apps/fractal_plex_shift_bench.cpp)
 target_link_libraries(tabletfx_fractal_plex_shift_bench PRIVATE tabletfx_core)

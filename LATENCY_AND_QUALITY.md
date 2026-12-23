@@ -3914,6 +3914,18 @@ Latest make bench-fractal-multitap-global-mix run on an AMD Ryzen 9 5950X, GCC 1
 | Quad Series, all four Ring Mods active | 0.1635 / 0.4328 / 0.5224 / 0.9068 / 1.8413% | 0/20,000 |
 
 These measurements are isolated processor-call costs on this desktop CPU, not full-chain load, tablet/phone performance, or Fractal hardware DSP utilization. The native tests verify no allocations; local prerecorded stereo DI browser/WASM Play confirms changed output. Listening, hardware comparison, exact device firmware, and target-device timing remain open.
+
+## Focused Multi-Delay Ring Mod benchmark (2026-12-23)
+
+`make -s bench-multi-delay-ringmod` measured the existing `MultiDelay` processor on an AMD Ryzen 9 5950X, GCC 13.3.0, CMake Release. Both profiles used 48 kHz stereo, 128-frame callbacks (2.666667 ms deadline), 3,000 warm-up callbacks, and 20,000 measured callbacks. The Quad Parallel delay used 125/250/375/500 ms taps, 0.2 feedback per tap, zero cross-feedback, 50% overall delay Mix, and a 220 Hz stereo sine input at 0.4 amplitude. The disabled profile set every Ring Mod Mix and Master Mix to 0. The enabled profile used 55/440/880/1,760 Hz, 50% per-tap Mix, and 100% Master Mix. Timings cover `MultiDelay::process()` only; allocation accounting checks each process call.
+
+| Profile | p50 / p95 / p99 / p99.9 / max (% of 2.666667 ms budget) | Deadline misses | Process allocations | `memory_bytes()` | Object bytes | Fixed added latency |
+|---|---:|---:|---:|---:|---:|---:|
+| Ring Mod disabled | 0.143 / 0.145 / 0.271 / 0.436 / 0.897 | 0/20,000 | 0 | 1,553,256 B | 1,864 B | 0 frames |
+| Four Ring Mods, 50% each | 0.176 / 0.287 / 0.355 / 0.624 / 28.415 | 0/20,000 | 0 | 1,553,256 B | 1,864 B | 0 frames |
+
+The benchmark also reports a 12,288,016 B delay-storage cap; `memory_bytes()` includes the full effect object and its existing delay storage. The enabled profile's maximum was 28.415% of the callback budget, with no deadline miss in this run. Treat this as one host-only processor-call measurement, not device CPU or full-chain performance. The durable checklist records separate Wine passes for the Windows WinMM CLI smoke (259.74 s) and Windows preset-graph host smoke (280.19 s); neither exercises this benchmark, and this checkpoint did not run it under Wine. Listening and hardware checks remain open.
+
 ## Sweep Delay Goose kernel checkpoint (2026-12-04)
 
 The production Sweep Delay wrapper now calls the generated Goose kernel. At 48 kHz, stereo, 128 frames per callback (2.66667 ms budget), isolated measurements are:
