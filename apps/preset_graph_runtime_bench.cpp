@@ -231,6 +231,40 @@ CallbackProfile measure_steady(const tabletfx::AudioBuffer& audio,
     return profile;
 }
 
+CallbackProfile measure_controller_updates(
+    const tabletfx::AudioBuffer& audio, const PresetDocument& preset,
+    const std::size_t measured_callbacks = kMeasuredCallbacks) {
+    PresetGraphRuntime runtime;
+    std::string error;
+    require(runtime.configure(kSampleRateHz, kChannels, kFrames, error), error);
+    require(runtime.load_initial(preset, {}, error), error);
+
+    std::array<float, kSamples> input{};
+    std::array<float, kSamples> output{};
+    std::size_t cursor = 0U;
+    CallbackProfile profile;
+    profile.memory_bytes = runtime.memory_bytes();
+    profile.elapsed_ns.reserve(measured_callbacks);
+    using Clock = std::chrono::steady_clock;
+    for (std::size_t callback = 0U;
+         callback < kWarmupCallbacks + measured_callbacks; ++callback) {
+        next_input_block(audio, cursor, input);
+        const float position = callback % 2U == 0U ? 0.0F : 1.0F;
+        require(runtime.set_controller_value("expression.1", position),
+                "benchmark controller source is bound");
+        const auto start = Clock::now();
+        require(runtime.process(input, output),
+                "controller graph rejected an audio block");
+        const double elapsed = std::chrono::duration<double, std::nano>(
+            Clock::now() - start).count();
+        if (callback < kWarmupCallbacks) continue;
+        profile.elapsed_ns.push_back(elapsed);
+        if (elapsed > kCallbackBudgetNs) ++profile.deadline_misses;
+        profile.checksum += output[0U] + output[1U];
+    }
+    return profile;
+}
+
 struct NamActiveTransitionProfile final {
     CallbackProfile crossfade;
     std::vector<double> preparation_ms;
@@ -607,6 +641,15 @@ int main(int argc, char** argv) {
         const auto first = make_preset("preset.a", 0.0, 350.0, 0.25, 0.25);
         const auto second = make_preset("preset.b", 2.0, 500.0, 0.35, 0.25);
         const auto steady = measure_steady(audio, first);
+        auto controller_preset = first;
+        controller_preset.id = "preset.controller-bench";
+        controller_preset.controllers.push_back(ControllerAssignment{
+            "controller.volume", "expression.1", "stage.boost", "gain_db",
+            0.0, 12.0, ControllerCurve::linear, false});
+        const auto controller_idle = measure_steady(
+            audio, controller_preset, {}, kMeasuredCallbacks);
+        const auto controller_changes = measure_controller_updates(
+            audio, controller_preset, kMeasuredCallbacks);
         const auto maximum_first = make_maximum_preset("preset.max.a", 3.0);
         const auto maximum_second = make_maximum_preset("preset.max.b", 3.5);
         const auto maximum_steady = measure_steady(audio, maximum_first);
@@ -698,6 +741,13 @@ int main(int argc, char** argv) {
                   << " workspace_bytes=" << (kSamples * 3U * sizeof(float))
                   << " allocator_metadata_and_fixture_buffer=excluded\n";
         print_profile("steady_single_graph", steady);
+        std::cout << "controller_assignment_count=1"
+                  << " controller_graph_memory_bytes="
+                  << controller_idle.memory_bytes
+                  << " controller_updates_each_measured_callback=1\n";
+        print_profile("controller_assignment_idle", controller_idle);
+        print_profile("controller_assignment_updates_each_callback",
+                      controller_changes);
         print_profile("steady_max_graph_13_stage", maximum_steady);
         if (argc > 2) {
             std::cout << "nam_graph_model=" << nam_model_path.filename().string()

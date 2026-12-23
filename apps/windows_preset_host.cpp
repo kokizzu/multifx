@@ -698,8 +698,9 @@ bool save_stage_insertions_as_new_preset(
     const auto channels = static_cast<std::uint16_t>(
         candidate.routing.input_layout == ChannelLayout::stereo ? 2U : 1U);
     auto runtime_candidate = candidate;
-    // Keep saved controller assignments intact. The current graph runtime does
-    // not apply them, so validate the base graph and scenes without controllers.
+    // Keep saved controller assignments intact. This console host does not yet
+    // have an input route for publishing controller values, so validate the
+    // base graph and scenes using a copy without those assignments.
     runtime_candidate.controllers.clear();
     const auto validate_scene = [&](const std::string_view scene_id) {
         PresetGraphRuntime validator;

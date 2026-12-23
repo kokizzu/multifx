@@ -20,6 +20,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -110,6 +111,158 @@ Stage three_band_drive_stage() {
         number("post_eq_1600_hz_db", 2.0),
         number("post_eq_3000_hz_db", 3.0),
         number("post_eq_5000_hz_db", 4.0)});
+}
+
+void test_clean_boost_controller_assignment_loads() {
+    auto preset = document("preset.controller", {
+        stage("stage.boost", "clean-boost", true,
+              {number("gain_db", 0.0)})});
+    preset.controllers.push_back(ControllerAssignment{
+        "controller.volume", "expression.1", "stage.boost", "gain_db",
+        0.0, 12.0, ControllerCurve::linear, false});
+
+    PresetGraphRuntime runtime;
+    std::string error;
+    require(runtime.configure(48000.0F, 2U, 128U, error),
+            "controller graph configures");
+    require(runtime.load_initial(preset, {}, error),
+            "supported Clean Boost controller assignment loads");
+
+    std::array<float, 256U> input{};
+    std::array<float, 256U> output{};
+    input.fill(0.1F);
+    const std::size_t graph_memory_before = runtime.active_graph_memory_bytes();
+    require(runtime.set_controller_value("expression.1", 1.0F),
+            "controller position is published for the bound source");
+    require(!runtime.set_controller_value("unassigned.source", 0.5F) &&
+                !runtime.set_controller_value("expression.1", -0.01F) &&
+                !runtime.set_controller_value("expression.1", 1.01F) &&
+                !runtime.set_controller_value(
+                    "expression.1", std::numeric_limits<float>::quiet_NaN()),
+            "unknown and invalid controller positions are rejected");
+
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    bool callback_ok = true;
+    bool all_samples_audible = true;
+    float largest_step = 0.0F;
+    float previous = 0.0F;
+    bool have_previous = false;
+    for (std::size_t block = 0U; block < 8U; ++block) {
+        callback_ok = runtime.process(input, output) && callback_ok;
+        for (const float sample : output) {
+            callback_ok = callback_ok && std::isfinite(sample);
+            all_samples_audible = all_samples_audible &&
+                std::abs(sample) > 0.09F;
+            if (have_previous) {
+                largest_step = std::max(largest_step,
+                                        std::abs(sample - previous));
+            }
+            previous = sample;
+            have_previous = true;
+        }
+    }
+    count_allocations.store(false, std::memory_order_release);
+    const std::size_t allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    require(callback_ok && all_samples_audible && largest_step < 0.02F,
+            "controller gain reaches the target smoothly without a silent gap");
+    require(std::abs(output.back() - 0.1F * std::pow(10.0F, 12.0F / 20.0F)) <
+                0.002F,
+            "controller position maps linearly into the saved Clean Boost range");
+    require(allocations_after == allocations_before,
+            "controller-driven audio callbacks perform no allocations");
+    require(runtime.state() == RealtimeEffectGraphSwitcher::State::Idle &&
+                runtime.active_preset_id() == preset.id &&
+                runtime.active_graph_memory_bytes() == graph_memory_before,
+            "controller change does not build or switch the active graph");
+
+    auto replacement = preset;
+    replacement.id = "preset.controller.next";
+    replacement.stages.front().parameters.front().value = 0.0;
+    require(runtime.request(replacement, {}, GraphTailPolicy::cut(), error) &&
+                runtime.state() == RealtimeEffectGraphSwitcher::State::Pending,
+            "controller preset replacement starts the prepared graph handoff");
+    require(runtime.set_controller_value("expression.1", 0.5F),
+            "controller position updates both graphs during handoff");
+    count_allocations.store(true, std::memory_order_release);
+    bool transition_ok = true;
+    bool transition_audible = true;
+    for (std::size_t block = 0U; block < 8U; ++block) {
+        transition_ok = runtime.process(input, output) && transition_ok;
+        for (const float sample : output) {
+            transition_audible = transition_audible &&
+                std::isfinite(sample) && std::abs(sample) > 0.09F;
+        }
+    }
+    count_allocations.store(false, std::memory_order_release);
+    require(transition_ok && transition_audible,
+            "controller change during preset handoff remains finite and audible");
+    require(allocation_count.load(std::memory_order_relaxed) == allocations_before,
+            "controller-driven graph handoff performs no callback allocations");
+    require(runtime.active_preset_id() == replacement.id &&
+                runtime.state() == RealtimeEffectGraphSwitcher::State::Retired &&
+                runtime.reclaim_retired(),
+            "controller graph replacement retires and reclaims without rebuilding for control");
+    require(std::abs(output.back() - 0.1F * std::pow(10.0F, 6.0F / 20.0F)) <
+                0.002F,
+            "pending graph receives the current mapped controller position");
+}
+
+void test_grunt_boost_controller_assignment_maps_inverted_range() {
+    auto preset = document("preset.grunt-controller", {
+        stage("stage.grunt", std::string(tabletfx::GruntBoost::kStableId), true,
+              {number("gain_db", 0.0)})});
+    preset.controllers.push_back(ControllerAssignment{
+        "controller.grunt", "expression.1", "stage.grunt", "gain_db",
+        8.0, 20.0, ControllerCurve::linear, true});
+
+    PresetGraphRuntime runtime;
+    std::string error;
+    require(runtime.configure(48000.0F, 2U, 128U, error) &&
+                runtime.load_initial(preset, {}, error),
+            "supported Grunt Boost controller assignment loads");
+    require(runtime.set_controller_value("expression.1", 0.0F),
+            "inverted controller position is accepted");
+
+    std::array<float, 256U> input{};
+    std::array<float, 256U> output{};
+    double last_input_square = 0.0;
+    double last_output_square = 0.0;
+    bool callback_ok = true;
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    for (std::size_t block = 0U; block < 8U; ++block) {
+        for (std::size_t frame = 0U; frame < 128U; ++frame) {
+            const double time = static_cast<double>(block * 128U + frame) /
+                48000.0;
+            const float sample = static_cast<float>(0.02 * std::sin(
+                2.0 * 3.14159265358979323846 * 1000.0 * time));
+            input[frame * 2U] = sample;
+            input[frame * 2U + 1U] = sample;
+        }
+        callback_ok = runtime.process(input, output) && callback_ok;
+        if (block == 7U) {
+            for (std::size_t frame = 0U; frame < 128U; ++frame) {
+                last_input_square += input[frame * 2U] * input[frame * 2U];
+                last_output_square += output[frame * 2U] * output[frame * 2U];
+            }
+        }
+    }
+    count_allocations.store(false, std::memory_order_release);
+    const std::size_t allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    const double input_rms = std::sqrt(last_input_square / 128.0);
+    const double output_rms = std::sqrt(last_output_square / 128.0);
+    require(callback_ok && input_rms > 0.0 &&
+                output_rms / input_rms > 8.5 && output_rms / input_rms < 10.5,
+            "inverted controller position maps to the Grunt Boost maximum gain");
+    require(allocations_after == allocations_before,
+            "Grunt controller updates perform no callback allocations");
+    require(runtime.state() == RealtimeEffectGraphSwitcher::State::Idle,
+            "Grunt controller updates do not request a graph handoff");
 }
 
 std::vector<Parameter> multiband_compressor_parameters(
@@ -1889,9 +2042,9 @@ void test_unsupported_graph_leaves_active_graph_unchanged() {
     controller.id = "preset.controller";
     controller.controllers.push_back(ControllerAssignment{
         "controller.1", "expression.1", "stage.boost", "gain_db",
-        0.0, 12.0, ControllerCurve::linear, false});
+        0.0, 25.0, ControllerCurve::linear, false});
     require(!runtime.request(controller, {}, GraphTailPolicy::cut(), error),
-            "unsupported controller assignment is rejected");
+            "controller range outside the Clean Boost bounds is rejected");
 
     auto synchronized = valid;
     synchronized.id = "preset.sync";
@@ -3344,6 +3497,8 @@ void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); 
 int main() {
     try {
         test_scene_mapping_and_gapless_switch();
+        test_clean_boost_controller_assignment_loads();
+        test_grunt_boost_controller_assignment_maps_inverted_range();
         test_grunt_boost_scene_mapping_and_gapless_handoff();
         test_grunt_boost_validation_preserves_active_graph();
         test_grunt_boost_memory_and_neutral_default();

@@ -2349,9 +2349,9 @@ bool save_stage_insertions_as_new_preset(
                 tabletfx::audio::preset::ChannelLayout::stereo
             ? 2U : 1U);
     auto runtime_candidate = candidate;
-    // Offline preset documents preserve controller assignments, but the live
-    // graph runtime does not implement them yet. Validate the audio graph with
-    // a copy that omits only those already document-validated assignments.
+    // Offline preset documents preserve controller assignments, but this host
+    // does not yet have an input route for publishing controller values.
+    // Validate the audio graph using a copy without the saved assignments.
     runtime_candidate.controllers.clear();
     const auto validate_scene = [&](const std::string_view scene_id) {
         tabletfx::audio::PresetGraphRuntime validator;

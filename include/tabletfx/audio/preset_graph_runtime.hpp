@@ -88,6 +88,15 @@ public:
     [[nodiscard]] float input_gain_db() const noexcept;
     [[nodiscard]] float output_gain_db() const noexcept;
 
+    // Control-thread setter: publish a normalized 0..1 position for every
+    // saved controller assignment with this exact source ID. Supported target
+    // controls are applied on the next audio block through their own smoothing;
+    // this call performs no allocation or graph rebuild. Returns false for an
+    // invalid position or a source absent from the active and pending presets.
+    // The initial runtime subset supports Clean Boost and Grunt Boost gain.
+    [[nodiscard]] bool set_controller_value(
+        std::string_view source_id, float normalized_position) noexcept;
+
     // The independent global gate runs after input trim and before the
     // replaceable preset graph. It defaults off at -62 dB and clamps finite
     // thresholds to -80…-20 dB. Peak reads consume the held maximum since the

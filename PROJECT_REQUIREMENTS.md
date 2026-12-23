@@ -378,11 +378,13 @@ latency, and memory reporting aligned across the interface and DSP.
   remain unchanged. NAM and Cabinet IR stages, typed asset parameters, and
   parameters that refer to source-document assets are rejected until their
   exact-hash assets can be copied and verified safely. The host validates the
-  resulting base graph and each target scene before writing. Since the live
-  graph runtime does not yet implement controller assignments, validation uses
-  a temporary copy without those assignments; the saved target records remain
-  intact and schema-validated. The offline operation adds 0% callback DSP, 0 B
-  callback audio memory, no conversion, and no playback latency. Temporary
+  resulting base graph and each target scene before writing. The shared native
+  graph runtime has a control-thread API for linear Clean Boost gain
+  assignments over 0…24 dB and Grunt Boost gain assignments over 0…20 dB, but
+  this offline host does not expose a controller input route. Validation uses
+  a temporary copy without controller assignments; the saved target records
+  remain intact and schema-validated. The offline operation adds 0% callback
+  DSP, 0 B callback audio memory, no conversion, and no playback latency. Temporary
   graph memory and control-path CPU/RSS are unmeasured.
 - The Windows console preset host also supports repeatable offline
   `--insert-stage SOURCE-PRESET STAGE-ID NEW-STAGE-ID POSITION` with exactly

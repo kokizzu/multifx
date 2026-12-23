@@ -582,6 +582,72 @@ bool same_graph_except_per_nam_tone_tilt(
 
 struct PresetGraphRuntime::Impl final {
     struct Graph final : RealtimeGraphProcessor {
+        struct ControllerBinding final {
+            enum class Target : std::uint8_t {
+                CleanBoostGain,
+                GruntBoostGain,
+            };
+
+            static constexpr std::uint32_t kUnsetPositionBits =
+                std::numeric_limits<std::uint32_t>::max();
+
+            preset::ControllerAssignment assignment;
+            Effect* target_effect = nullptr;
+            Target target = Target::CleanBoostGain;
+            std::atomic<std::uint32_t> requested_position_bits{
+                kUnsetPositionBits};
+            std::uint32_t applied_position_bits = kUnsetPositionBits;
+
+            ControllerBinding(preset::ControllerAssignment value,
+                              Effect* effect, const Target target_kind)
+                : assignment(std::move(value)), target_effect(effect),
+                  target(target_kind) {}
+
+            ControllerBinding(const ControllerBinding&) = delete;
+            ControllerBinding& operator=(const ControllerBinding&) = delete;
+
+            ControllerBinding(ControllerBinding&& other) noexcept
+                : assignment(std::move(other.assignment)),
+                  target_effect(other.target_effect), target(other.target),
+                  requested_position_bits(other.requested_position_bits.load(
+                      std::memory_order_relaxed)),
+                  applied_position_bits(other.applied_position_bits) {}
+
+            ControllerBinding& operator=(ControllerBinding&& other) noexcept {
+                if (this == &other) return *this;
+                assignment = std::move(other.assignment);
+                target_effect = other.target_effect;
+                target = other.target;
+                requested_position_bits.store(
+                    other.requested_position_bits.load(
+                        std::memory_order_relaxed),
+                    std::memory_order_relaxed);
+                applied_position_bits = other.applied_position_bits;
+                return *this;
+            }
+
+            void apply() noexcept {
+                const std::uint32_t position_bits =
+                    requested_position_bits.load(std::memory_order_relaxed);
+                if (position_bits == kUnsetPositionBits ||
+                    position_bits == applied_position_bits) {
+                    return;
+                }
+                applied_position_bits = position_bits;
+                float position = std::bit_cast<float>(position_bits);
+                if (assignment.inverted) position = 1.0F - position;
+                const float value = static_cast<float>(
+                    assignment.minimum +
+                    (assignment.maximum - assignment.minimum) * position);
+                if (target == Target::CleanBoostGain) {
+                    static_cast<CleanBoost*>(target_effect)->set_gain_db(value);
+                } else {
+                    static_cast<GruntBoost*>(target_effect)->set_parameters(
+                        GruntBoostParameters{value});
+                }
+            }
+        };
+
         std::string preset_id;
         std::string scene_id;
         std::size_t enabled_delay_tail_lead_frames = 0U;
@@ -590,6 +656,7 @@ struct PresetGraphRuntime::Impl final {
         std::array<std::unique_ptr<Effect>, preset::kMaxStages> effects{};
         std::vector<preset::Stage> resolved_stages;
         std::vector<preset::AssetRef> asset_refs;
+        std::vector<ControllerBinding> controller_bindings;
         RealtimeEffectChain chain;
         OutputDspProcessor output_dsp;
         OutputDspSettings output_dsp_settings{};
@@ -600,6 +667,9 @@ struct PresetGraphRuntime::Impl final {
         [[nodiscard]] bool process(std::span<float> interleaved,
                                    const std::uint16_t channels,
                                    std::span<float> dry_scratch = {}) noexcept override {
+            for (ControllerBinding& controller : controller_bindings) {
+                controller.apply();
+            }
             return chain.process(interleaved, channels, dry_scratch) &&
                    output_dsp.process(interleaved, channels);
         }
@@ -609,7 +679,8 @@ struct PresetGraphRuntime::Impl final {
                 output_dsp.memory_bytes() + preset_id.capacity() +
                 scene_id.capacity() +
                 resolved_stages.capacity() * sizeof(preset::Stage) +
-                asset_refs.capacity() * sizeof(preset::AssetRef);
+                asset_refs.capacity() * sizeof(preset::AssetRef) +
+                controller_bindings.capacity() * sizeof(ControllerBinding);
             for (const auto& stage : resolved_stages) {
                 bytes += stage.id.capacity() + stage.effect_id.capacity() +
                     stage.parameters.capacity() * sizeof(preset::Parameter);
@@ -626,6 +697,12 @@ struct PresetGraphRuntime::Impl final {
                     asset.sha256.capacity() + asset.provenance.origin.capacity() +
                     asset.provenance.license.capacity() +
                     asset.provenance.attribution.capacity();
+            }
+            for (const auto& controller : controller_bindings) {
+                bytes += controller.assignment.id.capacity() +
+                    controller.assignment.source_id.capacity() +
+                    controller.assignment.target_stage_id.capacity() +
+                    controller.assignment.target_parameter_id.capacity();
             }
             return bytes;
         }
@@ -689,10 +766,6 @@ struct PresetGraphRuntime::Impl final {
             ? preset::ChannelLayout::mono : preset::ChannelLayout::stereo;
         if (document.routing.input_layout != configured_layout) {
             error = "preset routing does not match the configured host channels";
-            return nullptr;
-        }
-        if (!document.controllers.empty()) {
-            error = "preset controller assignments are not supported yet";
             return nullptr;
         }
         for (const auto& asset : document.assets) {
@@ -1369,6 +1442,45 @@ struct PresetGraphRuntime::Impl final {
             }
             graph->effects[index] = std::move(effect);
         }
+
+        graph->controller_bindings.reserve(document.controllers.size());
+        for (const auto& assignment : document.controllers) {
+            const auto target_stage = std::find_if(
+                stages.begin(), stages.end(), [&assignment](const auto& stage) {
+                    return stage.id == assignment.target_stage_id;
+                });
+            if (target_stage == stages.end()) {
+                error = "controller target stage disappeared during graph preparation";
+                return nullptr;
+            }
+            const std::size_t target_index = static_cast<std::size_t>(
+                std::distance(stages.begin(), target_stage));
+            Effect* const target_effect = graph->effects[target_index].get();
+            Graph::ControllerBinding::Target target_kind;
+            if (target_stage->effect_id == "clean-boost" &&
+                assignment.target_parameter_id == "gain_db" &&
+                assignment.minimum >= 0.0 && assignment.maximum <= 24.0) {
+                target_kind =
+                    Graph::ControllerBinding::Target::CleanBoostGain;
+            } else if (target_stage->effect_id == GruntBoost::kStableId &&
+                       assignment.target_parameter_id == "gain_db" &&
+                       assignment.minimum >= 0.0 &&
+                       assignment.maximum <= 20.0) {
+                target_kind =
+                    Graph::ControllerBinding::Target::GruntBoostGain;
+            } else {
+                error = "preset graph controller supports Clean Boost and "
+                        "Grunt Boost gain ranges only";
+                return nullptr;
+            }
+            if (target_effect == nullptr) {
+                error = "controller target effect is unavailable";
+                return nullptr;
+            }
+            graph->controller_bindings.emplace_back(
+                assignment, target_effect, target_kind);
+        }
+
         if (has_nam_stage) graph->resolved_stages = std::move(stages);
         graph->output_dsp_settings = output_dsp_settings;
         return graph;
@@ -1540,7 +1652,16 @@ bool PresetGraphRuntime::request(
         }
         bool tone_tilt_changed = false;
         const bool same_active_graph = impl_->active->preset_id == document.id &&
-            document.controllers.empty() &&
+            impl_->active->controller_bindings.size() ==
+                document.controllers.size() &&
+            std::equal(
+                impl_->active->controller_bindings.begin(),
+                impl_->active->controller_bindings.end(),
+                document.controllers.begin(),
+                [](const Impl::Graph::ControllerBinding& current,
+                   const preset::ControllerAssignment& requested) {
+                    return current.assignment == requested;
+                }) &&
             impl_->active->asset_refs == document.assets &&
             impl_->active->routing == document.routing &&
             impl_->active->tempo == document.tempo &&
@@ -1859,6 +1980,34 @@ float PresetGraphRuntime::output_gain_db() const noexcept {
     const float linear = std::bit_cast<float>(
         impl_->output_gain_target_bits.load(std::memory_order_relaxed));
     return linear == 1.0F ? 0.0F : 20.0F * std::log10(linear);
+}
+
+bool PresetGraphRuntime::set_controller_value(
+    const std::string_view source_id,
+    const float normalized_position) noexcept {
+    if (impl_ == nullptr || !impl_->configured || source_id.empty() ||
+        !std::isfinite(normalized_position) || normalized_position < 0.0F ||
+        normalized_position > 1.0F) {
+        return false;
+    }
+
+    const std::uint32_t value_bits =
+        std::bit_cast<std::uint32_t>(normalized_position);
+    bool matched = false;
+    const auto publish = [source_id, value_bits, &matched](
+                             Impl::Graph* graph) noexcept {
+        if (graph == nullptr) return;
+        for (Impl::Graph::ControllerBinding& binding :
+             graph->controller_bindings) {
+            if (binding.assignment.source_id != source_id) continue;
+            binding.requested_position_bits.store(
+                value_bits, std::memory_order_relaxed);
+            matched = true;
+        }
+    };
+    publish(impl_->active.get());
+    publish(impl_->pending.get());
+    return matched;
 }
 
 bool PresetGraphRuntime::set_input_gate_enabled(const bool enabled) noexcept {

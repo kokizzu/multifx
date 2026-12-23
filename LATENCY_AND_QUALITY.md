@@ -8571,3 +8571,41 @@ the dual-mono bypass route. Native graph, WASAPI, and Linux JACK correlation
 tests pass with zero callback allocations and no measured deadline misses.
 Those whole-route measurements do not isolate meter-only CPU. Physical stereo
 playback and target-device timing remain unmeasured.
+
+## Native preset graph controller assignments (2026-12-23)
+
+PresetGraphRuntime::set_controller_value accepts finite normalized positions
+from 0 to 1 on the control thread and publishes them to saved linear controller
+assignments. The current target subset is Clean Boost gain_db in the saved
+0…24 dB range and Grunt Boost gain_db in the 0…20 dB range; assignments to
+other effects or parameters reject during graph preparation. Inverted
+assignments reverse the normalized position before mapping to the saved range.
+Until a host sends its first position, the effect keeps the preset's saved
+parameter value. Applying a new position changes the existing graph in place,
+uses the effect's parameter handling, performs no graph rebuild, adds no fixed
+latency, and adds no callback allocation. A value published while a prepared graph is pending is
+copied to both current and incoming assignments so the existing 256-frame
+handoff remains usable.
+
+The Release benchmark used local prerecorded Guitar-TECHS DI, an AMD Ryzen 9
+5950X, 48 kHz stereo, 128-frame callbacks (2.66667 ms budget), 5,000 warm-up
+callbacks, and 100,000 measured callbacks. One Clean Boost gain assignment
+raised reported graph memory from 140,670 B to 140,923 B (+253 B). The
+controller callback profiles were:
+
+| Profile | p50 | p95 | p99 | p99.9 | Max | Deadline misses |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Saved assignment idle | 0.1151% | 0.1474% | 0.2862% | 0.4470% | 1.3212% | 0/100,000 |
+| Position changes every callback | 0.1279% | 0.2029% | 0.3116% | 0.5119% | 1.9917% | 0/100,000 |
+
+These are whole preset-graph callback times, including Clean Boost DSP, not an
+isolated controller percentage or whole-application CPU use. The change-every-
+callback profile is a single desktop run and does not establish low-end device
+headroom. Native controller regressions check linear and inverted mapping,
+finite continuous output, active/pending graph updates, no graph switch, and
+zero callback allocations. The native preset-graph and Linux/JACK graph tests
+pass; the Windows MinGW cross-build and Wine console smoke pass as well. The
+Windows console host and Linux JACK CLI preserve saved controller
+records but do not yet expose a physical MIDI/expression input route; their
+offline graph validation omits assignments from its temporary validation
+copy. Browser/WASM and Android do not yet wire this API.
