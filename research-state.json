@@ -75,6 +75,38 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid source adoption — five-minute browser session export performance recheck",
+      "date": "2026-12-23",
+      "category": "browser RECORD session project offline export performance",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "verified_at": "2026-12-23"
+      },
+      "feature": "Recheck the existing browser session-project WAV export at the five-minute project maximum, preserve the earlier 60-second result, and document measured CPU, wall time, peak RSS, and callback impact.",
+      "project_controls": "No audio behavior changed. The existing export remains capped at five minutes and uses 4,096-frame render blocks with at most 65,536 B transient sample workspace; output is offline stereo PCM16.",
+      "verification": {
+        "automated": "The focused session editor, edit, document, mix, render, and store suites pass (7/10/7+11/6/5/9). HeadlessChrome 151 with real IndexedDB passes 54 editor assertions, including local validation, waveform/edit flows, preview/download, stale-write invalidation, and reload. The benchmark target passes, and make -s test-docs verifies 325 source requirements / 354 tracked rows.",
+        "performance": "One synthetic Linux x64 Node v24.18 offline run renders two 48 kHz stereo guitar lanes plus mono backing for 300 seconds (14,400,000 frames; 86,400,088 B input; 57,600,044 B output). Render wall time is 764.731 ms and process CPU is 841.704 ms, 0.255% and 0.281% of audio duration. Whole-process peak RSS including fixture setup is 271,864 KiB; process elapsed time is 2.54 s. This is one run, not a repeated median.",
+        "audio_boundary_and_workspace": "Maximum block workspace is 65,536 B. Export uses 0% callback DSP, 0 B callback audio memory, and zero endpoint conversions; it adds no live-path latency. Browser-managed Blob heap is not measured.",
+        "publication": "Benchmark and documentation checkpoint c00339b5d421c3ce7a8f13eb1fb916da9106c405 is published on kokizzu/multifx main; a fresh fetch confirms zero ahead and zero behind.",
+        "documentation": "README.md, LATENCY_AND_QUALITY.md, and IMPLEMENTATION_CHECKLIST.md record the five-minute result while preserving the previous 60-second benchmark and its qualifications."
+      },
+      "remaining": [
+        "Measure browser-managed Blob heap and repeat-to-repeat variation.",
+        "Measure Windows/device performance and exercise real user audio, physical output, and listening manually."
+      ],
+      "official_sources": [
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Core/AudioTimeline.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Record/Model/RecordSession.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Record/UI/RecordView.h"
+      ],
+      "qualification": "The performance workload is synthetic PCM16 and offline Node rendering. Whole-process RSS includes fixture setup; one run does not establish repeat variation, browser Blob heap, physical device performance, live callback timing, or listening quality. No ToneGrid code or assets were copied.",
+      "implementation_commit": "c00339b5d421c3ce7a8f13eb1fb916da9106c405",
+      "status": "The five-minute benchmark and documentation are published. Automated session and browser checks pass; browser heap, repeated measurement, Windows/device timing, and manual listening remain open."
+    },
+    {
       "name": "ToneGrid source adoption — per-slot browser NAM normalization and trim metadata",
       "date": "2026-12-22",
       "device": "Pinned ToneGrid public main and HeadlessChrome 151 on local prerecorded 48 kHz stereo Guitar-TECHS DI; no physical endpoint or human listening comparison was performed.",
@@ -18742,6 +18774,38 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "ToneGrid source adoption — five-minute browser session export performance recheck",
+      "date": "2026-12-23",
+      "category": "browser RECORD session project offline export performance",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "verified_at": "2026-12-23"
+      },
+      "feature": "Recheck the existing browser session-project WAV export at the five-minute project maximum, preserve the earlier 60-second result, and document measured CPU, wall time, peak RSS, and callback impact.",
+      "project_controls": "No audio behavior changed. The existing export remains capped at five minutes and uses 4,096-frame render blocks with at most 65,536 B transient sample workspace; output is offline stereo PCM16.",
+      "verification": {
+        "automated": "The focused session editor, edit, document, mix, render, and store suites pass (7/10/7+11/6/5/9). HeadlessChrome 151 with real IndexedDB passes 54 editor assertions, including local validation, waveform/edit flows, preview/download, stale-write invalidation, and reload. The benchmark target passes, and make -s test-docs verifies 325 source requirements / 354 tracked rows.",
+        "performance": "One synthetic Linux x64 Node v24.18 offline run renders two 48 kHz stereo guitar lanes plus mono backing for 300 seconds (14,400,000 frames; 86,400,088 B input; 57,600,044 B output). Render wall time is 764.731 ms and process CPU is 841.704 ms, 0.255% and 0.281% of audio duration. Whole-process peak RSS including fixture setup is 271,864 KiB; process elapsed time is 2.54 s. This is one run, not a repeated median.",
+        "audio_boundary_and_workspace": "Maximum block workspace is 65,536 B. Export uses 0% callback DSP, 0 B callback audio memory, and zero endpoint conversions; it adds no live-path latency. Browser-managed Blob heap is not measured.",
+        "publication": "Benchmark and documentation checkpoint c00339b5d421c3ce7a8f13eb1fb916da9106c405 is published on kokizzu/multifx main; a fresh fetch confirms zero ahead and zero behind.",
+        "documentation": "README.md, LATENCY_AND_QUALITY.md, and IMPLEMENTATION_CHECKLIST.md record the five-minute result while preserving the previous 60-second benchmark and its qualifications."
+      },
+      "remaining": [
+        "Measure browser-managed Blob heap and repeat-to-repeat variation.",
+        "Measure Windows/device performance and exercise real user audio, physical output, and listening manually."
+      ],
+      "official_sources": [
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Core/AudioTimeline.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Record/Model/RecordSession.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Record/UI/RecordView.h"
+      ],
+      "qualification": "The performance workload is synthetic PCM16 and offline Node rendering. Whole-process RSS includes fixture setup; one run does not establish repeat variation, browser Blob heap, physical device performance, live callback timing, or listening quality. No ToneGrid code or assets were copied.",
+      "implementation_commit": "c00339b5d421c3ce7a8f13eb1fb916da9106c405",
+      "status": "The five-minute benchmark and documentation are published. Automated session and browser checks pass; browser heap, repeated measurement, Windows/device timing, and manual listening remain open."
+    },
     {
       "name": "ToneGrid source adoption — remaining browser localization",
       "date": "2026-12-22",
