@@ -349,6 +349,22 @@ latency, and memory reporting aligned across the interface and DSP.
   intact and schema-validated. The offline operation adds 0% callback DSP, 0 B
   callback audio memory, no conversion, and no playback latency. Temporary
   graph memory and control-path CPU/RSS are unmeasured.
+- The Windows console preset host also supports repeatable offline
+  `--insert-stage SOURCE-PRESET STAGE-ID NEW-STAGE-ID POSITION` with exactly
+  one target `--preset` and explicit `--save-as`. It copies an asset-free
+  source stage's effect ID, version, and base parameters to a new stable ID,
+  inserts at a zero-based position, and starts the copy bypassed. Donor scenes
+  and controllers are not imported; the target's asset declarations, scenes,
+  controller records, and input file remain unchanged. NAM, Cabinet IR, typed
+  asset parameters, and source-stage values that refer to donor assets are
+  rejected because exact-hash asset transfer is not implemented. The host
+  validates the candidate base graph and each target scene before writing,
+  using a temporary controller-free copy while preserving the saved target
+  controller records. Save As protects both the target and every donor preset;
+  unrelated preexisting destinations keep the atomic writer's byte-for-byte
+  backup. The command exits before WASAPI starts: 0% callback DSP, 0 B
+  callback audio memory, no conversion, and no playback latency. Temporary
+  validation graph memory and control-path CPU/RSS are unmeasured.
 - The browser-local Cabinet IR library may store up to 64 user recommendations
   keyed by the complete NAM model SHA-256 and the exact indexed IR SHA-256. A
   persisted lock suppresses automatic recommendation changes; persisted bypass

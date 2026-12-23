@@ -579,6 +579,311 @@ def test_parameter_save_as(wine: str, environment: dict[str, str], root: Path) -
         print(occupied_move.stdout, end="")
         print(occupied_move.stderr, end="", file=sys.stderr)
         return False
+
+    donor_document = json.loads(json.dumps(removal_document))
+    donor_stage = next(
+        stage for stage in donor_document["stages"]
+        if stage["id"] == "space-main"
+    )
+    donor_stage["id"] = "donor.space"
+    donor_document["id"] = "preset.stage-insert-donor"
+    donor_document["stages"] = [donor_stage]
+    donor_document["scenes"] = [
+        {
+            "id": "scene.donor",
+            "name": "Donor Scene",
+            "overrides": [
+                {
+                    "stage_id": "donor.space",
+                    "parameters": [
+                        {"id": "mix_percent", "type": "number", "value": 91}
+                    ],
+                }
+            ],
+        }
+    ]
+    donor_document["controllers"] = [
+        {
+            "id": "controller.donor-space",
+            "source_id": "expression.9",
+            "target_stage_id": "donor.space",
+            "target_parameter_id": "mix_percent",
+            "minimum": 0,
+            "maximum": 1,
+            "curve": "linear",
+            "inverted": False,
+        }
+    ]
+    donor_source = root / "stage-insert-donor.preset.json"
+    donor_source.write_text(
+        json.dumps(donor_document, indent=2) + "\n", encoding="utf-8"
+    )
+    donor_source_bytes = donor_source.read_bytes()
+
+    inserted_destination = root / "stage-inserted.preset.json"
+    inserted = subprocess.run(
+        [wine, str(EXE), "--preset", wine_path(removal_source),
+         "--insert-stage", wine_path(donor_source), "donor.space",
+         "inserted.space", "1", "--save-as", wine_path(inserted_destination)],
+        cwd=ROOT, env=environment, capture_output=True, text=True, check=False,
+    )
+    if (
+        inserted.returncode != 0
+        or "Saved 1 stage insertion(s)" not in inserted.stdout
+        or removal_source.read_bytes() != removal_source_bytes
+        or donor_source.read_bytes() != donor_source_bytes
+        or not inserted_destination.is_file()
+    ):
+        print("Windows offline configured-stage insertion Save As failed", file=sys.stderr)
+        print(inserted.stdout, end="")
+        print(inserted.stderr, end="", file=sys.stderr)
+        return False
+    inserted_document = json.loads(
+        inserted_destination.read_text(encoding="utf-8")
+    )
+    expected_inserted_stage = json.loads(json.dumps(donor_stage))
+    expected_inserted_stage["id"] = "inserted.space"
+    expected_inserted_stage["enabled"] = False
+    if not (
+        [stage["id"] for stage in inserted_document["stages"]]
+        == ["boost-main", "inserted.space", "space-main", "stage.drive"]
+        and inserted_document["stages"][1] == expected_inserted_stage
+        and inserted_document["assets"] == removal_document["assets"]
+        and inserted_document["scenes"] == removal_document["scenes"]
+        and inserted_document["controllers"] == removal_document["controllers"]
+    ):
+        print(
+            "Windows stage insertion changed donor settings or target references",
+            file=sys.stderr,
+        )
+        return False
+
+    repeated_insert_destination = root / "stage-repeated-insertion.preset.json"
+    repeated_insert = subprocess.run(
+        [wine, str(EXE), "--preset", wine_path(removal_source),
+         "--insert-stage", wine_path(donor_source), "donor.space",
+         "first.space", "0", "--insert-stage", wine_path(donor_source),
+         "donor.space", "last.space", "4", "--save-as",
+         wine_path(repeated_insert_destination)],
+        cwd=ROOT, env=environment, capture_output=True, text=True, check=False,
+    )
+    repeated_document = json.loads(
+        repeated_insert_destination.read_text(encoding="utf-8")
+    )
+    if (
+        repeated_insert.returncode != 0
+        or [stage["id"] for stage in repeated_document["stages"]]
+        != [
+            "first.space", "boost-main", "space-main", "stage.drive",
+            "last.space",
+        ]
+        or repeated_document["stages"][0]["enabled"]
+        or repeated_document["stages"][-1]["enabled"]
+    ):
+        print(
+            "Windows repeated stage insertions did not preserve command order "
+            "or bypass defaults",
+            file=sys.stderr,
+        )
+        print(repeated_insert.stdout, end="")
+        print(repeated_insert.stderr, end="", file=sys.stderr)
+        return False
+
+    missing_insert_save_as = subprocess.run(
+        [wine, str(EXE), "--preset", wine_path(removal_source),
+         "--insert-stage", wine_path(donor_source), "donor.space",
+         "inserted.no-save", "1"],
+        cwd=ROOT, env=environment, capture_output=True, text=True, check=False,
+    )
+    if (
+        missing_insert_save_as.returncode != 2
+        or "require --save-as FILE" not in missing_insert_save_as.stderr
+        or removal_source.read_bytes() != removal_source_bytes
+        or donor_source.read_bytes() != donor_source_bytes
+    ):
+        print("Windows stage insertion without Save As was not rejected safely", file=sys.stderr)
+        return False
+
+    for label, source_stage_id, new_stage_id, position in (
+        ("unknown-source", "missing.space", "missing.copy", "0"),
+        ("duplicate-target-id", "donor.space", "space-main", "0"),
+        ("out-of-range", "donor.space", "outside.copy", "4"),
+    ):
+        invalid_insert_destination = (
+            root / f"invalid-stage-insertion-{label}.preset.json"
+        )
+        invalid_insert = subprocess.run(
+            [wine, str(EXE), "--preset", wine_path(removal_source),
+             "--insert-stage", wine_path(donor_source), source_stage_id,
+             new_stage_id, position, "--save-as",
+             wine_path(invalid_insert_destination)],
+            cwd=ROOT, env=environment, capture_output=True, text=True, check=False,
+        )
+        if (
+            invalid_insert.returncode != 1
+            or invalid_insert_destination.exists()
+            or removal_source.read_bytes() != removal_source_bytes
+            or donor_source.read_bytes() != donor_source_bytes
+        ):
+            print(
+                f"Windows {label} stage insertion was not rejected safely",
+                file=sys.stderr,
+            )
+            print(invalid_insert.stdout, end="")
+            print(invalid_insert.stderr, end="", file=sys.stderr)
+            return False
+
+    duplicate_insert_destination = root / "duplicate-stage-insertion.preset.json"
+    duplicate_insert = subprocess.run(
+        [wine, str(EXE), "--preset", wine_path(removal_source),
+         "--insert-stage", wine_path(donor_source), "donor.space",
+         "duplicate.copy", "0", "--insert-stage", wine_path(donor_source),
+         "donor.space", "duplicate.copy", "1", "--save-as",
+         wine_path(duplicate_insert_destination)],
+        cwd=ROOT, env=environment, capture_output=True, text=True, check=False,
+    )
+    if (
+        duplicate_insert.returncode != 2
+        or duplicate_insert_destination.exists()
+        or removal_source.read_bytes() != removal_source_bytes
+        or donor_source.read_bytes() != donor_source_bytes
+    ):
+        print("Windows duplicate inserted stage IDs were not rejected safely", file=sys.stderr)
+        return False
+
+    for label, position in (("negative", "-1"), ("non-numeric", "first")):
+        invalid_insert_destination = (
+            root / f"invalid-stage-insertion-position-{label}.preset.json"
+        )
+        invalid_insert = subprocess.run(
+            [wine, str(EXE), "--preset", wine_path(removal_source),
+             "--insert-stage", wine_path(donor_source), "donor.space",
+             f"bad-{label}.space", position, "--save-as",
+             wine_path(invalid_insert_destination)],
+            cwd=ROOT, env=environment, capture_output=True, text=True, check=False,
+        )
+        if (
+            invalid_insert.returncode != 2
+            or invalid_insert_destination.exists()
+            or removal_source.read_bytes() != removal_source_bytes
+            or donor_source.read_bytes() != donor_source_bytes
+        ):
+            print(
+                f"Windows {label} stage insertion position was not rejected safely",
+                file=sys.stderr,
+            )
+            return False
+
+    asset_donor = root / "stage-insert-asset-donor.preset.json"
+    write_nam_preset(asset_donor)
+    asset_donor_bytes = asset_donor.read_bytes()
+    asset_insert_destination = root / "stage-insert-asset-rejected.preset.json"
+    asset_insert = subprocess.run(
+        [wine, str(EXE), "--preset", wine_path(removal_source),
+         "--insert-stage", wine_path(asset_donor), "stage.nam",
+         "inserted.nam", "0", "--save-as", wine_path(asset_insert_destination)],
+        cwd=ROOT, env=environment, capture_output=True, text=True, check=False,
+    )
+    if (
+        asset_insert.returncode != 1
+        or "asset-backed stages cannot be inserted" not in asset_insert.stderr
+        or asset_insert_destination.exists()
+        or asset_donor.read_bytes() != asset_donor_bytes
+        or removal_source.read_bytes() != removal_source_bytes
+    ):
+        print(
+            "Windows asset-backed stage insertion was not rejected safely",
+            file=sys.stderr,
+        )
+        print(asset_insert.stdout, end="")
+        print(asset_insert.stderr, end="", file=sys.stderr)
+        return False
+
+    string_asset_document = json.loads(json.dumps(donor_document))
+    string_asset_document["assets"] = [
+        {
+            "id": "room",
+            "kind": "other",
+            "path": "donor/room.bin",
+            "sha256": "0" * 64,
+            "provenance": {
+                "origin": "Windows host smoke fixture",
+                "license": "test-only",
+                "attribution": "stage insertion reference test",
+            },
+        }
+    ]
+    string_asset_source = root / "stage-insert-string-asset-donor.preset.json"
+    string_asset_source.write_text(
+        json.dumps(string_asset_document, indent=2) + "\n", encoding="utf-8"
+    )
+    string_asset_source_bytes = string_asset_source.read_bytes()
+    string_asset_destination = root / "stage-insert-string-asset-rejected.preset.json"
+    string_asset_insert = subprocess.run(
+        [wine, str(EXE), "--preset", wine_path(removal_source),
+         "--insert-stage", wine_path(string_asset_source), "donor.space",
+         "inserted.string-asset", "0", "--save-as",
+         wine_path(string_asset_destination)],
+        cwd=ROOT, env=environment, capture_output=True, text=True, check=False,
+    )
+    if (
+        string_asset_insert.returncode != 1
+        or "asset-backed stages cannot be inserted" not in string_asset_insert.stderr
+        or string_asset_destination.exists()
+        or string_asset_source.read_bytes() != string_asset_source_bytes
+        or removal_source.read_bytes() != removal_source_bytes
+    ):
+        print(
+            "Windows stage insertion copied a string-valued donor asset reference",
+            file=sys.stderr,
+        )
+        print(string_asset_insert.stdout, end="")
+        print(string_asset_insert.stderr, end="", file=sys.stderr)
+        return False
+
+    donor_overwrite = subprocess.run(
+        [wine, str(EXE), "--preset", wine_path(removal_source),
+         "--insert-stage", wine_path(donor_source), "donor.space",
+         "protected.copy", "1", "--save-as", wine_path(donor_source)],
+        cwd=ROOT, env=environment, capture_output=True, text=True, check=False,
+    )
+    if (
+        donor_overwrite.returncode == 0
+        or donor_source.read_bytes() != donor_source_bytes
+        or removal_source.read_bytes() != removal_source_bytes
+    ):
+        print("Windows stage insertion overwrote its donor preset", file=sys.stderr)
+        return False
+
+    occupied_insert_destination = root / "occupied-stage-insertion.preset.json"
+    occupied_insert_bytes = b"keep this existing file\n"
+    occupied_insert_destination.write_bytes(occupied_insert_bytes)
+    occupied_insert = subprocess.run(
+        [wine, str(EXE), "--preset", wine_path(removal_source),
+         "--insert-stage", wine_path(donor_source), "donor.space",
+         "occupied.copy", "1", "--save-as",
+         wine_path(occupied_insert_destination)],
+        cwd=ROOT, env=environment, capture_output=True, text=True, check=False,
+    )
+    occupied_insert_backups = list(
+        root.glob(occupied_insert_destination.name + ".bak.*")
+    )
+    if (
+        occupied_insert.returncode != 0
+        or not occupied_insert_destination.is_file()
+        or len(occupied_insert_backups) != 1
+        or occupied_insert_backups[0].read_bytes() != occupied_insert_bytes
+        or removal_source.read_bytes() != removal_source_bytes
+        or donor_source.read_bytes() != donor_source_bytes
+    ):
+        print(
+            "Windows stage-insertion Save As did not preserve its previous "
+            "destination",
+            file=sys.stderr,
+        )
+        print(occupied_insert.stdout, end="")
+        print(occupied_insert.stderr, end="", file=sys.stderr)
+        return False
     return True
 
 
@@ -623,6 +928,7 @@ def main() -> int:
              "--list-nam-packs", "--nam-pack-model SOURCE LABEL",
              "--nam-pack-assign PACK_ID SHA256 STAGE_ID",
              "--update-nam-model-metadata SLOT_1_TO_9 SHA256 LABEL",
+             "--insert-stage SOURCE-PRESET STAGE-ID NEW-STAGE-ID POSITION",
              "--input-calibration-profile FILE",
              "Global gains and input gate default to %LOCALAPPDATA%\\Multifx\\global-audio.json",
              "Input calibration defaults to %LOCALAPPDATA%\\Multifx\\input-calibration.json",
@@ -1476,7 +1782,7 @@ def main() -> int:
         "portable preset-share round trip, calibration option validation, "
         "missing-file paths, loaded-preset Save As protection, NAM import/list, "
         "transactional NAM pack import/list, "
-        "exact-hash assignment, offline graph reordering, and failure rollback)"
+        "exact-hash assignment, offline graph edits, and failure rollback)"
     )
     return 0
 

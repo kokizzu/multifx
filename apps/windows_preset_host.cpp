@@ -105,6 +105,12 @@ struct Options final {
         std::string stage_id;
         std::size_t target_position = 0U;
     };
+    struct StageInsert final {
+        std::filesystem::path source_path;
+        std::string source_stage_id;
+        std::string new_stage_id;
+        std::size_t target_position = 0U;
+    };
     std::optional<NamSelection> initial_nam_selection;
     std::optional<NamSelection> offline_nam_assignment;
     std::optional<NamPackAssignment> offline_nam_pack_assignment;
@@ -113,6 +119,7 @@ struct Options final {
     std::vector<ParameterEdit> parameter_edits;
     std::vector<std::string> stage_removals;
     std::vector<StageMove> stage_moves;
+    std::vector<StageInsert> stage_inserts;
     std::vector<tabletfx::nam::UserNamModelPackSource> nam_pack_sources;
     std::optional<std::string> nam_import_origin;
     std::optional<std::string> nam_import_license;
@@ -171,7 +178,8 @@ void print_usage(const char* executable) {
                  " [--set-stage-parameter STAGE-ID PARAMETER-ID VALUE]"
                  " [--set-scene-parameter SCENE-ID STAGE-ID PARAMETER-ID VALUE]"
                  " [--remove-stage STAGE-ID ...]"
-                 " [--move-stage STAGE-ID POSITION ...]\n"
+                 " [--move-stage STAGE-ID POSITION ...]"
+                 " [--insert-stage SOURCE-PRESET STAGE-ID NEW-STAGE-ID POSITION ...]\n"
                  " [--cabinet-ir-library-user DIR]"
                  " [--cabinet-ir-library-factory DIR]"
                  " [--cabinet-ir-select user|factory RELATIVE_PATH]"
@@ -219,9 +227,10 @@ void print_usage(const char* executable) {
               << "       " << executable
               << " --preset FILE --save-as FILE --nam-library-user DIR"
                  " --nam-pack-assign PACK_ID SHA256 STAGE_ID\n"
-              << "Offline graph edits (typed parameters, stage removal, and stage moves) require exactly one --preset and an explicit --save-as FILE.\n"
+              << "Offline graph edits (typed parameters, stage removal, stage moves, and stage insertion) require exactly one --preset and an explicit --save-as FILE.\n"
               << "Stage removal clears only matching scene/controller references and preserves the source preset.\n"
               << "Stage moves use zero-based final positions and apply in command order.\n"
+              << "Stage insertion copies only the selected asset-free source stage, assigns a new ID, starts bypassed, and uses a zero-based target position.\n"
               << "NAM metadata updates use the exact model SHA256 and edit only\n"
               << "the user label and provenance sidecar; model bytes and embedded\n"
               << "calibration are preserved, and no preset or audio stream is opened.\n"
@@ -596,6 +605,105 @@ bool save_stage_moves_as_new_preset(
     return true;
 }
 
+bool save_stage_insertions_as_new_preset(
+    const Options& options, const PresetDocument& original,
+    const std::filesystem::path& source_path,
+    const std::filesystem::path& asset_root, std::string& error) {
+    auto candidate = original;
+    std::vector<std::filesystem::path> protected_sources{source_path};
+    protected_sources.reserve(options.stage_inserts.size() + 1U);
+    for (const auto& insertion : options.stage_inserts) {
+        PresetDocument donor;
+        if (!tabletfx::audio::preset::load_file(
+                insertion.source_path, donor, error)) {
+            error = "could not load stage source preset '" +
+                    insertion.source_path.string() + "': " + error;
+            return false;
+        }
+        const auto source_stage = std::find_if(
+            donor.stages.begin(), donor.stages.end(),
+            [&insertion](const Stage& stage) {
+                return stage.id == insertion.source_stage_id;
+            });
+        if (source_stage == donor.stages.end()) {
+            error = "stage insertion refers to an unknown source stage: " +
+                    insertion.source_stage_id;
+            return false;
+        }
+
+        bool asset_backed = source_stage->effect_id == "nam-amp" ||
+                            source_stage->effect_id == "cabinet-ir";
+        for (const auto& parameter : source_stage->parameters) {
+            if (parameter.type == ParameterType::asset) {
+                asset_backed = true;
+                break;
+            }
+            const auto* value = std::get_if<std::string>(&parameter.value);
+            if (value != nullptr &&
+                std::any_of(donor.assets.begin(), donor.assets.end(),
+                            [value](const auto& asset) {
+                                return asset.id == *value;
+                            })) {
+                asset_backed = true;
+                break;
+            }
+        }
+        if (asset_backed) {
+            error = "asset-backed stages cannot be inserted from another preset; "
+                    "add them with an asset-aware preset editor";
+            return false;
+        }
+
+        auto stage = *source_stage;
+        stage.id = insertion.new_stage_id;
+        stage.enabled = false;
+        if (!tabletfx::audio::preset::insert_stage(
+                candidate, std::move(stage), insertion.target_position, error)) {
+            error = "could not insert stage as '" + insertion.new_stage_id +
+                    "': " + error;
+            return false;
+        }
+        protected_sources.push_back(insertion.source_path);
+    }
+
+    const auto channels = static_cast<std::uint16_t>(
+        candidate.routing.input_layout == ChannelLayout::stereo ? 2U : 1U);
+    auto runtime_candidate = candidate;
+    // Keep saved controller assignments intact. The current graph runtime does
+    // not apply them, so validate the base graph and scenes without controllers.
+    runtime_candidate.controllers.clear();
+    const auto validate_scene = [&](const std::string_view scene_id) {
+        PresetGraphRuntime validator;
+        if (!validator.configure(48000.0F, channels, 512U, error) ||
+            !validator.load_initial(runtime_candidate, scene_id, asset_root,
+                                    error)) {
+            error = "stage insertion would make the " +
+                    (scene_id.empty() ? std::string("base preset graph")
+                                      : "scene '" + std::string(scene_id) + "'") +
+                    " invalid: " + error;
+            return false;
+        }
+        return true;
+    };
+    if (!validate_scene({})) return false;
+    for (const auto& scene : candidate.scenes) {
+        if (!validate_scene(scene.id)) return false;
+    }
+
+    if (!preset_host::validate_asset_save_as_destination(
+            source_path, options.save_as_path, candidate, error) ||
+        !validate_save_as_destination(
+            options.save_as_path, protected_sources, error) ||
+        !save_as_file(options.save_as_path, candidate, protected_sources,
+                      error)) {
+        return false;
+    }
+    std::cout << "Saved " << options.stage_inserts.size()
+              << " stage insertion(s) to " << options.save_as_path.string()
+              << '\n';
+    return true;
+}
+
 const tabletfx::nam::UserNamModelLibraryEntry* find_nam_entry(
     const tabletfx::nam::UserNamModelLibraryScan& library,
     const std::size_t slot_index,
@@ -718,7 +826,8 @@ bool parse_options(int argc, char** argv, Options& options,
             argument != "--set-stage-parameter" &&
             argument != "--set-scene-parameter" &&
             argument != "--remove-stage" &&
-            argument != "--move-stage") {
+            argument != "--move-stage" &&
+            argument != "--insert-stage") {
             options.has_non_parameter_edit_operation_option = true;
         }
         if (argument == "--help" || argument == "-h") {
@@ -790,6 +899,39 @@ bool parse_options(int argc, char** argv, Options& options,
             }
             options.stage_moves.push_back(
                 Options::StageMove{stage_id, target_position});
+        } else if (argument == "--insert-stage") {
+            if (index + 4 >= argc || argv[index + 1][0] == '\0' ||
+                argv[index + 2][0] == '\0' || argv[index + 3][0] == '\0' ||
+                argv[index + 4][0] == '\0' ||
+                std::string_view(argv[index + 1]).starts_with("--") ||
+                std::string_view(argv[index + 2]).starts_with("--") ||
+                std::string_view(argv[index + 3]).starts_with("--")) {
+                error = "--insert-stage requires SOURCE-PRESET, STAGE-ID, NEW-STAGE-ID, and POSITION";
+                return false;
+            }
+            Options::StageInsert insertion;
+            insertion.source_path = argv[++index];
+            insertion.source_stage_id = argv[++index];
+            insertion.new_stage_id = argv[++index];
+            const std::string_view position_text(argv[++index]);
+            const auto parsed_position = std::from_chars(
+                position_text.data(), position_text.data() + position_text.size(),
+                insertion.target_position);
+            if (parsed_position.ec != std::errc{} ||
+                parsed_position.ptr != position_text.data() + position_text.size()) {
+                error = "--insert-stage POSITION must be a non-negative zero-based integer";
+                return false;
+            }
+            const auto duplicate = std::find_if(
+                options.stage_inserts.begin(), options.stage_inserts.end(),
+                [&insertion](const Options::StageInsert& existing) {
+                    return existing.new_stage_id == insertion.new_stage_id;
+                });
+            if (duplicate != options.stage_inserts.end()) {
+                error = "--insert-stage may use each new stage ID only once";
+                return false;
+            }
+            options.stage_inserts.push_back(std::move(insertion));
         } else if (argument == "--set-stage-parameter" ||
                    argument == "--set-scene-parameter") {
             const bool scene_scoped = argument == "--set-scene-parameter";
@@ -1217,13 +1359,17 @@ bool parse_options(int argc, char** argv, Options& options,
             *options.nam_import_attribution};
     }
     const bool has_stage_moves = !options.stage_moves.empty();
+    const bool has_stage_inserts = !options.stage_inserts.empty();
     const bool has_offline_graph_edits =
         !options.parameter_edits.empty() || !options.stage_removals.empty() ||
-        has_stage_moves;
+        has_stage_moves || has_stage_inserts;
     if ((!options.parameter_edits.empty() &&
-         (!options.stage_removals.empty() || has_stage_moves)) ||
-        (!options.stage_removals.empty() && has_stage_moves)) {
-        error = "stage removal and movement cannot be combined with other offline graph edits";
+         (!options.stage_removals.empty() || has_stage_moves ||
+          has_stage_inserts)) ||
+        (!options.stage_removals.empty() &&
+         (has_stage_moves || has_stage_inserts)) ||
+        (has_stage_moves && has_stage_inserts)) {
+        error = "stage insertion, removal, movement, and parameter edits cannot be combined in one offline graph edit";
         return false;
     }
     if (has_offline_graph_edits) {
@@ -1910,6 +2056,15 @@ int main(int argc, char** argv) {
                                       options.preset_paths, error)) {
         std::cerr << "Invalid --save-as destination: " << error << '\n';
         return 2;
+    }
+    if (!options.stage_inserts.empty()) {
+        if (!save_stage_insertions_as_new_preset(
+                options, presets.front(), options.preset_paths.front(),
+                preset_asset_roots.front(), error)) {
+            std::cerr << "Could not save preset stage insertion: " << error << '\n';
+            return 1;
+        }
+        return 0;
     }
     if (!options.stage_removals.empty()) {
         if (!save_stage_removals_as_new_preset(
