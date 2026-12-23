@@ -12,15 +12,19 @@ try {
   const connect = document.querySelector("#midi-controller-connect");
   const inputSelect = document.querySelector("#midi-controller-input");
   const effectSelect = document.querySelector("#midi-controller-effect");
+  const expressionTargetSelect = document.querySelector("#midi-controller-expression-target");
   const presetSelect = document.querySelector("#midi-controller-preset");
   const learn = document.querySelector("#midi-controller-learn");
+  const learnExpression = document.querySelector("#midi-controller-learn-expression");
   const learnProgram = document.querySelector("#midi-controller-learn-program");
   const status = document.querySelector("#midi-controller-status");
   const bindings = document.querySelector("#midi-controller-bindings");
+  const expressionBindings = document.querySelector("#midi-controller-expression-bindings");
   const programBindings = document.querySelector("#midi-controller-program-bindings");
   const fixture = window.__midiBrowserTest;
-  if (!fixture || !connect || !inputSelect || !effectSelect || !presetSelect || !learn ||
-      !learnProgram || !status || !bindings || !programBindings) {
+  if (!fixture || !connect || !inputSelect || !effectSelect || !expressionTargetSelect ||
+      !presetSelect || !learn || !learnExpression || !learnProgram || !status ||
+      !bindings || !expressionBindings || !programBindings) {
     throw new Error("The MIDI test page is missing controller controls.");
   }
 
@@ -39,8 +43,26 @@ try {
   await waitFor(() => fixture.requests.length === 1 && inputSelect.options.length === 2,
     "explicit MIDI permission and input enumeration");
   if (fixture.requests[0].sysex !== false ||
-      effectSelect.querySelectorAll("optgroup").length !== 2) {
-    throw new Error("MIDI access requested SysEx or the effect picker was not categorized.");
+      effectSelect.querySelectorAll("optgroup").length !== 2 ||
+      expressionTargetSelect.querySelectorAll("optgroup").length !== 1 ||
+      expressionTargetSelect.options.length !== 3) {
+    throw new Error("MIDI access requested SysEx or a categorized MIDI target picker was missing.");
+  }
+  window.dispatchEvent(new CustomEvent("multifx-locale-change", {
+    detail: { locale: "id" },
+  }));
+  const cleanTargetOptionId = [...expressionTargetSelect.options]
+    .find((option) => option.value === "clean-boost.gain_db");
+  if (cleanTargetOptionId?.textContent !== "Gain Clean Boost · 0–24 dB") {
+    throw new Error("The continuous target picker did not update its Indonesian label.");
+  }
+  window.dispatchEvent(new CustomEvent("multifx-locale-change", {
+    detail: { locale: "en" },
+  }));
+  const cleanTargetOptionEn = [...expressionTargetSelect.options]
+    .find((option) => option.value === "clean-boost.gain_db");
+  if (cleanTargetOptionEn?.textContent !== "Clean Boost gain · 0–24 dB") {
+    throw new Error("The continuous target picker did not restore its English label.");
   }
   inputSelect.value = fixture.input.id;
   inputSelect.dispatchEvent(new Event("change", { bubbles: true }));
@@ -79,6 +101,47 @@ try {
   fixture.input.send(0xb1, 7, 64);
   if (fixture.toggles.at(-1) !== 6) throw new Error("The second binding did not toggle its effect.");
 
+  const cleanBoost = document.querySelector("#clean-boost-db");
+  expressionTargetSelect.value = "clean-boost.gain_db";
+  expressionTargetSelect.dispatchEvent(new Event("change", { bubbles: true }));
+  cleanBoost.value = "3";
+  learnExpression.click();
+  fixture.input.send(0xb2, 11, 0);
+  if (cleanBoost.value !== "3" || fixture.expressions.length !== 0 ||
+      expressionBindings.children.length !== 1 ||
+      !status.textContent.includes("Saved continuous MIDI Ch 3 CC 11")) {
+    throw new Error(`Continuous Learn changed the parameter before its binding was saved: ${JSON.stringify({
+      value: cleanBoost.value,
+      expressions: fixture.expressions,
+      bindings: expressionBindings.children.length,
+      selectedTarget: expressionTargetSelect.value,
+      status: status.textContent,
+    })}.`);
+  }
+  for (const value of [0, 63, 64, 127, 65, 0]) fixture.input.send(0xb2, 11, value);
+  fixture.input.send(0xb1, 11, 127);
+  const cleanValues = fixture.expressions.map((item) => item.value);
+  if (JSON.stringify(cleanValues) !== JSON.stringify([0, 12, 12, 24, 12.5, 0])) {
+    throw new Error(`Continuous Clean Boost mapping was not range-scaled and stepped: ${cleanValues}.`);
+  }
+
+  const gruntBoost = document.querySelector("#grunt-boost-db");
+  expressionTargetSelect.value = "grunt-boost-project-authored.gain_db";
+  expressionTargetSelect.dispatchEvent(new Event("change", { bubbles: true }));
+  learnExpression.click();
+  fixture.input.send(0xb1, 10, 44);
+  fixture.input.send(0xb1, 10, 0);
+  fixture.input.send(0xb1, 10, 127);
+  const gruntValues = fixture.expressions.slice(-2).map((item) => item.value);
+  if (JSON.stringify(gruntValues) !== JSON.stringify([0, 20]) || gruntBoost.value !== "20") {
+    throw new Error(`Continuous Grunt Boost mapping did not use its 0–20 dB range: ${gruntValues}.`);
+  }
+  const expressionStored = localStorage.getItem("multifx-midi-expression-bindings.v1");
+  if (!expressionStored || expressionStored.includes(fixture.input.id) ||
+      expressionStored.includes("Test controller")) {
+    throw new Error("Continuous bindings persisted a MIDI device identifier or display name.");
+  }
+
   const stored = localStorage.getItem("multifx-midi-bindings.v1");
   if (!stored || stored.includes(fixture.input.id) || stored.includes("Test controller")) {
     throw new Error("Global bindings persisted a MIDI device identifier or display name.");
@@ -108,9 +171,15 @@ try {
   const reloaded = new BrowserMidiController({
     storage: localStorage,
     getEffectIds: () => [5, 6],
+    getExpressionTargetIds: () => [
+      "clean-boost.gain_db", "grunt-boost-project-authored.gain_db",
+    ],
   });
   if (!reloaded.storageReady || reloaded.bindings.length !== 2) {
     throw new Error("The global bindings did not survive browser-controller reload.");
+  }
+  if (!reloaded.expressionStorageReady || reloaded.expressionBindings.length !== 2) {
+    throw new Error("The continuous MIDI assignments did not survive browser-controller reload.");
   }
   if (!reloaded.programStorageReady || reloaded.programBindings.length !== 1 ||
       reloaded.programBindings[0].presetId !== presetId) {
@@ -132,14 +201,25 @@ try {
     throw new Error("Removing a Program Change assignment did not persist the change.");
   }
 
+  const removeExpression = [...expressionBindings.querySelectorAll("button")]
+    .find((button) => button.getAttribute("aria-label")?.includes("Clean Boost gain"));
+  if (!removeExpression) throw new Error("The continuous MIDI assignment has no remove control.");
+  removeExpression.click();
+  if (expressionBindings.children.length !== 1 ||
+      JSON.parse(localStorage.getItem("multifx-midi-expression-bindings.v1")).bindings[0].targetId !==
+        "grunt-boost-project-authored.gain_db") {
+    throw new Error("Removing a continuous assignment did not persist the remaining mapping.");
+  }
+
   document.querySelector("#midi-controller-disconnect").click();
   await waitFor(() => fixture.input.closeCalls === 1, "input disconnect");
   result.dataset.status = "passed";
   result.textContent = JSON.stringify({
-    checks: 15,
+    checks: 22,
     sysex: false,
     categorizedEffectTargets: 2,
     toggles: fixture.toggles,
+    expressionValues: fixture.expressions,
     savedBindings: JSON.parse(localStorage.getItem("multifx-midi-bindings.v1")).bindings,
     noAudioContextOrDeviceIdentityPersistence: true,
   });

@@ -4,10 +4,13 @@ import test from "node:test";
 import {
   BrowserMidiController,
   decodeMidiBindings,
+  decodeMidiExpressionBindings,
   decodeMidiProgramBindings,
   MIDI_BINDING_STORAGE_KEY,
+  MIDI_EXPRESSION_BINDING_STORAGE_KEY,
   MIDI_PROGRAM_BINDING_STORAGE_KEY,
   MAX_MIDI_BINDING_DOCUMENT_BYTES,
+  MAX_MIDI_EXPRESSION_DOCUMENT_BYTES,
   MAX_MIDI_PROGRAM_DOCUMENT_BYTES,
 } from "../web/midi_controller.mjs";
 
@@ -44,15 +47,21 @@ function fakeInput(id = "private-device-id") {
 }
 
 function makeController({ storage = new MemoryStorage(), ids = [5, 6], access = null,
-  onToggle = () => {}, onRecall = () => {}, onStatus = () => {} } = {}) {
+  expressionTargetIds = [
+    "clean-boost.gain_db", "grunt-boost-project-authored.gain_db",
+  ],
+  onToggle = () => {}, onExpression = () => {}, onRecall = () => {},
+  onStatus = () => {} } = {}) {
   const input = fakeInput();
   const ports = access ?? { inputs: new Map([[input.id, input]]), onstatechange: null };
   const requests = [];
   const controller = new BrowserMidiController({
     storage,
     getEffectIds: () => ids,
+    getExpressionTargetIds: () => expressionTargetIds,
     requestMIDIAccess: async (options) => { requests.push(options); return ports; },
     onToggle,
+    onExpression,
     onRecall,
     onStatus,
   });
@@ -81,6 +90,94 @@ test("Web MIDI access is explicit, excludes SysEx, and learns bounded rising-edg
   assert.deepEqual(toggles, [5, 5]);
   assert.ok(!context.storage.value.includes(context.input.id));
   assert.ok(!context.storage.value.includes(context.input.name));
+});
+
+test("continuous CC Learn maps every value to one expression target without edge filtering", async () => {
+  const changes = [];
+  const toggles = [];
+  const context = makeController({
+    onExpression: (targetId, normalizedValue) => changes.push([targetId, normalizedValue]),
+    onToggle: (effectId) => toggles.push(effectId),
+  });
+  await context.controller.connect();
+  await context.controller.selectInput(context.input.id);
+  assert.equal(context.controller.beginLearnExpression("clean-boost.gain_db"), true);
+  context.input.send(0xb2, 11, 0);
+  assert.deepEqual(context.controller.expressionBindings, [
+    { targetId: "clean-boost.gain_db", channel: 3, cc: 11 },
+  ]);
+  assert.equal(context.storage.values.has(MIDI_EXPRESSION_BINDING_STORAGE_KEY), true);
+
+  for (const value of [0, 63, 64, 127, 65, 0]) context.input.send(0xb2, 11, value);
+  context.input.send(0xb1, 11, 127);
+  assert.deepEqual(changes, [
+    ["clean-boost.gain_db", 0],
+    ["clean-boost.gain_db", 63 / 127],
+    ["clean-boost.gain_db", 64 / 127],
+    ["clean-boost.gain_db", 1],
+    ["clean-boost.gain_db", 65 / 127],
+    ["clean-boost.gain_db", 0],
+  ]);
+  assert.deepEqual(toggles, []);
+});
+
+test("expression and toggle bindings reject a shared channel/CC source", async () => {
+  const statuses = [];
+  const context = makeController({ onStatus: (message) => statuses.push(message) });
+  await context.controller.connect();
+  await context.controller.selectInput(context.input.id);
+  assert.equal(context.controller.beginLearn(5), true);
+  context.input.send(0xb0, 8, 127);
+  assert.equal(context.controller.beginLearnExpression(
+    "grunt-boost-project-authored.gain_db"), true);
+  context.input.send(0xb0, 8, 0);
+  assert.equal(context.controller.expressionBindings.length, 0);
+  assert.match(statuses.at(-1), /already assigned/u);
+  context.controller.cancelLearn();
+  assert.equal(context.controller.beginLearnExpression(
+    "grunt-boost-project-authored.gain_db"), true);
+  context.input.send(0xb1, 9, 0);
+  assert.equal(context.controller.beginLearn(6), true);
+  context.input.send(0xb1, 9, 127);
+  assert.deepEqual(context.controller.bindings, [{ effectId: 5, channel: 1, cc: 8 }]);
+  assert.equal(context.controller.expressionBindings.length, 1);
+  assert.match(statuses.at(-1), /continuous/u);
+});
+
+test("expression binding documents validate bounds, conflicts, and failed persistence", async () => {
+  const targetId = "clean-boost.gain_db";
+  const valid = { version: 1, bindings: [{ targetId, channel: 2, cc: 99 }] };
+  assert.deepEqual(decodeMidiExpressionBindings(JSON.stringify(valid), new Set([targetId])), {
+    ok: true,
+    bindings: [{ targetId, channel: 2, cc: 99 }],
+  });
+  assert.equal(decodeMidiExpressionBindings("{", new Set([targetId])).ok, false);
+  assert.equal(decodeMidiExpressionBindings(
+    " ".repeat(MAX_MIDI_EXPRESSION_DOCUMENT_BYTES + 1), new Set([targetId]),
+  ).ok, false);
+  assert.equal(decodeMidiExpressionBindings(JSON.stringify({ version: 1, bindings: [
+    { targetId: "missing.gain_db", channel: 2, cc: 99 },
+  ] }), new Set([targetId])).ok, false);
+  assert.equal(decodeMidiExpressionBindings(JSON.stringify({ version: 1, bindings: [
+    { targetId, channel: 2, cc: 99 }, { targetId, channel: 3, cc: 98 },
+  ] }), new Set([targetId])).ok, false);
+
+  const statuses = [];
+  const context = makeController({ onStatus: (message) => statuses.push(message) });
+  await context.controller.connect();
+  await context.controller.selectInput(context.input.id);
+  assert.equal(context.controller.beginLearnExpression(targetId), true);
+  context.input.send(0xb1, 2, 0);
+  const original = context.storage.values.get(MIDI_EXPRESSION_BINDING_STORAGE_KEY);
+  assert.equal(context.controller.beginLearnExpression(
+    "grunt-boost-project-authored.gain_db"), true);
+  context.storage.failWrite = true;
+  context.input.send(0xb2, 3, 127);
+  assert.equal(context.controller.learningExpressionTargetId,
+    "grunt-boost-project-authored.gain_db");
+  assert.deepEqual(context.controller.expressionBindings, [{ targetId, channel: 2, cc: 2 }]);
+  assert.equal(context.storage.values.get(MIDI_EXPRESSION_BINDING_STORAGE_KEY), original);
+  assert.match(statuses.at(-1), /could not be saved/u);
 });
 
 test("Program Change Learn stores stable preset IDs and recalls only matching channel/message pairs", async () => {

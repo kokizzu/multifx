@@ -1,4 +1,5 @@
 import { BrowserMidiController } from "/web/midi_controller.mjs";
+import { LIVE_LOCALE_CHANGE_EVENT } from "/web/live_localization.mjs";
 
 const root = document.querySelector("[data-multifx-midi-controller]");
 if (root) {
@@ -6,12 +7,15 @@ if (root) {
   const disconnectButton = root.querySelector("#midi-controller-disconnect");
   const inputSelect = root.querySelector("#midi-controller-input");
   const effectSelect = root.querySelector("#midi-controller-effect");
+  const expressionTargetSelect = root.querySelector("#midi-controller-expression-target");
   const presetSelect = root.querySelector("#midi-controller-preset");
   const learnButton = root.querySelector("#midi-controller-learn");
+  const learnExpressionButton = root.querySelector("#midi-controller-learn-expression");
   const learnProgramButton = root.querySelector("#midi-controller-learn-program");
   const cancelButton = root.querySelector("#midi-controller-cancel-learn");
   const status = root.querySelector("#midi-controller-status");
   const bindingList = root.querySelector("#midi-controller-bindings");
+  const expressionBindingList = root.querySelector("#midi-controller-expression-bindings");
   const programBindingList = root.querySelector("#midi-controller-program-bindings");
   const targets = Array.from(document.querySelectorAll("#effects-list .effect-row"))
     .map((row) => {
@@ -24,6 +28,27 @@ if (root) {
     })
     .filter(Boolean);
   const targetById = new Map(targets.map((target) => [target.id, target]));
+  const expressionTargets = Array.from(document.querySelectorAll(
+    "[data-multifx-midi-expression-target]",
+  )).map((control) => ({
+    id: control.dataset.multifxMidiExpressionTarget,
+    labelEn: control.dataset.multifxMidiExpressionLabelEn ??
+      control.dataset.multifxMidiExpressionLabel ?? control.id,
+    labelId: control.dataset.multifxMidiExpressionLabelId ??
+      control.dataset.multifxMidiExpressionLabelEn ??
+      control.dataset.multifxMidiExpressionLabel ?? control.id,
+    category: control.dataset.multifxMidiExpressionCategory ?? "Drive & fuzz",
+    control,
+    minimum: Number(control.min),
+    maximum: Number(control.max),
+    step: Number(control.step),
+  })).filter((target) => typeof target.id === "string" && target.id.length > 0 &&
+    target.control.type === "range" && Number.isFinite(target.minimum) &&
+    Number.isFinite(target.maximum) && target.maximum > target.minimum &&
+    Number.isFinite(target.step) && target.step > 0);
+  const expressionTargetById = new Map(
+    expressionTargets.map((target) => [target.id, target]),
+  );
   let presets = [];
   const groups = new Map();
   for (const target of targets) {
@@ -39,6 +64,34 @@ if (root) {
     option.textContent = target.name;
     group.append(option);
   }
+  const renderExpressionTargets = (locale = document.documentElement.lang) => {
+    const selectedId = expressionTargetSelect.value;
+    const indonesian = String(locale).toLowerCase().startsWith("id");
+    expressionTargetSelect.replaceChildren();
+    const placeholder = document.createElement("option");
+    placeholder.value = "";
+    placeholder.textContent = indonesian
+      ? "Pilih parameter kontinu" : "Choose a continuous parameter";
+    expressionTargetSelect.append(placeholder);
+    const expressionGroups = new Map();
+    for (const target of expressionTargets) {
+      target.label = indonesian ? target.labelId : target.labelEn;
+      let group = expressionGroups.get(target.category);
+      if (!group) {
+        group = document.createElement("optgroup");
+        group.label = target.category;
+        expressionGroups.set(target.category, group);
+        expressionTargetSelect.append(group);
+      }
+      const option = document.createElement("option");
+      option.value = target.id;
+      option.textContent = target.label;
+      group.append(option);
+    }
+    expressionTargetSelect.value = expressionTargets.some((target) => target.id === selectedId)
+      ? selectedId : "";
+  };
+  renderExpressionTargets();
 
   let storage = null;
   try {
@@ -85,6 +138,25 @@ if (root) {
     }
   };
 
+  const renderExpressionBindings = (bindings) => {
+    expressionBindingList.replaceChildren();
+    for (const binding of bindings) {
+      const target = expressionTargetById.get(binding.targetId);
+      if (!target) continue;
+      const item = document.createElement("li");
+      const description = document.createElement("span");
+      description.textContent = `Ch ${binding.channel} · CC ${binding.cc} → ${target.label}`;
+      const remove = document.createElement("button");
+      remove.className = "button button-small";
+      remove.type = "button";
+      remove.textContent = "Remove";
+      remove.setAttribute("aria-label", `Remove continuous MIDI assignment for ${target.label}`);
+      remove.addEventListener("click", () => controller.removeExpressionBinding(binding.targetId));
+      item.append(description, remove);
+      expressionBindingList.append(item);
+    }
+  };
+
   const renderPresets = (items) => {
     if (!Array.isArray(items)) return;
     const selectedId = presetSelect.value;
@@ -112,8 +184,11 @@ if (root) {
     disconnectButton.disabled = !controller?.access;
     inputSelect.disabled = !controller?.access;
     learnButton.disabled = !connected;
+    learnExpressionButton.disabled = !connected ||
+      !controller?.expressionStorageReady || !expressionTargetSelect.value;
     learnProgramButton.disabled = !connected || !controller?.programStorageReady || !presetSelect.value;
     cancelButton.disabled = controller?.learningEffectId === null &&
+      controller?.learningExpressionTargetId === null &&
       controller?.learningProgramPresetId === null;
   };
 
@@ -136,11 +211,23 @@ if (root) {
   const controller = new BrowserMidiController({
     storage,
     getEffectIds: () => targets.map((target) => target.id),
+    getExpressionTargetIds: () => expressionTargets.map((target) => target.id),
     onToggle: (effectId) => {
       const checkbox = document.querySelector(
         `#effects-list input[type="checkbox"][data-effect="${effectId}"]`,
       );
       if (checkbox && !checkbox.disabled) checkbox.click();
+    },
+    onExpression: (targetId, normalizedValue) => {
+      const target = expressionTargetById.get(targetId);
+      if (!target || !Number.isFinite(normalizedValue) ||
+          normalizedValue < 0 || normalizedValue > 1) return;
+      const steps = Math.round(
+        normalizedValue * (target.maximum - target.minimum) / target.step,
+      );
+      const value = target.minimum + steps * target.step;
+      target.control.value = String(Number(value.toFixed(6)));
+      target.control.dispatchEvent(new Event("input", { bubbles: true }));
     },
     onRecall: (presetId) => {
       window.dispatchEvent(new CustomEvent("multifx-midi-preset-recall", {
@@ -154,9 +241,11 @@ if (root) {
     },
     onPortsChanged: renderPorts,
     onBindingsChanged: renderBindings,
+    onExpressionBindingsChanged: renderExpressionBindings,
     onProgramBindingsChanged: renderProgramBindings,
   });
   renderBindings(controller.bindings);
+  renderExpressionBindings(controller.expressionBindings);
   renderProgramBindings(controller.programBindings);
   if (controller.storageError) {
     status.textContent = controller.storageError;
@@ -175,6 +264,11 @@ if (root) {
     renderPresets(event.detail?.presets);
   });
   updateButtons();
+  window.addEventListener(LIVE_LOCALE_CHANGE_EVENT, (event) => {
+    renderExpressionTargets(event.detail?.locale);
+    renderExpressionBindings(controller.expressionBindings);
+    updateButtons();
+  });
 
   connectButton.addEventListener("click", () => { void controller.connect(); });
   disconnectButton.addEventListener("click", () => controller.disconnect());
@@ -186,10 +280,14 @@ if (root) {
     const effectId = Number(effectSelect.value);
     if (controller.beginLearn(effectId)) updateButtons();
   });
+  learnExpressionButton.addEventListener("click", () => {
+    if (controller.beginLearnExpression(expressionTargetSelect.value)) updateButtons();
+  });
   learnProgramButton.addEventListener("click", () => {
     if (controller.beginLearnProgram(presetSelect.value)) updateButtons();
   });
   presetSelect.addEventListener("change", updateButtons);
+  expressionTargetSelect.addEventListener("change", updateButtons);
   cancelButton.addEventListener("click", () => {
     controller.cancelLearn();
     updateButtons();

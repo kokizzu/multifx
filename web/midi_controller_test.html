@@ -14,11 +14,14 @@
       <button id="midi-controller-disconnect" type="button" disabled>Disconnect</button>
       <select id="midi-controller-effect"></select>
       <button id="midi-controller-learn" type="button" disabled>Learn CC toggle</button>
+      <select id="midi-controller-expression-target"></select>
+      <button id="midi-controller-learn-expression" type="button" disabled>Learn continuous CC</button>
       <select id="midi-controller-preset" disabled><option value="">Choose preset</option></select>
       <button id="midi-controller-learn-program" type="button" disabled>Learn preset recall</button>
       <button id="midi-controller-cancel-learn" type="button" disabled>Cancel Learn</button>
       <output id="midi-controller-status" role="status"></output>
       <ul id="midi-controller-bindings"></ul>
+      <ul id="midi-controller-expression-bindings"></ul>
       <ul id="midi-controller-program-bindings"></ul>
     </section>
     <section id="effects-list">
@@ -33,10 +36,26 @@
         <span class="effect-category-tag">Delay</span>
       </label>
     </section>
+    <section aria-label="Continuous parameter targets">
+      <label>Clean Boost gain
+        <input id="clean-boost-db" type="range" min="0" max="24" step="0.5" value="0"
+          data-multifx-midi-expression-target="clean-boost.gain_db"
+          data-multifx-midi-expression-label="Clean Boost gain · 0–24 dB"
+          data-multifx-midi-expression-label-id="Gain Clean Boost · 0–24 dB"
+          data-multifx-midi-expression-category="Drive &amp; fuzz">
+      </label>
+      <label>Grunt Boost gain
+        <input id="grunt-boost-db" type="range" min="0" max="20" step="0.1" value="0"
+          data-multifx-midi-expression-target="grunt-boost-project-authored.gain_db"
+          data-multifx-midi-expression-label="Grunt Boost gain · 0–20 dB"
+          data-multifx-midi-expression-label-id="Gain Grunt Boost · 0–20 dB"
+          data-multifx-midi-expression-category="Drive &amp; fuzz">
+      </label>
+    </section>
     <pre id="browser-test-result" data-status="not-running" hidden></pre>
   </main>
   <script>
-    window.__midiBrowserTest = { requests: [], toggles: [] };
+    window.__midiBrowserTest = { requests: [], toggles: [], expressions: [] };
     const input = {
       id: "test-device-private-id",
       type: "input",
@@ -66,6 +85,14 @@
     document.querySelectorAll("#effects-list input[data-effect]").forEach((checkbox) => {
       checkbox.addEventListener("change", () => {
         window.__midiBrowserTest.toggles.push(Number(checkbox.dataset.effect));
+      });
+    });
+    document.querySelectorAll("[data-multifx-midi-expression-target]").forEach((control) => {
+      control.addEventListener("input", () => {
+        window.__midiBrowserTest.expressions.push({
+          targetId: control.dataset.multifxMidiExpressionTarget,
+          value: Number(control.value),
+        });
       });
     });
   </script>

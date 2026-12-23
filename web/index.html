@@ -584,6 +584,10 @@
             <select id="midi-controller-effect"></select>
           </label>
           <button id="midi-controller-learn" class="button" type="button" data-locale-key="midi.learnToggle" disabled>Learn CC toggle</button>
+          <label for="midi-controller-expression-target"><span data-locale-key="midi.expressionTarget">Continuous parameter</span>
+            <select id="midi-controller-expression-target"></select>
+          </label>
+          <button id="midi-controller-learn-expression" class="button" type="button" data-locale-key="midi.learnExpression" disabled>Learn continuous CC</button>
           <label for="midi-controller-preset">Saved preset for Program Change
             <select id="midi-controller-preset" disabled>
               <option value="">Opening local preset library</option>
@@ -592,10 +596,11 @@
           <button id="midi-controller-learn-program" class="button" type="button" disabled>Learn preset recall</button>
           <button id="midi-controller-cancel-learn" class="button" type="button" disabled>Cancel Learn</button>
         </div>
-        <output id="midi-controller-status" class="status" data-state="info" role="status" aria-live="polite">Connect a MIDI input to learn a global effect toggle.</output>
+        <output id="midi-controller-status" class="status" data-locale-key="midi.initialStatus" data-state="info" role="status" aria-live="polite">Connect a MIDI input to learn a toggle, continuous control, or preset recall.</output>
         <ul id="midi-controller-bindings" class="midi-binding-list" aria-label="Saved global MIDI effect assignments"></ul>
+        <ul id="midi-controller-expression-bindings" class="midi-binding-list" data-locale-aria-label="midi.expressionBindings" aria-label="Saved continuous MIDI assignments"></ul>
         <ul id="midi-controller-program-bindings" class="midi-binding-list" aria-label="Saved global MIDI preset assignments"></ul>
-        <p class="hint">Web MIDI asks for permission only after you press Connect and requests no SysEx access. Effect and preset bindings stay in this browser's local storage, outside preset files and shares. A channel-specific Control Change toggles one selected effect only on a value crossing from below 64 to 64 or above. Program Change recalls a selected, saved local preset by its stable local ID; an attached NAM preset applies only if its exact-hash model is already loaded. The existing prepared preset/effect route and 256-frame switches remain in use; the audio Worklet and route keep running, endpoint conversion stays at route boundaries, and MIDI adds 0% audio-callback DSP or audio-buffer memory. Native device integrations remain open. MIDI availability depends on a secure browser context and browser support.</p>
+        <p class="hint">Web MIDI asks for permission only after you press Connect and requests no SysEx access. Effect, continuous parameter, and preset bindings stay in this browser's local storage, outside preset files and shares. A channel-specific Control Change toggles one selected effect only on a value crossing from below 64 to 64 or above. Continuous CC sends every value from 0 to 127 to Clean Boost gain (0–24 dB) or Grunt Boost gain (0–20 dB); their default is 0 dB and Learn itself does not move either parameter. Program Change recalls a selected, saved local preset by its stable local ID; an attached NAM preset applies only if its exact-hash model is already loaded. Controls update through the existing parameter path; the Worklet, endpoint conversion, and audio buffers remain unchanged. MIDI dispatch runs outside the audio callback and adds no per-sample DSP. Event-to-sound latency depends on the browser and device and has not been measured.</p>
       </section>
       <section class="effect-parameter-group" aria-label="HeadRush Prime Advanced Block Edit project controls" data-locale-aria-label="prime.blockEdit.ariaLabel">
         <h3 data-locale-key="prime.blockEdit.title">HeadRush Prime · Advanced Block Edit concepts</h3>
@@ -1147,7 +1152,7 @@
       <div class="effect-parameter-group" aria-label="Grunt Boost project-authored controls">
         <h3>Grunt Boost · project-authored</h3>
         <div class="gain-controls">
-          <label class="mix-control" for="grunt-boost-db"><span>Boost · project range 0…+20 dB</span><output id="grunt-boost-db-value" for="grunt-boost-db">0.0 dB</output><input id="grunt-boost-db" data-effect-descriptor="grunt-boost-project-authored" data-effect-parameter="gain_db" type="range" min="0" max="20" step="0.1" value="0"></label>
+          <label class="mix-control" for="grunt-boost-db"><span>Boost · project range 0…+20 dB</span><output id="grunt-boost-db-value" for="grunt-boost-db">0.0 dB</output><input id="grunt-boost-db" data-effect-descriptor="grunt-boost-project-authored" data-effect-parameter="gain_db" data-multifx-midi-expression-target="grunt-boost-project-authored.gain_db" data-multifx-midi-expression-label-en="Grunt Boost gain · 0–20 dB" data-multifx-midi-expression-label-id="Gain Grunt Boost · 0–20 dB" data-multifx-midi-expression-category="Drive &amp; fuzz" type="range" min="0" max="20" step="0.1" value="0"></label>
         </div>
         <p class="hint" data-grunt-boost-note>Fender’s Tone Master Pro update article describes Grunt as a single-knob high-gain boost that tightens low end, up to +20 dB; firmware history says it arrived in v1.8.45. Fender does not publish its exact control name/default, gain law, filter cutoff/curve, DSP, or latency in the checked sources. This project-authored control uses a neutral 0 dB default and a project-selected low-end filter that rises to 120 Hz at maximum boost; the numeric mapping and 10 ms smoothing are project choices. No Fender DSP, parameter, or sound parity is claimed. <a href="https://www.fender.com/articles/instruments/the-latest-tone-master-pro-update-is-here" target="_blank" rel="noreferrer">Fender Grunt update article</a>.</p>
       </div>
@@ -2625,7 +2630,7 @@
       <div class="gain-controls">
         <label class="mix-control" for="clean-boost-db">
           <span>Clean boost</span><output id="clean-boost-value" for="clean-boost-db">0.0 dB</output>
-          <input id="clean-boost-db" type="range" min="0" max="24" step="0.5" value="0">
+          <input id="clean-boost-db" data-multifx-midi-expression-target="clean-boost.gain_db" data-multifx-midi-expression-label-en="Clean Boost gain · 0–24 dB" data-multifx-midi-expression-label-id="Gain Clean Boost · 0–24 dB" data-multifx-midi-expression-category="Drive &amp; fuzz" type="range" min="0" max="24" step="0.5" value="0">
         </label>
         <label class="mix-control" for="clean-boost-voice">
           <span>Gain comparison</span>

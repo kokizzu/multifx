@@ -536,7 +536,16 @@ uses the existing prepared preset-apply route. A NAM attachment is never
 loaded automatically; the existing exact-model hash checks must pass for an
 attached model binding, or audio remains unchanged. Synthetic browser tests
 cover Learn, persistence, channel-specific recall, invalid storage, removal,
-and duplicate concurrent recall. The Windows WASAPI preset host accepts
+and duplicate concurrent recall. Browser continuous CC Learn currently exposes
+two explicit gain targets: Clean Boost (0–24 dB, 0.5 dB step) and project-
+authored Grunt Boost (0–20 dB, 0.1 dB step), both neutral at 0 dB. A saved
+channel/CC sends every normalized 0–127 value through the existing parameter
+input handler; learning a source does not move the parameter. These global
+continuous bindings use a separate bounded version-1 browser-local document,
+do not persist device identity, and are not written into preset/share files.
+This is not arbitrary browser assignment to every graph parameter. Dispatch
+adds no per-sample DSP or audio workspace; browser/device event-to-sound
+latency is unmeasured. The Windows WASAPI preset host accepts
 explicit WinMM device selection (`--list-midi-inputs`, `--midi-input INDEX`),
 loads a bounded global binding file at startup, and supports transactional
 Learn for preset, stage-position, and expression-source targets plus explicit
@@ -564,9 +573,7 @@ The JACK process callback reads no more than 256 MIDI events and only
 validates/enqueues supported short messages. If a block exceeds that cap, it
 cancels Learn and disables CC toggles until restart while leaving PC recall
 available. The control loop polls every 10 ms while MIDI is enabled; this
-dispatch interval and event-to-sound latency have not been measured. The
-browser currently supports toggle and preset-recall bindings but does not yet
-route continuous Web MIDI values to preset controller assignments. Android
+dispatch interval and event-to-sound latency have not been measured. Android
 native integration remains open because this checkout has no app-side host
 shell. MIDI parsing and controller publication add no work in the audio
 callback, audio buffers, sample conversions, or change to the one endpoint
