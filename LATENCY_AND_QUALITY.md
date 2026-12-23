@@ -8489,8 +8489,14 @@ manual. The MinGW host cross-build and its Wine CLI smoke also pass. The
 existing Windows whole-MBC figures remain the processor baseline: 2,528 B
 effect state and 11,472 B processor state, with p95 use of 1.04250% without
 external sidechain and 1.25362% with it on the prior measured host. The new
-selector adds no retained DSP state or steady-state sample work. The temporary
-old/new graph overlap memory and profile-only CPU remain unmeasured.
+selector adds no retained DSP state or steady-state sample work. The profile
+selector has no persistent per-sample dispatch branch: the browser
+applies its 38 values with one `multiband-compressor` Worklet message, while
+Windows and Linux/JACK materialize candidate parameters and request the
+prepared graph transition. This does not create a separate steady-state
+selector DSP cost. MBC processing still varies with each profile's ordinary
+parameter values. Profile-specific whole-processor CPU, browser message-handler
+cost, and temporary old/new graph overlap memory remain unmeasured.
 
 Linux/JACK exposes `mbc-profiles` and `mbc-profile <STAGE-ID> <PROFILE-ID>`
 on its serialized host-control path. It maps all 38 typed fields into the
