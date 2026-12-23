@@ -6,13 +6,10 @@ queries = {
         "XR1_PHRASE_LOOPER_DOUBLE_CUT_SELECTORS",
         'PARTIAL_CHECKPOINT_LINE_SELECTORS["xr1-phrase-looper-double-cut"]',
     ),
-    "scripts/test_xr1_phrase_looper_checkpoint_plans.py": (
-        "DOCS_KEY",
-        "DOCS_PATHS",
-        "docs_paths",
-        "install_docs",
-        "run_plan",
-        "before_index",
+    "scripts/test_xr1_phrase_looper_double_cut_checkpoint.py": (
+        "PhraseLooperDoubleCutCheckpointTests",
+        "test_update_appends_checkpoint_and_preserves_independent_queues",
+        "test_implementation_commit_is_found_below_later_docs_commits",
     ),
     "scripts/publish_checkpoint.py": (
         'CHECKPOINTS["xr1-phrase-looper-double-cut"]',

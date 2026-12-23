@@ -20,11 +20,25 @@ SPEC.loader.exec_module(MODULE)
 
 class PhraseLooperDoubleCutCheckpointTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.state = MODULE.load_state()
-        if self.state.get("current_checkpoint", {}).get("name") == MODULE.CHECKPOINT_NAME:
-            self.state["completed_checkpoints"] = self.state["completed_checkpoints"][:-1]
-            self.state["current_checkpoint"] = copy.deepcopy(self.state["previous_checkpoint"])
-            self.state["latest_audit"] = copy.deepcopy(self.state["completed_checkpoints"][-1])
+        self.state = {
+            "current_checkpoint": {"name": MODULE.PREVIOUS_NAME},
+            "latest_audit": {
+                "name": MODULE.PREVIOUS_NAME,
+                "official_sources": [
+                    {"title": "XR1 Looper manual", "url": MODULE.MANUAL_URL},
+                    {"title": "XR1 FAQ", "url": MODULE.FAQ_URL},
+                ],
+                "source_urls": [],
+                "official_source": {"urls": []},
+            },
+            "completed_checkpoints": [
+                *({"name": f"prior-{index}"} for index in range(217)),
+                {"name": MODULE.PREVIOUS_NAME},
+            ],
+            "next_research": [{"id": index} for index in range(19)],
+            "capability_audit_cursor": {"next": "unchanged"},
+            "active_goal_checkpoints": [{"name": MODULE.ACTIVE_NAME}],
+        }
         self.commit = "0123456789abcdef0123456789abcdef01234567"
 
     def test_update_appends_checkpoint_and_preserves_independent_queues(self) -> None:
@@ -54,6 +68,13 @@ class PhraseLooperDoubleCutCheckpointTests(unittest.TestCase):
         stale["current_checkpoint"]["name"] = "unrelated work"
         with self.assertRaises(SystemExit):
             MODULE.update_state(stale, self.commit)
+
+    def test_live_later_cursor_rejects_historical_update_without_mutation(self) -> None:
+        current = MODULE.load_state()
+        original = copy.deepcopy(current)
+        with self.assertRaisesRegex(SystemExit, "current research item changed"):
+            MODULE.update_state(current, self.commit)
+        self.assertEqual(current, original)
 
     def test_matrix_updates_both_control_and_memory_records_once(self) -> None:
         source = MODULE.MATRIX_CONTROL_OLD + "\n" + MODULE.MATRIX_MEMORY_OLD

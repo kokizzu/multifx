@@ -1993,9 +1993,8 @@ inspect-multifx-publish-make-end-20261203-01:
 	$(PYTHON) scripts/inspect_source_lines.py scripts/publish_isolated_checkpoint.py 430 600
 	$(PYTHON) scripts/inspect_source_lines.py make/publish.mk 1335 1365
 	$(PYTHON) scripts/inspect_source_lines.py scripts/inspect_glooper_doc_diffs.py 1 180
- .PHONY: test-xr1-checkpoint-selector
-test-xr1-checkpoint-selector:
-	python3 scripts/test_xr1_checkpoint_selector.py
+.PHONY: test-xr1-checkpoint-selector
+test-xr1-checkpoint-selector: test-xr1-phrase-looper-double-cut
 
 .PHONY: isolated-wasapi-period-plan isolated-wasapi-period-publish
 isolated-wasapi-period-plan:

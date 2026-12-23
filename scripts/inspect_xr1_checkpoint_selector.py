@@ -14,7 +14,7 @@ FILES = (
     "scripts/run_cmake.py",
     "make/effects.mk",
     "apps/phrase_looper_bench.cpp",
-    "scripts/test_xr1_checkpoint_selector.py",
+    "scripts/test_xr1_phrase_looper_double_cut_checkpoint.py",
     "scripts/checkpoint_line_selectors.py",
     "scripts/publish_checkpoint.py",
     "scripts/publish_isolated_checkpoint.py",
@@ -37,7 +37,13 @@ CODE_PATHS = (
 
 
 def main() -> int:
-    selected_files = ("scripts/run_cmake.py", "make/effects.mk", "apps/phrase_looper_bench.cpp", "scripts/publish_isolated_checkpoint.py")
+    selected_files = (
+        "scripts/run_cmake.py",
+        "make/effects.mk",
+        "apps/phrase_looper_bench.cpp",
+        "scripts/test_xr1_phrase_looper_double_cut_checkpoint.py",
+        "scripts/publish_isolated_checkpoint.py",
+    )
     for relative in selected_files:
         path = ROOT / relative
         lines = path.read_text(encoding="utf-8").splitlines()
@@ -45,7 +51,7 @@ def main() -> int:
             print(f"=== {relative} complete ({len(lines)} lines) ===")
             print("\n".join(f"{index + 1}: {line}" for index, line in enumerate(lines)))
             continue
-        if relative == "scripts/test_xr1_checkpoint_selector.py":
+        if relative == "scripts/test_xr1_phrase_looper_double_cut_checkpoint.py":
             print(f"=== {relative} (complete) ===")
             print("\n".join(f"{index + 1}: {line}" for index, line in enumerate(lines)))
             continue

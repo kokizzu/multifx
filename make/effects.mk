@@ -1071,18 +1071,8 @@ inspect-xr1-checkpoint-registries:
 	$(PYTHON) scripts/inspect_xr1_checkpoint_registries.py
 
 .PHONY: inspect-xr1-selector-material
-test-xr1-phrase-looper-checkpoint-plans:
-	$(PYTHON) scripts/test_xr1_phrase_looper_checkpoint_plans.py
-
-.PHONY: isolated-xr1-phrase-looper-plan isolated-xr1-phrase-looper-publish test-xr1-phrase-looper-checkpoint
-isolated-xr1-phrase-looper-plan:
-	$(PYTHON) scripts/xr1_phrase_looper_checkpoint.py plan
-
-isolated-xr1-phrase-looper-publish:
-	$(PYTHON) scripts/xr1_phrase_looper_checkpoint.py publish
-
-test-xr1-phrase-looper-checkpoint:
-	$(PYTHON) scripts/test_xr1_phrase_looper_checkpoint.py
+.PHONY: test-xr1-phrase-looper-checkpoint
+test-xr1-phrase-looper-checkpoint: test-xr1-phrase-looper-double-cut
 
 probe-xr1-focused-list-independence:
 	$(PYTHON) scripts/probe_xr1_focused_list_independence.py
@@ -1111,7 +1101,7 @@ inspect-phrase-looper-benchmark:
 	python3 scripts/inspect_source_lines.py IMPLEMENTATION_CHECKLIST.md 646 647
 	python3 scripts/inspect_source_lines.py research-state.json 1338 1340
 	python3 scripts/inspect_source_lines.py scripts/inspect_matching_lines.py 1 180
-	python3 scripts/inspect_source_lines.py scripts/test_xr1_checkpoint_selector.py 1 280
+	python3 scripts/inspect_source_lines.py scripts/test_xr1_phrase_looper_double_cut_checkpoint.py 1 140
 	python3 scripts/inspect_source_lines.py scripts/checkpoint_line_selectors.py 1600 1880
 	python3 scripts/inspect_source_lines.py scripts/checkpoint_line_selectors.py 1858 1990
 	python3 scripts/inspect_source_lines.py scripts/checkpoint_line_selectors.py 1984 2055
