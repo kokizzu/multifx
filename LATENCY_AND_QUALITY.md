@@ -451,6 +451,23 @@ Normalization is static metadata correction, not a level detector, compressor,
 or limiter: it targets −18 LUFS, clamps automatic correction to ±12 dB, then
 adds an optional ±24 dB manual trim. Gain ramps linearly from unity over 25 ms.
 
+The 2026-12-23 audit rechecked the pinned ToneGrid source paths for
+[AmpNormalizationProcessor](https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/AmpNormalizationProcessor.h),
+[output nodes](https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/OutputDspNodes.h),
+[output parameters](https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/OutputDspParameters.h),
+[NAM metadata loading](https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Amps/NamAmpLibrary.h),
+and [level calibration](https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/LevelCalibration.h)
+at commit `d1c6c58d9d4c36f3e6686228d0570c43df66004e`. In Multifx, explicit
+per-stage normalization enable/trim controls the post-model static gain;
+`metadata.Tonegrid_Normalization.trim_db` remains read-only inspector evidence
+and is not copied into user settings. A valid embedded `input_level_dbu`
+contributes a separate pre-model correction only when an exact host input
+reference is supplied. `output_level_dbu` is parsed and reported for metadata
+status but is not used to set output gain or turn dBFS meter values into dBu.
+Missing/unmatched input reference remains neutral, and no calibrated output
+mapping or live electrical output measurement is implemented. These paths stay
+separate; no DSP behavior change was needed.
+
 The model-attached EQ uses fixed 150 Hz Bass, 425 Hz Mid, and 1.8 kHz Treble
 bands (each ±12 dB), optional 20–500 Hz Low Cut and 2–20 kHz High Cut, a
 parametric Low Mid (80–2,000 Hz, ±12 dB, Q 0.3–4), Presence (400–12,000 Hz,
