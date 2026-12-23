@@ -9572,7 +9572,7 @@ function updateSessionRecorderButtons() {
     sessionRecordTake.manifestBlob instanceof Blob &&
     sessionRecordTake.dryBlob instanceof Blob &&
     sessionRecordTake.processedBlob instanceof Blob &&
-    sessionRecordTake.toneBlob instanceof Blob);
+    (sessionRecordTake.toneBlob === null || sessionRecordTake.toneBlob instanceof Blob));
   const armedTarget = sessionRecordTake?.armedTarget || null;
   const attachmentProjectId = armedTarget?.kind === "existing"
     ? armedTarget.sessionId : sessionRecordProjectSelect.value;
@@ -9669,7 +9669,11 @@ function presentSessionRecordingResult(
   result, fileNames, toneBlob, manifestBlob, takeId, armedTarget = null,
 ) {
   sessionRecordResult = result;
-  const namedTake = takeId && toneBlob instanceof Blob && manifestBlob instanceof Blob
+  const namedTake = takeId && manifestBlob instanceof Blob &&
+    result.dryBlob instanceof Blob && result.processedBlob instanceof Blob &&
+    (toneBlob === null || toneBlob instanceof Blob) &&
+    (toneBlob === null ? fileNames.toneSnapshot === null :
+      typeof fileNames.toneSnapshot === "string")
     ? {
       takeId,
       manifestBlob: sessionTakeBlobWithName(manifestBlob, fileNames.manifest),
@@ -9681,8 +9685,10 @@ function presentSessionRecordingResult(
       armedTarget,
     }
     : null;
-  sessionRecordTake = namedTake && Object.values(namedTake).slice(1, 5).every((blob) =>
-    blob instanceof Blob) ? namedTake : null;
+  sessionRecordTake = namedTake && namedTake.manifestBlob instanceof Blob &&
+    namedTake.dryBlob instanceof Blob && namedTake.processedBlob instanceof Blob &&
+    (namedTake.toneBlob === null || namedTake.toneBlob instanceof Blob)
+    ? namedTake : null;
   updateSessionRecorderProjectSelectionStatus();
   sessionRecordDryObjectUrl = URL.createObjectURL(result.dryBlob);
   sessionRecordDryDownload.href = sessionRecordDryObjectUrl;
@@ -9740,27 +9746,26 @@ function finalizeSessionRecording(recorder, result) {
       toneBlob = new Blob([toneSnapshotText], { type: "application/json" });
     } catch {
       toneSnapshotStatus = { localeKey: "recording.status.toneFragmentUnavailable" };
+    }
+    try {
+      const manifest = createSessionTakeManifest({
+        takeId: recorder.takeId,
+        files: {
+          dryWav: fileNames.dryWav,
+          processedWav: fileNames.processedWav,
+          toneSnapshot: toneSnapshotText ? fileNames.toneSnapshot : null,
+        },
+        recording: result,
+        toneSnapshotText,
+      });
+      manifestBlob = new Blob([manifest.manifestText], { type: "application/json" });
+    } catch {
       manifestStatus = { localeKey: "recording.status.manifestFragmentUnavailable" };
     }
-    if (toneSnapshotText) {
-      try {
-        const manifest = createSessionTakeManifest({
-          takeId: recorder.takeId,
-          files: {
-            dryWav: fileNames.dryWav,
-            processedWav: fileNames.processedWav,
-            toneSnapshot: fileNames.toneSnapshot,
-          },
-          recording: result,
-          toneSnapshotText,
-        });
-        manifestBlob = new Blob([manifest.manifestText], { type: "application/json" });
-      } catch {
-        manifestStatus = { localeKey: "recording.status.manifestFragmentUnavailable" };
-      }
-    }
+    const takeFileNames = toneSnapshotText
+      ? fileNames : { ...fileNames, toneSnapshot: null };
     presentSessionRecordingResult(
-      result, fileNames, toneBlob, manifestBlob, recorder.takeId,
+      result, takeFileNames, toneBlob, manifestBlob, recorder.takeId,
       recorder.armedTarget || null,
     );
     const seconds = result.frames / result.sampleRate;
@@ -9822,7 +9827,7 @@ async function importSessionRecordingFiles(files) {
       manifest: restored.manifestBlob.name,
       dryWav: restored.dryBlob.name,
       processedWav: restored.processedBlob.name,
-      toneSnapshot: restored.toneBlob.name,
+      toneSnapshot: restored.toneBlob?.name ?? null,
     };
     clearSessionRecordingPresentation();
     presentSessionRecordingResult(
@@ -10026,7 +10031,7 @@ async function attachSessionRecorderTakeToProject() {
         attached.manifestBlob.size !== take.manifestBlob.size ||
         attached.dryBlob.size !== take.dryBlob.size ||
         attached.processedBlob.size !== take.processedBlob.size ||
-        attached.toneBlob.size !== take.toneBlob.size) {
+        (attached.toneBlob?.size ?? 0) !== (take.toneBlob?.size ?? 0)) {
       throw new Error("The recorded take did not survive project/lane reload verification.");
     }
     await refreshSessionRecorderProjects();
@@ -51556,6 +51561,37 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
   }
   const catalogMismatchPreservedAudio = true;
 
+  const nativeTakeId = crypto.randomUUID();
+  const nativeNames = createSessionTakeFileNames(
+    new Date().toISOString().replaceAll(":", "-"), nativeTakeId,
+  );
+  const nativeManifest = createSessionTakeManifest({
+    takeId: nativeTakeId,
+    files: {
+      dryWav: nativeNames.dryWav,
+      processedWav: nativeNames.processedWav,
+      toneSnapshot: null,
+    },
+    recording: result,
+    toneSnapshotText: null,
+  });
+  const nativeRestored = await importSessionRecordingFiles([
+    nameBlob(new Blob([nativeManifest.manifestText], { type: "application/json" }),
+      nativeManifest.manifestFilename),
+    nameBlob(result.dryBlob.slice(0, result.dryBlob.size, "audio/wav"),
+      nativeNames.dryWav),
+    nameBlob(result.processedBlob.slice(0, result.processedBlob.size, "audio/wav"),
+      nativeNames.processedWav),
+  ]);
+  if (nativeRestored.takeId !== nativeTakeId || nativeRestored.toneBlob !== null ||
+      nativeRestored.toneSnapshotText !== null || sessionRecordToneApplyButton.hidden !== true ||
+      !sessionRecordToneApplyButton.disabled || !sessionRecordTake ||
+      sessionRecordTake.takeId !== nativeTakeId || sessionRecordTake.toneBlob !== null ||
+      !sessionRecordToneDownload.hidden ||
+      !sessionRecordManifestDownload.download.endsWith(".json")) {
+    throw new Error("A native tone-free paired take did not import with honest tone omission and disabled tone apply.");
+  }
+
   await sessionRecordProjectRefreshTask;
   if (sessionRecordProjectRows.length !== 0 ||
       !sessionRecordTake || sessionRecordProjectCreateButton.disabled) {
@@ -51566,24 +51602,15 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
   const seedNames = createSessionTakeFileNames(
     new Date().toISOString().replaceAll(":", "-"), seedTakeId,
   );
-  const seedToneText = completeSessionToneSnapshot(
-    createRecordingToneSnapshot(seedTakeId, new Date().toISOString()), {
-      frames: result.frames,
-      sampleRate: result.sampleRate,
-      dryChannels: result.dryChannels,
-      channels: result.channels,
-      droppedFrames: result.droppedFrames,
-    },
-  );
   const seedManifest = createSessionTakeManifest({
     takeId: seedTakeId,
     files: {
       dryWav: seedNames.dryWav,
       processedWav: seedNames.processedWav,
-      toneSnapshot: seedNames.toneSnapshot,
+      toneSnapshot: null,
     },
     recording: result,
-    toneSnapshotText: seedToneText,
+    toneSnapshotText: null,
   });
   const seedTake = {
     takeId: seedTakeId,
@@ -51597,8 +51624,7 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
       result.processedBlob.slice(0, result.processedBlob.size, "audio/wav"),
       seedNames.processedWav,
     ),
-    toneBlob: nameBlob(new Blob([seedToneText], { type: "application/json" }),
-      seedNames.toneSnapshot),
+    toneBlob: null,
   };
   const seedDocument = createSessionProjectDocument({
     sessionId: seedSessionId,
@@ -51669,7 +51695,8 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
       attachedSegment.frames !== result.frames || !attachedTake ||
       attachedTake.dryBlob.size !== sessionRecordTake.dryBlob.size ||
       attachedTake.processedBlob.size !== sessionRecordTake.processedBlob.size ||
-      attachedTake.toneBlob.size !== sessionRecordTake.toneBlob.size ||
+      attachedTake.toneBlob !== null ||
+      (attachedTake.toneBlob?.size ?? 0) !== (sessionRecordTake.toneBlob?.size ?? 0) ||
       attachedTake.manifestBlob.size !== sessionRecordTake.manifestBlob.size) {
     throw new Error("The main recorder did not append and reload the paired take on the selected guitar lane.");
   }
@@ -51687,6 +51714,7 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
       createdSegment.timeline_start_frame !== 0 ||
       createdSegment.frames !== result.frames ||
       !createdProject?.takeFiles.has(sessionRecordTake.takeId) ||
+      createdProject.takeFiles.get(sessionRecordTake.takeId).toneBlob !== null ||
       sessionRecordProjectRows.length !== 2) {
     throw new Error("Create project from take did not save and reload a complete Guitar 1 project.");
   }
@@ -51776,9 +51804,15 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
   }
   globalBypass.checked = false;
   inputMute.checked = false;
+  globalBypass.dispatchEvent(new Event("change", { bubbles: true }));
+  inputMute.dispatchEvent(new Event("change", { bubbles: true }));
   setCleanBoostUi(6);
-  microphoneCleanBoostControl.checked = false;
-  microphoneCleanBoostControl.dispatchEvent(new Event("change", { bubbles: true }));
+  workletNode.port.postMessage({ type: "clean-boost", value: 6 });
+  effectCheckboxes.forEach((box, index) => {
+    box.checked = false;
+    workletNode.port.postMessage({ type: "enable", index, value: false });
+  });
+  await waitForBrowserSmokeWorkletBarrier(false);
 
   const microphoneStartedAt = performance.now();
   sessionRecordButton.click();

@@ -42,9 +42,11 @@ export function createSessionProjectFromTake(take, sessionId = globalThis.crypto
       typeof take.takeId !== "string" || !Number.isSafeInteger(take.frames) ||
       !Number.isSafeInteger(take.sampleRate) ||
       !(take.manifestBlob instanceof Blob) || !(take.dryBlob instanceof Blob) ||
-      !(take.processedBlob instanceof Blob) || !(take.toneBlob instanceof Blob) ||
+      !(take.processedBlob instanceof Blob) ||
+      (take.toneBlob !== null && !(take.toneBlob instanceof Blob)) ||
       typeof take.manifestBlob.name !== "string" || typeof take.dryBlob.name !== "string" ||
-      typeof take.processedBlob.name !== "string" || typeof take.toneBlob.name !== "string") {
+      typeof take.processedBlob.name !== "string" ||
+      (take.toneBlob !== null && typeof take.toneBlob.name !== "string")) {
     throw new TypeError("Create a session project from one validated local take first.");
   }
   const knownTakes = new Map([[take.takeId, {

@@ -39,6 +39,10 @@ function scene() {
     },
     cleanBoostDb: 3.5,
     parameters: {
+      delay: {
+        time_ms: 420, feedback: 0.3, mix: 0.2, tempo_sync: false,
+        bpm: 120, division: 4, stereo_wet_width: 0.75,
+      },
       "dattorro-reverb": {
         mode: "plate", time_seconds: 2.4, predelay_ms: 18,
         color_percent: 50, mix_percent: 24,
@@ -90,6 +94,7 @@ test("pairs an immutable recording-start tone snapshot with exact take dimension
   assert.equal(completed.tone.output_dsp.reverb.mode, "room");
   assert.equal(completed.tone.output_dsp.spread.offset_ms, 15);
   assert.equal(completed.tone.parameters["tone-tilt"].gain_db, -1.25);
+  assert.equal(completed.tone.parameters.delay.stereo_wet_width, 0.75);
   assert.deepEqual(completed.capture, {
     frames: 12345,
     dropped_frames: 7,
@@ -150,31 +155,32 @@ test("projects only a strictly validated snapshot for the exact current browser 
     id: SESSION_TONE_EFFECT_CATALOG_ID,
     version: SESSION_TONE_EFFECT_CATALOG_VERSION,
     slotCount: 3,
-    sceneSchemaVersion: 18,
+    sceneSchemaVersion: 19,
   });
   assert.equal(scene.name, "Recording start");
-  assert.equal(scene.source_schema_version, 18);
+  assert.equal(scene.source_schema_version, 19);
   assert.deepEqual(scene.enabled, [true, false, true]);
   assert.equal(scene.cleanBoostDb, 3.5);
   assert.equal(scene.outputDsp.delay.time_ms, 350);
   assert.equal(scene.parameters["tone-tilt"].gain_db, -1.25);
+  assert.equal(scene.parameters.delay.stereo_wet_width, 0.75);
   assert.throws(() => parseSessionToneSnapshotForApply(completedText, {
     id: SESSION_TONE_EFFECT_CATALOG_ID,
     version: SESSION_TONE_EFFECT_CATALOG_VERSION + 1,
     slotCount: 3,
-    sceneSchemaVersion: 18,
+    sceneSchemaVersion: 19,
   }), /catalog is unsupported/);
   assert.throws(() => parseSessionToneSnapshotForApply(completedText, {
     id: SESSION_TONE_EFFECT_CATALOG_ID,
     version: SESSION_TONE_EFFECT_CATALOG_VERSION,
     slotCount: 4,
-    sceneSchemaVersion: 18,
+    sceneSchemaVersion: 19,
   }), /catalog is unsupported/);
   assert.throws(() => parseSessionToneSnapshotForApply(completedText, {
     id: "other.browser-effect-slots",
     version: SESSION_TONE_EFFECT_CATALOG_VERSION,
     slotCount: 3,
-    sceneSchemaVersion: 18,
+    sceneSchemaVersion: 19,
   }), /catalog is unsupported/);
 });
 
@@ -190,7 +196,7 @@ test("rejects unsupported snapshot fields instead of silently filtering them dur
     id: SESSION_TONE_EFFECT_CATALOG_ID,
     version: SESSION_TONE_EFFECT_CATALOG_VERSION,
     slotCount: 3,
-    sceneSchemaVersion: 18,
+    sceneSchemaVersion: 19,
   };
   const unknownOutputSetting = structuredClone(completed);
   unknownOutputSetting.tone.output_dsp.delay.unknown_field = 1;

@@ -6,6 +6,7 @@ const MAX_SNAPSHOT_BYTES = 128 * 1024;
 const SAFE_KEYS = new Set([
   "enabled", "type", "modulation", "voices", "chorus", "tremolo", "phaser", "flanger",
   "rate_hz", "depth_percent", "level_percent", "time_ms", "feedback",
+  "stereo_wet_width",
   "feedback_percent",
   "mix_percent", "reverb", "mode", "time_seconds", "predelay_ms",
   "color_percent", "spread", "offset_ms", "wobble_percent", "crossover_hz",

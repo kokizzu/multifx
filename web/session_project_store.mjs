@@ -120,9 +120,9 @@ async function withDatabase(databaseName, indexedDBFactory, callback) {
 function normalizeTake(input) {
   exactFields(input, TAKE_INPUT_FIELDS, "Session take attachment");
   assertUuid(input.takeId, "Take ID");
-  const restoredPromise = restoreSessionTakeFiles([
-    input.manifestBlob, input.dryBlob, input.processedBlob, input.toneBlob,
-  ]);
+  const selectedFiles = [input.manifestBlob, input.dryBlob, input.processedBlob];
+  if (input.toneBlob !== null) selectedFiles.push(input.toneBlob);
+  const restoredPromise = restoreSessionTakeFiles(selectedFiles);
   return restoredPromise.then((restored) => {
     if (restored.takeId !== input.takeId) {
       throw new TypeError("Session take attachment does not match its manifest ID.");
@@ -132,7 +132,7 @@ function normalizeTake(input) {
       manifestFilename: restored.manifestBlob.name,
       dryFilename: restored.dryBlob.name,
       processedFilename: restored.processedBlob.name,
-      toneFilename: restored.toneBlob.name,
+      toneFilename: restored.toneBlob?.name ?? null,
       manifestBlob: restored.manifestBlob,
       dryBlob: restored.dryBlob,
       processedBlob: restored.processedBlob,
@@ -199,7 +199,7 @@ async function prepareProject({ document, takeFiles, backingFiles }, updatedAt) 
   let assetBytes = new TextEncoder().encode(documentText).byteLength;
   const takes = normalizedTakes.map(({ take }) => {
     assetBytes += take.manifestBlob.size + take.dryBlob.size + take.processedBlob.size +
-      take.toneBlob.size;
+      (take.toneBlob?.size ?? 0);
     return take;
   });
   const storedBackings = normalizedBackings.map(({ stored }) => {
@@ -380,8 +380,18 @@ function validateStoredProjectShape(value) {
   }
   for (const take of value.takes) {
     exactFields(take, STORED_TAKE_FIELDS, "Stored take attachment");
-    for (const field of ["manifestBlob", "dryBlob", "processedBlob", "toneBlob"]) {
+    for (const field of ["manifestBlob", "dryBlob", "processedBlob"]) {
       assertBlob(take[field], `Stored ${field}`);
+    }
+    if (take.toneBlob === null) {
+      if (take.toneFilename !== null) {
+        throw new TypeError("A missing stored tone snapshot cannot have a filename.");
+      }
+    } else {
+      assertBlob(take.toneBlob, "Stored tone snapshot");
+      if (typeof take.toneFilename !== "string") {
+        throw new TypeError("A stored tone snapshot must have a filename.");
+      }
     }
   }
   for (const backing of value.backingFiles) {
@@ -404,7 +414,8 @@ async function restoreRecord(value) {
     manifestBlob: namedBlob(take.manifestBlob, take.manifestFilename, "Stored manifest"),
     dryBlob: namedBlob(take.dryBlob, take.dryFilename, "Stored dry WAV"),
     processedBlob: namedBlob(take.processedBlob, take.processedFilename, "Stored processed WAV"),
-    toneBlob: namedBlob(take.toneBlob, take.toneFilename, "Stored tone snapshot"),
+    toneBlob: take.toneBlob === null
+      ? null : namedBlob(take.toneBlob, take.toneFilename, "Stored tone snapshot"),
   }));
   const backingFiles = value.backingFiles.map((backing) => ({ ...backing }));
   const prepared = await prepareProject({
@@ -544,7 +555,7 @@ async function appendTakeToProjectLane(store, input) {
       restoredTake.manifestBlob.size !== normalized.take.manifestBlob.size ||
       restoredTake.dryBlob.size !== normalized.take.dryBlob.size ||
       restoredTake.processedBlob.size !== normalized.take.processedBlob.size ||
-      restoredTake.toneBlob.size !== normalized.take.toneBlob.size) {
+      (restoredTake.toneBlob?.size ?? 0) !== (normalized.take.toneBlob?.size ?? 0)) {
     throw new TypeError("The attached take did not survive session reload validation.");
   }
   return reloaded;

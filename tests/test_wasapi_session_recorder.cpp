@@ -2,6 +2,8 @@
 #include "tabletfx/audio/wasapi_session_recorder.hpp"
 #include "tabletfx/wav.hpp"
 
+#include "json.hpp"
+
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -10,6 +12,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <new>
 #include <string>
 #include <vector>
@@ -50,6 +54,13 @@ using Callback = tabletfx::audio::WasapiSessionRecordingCallbackContext;
 using State = tabletfx::audio::WasapiSessionRecorderState;
 using Id = tabletfx::audio::WasapiLiveEffectId;
 using Runtime = tabletfx::audio::WasapiRuntimeInfo;
+using Json = nlohmann::json;
+
+std::string read_text(const std::filesystem::path& path) {
+    std::ifstream file(path, std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(file),
+                       std::istreambuf_iterator<char>());
+}
 
 bool test_ring_overflow_keeps_equal_prefix() {
     tabletfx::audio::PairedAudioSpscRing ring(4U, 2U, 2U);
@@ -115,6 +126,15 @@ bool test_recorder_overflow_exports_shared_prefix() {
                          processed.channels == 2U && dry.frames() == 2U &&
                          processed.frames() == 2U && stats.frames == 2U &&
                          stats.dropped_frames == frames - 2U;
+    bool manifest_matches = false;
+    try {
+        const auto manifest = Json::parse(read_text(recorder.manifest_path()));
+        manifest_matches = manifest.at("audio").at("frames") == 2U &&
+                           manifest.at("capture").at("dropped_frames") == frames - 2U &&
+                           manifest.at("capture").at("truncated") == true;
+    } catch (...) {
+        manifest_matches = false;
+    }
     for (std::size_t sample = 0U; sample < 4U && shared_prefix; ++sample) {
         shared_prefix =
             std::abs(dry.interleaved[sample] - dry_input[sample]) <=
@@ -125,11 +145,42 @@ bool test_recorder_overflow_exports_shared_prefix() {
     const bool recorded =
         expect(completed, "worker completes overflowed paired recording") &&
         expect(shared_prefix,
-               "both WAVs contain the same accepted prefix and dropped suffix");
+               "both WAVs contain the same accepted prefix and dropped suffix") &&
+        expect(manifest_matches,
+               "take manifest records the exact accepted prefix and dropped suffix");
     std::error_code cleanup_error;
     std::filesystem::remove_all(directory, cleanup_error);
     return expect(recorded && !cleanup_error,
                   "overflow recording test cleans up closed temporary files");
+}
+
+bool test_recorder_maximum_duration_reports_dropped_tail() {
+    const auto directory = temp_dir("maximum-duration");
+    Recorder recorder(8U);
+    if (!expect(recorder.configure_route(48000U, 1U, 1U, 2U),
+                "configure a two-frame recorder duration limit")) return false;
+    std::string error;
+    if (!expect(recorder.start_recording(directory, error),
+                "start recorder for maximum-duration metadata test")) return false;
+    constexpr std::array<float, 4U> dry{.1F, .2F, .3F, .4F};
+    constexpr std::array<float, 4U> processed{-.1F, -.2F, -.3F, -.4F};
+    recorder.append_block(dry.data(), 1U, processed.data(), 1U, 4U);
+    const bool completed = recorder.wait_for_completion(std::chrono::seconds(5));
+    const auto stats = recorder.stats();
+    bool manifest_matches = false;
+    try {
+        const auto manifest = Json::parse(read_text(recorder.manifest_path()));
+        manifest_matches = manifest.at("audio").at("frames") == 2U &&
+                           manifest.at("capture").at("dropped_frames") == 2U &&
+                           manifest.at("capture").at("truncated") == true;
+    } catch (...) {
+        manifest_matches = false;
+    }
+    std::error_code cleanup_error;
+    std::filesystem::remove_all(directory, cleanup_error);
+    return expect(completed && stats.frames == 2U && stats.dropped_frames == 2U &&
+                      manifest_matches && !cleanup_error,
+                  "maximum-duration tail is reported in recorder stats and manifest");
 }
 
 bool test_pair_capture_stop_failure_and_equivalence() {
@@ -194,6 +245,8 @@ bool test_pair_capture_stop_failure_and_equivalence() {
                 "worker drains and finalizes after audio stops")) return false;
 
     const auto paths = recorder.output_paths();
+    const auto manifest_path = recorder.manifest_path();
+    const auto project_path = recorder.project_path();
     tabletfx::AudioBuffer dry;
     tabletfx::AudioBuffer wet;
     try {
@@ -203,6 +256,31 @@ bool test_pair_capture_stop_failure_and_equivalence() {
         return expect(false, "dry and processed WAV files are readable");
     }
     const auto stats = recorder.stats();
+    bool metadata_ok = false;
+    try {
+        const auto manifest = Json::parse(read_text(manifest_path));
+        const auto project = Json::parse(read_text(project_path));
+        metadata_ok = manifest.at("format") == "multifx.session-take" &&
+                      manifest.at("schema_version") == 2 &&
+                      manifest.at("files").at("dry_wav") == paths[0].filename().string() &&
+                      manifest.at("files").at("processed_wav") == paths[1].filename().string() &&
+                      manifest.at("files").at("tone_snapshot").is_null() &&
+                      manifest.at("audio").at("sample_rate_hz") == 48000U &&
+                      manifest.at("audio").at("frames") == blocks * 128U &&
+                      manifest.at("capture").at("dropped_frames") == 0U &&
+                      project.at("format") == "multifx.session-project" &&
+                      project.at("schema_version") == 1 &&
+                      project.at("sample_rate_hz") == 48000U &&
+                      project.at("duration_frames") == blocks * 128U &&
+                      project.at("takes").size() == 1U &&
+                      project.at("takes")[0].at("manifest_filename") ==
+                          manifest_path.filename().string() &&
+                      project.at("segments").size() == 1U &&
+                      project.at("segments")[0].at("track_id") == "guitar-1" &&
+                      project.at("segments")[0].at("frames") == blocks * 128U;
+    } catch (...) {
+        metadata_ok = false;
+    }
     bool quantization_ok = true;
     for (std::size_t i = 0U; i < blocks * samples; ++i) {
         quantization_ok = quantization_ok &&
@@ -220,6 +298,9 @@ bool test_pair_capture_stop_failure_and_equivalence() {
                "both outputs have aligned 48 kHz stereo frames") &&
         expect(quantization_ok,
                "files contain input/output samples within PCM16 quantization") &&
+        expect(metadata_ok && std::filesystem::is_regular_file(manifest_path) &&
+                   std::filesystem::is_regular_file(project_path),
+               "version 2 take manifest and version 1 Guitar 1 project match the WAV pair") &&
         expect(std::filesystem::file_size(paths[0]) == file_bytes &&
                    std::filesystem::file_size(paths[1]) == file_bytes,
                "WAV file lengths match PCM16 header plus exact frame payload") &&
@@ -366,6 +447,7 @@ void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); 
 int main() {
     if (!test_ring_overflow_keeps_equal_prefix()) return 1;
     if (!test_recorder_overflow_exports_shared_prefix()) return 1;
+    if (!test_recorder_maximum_duration_reports_dropped_tail()) return 1;
     if (!test_pair_capture_stop_failure_and_equivalence()) return 1;
     if (!benchmark_callback_capture()) return 1;
     std::puts("WASAPI paired session recorder tests passed.");

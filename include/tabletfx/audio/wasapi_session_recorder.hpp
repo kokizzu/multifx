@@ -127,6 +127,8 @@ public:
     }
     [[nodiscard]] std::string error_message() const;
     [[nodiscard]] std::array<std::filesystem::path, 2U> output_paths() const;
+    [[nodiscard]] std::filesystem::path manifest_path() const;
+    [[nodiscard]] std::filesystem::path project_path() const;
 
 private:
     class Writer;
@@ -154,6 +156,8 @@ private:
     std::atomic<std::uint64_t> worker_write_nanoseconds_{0U};
     std::string error_message_;
     std::array<std::filesystem::path, 2U> output_paths_{};
+    std::filesystem::path manifest_path_;
+    std::filesystem::path project_path_;
 };
 
 struct WasapiSessionRecordingCallbackContext {

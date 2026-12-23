@@ -1,14 +1,20 @@
 #include "tabletfx/audio/wasapi_session_recorder.hpp"
 
+#include "json.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cerrno>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <iomanip>
 #include <limits>
+#include <random>
+#include <sstream>
 #include <stdexcept>
 #include <system_error>
+#include <ctime>
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -32,6 +38,49 @@ namespace {
 constexpr std::uint32_t kGraphSampleRateHz = 48000U;
 constexpr std::size_t kWorkerBatchFrames = 1024U;
 constexpr std::size_t kWriterBufferBytes = 16384U;
+using Json = nlohmann::json;
+
+[[nodiscard]] std::string utc_timestamp() {
+    const auto now = std::chrono::system_clock::now();
+    const auto whole_seconds = std::chrono::time_point_cast<std::chrono::seconds>(now);
+    const auto milliseconds = std::chrono::duration_cast<std::chrono::milliseconds>(
+                                  now - whole_seconds)
+                                  .count();
+    const std::time_t time = std::chrono::system_clock::to_time_t(whole_seconds);
+    std::tm utc{};
+#ifdef _WIN32
+    if (gmtime_s(&utc, &time) != 0) {
+        throw std::runtime_error("Could not format the UTC take timestamp");
+    }
+#else
+    if (gmtime_r(&time, &utc) == nullptr) {
+        throw std::runtime_error("Could not format the UTC take timestamp");
+    }
+#endif
+    std::ostringstream output;
+    output << std::put_time(&utc, "%Y-%m-%dT%H-%M-%S") << '.'
+           << std::setfill('0') << std::setw(3) << milliseconds << 'Z';
+    return output.str();
+}
+
+[[nodiscard]] std::string random_uuid_v4() {
+    std::random_device random;
+    std::array<std::uint8_t, 16U> bytes{};
+    for (auto& byte : bytes) byte = static_cast<std::uint8_t>(random());
+    bytes[6] = static_cast<std::uint8_t>((bytes[6] & 0x0fU) | 0x40U);
+    bytes[8] = static_cast<std::uint8_t>((bytes[8] & 0x3fU) | 0x80U);
+    constexpr char digits[] = "0123456789abcdef";
+    std::string value;
+    value.reserve(36U);
+    for (std::size_t index = 0U; index < bytes.size(); ++index) {
+        if (index == 4U || index == 6U || index == 8U || index == 10U) {
+            value.push_back('-');
+        }
+        value.push_back(digits[bytes[index] >> 4U]);
+        value.push_back(digits[bytes[index] & 0x0fU]);
+    }
+    return value;
+}
 
 [[nodiscard]] bool is_power_of_two(const std::size_t value) noexcept {
     return value >= 2U && (value & (value - 1U)) == 0U;
@@ -197,13 +246,16 @@ std::uint32_t PairedAudioSpscRing::queued_frames() const noexcept {
 class WasapiSessionRecorder::Writer final {
 public:
     Writer(std::FILE* dry_file, std::FILE* processed_file,
-           std::array<std::filesystem::path, 2U> partial_paths,
-           std::array<std::filesystem::path, 2U> final_paths,
+           std::array<std::filesystem::path, 4U> partial_paths,
+           std::array<std::filesystem::path, 4U> final_paths,
+           std::string take_id, std::string session_id,
            const std::uint32_t rate, const std::uint16_t dry_channels,
            const std::uint16_t processed_channels)
         : files_{dry_file, processed_file},
           partial_paths_(std::move(partial_paths)),
-          final_paths_(std::move(final_paths)), rate_(rate),
+          final_paths_(std::move(final_paths)), take_id_(std::move(take_id)),
+          session_id_(std::move(session_id)),
+          rate_(rate),
           channels_{dry_channels, processed_channels} {}
 
     ~Writer() { close_files(); }
@@ -215,29 +267,42 @@ public:
         const std::filesystem::path& directory, const std::uint32_t rate,
         const std::uint16_t dry_channels,
         const std::uint16_t processed_channels, std::string& error) {
-        const auto stamp = std::chrono::duration_cast<std::chrono::microseconds>(
-                               std::chrono::system_clock::now().time_since_epoch())
-                               .count();
         for (unsigned attempt = 0U; attempt < 1000U; ++attempt) {
-            const std::string base = "multifx-session-" + std::to_string(stamp) +
-                                     "-" + std::to_string(attempt);
-            std::array<std::filesystem::path, 2U> partial{
-                directory / (base + "-dry.wav.partial"),
-                directory / (base + "-processed.wav.partial")};
-            std::array<std::filesystem::path, 2U> final{
-                directory / (base + "-dry.wav"),
-                directory / (base + "-processed.wav")};
-            std::error_code exists_error;
-            const bool dry_exists =
-                std::filesystem::exists(final[0], exists_error);
-            const bool processed_exists =
-                !exists_error &&
-                std::filesystem::exists(final[1], exists_error);
-            if (exists_error) {
-                error = "Could not inspect paired recording destination paths";
+            std::string timestamp;
+            std::string take_id;
+            std::string session_id;
+            try {
+                timestamp = utc_timestamp();
+                take_id = random_uuid_v4();
+                session_id = random_uuid_v4();
+            } catch (const std::exception& exception) {
+                error = std::string("Could not create take identity: ") +
+                        exception.what();
                 return {};
             }
-            if (dry_exists || processed_exists) {
+            const std::string take_base = timestamp + "-" + take_id;
+            const std::string dry_name = "multifx-dry-" + take_base + ".wav";
+            const std::string processed_name =
+                "multifx-processed-" + take_base + ".wav";
+            const std::string manifest_name =
+                "multifx-session-" + take_base + ".json";
+            const std::string project_name =
+                "multifx-project-" + timestamp + "-" + session_id + ".json";
+            std::array<std::filesystem::path, 4U> final{
+                directory / dry_name, directory / processed_name,
+                directory / manifest_name, directory / project_name};
+            std::array<std::filesystem::path, 4U> partial = final;
+            for (auto& path : partial) path += ".partial";
+            bool collision = false;
+            for (const auto& path : final) {
+                std::error_code exists_error;
+                if (std::filesystem::exists(path, exists_error)) collision = true;
+                if (exists_error) {
+                    error = "Could not inspect paired recording destination paths";
+                    return {};
+                }
+            }
+            if (collision) {
                 continue;
             }
             std::FILE* dry = open_exclusive(partial[0]);
@@ -256,8 +321,9 @@ public:
                 return {};
             }
             auto writer = std::unique_ptr<Writer>(new Writer(
-                dry, processed, std::move(partial), std::move(final), rate,
-                dry_channels, processed_channels));
+                dry, processed, std::move(partial), std::move(final),
+                std::move(take_id), std::move(session_id), rate, dry_channels,
+                processed_channels));
             if (!writer->initialize(error)) return {};
             return writer;
         }
@@ -310,8 +376,16 @@ public:
         return true;
     }
 
-    [[nodiscard]] bool finalize(std::array<std::filesystem::path, 2U>& outputs,
-                                std::string& error) noexcept {
+    [[nodiscard]] bool finalize(
+        std::array<std::filesystem::path, 2U>& outputs,
+        std::filesystem::path& manifest_path,
+        std::filesystem::path& project_path,
+        const std::uint32_t dropped_frames, std::string& error) noexcept {
+        if (frames_ == 0U) {
+            error = "Cannot publish an empty session take";
+            close_files();
+            return false;
+        }
         bool headers_ok = true;
         for (std::size_t track = 0U; track < files_.size(); ++track) {
             headers_ok = write_pcm16_wav_header(files_[track], rate_,
@@ -325,11 +399,57 @@ public:
             return false;
         }
         close_files();
-        if (!publish_pair()) {
-            error = "Could not publish both WAVs without overwriting an existing file";
+        try {
+            const Json manifest = {
+                {"format", "multifx.session-take"},
+                {"schema_version", 2},
+                {"take_id", take_id_},
+                {"files", {{"dry_wav", final_paths_[0].filename().string()},
+                            {"processed_wav", final_paths_[1].filename().string()},
+                            {"tone_snapshot", nullptr}}},
+                {"audio", {{"sample_rate_hz", rate_}, {"frames", frames_},
+                            {"dry_channels", channels_[0]},
+                            {"processed_channels", channels_[1]},
+                            {"encoding", "pcm_s16le"}}},
+                {"capture", {{"dropped_frames", dropped_frames},
+                              {"truncated", dropped_frames > 0U}}},
+            };
+            const Json project = {
+                {"format", "multifx.session-project"},
+                {"schema_version", 1},
+                {"session_id", session_id_},
+                {"sample_rate_hz", rate_},
+                {"duration_frames", frames_},
+                {"takes", Json::array({{{"take_id", take_id_},
+                                         {"manifest_filename",
+                                          final_paths_[2].filename().string()},
+                                         {"frames", frames_}}})},
+                {"segments", Json::array({{{"take_id", take_id_},
+                                            {"track_id", "guitar-1"},
+                                            {"timeline_start_frame", 0},
+                                            {"source_start_frame", 0},
+                                            {"frames", frames_}}})},
+            };
+            if (!write_sidecar(partial_paths_[2], manifest.dump(2), error) ||
+                !write_sidecar(partial_paths_[3], project.dump(2), error)) {
+                close_files();
+                return false;
+            }
+        } catch (const std::exception& exception) {
+            error = std::string("Could not encode session metadata: ") +
+                    exception.what();
+            return false;
+        } catch (...) {
+            error = "Could not encode session metadata";
             return false;
         }
-        outputs = final_paths_;
+        if (!publish_files()) {
+            error = "Could not publish the paired take and session files without overwriting an existing file";
+            return false;
+        }
+        outputs = {final_paths_[0], final_paths_[1]};
+        manifest_path = final_paths_[2];
+        project_path = final_paths_[3];
         return true;
     }
 
@@ -356,32 +476,59 @@ private:
         }
     }
 
-    [[nodiscard]] bool publish_pair() noexcept {
-#ifdef _WIN32
-        if (!MoveFileW(partial_paths_[0].c_str(), final_paths_[0].c_str())) {
+    [[nodiscard]] bool write_sidecar(const std::filesystem::path& path,
+                                     const std::string& text,
+                                     std::string& error) noexcept {
+        std::FILE* file = open_exclusive(path);
+        if (file == nullptr) {
+            error = "Could not exclusively create a session metadata partial file";
             return false;
         }
-        if (!MoveFileW(partial_paths_[1].c_str(), final_paths_[1].c_str())) {
-            (void)DeleteFileW(final_paths_[0].c_str());
+        const bool written = std::fwrite(text.data(), 1U, text.size(), file) ==
+                                 text.size() &&
+                             std::fflush(file) == 0 && std::ferror(file) == 0;
+        const bool closed = std::fclose(file) == 0;
+        if (!written || !closed) {
+            error = "Could not write a session metadata partial file";
+            return false;
+        }
+        return true;
+    }
+
+    [[nodiscard]] bool publish_files() noexcept {
+#ifdef _WIN32
+        std::size_t moved = 0U;
+        for (; moved < final_paths_.size(); ++moved) {
+            if (MoveFileW(partial_paths_[moved].c_str(),
+                          final_paths_[moved].c_str())) continue;
+            while (moved > 0U) {
+                --moved;
+                (void)MoveFileW(final_paths_[moved].c_str(),
+                                partial_paths_[moved].c_str());
+            }
             return false;
         }
 #else
-        if (::link(partial_paths_[0].c_str(), final_paths_[0].c_str()) != 0) {
+        std::size_t linked = 0U;
+        for (; linked < final_paths_.size(); ++linked) {
+            if (::link(partial_paths_[linked].c_str(),
+                       final_paths_[linked].c_str()) == 0) continue;
+            while (linked > 0U) {
+                --linked;
+                (void)::unlink(final_paths_[linked].c_str());
+            }
             return false;
         }
-        if (::link(partial_paths_[1].c_str(), final_paths_[1].c_str()) != 0) {
-            (void)::unlink(final_paths_[0].c_str());
-            return false;
-        }
-        (void)::unlink(partial_paths_[0].c_str());
-        (void)::unlink(partial_paths_[1].c_str());
+        for (const auto& path : partial_paths_) (void)::unlink(path.c_str());
 #endif
         return true;
     }
 
     std::array<std::FILE*, 2U> files_{};
-    std::array<std::filesystem::path, 2U> partial_paths_{};
-    std::array<std::filesystem::path, 2U> final_paths_{};
+    std::array<std::filesystem::path, 4U> partial_paths_{};
+    std::array<std::filesystem::path, 4U> final_paths_{};
+    std::string take_id_;
+    std::string session_id_;
     std::uint32_t rate_ = 0U;
     std::array<std::uint16_t, 2U> channels_{};
     std::uint32_t frames_ = 0U;
@@ -470,6 +617,8 @@ bool WasapiSessionRecorder::start_recording(
         std::lock_guard lock(control_mutex_);
         error_message_.clear();
         output_paths_ = {};
+        manifest_path_.clear();
+        project_path_.clear();
     }
     state_.store(WasapiSessionRecorderState::starting,
                  std::memory_order_release);
@@ -558,14 +707,15 @@ void WasapiSessionRecorder::append_block(
     frames_written_.store(captured + static_cast<std::uint32_t>(accepted),
                           std::memory_order_relaxed);
     if (accepted < requested) {
-        dropped_frames_.fetch_add(requested -
-                                      static_cast<std::uint32_t>(accepted),
+        dropped_frames_.fetch_add(frames - static_cast<std::uint32_t>(accepted),
                                   std::memory_order_relaxed);
         state_.store(WasapiSessionRecorderState::sealed,
                      std::memory_order_release);
         return;
     }
     if (requested < frames) {
+        dropped_frames_.fetch_add(frames - requested,
+                                  std::memory_order_relaxed);
         state_.store(WasapiSessionRecorderState::sealed,
                      std::memory_order_release);
         return;
@@ -611,6 +761,16 @@ WasapiSessionRecorder::output_paths() const {
     return output_paths_;
 }
 
+std::filesystem::path WasapiSessionRecorder::manifest_path() const {
+    std::lock_guard lock(control_mutex_);
+    return manifest_path_;
+}
+
+std::filesystem::path WasapiSessionRecorder::project_path() const {
+    std::lock_guard lock(control_mutex_);
+    return project_path_;
+}
+
 void WasapiSessionRecorder::worker_main() noexcept {
     for (;;) {
         const auto current = state_.load(std::memory_order_acquire);
@@ -649,9 +809,13 @@ void WasapiSessionRecorder::worker_main() noexcept {
             state_.store(WasapiSessionRecorderState::finalizing,
                          std::memory_order_release);
             std::array<std::filesystem::path, 2U> outputs;
+            std::filesystem::path manifest_path;
+            std::filesystem::path project_path;
             std::string error;
             const auto finalize_started = std::chrono::steady_clock::now();
-            if (!writer_->finalize(outputs, error)) {
+            if (!writer_->finalize(
+                    outputs, manifest_path, project_path,
+                    dropped_frames_.load(std::memory_order_relaxed), error)) {
                 const auto elapsed =
                     std::chrono::steady_clock::now() - finalize_started;
                 worker_write_nanoseconds_.fetch_add(
@@ -672,6 +836,8 @@ void WasapiSessionRecorder::worker_main() noexcept {
             {
                 std::lock_guard lock(control_mutex_);
                 output_paths_ = std::move(outputs);
+                manifest_path_ = std::move(manifest_path);
+                project_path_ = std::move(project_path);
             }
             state_.store(WasapiSessionRecorderState::complete,
                          std::memory_order_release);

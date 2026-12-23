@@ -114,6 +114,33 @@ async function makeValidatedTake() {
   ]);
 }
 
+async function makeNativeValidatedTake() {
+  const names = createSessionTakeFileNames("2026-12-21T12-34-57.789Z", TAKE_ID);
+  const recording = {
+    frames: FRAMES,
+    sampleRate: SAMPLE_RATE,
+    dryChannels: 1,
+    channels: 2,
+    droppedFrames: 0,
+  };
+  const manifest = createSessionTakeManifest({
+    takeId: TAKE_ID,
+    files: {
+      dryWav: names.dryWav,
+      processedWav: names.processedWav,
+      toneSnapshot: null,
+    },
+    recording,
+    toneSnapshotText: null,
+  });
+  return restoreSessionTakeFiles([
+    namedBlob(new Blob([manifest.manifestText]), manifest.manifestFilename),
+    namedBlob(makeWav([0.01, -0.02, 0.03, -0.04], 1), names.dryWav),
+    namedBlob(makeWav([0.01, -0.01, 0.02, -0.02, 0.03, -0.03, 0.04, -0.04], 2),
+      names.processedWav),
+  ]);
+}
+
 test("validated take creates a full-range guitar-1 project with its four attachments", async () => {
   const take = await makeValidatedTake();
   const project = createSessionProjectFromTake(take, SESSION_ID);
@@ -131,6 +158,23 @@ test("validated take creates a full-range guitar-1 project with its four attachm
   assert.equal(project.takeFiles[0].takeId, TAKE_ID);
   assert.strictEqual(project.takeFiles[0].processedBlob, take.processedBlob);
   assert.deepEqual(project.backingFiles, []);
+});
+
+test("native take without tone metadata creates a full-range project with honest omission", async () => {
+  const take = await makeNativeValidatedTake();
+  const project = createSessionProjectFromTake(take, SESSION_ID);
+
+  assert.equal(project.document.session_id, SESSION_ID);
+  assert.deepEqual(project.document.segments, [{
+    take_id: TAKE_ID,
+    track_id: "guitar-1",
+    timeline_start_frame: 0,
+    source_start_frame: 0,
+    frames: FRAMES,
+  }]);
+  assert.equal(project.takeFiles.length, 1);
+  assert.strictEqual(project.takeFiles[0].toneBlob, null);
+  assert.strictEqual(project.takeFiles[0].processedBlob, take.processedBlob);
 });
 
 test("frame range parser uses ordered half-open integer frames within the session", () => {

@@ -1714,7 +1714,9 @@ int main(int argc, char** argv) {
                       << " B; worker conversion/write "
                       << recorder_stats.worker_write_ms << " ms.\n"
                       << "  dry: " << paths[0].string() << '\n'
-                      << "  processed: " << paths[1].string() << '\n';
+                      << "  processed: " << paths[1].string() << '\n'
+                      << "  manifest: " << session_recorder.manifest_path().string() << '\n'
+                      << "  project: " << session_recorder.project_path().string() << '\n';
             session_recording_completion_reported = true;
         } else if (recorder_state == WasapiSessionRecorderState::failed &&
                    !session_recording_completion_reported) {
@@ -2154,7 +2156,9 @@ int main(int argc, char** argv) {
                   << " B; worker conversion/write "
                   << recorder_stats.worker_write_ms << " ms.\n"
                   << "  dry: " << paths[0].string() << '\n'
-                  << "  processed: " << paths[1].string() << '\n';
+                  << "  processed: " << paths[1].string() << '\n'
+                  << "  manifest: " << session_recorder.manifest_path().string() << '\n'
+                  << "  project: " << session_recorder.project_path().string() << '\n';
     } else if (session_recorder.state() == WasapiSessionRecorderState::failed &&
                !session_recording_completion_reported) {
         std::cerr << "Paired recording failed: "

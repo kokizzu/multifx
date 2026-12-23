@@ -1,7 +1,8 @@
 import { inspectPcm16WavBlob } from "./session_recorder_wav.mjs";
 
 const FORMAT = "multifx.session-take";
-const VERSION = 1;
+const VERSION_WITH_TONE = 1;
+const VERSION_WITHOUT_TONE = 2;
 const MAX_MANIFEST_BYTES = 16 * 1024;
 const MAX_TONE_SNAPSHOT_BYTES = 128 * 1024;
 const MAX_RECORD_SECONDS = 300;
@@ -170,14 +171,19 @@ function validateManifest(manifest, manifestFilename) {
   ], [], "Take manifest");
   assertUuid(manifest.take_id);
   const timestamp = timestampFromManifestFilename(manifestFilename, manifest.take_id);
-  if (manifest.format !== FORMAT || manifest.schema_version !== VERSION) {
+  if (manifest.format !== FORMAT ||
+      (manifest.schema_version !== VERSION_WITH_TONE &&
+       manifest.schema_version !== VERSION_WITHOUT_TONE)) {
     throw new TypeError("Take manifest format or version is unsupported.");
   }
   assertExactFields(manifest.files, ["dry_wav", "processed_wav", "tone_snapshot"], [], "Manifest files");
   const expectedFiles = createSessionTakeFileNames(timestamp, manifest.take_id);
   if (manifest.files.dry_wav !== expectedFiles.dryWav ||
       manifest.files.processed_wav !== expectedFiles.processedWav ||
-      manifest.files.tone_snapshot !== expectedFiles.toneSnapshot) {
+      (manifest.schema_version === VERSION_WITH_TONE &&
+       manifest.files.tone_snapshot !== expectedFiles.toneSnapshot) ||
+      (manifest.schema_version === VERSION_WITHOUT_TONE &&
+       manifest.files.tone_snapshot !== null)) {
     throw new TypeError("Manifest file names are unsafe or do not match the take.");
   }
   assertExactFields(manifest.audio, [
@@ -201,21 +207,30 @@ function validateManifest(manifest, manifestFilename) {
       manifest.capture.truncated !== (manifest.capture.dropped_frames > 0)) {
     throw new TypeError("Manifest truncation metadata is inconsistent.");
   }
-  return { timestamp, takeId: manifest.take_id };
+  return {
+    timestamp,
+    takeId: manifest.take_id,
+    hasToneSnapshot: manifest.schema_version === VERSION_WITH_TONE,
+  };
 }
 
 export function createSessionTakeManifest({ takeId, files, recording, toneSnapshotText }) {
   assertUuid(takeId);
   assertRecording(recording);
   assertExactFields(files, ["dryWav", "processedWav", "toneSnapshot"], [], "Take filenames");
-  const names = [files.dryWav, files.processedWav, files.toneSnapshot];
-  for (const filename of names) assertLocalFilename(filename, "Take filename");
-  const manifestName = names[0].replace(/^multifx-dry-/, "multifx-session-").replace(/\.wav$/i, ".json");
+  for (const filename of [files.dryWav, files.processedWav]) {
+    assertLocalFilename(filename, "Take filename");
+  }
+  const hasToneSnapshot = files.toneSnapshot !== null;
+  if (hasToneSnapshot) assertLocalFilename(files.toneSnapshot, "Take filename");
+  const manifestName = files.dryWav
+    .replace(/^multifx-dry-/, "multifx-session-")
+    .replace(/\.wav$/i, ".json");
   const timestamp = timestampFromManifestFilename(manifestName, takeId);
   const expectedFiles = createSessionTakeFileNames(timestamp, takeId);
   if (files.dryWav !== expectedFiles.dryWav ||
       files.processedWav !== expectedFiles.processedWav ||
-      files.toneSnapshot !== expectedFiles.toneSnapshot) {
+      (hasToneSnapshot && files.toneSnapshot !== expectedFiles.toneSnapshot)) {
     throw new TypeError("Take filenames must be canonical and share the same take ID.");
   }
   const expected = {
@@ -226,15 +241,19 @@ export function createSessionTakeManifest({ takeId, files, recording, toneSnapsh
     channels: recording.channels,
     droppedFrames: recording.droppedFrames,
   };
-  validateToneSnapshotText(toneSnapshotText, expected);
+  if (hasToneSnapshot) {
+    validateToneSnapshotText(toneSnapshotText, expected);
+  } else if (toneSnapshotText !== null) {
+    throw new TypeError("A take without a tone filename cannot contain a tone snapshot.");
+  }
   const manifest = {
     format: FORMAT,
-    schema_version: VERSION,
+    schema_version: hasToneSnapshot ? VERSION_WITH_TONE : VERSION_WITHOUT_TONE,
     take_id: takeId,
     files: {
       dry_wav: files.dryWav,
       processed_wav: files.processedWav,
-      tone_snapshot: files.toneSnapshot,
+      tone_snapshot: hasToneSnapshot ? files.toneSnapshot : null,
     },
     audio: {
       sample_rate_hz: recording.sampleRate,
@@ -274,8 +293,9 @@ function assertNamedBlob(file, label, maximumBytes) {
 }
 
 export async function restoreSessionTakeFiles(selectedFiles) {
-  if (!Array.isArray(selectedFiles) || selectedFiles.length !== 4) {
-    throw new RangeError("Select exactly one manifest, two WAVs, and one tone snapshot.");
+  if (!Array.isArray(selectedFiles) || selectedFiles.length < 3 ||
+      selectedFiles.length > 4) {
+    throw new RangeError("Select exactly one manifest, two WAVs, and its required sidecars.");
   }
   const filenames = new Set();
   for (const file of selectedFiles) {
@@ -298,16 +318,18 @@ export async function restoreSessionTakeFiles(selectedFiles) {
   const identity = validateManifest(manifest, manifestBlob.name);
   const expectedFiles = createSessionTakeFileNames(identity.timestamp, identity.takeId);
   const byName = new Map(selectedFiles.map((file) => [file.name, file]));
-  if (byName.size !== 4 || !byName.has(expectedFiles.dryWav) ||
-      !byName.has(expectedFiles.processedWav) || !byName.has(expectedFiles.toneSnapshot) ||
+  const expectedFileCount = identity.hasToneSnapshot ? 4 : 3;
+  if (byName.size !== expectedFileCount || !byName.has(expectedFiles.dryWav) ||
+      !byName.has(expectedFiles.processedWav) ||
+      (identity.hasToneSnapshot && !byName.has(expectedFiles.toneSnapshot)) ||
       !byName.has(expectedFiles.manifest)) {
     throw new TypeError("Selected files do not match the manifest's take and filenames.");
   }
   const dryBlob = byName.get(expectedFiles.dryWav);
   const processedBlob = byName.get(expectedFiles.processedWav);
-  const toneBlob = byName.get(expectedFiles.toneSnapshot);
-  assertNamedBlob(toneBlob, "Tone snapshot file", MAX_TONE_SNAPSHOT_BYTES);
-  const toneSnapshotText = await toneBlob.text();
+  const toneBlob = identity.hasToneSnapshot
+    ? byName.get(expectedFiles.toneSnapshot) : null;
+  let toneSnapshotText = null;
   const expected = {
     takeId: identity.takeId,
     sampleRate: manifest.audio.sample_rate_hz,
@@ -316,7 +338,11 @@ export async function restoreSessionTakeFiles(selectedFiles) {
     channels: manifest.audio.processed_channels,
     droppedFrames: manifest.capture.dropped_frames,
   };
-  validateToneSnapshotText(toneSnapshotText, expected);
+  if (identity.hasToneSnapshot) {
+    assertNamedBlob(toneBlob, "Tone snapshot file", MAX_TONE_SNAPSHOT_BYTES);
+    toneSnapshotText = await toneBlob.text();
+    validateToneSnapshotText(toneSnapshotText, expected);
+  }
   const [dryAudio, processedAudio] = await Promise.all([
     inspectPcm16WavBlob(dryBlob),
     inspectPcm16WavBlob(processedBlob),

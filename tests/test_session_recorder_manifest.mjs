@@ -130,6 +130,47 @@ test("single-take manifest restores the original file-backed pair and tone sidec
   assert.equal(restored.totalWavBytes, take.dryBlob.size + take.processedBlob.size);
 });
 
+test("version 2 take manifest restores a native paired capture without a tone sidecar", async () => {
+  const take = validTake();
+  const recording = {
+    frames,
+    sampleRate,
+    dryChannels,
+    channels: processedChannels,
+    droppedFrames,
+  };
+  const created = createSessionTakeManifest({
+    takeId,
+    files: {
+      dryWav: take.names.dryWav,
+      processedWav: take.names.processedWav,
+      toneSnapshot: null,
+    },
+    recording,
+    toneSnapshotText: null,
+  });
+  const manifest = JSON.parse(created.manifestText);
+  assert.equal(manifest.schema_version, 2);
+  assert.equal(manifest.files.tone_snapshot, null);
+  const manifestBlob = namedBlob(
+    new Blob([created.manifestText], { type: "application/json" }),
+    created.manifestFilename,
+  );
+  const restored = await restoreSessionTakeFiles([
+    manifestBlob, take.dryBlob, take.processedBlob,
+  ]);
+
+  assert.equal(restored.takeId, takeId);
+  assert.equal(restored.frames, frames);
+  assert.equal(restored.sampleRate, sampleRate);
+  assert.equal(restored.dryChannels, dryChannels);
+  assert.equal(restored.channels, processedChannels);
+  assert.equal(restored.toneBlob, null);
+  assert.equal(restored.toneSnapshotText, null);
+  assert.equal(restored.dryBlob, take.dryBlob);
+  assert.equal(restored.processedBlob, take.processedBlob);
+});
+
 test("take file names are canonical local basenames tied to the take UUID", () => {
   assert.deepEqual(createSessionTakeFileNames(timestamp, takeId), {
     manifest: `multifx-session-${timestamp}-${takeId}.json`,

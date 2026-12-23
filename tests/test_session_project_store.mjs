@@ -231,6 +231,39 @@ function makeTake(takeId = TAKE_ID, timestamp = "2026-12-21T12-34-56.789Z") {
   };
 }
 
+function makeToneFreeTake(takeId = TAKE_ID,
+                          timestamp = "2026-12-21T12-34-57.789Z") {
+  const names = createSessionTakeFileNames(timestamp, takeId);
+  const frames = 4;
+  const recording = {
+    frames,
+    sampleRate: SAMPLE_RATE,
+    dryChannels: 1,
+    channels: 2,
+    droppedFrames: 0,
+  };
+  const manifest = createSessionTakeManifest({
+    takeId,
+    files: {
+      dryWav: names.dryWav,
+      processedWav: names.processedWav,
+      toneSnapshot: null,
+    },
+    recording,
+    toneSnapshotText: null,
+  });
+  return {
+    takeId,
+    manifestBlob: namedBlob(new Blob([manifest.manifestText]), manifest.manifestFilename),
+    dryBlob: namedBlob(makePcm16Wav([100, -200, 300, -400], 1), names.dryWav),
+    processedBlob: namedBlob(
+      makePcm16Wav([100, -100, 200, -200, 300, -300, 400, -400], 2),
+      names.processedWav,
+    ),
+    toneBlob: null,
+  };
+}
+
 function makeFixture({ sessionId = SESSION_ID, includeBacking = true } = {}) {
   const take = makeTake();
   const knownTakes = new Map([[TAKE_ID, {
@@ -315,6 +348,45 @@ test("local store persists a validated v2 document, paired takes, tone snapshot,
     assert.equal(restored.callbackEndpointConversions, 0);
     assert.equal(restored.validationWavHeaderBytesPeak, 32 * 2 * 44);
     assert.deepEqual(await reopened.list(), [saved]);
+  });
+});
+
+test("local store persists and reloads native paired takes without fabricated tone metadata", async (t) => {
+  await withStore(t, async (store, indexedDBFactory) => {
+    const take = makeToneFreeTake();
+    const knownTakes = new Map([[take.takeId, {
+      takeId: take.takeId,
+      manifestFilename: take.manifestBlob.name,
+      sampleRate: SAMPLE_RATE,
+      frames: 4,
+    }]]);
+    const document = createSessionProjectDocument({
+      sessionId: SESSION_ID,
+      sampleRate: SAMPLE_RATE,
+      takeIds: [take.takeId],
+      segments: [{ takeId: take.takeId, trackId: "guitar-1", timelineStartFrame: 0,
+        sourceStartFrame: 0, frames: 4 }],
+    }, knownTakes);
+    const saved = await store.save({
+      document,
+      takeFiles: [take],
+      backingFiles: [],
+    });
+    const reopened = createSessionProjectStore({
+      databaseName: `multifx-session-project-test-${databaseSequence}`,
+      indexedDBFactory,
+    });
+    const restored = await reopened.load(SESSION_ID);
+    const attached = restored.takeFiles.get(TAKE_ID);
+
+    assert.ok(attached);
+    assert.equal(attached.toneBlob, null);
+    assert.equal(attached.toneFilename, null);
+    assert.equal(attached.dryBlob.size, take.dryBlob.size);
+    assert.equal(attached.processedBlob.size, take.processedBlob.size);
+    const documentBytes = new TextEncoder().encode(restored.documentText).byteLength;
+    assert.equal(saved.assetBytes,
+      documentBytes + take.manifestBlob.size + take.dryBlob.size + take.processedBlob.size);
   });
 });
 

@@ -369,6 +369,8 @@ add_library(tabletfx_wasapi_live_processor STATIC
     src/audio/wasapi_preset_graph_processor.cpp
     src/audio/wasapi_session_recorder.cpp)
 target_include_directories(tabletfx_wasapi_live_processor PUBLIC include)
+target_include_directories(tabletfx_wasapi_live_processor SYSTEM PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/third_party/NeuralAmpModelerCore/Dependencies/nlohmann")
 target_link_libraries(tabletfx_wasapi_live_processor PUBLIC tabletfx_core)
 
 add_executable(tabletfx_wasapi_live_processor_tests
@@ -384,6 +386,8 @@ target_link_libraries(tabletfx_wasapi_session_recorder_tests
     PRIVATE tabletfx_wasapi_live_processor)
 target_compile_definitions(tabletfx_wasapi_session_recorder_tests PRIVATE
     TABLETFX_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+target_include_directories(tabletfx_wasapi_session_recorder_tests SYSTEM PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/third_party/NeuralAmpModelerCore/Dependencies/nlohmann")
 
 add_executable(tabletfx_wasapi_pre_pedal_pitch_engine_tests
     tests/test_wasapi_pre_pedal_pitch_engine.cpp)
