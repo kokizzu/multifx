@@ -1,4 +1,5 @@
 #include "tabletfx/effects/multiband_compressor.hpp"
+#include "tabletfx/effects/multiband_compressor_profiles.hpp"
 
 #include <algorithm>
 #include <array>
@@ -12,6 +13,7 @@
 #include <new>
 #include <numeric>
 #include <span>
+#include <string_view>
 #include <vector>
 
 namespace {
@@ -36,6 +38,7 @@ struct Profile {
     bool bypassed = false;
     bool pre_warm_bypass_reference = false;
     bool switch_harmonic_mode = false;
+    std::string_view profile_id;
 };
 
 struct PreWarmBypassState {
@@ -180,7 +183,11 @@ bool run_profile(const Profile& profile) {
     const double mean = std::accumulate(durations.begin(), durations.end(), 0.0) /
                         static_cast<double>(durations.size());
 
-    std::cout << "profile=" << profile.name
+    std::cout << "profile=" << profile.name;
+    if (!profile.profile_id.empty()) {
+        std::cout << " profile_id=" << profile.profile_id;
+    }
+    std::cout
               << " sample_rate_hz=48000 block_frames=128 channels=2"
               << " warmup_callbacks=" << kWarmupCallbacks
               << " measured_callbacks=" << kMeasuredCallbacks
@@ -212,6 +219,92 @@ bool run_profile(const Profile& profile) {
               << " finite_output=" << (finite ? "true" : "false")
               << " checksum=" << checksum << '\n';
     return finite && allocations == 0U;
+}
+
+bool browser_profile_values_match(
+    const tabletfx::MultibandCompressorProfile& profile) {
+    using tabletfx::MultibandBypassMode;
+    using tabletfx::MultibandCrossoverSlope;
+    using tabletfx::MultibandDetector;
+    using tabletfx::multiband_compressor_profiles::browser_parameter_values;
+    using tabletfx::multiband_compressor_profiles::kBrowserParameterValueCount;
+
+    const auto values = browser_parameter_values(profile.parameters);
+    if (values.size() != kBrowserParameterValueCount || values.size() != 38U) {
+        return false;
+    }
+
+    const auto& parameters = profile.parameters;
+    const auto as_flag = [](bool value) { return value ? 1.0F : 0.0F; };
+    bool matches =
+        values[0] == parameters.low_mid_crossover_hz &&
+        values[1] == parameters.mid_high_crossover_hz &&
+        values[2] == (parameters.crossover_slope ==
+                              MultibandCrossoverSlope::TwelveDbPerOctave
+                          ? 0.0F : 1.0F) &&
+        values[3] == as_flag(parameters.auto_attack_release) &&
+        values[28] == parameters.output_level_db &&
+        values[29] == parameters.balance_percent &&
+        values[30] == (parameters.bypass_mode == MultibandBypassMode::Mute
+                           ? 1.0F : 0.0F) &&
+        values[31] == parameters.cross_band_link &&
+        values[32] == as_flag(parameters.low_band_audio_high_pass) &&
+        values[33] == as_flag(parameters.peak_maximize) &&
+        values[34] == parameters.mix;
+    for (std::size_t band_index = 0U;
+         band_index < parameters.bands.size(); ++band_index) {
+        const auto& band = parameters.bands[band_index];
+        const std::size_t offset = 4U + band_index * 8U;
+        matches = matches &&
+            values[offset + 0U] == band.threshold_db &&
+            values[offset + 1U] == band.ratio &&
+            values[offset + 2U] == band.knee_db &&
+            values[offset + 3U] == band.attack_ms &&
+            values[offset + 4U] == band.release_ms &&
+            values[offset + 5U] == band.level_db &&
+            values[offset + 6U] == (band.detector == MultibandDetector::Peak
+                                        ? 0.0F : 1.0F) &&
+            values[offset + 7U] == as_flag(band.muted) &&
+            values[35U + band_index] ==
+                static_cast<float>(band.harmonic_mode);
+    }
+    return matches;
+}
+
+bool run_shipped_profile_bank() {
+    using tabletfx::multiband_compressor_profiles::profile_at;
+    using tabletfx::multiband_compressor_profiles::profiles;
+
+    constexpr std::array<std::string_view, 8U> expected_ids{
+        "neutral-default", "low-anchor", "pick-clarity", "long-sustain",
+        "slap-headroom", "smooth-support", "bright-attack", "parallel-density"};
+    constexpr std::array<std::string_view, 8U> expected_names{
+        "Neutral Default", "Low Anchor", "Pick Clarity", "Long Sustain",
+        "Slap Headroom", "Smooth Support", "Bright Attack", "Parallel Density"};
+    if (profiles().size() != expected_ids.size()) {
+        std::cerr << "Expected exactly eight shipped MBC profiles; found "
+                  << profiles().size() << '\n';
+        return false;
+    }
+
+    bool all_ok = true;
+    for (std::size_t index = 0U; index < expected_ids.size(); ++index) {
+        const auto profile = profile_at(index);
+        if (!profile.has_value() || profile->id != expected_ids[index] ||
+            profile->name != expected_names[index] ||
+            !browser_profile_values_match(*profile)) {
+            std::cerr << "MBC profile bank mapping validation failed at index "
+                      << index << '\n';
+            return false;
+        }
+        all_ok = run_profile({profile->name.data(), profile->parameters,
+                              false, false, false, false, false, profile->id}) &&
+                 all_ok;
+    }
+    std::cout << "MBC profile bank validation=passed profiles="
+              << expected_ids.size()
+              << " values_per_profile=38 mapping=verified\n";
+    return all_ok;
 }
 
 } // namespace
@@ -307,6 +400,7 @@ int main() {
     const bool bypassed_high_pass_ok = run_profile(
         {"bypassed-warm-crossovers-low-band-hpf", bypass_low_band_high_pass,
          false, false, true});
+    const bool shipped_profile_bank_ok = run_shipped_profile_bank();
     return defaults_ok && defaults_external_ok && auto_ok && auto_external_ok &&
                    low_band_audio_high_pass_ok && cross_band_link_ok &&
                    cross_band_link_external_ok && peak_maximize_ok &&
@@ -315,7 +409,8 @@ int main() {
                    harmonic_switch_ok &&
                    bypassed_ok && bypassed_high_pass_ok &&
                    pre_warm_bypass_reference_ok &&
-                   pre_warm_bypass_high_pass_reference_ok
+                   pre_warm_bypass_high_pass_reference_ok &&
+                   shipped_profile_bank_ok
                ? 0
                : 1;
 }

@@ -8495,8 +8495,10 @@ applies its 38 values with one `multiband-compressor` Worklet message, while
 Windows and Linux/JACK materialize candidate parameters and request the
 prepared graph transition. This does not create a separate steady-state
 selector DSP cost. MBC processing still varies with each profile's ordinary
-parameter values. Profile-specific whole-processor CPU, browser message-handler
-cost, and temporary old/new graph overlap memory remain unmeasured.
+parameter values. The eight project profiles now have whole-processor CPU
+measurements below; these reflect MBC's parameter-dependent processing, not a
+selector-only delta. Browser message-handler cost and temporary old/new graph
+overlap memory remain unmeasured.
 
 Linux/JACK exposes `mbc-profiles` and `mbc-profile <STAGE-ID> <PROFILE-ID>`
 on its serialized host-control path. It maps all 38 typed fields into the
@@ -8507,11 +8509,41 @@ changes, and does not rewrite the loaded preset file. The host suite
 handoff: four blocks remain finite and non-silent, adjacent sample steps stay
 below 0.75, callback allocations are zero, and the retired graph is reclaimed
 off callback. The general route reports p95 at 0.02775% of a 2.6667 ms
-callback budget with zero misses; that is not the profile's marginal CPU.
-Existing whole-MBC state is 2,528 B. Profile-specific CPU and temporary
+callback budget with zero misses; that is not a profile-specific measurement.
+Existing whole-MBC state is 2,528 B. Browser message-handler cost and temporary
 old/new graph overlap memory remain unmeasured. The selector adds no DSP stage,
 retained processor state, per-sample operation, or PCM conversion between
 effects; JACK Float32 is mapped into and out of the shared Float32 graph.
+
+### Eight project-profile whole-processor benchmark (2026-12-23)
+
+`make -s bench-multiband-compressor` measures each entry from the canonical
+eight-profile bank by passing that entry's typed `parameters` directly to the
+existing `MultibandCompressor`. Before measuring, the benchmark checks the
+ordered stable IDs and names and verifies that every one of the 38 browser ABI
+values maps exactly to its typed field. Each profile uses active processing,
+the block-input detector, and the same deterministic 48 kHz stereo input with
+a 110 Hz fundamental and third harmonic. The run used an AMD Ryzen 9 5950X,
+GCC 13.3.0, CMake Release, 128-frame callbacks (2.666667 ms budget), 3,000
+warm-up callbacks, and 20,000 measured callbacks per profile. Timed regions
+cover the whole MBC `process()` call; they do not include profile selection.
+
+| Profile ID | Profile name | p50 / p95 / p99 / p99.9 / max (% of callback budget) | Deadline misses | Process allocations | Processor state | Fixed latency |
+|---|---|---:|---:|---:|---:|---:|
+| `neutral-default` | Neutral Default | 0.4185 / 0.6623 / 0.8336 / 1.5672 / 2.5006 | 0/20,000 | 0 | 2,528 B | 0 frames |
+| `low-anchor` | Low Anchor | 0.5715 / 0.8644 / 1.1370 / 2.0097 / 3.0912 | 0/20,000 | 0 | 2,528 B | 0 frames |
+| `pick-clarity` | Pick Clarity | 0.5633 / 0.7103 / 0.8862 / 1.0324 / 1.7828 | 0/20,000 | 0 | 2,528 B | 0 frames |
+| `long-sustain` | Long Sustain | 0.4995 / 0.5925 / 0.8269 / 1.0500 / 4.1281 | 0/20,000 | 0 | 2,528 B | 0 frames |
+| `slap-headroom` | Slap Headroom | 0.5412 / 0.7342 / 0.9135 / 1.1044 / 1.8113 | 0/20,000 | 0 | 2,528 B | 0 frames |
+| `smooth-support` | Smooth Support | 0.4909 / 0.4999 / 0.8063 / 1.0421 / 1.6786 | 0/20,000 | 0 | 2,528 B | 0 frames |
+| `bright-attack` | Bright Attack | 0.5524 / 0.5569 / 0.7632 / 1.0189 / 3.1865 | 0/20,000 | 0 | 2,528 B | 0 frames |
+| `parallel-density` | Parallel Density | 0.5929 / 0.7654 / 1.0309 / 1.2822 / 1.9497 | 0/20,000 | 0 | 2,528 B | 0 frames |
+
+The benchmark validated all eight IDs and all 38 value mappings. These are
+single-run, host-only measurements of the existing compressor at different
+settings, not the marginal CPU cost of a selector-only DSP path or a device
+performance guarantee. Browser message-handler timing and temporary native
+old/new graph overlap memory remain unmeasured.
 
 ## Global input gate and final output peak (2026-12-21)
 
