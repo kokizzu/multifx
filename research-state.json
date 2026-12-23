@@ -26797,6 +26797,33 @@
       "qualification": "TabletFX's 0 dB default, -12..+12 dB range, 2.5 kHz shelf and 10 ms ramp are project choices, not Fender settings or algorithm parity. Source documentation does not establish Fender response details, DSP cost, latency or simultaneous effect availability. Browser test uses a local fixture; it does not verify an analog input or physical device.",
       "implementation_commit": "366f8dda26c6325b19c607174153109f24d770b8",
       "status": "Implementation 366f8dda26c6325b19c607174153109f24d770b8 is published and verified on kokizzu/multifx main at zero ahead/behind. Native, browser/WASM, portable Windows callback and MinGW automated checks pass; physical output, listening and installed-firmware applicability remain open."
+    },
+    {
+      "name": "XR1 stereo-delay Width — project-authored Standard Delay wet width",
+      "date": "2026-12-23",
+      "category": "Delay / wet stereo width",
+      "device": "XRecer XR1 firmware 1.1 release note, dated 2026-12-14; exact device firmware is unknown.",
+      "feature": "Add a project-authored wet-only stereo width control to existing Standard Delay ID 21 without changing picker membership.",
+      "source": "The XR1 release note says firmware 1.1 adds Width to all stereo delays and that units shipped so far had firmware 1.0. It does not publish units, range, default, signal position, or mono behavior. The exact-model V1.1.0 manual revision does not establish installed firmware.",
+      "source_urls": [
+        "https://www.xrecer.com/blogs/article/xr1-firmware-1-1-our-first-update"
+      ],
+      "project_controls": "TabletFX adds project-authored 0–200% wet mid/side width to Standard Delay ID 21, with 100% neutral default, 10 ms ramp, unchanged dry path, and mono input unchanged. Width applies after the existing delay wet routing and does not alter feedback. Native preset Delay v1 remains three parameters and is promoted to v2 with explicit width when edited; browser scenes migrate from v18 to v19. Windows exposes --delay-stereo-wet-width-percent. The shared Float32 chain still performs endpoint conversion only at its existing boundaries; no per-effect ADC/DAC conversion or additional fixed delay buffer is added.",
+      "verification": {
+        "native_and_presets": "make -s web-test-standard-delay-stereo-wet-width passes tabletfx_delay_tests 1/1 and portable WASAPI Standard Delay tests 1/1. make -s test-preset-document test-preset-graph-runtime passes 1/1 each. Coverage includes bounds, non-finite handling, mono/dry preservation, stereo and ping-pong routing, ramping, zero callback allocations, native Delay v1 defaults/v2 explicit width, v1-to-v2 edit promotion, and scene schema v18-to-v19 migration/reload.",
+        "browser_wasm": "make -s web-test-standard-delay-stereo-wet-width passes a complete Emscripten build and HeadlessChrome 151 Play/capture using the repository-local prerecorded Guitar-TECHS stereo DI. Scene migration/save/reload, WASM control delivery, and output change are verified; width-difference RMS is 0.008267132388880211. Effect/chain/WASM memory remains 6,144,664/103,907,340/120,848,384 B across width changes and Play.",
+        "windows": "make -s test-windows-host passes 9/9 CTests and builds the native Windows host targets; make -s windows-cross-build passes 166/166 MinGW build steps. These automated checks do not exercise a physical Windows endpoint.",
+        "performance_and_memory": "Three sequential Linux Release runs on AMD Ryzen 9 5950X, 48 kHz stereo/128 frames (2.666667 ms budget), 3,000 warm-up and 20,000 callbacks/profile. Full Delay p95 budget shares at 0/100/200% width are 0.214/0.242/0.203%, 0.125/0.203/0.208%, and 0.128/0.240/0.201%. All profiles have zero processing allocations and deadline misses. Paired width-minus-neutral p95 deltas are noisy and change sign at 200%; no stable incremental CPU cost can be isolated. Native ring storage remains 6,144,008 B; effect state is 6,144,856 B, 24 B above baseline, and the delay adds no fixed latency. Browser callback CPU is not separately measured.",
+        "repository_checks": "make -s test-docs passes with 325 source requirements / 354 tracked rows; make -s research-verify reports 433 completed / 19 queued; jq empty and git diff --check pass."
+      },
+      "remaining": [
+        "Human listening and physical Windows/device playback remain manual.",
+        "XR1 Width units, numeric range/default, topology, mono behavior, and installed hardware firmware remain unknown; no parity claim is made.",
+        "Sustained Android/Linux/Windows target-device CPU and timing remain manual."
+      ],
+      "qualification": "The 0–200% mid/side definition, 100% default, and 10 ms ramp are project choices inferred only as a useful generic control from the XR1 release note. They do not establish XR1 settings, behavior, DSP, or sound parity. Normalized delay behavior remains inside the existing shared float chain.",
+      "implementation_commit": "1a7a6c3790dedbd43c998df1aed6ad9206875cca",
+      "status": "Implementation 1a7a6c3790dedbd43c998df1aed6ad9206875cca is published and verified on kokizzu/multifx main at zero ahead/behind. Native, preset, browser/WASM, Windows host and MinGW automated checks pass; human listening, physical output, exact XR1 controls/firmware, and sustained device timing remain open."
     }
   ],
   "constraints": [
