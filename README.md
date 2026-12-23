@@ -622,8 +622,9 @@ Multifx already covers broad Room, Hall, Plate, and Spring roles, so this audit 
 
 ### ToneGrid pedal-slot crosswalk
 
-The public `gbenselum/tonegrid-source` `main` branch was rechecked on
-2026-12-20 and still resolves to `d1c6c58d9d4c36f3e6686228d0570c43df66004e`,
+The public `gbenselum/tonegrid-source` `main` branch was rechecked through the
+GitHub API on 2026-12-24 and still resolves to
+`d1c6c58d9d4c36f3e6686228d0570c43df66004e`,
 the revision pinned in this crosswalk. It covers the source's pedal slots,
 output-DSP families, preset/library and calibration paths, and PLAY/JAM/LEARN/
 RECORD and release workflows. Coverage below distinguishes available algorithms
