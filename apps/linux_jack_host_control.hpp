@@ -35,6 +35,8 @@ enum class LiveCommandKind {
     midi_clear_preset,
     midi_learn_pedal,
     midi_clear_pedal,
+    midi_learn_controller,
+    midi_clear_controller,
     midi_list_bindings,
 };
 
@@ -49,6 +51,7 @@ struct LiveCommand {
     float gate_threshold_db = -62.0F;
     std::uint32_t preset_slot = 0U;
     std::uint32_t pedal_slot = 0U;
+    std::uint32_t controller_source_slot = 0U;
     bool cabinet_ir_recommendation_locked = false;
 };
 
@@ -95,6 +98,20 @@ inline constexpr std::uint32_t kMaximumMidiEventsPerCallback =
     return true;
 }
 
+[[nodiscard]] inline bool parse_midi_controller_source_slot(
+    const std::string_view text, std::uint32_t& slot) noexcept {
+    if (text.empty()) return false;
+    std::uint32_t parsed = 0U;
+    const auto result = std::from_chars(
+        text.data(), text.data() + text.size(), parsed);
+    if (result.ec != std::errc{} || result.ptr != text.data() + text.size() ||
+        parsed >= tabletfx::audio::midi::kMaximumControllerSources) {
+        return false;
+    }
+    slot = parsed;
+    return true;
+}
+
 // Pedal target IDs are zero-based positions in the active preset's stage
 // vector. Stage reordering deliberately changes the resolved target.
 [[nodiscard]] constexpr bool midi_pedal_position_in_range(
@@ -112,6 +129,10 @@ inline constexpr std::uint32_t kMaximumMidiEventsPerCallback =
     for (std::uint32_t position = 0U;
          position < tabletfx::audio::midi::kMaximumPedalTargets; ++position) {
         if (controller.is_learning(Target::pedal(position))) return true;
+    }
+    for (std::uint32_t source = 0U;
+         source < tabletfx::audio::midi::kMaximumControllerSources; ++source) {
+        if (controller.is_learning(Target::controller_source(source))) return true;
     }
     return false;
 }
@@ -294,6 +315,15 @@ inline constexpr std::uint32_t kMaximumMidiEventsPerCallback =
                 candidate.kind = operation == "learn"
                     ? LiveCommandKind::midi_learn_pedal
                     : LiveCommandKind::midi_clear_pedal;
+            } else if (target == "expression") {
+                if (!parse_midi_controller_source_slot(
+                        next_token(), candidate.controller_source_slot)) {
+                    error = "MIDI expression source slot must be an integer from 0 through 63";
+                    return false;
+                }
+                candidate.kind = operation == "learn"
+                    ? LiveCommandKind::midi_learn_controller
+                    : LiveCommandKind::midi_clear_controller;
             } else if (target == "preset") {
                 if (!parse_midi_preset_slot(next_token(), candidate.preset_slot)) {
                     error = "MIDI preset slot must be an integer from 0 through 127";
@@ -303,11 +333,11 @@ inline constexpr std::uint32_t kMaximumMidiEventsPerCallback =
                     ? LiveCommandKind::midi_learn_preset
                     : LiveCommandKind::midi_clear_preset;
             } else {
-                error = "MIDI syntax is: midi bindings | midi learn preset <0-127> | midi clear preset <0-127> | midi learn pedal <0-63> | midi clear pedal <0-63>";
+                error = "MIDI syntax is: midi bindings | midi learn preset <0-127> | midi clear preset <0-127> | midi learn pedal <0-63> | midi clear pedal <0-63> | midi learn expression <0-63> | midi clear expression <0-63>";
                 return false;
             }
         } else {
-            error = "MIDI syntax is: midi bindings | midi learn preset <0-127> | midi clear preset <0-127> | midi learn pedal <0-63> | midi clear pedal <0-63>";
+            error = "MIDI syntax is: midi bindings | midi learn preset <0-127> | midi clear preset <0-127> | midi learn pedal <0-63> | midi clear pedal <0-63> | midi learn expression <0-63> | midi clear expression <0-63>";
             return false;
         }
     } else {

@@ -2600,6 +2600,8 @@ int main(int argc, char** argv) {
     PendingTransition pending;
     bool transition_pending = false;
     bool midi_learn_armed = false;
+    std::array<bool, tabletfx::audio::midi::kMaximumControllerSources>
+        missing_controller_source_reported{};
 
     std::signal(SIGINT, request_stop);
     std::signal(SIGTERM, request_stop);
@@ -2630,6 +2632,7 @@ int main(int argc, char** argv) {
     }
     if (midi_input.is_open()) {
         std::cout << "m preset Learn | k stage Learn | r reload bindings | "
+                     "u expression Learn | "
                      "x cancel Learn | ";
     }
     std::cout << "g gate on/off | v consume peak meters | q quit\n";
@@ -2771,8 +2774,15 @@ int main(int argc, char** argv) {
                           << " to "
                           << (outcome.binding.target.kind ==
                                       tabletfx::audio::midi::TargetKind::preset_slot
-                                  ? "preset slot " : "stage slot ")
-                          << (outcome.binding.target.id + 1U) << ".\n";
+                                  ? "preset slot "
+                                  : outcome.binding.target.kind ==
+                                            tabletfx::audio::midi::TargetKind::pedal
+                                      ? "stage slot "
+                                      : "expression source expression.")
+                          << (outcome.binding.target.kind ==
+                                      tabletfx::audio::midi::TargetKind::controller_source
+                                  ? outcome.binding.target.id + 1U
+                                  : outcome.binding.target.id + 1U) << ".\n";
             } else {
                 std::cerr << "Could not persist MIDI Learn (document status "
                           << static_cast<unsigned int>(status)
@@ -2795,6 +2805,27 @@ int main(int argc, char** argv) {
             }
             return;
         }
+        if (outcome.command.kind == CommandKind::set_controller_value) {
+            if (outcome.command.target_id >=
+                tabletfx::audio::midi::kMaximumControllerSources) {
+                return;
+            }
+            const auto source_id = "expression." +
+                std::to_string(outcome.command.target_id + 1U);
+            const bool updated = processor.set_controller_value(
+                source_id,
+                static_cast<float>(outcome.command.value) / 127.0F);
+            if (updated) {
+                missing_controller_source_reported[outcome.command.target_id] = false;
+            } else if (!missing_controller_source_reported[
+                           outcome.command.target_id]) {
+                missing_controller_source_reported[outcome.command.target_id] = true;
+                std::cout << "MIDI expression source " << source_id
+                          << " is not assigned in the active or pending preset.\n";
+            }
+            return;
+        }
+
         if (outcome.command.kind != CommandKind::toggle_pedal) return;
 
         const auto target = static_cast<std::size_t>(outcome.command.target_id);
@@ -3036,6 +3067,35 @@ int main(int argc, char** argv) {
                     std::cout << "MIDI Learn armed for stage slot "
                               << (selected_stage + 1U)
                               << "; send a Program Change or Control Change.\n";
+                }
+            } else if (key == 'u' || key == 'U') {
+                if (!midi_input.is_open()) {
+                    std::cout << "Start with --midi-input INDEX to enable MIDI Learn.\n";
+                } else {
+                    std::cout << "Expression source slot (1-64): " << std::flush;
+                    unsigned int source_slot = 0U;
+                    if (!(std::cin >> source_slot)) {
+                        std::cin.clear();
+                        std::cin.ignore(
+                            std::numeric_limits<std::streamsize>::max(), '\n');
+                        std::cout << "Invalid expression source slot; Learn was not armed.\n";
+                    } else {
+                        std::cin.ignore(
+                            std::numeric_limits<std::streamsize>::max(), '\n');
+                        if (source_slot == 0U || source_slot >
+                                tabletfx::audio::midi::kMaximumControllerSources) {
+                            std::cout << "Expression source slot must be 1 through 64.\n";
+                        } else if (!midi_controller.start_learning(
+                                       tabletfx::audio::midi::Target::controller_source(
+                                           source_slot - 1U))) {
+                            std::cout << "MIDI Learn is already waiting for a message.\n";
+                        } else {
+                            midi_learn_armed = true;
+                            std::cout << "MIDI Learn armed for expression source expression."
+                                      << source_slot
+                                      << "; send a Control Change.\n";
+                        }
+                    }
                 }
             } else if (key == 'x' || key == 'X') {
                 if (midi_input.is_open()) {

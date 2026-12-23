@@ -2601,6 +2601,49 @@ bool test_global_gate_and_peaks_on_linux_jack_bridge() {
     return true;
 }
 
+bool test_expression_controller_reaches_linux_jack_graph_without_callback_work() {
+    auto document = boost_preset("preset.jack.expression-controller", 0.0);
+    document.controllers.push_back(ControllerAssignment{
+        "controller.expression", "expression.1", "stage.clean", "gain_db",
+        0.0, 12.0, ControllerCurve::linear, false});
+    LinuxJackPresetGraphBridge bridge;
+    std::string error;
+    if (!expect(bridge.prepare(document, {}, 48000U, 2U, 128U, error),
+                "prepare Linux JACK graph with an expression assignment")) {
+        if (!error.empty()) std::fprintf(stderr, "prepare: %s\n", error.c_str());
+        return false;
+    }
+    const auto prepared_memory = bridge.memory_bytes();
+    if (!expect(!bridge.set_controller_value("expression.missing", 1.0F) &&
+                    !bridge.set_controller_value("expression.1", -0.01F) &&
+                    bridge.set_controller_value("expression.1", 1.0F),
+                "Linux JACK bridge validates and forwards expression positions")) {
+        return false;
+    }
+
+    std::array<float, 128U> left{};
+    std::array<float, 128U> right{};
+    std::array<float, 128U> out_left{};
+    std::array<float, 128U> out_right{};
+    left.fill(0.02F);
+    right.fill(0.02F);
+    const std::array<const float*, 2U> inputs{left.data(), right.data()};
+    const std::array<float*, 2U> outputs{out_left.data(), out_right.data()};
+    allocations.store(0U, std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    bool callback_ok = true;
+    for (std::size_t block = 0U; block < 8U; ++block) {
+        bridge.process(inputs, outputs, 128U);
+        callback_ok = callback_ok && !bridge.callback_failed();
+    }
+    count_allocations.store(false, std::memory_order_release);
+    return expect(callback_ok && out_left.back() > 0.07F &&
+                      allocations.load(std::memory_order_relaxed) == 0U &&
+                      bridge.memory_bytes() == prepared_memory &&
+                      bridge.active_preset_id() == document.id,
+                  "expression input changes the Linux JACK output without callback work");
+}
+
 bool test_oversized_callback_dry_through_requests_reprepare() {
     constexpr std::size_t kCapacity = 128U;
     constexpr std::uint32_t kOversized = 129U;
@@ -2887,6 +2930,7 @@ int main() {
         !test_user_supplied_nam_preset_uses_asset_root() ||
         !test_delay_tail_rejection_preserves_active_graph() ||
         !test_global_gate_and_peaks_on_linux_jack_bridge() ||
+        !test_expression_controller_reaches_linux_jack_graph_without_callback_work() ||
         !test_oversized_callback_dry_through_requests_reprepare() ||
         !test_large_jack_block_is_split_into_bounded_graph_calls() ||
         !test_jack_fixed_rate_graph_adaptation()) {

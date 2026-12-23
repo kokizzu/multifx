@@ -12,7 +12,11 @@ namespace tabletfx::audio::midi {
 
 inline constexpr std::uint32_t kPresetSlotCount = 128U;
 inline constexpr std::size_t kMaximumPedalTargets = 64U;
+inline constexpr std::size_t kMaximumControllerSources = 64U;
 inline constexpr std::size_t kMaximumBindings =
+    static_cast<std::size_t>(kPresetSlotCount) + kMaximumPedalTargets +
+    kMaximumControllerSources;
+inline constexpr std::size_t kLegacyMaximumBindings =
     static_cast<std::size_t>(kPresetSlotCount) + kMaximumPedalTargets;
 inline constexpr std::size_t kMidiQueueCapacity = 256U;
 inline constexpr std::size_t kMidiQueueUsableCapacity = kMidiQueueCapacity - 1U;
@@ -62,6 +66,7 @@ struct Message {
 enum class TargetKind : std::uint8_t {
     preset_slot = 1U,
     pedal = 2U,
+    controller_source = 3U,
 };
 
 struct Target {
@@ -76,10 +81,21 @@ struct Target {
         return Target{TargetKind::pedal, stable_id};
     }
 
+    [[nodiscard]] static constexpr Target controller_source(
+        std::uint32_t source_id) noexcept {
+        return Target{TargetKind::controller_source, source_id};
+    }
+
     [[nodiscard]] constexpr bool valid() const noexcept {
-        return kind == TargetKind::preset_slot
-            ? id < kPresetSlotCount
-            : kind == TargetKind::pedal;
+        switch (kind) {
+        case TargetKind::preset_slot:
+            return id < kPresetSlotCount;
+        case TargetKind::pedal:
+            return true;
+        case TargetKind::controller_source:
+            return id < kMaximumControllerSources;
+        }
+        return false;
     }
 
     bool operator==(const Target&) const = default;
@@ -96,7 +112,9 @@ struct Binding {
         const bool known_kind = kind == MessageKind::program_change ||
                                 kind == MessageKind::control_change;
         return occupied && target.valid() && known_kind && channel >= 1U &&
-               channel <= 16U && number <= 127U;
+               channel <= 16U && number <= 127U &&
+               (target.kind != TargetKind::controller_source ||
+                kind == MessageKind::control_change);
     }
 
     [[nodiscard]] constexpr bool matches(const Message& message) const noexcept {
@@ -288,11 +306,13 @@ enum class CommandKind : std::uint8_t {
     none,
     recall_preset,
     toggle_pedal,
+    set_controller_value,
 };
 
 struct Command {
     CommandKind kind = CommandKind::none;
     std::uint32_t target_id = 0U;
+    std::uint8_t value = 0U;
 };
 
 enum class OutcomeKind : std::uint8_t {
@@ -399,7 +419,26 @@ public:
             return Outcome{};
         }
 
-        if (message.kind == MessageKind::control_change) {
+        const Binding* binding = learning_ ? nullptr : bindings_.find_message(message);
+        const bool continuous_controller =
+            message.kind == MessageKind::control_change &&
+            ((learning_ &&
+              learning_target_.kind == TargetKind::controller_source) ||
+             (!learning_ && binding != nullptr &&
+              binding->target.kind == TargetKind::controller_source));
+        if (message.kind == MessageKind::control_change &&
+            continuous_controller) {
+            auto& requires_release = cc_requires_release_[message.channel - 1U];
+            if (requires_release.test(message.number)) {
+                // Discard every queued value from before the overrun. The
+                // first message tagged after it is a fresh continuous value,
+                // regardless of which side of the pedal threshold it uses.
+                if (!after_overflow) return Outcome{};
+                requires_release.reset(message.number);
+            }
+            cc_high_[message.channel - 1U].set(
+                message.number, message.value >= 64U);
+        } else if (message.kind == MessageKind::control_change) {
             auto& high = cc_high_[message.channel - 1U];
             const bool is_high = message.value >= 64U;
             auto& requires_release = cc_requires_release_[message.channel - 1U];
@@ -423,6 +462,10 @@ public:
         }
 
         if (learning_) {
+            if (learning_target_.kind == TargetKind::controller_source &&
+                message.kind != MessageKind::control_change) {
+                return Outcome{};
+            }
             const auto candidate = make_binding(learning_target_, message.kind,
                                                 message.channel, message.number);
             auto proposed = bindings_;
@@ -440,13 +483,15 @@ public:
             return Outcome{OutcomeKind::learn_candidate, {}, candidate};
         }
 
-        const auto* binding = bindings_.find_message(message);
         if (binding == nullptr) return Outcome{};
-        const auto command_kind = binding->target.kind == TargetKind::preset_slot
-            ? CommandKind::recall_preset
-            : CommandKind::toggle_pedal;
+        const auto command_kind =
+            binding->target.kind == TargetKind::preset_slot
+                ? CommandKind::recall_preset
+                : binding->target.kind == TargetKind::pedal
+                    ? CommandKind::toggle_pedal
+                    : CommandKind::set_controller_value;
         return Outcome{OutcomeKind::command,
-                       Command{command_kind, binding->target.id}};
+                       Command{command_kind, binding->target.id, message.value}};
     }
 
     // Call only after the MIDI producer is stopped. Binding assignments are

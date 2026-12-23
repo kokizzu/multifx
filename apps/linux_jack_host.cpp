@@ -356,6 +356,7 @@ void print_live_commands() {
                  "cabinet remember <NAM-STAGE-ID>, cabinet lock on|off, diagnostics, "
                  "midi learn preset <0-127>, midi clear preset <0-127>, "
                  "midi learn pedal <0-63>, midi clear pedal <0-63>, "
+                 "midi learn expression <0-63>, midi clear expression <0-63>, "
                  "midi bindings, help\n"
               << "Pedal slots are zero-based positions in the active preset; "
                  "reordering stages changes the target, and absent positions "
@@ -2495,6 +2496,8 @@ struct Session {
     std::unique_ptr<LinuxJackAudioBridge> bridge;
     std::unique_ptr<LinuxJackPresetGraphBridge> preset_bridge;
     tabletfx::audio::midi::MidiControllerCore midi_controller;
+    std::array<bool, tabletfx::audio::midi::kMaximumControllerSources>
+        missing_expression_reported{};
     std::chrono::steady_clock::time_point last_auto_route_scan{};
     unsigned channels = 1U;
     bool auto_capture = false;
@@ -2963,9 +2966,14 @@ void print_midi_bindings(const tabletfx::audio::midi::BindingSet& bindings,
         if (binding.target.kind ==
             tabletfx::audio::midi::TargetKind::preset_slot) {
             std::cout << "preset-slot=" << binding.target.id;
-        } else {
+        } else if (binding.target.kind ==
+                   tabletfx::audio::midi::TargetKind::pedal) {
             std::cout << "pedal-slot=" << binding.target.id
                       << " (zero-based stage position; reorder changes target)";
+        } else {
+            std::cout << "expression-source=" << (binding.target.id + 1U)
+                      << " (preset source expression."
+                      << (binding.target.id + 1U) << ')';
         }
         std::cout << '\n';
     }
@@ -3162,6 +3170,22 @@ bool handle_live_command(
                   << "; send a CC. Stage reorder changes this target.\n";
         return true;
     }
+    if (command.kind == LiveCommandKind::midi_learn_controller) {
+        if (session.midi_input_port == nullptr) {
+            std::cerr << "MIDI Learn requires --midi-input-port.\n";
+            return false;
+        }
+        if (!session.midi_controller.start_learning(
+                tabletfx::audio::midi::Target::controller_source(
+                    command.controller_source_slot))) {
+            std::cerr << "MIDI Learn is already waiting for a message commit.\n";
+            return false;
+        }
+        std::cout << "MIDI Learn armed for expression source expression."
+                  << (command.controller_source_slot + 1U)
+                  << "; send a Control Change on the selected JACK source.\n";
+        return true;
+    }
     if (command.kind == LiveCommandKind::midi_clear_preset) {
         if (session.midi_input_port == nullptr) {
             std::cerr << "MIDI binding changes require --midi-input-port.\n";
@@ -3210,6 +3234,32 @@ bool handle_live_command(
         options.midi_bindings = candidate_bindings;
         std::cout << "Cleared MIDI binding for pedal position "
                   << command.pedal_slot << ".\n";
+        return true;
+    }
+    if (command.kind == LiveCommandKind::midi_clear_controller) {
+        if (session.midi_input_port == nullptr) {
+            std::cerr << "MIDI binding changes require --midi-input-port.\n";
+            return false;
+        }
+        if (!tabletfx::audio::linux_jack_host::midi_binding_clear_allowed(
+                session.midi_controller)) {
+            std::cerr << "MIDI expression binding clear rejected while MIDI Learn is armed; complete or replace the Learn first.\n";
+            return false;
+        }
+        auto candidate_bindings = session.midi_controller.bindings();
+        (void)candidate_bindings.clear(
+            tabletfx::audio::midi::Target::controller_source(
+                command.controller_source_slot));
+        if (!persist_midi_binding_set(options.midi_binding_file_path,
+                                      candidate_bindings, error) ||
+            !session.midi_controller.commit_binding_set_after_persistence(
+                candidate_bindings, true)) {
+            std::cerr << "MIDI expression binding clear rejected: " << error << '\n';
+            return false;
+        }
+        options.midi_bindings = candidate_bindings;
+        std::cout << "Cleared MIDI binding for expression source expression."
+                  << (command.controller_source_slot + 1U) << ".\n";
         return true;
     }
     if (command.kind == LiveCommandKind::remember_cabinet_ir_recommendation) {
@@ -3376,6 +3426,8 @@ bool handle_live_command(
         case LiveCommandKind::midi_clear_preset:
         case LiveCommandKind::midi_learn_pedal:
         case LiveCommandKind::midi_clear_pedal:
+        case LiveCommandKind::midi_learn_controller:
+        case LiveCommandKind::midi_clear_controller:
         case LiveCommandKind::midi_list_bindings:
             return true;
     }
@@ -3642,9 +3694,12 @@ void drain_midi_control(
             const bool pedal_binding =
                 outcome.binding.target.kind == TargetKind::pedal &&
                 outcome.binding.kind == MessageKind::control_change;
-            if (!preset_binding && !pedal_binding) {
+            const bool expression_binding =
+                outcome.binding.target.kind == TargetKind::controller_source &&
+                outcome.binding.kind == MessageKind::control_change;
+            if (!preset_binding && !pedal_binding && !expression_binding) {
                 (void)session.midi_controller.resolve_learn(false);
-                std::cerr << "MIDI Learn ignored a message whose kind does not match the requested preset or pedal target.\n";
+                std::cerr << "MIDI Learn ignored a message whose kind does not match the requested target.\n";
                 continue;
             }
             const auto candidate = session.midi_controller.pending_binding_set();
@@ -3670,8 +3725,13 @@ void drain_midi_control(
                       << static_cast<unsigned>(outcome.binding.number)
                       << " -> "
                       << (outcome.binding.target.kind == TargetKind::preset_slot
-                              ? "preset slot " : "pedal position ")
-                      << outcome.binding.target.id << ".\n";
+                              ? "preset slot "
+                              : outcome.binding.target.kind == TargetKind::pedal
+                                  ? "pedal position "
+                                  : "expression source expression.")
+                      << (outcome.binding.target.kind == TargetKind::controller_source
+                              ? outcome.binding.target.id + 1U
+                              : outcome.binding.target.id) << ".\n";
             continue;
         }
         if (outcome.kind == OutcomeKind::learning_conflict) {
@@ -3701,6 +3761,24 @@ void drain_midi_control(
                     switch_pending, sample_rate_hz,
                     outcome.command.target_id) && switch_pending) {
                 return;
+            }
+        } else if (outcome.command.kind == CommandKind::set_controller_value) {
+            if (outcome.command.target_id >=
+                tabletfx::audio::midi::kMaximumControllerSources) {
+                continue;
+            }
+            const auto source_id = "expression." +
+                std::to_string(outcome.command.target_id + 1U);
+            const bool updated = bridge.set_controller_value(
+                source_id,
+                static_cast<float>(outcome.command.value) / 127.0F);
+            if (updated) {
+                session.missing_expression_reported[outcome.command.target_id] = false;
+            } else if (!session.missing_expression_reported[
+                           outcome.command.target_id]) {
+                session.missing_expression_reported[outcome.command.target_id] = true;
+                std::cerr << "MIDI expression source " << source_id
+                          << " is not assigned in the active or pending preset.\n";
             }
         }
     }

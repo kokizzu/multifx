@@ -397,6 +397,45 @@ void test_global_gain_controls_are_available_on_the_wasapi_route() {
               << empty_gate_on_p95_percent - empty_gate_off_p95_percent << '\n';
 }
 
+void test_expression_controller_reaches_wasapi_graph_without_callback_work() {
+    WasapiPresetGraphProcessor processor;
+    auto preset = boost_preset("preset.wasapi.expression-controller", 0.0F);
+    preset.controllers.push_back(ControllerAssignment{
+        "controller.expression", "expression.1", "stage.boost", "gain_db",
+        0.0, 12.0, ControllerCurve::linear, false});
+    const WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+    std::string error;
+    require(processor.configure_initial(preset, {}, runtime, error),
+            "WASAPI route prepares a saved expression assignment");
+    const auto prepared_memory = processor.memory_bytes();
+    require(!processor.set_controller_value("expression.missing", 1.0F) &&
+                !processor.set_controller_value("expression.1", 1.01F),
+            "WASAPI route rejects absent sources and out-of-range positions");
+    require(processor.set_controller_value("expression.1", 1.0F),
+            "WASAPI route forwards a normalized expression value to the graph");
+
+    std::array<float, 256U> input{};
+    std::array<float, 256U> output{};
+    input.fill(0.02F);
+    const auto allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    bool callback_ok = true;
+    bool finite = true;
+    for (std::size_t block = 0U; block < 8U; ++block) {
+        callback_ok = processor.process(
+            input.data(), 2U, output.data(), 2U, 128U) && callback_ok;
+        for (const auto sample : output) finite = finite && std::isfinite(sample);
+    }
+    count_allocations.store(false, std::memory_order_release);
+    require(callback_ok && finite && output.back() > 0.07F,
+            "WASAPI output reflects the assigned expression gain while staying finite");
+    require(allocation_count.load(std::memory_order_relaxed) == allocations_before &&
+                processor.memory_bytes() == prepared_memory &&
+                processor.active_preset_id() == preset.id,
+            "expression routing adds no callback allocations, graph memory, or transition");
+}
+
 void test_gapless_live_preset_switch_has_no_callback_allocations() {
     WasapiPresetGraphProcessor processor;
     PresetDocument first = boost_preset("preset.first", 6.0F);
@@ -2013,6 +2052,7 @@ int main() {
     try {
         test_startup_dry_passthrough_and_channel_mapping();
         test_global_gain_controls_are_available_on_the_wasapi_route();
+        test_expression_controller_reaches_wasapi_graph_without_callback_work();
         test_gapless_live_preset_switch_has_no_callback_allocations();
         test_mbc_peak_maximize_preset_switch_on_wasapi();
         test_gapless_scene_switch_has_no_callback_allocations();

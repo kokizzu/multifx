@@ -210,6 +210,21 @@ bool test_live_command_mapping() {
         "midi clear pedal 64", command, error);
     ok = expect(!rejected_midi_pedal,
                 "MIDI pedal position rejects values outside the fixed target range") && ok;
+    const bool parsed_midi_expression = parse_live_command(
+        "midi learn expression 63", command, error);
+    ok = expect(parsed_midi_expression &&
+                    command.kind == LiveCommandKind::midi_learn_controller &&
+                    command.controller_source_slot == 63U,
+                "MIDI expression Learn accepts the final zero-based source slot") && ok;
+    const bool parsed_midi_expression_clear = parse_live_command(
+        "midi clear expression 0", command, error);
+    ok = expect(parsed_midi_expression_clear &&
+                    command.kind == LiveCommandKind::midi_clear_controller &&
+                    command.controller_source_slot == 0U,
+                "MIDI expression clear accepts the first source slot") && ok;
+    ok = expect(!parse_live_command("midi learn expression 64", command, error) &&
+                    !parse_live_command("midi clear expression -1", command, error),
+                "MIDI expression source IDs reject out-of-range and signed values") && ok;
     const bool rejected_bad_slot = parse_live_command(
         "midi learn preset 128", command, error);
     ok = expect(!rejected_bad_slot,
@@ -261,6 +276,11 @@ bool test_midi_callback_bound_and_clear_preserves_learning() {
     ok = expect(controller.is_learning(Target::pedal(2U)) &&
                     controller.bindings().find_target(target) != nullptr,
                 "rejected clear guard preserves both Learn and existing binding") && ok;
+    controller.cancel_learning();
+    ok = expect(controller.start_learning(Target::controller_source(4U)) &&
+                    midi_learning_armed(controller) &&
+                    !midi_binding_clear_allowed(controller),
+                "binding clear is also guarded while expression Learn is armed") && ok;
     return ok;
 }
 

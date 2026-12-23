@@ -501,19 +501,24 @@ latency, and memory reporting aligned across the interface and DSP.
 Keep MIDI event handling out of the audio callback. A platform-neutral single-
 producer/single-consumer queue may pass validated channel messages to a
 serialized host control thread, which emits commands for prepared preset/effect
-handoffs. The fixed-capacity core supports up to 128 preset-slot targets and 64
-stable pedal targets; Program Change and Control Change bindings are
-channel-specific. A CC pedal binding toggles only on a low-to-high edge at
-value 64 or greater. After queue overflow, report the loss and suppress stale
-queued CC events until a new release followed by a press. MIDI Learn must
-produce a candidate binding; the host persists it before committing the active
-map, and failed persistence must leave the old binding active. A bounded,
-platform-neutral version-1 binary binding-document codec now provides
-canonical ordering, CRC-32 validation, strict capacity/range checks, and
-fail-closed decode that leaves the active map untouched. The fixed document is
-at most 1,552 bytes; encoding/decoding has no dynamic allocation. The host must
-perform durable file I/O and atomic replacement off callback, then publish the
-candidate map only after the save succeeds. The browser now has explicit
+handoffs. The fixed-capacity core supports up to 128 preset-slot targets, 64
+stable pedal targets, and 64 continuous controller-source targets; all MIDI
+bindings are channel-specific. A CC pedal binding toggles only on a low-to-high
+edge at value 64 or greater. An expression-source binding forwards every CC
+value from 0 through 127 to the matching saved `expression.1` through
+`expression.64` controller assignment, normalized by dividing by 127. After
+queue overflow, stale queued CC values are ignored; pedal toggles require a
+fresh release followed by a press, while an expression source accepts its first
+fresh post-overflow value. MIDI Learn must produce a candidate binding; the
+host persists it before committing the active map, and failed persistence must
+leave the old binding active. A bounded, platform-neutral version-2 binary
+binding-document codec provides canonical ordering, CRC-32 validation, strict
+capacity/range checks, and fail-closed decode that leaves the active map
+untouched. Version-1 preset/pedal documents remain readable and reject newer
+target kinds. The fixed document is at most 2,064 bytes; encoding/decoding has
+no dynamic allocation. The host must perform durable file I/O and atomic
+replacement off callback, then publish the candidate map only after the save
+succeeds. The browser now has explicit
 Web MIDI input selection and a global CC Learn/toggle UI. It requests access
 only after a user click with SysEx disabled, keeps at most 64 channel/CC to
 effect bindings in browser-local storage, and does not persist device IDs or
@@ -531,15 +536,18 @@ uses the existing prepared preset-apply route. A NAM attachment is never
 loaded automatically; the existing exact-model hash checks must pass for an
 attached model binding, or audio remains unchanged. Synthetic browser tests
 cover Learn, persistence, channel-specific recall, invalid storage, removal,
-and duplicate concurrent recall. The Windows WASAPI preset host now accepts
+and duplicate concurrent recall. The Windows WASAPI preset host accepts
 explicit WinMM device selection (`--list-midi-inputs`, `--midi-input INDEX`),
 loads a bounded global binding file at startup, and supports transactional
-Learn for preset and stage-position targets plus explicit reload while Learn
-is idle. Program Change recalls a preset slot in `--preset` argument order;
-Control Change toggles a zero-based position in the active preset's stage
-order, so moving a stage changes the meaning of that binding. Events enter
-the fixed MIDI queue from the WinMM input callback and dispatch on the
-serialized control thread through prepared no-gap preset/effect handoffs.
+Learn for preset, stage-position, and expression-source targets plus explicit
+reload while Learn is idle. Press `u`, enter a source slot from 1 through 64,
+then send a CC to bind it to `expression.N`. Program Change recalls a preset
+slot in `--preset` argument order; Control Change toggles a zero-based position
+in the active preset's stage order, so moving a stage changes that binding's
+meaning. Continuous CC values update matching saved controller assignments on
+the serialized control thread through the existing graph setter. Events enter
+the fixed MIDI queue from the WinMM input callback; parsing and graph updates
+stay outside the audio callback.
 Linux JACK now accepts an explicitly named MIDI output source with
 `--list-midi-ports` and `--midi-input-port NAME`. It reads a bounded global
 binding file at startup, using `$XDG_CONFIG_HOME/multifx/midi-bindings.bin`
@@ -547,17 +555,22 @@ or `$HOME/.config/multifx/midi-bindings.bin`, with `--midi-binding-file FILE`
 as an override. Repeatable `--midi-preset-slot SLOT FILE` entries map
 Program Change slots to validated preset documents. Live `midi learn`,
 `midi clear`, and `midi bindings` commands operate on the serialized control
-thread; PC recalls a configured slot and CC toggles a zero-based stage
-position in the active preset. Reordering stages changes the CC target.
+thread; PC recalls a configured slot, CC toggles a zero-based stage position,
+and continuous CC values update the matching saved `expression.N` source.
+Use `midi learn expression <0-63>` and `midi clear expression <0-63>`; IDs map
+to one-based `expression.1` through `expression.64`. Reordering stages changes
+the pedal target.
 The JACK process callback reads no more than 256 MIDI events and only
 validates/enqueues supported short messages. If a block exceeds that cap, it
 cancels Learn and disables CC toggles until restart while leaving PC recall
 available. The control loop polls every 10 ms while MIDI is enabled; this
-dispatch interval and event-to-sound latency have not been measured. Android
+dispatch interval and event-to-sound latency have not been measured. The
+browser currently supports toggle and preset-recall bindings but does not yet
+route continuous Web MIDI values to preset controller assignments. Android
 native integration remains open because this checkout has no app-side host
-shell. MIDI still adds 0% DSP
-callback work, no audio buffers or sample conversions, and no change to the
-one endpoint decode/shared Float32 chain/final endpoint encode rule. Each
+shell. MIDI parsing and controller publication add no work in the audio
+callback, audio buffers, sample conversions, or change to the one endpoint
+decode/shared Float32 chain/final endpoint encode rule. Each
 browser effect toggle continues through the existing sample-counted no-gap
 transition; hosts must use the prepared handoff and keep the audio callback or
 device running. Preserve the single input decode, shared Float32 effects path,

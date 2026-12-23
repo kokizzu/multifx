@@ -110,8 +110,13 @@ void test_global_target_capacity() {
             Target::pedal(1000U + pedal), MessageKind::control_change, 2U,
             static_cast<std::uint8_t>(pedal))) == BindingStatus::assigned;
     }
+    for (std::uint32_t source = 0U; source < kMaximumControllerSources; ++source) {
+        all_assigned &= bindings.assign(bind(
+            Target::controller_source(source), MessageKind::control_change, 3U,
+            static_cast<std::uint8_t>(source))) == BindingStatus::assigned;
+    }
     expect(all_assigned && bindings.size() == kMaximumBindings,
-           "fixed binding storage covers all 128 preset slots and pedal targets");
+           "fixed binding storage covers preset, pedal, and expression targets");
     expect(bindings.assign(bind(Target::pedal(9999U), MessageKind::control_change,
                                 3U, 90U)) == BindingStatus::capacity,
            "binding capacity is bounded and reports exhaustion");
@@ -205,6 +210,75 @@ void test_control_change_edges_and_target_actions() {
                result.command.kind == CommandKind::toggle_pedal &&
                result.command.target_id == 77U,
            "Program-Change-to-pedal binding emits a toggle command");
+}
+
+void test_continuous_controller_values_and_learning() {
+    MidiControllerCore controller;
+    const auto target = Target::controller_source(7U);
+    expect(controller.assign(bind(target, MessageKind::control_change, 4U, 11U)) ==
+               BindingStatus::assigned,
+           "continuous CC can target a stable expression source");
+    constexpr std::array<std::uint8_t, 6U> values{0U, 63U, 64U, 127U, 64U, 0U};
+    for (const auto value : values) {
+        (void)controller.enqueue(cc(4U, 11U, value));
+        const auto result = controller.process_next();
+        expect(result.kind == OutcomeKind::command &&
+                   result.command.kind == CommandKind::set_controller_value &&
+                   result.command.target_id == target.id &&
+                   result.command.value == value,
+               "each CC value reaches its expression source without edge filtering");
+    }
+    (void)controller.enqueue(cc(3U, 11U, 100U));
+    expect(controller.process_next().kind == OutcomeKind::none,
+           "continuous CC binding remains channel-specific");
+
+    MidiControllerCore learning;
+    const auto learned_target = Target::controller_source(3U);
+    expect(learning.start_learning(learned_target),
+           "expression source enters MIDI Learn");
+    (void)learning.enqueue(pc(1U, 8U));
+    expect(learning.process_next().kind == OutcomeKind::none &&
+               learning.is_learning(learned_target),
+           "expression Learn ignores Program Change and stays armed");
+    (void)learning.enqueue(cc(9U, 22U, 0U));
+    auto result = learning.process_next();
+    expect(result.kind == OutcomeKind::learn_candidate &&
+               result.binding.target == learned_target &&
+               result.binding.kind == MessageKind::control_change,
+           "expression Learn accepts the first Control Change at any value");
+    expect(learning.resolve_learn(true),
+           "persisted expression binding leaves Learn mode");
+    (void)learning.enqueue(cc(9U, 22U, 1U));
+    result = learning.process_next();
+    expect(result.kind == OutcomeKind::command &&
+               result.command.kind == CommandKind::set_controller_value &&
+               result.command.target_id == learned_target.id &&
+               result.command.value == 1U,
+           "learned expression source dispatches below the pedal threshold");
+}
+
+void test_continuous_controller_overflow_rearms_on_fresh_event() {
+    MidiControllerCore controller;
+    expect(controller.assign(bind(Target::controller_source(0U),
+                                  MessageKind::control_change, 1U, 10U)) ==
+               BindingStatus::assigned,
+           "overflow test binds an expression source");
+    for (std::size_t index = 0U; index < kMidiQueueUsableCapacity; ++index) {
+        (void)controller.enqueue(cc(1U, 10U, 127U));
+    }
+    expect(!controller.enqueue(cc(1U, 10U, 126U)),
+           "overflow test fills the bounded MIDI queue");
+    expect(controller.process_next().kind == OutcomeKind::queue_overflow,
+           "continuous route exposes MIDI queue overflow");
+    for (std::size_t index = 0U; index < kMidiQueueUsableCapacity; ++index) {
+        (void)controller.process_next();
+    }
+    (void)controller.enqueue(cc(1U, 10U, 127U));
+    const auto result = controller.process_next();
+    expect(result.kind == OutcomeKind::command &&
+               result.command.kind == CommandKind::set_controller_value &&
+               result.command.value == 127U,
+           "first fresh expression value after overflow is accepted");
 }
 
 void test_learning_persistence_and_conflicts() {
@@ -484,6 +558,8 @@ int main() {
     test_global_target_capacity();
     test_program_change_dispatch();
     test_control_change_edges_and_target_actions();
+    test_continuous_controller_values_and_learning();
+    test_continuous_controller_overflow_rearms_on_fresh_event();
     test_learning_persistence_and_conflicts();
     test_learning_captures_cc_release_and_retains_edge_state();
     test_queue_capacity_overflow_wrap_and_reset();

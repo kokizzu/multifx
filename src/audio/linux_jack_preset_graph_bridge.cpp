@@ -388,6 +388,13 @@ bool LinuxJackPresetGraphBridge::set_output_gain_db(
     return processor_ != nullptr && processor_->set_output_gain_db(gain_db);
 }
 
+bool LinuxJackPresetGraphBridge::set_controller_value(
+    const std::string_view source_id,
+    const float normalized_position) noexcept {
+    return processor_ != nullptr &&
+           processor_->set_controller_value(source_id, normalized_position);
+}
+
 float LinuxJackPresetGraphBridge::input_gain_db() const noexcept {
     return processor_ == nullptr ? 0.0F : processor_->input_gain_db();
 }

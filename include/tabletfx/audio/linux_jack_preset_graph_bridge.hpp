@@ -97,6 +97,8 @@ public:
     [[nodiscard]] std::string_view active_scene_id() const noexcept;
     [[nodiscard]] bool set_input_gain_db(float gain_db) noexcept;
     [[nodiscard]] bool set_output_gain_db(float gain_db) noexcept;
+    [[nodiscard]] bool set_controller_value(
+        std::string_view source_id, float normalized_position) noexcept;
     [[nodiscard]] float input_gain_db() const noexcept;
     [[nodiscard]] float output_gain_db() const noexcept;
     [[nodiscard]] bool set_input_gate_enabled(bool enabled) noexcept;

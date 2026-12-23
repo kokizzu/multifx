@@ -31,6 +31,8 @@ BindingSet small_bindings() {
         MessageKind::program_change, 1U, 5U));
     (void)bindings.assign(make_binding(Target::pedal(0x42a17eU),
         MessageKind::control_change, 2U, 8U));
+    (void)bindings.assign(make_binding(Target::controller_source(2U),
+        MessageKind::control_change, 3U, 17U));
     return bindings;
 }
 
@@ -133,6 +135,8 @@ void test_round_trip_and_canonical_order() {
     BindingSet reverse;
     (void)reverse.assign(make_binding(Target::pedal(0x42a17eU),
         MessageKind::control_change, 2U, 8U));
+    (void)reverse.assign(make_binding(Target::controller_source(2U),
+        MessageKind::control_change, 3U, 17U));
     (void)reverse.assign(make_binding(Target::preset_slot(3U),
         MessageKind::program_change, 1U, 5U));
 
@@ -153,8 +157,10 @@ void test_round_trip_and_canonical_order() {
                contains(decoded, Target::preset_slot(3U),
                         MessageKind::program_change, 1U, 5U) &&
                contains(decoded, Target::pedal(0x42a17eU),
-                        MessageKind::control_change, 2U, 8U),
-           "preset and stable-pedal bindings round-trip exactly");
+                        MessageKind::control_change, 2U, 8U) &&
+               contains(decoded, Target::controller_source(2U),
+                        MessageKind::control_change, 3U, 17U),
+           "preset, pedal, and continuous-source bindings round-trip exactly");
 }
 
 BindingSet full_bindings(bool reverse) {
@@ -169,7 +175,16 @@ BindingSet full_bindings(bool reverse) {
             MessageKind::control_change, 2U,
             static_cast<std::uint8_t>(pedal)));
     };
+    const auto add_controller = [&bindings](std::uint32_t source) {
+        (void)bindings.assign(make_binding(Target::controller_source(source),
+            MessageKind::control_change, 3U,
+            static_cast<std::uint8_t>(source)));
+    };
     if (reverse) {
+        for (std::uint32_t source = 63U; source > 0U; --source) {
+            add_controller(source);
+        }
+        add_controller(0U);
         for (std::uint32_t pedal = 63U; pedal > 0U; --pedal) add_pedal(pedal);
         add_pedal(0U);
         for (std::uint32_t slot = 127U; slot > 0U; --slot) add_preset(slot);
@@ -181,21 +196,25 @@ BindingSet full_bindings(bool reverse) {
         for (std::uint32_t pedal = 0U; pedal < kMaximumPedalTargets; ++pedal) {
             add_pedal(pedal);
         }
+        for (std::uint32_t source = 0U; source < kMaximumControllerSources;
+             ++source) {
+            add_controller(source);
+        }
     }
     return bindings;
 }
 
 void test_maximum_capacity_and_output_bound() {
-    static_assert(kMidiBindingDocumentMaximumBytes == 1552U);
+    static_assert(kMidiBindingDocumentMaximumBytes == 2064U);
     auto bindings = full_bindings(false);
     expect(bindings.size() == kMaximumBindings &&
                bindings.capacity() == kMaximumBindings,
-           "test map fills every preset and pedal target slot");
+           "test map fills every preset, pedal, and expression target slot");
 
     std::array<std::uint8_t, kMidiBindingDocumentMaximumBytes> document{};
     const auto bytes = encode(bindings, document);
     expect(bytes == kMidiBindingDocumentMaximumBytes,
-           "maximum map fits the exact 1,552-byte document bound");
+           "maximum map fits the exact 2,064-byte document bound");
     auto reverse = full_bindings(true);
     std::array<std::uint8_t, kMidiBindingDocumentMaximumBytes> reverse_document{};
     const auto reverse_bytes = encode(reverse, reverse_document);
@@ -245,7 +264,7 @@ void test_malformed_documents_fail_closed_and_keep_output() {
            "invalid document magic is rejected");
 
     malformed = valid;
-    malformed[8] = 2U;
+    malformed[8] = 3U;
     expect(decode_midi_binding_document(
                std::span<const std::uint8_t>(malformed.data(), size), output) ==
                BindingDocumentStatus::unsupported_version,
@@ -278,6 +297,35 @@ void test_malformed_documents_fail_closed_and_keep_output() {
                contains(output, Target::preset_slot(99U),
                         MessageKind::program_change, 10U, 90U),
            "every failed parse leaves prior decoded bindings intact");
+}
+
+void test_legacy_version_one_documents_remain_readable() {
+    BindingSet legacy;
+    (void)legacy.assign(make_binding(Target::preset_slot(4U),
+        MessageKind::program_change, 2U, 9U));
+    (void)legacy.assign(make_binding(Target::pedal(70U),
+        MessageKind::control_change, 3U, 12U));
+    std::array<std::uint8_t, kMidiBindingDocumentMaximumBytes> document{};
+    const auto bytes = encode(legacy, document);
+    midi_document_write_u16(document, 8U, kMidiBindingDocumentLegacyVersion);
+    BindingSet decoded;
+    expect(decode_midi_binding_document(
+               std::span<const std::uint8_t>(document.data(), bytes), decoded) ==
+               BindingDocumentStatus::ok && decoded.size() == legacy.size() &&
+               contains(decoded, Target::preset_slot(4U),
+                        MessageKind::program_change, 2U, 9U) &&
+               contains(decoded, Target::pedal(70U),
+                        MessageKind::control_change, 3U, 12U),
+           "version-1 preset and pedal maps remain readable after the upgrade");
+
+    const auto with_controller = small_bindings();
+    const auto new_bytes = encode(with_controller, document);
+    midi_document_write_u16(document, 8U, kMidiBindingDocumentLegacyVersion);
+    expect(decode_midi_binding_document(
+               std::span<const std::uint8_t>(document.data(), new_bytes), decoded) ==
+               BindingDocumentStatus::invalid_binding &&
+               decoded.size() == legacy.size(),
+           "version-1 documents cannot smuggle newer expression target kinds");
 }
 
 void test_invalid_duplicate_and_conflicting_records() {
@@ -456,6 +504,7 @@ int main() {
     test_round_trip_and_canonical_order();
     test_maximum_capacity_and_output_bound();
     test_malformed_documents_fail_closed_and_keep_output();
+    test_legacy_version_one_documents_remain_readable();
     test_invalid_duplicate_and_conflicting_records();
     test_bounded_file_persistence_and_atomic_replacement();
     test_live_binding_map_commits_only_after_persistence();

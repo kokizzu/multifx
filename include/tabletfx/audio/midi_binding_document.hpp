@@ -26,9 +26,10 @@
 
 namespace tabletfx::audio::midi {
 
-// Version-1 bounded binary document: 8-byte magic, little-endian uint16
+// Version-2 bounded binary document: 8-byte magic, little-endian uint16
 // version/count, little-endian CRC-32 of the payload, then fixed 8-byte
 // records. Each record is kind, channel, number, target kind, and uint32 ID.
+// Version 1 documents with preset and pedal targets remain readable.
 // Encoding/decoding has no dynamic allocation and is intended for a host's
 // serialized control thread. File helpers are bounded control-thread work and
 // must never be called from the audio callback.
@@ -37,7 +38,8 @@ inline constexpr std::size_t kMidiBindingDocumentRecordBytes = 8U;
 inline constexpr std::size_t kMidiBindingDocumentMaximumBytes =
     kMidiBindingDocumentHeaderBytes +
     kMaximumBindings * kMidiBindingDocumentRecordBytes;
-inline constexpr std::uint16_t kMidiBindingDocumentVersion = 1U;
+inline constexpr std::uint16_t kMidiBindingDocumentLegacyVersion = 1U;
+inline constexpr std::uint16_t kMidiBindingDocumentVersion = 2U;
 inline constexpr std::array<std::uint8_t, 8U> kMidiBindingDocumentMagic{
     'T', 'F', 'X', 'M', 'I', 'D', 'I', 0U};
 
@@ -200,12 +202,18 @@ inline constexpr void midi_document_write_u32(std::span<std::uint8_t> bytes,
             return BindingDocumentStatus::malformed;
         }
     }
-    if (midi_document_read_u16(input, 8U) != kMidiBindingDocumentVersion) {
+    const auto version = midi_document_read_u16(input, 8U);
+    if (version != kMidiBindingDocumentLegacyVersion &&
+        version != kMidiBindingDocumentVersion) {
         return BindingDocumentStatus::unsupported_version;
     }
 
     const auto count = static_cast<std::size_t>(midi_document_read_u16(input, 10U));
     if (count > kMaximumBindings) return BindingDocumentStatus::capacity_exceeded;
+    if (version == kMidiBindingDocumentLegacyVersion &&
+        count > kLegacyMaximumBindings) {
+        return BindingDocumentStatus::capacity_exceeded;
+    }
     const auto expected = midi_binding_document_size(count);
     if (input.size() != expected) return BindingDocumentStatus::malformed;
     const auto payload = input.subspan(kMidiBindingDocumentHeaderBytes);
@@ -221,6 +229,11 @@ inline constexpr void midi_document_write_u32(std::span<std::uint8_t> bytes,
         const auto number = input[offset + 2U];
         const auto target_kind = static_cast<TargetKind>(input[offset + 3U]);
         const auto target_id = midi_document_read_u32(input, offset + 4U);
+        if (version == kMidiBindingDocumentLegacyVersion &&
+            target_kind != TargetKind::preset_slot &&
+            target_kind != TargetKind::pedal) {
+            return BindingDocumentStatus::invalid_binding;
+        }
         const Binding binding{
             Target{target_kind, target_id}, kind, channel, number, true};
         if (!binding.valid()) return BindingDocumentStatus::invalid_binding;
