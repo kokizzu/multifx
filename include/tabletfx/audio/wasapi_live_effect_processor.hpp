@@ -17,6 +17,7 @@
 #include "tabletfx/effects/grunt_boost.hpp"
 #include "tabletfx/effects/treble_booster.hpp"
 #include "tabletfx/effects/reel_distorted.hpp"
+#include "tabletfx/effects/brit_viceroy.hpp"
 #include "tabletfx/effects/auto_swell.hpp"
 #include "tabletfx/effects/chorus.hpp"
 #include "tabletfx/effects/audio_driven_synth.hpp"
@@ -139,6 +140,7 @@ enum class WasapiLiveEffectId : std::uint8_t {
     nam_amp,
     rotary_speaker,
     reel_distorted,
+    brit_viceroy,
 };
 
 struct WasapiGuitarGraphicEQConfig {
@@ -330,6 +332,9 @@ public:
     // Configure the project-authored Reel Distorted before WASAPI startup.
     [[nodiscard]] bool configure_reel_distorted(
         const ReelDistortedParameters& parameters) noexcept;
+    // Configure project-authored Brit Viceroy controls before WASAPI startup.
+    [[nodiscard]] bool configure_brit_viceroy(
+        const BritViceroyParameters& parameters) noexcept;
     // Configure the project Shelf/Tilt EQ before WASAPI startup.
     [[nodiscard]] bool configure_shelf_tilt_eq(
         const WasapiShelfTiltEQConfig& config) noexcept;
@@ -628,6 +633,7 @@ public:
     [[nodiscard]] std::size_t stereo_filter_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t treble_booster_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t reel_distorted_memory_bytes() const noexcept;
+    [[nodiscard]] std::size_t brit_viceroy_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t fractal_diatonic_harmonizer_memory_bytes()
         const noexcept;
     [[nodiscard]] std::size_t diatonic_harmonizer_memory_bytes()
@@ -667,6 +673,8 @@ private:
     std::unique_ptr<TrebleBooster> treble_booster_;
     ReelDistortedParameters reel_distorted_parameters_{};
     std::unique_ptr<ReelDistorted> reel_distorted_;
+    BritViceroyParameters brit_viceroy_parameters_{};
+    std::unique_ptr<BritViceroy> brit_viceroy_;
     AudioDrivenSynth audio_driven_synth_;
     std::unique_ptr<effects::MonoGuitarSynth> mono_guitar_synth_;
     effects::MonoGuitarSynthConfig mono_guitar_synth_config_{};

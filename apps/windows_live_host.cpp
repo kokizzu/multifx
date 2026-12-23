@@ -36,7 +36,7 @@ void request_stop(int) noexcept {
 
 void print_usage(const char* executable) {
     std::cout << "Usage: " << executable
-              << " [--effect clean-boost|grunt-boost-project-authored|treble-booster|reel-distorted|peak-limiter|pedal-compressor|compressor|"
+              << " [--effect clean-boost|grunt-boost-project-authored|treble-booster|reel-distorted|brit-viceroy|peak-limiter|pedal-compressor|compressor|"
                  "optical-compressor|fet-compressor|multiband-compressor|audio-driven-synth|"
                  "prime-drum-machine|prime-drum-machine-count-in|"
                  "mono-guitar-synth|fractal-three-voice-synth|guitar-graphic-eq|shelf-tilt-eq|adt-spread|three-band-drive|greer-lightspeed|gate-expander|"
@@ -65,6 +65,13 @@ void print_usage(const char* executable) {
                  " [--reel-distorted-low-cut-hz 0..300]"
                  " [--reel-distorted-high-cut 0..1]"
                  " [--reel-distorted-level-db -24..12]"
+                 " [--brit-viceroy-gain 0..1]"
+                 " [--brit-viceroy-diodes symmetric|asymmetric]"
+                 " [--brit-viceroy-bass-db -12..12]"
+                 " [--brit-viceroy-mid-db -12..12]"
+                 " [--brit-viceroy-treble-db -12..12]"
+                 " [--brit-viceroy-volume 0..1]"
+                 " [--brit-viceroy-level-db -24..12]"
                  " [--rhythm-tap-input-gain-db -24..12]"
                  " [--rhythm-tap-balance-percent -100..100]"
                  " [--mono-guitar-synth-arpeggiator on|off]"
@@ -676,6 +683,11 @@ int main(int argc, char** argv) {
         std::cerr << "Could not configure Reel Distorted before WASAPI startup.\n";
         return 1;
     }
+    if (options.selected_effect == WasapiLiveEffectId::brit_viceroy &&
+        !processor.configure_brit_viceroy(options.brit_viceroy)) {
+        std::cerr << "Could not configure Brit Viceroy before WASAPI startup.\n";
+        return 1;
+    }
     if (options.selected_effect ==
             WasapiLiveEffectId::fractal_three_voice_synth &&
         !processor.configure_fractal_three_voice_synth(
@@ -1067,6 +1079,20 @@ int main(int argc, char** argv) {
                   << ", level_db=" << options.reel_distorted.level_db
                   << ", effect_state_bytes="
                   << processor.reel_distorted_memory_bytes();
+    }
+    if (options.selected_effect == WasapiLiveEffectId::brit_viceroy) {
+        std::cout << ", gain=" << options.brit_viceroy.gain
+                  << ", diodes="
+                  << (options.brit_viceroy.diodes ==
+                          tabletfx::BritViceroyDiodeMode::symmetric
+                          ? "symmetric" : "asymmetric")
+                  << ", bass_db=" << options.brit_viceroy.bass_db
+                  << ", mid_db=" << options.brit_viceroy.mid_db
+                  << ", treble_db=" << options.brit_viceroy.treble_db
+                  << ", volume=" << options.brit_viceroy.volume
+                  << ", level_db=" << options.brit_viceroy.level_db
+                  << ", effect_state_bytes="
+                  << processor.brit_viceroy_memory_bytes();
     }
     if (options.selected_effect ==
         WasapiLiveEffectId::convolution_reverb) {

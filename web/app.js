@@ -556,6 +556,7 @@ const EFFECT_NAMES = [
   "Dattorro Reverb · project-authored plate-class tank",
   "Three-Band Drive · project-authored partial 1x/4x design",
   "Reel Distorted · project-authored tape-colour drive",
+  "Brit Viceroy · project-authored drive",
 ];
 const phaseInvertByEffect = new Uint8Array(EFFECT_NAMES.length);
 const blockMixPercentByEffect = new Uint8Array(EFFECT_NAMES.length).fill(100);
@@ -744,6 +745,7 @@ const DEFAULT_PARAMETERS = {
   threeBandDrive: [180, 2500, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1,
     0, 0, 0, 0, 0, 0, 0],
   reelDistorted: [0.24, 0.55, 0.4, 0, 0, 0],
+  britViceroy: [0.45, 0, 0, 0, 0, 0.75, 0],
   greerLightspeed: [0.25, 0.5, 0, 10],
   gruntBoostDb: 0,
   trebleBooster: [500, 6, 0, 1, 10],
@@ -1994,6 +1996,15 @@ const reelDistortedControls = [
   document.querySelector("#reel-distorted-low-cut-hz"),
   document.querySelector("#reel-distorted-high-cut-percent"),
   document.querySelector("#reel-distorted-level-db"),
+];
+const britViceroyControls = [
+  document.querySelector("#brit-viceroy-gain"),
+  document.querySelector("#brit-viceroy-diodes"),
+  document.querySelector("#brit-viceroy-bass-db"),
+  document.querySelector("#brit-viceroy-mid-db"),
+  document.querySelector("#brit-viceroy-treble-db"),
+  document.querySelector("#brit-viceroy-volume"),
+  document.querySelector("#brit-viceroy-level-db"),
 ];
 const threeBandDriveControls = [
   document.querySelector("#three-band-drive-low-mid-hz"),
@@ -13680,7 +13691,7 @@ function verifyEffectDescriptorEditorMetadata() {
       }
     }
   }
-  if (visibleCount !== 70) throw new Error(`Expected 70 visible descriptor controls; found ${visibleCount}.`);
+  if (visibleCount !== 77) throw new Error(`Expected 77 visible descriptor controls; found ${visibleCount}.`);
 
   const tremolo = effectDescriptorsById.get("stereo-harmonic-tremolo");
   const crossover = tremolo.parameters.find((parameter) => parameter.key === "crossover_hz");
@@ -21169,6 +21180,31 @@ for (const control of reelDistortedControls) {
   control.addEventListener("change", updateReelDistorted);
 }
 updateReelDistorted();
+
+function updateBritViceroy() {
+  const values = britViceroyControls.map((control, index) =>
+    index === 1 ? Number(control.value)
+      : Number(control.value) /
+        ([0, 5].includes(index) ? 100 : 1));
+  DEFAULT_PARAMETERS.britViceroy = values;
+  britViceroyControls[0].parentElement.querySelector("output").value =
+    `${Math.round(values[0] * 100)}%`;
+  for (let index = 2; index <= 4; index += 1) {
+    britViceroyControls[index].parentElement.querySelector("output").value =
+      `${values[index].toFixed(1)} dB`;
+  }
+  britViceroyControls[5].parentElement.querySelector("output").value =
+    `${Math.round(values[5] * 100)}%`;
+  britViceroyControls[6].parentElement.querySelector("output").value =
+    `${values[6].toFixed(1)} dB`;
+  workletNode?.port.postMessage({ type: "brit-viceroy", value: values });
+}
+
+for (const control of britViceroyControls) {
+  control.addEventListener("input", updateBritViceroy);
+  control.addEventListener("change", updateBritViceroy);
+}
+updateBritViceroy();
 
 function updateThreeBandDrive(post = true) {
   const lowMidMinimum = Number(threeBandDriveControls[0].value) + 100;
@@ -33817,8 +33853,8 @@ async function runGreerLightspeedBrowserSmokeTest(reference, captureView, captur
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
     const descriptor = effectDescriptorsById.get("greer-lightspeed-project-authored");
     const note = document.querySelector("[data-greer-lightspeed-note]")?.textContent ?? "";
-    if (EFFECT_NAMES.length !== 165 || rows.length !== 165 ||
-        effectMemory.length !== 165 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 166 || rows.length !== 166 ||
+        effectMemory.length !== 166 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Lightspeed · project-authored") ||
         row?.dataset.category !== "drive" ||
         row?.dataset.effectDescriptor !== "greer-lightspeed-project-authored" ||
@@ -33990,8 +34026,8 @@ async function runGruntBoostBrowserSmokeTest(reference, captureView, captureBuff
     const row = document.querySelector(`[data-effect="${effectIndex}"]`)?.closest(".effect-row");
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
-    if (EFFECT_NAMES.length !== 165 || rows.length !== 165 ||
-        effectMemory.length !== 165 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 166 || rows.length !== 166 ||
+        effectMemory.length !== 166 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Grunt Boost · project-authored") ||
         row?.dataset.category !== "drive" ||
         row?.dataset.effectDescriptor !== "grunt-boost-project-authored" ||
@@ -34131,8 +34167,8 @@ async function runTrebleBoosterBrowserSmokeTest(reference, captureView, captureB
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
     const note = document.querySelector("[data-treble-booster-note]")?.textContent ?? "";
-    if (EFFECT_NAMES.length !== 165 || rows.length !== 165 ||
-        effectMemory.length !== 165 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 166 || rows.length !== 166 ||
+        effectMemory.length !== 166 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Treble Booster · project-authored") ||
         row?.dataset.category !== "drive" ||
         row?.dataset.effectDescriptor !== "treble-booster" ||
@@ -34345,8 +34381,8 @@ async function runReelDistortedBrowserSmokeTest(reference, captureView, captureB
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
     const note = document.querySelector("[data-reel-distorted-note]")?.textContent ?? "";
-    if (EFFECT_NAMES.length !== 165 || rows.length !== 165 ||
-        effectMemory.length !== 165 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 166 || rows.length !== 166 ||
+        effectMemory.length !== 166 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Reel Distorted · project-authored") ||
         row?.dataset.category !== "drive" ||
         row?.dataset.effectDescriptor !== "reel-distorted-project-authored" ||
@@ -34716,6 +34752,202 @@ async function runReelDistortedBrowserSmokeTest(reference, captureView, captureB
   }
 }
 
+async function runBritViceroyBrowserSmokeTest(reference, captureView, captureBuffer) {
+  const effectIndex = 165;
+  const descriptor = effectDescriptorsById.get("brit-viceroy-project-authored");
+  const previousEffectState = enabledEffects();
+  const previousCategory = effectCategoryFilter.value;
+  const previousSearch = effectSearch.value;
+  const previousControls = britViceroyControls.map((control) => control.value);
+  const previousParameters = [...DEFAULT_PARAMETERS.britViceroy];
+  try {
+    await processorReady;
+    if (!workletNode || !decodedAudio || !audioContext || !reference ||
+        decodedAudio.numberOfChannels !== 2 || reference.channels !== 2 ||
+        decodedAudio.sampleRate !== 48000) {
+      throw new Error("Brit Viceroy smoke requires local stereo Guitar-TECHS DI at 48 kHz.");
+    }
+    const rows = [...effectsList.querySelectorAll(".effect-row")];
+    const row = document.querySelector(`[data-effect="${effectIndex}"]`)
+      ?.closest(".effect-row");
+    const ids = rows.map((effectRow) =>
+      Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
+    const note = document.querySelector("[data-brit-viceroy-note]")?.textContent ?? "";
+    if (EFFECT_NAMES.length !== 166 || rows.length !== 166 ||
+        effectMemory.length !== 166 || ids.some((id, index) => id !== index) ||
+        !EFFECT_NAMES[effectIndex]?.startsWith("Brit Viceroy · project-authored") ||
+        row?.dataset.category !== "drive" ||
+        row?.dataset.effectDescriptor !== "brit-viceroy-project-authored" ||
+        row.querySelector(".effect-number")?.textContent.trim() !== "166" ||
+        row.querySelector(".effect-category-tag")?.textContent.trim() !== "Drive & fuzz" ||
+        row.querySelector("[data-effect]")?.checked ||
+        row.querySelector("[data-effect]")?.defaultChecked ||
+        britViceroyControls.length !== 7 ||
+        britViceroyControls.some((control) => control.disabled) ||
+        previousParameters.join(",") !== "0.45,0,0,0,0,0.75,0" ||
+        descriptor?.categoryKey !== "drive" || descriptor?.fixedLatencyFrames !== 0 ||
+        descriptor?.processAllocates !== false || descriptor?.processUsesLocks !== false ||
+        descriptor?.parameters.map((parameter) => parameter.key).join(",") !==
+          "gain,diodes,bass_db,mid_db,treble_db,volume,level_db" ||
+        !(descriptor?.nativeStateBytes > 0) ||
+        !note.includes("project-authored") ||
+        !note.includes("No Line 6 or Marshall DSP, circuit, or sound parity is claimed")) {
+      throw new Error(`Brit Viceroy picker, descriptor, qualification, or defaults failed: ${JSON.stringify({
+        names: EFFECT_NAMES.length, rows: rows.length, memorySlots: effectMemory.length,
+        maxId: ids.at(-1), category: row?.dataset.category,
+        defaults: previousParameters,
+      })}`);
+    }
+    for (const [control, minimum, maximum, step] of [
+      [britViceroyControls[0], "0", "100", "1"],
+      [britViceroyControls[2], "-12", "12", "0.1"],
+      [britViceroyControls[3], "-12", "12", "0.1"],
+      [britViceroyControls[4], "-12", "12", "0.1"],
+      [britViceroyControls[5], "0", "100", "1"],
+      [britViceroyControls[6], "-24", "12", "0.1"],
+    ]) {
+      if (control.min !== minimum || control.max !== maximum || control.step !== step) {
+        throw new Error(`Brit Viceroy control bounds mismatch for ${control.id}.`);
+      }
+    }
+    if (britViceroyControls[1].tagName !== "SELECT" ||
+        [...britViceroyControls[1].options].map((option) => option.value).join(",") !== "0,1") {
+      throw new Error("Brit Viceroy Diodes must expose the two project-authored modes.");
+    }
+
+    effectCategoryFilter.value = "drive";
+    effectSearch.value = "brit viceroy";
+    updateEffectBrowser();
+    if (row.hidden) throw new Error("The Drive & fuzz picker cannot find Brit Viceroy.");
+    await audioContext.resume();
+    stopSource(false);
+    let barrierSequence = 0;
+    const setParameters = (values) => {
+      values.forEach((value, index) => {
+        britViceroyControls[index].value = index === 0 || index === 5
+          ? String(value * 100) : String(value);
+      });
+      updateBritViceroy();
+    };
+    const capture = async (values, enabled) => {
+      setParameters(values);
+      document.querySelectorAll("[data-effect]").forEach((box, index) => {
+        box.checked = index === 0 || (enabled && index === effectIndex);
+        workletNode.port.postMessage({ type: "enable", index, value: box.checked });
+      });
+      await waitForWorkletBarrier(
+        workletNode.port, `brit-viceroy-config-${++barrierSequence}`,
+      );
+      const output = await captureLocalGuitarForNewEffect(
+        "Brit Viceroy", reference, captureView, captureBuffer,
+      );
+      if (output.length !== reference.samples.length ||
+          output.some((sample) => !Number.isFinite(sample))) {
+        throw new Error("Brit Viceroy Play capture has invalid length or non-finite audio.");
+      }
+      return output;
+    };
+    const differenceRms = (left, right) => {
+      let squares = 0;
+      for (let index = 0; index < left.length; index += 1) {
+        squares += (left[index] - right[index]) ** 2;
+      }
+      return Math.sqrt(squares / Math.max(1, left.length));
+    };
+    const differencePeak = (left, right) => {
+      let peak = 0;
+      for (let index = 0; index < left.length; index += 1) {
+        peak = Math.max(peak, Math.abs(left[index] - right[index]));
+      }
+      return peak;
+    };
+    const rms = (samples) => Math.sqrt(
+      samples.reduce((sum, sample) => sum + sample * sample, 0) /
+        Math.max(1, samples.length),
+    );
+    const defaults = [0.45, 0, 0, 0, 0, 0.75, 0];
+    const changed = [0.82, 1, 3, 4, -2, 0.62, -1];
+    const dry = await capture(defaults, false);
+    const enabled = await capture(defaults, true);
+    const changedOutput = await capture(changed, true);
+    const dryRms = rms(dry);
+    const enabledRms = rms(enabled);
+    const changedRms = rms(changedOutput);
+    const defaultDifferenceRms = differenceRms(enabled, dry);
+    const controlDifferenceRms = differenceRms(changedOutput, enabled);
+    const defaultDifferencePeak = differencePeak(enabled, dry);
+    const token = `brit-viceroy-memory-${Date.now()}-${Math.random()}`;
+    const activeEffectStateBytes = await new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        workletNode.port.removeEventListener("message", onMessage);
+        reject(new Error("Timed out reading active Brit Viceroy memory."));
+      }, 5000);
+      const onMessage = (event) => {
+        if (event.data?.type !== "test-effect-memory-result" ||
+            event.data.token !== token || event.data.index !== effectIndex) return;
+        clearTimeout(timeout);
+        workletNode.port.removeEventListener("message", onMessage);
+        resolve(Number(event.data.bytes));
+      };
+      workletNode.port.addEventListener("message", onMessage);
+      workletNode.port.postMessage({
+        type: "test-effect-memory", token, index: effectIndex,
+      });
+    });
+    if (dryRms <= 1e-6 || defaultDifferenceRms <= 1e-6 ||
+        controlDifferenceRms <= 1e-6 ||
+        !Number.isSafeInteger(activeEffectStateBytes) ||
+        activeEffectStateBytes <= 0 ||
+        DEFAULT_PARAMETERS.britViceroy.join(",") !== changed.join(",")) {
+      throw new Error(`Brit Viceroy Play, parameter response, or memory report failed: ${JSON.stringify({
+        dryRms, enabledRms, changedRms, defaultDifferenceRms,
+        defaultDifferencePeak, controlDifferenceRms,
+        activeEffectStateBytes,
+        nativeDescriptorStateBytes: descriptor.nativeStateBytes,
+        parameters: DEFAULT_PARAMETERS.britViceroy,
+      })}`);
+    }
+
+    const switching = await runEffectSwitchContinuityBrowserSmokeTest(
+      reference, captureView, captureBuffer,
+      { effectIndex, effectName: "Brit Viceroy", focusedEffectOnly: true },
+    );
+    return {
+      effectIndex,
+      category: "Drive & fuzz",
+      projectAuthored: true,
+      vendorDspCircuitOrSoundParity: false,
+      defaults,
+      changedParameters: DEFAULT_PARAMETERS.britViceroy,
+      fixedLatencyFrames: descriptor.fixedLatencyFrames,
+      activeEffectStateBytes,
+      captureMetrics: {
+        dryRms, enabledRms, changedRms, defaultDifferenceRms,
+        defaultDifferencePeak, controlDifferenceRms,
+      },
+      switching,
+    };
+  } finally {
+    stopSource(false);
+    britViceroyControls.forEach((control, index) => {
+      control.value = previousControls[index];
+    });
+    DEFAULT_PARAMETERS.britViceroy = previousParameters;
+    updateBritViceroy();
+    document.querySelectorAll("[data-effect]").forEach((box, index) => {
+      box.checked = previousEffectState[index];
+      workletNode?.port.postMessage({
+        type: "enable", index, value: previousEffectState[index],
+      });
+    });
+    effectCategoryFilter.value = previousCategory;
+    effectSearch.value = previousSearch;
+    updateEffectBrowser();
+    workletNode?.port.postMessage({ type: "reset" });
+    workletNode?.port.postMessage({ type: "capture-reset" });
+  }
+}
+
 async function runThreeBandDriveBrowserSmokeTest(reference, captureView, captureBuffer) {
   const effectIndex = 163;
   const previousEffectState = enabledEffects();
@@ -34997,8 +35229,8 @@ async function runThreeBandDriveBrowserSmokeTest(reference, captureView, capture
     if (!originalWorkletNode || !decodedAudio || !audioContext || !reference ||
         decodedAudio.numberOfChannels !== 2 || reference.channels !== 2 ||
         decodedAudio.sampleRate !== 48000 || threeBandDriveControls.length !== 23 ||
-        EFFECT_NAMES.length !== 165 || effectMemory.length !== 165) {
-      throw new Error("Three-Band Drive smoke requires local stereo guitar DI and 165 stable effect slots.");
+        EFFECT_NAMES.length !== 166 || effectMemory.length !== 166) {
+      throw new Error("Three-Band Drive smoke requires local stereo guitar DI and 166 stable effect slots.");
     }
     originalWorkletNode.port.addEventListener("message", onReady);
     const rows = [...effectsList.querySelectorAll(".effect-row")];
@@ -35008,7 +35240,7 @@ async function runThreeBandDriveBrowserSmokeTest(reference, captureView, capture
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
     if (ready.indexCapacitySelfTest !== 0 || ready.effects?.[effectIndex] !== "three-band-drive" ||
-        rows.length !== 165 || ids.some((id, index) => id !== index) ||
+        rows.length !== 166 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Three-Band Drive · project-authored partial 1x/4x") ||
         row?.dataset.category !== "drive" ||
         row?.querySelector(".effect-number")?.textContent.trim() !== "164" ||
@@ -35622,8 +35854,8 @@ async function runToneMasterTubeBiasTremoloBrowserSmokeTest(reference, captureVi
     const checkbox = row?.querySelector("[data-effect]");
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
-    if (EFFECT_NAMES.length !== 165 || rows.length !== 165 ||
-        effectMemory.length !== 165 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 166 || rows.length !== 166 ||
+        effectMemory.length !== 166 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Tube Bias Tremolo") ||
         row?.dataset.category !== "modulation" ||
         row.querySelector(".effect-number")?.textContent.trim() !== "155" ||
@@ -35838,8 +36070,8 @@ async function runSpectralReverbBrowserSmokeTest(reference, captureView, capture
     const checkbox = row?.querySelector("[data-effect]");
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
-    if (EFFECT_NAMES.length !== 165 || rows.length !== 165 ||
-        effectMemory.length !== 165 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 166 || rows.length !== 166 ||
+        effectMemory.length !== 166 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Spectral Reverb · project-authored") ||
         row?.dataset.category !== "reverb" ||
         row.querySelector(".effect-number")?.textContent.trim() !== "156" ||
@@ -36022,8 +36254,8 @@ async function runChamberReverbBrowserSmokeTest(reference, captureView, captureB
     const checkbox = row?.querySelector("[data-effect]");
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
-    if (EFFECT_NAMES.length !== 165 || rows.length !== 165 ||
-        effectMemory.length !== 165 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 166 || rows.length !== 166 ||
+        effectMemory.length !== 166 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Chamber Reverb · project-authored") ||
         row?.dataset.category !== "reverb" ||
         row.querySelector(".effect-number")?.textContent.trim() !== "157" ||
@@ -36229,8 +36461,8 @@ async function runDattorroReverbBrowserSmokeTest(reference, captureView, capture
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
     if (ready.indexCapacitySelfTest !== 0 || ready.effects?.[effectIndex] !== "dattorro-reverb" ||
-        EFFECT_NAMES.length !== 165 || rows.length !== 165 ||
-        effectMemory.length !== 165 || ids.some((id, index) => id !== index) ||
+        EFFECT_NAMES.length !== 166 || rows.length !== 166 ||
+        effectMemory.length !== 166 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Dattorro Reverb · project-authored") ||
         row?.dataset.category !== "reverb" ||
         row.querySelector(".effect-number")?.textContent.trim() !== "163" ||
@@ -39274,7 +39506,7 @@ async function runToneTiltBrowserSmokeTest(reference, captureView, captureBuffer
     const modeValues = [...shelfTiltMode.options].map((option) => option.value);
     if (!row || row.dataset.category !== "eq" ||
         row.querySelector(".effect-category-tag")?.textContent.trim() !== "Equalizer" ||
-        !checkbox || pickerRows.length !== 165 || EFFECT_NAMES.length !== 165 ||
+        !checkbox || pickerRows.length !== 166 || EFFECT_NAMES.length !== 166 ||
         effectMemory.length !== EFFECT_NAMES.length || !(effectMemory[effectIndex] > 0) ||
         modeValues.join(",") !== "0,1,2,3" ||
         shelfTiltMode.options[0].value !== "0" ||
@@ -39640,8 +39872,8 @@ async function runAdtSpreadBrowserSmokeTest(reference, captureView, captureBuffe
         decodedAudio.numberOfChannels !== 2 || reference.channels !== 2 ||
         !row || row.dataset.category !== "stereo" ||
         row.querySelector(".effect-category-tag")?.textContent.trim() !== "Stereo & image" ||
-        document.querySelectorAll(".effect-row").length !== 165 ||
-        EFFECT_NAMES.length !== 165 || effectMemory.length !== EFFECT_NAMES.length ||
+        document.querySelectorAll(".effect-row").length !== 166 ||
+        EFFECT_NAMES.length !== 166 || effectMemory.length !== EFFECT_NAMES.length ||
         modeOptions.join(",") !== "0,1,2,3" ||
         adtControls.length !== 6 ||
         enhancerControls[11].min !== "-24" || enhancerControls[11].max !== "24" ||
@@ -43718,7 +43950,7 @@ async function runFastHardGateBrowserSmokeTest(reference, captureView, captureBu
       floorMaximum: fastHardGateFloor.max,
       sidechainSource: previousSidechainSource,
     };
-    if (EFFECT_NAMES.length !== 165 || rows.length !== 165 ||
+    if (EFFECT_NAMES.length !== 166 || rows.length !== 166 ||
         effectMemory.length !== EFFECT_NAMES.length || ids.some((id, index) => id !== index) ||
         !row || row.dataset.category !== "dynamics" ||
         row.querySelector(".effect-category-tag")?.textContent.trim() !== "Dynamics" ||
@@ -54010,7 +54242,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
   const preparedLazyEffectIndices = [
     112, 115, 123, 125, 126, 127, 129, 130, 131, 132, 133, 134,
     135, 136, 137, 138, 139, 146, 149, 150, 151, 152, 153, 154,
-    155, 156, 157, 158, 159, 160, 161, 162, 163, 164,
+    155, 156, 157, 158, 159, 160, 161, 162, 163, 164, 165,
   ];
   const unpreparedLazyEffectIndices = preparedLazyEffectIndices.filter(
     (index) => !Number.isFinite(readyState.effectMemoryBytes?.[index]) ||
@@ -56930,6 +57162,8 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       throw new Error(`The ${effectName} did not produce measurable stereo output (L/R RMS difference ${stereoDifferenceRms}).`);
     }
 
+    const focusedMemoryBefore = options.focusedEffectOnly
+      ? await readEffectMemory(filterIndex) : null;
     await setEffectEnabled(filterIndex, filterInput, false);
     const switchedOn = await capture({ frame: switchFrame, enabled: true });
     await setEffectEnabled(filterIndex, filterInput, true);
@@ -56942,12 +57176,17 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       maxStep(switchedOff, transitionEnd, transitionEnd + 128),
     );
     const allowedStep = baselineStep + 0.02;
-    const switchingStep = Math.max(
-      maxStep(switchedOn, switchFrame - 128, transitionEnd + 128),
-      maxStep(switchedOff, switchFrame - 128, transitionEnd + 128),
+    const switchingOnStep = maxStep(
+      switchedOn, switchFrame - 128, transitionEnd + 128,
     );
+    const switchingOffStep = maxStep(
+      switchedOff, switchFrame - 128, transitionEnd + 128,
+    );
+    const switchingStep = Math.max(switchingOnStep, switchingOffStep);
     if (switchingStep > allowedStep) {
-      throw new Error(`Effect toggle introduced a sample discontinuity (${switchingStep} > ${allowedStep}).`);
+      throw new Error(`Effect toggle introduced a sample discontinuity: ${JSON.stringify({
+        switchingOnStep, switchingOffStep, baselineStep, allowedStep, switchFrame,
+      })}.`);
     }
     for (const [samples, label] of [[switchedOn, "enable"], [switchedOff, "bypass"]]) {
       const surroundingLevel = Math.min(
@@ -56961,6 +57200,40 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
           throw new Error(`Effect ${label} produced a silent or near-silent transition block at frame ${start}.`);
         }
       }
+    }
+    if (options.focusedEffectOnly) {
+      const focusedMemoryAfter = await readEffectMemory(filterIndex);
+      if (focusedMemoryBefore.bytes !== focusedMemoryAfter.bytes ||
+          focusedMemoryBefore.chainMemoryBytes !==
+            focusedMemoryAfter.chainMemoryBytes ||
+          focusedMemoryBefore.wasmMemoryBytes !==
+            focusedMemoryAfter.wasmMemoryBytes ||
+          workletNode !== originalWorkletNode) {
+        throw new Error(`${effectName} switch changed prepared memory or replaced the active Worklet: ${JSON.stringify({
+          before: focusedMemoryBefore,
+          after: focusedMemoryAfter,
+          workletRestarted: workletNode !== originalWorkletNode,
+        })}`);
+      }
+      return {
+        effect: effectName,
+        effectIndex: filterIndex,
+        switchFrame,
+        transitionFrames: 256,
+        maxReferenceStep: baselineStep,
+        maxSwitchStep: switchingStep,
+        switchStepLimit: allowedStep,
+        maxEnableStep: switchingOnStep,
+        maxBypassStep: switchingOffStep,
+        silentTransitionBlocks: 0,
+        stateBytesBefore: focusedMemoryBefore.bytes,
+        stateBytesAfter: focusedMemoryAfter.bytes,
+        chainMemoryBytesBefore: focusedMemoryBefore.chainMemoryBytes,
+        chainMemoryBytesAfter: focusedMemoryAfter.chainMemoryBytes,
+        wasmMemoryBytesBefore: focusedMemoryBefore.wasmMemoryBytes,
+        wasmMemoryBytesAfter: focusedMemoryAfter.wasmMemoryBytes,
+        workletRestarted: false,
+      };
     }
     const effectDispatchCases = [
       {
@@ -56995,6 +57268,13 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         index: 164,
         dispatchBucket: "extra 96–164",
         tailResetSensitive: true,
+        requiresAllocatedState: true,
+        lazilyPrepared: true,
+      },
+      {
+        index: 165,
+        dispatchBucket: "extra 96–165",
+        tailResetSensitive: false,
         requiresAllocatedState: true,
         lazilyPrepared: true,
       },
@@ -64678,7 +64958,7 @@ async function runBrowserSelfTest() {
     }
     const knownCategories = new Set([...effectCategoryFilter.options].map((option) => option.value));
         const expectedEffectIds = Array.from({ length: EFFECT_NAMES.length }, (_, index) => index);
-    const focusedEffectOnly = ["studio-pan-delay", "essex-vibe", "stadium-dynamics-sidechain", "fast-hard-gate", "gate-expander", "adaptive-noise-reducer", "fractal-plex-verb", "fractal-plex-detune", "fractal-plex-time-lfo", "cabinet-ir-filters", "muff-fuzz", "glooper", "deluxe-looper", "phrase-looper", "shuffling-looper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "step-tremolo", "heliosphere-delay", "dynamic-bloom", "crystal-echoes", "crisscross-delay", "tesselator-delay", "acoustic-simulator", "porta-box424", "prime-eleven-reverb", "spring-reverb", "room-reverb-tail-modes", "reverse-reverb", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter", "mice-distortion", "treble-booster", "reel-distorted", "three-band-drive", "audio-driven-synth", "tone-master-tube-bias-tremolo", "synth-texture-reverb", "five-band-eq", "prime-drum-machine", "fractal-global-mix-delay", "delay-tap-tempo", "project-tap-tempo", "fractal-multitap-global-mix", "fractal-resonator", "fractal-resonator-input-gain", "fractal-chromatic-pitch", "compressor-gain-reduction", "pedal-compressor-sidechain", "optical-compressor-sidechain", "fet-compressor-sidechain", "rhythm-tap-delay", "fractal-tzf-auto", "tonegrid-session-recorder", "dattorro-reverb", "nonlinear-reverb", "effect-switch-continuity"].includes(
+    const focusedEffectOnly = ["studio-pan-delay", "essex-vibe", "stadium-dynamics-sidechain", "fast-hard-gate", "gate-expander", "adaptive-noise-reducer", "fractal-plex-verb", "fractal-plex-detune", "fractal-plex-time-lfo", "cabinet-ir-filters", "muff-fuzz", "glooper", "deluxe-looper", "phrase-looper", "shuffling-looper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "step-tremolo", "heliosphere-delay", "dynamic-bloom", "crystal-echoes", "crisscross-delay", "tesselator-delay", "acoustic-simulator", "porta-box424", "prime-eleven-reverb", "spring-reverb", "room-reverb-tail-modes", "reverse-reverb", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter", "mice-distortion", "treble-booster", "reel-distorted", "brit-viceroy", "three-band-drive", "audio-driven-synth", "tone-master-tube-bias-tremolo", "synth-texture-reverb", "five-band-eq", "prime-drum-machine", "fractal-global-mix-delay", "delay-tap-tempo", "project-tap-tempo", "fractal-multitap-global-mix", "fractal-resonator", "fractal-resonator-input-gain", "fractal-chromatic-pitch", "compressor-gain-reduction", "pedal-compressor-sidechain", "optical-compressor-sidechain", "fet-compressor-sidechain", "rhythm-tap-delay", "fractal-tzf-auto", "tonegrid-session-recorder", "dattorro-reverb", "nonlinear-reverb", "effect-switch-continuity"].includes(
       new URLSearchParams(location.search).get("selftest"),
     ) || new URLSearchParams(location.search).get("selftest") === "noise-gate-sidechain" ||
       new URLSearchParams(location.search).get("selftest") === "optical-compressor-sidechain" ||
@@ -66229,10 +66509,10 @@ async function runBrowserSelfTest() {
     effectCategoryFilter.dispatchEvent(new Event("change", { bubbles: true }));
     const driveIds = effectRows.filter((row) => !row.hidden)
       .map((row) => Number(row.querySelector("[data-effect]").dataset.effect));
-      if (driveIds.join(",") !== "9,10,11,12,13,14,46,70,73,80,82,85,88,89,130,142,151,157,160,161,163,164" ||
-          effectCount.value !== `22 of ${effectRows.length}` ||
+      if (driveIds.join(",") !== "9,10,11,12,13,14,46,70,73,80,82,85,88,89,130,142,151,157,160,161,163,164,165" ||
+          effectCount.value !== `23 of ${effectRows.length}` ||
         JSON.stringify(enabledEffects()) !== JSON.stringify(initialEffectState)) {
-      throw new Error("The Drive & fuzz filter must include Reel Distorted, Treble/Grunt Boost, Three-Band Drive, distortion, fuzz, crusher, and three-stage processors while preserving the current chain state.");
+      throw new Error("The Drive & fuzz filter must include Brit Viceroy, Reel Distorted, Treble/Grunt Boost, Three-Band Drive, distortion, fuzz, crusher, and three-stage processors while preserving the current chain state.");
     }
     const originalMercatorParameters = [...DEFAULT_PARAMETERS.mercatorDistortion];
     mercatorDistortionControls[0].value = "0.62";
@@ -67118,6 +67398,8 @@ async function runBrowserSelfTest() {
     parityEnabled[163] = false;
     // Reel Distorted has focused browser/WASM coverage, not a CLI reference stage.
     parityEnabled[164] = false;
+    // Brit Viceroy has focused browser/WASM coverage, not a CLI reference stage.
+    parityEnabled[165] = false;
     const activeProcessorIndices = parityEnabled
         .map((enabled, index) => enabled && index > 0 && index !== 94 && index !== 95
         ? index : -1)
@@ -68213,6 +68495,23 @@ async function runBrowserSelfTest() {
           reelDistorted: smoke,
         });
         document.title = "PASS · Reel Distorted browser test";
+        return;
+      }
+      if (new URLSearchParams(location.search).get("selftest") === "brit-viceroy") {
+        testResult.textContent = "Playing local Guitar-TECHS DI through project-authored Brit Viceroy and checking switching continuity…";
+        const smoke = await runBritViceroyBrowserSmokeTest(
+          reference, captureView, captureBuffer,
+        );
+        testResult.dataset.status = "passed";
+        testResult.textContent = JSON.stringify({
+          result: "passed",
+          browser: navigator.userAgent,
+          sampleRate: audioContext.sampleRate,
+          channels: reference.channels,
+          frames: reference.frames,
+          britViceroy: smoke,
+        });
+        document.title = "PASS · Brit Viceroy browser test";
         return;
       }
       if (new URLSearchParams(location.search).get("selftest") === "greer-lightspeed") {

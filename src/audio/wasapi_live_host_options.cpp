@@ -616,6 +616,7 @@ bool parse_wasapi_live_host_options(
     bool grunt_boost_option_seen = false;
     bool treble_booster_option_seen = false;
     bool reel_distorted_option_seen = false;
+    bool brit_viceroy_option_seen = false;
     bool fractal_three_voice_synth_option_seen = false;
     std::array<bool, GuitarGraphicEQ::kMaximumBands> guitar_eq_band_seen{};
 
@@ -820,6 +821,75 @@ bool parse_wasapi_live_host_options(
                 parsed.reel_distorted.level_db = value;
             }
             reel_distorted_option_seen = true;
+            continue;
+        }
+        if (option == "--brit-viceroy-diodes") {
+            if (argument >= arguments.size()) {
+                error = "--brit-viceroy-diodes requires symmetric or asymmetric";
+                return false;
+            }
+            const std::string_view mode = arguments[argument++];
+            if (mode == "symmetric") {
+                parsed.brit_viceroy.diodes = BritViceroyDiodeMode::symmetric;
+            } else if (mode == "asymmetric") {
+                parsed.brit_viceroy.diodes = BritViceroyDiodeMode::asymmetric;
+            } else {
+                error = "--brit-viceroy-diodes requires symmetric or asymmetric";
+                return false;
+            }
+            brit_viceroy_option_seen = true;
+            continue;
+        }
+        if (option == "--brit-viceroy-gain" ||
+            option == "--brit-viceroy-bass-db" ||
+            option == "--brit-viceroy-mid-db" ||
+            option == "--brit-viceroy-treble-db" ||
+            option == "--brit-viceroy-volume" ||
+            option == "--brit-viceroy-level-db") {
+            float value = 0.0F;
+            if (argument >= arguments.size() ||
+                !parse_float(arguments[argument++], value)) {
+                error = std::string(option) + " requires a finite numeric value";
+                return false;
+            }
+            if (option == "--brit-viceroy-gain") {
+                if (value < 0.0F || value > 1.0F) {
+                    error = "--brit-viceroy-gain must be within 0..1";
+                    return false;
+                }
+                parsed.brit_viceroy.gain = value;
+            } else if (option == "--brit-viceroy-bass-db") {
+                if (value < -12.0F || value > 12.0F) {
+                    error = "--brit-viceroy-bass-db must be within -12..12 dB";
+                    return false;
+                }
+                parsed.brit_viceroy.bass_db = value;
+            } else if (option == "--brit-viceroy-mid-db") {
+                if (value < -12.0F || value > 12.0F) {
+                    error = "--brit-viceroy-mid-db must be within -12..12 dB";
+                    return false;
+                }
+                parsed.brit_viceroy.mid_db = value;
+            } else if (option == "--brit-viceroy-treble-db") {
+                if (value < -12.0F || value > 12.0F) {
+                    error = "--brit-viceroy-treble-db must be within -12..12 dB";
+                    return false;
+                }
+                parsed.brit_viceroy.treble_db = value;
+            } else if (option == "--brit-viceroy-volume") {
+                if (value < 0.0F || value > 1.0F) {
+                    error = "--brit-viceroy-volume must be within 0..1";
+                    return false;
+                }
+                parsed.brit_viceroy.volume = value;
+            } else {
+                if (value < -24.0F || value > 12.0F) {
+                    error = "--brit-viceroy-level-db must be within -24..12 dB";
+                    return false;
+                }
+                parsed.brit_viceroy.level_db = value;
+            }
+            brit_viceroy_option_seen = true;
             continue;
         }
         if (option == "--shelf-tilt-mode") {
@@ -4471,6 +4541,11 @@ bool parse_wasapi_live_host_options(
     if (reel_distorted_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::reel_distorted) {
         error = "Reel Distorted options require --effect reel-distorted";
+        return false;
+    }
+    if (brit_viceroy_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::brit_viceroy) {
+        error = "Brit Viceroy options require --effect brit-viceroy";
         return false;
     }
     if (guitar_eq_option_seen &&

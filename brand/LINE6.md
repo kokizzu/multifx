@@ -400,8 +400,19 @@ native, local Guitar-TECHS browser/WASM Play and scheduled on/off checks,
 portable Windows host tests, MinGW build, and callback-budget benchmark pass.
 The measured CPU share and transition metrics are in
 `LATENCY_AND_QUALITY.md`. Physical listening and device timing remain manual.
-Brit Viceroy remains a separate review item; its role is not inferred from
-other project distortions.
+TabletFX also adds a distinct **Brit Viceroy · project-authored drive** row at
+stable picker ID 165 / display 166, disabled by default. Its project defaults
+are Gain 45%, symmetric clipping, flat Bass/Mid/Treble, Volume 75%, and Level
+0 dB. The project ranges are Gain 0–100%, each EQ band −12…+12 dB, Volume
+0–100%, and Level −24…+12 dB. The project clipper uses symmetric thresholds
+or project-authored asymmetric positive/negative thresholds. Three fixed
+one-pole bands split at 180 Hz and 2.2 kHz. Volume applies output level and a
+project low-pass response strongest at its midpoint; Level is a later
+tone-neutral output trim. Controls ramp over 5 ms. These are project choices,
+not published Stadium or Guv'nor ranges, exact diode options, circuit/DSP
+topology, latency, or sound parity. Adding this picker row does not assert a
+new active hardware-model membership. Human listening and device timing remain
+manual.
 Sources: [Helix Stadium v1.5 release notes](https://line6.jp/news/1300/),
 [Helix Stadium v1.5 Blocks manual](https://manuals.line6.com/en/helix-stadium/v1.5/the-blocks),
 and [Helix Stadium v1.5 Effects manual](https://manuals.line6.com/en/helix-stadium/v1.5/effect-blocks).

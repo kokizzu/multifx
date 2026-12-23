@@ -148,6 +148,7 @@ def build_web() -> None:
         "_tf_chain_index_capacity_self_test",
         "_tf_chain_set_treble_booster",
         "_tf_chain_set_reel_distorted",
+        "_tf_chain_set_brit_viceroy",
         "_tf_chain_set_phase_invert", "_tf_chain_set_block_mix_percent",
         "_tf_chain_set_mix",
         "_tf_chain_begin", "_tf_chain_process_effect", "_tf_chain_finish",
@@ -543,6 +544,7 @@ def build_web() -> None:
         str(ROOT / "src" / "effects" / "mice_distortion.cpp"),
         str(ROOT / "src" / "effects" / "treble_booster.cpp"),
         str(ROOT / "src" / "effects" / "reel_distorted.cpp"),
+        str(ROOT / "src" / "effects" / "brit_viceroy.cpp"),
         str(ROOT / "src" / "effects" / "greer_lightspeed.cpp"),
         str(ROOT / "src" / "effects" / "grunt_boost.cpp"),
         str(ROOT / "src" / "effects" / "twelve_string_doubler.cpp"),
@@ -2719,6 +2721,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                   mice_distortion_only: bool = False,
                   treble_booster_only: bool = False,
                   reel_distorted_only: bool = False,
+                  brit_viceroy_only: bool = False,
                   three_band_drive_only: bool = False,
                   greer_lightspeed_only: bool = False,
                   grunt_boost_only: bool = False,
@@ -2895,6 +2898,10 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             raise SystemExit(
                 "Focused Three-Band Drive browser test requires the local prerecorded stereo Guitar-TECHS DI fixture."
             )
+        if brit_viceroy_only and prerecorded_guitar_source is None:
+            raise SystemExit(
+                "Focused Brit Viceroy browser test requires the local prerecorded stereo Guitar-TECHS DI fixture."
+            )
         if audio_driven_synth_only and prerecorded_guitar_source is None:
             raise SystemExit(
                 "Focused Audio-Driven Synth browser test requires the local prerecorded guitar DI fixture."
@@ -2990,6 +2997,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                       or mice_distortion_only
                       or treble_booster_only
                       or reel_distorted_only
+                      or brit_viceroy_only
                       or three_band_drive_only
                       or greer_lightspeed_only
                       or grunt_boost_only
@@ -3626,6 +3634,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=treble-booster"
         elif reel_distorted_only:
             url = base_url + "/web/index.html?selftest=reel-distorted"
+        elif brit_viceroy_only:
+            url = base_url + "/web/index.html?selftest=brit-viceroy"
         elif three_band_drive_only:
             url = base_url + "/web/index.html?selftest=three-band-drive"
         elif greer_lightspeed_only:
@@ -4187,6 +4197,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                 or mice_distortion_only
                 or treble_booster_only
                 or reel_distorted_only
+                or brit_viceroy_only
                 or three_band_drive_only
                 or greer_lightspeed_only
                 or grunt_boost_only
@@ -4217,6 +4228,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                 timeout_seconds=180 if nam_model_worklet_only else
                     60 if shuffling_looper_only or gate_expander_only or convolution_ir_opus_only or
                     treble_booster_only or reel_distorted_only or
+                    brit_viceroy_only or
                     three_band_drive_only or
                     adaptive_noise_reducer_only or fractal_resonator_input_gain_only or
                     fractal_multitap_capacity_only else 360,
@@ -4282,6 +4294,9 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             print(json.dumps(report, indent=2))
         elif reel_distorted_only:
             print("Focused project-authored Reel Distorted browser/WASM local-guitar Play, switching, control, and memory smoke passed (no Helix Stadium DSP or sound parity claim).")
+            print(json.dumps(report, indent=2))
+        elif brit_viceroy_only:
+            print("Focused project-authored Brit Viceroy browser/WASM local-Guitar-TECHS Play, control, live on/off continuity, and memory smoke passed (no Line 6/Marshall DSP, circuit, or sound parity claim).")
             print(json.dumps(report, indent=2))
         elif three_band_drive_only:
             print("Focused project-authored Three-Band Drive browser/WASM local-Guitar-TECHS Play, parameter, live on/off continuity, memory, and callback-budget smoke passed (no ToneGrid TRI-DRIVE DSP/sound parity claim).")
@@ -4626,6 +4641,7 @@ def main() -> None:
         "test-mice-distortion",
         "test-treble-booster",
         "test-reel-distorted",
+        "test-brit-viceroy",
         "test-three-band-drive",
         "test-greer-lightspeed",
         "test-grunt-boost",
@@ -4803,6 +4819,8 @@ def main() -> None:
         browser_test(treble_booster_only=True)
     elif action == "test-reel-distorted":
         browser_test(reel_distorted_only=True)
+    elif action == "test-brit-viceroy":
+        browser_test(brit_viceroy_only=True)
     elif action == "test-three-band-drive":
         browser_test(three_band_drive_only=True)
     elif action == "test-greer-lightspeed":

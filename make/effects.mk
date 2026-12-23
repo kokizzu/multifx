@@ -1181,6 +1181,22 @@ web-smoke-reel-distorted:
 bench-reel-distorted:
 	$(PYTHON) scripts/run_cmake.py bench-reel-distorted
 
+.PHONY: test-brit-viceroy test-windows-brit-viceroy web-test-brit-viceroy web-smoke-brit-viceroy bench-brit-viceroy
+test-brit-viceroy:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_brit_viceroy_tests --test-filter '^tabletfx_brit_viceroy_tests$$' --verbose
+
+test-windows-brit-viceroy:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_wasapi_brit_viceroy_tests --test-filter '^tabletfx_wasapi_brit_viceroy_tests$$' --verbose
+
+web-test-brit-viceroy: test-brit-viceroy test-windows-brit-viceroy web-build
+	$(PYTHON) scripts/web.py test-brit-viceroy
+
+web-smoke-brit-viceroy:
+	$(PYTHON) scripts/web.py test-brit-viceroy
+
+bench-brit-viceroy:
+	$(PYTHON) scripts/run_cmake.py bench-brit-viceroy
+
 .PHONY: test-greer-lightspeed web-test-greer-lightspeed web-smoke-greer-lightspeed
 test-greer-lightspeed:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_greer_lightspeed_tests --test-filter '^tabletfx_greer_lightspeed_tests$$' --verbose

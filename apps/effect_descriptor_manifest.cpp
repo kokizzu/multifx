@@ -7,6 +7,7 @@
 #include "tabletfx/effects/mice_distortion.hpp"
 #include "tabletfx/effects/treble_booster.hpp"
 #include "tabletfx/effects/reel_distorted.hpp"
+#include "tabletfx/effects/brit_viceroy.hpp"
 #include "tabletfx/effects/rock_box_boost.hpp"
 #include "tabletfx/effects/rock_box_dist.hpp"
 #include "tabletfx/effects/stereo_harmonic_tremolo.hpp"
@@ -164,6 +165,7 @@ int main() {
         &tabletfx::kMiceDistortionDescriptor,
         &tabletfx::kTrebleBoosterDescriptor,
         &tabletfx::kReelDistortedDescriptor,
+        &tabletfx::kBritViceroyDescriptor,
         &tabletfx::kRockBoxBoostDescriptor,
         &tabletfx::kRockBoxDistortionDescriptor,
         &tabletfx::kStereoHarmonicTremoloDescriptor,

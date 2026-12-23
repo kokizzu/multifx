@@ -8790,3 +8790,52 @@ The max column includes scheduler outliers; one default-profile run reached
 measure browser callback CPU, the WASAPI endpoint, Android, other CPUs, or
 combined-chain headroom. Human listening and sustained device timing remain
 manual.
+
+## Helix Stadium Brit Viceroy role coverage (2026-12-24)
+
+The Helix Stadium v1.5 source lists Gain, Diodes, Bass, Mid, Treble, Volume,
+and Level for Brit Viceroy, based on Marshall The Guv'nor. Numeric ranges,
+defaults, clipping topology, DSP cost, and latency are not published in the
+checked sources. TabletFX adds disabled-by-default, project-authored role
+coverage at Drive & fuzz ID 165 / display 166. It is not a Line 6 or Marshall
+algorithm, circuit, or sound-parity implementation.
+
+Project defaults are Gain 45%, symmetric diode mode, flat three-band EQ,
+Volume 75%, and Level 0 dB. Project ranges are Gain and Volume 0–100%, each
+EQ band −12…+12 dB, and Level −24…+12 dB. The DSP uses a rational soft clipper,
+fixed one-pole tone bands at 180 Hz and 2.2 kHz, a project-authored
+Volume-dependent low-pass, and 5 ms control ramps. Native effect state is
+176 B; active browser/WASM state is 168 B. Fixed latency is zero frames and
+native callback processing allocates no memory or takes locks.
+
+`make -s test-brit-viceroy` passes native defaults, neutral identity, diode
+modes, Volume response, sanitization, reset priming, and zero-allocation
+checks. `make -s test-windows-brit-viceroy` passes the portable WASAPI parser
+and prerecorded-guitar processor regression (1/1). MinGW cross-build passes
+all 172 targets, including the live host, portable test, and benchmark; this
+does not exercise a physical Windows audio endpoint.
+
+HeadlessChrome 151 Play uses the local Guitar-TECHS stereo DI at 48 kHz for
+48,000 frames. The full rebuilt browser target reports dry RMS 0.04438 and
+default output RMS 0.14878, with 0.17302 RMS difference from dry. Changed
+controls produce 0.22688 RMS and 0.08011 RMS difference from defaults. The
+256-frame switching check reports no silent transition blocks or Worklet
+restart. Maximum enable step is 0.01455, bypass step is 0.00702, and state
+remains 168 B; chain and WASM
+memory remain 103,907,548 B and 120,848,384 B across the check.
+
+Three sequential Linux Release runs on an AMD Ryzen 9 5950X use 48 kHz stereo,
+128-frame callbacks (2.666667 ms budget), 2,000 warm-up calls, and 20,000
+measured callbacks per profile. Table entries are medians of each metric
+across the three runs; every run had 0/20,000 deadline misses. Percentages
+describe this isolated desktop processor, not application-wide CPU, browser
+callback CPU, or manufacturer DSP utilization.
+
+| Project profile | State | p50 | p95 | p99 | p99.9 | Median of run maxima | Deadline misses |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Defaults | 176 B | 0.069375% | 0.086250% | 0.112500% | 0.312375% | 0.992625% | 0/20,000 per run |
+| Neutral controls | 176 B | 0.035250% | 0.035625% | 0.056625% | 0.184500% | 0.814913% | 0/20,000 per run |
+| Maximum project controls | 176 B | 0.067500% | 0.084375% | 0.111788% | 0.263250% | 1.498160% | 0/20,000 per run |
+
+Physical Windows playback, human listening, exact Stadium/firmware behavior,
+and sustained target-device CPU/timing remain manual or unknown.

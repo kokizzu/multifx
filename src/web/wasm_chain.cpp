@@ -120,6 +120,7 @@
 #include "tabletfx/effects/mice_distortion.hpp"
 #include "tabletfx/effects/treble_booster.hpp"
 #include "tabletfx/effects/reel_distorted.hpp"
+#include "tabletfx/effects/brit_viceroy.hpp"
 #include "tabletfx/effects/twelve_string_doubler.hpp"
 #include "tabletfx/effects/audio_driven_synth.hpp"
 #include "tabletfx/effects/tone_master_tube_bias_tremolo.hpp"
@@ -165,8 +166,9 @@ struct EffectEntry {
 constexpr std::uint32_t kDattorroReverbIndex = 162U;
 constexpr std::uint32_t kThreeBandDriveIndex = 163U;
 constexpr std::uint32_t kReelDistortedIndex = 164U;
+constexpr std::uint32_t kBritViceroyIndex = 165U;
 constexpr std::size_t kEffectSlotCapacity =
-    static_cast<std::size_t>(kReelDistortedIndex) + 1U;
+    static_cast<std::size_t>(kBritViceroyIndex) + 1U;
 constexpr std::size_t kPhaseInvertWordCapacity =
     (kEffectSlotCapacity + 63U) / 64U;
 constexpr std::uint32_t kNamDocumentLimitBytes = 16U * 1024U * 1024U;
@@ -650,7 +652,7 @@ public:
     }
 
     [[nodiscard]] std::size_t effect_count() const noexcept {
-        return effects_.size() + 71; // Optional IDs through 164 are exposed here.
+        return effects_.size() + 72; // Optional IDs through 165 are exposed here.
     }
 
     bool acoustic_simulator_enabled_ = false;
@@ -1405,6 +1407,21 @@ public:
             if (!enabled && reel_distorted_) reel_distorted_->reset();
             return true;
         }
+        if (index == kBritViceroyIndex) {
+            if (enabled && !brit_viceroy_) {
+                try {
+                    brit_viceroy_ = std::make_unique<tabletfx::BritViceroy>(
+                        static_cast<float>(sample_rate_),
+                        brit_viceroy_parameters_);
+                } catch (...) {
+                    brit_viceroy_enabled_ = false;
+                    return false;
+                }
+            }
+            brit_viceroy_enabled_ = enabled;
+            if (!enabled && brit_viceroy_) brit_viceroy_->reset();
+            return true;
+        }
         if (index >= effects_.size()) {
             return false;
         }
@@ -1520,7 +1537,7 @@ public:
     }
 
     [[nodiscard]] std::uint32_t index_capacity_self_test() noexcept {
-        constexpr std::uint32_t last_index = kReelDistortedIndex;
+        constexpr std::uint32_t last_index = kBritViceroyIndex;
         constexpr std::uint32_t past_last_index = last_index + 1U;
         if (effect_count() != kEffectSlotCapacity) return 4U;
         if (!set_block_mix_percent(last_index, 73U) ||
@@ -2286,6 +2303,13 @@ public:
                     reel_distorted_->process(
                         std::span<float>(output_.data(), samples), channels_);
                 }
+            }
+            return;
+        }
+        if (index == kBritViceroyIndex) {
+            if (brit_viceroy_ && brit_viceroy_enabled_) {
+                brit_viceroy_->process(
+                    std::span<float>(output_.data(), samples), channels_);
             }
             return;
         }
@@ -3176,6 +3200,7 @@ public:
         if (grunt_boost_) grunt_boost_->reset();
         if (treble_booster_) treble_booster_->reset();
         if (reel_distorted_) reel_distorted_->reset();
+        if (brit_viceroy_) brit_viceroy_->reset();
         if (reverse_reverb_) reverse_reverb_->reset();
         if (barber_pole_phaser_) barber_pole_phaser_->reset();
         studio_pan_delay_->reset();
@@ -6580,6 +6605,25 @@ public:
         }
     }
 
+    void configure_brit_viceroy(float gain, std::uint32_t diode_mode,
+                                float bass_db, float mid_db,
+                                float treble_db, float volume,
+                                float level_db) noexcept {
+        brit_viceroy_parameters_.gain = gain;
+        brit_viceroy_parameters_.diodes = diode_mode == 1U
+            ? tabletfx::BritViceroyDiodeMode::asymmetric
+            : tabletfx::BritViceroyDiodeMode::symmetric;
+        brit_viceroy_parameters_.bass_db = bass_db;
+        brit_viceroy_parameters_.mid_db = mid_db;
+        brit_viceroy_parameters_.treble_db = treble_db;
+        brit_viceroy_parameters_.volume = volume;
+        brit_viceroy_parameters_.level_db = level_db;
+        if (brit_viceroy_) {
+            brit_viceroy_->set_parameters(brit_viceroy_parameters_);
+            brit_viceroy_parameters_ = brit_viceroy_->parameters();
+        }
+    }
+
     void configure_three_band_drive(
         float low_mid_crossover_hz, float mid_high_crossover_hz,
         float mid_drive, float high_drive, float low_level_db,
@@ -8685,6 +8729,12 @@ public:
                        ? std::numeric_limits<std::uint32_t>::max()
                        : static_cast<std::uint32_t>(bytes);
         }
+        if (index == kBritViceroyIndex && brit_viceroy_) {
+            const std::size_t bytes = brit_viceroy_->memory_bytes();
+            return bytes > std::numeric_limits<std::uint32_t>::max()
+                       ? std::numeric_limits<std::uint32_t>::max()
+                       : static_cast<std::uint32_t>(bytes);
+        }
         if (index >= effects_.size()) {
             return 0;
         }
@@ -8784,6 +8834,8 @@ private:
             return three_band_drive_ != nullptr && three_band_drive_enabled_;
         case kReelDistortedIndex:
             return reel_distorted_ != nullptr && reel_distorted_enabled_;
+        case kBritViceroyIndex:
+            return brit_viceroy_ != nullptr && brit_viceroy_enabled_;
         default: return false;
         }
     }
@@ -9463,6 +9515,9 @@ private:
     std::unique_ptr<tabletfx::ReelDistorted> reel_distorted_;
     tabletfx::ReelDistortedParameters reel_distorted_parameters_{};
     bool reel_distorted_enabled_ = false;
+    std::unique_ptr<tabletfx::BritViceroy> brit_viceroy_;
+    tabletfx::BritViceroyParameters brit_viceroy_parameters_{};
+    bool brit_viceroy_enabled_ = false;
     std::unique_ptr<tabletfx::GateExpander> gate_expander_;
     tabletfx::GateExpanderParameters gate_expander_parameters_{};
     bool gate_expander_enabled_ = false;
@@ -11598,6 +11653,16 @@ TABLETFX_WASM_EXPORT void tf_chain_set_reel_distorted(
     if (opaque != nullptr) {
         as_chain(opaque)->configure_reel_distorted(
             saturation, tape_speed, texture, low_cut_hz, high_cut, level_db);
+    }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_set_brit_viceroy(
+    void* opaque, float gain, std::uint32_t diode_mode,
+    float bass_db, float mid_db, float treble_db,
+    float volume, float level_db) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->configure_brit_viceroy(
+            gain, diode_mode, bass_db, mid_db, treble_db, volume, level_db);
     }
 }
 
