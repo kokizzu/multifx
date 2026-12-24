@@ -11,9 +11,11 @@ import os
 from pathlib import Path
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
+import wave
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -920,6 +922,218 @@ def test_parameter_save_as(wine: str, environment: dict[str, str], root: Path) -
     return True
 
 
+def write_pcm16_wav(path: Path, sample_rate: int, samples: list[float]) -> None:
+    with wave.open(str(path), "wb") as output:
+        output.setnchannels(1)
+        output.setsampwidth(2)
+        output.setframerate(sample_rate)
+        output.writeframes(b"".join(
+            struct.pack("<h", round(max(-1.0, min(1.0, value)) * 32767.0))
+            for value in samples
+        ))
+
+
+def write_stereo_pcm16_wav(
+    path: Path, sample_rate: int, samples: list[float]
+) -> None:
+    with wave.open(str(path), "wb") as output:
+        output.setnchannels(2)
+        output.setsampwidth(2)
+        output.setframerate(sample_rate)
+        frames = []
+        for sample in samples:
+            value = round(max(-1.0, min(1.0, sample)) * 32767.0)
+            frames.append(struct.pack("<hh", value, value))
+        output.writeframes(b"".join(frames))
+
+
+def test_fir_authoring_save_as(
+    wine: str, environment: dict[str, str], root: Path
+) -> bool:
+    help_result = subprocess.run(
+        [wine, str(EXE), "--help"], cwd=ROOT, env=environment,
+        capture_output=True, text=True, check=False,
+    )
+    if (help_result.returncode != 0
+            or "--set-stage-cabinet-fir STAGE-ID WAV on|off"
+            not in help_result.stdout
+            or "48000 Hz PCM/float32" not in help_result.stdout):
+        print("Windows FIR authoring command and limits are missing from help",
+              file=sys.stderr)
+        return False
+    source = root / "fir-authoring-source.preset.json"
+    write_parameter_preset(source)
+    source_document = json.loads(source.read_text(encoding="utf-8"))
+    drive = next(stage for stage in source_document["stages"]
+                 if stage["id"] == "stage.drive")
+    drive["effect_version"] = 1
+    drive["parameters"] = [
+        parameter for parameter in drive["parameters"]
+        if parameter["id"] != "custom_cabinet_ir_enabled"
+    ]
+    drive.pop("cabinet_fir_coefficients")
+    drive.pop("cabinet_fir_sample_rate_hz")
+    source_document["stages"] = [drive]
+    source_document["scenes"] = []
+    source_document["controllers"] = []
+    source.write_text(json.dumps(source_document, indent=2) + "\n",
+                      encoding="utf-8")
+    source_bytes = source.read_bytes()
+
+    wav = root / "linear-phase-48k.wav"
+    expected_taps = [0.0625, 0.25, 0.5, 0.25, 0.0625]
+    write_pcm16_wav(wav, 48000, expected_taps)
+    destination = root / "fir-authoring-on.preset.json"
+    imported = subprocess.run(
+        [wine, str(EXE), "--preset", wine_path(source),
+         "--set-stage-cabinet-fir", "stage.drive", wine_path(wav), "on",
+         "--save-as", wine_path(destination)],
+        cwd=ROOT, env=environment, capture_output=True, text=True, check=False,
+    )
+    if (
+        imported.returncode != 0
+        or "Saved 1 ThreeBandDrive cabinet FIR edit(s)" not in imported.stdout
+        or not destination.is_file()
+        or source.read_bytes() != source_bytes
+    ):
+        print("Windows custom cabinet FIR authoring Save As failed", file=sys.stderr)
+        print(imported.stdout, end="")
+        print(imported.stderr, end="", file=sys.stderr)
+        return False
+    saved = json.loads(destination.read_text(encoding="utf-8"))
+    stage = saved["stages"][0]
+    enabled = {item["id"]: item["value"] for item in stage["parameters"]}
+    taps = stage.get("cabinet_fir_coefficients")
+    if not (
+        stage["effect_version"] == 2
+        and stage["cabinet_fir_sample_rate_hz"] == 48000
+        and isinstance(taps, list)
+        and len(taps) == len(expected_taps)
+        and all(math.isclose(actual, expected, rel_tol=0.0, abs_tol=5.0e-5)
+                for actual, expected in zip(taps, expected_taps))
+        and enabled["custom_cabinet_ir_enabled"] is True
+    ):
+        print("Windows custom FIR authoring did not save expected v2 state",
+              file=sys.stderr)
+        return False
+
+    off_destination = root / "fir-authoring-off.preset.json"
+    disabled = subprocess.run(
+        [wine, str(EXE), "--preset", wine_path(source),
+         "--set-stage-cabinet-fir", "stage.drive", wine_path(wav), "off",
+         "--save-as", wine_path(off_destination)],
+        cwd=ROOT, env=environment, capture_output=True, text=True, check=False,
+    )
+    if disabled.returncode != 0 or not off_destination.is_file():
+        print("Windows explicit-off custom FIR Save As failed", file=sys.stderr)
+        print(disabled.stdout, end="")
+        print(disabled.stderr, end="", file=sys.stderr)
+        return False
+    off_stage = json.loads(off_destination.read_text(encoding="utf-8"))["stages"][0]
+    off_parameters = {item["id"]: item["value"] for item in off_stage["parameters"]}
+    if off_parameters.get("custom_cabinet_ir_enabled") is not False:
+        print("Windows custom FIR import did not preserve explicit bypass",
+              file=sys.stderr)
+        return False
+
+    missing_save_as = subprocess.run(
+        [wine, str(EXE), "--preset", wine_path(source),
+         "--set-stage-cabinet-fir", "stage.drive", wine_path(wav), "on"],
+        cwd=ROOT, env=environment, capture_output=True, text=True, check=False,
+    )
+    if (missing_save_as.returncode != 2
+            or "offline graph edits require --save-as FILE"
+            not in missing_save_as.stderr
+            or source.read_bytes() != source_bytes):
+        print("Windows FIR authoring without Save As was not rejected safely",
+              file=sys.stderr)
+        return False
+
+    wrong_rate = root / "linear-phase-44k.wav"
+    stereo = root / "stereo-fir.wav"
+    oversized = root / "oversized-513-tap.wav"
+    write_pcm16_wav(wrong_rate, 44100, expected_taps)
+    write_stereo_pcm16_wav(stereo, 48000, expected_taps)
+    write_pcm16_wav(oversized, 48000, [0.25] * 513)
+    for label, invalid_wav in (("wrong rate", wrong_rate),
+                               ("stereo WAV", stereo),
+                               ("oversized tap count", oversized)):
+        invalid_destination = root / f"invalid-{label.replace(' ', '-')}.preset.json"
+        invalid = subprocess.run(
+            [wine, str(EXE), "--preset", wine_path(source),
+             "--set-stage-cabinet-fir", "stage.drive", wine_path(invalid_wav), "on",
+             "--save-as", wine_path(invalid_destination)],
+            cwd=ROOT, env=environment, capture_output=True, text=True, check=False,
+        )
+        if (invalid.returncode != 1 or invalid_destination.exists()
+                or source.read_bytes() != source_bytes):
+            print(f"Windows FIR authoring accepted {label} or changed source",
+                  file=sys.stderr)
+            print(invalid.stdout, end="")
+            print(invalid.stderr, end="", file=sys.stderr)
+            return False
+
+    unsupported_destination = root / "unsupported-stage.preset.json"
+    unsupported = subprocess.run(
+        [wine, str(EXE), "--preset", wine_path(source),
+         "--set-stage-cabinet-fir", "missing.stage", wine_path(wav), "on",
+         "--save-as", wine_path(unsupported_destination)],
+        cwd=ROOT, env=environment, capture_output=True, text=True, check=False,
+    )
+    if (unsupported.returncode != 1 or unsupported_destination.exists()
+            or source.read_bytes() != source_bytes):
+        print("Windows FIR authoring accepted an unknown stage or changed source",
+              file=sys.stderr)
+        return False
+
+    duplicate_destination = root / "duplicate-fir-stage.preset.json"
+    duplicate = subprocess.run(
+        [wine, str(EXE), "--preset", wine_path(source),
+         "--set-stage-cabinet-fir", "stage.drive", wine_path(wav), "on",
+         "--set-stage-cabinet-fir", "stage.drive", wine_path(wav), "off",
+         "--save-as", wine_path(duplicate_destination)],
+        cwd=ROOT, env=environment, capture_output=True, text=True, check=False,
+    )
+    if duplicate.returncode != 2 or duplicate_destination.exists():
+        print("Windows duplicate FIR stage assignment was not rejected",
+              file=sys.stderr)
+        return False
+
+    maximum_wav = root / "maximum-512-tap.wav"
+    maximum_destination = root / "maximum-512-tap.preset.json"
+    write_pcm16_wav(maximum_wav, 48000, [0.5] + [0.0] * 511)
+    maximum = subprocess.run(
+        [wine, str(EXE), "--preset", wine_path(source),
+         "--set-stage-cabinet-fir", "stage.drive", wine_path(maximum_wav), "off",
+         "--save-as", wine_path(maximum_destination)],
+        cwd=ROOT, env=environment, capture_output=True, text=True, check=False,
+    )
+    if maximum.returncode != 0 or not maximum_destination.is_file():
+        print("Windows maximum 512-tap FIR authoring failed", file=sys.stderr)
+        print(maximum.stdout, end="")
+        print(maximum.stderr, end="", file=sys.stderr)
+        return False
+    maximum_stage = json.loads(
+        maximum_destination.read_text(encoding="utf-8"))["stages"][0]
+    if len(maximum_stage["cabinet_fir_coefficients"]) != 512:
+        print("Windows authoring did not save the maximum 512 taps", file=sys.stderr)
+        return False
+
+    mixed_destination = root / "mixed-fir-parameter-edit.preset.json"
+    mixed = subprocess.run(
+        [wine, str(EXE), "--preset", wine_path(source),
+         "--set-stage-cabinet-fir", "stage.drive", wine_path(wav), "on",
+         "--set-stage-parameter", "stage.drive", "mid_drive", "2.0",
+         "--save-as", wine_path(mixed_destination)],
+        cwd=ROOT, env=environment, capture_output=True, text=True, check=False,
+    )
+    if (mixed.returncode != 2 or mixed_destination.exists()
+            or source.read_bytes() != source_bytes):
+        print("Windows accepted combined FIR and parameter edits", file=sys.stderr)
+        return False
+    return True
+
+
 def test_scene_creation_save_as(
     wine: str, environment: dict[str, str], root: Path
 ) -> bool:
@@ -1019,6 +1233,10 @@ def main() -> int:
         "--fir-persistence-only", action="store_true",
         help="run only the native ThreeBandDrive v2 Windows host persistence check",
     )
+    parser.add_argument(
+        "--fir-authoring-only", action="store_true",
+        help="run only the Windows offline FIR WAV-to-preset authoring check",
+    )
     args = parser.parse_args()
     wine = shutil.which("wine")
     if wine is None:
@@ -1040,6 +1258,11 @@ def main() -> int:
         environment = os.environ.copy()
         environment["WINEPREFIX"] = prefix
         environment.setdefault("WINEDEBUG", "-all")
+        if args.fir_authoring_only:
+            if not test_fir_authoring_save_as(wine, environment, Path(prefix)):
+                return 1
+            print("Windows ThreeBandDrive FIR authoring test passed")
+            return 0
         if args.fir_persistence_only:
             if not test_parameter_save_as(wine, environment, Path(prefix)):
                 return 1
@@ -1063,6 +1286,7 @@ def main() -> int:
              "--update-nam-model-metadata SLOT_1_TO_9 SHA256 LABEL",
              "--create-scene SCENE-ID NAME",
              "--insert-stage SOURCE-PRESET STAGE-ID NEW-STAGE-ID POSITION",
+             "--set-stage-cabinet-fir STAGE-ID WAV on|off", "48000 Hz",
              "--input-calibration-profile FILE",
              "Global gains and input gate default to %LOCALAPPDATA%\\Multifx\\global-audio.json",
              "Input calibration defaults to %LOCALAPPDATA%\\Multifx\\input-calibration.json",

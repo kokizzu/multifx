@@ -1,5 +1,5 @@
 .PHONY: test-windows-preset-host-support test-windows-nam-library-host \
-	test-windows-preset-share
+	test-windows-preset-share test-windows-preset-fir-authoring
 
 # Portable path-safety tests for Windows preset asset handling.
 test-windows-preset-host-support:
@@ -14,3 +14,7 @@ test-windows-nam-library-host: windows-cross-build
 # Focused offline import/export, privacy, and source-protection smoke under Wine.
 test-windows-preset-share: windows-cross-build
 	$(PYTHON) scripts/test_windows_preset_share_cli.py
+
+# Offline ThreeBandDrive WAV import and explicit enable/bypass Save As under Wine.
+test-windows-preset-fir-authoring: windows-cross-build
+	$(PYTHON) scripts/test_windows_preset_host.py --fir-authoring-only

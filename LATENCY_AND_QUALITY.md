@@ -8937,6 +8937,17 @@ does not add an ADC/DAC or PCM conversion. The graph test confirms that the
 prepared FIR path uses more graph memory than a v2 stage without stored taps;
 this checkpoint does not claim an exact memory delta. Native share currently
 rejects the v2 FIR record rather than dropping it. Browser custom-FIR import
-remains session-only, and browser scene/share codecs, Windows/Linux WAV import
-controls, and Android app integration do not yet author this v2 state. No new
+remains session-only, and browser scene/share codecs do not yet author this v2
+state. Windows and Linux preset-host CLIs now import it offline with
+`--set-stage-cabinet-fir STAGE-ID WAV on|off` and an explicit `--save-as`. Both
+hosts accept mono PCM/float32 WAV only at the exact 48 kHz preset-host graph rate,
+limit the FIR to 1–512 taps, and do not normalize or resample. They validate the
+candidate graph before writing and preserve the source preset. Focused Linux
+CLI tests and a MinGW/Wine Windows CLI test cover v1-to-v2 authoring, tap/rate
+round-trip, explicit bypass, missing Save As, unsupported stage, wrong rate,
+stereo input, and excessive tap count. This offline file operation adds 0%
+audio-callback DSP, retained processor memory, audio buffering, endpoint
+conversion, or playback latency; temporary importer memory and control-path
+CPU/RSS are unmeasured. The MinGW cross-build plus Wine is not a physical
+Windows endpoint test. Android has no app project/UI integration, and no new
 preset-load CPU measurement or physical-device test is claimed.

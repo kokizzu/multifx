@@ -5,8 +5,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import struct
 import subprocess
 import tempfile
+import wave
 from pathlib import Path
 
 
@@ -62,6 +64,62 @@ def make_mbc_stage() -> dict[str, object]:
     }
 
 
+def make_three_band_drive_v1_stage() -> dict[str, object]:
+    parameters: list[dict[str, object]] = [
+        {"id": "low_mid_crossover_hz", "type": "number", "value": 220},
+        {"id": "mid_high_crossover_hz", "type": "number", "value": 2800},
+        {"id": "mid_drive", "type": "number", "value": 1.25},
+        {"id": "high_drive", "type": "number", "value": 2.5},
+        {"id": "low_level_db", "type": "number", "value": -6},
+        {"id": "mid_level_db", "type": "number", "value": 3},
+        {"id": "high_level_db", "type": "number", "value": -2},
+    ]
+    for parameter in (
+        "low_mute", "mid_mute", "high_mute", "low_solo", "mid_solo",
+        "high_solo", "oversampling_4x",
+    ):
+        parameters.append({"id": parameter, "type": "boolean", "value": False})
+    parameters.extend([
+        {"id": "mid_character", "type": "choice", "value": "soft"},
+        {"id": "high_character", "type": "choice", "value": "soft"},
+    ])
+    for frequency in (80, 180, 400, 800, 1600, 3000, 5000):
+        parameters.append({
+            "id": f"post_eq_{frequency}_hz_db", "type": "number", "value": 0,
+        })
+    return {
+        "id": "stage.drive", "effect_id": "three-band-drive",
+        "effect_version": 1, "enabled": True, "parameters": parameters,
+    }
+
+
+def write_mono_pcm16_wav(
+    path: Path, sample_rate: int, samples: list[float]
+) -> None:
+    with wave.open(str(path), "wb") as output:
+        output.setnchannels(1)
+        output.setsampwidth(2)
+        output.setframerate(sample_rate)
+        output.writeframes(b"".join(
+            struct.pack("<h", round(max(-1.0, min(1.0, sample)) * 32767.0))
+            for sample in samples
+        ))
+
+
+def write_stereo_pcm16_wav(
+    path: Path, sample_rate: int, samples: list[float]
+) -> None:
+    with wave.open(str(path), "wb") as output:
+        output.setnchannels(2)
+        output.setsampwidth(2)
+        output.setframerate(sample_rate)
+        frames = []
+        for sample in samples:
+            value = round(max(-1.0, min(1.0, sample)) * 32767.0)
+            frames.append(struct.pack("<hh", value, value))
+        output.writeframes(b"".join(frames))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--host", type=Path, required=True)
@@ -74,6 +132,7 @@ def main() -> int:
         require(help_result.returncode == 0 and
                 "--create-scene SCENE-ID NAME" in help_result.stdout and
                 "--move-stage STAGE-ID POSITION" in help_result.stdout and
+                "--set-stage-cabinet-fir STAGE-ID WAV on|off" in help_result.stdout and
                 "in command order" in help_result.stdout and
                 "--insert-stage SOURCE-PRESET STAGE-ID NEW-STAGE-ID POSITION" in
                 help_result.stdout and "bypassed" in help_result.stdout,
@@ -115,6 +174,116 @@ def main() -> int:
         })
         source_bytes = (json.dumps(document, indent=2) + "\n").encode("utf-8")
         source.write_bytes(source_bytes)
+
+        fir_document = json.loads(json.dumps(document))
+        fir_document["stages"] = [make_three_band_drive_v1_stage()]
+        fir_document["assets"] = []
+        fir_document["controllers"] = []
+        fir_document["scenes"] = []
+        fir_source = root / "fir-source-v1.preset.json"
+        fir_source_bytes = (json.dumps(fir_document, indent=2) + "\n").encode("utf-8")
+        fir_source.write_bytes(fir_source_bytes)
+        valid_fir = root / "linear-phase-48k.wav"
+        write_mono_pcm16_wav(valid_fir, 48000, [0.0625, 0.25, 0.5, 0.25, 0.0625])
+        fir_destination = root / "fir-imported-on.preset.json"
+        fir_import = run_host(
+            host, "--preset", str(fir_source),
+            "--set-stage-cabinet-fir", "stage.drive", str(valid_fir), "on",
+            "--save-as", str(fir_destination),
+        )
+        require(fir_import.returncode == 0 and fir_destination.is_file(),
+                "custom FIR authoring Save As failed: " + fir_import.stderr.strip())
+        require(fir_source.read_bytes() == fir_source_bytes,
+                "custom FIR authoring changed its source preset")
+        fir_output = json.loads(fir_destination.read_text(encoding="utf-8"))
+        fir_stage = fir_output["stages"][0]
+        fir_parameters = {item["id"]: item for item in fir_stage["parameters"]}
+        require(fir_stage["effect_version"] == 2 and
+                fir_stage["cabinet_fir_sample_rate_hz"] == 48000 and
+                fir_stage["cabinet_fir_coefficients"] ==
+                    [0.0625, 0.25, 0.5, 0.25, 0.0625] and
+                fir_parameters["custom_cabinet_ir_enabled"]["value"] is True,
+                "custom FIR coefficients, exact rate, v2 upgrade, or enable state were not saved")
+
+        fir_off_destination = root / "fir-imported-off.preset.json"
+        fir_off = run_host(
+            host, "--preset", str(fir_source),
+            "--set-stage-cabinet-fir", "stage.drive", str(valid_fir), "off",
+            "--save-as", str(fir_off_destination),
+        )
+        require(fir_off.returncode == 0 and fir_off_destination.is_file(),
+                "custom FIR off-default Save As failed: " + fir_off.stderr.strip())
+        off_parameters = {
+            item["id"]: item
+            for item in json.loads(fir_off_destination.read_text(encoding="utf-8"))
+                ["stages"][0]["parameters"]
+        }
+        require(off_parameters["custom_cabinet_ir_enabled"]["value"] is False,
+                "custom FIR import must preserve an explicitly off state")
+
+        missing_fir_save_as = run_host(
+            host, "--preset", str(fir_source),
+            "--set-stage-cabinet-fir", "stage.drive", str(valid_fir), "on",
+        )
+        require(missing_fir_save_as.returncode == 2 and
+                fir_source.read_bytes() == fir_source_bytes,
+                "custom FIR authoring without Save As was not rejected safely")
+        wrong_rate_wav = root / "linear-phase-44k.wav"
+        stereo_fir_wav = root / "stereo-fir.wav"
+        write_mono_pcm16_wav(wrong_rate_wav, 44100,
+                             [0.0625, 0.25, 0.5, 0.25, 0.0625])
+        write_stereo_pcm16_wav(stereo_fir_wav, 48000,
+                               [0.0625, 0.25, 0.5, 0.25, 0.0625])
+        oversized_fir_wav = root / "oversized-513-tap.wav"
+        write_mono_pcm16_wav(oversized_fir_wav, 48000, [0.25] * 513)
+        for label, wav_path in (("wrong rate", wrong_rate_wav),
+                                ("stereo WAV", stereo_fir_wav),
+                                ("oversized FIR", oversized_fir_wav)):
+            rejected_destination = root / f"rejected-{label.replace(' ', '-')}.preset.json"
+            rejected = run_host(
+                host, "--preset", str(fir_source),
+                "--set-stage-cabinet-fir", "stage.drive", str(wav_path), "on",
+                "--save-as", str(rejected_destination),
+            )
+            require(rejected.returncode != 0 and not rejected_destination.exists() and
+                    fir_source.read_bytes() == fir_source_bytes,
+                    f"invalid custom FIR {label} was saved or changed its source")
+        non_drive_destination = root / "non-drive-fir-target.preset.json"
+        non_drive = run_host(
+            host, "--preset", str(fir_source),
+            "--set-stage-cabinet-fir", "missing.stage", str(valid_fir), "on",
+            "--save-as", str(non_drive_destination),
+        )
+        require(non_drive.returncode != 0 and not non_drive_destination.exists() and
+                fir_source.read_bytes() == fir_source_bytes,
+                "custom FIR authoring accepted an unsupported stage or changed its source")
+
+        maximum_fir_wav = root / "maximum-512-tap.wav"
+        write_mono_pcm16_wav(maximum_fir_wav, 48000, [0.5] + [0.0] * 511)
+        maximum_fir_destination = root / "maximum-512-tap.preset.json"
+        maximum_fir = run_host(
+            host, "--preset", str(fir_source),
+            "--set-stage-cabinet-fir", "stage.drive", str(maximum_fir_wav), "off",
+            "--save-as", str(maximum_fir_destination),
+        )
+        require(maximum_fir.returncode == 0 and maximum_fir_destination.is_file(),
+                "the maximum 512-tap FIR could not be saved: " +
+                maximum_fir.stderr.strip())
+        maximum_fir_stage = json.loads(
+            maximum_fir_destination.read_text(encoding="utf-8"))["stages"][0]
+        require(len(maximum_fir_stage["cabinet_fir_coefficients"]) == 512,
+                "the maximum 512-tap FIR was not accepted and saved")
+
+        mixed_destination = root / "mixed-fir-parameter-edit.preset.json"
+        mixed = run_host(
+            host, "--preset", str(fir_source),
+            "--set-stage-cabinet-fir", "stage.drive", str(valid_fir), "on",
+            "--set-stage-parameter", "stage.drive", "mid_drive", "2.0",
+            "--save-as", str(mixed_destination),
+        )
+        require(mixed.returncode == 2 and not mixed_destination.exists() and
+                fir_source.read_bytes() == fir_source_bytes,
+                "a custom FIR edit was combined with another graph edit")
 
         scene_destination = root / "scenes-created.preset.json"
         created_scenes = run_host(
@@ -557,7 +726,7 @@ def main() -> int:
                 removal_source.read_bytes() == removal_source_bytes,
                 "asset-backed stage insertion was accepted without copying its exact-hash asset")
 
-    print("Linux JACK stage parameter/removal/reorder/insertion Save As tests passed without JACK startup.")
+    print("Linux JACK offline preset Save As tests, including custom FIR authoring, passed without JACK startup.")
     return 0
 
 

@@ -8,6 +8,7 @@
 #include "tabletfx/audio/cabinet_ir_preset_attachment.hpp"
 #include "tabletfx/audio/preset_document.hpp"
 #include "tabletfx/audio/preset_graph_runtime.hpp"
+#include "three_band_drive_cabinet_fir_preset_support.hpp"
 #include "preset_share_cli.hpp"
 #include "tabletfx/audio/preset_tail_budget.hpp"
 #include "tabletfx/audio/realtime_effect_graph_switcher.hpp"
@@ -163,6 +164,8 @@ struct Options {
     std::optional<NamPackSelection> initial_nam_pack_selection;
     std::optional<MbcProfileSelection> initial_mbc_profile_selection;
     std::vector<ParameterEdit> parameter_edits;
+    std::vector<tabletfx::audio::preset_host::ThreeBandDriveCabinetFirEdit>
+        cabinet_fir_edits;
     std::vector<SceneCreate> scene_creations;
     std::vector<std::string> stage_removals;
     std::vector<StageMove> stage_moves;
@@ -230,7 +233,7 @@ void print_usage(const char* program) {
         << "                         Required with either NAM import; stored with each exact-hash model.\n"
         << "  --nam-select SLOT SHA256 STAGE-ID\n"
         << "                         Assign an exact model to a saved NAM stage.\n"
-        << "  --save-as PATH         Required by offline NAM, MBC, graph, or parameter edits.\n"
+        << "  --save-as PATH         Required by offline NAM, MBC, graph, or FIR edits.\n"
         << "                         writes a new sibling and never replaces input.\n"
         << "  --mbc-profile STAGE-ID PROFILE-ID\n"
         << "                         Apply a saved MBC profile offline and save a sibling preset.\n"
@@ -238,6 +241,9 @@ void print_usage(const char* program) {
         << "                         Set a typed base-stage value offline; requires --save-as.\n"
         << "  --set-scene-parameter SCENE-ID STAGE-ID PARAMETER-ID VALUE\n"
         << "                         Set one typed scene override offline; requires --save-as.\n"
+        << "  --set-stage-cabinet-fir STAGE-ID WAV on|off\n"
+        << "                         Import mono PCM/float32 48 kHz WAV (1–512 taps);\n"
+        << "                         no normalization/resampling; requires --save-as.\n"
         << "  --create-scene SCENE-ID NAME (repeatable)\n"
         << "                         Add empty named scenes offline; requires --save-as.\n"
         << "  --remove-stage STAGE-ID (repeatable)\n"
@@ -1126,6 +1132,31 @@ bool parse_options(int argc, char** argv, Options& options,
                 std::string(scene_id), std::string(name)});
             continue;
         }
+        if (argument == "--set-stage-cabinet-fir") {
+            const auto stage_id = next_value("--set-stage-cabinet-fir");
+            if (!error.empty()) return false;
+            const auto wav_path = next_value("--set-stage-cabinet-fir");
+            if (!error.empty()) return false;
+            const auto enabled_text = next_value("--set-stage-cabinet-fir");
+            if (!error.empty()) return false;
+            if (stage_id.empty() || stage_id.starts_with("-") ||
+                wav_path.empty() || wav_path.starts_with("-") ||
+                (enabled_text != "on" && enabled_text != "off")) {
+                error = "--set-stage-cabinet-fir requires STAGE-ID, WAV, and on|off";
+                return false;
+            }
+            const auto duplicate = std::find_if(
+                options.cabinet_fir_edits.begin(), options.cabinet_fir_edits.end(),
+                [&stage_id](const auto& edit) { return edit.stage_id == stage_id; });
+            if (duplicate != options.cabinet_fir_edits.end()) {
+                error = "--set-stage-cabinet-fir may target each stage only once";
+                return false;
+            }
+            options.cabinet_fir_edits.push_back({
+                std::string(stage_id), std::filesystem::path(wav_path),
+                enabled_text == "on"});
+            continue;
+        }
         if (argument == "--set-stage-parameter" ||
             argument == "--set-scene-parameter") {
             const bool scene_scoped = argument == "--set-scene-parameter";
@@ -1405,13 +1436,14 @@ bool parse_options(int argc, char** argv, Options& options,
     const bool has_mbc_profile_selection =
         options.initial_mbc_profile_selection.has_value();
     const bool has_parameter_edits = !options.parameter_edits.empty();
+    const bool has_cabinet_fir_edits = !options.cabinet_fir_edits.empty();
     const bool has_scene_creations = !options.scene_creations.empty();
     const bool has_stage_removals = !options.stage_removals.empty();
     const bool has_stage_moves = !options.stage_moves.empty();
     const bool has_stage_inserts = !options.stage_inserts.empty();
     const bool has_offline_graph_edits =
-        has_parameter_edits || has_scene_creations || has_stage_removals ||
-        has_stage_moves || has_stage_inserts;
+        has_parameter_edits || has_cabinet_fir_edits || has_scene_creations ||
+        has_stage_removals || has_stage_moves || has_stage_inserts;
     const bool has_offline_preset_selection =
         has_any_nam_selection || has_mbc_profile_selection ||
         has_offline_graph_edits;
@@ -1428,6 +1460,13 @@ bool parse_options(int argc, char** argv, Options& options,
         (has_any_nam_selection || has_mbc_profile_selection ||
          has_any_nam_import || has_nam_metadata_edit)) {
         error = "generic parameter edits cannot be combined with NAM or MBC profile operations";
+        return false;
+    }
+    if (has_cabinet_fir_edits &&
+        (has_parameter_edits || has_scene_creations || has_stage_removals ||
+         has_stage_moves || has_stage_inserts || has_any_nam_selection ||
+         has_mbc_profile_selection || has_any_nam_import || has_nam_metadata_edit)) {
+        error = "custom cabinet FIR edits cannot be combined with other offline graph or library operations";
         return false;
     }
     if (has_scene_creations &&
@@ -1562,6 +1601,10 @@ bool parse_options(int argc, char** argv, Options& options,
         error = "--set-stage-parameter and --set-scene-parameter require --preset";
         return false;
     }
+    if (has_cabinet_fir_edits && !preset_mode) {
+        error = "--set-stage-cabinet-fir requires --preset";
+        return false;
+    }
     if (has_stage_removals && !preset_mode) {
         error = "--remove-stage requires --preset";
         return false;
@@ -1663,6 +1706,10 @@ bool parse_options(int argc, char** argv, Options& options,
         error = "generic parameter edits require an explicit --save-as destination";
         return false;
     }
+    if (has_cabinet_fir_edits && options.save_as_path.empty()) {
+        error = "--set-stage-cabinet-fir requires an explicit --save-as destination";
+        return false;
+    }
     if (has_stage_removals && options.save_as_path.empty()) {
         error = "--remove-stage requires an explicit --save-as destination";
         return false;
@@ -1680,7 +1727,7 @@ bool parse_options(int argc, char** argv, Options& options,
         return false;
     }
     if (!has_offline_preset_selection && !options.save_as_path.empty()) {
-        error = "--save-as requires an offline NAM, MBC profile, graph, order, or parameter-edit command";
+        error = "--save-as requires an offline NAM, MBC profile, graph, order, parameter, or cabinet FIR command";
         return false;
     }
     if ((options.list_cabinet_irs || options.initial_cabinet_ir_selection) &&
@@ -2233,6 +2280,34 @@ bool save_parameter_edits_as_new_preset(
     options.preset_path = absolute_destination.string();
     std::cout << "Saved " << options.parameter_edits.size()
               << " typed preset parameter edit(s) to "
+              << absolute_destination << '\n';
+    return true;
+}
+
+bool save_cabinet_fir_edits_as_new_preset(
+    Options& options, const std::filesystem::path& absolute_input_path,
+    std::string& error) {
+    std::filesystem::path absolute_destination;
+    if (!resolve_offline_save_as_destination(
+            options, absolute_input_path, absolute_destination, error)) {
+        return false;
+    }
+
+    auto candidate = options.preset_document;
+    if (!tabletfx::audio::preset_host::apply_three_band_drive_cabinet_fir_edits(
+            candidate, options.cabinet_fir_edits,
+            options.preset_asset_root, error)) {
+        return false;
+    }
+    if (!tabletfx::audio::preset::save_as_file(
+            absolute_destination, candidate, {absolute_input_path}, error)) {
+        return false;
+    }
+
+    options.preset_document = std::move(candidate);
+    options.preset_path = absolute_destination.string();
+    std::cout << "Saved " << options.cabinet_fir_edits.size()
+              << " ThreeBandDrive cabinet FIR edit(s) to "
               << absolute_destination << '\n';
     return true;
 }
@@ -4455,6 +4530,13 @@ int main(int argc, char** argv) {
             std::cerr << "Could not save the MBC profile: " << error << '\n';
             return 2;
         }
+        if (!options.cabinet_fir_edits.empty() &&
+            !save_cabinet_fir_edits_as_new_preset(
+                options, absolute_preset_path, error)) {
+            std::cerr << "Could not save custom cabinet FIR edits: "
+                      << error << '\n';
+            return 2;
+        }
         if (!options.parameter_edits.empty() &&
             !save_parameter_edits_as_new_preset(
                 options, absolute_preset_path, error)) {
@@ -4491,6 +4573,7 @@ int main(int argc, char** argv) {
         if (options.initial_nam_selection ||
             options.initial_nam_pack_selection ||
             options.initial_mbc_profile_selection ||
+            !options.cabinet_fir_edits.empty() ||
             !options.parameter_edits.empty() ||
             !options.scene_creations.empty() ||
             !options.stage_removals.empty() ||

@@ -16,6 +16,7 @@
 #include "windows_preset_host_support.hpp"
 #include "cabinet_ir_host_support.hpp"
 #include "preset_share_cli.hpp"
+#include "three_band_drive_cabinet_fir_preset_support.hpp"
 
 #include <conio.h>
 
@@ -121,6 +122,7 @@ struct Options final {
     std::optional<NamImport> nam_import;
     std::optional<NamMetadataUpdate> nam_metadata_update;
     std::vector<ParameterEdit> parameter_edits;
+    std::vector<preset_host::ThreeBandDriveCabinetFirEdit> cabinet_fir_edits;
     std::vector<SceneCreate> scene_creations;
     std::vector<std::string> stage_removals;
     std::vector<StageMove> stage_moves;
@@ -182,6 +184,7 @@ void print_usage(const char* executable) {
                  " [--list-midi-inputs]\n"
                  " [--set-stage-parameter STAGE-ID PARAMETER-ID VALUE]"
                  " [--set-scene-parameter SCENE-ID STAGE-ID PARAMETER-ID VALUE]"
+                 " [--set-stage-cabinet-fir STAGE-ID WAV on|off]"
                  " [--create-scene SCENE-ID NAME ...]"
                  " [--remove-stage STAGE-ID ...]"
                  " [--move-stage STAGE-ID POSITION ...]"
@@ -233,7 +236,8 @@ void print_usage(const char* executable) {
               << "       " << executable
               << " --preset FILE --save-as FILE --nam-library-user DIR"
                  " --nam-pack-assign PACK_ID SHA256 STAGE_ID\n"
-              << "Offline graph edits (typed parameters, named scene creation, stage removal, stage moves, and stage insertion) require exactly one --preset and an explicit --save-as FILE.\n"
+              << "Offline graph edits (typed parameters, custom ThreeBandDrive cabinet FIR WAV, named scene creation, stage removal, stage moves, and stage insertion) require exactly one --preset and an explicit --save-as FILE.\n"
+              << "Custom cabinet FIR WAV must be mono, 48000 Hz PCM/float32, and 1–512 taps; no normalization or resampling is performed.\n"
               << "Stage removal clears only matching scene/controller references and preserves the source preset.\n"
               << "Stage moves use zero-based final positions and apply in command order.\n"
               << "Stage insertion copies only the selected asset-free source stage, assigns a new ID, starts bypassed, and uses a zero-based target position.\n"
@@ -563,6 +567,28 @@ bool save_parameter_edits_as_new_preset(
     return true;
 }
 
+bool save_cabinet_fir_edits_as_new_preset(
+    const Options& options, const PresetDocument& original,
+    const std::filesystem::path& source_path,
+    const std::filesystem::path& asset_root, std::string& error) {
+    auto candidate = original;
+    if (!preset_host::apply_three_band_drive_cabinet_fir_edits(
+            candidate, options.cabinet_fir_edits, asset_root, error)) {
+        return false;
+    }
+    if (!preset_host::validate_asset_save_as_destination(
+            source_path, options.save_as_path, candidate, error)) {
+        return false;
+    }
+    if (!save_as_file(options.save_as_path, candidate, {source_path}, error)) {
+        return false;
+    }
+    std::cout << "Saved " << options.cabinet_fir_edits.size()
+              << " ThreeBandDrive cabinet FIR edit(s) to "
+              << options.save_as_path.string() << '\n';
+    return true;
+}
+
 bool save_scene_creations_as_new_preset(
     const Options& options, const PresetDocument& original,
     const std::filesystem::path& source_path, std::string& error) {
@@ -854,6 +880,7 @@ bool parse_options(int argc, char** argv, Options& options,
         }
         if (argument != "--preset" && argument != "--save-as" &&
             argument != "--set-stage-parameter" &&
+            argument != "--set-stage-cabinet-fir" &&
             argument != "--set-scene-parameter" &&
             argument != "--create-scene" &&
             argument != "--remove-stage" &&
@@ -1025,6 +1052,30 @@ bool parse_options(int argc, char** argv, Options& options,
                 return false;
             }
             options.parameter_edits.push_back(std::move(edit));
+        } else if (argument == "--set-stage-cabinet-fir") {
+            if (index + 3 >= argc || argv[index + 1][0] == '\0' ||
+                argv[index + 2][0] == '\0' || argv[index + 3][0] == '\0' ||
+                std::string_view(argv[index + 1]).starts_with("--") ||
+                std::string_view(argv[index + 2]).starts_with("--")) {
+                error = "--set-stage-cabinet-fir requires STAGE-ID, WAV, and on|off";
+                return false;
+            }
+            const std::string stage_id = argv[++index];
+            const std::filesystem::path wav_path(argv[++index]);
+            const std::string_view enabled_text(argv[++index]);
+            if (enabled_text != "on" && enabled_text != "off") {
+                error = "--set-stage-cabinet-fir state must be on or off";
+                return false;
+            }
+            const auto duplicate = std::find_if(
+                options.cabinet_fir_edits.begin(), options.cabinet_fir_edits.end(),
+                [&stage_id](const auto& edit) { return edit.stage_id == stage_id; });
+            if (duplicate != options.cabinet_fir_edits.end()) {
+                error = "--set-stage-cabinet-fir may target each stage only once";
+                return false;
+            }
+            options.cabinet_fir_edits.push_back({
+                stage_id, wav_path, enabled_text == "on"});
         } else if (argument == "--input-calibration-profile") {
             if (index + 1 >= argc || argv[index + 1][0] == '\0') {
                 error = "--input-calibration-profile requires a file path";
@@ -1415,9 +1466,21 @@ bool parse_options(int argc, char** argv, Options& options,
     const bool has_stage_moves = !options.stage_moves.empty();
     const bool has_stage_inserts = !options.stage_inserts.empty();
     const bool has_scene_creations = !options.scene_creations.empty();
+    const bool has_cabinet_fir_edits = !options.cabinet_fir_edits.empty();
     const bool has_offline_graph_edits =
-        !options.parameter_edits.empty() || has_scene_creations ||
+        !options.parameter_edits.empty() || has_cabinet_fir_edits ||
+        has_scene_creations ||
         !options.stage_removals.empty() || has_stage_moves || has_stage_inserts;
+    if (has_cabinet_fir_edits &&
+        (!options.parameter_edits.empty() || has_scene_creations ||
+         !options.stage_removals.empty() || has_stage_moves || has_stage_inserts ||
+         options.initial_nam_selection || options.offline_nam_assignment ||
+         options.offline_nam_pack_assignment || options.nam_import ||
+         options.nam_metadata_update || options.import_nam_pack ||
+         options.initial_cabinet_ir_selection)) {
+        error = "custom cabinet FIR edits cannot be combined with other offline graph or library operations";
+        return false;
+    }
     if (has_scene_creations &&
         (!options.parameter_edits.empty() || !options.stage_removals.empty() ||
          has_stage_moves || has_stage_inserts)) {
@@ -2147,6 +2210,16 @@ int main(int argc, char** argv) {
         if (!save_stage_moves_as_new_preset(
                 options, presets.front(), options.preset_paths.front(), error)) {
             std::cerr << "Could not save preset stage reorder: " << error << '\n';
+            return 1;
+        }
+        return 0;
+    }
+    if (!options.cabinet_fir_edits.empty()) {
+        if (!save_cabinet_fir_edits_as_new_preset(
+                options, presets.front(), options.preset_paths.front(),
+                preset_asset_roots.front(), error)) {
+            std::cerr << "Could not save custom cabinet FIR edits: "
+                      << error << '\n';
             return 1;
         }
         return 0;
