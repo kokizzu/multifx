@@ -914,9 +914,9 @@ entries with `i` while audio is running. The host takes a fresh scan at startup;
 each attachment rechecks the source path and exact bytes before the existing
 256-frame prepared graph handoff. Press `w` to save the active preset and attached asset in its
 existing asset root when a same-root `--save-as FILE` is configured. This is a
-terminal/control-key route, not a Windows file dialog. Linux selection, Android
-integration, persisted native lock/bypass,
-physical device timing, and transition-overlap CPU remain open.
+terminal/control-key route, not a Windows file dialog. Linux/JACK selection,
+startup loading, and live switching are implemented. Physical endpoint timing/playback and
+Android app integration remain open; no graphical desktop picker is available.
 
 The native library package API accepts only a complete fresh scan (cached index
 entries must be refreshed first). It rechecks the selected source's safe path,
@@ -928,8 +928,8 @@ corrupt or linked destinations are rejected unchanged. The returned preset
 coverage runs packaging through preset validation, asset loading, and the
 existing 256-frame audible scene/bypass switch. Packaging runs off callback and
 adds 0% audio-callback DSP, no audio state, buffer, conversion, or fixed latency;
-its control-thread CPU/RSS and the two-graph transition overlap remain
-unmeasured. The Windows route accepts `--cabinet-ir-library-user DIR` and/or
+its control-thread CPU/RSS remain unmeasured; prepared-graph overlap results
+are recorded below. The Windows route accepts `--cabinet-ir-library-user DIR` and/or
 `--cabinet-ir-library-factory DIR`; `--list-cabinet-irs` prints the exact
 collection-relative path and SHA-256, while
 `--cabinet-ir-select user|factory RELATIVE_PATH` selects an initial entry.
@@ -939,11 +939,19 @@ rechecks the exact source bytes. A failed scan, stale source, or preset
 without a Cabinet IR slot leaves the active graph unchanged. The route adds no
 new DSP stage or endpoint conversion; it uses the existing Cabinet IR stage,
 whose 2,048-frame mono benchmark is 2.03–2.39% p95 of the 2.667 ms budget with
-467,704 B processor state. Transition-overlap CPU has not been measured; one
-prepared attachment test reports 473,379 B combined known active and pending
-graph memory. No Windows device playback has been claimed. Browser
-recommendations/lock/bypass and native packaging are separate capabilities;
-Linux selection and Android integration remain open.
+467,704 B processor state. Portable asset-bearing host regressions use a
+generated exact-hash IR and prerecorded Guitar-TECHS DI. The Windows/WASAPI
+processor test measures 0.02100% p95 bypassed and 2.53845% active callback
+budget, with 474,070 B active and 476,387 B prepared-overlap graph memory. The
+Linux/JACK processor test measures 0.02550% bypassed, 2.25341% active, and
+4.25636% during prepared overlap, with 492,264 B settled and 963,116 B prepared
+overlap graph memory. Both report zero callback allocations and deadline
+misses. These are single-run host callback wall-time measurements, not general
+CPU percentages or physical endpoint results; the Windows test is not device
+playback and the Linux test does not start a JACK server. Physical Windows/Linux
+playback and listening, native/desktop graphical picker flows, and Android app
+integration remain open. Browser recommendations/lock/bypass and native
+packaging are separate capabilities.
 
 The pinned NAM Core v0.6.2 backend now runs user-supplied A2-shaped mono WaveNet and SlimmableContainer models through a separate native float32 `NamAmpModel` stage. It verifies an optional architecture-aware `weights_hash`, requires a matching model/host rate, and constructs, resets, and prewarms off the audio callback. Each process call uses preallocated 128-frame mono scratch, reads the left input for stereo hosts, and duplicates the mono result; bypass advances model state while leaving dry audio unchanged. Native tests use the Core A2 example model and the locally mounted Guitar-TECHS stereo DI. No ToneGrid capture is bundled or assumed redistributable. On a Ryzen 9 5950X, a 5,000-block 48 kHz / 128-frame run reported 5.0818/5.8108/6.9924/8.9298/18.8202% of the 2.6667 ms callback budget at p50/p95/p99/p99.9/max, with zero deadline misses. Host load averages bracketed the run at 3.97/5.34/6.43 and 4.36/5.28/6.36, so this remains a preliminary desktop result. Scratch is 1,024 B and the model-weight payload lower bound is 56,068 B; the process RSS rose 3,358,720 B after model load, which also includes Core/runtime overhead and is not a per-model exact allocation. The native runtime has a Windows WASAPI launch-time route (`--effect nam-amp --nam-model PATH`) and saved-preset routes in Windows and Linux JACK; each host resolves the canonical parent directory of the selected preset file as its asset root, while the shared runtime enforces confinement and SHA-256. Windows asset-bearing Save As stays in that root until an asset-copy flow exists. These command-line hosts do not add a shared picker or library. Browser/WASM now supports explicit local A2 loading and exact-hash-bound model settings; the selected model must be loaded separately while playback is stopped and is never embedded in a shared preset. Persisted full-graph and library parity, complete cross-host preset switching, real-server/device routing, and Android Oboe integration remain open. The host prepares the user-supplied model off the callback, passes float32 dry audio while preparation completes, and transitions into the model over 256 frames. WASAPI decodes endpoint PCM once at capture and encodes float output once at final render; every effect between those boundaries uses float32, with channel mapping also float-only. Press B to bypass or re-enable; bypass keeps the recurrent model running so re-enable has warm state and does not save model CPU. The local Guitar-TECHS DI route test verifies sample-rate rejection, startup passthrough, boundary continuity, effect toggles, and zero callback allocations. The earlier route checkpoint measured p50/p95/p99/p99.9/max callback-budget use of 5.1767/6.4333/9.0449/31.9640/53.7615%, with 0/5,000 misses. Its model lower bound was 58,180 B; its known route lower bound was 387,148 B and process RSS rose 3,031,040 B during preparation. NAM Core activation/history and allocator overhead are not exposed by the lower-bound count. The route adds zero algorithmic latency; endpoint buffering and physical playback latency were not measured.
 
