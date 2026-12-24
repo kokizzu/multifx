@@ -1,7 +1,8 @@
 import { redactDiagnosticText } from "./diagnostics.js";
 
-const STORAGE_KEY = "tabletfx.effect-scenes.v18";
+const STORAGE_KEY = "tabletfx.effect-scenes.v19";
 const LEGACY_STORAGE_KEYS = [
+  "tabletfx.effect-scenes.v18",
   "tabletfx.effect-scenes.v17",
   "tabletfx.effect-scenes.v16",
   "tabletfx.effect-scenes.v15",
@@ -11,7 +12,7 @@ const LEGACY_STORAGE_KEYS = [
   "tabletfx.effect-scenes.v11",
   "tabletfx.effect-scenes.v10",
 ];
-const SCENE_SCHEMA_VERSION = 18;
+const SCENE_SCHEMA_VERSION = 19;
 const SHARE_SCHEMA_VERSION = 1;
 const MAX_SHARE_BYTES = 64 * 1024;
 const FORMAT = "multifx.scene-share";
@@ -73,6 +74,7 @@ const MBC_V2_PARAMETER_SCHEMA = Object.freeze({
 const SENSITIVE_TITLE = /(?:path|file|token|secret|password|credential|calibration|recording|model|api[-_ ]?key|authorization|email|https?:\/\/)/i;
 
 function parameterEffectVersion(effectId, sceneSchemaVersion) {
+  if (effectId === "delay" && sceneSchemaVersion >= 19) return 2;
   if (effectId === "multiband-compressor" && sceneSchemaVersion >= 18) return 2;
   return PARAMETER_EFFECT_VERSIONS[effectId];
 }
@@ -275,7 +277,9 @@ function copyMultibandCompressorParameters(values, sceneSchemaVersion) {
   return legacy;
 }
 
-function copyParameters(parameters, sceneSchemaVersion) {
+function copyParameters(
+  parameters, sceneSchemaVersion, storageSchemaVersion = sceneSchemaVersion,
+) {
   requireRecord(parameters, "Scene parameters");
   const result = {};
   for (const [effectId, values] of Object.entries(parameters)) {
@@ -345,9 +349,16 @@ function copyParameters(parameters, sceneSchemaVersion) {
           requireNumber(gain, -12, 12, `Graphic EQ band ${index + 1}`, 0.5)),
       };
     } else if (effectId === "delay") {
-      requireExactKeys(values, [
+      const legacyKeys = [
         "time_ms", "feedback", "mix", "tempo_sync", "bpm", "division",
-      ], "Standard Delay parameters");
+      ];
+      const hasStereoWetWidth = Object.hasOwn(values, "stereo_wet_width");
+      const stereoWetWidthAllowed = storageSchemaVersion >= 19;
+      const stereoWetWidthRequired = sceneSchemaVersion >= 19;
+      const expectedKeys = stereoWetWidthRequired ||
+        (hasStereoWetWidth && stereoWetWidthAllowed)
+        ? [...legacyKeys, "stereo_wet_width"] : legacyKeys;
+      requireExactKeys(values, expectedKeys, "Standard Delay parameters");
       if (typeof values.tempo_sync !== "boolean") {
         throw new Error("Standard Delay tempo sync is unsupported.");
       }
@@ -358,6 +369,10 @@ function copyParameters(parameters, sceneSchemaVersion) {
         tempo_sync: values.tempo_sync,
         bpm: requireNumber(values.bpm, 20, 300, "Standard Delay BPM", 1),
         division: requireNumber(values.division, 0, 13, "Standard Delay division", 1),
+        stereo_wet_width: requireNumber(
+          hasStereoWetWidth ? values.stereo_wet_width : 1,
+          0, 2, "Standard Delay stereo wet width",
+        ),
       };
     } else if (effectId === "tone-tilt") {
       requireExactKeys(values, ["gain_db"], "Tone Tilt parameters");
@@ -450,16 +465,18 @@ function projectScene(
     result.cleanBoostDb = requireNumber(scene.cleanBoostDb, 0, 24, "Clean Boost", 0.5);
   }
   if (Object.hasOwn(scene, "parameters")) {
-    result.parameters = copyParameters(scene.parameters, sourceSchemaVersion);
+    result.parameters = copyParameters(
+      scene.parameters, sourceSchemaVersion, sceneSchemaVersion,
+    );
   }
   return result;
 }
 
 function projectSceneLibrary(parsed, effectSlotCount) {
   requireRecord(parsed, "Saved scene library");
-  if (![10, 11, 12, 13, 14, 15, 16, 17, SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) || !Array.isArray(parsed.slots) ||
+  if (![10, 11, 12, 13, 14, 15, 16, 17, 18, SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) || !Array.isArray(parsed.slots) ||
       parsed.slots.length !== 8) {
-    throw new Error("Share packs currently require saved browser scene schema v10 through v18. Save or import scenes once to migrate older data.");
+    throw new Error("Share packs currently require saved browser scene schema v10 through v19. Save or import scenes once to migrate older data.");
   }
   const slots = parsed.slots.map((scene, index) =>
     projectScene(scene, index, parsed.schemaVersion, effectSlotCount,
@@ -516,7 +533,7 @@ export function buildPortableSceneShare(savedText, effectSlots = effectSlotRefer
 function validateShareDocument(documentValue, currentEffectSlots) {
   requireExactKeys(documentValue, ["format", "share_schema_version", "schemaVersion", "dependencies", "slots"], "Scene share file");
   if (documentValue.format !== FORMAT || documentValue.share_schema_version !== SHARE_SCHEMA_VERSION ||
-      ![10, 11, 12, 13, 14, 15, 16, 17, SCENE_SCHEMA_VERSION].includes(documentValue.schemaVersion)) {
+      ![10, 11, 12, 13, 14, 15, 16, 17, 18, SCENE_SCHEMA_VERSION].includes(documentValue.schemaVersion)) {
     throw new Error("This scene share file version is not supported.");
   }
   requireExactKeys(documentValue.dependencies, ["effect_catalog", "parameter_effects", "external_assets"], "Dependencies");
@@ -560,7 +577,7 @@ export async function importPortableSceneShare(documentValue, currentEffectSlots
   const transfer = new DataTransfer();
   transfer.items.add(new File([
     JSON.stringify(sceneLibrary),
-  ], "multifx-shared-scenes-v18.json", { type: "application/json" }));
+  ], "multifx-shared-scenes-v19.json", { type: "application/json" }));
   input.files = transfer.files;
   input.dispatchEvent(new Event("change", { bubbles: true }));
   return { populatedSlots: sceneLibrary.slots.filter(Boolean).length };
