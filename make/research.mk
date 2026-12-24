@@ -1807,6 +1807,23 @@ verify-tonegrid-cabinet-ir-host-recommendation-checkpoint:
 test-tonegrid-cabinet-ir-host-recommendation-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_cabinet_ir_host_recommendation_checkpoint.py
 
+# Portable asset-bearing Cabinet IR processor regression verification.
+.PHONY: plan-cabinet-ir-portable-host-checkpoint \
+	apply-cabinet-ir-portable-host-checkpoint \
+	verify-cabinet-ir-portable-host-checkpoint \
+	test-cabinet-ir-portable-host-checkpoint
+plan-cabinet-ir-portable-host-checkpoint:
+	$(PYTHON) scripts/record_cabinet_ir_portable_host_checkpoint.py plan
+
+apply-cabinet-ir-portable-host-checkpoint:
+	$(PYTHON) scripts/record_cabinet_ir_portable_host_checkpoint.py apply
+
+verify-cabinet-ir-portable-host-checkpoint:
+	$(PYTHON) scripts/record_cabinet_ir_portable_host_checkpoint.py verify
+
+test-cabinet-ir-portable-host-checkpoint:
+	$(PYTHON) scripts/test_cabinet_ir_portable_host_checkpoint.py
+
 # Native Cabinet IR scan, index, and packaging resource results.
 .PHONY: plan-tonegrid-cabinet-ir-resource-checkpoint \
 	apply-tonegrid-cabinet-ir-resource-checkpoint \
