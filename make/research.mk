@@ -1739,6 +1739,17 @@ verify-tonegrid-source-crosswalk-checkpoint:
 test-tonegrid-source-crosswalk-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_source_crosswalk_checkpoint.py
 
+# Source-qualified Zoom B1on/B1Xon effect-list checkpoint.
+.PHONY: plan-zoom-b1on-source-checkpoint apply-zoom-b1on-source-checkpoint verify-zoom-b1on-source-checkpoint
+plan-zoom-b1on-source-checkpoint:
+	$(PYTHON) scripts/record_zoom_b1on_source_checkpoint.py plan
+
+apply-zoom-b1on-source-checkpoint:
+	$(PYTHON) scripts/record_zoom_b1on_source_checkpoint.py apply
+
+verify-zoom-b1on-source-checkpoint:
+	$(PYTHON) scripts/record_zoom_b1on_source_checkpoint.py verify
+
 # Pinned-source Cabinet IR library and NAM A2 quality gap audit.
 .PHONY: plan-tonegrid-cabinet-nam-quality-audit-checkpoint \
 	apply-tonegrid-cabinet-nam-quality-audit-checkpoint \

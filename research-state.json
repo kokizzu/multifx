@@ -1,36 +1,41 @@
 {
   "schema_version": 1,
-  "updated": "2026-12-24",
+  "updated": "2026-12-25",
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "5ae414a04c3ac9543b45605761c560fa836afb88",
+  "previous_checkpoint_commit": "a02600306195cbe1e9ba336b7b7794a3ef9b748c",
   "latest_audit": {
-    "name": "Cabinet IR asset-bearing portable host processing verification",
-    "date": "2026-12-24",
-    "category": "Cabinet IR host regression / callback budget and memory",
+    "name": "Zoom B1on/B1Xon selected-effect source inventory",
+    "date": "2026-12-25",
+    "category": "source inventory audit",
     "source_revision": {
-      "tested_source_commit": "dd931560728379115c836be7e5cbe20ec4db02d6",
-      "windows_test": "make -s test-wasapi-preset-graph-processor",
-      "linux_test": "make -s test-linux-jack-preset-graph",
-      "local_input": "prerecorded Guitar-TECHS DI and generated exact-hash Cabinet IR fixture"
+      "document": "Zoom Effect Types and Parameters, 25 pages, © 2014",
+      "firmware": "No firmware release identifier in the PDF; page 2 marks starred entries as Ver. 1.2 additions.",
+      "url": "https://zoomcorp.com/media/documents/E_B1on_B1Xon_FX-list_100.pdf",
+      "printed_pages": [
+        3,
+        6,
+        7,
+        13,
+        16,
+        17
+      ]
     },
-    "feature": "Verify asset-bearing Cabinet IR graph processing in portable Windows/WASAPI and Linux/JACK processor tests with prerecorded local guitar input.",
-    "documented_controls": "No effect implementation, endpoint conversion, or default setting changed. The tests exercise bypassed, active, and (on Linux) prepared-overlap graph states at 48 kHz stereo / 128 frames. The processor tests do not open physical audio endpoints.",
+    "feature": "Record the selected B1on/B1Xon synth, single-note pitch, octave, instrument-like, rhythmic-filter, and special effects with their listed controls, while preserving exact note-handling and firmware qualifications.",
     "verification": {
-      "windows_wasapi": "make -s test-wasapi-preset-graph-processor passed CTest 1/1. Generated hash-bound IR with local prerecorded Guitar-TECHS DI: bypass p50/p95/p99/max 470/560/950/8,090 ns; active 61,371/67,692/77,392/328,039 ns. p95 is 0.02100% bypassed and 2.53845% active of the 2.667 ms block budget. Known graph memory is 6,421 B bypassed, 474,070 B active, and 476,387 B prepared overlap. Zero callback allocations and deadline misses. Portable processor harness only; no physical Windows endpoint.",
-      "linux_jack": "make -s test-linux-jack-preset-graph passed CTest 1/1. Generated hash-bound IR with local prerecorded Guitar-TECHS DI: bypass p50/p95/p99/max 660/680/1,350/9,001 ns; active 51,112/60,091/72,322/240,727 ns; prepared-overlap p95/max 113,503/130,683 ns. p95 callback budget is 0.02550% bypassed, 2.25341% active, and 4.25636% prepared overlap. Known graph memory is 492,264 B settled, 963,116 B prepared overlap, and 492,716 B after reclaim. Zero callback allocations and deadline misses. Processor bridge only; no live JACK server or physical endpoint.",
-      "performance_and_audio_path": "These are one-run host callback wall-time observations, scheduler-sensitive and not general CPU counters or target-device guarantees. The existing prepared graph handoff is used; this verification adds no DSP stage or endpoint conversion and does not alter algorithmic latency.",
-      "documentation": "README.md records the measurements and qualifications. IMPLEMENTATION_CHECKLIST.md marks portable asset-bearing processor verification complete while retaining physical playback/listening, graphical picker, and Android work as open. make -s test-docs passes with 325 source requirements and 354 tracked rows; git diff --check passes.",
-      "repository": "Documentation commit a02600306195cbe1e9ba336b7b7794a3ef9b748c is published on upstream main. The independent general research queue remains 19 items."
+      "source": "The manufacturer PDF was checked directly. The contents distinguish a B1Xon-only pedal section; selected shared-list entries are documented in brand/ZOOM.md.",
+      "docs": "make -s test-docs passes (325 source requirements / 354 tracked rows); git diff --check passes.",
+      "publication": "Source inventory and supplementary comparison note are published in 55c485f9fd233b2ae34dee7a9a179c552434191f on main."
     },
+    "project_crosswalk": "Source inventory only. No TabletFX processor or control parity is asserted; the source-to-project map remains open.",
     "remaining": [
-      "Physical Windows/WASAPI and Linux/JACK playback, listening, and device timing remain manual.",
-      "Native/desktop graphical Cabinet IR picker and state flows and Android app integration remain open."
+      "Map each source-listed role to actual project processors and control behavior before implementing any gap.",
+      "Keep unstated HPS and other input-note handling, exact Ba Synth tracking range, PWM duty/rate/default, latency, DSP, current installed firmware, and combination limits unknown."
     ],
-    "qualification": "Portable processor tests validate asset-bearing graph behavior and report host callback wall time; they do not establish physical endpoint playback or portable DSP CPU use. Prepared-overlap timing was measured on Linux only; the Windows test reports overlap graph memory, not overlap callback timing.",
-    "implementation_commit": "a02600306195cbe1e9ba336b7b7794a3ef9b748c",
-    "status": "Portable asset-bearing Windows/WASAPI and Linux/JACK processor regressions pass and are documented in a02600306195cbe1e9ba336b7b7794a3ef9b748c. Both report zero callback allocations and deadline misses. This is not physical endpoint verification."
+    "qualification": "This is not a complete B1on effect inventory, a DSP measurement, or a sound-parity claim. Several generated voices or polyphonic audio output do not prove polyphonic input-note tracking.",
+    "implementation_commit": "55c485f9fd233b2ae34dee7a9a179c552434191f",
+    "status": "Published and verified on kokizzu/multifx main as a source-qualified inventory; project implementation mapping remains open."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
@@ -39,6 +44,38 @@
     "qualification": "Android callback capture commit a3c045dec27cbd06455b24c5647240d527a6886c and Linux/JACK capture commit 9880afd84d74311b3ffd3ba28e372b73e6759921 are verified on upstream main. Android recorder-copy median added p95 is 0.03169% of a 128-frame/48 kHz deadline; Linux recorder-copy median p95 is 0.02025%; both have zero callback allocations/drops/misses in their reported runs. These measure recorder overhead, not effect DSP or device CPU. Android app/device integration, physical JACK/PipeWire and Windows endpoints, full tone-graph restore, human listening, hardware comparison, firmware applicability, and sustained target-device timing remain open."
   },
   "completed_checkpoints": [
+    {
+      "name": "Zoom B1on/B1Xon selected-effect source inventory",
+      "date": "2026-12-25",
+      "category": "source inventory audit",
+      "source_revision": {
+        "document": "Zoom Effect Types and Parameters, 25 pages, © 2014",
+        "firmware": "No firmware release identifier in the PDF; page 2 marks starred entries as Ver. 1.2 additions.",
+        "url": "https://zoomcorp.com/media/documents/E_B1on_B1Xon_FX-list_100.pdf",
+        "printed_pages": [
+          3,
+          6,
+          7,
+          13,
+          16,
+          17
+        ]
+      },
+      "feature": "Record the selected B1on/B1Xon synth, single-note pitch, octave, instrument-like, rhythmic-filter, and special effects with their listed controls, while preserving exact note-handling and firmware qualifications.",
+      "verification": {
+        "source": "The manufacturer PDF was checked directly. The contents distinguish a B1Xon-only pedal section; selected shared-list entries are documented in brand/ZOOM.md.",
+        "docs": "make -s test-docs passes (325 source requirements / 354 tracked rows); git diff --check passes.",
+        "publication": "Source inventory and supplementary comparison note are published in 55c485f9fd233b2ae34dee7a9a179c552434191f on main."
+      },
+      "project_crosswalk": "Source inventory only. No TabletFX processor or control parity is asserted; the source-to-project map remains open.",
+      "remaining": [
+        "Map each source-listed role to actual project processors and control behavior before implementing any gap.",
+        "Keep unstated HPS and other input-note handling, exact Ba Synth tracking range, PWM duty/rate/default, latency, DSP, current installed firmware, and combination limits unknown."
+      ],
+      "qualification": "This is not a complete B1on effect inventory, a DSP measurement, or a sound-parity claim. Several generated voices or polyphonic audio output do not prove polyphonic input-note tracking.",
+      "implementation_commit": "55c485f9fd233b2ae34dee7a9a179c552434191f",
+      "status": "Published and verified on kokizzu/multifx main as a source-qualified inventory; project implementation mapping remains open."
+    },
     {
       "name": "Cabinet IR asset-bearing portable host processing verification",
       "date": "2026-12-24",
@@ -18911,16 +18948,16 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "ThreeBandDrive FIR phase-alignment limits evaluation",
-    "date": "2026-12-24",
-    "category": "ThreeBandDrive FIR phase alignment / frequency response",
-    "status": "Evaluation published in 5ae414a04c3ac9543b45605761c560fa836afb88. Current alignment remains rounded integer group delay at 180 Hz; full-band and fractional-sample correction are not implemented or claimed."
-  },
-  "current_checkpoint": {
     "name": "Cabinet IR asset-bearing portable host processing verification",
     "date": "2026-12-24",
     "category": "Cabinet IR host regression / callback budget and memory",
     "status": "Portable asset-bearing Windows/WASAPI and Linux/JACK processor regressions pass and are documented in a02600306195cbe1e9ba336b7b7794a3ef9b748c. Both report zero callback allocations and deadline misses. This is not physical endpoint verification."
+  },
+  "current_checkpoint": {
+    "name": "Zoom B1on/B1Xon selected-effect source inventory",
+    "date": "2026-12-25",
+    "category": "Zoom B1on/B1Xon manufacturer source inventory",
+    "status": "The selected manufacturer entries and ranges are recorded and documented. Exact installed firmware and project mappings are not inferred."
   },
   "next_research": [
     {
@@ -19225,6 +19262,13 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "Zoom B1on/B1Xon selected-effect source inventory",
+      "date": "2026-12-25",
+      "category": "source inventory audit",
+      "implementation_commit": "55c485f9fd233b2ae34dee7a9a179c552434191f",
+      "status": "Published source-qualified B1on/B1Xon selected-effect inventory; source-to-project mapping remains open."
+    },
     {
       "name": "Cabinet IR asset-bearing portable host processing verification",
       "date": "2026-12-24",
