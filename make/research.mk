@@ -1613,6 +1613,27 @@ verify-tonegrid-tridrive-browser-fir-authoring-checkpoint:
 test-tonegrid-tridrive-browser-fir-authoring-checkpoint:
 	$(PYTHON) scripts/test_three_band_drive_browser_fir_authoring_checkpoint.py
 
+# Record the published FIR phase-alignment limits evaluation.
+.PHONY: plan-tonegrid-tridrive-phase-alignment-audit \
+	apply-tonegrid-tridrive-phase-alignment-audit \
+	verify-tonegrid-tridrive-phase-alignment-audit \
+	test-tonegrid-tridrive-phase-alignment-audit
+TRIDRIVE_PHASE_ALIGNMENT_AUDIT_COMMIT ?=
+plan-tonegrid-tridrive-phase-alignment-audit:
+	$(PYTHON) scripts/record_three_band_drive_phase_alignment_audit.py plan \
+		--audit-commit $(TRIDRIVE_PHASE_ALIGNMENT_AUDIT_COMMIT)
+
+apply-tonegrid-tridrive-phase-alignment-audit:
+	$(PYTHON) scripts/record_three_band_drive_phase_alignment_audit.py apply \
+		--audit-commit $(TRIDRIVE_PHASE_ALIGNMENT_AUDIT_COMMIT)
+
+verify-tonegrid-tridrive-phase-alignment-audit:
+	$(PYTHON) scripts/record_three_band_drive_phase_alignment_audit.py verify \
+		--audit-commit $(TRIDRIVE_PHASE_ALIGNMENT_AUDIT_COMMIT)
+
+test-tonegrid-tridrive-phase-alignment-audit:
+	$(PYTHON) scripts/test_three_band_drive_phase_alignment_audit.py
+
 # Record the independently implemented TRI-DRIVE-inspired seven-band EQ.
 .PHONY: plan-tonegrid-tridrive-post-eq-checkpoint \
 	apply-tonegrid-tridrive-post-eq-checkpoint \
