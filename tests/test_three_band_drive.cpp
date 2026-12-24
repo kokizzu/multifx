@@ -94,6 +94,49 @@ double wrap_phase(double phase) {
     return phase;
 }
 
+struct FirPhaseResponse {
+    double phase_radians = 0.0;
+    double group_delay_samples = 0.0;
+};
+
+FirPhaseResponse fir_phase_response(std::span<const float> coefficients,
+                                    double frequency_hz,
+                                    double sample_rate_hz) {
+    constexpr double kTwoPi = 6.283185307179586476925286766559;
+    const double angular_frequency =
+        kTwoPi * frequency_hz / sample_rate_hz;
+    double response_real = 0.0;
+    double response_imaginary = 0.0;
+    double weighted_real = 0.0;
+    double weighted_imaginary = 0.0;
+    for (std::size_t tap = 0U; tap < coefficients.size(); ++tap) {
+        const double angle = angular_frequency * static_cast<double>(tap);
+        const double coefficient = static_cast<double>(coefficients[tap]);
+        const double real = coefficient * std::cos(angle);
+        const double imaginary = -coefficient * std::sin(angle);
+        response_real += real;
+        response_imaginary += imaginary;
+        weighted_real += static_cast<double>(tap) * real;
+        weighted_imaginary += static_cast<double>(tap) * imaginary;
+    }
+    const double magnitude_squared = response_real * response_real +
+                                     response_imaginary * response_imaginary;
+    return {
+        std::atan2(response_imaginary, response_real),
+        (weighted_real * response_real +
+         weighted_imaginary * response_imaginary) / magnitude_squared,
+    };
+}
+
+double phase_error_degrees(double fir_phase_radians, double delay_frames,
+                           double frequency_hz, double sample_rate_hz) {
+    constexpr double kTwoPi = 6.283185307179586476925286766559;
+    constexpr double kRadiansToDegrees = 57.2957795130823208768;
+    const double relative_phase = fir_phase_radians +
+        kTwoPi * frequency_hz * delay_frames / sample_rate_hz;
+    return wrap_phase(relative_phase) * kRadiansToDegrees;
+}
+
 void test_defaults_bounds_and_memory() {
     tabletfx::ThreeBandDrive drive;
     const auto defaults = drive.parameters();
@@ -994,6 +1037,52 @@ void test_custom_cabinet_ir_aligns_low_dry_and_bypass_latency() {
     }
 }
 
+void test_custom_cabinet_ir_reference_alignment_is_not_full_band() {
+    constexpr double sample_rate_hz = 48000.0;
+    constexpr std::array<float, 4U> asymmetric_coefficients{
+        0.8F, 0.4F, 0.1F, 0.2F};
+    const FirPhaseResponse asymmetric_reference = fir_phase_response(
+        asymmetric_coefficients, 180.0, sample_rate_hz);
+    const FirPhaseResponse asymmetric_high = fir_phase_response(
+        asymmetric_coefficients, 5000.0, sample_rate_hz);
+    require(std::abs(asymmetric_reference.group_delay_samples -
+                     0.7996490462) < 1.0e-6 &&
+                std::abs(asymmetric_high.group_delay_samples -
+                         0.4733250187) < 1.0e-6,
+            "the asymmetric FIR fixture must have frequency-dependent group delay");
+
+    tabletfx::ThreeBandDrive asymmetric_effect(
+        static_cast<float>(sample_rate_hz), 1U);
+    require(asymmetric_effect.set_custom_cabinet_ir(asymmetric_coefficients) &&
+                asymmetric_effect.fixed_latency_frames() == 1U,
+            "the current alignment must round only the 180 Hz reference to one frame");
+    const double reference_error = phase_error_degrees(
+        asymmetric_reference.phase_radians, 1.0, 180.0, sample_rate_hz);
+    const double high_error = phase_error_degrees(
+        asymmetric_high.phase_radians, 1.0, 5000.0, sample_rate_hz);
+    require(std::abs(reference_error - 0.2701579131) < 1.0e-5 &&
+                std::abs(high_error - 11.3000775939) < 1.0e-5 &&
+                high_error > reference_error + 10.0,
+            "one rounded reference delay must not claim full-band phase alignment");
+
+    constexpr std::array<float, 4U> even_symmetric_coefficients{
+        0.1F, 0.4F, 0.4F, 0.1F};
+    const FirPhaseResponse even_reference = fir_phase_response(
+        even_symmetric_coefficients, 180.0, sample_rate_hz);
+    const FirPhaseResponse even_high = fir_phase_response(
+        even_symmetric_coefficients, 5000.0, sample_rate_hz);
+    tabletfx::ThreeBandDrive even_effect(static_cast<float>(sample_rate_hz), 1U);
+    require(even_effect.set_custom_cabinet_ir(even_symmetric_coefficients) &&
+                even_effect.fixed_latency_frames() == 2U &&
+                std::abs(even_reference.group_delay_samples - 1.5) < 1.0e-12 &&
+                std::abs(even_high.group_delay_samples - 1.5) < 1.0e-12,
+            "a four-tap linear-phase FIR has a half-sample group delay that rounds to two");
+    const double half_sample_error = phase_error_degrees(
+        even_high.phase_radians, 2.0, 5000.0, sample_rate_hz);
+    require(std::abs(half_sample_error - 18.75) < 1.0e-10,
+            "rounding a half-sample delay must leave a half-sample phase offset");
+}
+
 void test_custom_cabinet_ir_chunking_and_bypass_reenable_continuity() {
     using tabletfx::ThreeBandDrive;
     using tabletfx::ThreeBandDriveCharacter;
@@ -1464,6 +1553,7 @@ int main() {
     test_custom_cabinet_ir_validation_default_off_and_clear();
     test_custom_cabinet_ir_matches_scalar_impulse_reference();
     test_custom_cabinet_ir_aligns_low_dry_and_bypass_latency();
+    test_custom_cabinet_ir_reference_alignment_is_not_full_band();
     test_custom_cabinet_ir_chunking_and_bypass_reenable_continuity();
     test_custom_cabinet_ir_oversampled_switch_stays_gapless();
     test_post_eq_is_flat_by_default_and_boosts_all_source_centers();

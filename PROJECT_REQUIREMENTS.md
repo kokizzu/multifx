@@ -327,6 +327,13 @@ latency, and memory reporting aligned across the interface and DSP.
   portable preset-share APIs must preserve the validated FIR data. This control
   path adds 0% callback DSP and 0 fixed playback frames; browser callback CPU
   remains unmeasured when the Worklet timer is too coarse.
+- Keep custom-FIR alignment qualified: current native alignment estimates group
+  delay at 180 Hz and rounds to an integer frame. It does not guarantee
+  frequency-independent phase alignment, and it cannot exactly represent a
+  fractional-sample reference delay. Before changing this low-latency path,
+  define a passband and phase-error bound, cover general/asymmetric IRs and deep
+  response nulls, and measure added CPU, state, and latency. Physical playback
+  and human listening remain manual.
 - The native personal NAM model library now has nine per-slot collections,
   exact whole-file SHA-256 identities, and hard bounds of 32 MiB per model, 128
   total published-or-staged entries, and 512 MiB across models, sidecars, and

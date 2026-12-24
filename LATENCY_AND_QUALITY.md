@@ -8935,10 +8935,12 @@ state are prepared off callback. This persistence adds no new per-sample
 algorithm or callback CPU beyond the already measured FIR profiles above; it
 does not add an ADC/DAC or PCM conversion. The graph test confirms that the
 prepared FIR path uses more graph memory than a v2 stage without stored taps;
-this checkpoint does not claim an exact memory delta. Native share currently
-rejects the v2 FIR record rather than dropping it. Browser custom-FIR import
-remains session-only, and browser scene/share codecs do not yet author this v2
-state. Windows and Linux preset-host CLIs now import it offline with
+this checkpoint does not claim an exact memory delta. Native preset sharing
+currently rejects the v2 FIR record rather than dropping it. Browser custom-FIR
+import remains session-only until explicit attachment and local-copy save;
+browser schema-v11 preset copies and portable preset shares preserve the v2
+state. Browser scene sharing is a separate format and still omits this FIR.
+Windows and Linux preset-host CLIs now import it offline with
 `--set-stage-cabinet-fir STAGE-ID WAV on|off` and an explicit `--save-as`. Both
 hosts accept mono PCM/float32 WAV only at the exact 48 kHz preset-host graph rate,
 limit the FIR to 1–512 taps, and do not normalize or resample. They validate the
@@ -8979,3 +8981,31 @@ frames. Callback CPU remains unmeasured at HeadlessChrome's 0 ms timer
 resolution. This does not add active-chain live FIR replacement, frequency-
 dependent/fractional phase correction, Android app integration, or physical
 playback/listening.
+
+### Frequency-dependent and fractional-sample phase evaluation (2026-12-24)
+
+The processor estimates group delay from the coefficient response at the fixed
+180 Hz reference and rounds it to an integer frame. Group delay is the negative
+frequency derivative of phase; for a general FIR it can vary with frequency
+([definition](https://www.mathworks.com/help/comm/ug/group-delay.html)). The new
+native regression `test_custom_cabinet_ir_reference_alignment_is_not_full_band`
+checks both frequency dependence and integer rounding with synthetic FIRs at
+48 kHz:
+
+- For the asymmetric four-tap fixture `[0.8, 0.4, 0.1, 0.2]`, group delay is
+  0.799649 samples at 180 Hz and 0.473325 samples at 5 kHz. The current setter
+  rounds the reference to one frame; residual phase is 0.270158° at 180 Hz and
+  11.300078° at 5 kHz against that delayed Low/dry path.
+- For the symmetric four-tap fixture `[0.1, 0.4, 0.4, 0.1]`, group delay is
+  1.5 samples at both frequencies. The setter rounds to two frames, leaving a
+  half-sample offset; at 5 kHz its phase error is 18.75°.
+
+These are controlled test vectors, not measurements of a user's cabinet IR or
+listening results. Fractional-delay processing could reduce integer-rounding
+error for a declared passband, but it adds a filter/state/CPU decision and does
+not flatten the phase of a general frequency-dependent IR. A full-band claim
+would need an explicit passband and phase-error bound, treatment of deep
+response nulls, measured callback cost and latency, and actual-IR validation.
+No DSP correction was added because the current low-latency API accepts
+arbitrary FIRs without those constraints. Keep the 180 Hz reference-only claim;
+physical playback and human listening remain manual.
