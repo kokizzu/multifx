@@ -5,6 +5,12 @@ web-test-three-band-drive: test-three-band-drive web-build
 web-smoke-three-band-drive:
 	$(PYTHON) scripts/web.py test-three-band-drive
 
+# Validate the bounded, local-only custom cabinet WAV decoder.
+.PHONY: web-test-custom-cabinet-ir-import
+web-test-custom-cabinet-ir-import:
+	$(NODE) --check web/custom_cabinet_ir_import.mjs
+	$(NODE) --test web/custom_cabinet_ir_import_test.mjs
+
 NODE ?= node
 
 # Rerun the complete HeadlessChrome suite after a build without repeating CTest.
