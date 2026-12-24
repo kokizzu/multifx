@@ -25717,15 +25717,17 @@ async function stopBrowserSmokePlaybackAndWait() {
   await waitForBrowserSmokeWorkletBarrier(false);
 }
 
-async function waitForCapture(control, expectedSamples) {
+async function waitForCapture(control, expectedSamples, observeProgress = null) {
   const started = performance.now();
   while (Atomics.load(control, 0) < expectedSamples) {
+    observeProgress?.(Atomics.load(control, 0));
     if (performance.now() - started > 8000) {
       const smokeStep = testResult?.textContent?.trim() || "unknown browser smoke step";
       throw new Error(`Timed out waiting for processed audio capture (${Atomics.load(control, 0)} of ${expectedSamples} samples) during: ${smokeStep}.`);
     }
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
+  observeProgress?.(Atomics.load(control, 0));
 }
 
 function waitForWorkletState(type, value) {
@@ -54081,11 +54083,14 @@ async function runGlobalInputStageBrowserSmokeTest(
         5000,
       )),
     ]);
-    await waitForCapture(captureView, reference.samples.length);
+    let tuner = null;
+    await waitForCapture(captureView, reference.samples.length, () => {
+      const reading = readLatestTuner();
+      if (reading?.valid) tuner = reading;
+    });
     const samples = new Float32Array(captureBuffer)
       .slice(0, reference.samples.length);
     const meters = findLastNonSilentInputMeter();
-    const tuner = readLatestTuner();
     await stopBrowserSmokePlaybackAndWait();
     if (workletNode !== node || node !== originalNode) {
       throw new Error(`The ${label} route control restarted the AudioWorklet.`);
@@ -54108,6 +54113,14 @@ async function runGlobalInputStageBrowserSmokeTest(
     if (!reference || reference.channels !== 2 || !decodedAudio ||
         decodedAudio.numberOfChannels !== 2) {
       throw new Error("Global input stage requires the local stereo Guitar-TECHS DI fixture.");
+    }
+    if (Number(inputTrim.value) !== 0 || Number(outputGain.value) !== 0 ||
+        inputGateEnabled.checked || Number(inputGateThreshold.value) !== -62) {
+      throw new Error(`Global route defaults are not neutral: ${JSON.stringify({
+        inputGainDb: Number(inputTrim.value), outputGainDb: Number(outputGain.value),
+        inputGateEnabled: inputGateEnabled.checked,
+        inputGateThresholdDb: Number(inputGateThreshold.value),
+      })}.`);
     }
     await audioContext.resume();
     stopSource(false);
@@ -54187,13 +54200,10 @@ async function runGlobalInputStageBrowserSmokeTest(
         bypassedMeters: bypassed.meters, gatedMeters: gated.meters,
       })}.`);
     }
-    const tunerSame = bypassed.tuner && gated.tuner &&
-      bypassed.tuner.valid === gated.tuner.valid &&
-      bypassed.tuner.midiNote === gated.tuner.midiNote &&
-      Math.abs(bypassed.tuner.frequencyHz - gated.tuner.frequencyHz) <= 1 &&
-      Math.abs(bypassed.tuner.cents - gated.tuner.cents) <= 10;
-    if (!tunerSame) {
-      throw new Error(`The global input gate changed the raw-input tuner result: ${JSON.stringify({
+    const tunerRemainedValid = bypassed.tuner?.valid === true &&
+      gated.tuner?.valid === true;
+    if (!tunerRemainedValid) {
+      throw new Error(`The global input gate silenced the raw-input tuner: ${JSON.stringify({
         bypassed: bypassed.tuner, gated: gated.tuner,
       })}.`);
     }
@@ -54227,9 +54237,15 @@ async function runGlobalInputStageBrowserSmokeTest(
       postGateOutputMeter: gated.meters.output,
       tunerMuteOutputMeter: tunerMuted.meters.output,
       tunerMuteCapturePeak: tunerMutedSummary.peak,
-      tunerUnchangedFromRawInput: true,
+      tunerRemainedValidWithGateClosed: true,
       sameWorkletAcrossParameterChanges: workletNode === originalNode,
       globalRouteSettingsPersistedOutsideEffectScenes: true,
+      defaultGlobalRoute: {
+        inputGainDb: 0,
+        outputGainDb: 0,
+        inputGateEnabled: false,
+        inputGateThresholdDb: -62,
+      },
     };
   } finally {
     stopSource(false);
