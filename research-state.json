@@ -4,40 +4,68 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "68b0406cce0231cd08b881ab548c7d2ed9ee29c8",
+  "previous_checkpoint_commit": "5ae414a04c3ac9543b45605761c560fa836afb88",
   "latest_audit": {
-    "name": "ThreeBandDrive FIR phase-alignment limits evaluation",
+    "name": "Cabinet IR asset-bearing portable host processing verification",
     "date": "2026-12-24",
-    "category": "ThreeBandDrive FIR phase alignment / frequency response",
+    "category": "Cabinet IR host regression / callback budget and memory",
     "source_revision": {
-      "reference_alignment_implementation": "ab20a28d7f48958d993b1126ee99cd38b74a8d29",
-      "browser_FIR_authoring": "68b0406cce0231cd08b881ab548c7d2ed9ee29c8",
-      "evaluation_commit": "5ae414a04c3ac9543b45605761c560fa836afb88"
+      "tested_source_commit": "dd931560728379115c836be7e5cbe20ec4db02d6",
+      "windows_test": "make -s test-wasapi-preset-graph-processor",
+      "linux_test": "make -s test-linux-jack-preset-graph",
+      "local_input": "prerecorded Guitar-TECHS DI and generated exact-hash Cabinet IR fixture"
     },
-    "feature": "Measure the frequency-dependent phase and fractional-sample limits of the current 180 Hz reference-delay alignment before making any full-band alignment claim.",
-    "documented_controls": "The current native FIR estimator computes group delay at the fixed 180 Hz reference and rounds to an integer frame. A synthetic asymmetric four-tap response has 0.799649 samples at 180 Hz and 0.473325 at 5 kHz; after the one-frame reference delay, residual phase is 0.270158 degrees and 11.300078 degrees. A synthetic symmetric four-tap response has a 1.5-sample constant delay, rounds to two frames, and leaves 18.75 degrees at 5 kHz. These fixtures are not measurements of a user's IR. No general correction is added.",
+    "feature": "Verify asset-bearing Cabinet IR graph processing in portable Windows/WASAPI and Linux/JACK processor tests with prerecorded local guitar input.",
+    "documented_controls": "No effect implementation, endpoint conversion, or default setting changed. The tests exercise bypassed, active, and (on Linux) prepared-overlap graph states at 48 kHz stereo / 128 frames. The processor tests do not open physical audio endpoints.",
     "verification": {
-      "native": "make -s test-three-band-drive passes the new test_custom_cabinet_ir_reference_alignment_is_not_full_band regression and the existing ThreeBandDrive suite (CTest 1/1). The test computes double-precision FIR phase/group delay from the tap response and verifies the current integer latency result.",
-      "documentation": "make -s test-docs passes with 325 source requirements and 354 tracked rows. README, PROJECT_REQUIREMENTS.md, and LATENCY_AND_QUALITY.md preserve the 180 Hz-only qualification and distinguish synthetic numerical examples from user IRs and manual listening.",
-      "performance_and_audio_path": "This audit changes tests and documentation only; realtime DSP state, coefficient count, callback work, and latency are unchanged. No new CPU or memory benchmark is applicable. Actual cabinet-IR response and physical playback remain unmeasured.",
-      "repository": "Evaluation commit 5ae414a04c3ac9543b45605761c560fa836afb88 is published on upstream main. JSON, research, and whitespace checks pass; the independent 19-item research queue is preserved."
+      "windows_wasapi": "make -s test-wasapi-preset-graph-processor passed CTest 1/1. Generated hash-bound IR with local prerecorded Guitar-TECHS DI: bypass p50/p95/p99/max 470/560/950/8,090 ns; active 61,371/67,692/77,392/328,039 ns. p95 is 0.02100% bypassed and 2.53845% active of the 2.667 ms block budget. Known graph memory is 6,421 B bypassed, 474,070 B active, and 476,387 B prepared overlap. Zero callback allocations and deadline misses. Portable processor harness only; no physical Windows endpoint.",
+      "linux_jack": "make -s test-linux-jack-preset-graph passed CTest 1/1. Generated hash-bound IR with local prerecorded Guitar-TECHS DI: bypass p50/p95/p99/max 660/680/1,350/9,001 ns; active 51,112/60,091/72,322/240,727 ns; prepared-overlap p95/max 113,503/130,683 ns. p95 callback budget is 0.02550% bypassed, 2.25341% active, and 4.25636% prepared overlap. Known graph memory is 492,264 B settled, 963,116 B prepared overlap, and 492,716 B after reclaim. Zero callback allocations and deadline misses. Processor bridge only; no live JACK server or physical endpoint.",
+      "performance_and_audio_path": "These are one-run host callback wall-time observations, scheduler-sensitive and not general CPU counters or target-device guarantees. The existing prepared graph handoff is used; this verification adds no DSP stage or endpoint conversion and does not alter algorithmic latency.",
+      "documentation": "README.md records the measurements and qualifications. IMPLEMENTATION_CHECKLIST.md marks portable asset-bearing processor verification complete while retaining physical playback/listening, graphical picker, and Android work as open. make -s test-docs passes with 325 source requirements and 354 tracked rows; git diff --check passes.",
+      "repository": "Documentation commit a02600306195cbe1e9ba336b7b7794a3ef9b748c is published on upstream main. The independent general research queue remains 19 items."
     },
     "remaining": [
-      "Do not claim full-band correction for arbitrary FIRs; there is no declared passband or phase-error target for a correction filter.",
-      "Actual user IR measurements, physical playback, and human listening remain manual; synthetic fixtures do not predict them.",
-      "Android app integration and the remaining exact-source-supported ToneGrid gaps remain tracked independently."
+      "Physical Windows/WASAPI and Linux/JACK playback, listening, and device timing remain manual.",
+      "Native/desktop graphical Cabinet IR picker and state flows and Android app integration remain open."
     ],
-    "qualification": "The test confirms a mathematical limitation of the current rounded 180 Hz reference alignment, not a measured audible defect. No fractional-delay or frequency-dependent phase-correction algorithm was added. Real-IR/physical results are unknown; no vendor DSP or sound-parity claim is made.",
-    "implementation_commit": "5ae414a04c3ac9543b45605761c560fa836afb88",
-    "status": "Evaluation published in 5ae414a04c3ac9543b45605761c560fa836afb88. Current alignment remains rounded integer group delay at 180 Hz; full-band and fractional-sample correction are not implemented or claimed."
+    "qualification": "Portable processor tests validate asset-bearing graph behavior and report host callback wall time; they do not establish physical endpoint playback or portable DSP CPU use. Prepared-overlap timing was measured on Linux only; the Windows test reports overlap graph memory, not overlap callback timing.",
+    "implementation_commit": "a02600306195cbe1e9ba336b7b7794a3ef9b748c",
+    "status": "Portable asset-bearing Windows/WASAPI and Linux/JACK processor regressions pass and are documented in a02600306195cbe1e9ba336b7b7794a3ef9b748c. Both report zero callback allocations and deadline misses. This is not physical endpoint verification."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Remaining independent source-backed ToneGrid gaps and Android app integration when an app project/toolchain is available",
-    "next_feature": "The ThreeBandDrive FIR alignment evaluation is complete: retain the 180 Hz rounded-reference qualification and do not claim full-band or fractional-sample correction. Continue the remaining eligible source-backed ToneGrid comparisons/gaps and Android app-side work only when a real app project and toolchain exist. Keep physical playback, human listening, and device timing as manual checks; preserve independent device and source-research cursors.",
+    "next_feature": "Cabinet IR asset-bearing portable Windows/WASAPI and Linux/JACK processor tests are verified; continue the next eligible source-backed effect regression and preserve the broader effects work. Keep native/desktop picker flows, Android integration, physical endpoint playback/listening, and device timing as open or manual checks; preserve independent queues.",
     "qualification": "Android callback capture commit a3c045dec27cbd06455b24c5647240d527a6886c and Linux/JACK capture commit 9880afd84d74311b3ffd3ba28e372b73e6759921 are verified on upstream main. Android recorder-copy median added p95 is 0.03169% of a 128-frame/48 kHz deadline; Linux recorder-copy median p95 is 0.02025%; both have zero callback allocations/drops/misses in their reported runs. These measure recorder overhead, not effect DSP or device CPU. Android app/device integration, physical JACK/PipeWire and Windows endpoints, full tone-graph restore, human listening, hardware comparison, firmware applicability, and sustained target-device timing remain open."
   },
   "completed_checkpoints": [
+    {
+      "name": "Cabinet IR asset-bearing portable host processing verification",
+      "date": "2026-12-24",
+      "category": "Cabinet IR host regression / callback budget and memory",
+      "source_revision": {
+        "tested_source_commit": "dd931560728379115c836be7e5cbe20ec4db02d6",
+        "windows_test": "make -s test-wasapi-preset-graph-processor",
+        "linux_test": "make -s test-linux-jack-preset-graph",
+        "local_input": "prerecorded Guitar-TECHS DI and generated exact-hash Cabinet IR fixture"
+      },
+      "feature": "Verify asset-bearing Cabinet IR graph processing in portable Windows/WASAPI and Linux/JACK processor tests with prerecorded local guitar input.",
+      "documented_controls": "No effect implementation, endpoint conversion, or default setting changed. The tests exercise bypassed, active, and (on Linux) prepared-overlap graph states at 48 kHz stereo / 128 frames. The processor tests do not open physical audio endpoints.",
+      "verification": {
+        "windows_wasapi": "make -s test-wasapi-preset-graph-processor passed CTest 1/1. Generated hash-bound IR with local prerecorded Guitar-TECHS DI: bypass p50/p95/p99/max 470/560/950/8,090 ns; active 61,371/67,692/77,392/328,039 ns. p95 is 0.02100% bypassed and 2.53845% active of the 2.667 ms block budget. Known graph memory is 6,421 B bypassed, 474,070 B active, and 476,387 B prepared overlap. Zero callback allocations and deadline misses. Portable processor harness only; no physical Windows endpoint.",
+        "linux_jack": "make -s test-linux-jack-preset-graph passed CTest 1/1. Generated hash-bound IR with local prerecorded Guitar-TECHS DI: bypass p50/p95/p99/max 660/680/1,350/9,001 ns; active 51,112/60,091/72,322/240,727 ns; prepared-overlap p95/max 113,503/130,683 ns. p95 callback budget is 0.02550% bypassed, 2.25341% active, and 4.25636% prepared overlap. Known graph memory is 492,264 B settled, 963,116 B prepared overlap, and 492,716 B after reclaim. Zero callback allocations and deadline misses. Processor bridge only; no live JACK server or physical endpoint.",
+        "performance_and_audio_path": "These are one-run host callback wall-time observations, scheduler-sensitive and not general CPU counters or target-device guarantees. The existing prepared graph handoff is used; this verification adds no DSP stage or endpoint conversion and does not alter algorithmic latency.",
+        "documentation": "README.md records the measurements and qualifications. IMPLEMENTATION_CHECKLIST.md marks portable asset-bearing processor verification complete while retaining physical playback/listening, graphical picker, and Android work as open. make -s test-docs passes with 325 source requirements and 354 tracked rows; git diff --check passes.",
+        "repository": "Documentation commit a02600306195cbe1e9ba336b7b7794a3ef9b748c is published on upstream main. The independent general research queue remains 19 items."
+      },
+      "remaining": [
+        "Physical Windows/WASAPI and Linux/JACK playback, listening, and device timing remain manual.",
+        "Native/desktop graphical Cabinet IR picker and state flows and Android app integration remain open."
+      ],
+      "qualification": "Portable processor tests validate asset-bearing graph behavior and report host callback wall time; they do not establish physical endpoint playback or portable DSP CPU use. Prepared-overlap timing was measured on Linux only; the Windows test reports overlap graph memory, not overlap callback timing.",
+      "implementation_commit": "a02600306195cbe1e9ba336b7b7794a3ef9b748c",
+      "status": "Portable asset-bearing Windows/WASAPI and Linux/JACK processor regressions pass and are documented in a02600306195cbe1e9ba336b7b7794a3ef9b748c. Both report zero callback allocations and deadline misses. This is not physical endpoint verification."
+    },
     {
       "name": "ThreeBandDrive FIR phase-alignment limits evaluation",
       "date": "2026-12-24",
@@ -18883,16 +18911,16 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "ThreeBandDrive browser FIR WAV-to-preset authoring",
-    "date": "2026-12-24",
-    "category": "ThreeBandDrive browser preset authoring",
-    "status": "Published in 68b0406cce0231cd08b881ab548c7d2ed9ee29c8 and verified on upstream main. Browser HeadlessChrome tests cover local WAV attachment, immutable loaded source, unchanged active playback, Clear rollback, local-copy save/reopen/delete, and portable preset-share round-trip."
-  },
-  "current_checkpoint": {
     "name": "ThreeBandDrive FIR phase-alignment limits evaluation",
     "date": "2026-12-24",
     "category": "ThreeBandDrive FIR phase alignment / frequency response",
     "status": "Evaluation published in 5ae414a04c3ac9543b45605761c560fa836afb88. Current alignment remains rounded integer group delay at 180 Hz; full-band and fractional-sample correction are not implemented or claimed."
+  },
+  "current_checkpoint": {
+    "name": "Cabinet IR asset-bearing portable host processing verification",
+    "date": "2026-12-24",
+    "category": "Cabinet IR host regression / callback budget and memory",
+    "status": "Portable asset-bearing Windows/WASAPI and Linux/JACK processor regressions pass and are documented in a02600306195cbe1e9ba336b7b7794a3ef9b748c. Both report zero callback allocations and deadline misses. This is not physical endpoint verification."
   },
   "next_research": [
     {
@@ -19197,6 +19225,33 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "Cabinet IR asset-bearing portable host processing verification",
+      "date": "2026-12-24",
+      "category": "Cabinet IR host regression / callback budget and memory",
+      "source_revision": {
+        "tested_source_commit": "dd931560728379115c836be7e5cbe20ec4db02d6",
+        "windows_test": "make -s test-wasapi-preset-graph-processor",
+        "linux_test": "make -s test-linux-jack-preset-graph",
+        "local_input": "prerecorded Guitar-TECHS DI and generated exact-hash Cabinet IR fixture"
+      },
+      "feature": "Verify asset-bearing Cabinet IR graph processing in portable Windows/WASAPI and Linux/JACK processor tests with prerecorded local guitar input.",
+      "documented_controls": "No effect implementation, endpoint conversion, or default setting changed. The tests exercise bypassed, active, and (on Linux) prepared-overlap graph states at 48 kHz stereo / 128 frames. The processor tests do not open physical audio endpoints.",
+      "verification": {
+        "windows_wasapi": "make -s test-wasapi-preset-graph-processor passed CTest 1/1. Generated hash-bound IR with local prerecorded Guitar-TECHS DI: bypass p50/p95/p99/max 470/560/950/8,090 ns; active 61,371/67,692/77,392/328,039 ns. p95 is 0.02100% bypassed and 2.53845% active of the 2.667 ms block budget. Known graph memory is 6,421 B bypassed, 474,070 B active, and 476,387 B prepared overlap. Zero callback allocations and deadline misses. Portable processor harness only; no physical Windows endpoint.",
+        "linux_jack": "make -s test-linux-jack-preset-graph passed CTest 1/1. Generated hash-bound IR with local prerecorded Guitar-TECHS DI: bypass p50/p95/p99/max 660/680/1,350/9,001 ns; active 51,112/60,091/72,322/240,727 ns; prepared-overlap p95/max 113,503/130,683 ns. p95 callback budget is 0.02550% bypassed, 2.25341% active, and 4.25636% prepared overlap. Known graph memory is 492,264 B settled, 963,116 B prepared overlap, and 492,716 B after reclaim. Zero callback allocations and deadline misses. Processor bridge only; no live JACK server or physical endpoint.",
+        "performance_and_audio_path": "These are one-run host callback wall-time observations, scheduler-sensitive and not general CPU counters or target-device guarantees. The existing prepared graph handoff is used; this verification adds no DSP stage or endpoint conversion and does not alter algorithmic latency.",
+        "documentation": "README.md records the measurements and qualifications. IMPLEMENTATION_CHECKLIST.md marks portable asset-bearing processor verification complete while retaining physical playback/listening, graphical picker, and Android work as open. make -s test-docs passes with 325 source requirements and 354 tracked rows; git diff --check passes.",
+        "repository": "Documentation commit a02600306195cbe1e9ba336b7b7794a3ef9b748c is published on upstream main. The independent general research queue remains 19 items."
+      },
+      "remaining": [
+        "Physical Windows/WASAPI and Linux/JACK playback, listening, and device timing remain manual.",
+        "Native/desktop graphical Cabinet IR picker and state flows and Android app integration remain open."
+      ],
+      "qualification": "Portable processor tests validate asset-bearing graph behavior and report host callback wall time; they do not establish physical endpoint playback or portable DSP CPU use. Prepared-overlap timing was measured on Linux only; the Windows test reports overlap graph memory, not overlap callback timing.",
+      "implementation_commit": "a02600306195cbe1e9ba336b7b7794a3ef9b748c",
+      "status": "Portable asset-bearing Windows/WASAPI and Linux/JACK processor regressions pass and are documented in a02600306195cbe1e9ba336b7b7794a3ef9b748c. Both report zero callback allocations and deadline misses. This is not physical endpoint verification."
+    },
     {
       "name": "ThreeBandDrive FIR phase-alignment limits evaluation",
       "date": "2026-12-24",
