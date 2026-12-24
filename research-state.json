@@ -4,34 +4,68 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "69b4dd77377ba27bb28827a4dcc185f61aca8e06",
+  "previous_checkpoint_commit": "30e1317dcec8f53275c5cc29026a687fb72ae5ae",
   "latest_audit": {
-    "name": "ThreeBandDrive browser FIR v2 preset and scene/share persistence",
+    "name": "ThreeBandDrive browser FIR WAV-to-preset authoring",
     "date": "2026-12-24",
-    "category": "ThreeBandDrive browser preset, scene, and portable share persistence",
-    "feature": "Round-trip native ThreeBandDrive stage effect v2 FIR taps, exact sample rate, base bypass state, and scene enable state through browser presets and portable preset shares.",
+    "category": "ThreeBandDrive browser preset authoring",
+    "source_revision": {
+      "previous_browser_preset_checkpoint": "30e1317dcec8f53275c5cc29026a687fb72ae5ae",
+      "preset_format": "browser-supported native preset schema v11",
+      "stage_format": "ThreeBandDrive effect version 2",
+      "implementation_commit": "68b0406cce0231cd08b881ab548c7d2ed9ee29c8"
+    },
+    "feature": "Attach a locally imported exact-rate WAV FIR to one supported loaded ThreeBandDrive v2 stage, save it as a new browser-local preset copy, and round-trip that copy through the existing portable preset-share API.",
+    "documented_controls": "The file picker remains session-only. Attach is enabled only after a validated local WAV is staged and the loaded schema-v11 preset has exactly one ThreeBandDrive effect-v2 stage. The existing 1 MiB, 1–512 finite-tap, and exact AudioContext-rate bounds apply. Attach updates a cloned edit; it does not mutate the loaded source or active Worklet. Clear removes the unsaved attachment and restores the source stage's stored taps, base bypass, and scene override. The existing local library Save action creates a copy; portable preset shares preserve the saved FIR state.",
     "verification": {
-      "browser": "make -s web-test-three-band-drive-cabinet-ir passes the focused native ThreeBandDrive CTest (1/1), Emscripten build, and HeadlessChrome 151 production-page test on local prerecorded Guitar-TECHS DI. It verifies exact 512-tap/sample-rate FIR preset state, base disabled and scene enabled values, staged application while playback keeps its current Worklet/source, rejection of a mismatched sample rate before Worklet replacement, and FIR installation on the next Play after Stop.",
-      "portable_share": "make -s web-test-preset-share passes schema versions 2–11, including exact v2 FIR coefficient and source-rate round-trip, bypass and scene-enable diagnostics, and rejection of missing, excessive, nonfinite/out-of-range, malformed-rate, enabled-empty, v1-with-FIR, and v10-with-v2 payloads. The browser-share test creates no AudioContext, network request, or device request.",
-      "performance_and_audio_path": "512 Float32 taps use at most 2,048 B of coefficient payload per stage before JSON/container overhead. The browser test's reported ThreeBandDrive effect state is 8,420 B without FIR and 8,636 B with FIR; that metric is not total browser/WASM heap usage. Existing FIR target latency remains 1 frame at 1x and 13 frames at 4x; persistence adds no callback DSP, endpoint/inter-effect conversion, or fixed latency. Browser callback CPU is unmeasurable because fewer than 64 callbacks were timed at 0 ms timer resolution.",
-      "docs_and_repository": "The implementation is published on upstream main at zero ahead/behind. Project checklist and research ledger are updated and validated with make -s test-docs, make -s research-verify, JSON validation, and git diff --check."
+      "browser_wasm": "make -s web-test-three-band-drive-cabinet-ir passes the focused native CTest (1/1), fresh Emscripten build, and HeadlessChrome 151 production-page path on local prerecorded Guitar-TECHS DI. It checks no attach before WAV import, exact-rate 512-tap attachment, source immutability, unchanged active playback, Clear rollback to different stored taps/base bypass/scene state, re-import, save to the local library, reopen and delete the copy, and portable-share round-trip.",
+      "preset_helpers": "make -s web-test-preset-edit-snapshot web-test-preset-share web-test-preset-library passes: 19/19 snapshot tests, schema v2–v11 portable-share checks, and IndexedDB reload/save/open/delete coverage. The browser preset-share test creates no AudioContext, network request, or device request.",
+      "performance_and_audio_path": "The saved FIR is capped at 512 Float32 taps (2,048 B coefficient payload before document overhead). Effect-state measurements are 8,420 B without and 8,636 B with the test FIR; these are not total browser/WASM heap measurements. Attachment/save/share add 0% callback DSP and 0 fixed playback frames. Browser callback CPU is unmeasured at 0 ms timer resolution.",
+      "documentation_and_repository": "make -s test-docs passes with 325 source requirements and 354 tracked rows; JSON and git diff checks pass. Implementation commit 68b0406cce0231cd08b881ab548c7d2ed9ee29c8 is published on upstream main. The independent 19-item research queue is preserved."
     },
     "remaining": [
-      "The browser WAV importer remains session-only and does not author a new FIR-bearing browser preset; Windows/Linux offline CLI authoring remains available.",
-      "Android has no app/Gradle UI project for app-side import or saved-state integration.",
-      "Frequency-dependent/fractional-sample phase alignment, physical endpoint playback, and human listening remain open."
+      "Frequency-dependent/fractional-sample phase alignment remains unimplemented; the existing integer alignment reference is 180 Hz.",
+      "Android has no app/Gradle UI project for app-side FIR import or saved-state integration.",
+      "Physical endpoint playback and human listening remain manual checks."
     ],
-    "qualification": "This adds native browser-preset schema-v11 support for ThreeBandDrive stage effect v2 and portable share round-trip; it does not provide browser WAV-to-preset authoring, sample-rate conversion, or frequency-dependent phase correction. No new DSP algorithm or vendor DSP/sound-parity claim is introduced.",
-    "implementation_commit": "30e1317dcec8f53275c5cc29026a687fb72ae5ae",
-    "status": "Published in 30e1317dcec8f53275c5cc29026a687fb72ae5ae and verified on upstream main. Browser preset parsing, scene resolution, portable share, diagnostics, and Play installation now preserve up to 512 exact-rate FIR taps and stored bypass/scene enable state; schema v1 remains supported. A staged preset leaves active playback unchanged, rejects a wrong-rate FIR before replacing the Worklet, and installs the scene state on the next Play after Stop. HeadlessChrome and share tests pass. The browser local-WAV importer remains session-only; browser callback CPU is unmeasurable, and physical playback/listening and frequency-dependent/fractional phase remain open."
+    "qualification": "Import remains session-only until explicit attachment and local-copy save. The browser scene-share format is separate and does not carry this FIR. This adds no realtime DSP algorithm; it does not provide active-chain FIR replacement or full-band/fractional phase correction. No ToneGrid DSP or sound-parity claim is made.",
+    "implementation_commit": "68b0406cce0231cd08b881ab548c7d2ed9ee29c8",
+    "status": "Published in 68b0406cce0231cd08b881ab548c7d2ed9ee29c8 and verified on upstream main. Browser HeadlessChrome tests cover local WAV attachment, immutable loaded source, unchanged active playback, Clear rollback, local-copy save/reopen/delete, and portable preset-share round-trip."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Remaining independent source-backed ToneGrid gaps and Android app integration when an app project/toolchain is available",
-    "next_feature": "Browser schema-v11 native ThreeBandDrive FIR v2 preset/scene/share round-trip is published. Next add a safe browser authoring path that attaches a locally imported, exact-rate FIR to a supported ThreeBandDrive preset and can save/share it through existing APIs without changing current session-only behavior. Then evaluate frequency-dependent/fractional-sample phase alignment; preserve independent device/source cursors and keep physical playback/listening manual.",
+    "next_feature": "Browser local WAV attachment, preset-copy save, and portable preset-share round-trip are published. Next evaluate frequency-dependent and fractional-sample phase alignment before making a full-band alignment claim; preserve the 180 Hz reference qualification and keep physical playback/listening manual. Then continue the remaining eligible source-backed ToneGrid gaps and Android app integration when an app project and toolchain exist. Preserve independent device and source-research cursors.",
     "qualification": "Android callback capture commit a3c045dec27cbd06455b24c5647240d527a6886c and Linux/JACK capture commit 9880afd84d74311b3ffd3ba28e372b73e6759921 are verified on upstream main. Android recorder-copy median added p95 is 0.03169% of a 128-frame/48 kHz deadline; Linux recorder-copy median p95 is 0.02025%; both have zero callback allocations/drops/misses in their reported runs. These measure recorder overhead, not effect DSP or device CPU. Android app/device integration, physical JACK/PipeWire and Windows endpoints, full tone-graph restore, human listening, hardware comparison, firmware applicability, and sustained target-device timing remain open."
   },
   "completed_checkpoints": [
+    {
+      "name": "ThreeBandDrive browser FIR WAV-to-preset authoring",
+      "date": "2026-12-24",
+      "category": "ThreeBandDrive browser preset authoring",
+      "source_revision": {
+        "previous_browser_preset_checkpoint": "30e1317dcec8f53275c5cc29026a687fb72ae5ae",
+        "preset_format": "browser-supported native preset schema v11",
+        "stage_format": "ThreeBandDrive effect version 2",
+        "implementation_commit": "68b0406cce0231cd08b881ab548c7d2ed9ee29c8"
+      },
+      "feature": "Attach a locally imported exact-rate WAV FIR to one supported loaded ThreeBandDrive v2 stage, save it as a new browser-local preset copy, and round-trip that copy through the existing portable preset-share API.",
+      "documented_controls": "The file picker remains session-only. Attach is enabled only after a validated local WAV is staged and the loaded schema-v11 preset has exactly one ThreeBandDrive effect-v2 stage. The existing 1 MiB, 1–512 finite-tap, and exact AudioContext-rate bounds apply. Attach updates a cloned edit; it does not mutate the loaded source or active Worklet. Clear removes the unsaved attachment and restores the source stage's stored taps, base bypass, and scene override. The existing local library Save action creates a copy; portable preset shares preserve the saved FIR state.",
+      "verification": {
+        "browser_wasm": "make -s web-test-three-band-drive-cabinet-ir passes the focused native CTest (1/1), fresh Emscripten build, and HeadlessChrome 151 production-page path on local prerecorded Guitar-TECHS DI. It checks no attach before WAV import, exact-rate 512-tap attachment, source immutability, unchanged active playback, Clear rollback to different stored taps/base bypass/scene state, re-import, save to the local library, reopen and delete the copy, and portable-share round-trip.",
+        "preset_helpers": "make -s web-test-preset-edit-snapshot web-test-preset-share web-test-preset-library passes: 19/19 snapshot tests, schema v2–v11 portable-share checks, and IndexedDB reload/save/open/delete coverage. The browser preset-share test creates no AudioContext, network request, or device request.",
+        "performance_and_audio_path": "The saved FIR is capped at 512 Float32 taps (2,048 B coefficient payload before document overhead). Effect-state measurements are 8,420 B without and 8,636 B with the test FIR; these are not total browser/WASM heap measurements. Attachment/save/share add 0% callback DSP and 0 fixed playback frames. Browser callback CPU is unmeasured at 0 ms timer resolution.",
+        "documentation_and_repository": "make -s test-docs passes with 325 source requirements and 354 tracked rows; JSON and git diff checks pass. Implementation commit 68b0406cce0231cd08b881ab548c7d2ed9ee29c8 is published on upstream main. The independent 19-item research queue is preserved."
+      },
+      "remaining": [
+        "Frequency-dependent/fractional-sample phase alignment remains unimplemented; the existing integer alignment reference is 180 Hz.",
+        "Android has no app/Gradle UI project for app-side FIR import or saved-state integration.",
+        "Physical endpoint playback and human listening remain manual checks."
+      ],
+      "qualification": "Import remains session-only until explicit attachment and local-copy save. The browser scene-share format is separate and does not carry this FIR. This adds no realtime DSP algorithm; it does not provide active-chain FIR replacement or full-band/fractional phase correction. No ToneGrid DSP or sound-parity claim is made.",
+      "implementation_commit": "68b0406cce0231cd08b881ab548c7d2ed9ee29c8",
+      "status": "Published in 68b0406cce0231cd08b881ab548c7d2ed9ee29c8 and verified on upstream main. Browser HeadlessChrome tests cover local WAV attachment, immutable loaded source, unchanged active playback, Clear rollback, local-copy save/reopen/delete, and portable preset-share round-trip."
+    },
     {
       "name": "ThreeBandDrive browser FIR v2 preset and scene/share persistence",
       "date": "2026-12-24",
@@ -18156,7 +18190,7 @@
         "three_band_drive_native_fir_preset_v2": "Native ThreeBandDrive stage effect version 2 is published in e6c834cce62c55134b6abf7e0a2b11ecf8c3fdc7 and verified on upstream main. It stores at most 512 finite Float32 coefficients in [-16, 16] with the exact integer sample rate; the maximum tap payload is 2,048 B per stage, excluding JSON/vector metadata. The custom FIR defaults Off, scene overrides can only enable or disable stored taps, and v1 stages remain unchanged. Native graph preparation rejects mismatched or fractional sample rates and unsupported alignment before playback. Local Guitar-TECHS graph coverage verifies audible bounded scene switching and zero callback allocations. Full native CTest passes 265/265; document, graph, and share tests pass; Windows MinGW/Wine preset-host tests pass with coefficient and scene-state Save As coverage; the Linux JACK bridge suite passes 1/1 but does not claim a live endpoint or a v2-specific JACK test. Persistence adds no callback DSP. Existing 512-tap native FIR profiles report 4.6599% p95 callback budget active and 6.2676% for 4x/Fuzz/Fizz/FIR/seven-band EQ, with zero allocations and deadline misses. The persisted graph memory delta is not measured. Browser scenes/shares, Windows/Linux WAV import controls, Android app integration, physical playback, and frequency-dependent/fractional phase alignment remain open."
       },
       "remaining": [
-        "ThreeBandDrive's 23 ordinary base controls persist through native preset v1, browser scene v17, and browser native-v10 preset/share flows. Native stage effect version 2 persists up to 512 rate-bound Float32 FIR taps and scene-level enable/disable. Windows/Linux preset-host CLIs author this state from mono 48 kHz WAV with 1–512 taps using explicit on/off and Save As. Browser schema-v11 preset and portable-share round-trip is published in 30e1317dcec8f53275c5cc29026a687fb72ae5ae; the browser WAV importer remains session-only. Android app integration, frequency-dependent and fractional-sample phase alignment, Bass mode, and Bass Rack macros remain open; no ToneGrid code/assets or DSP/sound parity is claimed.",
+        "ThreeBandDrive's 23 ordinary base controls persist through native preset v1 and browser scene v18. Native stage effect version 2 persists up to 512 rate-bound Float32 FIR taps and scene-level enable/disable. Browser schema-v11 preset copies and portable preset shares preserve this FIR after explicit local WAV attachment and saving; browser scene shares remain a separate format. Android app integration, frequency-dependent and fractional-sample phase alignment, Bass mode, and Bass Rack macros remain open; no ToneGrid code/assets or DSP/sound parity is claimed.",
         "Review the proposal-only, unmerged ToneGrid feature/multiband_compressor head d37e80a8acfa8de8151a287241f48f205c21da70 against Multifx's existing multiband and compressor effects. Its Low-End Sculptor material has no source implementation; identify unique requirements and independently implement only a verified useful gap. This branch is not shipped on ToneGrid main.",
         "The native nine-slot library and exact-hash saved-stage assignment are published. Browser IndexedDB supports local multi-model pack import and loading; native Windows/Linux CLIs import, list, and assign exact-hash pack members into a new saved preset. Native scenes now allow up to four active NAM engines; the repeated local-A2 runs had no misses at four, while a nine-active diagnostic exceeded the callback budget. Graphical per-slot/pack selection, durable calibration/provenance editing, Android app support, distinct-capture and lower-power-device validation, and broader cross-host library parity remain open. Preserve separate content rights and exact-hash checks. The browser saves/restores up to two exact-hash NAM stage references and assigns a verified local model to one chosen stage in a new one- or two-stage preset copy, preserving the unselected stage and source record. Only one supported local A2 capture is available; distinct-model playback and lower-power-device callback deadlines remain unverified. Full graph editing, cross-host library parity, and Android app integration remain open.",
         "Complete cross-host NAM preset/library integration: native, Windows, and Linux saved graphs resolve supported user assets under canonical roots, and browser IndexedDB can persist exact-hash A2 attachments for its supported native-v2–v10 subset. Validated edits to supported browser preset base and scene parameters now save as a separate local copy. Full graph editing, broader model-shape coverage, asset-copy/portable packaging, safe live replacement, Android integration, and cross-host library parity remain incomplete. Keep loading/retirement off callback and measure overlap memory/CPU and no-gap transitions. Native preset NAM stage v2 now persists Full/Lite for compatible SlimmableModel A2 files by exact AssetRef SHA-256 and applies the choice before prewarm; the browser/WASM selector and preset round-trip are published in df247e01f39c421391d9fab49912b81110a2665f.",
@@ -18824,16 +18858,16 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "ThreeBandDrive Windows/Linux FIR WAV authoring",
-    "date": "2026-12-24",
-    "category": "ThreeBandDrive offline preset authoring",
-    "status": "Published in 69b4dd77377ba27bb28827a4dcc185f61aca8e06 and verified on upstream main. Windows and Linux preset-host CLIs import mono 48 kHz PCM/float32 WAV into ThreeBandDrive effect v2 with 1–512 taps, require explicit on/off and Save As, preserve the source preset, and validate the candidate graph before writing. Focused Linux offline CLI tests and a MinGW/Wine Windows CLI test pass for exact tap/rate round-trip, the 512-tap boundary, bypass, duplicate/unknown stages, invalid rate, stereo, excessive taps, and incompatible mixed edits. This control-only operation adds 0% callback DSP, callback audio memory, buffering, endpoint conversion, and playback latency; temporary importer memory and control-path CPU/RSS are unmeasured. Browser scene/share persistence, Android app integration, full-band/fractional phase alignment, and physical playback remain open."
-  },
-  "current_checkpoint": {
     "name": "ThreeBandDrive browser FIR v2 preset and scene/share persistence",
     "date": "2026-12-24",
     "category": "ThreeBandDrive browser preset, scene, and portable share persistence",
     "status": "Published in 30e1317dcec8f53275c5cc29026a687fb72ae5ae and verified on upstream main. Native browser-preset schema v11 and portable shares round-trip up to 512 FIR coefficients, exact rate, base disabled state, and scene enable state. HeadlessChrome 151 local-guitar and preset-share tests pass; wrong-rate state rejects before active Worklet replacement and is installed on the next Play after Stop. Browser callback CPU is unmeasurable. Browser WAV-to-preset authoring, Android app integration, frequency-dependent/fractional alignment, physical playback, and human listening remain open."
+  },
+  "current_checkpoint": {
+    "name": "ThreeBandDrive browser FIR WAV-to-preset authoring",
+    "date": "2026-12-24",
+    "category": "ThreeBandDrive browser preset authoring",
+    "status": "Published in 68b0406cce0231cd08b881ab548c7d2ed9ee29c8 and verified on upstream main. Browser HeadlessChrome tests cover local WAV attachment, immutable loaded source, unchanged active playback, Clear rollback, local-copy save/reopen/delete, and portable preset-share round-trip."
   },
   "next_research": [
     {
@@ -19138,6 +19172,33 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "ThreeBandDrive browser FIR WAV-to-preset authoring",
+      "date": "2026-12-24",
+      "category": "ThreeBandDrive browser preset authoring",
+      "source_revision": {
+        "previous_browser_preset_checkpoint": "30e1317dcec8f53275c5cc29026a687fb72ae5ae",
+        "preset_format": "browser-supported native preset schema v11",
+        "stage_format": "ThreeBandDrive effect version 2",
+        "implementation_commit": "68b0406cce0231cd08b881ab548c7d2ed9ee29c8"
+      },
+      "feature": "Attach a locally imported exact-rate WAV FIR to one supported loaded ThreeBandDrive v2 stage, save it as a new browser-local preset copy, and round-trip that copy through the existing portable preset-share API.",
+      "documented_controls": "The file picker remains session-only. Attach is enabled only after a validated local WAV is staged and the loaded schema-v11 preset has exactly one ThreeBandDrive effect-v2 stage. The existing 1 MiB, 1–512 finite-tap, and exact AudioContext-rate bounds apply. Attach updates a cloned edit; it does not mutate the loaded source or active Worklet. Clear removes the unsaved attachment and restores the source stage's stored taps, base bypass, and scene override. The existing local library Save action creates a copy; portable preset shares preserve the saved FIR state.",
+      "verification": {
+        "browser_wasm": "make -s web-test-three-band-drive-cabinet-ir passes the focused native CTest (1/1), fresh Emscripten build, and HeadlessChrome 151 production-page path on local prerecorded Guitar-TECHS DI. It checks no attach before WAV import, exact-rate 512-tap attachment, source immutability, unchanged active playback, Clear rollback to different stored taps/base bypass/scene state, re-import, save to the local library, reopen and delete the copy, and portable-share round-trip.",
+        "preset_helpers": "make -s web-test-preset-edit-snapshot web-test-preset-share web-test-preset-library passes: 19/19 snapshot tests, schema v2–v11 portable-share checks, and IndexedDB reload/save/open/delete coverage. The browser preset-share test creates no AudioContext, network request, or device request.",
+        "performance_and_audio_path": "The saved FIR is capped at 512 Float32 taps (2,048 B coefficient payload before document overhead). Effect-state measurements are 8,420 B without and 8,636 B with the test FIR; these are not total browser/WASM heap measurements. Attachment/save/share add 0% callback DSP and 0 fixed playback frames. Browser callback CPU is unmeasured at 0 ms timer resolution.",
+        "documentation_and_repository": "make -s test-docs passes with 325 source requirements and 354 tracked rows; JSON and git diff checks pass. Implementation commit 68b0406cce0231cd08b881ab548c7d2ed9ee29c8 is published on upstream main. The independent 19-item research queue is preserved."
+      },
+      "remaining": [
+        "Frequency-dependent/fractional-sample phase alignment remains unimplemented; the existing integer alignment reference is 180 Hz.",
+        "Android has no app/Gradle UI project for app-side FIR import or saved-state integration.",
+        "Physical endpoint playback and human listening remain manual checks."
+      ],
+      "qualification": "Import remains session-only until explicit attachment and local-copy save. The browser scene-share format is separate and does not carry this FIR. This adds no realtime DSP algorithm; it does not provide active-chain FIR replacement or full-band/fractional phase correction. No ToneGrid DSP or sound-parity claim is made.",
+      "implementation_commit": "68b0406cce0231cd08b881ab548c7d2ed9ee29c8",
+      "status": "Published in 68b0406cce0231cd08b881ab548c7d2ed9ee29c8 and verified on upstream main. Browser HeadlessChrome tests cover local WAV attachment, immutable loaded source, unchanged active playback, Clear rollback, local-copy save/reopen/delete, and portable preset-share round-trip."
+    },
     {
       "name": "ThreeBandDrive browser FIR v2 preset and scene/share persistence",
       "date": "2026-12-24",

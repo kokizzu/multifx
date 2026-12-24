@@ -1592,6 +1592,27 @@ verify-tonegrid-tridrive-fir-authoring-checkpoint:
 test-tonegrid-tridrive-fir-authoring-checkpoint:
 	$(PYTHON) scripts/test_three_band_drive_fir_authoring_checkpoint.py
 
+# Record the published browser WAV-to-preset authoring route.
+.PHONY: plan-tonegrid-tridrive-browser-fir-authoring-checkpoint \
+	apply-tonegrid-tridrive-browser-fir-authoring-checkpoint \
+	verify-tonegrid-tridrive-browser-fir-authoring-checkpoint \
+	test-tonegrid-tridrive-browser-fir-authoring-checkpoint
+TRIDRIVE_BROWSER_FIR_AUTHORING_COMMIT ?=
+plan-tonegrid-tridrive-browser-fir-authoring-checkpoint:
+	$(PYTHON) scripts/record_three_band_drive_browser_fir_authoring_checkpoint.py plan \
+		--implementation-commit $(TRIDRIVE_BROWSER_FIR_AUTHORING_COMMIT)
+
+apply-tonegrid-tridrive-browser-fir-authoring-checkpoint:
+	$(PYTHON) scripts/record_three_band_drive_browser_fir_authoring_checkpoint.py apply \
+		--implementation-commit $(TRIDRIVE_BROWSER_FIR_AUTHORING_COMMIT)
+
+verify-tonegrid-tridrive-browser-fir-authoring-checkpoint:
+	$(PYTHON) scripts/record_three_band_drive_browser_fir_authoring_checkpoint.py verify \
+		--implementation-commit $(TRIDRIVE_BROWSER_FIR_AUTHORING_COMMIT)
+
+test-tonegrid-tridrive-browser-fir-authoring-checkpoint:
+	$(PYTHON) scripts/test_three_band_drive_browser_fir_authoring_checkpoint.py
+
 # Record the independently implemented TRI-DRIVE-inspired seven-band EQ.
 .PHONY: plan-tonegrid-tridrive-post-eq-checkpoint \
 	apply-tonegrid-tridrive-post-eq-checkpoint \
