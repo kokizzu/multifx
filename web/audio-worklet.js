@@ -794,6 +794,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     };
     this.primeRigWidthPercent = Number(config.primeRigWidthPercent ?? 100);
     this.threeBandDriveCabinetIRTapCount = 0;
+    this.threeBandDriveCabinetIREnabled = false;
     this.outputDspSettings = config.parameters?.outputDsp ||
       DEFAULT_OUTPUT_DSP_SETTINGS;
     this.multibandCompressorValues =
@@ -882,6 +883,14 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         return;
       }
       const cabinetIrCoefficients = config.threeBandDriveCabinetIR;
+      const cabinetIrEnabled = config.threeBandDriveCabinetIREnabled ??
+        (cabinetIrCoefficients !== null && cabinetIrCoefficients !== undefined);
+      if (typeof cabinetIrEnabled !== "boolean" ||
+          (cabinetIrEnabled &&
+           (cabinetIrCoefficients === null ||
+            cabinetIrCoefficients === undefined))) {
+        throw new Error("Three-Band Drive cabinet FIR enable state does not match its stored taps.");
+      }
       if (cabinetIrCoefficients !== null && cabinetIrCoefficients !== undefined) {
         if (!(cabinetIrCoefficients instanceof Float32Array) ||
             cabinetIrCoefficients.length < 1 ||
@@ -905,7 +914,14 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         } finally {
           module._free(pointer);
         }
+        if (!cabinetIrEnabled &&
+            module._tf_chain_set_three_band_drive_custom_cabinet_ir_enabled(
+              this.chain, 0,
+            ) !== 1) {
+          throw new Error("Three-Band Drive could not preserve the preset's disabled FIR state.");
+        }
       }
+      this.threeBandDriveCabinetIREnabled = cabinetIrEnabled;
       this.inputIndex = module._tf_chain_input_buffer(this.chain) >>> 2;
       this.workIndex = module._tf_chain_work_buffer(this.chain) >>> 2;
       this.outputIndex = module._tf_chain_output_buffer(this.chain) >>> 2;
@@ -1555,6 +1571,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         effectMemoryBytes,
         threeBandDriveCabinetIRTapCount:
           this.threeBandDriveCabinetIRTapCount,
+        threeBandDriveCabinetIREnabled:
+          this.threeBandDriveCabinetIREnabled,
         threeBandDriveLatencyFrames:
           module._tf_chain_three_band_drive_latency_frames(this.chain),
         threeBandDriveTargetLatencyFrames:

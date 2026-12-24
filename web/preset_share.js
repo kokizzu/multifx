@@ -228,33 +228,70 @@ const THREE_BAND_DRIVE_PARAMETER_SCHEMA = Object.freeze({
   post_eq_5000_hz_db: { type: "number", minimum: -12, maximum: 12 },
 });
 
-function validateThreeBandDriveParameters(parameters, label, partial = false) {
+function validateThreeBandDriveParameters(
+  parameters, label, partial = false, stageVersion = 1,
+) {
+  const schema = stageVersion === 2
+    ? {
+      ...THREE_BAND_DRIVE_PARAMETER_SCHEMA,
+      custom_cabinet_ir_enabled: { type: "boolean" },
+    }
+    : THREE_BAND_DRIVE_PARAMETER_SCHEMA;
   const values = new Map(parameters.map(({ id, type, value }) => [
     id, { type, value },
   ]));
   if (values.size !== parameters.length ||
       [...values.keys()].some((id) => !Object.hasOwn(
-        THREE_BAND_DRIVE_PARAMETER_SCHEMA, id,
-      )) || (!partial && values.size !==
-        Object.keys(THREE_BAND_DRIVE_PARAMETER_SCHEMA).length)) {
+        schema, id,
+      )) || (!partial && values.size !== Object.keys(schema).length)) {
     throw new Error(`${label} Three-Band Drive parameters are incomplete or unsupported.`);
   }
   for (const [id, parameter] of values) {
-    const schema = THREE_BAND_DRIVE_PARAMETER_SCHEMA[id];
-    if (parameter.type !== schema.type ||
-        (schema.type === "number" &&
+    const field = schema[id];
+    if (parameter.type !== field.type ||
+        (field.type === "number" &&
           (typeof parameter.value !== "number" || !Number.isFinite(parameter.value) ||
-           parameter.value < schema.minimum || parameter.value > schema.maximum)) ||
-        (schema.type === "boolean" && typeof parameter.value !== "boolean") ||
-        (schema.type === "choice" &&
+           parameter.value < field.minimum || parameter.value > field.maximum)) ||
+        (field.type === "boolean" && typeof parameter.value !== "boolean") ||
+        (field.type === "choice" &&
           (typeof parameter.value !== "string" ||
-           !schema.choices.includes(parameter.value)))) {
+           !field.choices.includes(parameter.value)))) {
       throw new Error(`${label} Three-Band Drive parameter '${id}' is invalid.`);
     }
   }
   if (!partial && values.get("mid_high_crossover_hz").value <
       values.get("low_mid_crossover_hz").value + 100) {
     throw new Error(`${label} Three-Band Drive crossovers must stay at least 100 Hz apart.`);
+  }
+}
+
+function validateThreeBandDriveCabinetFir(stage, label) {
+  if (stage.effect_version === 1) {
+    validateThreeBandDriveParameters(stage.parameters, label);
+    return;
+  }
+  if (stage.effect_version !== 2 ||
+      !Array.isArray(stage.cabinet_fir_coefficients) ||
+      stage.cabinet_fir_coefficients.length > 512 ||
+      !Number.isSafeInteger(stage.cabinet_fir_sample_rate_hz)) {
+    throw new Error(`${label} Three-Band Drive FIR v2 payload is invalid.`);
+  }
+  if (stage.cabinet_fir_coefficients.some((coefficient) =>
+    typeof coefficient !== "number" || !Number.isFinite(coefficient) ||
+    coefficient < -16 || coefficient > 16)) {
+    throw new Error(`${label} Three-Band Drive FIR coefficients must be finite and within ±16.`);
+  }
+  const sampleRate = stage.cabinet_fir_sample_rate_hz;
+  if ((stage.cabinet_fir_coefficients.length === 0 && sampleRate !== 0) ||
+      (stage.cabinet_fir_coefficients.length > 0 &&
+       (sampleRate < 8000 || sampleRate > 192000))) {
+    throw new Error(`${label} Three-Band Drive FIR sample rate does not match its coefficients.`);
+  }
+  validateThreeBandDriveParameters(stage.parameters, label, false, 2);
+  if (stage.cabinet_fir_coefficients.length === 0 &&
+      stage.parameters.find((parameter) =>
+        parameter.id === "custom_cabinet_ir_enabled")?.value === true) {
+    throw new Error(`${label} cannot enable an empty Three-Band Drive FIR.`);
   }
 }
 
@@ -380,18 +417,26 @@ function validatePresetShape(preset) {
   const effectIds = new Set();
   let previousEffectIndex = -1;
   for (const [index, stage] of preset.stages.entries()) {
-    requireExactKeys(stage, [
-      "id", "effect_id", "effect_version", "enabled", "parameters",
-    ], `Preset stage ${index + 1}`);
+    const hasThreeBandDriveFirV2 = stage?.effect_id === "three-band-drive" &&
+      stage.effect_version === 2;
+    requireExactKeys(stage, hasThreeBandDriveFirV2
+      ? ["id", "effect_id", "effect_version", "enabled", "parameters",
+        "cabinet_fir_coefficients", "cabinet_fir_sample_rate_hz"]
+      : ["id", "effect_id", "effect_version", "enabled", "parameters"],
+    `Preset stage ${index + 1}`);
     requireId(stage.id, `Preset stage ${index + 1} ID`);
     requireId(stage.effect_id, `Preset stage ${index + 1} effect ID`);
     const effectIndex = BROWSER_EFFECT_ORDER[stage.effect_id];
     const expectedEffectVersion = stage.effect_id === "multiband-compressor" &&
       preset.schema_version >= 11 ? 2 : 1;
+    const validThreeBandDriveVersion = stage.effect_id === "three-band-drive" &&
+      (stage.effect_version === 1 ||
+       (stage.effect_version === 2 && preset.schema_version >= 11));
     if (!Number.isSafeInteger(stage.effect_version) || stage.effect_version < 1 ||
         typeof stage.enabled !== "boolean" || stageIds.has(stage.id) ||
         effectIds.has(stage.effect_id) || effectIndex === undefined ||
-        stage.effect_version !== expectedEffectVersion ||
+        (!validThreeBandDriveVersion &&
+         stage.effect_version !== expectedEffectVersion) ||
         effectIndex < previousEffectIndex) {
       throw new Error("Preset stages contain an unsupported, invalid, duplicate, or out-of-order effect.");
     }
@@ -402,7 +447,7 @@ function validatePresetShape(preset) {
       validateMultibandParameters(stage.parameters, preset.schema_version,
         `Preset stage ${index + 1}`);
     } else if (stage.effect_id === "three-band-drive") {
-      validateThreeBandDriveParameters(stage.parameters,
+      validateThreeBandDriveCabinetFir(stage,
         `Preset stage ${index + 1}`);
     }
     stageIds.add(stage.id);
@@ -450,14 +495,17 @@ function validatePresetShape(preset) {
           baseStage.parameters);
       } else if (baseStage.effect_id === "three-band-drive") {
         validateThreeBandDriveParameters(override.parameters,
-          `Preset scene ${index + 1} override`, true);
+          `Preset scene ${index + 1} override`, true,
+          baseStage.effect_version);
         const mergedParameters = new Map(baseStage.parameters.map((parameter) =>
           [parameter.id, parameter]));
         for (const parameter of override.parameters) {
           mergedParameters.set(parameter.id, parameter);
         }
-        validateThreeBandDriveParameters([...mergedParameters.values()],
-          `Preset scene ${index + 1} merged stage`);
+        validateThreeBandDriveCabinetFir({
+          ...baseStage,
+          parameters: [...mergedParameters.values()],
+        }, `Preset scene ${index + 1} merged stage`);
       }
       overriddenStages.add(override.stage_id);
     }

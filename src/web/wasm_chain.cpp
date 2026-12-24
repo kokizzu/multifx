@@ -6699,6 +6699,16 @@ public:
         return true;
     }
 
+    [[nodiscard]] bool set_three_band_drive_custom_cabinet_ir_enabled(
+        const bool enabled) noexcept {
+        if (enabled && !three_band_drive_custom_ir_loaded_) return false;
+        three_band_drive_parameters_.custom_cabinet_ir_enabled = enabled;
+        if (three_band_drive_) {
+            three_band_drive_->set_parameters(three_band_drive_parameters_);
+        }
+        return true;
+    }
+
     [[nodiscard]] std::uint32_t three_band_drive_latency_frames()
         const noexcept {
         return three_band_drive_ ? static_cast<std::uint32_t>(
@@ -11796,6 +11806,17 @@ tf_chain_set_three_band_drive_custom_cabinet_ir(
     return opaque != nullptr &&
                    as_chain(opaque)->set_three_band_drive_custom_cabinet_ir(
                        coefficients, tap_count)
+               ? 1U
+               : 0U;
+}
+
+TABLETFX_WASM_EXPORT std::uint32_t
+tf_chain_set_three_band_drive_custom_cabinet_ir_enabled(
+    void* opaque, const std::uint32_t enabled) noexcept {
+    return opaque != nullptr && enabled <= 1U &&
+                   as_chain(opaque)->
+                       set_three_band_drive_custom_cabinet_ir_enabled(
+                           enabled != 0U)
                ? 1U
                : 0U;
 }

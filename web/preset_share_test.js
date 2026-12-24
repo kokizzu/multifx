@@ -296,6 +296,23 @@ presetV11.scenes[0].overrides[1].parameters = [
   { id: "peak_maximize", type: "boolean", value: false },
   { id: "mid_harmonic_mode", type: "choice", value: "dist3" },
 ];
+const presetThreeBandFirV2 = clone(presetV11);
+presetThreeBandFirV2.id = "private-fir-v2-preset";
+presetThreeBandFirV2.name = "Private FIR v2 rig";
+const threeBandFirStage = presetThreeBandFirV2.stages.find((stage) =>
+  stage.effect_id === "three-band-drive");
+threeBandFirStage.effect_version = 2;
+threeBandFirStage.parameters.push({
+  id: "custom_cabinet_ir_enabled", type: "boolean", value: false,
+});
+threeBandFirStage.cabinet_fir_coefficients = [0.5, -0.125, 0.03125, 0];
+threeBandFirStage.cabinet_fir_sample_rate_hz = 48000;
+const threeBandFirScene = presetThreeBandFirV2.scenes[0].overrides.find(
+  (override) => override.stage_id === threeBandFirStage.id,
+);
+threeBandFirScene.parameters.push({
+  id: "custom_cabinet_ir_enabled", type: "boolean", value: true,
+});
 
 async function run() {
   try {
@@ -441,6 +458,91 @@ async function run() {
         parameter.id === "mid_harmonic_mode" && parameter.value === "dist3") &&
       parsedV11.schema_version === 11,
     "Schema-v11 shares should round-trip all 38 MBC v2 values and sparse typed scene overrides.");
+    const generatedThreeBandFirV2 = buildPortablePresetShare(
+      presetThreeBandFirV2,
+    );
+    const sharedThreeBandFirV2 = JSON.parse(
+      generatedThreeBandFirV2.text,
+    ).preset.stages.find((stage) => stage.effect_id === "three-band-drive");
+    const parsedThreeBandFirV2 = parsePortablePresetShare(
+      generatedThreeBandFirV2.text,
+    );
+    const parsedThreeBandFirStage = parsedThreeBandFirV2.stages.find(
+      (stage) => stage.effect_id === "three-band-drive",
+    );
+    const parsedThreeBandFirScene = parsedThreeBandFirV2.scenes[0].overrides
+      .find((override) => override.stage_id === parsedThreeBandFirStage.id);
+    assert(sharedThreeBandFirV2.effect_version === 2 &&
+      sharedThreeBandFirV2.cabinet_fir_sample_rate_hz === 48000 &&
+      JSON.stringify(sharedThreeBandFirV2.cabinet_fir_coefficients) ===
+        JSON.stringify([0.5, -0.125, 0.03125, 0]) &&
+      parsedThreeBandFirStage.parameters.find((parameter) =>
+        parameter.id === "custom_cabinet_ir_enabled").value === false &&
+      parsedThreeBandFirScene.parameters.some((parameter) =>
+        parameter.id === "custom_cabinet_ir_enabled" &&
+        parameter.value === true),
+    "Native-v11 Three-Band Drive v2 shares should preserve exact FIR coefficients, source rate, default bypass, and scene enable override.");
+    const firV2Diagnostic = buildBrowserPresetDiagnosticSummary(
+      presetThreeBandFirV2,
+    );
+    const firV2DiagnosticStage = firV2Diagnostic.stages.find((stage) =>
+      stage.effect_id === "three-band-drive");
+    assert(firV2DiagnosticStage.effect_version === 2 &&
+      firV2DiagnosticStage.parameters.length === 24 &&
+      firV2DiagnosticStage.parameters.some((parameter) =>
+        parameter.id === "custom_cabinet_ir_enabled" &&
+        parameter.value === false) &&
+      firV2Diagnostic.scenes[0].overrides.some((override) =>
+        override.stage_slot === firV2DiagnosticStage.slot &&
+        override.parameters.some((parameter) =>
+          parameter.id === "custom_cabinet_ir_enabled" &&
+          parameter.value === true)),
+    "Preset diagnostics should retain Three-Band Drive v2 enable state and scene override.");
+    const invalidThreeBandFirCases = [];
+    const missingFirPayload = clone(presetThreeBandFirV2);
+    delete missingFirPayload.stages.find((stage) =>
+      stage.effect_id === "three-band-drive").cabinet_fir_coefficients;
+    invalidThreeBandFirCases.push(missingFirPayload);
+    const tooManyFirTaps = clone(presetThreeBandFirV2);
+    tooManyFirTaps.stages.find((stage) =>
+      stage.effect_id === "three-band-drive").cabinet_fir_coefficients =
+        Array(513).fill(0);
+    invalidThreeBandFirCases.push(tooManyFirTaps);
+    const outOfRangeFirTap = clone(presetThreeBandFirV2);
+    outOfRangeFirTap.stages.find((stage) =>
+      stage.effect_id === "three-band-drive").cabinet_fir_coefficients[1] = 16.01;
+    invalidThreeBandFirCases.push(outOfRangeFirTap);
+    const nonIntegerFirRate = clone(presetThreeBandFirV2);
+    nonIntegerFirRate.stages.find((stage) =>
+      stage.effect_id === "three-band-drive").cabinet_fir_sample_rate_hz = 48000.5;
+    invalidThreeBandFirCases.push(nonIntegerFirRate);
+    const enabledEmptyFir = clone(presetThreeBandFirV2);
+    const emptyFirStage = enabledEmptyFir.stages.find((stage) =>
+      stage.effect_id === "three-band-drive");
+    emptyFirStage.cabinet_fir_coefficients = [];
+    emptyFirStage.cabinet_fir_sample_rate_hz = 0;
+    emptyFirStage.parameters.find((parameter) =>
+      parameter.id === "custom_cabinet_ir_enabled").value = true;
+    invalidThreeBandFirCases.push(enabledEmptyFir);
+    const legacyVersionWithFir = clone(presetV10);
+    Object.assign(legacyVersionWithFir.stages.find((stage) =>
+      stage.effect_id === "three-band-drive"), {
+      cabinet_fir_coefficients: [1],
+      cabinet_fir_sample_rate_hz: 48000,
+    });
+    invalidThreeBandFirCases.push(legacyVersionWithFir);
+    const oldSchemaWithFirV2 = clone(presetThreeBandFirV2);
+    oldSchemaWithFirV2.schema_version = 10;
+    invalidThreeBandFirCases.push(oldSchemaWithFirV2);
+    assert(invalidThreeBandFirCases.every((invalid) => {
+      try {
+        buildPortablePresetShare(invalid);
+        return false;
+      } catch {
+        return true;
+      }
+    }),
+    "FIR sharing must reject missing payload fields, invalid bounds/rates, enabled-empty FIRs, v1 payloads, and v2 under native schema v10.");
     const invalidMbcV11Cases = [];
     const missingMbcV11Value = clone(presetV11);
     missingMbcV11Value.stages[2].parameters.pop();

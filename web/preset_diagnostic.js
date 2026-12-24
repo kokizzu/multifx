@@ -139,12 +139,41 @@ const PARAMETER_RANGES = Object.freeze({
     post_eq_5000_hz_db: [-12, 12],
   },
 });
+const MBC_V2_PARAMETER_RANGES = Object.freeze({
+  low_mid_crossover_hz: [50, 5000],
+  mid_high_crossover_hz: [100, 10000],
+  low_threshold_db: [-60, 0], low_ratio: [1, 20], low_knee_db: [0, 18],
+  low_attack_ms: [0.1, 200], low_release_ms: [5, 2000],
+  low_level_db: [-24, 24],
+  mid_threshold_db: [-60, 0], mid_ratio: [1, 20], mid_knee_db: [0, 18],
+  mid_attack_ms: [0.1, 200], mid_release_ms: [5, 2000],
+  mid_level_db: [-24, 24],
+  high_threshold_db: [-60, 0], high_ratio: [1, 20], high_knee_db: [0, 18],
+  high_attack_ms: [0.1, 200], high_release_ms: [5, 2000],
+  high_level_db: [-24, 24], output_level_db: [-24, 12],
+  balance_percent: [-100, 100], cross_band_link: [0, 1], mix: [0, 1],
+});
+const MBC_V2_BOOLEAN_PARAMETERS = new Set([
+  "auto_attack_release", "low_muted", "mid_muted", "high_muted",
+  "low_band_audio_high_pass", "peak_maximize",
+]);
+const MBC_V2_PARAMETER_IDS = new Set([
+  ...Object.keys(MBC_V2_PARAMETER_RANGES), ...MBC_V2_BOOLEAN_PARAMETERS,
+  "crossover_slope", "low_detector", "mid_detector", "high_detector",
+  "bypass_mode", "low_harmonic_mode", "mid_harmonic_mode",
+  "high_harmonic_mode",
+]);
 const MAX_SUMMARY_PARAMETERS = 256;
 const MAX_SUMMARY_BYTES = 32 * 1024;
 const MAX_NAM_STAGES = 2;
 const MAX_NAM_ASSETS = 2;
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
 const CHOICE_VALUES = Object.freeze({
+  crossover_slope: new Set(["12db-per-octave", "24db-per-octave"]),
+  low_detector: new Set(["rms", "peak"]),
+  mid_detector: new Set(["rms", "peak"]),
+  high_detector: new Set(["rms", "peak"]),
+  bypass_mode: new Set(["thru", "mute"]),
   mode: new Set(["room", "plate", "large"]),
   layout: new Set(["five", "seven", "ten"]),
   bandwidth_mode: new Set(["constant", "variable"]),
@@ -163,7 +192,7 @@ const CHOICE_VALUES = Object.freeze({
 });
 const THREE_BAND_DRIVE_BOOLEAN_PARAMETERS = new Set([
   "low_mute", "mid_mute", "high_mute", "low_solo", "mid_solo",
-  "high_solo", "oversampling_4x",
+  "high_solo", "oversampling_4x", "custom_cabinet_ir_enabled",
 ]);
 
 function isRecord(value) {
@@ -294,9 +323,14 @@ function copyOutputDsp(
   return result;
 }
 
-function copyParameter(effectId, parameter, schemaVersion) {
+function copyParameter(effectId, parameter, schemaVersion, stageVersion = 1) {
   requireExactKeys(parameter, ["id", "type", "value"], "Preset parameter");
-  if (!EFFECT_PARAMETERS[effectId]?.has(parameter.id) ||
+  const multibandV2Parameter = effectId === "multiband-compressor" &&
+    stageVersion === 2 && MBC_V2_PARAMETER_IDS.has(parameter.id);
+  const threeBandDriveFirEnable = effectId === "three-band-drive" &&
+    stageVersion === 2 && parameter.id === "custom_cabinet_ir_enabled";
+  if ((!EFFECT_PARAMETERS[effectId]?.has(parameter.id) &&
+       !multibandV2Parameter && !threeBandDriveFirEnable) ||
       typeof parameter.id !== "string" || !ID_PATTERN.test(parameter.id)) {
     throw new Error("Preset contains an unsupported diagnostic parameter.");
   }
@@ -310,7 +344,9 @@ function copyParameter(effectId, parameter, schemaVersion) {
     throw new Error("Three-Band Drive parameters require native preset schema v10.");
   }
   if (parameter.type === "number") {
-    const range = PARAMETER_RANGES[effectId]?.[parameter.id];
+    const range = multibandV2Parameter
+      ? MBC_V2_PARAMETER_RANGES[parameter.id]
+      : PARAMETER_RANGES[effectId]?.[parameter.id];
     if (!range) throw new Error("Preset contains an unsupported diagnostic parameter.");
     return {
       id: parameter.id,
@@ -331,6 +367,11 @@ function copyParameter(effectId, parameter, schemaVersion) {
       typeof parameter.value === "boolean") {
     return { id: parameter.id, type: "boolean", value: parameter.value };
   }
+  if (effectId === "multiband-compressor" && stageVersion === 2 &&
+      MBC_V2_BOOLEAN_PARAMETERS.has(parameter.id) &&
+      parameter.type === "boolean" && typeof parameter.value === "boolean") {
+    return { id: parameter.id, type: "boolean", value: parameter.value };
+  }
   if (effectId === "three-band-drive" &&
       THREE_BAND_DRIVE_BOOLEAN_PARAMETERS.has(parameter.id) &&
       parameter.type === "boolean" && typeof parameter.value === "boolean") {
@@ -341,6 +382,7 @@ function copyParameter(effectId, parameter, schemaVersion) {
 
 function validateThreeBandDriveParameters(
   effectId, parameters, schemaVersion, label, allowPartial = false,
+  stageVersion = 1,
 ) {
   if (effectId !== "three-band-drive") return;
   if (!Array.isArray(parameters)) {
@@ -349,7 +391,12 @@ function validateThreeBandDriveParameters(
   if (schemaVersion < 10) {
     throw new Error(`${label} Three-Band Drive parameters require native preset schema v10.`);
   }
-  const expected = EFFECT_PARAMETERS["three-band-drive"];
+  const expected = stageVersion === 2
+    ? new Set([
+      ...EFFECT_PARAMETERS["three-band-drive"],
+      "custom_cabinet_ir_enabled",
+    ])
+    : EFFECT_PARAMETERS["three-band-drive"];
   const ids = parameters.map(({ id }) => id);
   const seen = new Set(ids);
   if (seen.size !== ids.length || ids.some((id) => !expected.has(id)) ||
@@ -367,11 +414,15 @@ function validateThreeBandDriveParameters(
   if (!allowPartial && (typeof lowMid !== "number" || typeof midHigh !== "number")) {
     throw new Error(`${label} Three-Band Drive crossover parameters are required.`);
   }
+  if (stageVersion === 2 && !allowPartial &&
+      typeof values.get("custom_cabinet_ir_enabled") !== "boolean") {
+    throw new Error(`${label} Three-Band Drive FIR enable state is invalid.`);
+  }
 }
 
 function copyParameters(
   effectId, parameters, budget, label, schemaVersion,
-  allowPartialThreeBand = false,
+  allowPartialThreeBand = false, stageVersion = 1,
 ) {
   if (!Array.isArray(parameters) || parameters.length > 64) {
     throw new Error(`${label} parameters are invalid.`);
@@ -379,7 +430,7 @@ function copyParameters(
   const seen = new Set();
   const copied = [];
   for (const parameter of parameters) {
-    const value = copyParameter(effectId, parameter, schemaVersion);
+    const value = copyParameter(effectId, parameter, schemaVersion, stageVersion);
     if (seen.has(value.id)) throw new Error(`${label} has duplicate parameters.`);
     seen.add(value.id);
     if (budget.remaining > 0) {
@@ -391,15 +442,19 @@ function copyParameters(
   }
   validateThreeBandDriveParameters(
     effectId, copied, schemaVersion, label, allowPartialThreeBand,
+    stageVersion,
   );
   return copied;
 }
 
 function validateMbcParameterShape(
   effectId, parameters, schemaVersion, label, allowPartial = false,
+  stageVersion = 1,
 ) {
   if (effectId !== "multiband-compressor") return;
-  const expected = schemaVersion >= 10
+  const expected = schemaVersion >= 11 && stageVersion === 2
+    ? MBC_V2_PARAMETER_IDS
+    : schemaVersion >= 10
     ? new Set([
       "peak_maximize", "mix", "low_harmonic_mode", "mid_harmonic_mode",
       "high_harmonic_mode",
@@ -415,6 +470,18 @@ function validateMbcParameterShape(
       (!allowPartial && actual.size !== expected.size) ||
       (!allowPartial && [...expected].some((id) => !actual.has(id)))) {
     throw new Error(`${label} MBC parameters do not match the native schema.`);
+  }
+  if (schemaVersion >= 11 && stageVersion !== 2) {
+    throw new Error(`${label} native-v11 MBC stage requires effect version 2.`);
+  }
+  if (schemaVersion >= 11) {
+    const values = new Map(parameters.map(({ id, value }) => [id, value]));
+    const low = values.get("low_mid_crossover_hz");
+    const high = values.get("mid_high_crossover_hz");
+    if (typeof low === "number" && typeof high === "number" &&
+        high < low + 10) {
+      throw new Error(`${label} MBC crossovers must stay at least 10 Hz apart.`);
+    }
   }
 }
 
@@ -600,6 +667,13 @@ function normalizeSummary(value) {
             (stage.effect_version === 2
               ? !hasModelQuality || !["full", "lite"].includes(stage.model_quality)
               : hasModelQuality)
+          : stage.effect_id === "multiband-compressor"
+            ? stage.effect_version !==
+              (value.source_schema_version >= 11 ? 2 : 1) || hasModelQuality
+          : stage.effect_id === "three-band-drive"
+            ? (stage.effect_version !== 1 &&
+               !(stage.effect_version === 2 &&
+                 value.source_schema_version >= 11)) || hasModelQuality
           : stage.effect_version !== 1 || hasModelQuality) ||
         typeof stage.enabled !== "boolean" ||
         stageSlots.has(stage.slot) ||
@@ -613,6 +687,11 @@ function normalizeSummary(value) {
       throw new Error("Preset stage summary is unsupported.");
     }
     stageSlots.set(stage.slot, stage.effect_id);
+    validateMbcParameterShape(
+      stage.effect_id, stage.parameters, value.source_schema_version,
+      `Stage ${index + 1}`, value.omitted_parameter_count > 0,
+      stage.effect_version,
+    );
     const normalized = {
       slot: index,
       effect_id: stage.effect_id,
@@ -621,6 +700,7 @@ function normalizeSummary(value) {
       parameters: copyParameters(
         stage.effect_id, stage.parameters, budget, `Stage ${index + 1}`,
         value.source_schema_version, value.omitted_parameter_count > 0,
+        stage.effect_version,
       ),
     };
     if (stage.effect_id === "nam-amp") normalized.has_model_asset = true;
@@ -680,6 +760,7 @@ function normalizeSummary(value) {
           effectId, override.parameters, budget,
           "Scene override", value.source_schema_version,
           effectId === "three-band-drive",
+          stages[override.stage_slot].effect_version,
         ),
       };
       if (effectId === "three-band-drive") {
@@ -694,6 +775,7 @@ function normalizeSummary(value) {
           effectId, [...mergedParameters.values()],
           value.source_schema_version, "Scene override merged stage",
           value.omitted_parameter_count > 0,
+          stages[override.stage_slot].effect_version,
         );
       }
       if (hasEnabled) copied.enabled = override.enabled;
@@ -800,11 +882,11 @@ export function buildBrowserPresetDiagnosticSummary(documentValue) {
     stages: documentValue.stages.map((stage, index) => {
       validateMbcParameterShape(
         stage.effect_id, stage.parameters, documentValue.schema_version,
-        `Stage ${index + 1}`,
+        `Stage ${index + 1}`, false, stage.effect_version,
       );
       validateThreeBandDriveParameters(
         stage.effect_id, stage.parameters, documentValue.schema_version,
-        `Stage ${index + 1}`,
+        `Stage ${index + 1}`, false, stage.effect_version,
       );
       const summary = {
         slot: index,
@@ -815,6 +897,7 @@ export function buildBrowserPresetDiagnosticSummary(documentValue) {
           ? [] : copyParameters(
             stage.effect_id, stage.parameters, budget, `Stage ${index + 1}`,
             documentValue.schema_version, stage.effect_id === "three-band-drive",
+            stage.effect_version,
           ),
       };
       if (stage.effect_id === "nam-amp") summary.has_model_asset = true;
@@ -850,10 +933,16 @@ export function buildBrowserPresetDiagnosticSummary(documentValue) {
               `Scene ${index + 1} override`,
               documentValue.schema_version,
               effectId === "three-band-drive",
+              documentValue.stages[
+                stageSlots.get(override.stage_id)
+              ].effect_version,
             );
           validateMbcParameterShape(
             effectId, override.parameters, documentValue.schema_version,
             `Scene ${index + 1} override`, documentValue.schema_version >= 10,
+            documentValue.stages[
+              stageSlots.get(override.stage_id)
+            ].effect_version,
           );
           const copied = {
             stage_slot: stageSlots.get(override.stage_id),
@@ -870,6 +959,7 @@ export function buildBrowserPresetDiagnosticSummary(documentValue) {
           effectId, [...mergedParameters.values()],
           documentValue.schema_version,
           `Scene ${index + 1} merged stage`,
+          false, baseStage.effect_version,
         );
       }
           if (Object.hasOwn(override, "enabled")) copied.enabled = override.enabled;

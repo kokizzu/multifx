@@ -2036,6 +2036,7 @@ const threeBandDriveCabinetIrStatus = document.querySelector(
   "#three-band-drive-cabinet-ir-status",
 );
 let threeBandDriveCabinetIR = null;
+let threeBandDriveCabinetIREnabled = false;
 let pendingThreeBandDriveCabinetIRRebuild = false;
 const twelveStringDoublerControls = [
   document.querySelector("#twelve-string-doubler-wet-percent"),
@@ -11606,6 +11607,11 @@ function browserPresetParameterValues(effectId, parameters, label,
                 type: "number", minimum: -12, maximum: 12, defaultValue: 0,
               }],
             )),
+            ...(stageVersion === 2 ? {
+              custom_cabinet_ir_enabled: {
+                type: "boolean", defaultValue: false,
+              },
+            } : {}),
           }
         : effectId === "multiband-compressor"
           ? browserPresetMultibandParameterSchemas(schemaVersion)
@@ -11683,13 +11689,45 @@ function browserPresetParameterValues(effectId, parameters, label,
     }
   }
   if (effectId === THREE_BAND_DRIVE_SCENE_EFFECT_ID) {
-    if (includeDefaults && THREE_BAND_DRIVE_PARAMETER_IDS.some((id) =>
-      !seen.has(id))) {
-      throw new Error(`${label} Three-Band Drive stage requires all 23 parameters.`);
+    const expectedIds = stageVersion === 2
+      ? [...THREE_BAND_DRIVE_PARAMETER_IDS, "custom_cabinet_ir_enabled"]
+      : THREE_BAND_DRIVE_PARAMETER_IDS;
+    if (includeDefaults && expectedIds.some((id) => !seen.has(id))) {
+      throw new Error(`${label} Three-Band Drive stage requires all ${expectedIds.length} parameters.`);
     }
-    if (includeDefaults) validateSavedThreeBandDriveSceneParameters(values);
+    if (includeDefaults) {
+      const { custom_cabinet_ir_enabled: _firEnabled, ...sceneValues } = values;
+      validateSavedThreeBandDriveSceneParameters(sceneValues);
+    }
   }
   return values;
+}
+
+function validateBrowserPresetThreeBandDriveFir(stage, label) {
+  if (stage.effect_version === 1) return;
+  if (stage.effect_version !== 2 ||
+      !Array.isArray(stage.cabinet_fir_coefficients) ||
+      stage.cabinet_fir_coefficients.length > 512 ||
+      !Number.isSafeInteger(stage.cabinet_fir_sample_rate_hz)) {
+    throw new Error(`${label} Three-Band Drive FIR v2 payload is invalid.`);
+  }
+  const coefficients = stage.cabinet_fir_coefficients;
+  if (coefficients.some((coefficient) =>
+    typeof coefficient !== "number" || !Number.isFinite(coefficient) ||
+    coefficient < -16 || coefficient > 16)) {
+    throw new Error(`${label} Three-Band Drive FIR coefficients must be finite and within ±16.`);
+  }
+  const sampleRateHz = stage.cabinet_fir_sample_rate_hz;
+  if ((coefficients.length === 0 && sampleRateHz !== 0) ||
+      (coefficients.length > 0 &&
+       (sampleRateHz < 8000 || sampleRateHz > 192000))) {
+    throw new Error(`${label} Three-Band Drive FIR sample rate does not match its coefficients.`);
+  }
+  if (coefficients.length === 0 &&
+      stage.parameters.find((parameter) =>
+        parameter.id === "custom_cabinet_ir_enabled")?.value === true) {
+    throw new Error(`${label} cannot enable an empty Three-Band Drive FIR.`);
+  }
 }
 
 function parseBrowserPresetDocument(documentText) {
@@ -11774,9 +11812,12 @@ function parseBrowserPresetDocument(documentText) {
   const referencedNamAssetIds = new Set();
   let namStageCount = 0;
   for (const [index, stage] of documentValue.stages.entries()) {
-    assertBrowserPresetObject(stage, `Preset stage ${index + 1}`, [
-      "id", "effect_id", "effect_version", "enabled", "parameters",
-    ]);
+    const threeBandDriveFirV2 = stage?.effect_id ===
+      THREE_BAND_DRIVE_SCENE_EFFECT_ID && stage.effect_version === 2;
+    assertBrowserPresetObject(stage, `Preset stage ${index + 1}`, threeBandDriveFirV2
+      ? ["id", "effect_id", "effect_version", "enabled", "parameters",
+        "cabinet_fir_coefficients", "cabinet_fir_sample_rate_hz"]
+      : ["id", "effect_id", "effect_version", "enabled", "parameters"]);
     validateBrowserPresetId(stage.id, `Preset stage ${index + 1} ID`);
     validateBrowserPresetId(stage.effect_id, `Preset stage ${index + 1} effect ID`);
     const isNamStage = stage.effect_id === BROWSER_PRESET_NAM_EFFECT_ID;
@@ -11790,12 +11831,17 @@ function parseBrowserPresetDocument(documentText) {
       : BROWSER_PRESET_EFFECT_INDEX[stage.effect_id];
     const isMultibandStage = stage.effect_id === "multiband-compressor";
     const isDelayStage = stage.effect_id === "delay";
+    const isThreeBandDriveStage =
+      stage.effect_id === THREE_BAND_DRIVE_SCENE_EFFECT_ID;
     const supportedStageVersion = isNamStage
       ? stage.effect_version === 1 || stage.effect_version === 2
       : isMultibandStage
         ? stage.effect_version === (documentValue.schema_version >= 11 ? 2 : 1)
       : isDelayStage
         ? stage.effect_version === 1 || stage.effect_version === 2
+      : isThreeBandDriveStage
+        ? stage.effect_version === 1 ||
+          (stage.effect_version === 2 && documentValue.schema_version >= 11)
         : stage.effect_version === 1;
     if (!supportedStageVersion ||
         (isNamStage && stage.effect_version === 2 &&
@@ -11828,6 +11874,11 @@ function parseBrowserPresetDocument(documentText) {
         stage.effect_id, stage.parameters, `Preset stage '${stage.id}'`,
         true, documentValue.schema_version, stage.effect_version,
       );
+      if (isThreeBandDriveStage) {
+        validateBrowserPresetThreeBandDriveFir(
+          stage, `Preset stage '${stage.id}'`,
+        );
+      }
     }
     previousEffectIndex = effectIndex;
     stagesById.set(stage.id, stage);
@@ -11889,6 +11940,16 @@ function parseBrowserPresetDocument(documentText) {
         `Preset scene '${scene.id}' override`, false,
         documentValue.schema_version, baseStage.effect_version,
       );
+      if (baseStage.effect_id === THREE_BAND_DRIVE_SCENE_EFFECT_ID &&
+          baseStage.effect_version === 2 &&
+          baseStage.cabinet_fir_coefficients.length === 0 &&
+          override.parameters.some((parameter) =>
+            parameter.id === "custom_cabinet_ir_enabled" &&
+            parameter.value === true)) {
+        throw new Error(
+          `Preset scene '${scene.id}' cannot enable an empty Three-Band Drive FIR.`,
+        );
+      }
       if (baseStage.effect_id === BROWSER_PRESET_NAM_EFFECT_ID &&
           documentValue.schema_version < 7 &&
           override.parameters.some((parameter) =>
@@ -11912,6 +11973,12 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
     effect_id: stage.effect_id,
     effect_version: stage.effect_version,
     enabled: stage.enabled,
+    cabinetFirCoefficients: stage.effect_id ===
+      THREE_BAND_DRIVE_SCENE_EFFECT_ID && stage.effect_version === 2
+      ? stage.cabinet_fir_coefficients : null,
+    cabinetFirSampleRateHz: stage.effect_id ===
+      THREE_BAND_DRIVE_SCENE_EFFECT_ID && stage.effect_version === 2
+      ? stage.cabinet_fir_sample_rate_hz : 0,
     parameters: stage.effect_id === BROWSER_PRESET_NAM_EFFECT_ID
       ? (() => {
         const settings = browserPresetNamAsset(
@@ -11970,9 +12037,14 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
         );
       }
       if (stage.effect_id === THREE_BAND_DRIVE_SCENE_EFFECT_ID) {
+        const { custom_cabinet_ir_enabled: _firEnabled, ...sceneValues } =
+          stage.parameters;
         stage.parameters = validateSavedThreeBandDriveSceneParameters(
-          stage.parameters,
+          sceneValues,
         );
+        if (stage.effect_version === 2) {
+          stage.parameters.custom_cabinet_ir_enabled = _firEnabled;
+        }
       }
     }
   }
@@ -12014,6 +12086,9 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
   });
   const namStage = namDocumentStages[0]
     ? stages.get(namDocumentStages[0].id) : null;
+  const threeBandDriveFirStage = [...stages.values()].find((stage) =>
+    stage.effect_id === THREE_BAND_DRIVE_SCENE_EFFECT_ID &&
+    stage.effect_version === 2);
   const firstNamSlot = namSlots[0];
   const enabled = currentEnabled.map((value, index) =>
     BROWSER_PRESET_HOST_CONTROL_INDICES.has(index) ? value : false);
@@ -12029,11 +12104,17 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
     [ENVELOPE_WAH_SCENE_EFFECT_ID]: envelopeWahSceneParameterObject(),
     [GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID]: guitarGraphicEQSceneParameterObject(),
     "tone-tilt": { gain_db: 0 },
-    "multiband-compressor": {
-      peak_maximize: false, mix: 1,
-      low_harmonic_mode: "clean", mid_harmonic_mode: "clean",
-      high_harmonic_mode: "clean",
-    },
+    "multiband-compressor": documentValue.schema_version >= 11
+      ? Object.fromEntries(
+        Object.entries(browserPresetMultibandParameterSchemas(11)).map(
+          ([id, schema]) => [id, schema.defaultValue],
+        ),
+      )
+      : {
+        peak_maximize: false, mix: 1,
+        low_harmonic_mode: "clean", mid_harmonic_mode: "clean",
+        high_harmonic_mode: "clean",
+      },
     [THREE_BAND_DRIVE_SCENE_EFFECT_ID]: {
       low_mid_crossover_hz: 180,
       mid_high_crossover_hz: 2500,
@@ -12082,8 +12163,10 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
           stage.parameters[`band_${index + 1}_db`]),
       };
     } else if (stage.effect_id === THREE_BAND_DRIVE_SCENE_EFFECT_ID) {
+      const { custom_cabinet_ir_enabled: _firEnabled, ...sceneValues } =
+        stage.parameters;
       stageParameters[THREE_BAND_DRIVE_SCENE_EFFECT_ID] =
-        validateSavedThreeBandDriveSceneParameters(stage.parameters);
+        validateSavedThreeBandDriveSceneParameters(sceneValues);
     } else {
       Object.assign(stageParameters[stage.effect_id], stage.parameters);
     }
@@ -12102,6 +12185,11 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
     namAssetSha256: firstNamSlot.assetSha256,
     namModelQuality: firstNamSlot.modelQuality,
     namModelQualitySha256: firstNamSlot.modelQualitySha256,
+    threeBandDriveCabinetIR: threeBandDriveFirStage ? {
+      coefficients: threeBandDriveFirStage.cabinetFirCoefficients,
+      sampleRateHz: threeBandDriveFirStage.cabinetFirSampleRateHz,
+      enabled: threeBandDriveFirStage.parameters.custom_cabinet_ir_enabled,
+    } : null,
   };
 }
 
@@ -12791,6 +12879,22 @@ function commitBrowserPresetState(state) {
       state.stageParameters[THREE_BAND_DRIVE_SCENE_EFFECT_ID],
     ), false,
   );
+  if (state.threeBandDriveCabinetIR !== null) {
+    const fir = state.threeBandDriveCabinetIR;
+    const coefficients = fir.coefficients.length > 0
+      ? Float32Array.from(fir.coefficients) : null;
+    threeBandDriveCabinetIR = coefficients ? {
+      coefficients,
+      sampleRateHz: fir.sampleRateHz,
+      fileName: "Preset cabinet FIR",
+    } : null;
+    threeBandDriveCabinetIREnabled = fir.enabled;
+    pendingThreeBandDriveCabinetIRRebuild = true;
+    threeBandDriveCabinetIrClear.disabled = !threeBandDriveCabinetIR;
+    threeBandDriveCabinetIrStatus.value = coefficients
+      ? `Preset cabinet FIR staged · ${coefficients.length} taps · ${fir.enabled ? "enabled" : "disabled"} · apply after playback stops`
+      : "Preset has no cabinet FIR · default sound applies after playback stops";
+  }
   setOutputDspUi(state.outputDsp, false);
   for (let slotIndex = 0; slotIndex < namSlotStates.length; slotIndex += 1) {
     const slot = namSlotState(slotIndex);
@@ -17058,6 +17162,18 @@ async function setupProcessor(
     testOptions?.enabled || enabledEffects(),
     testOptions?.parameters || DEFAULT_PARAMETERS,
   );
+  const selectedCabinetIR = testOptions?.threeBandDriveCabinetIR ??
+    threeBandDriveCabinetIR?.coefficients ?? null;
+  const selectedCabinetIRSampleRate =
+    testOptions?.threeBandDriveCabinetIRSampleRateHz ??
+    (testOptions?.threeBandDriveCabinetIR === undefined
+      ? threeBandDriveCabinetIR?.sampleRateHz : undefined);
+  if (selectedCabinetIR && Number.isInteger(selectedCabinetIRSampleRate) &&
+      selectedCabinetIRSampleRate !== context.sampleRate) {
+    throw new Error(
+      `The selected Three-Band Drive FIR is ${selectedCabinetIRSampleRate} Hz; this audio context is ${context.sampleRate} Hz. Select a matching-rate preset or WAV.`,
+    );
+  }
   stopSource(false);
   if (workletNode) {
     if (sessionRecorder && sessionRecorder.node === workletNode) {
@@ -17104,8 +17220,12 @@ async function setupProcessor(
     tunerReferenceHz: testOptions?.tunerReferenceHz ?? Number(tunerReference.value),
     tunerMuted: testOptions?.tunerMuted ?? tunerMuteOutput.checked,
     parameters: testOptions?.parameters || DEFAULT_PARAMETERS,
-    threeBandDriveCabinetIR: testOptions?.threeBandDriveCabinetIR ??
-      threeBandDriveCabinetIR?.coefficients ?? null,
+    threeBandDriveCabinetIR: selectedCabinetIR,
+    threeBandDriveCabinetIREnabled:
+      testOptions?.threeBandDriveCabinetIREnabled ??
+      (testOptions?.threeBandDriveCabinetIR !== undefined
+        ? Boolean(testOptions.threeBandDriveCabinetIR)
+        : threeBandDriveCabinetIREnabled),
     primeRigWidthPercent: Number(DEFAULT_PARAMETERS.primeRigWidthPercent),
   };
   const initialMultibandUiValues = processorOptions.parameters?.multibandCompressor;
@@ -17166,6 +17286,7 @@ async function setupProcessor(
           selectedThreeBandDriveIrTapCount,
           Number(message.threeBandDriveLatencyFrames) || 0,
           Number(message.threeBandDriveTargetLatencyFrames) || 0,
+          message.threeBandDriveCabinetIREnabled,
         );
       }
       tunerMemoryBytes = message.tunerMemoryBytes || 0;
@@ -21283,6 +21404,7 @@ function updateThreeBandDrive(post = true) {
 
 function updateThreeBandDriveCabinetIRStatus(
   tapCount, latencyFrames, targetLatencyFrames = latencyFrames,
+  enabled = threeBandDriveCabinetIREnabled,
 ) {
   if (pendingThreeBandDriveCabinetIRRebuild ||
       !Number.isInteger(tapCount) || !Number.isInteger(latencyFrames) ||
@@ -21292,7 +21414,7 @@ function updateThreeBandDriveCabinetIRStatus(
   }
   if (!threeBandDriveCabinetIR) {
     threeBandDriveCabinetIrStatus.value =
-      "No custom FIR staged; the default sound is unchanged.";
+      "No custom FIR stored; the default sound is active.";
     return;
   }
   const latencyMs = targetLatencyFrames * 1000 /
@@ -21302,7 +21424,7 @@ function updateThreeBandDriveCabinetIRStatus(
     ? ""
     : ` · transitioning from ${latencyFrames} frames`;
   threeBandDriveCabinetIrStatus.value =
-    `${threeBandDriveCabinetIR.fileName} · ${tapCount} taps · target ${targetLatencyFrames} ${latencyUnit} (${latencyMs.toFixed(3)} ms)${transitionNote} · session only`;
+    `${threeBandDriveCabinetIR.fileName} · ${tapCount} taps · ${enabled ? "enabled" : "stored disabled"} · target ${targetLatencyFrames} ${latencyUnit} (${latencyMs.toFixed(3)} ms)${transitionNote} · local only`;
 }
 
 async function stageThreeBandDriveCabinetIRFile(file) {
@@ -21321,6 +21443,7 @@ async function stageThreeBandDriveCabinetIRFile(file) {
     sampleRateHz: parsed.sampleRateHz,
     fileName: file.name,
   };
+  threeBandDriveCabinetIREnabled = true;
   pendingThreeBandDriveCabinetIRRebuild = true;
   threeBandDriveCabinetIrClear.disabled = false;
   threeBandDriveCabinetIrStatus.value =
@@ -21343,6 +21466,7 @@ threeBandDriveCabinetIrFile.addEventListener("change", async () => {
 
 threeBandDriveCabinetIrClear.addEventListener("click", () => {
   threeBandDriveCabinetIR = null;
+  threeBandDriveCabinetIREnabled = false;
   pendingThreeBandDriveCabinetIRRebuild = true;
   threeBandDriveCabinetIrClear.disabled = true;
   threeBandDriveCabinetIrStatus.value =
@@ -35108,13 +35232,37 @@ async function runThreeBandDriveBrowserSmokeTest(
   const previousParameters = [...DEFAULT_PARAMETERS.threeBandDrive];
   let originalWorkletNode = workletNode;
   const previousCabinetIR = threeBandDriveCabinetIR;
+  const previousCabinetIREnabled = threeBandDriveCabinetIREnabled;
   const previousCabinetIRRebuild = pendingThreeBandDriveCabinetIRRebuild;
+  const previousBrowserPresetDocument = browserPresetDocument;
+  const previousBrowserPresetAppliedSceneId = browserPresetAppliedSceneId;
+  const previousBrowserPresetAppliedBaseline = browserPresetAppliedBaseline
+    ? structuredClone(browserPresetAppliedBaseline) : null;
+  const previousBrowserPresetEditSnapshots = new Map(
+    [...browserPresetEditSnapshots].map(([sceneId, snapshot]) => [
+      sceneId, structuredClone(snapshot),
+    ]),
+  );
+  const previousBrowserPresetScene = browserPresetScene.value;
+  const previousBrowserPresetStatus = browserPresetStatus.value;
+  const previousBrowserPresetActiveControllers =
+    structuredClone(browserPresetActiveControllers);
+  const previousBrowserPresetControllerTransientValues = new Map(
+    [...browserPresetControllerTransientValues].map(([effectId, transient]) => [
+      effectId, { ...transient },
+    ]),
+  );
   const noIrEffectMemoryBytes = effectMemory[effectIndex];
   let customCabinetIrSmoke = null;
   let readyMessages = 0;
   let barrierSequence = 0;
   const onReady = (event) => {
     if (event.data?.type === "ready") readyMessages += 1;
+  };
+  const trackCurrentWorklet = () => {
+    originalWorkletNode?.port.removeEventListener("message", onReady);
+    originalWorkletNode = workletNode;
+    originalWorkletNode?.port.addEventListener("message", onReady);
   };
   const waitForMessage = (type, predicate = () => true) => new Promise((resolve, reject) => {
     const timeout = setTimeout(() => {
@@ -35378,6 +35526,21 @@ async function runThreeBandDriveBrowserSmokeTest(
   const runCabinetIrOnly = async () => {
     const neutral = [180, 2500, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1,
       0, 0, 0, 0, 0, 0, 0];
+    const startPlaybackWithCapture = async () => {
+      const previous = pendingProcessorOptions;
+      pendingProcessorOptions = {
+        enabled: previousEffectState,
+        parameters: DEFAULT_PARAMETERS,
+        captureBuffer: captureBuffer instanceof Float32Array
+          ? captureBuffer.buffer : captureBuffer,
+        captureControl: captureView.buffer,
+      };
+      try {
+        await startPlayback();
+      } finally {
+        pendingProcessorOptions = previous;
+      }
+    };
     const fourX = [...neutral];
     fourX[15] = 4;
     setParameters(fourX);
@@ -35410,9 +35573,8 @@ async function runThreeBandDriveBrowserSmokeTest(
     } finally {
       pendingProcessorOptions = previousPendingProcessorOptions;
     }
-    originalWorkletNode = workletNode;
+    trackCurrentWorklet();
     const firReady = await processorReady;
-    originalWorkletNode.port.addEventListener("message", onReady);
     const firInitialMemoryBytes = Number(
       firReady.effectMemoryBytes?.[effectIndex],
     ) || 0;
@@ -35430,6 +35592,155 @@ async function runThreeBandDriveBrowserSmokeTest(
         status: threeBandDriveCabinetIrStatus.value,
         pendingThreeBandDriveCabinetIRRebuild,
       })}`);
+    }
+
+    const presetFirValues = threeBandDriveSceneParameterObject(neutral);
+    const presetFirParameters = Object.entries({
+      ...presetFirValues,
+      custom_cabinet_ir_enabled: false,
+    }).map(([id, value]) => ({
+      id,
+      type: typeof value === "boolean" ? "boolean"
+        : typeof value === "string" ? "choice" : "number",
+      value,
+    }));
+    const presetFirStageId = "stage.three-band-drive-fir";
+    const presetFirSceneId = "scene.three-band-drive-fir-enabled";
+    const parsedPresetFir = parseBrowserPresetDocument(JSON.stringify({
+      format: "multifx.preset",
+      schema_version: 11,
+      id: "browser-fir-v2-round-trip",
+      name: "Browser FIR v2 round trip",
+      revision: 1,
+      routing: { mode: "serial", input_layout: "stereo", output_layout: "stereo" },
+      tempo: { bpm: 120, sync: false },
+      quality: { profile: "balanced", oversampling: 1 },
+      stages: [{
+        id: presetFirStageId,
+        effect_id: THREE_BAND_DRIVE_SCENE_EFFECT_ID,
+        effect_version: 2,
+        enabled: false,
+        parameters: presetFirParameters,
+        cabinet_fir_coefficients: Array.from(
+          threeBandDriveCabinetIR.coefficients,
+        ),
+        cabinet_fir_sample_rate_hz: audioContext.sampleRate,
+      }],
+      assets: [],
+      controllers: [],
+      scenes: [{
+        id: presetFirSceneId,
+        name: "Cabinet FIR enabled",
+        overrides: [{
+          stage_id: presetFirStageId,
+          enabled: false,
+          parameters: [{
+            id: "custom_cabinet_ir_enabled", type: "boolean", value: true,
+          }],
+        }],
+      }],
+      output_dsp: defaultOutputDspSettings(),
+    }));
+    if (parsedPresetFir.stages[0].cabinet_fir_coefficients.length !== 512 ||
+        parsedPresetFir.stages[0].cabinet_fir_sample_rate_hz !==
+          audioContext.sampleRate) {
+      throw new Error("Browser schema-v11 preset parsing did not retain exact 512-tap FIR data and its source rate.");
+    }
+
+    await startPlayback();
+    const playingNodeBeforeRateReject = workletNode;
+    const playingSourceBeforeRateReject = activeSource;
+    let mismatchedRateRejected = false;
+    try {
+      await setupProcessor({
+        enabled: previousEffectState,
+        parameters: DEFAULT_PARAMETERS,
+        threeBandDriveCabinetIR: new Float32Array([0.25]),
+        threeBandDriveCabinetIRSampleRateHz: audioContext.sampleRate + 1,
+        threeBandDriveCabinetIREnabled: false,
+      });
+    } catch (error) {
+      mismatchedRateRejected = error instanceof Error &&
+        error.message.includes("audio context");
+    }
+    if (!mismatchedRateRejected || workletNode !== playingNodeBeforeRateReject ||
+        activeSource !== playingSourceBeforeRateReject) {
+      throw new Error("A wrong-rate preset FIR must reject before stopping playback or replacing the current Worklet.");
+    }
+
+    stageBrowserPresetDocument(parsedPresetFir);
+    browserPresetScene.value = presetFirSceneId;
+    const scenePresetApplied = await applyBrowserPresetSelection();
+    const sceneApplyNode = workletNode;
+    const sceneApplySource = activeSource;
+    if (!scenePresetApplied?.accepted || !sceneApplySource ||
+        !pendingThreeBandDriveCabinetIRRebuild ||
+        !threeBandDriveCabinetIREnabled ||
+        threeBandDriveCabinetIR?.coefficients.length !== 512 ||
+        sceneApplyNode !== playingNodeBeforeRateReject) {
+      throw new Error(`Applying an enabled FIR scene during playback must stage the exact taps without replacing the active chain: ${JSON.stringify({
+        result: scenePresetApplied,
+        pending: pendingThreeBandDriveCabinetIRRebuild,
+        enabled: threeBandDriveCabinetIREnabled,
+        taps: threeBandDriveCabinetIR?.coefficients.length,
+        sameNode: sceneApplyNode === playingNodeBeforeRateReject,
+      })}`);
+    }
+    await startPlayback();
+    if (workletNode !== sceneApplyNode || activeSource !== sceneApplySource) {
+      throw new Error("Play must not replace the active audio chain before the user stops playback to apply a staged preset FIR.");
+    }
+    stopSource(false);
+    await startPlaybackWithCapture();
+    const presetSceneReady = await processorReady;
+    stopSource(false);
+    trackCurrentWorklet();
+    if (presetSceneReady.threeBandDriveCabinetIRTapCount !== 512 ||
+        presetSceneReady.threeBandDriveCabinetIREnabled !== true ||
+        pendingThreeBandDriveCabinetIRRebuild) {
+      throw new Error(`The next Play did not install the enabled preset FIR state: ${JSON.stringify({
+        taps: presetSceneReady.threeBandDriveCabinetIRTapCount,
+        enabled: presetSceneReady.threeBandDriveCabinetIREnabled,
+        pending: pendingThreeBandDriveCabinetIRRebuild,
+      })}`);
+    }
+
+    browserPresetScene.value = "";
+    const basePresetApplied = await applyBrowserPresetSelection();
+    if (!basePresetApplied?.accepted ||
+        !pendingThreeBandDriveCabinetIRRebuild ||
+        threeBandDriveCabinetIREnabled) {
+      throw new Error("Applying the base preset must stage the stored FIR disabled by default.");
+    }
+    await startPlaybackWithCapture();
+    const presetBaseReady = await processorReady;
+    stopSource(false);
+    trackCurrentWorklet();
+    if (presetBaseReady.threeBandDriveCabinetIRTapCount !== 512 ||
+        presetBaseReady.threeBandDriveCabinetIREnabled !== false ||
+        pendingThreeBandDriveCabinetIRRebuild) {
+      throw new Error(`The next Play did not keep the stored base-preset FIR disabled: ${JSON.stringify({
+        taps: presetBaseReady.threeBandDriveCabinetIRTapCount,
+        enabled: presetBaseReady.threeBandDriveCabinetIREnabled,
+        pending: pendingThreeBandDriveCabinetIRRebuild,
+      })}`);
+    }
+
+    browserPresetScene.value = presetFirSceneId;
+    const reenabledPresetApplied = await applyBrowserPresetSelection();
+    if (!reenabledPresetApplied?.accepted ||
+        !pendingThreeBandDriveCabinetIRRebuild ||
+        !threeBandDriveCabinetIREnabled) {
+      throw new Error("Selecting the FIR scene again must stage its enable state.");
+    }
+    await startPlaybackWithCapture();
+    const reenabledPresetReady = await processorReady;
+    stopSource(false);
+    trackCurrentWorklet();
+    if (reenabledPresetReady.threeBandDriveCabinetIRTapCount !== 512 ||
+        reenabledPresetReady.threeBandDriveCabinetIREnabled !== true ||
+        pendingThreeBandDriveCabinetIRRebuild) {
+      throw new Error("Selecting the enabled FIR scene must restore the FIR on the next Play.");
     }
 
     const fourXBypassed = await captureLocal(false, fourX);
@@ -35621,7 +35932,17 @@ async function runThreeBandDriveBrowserSmokeTest(
             memoryAfterSwitches.wasmMemoryBytes,
       },
       callbackBudget: callbackLoad,
-      presetPersistence: false,
+      presetPersistence: {
+        schemaVersion: parsedPresetFir.schema_version,
+        coefficientCount: parsedPresetFir.stages[0].cabinet_fir_coefficients.length,
+        sampleRateHz: parsedPresetFir.stages[0].cabinet_fir_sample_rate_hz,
+        basePresetDefaultsDisabled:
+          presetBaseReady.threeBandDriveCabinetIREnabled === false,
+        sceneEnablesOnNextPlay:
+          reenabledPresetReady.threeBandDriveCabinetIREnabled === true,
+        activePlaybackUntouchedWhileStaged: true,
+        wrongRateRejectedBeforeReplacingCurrentWorklet: mismatchedRateRejected,
+      },
     };
   };
 
@@ -36009,9 +36330,11 @@ async function runThreeBandDriveBrowserSmokeTest(
     updateEffectBrowser();
     workletNode?.port.postMessage({ type: "reset" });
     workletNode?.port.postMessage({ type: "capture-reset" });
-    if (threeBandDriveCabinetIR !== previousCabinetIR) {
+    if (threeBandDriveCabinetIR !== previousCabinetIR ||
+        threeBandDriveCabinetIREnabled !== previousCabinetIREnabled) {
       threeBandDriveCabinetIR = previousCabinetIR;
       pendingThreeBandDriveCabinetIRRebuild = true;
+      threeBandDriveCabinetIREnabled = previousCabinetIREnabled;
       threeBandDriveCabinetIrClear.disabled = !previousCabinetIR;
       try {
         await setupProcessor({
@@ -36030,7 +36353,43 @@ async function runThreeBandDriveBrowserSmokeTest(
         );
         throw error;
       }
+    } else {
+      threeBandDriveCabinetIREnabled = previousCabinetIREnabled;
     }
+    browserPresetDocument = previousBrowserPresetDocument;
+    browserPresetAppliedSceneId = previousBrowserPresetAppliedSceneId;
+    browserPresetAppliedBaseline = previousBrowserPresetAppliedBaseline;
+    browserPresetEditSnapshots.clear();
+    for (const [sceneId, snapshot] of previousBrowserPresetEditSnapshots) {
+      browserPresetEditSnapshots.set(sceneId, snapshot);
+    }
+    browserPresetActiveControllers = previousBrowserPresetActiveControllers;
+    browserPresetControllerTransientValues.clear();
+    for (const [effectId, transient] of
+         previousBrowserPresetControllerTransientValues) {
+      browserPresetControllerTransientValues.set(effectId, transient);
+    }
+    if (previousBrowserPresetDocument) {
+      renderBrowserPresetScenes(previousBrowserPresetDocument);
+      renderBrowserPresetStages(previousBrowserPresetDocument);
+      renderBrowserPresetControllers(previousBrowserPresetDocument);
+      browserPresetScene.value = previousBrowserPresetScene;
+      publishBrowserPresetDiagnosticSummary(previousBrowserPresetDocument);
+    } else {
+      browserPresetScene.replaceChildren();
+      browserPresetScene.disabled = true;
+      browserPresetApplyButton.disabled = true;
+      browserPresetStage.replaceChildren();
+      browserPresetStage.disabled = true;
+      browserPresetAddEffect.replaceChildren();
+      browserPresetAddEffect.disabled = true;
+      browserPresetAddStageButton.disabled = true;
+      browserPresetRemoveStageButton.disabled = true;
+      browserPresetSwapNamStagesButton.disabled = true;
+      renderBrowserPresetControllers(null);
+    }
+    browserPresetStatus.value = previousBrowserPresetStatus;
+    browserPresetFile.value = "";
   }
 }
 

@@ -363,6 +363,7 @@ def build_web() -> None:
         "_tf_chain_set_dattorro_reverb",
         "_tf_chain_set_three_band_drive",
         "_tf_chain_set_three_band_drive_custom_cabinet_ir",
+        "_tf_chain_set_three_band_drive_custom_cabinet_ir_enabled",
         "_tf_chain_three_band_drive_latency_frames",
         "_tf_chain_three_band_drive_target_latency_frames",
         "_tf_chain_set_essex_vibe", "_tf_chain_set_studio_pan_delay",
