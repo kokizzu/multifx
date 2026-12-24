@@ -19,7 +19,7 @@ on any unit.
 | V-Syn | Vintage bass synthesizer sound. Marked as a Ver. 1.2 addition; input-note handling is not stated. | Decay 0–100; Sense 0–30; Range −10…+10; Synth 0–100; Dry 0–100; Level 0–150. |
 | 4VoiceSyn | Adds harmony components to **single notes** played on bass. Four voices do not imply polyphonic input tracking. Marked as a Ver. 1.2 addition. | Attack 0–10; Mode 1–9; Scale 1 or 2; Synth 0–100; Dry 0–100; Level 0–150. |
 | Z-Syn | Bass synthesizer sound described as adding analog-synth fatness; input-note handling is not stated. | Wave Saw / Sqr; Decay 0–100; Tone 0–10; Freq 0–10; Range 0–20; Reso 0–20; Synth 0–100; Dry 0–100; Level 0–150. |
-| Z-Organ | Organ simulation; not evidence of an organ sample engine or polyphonic tracking. Marked as a Ver. 1.2 addition. | Upper 0–100; Lower 0–100; Dry 0–100; HPF 0–10; LPF 0–10; Level 0–150. |
+| Z-Organ | Organ simulation; not evidence of an organ sample engine or polyphonic tracking. Marked as a Ver. 1.2 addition. | Upper 0–100 (high-frequency volume); Lower 0–100 (low-frequency volume); Dry 0–100; HPF 0–10; LPF 0–10; Level 0–150. |
 | Defret | Moves bass tone toward fretless bass; the source does not describe an acoustic-body simulation. | Sense 0–30; Color 1–10; Level 0–150; Tone 1–50. |
 | Ba Octave | Adds a component one octave below the original; note handling is not stated. | Oct 0–100; Dry 0–100; Tone 0–10; Low 0–10; Mid 0–10; Level 0–150. |
 | PitchSHFT | General pitch-shift effect; this entry does not establish input-note polyphony. The source prints the Shift choices as “−12–12, 24”; that notation is retained here without inferring a separate interval. | Shift “−12–12, 24”; Tone 0–10; Balance 0–100; Fine −25…+25 cents; Level 0–150. |
@@ -59,7 +59,7 @@ The stable numbers are picker effect IDs.
 | Ba Synth, StdSyn, V-Syn, Z-Syn | Mono Guitar Synth ID 52, Synth | Tracked-oscillator role only. ID 52 tracks one guitar note; Ba Synth is documented for one bass note, while the other Zoom entries do not establish input-note polyphony. Its project-authored PWM is not a Zoom setting or sound match. |
 | SynTlk | Formant Filter ID 43, Filters & wah | Vowel/filter role only; the filter does not generate the synth voice. Chaining it with a synth does not establish integrated SynTlk behavior. |
 | 4VoiceSyn | Three-Voice Tracked Synth ID 78, Synth | Both add harmonies to a tracked note; TabletFX has three voices and a monophonic detector. Four OSC Generator ID 108 is free-running and does not track the input. |
-| Z-Organ | No organ-simulation processor | Rotary Speaker ID 33, Modulation, is only a rotary-speaker role neighbor; it does not generate an organ tone. |
+| Z-Organ | No current organ-simulation processor; project candidate is `SYN-05` on Mono Guitar Synth ID 52, Synth | The planned project-authored additive partial mode would remain monophonic and would not be a sample engine or a Zoom algorithm/control match. Rotary Speaker ID 33 only adds rotary motion and does not generate the organ tone. |
 | Defret | No fretless-bass simulator | Acoustic Simulator ID 141, Instrument simulation, is a different role. |
 | Ba Octave | Octave Divider ID 101, Pitch | Both provide an octave-down component, but their voice generation and controls differ; Ba Octave's note handling is unstated. |
 | PitchSHFT, Ba Pitch | Poly Pitch / Pedal Shifter ID 22, Pitch | General pitch/expression-shift role only. Ba Pitch is documented for single bass notes; ID 22 has no distinct mono bass-range mode. |
@@ -69,14 +69,34 @@ The stable numbers are picker effect IDs.
 | Slicer | Rhythmic Slicer ID 35, Modulation | Rhythmic-gating role overlap; Zoom's pattern, speed, threshold, and balance controls do not map one-to-one. |
 | BendCho, MojoRolle | No exact trigger-driven pitch processor | Vibrato ID 19 and Poly Pitch / Pedal Shifter ID 22 are partial modulation/shift neighbors; neither documents Zoom's per-note or pick-trigger behavior. |
 | RingMod, BitCrush | Ring Modulator ID 34, Modulation; Bit Crusher ID 46, Drive & fuzz | Broad algorithm-role overlap only. The Zoom control ranges are not the TabletFX ranges. |
-| Bomber | No pick-triggered explosive-effect processor | The documented trigger and control names do not establish an implementable sound model or a matching project algorithm. |
+| Bomber | No pick-triggered explosive-effect processor | The source says the sound is triggered when picking and lists PTTRN HndGn / Arm / Bomb / Thndr, Decay 1–100, Balance 0–100, Threshold 0–50, Power 0–30, Tone 0–10, and Level 0–150. It does not define the trigger envelope or generated waveforms; those would need project-authored behavior. |
 | B1Xon-only BaPDLMnP | Poly Pitch / Pedal Shifter ID 22, Pitch | Both use expression-controlled pitch, but Zoom explicitly specifies monophonic single-note operation; ID 22 does not provide a distinct B1Xon-style mono bass mode. |
 
-No effect code was added from these role similarities. The source does not
-publish DSP algorithms or sound targets for the unmatched behaviors; any later
-role-level processor needs an explicit project-authored description and its
-own performance/audio verification.
+### Project scope decisions (2026-12-25)
+
+- **Z-Organ:** keep the existing P1 `SYN-05` task and implement it as an opt-in
+  additive organ-style voice on Mono Guitar Synth ID 52. Keep the current Saw
+  default and the effect's disabled-by-default state. The project chooses its
+  partial recipe and levels; the one-note input tracker remains monophonic.
+  This is not a sample engine, not a polyphonic-tracking claim, and not a
+  reproduction of Zoom's Upper/Lower or filter controls.
+- **Defret:** reserve as a separate bass-oriented Instrument simulation
+  candidate. The source names sensitivity, harmonic content, tone, and level
+  but gives no transformation, pitch-glide, or transient model. A possible
+  project-authored tone treatment can soften attacks and emphasize selected
+  midrange harmonics without pitch tracking, but would not emulate fretless
+  slides. Require a bass-input regression fixture and listening before making
+  an instrument-simulation claim.
+- **Bomber:** keep as a lower-priority Special effects candidate. A future
+  project-authored one-shot burst can use an input-onset trigger, but its four
+  sound labels do not specify waveforms or envelopes. Do not infer source
+  timing or sound from the names.
+
+The source does not publish DSP algorithms or sound targets for the unmatched
+behaviors. Each implementation needs focused audio tests and its own CPU,
+memory, latency, and playback verification.
 
 ### Source
 
-- [Zoom B1on / B1Xon Effect Types and Parameters (PDF, © 2014)](https://zoomcorp.com/media/documents/E_B1on_B1Xon_FX-list_100.pdf), printed pp. 3, 6–7, 13, 16–17, 24; checked 2026-12-25.
+- [Zoom B1on / B1Xon Effect Types and Parameters (PDF, © 2014)](https://zoomcorp.com/media/documents/E_B1on_B1Xon_FX-list_100.pdf), printed pp. 3, 6–7, 13, 16–18, 24; checked 2026-12-25.
+- [B1on support and firmware page](https://zoomcorp.com/en/us/multi-effects/bass-effects/b1on/b1on-support/), which lists System Version 1.30; the installed firmware on any unit is unknown.
