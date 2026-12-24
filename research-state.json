@@ -26,7 +26,7 @@
     ],
     "qualification": "Reference alignment compensates only the rounded integer group delay estimated at 180 Hz. Frequency-dependent and fractional-sample phase are not corrected. Existing browser and Windows tests validate their current 4x path, not custom FIR import or control. All effect processing remains in the shared Float32 chain with endpoint conversion at existing host boundaries.",
     "implementation_commit": "ab20a28d7f48958d993b1126ee99cd38b74a8d29",
-    "status": "Native alignment implementation is commit ab20a28d7f48958d993b1126ee99cd38b74a8d29. Automated native, local-guitar browser, portable WASAPI, MinGW, and measured performance checks pass; publication status is recorded in the task checklist. User-facing FIR import, safe live replacement, persistence, and host controls remain open."
+    "status": "Native alignment implementation is commit ab20a28d7f48958d993b1126ee99cd38b74a8d29. Automated native, local-guitar browser, portable WASAPI, MinGW, and measured performance checks pass; publication status is recorded in the task checklist. A saved 11:38 CTest failure entry predates this implementation commit; its detailed output was overwritten. The focused native test was rebuilt and rerun after the commit and passes 1/1, confirming no current failure, default neutral output, and reference-delay behavior. The old failure's exact assertion remains unknown. User-facing FIR import, safe live replacement, persistence, and host controls remain open."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
@@ -18704,7 +18704,7 @@
     "name": "ThreeBandDrive custom FIR reference-delay alignment",
     "date": "2026-12-24",
     "category": "ThreeBandDrive custom FIR latency and phase qualification",
-    "status": "Implementation ab20a28d7f48958d993b1126ee99cd38b74a8d29 aligns Low, block-Mix dry, and bypass to the rounded integer FIR group delay at 180 Hz; it does not correct frequency-dependent or fractional phase. Native, browser/WASM existing 4x Mix, portable WASAPI, and 157-target MinGW checks pass. User-facing FIR import, safe prepared replacement, persistence, and host controls remain open."
+    "status": "Implementation ab20a28d7f48958d993b1126ee99cd38b74a8d29 aligns Low, block-Mix dry, and bypass to the rounded integer FIR group delay at 180 Hz; it does not correct frequency-dependent or fractional phase. Native, browser/WASM existing 4x Mix, portable WASAPI, and 157-target MinGW checks pass. A saved 11:38 native CTest failure record predates the implementation commit; its detail was overwritten, and the post-commit focused native test rerun passes 1/1. Default neutral output remains bit-exact at zero added frames; a loaded disabled test FIR reports its two-frame reference delay. User-facing FIR import, safe prepared replacement, persistence, and host controls remain open."
   },
   "next_research": [
     {
