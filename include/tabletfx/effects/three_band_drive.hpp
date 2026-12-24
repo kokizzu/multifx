@@ -8,6 +8,7 @@
 #include <span>
 #include <stdexcept>
 #include <string_view>
+#include <vector>
 
 namespace tabletfx {
 
@@ -62,6 +63,8 @@ public:
     static constexpr float kMaximumCustomCabinetIrCoefficientMagnitude = 16.0F;
     static constexpr std::size_t kOversamplingLatencyFrames =
         (kOversamplingFIRLength - 1U) * 3U / 4U;
+    static constexpr std::size_t kDryMixHistoryFrames =
+        kMaximumCustomCabinetIrTaps + kOversamplingLatencyFrames;
 
     explicit ThreeBandDrive(float sample_rate = 48000.0F,
                             std::uint16_t channels = 2U);
@@ -70,12 +73,16 @@ public:
         return "three-band-drive";
     }
     [[nodiscard]] std::size_t memory_bytes() const noexcept override {
-        return sizeof(*this);
+        return sizeof(*this) +
+            (custom_low_delay_.capacity() +
+             custom_dry_mix_history_.capacity() +
+             custom_dry_mix_delay_.capacity()) * sizeof(float);
     }
     [[nodiscard]] std::size_t fixed_latency_frames() const noexcept {
-        return (parameters_.oversampling_4x || oversampling_mix_ > 0.0F)
-                   ? kOversamplingLatencyFrames
-                   : 0U;
+        return custom_cabinet_ir_group_delay_frames_ +
+            ((parameters_.oversampling_4x || oversampling_mix_ > 0.0F)
+                 ? kOversamplingLatencyFrames
+                 : 0U);
     }
 
     // Updates target controls in place; the prepared graph and allocated state
@@ -88,9 +95,12 @@ public:
 
     // Copy 1..512 finite, mono coefficients in [-16, 16] into fixed storage.
     // Invalid input leaves the current IR unchanged. Tap 0 multiplies the
-    // current Mid+High sample. The caller must prepare/resample coefficients
-    // for this processor's sample rate and call only while audio processing is
-    // stopped. It must not race with process(). No allocation occurs.
+    // current Mid+High sample. The group delay is estimated at the fixed
+    // 180 Hz Low/Mid alignment reference and rounded to the nearest frame;
+    // responses with undefined or unsupported delay are rejected. The caller
+    // must prepare/resample coefficients for this processor's sample rate and
+    // call only while audio processing is stopped. It must not race with
+    // process(). Any alignment storage is prepared here, never in the callback.
     [[nodiscard]] bool set_custom_cabinet_ir(
         std::span<const float> coefficients) noexcept;
     // Clear a loaded IR only after it is disabled and its crossfade has ended.
@@ -139,8 +149,6 @@ private:
         OversampledBandState high_oversampling{};
         std::array<float, kOversamplingLatencyFrames> low_delay{};
         std::size_t low_delay_head = 0U;
-        std::array<float, kOversamplingLatencyFrames> dry_mix_delay{};
-        std::size_t dry_mix_delay_head = 0U;
     };
 
     struct CustomCabinetIrChannelState {
@@ -207,11 +215,17 @@ private:
     [[nodiscard]] static bool valid_high_character(
         ThreeBandDriveCharacter character) noexcept;
     [[nodiscard]] bool parameters_are_neutral() const noexcept;
+    [[nodiscard]] static bool estimate_custom_cabinet_ir_group_delay(
+        std::span<const float> coefficients, float sample_rate_hz,
+        std::size_t& delay_frames) noexcept;
     void set_targets_from_parameters() noexcept;
     void advance_parameter_ramp() noexcept;
     void reset_channel(std::uint16_t channel) noexcept;
     [[nodiscard]] float process_custom_cabinet_ir(
-        float input, std::uint16_t channel, bool calculate_output) noexcept;
+        float input, std::uint16_t channel, bool calculate_output,
+        float* delayed_input) noexcept;
+    [[nodiscard]] float delay_custom_low_band(
+        float input, std::uint16_t channel) noexcept;
     [[nodiscard]] static PostEqCoefficients make_post_eq_coefficients(
         float frequency_hz, float gain_db, float q,
         float sample_rate) noexcept;
@@ -219,6 +233,7 @@ private:
                                         std::uint16_t channel) noexcept;
     void warm_custom_cabinet_ir_history(float input,
                                         std::uint16_t channel) noexcept;
+    void snapshot_dry_mix_history() noexcept;
 
     float sample_rate_ = 48000.0F;
     std::uint16_t channels_ = 2U;
@@ -237,11 +252,20 @@ private:
     std::array<float, kHalfBandTaps> halfband_coefficients_{};
     std::array<std::array<float, kOversamplingLatencyFrames>,
                kMaximumChannels> dry_mix_history_{};
+    std::array<std::array<float, kOversamplingLatencyFrames>,
+               kMaximumChannels> dry_mix_delay_{};
+    std::array<std::size_t, kMaximumChannels> dry_mix_delay_head_{};
     std::array<float, kMaximumCustomCabinetIrTaps>
         custom_cabinet_ir_coefficients_{};
     std::array<CustomCabinetIrChannelState, kMaximumChannels>
         custom_cabinet_ir_state_{};
+    std::vector<float> custom_low_delay_;
+    std::vector<float> custom_dry_mix_history_;
+    std::vector<float> custom_dry_mix_delay_;
+    std::array<std::size_t, kMaximumChannels> custom_low_delay_head_{};
     std::size_t custom_cabinet_ir_tap_count_ = 0U;
+    std::size_t custom_cabinet_ir_group_delay_frames_ = 0U;
+    std::size_t dry_mix_history_frames_ = 0U;
     std::array<float, 7> post_eq_gain_db_{};
     std::array<float, 7> post_eq_gain_step_{};
     std::array<PostEqCoefficients, 7> post_eq_coefficients_{};

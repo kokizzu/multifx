@@ -35252,7 +35252,7 @@ async function runThreeBandDriveBrowserSmokeTest(reference, captureView, capture
         row?.querySelector(".effect-category-tag")?.textContent.trim() !== "Drive & fuzz" ||
         checkbox?.checked || checkbox?.defaultChecked || previousEffectState[effectIndex] ||
         DEFAULT_PARAMETERS.threeBandDrive.join(",") !== "180,2500,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0" ||
-        ready.effectPreparation?.count !== 33 ||
+        ready.effectPreparation?.count !== 35 ||
         !(effectMemory[effectIndex] > 0 && effectMemory[effectIndex] <= 12 * 1024)) {
       throw new Error(`Three-Band Drive picker, default, preparation, or effect registry failed: ${JSON.stringify({
         names: EFFECT_NAMES.length, rows: rows.length, lastId: ids.at(-1),
@@ -35326,18 +35326,26 @@ async function runThreeBandDriveBrowserSmokeTest(reference, captureView, capture
     await setBlockMix(50);
     const fourXBlockMix50 = await captureLocal(true, fourXVoices);
     let blockMixMaximumError = 0;
+    let blockMixMaximumErrorDetail = null;
     for (let frame = 1024; frame < reference.frames; frame += 1) {
       for (let channel = 0; channel < reference.channels; channel += 1) {
         const index = frame * reference.channels + channel;
         const delayedIndex = (frame - 12) * reference.channels + channel;
         const expected = 0.5 * dry[delayedIndex] + 0.5 * fourXActive[index];
-        blockMixMaximumError = Math.max(
-          blockMixMaximumError, Math.abs(fourXBlockMix50[index] - expected),
-        );
+        const error = Math.abs(fourXBlockMix50[index] - expected);
+        if (error > blockMixMaximumError) {
+          blockMixMaximumError = error;
+          blockMixMaximumErrorDetail = {
+            frame, channel, expected, actual: fourXBlockMix50[index],
+            dry: dry[delayedIndex], wet: fourXActive[index],
+            dryNearby: Array.from({ length: 41 }, (_, offset) =>
+              dry[(frame - 32 + offset) * reference.channels + channel]),
+          };
+        }
       }
     }
     if (blockMixMaximumError > 3e-5) {
-      throw new Error(`Three-Band Drive 50% Mix dry alignment error is ${blockMixMaximumError}.`);
+      throw new Error(`Three-Band Drive 50% Mix dry alignment error is ${blockMixMaximumError}: ${JSON.stringify(blockMixMaximumErrorDetail)}.`);
     }
     await setBlockMix(100);
     const baseRateActive = await captureLocal(true, driven);

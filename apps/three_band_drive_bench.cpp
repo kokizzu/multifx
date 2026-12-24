@@ -84,7 +84,8 @@ bool run_benchmark(const std::string_view scenario,
                    const bool oversampling_4x = false,
                    const bool alternate_oversampling = false,
                    const bool custom_cabinet_ir_512 = false,
-                   const bool post_eq_all_bands = false) {
+                   const bool post_eq_all_bands = false,
+                   const bool custom_cabinet_ir_enabled = true) {
     tabletfx::ThreeBandDrive effect(kSampleRateHz, kChannels);
     if (custom_cabinet_ir_512) {
         std::array<float,
@@ -94,8 +95,7 @@ bool run_benchmark(const std::string_view scenario,
             const float position = static_cast<float>(tap);
             cabinet_ir[tap] = tap == 0U
                 ? 0.7F
-                : 0.03F * std::exp(-position / 80.0F) *
-                    std::cos(position * 0.17F);
+                : 0.03F * std::exp(-position / 80.0F);
         }
         if (!effect.set_custom_cabinet_ir(cabinet_ir)) return false;
     }
@@ -105,7 +105,8 @@ bool run_benchmark(const std::string_view scenario,
     parameters.mid_character = mid_character;
     parameters.high_character = high_character;
     parameters.oversampling_4x = oversampling_4x;
-    parameters.custom_cabinet_ir_enabled = custom_cabinet_ir_512;
+    parameters.custom_cabinet_ir_enabled =
+        custom_cabinet_ir_512 && custom_cabinet_ir_enabled;
     if (post_eq_all_bands) {
         parameters.post_eq_gain_db = {{-12.0F, -8.0F, -4.0F, 4.0F,
                                        8.0F, 12.0F, -6.0F}};
@@ -246,6 +247,9 @@ int main() {
                            Character::Fizz, false, false, true) && passed;
     passed = run_benchmark("custom-512tap-MidHigh", Character::Soft,
                            Character::Fizz, false, false, false, true) && passed;
+    passed = run_benchmark("loaded-disabled-512tap-aligned",
+                           Character::Soft, Character::Soft, false, false,
+                           false, true, false, false) && passed;
     passed = run_benchmark("4x-Fuzz/Fizz+custom-512tap-MidHigh",
                            Character::Fuzz, Character::Fizz, false, true,
                            false, true) && passed;

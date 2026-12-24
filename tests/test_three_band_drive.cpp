@@ -791,6 +791,17 @@ void test_custom_cabinet_ir_validation_default_off_and_clear() {
     require(loaded.set_custom_cabinet_ir(coefficients) &&
                 loaded.custom_cabinet_ir_tap_count() == coefficients.size(),
             "a finite custom IR within the fixed capacity must load");
+    const std::array<float, 2U> negative_group_delay{{1.0F, -0.5F}};
+    require(!loaded.set_custom_cabinet_ir(negative_group_delay) &&
+                loaded.custom_cabinet_ir_tap_count() == coefficients.size(),
+            "an IR with negative group delay at the alignment reference must be rejected without replacing the active coefficients");
+    constexpr double kTwoPi = 6.283185307179586476925286766559;
+    const double alignment_omega = kTwoPi * 180.0 / 48000.0;
+    const std::array<float, 3U> notch_at_alignment{{
+        1.0F, static_cast<float>(-2.0 * std::cos(alignment_omega)), 1.0F}};
+    require(!loaded.set_custom_cabinet_ir(notch_at_alignment) &&
+                loaded.custom_cabinet_ir_tap_count() == coefficients.size(),
+            "an IR with an undefined group delay at the alignment reference must be rejected without replacing the active coefficients");
 
     std::vector<float> input(2048U);
     for (std::size_t index = 0U; index < input.size(); ++index) {
@@ -800,10 +811,20 @@ void test_custom_cabinet_ir_validation_default_off_and_clear() {
     auto loaded_output = input;
     dry.process(dry_output, 2U);
     loaded.process(loaded_output, 2U);
-    require(dry_output == loaded_output,
-            "a loaded but disabled IR must preserve exact neutral output");
+    const std::size_t loaded_latency = loaded.fixed_latency_frames();
+    for (std::size_t frame = 0U; frame < input.size() / 2U; ++frame) {
+        for (std::uint16_t channel = 0U; channel < 2U; ++channel) {
+            const float expected = frame >= loaded_latency
+                ? dry_output[(frame - loaded_latency) * 2U + channel]
+                : 0.0F;
+            require(near(loaded_output[frame * 2U + channel], expected,
+                         2.0e-6F),
+                    "a loaded but disabled IR must preserve neutral output at its reported latency");
+        }
+    }
     require(loaded.clear_custom_cabinet_ir() &&
-                loaded.custom_cabinet_ir_tap_count() == 0U,
+                loaded.custom_cabinet_ir_tap_count() == 0U &&
+                loaded.fixed_latency_frames() == 0U,
             "a disabled IR must be removable after its fade has completed");
 }
 
@@ -849,6 +870,119 @@ void test_custom_cabinet_ir_matches_scalar_impulse_reference() {
             require(near(actual[frame * 2U + channel], expected, 3.0e-5F),
                     "custom FIR output must match scalar convolution independently per channel");
         }
+    }
+}
+
+void test_custom_cabinet_ir_aligns_low_dry_and_bypass_latency() {
+    using tabletfx::ThreeBandDrive;
+    constexpr float sample_rate = 48000.0F;
+    constexpr std::array<float, 5U> coefficients{
+        0.05F, 0.20F, 0.50F, 0.20F, 0.05F};
+    constexpr std::size_t frames = 1024U;
+
+    ThreeBandDrive effect(sample_rate, 1U);
+    require(effect.set_custom_cabinet_ir(coefficients),
+            "phase-alignment fixture must load a symmetric FIR");
+    require(effect.fixed_latency_frames() == 2U,
+            "a loaded five-tap linear-phase FIR must report its two-frame group delay before enable");
+
+    std::array<float, frames> input{};
+    input[0U] = 0.8F;
+    input[1U] = -0.35F;
+    input[29U] = 0.22F;
+
+    auto disabled_output = input;
+    effect.process(disabled_output, 1U);
+    for (std::size_t frame = 0U; frame < frames; ++frame) {
+        const float expected = frame >= 2U ? input[frame - 2U] : 0.0F;
+        require(near(disabled_output[frame], expected, 2.0e-6F),
+                "a loaded but disabled IR must keep its stable group-delay alignment");
+    }
+
+    auto parameters = effect.parameters();
+    parameters.custom_cabinet_ir_enabled = true;
+    effect.set_parameters(parameters);
+    effect.reset();
+    require(effect.fixed_latency_frames() == 2U,
+            "a five-tap linear-phase FIR must report its two-frame group delay");
+
+    ThreeBandDrive low_reference(sample_rate, 1U);
+    auto low_parameters = low_reference.parameters();
+    low_parameters.low_solo = true;
+    low_reference.set_parameters(low_parameters);
+    low_reference.reset();
+    ThreeBandDrive mid_high_reference(sample_rate, 1U);
+    auto mid_high_parameters = mid_high_reference.parameters();
+    mid_high_parameters.low_mute = true;
+    mid_high_reference.set_parameters(mid_high_parameters);
+    mid_high_reference.reset();
+
+    auto low_output = input;
+    auto mid_high_output = input;
+    low_reference.process(low_output, 1U);
+    mid_high_reference.process(mid_high_output, 1U);
+
+    auto output = input;
+    effect.process(output, 1U);
+    for (std::size_t frame = 0U; frame < frames; ++frame) {
+        float expected = frame >= 2U ? low_output[frame - 2U] : 0.0F;
+        for (std::size_t tap = 0U; tap < coefficients.size(); ++tap) {
+            if (tap <= frame) {
+                expected += coefficients[tap] * mid_high_output[frame - tap];
+            }
+        }
+        require(near(output[frame], expected, 2.0e-5F),
+                "the Low band must align with the Mid/High FIR at the crossover");
+    }
+
+    effect.reset();
+    auto dry = input;
+    effect.process(output, 1U);
+    require(effect.align_block_mix_dry(dry, 1U, 50U),
+            "custom FIR block Mix must provide an aligned dry path");
+    for (std::size_t frame = 0U; frame < frames; ++frame) {
+        const float expected = frame >= 2U ? input[frame - 2U] : 0.0F;
+        require(near(dry[frame], expected, 1.0e-6F),
+                "block-Mix dry audio must use the custom FIR group delay");
+    }
+
+    effect.reset();
+    auto bypass = input;
+    effect.process_bypassed(bypass, 1U);
+    for (std::size_t frame = 0U; frame < frames; ++frame) {
+        const float expected = frame >= 2U ? input[frame - 2U] : 0.0F;
+        require(near(bypass[frame], expected, 1.0e-6F),
+                "bypass must retain the loaded FIR latency without a time jump");
+    }
+
+    parameters.oversampling_4x = true;
+    effect.set_parameters(parameters);
+    effect.reset();
+    require(effect.fixed_latency_frames() ==
+                2U + ThreeBandDrive::kOversamplingLatencyFrames,
+            "custom FIR and 4x oversampling latency must add without changing the default path");
+
+    auto oversampled_dry = input;
+    effect.process(output, 1U);
+    require(effect.align_block_mix_dry(oversampled_dry, 1U, 50U),
+            "combined FIR and 4x block Mix must align its dry path");
+    for (std::size_t frame = 0U; frame < frames; ++frame) {
+        constexpr std::size_t delay =
+            2U + ThreeBandDrive::kOversamplingLatencyFrames;
+        const float expected = frame >= delay ? input[frame - delay] : 0.0F;
+        require(near(oversampled_dry[frame], expected, 1.0e-6F),
+                "combined FIR and 4x dry audio must use the summed fixed latency");
+    }
+
+    effect.reset();
+    auto oversampled_bypass = input;
+    effect.process_bypassed(oversampled_bypass, 1U);
+    for (std::size_t frame = 0U; frame < frames; ++frame) {
+        constexpr std::size_t delay =
+            2U + ThreeBandDrive::kOversamplingLatencyFrames;
+        const float expected = frame >= delay ? input[frame - delay] : 0.0F;
+        require(near(oversampled_bypass[frame], expected, 1.0e-6F),
+                "combined FIR and 4x bypass must keep the summed fixed latency");
     }
 }
 
@@ -1177,6 +1311,7 @@ int main() {
     test_oversampling_block_mix_transition_has_no_gap();
     test_custom_cabinet_ir_validation_default_off_and_clear();
     test_custom_cabinet_ir_matches_scalar_impulse_reference();
+    test_custom_cabinet_ir_aligns_low_dry_and_bypass_latency();
     test_custom_cabinet_ir_chunking_and_bypass_reenable_continuity();
     test_post_eq_is_flat_by_default_and_boosts_all_source_centers();
     test_post_eq_bounds_chunking_and_stereo_isolation();
