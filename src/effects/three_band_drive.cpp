@@ -753,9 +753,9 @@ float ThreeBandDrive::process_post_eq(
     return input;
 }
 
-void ThreeBandDrive::warm_custom_cabinet_ir_history(
+void ThreeBandDrive::warm_bypassed_state(
     const float sample, const std::uint16_t channel) noexcept {
-    if (channel >= state_.size() || custom_cabinet_ir_tap_count_ == 0U) return;
+    if (channel >= state_.size()) return;
     if (!std::isfinite(sample)) {
         reset_channel(channel);
         return;
@@ -771,9 +771,34 @@ void ThreeBandDrive::warm_custom_cabinet_ir_history(
     state.upper_second += upper_alpha_ * (state.upper_first - state.upper_second);
     const float mid = state.upper_second;
     const float high = upper_input - mid;
-    const float shaped_mid_high = shape_mid(mid) * mid_gain_ +
-                                  shape_high(high) * high_gain_;
-    (void)process_custom_cabinet_ir(shaped_mid_high, channel, false, nullptr);
+    float low_for_cabinet = state.low_second * low_gain_;
+    float mid_high_for_cabinet = shape_mid(mid) * mid_gain_ +
+                                 shape_high(high) * high_gain_;
+    float quality_mix = std::clamp(oversampling_mix_, 0.0F, 1.0F);
+    if (parameters_.oversampling_4x && quality_mix <= 0.0F) {
+        quality_mix = 1.0F;
+    }
+    if (parameters_.oversampling_4x || quality_mix > 0.0F) {
+        const std::size_t delay_head = state.low_delay_head;
+        const float delayed_low = state.low_delay[delay_head];
+        state.low_delay[delay_head] = state.low_second;
+        state.low_delay_head =
+            (delay_head + 1U) % kOversamplingLatencyFrames;
+        const float oversampled_mid =
+            oversample_mid(mid, state.mid_oversampling);
+        const float oversampled_high =
+            oversample_high(high, state.high_oversampling);
+        low_for_cabinet = low_for_cabinet * (1.0F - quality_mix) +
+            delayed_low * low_gain_ * quality_mix;
+        mid_high_for_cabinet = mid_high_for_cabinet * (1.0F - quality_mix) +
+            (oversampled_mid * mid_gain_ +
+             oversampled_high * high_gain_) * quality_mix;
+    }
+    if (custom_cabinet_ir_tap_count_ > 0U) {
+        (void)process_custom_cabinet_ir(
+            mid_high_for_cabinet, channel, false, nullptr);
+        (void)delay_custom_low_band(low_for_cabinet, channel);
+    }
 }
 
 void ThreeBandDrive::process(std::span<float> interleaved,
@@ -800,8 +825,10 @@ void ThreeBandDrive::process(std::span<float> interleaved,
                 if (!std::isfinite(interleaved[index])) {
                     interleaved[index] = 0.0F;
                     reset_channel(channel);
-                } else if (custom_cabinet_ir_tap_count_ > 0U) {
-                    warm_custom_cabinet_ir_history(interleaved[index], channel);
+                } else if (custom_cabinet_ir_tap_count_ > 0U ||
+                           parameters_.oversampling_4x ||
+                           oversampling_mix_ > 0.0F) {
+                    warm_bypassed_state(interleaved[index], channel);
                 }
             }
         }
@@ -1100,13 +1127,18 @@ void ThreeBandDrive::process_bypassed(std::span<float> interleaved,
         return dry_mix_history_[channel][history_index];
     };
     for (std::size_t frame = 0U; frame < frames; ++frame) {
+        advance_parameter_ramp();
+        quality_mix = std::clamp(oversampling_mix_, 0.0F, 1.0F);
+        if (parameters_.oversampling_4x && quality_mix <= 0.0F) {
+            quality_mix = 1.0F;
+        }
         for (std::uint16_t channel = 0U; channel < channels_; ++channel) {
             const std::size_t index = frame * channels_ + channel;
             const float sample = interleaved[index];
             const float finite_sample = std::isfinite(sample) ? sample : 0.0F;
             recent_input[channel][frame % kDryMixHistoryFrames] = finite_sample;
-            if (custom_cabinet_ir_tap_count_ > 0U) {
-                warm_custom_cabinet_ir_history(finite_sample, channel);
+            if (custom_cabinet_ir_tap_count_ > 0U || quality_mix > 0.0F) {
+                warm_bypassed_state(finite_sample, channel);
             }
             if (post_eq_active) (void)process_post_eq(finite_sample, channel);
             const float base_delayed = delayed_sample(

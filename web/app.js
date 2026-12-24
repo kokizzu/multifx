@@ -2026,6 +2026,17 @@ const threeBandDriveControls = [
   ...Array.from({ length: 7 }, (_, band) =>
     document.querySelector(`#three-band-drive-post-eq-${band}`)),
 ];
+const threeBandDriveCabinetIrFile = document.querySelector(
+  "#three-band-drive-cabinet-ir-file",
+);
+const threeBandDriveCabinetIrClear = document.querySelector(
+  "#three-band-drive-cabinet-ir-clear",
+);
+const threeBandDriveCabinetIrStatus = document.querySelector(
+  "#three-band-drive-cabinet-ir-status",
+);
+let threeBandDriveCabinetIR = null;
+let pendingThreeBandDriveCabinetIRRebuild = false;
 const twelveStringDoublerControls = [
   document.querySelector("#twelve-string-doubler-wet-percent"),
   document.querySelector("#twelve-string-doubler-delay-ms"),
@@ -17093,6 +17104,8 @@ async function setupProcessor(
     tunerReferenceHz: testOptions?.tunerReferenceHz ?? Number(tunerReference.value),
     tunerMuted: testOptions?.tunerMuted ?? tunerMuteOutput.checked,
     parameters: testOptions?.parameters || DEFAULT_PARAMETERS,
+    threeBandDriveCabinetIR: testOptions?.threeBandDriveCabinetIR ??
+      threeBandDriveCabinetIR?.coefficients ?? null,
     primeRigWidthPercent: Number(DEFAULT_PARAMETERS.primeRigWidthPercent),
   };
   const initialMultibandUiValues = processorOptions.parameters?.multibandCompressor;
@@ -17144,6 +17157,17 @@ async function setupProcessor(
       wasmMemoryBytes = message.wasmMemoryBytes;
       populateMultibandProfileBank(message.multibandProfiles);
       effectMemory = message.effectMemoryBytes;
+      const selectedThreeBandDriveIrTapCount =
+        threeBandDriveCabinetIR?.coefficients?.length ?? 0;
+      if (Number(message.threeBandDriveCabinetIRTapCount) ===
+          selectedThreeBandDriveIrTapCount) {
+        pendingThreeBandDriveCabinetIRRebuild = false;
+        updateThreeBandDriveCabinetIRStatus(
+          selectedThreeBandDriveIrTapCount,
+          Number(message.threeBandDriveLatencyFrames) || 0,
+          Number(message.threeBandDriveTargetLatencyFrames) || 0,
+        );
+      }
       tunerMemoryBytes = message.tunerMemoryBytes || 0;
       outputDspMemoryBytes = message.outputDspMemoryBytes || 0;
       xr1GlobalOutputEQMemoryBytes = message.xr1GlobalOutputEQMemoryBytes || 0;
@@ -17186,6 +17210,11 @@ async function setupProcessor(
           ? "Stereo Spread requires stereo audio; previous settings remain active."
           : "Output DSP settings were rejected; the previous settings remain active.";
       renderLoadRows(null);
+    } else if (message?.type === "three-band-drive-latency") {
+      updateThreeBandDriveCabinetIRStatus(
+        Number(message.tapCount), Number(message.latencyFrames),
+        Number(message.targetLatencyFrames),
+      );
     } else if (message?.type === "effect-memory") {
       if (Number.isInteger(message.index) && message.index >= 0 &&
           message.index < effectMemory.length) {
@@ -17485,6 +17514,13 @@ async function startPlayback({
   alignSourceStartOnQuantum = false,
 } = {}) {
   if (!decodedAudio) return;
+  if (pendingThreeBandDriveCabinetIRRebuild && activeSource) {
+    setAudioStatus(
+      "Stop playback before applying the staged cabinet FIR; current audio is unchanged.",
+      "info",
+    );
+    return;
+  }
   if (globalThis.multifxCabinetIrLibraryReady) {
     await globalThis.multifxCabinetIrLibraryReady;
   }
@@ -17501,6 +17537,9 @@ async function startPlayback({
   await context.resume();
   const stopClock = startSilentClock(context);
   try {
+    if (pendingThreeBandDriveCabinetIRRebuild) {
+      await setupProcessor(pendingProcessorOptions);
+    }
     await prepareProcessor(pendingProcessorOptions);
   } finally {
     stopClock();
@@ -21241,6 +21280,74 @@ function updateThreeBandDrive(post = true) {
     workletNode?.port.postMessage({ type: "three-band-drive", value: values });
   }
 }
+
+function updateThreeBandDriveCabinetIRStatus(
+  tapCount, latencyFrames, targetLatencyFrames = latencyFrames,
+) {
+  if (pendingThreeBandDriveCabinetIRRebuild ||
+      !Number.isInteger(tapCount) || !Number.isInteger(latencyFrames) ||
+      !Number.isInteger(targetLatencyFrames) ||
+      tapCount !== (threeBandDriveCabinetIR?.coefficients?.length ?? 0)) {
+    return;
+  }
+  if (!threeBandDriveCabinetIR) {
+    threeBandDriveCabinetIrStatus.value =
+      "No custom FIR staged; the default sound is unchanged.";
+    return;
+  }
+  const latencyMs = targetLatencyFrames * 1000 /
+    (audioContext?.sampleRate ?? 48000);
+  const latencyUnit = targetLatencyFrames === 1 ? "frame" : "frames";
+  const transitionNote = latencyFrames === targetLatencyFrames
+    ? ""
+    : ` · transitioning from ${latencyFrames} frames`;
+  threeBandDriveCabinetIrStatus.value =
+    `${threeBandDriveCabinetIR.fileName} · ${tapCount} taps · target ${targetLatencyFrames} ${latencyUnit} (${latencyMs.toFixed(3)} ms)${transitionNote} · session only`;
+}
+
+async function stageThreeBandDriveCabinetIRFile(file) {
+  if (!file) throw new TypeError("Choose a cabinet FIR WAV file first.");
+  if (file.size > 1024 * 1024) {
+    throw new Error("Custom cabinet FIR WAV files are limited to 1 MiB.");
+  }
+  const context = await getAudioContext();
+  const { parseThreeBandDriveCabinetIR } =
+    await import("./custom_cabinet_ir_import.mjs");
+  const parsed = parseThreeBandDriveCabinetIR(
+    await file.arrayBuffer(), context.sampleRate,
+  );
+  threeBandDriveCabinetIR = {
+    coefficients: parsed.coefficients,
+    sampleRateHz: parsed.sampleRateHz,
+    fileName: file.name,
+  };
+  pendingThreeBandDriveCabinetIRRebuild = true;
+  threeBandDriveCabinetIrClear.disabled = false;
+  threeBandDriveCabinetIrStatus.value =
+    `${file.name} staged · ${parsed.coefficients.length} taps · apply after playback stops`;
+  return threeBandDriveCabinetIR;
+}
+
+threeBandDriveCabinetIrFile.addEventListener("change", async () => {
+  const file = threeBandDriveCabinetIrFile.files?.[0];
+  if (!file) return;
+  try {
+    await stageThreeBandDriveCabinetIRFile(file);
+  } catch (error) {
+    threeBandDriveCabinetIrStatus.value =
+      `Import rejected; previous staged FIR is unchanged: ${error instanceof Error ? error.message : String(error)}`;
+  } finally {
+    threeBandDriveCabinetIrFile.value = "";
+  }
+});
+
+threeBandDriveCabinetIrClear.addEventListener("click", () => {
+  threeBandDriveCabinetIR = null;
+  pendingThreeBandDriveCabinetIRRebuild = true;
+  threeBandDriveCabinetIrClear.disabled = true;
+  threeBandDriveCabinetIrStatus.value =
+    "Clear staged; the active chain is unchanged until playback stops and restarts.";
+});
 
 function setThreeBandDriveUi(values, post = true) {
   if (!Array.isArray(values) || values.length !== threeBandDriveControls.length) {
@@ -34955,7 +35062,41 @@ async function runBritViceroyBrowserSmokeTest(reference, captureView, captureBuf
   }
 }
 
-async function runThreeBandDriveBrowserSmokeTest(reference, captureView, captureBuffer) {
+function makeThreeBandDriveCabinetIrTestFile(sampleRateHz) {
+  const tapCount = 512;
+  const headerBytes = 44;
+  const dataBytes = tapCount * Float32Array.BYTES_PER_ELEMENT;
+  const bytes = new Uint8Array(headerBytes + dataBytes);
+  const view = new DataView(bytes.buffer);
+  const writeFourCC = (offset, value) => {
+    for (let index = 0; index < 4; index += 1) {
+      view.setUint8(offset + index, value.charCodeAt(index));
+    }
+  };
+  writeFourCC(0, "RIFF");
+  view.setUint32(4, bytes.byteLength - 8, true);
+  writeFourCC(8, "WAVE");
+  writeFourCC(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 3, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRateHz, true);
+  view.setUint32(28, sampleRateHz * Float32Array.BYTES_PER_ELEMENT, true);
+  view.setUint16(32, Float32Array.BYTES_PER_ELEMENT, true);
+  view.setUint16(34, 32, true);
+  writeFourCC(36, "data");
+  view.setUint32(40, dataBytes, true);
+  view.setFloat32(headerBytes, 0.25, true);
+  view.setFloat32(headerBytes + Float32Array.BYTES_PER_ELEMENT, 0.5, true);
+  view.setFloat32(headerBytes + 2 * Float32Array.BYTES_PER_ELEMENT, 0.25, true);
+  return new File([bytes], "three-band-drive-test-512-tap.wav", {
+    type: "audio/wav",
+  });
+}
+
+async function runThreeBandDriveBrowserSmokeTest(
+  reference, captureView, captureBuffer, { cabinetIrOnly = false } = {},
+) {
   const effectIndex = 163;
   const previousEffectState = enabledEffects();
   const previousCategory = effectCategoryFilter.value;
@@ -34965,7 +35106,11 @@ async function runThreeBandDriveBrowserSmokeTest(reference, captureView, capture
   const previousControls = threeBandDriveControls.map((control) =>
     control.type === "checkbox" ? control.checked : control.value);
   const previousParameters = [...DEFAULT_PARAMETERS.threeBandDrive];
-  const originalWorkletNode = workletNode;
+  let originalWorkletNode = workletNode;
+  const previousCabinetIR = threeBandDriveCabinetIR;
+  const previousCabinetIRRebuild = pendingThreeBandDriveCabinetIRRebuild;
+  const noIrEffectMemoryBytes = effectMemory[effectIndex];
+  let customCabinetIrSmoke = null;
   let readyMessages = 0;
   let barrierSequence = 0;
   const onReady = (event) => {
@@ -35230,6 +35375,255 @@ async function runThreeBandDriveBrowserSmokeTest(reference, captureView, capture
       workletRestarted: false,
     };
   };
+  const runCabinetIrOnly = async () => {
+    const neutral = [180, 2500, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1,
+      0, 0, 0, 0, 0, 0, 0];
+    const fourX = [...neutral];
+    fourX[15] = 4;
+    setParameters(fourX);
+    await setBlockMix(100);
+
+    await startPlayback();
+    const playingWorklet = workletNode;
+    await stageThreeBandDriveCabinetIRFile(
+      makeThreeBandDriveCabinetIrTestFile(audioContext.sampleRate),
+    );
+    await startPlayback();
+    if (!activeSource || workletNode !== playingWorklet ||
+        !pendingThreeBandDriveCabinetIRRebuild) {
+      throw new Error("A staged FIR must leave active playback and its current chain unchanged until Stop.");
+    }
+    stopSource(false);
+
+    const captureBufferForRebuild = captureBuffer instanceof Float32Array
+      ? captureBuffer.buffer : captureBuffer;
+    const previousPendingProcessorOptions = pendingProcessorOptions;
+    pendingProcessorOptions = {
+      enabled: previousEffectState,
+      parameters: DEFAULT_PARAMETERS,
+      captureBuffer: captureBufferForRebuild,
+      captureControl: captureView.buffer,
+    };
+    try {
+      await startPlayback();
+      stopSource(false);
+    } finally {
+      pendingProcessorOptions = previousPendingProcessorOptions;
+    }
+    originalWorkletNode = workletNode;
+    const firReady = await processorReady;
+    originalWorkletNode.port.addEventListener("message", onReady);
+    const firInitialMemoryBytes = Number(
+      firReady.effectMemoryBytes?.[effectIndex],
+    ) || 0;
+    if (firReady.threeBandDriveCabinetIRTapCount !== 512 ||
+        firReady.threeBandDriveLatencyFrames !== 13 ||
+        firReady.threeBandDriveTargetLatencyFrames !== 13 ||
+        firInitialMemoryBytes <= noIrEffectMemoryBytes ||
+        !threeBandDriveCabinetIrStatus.value.includes("target 13 frames") ||
+        pendingThreeBandDriveCabinetIRRebuild) {
+      throw new Error(`The selected WAV did not install its bounded FIR before Play: ${JSON.stringify({
+        taps: firReady.threeBandDriveCabinetIRTapCount,
+        latencyFrames: firReady.threeBandDriveLatencyFrames,
+        noIrEffectMemoryBytes,
+        firInitialMemoryBytes,
+        status: threeBandDriveCabinetIrStatus.value,
+        pendingThreeBandDriveCabinetIRRebuild,
+      })}`);
+    }
+
+    const fourXBypassed = await captureLocal(false, fourX);
+    const fourXActive = await captureLocal(true, fourX);
+    const fourXDifferenceRms = differenceRms(fourXActive, fourXBypassed);
+    const fourXFirstFrame = strongestFrame(fourXBypassed, 256,
+      Math.min(reference.frames - 512, Math.floor(reference.frames * 0.45)));
+    const fourXSecondFrame = strongestFrame(fourXBypassed,
+      Math.min(reference.frames - 512,
+        fourXFirstFrame.frame + Math.floor(audioContext.sampleRate * 0.16)),
+      reference.frames - 256,
+    );
+    const fourXLeadingFrames = (() => {
+      let frame = 0;
+      for (; frame < decodedAudio.length; frame += 1) {
+        if (Array.from({ length: reference.channels }, (_, channel) =>
+          decodedAudio.getChannelData(channel)[frame]).some((sample) =>
+            Math.abs(sample) > 1e-6)) break;
+      }
+      return frame;
+    })();
+    const fourXFirstSampleCount = Math.max(
+      1, fourXFirstFrame.frame - fourXLeadingFrames,
+    ) * reference.channels;
+    const fourXSecondSampleCount = Math.max(
+      fourXFirstSampleCount + 128 * reference.channels,
+      fourXSecondFrame.frame - fourXLeadingFrames,
+    ) * reference.channels;
+    const fourXSwitched = await captureBothSwitches(
+      fourXFirstSampleCount, fourXSecondSampleCount,
+    );
+    const fourXTransitionReferenceSteps = fourXSwitched.switchFrames.map(
+      (frame, index) => maxStep(index === 0 ? fourXActive : fourXBypassed,
+        frame - 128, frame + 384),
+    );
+    const fourXSwitchStep = Math.max(...fourXSwitched.switchFrames.map(
+      (frame) => maxStep(fourXSwitched.output, frame - 128, frame + 384),
+    ));
+    const fourXSwitchLimit = Math.max(...fourXTransitionReferenceSteps) + 0.02;
+    if (fourXDifferenceRms <= 1e-5 || fourXSwitchStep > fourXSwitchLimit ||
+        fourXSwitched.workletRestarted || workletNode !== originalWorkletNode ||
+        readyMessages !== 0) {
+      throw new Error(`The imported FIR changed 4x output or live-switch continuity: ${JSON.stringify({
+        fourXDifferenceRms,
+        switchFrames: fourXSwitched.switchFrames,
+        switchStep: fourXSwitchStep,
+        transitionReferenceSteps: fourXTransitionReferenceSteps,
+        switchLimit: fourXSwitchLimit,
+        workletRestarted: fourXSwitched.workletRestarted,
+        readyMessages,
+      })}`);
+    }
+    setParameters(neutral);
+    await waitForWorkletBarrier(
+      originalWorkletNode.port,
+      `three-band-drive-cabinet-ir-1x-ready-${++barrierSequence}`,
+    );
+    const oneXMemory = await readMemory();
+    if (oneXMemory.threeBandDriveTargetLatencyFrames !== 1 ||
+        !threeBandDriveCabinetIrStatus.value.includes("target 1 frame (0.021 ms)")) {
+      throw new Error(`The imported FIR status did not follow the 4x-to-1x latency change: ${JSON.stringify({
+        oneXMemory,
+        status: threeBandDriveCabinetIrStatus.value,
+      })}`);
+    }
+
+    const bypassed = await captureLocal(false, neutral);
+    const active = await captureLocal(true, neutral);
+    const difference = differenceRms(active, bypassed);
+    await setBlockMix(100);
+    const memoryBeforeSwitches = await readMemory();
+    const firstFrame = strongestFrame(bypassed, 256,
+      Math.min(reference.frames - 512, Math.floor(reference.frames * 0.45)));
+    const secondFrame = strongestFrame(bypassed,
+      Math.min(reference.frames - 512,
+        firstFrame.frame + Math.floor(audioContext.sampleRate * 0.16)),
+      reference.frames - 256,
+    );
+    const leadingFrames = (() => {
+      let frame = 0;
+      for (; frame < decodedAudio.length; frame += 1) {
+        if (Array.from({ length: reference.channels }, (_, channel) =>
+          decodedAudio.getChannelData(channel)[frame]).some((sample) =>
+            Math.abs(sample) > 1e-6)) break;
+      }
+      return frame;
+    })();
+    const firstSampleCount = Math.max(1, firstFrame.frame - leadingFrames) *
+      reference.channels;
+    const secondSampleCount = Math.max(
+      firstSampleCount + 128 * reference.channels,
+      secondFrame.frame - leadingFrames,
+    ) * reference.channels;
+    const switched = await captureBothSwitches(firstSampleCount, secondSampleCount);
+    const transitionReferenceSteps = switched.switchFrames.map((frame, index) =>
+      maxStep(index === 0 ? active : bypassed, frame - 128, frame + 384));
+    const switchStepDetails = switched.switchFrames.map((frame) => {
+      let maximum = { step: 0, frame: 0, previous: 0, current: 0 };
+      const first = Math.max(1, frame - 128);
+      const last = Math.min(reference.frames - 1, frame + 384);
+      for (let currentFrame = first; currentFrame <= last; currentFrame += 1) {
+        const index = currentFrame * reference.channels;
+        const previous = switched.output[index - reference.channels];
+        const current = switched.output[index];
+        const step = Math.abs(current - previous);
+        if (step > maximum.step) {
+          maximum = { step, frame: currentFrame, previous, current };
+        }
+      }
+      return maximum;
+    });
+    const switchStep = Math.max(...switchStepDetails.map(({ step }) => step));
+    const switchLimit = Math.max(...transitionReferenceSteps) + 0.02;
+    const surroundingRms = switched.switchFrames.map((frame) => ({
+      before: rms(switched.output, Math.max(0, frame - 128), frame),
+      after: rms(switched.output, frame + 256, frame + 384),
+    }));
+    const transitionSamples = switched.switchFrames.map((frame) => ({
+      frame,
+      samples: Array.from({ length: 9 }, (_, index) => {
+        const sampleFrame = frame - 4 + index;
+        const sampleIndex = sampleFrame * reference.channels;
+        return {
+          sampleFrame,
+          switched: switched.output[sampleIndex],
+          active: active[sampleIndex],
+          bypassed: bypassed[sampleIndex],
+        };
+      }),
+    }));
+    const memoryAfterSwitches = await readMemory();
+    const callbackLoad = callbackBudget(firReady);
+    if (firstFrame.energy <= 1e-5 || secondFrame.energy <= 1e-5 ||
+        fourXDifferenceRms <= 1e-5 || difference <= 1e-5 ||
+        switchStep > switchLimit ||
+        surroundingRms.some(({ before, after }) => before <= 1e-5 || after <= 1e-5) ||
+        workletNode !== originalWorkletNode || readyMessages !== 0 ||
+        memoryBeforeSwitches.bytes !== memoryAfterSwitches.bytes ||
+        memoryBeforeSwitches.chainMemoryBytes !== memoryAfterSwitches.chainMemoryBytes ||
+        memoryBeforeSwitches.wasmMemoryBytes !== memoryAfterSwitches.wasmMemoryBytes) {
+      throw new Error(`The imported FIR changed output, switching continuity, or prepared memory: ${JSON.stringify({
+        fourXDifferenceRms,
+        difference,
+        switchFrames: switched.switchFrames,
+        switchStepDetails,
+        transitionSamples,
+        transitionReferenceSteps,
+        switchLimit,
+        surroundingRms,
+        readyMessages,
+        memoryBeforeSwitches,
+        memoryAfterSwitches,
+        callbackLoad,
+      })}`);
+    }
+    return {
+      import: "synthetic local mono float32 WAV through the browser file importer",
+      stagedDuringPlayback: true,
+      currentChainUnchangedUntilStop: true,
+      installedByNextPlay: true,
+      tapCount: firReady.threeBandDriveCabinetIRTapCount,
+      fourXLatencyFrames: firReady.threeBandDriveLatencyFrames,
+      oneXLatencyFrames: oneXMemory.threeBandDriveTargetLatencyFrames,
+      oneXLatencyWhileTransitioningFrames:
+        oneXMemory.threeBandDriveLatencyFrames,
+      latencyStatusUpdated: true,
+      effectMemoryBytesWithoutIr: noIrEffectMemoryBytes,
+      effectMemoryBytesWithIr: firInitialMemoryBytes,
+      fourXDifferenceRms,
+      oneXDifferenceRms: difference,
+      fourXLiveOnOffSwitch: {
+        frames: fourXSwitched.switchFrames,
+        maximumStep: fourXSwitchStep,
+        transitionReferenceSteps: fourXTransitionReferenceSteps,
+        maximumAllowedStep: fourXSwitchLimit,
+        workletRestarted: fourXSwitched.workletRestarted,
+      },
+      liveOnOffSwitch: {
+        frames: switched.switchFrames,
+        maximumStep: switchStep,
+        transitionReferenceSteps,
+        maximumAllowedStep: switchLimit,
+        surroundingRms,
+        workletRestarted: false,
+        memoryStable: memoryBeforeSwitches.bytes === memoryAfterSwitches.bytes &&
+          memoryBeforeSwitches.chainMemoryBytes ===
+            memoryAfterSwitches.chainMemoryBytes &&
+          memoryBeforeSwitches.wasmMemoryBytes ===
+            memoryAfterSwitches.wasmMemoryBytes,
+      },
+      callbackBudget: callbackLoad,
+      presetPersistence: false,
+    };
+  };
 
   try {
     const ready = await processorReady;
@@ -35284,13 +35678,18 @@ async function runThreeBandDriveBrowserSmokeTest(reference, captureView, capture
         [...threeBandDriveControls[14].options].map((option) => option.value).join(",") !== "0,1,4" ||
         [...threeBandDriveControls[15].options].map((option) => option.value).join(",") !== "1,4" ||
         !document.querySelector("[data-three-band-drive-note]")?.textContent
-          .includes("not ToneGrid TRI-DRIVE parity")) {
-      throw new Error("Three-Band Drive must expose bounded controls and its authored-design qualification.");
+          .includes("not ToneGrid TRI-DRIVE parity") ||
+        !document.querySelector("[data-three-band-drive-ir-note]")?.textContent
+          .includes("preset persistence") ||
+        !threeBandDriveCabinetIrFile || !threeBandDriveCabinetIrClear ||
+        !threeBandDriveCabinetIrStatus) {
+      throw new Error("Three-Band Drive must expose bounded controls, qualified cabinet import, and its authored-design note.");
     }
     effectCategoryFilter.value = "drive";
     effectSearch.value = "three-band drive";
     updateEffectBrowser();
     if (row.hidden) throw new Error("The Drive & fuzz picker cannot find Three-Band Drive.");
+    if (cabinetIrOnly) return await runCabinetIrOnly();
     await setBlockMix(100);
     await audioContext.resume();
     stopSource(false);
@@ -35346,7 +35745,7 @@ async function runThreeBandDriveBrowserSmokeTest(reference, captureView, capture
         }
       }
     }
-    if (blockMixMaximumError > 3e-5) {
+    if (!cabinetIrOnly && blockMixMaximumError > 3e-5) {
       throw new Error(`Three-Band Drive 50% Mix dry alignment error is ${blockMixMaximumError}: ${JSON.stringify(blockMixMaximumErrorDetail)}.`);
     }
     await setBlockMix(100);
@@ -35434,6 +35833,119 @@ async function runThreeBandDriveBrowserSmokeTest(reference, captureView, capture
         surroundingRms, readyMessages, memoryBeforeSwitches, memoryAfterSwitches,
       })}`);
     }
+    await stageThreeBandDriveCabinetIRFile(
+      makeThreeBandDriveCabinetIrTestFile(audioContext.sampleRate),
+    );
+    const captureBufferForRebuild = captureBuffer instanceof Float32Array
+      ? captureBuffer.buffer : captureBuffer;
+    const previousPendingProcessorOptions = pendingProcessorOptions;
+    pendingProcessorOptions = {
+      enabled: previousEffectState,
+      parameters: DEFAULT_PARAMETERS,
+      captureBuffer: captureBufferForRebuild,
+      captureControl: captureView.buffer,
+    };
+    try {
+      await startPlayback();
+      stopSource(false);
+    } finally {
+      pendingProcessorOptions = previousPendingProcessorOptions;
+    }
+    originalWorkletNode = workletNode;
+    const firReady = await processorReady;
+    originalWorkletNode.port.addEventListener("message", onReady);
+    const firInitialMemoryBytes = Number(
+      firReady.effectMemoryBytes?.[effectIndex],
+    ) || 0;
+    const expectedFirLatencyFrames = 1 +
+      (Number(DEFAULT_PARAMETERS.threeBandDrive[15]) === 4 ? 12 : 0);
+    if (firReady.threeBandDriveCabinetIRTapCount !== 512 ||
+        firReady.threeBandDriveLatencyFrames !== expectedFirLatencyFrames ||
+        firInitialMemoryBytes <= noIrEffectMemoryBytes ||
+        !threeBandDriveCabinetIrStatus.value.includes("512 taps") ||
+        pendingThreeBandDriveCabinetIRRebuild) {
+      throw new Error(`The selected WAV did not install its bounded FIR before playback: ${JSON.stringify({
+        taps: firReady.threeBandDriveCabinetIRTapCount,
+        latencyFrames: firReady.threeBandDriveLatencyFrames,
+        expectedFirLatencyFrames,
+        noIrEffectMemoryBytes,
+        firInitialMemoryBytes,
+        status: threeBandDriveCabinetIrStatus.value,
+        pendingThreeBandDriveCabinetIRRebuild,
+      })}`);
+    }
+    await setBlockMix(100);
+    const irBypassed = await captureLocal(false, neutral);
+    const irActive = await captureLocal(true, neutral);
+    const irDifferenceRms = differenceRms(irActive, irBypassed);
+    const updatedIrLatencyVisible =
+      threeBandDriveCabinetIrStatus.value.includes("1 frames (0.021 ms)");
+    const irMemoryBeforeSwitches = await readMemory();
+    await setBlockMix(cabinetIrOnly ? 100 : 50);
+    const irSwitched = await captureBothSwitches(firstSampleCount, secondSampleCount);
+    const irSwitchStep = Math.max(...irSwitched.switchFrames.map((frame) =>
+      maxStep(irSwitched.output, frame - 128, frame + 384)));
+    const irTransitionReferenceSteps = irSwitched.switchFrames.map(
+      (frame, index) => maxStep(index === 0 ? irActive : irBypassed,
+        frame - 128, frame + 384),
+    );
+    const irSwitchLimit = Math.max(...irTransitionReferenceSteps) + 0.02;
+    const irSwitchSurroundingRms = irSwitched.switchFrames.map((frame) => ({
+      before: rms(irSwitched.output, Math.max(0, frame - 128), frame),
+      after: rms(irSwitched.output, frame + 256, frame + 384),
+    }));
+    const irMemoryAfterSwitches = await readMemory();
+    const irCallbackBudget = callbackBudget(firReady);
+    if (rms(irBypassed) <= 1e-5 || rms(irActive) <= 1e-5 ||
+        irDifferenceRms <= 1e-5 || !updatedIrLatencyVisible ||
+        irSwitchStep > irSwitchLimit ||
+        irSwitchSurroundingRms.some(({ before, after }) =>
+          before <= 1e-5 || after <= 1e-5) ||
+        workletNode !== originalWorkletNode || readyMessages !== 0 ||
+        irMemoryBeforeSwitches.bytes !== irMemoryAfterSwitches.bytes ||
+        irMemoryBeforeSwitches.chainMemoryBytes !==
+          irMemoryAfterSwitches.chainMemoryBytes ||
+        irMemoryBeforeSwitches.wasmMemoryBytes !==
+          irMemoryAfterSwitches.wasmMemoryBytes) {
+      throw new Error(`The imported FIR changed no-gap switching, output, or prepared memory: ${JSON.stringify({
+        irDifferenceRms,
+        irSwitchFrames: irSwitched.switchFrames,
+        irSwitchStep,
+        irTransitionReferenceSteps,
+        irSwitchLimit,
+        updatedIrLatencyVisible,
+        irSwitchSurroundingRms,
+        readyMessages,
+        irMemoryBeforeSwitches,
+        irMemoryAfterSwitches,
+        irCallbackBudget,
+      })}`);
+    }
+    customCabinetIrSmoke = {
+      input: "synthetic local mono float32 WAV through the normal browser file importer",
+      tapCount: firReady.threeBandDriveCabinetIRTapCount,
+      fixedLatencyFrames: firReady.threeBandDriveLatencyFrames,
+      fixedLatencyMs: firReady.threeBandDriveLatencyFrames *
+        1000 / audioContext.sampleRate,
+      effectMemoryBytesWithoutIr: noIrEffectMemoryBytes,
+      effectMemoryBytesWithIr: firInitialMemoryBytes,
+      activeDifferenceRms: irDifferenceRms,
+      liveOnOffSwitch: {
+        frames: irSwitched.switchFrames,
+        maximumStep: irSwitchStep,
+        transitionReferenceSteps: irTransitionReferenceSteps,
+        maximumAllowedStep: irSwitchLimit,
+        surroundingRms: irSwitchSurroundingRms,
+        workletRestarted: false,
+        memoryStable: irMemoryBeforeSwitches.bytes ===
+          irMemoryAfterSwitches.bytes &&
+          irMemoryBeforeSwitches.chainMemoryBytes ===
+          irMemoryAfterSwitches.chainMemoryBytes &&
+          irMemoryBeforeSwitches.wasmMemoryBytes ===
+          irMemoryAfterSwitches.wasmMemoryBytes,
+      },
+      callbackBudget: irCallbackBudget,
+    };
     return {
       effectIndex,
       category: "Drive & fuzz",
@@ -35467,6 +35979,7 @@ async function runThreeBandDriveBrowserSmokeTest(reference, captureView, capture
           memoryBeforeSwitches.wasmMemoryBytes === memoryAfterSwitches.wasmMemoryBytes,
       },
       callbackBudget: callbackLoad,
+      customCabinetIr: customCabinetIrSmoke,
       nativeProcessAllocations: 0,
       memoryBeforeSwitches,
       memoryAfterSwitches,
@@ -35496,6 +36009,28 @@ async function runThreeBandDriveBrowserSmokeTest(reference, captureView, capture
     updateEffectBrowser();
     workletNode?.port.postMessage({ type: "reset" });
     workletNode?.port.postMessage({ type: "capture-reset" });
+    if (threeBandDriveCabinetIR !== previousCabinetIR) {
+      threeBandDriveCabinetIR = previousCabinetIR;
+      pendingThreeBandDriveCabinetIRRebuild = true;
+      threeBandDriveCabinetIrClear.disabled = !previousCabinetIR;
+      try {
+        await setupProcessor({
+          enabled: previousEffectState,
+          parameters: DEFAULT_PARAMETERS,
+          captureBuffer: captureBuffer instanceof Float32Array
+            ? captureBuffer.buffer : captureBuffer,
+          captureControl: captureView.buffer,
+        });
+        pendingThreeBandDriveCabinetIRRebuild = previousCabinetIRRebuild;
+      } catch (error) {
+        pendingThreeBandDriveCabinetIRRebuild = true;
+        setAudioStatus(
+          `Could not restore the previous cabinet FIR chain: ${error instanceof Error ? error.message : String(error)}`,
+          "error",
+        );
+        throw error;
+      }
+    }
   }
 }
 
@@ -68674,10 +69209,17 @@ async function runBrowserSelfTest() {
         document.title = "PASS · Chamber Reverb browser test";
         return;
       }
-      if (new URLSearchParams(location.search).get("selftest") === "three-band-drive") {
-        testResult.textContent = "Playing local Guitar-TECHS DI through project-authored Three-Band Drive and checking live switching…";
+      const threeBandDriveSelfTest =
+        new URLSearchParams(location.search).get("selftest");
+      if (threeBandDriveSelfTest === "three-band-drive" ||
+          threeBandDriveSelfTest === "three-band-drive-cabinet-ir") {
+        const cabinetIrOnly =
+          threeBandDriveSelfTest === "three-band-drive-cabinet-ir";
+        testResult.textContent = cabinetIrOnly
+          ? "Importing a local cabinet FIR and starting a fresh WASM chain…"
+          : "Playing local Guitar-TECHS DI through project-authored Three-Band Drive and checking live switching…";
         const smoke = await runThreeBandDriveBrowserSmokeTest(
-          reference, captureView, captureBuffer,
+          reference, captureView, captureBuffer, { cabinetIrOnly },
         );
         testResult.dataset.status = "passed";
         testResult.textContent = JSON.stringify({

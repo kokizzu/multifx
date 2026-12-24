@@ -793,6 +793,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       capacityFrames: 0,
     };
     this.primeRigWidthPercent = Number(config.primeRigWidthPercent ?? 100);
+    this.threeBandDriveCabinetIRTapCount = 0;
     this.outputDspSettings = config.parameters?.outputDsp ||
       DEFAULT_OUTPUT_DSP_SETTINGS;
     this.multibandCompressorValues =
@@ -879,6 +880,31 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           message: `WASM Prime Rig Width self-test failed (${primeRigWidthSelfTest}).`,
         });
         return;
+      }
+      const cabinetIrCoefficients = config.threeBandDriveCabinetIR;
+      if (cabinetIrCoefficients !== null && cabinetIrCoefficients !== undefined) {
+        if (!(cabinetIrCoefficients instanceof Float32Array) ||
+            cabinetIrCoefficients.length < 1 ||
+            cabinetIrCoefficients.length > 512) {
+          throw new Error("Three-Band Drive cabinet IR must contain 1–512 Float32 taps.");
+        }
+        const byteLength = cabinetIrCoefficients.byteLength;
+        const pointer = module._malloc(byteLength);
+        if (!pointer) {
+          throw new Error("WASM could not allocate temporary memory for the cabinet IR.");
+        }
+        try {
+          module.HEAPF32.set(cabinetIrCoefficients, pointer >>> 2);
+          const accepted = module._tf_chain_set_three_band_drive_custom_cabinet_ir(
+            this.chain, pointer, cabinetIrCoefficients.length,
+          );
+          if (accepted !== 1) {
+            throw new Error("Three-Band Drive rejected this cabinet IR; the 180 Hz group-delay check or supported coefficient bounds failed.");
+          }
+          this.threeBandDriveCabinetIRTapCount = cabinetIrCoefficients.length;
+        } finally {
+          module._free(pointer);
+        }
       }
       this.inputIndex = module._tf_chain_input_buffer(this.chain) >>> 2;
       this.workIndex = module._tf_chain_work_buffer(this.chain) >>> 2;
@@ -1527,6 +1553,12 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         parallelRoutingTest: true,
         indexCapacitySelfTest,
         effectMemoryBytes,
+        threeBandDriveCabinetIRTapCount:
+          this.threeBandDriveCabinetIRTapCount,
+        threeBandDriveLatencyFrames:
+          module._tf_chain_three_band_drive_latency_frames(this.chain),
+        threeBandDriveTargetLatencyFrames:
+          module._tf_chain_three_band_drive_target_latency_frames(this.chain),
         tunerMemoryBytes: module._tf_chain_tuner_memory_bytes(this.chain),
         outputDspMemoryBytes: module._tf_chain_output_dsp_memory_bytes(this.chain),
         primeRigWidthMemoryBytes:
@@ -3442,6 +3474,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         bytes,
         threeBandDriveLatencyFrames: index === 163 && this.module && this.chain
           ? this.module._tf_chain_three_band_drive_latency_frames(this.chain)
+          : 0,
+        threeBandDriveTargetLatencyFrames: index === 163 && this.module && this.chain
+          ? this.module._tf_chain_three_band_drive_target_latency_frames(this.chain)
           : 0,
         chainMemoryBytes: this.module && this.chain
           ? this.module._tf_chain_memory_bytes(this.chain) : 0,
@@ -6003,6 +6038,14 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.configureDattorroReverb(message.value);
     } else if (message.type === "three-band-drive" && this.ready) {
       this.configureThreeBandDrive(message.value);
+      this.port.postMessage({
+        type: "three-band-drive-latency",
+        tapCount: this.threeBandDriveCabinetIRTapCount,
+        latencyFrames:
+          this.module._tf_chain_three_band_drive_latency_frames(this.chain),
+        targetLatencyFrames:
+          this.module._tf_chain_three_band_drive_target_latency_frames(this.chain),
+      });
     } else if (message.type === "stereo-crossover" && this.ready) {
       this.configureStereoCrossover(message.value);
     } else if (message.type === "convolution-reverb" && this.ready) {

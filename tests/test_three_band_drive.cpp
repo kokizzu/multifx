@@ -13,6 +13,7 @@
 #include <new>
 #include <span>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 namespace {
@@ -366,11 +367,15 @@ void test_independent_mid_and_high_characters() {
 void test_oversampling_quality_is_opt_in_and_reports_latency() {
     tabletfx::ThreeBandDrive drive(48000.0F, 1U);
     auto parameters = drive.parameters();
-    require(!parameters.oversampling_4x && drive.fixed_latency_frames() == 0U,
+    require(!parameters.oversampling_4x && drive.fixed_latency_frames() == 0U &&
+                drive.target_latency_frames() == 0U,
             "the default path must stay base-rate with zero added latency");
 
     parameters.oversampling_4x = true;
     drive.set_parameters(parameters);
+    require(drive.target_latency_frames() ==
+                tabletfx::ThreeBandDrive::kOversamplingLatencyFrames,
+            "the configured 4x path must report its target latency immediately");
     std::vector<float> warmup(1024U, 0.0F);
     drive.process(warmup, 1U);
     require(drive.fixed_latency_frames() ==
@@ -957,6 +962,9 @@ void test_custom_cabinet_ir_aligns_low_dry_and_bypass_latency() {
 
     parameters.oversampling_4x = true;
     effect.set_parameters(parameters);
+    require(effect.target_latency_frames() ==
+                2U + ThreeBandDrive::kOversamplingLatencyFrames,
+            "custom FIR and 4x target latency must add before the quality ramp");
     effect.reset();
     require(effect.fixed_latency_frames() ==
                 2U + ThreeBandDrive::kOversamplingLatencyFrames,
@@ -993,6 +1001,7 @@ void test_custom_cabinet_ir_chunking_and_bypass_reenable_continuity() {
     constexpr std::size_t frame_count = 4096U;
     const std::array<float, 9U> coefficients{{0.74F, 0.16F, 0.08F,
         0.04F, 0.025F, 0.016F, 0.01F, 0.006F, 0.003F}};
+    const std::array<float, 3U> switch_coefficients{{0.25F, 0.5F, 0.25F}};
     ThreeBandDrive whole(sample_rate, 2U);
     ThreeBandDrive chunked(sample_rate, 2U);
     require(whole.set_custom_cabinet_ir(coefficients) &&
@@ -1031,12 +1040,32 @@ void test_custom_cabinet_ir_chunking_and_bypass_reenable_continuity() {
             "stereo FIR state must be invariant to callback partitioning");
 
     ThreeBandDrive switching(sample_rate, 1U);
-    require(switching.set_custom_cabinet_ir(coefficients),
+    require(switching.set_custom_cabinet_ir(switch_coefficients),
             "switching fixture must load its custom FIR");
     auto switching_parameters = switching.parameters();
     switching_parameters.custom_cabinet_ir_enabled = true;
     switching.set_parameters(switching_parameters);
     switching.reset();
+    require(switching.fixed_latency_frames() == 1U,
+            "the switch regression must exercise a one-frame aligned FIR path");
+
+    ThreeBandDrive active_reference(sample_rate, 1U);
+    require(active_reference.set_custom_cabinet_ir(switch_coefficients),
+            "active switch reference must load its custom FIR");
+    auto active_parameters = active_reference.parameters();
+    active_parameters.custom_cabinet_ir_enabled = true;
+    active_reference.set_parameters(active_parameters);
+    active_reference.reset();
+    ThreeBandDrive bypass_reference(sample_rate, 1U);
+    require(bypass_reference.set_custom_cabinet_ir(switch_coefficients),
+            "bypass switch reference must load its custom FIR");
+    bypass_reference.set_parameters(active_parameters);
+    bypass_reference.reset();
+    auto active_audio = sine(sample_rate, 440.0F, frame_count, 0.32F);
+    auto bypass_audio = active_audio;
+    active_reference.process(active_audio, 1U);
+    bypass_reference.process_bypassed(bypass_audio, 1U);
+
     tabletfx::audio::RealtimeEffectChain chain;
     require(chain.add(switching, true),
             "switching fixture must enter the real-time chain");
@@ -1058,20 +1087,143 @@ void test_custom_cabinet_ir_chunking_and_bypass_reenable_continuity() {
     process_blocks(1536U, frame_count);
 
     float maximum_step = 0.0F;
+    std::size_t maximum_step_frame = 0U;
     for (std::size_t frame = 513U; frame < audio.size(); ++frame) {
-        maximum_step = std::max(maximum_step,
-            std::abs(audio[frame] - audio[frame - 1U]));
+        const float step = std::abs(audio[frame] - audio[frame - 1U]);
+        if (step > maximum_step) {
+            maximum_step = step;
+            maximum_step_frame = frame;
+        }
     }
     float minimum_window_rms = std::numeric_limits<float>::max();
     for (std::size_t first = 512U; first + 64U <= audio.size(); ++first) {
         minimum_window_rms = std::min(minimum_window_rms,
             rms(std::span<const float>(audio).subspan(first, 64U), 0U));
     }
-    require(maximum_step < 0.12F && minimum_window_rms > 0.02F &&
-                std::all_of(audio.begin(), audio.end(), [](const float sample) {
-                    return std::isfinite(sample);
-                }),
-            "bypass and re-enable must remain finite, audible, and free of an output gap");
+    if (maximum_step >= 0.12F) {
+        throw std::runtime_error(
+            "bypass and re-enable must not create a large output step: " +
+            std::to_string(maximum_step) + " at frame " +
+            std::to_string(maximum_step_frame) + " (1023=" +
+            std::to_string(audio[1023U]) + ", 1024=" +
+            std::to_string(audio[1024U]) + ", 1025=" +
+            std::to_string(audio[1025U]) + ", 1026=" +
+            std::to_string(audio[1026U]) + ")");
+    }
+    require(minimum_window_rms > 0.02F,
+            "bypass and re-enable must not create a silent output gap");
+    require(std::all_of(audio.begin(), audio.end(), [](const float sample) {
+                return std::isfinite(sample);
+            }),
+            "bypass and re-enable output must remain finite");
+
+    const auto maximum_step_in = [](std::span<const float> samples,
+                                    const std::size_t first,
+                                    const std::size_t last) {
+        float maximum = 0.0F;
+        for (std::size_t frame = std::max<std::size_t>(1U, first);
+             frame < std::min(samples.size(), last); ++frame) {
+            maximum = std::max(maximum,
+                std::abs(samples[frame] - samples[frame - 1U]));
+        }
+        return maximum;
+    };
+    for (const std::size_t boundary : {1024U, 1536U}) {
+        const float reference_step = std::max(
+            maximum_step_in(active_audio, boundary - 128U, boundary + 128U),
+            maximum_step_in(bypass_audio, boundary - 128U, boundary + 128U));
+        const float switched_step = maximum_step_in(
+            audio, boundary - 128U, boundary + 128U);
+        require(switched_step <= reference_step + 0.02F,
+                "custom FIR enable and bypass must not add a switching click over the aligned reference paths");
+    }
+}
+
+void test_custom_cabinet_ir_oversampled_switch_stays_gapless() {
+    using tabletfx::ThreeBandDrive;
+    constexpr float sample_rate = 48000.0F;
+    constexpr std::size_t frame_count = 4096U;
+    constexpr std::array<float, 3U> coefficients{{0.25F, 0.5F, 0.25F}};
+
+    ThreeBandDrive switching(sample_rate, 1U);
+    require(switching.set_custom_cabinet_ir(coefficients),
+            "4x switch fixture must load its FIR");
+    auto parameters = switching.parameters();
+    parameters.custom_cabinet_ir_enabled = true;
+    parameters.oversampling_4x = true;
+    switching.set_parameters(parameters);
+    switching.reset();
+    require(switching.fixed_latency_frames() == 13U,
+            "4x switch fixture must use the FIR plus oversampling latency");
+
+    ThreeBandDrive active_reference(sample_rate, 1U);
+    require(active_reference.set_custom_cabinet_ir(coefficients),
+            "4x active reference must load its FIR");
+    auto active_parameters = active_reference.parameters();
+    active_parameters.custom_cabinet_ir_enabled = true;
+    active_parameters.oversampling_4x = true;
+    active_reference.set_parameters(active_parameters);
+    auto active_audio = sine(sample_rate, 440.0F, frame_count, 0.32F);
+    active_reference.process(active_audio, 1U);
+
+    ThreeBandDrive bypass_reference(sample_rate, 1U);
+    require(bypass_reference.set_custom_cabinet_ir(coefficients),
+            "4x bypass reference must load its FIR");
+    bypass_reference.set_parameters(active_parameters);
+    auto bypass_audio = sine(sample_rate, 440.0F, frame_count, 0.32F);
+    bypass_reference.process_bypassed(bypass_audio, 1U);
+
+    tabletfx::audio::RealtimeEffectChain chain;
+    require(chain.add(switching, false),
+            "4x switch fixture must enter the chain bypassed");
+    auto audio = sine(sample_rate, 440.0F, frame_count, 0.32F);
+    std::array<float, 128U> dry_scratch{};
+    const auto process_blocks = [&](const std::size_t begin,
+                                    const std::size_t end) {
+        for (std::size_t first = begin; first < end; first += 128U) {
+            require(chain.process(
+                        std::span<float>(audio).subspan(first, 128U), 1U,
+                        dry_scratch),
+                    "4x switch fixture must process each callback");
+        }
+    };
+    process_blocks(0U, 1024U);
+    require(chain.set_enabled(0U, true), "4x path must enable");
+    process_blocks(1024U, 2048U);
+    require(chain.set_enabled(0U, false), "4x path must bypass");
+    process_blocks(2048U, 3072U);
+    require(chain.set_enabled(0U, true), "4x path must re-enable");
+    process_blocks(3072U, frame_count);
+
+    const auto maximum_step_in = [](std::span<const float> samples,
+                                    const std::size_t first,
+                                    const std::size_t last) {
+        float maximum = 0.0F;
+        for (std::size_t frame = std::max<std::size_t>(1U, first);
+             frame < std::min(samples.size(), last); ++frame) {
+            maximum = std::max(maximum,
+                std::abs(samples[frame] - samples[frame - 1U]));
+        }
+        return maximum;
+    };
+    for (const std::size_t boundary : {1024U, 2048U, 3072U}) {
+        const float reference_step = std::max(
+            maximum_step_in(active_audio, boundary - 128U, boundary + 128U),
+            maximum_step_in(bypass_audio, boundary - 128U, boundary + 128U));
+        const float switched_step = maximum_step_in(
+            audio, boundary - 128U, boundary + 128U);
+        if (switched_step > reference_step + 0.02F) {
+            throw std::runtime_error(
+                "oversampled custom FIR switch exceeded its aligned reference at " +
+                std::to_string(boundary) + ": switched=" +
+                std::to_string(switched_step) + ", reference=" +
+                std::to_string(reference_step));
+        }
+    }
+    require(std::all_of(audio.begin(), audio.end(), [](const float sample) {
+                return std::isfinite(sample);
+            }),
+            "oversampled custom FIR switching output must remain finite");
 }
 
 void test_post_eq_is_flat_by_default_and_boosts_all_source_centers() {
@@ -1313,6 +1465,7 @@ int main() {
     test_custom_cabinet_ir_matches_scalar_impulse_reference();
     test_custom_cabinet_ir_aligns_low_dry_and_bypass_latency();
     test_custom_cabinet_ir_chunking_and_bypass_reenable_continuity();
+    test_custom_cabinet_ir_oversampled_switch_stays_gapless();
     test_post_eq_is_flat_by_default_and_boosts_all_source_centers();
     test_post_eq_bounds_chunking_and_stereo_isolation();
     test_post_eq_bypass_switch_is_gapless();

@@ -7,26 +7,29 @@
 
 namespace tabletfx::audio {
 
-// Corrects only the wet/output difference at an effect state boundary. The dry
-// input remains immediate, and the caller keeps control of bypass-tail policy.
+// Fades the wet/output difference at an effect state boundary by default. A
+// latency-bearing effect may opt into output anchoring when switching changes
+// its fixed delay relative to the dry/bypass path.
 class EffectSwitchTransition final {
 public:
     static constexpr std::size_t kFrames = 256U;
 
     void begin_block(std::span<const float> input, std::uint16_t channels,
-                     bool enabled) noexcept {
+                     bool enabled,
+                     bool align_to_output = false) noexcept {
         pending_ = false;
         if ((channels != 1U && channels != 2U) ||
             input.size() % channels != 0U) {
             return;
         }
-        const std::size_t frames = input.size() / channels;
-        if (frames == 0U) {
+        if (input.empty()) {
             return;
         }
 
+        const std::size_t frames = input.size() / channels;
         pending_channels_ = channels;
         pending_enabled_ = enabled;
+        pending_align_to_output_ = align_to_output;
         for (std::uint16_t channel = 0U; channel < channels; ++channel) {
             pending_first_input_[channel] = input[channel];
             pending_last_input_[channel] =
@@ -55,10 +58,16 @@ public:
             remaining_ = last_output_valid_ && last_channels_ == channels
                 ? kFrames : 0U;
             for (std::uint16_t channel = 0U; channel < channels; ++channel) {
-                correction_[channel] = remaining_ > 0U
-                    ? (last_output_[channel] - last_input_[channel]) -
-                          (output[channel] - pending_first_input_[channel])
-                    : 0.0F;
+                if (remaining_ == 0U) {
+                    correction_[channel] = 0.0F;
+                } else if (pending_align_to_output_) {
+                    correction_[channel] =
+                        last_output_[channel] - output[channel];
+                } else {
+                    correction_[channel] =
+                        (last_output_[channel] - last_input_[channel]) -
+                        (output[channel] - pending_first_input_[channel]);
+                }
             }
         }
 
@@ -108,6 +117,7 @@ private:
     std::uint16_t pending_channels_ = 0U;
     bool enabled_ = false;
     bool pending_enabled_ = false;
+    bool pending_align_to_output_ = false;
     bool initialized_ = false;
     bool last_output_valid_ = false;
     bool pending_ = false;

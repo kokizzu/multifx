@@ -95,6 +95,12 @@ public:
     // Effects with spillover can emit their stored tail while passing a bypassed
     // signal through. Other effects remain transparent while bypassed.
     virtual void process_bypassed(std::span<float>, std::uint16_t) noexcept {}
+    // Return true when enabling this effect changes its fixed delay relative
+    // to the dry/bypass path. The switch transition then anchors to the prior
+    // output while ordinary zero-latency effects retain an immediate dry path.
+    [[nodiscard]] virtual bool needs_output_anchored_switch() const noexcept {
+        return false;
+    }
     // Restart modulation phase without resetting the effect's other state.
     virtual void reset_modulation_phase() noexcept {}
     virtual void reset() noexcept {}

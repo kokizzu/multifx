@@ -1388,7 +1388,6 @@ public:
                 }
             }
             three_band_drive_enabled_ = enabled;
-            if (!enabled && three_band_drive_) three_band_drive_->reset();
             return true;
         }
         if (index == kReelDistortedIndex) {
@@ -1633,7 +1632,10 @@ public:
         auto audio_span = std::span<float>(audio, samples);
         auto& transition = effect_switch_transitions_[index];
         if (pipeline_effect || extra_effect) {
-            transition.begin_block(audio_span, channels_, stage_enabled(index));
+            transition.begin_block(
+                audio_span, channels_, stage_enabled(index),
+                index == kThreeBandDriveIndex && three_band_drive_ != nullptr &&
+                    three_band_drive_->needs_output_anchored_switch());
         }
         if (mix_stage) std::copy_n(audio, samples, scratch);
 
@@ -6670,10 +6672,44 @@ public:
         }
     }
 
+    [[nodiscard]] bool set_three_band_drive_custom_cabinet_ir(
+        const float* coefficients, const std::uint32_t tap_count) noexcept {
+        if (coefficients == nullptr || tap_count == 0U || tap_count > 512U ||
+            three_band_drive_enabled_ || three_band_drive_custom_ir_loaded_) {
+            return false;
+        }
+        try {
+            if (!three_band_drive_) {
+                three_band_drive_ = std::make_unique<
+                    tabletfx::ThreeBandDrive>(
+                        static_cast<float>(sample_rate_), channels_);
+                three_band_drive_->set_parameters(
+                    three_band_drive_parameters_);
+            }
+        } catch (...) {
+            return false;
+        }
+        if (!three_band_drive_->set_custom_cabinet_ir(
+                std::span<const float>(coefficients, tap_count))) {
+            return false;
+        }
+        three_band_drive_parameters_.custom_cabinet_ir_enabled = true;
+        three_band_drive_->set_parameters(three_band_drive_parameters_);
+        three_band_drive_custom_ir_loaded_ = true;
+        return true;
+    }
+
     [[nodiscard]] std::uint32_t three_band_drive_latency_frames()
         const noexcept {
         return three_band_drive_ ? static_cast<std::uint32_t>(
                                        three_band_drive_->fixed_latency_frames())
+                                 : 0U;
+    }
+
+    [[nodiscard]] std::uint32_t three_band_drive_target_latency_frames()
+        const noexcept {
+        return three_band_drive_ ? static_cast<std::uint32_t>(
+                                       three_band_drive_->target_latency_frames())
                                  : 0U;
     }
 
@@ -9512,6 +9548,7 @@ private:
     std::unique_ptr<tabletfx::ThreeBandDrive> three_band_drive_;
     tabletfx::ThreeBandDriveParameters three_band_drive_parameters_{};
     bool three_band_drive_enabled_ = false;
+    bool three_band_drive_custom_ir_loaded_ = false;
     std::unique_ptr<tabletfx::ReelDistorted> reel_distorted_;
     tabletfx::ReelDistortedParameters reel_distorted_parameters_{};
     bool reel_distorted_enabled_ = false;
@@ -11753,9 +11790,27 @@ TABLETFX_WASM_EXPORT void tf_chain_set_three_band_drive(
 }
 
 TABLETFX_WASM_EXPORT std::uint32_t
+tf_chain_set_three_band_drive_custom_cabinet_ir(
+    void* opaque, const float* coefficients,
+    const std::uint32_t tap_count) noexcept {
+    return opaque != nullptr &&
+                   as_chain(opaque)->set_three_band_drive_custom_cabinet_ir(
+                       coefficients, tap_count)
+               ? 1U
+               : 0U;
+}
+
+TABLETFX_WASM_EXPORT std::uint32_t
 tf_chain_three_band_drive_latency_frames(void* opaque) noexcept {
     return opaque != nullptr
                ? as_chain(opaque)->three_band_drive_latency_frames()
+               : 0U;
+}
+
+TABLETFX_WASM_EXPORT std::uint32_t
+tf_chain_three_band_drive_target_latency_frames(void* opaque) noexcept {
+    return opaque != nullptr
+               ? as_chain(opaque)->three_band_drive_target_latency_frames()
                : 0U;
 }
 

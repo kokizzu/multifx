@@ -362,7 +362,9 @@ def build_web() -> None:
         "_tf_chain_set_chamber_reverb",
         "_tf_chain_set_dattorro_reverb",
         "_tf_chain_set_three_band_drive",
+        "_tf_chain_set_three_band_drive_custom_cabinet_ir",
         "_tf_chain_three_band_drive_latency_frames",
+        "_tf_chain_three_band_drive_target_latency_frames",
         "_tf_chain_set_essex_vibe", "_tf_chain_set_studio_pan_delay",
         "_tf_chain_set_euclidean_delay",
         "_tf_chain_set_synth_texture_reverb",
@@ -3637,7 +3639,11 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         elif brit_viceroy_only:
             url = base_url + "/web/index.html?selftest=brit-viceroy"
         elif three_band_drive_only:
-            url = base_url + "/web/index.html?selftest=three-band-drive"
+            cabinet_ir_only = os.environ.get(
+                "TABLETFX_THREE_BAND_DRIVE_CABINET_IR_ONLY",
+            ) == "1"
+            mode = "three-band-drive-cabinet-ir" if cabinet_ir_only else "three-band-drive"
+            url = base_url + f"/web/index.html?selftest={mode}"
         elif greer_lightspeed_only:
             url = base_url + "/web/index.html?selftest=greer-lightspeed"
         elif grunt_boost_only:
@@ -4299,7 +4305,10 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             print("Focused project-authored Brit Viceroy browser/WASM local-Guitar-TECHS Play, control, live on/off continuity, and memory smoke passed (no Line 6/Marshall DSP, circuit, or sound parity claim).")
             print(json.dumps(report, indent=2))
         elif three_band_drive_only:
-            print("Focused project-authored Three-Band Drive browser/WASM local-Guitar-TECHS Play, parameter, live on/off continuity, memory, and callback-budget smoke passed (no ToneGrid TRI-DRIVE DSP/sound parity claim).")
+            if os.environ.get("TABLETFX_THREE_BAND_DRIVE_CABINET_IR_ONLY") == "1":
+                print("Focused local Three-Band Drive cabinet FIR WAV import, fresh WASM chain, prerecorded-guitar output, and live-switching smoke passed.")
+            else:
+                print("Focused project-authored Three-Band Drive browser/WASM local-Guitar-TECHS Play, parameter, live on/off continuity, memory, and callback-budget smoke passed (no ToneGrid TRI-DRIVE DSP/sound parity claim).")
             print(json.dumps(report, indent=2))
         elif greer_lightspeed_only:
             print("Focused project-authored Lightspeed browser/WASM local-guitar Play, control, and memory smoke passed (no Greer/Fender DSP or sound parity claim).")

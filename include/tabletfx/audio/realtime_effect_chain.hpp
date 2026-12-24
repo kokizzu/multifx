@@ -244,7 +244,8 @@ private:
             Stage& stage = stages_[index];
             const std::uint8_t state = stage_state[index];
             stage.transition.begin_block(
-                interleaved, channels, target_enabled[index]);
+                interleaved, channels, target_enabled[index],
+                stage.effect->needs_output_anchored_switch());
             if ((state & kEnabledStageFlag) != 0U) {
                 const std::uint8_t wet_percent =
                     static_cast<std::uint8_t>(state & kStageMixPercentMask);

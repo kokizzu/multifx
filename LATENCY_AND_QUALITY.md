@@ -8853,38 +8853,62 @@ replacing a previously loaded FIR. This is reference-frequency latency
 alignment, not full-band phase correction: phase and group delay may vary at
 other frequencies, and fractional-sample alignment is not implemented.
 
-The caller must set or clear coefficients while processing is stopped. The
-setter prepares the Low and dry-history vectors before audio resumes; processing
-does not allocate. There is still no file parser, off-callback prepared live
-replacement, user-facing FIR import, or FIR persistence/control in browser,
-Windows, Linux, or Android. The browser test below validates the existing 4x
-50% block-Mix path, not custom FIR loading. The Windows processor test likewise
-does not provide a Windows IR loader or control.
+The native caller must set or clear coefficients while processing is stopped;
+the setter prepares the Low and dry-history vectors before audio resumes, and
+processing does not allocate. The browser has a bounded local mono WAV importer
+for PCM16/24/32 and float32. It requires an exact context sample-rate match,
+does not normalize, trim, or resample, and caps the file at 1 MiB and the decoded
+IR at 512 taps. Importing while audio is running only stages coefficients. Stop
+and the next Play prepare a fresh WASM chain before playback; the current chain
+and Worklet continue until then. The selection stays in browser memory for the
+current session and is not saved in presets or shares. Active-chain live
+replacement and Windows/Linux/Android FIR loaders or persistence remain open.
+
+The fixed-latency effect-switch correction now has two paths: ordinary effects
+retain the previous wet-difference fade and immediate dry input, while an effect
+whose enabled path has non-zero fixed latency can anchor its transition to the
+prior output when switching to or from its immediate dry/bypass path.
+ThreeBandDrive opts into output anchoring only while its fixed-latency FIR/4x
+path is present. This keeps the scoped fix from changing NAM startup, Rhythm
+Tap tails, or other zero-latency effect semantics.
 
 `make -s test-three-band-drive` passes the custom-FIR reference convolution,
 Low alignment, loaded-disabled latency, block-Mix dry alignment, bypass, and
 combined FIR+4x delay checks. It also verifies that unsupported replacement
 preserves the accepted FIR and that callback processing allocates no memory.
+The full `make -s test` run passes 265/265 CTests plus documentation, fixture,
+and effect-descriptor validation. It includes the NAM startup passthrough and
+WASAPI Rhythm Tap tail checks that caught an overly broad first transition
+change; the final implementation restores ordinary wet-only behavior and opts
+only the latency-bearing ThreeBandDrive path into output anchoring.
+
 `make -s test-windows-three-band-drive` passes the portable WASAPI test; its
-48 kHz stereo/128-frame 4x profile reports 8,648 B, 12 frames, 1.398% p95 of
+48 kHz stereo/128-frame 4x profile reports 8,648 B, 12 frames, 1.297% p95 of
 the 2.667 ms callback budget, and zero allocations or 4,096-callback deadline
-misses. `make -s windows-cross-build` links all 157 MinGW targets. Those Windows
-checks do not test custom FIR import or physical Windows playback.
+misses. `make -s windows-cross-build` links all 435 MinGW targets. Neither test
+provides a Windows custom-FIR loader or verifies physical Windows playback.
 
-The HeadlessChrome 151 `make -s web-test-three-band-drive` run uses the local
-prerecorded Guitar-TECHS stereo DI at 48 kHz. Its 50% 4x block Mix matches
-0.5 × 12-frame-delayed dry plus 0.5 × 4x wet within 1.4901161193847656e-8
-maximum absolute error. The same Worklet stays audible through on/off switches
-and browser callback CPU remains unmeasured. This validates the 4x dry path,
-not browser FIR support.
+The HeadlessChrome 151 `make -s web-test-three-band-drive-cabinet-ir` run uses
+the local prerecorded Guitar-TECHS stereo DI plus a synthetic local 512-tap
+mono float32 WAV through the normal file importer. The FIR is staged during
+playback, leaves the current chain unchanged, and loads on the next Play after
+Stop into a fresh WASM chain. Target latency is 13 frames (0.271 ms) at 4x and
+one frame (0.021 ms) at 1x; the status remains at the 13-frame target during
+the measured 1x/4x transition. Browser-reported ThreeBandDrive state is 8,420 B
+without the fixture and 8,636 B with it. At both 1x and 4x, the largest adjacent
+sample step during switches is 0.004441, below the matched-path reference plus
+0.02 (0.024384); the same Worklet remains active, output stays non-silent, and
+WASM memory is stable. Browser callback CPU is unmeasured: HeadlessChrome's
+timer yielded only one usable callback and 0 ms resolution.
 
-Three Ryzen 9 5950X Release benchmark runs use 48 kHz stereo, 128-frame blocks
+The final local native Release benchmark uses 48 kHz stereo, 128-frame blocks
 (2.667 ms budget), 3,000 warm-ups, and 20,000 callbacks per profile. Every
-profile recorded zero allocations and deadline misses. The 512-tap fixture has
-two frames of estimated group delay; dynamic delay/history storage increases
-the fixed effect report by 240 B (8,648 to 8,888 B). Processor p95 use across
-the three runs was 0.2333–0.2415% for the default 1x path, 0.2858–0.3446% for
-a loaded but disabled FIR, 5.1586–5.7951% for an active 512-tap FIR, and
-6.7536–7.8239% for 4x plus active FIR. At 4x, FIR and oversampling latency
-combine to 14 frames (0.292 ms at 48 kHz). These are isolated desktop
-processor measurements, not whole-chain or target-device estimates.
+profile recorded zero allocations and deadline misses. The default Soft/Soft
+path uses 8,648 B and 0.2325% p95 callback budget. The 512-tap fixture has two
+frames of estimated group delay; state is 8,888 B. Loaded-disabled FIR uses
+0.2670% p95, active FIR 4.6599%, 4x Fuzz/Fizz plus FIR and seven-band EQ
+6.2676%, and bypassed 4x plus FIR 2.2110%. These are isolated desktop
+processor measurements, not whole-chain or target-device estimates. At 4x, FIR
+and oversampling latency combine to 14 frames (0.292 ms at 48 kHz) in native;
+the browser reports 13 because its measured 512-tap fixture has one frame of
+FIR group delay.

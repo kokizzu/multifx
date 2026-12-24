@@ -5,6 +5,13 @@ web-test-three-band-drive: test-three-band-drive web-build
 web-smoke-three-band-drive:
 	$(PYTHON) scripts/web.py test-three-band-drive
 
+.PHONY: web-test-three-band-drive-cabinet-ir web-smoke-three-band-drive-cabinet-ir
+web-test-three-band-drive-cabinet-ir: test-three-band-drive web-build
+	TABLETFX_THREE_BAND_DRIVE_CABINET_IR_ONLY=1 $(PYTHON) scripts/web.py test-three-band-drive
+
+web-smoke-three-band-drive-cabinet-ir:
+	TABLETFX_THREE_BAND_DRIVE_CABINET_IR_ONLY=1 $(PYTHON) scripts/web.py test-three-band-drive
+
 # Validate the bounded, local-only custom cabinet WAV decoder.
 .PHONY: web-test-custom-cabinet-ir-import
 web-test-custom-cabinet-ir-import:

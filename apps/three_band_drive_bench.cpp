@@ -85,7 +85,8 @@ bool run_benchmark(const std::string_view scenario,
                    const bool alternate_oversampling = false,
                    const bool custom_cabinet_ir_512 = false,
                    const bool post_eq_all_bands = false,
-                   const bool custom_cabinet_ir_enabled = true) {
+                   const bool custom_cabinet_ir_enabled = true,
+                   const bool process_bypassed = false) {
     tabletfx::ThreeBandDrive effect(kSampleRateHz, kChannels);
     if (custom_cabinet_ir_512) {
         std::array<float,
@@ -148,7 +149,11 @@ bool run_benchmark(const std::string_view scenario,
         block = input;
         const auto start = std::chrono::steady_clock::now();
         g_count_allocations.store(true, std::memory_order_relaxed);
-        effect.process(block, kChannels);
+        if (process_bypassed) {
+            effect.process_bypassed(block, kChannels);
+        } else {
+            effect.process(block, kChannels);
+        }
         g_count_allocations.store(false, std::memory_order_relaxed);
         const auto finish = std::chrono::steady_clock::now();
 
@@ -259,6 +264,9 @@ int main() {
     passed = run_benchmark("4x-Fuzz/Fizz+custom-512tap+seven-band-post-EQ",
                            Character::Fuzz, Character::Fizz, false, true,
                            false, true, true) && passed;
+    passed = run_benchmark("bypassed-4x+custom-512tap",
+                           Character::Fuzz, Character::Fizz, false, true,
+                           false, true, false, true, true) && passed;
     const float alias_1x = alias_amplitude(false);
     const float alias_4x = alias_amplitude(true);
     const double alias_reduction_db = 20.0 * std::log10(

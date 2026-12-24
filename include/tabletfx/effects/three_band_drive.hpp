@@ -84,6 +84,15 @@ public:
                  ? kOversamplingLatencyFrames
                  : 0U);
     }
+    [[nodiscard]] std::size_t target_latency_frames() const noexcept {
+        return custom_cabinet_ir_group_delay_frames_ +
+            (parameters_.oversampling_4x
+                 ? kOversamplingLatencyFrames
+                 : 0U);
+    }
+    [[nodiscard]] bool needs_output_anchored_switch() const noexcept override {
+        return fixed_latency_frames() > 0U;
+    }
 
     // Updates target controls in place; the prepared graph and allocated state
     // do not change. Values ramp over 10 ms of processed frames. Call from the
@@ -231,8 +240,8 @@ private:
         float sample_rate) noexcept;
     [[nodiscard]] float process_post_eq(float input,
                                         std::uint16_t channel) noexcept;
-    void warm_custom_cabinet_ir_history(float input,
-                                        std::uint16_t channel) noexcept;
+    void warm_bypassed_state(float input,
+                             std::uint16_t channel) noexcept;
     void snapshot_dry_mix_history() noexcept;
 
     float sample_rate_ = 48000.0F;
