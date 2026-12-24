@@ -1789,6 +1789,20 @@ verify-mono-guitar-synth-persistence-checkpoint:
 test-mono-guitar-synth-persistence-checkpoint:
 	$(PYTHON) scripts/record_mono_guitar_synth_persistence_checkpoint.py test
 
+# Source-qualified Zoom B1on/B1Xon unmatched-role scope checkpoint.
+.PHONY: plan-zoom-special-roles-scope-checkpoint apply-zoom-special-roles-scope-checkpoint verify-zoom-special-roles-scope-checkpoint test-zoom-special-roles-scope-checkpoint
+plan-zoom-special-roles-scope-checkpoint:
+	$(PYTHON) scripts/record_zoom_special_roles_scope_checkpoint.py plan
+
+apply-zoom-special-roles-scope-checkpoint:
+	$(PYTHON) scripts/record_zoom_special_roles_scope_checkpoint.py apply
+
+verify-zoom-special-roles-scope-checkpoint:
+	$(PYTHON) scripts/record_zoom_special_roles_scope_checkpoint.py verify
+
+test-zoom-special-roles-scope-checkpoint:
+	$(PYTHON) scripts/record_zoom_special_roles_scope_checkpoint.py test
+
 # Pinned-source Cabinet IR library and NAM A2 quality gap audit.
 .PHONY: plan-tonegrid-cabinet-nam-quality-audit-checkpoint \
 	apply-tonegrid-cabinet-nam-quality-audit-checkpoint \
