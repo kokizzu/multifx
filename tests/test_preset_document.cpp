@@ -1378,6 +1378,72 @@ void test_three_band_drive_stage_schema_round_trip_and_validation() {
            "ThreeBandDrive rejects unsupported effect versions");
 }
 
+void test_three_band_drive_v2_custom_ir_persistence_and_validation() {
+    auto document = minimal_document();
+    auto drive = three_band_drive_stage();
+    drive.effect_version = 2U;
+    drive.parameters.push_back(Parameter{
+        "custom_cabinet_ir_enabled", ParameterType::boolean, true});
+    drive.cabinet_fir_coefficients = {0.75F, -0.125F, 0.0625F, -0.015625F};
+    drive.cabinet_fir_sample_rate_hz = 48000U;
+    document.stages = {drive};
+    document.scenes.push_back(Scene{
+        "scene.drive-ir-off", "IR Off",
+        {SceneOverride{
+            "stage.drive", std::nullopt,
+            {Parameter{"custom_cabinet_ir_enabled", ParameterType::boolean,
+                       false}}}}});
+
+    std::string json;
+    std::string error;
+    expect(validate(document, error),
+           "ThreeBandDrive v2 accepts a bounded enabled cabinet FIR");
+    expect(serialize(document, json, error),
+           "ThreeBandDrive v2 cabinet FIR serializes in the native preset");
+    PresetDocument decoded;
+    expect(parse(json, decoded, error) && decoded == document,
+           "ThreeBandDrive v2 cabinet FIR and scene enable state round-trip");
+
+    auto disabled_without_coefficients = document;
+    disabled_without_coefficients.stages.front().cabinet_fir_coefficients.clear();
+    disabled_without_coefficients.stages.front().cabinet_fir_sample_rate_hz = 0U;
+    disabled_without_coefficients.stages.front().parameters.back().value = false;
+    disabled_without_coefficients.scenes.clear();
+    expect(validate(disabled_without_coefficients, error),
+           "ThreeBandDrive v2 preserves an off default without cabinet FIR data");
+
+    auto enabled_without_coefficients = disabled_without_coefficients;
+    enabled_without_coefficients.stages.front().parameters.back().value = true;
+    expect(!validate(enabled_without_coefficients, error),
+           "ThreeBandDrive cannot enable a cabinet FIR with no coefficients");
+
+    auto oversized = document;
+    oversized.stages.front().cabinet_fir_coefficients.resize(513U, 0.0F);
+    expect(!validate(oversized, error),
+           "ThreeBandDrive rejects cabinet FIRs above 512 taps");
+
+    auto nonfinite = document;
+    nonfinite.stages.front().cabinet_fir_coefficients[1] =
+        std::numeric_limits<float>::quiet_NaN();
+    expect(!validate(nonfinite, error),
+           "ThreeBandDrive rejects non-finite persisted cabinet FIR taps");
+
+    auto out_of_range = document;
+    out_of_range.stages.front().cabinet_fir_coefficients[1] = 16.01F;
+    expect(!validate(out_of_range, error),
+           "ThreeBandDrive rejects persisted cabinet FIR taps above magnitude 16");
+
+    auto missing_sample_rate = document;
+    missing_sample_rate.stages.front().cabinet_fir_sample_rate_hz = 0U;
+    expect(!validate(missing_sample_rate, error),
+           "ThreeBandDrive requires the exact sample rate for stored FIR taps");
+
+    auto v1_with_coefficients = document;
+    v1_with_coefficients.stages.front().effect_version = 1U;
+    expect(!validate(v1_with_coefficients, error),
+           "ThreeBandDrive v1 cannot silently retain v2 cabinet FIR state");
+}
+
 void test_stage_and_collection_bounds() {
     auto document = minimal_document();
     document.stages.clear();
@@ -2043,6 +2109,7 @@ int main() {
     test_dattorro_parameters_and_scene_round_trip();
     test_mbc_full_schema_v11_migration_and_validation();
     test_three_band_drive_stage_schema_round_trip_and_validation();
+    test_three_band_drive_v2_custom_ir_persistence_and_validation();
     test_nam_input_compensation_parameter_and_scene_round_trip();
     test_nam_quality_preference_persists_with_exact_model_identity();
     test_output_dsp_round_trip_and_transactional_scene_edit();

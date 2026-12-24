@@ -38,6 +38,7 @@ constexpr std::size_t kMaxParameterStringBytes = 1024U;
 constexpr std::size_t kMaxAssetPathBytes = 240U;
 constexpr std::size_t kMaxProvenanceFieldBytes = 512U;
 constexpr double kMaximumAbsoluteParameter = 1'000'000'000.0;
+constexpr std::size_t kMaximumThreeBandDriveCabinetFirTaps = 512U;
 constexpr std::array<std::string_view, 7U> kThreeBandDrivePostEqParameters{
     "post_eq_80_hz_db", "post_eq_180_hz_db", "post_eq_400_hz_db",
     "post_eq_800_hz_db", "post_eq_1600_hz_db", "post_eq_3000_hz_db",
@@ -402,18 +403,58 @@ bool parse_parameters(const Json& array, std::vector<Parameter>& parameters,
 }
 
 bool parse_stage(const Json& object, Stage& stage) {
+    std::string effect_id;
     std::uint64_t effect_version = 0U;
-    if (!only_keys(object, {"id", "effect_id", "effect_version", "enabled", "parameters"}) ||
+    std::uint64_t cabinet_fir_sample_rate_hz = 0U;
+    if (!read_string(object, "effect_id", effect_id) ||
+        !read_unsigned(object, "effect_version", effect_version)) {
+        return false;
+    }
+    const bool has_three_band_drive_v2_coefficients =
+        effect_id == "three-band-drive" && effect_version == 2U;
+    if (!(has_three_band_drive_v2_coefficients
+              ? only_keys(object, {"id", "effect_id", "effect_version",
+                                   "enabled", "parameters",
+                                   "cabinet_fir_coefficients",
+                                   "cabinet_fir_sample_rate_hz"})
+              : only_keys(object, {"id", "effect_id", "effect_version",
+                                   "enabled", "parameters"})) ||
         !read_string(object, "id", stage.id) ||
         !read_string(object, "effect_id", stage.effect_id) ||
-        !read_unsigned(object, "effect_version", effect_version) ||
         effect_version > std::numeric_limits<std::uint32_t>::max() ||
+        (has_three_band_drive_v2_coefficients &&
+         (!read_unsigned(object, "cabinet_fir_sample_rate_hz",
+                         cabinet_fir_sample_rate_hz) ||
+          cabinet_fir_sample_rate_hz >
+              std::numeric_limits<std::uint32_t>::max())) ||
         !read_bool(object, "enabled", stage.enabled)) {
         return false;
     }
     stage.effect_version = static_cast<std::uint32_t>(effect_version);
-    return parse_parameters(object.at("parameters"), stage.parameters,
-                            kMaxParametersPerStage);
+    stage.cabinet_fir_sample_rate_hz =
+        static_cast<std::uint32_t>(cabinet_fir_sample_rate_hz);
+    if (!parse_parameters(object.at("parameters"), stage.parameters,
+                          kMaxParametersPerStage)) {
+        return false;
+    }
+    if (!has_three_band_drive_v2_coefficients) return true;
+
+    const auto& coefficients = object.at("cabinet_fir_coefficients");
+    if (!coefficients.is_array() ||
+        coefficients.size() > kMaximumThreeBandDriveCabinetFirTaps) {
+        return false;
+    }
+    stage.cabinet_fir_coefficients.clear();
+    stage.cabinet_fir_coefficients.reserve(coefficients.size());
+    for (const auto& coefficient : coefficients) {
+        if (!coefficient.is_number()) return false;
+        const double value = coefficient.get<double>();
+        if (!std::isfinite(value) || value < -16.0 || value > 16.0) {
+            return false;
+        }
+        stage.cabinet_fir_coefficients.push_back(static_cast<float>(value));
+    }
+    return true;
 }
 
 bool parse_routing(const Json& object, Routing& routing) {
@@ -943,12 +984,45 @@ bool validate_delay_stage(const Stage& stage, std::string& error) {
 
 bool validate_three_band_drive_stage(const Stage& stage,
                                      std::string& error) {
-    if (stage.effect_version != 1U) {
+    if (stage.effect_version != 1U && stage.effect_version != 2U) {
         return fail(error, "unsupported ThreeBandDrive stage effect version");
     }
-    if (stage.parameters.size() != 23U) {
+    const bool version_two = stage.effect_version == 2U;
+    if (stage.parameters.size() != (version_two ? 24U : 23U)) {
         return fail(error,
-                    "ThreeBandDrive v1 requires exactly 23 ordinary parameters");
+                    version_two
+                        ? "ThreeBandDrive v2 requires 24 ordinary parameters"
+                        : "ThreeBandDrive v1 requires exactly 23 ordinary parameters");
+    }
+    if (!version_two && !stage.cabinet_fir_coefficients.empty()) {
+        return fail(error,
+                    "ThreeBandDrive v1 cannot store cabinet FIR coefficients");
+    }
+    if (!version_two && stage.cabinet_fir_sample_rate_hz != 0U) {
+        return fail(error,
+                    "ThreeBandDrive v1 cannot store a cabinet FIR sample rate");
+    }
+    if (stage.cabinet_fir_coefficients.size() >
+        kMaximumThreeBandDriveCabinetFirTaps) {
+        return fail(error,
+                    "ThreeBandDrive cabinet FIR exceeds the 512-tap limit");
+    }
+    for (const float coefficient : stage.cabinet_fir_coefficients) {
+        if (!std::isfinite(coefficient) || coefficient < -16.0F ||
+            coefficient > 16.0F) {
+            return fail(error,
+                        "ThreeBandDrive cabinet FIR coefficients must be finite and within magnitude 16");
+        }
+    }
+    if (stage.cabinet_fir_coefficients.empty()) {
+        if (stage.cabinet_fir_sample_rate_hz != 0U) {
+            return fail(error,
+                        "ThreeBandDrive cabinet FIR sample rate requires stored coefficients");
+        }
+    } else if (stage.cabinet_fir_sample_rate_hz < 8000U ||
+               stage.cabinet_fir_sample_rate_hz > 192000U) {
+        return fail(error,
+                    "ThreeBandDrive cabinet FIR sample rate must be 8–192 kHz");
     }
 
     const auto number = [&](std::string_view id, double minimum,
@@ -1012,6 +1086,18 @@ bool validate_three_band_drive_stage(const Stage& stage,
         if (!boolean(id)) return false;
     }
     if (!boolean("oversampling_4x")) return false;
+    if (version_two && !boolean("custom_cabinet_ir_enabled")) return false;
+    if (version_two) {
+        const Parameter* enabled_parameter =
+            find_parameter(stage, "custom_cabinet_ir_enabled");
+        const auto* enabled = enabled_parameter == nullptr
+            ? nullptr : std::get_if<bool>(&enabled_parameter->value);
+        if (enabled != nullptr && *enabled &&
+            stage.cabinet_fir_coefficients.empty()) {
+            return fail(error,
+                        "ThreeBandDrive cabinet FIR cannot be enabled without stored coefficients");
+        }
+    }
 
     constexpr std::array<std::string_view, 4U> mid_choices{
         "soft", "tube", "grind", "fuzz"};
@@ -1280,11 +1366,17 @@ Json stage_to_json(const Stage& stage) {
     for (const auto& parameter : stage.parameters) {
         parameters.push_back(parameter_to_json(parameter));
     }
-    return Json{{"id", stage.id},
+    Json object{{"id", stage.id},
                 {"effect_id", stage.effect_id},
                 {"effect_version", stage.effect_version},
                 {"enabled", stage.enabled},
                 {"parameters", std::move(parameters)}};
+    if (stage.effect_id == "three-band-drive" && stage.effect_version == 2U) {
+        object["cabinet_fir_coefficients"] = stage.cabinet_fir_coefficients;
+        object["cabinet_fir_sample_rate_hz"] =
+            stage.cabinet_fir_sample_rate_hz;
+    }
+    return object;
 }
 
 Json asset_to_json(const AssetRef& asset) {

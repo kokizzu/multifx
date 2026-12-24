@@ -61,6 +61,11 @@ struct Stage {
     std::uint32_t effect_version = 1U;
     bool enabled = false;
     std::vector<Parameter> parameters;
+    // ThreeBandDrive v2 stores its optional bounded mono FIR inline. At most
+    // 512 taps are accepted and scene overrides can change enable state only.
+    // A nonempty FIR must record the exact sample rate for which it was made.
+    std::vector<float> cabinet_fir_coefficients;
+    std::uint32_t cabinet_fir_sample_rate_hz = 0U;
 
     bool operator==(const Stage&) const = default;
 };

@@ -8912,3 +8912,31 @@ processor measurements, not whole-chain or target-device estimates. At 4x, FIR
 and oversampling latency combine to 14 frames (0.292 ms at 48 kHz) in native;
 the browser reports 13 because its measured 512-tap fixture has one frame of
 FIR group delay.
+
+### Native ThreeBandDrive FIR preset v2 (2026-12-24)
+
+Native preset effect version 2 adds a dedicated coefficient array of at most 512
+finite mono Float32 taps in [-16, 16], plus the exact sample rate for which the
+coefficients were prepared. The custom FIR remains disabled by default. A
+scene can toggle its enabled state when stored coefficients are present; a
+scene cannot replace the coefficients. Version-1 ThreeBandDrive presets retain
+their original 23 parameters and load unchanged. Version-2 document validation
+rejects missing/invalid rates, non-finite or out-of-range taps, excess taps, and
+an enabled FIR with no coefficients. The maximum Float32 tap payload is 2,048 B
+per stage, excluding JSON and vector metadata. Graph preparation also rejects a
+rate mismatch, including a fractional rate that would round to the stored rate,
+and unsupported group-delay alignment before audio starts.
+
+`make -s test-preset-document test-preset-graph-runtime test-preset-share`
+passes. The local Guitar-TECHS graph test loads the saved coefficients, switches
+to the saved FIR-enabled scene, checks finite audible output and bounded sample
+steps, and counts zero audio-callback allocations. Stored taps and FIR delay
+state are prepared off callback. This persistence adds no new per-sample
+algorithm or callback CPU beyond the already measured FIR profiles above; it
+does not add an ADC/DAC or PCM conversion. The graph test confirms that the
+prepared FIR path uses more graph memory than a v2 stage without stored taps;
+this checkpoint does not claim an exact memory delta. Native share currently
+rejects the v2 FIR record rather than dropping it. Browser custom-FIR import
+remains session-only, and browser scene/share codecs, Windows/Linux WAV import
+controls, and Android app integration do not yet author this v2 state. No new
+preset-load CPU measurement or physical-device test is claimed.

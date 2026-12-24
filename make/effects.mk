@@ -225,9 +225,13 @@ test-wasapi-preset-graph-processor:
 test-wasapi-pcm-boundary:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_wasapi_pcm_boundary_tests --test-filter '^tabletfx_wasapi_pcm_boundary_tests$$' --verbose
 
-.PHONY: test-windows-preset-host
+.PHONY: test-windows-preset-host test-windows-preset-fir-persistence
 test-windows-preset-host: windows-cross-build
 	$(PYTHON) scripts/test_windows_preset_host.py
+
+# Focused Wine test for native ThreeBandDrive v2 coefficient and scene persistence.
+test-windows-preset-fir-persistence: windows-cross-build
+	$(PYTHON) scripts/test_windows_preset_host.py --fir-persistence-only
 
 .PHONY: bench-preset-graph-runtime
 bench-preset-graph-runtime:

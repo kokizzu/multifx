@@ -175,6 +175,39 @@ void test_unsupported_graph_features_are_rejected() {
         AssetProvenance{"local test", "test license", "test attribution"}});
     expect(!tabletfx::audio::preset_share::serialize(asset_backed, text, error),
            "external model assets are rejected rather than embedded or referenced");
+
+    auto custom_fir = shareable_document();
+    custom_fir.stages.front().effect_id = "three-band-drive";
+    custom_fir.stages.front().effect_version = 2U;
+    custom_fir.stages.front().parameters = {
+        Parameter{"low_mid_crossover_hz", ParameterType::number, 180.0},
+        Parameter{"mid_high_crossover_hz", ParameterType::number, 2500.0},
+        Parameter{"mid_drive", ParameterType::number, 0.0},
+        Parameter{"high_drive", ParameterType::number, 0.0},
+        Parameter{"low_level_db", ParameterType::number, 0.0},
+        Parameter{"mid_level_db", ParameterType::number, 0.0},
+        Parameter{"high_level_db", ParameterType::number, 0.0},
+        Parameter{"low_mute", ParameterType::boolean, false},
+        Parameter{"mid_mute", ParameterType::boolean, false},
+        Parameter{"high_mute", ParameterType::boolean, false},
+        Parameter{"low_solo", ParameterType::boolean, false},
+        Parameter{"mid_solo", ParameterType::boolean, false},
+        Parameter{"high_solo", ParameterType::boolean, false},
+        Parameter{"mid_character", ParameterType::choice, std::string("soft")},
+        Parameter{"high_character", ParameterType::choice, std::string("soft")},
+        Parameter{"oversampling_4x", ParameterType::boolean, false},
+        Parameter{"post_eq_80_hz_db", ParameterType::number, 0.0},
+        Parameter{"post_eq_180_hz_db", ParameterType::number, 0.0},
+        Parameter{"post_eq_400_hz_db", ParameterType::number, 0.0},
+        Parameter{"post_eq_800_hz_db", ParameterType::number, 0.0},
+        Parameter{"post_eq_1600_hz_db", ParameterType::number, 0.0},
+        Parameter{"post_eq_3000_hz_db", ParameterType::number, 0.0},
+        Parameter{"post_eq_5000_hz_db", ParameterType::number, 0.0},
+        Parameter{"custom_cabinet_ir_enabled", ParameterType::boolean, false}};
+    custom_fir.stages.front().cabinet_fir_coefficients = {0.75F, 0.125F};
+    custom_fir.stages.front().cabinet_fir_sample_rate_hz = 48000U;
+    expect(!tabletfx::audio::preset_share::serialize(custom_fir, text, error),
+           "native ThreeBandDrive v2 FIR presets are rejected by browser sharing rather than stripped");
 }
 
 void test_file_import_export_and_source_protection() {

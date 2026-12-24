@@ -111,6 +111,14 @@ constexpr std::array<std::string_view, 23U> kThreeBandDriveParameters{
     "post_eq_80_hz_db", "post_eq_180_hz_db", "post_eq_400_hz_db",
     "post_eq_800_hz_db", "post_eq_1600_hz_db", "post_eq_3000_hz_db",
     "post_eq_5000_hz_db"};
+constexpr std::array<std::string_view, 24U> kThreeBandDriveV2Parameters{
+    "low_mid_crossover_hz", "mid_high_crossover_hz", "mid_drive",
+    "high_drive", "low_level_db", "mid_level_db", "high_level_db",
+    "low_mute", "mid_mute", "high_mute", "low_solo", "mid_solo",
+    "high_solo", "mid_character", "high_character", "oversampling_4x",
+    "post_eq_80_hz_db", "post_eq_180_hz_db", "post_eq_400_hz_db",
+    "post_eq_800_hz_db", "post_eq_1600_hz_db", "post_eq_3000_hz_db",
+    "post_eq_5000_hz_db", "custom_cabinet_ir_enabled"};
 constexpr std::array<std::string_view, 4U> kThreeBandDriveMidCharacters{
     "soft", "tube", "grind", "fuzz"};
 constexpr std::array<std::string_view, 3U> kThreeBandDriveHighCharacters{
@@ -884,6 +892,8 @@ struct PresetGraphRuntime::Impl final {
                 !(stage.effect_id == "multiband-compressor" &&
                   stage.effect_version == 2U) &&
                 !(stage.effect_id == "delay" &&
+                  stage.effect_version == 2U) &&
+                !(stage.effect_id == "three-band-drive" &&
                   stage.effect_version == 2U)) {
                 error = "unsupported effect version for '" + stage.effect_id + "'";
                 return nullptr;
@@ -1042,10 +1052,21 @@ struct PresetGraphRuntime::Impl final {
                 effect = std::make_unique<MultibandCompressor>(
                     sample_rate_hz, channels, parameters);
             } else if (stage.effect_id == "three-band-drive") {
-                if (stage.parameters.size() != kThreeBandDriveParameters.size() ||
-                    !only_parameters(stage, kThreeBandDriveParameters, error)) {
+                const bool version_two = stage.effect_version == 2U;
+                const bool supported_version = stage.effect_version == 1U ||
+                                               version_two;
+                const bool parameter_set_valid = version_two
+                    ? stage.parameters.size() ==
+                          kThreeBandDriveV2Parameters.size() &&
+                          only_parameters(stage, kThreeBandDriveV2Parameters,
+                                          error)
+                    : stage.parameters.size() ==
+                          kThreeBandDriveParameters.size() &&
+                          only_parameters(stage, kThreeBandDriveParameters,
+                                          error);
+                if (!supported_version || !parameter_set_valid) {
                     if (error.empty()) {
-                        error = "ThreeBandDrive requires its complete v1 parameter set";
+                        error = "ThreeBandDrive requires a supported complete parameter set";
                     }
                     return nullptr;
                 }
@@ -1082,6 +1103,13 @@ struct PresetGraphRuntime::Impl final {
                                        parameters.oversampling_4x, error)) {
                     return nullptr;
                 }
+                if (version_two &&
+                    !boolean_parameter(stage, "custom_cabinet_ir_enabled",
+                                       false,
+                                       parameters.custom_cabinet_ir_enabled,
+                                       error)) {
+                    return nullptr;
+                }
                 std::string mid_character;
                 std::string high_character;
                 if (!choice_value(stage, "mid_character", "soft",
@@ -1114,6 +1142,18 @@ struct PresetGraphRuntime::Impl final {
                 }
                 auto drive = std::make_unique<tabletfx::ThreeBandDrive>(
                     sample_rate_hz, channels);
+                if (!stage.cabinet_fir_coefficients.empty()) {
+                    if (sample_rate_hz != static_cast<float>(
+                            stage.cabinet_fir_sample_rate_hz)) {
+                        error = "ThreeBandDrive cabinet FIR sample rate does not match the prepared graph";
+                        return nullptr;
+                    }
+                    if (!drive->set_custom_cabinet_ir(
+                            stage.cabinet_fir_coefficients)) {
+                        error = "ThreeBandDrive cabinet FIR failed its DSP alignment validation";
+                        return nullptr;
+                    }
+                }
                 drive->set_parameters(parameters);
                 effect = std::move(drive);
             } else if (stage.effect_id == "delay") {

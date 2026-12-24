@@ -2028,6 +2028,123 @@ void test_three_band_drive_preset_stage_round_trip_and_gapless_switch() {
             "ThreeBandDrive scene becomes active and retires its old graph off callback");
 }
 
+void test_three_band_drive_custom_fir_loads_from_preset_and_scene() {
+    auto preset = document("preset.three-band-drive-fir", {
+        three_band_drive_stage()});
+    Stage& drive = preset.stages.front();
+    drive.effect_version = 2U;
+    drive.parameters.push_back(boolean("custom_cabinet_ir_enabled", false));
+    drive.cabinet_fir_coefficients = {0.72F, -0.19F, 0.11F, 0.035F, -0.015F};
+    drive.cabinet_fir_sample_rate_hz = 48000U;
+    Scene scene;
+    scene.id = "scene.drive-fir-on";
+    scene.name = "Cabinet FIR On";
+    scene.overrides.push_back(SceneOverride{
+        "stage.drive", std::nullopt,
+        {boolean("custom_cabinet_ir_enabled", true)}});
+    preset.scenes.push_back(scene);
+
+    std::string error;
+    std::string serialized;
+    require(serialize(preset, serialized, error),
+            "ThreeBandDrive v2 cabinet FIR serializes before graph preparation");
+    PresetDocument imported;
+    require(parse(serialized, imported, error) && imported == preset,
+            "ThreeBandDrive cabinet FIR survives preset serialization and parse");
+
+    PresetGraphRuntime runtime;
+    require(runtime.configure(48000.0F, 2U, 128U, error),
+            "ThreeBandDrive FIR graph runtime configures");
+    const bool loaded_fir_preset = runtime.load_initial(imported, {}, error);
+    if (!loaded_fir_preset) std::cerr << "FIR preset load error: " << error << '\n';
+    require(loaded_fir_preset,
+            "native graph loads a preset with a disabled stored cabinet FIR");
+    const std::size_t fir_memory = runtime.active_graph_memory_bytes();
+    auto no_fir = imported;
+    no_fir.stages.front().cabinet_fir_coefficients.clear();
+    no_fir.stages.front().cabinet_fir_sample_rate_hz = 0U;
+    no_fir.scenes.clear();
+    PresetGraphRuntime no_fir_runtime;
+    require(no_fir_runtime.configure(48000.0F, 2U, 128U, error) &&
+                no_fir_runtime.load_initial(no_fir, {}, error),
+            "ThreeBandDrive without stored cabinet FIR also prepares");
+    require(fir_memory > no_fir_runtime.active_graph_memory_bytes(),
+            "stored cabinet FIR prepares the required delay/alignment state off callback");
+
+    PresetGraphRuntime mismatched_rate_runtime;
+    require(mismatched_rate_runtime.configure(44100.0F, 2U, 128U, error),
+            "ThreeBandDrive FIR mismatch test runtime configures");
+    require(!mismatched_rate_runtime.load_initial(imported, {}, error) &&
+                error.find("sample rate does not match") != std::string::npos,
+            "native graph rejects stored FIR coefficients at a different rate");
+
+    PresetGraphRuntime fractional_rate_runtime;
+    require(fractional_rate_runtime.configure(48000.25F, 2U, 128U, error),
+            "ThreeBandDrive fractional-rate mismatch test runtime configures");
+    require(!fractional_rate_runtime.load_initial(imported, {}, error) &&
+                error.find("sample rate does not match") != std::string::npos,
+            "native graph rejects a fractional rate even when it rounds to the stored rate");
+
+    const std::filesystem::path root(TABLETFX_SOURCE_DIR);
+    const auto guitar_path = root /
+        "testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/"
+        "directinput/directinput_01.wav";
+    const auto guitar = tabletfx::read_wav(guitar_path);
+    require(guitar.sample_rate == 48000U && guitar.channels == 2U &&
+                guitar.frames() >= 4096U,
+            "ThreeBandDrive FIR scene test requires local prerecorded guitar");
+
+    constexpr std::size_t block_samples = 128U * 2U;
+    std::array<float, block_samples> input{};
+    std::array<float, block_samples> output{};
+    std::size_t cursor = 48000U * 4U * 2U;
+    const auto fill_input = [&]() {
+        if (cursor + block_samples > guitar.interleaved.size()) cursor = 0U;
+        std::copy_n(guitar.interleaved.data() + cursor, block_samples,
+                    input.data());
+        cursor += block_samples;
+    };
+    for (std::size_t block = 0U; block < 4U; ++block) {
+        fill_input();
+        require(runtime.process(input, output),
+                "ThreeBandDrive base scene processes local guitar before FIR scene");
+    }
+    require(runtime.request(imported, scene.id, GraphTailPolicy::cut(), error),
+            "saved scene prepares the persisted cabinet FIR off the callback");
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    bool callback_ok = true;
+    bool finite = true;
+    bool every_block_audible = true;
+    float largest_step = 0.0F;
+    float previous_sample = 0.0F;
+    bool has_previous = false;
+    for (std::size_t block = 0U; block < 10U; ++block) {
+        fill_input();
+        callback_ok = runtime.process(input, output) && callback_ok;
+        double block_energy = 0.0;
+        for (const float sample : output) {
+            finite = finite && std::isfinite(sample);
+            block_energy += static_cast<double>(sample) * sample;
+            if (has_previous) {
+                largest_step = std::max(largest_step,
+                                        std::abs(sample - previous_sample));
+            }
+            previous_sample = sample;
+            has_previous = true;
+        }
+        every_block_audible = every_block_audible && block_energy > 1.0e-9;
+    }
+    count_allocations.store(false, std::memory_order_release);
+    require(callback_ok && finite && every_block_audible && largest_step < 0.5F,
+            "persisted cabinet FIR scene switch stays finite, audible, and bounded");
+    require(allocation_count.load(std::memory_order_relaxed) == allocations_before,
+            "persisted cabinet FIR scene callback performs no allocations");
+    require(runtime.active_scene_id() == scene.id && runtime.reclaim_retired(),
+            "persisted cabinet FIR scene becomes active and retires off callback");
+}
+
 void test_unsupported_graph_leaves_active_graph_unchanged() {
     auto valid = document("preset.valid", {
         stage("stage.boost", "clean-boost", true,
@@ -3552,6 +3669,7 @@ int main() {
         test_guitar_graphic_eq_stage_round_trip_and_gapless_switch();
         test_tone_tilt_preset_stage_round_trip_and_gapless_switch();
         test_three_band_drive_preset_stage_round_trip_and_gapless_switch();
+        test_three_band_drive_custom_fir_loads_from_preset_and_scene();
         test_unsupported_graph_leaves_active_graph_unchanged();
         test_workspace_and_channel_limits();
         test_output_dsp_normalized_controls_and_off_callback_state();

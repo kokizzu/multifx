@@ -3,8 +3,10 @@
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -153,6 +155,9 @@ def write_parameter_preset(path: Path) -> None:
         drive_parameters.append({
             "id": f"post_eq_{frequency}_hz_db", "type": "number", "value": 0,
         })
+    drive_parameters.append({
+        "id": "custom_cabinet_ir_enabled", "type": "boolean", "value": False,
+    })
     path.write_text(
         json.dumps(
             {
@@ -194,9 +199,11 @@ def write_parameter_preset(path: Path) -> None:
                     {
                         "id": "stage.drive",
                         "effect_id": "three-band-drive",
-                        "effect_version": 1,
+                        "effect_version": 2,
                         "enabled": True,
                         "parameters": drive_parameters,
+                        "cabinet_fir_coefficients": [0.72, -0.19, 0.11, 0.035, -0.015],
+                        "cabinet_fir_sample_rate_hz": 48000,
                     },
                 ],
                 "assets": [],
@@ -233,6 +240,8 @@ def test_parameter_save_as(wine: str, environment: dict[str, str], root: Path) -
         "--set-scene-parameter", "scene.lift", "boost-main", "gain_db", "12",
         "--set-stage-parameter", "space-main", "mode", "large",
         "--set-scene-parameter", "scene.drive", "stage.drive", "low_mute", "true",
+        "--set-scene-parameter", "scene.drive", "stage.drive",
+        "custom_cabinet_ir_enabled", "true",
         "--save-as", wine_path(destination),
     ]
     result = subprocess.run(
@@ -243,7 +252,7 @@ def test_parameter_save_as(wine: str, environment: dict[str, str], root: Path) -
         text=True,
         check=False,
     )
-    if result.returncode != 0 or "Saved 4 typed preset parameter edit(s)" not in result.stdout:
+    if result.returncode != 0 or "Saved 5 typed preset parameter edit(s)" not in result.stdout:
         print("Windows offline parameter Save As failed", file=sys.stderr)
         print(result.stdout, end="")
         print(result.stderr, end="", file=sys.stderr)
@@ -271,13 +280,37 @@ def test_parameter_save_as(wine: str, environment: dict[str, str], root: Path) -
         item["id"]: item["value"]
         for item in scene_overrides["scene.drive"]["stage.drive"]["parameters"]
     }
+    drive_stage = stages["stage.drive"]
+    expected_fir = [0.72, -0.19, 0.11, 0.035, -0.015]
+    actual_fir = drive_stage.get("cabinet_fir_coefficients")
+    fir_matches = (
+        isinstance(actual_fir, list)
+        and len(actual_fir) == len(expected_fir)
+        and all(
+            isinstance(actual, (int, float))
+            and math.isclose(actual, expected, rel_tol=0.0, abs_tol=1.0e-7)
+            for actual, expected in zip(actual_fir, expected_fir)
+        )
+    )
     if not (
         values["gain_db"] == 6.5
         and lift_values["gain_db"] == 12
         and reverb_values["mode"] == "large"
         and drive_scene_values["low_mute"] is True
+        and drive_scene_values["custom_cabinet_ir_enabled"] is True
+        and drive_stage["effect_version"] == 2
+        and fir_matches
+        and drive_stage["cabinet_fir_sample_rate_hz"] == 48000
     ):
-        print("Windows parameter Save As did not preserve typed base/scene edits", file=sys.stderr)
+        print("Windows parameter Save As did not preserve ThreeBandDrive FIR v2 or typed scene edits", file=sys.stderr)
+        print(
+            "ThreeBandDrive stage: "
+            f"effect_version={drive_stage.get('effect_version')!r}, "
+            f"cabinet_fir_coefficients={drive_stage.get('cabinet_fir_coefficients')!r}, "
+            f"cabinet_fir_sample_rate_hz={drive_stage.get('cabinet_fir_sample_rate_hz')!r}; "
+            f"scene values={drive_scene_values!r}",
+            file=sys.stderr,
+        )
         return False
 
     missing_save_as = subprocess.run(
@@ -981,6 +1014,12 @@ def wine_path(path: Path) -> str:
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--fir-persistence-only", action="store_true",
+        help="run only the native ThreeBandDrive v2 Windows host persistence check",
+    )
+    args = parser.parse_args()
     wine = shutil.which("wine")
     if wine is None:
         print("Windows preset-host smoke test requires Wine", file=sys.stderr)
@@ -1001,6 +1040,11 @@ def main() -> int:
         environment = os.environ.copy()
         environment["WINEPREFIX"] = prefix
         environment.setdefault("WINEDEBUG", "-all")
+        if args.fir_persistence_only:
+            if not test_parameter_save_as(wine, environment, Path(prefix)):
+                return 1
+            print("Windows ThreeBandDrive FIR v2 preset persistence test passed")
+            return 0
         if not run_case(
             wine, environment, ["--help"], 0,
             ("Usage:", "Controls:", "switch to the next loaded preset",
