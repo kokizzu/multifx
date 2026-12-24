@@ -145,6 +145,62 @@ async function run() {
       spreadPresetSummary.output_dsp.spread.offset_ms === 12.5 &&
       spreadPresetSummary.scenes[0].output_dsp.spread.enabled === true,
     "The diagnostic summary should preserve validated native-v6 Stereo Spread settings.");
+    const monoGuitarSynthPresetForSummary = structuredClone(spreadPresetForSummary);
+    monoGuitarSynthPresetForSummary.schema_version = 11;
+    monoGuitarSynthPresetForSummary.stages = [{
+      id: "private-mono-synth-stage",
+      effect_id: "mono-guitar-synth",
+      effect_version: 1,
+      enabled: true,
+      parameters: Object.entries({
+        waveform: "pwm", mix: 0.4, level: 0.85, gate_threshold_db: -36,
+        attack_ms: 12, release_ms: 300, portamento_ms: 24,
+        arpeggiator_enabled: true, arpeggiator_steps: 5,
+        arpeggiator_division: "free", arpeggiator_tempo_bpm: 300,
+        arpeggiator_gate_percent: 55, arpeggiator_release_ms: 12,
+        arpeggiator_free_step_ms: 700,
+        ...Object.fromEntries(Array.from({ length: 16 }, (_, index) => [
+          `arp_step_${index + 1}_semitones`, index === 15 ? 24 : index - 3,
+        ])),
+      }).map(([id, value]) => ({
+        id,
+        type: typeof value === "boolean" ? "boolean"
+          : typeof value === "number" ? "number" : "choice",
+        value,
+      })),
+    }];
+    monoGuitarSynthPresetForSummary.scenes = [{
+      id: "private-mono-synth-scene",
+      name: "private mono synth scene",
+      output_dsp: structuredClone(monoGuitarSynthPresetForSummary.output_dsp),
+      overrides: [{
+        stage_id: "private-mono-synth-stage",
+        enabled: false,
+        parameters: [
+          { id: "waveform", type: "choice", value: "square" },
+          { id: "arp_step_16_semitones", type: "number", value: -24 },
+        ],
+      }],
+    }];
+    const monoGuitarSynthPresetSummary = buildBrowserPresetDiagnosticSummary(
+      monoGuitarSynthPresetForSummary,
+    );
+    const monoSynthSummaryParameters = new Map(
+      monoGuitarSynthPresetSummary.stages[0].parameters.map((parameter) =>
+        [parameter.id, parameter.value]),
+    );
+    const monoSynthSummaryOverride =
+      monoGuitarSynthPresetSummary.scenes[0].overrides[0];
+    assert(monoGuitarSynthPresetSummary.source_schema_version === 11 &&
+      monoSynthSummaryParameters.size === 30 &&
+      monoSynthSummaryParameters.get("waveform") === "pwm" &&
+      monoSynthSummaryParameters.get("arpeggiator_enabled") === true &&
+      monoSynthSummaryParameters.get("arp_step_16_semitones") === 24 &&
+      monoSynthSummaryOverride.enabled === false &&
+      monoSynthSummaryOverride.parameters.find((parameter) =>
+        parameter.id === "arp_step_16_semitones")?.value === -24 &&
+      !JSON.stringify(monoGuitarSynthPresetSummary).includes("private-mono-synth"),
+    "Native-v11 diagnostic summaries should safely retain all 30 Mono Guitar Synth controls and scene overrides while redacting source IDs.");
     const peakMaximizePresetForSummary = structuredClone(spreadPresetForSummary);
     peakMaximizePresetForSummary.schema_version = 8;
     peakMaximizePresetForSummary.stages.push({

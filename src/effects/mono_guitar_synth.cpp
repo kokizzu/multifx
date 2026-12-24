@@ -15,6 +15,26 @@ constexpr float kInputFollowerAttackMs = 1.0F;
 constexpr float kInputFollowerReleaseMs = 25.0F;
 constexpr float kMaximumOutputMagnitude = 1000000.0F;
 
+bool same_config(const MonoGuitarSynthConfig& left,
+                 const MonoGuitarSynthConfig& right) noexcept {
+    return left.waveform == right.waveform && left.mix == right.mix &&
+           left.level == right.level &&
+           left.gate_threshold_db == right.gate_threshold_db &&
+           left.attack_ms == right.attack_ms &&
+           left.release_ms == right.release_ms &&
+           left.portamento_ms == right.portamento_ms &&
+           left.arpeggiator_enabled == right.arpeggiator_enabled &&
+           left.arpeggiator_steps == right.arpeggiator_steps &&
+           left.arpeggiator_semitone_steps ==
+               right.arpeggiator_semitone_steps &&
+           left.arpeggiator_division == right.arpeggiator_division &&
+           left.arpeggiator_tempo_bpm == right.arpeggiator_tempo_bpm &&
+           left.arpeggiator_gate_percent == right.arpeggiator_gate_percent &&
+           left.arpeggiator_release_ms == right.arpeggiator_release_ms &&
+           left.arpeggiator_free_step_ms ==
+               right.arpeggiator_free_step_ms;
+}
+
 }  // namespace
 
 MonoGuitarSynth::MonoGuitarSynth(float sample_rate,
@@ -95,6 +115,11 @@ float MonoGuitarSynth::time_coefficient(float milliseconds) const noexcept {
 void MonoGuitarSynth::configure(
     const MonoGuitarSynthConfig& requested) noexcept {
     const MonoGuitarSynthConfig previous = config_;
+    const bool parameters_changed = !same_config(previous, requested);
+    if (parameters_changed && last_effect_delta_valid_) {
+        transition_old_effect_delta_ = last_effect_delta_;
+        parameter_transition_remaining_ = kParameterTransitionFrames;
+    }
     const double old_step_samples = arpeggiator_step_samples_;
     const double old_phase = old_step_samples > 0.0
         ? arpeggiator_elapsed_samples_ / old_step_samples
@@ -190,6 +215,11 @@ void MonoGuitarSynth::reset() noexcept {
     gate_open_ = false;
     arpeggiator_running_ = false;
     arpeggiator_note_gate_open_ = false;
+    last_effect_delta_.fill(0.0F);
+    transition_old_effect_delta_.fill(0.0F);
+    parameter_transition_remaining_ = 0U;
+    last_channels_ = 0U;
+    last_effect_delta_valid_ = false;
 }
 
 float MonoGuitarSynth::poly_blep(float phase,
@@ -285,8 +315,16 @@ void MonoGuitarSynth::process(std::span<float> interleaved,
     if (channels == 0U || channels > 2U) {
         return;
     }
+    if (last_effect_delta_valid_ && last_channels_ != channels) {
+        parameter_transition_remaining_ = 0U;
+    }
 
     const std::size_t frames = interleaved.size() / channels;
+    if (frames == 0U) {
+        return;
+    }
+    float final_input_left = 0.0F;
+    float final_input_right = 0.0F;
     for (std::size_t frame = 0; frame < frames; ++frame) {
         const std::size_t offset = frame * channels;
         const float input_left = std::isfinite(interleaved[offset])
@@ -296,6 +334,8 @@ void MonoGuitarSynth::process(std::span<float> interleaved,
                                           std::isfinite(interleaved[offset + 1U])
                                       ? interleaved[offset + 1U]
                                       : 0.0F;
+        final_input_left = input_left;
+        final_input_right = input_right;
 
         // A linked peak follower avoids cancellation when stereo pickups or
         // effects produce opposite-polarity channels.
@@ -397,11 +437,40 @@ void MonoGuitarSynth::process(std::span<float> interleaved,
         const double synth = static_cast<double>(oscillator) *
                              synth_envelope * config_.level * config_.mix;
         const double dry_gain = 1.0 - static_cast<double>(config_.mix);
-        interleaved[offset] = finite_output(
+        float output_left = finite_output(
             static_cast<double>(input_left) * dry_gain + synth);
+        float output_right = input_right;
         if (channels == 2U) {
-            interleaved[offset + 1U] = finite_output(
+            output_right = finite_output(
                 static_cast<double>(input_right) * dry_gain + synth);
+        }
+
+        if (parameter_transition_remaining_ > 0U &&
+            last_effect_delta_valid_) {
+            const float progress = static_cast<float>(
+                kParameterTransitionFrames -
+                parameter_transition_remaining_) /
+                static_cast<float>(kParameterTransitionFrames - 1U);
+            const float old_gain = 1.0F - progress;
+            output_left = finite_output(
+                static_cast<double>(input_left) +
+                static_cast<double>(transition_old_effect_delta_[0]) *
+                    old_gain +
+                static_cast<double>(output_left - input_left) * progress);
+            if (channels == 2U) {
+                output_right = finite_output(
+                    static_cast<double>(input_right) +
+                    static_cast<double>(transition_old_effect_delta_[1]) *
+                        old_gain +
+                    static_cast<double>(output_right - input_right) *
+                        progress);
+            }
+            --parameter_transition_remaining_;
+        }
+
+        interleaved[offset] = output_left;
+        if (channels == 2U) {
+            interleaved[offset + 1U] = output_right;
         }
 
         if (arpeggiator_running_) {
@@ -413,6 +482,15 @@ void MonoGuitarSynth::process(std::span<float> interleaved,
             }
         }
     }
+
+    const std::size_t last_offset = (frames - 1U) * channels;
+    last_effect_delta_[0] = interleaved[last_offset] - final_input_left;
+    if (channels == 2U) {
+        last_effect_delta_[1] =
+            interleaved[last_offset + 1U] - final_input_right;
+    }
+    last_channels_ = channels;
+    last_effect_delta_valid_ = true;
 }
 
 }  // namespace tabletfx::effects

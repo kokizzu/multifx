@@ -55,7 +55,8 @@ void fill_block(std::array<float, kSamplesPerCallback>& block,
     }
 }
 
-bool measure(const char* label, MonoGuitarSynthConfig config) {
+bool measure(const char* label, MonoGuitarSynthConfig config,
+             const MonoGuitarSynthConfig* alternate = nullptr) {
     MonoGuitarSynth effect(static_cast<float>(kSampleRate), config);
     std::array<float, kSamplesPerCallback> block{};
     std::array<double, kMeasuredCallbacks> elapsed_ns{};
@@ -73,6 +74,10 @@ bool measure(const char* label, MonoGuitarSynthConfig config) {
     process_allocations.store(0U, std::memory_order_relaxed);
     for (std::size_t callback = 0U;
          callback < kMeasuredCallbacks; ++callback) {
+        if (alternate != nullptr && callback % 2U == 0U) {
+            const bool select_alternate = (callback / 2U) % 2U == 0U;
+            effect.configure(select_alternate ? *alternate : config);
+        }
         fill_block(block, callback + kWarmupCallbacks);
         const auto start = std::chrono::steady_clock::now();
         const std::clock_t cpu_start = std::clock();
@@ -197,5 +202,31 @@ int main() {
             (step % 2U == 0U) ? -24 : 24;
     }
     passed = measure("stress-16step-300bpm-32nd-square", stress) && passed;
+
+    auto scene_base = base;
+    scene_base.waveform = MonoGuitarSynthWaveform::PulseWidthModulated;
+    scene_base.mix = 0.4F;
+    scene_base.level = 0.85F;
+    scene_base.gate_threshold_db = -36.0F;
+    scene_base.attack_ms = 12.0F;
+    scene_base.release_ms = 300.0F;
+    scene_base.portamento_ms = 24.0F;
+    scene_base.arpeggiator_enabled = true;
+    scene_base.arpeggiator_steps = 5U;
+    scene_base.arpeggiator_division = MonoGuitarSynthDivision::Free;
+    scene_base.arpeggiator_tempo_bpm = 300.0F;
+    scene_base.arpeggiator_gate_percent = 55.0F;
+    scene_base.arpeggiator_release_ms = 12.0F;
+    scene_base.arpeggiator_free_step_ms = 700.0F;
+    scene_base.arpeggiator_semitone_steps = {
+        -3, 5, 11, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 24};
+    auto scene_square = scene_base;
+    scene_square.waveform = MonoGuitarSynthWaveform::Square;
+    scene_square.arpeggiator_enabled = false;
+    scene_square.arpeggiator_semitone_steps[15] = -24;
+    passed = measure("preset-base-pwm-arpeggiator", scene_base) && passed;
+    passed = measure("preset-scene-square", scene_square) && passed;
+    passed = measure("preset-config-256frame-crossfade", scene_base,
+                     &scene_square) && passed;
     return passed ? 0 : 1;
 }

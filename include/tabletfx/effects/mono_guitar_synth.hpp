@@ -87,6 +87,9 @@ public:
     }
     [[nodiscard]] std::size_t memory_bytes() const noexcept override;
 
+    // Live parameter changes blend the previous processed-signal delta into
+    // the new configuration over 256 frames, with no added audio delay or
+    // process allocation.
     void configure(const MonoGuitarSynthConfig& config) noexcept;
     [[nodiscard]] const MonoGuitarSynthConfig& config() const noexcept {
         return config_;
@@ -126,6 +129,7 @@ public:
 private:
     static constexpr float kMinimumSampleRate = 8000.0F;
     static constexpr float kMaximumSampleRate = 96000.0F;
+    static constexpr std::size_t kParameterTransitionFrames = 256U;
 
     [[nodiscard]] static float bounded(float value, float fallback,
                                        float minimum, float maximum) noexcept;
@@ -159,14 +163,19 @@ private:
         1.0F, 1.0F, 1.0F, 1.0F, 1.0F, 1.0F, 1.0F, 1.0F};
     double arpeggiator_step_samples_ = 12000.0;
     double arpeggiator_elapsed_samples_ = 0.0;
+    std::array<float, 2U> last_effect_delta_{};
+    std::array<float, 2U> transition_old_effect_delta_{};
+    std::size_t parameter_transition_remaining_ = 0U;
     float arpeggiator_release_coefficient_ = 0.0184F;
     float arpeggiator_envelope_ = 1.0F;
     double phase_ = 0.0;
     float pwm_phase_ = 0.0F;
     std::uint8_t arpeggiator_step_ = 0;
+    std::uint16_t last_channels_ = 0U;
     bool gate_open_ = false;
     bool arpeggiator_running_ = false;
     bool arpeggiator_note_gate_open_ = false;
+    bool last_effect_delta_valid_ = false;
 };
 
 }  // namespace tabletfx::effects

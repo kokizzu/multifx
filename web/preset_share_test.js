@@ -296,6 +296,52 @@ presetV11.scenes[0].overrides[1].parameters = [
   { id: "peak_maximize", type: "boolean", value: false },
   { id: "mid_harmonic_mode", type: "choice", value: "dist3" },
 ];
+const monoGuitarSynthValues = {
+  waveform: "pwm",
+  mix: 0.4,
+  level: 0.85,
+  gate_threshold_db: -36,
+  attack_ms: 12,
+  release_ms: 300,
+  portamento_ms: 24,
+  arpeggiator_enabled: true,
+  arpeggiator_steps: 5,
+  arpeggiator_division: "free",
+  arpeggiator_tempo_bpm: 300,
+  arpeggiator_gate_percent: 55,
+  arpeggiator_release_ms: 12,
+  arpeggiator_free_step_ms: 700,
+  ...Object.fromEntries(Array.from({ length: 16 }, (_, index) => [
+    "arp_step_" + (index + 1) + "_semitones", index === 15 ? 24 : index - 3,
+  ])),
+};
+const monoGuitarSynthStage = {
+  id: "private-mono-guitar-synth-stage",
+  effect_id: "mono-guitar-synth",
+  effect_version: 1,
+  enabled: true,
+  parameters: Object.entries(monoGuitarSynthValues).map(([id, value]) => ({
+    id,
+    type: typeof value === "boolean" ? "boolean"
+      : typeof value === "number" ? "number" : "choice",
+    value,
+  })),
+};
+const monoSynthInsertIndex = presetV11.stages.findIndex((stage) =>
+  ["grunt-boost-project-authored", "dattorro-reverb", "three-band-drive"]
+    .includes(stage.effect_id));
+assert(monoSynthInsertIndex >= 0,
+  "Schema-v11 fixture must place Mono Guitar Synth before higher-index stages.");
+presetV11.stages.splice(monoSynthInsertIndex, 0, monoGuitarSynthStage);
+presetV11.scenes[0].overrides.push({
+  stage_id: monoGuitarSynthStage.id,
+  enabled: false,
+  parameters: [
+    { id: "waveform", type: "choice", value: "square" },
+    { id: "arpeggiator_enabled", type: "boolean", value: false },
+    { id: "arp_step_16_semitones", type: "number", value: -24 },
+  ],
+});
 const presetThreeBandFirV2 = clone(presetV11);
 presetThreeBandFirV2.id = "private-fir-v2-preset";
 presetThreeBandFirV2.name = "Private FIR v2 rig";
@@ -447,6 +493,17 @@ async function run() {
     const sharedMbcV11Values = new Map(sharedMbcV11.parameters.map((parameter) =>
       [parameter.id, parameter.value]));
     const sharedMbcV11Scene = packageV11.preset.scenes[0].overrides[1];
+    const sharedMonoGuitarSynth = packageV11.preset.stages.find((stage) =>
+      stage.effect_id === "mono-guitar-synth");
+    const parsedMonoGuitarSynth = parsedV11.stages.find((stage) =>
+      stage.effect_id === "mono-guitar-synth");
+    const parsedMonoGuitarSynthValues = new Map(
+      parsedMonoGuitarSynth.parameters.map((parameter) =>
+        [parameter.id, parameter.value]),
+    );
+    const parsedMonoSynthOverride = parsedV11.scenes[0].overrides.find(
+      (override) => override.stage_id === parsedMonoGuitarSynth.id,
+    );
     assert(packageV11.dependencies.preset_schema_version === 11 &&
       packageV11.dependencies.effects.find(({ id }) =>
         id === "multiband-compressor").version === 2 &&
@@ -456,8 +513,18 @@ async function run() {
       sharedMbcV11Scene.parameters.length === 3 &&
       sharedMbcV11Scene.parameters.some((parameter) =>
         parameter.id === "mid_harmonic_mode" && parameter.value === "dist3") &&
+      sharedMonoGuitarSynth.effect_version === 1 &&
+      sharedMonoGuitarSynth.parameters.length === 30 &&
+      parsedMonoGuitarSynthValues.get("waveform") === "pwm" &&
+      parsedMonoGuitarSynthValues.get("arpeggiator_enabled") === true &&
+      parsedMonoGuitarSynthValues.get("arp_step_16_semitones") === 24 &&
+      parsedMonoSynthOverride.enabled === false &&
+      parsedMonoSynthOverride.parameters.find((parameter) =>
+        parameter.id === "waveform")?.value === "square" &&
+      parsedMonoSynthOverride.parameters.find((parameter) =>
+        parameter.id === "arp_step_16_semitones")?.value === -24 &&
       parsedV11.schema_version === 11,
-    "Schema-v11 shares should round-trip all 38 MBC v2 values and sparse typed scene overrides.");
+    "Schema-v11 shares should round-trip all 38 MBC v2 values, all 30 Mono Guitar Synth controls, and sparse scene overrides.");
     const generatedThreeBandFirV2 = buildPortablePresetShare(
       presetThreeBandFirV2,
     );
@@ -568,6 +635,27 @@ async function run() {
       id: "mid_high_crossover_hz", type: "number", value: 505,
     });
     invalidMbcV11Cases.push(closeMbcV11SceneCrossovers);
+    const missingMonoGuitarSynthParameter = clone(presetV11);
+    missingMonoGuitarSynthParameter.stages.find((stage) =>
+      stage.effect_id === "mono-guitar-synth").parameters.pop();
+    invalidMbcV11Cases.push(missingMonoGuitarSynthParameter);
+    const fractionalMonoGuitarSynthStep = clone(presetV11);
+    fractionalMonoGuitarSynthStep.stages.find((stage) =>
+      stage.effect_id === "mono-guitar-synth").parameters.find((parameter) =>
+      parameter.id === "arp_step_1_semitones").value = 1.5;
+    invalidMbcV11Cases.push(fractionalMonoGuitarSynthStep);
+    const invalidMonoGuitarSynthOverride = clone(presetV11);
+    invalidMonoGuitarSynthOverride.scenes[0].overrides.at(-1)
+      .parameters[1].type = "number";
+    invalidMbcV11Cases.push(invalidMonoGuitarSynthOverride);
+    const monoGuitarSynthInV10 = clone(presetV10);
+    monoGuitarSynthInV10.stages.splice(
+      monoGuitarSynthInV10.stages.findIndex((stage) =>
+        stage.effect_id === "grunt-boost-project-authored"),
+      0,
+      clone(monoGuitarSynthStage),
+    );
+    invalidMbcV11Cases.push(monoGuitarSynthInV10);
     const presetV11BeforeValidation = JSON.stringify(presetV11);
     assert(invalidMbcV11Cases.every((invalid) => {
       try {

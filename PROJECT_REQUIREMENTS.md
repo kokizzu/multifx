@@ -47,6 +47,12 @@ latency, and memory reporting aligned across the interface and DSP.
   local copies and reviewed portable shares preserve all 30 controls; Apply
   sends the validated values through the existing prepared Worklet transition.
   Keep the normal project defaults when an older preset has no synth stage.
+- When live configuration changes, blend from the previous processed signal to
+  the new synth state over 256 audio frames. Keep this transition in the
+  existing processor: add no audio buffer, fixed latency, or callback
+  allocation. The transition state adds 32 B to the synth. Verify saved-scene
+  Apply and return on local prerecorded guitar with no silent blocks and a
+  bounded adjacent-sample step; record CPU as measured or unknown.
 - Keep the synth and its arpeggiator disabled by default. PWM is the
   project-authored value at waveform index 4; it does not establish vendor
   parameter parity. The existing detector is monophonic and its documented

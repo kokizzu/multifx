@@ -4529,6 +4529,49 @@ at frame 22,528 with a 256-frame transition; maximum adjacent output step is
 captured left/right outputs remained identical. This verifies the browser
 transition path, not callback CPU or real-guitar tracking quality.
 
+Browser preset schema v11 and scene schema v20 now preserve all 30 synth
+controls, including the PWM selection, through scene capture, portable scene
+export/import, local preset copy save/reopen, and preset Apply. The local
+Guitar-TECHS stereo DI regression applies PWM/arpeggiated base state, a Square
+scene with the arpeggiator disabled, then restores the base. All 256-frame
+transitions pass the strict adjacent-sample bound without silent blocks or a
+Worklet restart. For the scene change, the maximum step is 0.278412 against a
+0.297794 limit; the PWM base Apply is 0.003199 against 0.029717, and the return
+is 0.071013 against 0.357238. The output remains audibly different between
+base and scene. Effect state is 1,022,516 B, chain memory is 103,907,664 B,
+and WASM memory is 120,848,384 B; these values remain stable across Apply.
+
+Changed synth configuration blends the previous processed-signal delta into
+the new state over 256 frames. The state adds 32 B and a transition allocates
+no memory or audio buffer; fixed audio latency remains zero. The synth still
+has its existing 1,024-frame pitch-control analysis window (21.333 ms at
+48 kHz), which is not added playback delay. A Linux Release Ryzen 9 5950X run
+used 48 kHz stereo, 128-frame callbacks, 3,000 warm-ups and 20,000 calls per
+profile. Alternating between the exact PWM/arpeggiator base and Square/no-arp
+scene every 256 frames exercises the transition on every measured pair of
+callbacks:
+
+| Profile | CPU-clock p95 / p99.9 callback budget | CPU deadline misses | Process allocations |
+| --- | ---: | ---: | ---: |
+| PWM/arpeggiator base | 5.5125% / 7.4625% | 0/20,000 | 0 |
+| Square/no-arpeggiator scene | 5.2125% / 6.7875% | 0/20,000 | 0 |
+| Alternating 256-frame transitions | 5.1750% / 7.5750% | 0/20,000 | 0 |
+
+This one host run did not show a p95 increase, but it cannot establish a CPU
+improvement or a browser/device bound. HeadlessChrome's timer cannot measure
+the short transition callback cost; physical playback/listening and sustained
+Android/Linux/Windows endpoint timing remain manual.
+
+A later rerun of the full `web-test-effect-switch-continuity` suite timed out
+in its Spectral Reverb tail-reset capture at 287,744 of 288,000 samples, one
+stereo 128-frame callback short. An unrelated FFmpeg media decode was active at
+about 220% CPU during the run; this is a possible scheduling confounder, not a
+confirmed cause. The run stopped before the synth preset case. The focused
+Mono Guitar Synth local-guitar browser target, native CTests, scene v20 Apply,
+schema-v11 share, diagnostics, and standard-delay compatibility tests passed;
+the full switch suite still needs a quiet-host rerun before a fresh full-suite
+pass can be claimed.
+
 ## Fractal-family-inspired Guitar Graphic EQ expansion — EQF-03 (2026-12-09)
 
 The November 2026 Fractal Audio Blocks Guide, printed p.53, documents 5/7/8/10-band graphic layouts, Constant/Variable Q, individual gain through ±12 dB, Master Q, and shelving outer bands. The project adds a selectable 10-band layout, Constant/Variable Q, and Master Q to the existing Guitar Graphic EQ picker ID 25. Existing 5/7-band layouts and the 7-band Constant-Q default are preserved. All project bands currently remain peaking filters; the Fractal outer shelves are a documented gap. The guide names FM9 among its original products, while the FM9 Downloads page describes its coverage as Axe-Fx III/FM3 and firmware v12.0 as FM9 Original/Turbo; exact Mark II Turbo applicability and installed firmware remain unknown. No Fractal DSP, settings, or sound parity is claimed.

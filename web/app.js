@@ -703,6 +703,10 @@ function defaultOutputDspSettings() {
   };
 }
 
+const MONO_GUITAR_SYNTH_DEFAULT_VALUES = Object.freeze([
+  2, 0.75, 0.6, -54, 8, 180, 8, 0, 4, 7, 120, 80, 5, 250,
+  0, 4, 7, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+]);
 const DEFAULT_PARAMETERS = {
   volumePan: [1, -96, 0, 0, 0, 0, -100, 100, 0, 0, 0],
   stereoFilter: [1, 1000, 2, 0.707, 0, 0, 0, -100, 100, 0, 5, 0.5, 0.5, 0, 0, 0, 0, 0.5, 50, 4000, 0, 0, 1, 0, 120, 1, -36, 5, 80, 0, 0.25, 0, 0, 4, 50, 0, 1, 0, 0],
@@ -826,8 +830,7 @@ const DEFAULT_PARAMETERS = {
   diatonicHarmonizerCustomScale: [7, 0, 2, 4, 5, 7, 9, 11, 0],
   pitchArpeggiator: [1, 1, 1, 0, 0, 4, 0, 7, 120, 250, 0, 0, 0, 0,
     0, 2, 4, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -90],
-  monoGuitarSynth: [2, 0.75, 0.6, -54, 8, 180, 8, 0, 4, 7, 120, 80, 5, 250,
-    0, 4, 7, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  monoGuitarSynth: [...MONO_GUITAR_SYNTH_DEFAULT_VALUES],
   noteGenerator: [3, 0, 40, 0, 0.45, 1, 47, 1, 0.3, 2, 52, 0, 0.25, 0.6],
   fourOscGenerator: [0, 48, 0, 0.15, 0, 55, 0, 0.15,
     0, 60, 0, 0.15, 0, 64, 0, 0.15, 0.35],
@@ -10223,12 +10226,13 @@ function enabledEffects() {
   return [...document.querySelectorAll("[data-effect]")].map((box) => box.checked);
 }
 
-const EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v19";
+const EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v20";
 const LEGACY_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v10";
 const OLDER_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v6";
 const SECOND_OLDER_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v5";
 const OLDEST_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v1";
 const LEGACY_EFFECT_SCENE_STORAGE_KEYS = [
+  "tabletfx.effect-scenes.v19",
   "tabletfx.effect-scenes.v18",
   "tabletfx.effect-scenes.v17",
   "tabletfx.effect-scenes.v16",
@@ -10249,8 +10253,8 @@ const LEGACY_EFFECT_SCENE_STORAGE_KEYS = [
   OLDEST_EFFECT_SCENE_STORAGE_KEY,
 ];
 const EFFECT_SCENE_SLOT_COUNT = 8;
-const EFFECT_SCENE_SCHEMA_VERSION = 19;
-const MAX_EFFECT_SCENE_IMPORT_BYTES = 65536;
+const EFFECT_SCENE_SCHEMA_VERSION = 20;
+const MAX_EFFECT_SCENE_IMPORT_BYTES = 131072;
 const GRUNT_BOOST_SCENE_EFFECT_ID = "grunt-boost-project-authored";
 const GRUNT_BOOST_SCENE_PARAMETER_ID = "gain_db";
 const DATTORRO_SCENE_EFFECT_ID = "dattorro-reverb";
@@ -10262,6 +10266,23 @@ const STANDARD_DELAY_SCENE_EFFECT_ID = "delay";
 const TONE_TILT_SCENE_EFFECT_ID = "tone-tilt";
 const MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID = "multiband-compressor";
 const THREE_BAND_DRIVE_SCENE_EFFECT_ID = "three-band-drive";
+const MONO_GUITAR_SYNTH_SCENE_EFFECT_ID = "mono-guitar-synth";
+const MONO_GUITAR_SYNTH_WAVEFORM_NAMES = [
+  "sine", "triangle", "sawtooth", "square", "pwm",
+];
+const MONO_GUITAR_SYNTH_ARPEGGIATOR_DIVISION_NAMES = [
+  "free", "whole", "half", "dotted-half", "quarter", "dotted-quarter",
+  "quarter-triplet", "eighth", "dotted-eighth", "eighth-triplet",
+  "sixteenth", "dotted-sixteenth", "sixteenth-triplet", "thirty-second",
+];
+const MONO_GUITAR_SYNTH_PARAMETER_IDS = [
+  "waveform", "mix", "level", "gate_threshold_db", "attack_ms",
+  "release_ms", "portamento_ms", "arpeggiator_enabled", "arpeggiator_steps",
+  "arpeggiator_division", "arpeggiator_tempo_bpm", "arpeggiator_gate_percent",
+  "arpeggiator_release_ms", "arpeggiator_free_step_ms",
+  ...Array.from({ length: 16 }, (_, index) =>
+    `arp_step_${index + 1}_semitones`),
+];
 const THREE_BAND_DRIVE_POST_EQ_PARAMETER_IDS = [
   "post_eq_80_hz_db", "post_eq_180_hz_db", "post_eq_400_hz_db",
   "post_eq_800_hz_db", "post_eq_1600_hz_db", "post_eq_3000_hz_db",
@@ -10855,6 +10876,112 @@ function validateSavedThreeBandDriveSceneParameters(parameters) {
     [parameterId, parameters[parameterId]]));
 }
 
+function monoGuitarSynthParameterSchemas() {
+  const defaults = monoGuitarSynthSceneParameterObject(
+    MONO_GUITAR_SYNTH_DEFAULT_VALUES,
+  );
+  const number = (minimum, maximum, id, integer = false) => ({
+    type: "number", minimum, maximum, integer, defaultValue: defaults[id],
+  });
+  const choice = (choices, id) => ({
+    type: "choice", choices, defaultValue: defaults[id],
+  });
+  const schemas = {
+    waveform: choice(MONO_GUITAR_SYNTH_WAVEFORM_NAMES, "waveform"),
+    mix: number(0, 1, "mix"),
+    level: number(0, 2, "level"),
+    gate_threshold_db: number(-90, 0, "gate_threshold_db"),
+    attack_ms: number(0, 2000, "attack_ms"),
+    release_ms: number(0, 5000, "release_ms"),
+    portamento_ms: number(0, 250, "portamento_ms"),
+    arpeggiator_enabled: { type: "boolean", defaultValue: defaults.arpeggiator_enabled },
+    arpeggiator_steps: number(1, 16, "arpeggiator_steps", true),
+    arpeggiator_division: choice(
+      MONO_GUITAR_SYNTH_ARPEGGIATOR_DIVISION_NAMES, "arpeggiator_division",
+    ),
+    arpeggiator_tempo_bpm: number(30, 300, "arpeggiator_tempo_bpm"),
+    arpeggiator_gate_percent: number(5, 100, "arpeggiator_gate_percent"),
+    arpeggiator_release_ms: number(1, 100, "arpeggiator_release_ms"),
+    arpeggiator_free_step_ms: number(10, 2000, "arpeggiator_free_step_ms"),
+  };
+  for (const id of MONO_GUITAR_SYNTH_PARAMETER_IDS.slice(14)) {
+    schemas[id] = number(-24, 24, id, true);
+  }
+  return schemas;
+}
+
+function validateSavedMonoGuitarSynthSceneParameters(parameters) {
+  if (!isPlainRecord(parameters) ||
+      Object.keys(parameters).length !== MONO_GUITAR_SYNTH_PARAMETER_IDS.length ||
+      MONO_GUITAR_SYNTH_PARAMETER_IDS.some((id) =>
+        !Object.prototype.hasOwnProperty.call(parameters, id))) {
+    throw new Error("Saved Mono Guitar Synth parameters must contain all 30 controls.");
+  }
+  const schemas = monoGuitarSynthParameterSchemas();
+  for (const id of MONO_GUITAR_SYNTH_PARAMETER_IDS) {
+    const schema = schemas[id];
+    const value = parameters[id];
+    if (schema.type === "choice") {
+      if (typeof value !== "string" || !schema.choices.includes(value)) {
+        throw new Error(`Saved Mono Guitar Synth '${id}' has an unsupported choice.`);
+      }
+    } else if (schema.type === "boolean") {
+      if (typeof value !== "boolean") {
+        throw new Error(`Saved Mono Guitar Synth '${id}' must be boolean.`);
+      }
+    } else if (typeof value !== "number" || !Number.isFinite(value) ||
+               value < schema.minimum || value > schema.maximum ||
+               (schema.integer && !Number.isInteger(value))) {
+      throw new Error(`Saved Mono Guitar Synth '${id}' is outside its supported range.`);
+    }
+  }
+  return Object.fromEntries(MONO_GUITAR_SYNTH_PARAMETER_IDS.map((id) =>
+    [id, parameters[id]]));
+}
+
+function monoGuitarSynthSceneParameterObject(
+  values = MONO_GUITAR_SYNTH_DEFAULT_VALUES,
+) {
+  const normalized = Array.isArray(values) && values.length === 30
+    ? values : MONO_GUITAR_SYNTH_DEFAULT_VALUES;
+  return {
+    waveform: MONO_GUITAR_SYNTH_WAVEFORM_NAMES[normalized[0]] || "sawtooth",
+    mix: Number(normalized[1]),
+    level: Number(normalized[2]),
+    gate_threshold_db: Number(normalized[3]),
+    attack_ms: Number(normalized[4]),
+    release_ms: Number(normalized[5]),
+    portamento_ms: Number(normalized[6]),
+    arpeggiator_enabled: Number(normalized[7]) !== 0,
+    arpeggiator_steps: Number(normalized[8]),
+    arpeggiator_division:
+      MONO_GUITAR_SYNTH_ARPEGGIATOR_DIVISION_NAMES[normalized[9]] || "eighth",
+    arpeggiator_tempo_bpm: Number(normalized[10]),
+    arpeggiator_gate_percent: Number(normalized[11]),
+    arpeggiator_release_ms: Number(normalized[12]),
+    arpeggiator_free_step_ms: Number(normalized[13]),
+    ...Object.fromEntries(MONO_GUITAR_SYNTH_PARAMETER_IDS.slice(14).map(
+      (id, index) => [id, Number(normalized[index + 14])],
+    )),
+  };
+}
+
+function monoGuitarSynthValuesFromSceneParameters(parameters) {
+  const checked = validateSavedMonoGuitarSynthSceneParameters(parameters);
+  return [
+    MONO_GUITAR_SYNTH_WAVEFORM_NAMES.indexOf(checked.waveform),
+    checked.mix, checked.level, checked.gate_threshold_db, checked.attack_ms,
+    checked.release_ms, checked.portamento_ms,
+    Number(checked.arpeggiator_enabled), checked.arpeggiator_steps,
+    MONO_GUITAR_SYNTH_ARPEGGIATOR_DIVISION_NAMES.indexOf(
+      checked.arpeggiator_division,
+    ),
+    checked.arpeggiator_tempo_bpm, checked.arpeggiator_gate_percent,
+    checked.arpeggiator_release_ms, checked.arpeggiator_free_step_ms,
+    ...MONO_GUITAR_SYNTH_PARAMETER_IDS.slice(14).map((id) => checked[id]),
+  ];
+}
+
 function validateSavedEffectSceneParameters(
   parameters, schemaVersion, storageSchemaVersion = schemaVersion,
 ) {
@@ -10865,7 +10992,13 @@ function validateSavedEffectSceneParameters(
     return validateSavedGruntBoostSceneParameters(parameters);
   }
   const effectIds = Object.keys(parameters);
-  const supportedEffectIds = schemaVersion >= 17
+  const supportedEffectIds = schemaVersion >= 20
+    ? [GRUNT_BOOST_SCENE_EFFECT_ID, DATTORRO_SCENE_EFFECT_ID,
+      ENVELOPE_WAH_SCENE_EFFECT_ID, STUDIO_COMPRESSOR_SCENE_EFFECT_ID,
+      GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID, STANDARD_DELAY_SCENE_EFFECT_ID,
+      TONE_TILT_SCENE_EFFECT_ID, MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID,
+      THREE_BAND_DRIVE_SCENE_EFFECT_ID, MONO_GUITAR_SYNTH_SCENE_EFFECT_ID]
+    : schemaVersion >= 17
     ? [GRUNT_BOOST_SCENE_EFFECT_ID, DATTORRO_SCENE_EFFECT_ID,
       ENVELOPE_WAH_SCENE_EFFECT_ID, STUDIO_COMPRESSOR_SCENE_EFFECT_ID,
       GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID, STANDARD_DELAY_SCENE_EFFECT_ID,
@@ -10972,6 +11105,14 @@ function validateSavedEffectSceneParameters(
         parameters[THREE_BAND_DRIVE_SCENE_EFFECT_ID],
       );
   }
+  if (schemaVersion >= 20 && Object.prototype.hasOwnProperty.call(
+    parameters, MONO_GUITAR_SYNTH_SCENE_EFFECT_ID,
+  )) {
+    result[MONO_GUITAR_SYNTH_SCENE_EFFECT_ID] =
+      validateSavedMonoGuitarSynthSceneParameters(
+        parameters[MONO_GUITAR_SYNTH_SCENE_EFFECT_ID],
+      );
+  }
   return result;
 }
 
@@ -11055,7 +11196,7 @@ function emptyEffectSceneSlots() {
 
 function parseEffectSceneDocument(parsed) {
   if (!isPlainRecord(parsed) ||
-      ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
+      ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
       !Array.isArray(parsed.slots) ||
       parsed.slots.length !== EFFECT_SCENE_SLOT_COUNT) {
     throw new Error("Saved scenes use an unsupported format; existing data was left untouched.");
@@ -11139,6 +11280,7 @@ function parseEffectSceneDocument(parsed) {
 const MAX_BROWSER_PRESET_IMPORT_BYTES = 1024 * 1024;
 const BROWSER_PRESET_NAM_EFFECT_ID = "nam-amp";
 const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
+  "mono-guitar-synth": 52,
   compressor: 6,
   "envelope-wah": 8,
   "clean-boost": 9,
@@ -11520,7 +11662,13 @@ function browserPresetParameterValues(effectId, parameters, label,
       parameters, label, schemaVersion, includeDefaults, stageVersion,
     );
   }
-  const schemas = effectId === "compressor"
+  if (effectId === MONO_GUITAR_SYNTH_SCENE_EFFECT_ID &&
+      (schemaVersion < 11 || stageVersion !== 1)) {
+    throw new Error(`${label} Mono Guitar Synth v1 requires preset schema v11.`);
+  }
+  const schemas = effectId === MONO_GUITAR_SYNTH_SCENE_EFFECT_ID
+    ? monoGuitarSynthParameterSchemas()
+    : effectId === "compressor"
     ? {
       threshold_db: { type: "number", minimum: -60, maximum: 0, defaultValue: -18 },
       ratio: { type: "number", minimum: 1, maximum: 20, defaultValue: 3 },
@@ -11651,7 +11799,8 @@ function browserPresetParameterValues(effectId, parameters, label,
     } else if (typeof parameter.value !== "number" ||
                !Number.isFinite(parameter.value) ||
                parameter.value < schema.minimum ||
-               parameter.value > schema.maximum) {
+               parameter.value > schema.maximum ||
+               (schema.integer && !Number.isInteger(parameter.value))) {
       throw new Error(`${label} parameter '${parameter.id}' is outside the supported range.`);
     }
     values[parameter.id] = parameter.value;
@@ -11703,6 +11852,10 @@ function browserPresetParameterValues(effectId, parameters, label,
       const { custom_cabinet_ir_enabled: _firEnabled, ...sceneValues } = values;
       validateSavedThreeBandDriveSceneParameters(sceneValues);
     }
+  }
+  if (effectId === MONO_GUITAR_SYNTH_SCENE_EFFECT_ID && includeDefaults &&
+      parameters.length > 0 && seen.size !== MONO_GUITAR_SYNTH_PARAMETER_IDS.length) {
+    throw new Error(`${label} Mono Guitar Synth v1 requires all 30 controls.`);
   }
   return values;
 }
@@ -11828,7 +11981,7 @@ function parseBrowserPresetDocument(documentText) {
     if (!isNamStage && !Object.prototype.hasOwnProperty.call(
       BROWSER_PRESET_EFFECT_INDEX, stage.effect_id,
     )) {
-      throw new Error("Browser preset import currently supports Studio Compressor, Envelope Wah, Clean Boost, Delay, Guitar Graphic EQ, Tone Tilt, project-authored Grunt Boost, Dattorro Reverb, and up to two final NAM stages.");
+      throw new Error("Browser preset import currently supports Mono Guitar Synth, Studio Compressor, Envelope Wah, Clean Boost, Delay, Guitar Graphic EQ, Tone Tilt, project-authored Grunt Boost, Dattorro Reverb, and up to two final NAM stages.");
     }
     const effectIndex = isNamStage
       ? Math.max(...Object.values(BROWSER_PRESET_EFFECT_INDEX)) + 1
@@ -11837,6 +11990,8 @@ function parseBrowserPresetDocument(documentText) {
     const isDelayStage = stage.effect_id === "delay";
     const isThreeBandDriveStage =
       stage.effect_id === THREE_BAND_DRIVE_SCENE_EFFECT_ID;
+    const isMonoGuitarSynthStage =
+      stage.effect_id === MONO_GUITAR_SYNTH_SCENE_EFFECT_ID;
     const supportedStageVersion = isNamStage
       ? stage.effect_version === 1 || stage.effect_version === 2
       : isMultibandStage
@@ -11846,6 +12001,8 @@ function parseBrowserPresetDocument(documentText) {
       : isThreeBandDriveStage
         ? stage.effect_version === 1 ||
           (stage.effect_version === 2 && documentValue.schema_version >= 11)
+      : isMonoGuitarSynthStage
+        ? stage.effect_version === 1 && documentValue.schema_version >= 11
         : stage.effect_version === 1;
     if (!supportedStageVersion ||
         (isNamStage && stage.effect_version === 2 &&
@@ -11866,6 +12023,11 @@ function parseBrowserPresetDocument(documentText) {
       ).asset;
       referencedNamAssetIds.add(namAsset.id);
     } else {
+      if (isMonoGuitarSynthStage && stage.parameters.length !== 30) {
+        throw new Error(
+          `Preset stage '${stage.id}' Mono Guitar Synth v1 requires all 30 controls.`,
+        );
+      }
       if (isDelayStage && stage.effect_version === 2 &&
           (!Array.isArray(stage.parameters) ||
            !stage.parameters.some((parameter) =>
@@ -12097,6 +12259,8 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
   const enabled = currentEnabled.map((value, index) =>
     BROWSER_PRESET_HOST_CONTROL_INDICES.has(index) ? value : false);
   const stageParameters = {
+    [MONO_GUITAR_SYNTH_SCENE_EFFECT_ID]:
+      monoGuitarSynthSceneParameterObject(MONO_GUITAR_SYNTH_DEFAULT_VALUES),
     compressor: {
       threshold_db: -18, ratio: 3, knee_db: 6, attack_ms: 8,
       release_ms: 100, makeup_db: 0, mix: 1,
@@ -12264,6 +12428,8 @@ function browserPresetEditableSnapshot() {
       scene.parameters[MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID],
     [THREE_BAND_DRIVE_SCENE_EFFECT_ID]:
       threeBandDriveParameters,
+    [MONO_GUITAR_SYNTH_SCENE_EFFECT_ID]:
+      scene.parameters[MONO_GUITAR_SYNTH_SCENE_EFFECT_ID],
   };
   for (const [effectId, transient] of browserPresetControllerTransientValues) {
     const current = parametersByEffect[effectId]?.gain_db;
@@ -12902,6 +13068,11 @@ function commitBrowserPresetState(state) {
       state.stageParameters[THREE_BAND_DRIVE_SCENE_EFFECT_ID],
     ), false,
   );
+  setMonoGuitarSynthUi(
+    monoGuitarSynthValuesFromSceneParameters(
+      state.stageParameters[MONO_GUITAR_SYNTH_SCENE_EFFECT_ID],
+    ), false,
+  );
   if (state.threeBandDriveCabinetIR !== null) {
     const fir = state.threeBandDriveCabinetIR;
     const coefficients = fir.coefficients.length > 0
@@ -13272,6 +13443,8 @@ function captureCurrentEffectScene(name) {
         multibandCompressorSceneParameterObject(),
       [THREE_BAND_DRIVE_SCENE_EFFECT_ID]:
         threeBandDriveSceneParameterObject(),
+      [MONO_GUITAR_SYNTH_SCENE_EFFECT_ID]:
+        monoGuitarSynthSceneParameterObject(DEFAULT_PARAMETERS.monoGuitarSynth),
     },
   };
 }
@@ -13330,6 +13503,8 @@ function saveSelectedEffectScene() {
         multibandCompressorSceneParameterObject(),
       [THREE_BAND_DRIVE_SCENE_EFFECT_ID]:
         threeBandDriveSceneParameterObject(),
+      [MONO_GUITAR_SYNTH_SCENE_EFFECT_ID]:
+        monoGuitarSynthSceneParameterObject(DEFAULT_PARAMETERS.monoGuitarSynth),
     },
   };
   try {
@@ -13366,11 +13541,11 @@ function serializeEffectSceneLibrary() {
 function importEffectSceneLibrary(documentText) {
   if (typeof documentText !== "string" ||
       documentText.length > MAX_EFFECT_SCENE_IMPORT_BYTES) {
-    throw new Error("Scene file exceeds the 64 KiB import limit.");
+    throw new Error("Scene file exceeds the 128 KiB import limit.");
   }
   if (new TextEncoder().encode(documentText).byteLength >
       MAX_EFFECT_SCENE_IMPORT_BYTES) {
-    throw new Error("Scene file exceeds the 64 KiB import limit.");
+    throw new Error("Scene file exceeds the 128 KiB import limit.");
   }
   const slots = parseEffectSceneDocument(JSON.parse(documentText));
   const canonicalDocument = JSON.stringify({
@@ -13396,7 +13571,7 @@ function downloadEffectSceneLibrary() {
   const objectUrl = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = objectUrl;
-  link.download = "tabletfx-effect-scenes-v19.json";
+  link.download = "tabletfx-effect-scenes-v20.json";
   link.hidden = true;
   document.body.append(link);
   link.click();
@@ -13458,6 +13633,7 @@ async function loadSelectedEffectScene(sceneOverride = null) {
   const previousGuitarGraphicEQParameters = guitarGraphicEQSceneParameterObject();
   const previousDelayParameters = standardDelaySceneParameterObject();
   const previousThreeBandDriveParameters = [...DEFAULT_PARAMETERS.threeBandDrive];
+  const previousMonoGuitarSynthParameters = [...DEFAULT_PARAMETERS.monoGuitarSynth];
   const savedGruntBoostDb = scene.parameters?.[
     GRUNT_BOOST_SCENE_EFFECT_ID
   ]?.[GRUNT_BOOST_SCENE_PARAMETER_ID];
@@ -13486,6 +13662,9 @@ async function loadSelectedEffectScene(sceneOverride = null) {
     : undefined);
   const savedThreeBandDriveParameters = scene.parameters?.[
     THREE_BAND_DRIVE_SCENE_EFFECT_ID
+  ];
+  const savedMonoGuitarSynthParameters = scene.parameters?.[
+    MONO_GUITAR_SYNTH_SCENE_EFFECT_ID
   ];
   if (!workletNode) {
     setOutputDspUi(scene.outputDsp || defaultOutputDspSettings(), false);
@@ -13526,6 +13705,12 @@ async function loadSelectedEffectScene(sceneOverride = null) {
     if (savedThreeBandDriveParameters !== undefined) {
       setThreeBandDriveUi(
         threeBandDriveValuesFromSceneParameters(savedThreeBandDriveParameters),
+        false,
+      );
+    }
+    if (savedMonoGuitarSynthParameters !== undefined) {
+      setMonoGuitarSynthUi(
+        monoGuitarSynthValuesFromSceneParameters(savedMonoGuitarSynthParameters),
         false,
       );
     }
@@ -13573,6 +13758,7 @@ async function loadSelectedEffectScene(sceneOverride = null) {
     setGuitarGraphicEQUi(previousGuitarGraphicEQParameters, false);
     setBrowserSceneDelayUi(previousDelayParameters);
     setThreeBandDriveUi(previousThreeBandDriveParameters, false);
+    setMonoGuitarSynthUi(previousMonoGuitarSynthParameters, false);
     setOutputDspUi(previousOutputDsp, false);
     if (result.failedField === "cleanBoostDb") {
       setLocalizedStatus(effectSceneStatus, appLocaleCatalog,
@@ -13630,6 +13816,12 @@ async function loadSelectedEffectScene(sceneOverride = null) {
   if (savedThreeBandDriveParameters !== undefined) {
     setThreeBandDriveUi(
       threeBandDriveValuesFromSceneParameters(savedThreeBandDriveParameters),
+      false,
+    );
+  }
+  if (savedMonoGuitarSynthParameters !== undefined) {
+    setMonoGuitarSynthUi(
+      monoGuitarSynthValuesFromSceneParameters(savedMonoGuitarSynthParameters),
       false,
     );
   }
@@ -22580,7 +22772,7 @@ for (const control of pitchArpeggiatorControls) {
 }
 updatePitchArpeggiator();
 
-function updateMonoGuitarSynth() {
+function updateMonoGuitarSynth(post = true) {
   const values = monoGuitarSynthControls.map((control) =>
     control.type === "checkbox" ? Number(control.checked) : Number(control.value));
   DEFAULT_PARAMETERS.monoGuitarSynth = values;
@@ -22625,9 +22817,23 @@ function updateMonoGuitarSynth() {
     monoGuitarSynthControls[14 + step].parentElement.querySelector("output").value =
       `${semitones > 0 ? "+" : ""}${semitones} semitones`;
   }
-  if (workletNode) {
+  if (post && workletNode) {
     workletNode.port.postMessage({ type: "mono-guitar-synth", value: values });
   }
+}
+
+function setMonoGuitarSynthUi(values, post = true) {
+  if (!Array.isArray(values) || values.length !== monoGuitarSynthControls.length) {
+    throw new Error("Mono Guitar Synth UI requires all 30 controls.");
+  }
+  values.forEach((value, index) => {
+    if (monoGuitarSynthControls[index].type === "checkbox") {
+      monoGuitarSynthControls[index].checked = Boolean(value);
+    } else {
+      monoGuitarSynthControls[index].value = String(value);
+    }
+  });
+  updateMonoGuitarSynth(post);
 }
 
 for (const control of monoGuitarSynthControls) {
@@ -55563,6 +55769,9 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
   const previousMultibandMix = Number(
     DEFAULT_PARAMETERS.multibandCompressor[34] ?? 1,
   );
+  const previousMonoGuitarSynthParameters = [
+    ...DEFAULT_PARAMETERS.monoGuitarSynth,
+  ];
   const sceneSlotSelect = document.querySelector("#effect-scene-slot");
   const sceneNameInput = document.querySelector("#effect-scene-name");
   const sceneSaveButton = document.querySelector("#effect-scene-save");
@@ -55624,6 +55833,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
   let resetToken = 0;
   let lastAppliedScene = null;
   let lastAppliedVersionedPreset = null;
+  let monoGuitarSynthV11Result = null;
   let lastAppliedOutputDsp = null;
   let lastAppliedChainReset = null;
   let lastCaptureOutputDspLoad = null;
@@ -57539,6 +57749,56 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         ],
       }],
     });
+    const monoGuitarSynthPresetValues = [
+      4, 0.4, 0.85, -36, 12, 300, 24, 1, 5, 0, 300, 55, 12, 700,
+      -3, 5, 11, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 24,
+    ];
+    const monoGuitarSynthPresetParameters =
+      monoGuitarSynthSceneParameterObject(monoGuitarSynthPresetValues);
+    const monoGuitarSynthPresetFixture = {
+      format: "multifx.preset",
+      schema_version: 11,
+      id: "browser.mono-guitar-synth-v11",
+      name: "Browser preset v11 Mono Guitar Synth",
+      revision: 1,
+      routing: {
+        mode: "serial",
+        input_layout: "stereo",
+        output_layout: "stereo",
+      },
+      tempo: { bpm: 120, sync: false },
+      quality: { profile: "balanced", oversampling: 1 },
+      output_dsp: defaultOutputDspSettings(),
+      stages: [{
+        id: "stage.mono-guitar-synth",
+        effect_id: MONO_GUITAR_SYNTH_SCENE_EFFECT_ID,
+        effect_version: 1,
+        enabled: true,
+        parameters: Object.entries(monoGuitarSynthPresetParameters).map(
+          ([id, value]) => ({
+            id,
+            type: typeof value === "boolean" ? "boolean"
+              : typeof value === "number" ? "number" : "choice",
+            value,
+          }),
+        ),
+      }],
+      assets: [],
+      controllers: [],
+      scenes: [{
+        id: "scene.mono-guitar-synth-square",
+        name: "Mono Synth Square",
+        overrides: [{
+          stage_id: "stage.mono-guitar-synth",
+          enabled: true,
+          parameters: [
+            { id: "waveform", type: "choice", value: "square" },
+            { id: "arpeggiator_enabled", type: "boolean", value: false },
+            { id: "arp_step_16_semitones", type: "number", value: -24 },
+          ],
+        }],
+      }],
+    };
     const customEnvelopeWahParameters = {
       sensitivity: 0.5,
       minimum_hz: 350,
@@ -57877,6 +58137,16 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     const threeBandPresetV10State = resolveBrowserPresetState(
       parsedVersionedPresetV10, "scene.three-band-drive", initialState.value,
     );
+    const parsedMonoGuitarSynthPresetV11 = parseBrowserPresetDocument(
+      JSON.stringify(monoGuitarSynthPresetFixture),
+    );
+    const monoGuitarSynthPresetV11BaseState = resolveBrowserPresetState(
+      parsedMonoGuitarSynthPresetV11, "", initialState.value,
+    );
+    const monoGuitarSynthPresetV11SceneState = resolveBrowserPresetState(
+      parsedMonoGuitarSynthPresetV11,
+      "scene.mono-guitar-synth-square", initialState.value,
+    );
     const invalidThreeBandPresetV10 = structuredClone(
       versionedPresetV10Fixture,
     );
@@ -58072,6 +58342,10 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         !basePresetState.enabled[9] || basePresetState.enabled[21] ||
         basePresetState.enabled[27] ||
         basePresetState.enabled[160] ||
+        basePresetState.enabled[52] ||
+        JSON.stringify(monoGuitarSynthValuesFromSceneParameters(
+          basePresetState.stageParameters[MONO_GUITAR_SYNTH_SCENE_EFFECT_ID],
+        )) !== JSON.stringify(MONO_GUITAR_SYNTH_DEFAULT_VALUES) ||
         basePresetState.enabled[6] ||
         basePresetState.stageParameters.compressor.mix !== 1 ||
         basePresetState.stageParameters["clean-boost"].gain_db !== 6 ||
@@ -58164,6 +58438,22 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         threeBandPresetV10State.enabled[163] !== false ||
         threeBandPresetV10State.stageParameters[THREE_BAND_DRIVE_SCENE_EFFECT_ID]
           .mid_character !== "fuzz" ||
+        parsedMonoGuitarSynthPresetV11.stages[0].parameters.length !== 30 ||
+        monoGuitarSynthPresetV11BaseState.enabled[52] !== true ||
+        JSON.stringify(monoGuitarSynthValuesFromSceneParameters(
+          monoGuitarSynthPresetV11BaseState.stageParameters[
+            MONO_GUITAR_SYNTH_SCENE_EFFECT_ID
+          ],
+        )) !== JSON.stringify(monoGuitarSynthPresetValues) ||
+        monoGuitarSynthPresetV11SceneState.stageParameters[
+          MONO_GUITAR_SYNTH_SCENE_EFFECT_ID
+        ].waveform !== "square" ||
+        monoGuitarSynthPresetV11SceneState.stageParameters[
+          MONO_GUITAR_SYNTH_SCENE_EFFECT_ID
+        ].arpeggiator_enabled !== false ||
+        monoGuitarSynthPresetV11SceneState.stageParameters[
+          MONO_GUITAR_SYNTH_SCENE_EFFECT_ID
+        ].arp_step_16_semitones !== -24 ||
         !invalidThreeBandPresetV10Rejected ||
         !invalidThreeBandSceneOverrideV10Rejected ||
         legacyMbcPresetV7State.stageParameters["multiband-compressor"]
@@ -59008,6 +59298,9 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       sceneNameInput.value = name;
       sceneSaveButton.click();
       const saved = JSON.parse(localStorage.getItem(EFFECT_SCENE_STORAGE_KEY) || "null");
+      const monoGuitarSynthParameters = monoGuitarSynthSceneParameterObject(
+        DEFAULT_PARAMETERS.monoGuitarSynth,
+      );
       if (saved?.schemaVersion !== EFFECT_SCENE_SCHEMA_VERSION ||
           saved.slots?.length !== EFFECT_SCENE_SLOT_COUNT ||
           saved.slots[slot]?.name !== name ||
@@ -59037,6 +59330,9 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
           JSON.stringify(saved.slots[slot]?.parameters?.[
             MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID
           ]) !== JSON.stringify(multibandParameters) ||
+          JSON.stringify(saved.slots[slot]?.parameters?.[
+            MONO_GUITAR_SYNTH_SCENE_EFFECT_ID
+          ]) !== JSON.stringify(monoGuitarSynthParameters) ||
           JSON.stringify(saved.slots[slot]?.outputDsp) !==
             JSON.stringify(parseBrowserOutputDspSettings(outputDspSettings))) {
         throw new Error(`The browser did not persist effect scene ${name} correctly.`);
@@ -59142,6 +59438,11 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     updateDelay();
     await setToneTiltForTest(-4);
     await setMultibandPeakMaximizeForTest(true);
+    const savedMonoGuitarSynthValues = [
+      4, 0.4, 0.85, -36, 12, 300, 24, 1, 5, 0, 300, 55, 12, 700,
+      -3, 5, 11, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 24,
+    ];
+    setMonoGuitarSynthUi(savedMonoGuitarSynthValues);
     saveSceneForTest(
       7, "Hollowbody EQ + Tone Tilt", guitarGraphicEQSceneMask, 0, 12,
       DEFAULT_PARAMETERS.dattorroReverb, DEFAULT_PARAMETERS.envelopeWah,
@@ -59212,7 +59513,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       const downloadedSceneDocument = downloadedSceneText
         ? JSON.parse(downloadedSceneText) : null;
       if (!downloadedBlob || downloadedFilename !==
-          "tabletfx-effect-scenes-v19.json" ||
+          "tabletfx-effect-scenes-v20.json" ||
           downloadedSceneDocument?.schemaVersion !== EFFECT_SCENE_SCHEMA_VERSION ||
           JSON.stringify(parseEffectSceneDocument(downloadedSceneDocument)) !==
             JSON.stringify(effectSceneStorage.slots)) {
@@ -59311,7 +59612,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       importEffectSceneLibrary("あ".repeat(MAX_EFFECT_SCENE_IMPORT_BYTES / 2));
     } catch (error) {
       oversizedImportRejected = error instanceof Error &&
-        error.message.includes("64 KiB import limit");
+        error.message.includes("128 KiB import limit");
     }
     if (!oversizedImportRejected ||
         localStorage.getItem(EFFECT_SCENE_STORAGE_KEY) !== storageBeforeOversizedImport ||
@@ -60555,6 +60856,9 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     delete legacyPeakMaximizeDocument.slots[7].parameters[
       STANDARD_DELAY_SCENE_EFFECT_ID
     ].stereo_wet_width;
+    delete legacyPeakMaximizeDocument.slots[7].parameters[
+      MONO_GUITAR_SYNTH_SCENE_EFFECT_ID
+    ];
     const legacyPeakMaximizeScene = parseEffectSceneDocument(
       legacyPeakMaximizeDocument,
     )[7];
@@ -61751,6 +62055,159 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         );
       }
     }
+    const originalVersionedPresetV11SynthFiles =
+      Object.getOwnPropertyDescriptor(browserPresetFile, "files");
+    try {
+      Object.defineProperty(browserPresetFile, "files", {
+        configurable: true,
+        value: [new File([JSON.stringify(monoGuitarSynthPresetFixture)],
+          "tabletfx-preset-v11-mono-guitar-synth.json",
+          { type: "application/json" })],
+      });
+      browserPresetFile.dispatchEvent(new Event("change"));
+      for (let attempt = 0; attempt < 100 &&
+           !browserPresetStatus.value.startsWith(
+             "Loaded Browser preset v11 Mono Guitar Synth",
+           ); attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+      if (!browserPresetStatus.value.startsWith(
+            "Loaded Browser preset v11 Mono Guitar Synth",
+          ) || browserPresetScene.options.length !== 2 ||
+          browserPresetScene.options[1].value !==
+            "scene.mono-guitar-synth-square") {
+        throw new Error(`The v11 Mono Guitar Synth preset did not stage with its scene: ${JSON.stringify({
+          status: browserPresetStatus.value,
+          scenes: [...browserPresetScene.options].map(({ value }) => value),
+        })}`);
+      }
+      const synthMemoryBeforePreset = await readEffectMemory(52);
+      const synthBasePresetOutput = await capture(null, null, [], "", null);
+      const synthBasePresetApplied = lastAppliedVersionedPreset;
+      const synthBasePresetTransition = measureSceneSwitch(
+        synthBasePresetOutput, synthBasePresetApplied,
+        "native v11 Mono Guitar Synth base preset", false,
+      );
+      const synthBasePresetState = [...DEFAULT_PARAMETERS.monoGuitarSynth];
+      const synthBasePresetMask = await inspectAppliedSceneMask();
+      const synthBaseStatus =
+        "Loaded Browser preset v11 Mono Guitar Synth · Base preset · 256-frame effect fades.";
+      for (let attempt = 0; attempt < 100 &&
+           browserPresetStatus.value !== synthBaseStatus; attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 2));
+      }
+      if (!synthBasePresetApplied?.accepted ||
+          browserPresetStatus.value !== synthBaseStatus ||
+          synthBasePresetMask[52] !== true ||
+          JSON.stringify(synthBasePresetState) !==
+            JSON.stringify(monoGuitarSynthPresetValues) ||
+          workletNode !== originalWorkletNode) {
+        throw new Error(`The live native-v11 base preset did not apply all 30 Mono Guitar Synth controls to the current Worklet: ${JSON.stringify({
+          status: browserPresetStatus.value,
+          maskEnabled: synthBasePresetMask[52],
+          expectedValues: monoGuitarSynthPresetValues,
+          actualValues: synthBasePresetState,
+          workletRestarted: workletNode !== originalWorkletNode,
+        })}`);
+      }
+      const synthScenePresetOutput = await capture(
+        null, null, [], "scene.mono-guitar-synth-square", null,
+      );
+      const synthScenePresetApplied = lastAppliedVersionedPreset;
+      const synthScenePresetTransition = measureSceneSwitch(
+        synthScenePresetOutput, synthScenePresetApplied,
+        "native v11 Mono Guitar Synth scene preset", false,
+      );
+      const synthScenePresetState = [...DEFAULT_PARAMETERS.monoGuitarSynth];
+      const expectedSynthScenePresetValues =
+        monoGuitarSynthPresetValues.slice();
+      expectedSynthScenePresetValues[0] = 3;
+      expectedSynthScenePresetValues[7] = 0;
+      expectedSynthScenePresetValues[29] = -24;
+      const synthScenePresetMask = await inspectAppliedSceneMask();
+      const synthSceneStatus =
+        "Loaded Browser preset v11 Mono Guitar Synth · Mono Synth Square · 256-frame effect fades.";
+      for (let attempt = 0; attempt < 100 &&
+           browserPresetStatus.value !== synthSceneStatus; attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 2));
+      }
+      const appliedSynthSceneStatus = browserPresetStatus.value;
+      const synthPresetCompareStart = Math.max(
+        8192, synthScenePresetTransition.switchFrame + 512,
+      );
+      const synthPresetCompareEnd = Math.min(
+        reference.frames, synthPresetCompareStart + 4096,
+      );
+      const synthPresetOutputDifferenceRms = differenceRms(
+        synthBasePresetOutput, synthScenePresetOutput,
+        synthPresetCompareStart, synthPresetCompareEnd,
+      );
+      const synthBaseResetOutput = await capture(null, null, [], "", null);
+      const synthBaseResetApplied = lastAppliedVersionedPreset;
+      const synthBaseResetTransition = measureSceneSwitch(
+        synthBaseResetOutput, synthBaseResetApplied,
+        "native v11 Mono Guitar Synth return to PWM base", false,
+      );
+      const synthResetPresetState = [...DEFAULT_PARAMETERS.monoGuitarSynth];
+      for (let attempt = 0; attempt < 100 &&
+           browserPresetStatus.value !== synthBaseStatus; attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 2));
+      }
+      const synthMemoryAfterPreset = await readEffectMemory(52);
+      if (!synthScenePresetApplied?.accepted ||
+          appliedSynthSceneStatus !== synthSceneStatus ||
+          browserPresetStatus.value !== synthBaseStatus ||
+          synthScenePresetMask[52] !== true ||
+          JSON.stringify(synthScenePresetState) !==
+            JSON.stringify(expectedSynthScenePresetValues) ||
+          !synthBaseResetApplied?.accepted ||
+          JSON.stringify(synthResetPresetState) !==
+            JSON.stringify(monoGuitarSynthPresetValues) ||
+          synthPresetCompareEnd <= synthPresetCompareStart ||
+          synthPresetOutputDifferenceRms < 1e-6 ||
+          synthMemoryBeforePreset.bytes !== synthMemoryAfterPreset.bytes ||
+          synthMemoryBeforePreset.chainMemoryBytes !==
+            synthMemoryAfterPreset.chainMemoryBytes ||
+          synthMemoryBeforePreset.wasmMemoryBytes !==
+            synthMemoryAfterPreset.wasmMemoryBytes ||
+          workletNode !== originalWorkletNode) {
+        throw new Error(`Native-v11 Mono Guitar Synth preset Apply failed its scene override, audible local-guitar, continuity, memory, or same-Worklet checks: ${JSON.stringify({
+          status: browserPresetStatus.value,
+          sceneValues: synthScenePresetState,
+          expectedSceneValues: expectedSynthScenePresetValues,
+          resetValues: synthResetPresetState,
+          outputDifferenceRms: synthPresetOutputDifferenceRms,
+          memoryBefore: synthMemoryBeforePreset,
+          memoryAfter: synthMemoryAfterPreset,
+          workletRestarted: workletNode !== originalWorkletNode,
+        })}`);
+      }
+      monoGuitarSynthV11Result = {
+        schemaVersion: 11,
+        controls: 30,
+        baseWaveform: "pwm",
+        sceneWaveform: "square",
+        sceneArpeggiatorEnabled: false,
+        sceneLastStepSemitones: -24,
+        baseTransition: synthBasePresetTransition,
+        sceneTransition: synthScenePresetTransition,
+        baseRestoreTransition: synthBaseResetTransition,
+        localGuitarSceneDifferenceRms: synthPresetOutputDifferenceRms,
+        effectMemoryBytes: synthMemoryAfterPreset.bytes,
+        chainMemoryBytes: synthMemoryAfterPreset.chainMemoryBytes,
+        wasmMemoryBytes: synthMemoryAfterPreset.wasmMemoryBytes,
+        memoryStableAcrossApply: true,
+        workletRestarted: false,
+      };
+    } finally {
+      if (originalVersionedPresetV11SynthFiles === undefined) {
+        delete browserPresetFile.files;
+      } else {
+        Object.defineProperty(
+          browserPresetFile, "files", originalVersionedPresetV11SynthFiles,
+        );
+      }
+    }
     return {
       effect: effectName,
       effectIndex: filterIndex,
@@ -61957,6 +62414,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         chainMemoryBytesAfter: sceneMemoryAfter.chainMemoryBytes,
         wasmMemoryBytesBefore: sceneMemoryBefore.wasmMemoryBytes,
         wasmMemoryBytesAfter: sceneMemoryAfter.wasmMemoryBytes,
+        monoGuitarSynthV11: monoGuitarSynthV11Result,
       },
       prePedalPitch: {
         modeSequence: ["Off", "Transpose +12", "Off"],
@@ -62014,6 +62472,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       );
       multibandMix.value = String(previousMultibandMix * 100);
       updateMultibandCompressor(true);
+      setMonoGuitarSynthUi(previousMonoGuitarSynthParameters, true);
       [prePedalPitchMode.value, prePedalPitchSemitones.value,
         prePedalPitchDry.value, prePedalPitchDown.value,
         prePedalPitchUp.value] = previousPrePedalPitchControls;
@@ -63333,6 +63792,10 @@ async function runStandardDelayStereoWetWidthBrowserSmokeTest(
   const previousSearch = effectSearch.value;
   const storageBefore = localStorage.getItem(EFFECT_SCENE_STORAGE_KEY);
   const legacyStorageBefore = localStorage.getItem("tabletfx.effect-scenes.v18");
+  const savedMonoGuitarSynthValues = [
+    4, 0.4, 0.85, -36, 12, 300, 24, 1, 5, 0, 300, 55, 12, 700,
+    -3, 5, 11, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 24,
+  ];
   let tokenSequence = 0;
   const assert = (condition, message) => {
     if (!condition) throw new Error(message);
@@ -63488,6 +63951,7 @@ async function runStandardDelayStereoWetWidthBrowserSmokeTest(
     const legacyScene = captureCurrentEffectScene("Width migration");
     legacyScene.source_schema_version = 18;
     delete legacyScene.parameters[STANDARD_DELAY_SCENE_EFFECT_ID].stereo_wet_width;
+    delete legacyScene.parameters[MONO_GUITAR_SYNTH_SCENE_EFFECT_ID];
     const legacySlots = emptyEffectSceneSlots();
     legacySlots[0] = legacyScene;
     localStorage.removeItem(EFFECT_SCENE_STORAGE_KEY);
@@ -63503,14 +63967,14 @@ async function runStandardDelayStereoWetWidthBrowserSmokeTest(
         ].stereo_wet_width === 1,
       "Schema v18 browser scenes did not migrate with the unchanged 100% width default.");
     const reloadedMigratedScenes = parseEffectSceneDocument({
-      schemaVersion: 19,
+      schemaVersion: 20,
       slots: migratedLegacyScenes.slots,
     });
     assert(reloadedMigratedScenes[0]?.source_schema_version === 18 &&
         reloadedMigratedScenes[0]?.parameters[
           STANDARD_DELAY_SCENE_EFFECT_ID
         ]?.stereo_wet_width === 1,
-      "Migrated schema v18 scenes did not survive a schema v19 save and reload.");
+      "Migrated schema v19 scenes did not survive a schema v20 save and reload.");
     effectSceneStorage = { slots: migratedLegacyScenes.slots, error: "" };
     renderEffectSceneOptions();
 
@@ -63518,11 +63982,12 @@ async function runStandardDelayStereoWetWidthBrowserSmokeTest(
     effectSceneName.value = "Delay Width 137";
     delayStereoWetWidth.value = "137";
     delayStereoWetWidth.dispatchEvent(new Event("input", { bubbles: true }));
+    setMonoGuitarSynthUi(savedMonoGuitarSynthValues);
     effectSceneSaveButton.click();
     const savedScenes = JSON.parse(
       localStorage.getItem(EFFECT_SCENE_STORAGE_KEY) || "null",
     );
-    assert(savedScenes?.schemaVersion === 19 &&
+    assert(savedScenes?.schemaVersion === 20 &&
         savedScenes.slots?.[0]?.source_schema_version === 18 &&
         savedScenes.slots?.[0]?.parameters?.[
           STANDARD_DELAY_SCENE_EFFECT_ID
@@ -63530,15 +63995,74 @@ async function runStandardDelayStereoWetWidthBrowserSmokeTest(
         savedScenes.slots?.[7]?.parameters?.[
           STANDARD_DELAY_SCENE_EFFECT_ID
         ]?.stereo_wet_width === 1.37,
-      "Browser scene save did not preserve migrated slots and persist wet width in schema v19.");
+      "Browser scene save did not preserve migrated slots and persist wet width in schema v20.");
+    assert(JSON.stringify(savedScenes.slots?.[7]?.parameters?.[
+        MONO_GUITAR_SYNTH_SCENE_EFFECT_ID
+      ]) === JSON.stringify(monoGuitarSynthSceneParameterObject(
+        savedMonoGuitarSynthValues,
+      )),
+      "Browser scene v20 did not store all 30 Mono Guitar Synth controls.");
+    const legacyV19Document = {
+      schemaVersion: 19,
+      slots: emptyEffectSceneSlots(),
+    };
+    legacyV19Document.slots[0] = structuredClone(savedScenes.slots[7]);
+    legacyV19Document.slots[0].source_schema_version = 19;
+    delete legacyV19Document.slots[0].parameters[
+      MONO_GUITAR_SYNTH_SCENE_EFFECT_ID
+    ];
+    const importedV19Scene = parseEffectSceneDocument(legacyV19Document)[0];
+    assert(importedV19Scene?.source_schema_version === 19 &&
+        !Object.prototype.hasOwnProperty.call(
+          importedV19Scene.parameters, MONO_GUITAR_SYNTH_SCENE_EFFECT_ID,
+        ),
+      "Schema v19 scene import must remain valid without inventing synth settings.");
+    const synthInV19Document = structuredClone(legacyV19Document);
+    synthInV19Document.slots[0].parameters[
+      MONO_GUITAR_SYNTH_SCENE_EFFECT_ID
+    ] = monoGuitarSynthSceneParameterObject(savedMonoGuitarSynthValues);
+    let synthInV19Rejected = false;
+    try {
+      parseEffectSceneDocument(synthInV19Document);
+    } catch {
+      synthInV19Rejected = true;
+    }
+    assert(synthInV19Rejected,
+      "Schema v19 scene data must not smuggle in v20 synth controls.");
+    const currentSceneStorageBeforeMigration =
+      localStorage.getItem(EFFECT_SCENE_STORAGE_KEY);
+    localStorage.removeItem(EFFECT_SCENE_STORAGE_KEY);
+    localStorage.setItem("tabletfx.effect-scenes.v19",
+      JSON.stringify(legacyV19Document));
+    const migratedV19Storage = readEffectSceneStorage();
+    localStorage.setItem(EFFECT_SCENE_STORAGE_KEY,
+      currentSceneStorageBeforeMigration);
+    assert(!migratedV19Storage.error &&
+        migratedV19Storage.slots[0]?.source_schema_version === 19 &&
+        !Object.prototype.hasOwnProperty.call(
+          migratedV19Storage.slots[0].parameters,
+          MONO_GUITAR_SYNTH_SCENE_EFFECT_ID,
+        ),
+      "Legacy v19 local storage must migrate without inventing synth values.");
     delayStereoWetWidth.value = "0";
     delayStereoWetWidth.dispatchEvent(new Event("input", { bubbles: true }));
+    setMonoGuitarSynthUi(MONO_GUITAR_SYNTH_DEFAULT_VALUES);
+    const workletBeforeSynthScene = workletNode;
     const appliedScene = await loadSelectedEffectScene();
     const restoredWidth = await readWasmWidth();
+    const restoredMonoGuitarSynth = [...DEFAULT_PARAMETERS.monoGuitarSynth];
     assert(appliedScene?.applied === true &&
         delayStereoWetWidth.value === "137" &&
-        Math.abs(restoredWidth - 1.37) < 1e-6,
-      "Loading a saved scene did not restore its wet width to the UI and WASM chain.");
+        Math.abs(restoredWidth - 1.37) < 1e-6 &&
+        workletNode === workletBeforeSynthScene &&
+        JSON.stringify(restoredMonoGuitarSynth) ===
+          JSON.stringify(savedMonoGuitarSynthValues) &&
+        JSON.stringify(appliedScene.result?.parameters?.[
+          MONO_GUITAR_SYNTH_SCENE_EFFECT_ID
+        ]) === JSON.stringify(monoGuitarSynthSceneParameterObject(
+          savedMonoGuitarSynthValues,
+        )),
+      "Loading a saved scene did not restore delay and all 30 synth controls through the live Worklet without restarting it.");
 
     const effectBoxes = [...document.querySelectorAll("[data-effect]")];
     effectBoxes.forEach((box) => {
@@ -63619,7 +64143,7 @@ async function runStandardDelayStereoWetWidthBrowserSmokeTest(
     return {
       effect: "Standard Delay wet stereo width",
       localFixture: "prerecorded Guitar-TECHS stereo DI",
-      sceneSchema: 19,
+      sceneSchema: 20,
       schema18MigrationDefault: 1,
       nativeDelayV1DefaultWidth: 1,
       nativeDelayV2Width: 1.37,
@@ -74303,6 +74827,113 @@ async function runBrowserPresetStageEditorSelfTest() {
       parameter.id === "gain_db")?.value !== 6) {
       throw new Error("A live controller position was incorrectly persisted as the preset's base gain.");
     }
+
+    const localMonoGuitarSynthValues = [
+      4, 0.4, 0.85, -36, 12, 300, 24, 1, 5, 0, 300, 55, 12, 700,
+      -3, 5, 11, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 24,
+    ];
+    const localMonoGuitarSynthPreset = {
+      format: "multifx.preset",
+      schema_version: 11,
+      id: "preset.browser-local-mono-synth",
+      name: "Browser local Mono Guitar Synth",
+      revision: 1,
+      routing: { mode: "serial", input_layout: "stereo", output_layout: "stereo" },
+      tempo: { bpm: 120, sync: false },
+      quality: { profile: "balanced", oversampling: 1 },
+      output_dsp: defaultOutputDspSettings(),
+      stages: [{
+        id: "stage.local-mono-synth",
+        effect_id: MONO_GUITAR_SYNTH_SCENE_EFFECT_ID,
+        effect_version: 1,
+        enabled: true,
+        parameters: Object.entries(monoGuitarSynthSceneParameterObject(
+          localMonoGuitarSynthValues,
+        )).map(([id, value]) => ({
+          id,
+          type: typeof value === "boolean" ? "boolean"
+            : typeof value === "number" ? "number" : "choice",
+          value,
+        })),
+      }],
+      assets: [],
+      controllers: [],
+      scenes: [{
+        id: "scene.local-mono-synth-square",
+        name: "Local Square",
+        overrides: [{
+          stage_id: "stage.local-mono-synth",
+          enabled: true,
+          parameters: [
+            { id: "waveform", type: "choice", value: "square" },
+            { id: "arp_step_16_semitones", type: "number", value: -24 },
+          ],
+        }],
+      }],
+    };
+    Object.defineProperty(browserPresetFile, "files", {
+      configurable: true,
+      writable: true,
+      value: [new File([JSON.stringify(localMonoGuitarSynthPreset)],
+        "local-mono-guitar-synth-v11.json", { type: "application/json" })],
+    });
+    browserPresetFile.dispatchEvent(new Event("change"));
+    await waitFor(() => browserPresetStatus.value.startsWith(
+      "Loaded Browser local Mono Guitar Synth"),
+    "the native-v11 Mono Guitar Synth preset import");
+    const localMonoSynthStage = browserPresetDocument?.stages.find((stage) =>
+      stage.effect_id === MONO_GUITAR_SYNTH_SCENE_EFFECT_ID);
+    if (!localMonoSynthStage || localMonoSynthStage.parameters.length !== 30 ||
+        browserPresetDocument?.schema_version !== 11) {
+      throw new Error("The local preset path did not retain the complete native-v11 Mono Guitar Synth stage.");
+    }
+    libraryName.value = "Mono Guitar Synth local copy";
+    await waitFor(() => !librarySave.disabled,
+      "the Mono Guitar Synth local-copy save action");
+    librarySave.click();
+    await waitFor(() => document.querySelector("#preset-library-status")
+      ?.textContent === "Preset saved in this browser only.",
+    "the Mono Guitar Synth local-copy save");
+    if (librarySelect.options.length !== 4 || libraryOpen.disabled) {
+      throw new Error("The complete Mono Guitar Synth preset was not saved as a fourth browser-local copy.");
+    }
+    const localMonoSynthRecordId = librarySelect.value;
+    let reopenedLocalMonoSynthRecordId = null;
+    const onLocalMonoSynthLoaded = (event) => {
+      if (event.detail?.preset?.id === localMonoSynthRecordId) {
+        reopenedLocalMonoSynthRecordId = localMonoSynthRecordId;
+      }
+    };
+    window.addEventListener("multifx-browser-preset-loaded", onLocalMonoSynthLoaded);
+    libraryOpen.click();
+    await waitFor(() => reopenedLocalMonoSynthRecordId === localMonoSynthRecordId ||
+      document.querySelector("#preset-library-status")?.textContent
+        .startsWith("Could not open the saved preset:"),
+    "the Mono Guitar Synth local-copy reopen");
+    window.removeEventListener("multifx-browser-preset-loaded", onLocalMonoSynthLoaded);
+    const reopenedLocalMonoSynthStage = browserPresetDocument?.stages.find(
+      (stage) => stage.effect_id === MONO_GUITAR_SYNTH_SCENE_EFFECT_ID,
+    );
+    const reopenedLocalMonoSynthValues = new Map(
+      (reopenedLocalMonoSynthStage?.parameters ?? []).map((parameter) =>
+        [parameter.id, parameter.value]),
+    );
+    const reopenedLocalMonoSynthScene = resolveBrowserPresetState(
+      browserPresetDocument, "scene.local-mono-synth-square", enabledEffects(),
+    );
+    if (reopenedLocalMonoSynthRecordId !== localMonoSynthRecordId ||
+        reopenedLocalMonoSynthValues.size !== 30 ||
+        reopenedLocalMonoSynthValues.get("waveform") !== "pwm" ||
+        reopenedLocalMonoSynthValues.get("arpeggiator_enabled") !== true ||
+        reopenedLocalMonoSynthValues.get("arp_step_16_semitones") !== 24 ||
+        reopenedLocalMonoSynthScene.stageParameters[
+          MONO_GUITAR_SYNTH_SCENE_EFFECT_ID
+        ].waveform !== "square" ||
+        reopenedLocalMonoSynthScene.stageParameters[
+          MONO_GUITAR_SYNTH_SCENE_EFFECT_ID
+        ].arp_step_16_semitones !== -24) {
+      throw new Error("The saved browser-local Mono Guitar Synth copy did not reopen all 30 base controls and its sparse scene override.");
+    }
     result.dataset.status = "passed";
     result.textContent = JSON.stringify({
       status: "passed",
@@ -74318,6 +74949,7 @@ async function runBrowserPresetStageEditorSelfTest() {
         "stable exact-hash and scene binding across slot reorder",
         "fail-closed Apply when the new slot lacks its exact model",
         "swapped and asset-free local library save/reopen",
+        "native-v11 Mono Guitar Synth base and scene values survive local save/reopen",
         "copy-only removal and asset cleanup",
         "source preset preservation",
         "explicit Apply uses the active-Worklet transition or prepares the next start",

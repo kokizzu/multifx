@@ -41,6 +41,7 @@ MonoGuitarSynth oscillator_test(kSampleRate);
 MonoGuitarSynth envelope_test(kSampleRate);
 MonoGuitarSynth whole_block(kSampleRate);
 MonoGuitarSynth split_blocks(kSampleRate);
+MonoGuitarSynth configuration_transition_test(kSampleRate);
 
 void require_finite(const std::span<const float> samples) {
     for (const float sample : samples) {
@@ -525,6 +526,53 @@ void test_process_does_not_allocate() {
     assert(allocation_count.load(std::memory_order_relaxed) == 0U);
 }
 
+void test_configuration_change_is_crossfaded_without_a_sample_jump() {
+    constexpr float kFrequency = 146.832F;
+    constexpr std::size_t kWarmFrames = 16384U;
+    constexpr std::size_t kMaximumPhaseOffset = 256U;
+    std::array<float, kWarmFrames + kMaximumPhaseOffset> warm{};
+
+    auto old_config = clean_synth_config();
+    old_config.waveform = MonoGuitarSynthWaveform::Square;
+    old_config.mix = 1.0F;
+    old_config.level = 1.0F;
+    auto new_config = old_config;
+    new_config.waveform = MonoGuitarSynthWaveform::Sine;
+
+    allocation_count.store(0U, std::memory_order_relaxed);
+    float maximum_boundary_excess = 0.0F;
+    for (std::size_t phase_offset = 0U;
+         phase_offset <= kMaximumPhaseOffset; phase_offset += 2U) {
+        const std::size_t warm_frames = kWarmFrames + phase_offset;
+        auto warm_audio = std::span<float>(warm.data(), warm_frames);
+        fill_sine(warm_audio, kFrequency, 0.2F);
+        configuration_transition_test.reset();
+        configuration_transition_test.configure(old_config);
+        configuration_transition_test.process(warm_audio, 1U);
+        const float previous_output = warm_audio.back();
+        const float input_phase_previous = static_cast<float>(
+            2.0 * static_cast<double>(kPi) * kFrequency *
+            static_cast<double>(warm_frames - 1U) / kSampleRate);
+        const float input_phase_current = static_cast<float>(
+            2.0 * static_cast<double>(kPi) * kFrequency *
+            static_cast<double>(warm_frames) / kSampleRate);
+        const float raw_input_step = std::abs(
+            0.2F * std::sin(input_phase_current) -
+            0.2F * std::sin(input_phase_previous));
+
+        configuration_transition_test.configure(new_config);
+        std::array<float, 1U> next_sample{
+            0.2F * std::sin(input_phase_current)};
+        configuration_transition_test.process(next_sample, 1U);
+        const float boundary_step = std::abs(
+            next_sample[0] - previous_output);
+        maximum_boundary_excess = std::max(
+            maximum_boundary_excess, boundary_step - raw_input_step);
+    }
+    assert(allocation_count.load(std::memory_order_relaxed) == 0U);
+    assert(maximum_boundary_excess <= 0.02F);
+}
+
 }  // namespace
 
 void* operator new(std::size_t size) {
@@ -559,5 +607,6 @@ int main() {
     test_arpeggiator_pitch_steps_tempo_gate_and_note_off();
     test_arpeggiator_block_partition_and_no_allocation();
     test_process_does_not_allocate();
+    test_configuration_change_is_crossfaded_without_a_sample_jump();
     return 0;
 }

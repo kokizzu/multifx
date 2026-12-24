@@ -459,7 +459,7 @@
     "scene.status.notAppliedMask": "Scene tidak diterapkan; mask efek tersimpan tidak valid.",
     "scene.status.saveFailed": "Scene tidak dapat disimpan: {error}",
     "scene.status.saveFailedStorage": "Scene tidak dapat disimpan di penyimpanan browser.",
-    "scene.status.fileTooLarge": "File scene melebihi batas impor 64 KiB.",
+    "scene.status.fileTooLarge": "File scene melebihi batas impor 128 KiB.",
     "scene.status.importRejected": "Impor ditolak; slot scene lama tidak berubah: {error}",
     "scene.status.loadFailed": "Scene tidak dapat dimuat: {error}",
     "scene.status.loadFailedGeneric": "Scene tidak dapat dimuat.",

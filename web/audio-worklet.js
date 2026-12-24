@@ -737,6 +737,73 @@ function validOutputDspSettings(settings, channels) {
     (!spread.enabled || channels === 2);
 }
 
+const MONO_GUITAR_SYNTH_WAVEFORMS = [
+  "sine", "triangle", "sawtooth", "square", "pwm",
+];
+const MONO_GUITAR_SYNTH_DIVISIONS = [
+  "free", "whole", "half", "dotted-half", "quarter", "dotted-quarter",
+  "quarter-triplet", "eighth", "dotted-eighth", "eighth-triplet",
+  "sixteenth", "dotted-sixteenth", "sixteenth-triplet", "thirty-second",
+];
+const MONO_GUITAR_SYNTH_STEP_IDS = Array.from({ length: 16 }, (_, index) =>
+  `arp_step_${index + 1}_semitones`);
+const MONO_GUITAR_SYNTH_PARAMETER_KEYS = [
+  "waveform", "mix", "level", "gate_threshold_db", "attack_ms",
+  "release_ms", "portamento_ms", "arpeggiator_enabled", "arpeggiator_steps",
+  "arpeggiator_division", "arpeggiator_tempo_bpm", "arpeggiator_gate_percent",
+  "arpeggiator_release_ms", "arpeggiator_free_step_ms",
+  ...MONO_GUITAR_SYNTH_STEP_IDS,
+];
+const MONO_GUITAR_SYNTH_PARAMETER_RANGES = [
+  ["mix", 0, 1], ["level", 0, 2],
+  ["gate_threshold_db", -90, 0], ["attack_ms", 0, 2000],
+  ["release_ms", 0, 5000], ["portamento_ms", 0, 250],
+  ["arpeggiator_steps", 1, 16],
+  ["arpeggiator_tempo_bpm", 30, 300],
+  ["arpeggiator_gate_percent", 5, 100],
+  ["arpeggiator_release_ms", 1, 100],
+  ["arpeggiator_free_step_ms", 10, 2000],
+  ...MONO_GUITAR_SYNTH_STEP_IDS.map((id) => [id, -24, 24]),
+];
+
+function monoGuitarSynthValuesFromPresetParameters(parameters) {
+  if (parameters === null || typeof parameters !== "object" ||
+      Array.isArray(parameters) ||
+      Object.keys(parameters).length !== MONO_GUITAR_SYNTH_PARAMETER_KEYS.length ||
+      MONO_GUITAR_SYNTH_PARAMETER_KEYS.some((key) =>
+        !Object.prototype.hasOwnProperty.call(parameters, key)) ||
+      !MONO_GUITAR_SYNTH_WAVEFORMS.includes(parameters.waveform) ||
+      typeof parameters.arpeggiator_enabled !== "boolean" ||
+      !MONO_GUITAR_SYNTH_DIVISIONS.includes(parameters.arpeggiator_division) ||
+      !MONO_GUITAR_SYNTH_PARAMETER_RANGES.every(([key, minimum, maximum]) => {
+        const value = parameters[key];
+        return typeof value === "number" && Number.isFinite(value) &&
+          value >= minimum && value <= maximum &&
+          ((key !== "arpeggiator_steps" &&
+            !MONO_GUITAR_SYNTH_STEP_IDS.includes(key)) ||
+           Number.isInteger(value));
+      })) {
+    return null;
+  }
+  return [
+    MONO_GUITAR_SYNTH_WAVEFORMS.indexOf(parameters.waveform),
+    parameters.mix,
+    parameters.level,
+    parameters.gate_threshold_db,
+    parameters.attack_ms,
+    parameters.release_ms,
+    parameters.portamento_ms,
+    Number(parameters.arpeggiator_enabled),
+    parameters.arpeggiator_steps,
+    MONO_GUITAR_SYNTH_DIVISIONS.indexOf(parameters.arpeggiator_division),
+    parameters.arpeggiator_tempo_bpm,
+    parameters.arpeggiator_gate_percent,
+    parameters.arpeggiator_release_ms,
+    parameters.arpeggiator_free_step_ms,
+    ...MONO_GUITAR_SYNTH_STEP_IDS.map((key) => parameters[key]),
+  ];
+}
+
 class TabletFxProcessor extends AudioWorkletProcessor {
   constructor(options) {
     super();
@@ -1610,10 +1677,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       ));
     const fullShapeRequired =
       (schemaKind === "preset" && schemaVersion === 11) ||
-      (schemaKind === "scene" && schemaVersion >= 18 && schemaVersion <= 19);
+      (schemaKind === "scene" && schemaVersion >= 18 && schemaVersion <= 20);
     const fullShapeAllowed = !schemaKind || (
       schemaKind === "preset" ? schemaVersion === 11
-        : schemaVersion >= 18 && schemaVersion <= 19
+        : schemaVersion >= 18 && schemaVersion <= 20
     );
     const hasFullShape = hasExactKeys(MULTIBAND_COMPRESSOR_PARAMETER_IDS);
     if ((fullShapeRequired && !hasFullShape) ||
@@ -3749,6 +3816,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       const guitarGraphicEQParameters = stageParameters?.["guitar-graphic-eq"];
       const toneTiltParameters = stageParameters?.["tone-tilt"];
       const threeBandDriveParameters = stageParameters?.["three-band-drive"];
+      const monoGuitarSynthParameters = stageParameters?.["mono-guitar-synth"];
       const toneTiltGainDb = hasObject(toneTiltParameters)
         ? toneTiltParameters.gain_db : Number.NaN;
       const multibandCompressorParameters =
@@ -3756,6 +3824,12 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       const presetSchemaVersion = message.schemaVersion;
       const presetSchemaVersionValid = Number.isInteger(presetSchemaVersion) &&
         presetSchemaVersion >= 2 && presetSchemaVersion <= 11;
+      const monoGuitarSynthValues = monoGuitarSynthParameters === undefined
+        ? null : monoGuitarSynthValuesFromPresetParameters(
+          monoGuitarSynthParameters,
+        );
+      const monoGuitarSynthValid = monoGuitarSynthParameters === undefined ||
+        monoGuitarSynthValues !== null;
       const multibandCompressorValues =
         multibandCompressorParameters === undefined
           ? null
@@ -3865,13 +3939,22 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       const toneTiltAndMultibandAndThreeBandStageParameterKeys = [
         ...toneTiltAndMultibandStageParameterKeys, "three-band-drive",
       ];
+      const stageParametersWithoutMonoGuitarSynth = hasObject(stageParameters)
+        ? Object.fromEntries(Object.entries(stageParameters).filter(
+          ([key]) => key !== "mono-guitar-synth",
+        )) : stageParameters;
       const stageParameterShapeValid =
-        hasExactKeys(stageParameters, legacyStageParameterKeys) ||
-        hasExactKeys(stageParameters, currentStageParameterKeys) ||
-        hasExactKeys(stageParameters, toneTiltStageParameterKeys) ||
-        hasExactKeys(stageParameters, toneTiltAndMultibandStageParameterKeys) ||
-        hasExactKeys(stageParameters, toneTiltAndThreeBandStageParameterKeys) ||
-        hasExactKeys(stageParameters,
+        hasExactKeys(stageParametersWithoutMonoGuitarSynth,
+          legacyStageParameterKeys) ||
+        hasExactKeys(stageParametersWithoutMonoGuitarSynth,
+          currentStageParameterKeys) ||
+        hasExactKeys(stageParametersWithoutMonoGuitarSynth,
+          toneTiltStageParameterKeys) ||
+        hasExactKeys(stageParametersWithoutMonoGuitarSynth,
+          toneTiltAndMultibandStageParameterKeys) ||
+        hasExactKeys(stageParametersWithoutMonoGuitarSynth,
+          toneTiltAndThreeBandStageParameterKeys) ||
+        hasExactKeys(stageParametersWithoutMonoGuitarSynth,
           toneTiltAndMultibandAndThreeBandStageParameterKeys);
       const multibandCompressorValid =
         multibandCompressorParameters === undefined
@@ -4010,7 +4093,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           typeof gruntBoostDb !== "number" || !Number.isFinite(gruntBoostDb) ||
           gruntBoostDb < 0 || gruntBoostDb > 20 || !dattorroValid ||
           !envelopeWahValid || !guitarGraphicEQValid || !toneTiltValid ||
-          !multibandCompressorValid || !threeBandDriveValid)) {
+          !multibandCompressorValid || !threeBandDriveValid ||
+          !monoGuitarSynthValid)) {
         accepted = false;
         failedField = "stageParameters";
       }
@@ -4095,6 +4179,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         }
         if (threeBandDriveParameters !== undefined) {
           this.configureThreeBandDrive(threeBandDriveValues);
+        }
+        if (monoGuitarSynthParameters !== undefined) {
+          this.configureMonoGuitarSynth(monoGuitarSynthValues);
         }
       }
       if (accepted && hasOutputDsp) {
@@ -4325,13 +4412,16 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       let multibandCompressorValues = null;
       let hasThreeBandDriveParameters = false;
       let threeBandDriveValues = null;
+      let hasMonoGuitarSynthParameters = false;
+      let monoGuitarSynthParameters = null;
+      let monoGuitarSynthValues = null;
       const sourceSchemaVersion = message.source_schema_version;
       const hasSourceSchemaVersion = Object.prototype.hasOwnProperty.call(
         message, "source_schema_version",
       );
       const sourceSchemaVersionValid = !hasSourceSchemaVersion ||
         (Number.isInteger(sourceSchemaVersion) &&
-         sourceSchemaVersion >= 1 && sourceSchemaVersion <= 19);
+         sourceSchemaVersion >= 1 && sourceSchemaVersion <= 20);
       let parametersValid = sourceSchemaVersionValid && !hasParameters;
       if (sourceSchemaVersionValid && hasParameters &&
           message.type === "apply-effect-scene" &&
@@ -4339,13 +4429,15 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           typeof requestedParameters === "object" &&
           !Array.isArray(requestedParameters)) {
         const effectIds = Object.keys(requestedParameters);
-        parametersValid = effectIds.length <= 9 && effectIds.every(
+        parametersValid = effectIds.length <= 10 && effectIds.every(
           (effectId) => effectId === "grunt-boost-project-authored" ||
             effectId === "dattorro-reverb" || effectId === "envelope-wah" ||
             effectId === "compressor" || effectId === "guitar-graphic-eq" ||
             effectId === "delay" || effectId === "tone-tilt" ||
             effectId === "multiband-compressor" ||
-            effectId === "three-band-drive",
+            effectId === "three-band-drive" ||
+            (effectId === "mono-guitar-synth" &&
+             sourceSchemaVersion >= 20),
         );
         if (parametersValid && effectIds.includes("grunt-boost-project-authored")) {
           const gruntBoostParameters = requestedParameters[
@@ -4648,6 +4740,13 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           }
           parametersValid = hasThreeBandDriveParameters;
         }
+        if (parametersValid && effectIds.includes("mono-guitar-synth")) {
+          monoGuitarSynthParameters = requestedParameters["mono-guitar-synth"];
+          monoGuitarSynthValues =
+            monoGuitarSynthValuesFromPresetParameters(monoGuitarSynthParameters);
+          hasMonoGuitarSynthParameters = monoGuitarSynthValues !== null;
+          parametersValid = hasMonoGuitarSynthParameters;
+        }
       }
       let accepted = Array.isArray(requested) &&
         requested.length === EFFECTS.length &&
@@ -4810,6 +4909,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       if (accepted && hasThreeBandDriveParameters) {
         this.configureThreeBandDrive(threeBandDriveValues);
       }
+      if (accepted && hasMonoGuitarSynthParameters) {
+        this.configureMonoGuitarSynth(monoGuitarSynthValues);
+      }
       const response = {
         type: "effect-scene-applied",
         requestId: Number.isSafeInteger(message.requestId) ? message.requestId : -1,
@@ -4865,6 +4967,12 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         response.parameters = {
           ...response.parameters,
           "tone-tilt": { gain_db: toneTiltParameters.gain_db },
+        };
+      }
+      if (accepted && hasMonoGuitarSynthParameters) {
+        response.parameters = {
+          ...response.parameters,
+          "mono-guitar-synth": { ...monoGuitarSynthParameters },
         };
       }
       if (accepted && hasMultibandCompressorParameters) {

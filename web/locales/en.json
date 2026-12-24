@@ -459,7 +459,7 @@
     "scene.status.notAppliedMask": "Scene not applied; the saved effect mask was invalid.",
     "scene.status.saveFailed": "Could not save this scene: {error}",
     "scene.status.saveFailedStorage": "Could not save this scene in browser storage.",
-    "scene.status.fileTooLarge": "Scene file exceeds the 64 KiB import limit.",
+    "scene.status.fileTooLarge": "Scene file exceeds the 128 KiB import limit.",
     "scene.status.importRejected": "Import rejected; existing scene slots are unchanged: {error}",
     "scene.status.loadFailed": "Could not load this scene: {error}",
     "scene.status.loadFailedGeneric": "Could not load this scene.",

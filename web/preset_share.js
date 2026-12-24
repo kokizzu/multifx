@@ -11,6 +11,7 @@ const SHARE_SCHEMA_VERSION = 1;
 const MAX_SHARE_BYTES = 1024 * 1024;
 const PRESET_LOADED_EVENT = "multifx-browser-preset-loaded";
 const BROWSER_EFFECT_ORDER = Object.freeze({
+  "mono-guitar-synth": 52,
   compressor: 6,
   "envelope-wah": 8,
   "clean-boost": 9,
@@ -21,6 +22,60 @@ const BROWSER_EFFECT_ORDER = Object.freeze({
   "dattorro-reverb": 162,
   "three-band-drive": 163,
 });
+const MONO_GUITAR_SYNTH_PARAMETER_SCHEMA = Object.freeze({
+  waveform: { type: "choice", choices: [
+    "sine", "triangle", "sawtooth", "square", "pwm",
+  ] },
+  mix: { type: "number", minimum: 0, maximum: 1 },
+  level: { type: "number", minimum: 0, maximum: 2 },
+  gate_threshold_db: { type: "number", minimum: -90, maximum: 0 },
+  attack_ms: { type: "number", minimum: 0, maximum: 2000 },
+  release_ms: { type: "number", minimum: 0, maximum: 5000 },
+  portamento_ms: { type: "number", minimum: 0, maximum: 250 },
+  arpeggiator_enabled: { type: "boolean" },
+  arpeggiator_steps: { type: "number", minimum: 1, maximum: 16, integer: true },
+  arpeggiator_division: { type: "choice", choices: [
+    "free", "whole", "half", "dotted-half", "quarter", "dotted-quarter",
+    "quarter-triplet", "eighth", "dotted-eighth", "eighth-triplet",
+    "sixteenth", "dotted-sixteenth", "sixteenth-triplet", "thirty-second",
+  ] },
+  arpeggiator_tempo_bpm: { type: "number", minimum: 30, maximum: 300 },
+  arpeggiator_gate_percent: { type: "number", minimum: 5, maximum: 100 },
+  arpeggiator_release_ms: { type: "number", minimum: 1, maximum: 100 },
+  arpeggiator_free_step_ms: { type: "number", minimum: 10, maximum: 2000 },
+  ...Object.fromEntries(Array.from({ length: 16 }, (_, index) => [
+    `arp_step_${index + 1}_semitones`, {
+      type: "number", minimum: -24, maximum: 24, integer: true,
+    },
+  ])),
+});
+
+function validateMonoGuitarSynthParameters(parameters, label, partial = false) {
+  if (!Array.isArray(parameters) ||
+      (!partial && parameters.length !== 30)) {
+    throw new Error(`${label} Mono Guitar Synth v1 requires all 30 controls.`);
+  }
+  requireParameterList(parameters, label, true);
+  for (const parameter of parameters) {
+    const schema = MONO_GUITAR_SYNTH_PARAMETER_SCHEMA[parameter.id];
+    if (!schema || parameter.type !== schema.type) {
+      throw new Error(`${label} contains an unsupported Mono Guitar Synth control.`);
+    }
+    if (schema.type === "choice") {
+      if (!schema.choices.includes(parameter.value)) {
+        throw new Error(`${label} contains an unsupported Mono Guitar Synth choice.`);
+      }
+    } else if (schema.type === "number" &&
+        (parameter.value < schema.minimum || parameter.value > schema.maximum ||
+         (schema.integer && !Number.isInteger(parameter.value)))) {
+      throw new Error(`${label} contains an out-of-range Mono Guitar Synth control.`);
+    }
+  }
+  if (!partial && Object.keys(MONO_GUITAR_SYNTH_PARAMETER_SCHEMA).some((id) =>
+    !parameters.some((parameter) => parameter.id === id))) {
+    throw new Error(`${label} Mono Guitar Synth v1 is missing a control.`);
+  }
+}
 
 function isRecord(value) {
   if (value === null || typeof value !== "object" || Array.isArray(value)) {
@@ -432,22 +487,32 @@ function validatePresetShape(preset) {
     const validThreeBandDriveVersion = stage.effect_id === "three-band-drive" &&
       (stage.effect_version === 1 ||
        (stage.effect_version === 2 && preset.schema_version >= 11));
+    const validMonoGuitarSynthVersion =
+      stage.effect_id === "mono-guitar-synth" &&
+      stage.effect_version === 1 && preset.schema_version >= 11;
     if (!Number.isSafeInteger(stage.effect_version) || stage.effect_version < 1 ||
         typeof stage.enabled !== "boolean" || stageIds.has(stage.id) ||
         effectIds.has(stage.effect_id) || effectIndex === undefined ||
+        (stage.effect_id === "mono-guitar-synth" &&
+         !validMonoGuitarSynthVersion) ||
         (!validThreeBandDriveVersion &&
+         !validMonoGuitarSynthVersion &&
          stage.effect_version !== expectedEffectVersion) ||
         effectIndex < previousEffectIndex) {
       throw new Error("Preset stages contain an unsupported, invalid, duplicate, or out-of-order effect.");
     }
     requireParameterList(stage.parameters, `Preset stage ${index + 1}`,
       (stage.effect_id === "multiband-compressor" && preset.schema_version >= 8) ||
-        stage.effect_id === "three-band-drive");
+        stage.effect_id === "three-band-drive" ||
+        stage.effect_id === "mono-guitar-synth");
     if (stage.effect_id === "multiband-compressor") {
       validateMultibandParameters(stage.parameters, preset.schema_version,
         `Preset stage ${index + 1}`);
     } else if (stage.effect_id === "three-band-drive") {
       validateThreeBandDriveCabinetFir(stage,
+        `Preset stage ${index + 1}`);
+    } else if (stage.effect_id === "mono-guitar-synth") {
+      validateMonoGuitarSynthParameters(stage.parameters,
         `Preset stage ${index + 1}`);
     }
     stageIds.add(stage.id);
@@ -487,7 +552,12 @@ function validatePresetShape(preset) {
       const baseStage = stagesById.get(override.stage_id);
       requireParameterList(override.parameters, "Preset scene override",
         (baseStage.effect_id === "multiband-compressor" &&
-          preset.schema_version >= 8) || baseStage.effect_id === "three-band-drive");
+          preset.schema_version >= 8) || baseStage.effect_id === "three-band-drive" ||
+          baseStage.effect_id === "mono-guitar-synth");
+      if (baseStage.effect_id === "mono-guitar-synth") {
+        validateMonoGuitarSynthParameters(override.parameters,
+          `Preset scene ${index + 1} override`, true);
+      }
       if (baseStage.effect_id === "multiband-compressor" &&
           override.parameters.length > 0) {
         validateMultibandParameters(override.parameters, preset.schema_version,

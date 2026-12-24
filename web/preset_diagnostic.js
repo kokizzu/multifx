@@ -2,6 +2,23 @@ import { validateBrowserPresetControllerAssignments } from "./preset_edit_snapsh
 
 export const PRESET_DIAGNOSTIC_EVENT = "multifx:preset-diagnostic-summary";
 
+const MONO_GUITAR_SYNTH_PARAMETER_IDS = new Set([
+  "waveform", "mix", "level", "gate_threshold_db", "attack_ms",
+  "release_ms", "portamento_ms", "arpeggiator_enabled", "arpeggiator_steps",
+  "arpeggiator_division", "arpeggiator_tempo_bpm",
+  "arpeggiator_gate_percent", "arpeggiator_release_ms",
+  "arpeggiator_free_step_ms",
+  ...Array.from({ length: 16 }, (_, index) =>
+    `arp_step_${index + 1}_semitones`),
+]);
+const MONO_GUITAR_SYNTH_BOOLEAN_PARAMETERS = new Set([
+  "arpeggiator_enabled",
+]);
+const MONO_GUITAR_SYNTH_INTEGER_PARAMETERS = new Set([
+  "arpeggiator_steps",
+  ...Array.from({ length: 16 }, (_, index) =>
+    `arp_step_${index + 1}_semitones`),
+]);
 const EFFECT_PARAMETERS = Object.freeze({
   "nam-amp": new Set(),
   compressor: new Set([
@@ -35,6 +52,7 @@ const EFFECT_PARAMETERS = Object.freeze({
     "post_eq_800_hz_db", "post_eq_1600_hz_db", "post_eq_3000_hz_db",
     "post_eq_5000_hz_db",
   ]),
+  "mono-guitar-synth": MONO_GUITAR_SYNTH_PARAMETER_IDS,
 });
 const NAM_NEUTRAL_PARAMETERS = Object.freeze({
   input_compensation_db: ["number", 0],
@@ -138,6 +156,16 @@ const PARAMETER_RANGES = Object.freeze({
     post_eq_1600_hz_db: [-12, 12], post_eq_3000_hz_db: [-12, 12],
     post_eq_5000_hz_db: [-12, 12],
   },
+  "mono-guitar-synth": {
+    mix: [0, 1], level: [0, 2], gate_threshold_db: [-90, 0],
+    attack_ms: [0, 2000], release_ms: [0, 5000], portamento_ms: [0, 250],
+    arpeggiator_steps: [1, 16], arpeggiator_tempo_bpm: [30, 300],
+    arpeggiator_gate_percent: [5, 100], arpeggiator_release_ms: [1, 100],
+    arpeggiator_free_step_ms: [10, 2000],
+    ...Object.fromEntries(Array.from({ length: 16 }, (_, index) => [
+      `arp_step_${index + 1}_semitones`, [-24, 24],
+    ])),
+  },
 });
 const MBC_V2_PARAMETER_RANGES = Object.freeze({
   low_mid_crossover_hz: [50, 5000],
@@ -189,6 +217,12 @@ const CHOICE_VALUES = Object.freeze({
   high_harmonic_mode: new Set(["clean", "dist2", "dist3"]),
   mid_character: new Set(["soft", "tube", "grind", "fuzz"]),
   high_character: new Set(["soft", "tube", "fizz"]),
+  waveform: new Set(["sine", "triangle", "sawtooth", "square", "pwm"]),
+  arpeggiator_division: new Set([
+    "free", "whole", "half", "dotted-half", "quarter", "dotted-quarter",
+    "quarter-triplet", "eighth", "dotted-eighth", "eighth-triplet",
+    "sixteenth", "dotted-sixteenth", "sixteenth-triplet", "thirty-second",
+  ]),
 });
 const THREE_BAND_DRIVE_BOOLEAN_PARAMETERS = new Set([
   "low_mute", "mid_mute", "high_mute", "low_solo", "mid_solo",
@@ -329,6 +363,10 @@ function copyParameter(effectId, parameter, schemaVersion, stageVersion = 1) {
     stageVersion === 2 && MBC_V2_PARAMETER_IDS.has(parameter.id);
   const threeBandDriveFirEnable = effectId === "three-band-drive" &&
     stageVersion === 2 && parameter.id === "custom_cabinet_ir_enabled";
+  const monoGuitarSynth = effectId === "mono-guitar-synth";
+  if (monoGuitarSynth && (schemaVersion < 11 || stageVersion !== 1)) {
+    throw new Error("Mono Guitar Synth parameters require native preset schema v11.");
+  }
   if ((!EFFECT_PARAMETERS[effectId]?.has(parameter.id) &&
        !multibandV2Parameter && !threeBandDriveFirEnable) ||
       typeof parameter.id !== "string" || !ID_PATTERN.test(parameter.id)) {
@@ -377,6 +415,11 @@ function copyParameter(effectId, parameter, schemaVersion, stageVersion = 1) {
       parameter.type === "boolean" && typeof parameter.value === "boolean") {
     return { id: parameter.id, type: "boolean", value: parameter.value };
   }
+  if (effectId === "mono-guitar-synth" &&
+      MONO_GUITAR_SYNTH_BOOLEAN_PARAMETERS.has(parameter.id) &&
+      parameter.type === "boolean" && typeof parameter.value === "boolean") {
+    return { id: parameter.id, type: "boolean", value: parameter.value };
+  }
   throw new Error("Preset contains an unsupported diagnostic parameter type.");
 }
 
@@ -420,9 +463,33 @@ function validateThreeBandDriveParameters(
   }
 }
 
+function validateMonoGuitarSynthParameters(
+  effectId, parameters, schemaVersion, label, allowPartial = false,
+  stageVersion = 1,
+) {
+  if (effectId !== "mono-guitar-synth") return;
+  if (schemaVersion < 11 || stageVersion !== 1 || !Array.isArray(parameters)) {
+    throw new Error(`${label} Mono Guitar Synth requires native preset schema v11.`);
+  }
+  const ids = parameters.map(({ id }) => id);
+  const seen = new Set(ids);
+  if (seen.size !== ids.length || ids.some((id) =>
+    !MONO_GUITAR_SYNTH_PARAMETER_IDS.has(id)) ||
+    (!allowPartial && (seen.size !== MONO_GUITAR_SYNTH_PARAMETER_IDS.size ||
+      [...MONO_GUITAR_SYNTH_PARAMETER_IDS].some((id) => !seen.has(id))))) {
+    throw new Error(`${label} Mono Guitar Synth parameters do not match the supported schema.`);
+  }
+  for (const parameter of parameters) {
+    if (MONO_GUITAR_SYNTH_INTEGER_PARAMETERS.has(parameter.id) &&
+        !Number.isInteger(parameter.value)) {
+      throw new Error(`${label} Mono Guitar Synth ${parameter.id} must be an integer.`);
+    }
+  }
+}
+
 function copyParameters(
   effectId, parameters, budget, label, schemaVersion,
-  allowPartialThreeBand = false, stageVersion = 1,
+  allowPartialParameters = false, stageVersion = 1,
 ) {
   if (!Array.isArray(parameters) || parameters.length > 64) {
     throw new Error(`${label} parameters are invalid.`);
@@ -441,7 +508,13 @@ function copyParameters(
     }
   }
   validateThreeBandDriveParameters(
-    effectId, copied, schemaVersion, label, allowPartialThreeBand,
+    effectId, copied, schemaVersion, label,
+    allowPartialParameters && effectId === "three-band-drive",
+    stageVersion,
+  );
+  validateMonoGuitarSynthParameters(
+    effectId, copied, schemaVersion, label,
+    allowPartialParameters && effectId === "mono-guitar-synth",
     stageVersion,
   );
   return copied;
@@ -674,6 +747,9 @@ function normalizeSummary(value) {
             ? (stage.effect_version !== 1 &&
                !(stage.effect_version === 2 &&
                  value.source_schema_version >= 11)) || hasModelQuality
+          : stage.effect_id === "mono-guitar-synth"
+            ? stage.effect_version !== 1 || value.source_schema_version < 11 ||
+              hasModelQuality
           : stage.effect_version !== 1 || hasModelQuality) ||
         typeof stage.enabled !== "boolean" ||
         stageSlots.has(stage.slot) ||
@@ -688,6 +764,11 @@ function normalizeSummary(value) {
     }
     stageSlots.set(stage.slot, stage.effect_id);
     validateMbcParameterShape(
+      stage.effect_id, stage.parameters, value.source_schema_version,
+      `Stage ${index + 1}`, value.omitted_parameter_count > 0,
+      stage.effect_version,
+    );
+    validateMonoGuitarSynthParameters(
       stage.effect_id, stage.parameters, value.source_schema_version,
       `Stage ${index + 1}`, value.omitted_parameter_count > 0,
       stage.effect_version,
@@ -759,7 +840,7 @@ function normalizeSummary(value) {
         parameters: copyParameters(
           effectId, override.parameters, budget,
           "Scene override", value.source_schema_version,
-          effectId === "three-band-drive",
+          effectId === "three-band-drive" || effectId === "mono-guitar-synth",
           stages[override.stage_slot].effect_version,
         ),
       };
@@ -772,6 +853,20 @@ function normalizeSummary(value) {
           mergedParameters.set(parameter.id, parameter);
         }
         validateThreeBandDriveParameters(
+          effectId, [...mergedParameters.values()],
+          value.source_schema_version, "Scene override merged stage",
+          value.omitted_parameter_count > 0,
+          stages[override.stage_slot].effect_version,
+        );
+      } else if (effectId === "mono-guitar-synth") {
+        const mergedParameters = new Map(
+          stages[override.stage_slot].parameters.map((parameter) =>
+            [parameter.id, parameter]),
+        );
+        for (const parameter of copied.parameters) {
+          mergedParameters.set(parameter.id, parameter);
+        }
+        validateMonoGuitarSynthParameters(
           effectId, [...mergedParameters.values()],
           value.source_schema_version, "Scene override merged stage",
           value.omitted_parameter_count > 0,
@@ -888,6 +983,10 @@ export function buildBrowserPresetDiagnosticSummary(documentValue) {
         stage.effect_id, stage.parameters, documentValue.schema_version,
         `Stage ${index + 1}`, false, stage.effect_version,
       );
+      validateMonoGuitarSynthParameters(
+        stage.effect_id, stage.parameters, documentValue.schema_version,
+        `Stage ${index + 1}`, false, stage.effect_version,
+      );
       const summary = {
         slot: index,
         effect_id: stage.effect_id,
@@ -896,7 +995,9 @@ export function buildBrowserPresetDiagnosticSummary(documentValue) {
         parameters: stage.effect_id === "nam-amp"
           ? [] : copyParameters(
             stage.effect_id, stage.parameters, budget, `Stage ${index + 1}`,
-            documentValue.schema_version, stage.effect_id === "three-band-drive",
+            documentValue.schema_version,
+            stage.effect_id === "three-band-drive" ||
+              stage.effect_id === "mono-guitar-synth",
             stage.effect_version,
           ),
       };
@@ -932,7 +1033,8 @@ export function buildBrowserPresetDiagnosticSummary(documentValue) {
               budget,
               `Scene ${index + 1} override`,
               documentValue.schema_version,
-              effectId === "three-band-drive",
+              effectId === "three-band-drive" ||
+                effectId === "mono-guitar-synth",
               documentValue.stages[
                 stageSlots.get(override.stage_id)
               ].effect_version,
@@ -960,6 +1062,18 @@ export function buildBrowserPresetDiagnosticSummary(documentValue) {
           documentValue.schema_version,
           `Scene ${index + 1} merged stage`,
           false, baseStage.effect_version,
+        );
+      } else if (effectId === "mono-guitar-synth") {
+        const baseStage = documentValue.stages[copied.stage_slot];
+        const mergedParameters = new Map(baseStage.parameters.map((parameter) =>
+          [parameter.id, parameter]));
+        for (const parameter of override.parameters) {
+          mergedParameters.set(parameter.id, parameter);
+        }
+        validateMonoGuitarSynthParameters(
+          effectId, [...mergedParameters.values()],
+          documentValue.schema_version,
+          `Scene ${index + 1} merged stage`, false, baseStage.effect_version,
         );
       }
           if (Object.hasOwn(override, "enabled")) copied.enabled = override.enabled;
