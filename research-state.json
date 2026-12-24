@@ -4,33 +4,28 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "ab20a28d7f48958d993b1126ee99cd38b74a8d29",
+  "previous_checkpoint_commit": "1198a192c177d1d36e61da14a76362aed171c086c",
   "latest_audit": {
-    "name": "Line 6 Helix Stadium Mutant Filter v1.5 hardware vs Native source recheck",
+    "name": "ThreeBandDrive session-only browser custom cabinet FIR import",
     "date": "2026-12-24",
-    "category": "Filter / wah documentation-limited source audit",
-    "feature": "Refresh exact-model Mutant Filter controls and Sidechain scope against the latest Stadium hardware and Native manuals.",
-    "source_revision": {
-      "hardware_manual": "Helix Stadium Owner's Manual and Effects page v1.5; installed device firmware unknown.",
-      "native_manual": "Helix Stadium Native Effect Blocks manual v1.5.",
-      "model_catalogue": "Current catalogue checked 2026-12-24; Mutant Filter is Mono/Stereo, based on Mu-Tron III, first appearing in 1.0.",
-      "release_notes": "Helix Stadium 1.5 released 2026-12-15."
-    },
+    "category": "ThreeBandDrive custom FIR browser/WASM import and switch continuity",
+    "feature": "Connect the bounded mono WAV parser to the browser UI and prepare the custom FIR in a fresh WASM chain after playback stops.",
     "verification": {
-      "sources": "The hardware v1.5 manual has no Mutant Filter table; common Sidechain covers Dynamics except Feedbacker and does not name Mutant Filter. Native v1.5 separately names filter Sidechain On/Off for Mutant Filter, Mystery Filter, and Autofilter. The 1.5 release notes name Reel Distorted and Brit Viceroy as new effects and do not mention Mutant Filter.",
-      "repository": "Documentation-only source refresh. Existing project Mutant Filter native/browser/WASM, Windows build, and benchmark evidence remains unchanged; docs, research-state, JSON, and diff validation are required before publication."
+      "browser": "HeadlessChrome 151 local-Guitar-TECHS test verifies session-only staging, next-Play application, 13-frame 4x / 1-frame 1x target delay, stable memory, audible output, and bounded switching continuity.",
+      "native_and_windows": "Full CTest 265/265, local native performance profiles, and all 435 MinGW targets pass. Browser callback CPU is unmeasurable at 0 ms timer resolution.",
+      "repository": "make -s test-docs and make -s research-verify pass; implementation 0ee4db321cc4a60a150df0d51bece66955bc29e is verified on upstream main."
     },
     "remaining": [
-      "Exact hardware control table, numeric ranges/defaults, DSP cost, and latency remain unpublished.",
-      "Installed firmware, human listening, physical Stadium comparison, and target-device timing remain manual."
+      "Native preset persistence and supported Windows/Linux/Android host controls remain open.",
+      "Fractional-sample and frequency-dependent phase alignment plus physical playback and listening remain open."
     ],
-    "qualification": "Native filter Sidechain behavior is a separate plugin capability and is not transferred to Stadium hardware. Source-pedal controls do not establish Stadium controls or sound parity.",
-    "status": "Documentation-limited source refresh complete; no hardware control or new processor is justified."
+    "qualification": "Imported FIR data remains local to the browser session. Integer delay aligns only at the fixed 180 Hz reference; browser CPU and physical-device performance are not established.",
+    "status": "Published and automated-verified as 0ee4db321cc4a60a150df0d51bece66955bc29e; only the separately scoped host/persistence/phase work and manual device/listening checks remain."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Remaining independent source-backed ToneGrid gaps and Android app integration when an app project/toolchain is available",
-    "next_feature": "The native Android Oboe callback now has an opt-in paired-recording decorator, published and tested with the Oboe stub. No Android app project, Gradle wrapper, or NDK compiler exists here; keep user controls, permissions, APK wiring, and device verification pending. Continue pinned-main ToneGrid gaps and remaining source-backed comparison items. Keep Bass mode/rack-order separate and preserve independent queues. DeFormer stem isolation and A/B loop practice is already published in 12c8696f5d114f09147c0fc9b70c52d37ced1d67.",
+    "next_feature": "The bounded browser cabinet WAV decoder is now integrated with ThreeBandDrive and applied only by preparing a fresh WASM chain after Stop; commit 0ee4db321cc4a60a150df0d51bece66955bc29e is published. Continue the separate custom-FIR path: native preset persistence, Windows/Linux/Android host controls when the app boundaries exist, and measured frequency-dependent/fractional delay behavior. Browser import remains session-only and aligns rounded integer delay only at 180 Hz. The native Android Oboe callback also has an opt-in paired-recording decorator; no Android app project, Gradle wrapper, or NDK compiler exists here, so keep Android UI, permissions, APK wiring, and device verification pending. Continue pinned-main ToneGrid gaps and remaining source-backed comparison items. Keep Bass mode/rack-order separate and preserve independent queues. DeFormer stem isolation and A/B loop practice is already published in 12c8696f5d114f09147c0fc9b70c52d37ced1d67.",
     "qualification": "Android callback capture commit a3c045dec27cbd06455b24c5647240d527a6886c and Linux/JACK capture commit 9880afd84d74311b3ffd3ba28e372b73e6759921 are verified on upstream main. Android recorder-copy median added p95 is 0.03169% of a 128-frame/48 kHz deadline; Linux recorder-copy median p95 is 0.02025%; both have zero callback allocations/drops/misses in their reported runs. These measure recorder overhead, not effect DSP or device CPU. Android app/device integration, physical JACK/PipeWire and Windows endpoints, full tone-graph restore, human listening, hardware comparison, firmware applicability, and sustained target-device timing remain open."
   },
   "completed_checkpoints": [
@@ -18722,19 +18717,47 @@
       ],
       "qualification": "Catalogue availability and the model's initial firmware do not establish installed firmware. Native Sidechain behavior is a separate product capability. Source-pedal controls do not establish Stadium controls or sound parity.",
       "status": "Documentation-limited source refresh complete; no new hardware control or processor is justified."
+    },
+    {
+      "name": "ThreeBandDrive session-only browser custom cabinet FIR import",
+      "date": "2026-12-24",
+      "category": "ThreeBandDrive custom FIR browser/WASM import and switch continuity",
+      "source_revision": {
+        "native_fir_core": "6be694e22a7b159ad58969a9a09362d54da75552",
+        "reference_delay_alignment": "ab20a28d7f48958d993b1126ee99cd38b74a8d29",
+        "browser_wav_decoder": "1198a192c177d1d36e61da14a76362aed171c086c",
+        "implementation_commit": "0ee4db321cc4a60a150df0d51bece66955bc29e"
+      },
+      "feature": "Connect the bounded mono WAV parser to a browser control and install its coefficients in a fresh WASM chain after playback stops. Preserve the current chain while staging and scope output-anchored switching to fixed-latency paths.",
+      "project_controls": "Accept local mono PCM16/24/32 or float32 WAV at the exact AudioContext rate, at most 1 MiB and 512 taps, without normalization, trimming, resampling, upload, or preset/share persistence. Staging is session-only and applies on the next Play after Stop.",
+      "verification": {
+        "native": "make -s test passes 265/265 CTests plus docs, fixture, and descriptor checks; ThreeBandDrive coverage includes FIR reference, Low/dry/bypass alignment, invalid replacement preservation, FIR+4x target latency, switching, and zero processing allocations.",
+        "browser_wasm": "HeadlessChrome 151 with local Guitar-TECHS stereo DI and a synthetic local 512-tap mono float32 WAV verifies staging during playback, fresh-chain installation after Stop, target delay 13 frames at 4x and 1 at 1x, effect memory 8,420 B without versus 8,636 B with FIR, stable memory, audible output, and 0.004441 switch step below the 0.024384 matched-reference limit. Callback CPU is unmeasurable at 0 ms timer resolution and fewer than 64 callbacks.",
+        "windows": "make -s windows-cross-build links all 435 MinGW targets. The full CTest run includes portable WASAPI tests; no physical Windows custom-FIR playback was tested.",
+        "performance": "The isolated native 20,000-callback benchmark records zero allocations and deadline misses; p95 callback-budget use is 4.6599% for active 512-tap FIR, 6.2676% for 4x Fuzz/Fizz plus FIR and all seven post-EQ bands, and 2.2110% for bypassed 4x plus FIR.",
+        "repository": "make -s test-docs passes with 325 source requirements / 354 tracked rows; make -s research-verify passes with this checkpoint recorded; JSON and git diff checks pass. Commit 0ee4db321cc4a60a150df0d51bece66955bc29e is on upstream main at zero ahead/behind."
+      },
+      "remaining": [
+        "Define native preset persistence and supported Windows/Linux/Android host controls.",
+        "Evaluate fractional-sample and frequency-dependent phase behavior before claiming full-band alignment; physical playback and listening remain manual."
+      ],
+      "qualification": "Integer group delay is aligned only at the fixed 180 Hz Low/Mid reference. Phase/group delay may differ at other frequencies; fractional-sample alignment is not implemented. Isolated native CPU results are not whole-chain or target-device guarantees.",
+      "implementation_commit": "0ee4db321cc4a60a150df0d51bece66955bc29e",
+      "status": "Published and verified on kokizzu/multifx main. Browser session-only import, fresh-chain installation, native continuity, and Windows cross-compilation are automated-tested; broader host persistence and physical playback remain open."
     }
   ],
   "previous_checkpoint": {
-    "name": "ThreeBandDrive custom FIR reference-delay alignment",
+    "name": "Bounded browser custom cabinet IR WAV decoder",
     "date": "2026-12-24",
-    "category": "ThreeBandDrive custom FIR latency and phase qualification",
-    "status": "Implementation ab20a28d7f48958d993b1126ee99cd38b74a8d29 aligns Low, block-Mix dry, and bypass to the rounded integer FIR group delay at 180 Hz; it does not correct frequency-dependent or fractional phase. Native, browser/WASM existing 4x Mix, portable WASAPI, and 157-target MinGW checks pass. User-facing FIR import, safe prepared replacement, persistence, and host controls remain open."
+    "category": "ThreeBandDrive custom FIR browser/WASM import",
+    "implementation_commit": "1198a192c177d1d36e61da14a76362aed171c086c",
+    "status": "The bounded browser-side mono WAV decoder passed syntax and 14/14 format, sample-rate, size, tap, coefficient, and malformed-input tests. It was not yet connected to the picker or WASM chain."
   },
   "current_checkpoint": {
-    "name": "Line 6 Helix Stadium Mutant Filter v1.5 hardware vs Native source recheck",
+    "name": "ThreeBandDrive session-only browser custom cabinet FIR import",
     "date": "2026-12-24",
-    "category": "Filter / wah documentation-limited source audit",
-    "status": "The current Stadium catalogue still lists Mono/Stereo Mutant Filter based on Mu-Tron III, first appearing in firmware 1.0. Hardware Owner's Manual/Effects v1.5 has no Mutant Filter parameter table; its common Sidechain entry is for Dynamics except Feedbacker and does not name Mutant Filter. Native v1.5 separately documents Sidechain On/Off for Mutant Filter, Mystery Filter, and Autofilter. Existing project ID 111 remains project-authored. No hardware settings, ranges/defaults, DSP, or latency were established. Exact hardware details and physical/device checks remain open."
+    "category": "ThreeBandDrive custom FIR browser/WASM import and switch continuity",
+    "status": "Published in 0ee4db321cc4a60a150df0d51bece66955bc29e and verified on upstream main at zero ahead/behind. The bounded mono WAV picker stages coefficients during playback and applies them to a fresh WASM chain after Stop, before the next Play; the current chain remains unchanged while staging. HeadlessChrome 151 with local Guitar-TECHS DI verifies the 512-tap WAV, 13-frame 4x and 1-frame 1x target delay, stable 8,636 B effect memory, audible output, and no added switch step beyond the aligned reference bound. Native full tests pass 265/265, the focused browser test passes, and MinGW links 435 targets. HeadlessChrome callback CPU is unmeasurable at 0 ms timer resolution; native benchmark evidence is recorded in LATENCY_AND_QUALITY.md. Imported FIRs are session-only and not included in presets/shares. Native preset persistence, Windows/Linux/Android FIR host controls, fractional delay, full-band phase alignment, and physical playback remain open."
   },
   "next_research": [
     {
@@ -27339,6 +27362,13 @@
       "feature": "Add an opt-in callback decorator for paired dry-input and final-processed-output capture around the existing Android Float32 processor.",
       "implementation_commit": "a3c045dec27cbd06455b24c5647240d527a6886c",
       "status": "Published and verified on upstream main. The Oboe-stub callback suite passes 9/9 cases, including aligned PCM16 WAVs plus v2 manifest/v1 project, zero idle ring storage, and zero callback allocations. Six Release runs report median added p95 845 ns (0.03169% of a 2.667 ms callback budget), zero drops and deadline misses, and 1,105,920 B fixed recorder storage. No Android app project, NDK build, permissions/lifecycle UI, or physical-device test is available."
+    },
+    {
+      "name": "ThreeBandDrive session-only browser custom cabinet FIR import",
+      "date": "2026-12-24",
+      "category": "ThreeBandDrive custom FIR browser/WASM import and switch continuity",
+      "implementation_commit": "0ee4db321cc4a60a150df0d51bece66955bc29e",
+      "status": "Published and verified on upstream main. Browser local WAV import remains session-only, staged during playback, and applied to a fresh chain after Stop. Native 265/265 CTests, focused HeadlessChrome local-guitar import/switch checks, docs/research validation, and the 435-target MinGW build pass. Native benchmark profiles have zero allocations/misses; browser callback CPU is unmeasurable."
     }
   ],
   "constraints": [
