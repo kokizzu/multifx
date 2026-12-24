@@ -49,6 +49,34 @@ polyphonic audio output or several generated voices would not, by itself,
 establish polyphonic input-note tracking. The exact installed firmware on any
 unit is unknown; Ver. 1.2 markers in this PDF apply only to the starred entries.
 
+### Current TabletFX role crosswalk (2026-12-25)
+
+These are role neighbors in the current project, not equivalent algorithms.
+The stable numbers are picker effect IDs.
+
+| Zoom entry | Closest project role | Boundary |
+| --- | --- | --- |
+| Ba Synth, StdSyn, V-Syn, Z-Syn | Mono Guitar Synth ID 52, Synth | Tracked-oscillator role only. ID 52 tracks one guitar note; Ba Synth is documented for one bass note, while the other Zoom entries do not establish input-note polyphony. Its project-authored PWM is not a Zoom setting or sound match. |
+| SynTlk | Formant Filter ID 43, Filters & wah | Vowel/filter role only; the filter does not generate the synth voice. Chaining it with a synth does not establish integrated SynTlk behavior. |
+| 4VoiceSyn | Three-Voice Tracked Synth ID 78, Synth | Both add harmonies to a tracked note; TabletFX has three voices and a monophonic detector. Four OSC Generator ID 108 is free-running and does not track the input. |
+| Z-Organ | No organ-simulation processor | Rotary Speaker ID 33, Modulation, is only a rotary-speaker role neighbor; it does not generate an organ tone. |
+| Defret | No fretless-bass simulator | Acoustic Simulator ID 141, Instrument simulation, is a different role. |
+| Ba Octave | Octave Divider ID 101, Pitch | Both provide an octave-down component, but their voice generation and controls differ; Ba Octave's note handling is unstated. |
+| PitchSHFT, Ba Pitch | Poly Pitch / Pedal Shifter ID 22, Pitch | General pitch/expression-shift role only. Ba Pitch is documented for single bass notes; ID 22 has no distinct mono bass-range mode. |
+| HPS | Diatonic Harmonizer ID 50, Pitch | Key/scale harmony role only. TabletFX uses a monophonic tracker; Zoom HPS input-note polyphony is unstated. |
+| Step, SeqFLTR | Step Filter ID 36, Filters & wah | Stepped/sequenced-filter role neighbors; patterns, timing, resonance, and controls do not map one-to-one. |
+| RndmFLTR | Stereo Filter ID 96, Filters & wah | Related filter-modulation role. The Zoom random behavior and its control ranges are not reproduced by matching names. |
+| Slicer | Rhythmic Slicer ID 35, Modulation | Rhythmic-gating role overlap; Zoom's pattern, speed, threshold, and balance controls do not map one-to-one. |
+| BendCho, MojoRolle | No exact trigger-driven pitch processor | Vibrato ID 19 and Poly Pitch / Pedal Shifter ID 22 are partial modulation/shift neighbors; neither documents Zoom's per-note or pick-trigger behavior. |
+| RingMod, BitCrush | Ring Modulator ID 34, Modulation; Bit Crusher ID 46, Drive & fuzz | Broad algorithm-role overlap only. The Zoom control ranges are not the TabletFX ranges. |
+| Bomber | No pick-triggered explosive-effect processor | The documented trigger and control names do not establish an implementable sound model or a matching project algorithm. |
+| B1Xon-only BaPDLMnP | Poly Pitch / Pedal Shifter ID 22, Pitch | Both use expression-controlled pitch, but Zoom explicitly specifies monophonic single-note operation; ID 22 does not provide a distinct B1Xon-style mono bass mode. |
+
+No effect code was added from these role similarities. The source does not
+publish DSP algorithms or sound targets for the unmatched behaviors; any later
+role-level processor needs an explicit project-authored description and its
+own performance/audio verification.
+
 ### Source
 
-- [Zoom B1on / B1Xon Effect Types and Parameters (PDF, © 2014)](https://zoomcorp.com/media/documents/E_B1on_B1Xon_FX-list_100.pdf), printed pp. 3, 6–7, 13, 16–17; checked 2026-12-25.
+- [Zoom B1on / B1Xon Effect Types and Parameters (PDF, © 2014)](https://zoomcorp.com/media/documents/E_B1on_B1Xon_FX-list_100.pdf), printed pp. 3, 6–7, 13, 16–17, 24; checked 2026-12-25.
