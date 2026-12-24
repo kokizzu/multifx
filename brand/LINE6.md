@@ -462,7 +462,7 @@ controls in the checked release notes, except Dimension W Mix (0–100%).
 | Rock Box Boost — Distortion | Boost, Level | Separate project-authored Rock Box Boost entry exposes these roles; no circuit or sound match is claimed. |
 | PortaBox 424 — Distortion | Gain 1, Gain 2, Bass, Treble, Level | Porta Preamp in Amp / preamp exposes these roles. This is a category mismatch with Stadium's Distortion listing; the separate two-stage distortion entry is also project-authored and is not the JHS/Tascam circuit. |
 | Essex Vibe — Modulation | Rate, Depth, Trem, Stages (1 or 2), stereo-only Spread, Level | Project-authored Essex Vibe in Modulation covers the roles; its all-pass/tremolo network and numeric controls are local choices. |
-| Dimension W — Modulation | Version C/D, individual or paired Mode, Mix, Level | Existing Dimension Chorus exposes these roles in Modulation. Its paired-mode profiles do not prove simultaneous circuits or Dimension W DSP/sound parity; a model-analogue picker label remains a UI-only gap. |
+| Dimension W — Modulation | Version C/D, individual or paired Mode, Mix, Level | The project-authored Dimension W control analogue is exposed in the Modulation picker at stable ID 47. Its defaults and paired-mode profiles are project choices; they do not prove simultaneous circuits or Dimension W DSP/sound parity. |
 
 The catalogue also identifies 3 Note Generator and 4 OSC Generator as sources
 that make sound without an instrument input and are off by default on Stadium.
