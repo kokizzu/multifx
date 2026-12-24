@@ -1554,6 +1554,23 @@ verify-tonegrid-tridrive-fir-checkpoint:
 test-tonegrid-tridrive-fir-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_tridrive_fir_checkpoint.py
 
+# Record persisted native ThreeBandDrive custom cabinet FIR stage v2.
+.PHONY: plan-tonegrid-tridrive-native-fir-preset-checkpoint \
+	apply-tonegrid-tridrive-native-fir-preset-checkpoint \
+	verify-tonegrid-tridrive-native-fir-preset-checkpoint \
+	test-tonegrid-tridrive-native-fir-preset-checkpoint
+plan-tonegrid-tridrive-native-fir-preset-checkpoint:
+	$(PYTHON) scripts/record_three_band_drive_native_fir_preset_checkpoint.py plan
+
+apply-tonegrid-tridrive-native-fir-preset-checkpoint:
+	$(PYTHON) scripts/record_three_band_drive_native_fir_preset_checkpoint.py apply
+
+verify-tonegrid-tridrive-native-fir-preset-checkpoint:
+	$(PYTHON) scripts/record_three_band_drive_native_fir_preset_checkpoint.py verify
+
+test-tonegrid-tridrive-native-fir-preset-checkpoint:
+	$(PYTHON) scripts/test_three_band_drive_native_fir_preset_checkpoint.py
+
 # Record the independently implemented TRI-DRIVE-inspired seven-band EQ.
 .PHONY: plan-tonegrid-tridrive-post-eq-checkpoint \
 	apply-tonegrid-tridrive-post-eq-checkpoint \
