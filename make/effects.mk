@@ -591,6 +591,10 @@ test-acoustic-simulator:
 bench-acoustic-simulator:
 	$(PYTHON) scripts/run_cmake.py bench-acoustic-simulator
 
+.PHONY: test-bass-attack-softener
+test-bass-attack-softener:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_bass_attack_softener_tests --test-filter '^tabletfx_bass_attack_softener_tests$$' --verbose
+
 .PHONY: test-porta-box424 bench-porta-box424
 test-porta-box424:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_porta_box424_tests --test-filter tabletfx_porta_box424_tests --verbose

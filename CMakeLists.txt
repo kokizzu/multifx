@@ -113,6 +113,7 @@ add_library(tabletfx_core
     src/effects/reverse_reverb.cpp
     src/effects/barber_pole_phaser.cpp
     src/effects/acoustic_simulator.cpp
+    src/effects/bass_attack_softener.cpp
     src/effects/porta_box424.cpp
     src/effects/auto_swell_delay.cpp
     src/effects/shuffling_looper.cpp
@@ -1300,6 +1301,10 @@ add_test(NAME tabletfx_prime_global_eq_tests COMMAND tabletfx_prime_global_eq_te
     add_executable(tabletfx_acoustic_simulator_tests tests/test_acoustic_simulator.cpp)
     target_link_libraries(tabletfx_acoustic_simulator_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_acoustic_simulator_tests COMMAND tabletfx_acoustic_simulator_tests)
+
+    add_executable(tabletfx_bass_attack_softener_tests tests/test_bass_attack_softener.cpp)
+    target_link_libraries(tabletfx_bass_attack_softener_tests PRIVATE tabletfx_core)
+    add_test(NAME tabletfx_bass_attack_softener_tests COMMAND tabletfx_bass_attack_softener_tests)
 
     add_executable(tabletfx_porta_box424_tests tests/test_porta_box424.cpp)
     target_link_libraries(tabletfx_porta_box424_tests PRIVATE tabletfx_core)
