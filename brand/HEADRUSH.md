@@ -528,6 +528,18 @@ latency, DSP, and restrictions remain unknown. Existing project pitch shifting
 is broad functional coverage only; these sources do not justify a separate
 implementation or a Prime parity claim.
 
+**Freshness check (2026-12-24):** the current official [Prime Downloads page](https://www.headrushfx.com/downloads)
+still lists firmware v5.2 and the v5.2 User Guide; the official [v5.2.0
+release notes](https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf)
+identify October 2026 and limit current-version changes to NAM A2 enhancements,
+fixes, and general improvements. The [current Prime product catalogue](https://www.headrushfx.com/products/prime/)
+still lists Up Tune as a HeadRush Original and provides no parameter table. The
+listed [v5.2 User Guide](https://cdn.inmusicbrands.com/Software/SGEE/52/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.2.0.pdf)
+could not be opened by this source reader, so its contents remain unverified.
+No new Up Tune controls, ranges, defaults, input-note handling, polyphony,
+latency, or DSP information is available; the existing documentation-limited
+conclusion stands.
+
 Sources:
 
 - [Prime and Core firmware v3.2.0 announcement (release planned 2024-08-08)](https://support.headrushfx.com/en/support/solutions/articles/69000858120-headrush-prime-and-core-what-s-new-in-firmware-v3-2-)
