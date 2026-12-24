@@ -30,6 +30,28 @@ The browser picker must show the same effect categories as the native catalog.
 Keep parameter labels, units, defaults, bounds, smoothing, channel behavior,
 latency, and memory reporting aligned across the interface and DSP.
 
+## Mono Guitar Synth saved state
+
+- Native preset schema v11 stores Mono Guitar Synth as effect version 1 with a
+  complete typed state: waveform (`sine`, `triangle`, `sawtooth`, `square`, or
+  project-authored `pwm`), blend/level/gate/envelope/portamento, arpeggiator
+  enable/count/division/tempo/gate/release, and all 16 semitone steps. Named
+  scene overrides may change those same typed fields and must validate the
+  merged base-plus-scene values before a graph is prepared.
+- Browser scene storage advances from v19 to v20 and retains v19 import
+  compatibility. Existing v19 scenes have no Mono Guitar Synth snapshot; load
+  them without inventing old synth settings. Newly captured scenes store the
+  complete 30-control snapshot and round-trip it through local storage and
+  portable scene export/import.
+- Browser preset schema v11 adds the same v1 stage and scene overrides. Saved
+  local copies and reviewed portable shares preserve all 30 controls; Apply
+  sends the validated values through the existing prepared Worklet transition.
+  Keep the normal project defaults when an older preset has no synth stage.
+- Keep the synth and its arpeggiator disabled by default. PWM is the
+  project-authored value at waveform index 4; it does not establish vendor
+  parameter parity. The existing detector is monophonic and its documented
+  response window, tracking limitations, DSP budget, and memory stay explicit.
+
 ## Platforms and playback
 
 - Keep the shared DSP usable by Android, Linux, and Windows hosts.

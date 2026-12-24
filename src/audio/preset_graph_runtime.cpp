@@ -79,6 +79,27 @@ constexpr std::array<std::string_view, 2U> kGuitarGraphicEQBandwidthModes{
     "constant", "variable"};
 constexpr std::array<std::string_view, 2U> kGuitarGraphicEQOuterBandModes{
     "peaking", "shelving"};
+constexpr std::array<std::string_view, 5U> kMonoGuitarSynthWaveforms{
+    "sine", "triangle", "sawtooth", "square", "pwm"};
+constexpr std::array<std::string_view, 14U> kMonoGuitarSynthDivisions{
+    "free", "whole", "half", "dotted-half", "quarter",
+    "dotted-quarter", "quarter-triplet", "eighth", "dotted-eighth",
+    "eighth-triplet", "sixteenth", "dotted-sixteenth",
+    "sixteenth-triplet", "thirty-second"};
+constexpr std::array<std::string_view, 30U> kMonoGuitarSynthParameters{
+    "waveform", "mix", "level", "gate_threshold_db", "attack_ms",
+    "release_ms", "portamento_ms", "arpeggiator_enabled",
+    "arpeggiator_steps", "arpeggiator_division", "arpeggiator_tempo_bpm",
+    "arpeggiator_gate_percent", "arpeggiator_release_ms",
+    "arpeggiator_free_step_ms", "arp_step_1_semitones",
+    "arp_step_2_semitones", "arp_step_3_semitones",
+    "arp_step_4_semitones", "arp_step_5_semitones",
+    "arp_step_6_semitones", "arp_step_7_semitones",
+    "arp_step_8_semitones", "arp_step_9_semitones",
+    "arp_step_10_semitones", "arp_step_11_semitones",
+    "arp_step_12_semitones", "arp_step_13_semitones",
+    "arp_step_14_semitones", "arp_step_15_semitones",
+    "arp_step_16_semitones"};
 constexpr std::array<std::string_view, 1U> kToneTiltParameters{"gain_db"};
 constexpr std::array<std::string_view, 38U> kMultibandCompressorParameters{
     "low_mid_crossover_hz", "mid_high_crossover_hz", "crossover_slope",
@@ -899,7 +920,102 @@ struct PresetGraphRuntime::Impl final {
                 return nullptr;
             }
             std::unique_ptr<Effect> effect;
-            if (stage.effect_id == "clean-boost") {
+            if (stage.effect_id == "mono-guitar-synth") {
+                if (stage.effect_version != 1U ||
+                    stage.parameters.size() !=
+                        kMonoGuitarSynthParameters.size() ||
+                    !only_parameters(stage, kMonoGuitarSynthParameters, error)) {
+                    if (error.empty()) {
+                        error = "Mono Guitar Synth v1 requires its complete 30-parameter state";
+                    }
+                    return nullptr;
+                }
+                tabletfx::effects::MonoGuitarSynthConfig parameters;
+                std::string waveform;
+                std::string division;
+                float arpeggiator_steps =
+                    static_cast<float>(parameters.arpeggiator_steps);
+                if (!choice_value(stage, "waveform", "sawtooth",
+                                  kMonoGuitarSynthWaveforms, waveform, error) ||
+                    !parameter_value(stage, "mix", parameters.mix, 0.0, 1.0,
+                                     parameters.mix, error) ||
+                    !parameter_value(stage, "level", parameters.level,
+                                     0.0, 2.0, parameters.level, error) ||
+                    !parameter_value(stage, "gate_threshold_db",
+                                     parameters.gate_threshold_db,
+                                     -90.0, 0.0,
+                                     parameters.gate_threshold_db, error) ||
+                    !parameter_value(stage, "attack_ms", parameters.attack_ms,
+                                     0.0, 2000.0,
+                                     parameters.attack_ms, error) ||
+                    !parameter_value(stage, "release_ms",
+                                     parameters.release_ms,
+                                     0.0, 5000.0,
+                                     parameters.release_ms, error) ||
+                    !parameter_value(stage, "portamento_ms",
+                                     parameters.portamento_ms,
+                                     0.0, 250.0,
+                                     parameters.portamento_ms, error) ||
+                    !boolean_parameter(stage, "arpeggiator_enabled",
+                                       parameters.arpeggiator_enabled,
+                                       parameters.arpeggiator_enabled, error) ||
+                    !parameter_value(stage, "arpeggiator_steps",
+                                     arpeggiator_steps,
+                                     1.0, 16.0, arpeggiator_steps,
+                                     error) ||
+                    !choice_value(stage, "arpeggiator_division", "eighth",
+                                  kMonoGuitarSynthDivisions, division, error) ||
+                    !parameter_value(stage, "arpeggiator_tempo_bpm",
+                                     parameters.arpeggiator_tempo_bpm,
+                                     30.0, 300.0,
+                                     parameters.arpeggiator_tempo_bpm, error) ||
+                    !parameter_value(stage, "arpeggiator_gate_percent",
+                                     parameters.arpeggiator_gate_percent,
+                                     5.0, 100.0,
+                                     parameters.arpeggiator_gate_percent,
+                                     error) ||
+                    !parameter_value(stage, "arpeggiator_release_ms",
+                                     parameters.arpeggiator_release_ms,
+                                     1.0, 100.0,
+                                     parameters.arpeggiator_release_ms, error) ||
+                    !parameter_value(stage, "arpeggiator_free_step_ms",
+                                     parameters.arpeggiator_free_step_ms,
+                                     10.0, 2000.0,
+                                     parameters.arpeggiator_free_step_ms,
+                                     error)) {
+                    return nullptr;
+                }
+                parameters.arpeggiator_steps = static_cast<std::uint8_t>(
+                    arpeggiator_steps);
+                const auto waveform_index = static_cast<std::size_t>(
+                    std::distance(kMonoGuitarSynthWaveforms.begin(),
+                        std::find(kMonoGuitarSynthWaveforms.begin(),
+                                  kMonoGuitarSynthWaveforms.end(), waveform)));
+                parameters.waveform =
+                    static_cast<tabletfx::effects::MonoGuitarSynthWaveform>(
+                        waveform_index);
+                const auto division_index = static_cast<std::size_t>(
+                    std::distance(kMonoGuitarSynthDivisions.begin(),
+                        std::find(kMonoGuitarSynthDivisions.begin(),
+                                  kMonoGuitarSynthDivisions.end(), division)));
+                parameters.arpeggiator_division =
+                    static_cast<tabletfx::effects::MonoGuitarSynthDivision>(
+                        division_index);
+                for (std::size_t step_index = 0U;
+                     step_index < parameters.arpeggiator_semitone_steps.size();
+                     ++step_index) {
+                    const std::string id = "arp_step_" +
+                        std::to_string(step_index + 1U) + "_semitones";
+                    float step = 0.0F;
+                    if (!parameter_value(stage, id, 0.0, -24.0, 24.0,
+                                         step, error)) return nullptr;
+                    parameters.arpeggiator_semitone_steps[step_index] =
+                        static_cast<int>(step);
+                }
+                effect = std::make_unique<
+                    tabletfx::effects::MonoGuitarSynth>(sample_rate_hz,
+                                                        parameters);
+            } else if (stage.effect_id == "clean-boost") {
                 if (!only_parameters(stage, clean_boost_parameters, error)) return nullptr;
                 float gain_db = 0.0F;
                 if (!parameter_value(stage, "gain_db", 0.0, 0.0, 24.0,

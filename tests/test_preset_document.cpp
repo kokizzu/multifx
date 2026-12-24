@@ -1304,6 +1304,94 @@ Stage three_band_drive_stage() {
     return drive;
 }
 
+Stage mono_guitar_synth_stage() {
+    Stage synth;
+    synth.id = "stage.mono-synth";
+    synth.effect_id = "mono-guitar-synth";
+    synth.effect_version = 1U;
+    synth.enabled = true;
+    synth.parameters = {
+        Parameter{"waveform", ParameterType::choice, std::string("pwm")},
+        Parameter{"mix", ParameterType::number, 0.4},
+        Parameter{"level", ParameterType::number, 0.7},
+        Parameter{"gate_threshold_db", ParameterType::number, -36.0},
+        Parameter{"attack_ms", ParameterType::number, 3.0},
+        Parameter{"release_ms", ParameterType::number, 210.0},
+        Parameter{"portamento_ms", ParameterType::number, 24.0},
+        Parameter{"arpeggiator_enabled", ParameterType::boolean, true},
+        Parameter{"arpeggiator_steps", ParameterType::number, 5.0},
+        Parameter{"arpeggiator_division", ParameterType::choice,
+                  std::string("free")},
+        Parameter{"arpeggiator_tempo_bpm", ParameterType::number, 300.0},
+        Parameter{"arpeggiator_gate_percent", ParameterType::number, 55.0},
+        Parameter{"arpeggiator_release_ms", ParameterType::number, 12.0},
+        Parameter{"arpeggiator_free_step_ms", ParameterType::number, 700.0},
+        Parameter{"arp_step_1_semitones", ParameterType::number, -3.0},
+        Parameter{"arp_step_2_semitones", ParameterType::number, 5.0},
+        Parameter{"arp_step_3_semitones", ParameterType::number, 11.0},
+        Parameter{"arp_step_4_semitones", ParameterType::number, 12.0},
+        Parameter{"arp_step_5_semitones", ParameterType::number, 0.0},
+        Parameter{"arp_step_6_semitones", ParameterType::number, 0.0},
+        Parameter{"arp_step_7_semitones", ParameterType::number, 0.0},
+        Parameter{"arp_step_8_semitones", ParameterType::number, 0.0},
+        Parameter{"arp_step_9_semitones", ParameterType::number, 0.0},
+        Parameter{"arp_step_10_semitones", ParameterType::number, 0.0},
+        Parameter{"arp_step_11_semitones", ParameterType::number, 0.0},
+        Parameter{"arp_step_12_semitones", ParameterType::number, 0.0},
+        Parameter{"arp_step_13_semitones", ParameterType::number, 0.0},
+        Parameter{"arp_step_14_semitones", ParameterType::number, 0.0},
+        Parameter{"arp_step_15_semitones", ParameterType::number, 0.0},
+        Parameter{"arp_step_16_semitones", ParameterType::number, 24.0},
+    };
+    return synth;
+}
+
+void test_mono_guitar_synth_stage_schema_round_trip_and_validation() {
+    auto document = minimal_document();
+    document.stages = {mono_guitar_synth_stage()};
+    document.scenes.push_back(Scene{
+        "scene.square-arp", "Square arp",
+        {SceneOverride{
+            "stage.mono-synth", false,
+            {Parameter{"waveform", ParameterType::choice,
+                       std::string("square")},
+             Parameter{"arpeggiator_enabled", ParameterType::boolean, false},
+             Parameter{"arp_step_16_semitones", ParameterType::number, 24.0}}}}});
+
+    std::string json;
+    std::string error;
+    expect(validate(document, error),
+           "Mono Guitar Synth v1 with all 30 controls and scene edits validates");
+    expect(serialize(document, json, error),
+           "Mono Guitar Synth base and scene parameters serialize");
+    PresetDocument decoded;
+    expect(parse(json, decoded, error) && decoded == document,
+           "all 30 Mono Guitar Synth controls and overrides round-trip");
+
+    auto missing_parameter = document;
+    missing_parameter.stages.front().parameters.pop_back();
+    missing_parameter.scenes.clear();
+    expect(!validate(missing_parameter, error),
+           "Mono Guitar Synth requires its complete saved state");
+
+    auto invalid_waveform = document;
+    invalid_waveform.stages.front().parameters.front().value =
+        std::string("vendor-waveform");
+    expect(!validate(invalid_waveform, error),
+           "Mono Guitar Synth rejects unknown waveforms");
+
+    auto fractional_step_count = document;
+    fractional_step_count.stages.front().parameters[8].value = 5.5;
+    expect(!validate(fractional_step_count, error),
+           "Mono Guitar Synth rejects fractional arpeggiator step counts");
+
+    auto invalid_scene_step_count = document;
+    invalid_scene_step_count.scenes.front().overrides.front().parameters = {
+        Parameter{"arpeggiator_steps", ParameterType::number, 1.5}};
+    expect(!validate(invalid_scene_step_count, error),
+           "Mono Guitar Synth scene overrides validate the merged stage state");
+}
+
 void test_three_band_drive_stage_schema_round_trip_and_validation() {
     auto document = minimal_document();
     document.stages = {three_band_drive_stage()};
@@ -2108,6 +2196,7 @@ int main() {
     test_deterministic_round_trip_and_empty_preset();
     test_dattorro_parameters_and_scene_round_trip();
     test_mbc_full_schema_v11_migration_and_validation();
+    test_mono_guitar_synth_stage_schema_round_trip_and_validation();
     test_three_band_drive_stage_schema_round_trip_and_validation();
     test_three_band_drive_v2_custom_ir_persistence_and_validation();
     test_nam_input_compensation_parameter_and_scene_round_trip();

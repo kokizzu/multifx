@@ -113,6 +113,125 @@ Stage three_band_drive_stage() {
         number("post_eq_5000_hz_db", 4.0)});
 }
 
+Stage mono_guitar_synth_stage() {
+    return stage("stage.mono-synth", "mono-guitar-synth", true, {
+        choice("waveform", "pwm"), number("mix", 0.4),
+        number("level", 0.7), number("gate_threshold_db", -36.0),
+        number("attack_ms", 3.0), number("release_ms", 210.0),
+        number("portamento_ms", 24.0), boolean("arpeggiator_enabled", true),
+        number("arpeggiator_steps", 5.0), choice("arpeggiator_division", "free"),
+        number("arpeggiator_tempo_bpm", 300.0),
+        number("arpeggiator_gate_percent", 55.0),
+        number("arpeggiator_release_ms", 12.0),
+        number("arpeggiator_free_step_ms", 700.0),
+        number("arp_step_1_semitones", -3.0),
+        number("arp_step_2_semitones", 5.0),
+        number("arp_step_3_semitones", 11.0),
+        number("arp_step_4_semitones", 12.0),
+        number("arp_step_5_semitones", 0.0),
+        number("arp_step_6_semitones", 0.0),
+        number("arp_step_7_semitones", 0.0),
+        number("arp_step_8_semitones", 0.0),
+        number("arp_step_9_semitones", 0.0),
+        number("arp_step_10_semitones", 0.0),
+        number("arp_step_11_semitones", 0.0),
+        number("arp_step_12_semitones", 0.0),
+        number("arp_step_13_semitones", 0.0),
+        number("arp_step_14_semitones", 0.0),
+        number("arp_step_15_semitones", 0.0),
+        number("arp_step_16_semitones", 24.0)});
+}
+
+void test_mono_guitar_synth_preset_scene_round_trip_and_gapless_switch() {
+    auto preset = document("preset.mono-guitar-synth", {
+        mono_guitar_synth_stage()});
+    Scene scene;
+    scene.id = "scene.square-arp";
+    scene.name = "Square Arp";
+    scene.overrides.push_back(SceneOverride{
+        "stage.mono-synth", true,
+        {choice("waveform", "square"),
+         number("arp_step_16_semitones", 24.0)}});
+    preset.scenes.push_back(scene);
+
+    std::string error;
+    std::string serialized;
+    require(serialize(preset, serialized, error),
+            "Mono Guitar Synth base and scene serialize");
+    PresetDocument imported;
+    require(parse(serialized, imported, error) && imported == preset,
+            "all Mono Guitar Synth values round-trip through the preset document");
+
+    PresetGraphRuntime runtime;
+    require(runtime.configure(48000.0F, 2U, 128U, error) &&
+                runtime.load_initial(imported, {}, error),
+            "saved Mono Guitar Synth stage builds in the native graph");
+    require(runtime.active_graph_memory_bytes() > 0U,
+            "Mono Guitar Synth graph reports prepared effect memory");
+
+    std::array<float, 256U> input{};
+    std::array<float, 256U> output{};
+    const std::filesystem::path root(TABLETFX_SOURCE_DIR);
+    const auto guitar = tabletfx::read_wav(
+        root / "testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/"
+              "directinput/directinput_01.wav");
+    require(guitar.sample_rate == 48000U && guitar.channels == 2U &&
+                guitar.frames() >= 4096U,
+            "Mono Guitar Synth graph test requires local prerecorded stereo guitar");
+    std::size_t cursor = 48000U * 4U * 2U;
+    const auto fill_input = [&]() {
+        if (cursor + input.size() > guitar.interleaved.size()) cursor = 0U;
+        std::copy_n(guitar.interleaved.data() + cursor, input.size(),
+                    input.data());
+        cursor += input.size();
+    };
+    for (std::size_t block = 0U; block < 8U; ++block) {
+        fill_input();
+        require(runtime.process(input, output),
+                "base Mono Guitar Synth preset processes guitar-range input");
+    }
+    require(runtime.request(imported, scene.id, GraphTailPolicy::cut(), error),
+            "Mono Guitar Synth scene is prepared off the audio callback");
+
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    bool callback_ok = true;
+    bool finite = true;
+    bool every_block_audible = true;
+    float largest_step = 0.0F;
+    float previous = 0.0F;
+    bool have_previous = false;
+    double output_energy = 0.0;
+    for (std::size_t block = 0U; block < 32U; ++block) {
+        fill_input();
+        callback_ok = runtime.process(input, output) && callback_ok;
+        double block_energy = 0.0;
+        for (const float sample : output) {
+            finite = finite && std::isfinite(sample);
+            const double energy = static_cast<double>(sample) * sample;
+            output_energy += energy;
+            block_energy += energy;
+            if (have_previous) {
+                largest_step = std::max(largest_step,
+                                        std::abs(sample - previous));
+            }
+            previous = sample;
+            have_previous = true;
+        }
+        every_block_audible = every_block_audible && block_energy > 1.0e-9;
+    }
+    count_allocations.store(false, std::memory_order_release);
+    require(callback_ok && finite && every_block_audible && output_energy > 0.01,
+            "Mono Guitar Synth scene handoff stays finite and has no silent blocks");
+    require(largest_step < 0.5F,
+            "Mono Guitar Synth scene handoff keeps adjacent guitar samples bounded");
+    require(allocation_count.load(std::memory_order_relaxed) == allocations_before,
+            "Mono Guitar Synth scene callback performs no allocations");
+    require(runtime.active_scene_id() == scene.id && runtime.reclaim_retired(),
+            "Mono Guitar Synth scene activates and retires its prior graph");
+}
+
 void test_clean_boost_controller_assignment_loads() {
     auto preset = document("preset.controller", {
         stage("stage.boost", "clean-boost", true,
@@ -3670,6 +3789,7 @@ int main() {
         test_tone_tilt_preset_stage_round_trip_and_gapless_switch();
         test_three_band_drive_preset_stage_round_trip_and_gapless_switch();
         test_three_band_drive_custom_fir_loads_from_preset_and_scene();
+        test_mono_guitar_synth_preset_scene_round_trip_and_gapless_switch();
         test_unsupported_graph_leaves_active_graph_unchanged();
         test_workspace_and_channel_limits();
         test_output_dsp_normalized_controls_and_off_callback_state();

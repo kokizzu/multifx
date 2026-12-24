@@ -1114,6 +1114,87 @@ bool validate_three_band_drive_stage(const Stage& stage,
     return true;
 }
 
+bool validate_mono_guitar_synth_stage(const Stage& stage,
+                                      std::string& error) {
+    if (stage.effect_version != 1U) {
+        return fail(error, "unsupported Mono Guitar Synth stage effect version");
+    }
+    if (stage.parameters.size() != 30U) {
+        return fail(error,
+                    "Mono Guitar Synth v1 requires exactly 30 parameters");
+    }
+    constexpr std::array<std::string_view, 5U> waveforms{
+        "sine", "triangle", "sawtooth", "square", "pwm"};
+    constexpr std::array<std::string_view, 14U> divisions{
+        "free", "whole", "half", "dotted-half", "quarter",
+        "dotted-quarter", "quarter-triplet", "eighth", "dotted-eighth",
+        "eighth-triplet", "sixteenth", "dotted-sixteenth",
+        "sixteenth-triplet", "thirty-second"};
+    constexpr std::array<std::string_view, 16U> step_ids{
+        "arp_step_1_semitones", "arp_step_2_semitones",
+        "arp_step_3_semitones", "arp_step_4_semitones",
+        "arp_step_5_semitones", "arp_step_6_semitones",
+        "arp_step_7_semitones", "arp_step_8_semitones",
+        "arp_step_9_semitones", "arp_step_10_semitones",
+        "arp_step_11_semitones", "arp_step_12_semitones",
+        "arp_step_13_semitones", "arp_step_14_semitones",
+        "arp_step_15_semitones", "arp_step_16_semitones"};
+    const auto number = [&](std::string_view id, double minimum,
+                            double maximum, bool integer = false) {
+        const Parameter* parameter = find_parameter(stage, id);
+        const auto* value = parameter == nullptr ||
+                parameter->type != ParameterType::number
+            ? nullptr : std::get_if<double>(&parameter->value);
+        if (value == nullptr || !std::isfinite(*value) ||
+            *value < minimum || *value > maximum ||
+            (integer && std::trunc(*value) != *value)) {
+            return fail(error, "Mono Guitar Synth parameter '" +
+                               std::string(id) +
+                               "' is outside its supported finite range");
+        }
+        return true;
+    };
+    const auto choice = [&](std::string_view id,
+                            std::span<const std::string_view> allowed) {
+        const Parameter* parameter = find_parameter(stage, id);
+        const auto* value = parameter == nullptr ||
+                parameter->type != ParameterType::choice
+            ? nullptr : std::get_if<std::string>(&parameter->value);
+        if (value == nullptr ||
+            std::find(allowed.begin(), allowed.end(), *value) == allowed.end()) {
+            return fail(error, "Mono Guitar Synth parameter '" +
+                               std::string(id) + "' has an unsupported choice");
+        }
+        return true;
+    };
+    const Parameter* arpeggiator_enabled =
+        find_parameter(stage, "arpeggiator_enabled");
+    if (arpeggiator_enabled == nullptr ||
+        arpeggiator_enabled->type != ParameterType::boolean ||
+        std::get_if<bool>(&arpeggiator_enabled->value) == nullptr) {
+        return fail(error,
+                    "Mono Guitar Synth parameter 'arpeggiator_enabled' must be boolean");
+    }
+    if (!choice("waveform", waveforms) ||
+        !number("mix", 0.0, 1.0) || !number("level", 0.0, 2.0) ||
+        !number("gate_threshold_db", -90.0, 0.0) ||
+        !number("attack_ms", 0.0, 2000.0) ||
+        !number("release_ms", 0.0, 5000.0) ||
+        !number("portamento_ms", 0.0, 250.0) ||
+        !number("arpeggiator_steps", 1.0, 16.0, true) ||
+        !choice("arpeggiator_division", divisions) ||
+        !number("arpeggiator_tempo_bpm", 30.0, 300.0) ||
+        !number("arpeggiator_gate_percent", 5.0, 100.0) ||
+        !number("arpeggiator_release_ms", 1.0, 100.0) ||
+        !number("arpeggiator_free_step_ms", 10.0, 2000.0)) {
+        return false;
+    }
+    for (const std::string_view id : step_ids) {
+        if (!number(id, -24.0, 24.0, true)) return false;
+    }
+    return true;
+}
+
 bool validate_multiband_parameters(std::span<const Parameter> parameters,
                                    bool require_complete,
                                    std::string& error) {
@@ -1617,6 +1698,8 @@ bool validate(const PresetDocument& document, std::string& error) {
             if (!validate_delay_stage(stage, error)) return false;
         } else if (stage.effect_id == "three-band-drive") {
             if (!validate_three_band_drive_stage(stage, error)) return false;
+        } else if (stage.effect_id == "mono-guitar-synth") {
+            if (!validate_mono_guitar_synth_stage(stage, error)) return false;
         } else if (find_parameter(stage, "peak_maximize") != nullptr) {
             return fail(error,
                         "peak_maximize is supported only on Multiband Compressor stages");
@@ -1857,6 +1940,23 @@ bool validate(const PresetDocument& document, std::string& error) {
                     *base_parameter = parameter;
                 }
                 if (!validate_three_band_drive_stage(merged, error)) return false;
+            } else if (stage->effect_id == "mono-guitar-synth") {
+                Stage merged = *stage;
+                for (const auto& parameter : override_value.parameters) {
+                    const auto base_parameter = std::find_if(
+                        merged.parameters.begin(), merged.parameters.end(),
+                        [&parameter](const Parameter& item) {
+                            return item.id == parameter.id;
+                        });
+                    if (base_parameter == merged.parameters.end()) {
+                        return fail(error,
+                                    "Mono Guitar Synth scene parameter has no base value");
+                    }
+                    *base_parameter = parameter;
+                }
+                if (!validate_mono_guitar_synth_stage(merged, error)) {
+                    return false;
+                }
             }
         }
     }
