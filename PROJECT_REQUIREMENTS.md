@@ -274,14 +274,14 @@ latency, and memory reporting aligned across the interface and DSP.
   ToneGrid control/LED geometry, include remote or ToneGrid artwork, or add
   per-effect/per-preset state. Browser localization covers processor
   category/search controls, signal controls, scenes, pedal-skin setup, local
-  preset/NAM library, static MIDI controls, 64 descriptor-backed effect
+  preset/NAM library, static MIDI controls, 77 descriptor-backed effect
   parameters and choices, dynamic scene/recording statuses, the standalone
   session editor, post-chain output controls, Prime Rig Width, static Advanced
   Block Edit controls, and the NAM model panel with its live model status.
-  Remaining browser gaps are source-file controls, Advanced Block Edit target
-  options, and preset/share/help text; native/platform localization remains
-  open. Keep
-  untranslated text in English and do not claim full parity.
+  The browser also localizes audio-source and playback controls/statuses, all
+  17 Advanced Block Edit target categories, and preset import/share/library
+  help. Native/platform localization and human visual/accessibility review
+  remain open. Keep untranslated text in English and do not claim full parity.
 - Treat ToneGrid's `AudioInsert.h` as a host boundary contract, not as a plugin
   host. Keep Audio Insert deferred until a supported and licensed plugin SDK,
   explicit trust/consent flow, bounded resource and realtime behavior,

@@ -32,12 +32,14 @@ test("every visible descriptor parameter has project-authored English and Indone
     effect.parameters.filter((parameter) => parameter.editorVisible));
   const labels = new Set(parameters.map((parameter) => parameterLocaleKey(parameter.label)));
 
-  assert.equal(parameters.length, 64);
-  assert.equal(labels.size, 43);
+  assert.equal(parameters.length, 77);
+  assert.equal(labels.size, 53);
+  const missing = [];
   for (const key of labels) {
-    assert.equal(typeof english[key], "string", `Missing English label ${key}`);
-    assert.equal(typeof indonesian[key], "string", `Missing Indonesian label ${key}`);
+    if (typeof english[key] !== "string") missing.push(`en:${key}`);
+    if (typeof indonesian[key] !== "string") missing.push(`id:${key}`);
   }
+  assert.deepEqual(missing, []);
 });
 
 test("dynamic statuses re-render in the selected locale without losing message values", () => {
