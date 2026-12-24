@@ -4,14 +4,14 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "a02600306195cbe1e9ba336b7b7794a3ef9b748c",
+  "previous_checkpoint_commit": "55c485f9fd233b2ae34dee7a9a179c552434191f",
   "latest_audit": {
-    "name": "Zoom B1on/B1Xon selected-effect source inventory",
+    "name": "Zoom B1on/B1Xon TabletFX role crosswalk",
     "date": "2026-12-25",
-    "category": "source inventory audit",
+    "category": "source-to-project role crosswalk",
     "source_revision": {
-      "document": "Zoom Effect Types and Parameters, 25 pages, © 2014",
-      "firmware": "No firmware release identifier in the PDF; page 2 marks starred entries as Ver. 1.2 additions.",
+      "document": "Zoom Effect Types and Parameters, 25-page PDF, © 2014; checked 2026-12-25.",
+      "firmware": "The PDF has no firmware-release identifier; its page 2 legend marks starred entries as Ver. 1.2 additions.",
       "url": "https://zoomcorp.com/media/documents/E_B1on_B1Xon_FX-list_100.pdf",
       "printed_pages": [
         3,
@@ -19,23 +19,25 @@
         7,
         13,
         16,
-        17
+        17,
+        24
       ]
     },
-    "feature": "Record the selected B1on/B1Xon synth, single-note pitch, octave, instrument-like, rhythmic-filter, and special effects with their listed controls, while preserving exact note-handling and firmware qualifications.",
+    "feature": "Map selected B1on/B1Xon effect roles to current TabletFX processors and identify role gaps without asserting algorithm or setting parity.",
+    "project_crosswalk": "The source's tracked synths map only by role to Mono Guitar Synth ID 52; SynTlk to Formant Filter ID 43; 4VoiceSyn to Three-Voice Tracked Synth ID 78; Z-Organ, Defret, and Bomber have no matching organ, fretless, or pick-triggered processor. Other filter, slicer, ring-modulation, bit-crushing, octave, and pitch entries have qualified role neighbors in brand/ZOOM.md.",
     "verification": {
-      "source": "The manufacturer PDF was checked directly. The contents distinguish a B1Xon-only pedal section; selected shared-list entries are documented in brand/ZOOM.md.",
+      "source": "The manufacturer PDF was checked directly, including the B1Xon-only monophonic BaPDLMnP entry on printed p. 24. Project IDs and category roles were checked against the current catalogue and canonical records.",
       "docs": "make -s test-docs passes (325 source requirements / 354 tracked rows); git diff --check passes.",
-      "publication": "Source inventory and supplementary comparison note are published in 55c485f9fd233b2ae34dee7a9a179c552434191f on main."
+      "publication": "The role crosswalk is published in d72d452b06993f9c1afb6f1ce20cec74434bbc1a on main."
     },
-    "project_crosswalk": "Source inventory only. No TabletFX processor or control parity is asserted; the source-to-project map remains open.",
     "remaining": [
-      "Map each source-listed role to actual project processors and control behavior before implementing any gap.",
-      "Keep unstated HPS and other input-note handling, exact Ba Synth tracking range, PWM duty/rate/default, latency, DSP, current installed firmware, and combination limits unknown."
+      "Do not treat role neighbors as equivalent sound algorithms, numeric controls, firmware applicability, DSP, latency, or tracking quality.",
+      "Any later organ, fretless, or pick-triggered processor needs an independent project-authored sound specification and automated audio/performance checks.",
+      "Keep HPS and other unstated input-note handling, Ba Synth tracking range and PWM rate/duty/default, firmware installed on any unit, and combination limits unknown."
     ],
-    "qualification": "This is not a complete B1on effect inventory, a DSP measurement, or a sound-parity claim. Several generated voices or polyphonic audio output do not prove polyphonic input-note tracking.",
-    "implementation_commit": "55c485f9fd233b2ae34dee7a9a179c552434191f",
-    "status": "Published and verified on kokizzu/multifx main as a source-qualified inventory; project implementation mapping remains open."
+    "qualification": "This is a selected source-to-project role map, not a full B1on/B1Xon or TabletFX catalogue audit and not a sound-parity claim.",
+    "implementation_commit": "d72d452b06993f9c1afb6f1ce20cec74434bbc1a",
+    "status": "Published role-level crosswalk; no equivalent algorithm or control behavior is claimed, and unmatched sound behaviors remain separate implementation candidates."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
@@ -44,6 +46,40 @@
     "qualification": "Android callback capture commit a3c045dec27cbd06455b24c5647240d527a6886c and Linux/JACK capture commit 9880afd84d74311b3ffd3ba28e372b73e6759921 are verified on upstream main. Android recorder-copy median added p95 is 0.03169% of a 128-frame/48 kHz deadline; Linux recorder-copy median p95 is 0.02025%; both have zero callback allocations/drops/misses in their reported runs. These measure recorder overhead, not effect DSP or device CPU. Android app/device integration, physical JACK/PipeWire and Windows endpoints, full tone-graph restore, human listening, hardware comparison, firmware applicability, and sustained target-device timing remain open."
   },
   "completed_checkpoints": [
+    {
+      "name": "Zoom B1on/B1Xon TabletFX role crosswalk",
+      "date": "2026-12-25",
+      "category": "source-to-project role crosswalk",
+      "source_revision": {
+        "document": "Zoom Effect Types and Parameters, 25-page PDF, © 2014; checked 2026-12-25.",
+        "firmware": "The PDF has no firmware-release identifier; its page 2 legend marks starred entries as Ver. 1.2 additions.",
+        "url": "https://zoomcorp.com/media/documents/E_B1on_B1Xon_FX-list_100.pdf",
+        "printed_pages": [
+          3,
+          6,
+          7,
+          13,
+          16,
+          17,
+          24
+        ]
+      },
+      "feature": "Map selected B1on/B1Xon effect roles to current TabletFX processors and identify role gaps without asserting algorithm or setting parity.",
+      "project_crosswalk": "The source's tracked synths map only by role to Mono Guitar Synth ID 52; SynTlk to Formant Filter ID 43; 4VoiceSyn to Three-Voice Tracked Synth ID 78; Z-Organ, Defret, and Bomber have no matching organ, fretless, or pick-triggered processor. Other filter, slicer, ring-modulation, bit-crushing, octave, and pitch entries have qualified role neighbors in brand/ZOOM.md.",
+      "verification": {
+        "source": "The manufacturer PDF was checked directly, including the B1Xon-only monophonic BaPDLMnP entry on printed p. 24. Project IDs and category roles were checked against the current catalogue and canonical records.",
+        "docs": "make -s test-docs passes (325 source requirements / 354 tracked rows); git diff --check passes.",
+        "publication": "The role crosswalk is published in d72d452b06993f9c1afb6f1ce20cec74434bbc1a on main."
+      },
+      "remaining": [
+        "Do not treat role neighbors as equivalent sound algorithms, numeric controls, firmware applicability, DSP, latency, or tracking quality.",
+        "Any later organ, fretless, or pick-triggered processor needs an independent project-authored sound specification and automated audio/performance checks.",
+        "Keep HPS and other unstated input-note handling, Ba Synth tracking range and PWM rate/duty/default, firmware installed on any unit, and combination limits unknown."
+      ],
+      "qualification": "This is a selected source-to-project role map, not a full B1on/B1Xon or TabletFX catalogue audit and not a sound-parity claim.",
+      "implementation_commit": "d72d452b06993f9c1afb6f1ce20cec74434bbc1a",
+      "status": "Published role-level crosswalk; no equivalent algorithm or control behavior is claimed, and unmatched sound behaviors remain separate implementation candidates."
+    },
     {
       "name": "Zoom B1on/B1Xon selected-effect source inventory",
       "date": "2026-12-25",
@@ -18948,16 +18984,16 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "Cabinet IR asset-bearing portable host processing verification",
-    "date": "2026-12-24",
-    "category": "Cabinet IR host regression / callback budget and memory",
-    "status": "Portable asset-bearing Windows/WASAPI and Linux/JACK processor regressions pass and are documented in a02600306195cbe1e9ba336b7b7794a3ef9b748c. Both report zero callback allocations and deadline misses. This is not physical endpoint verification."
-  },
-  "current_checkpoint": {
     "name": "Zoom B1on/B1Xon selected-effect source inventory",
     "date": "2026-12-25",
     "category": "Zoom B1on/B1Xon manufacturer source inventory",
     "status": "The selected manufacturer entries and ranges are recorded and documented. Exact installed firmware and project mappings are not inferred."
+  },
+  "current_checkpoint": {
+    "name": "Zoom B1on/B1Xon TabletFX role crosswalk",
+    "date": "2026-12-25",
+    "category": "Zoom B1on/B1Xon source-to-project role crosswalk",
+    "status": "Role neighbors are documented with stable picker IDs; no algorithm, control, tracking, firmware, DSP, latency, or sound parity is inferred."
   },
   "next_research": [
     {
@@ -19262,6 +19298,13 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "Zoom B1on/B1Xon TabletFX role crosswalk",
+      "date": "2026-12-25",
+      "category": "source-to-project role crosswalk",
+      "implementation_commit": "d72d452b06993f9c1afb6f1ce20cec74434bbc1a",
+      "status": "Selected source roles mapped to current TabletFX effects; unmatched behaviors and exact-source uncertainties remain explicit."
+    },
     {
       "name": "Zoom B1on/B1Xon selected-effect source inventory",
       "date": "2026-12-25",
