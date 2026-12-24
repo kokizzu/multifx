@@ -2659,6 +2659,7 @@ The handoff-named `make comparison-plan` and `make comparison-verify` targets ar
 - [x] Synchronized `brand/FRACTAL.md`, `FLAGSHIP_EFFECT_COMPARISON.md`, `EFFECTS_MATRIX.md`, and `LATENCY_AND_QUALITY.md`, preserving the guide revision and firmware uncertainty and distinguishing monophonic tracking response from fixed path latency.
 - [x] 2026-12-14 23:25 (0:10) Recorded the published route in `research-state.json`, preserving the independent 19-item queue and capability cursor; `make -s verify-fractal-three-voice-synth-wasapi-checkpoint`, `make -s research-verify` (255 completed / 19 queued), `make -s test-docs` (328 source requirements / 353 tracked rows), JSON parsing, and `git diff --check` pass. Ledger commit `dc95109e8e5c1380cf7b1a6e6feb3877aec45190` is verified on freshly fetched `origin/main` at zero ahead/behind.
 - [ ] Repeat the active-route CPU profile during a controlled low-load window; the recorded four runs overlapped builds/tests and are preliminary.
+  - Deferred 2026-12-24 23:41 SGT: no Multifx benchmark was started. The host still had an unrelated FFmpeg transcode at about 208% CPU, a Chrome/Node browser run at about 136%/66%, and a separate native benchmark process at about 104%; additional app/database activity was present. Retry only when this contention and the shared benchmark lock have cleared.
 - [ ] Manual listening through physical Windows WASAPI and sustained Windows/Android/Linux target-device timing remain open.
 
 ## EQF-15 — sample-and-hold Random Filter LFO at Stereo Filter ID 96 (2026-12-15)
