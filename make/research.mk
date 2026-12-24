@@ -1775,6 +1775,20 @@ verify-mono-guitar-synth-pwm-checkpoint:
 test-mono-guitar-synth-pwm-checkpoint:
 	$(PYTHON) scripts/record_mono_guitar_synth_pwm_checkpoint.py test
 
+# Project-authored Mono Guitar Synth additive-organ functional checkpoint.
+.PHONY: plan-mono-guitar-synth-organ-checkpoint apply-mono-guitar-synth-organ-checkpoint verify-mono-guitar-synth-organ-checkpoint test-mono-guitar-synth-organ-checkpoint
+plan-mono-guitar-synth-organ-checkpoint:
+	$(PYTHON) scripts/record_mono_guitar_synth_organ_checkpoint.py plan
+
+apply-mono-guitar-synth-organ-checkpoint:
+	$(PYTHON) scripts/record_mono_guitar_synth_organ_checkpoint.py apply
+
+verify-mono-guitar-synth-organ-checkpoint:
+	$(PYTHON) scripts/record_mono_guitar_synth_organ_checkpoint.py verify
+
+test-mono-guitar-synth-organ-checkpoint:
+	$(PYTHON) scripts/record_mono_guitar_synth_organ_checkpoint.py test
+
 # Project-authored Mono Guitar Synth native/browser saved-state checkpoint.
 .PHONY: plan-mono-guitar-synth-persistence-checkpoint apply-mono-guitar-synth-persistence-checkpoint verify-mono-guitar-synth-persistence-checkpoint test-mono-guitar-synth-persistence-checkpoint
 plan-mono-guitar-synth-persistence-checkpoint:

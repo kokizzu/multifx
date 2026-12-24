@@ -4,44 +4,70 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "a0b6a248e8a3b48e5e05e048ef40e52a7cf9a3f6",
+  "previous_checkpoint_commit": "0d2bd485607476bab5981ab7b26236767584fe12",
   "latest_audit": {
-    "name": "Zoom B1on unmatched-role project scope",
+    "name": "Mono Guitar Synth additive-organ functional implementation",
     "date": "2026-12-25",
-    "category": "Zoom source-to-project role scope",
+    "category": "project-authored synth waveform and cross-platform continuity",
     "source_revision": {
-      "effect_list": "Zoom B1on/B1Xon Effect Types and Parameters, 25-page PDF, © 2014; printed pages 16–18; checked 2026-12-25.",
-      "firmware_page": "The B1on support page lists System Version 1.30; installed firmware on any unit is unknown. The PDF marks starred effects as Ver. 1.2 additions.",
-      "effect_list_url": "https://zoomcorp.com/media/documents/E_B1on_B1Xon_FX-list_100.pdf",
-      "support_url": "https://zoomcorp.com/en/us/multi-effects/bass-effects/b1on/b1on-support/"
+      "implementation": "kokizzu/multifx commit 02c78e398fa2b93cae16279ed6028652b62b306d",
+      "related_manufacturer_source": "Zoom B1on/B1Xon Effect Types and Parameters, ©2014, printed p. 18; Z-Organ control names do not publish its DSP or sample structure."
     },
-    "feature": "Separate the documented Z-Organ, Defret, and Bomber roles from current project behavior and decide which project-authored effects have an implementable, testable scope.",
-    "project_scope": {
-      "z_organ": "Prioritize existing P1 SYN-05 as an opt-in additive organ-style mode on Mono Guitar Synth ID 52. Preserve Saw and effect-disabled defaults; remain monophonic and do not claim a sample engine, Zoom control mapping, or Zoom DSP/sound parity.",
-      "defret": "Keep a separate bass-oriented Instrument simulation candidate. A project-authored transient-softening/midrange tone treatment would not emulate fretless pitch slides; require a bass fixture and listening before claiming instrument-simulation value.",
-      "bomber": "Keep a lower-priority project-authored Special effects candidate. The source establishes pick triggering and four labels but not burst waveforms, trigger envelope, or timing."
-    },
+    "feature": "Publish the opt-in project-authored additive-organ waveform as value 5 on existing Mono Guitar Synth ID 52. Six sine partials at 1x/2x/3x/4x/6x/8x use fixed weights 0.52/0.20/0.12/0.08/0.05/0.03, and each partial at or above Nyquist is omitted. Saw and effect-off defaults remain.",
     "verification": {
-      "source": "Manufacturer PDF p. 18 lists Z-Organ Upper/Lower/Dry/HPF/LPF/Level and Defret Sense/Color/Level/Tone; p. 16 lists Bomber PTTRN/Decay/Balance/Threshold/Power/Tone/Level. None is a DSP algorithm or default.",
-      "project": "brand/ZOOM.md, FLAGSHIP_EFFECT_COMPARISON.md, and IMPLEMENTATION_CHECKLIST.md record the role boundaries and SYN-05 design target.",
-      "docs": "make -s test-docs passes: 325 source requirements / 354 tracked rows; git diff --check passes.",
-      "publication": "The source scope is published in 0d2bd485607476bab5981ab7b26236767584fe12 on main."
+      "native": "Focused Mono Guitar Synth, preset-document, and preset-graph CTests pass; the full native CTest run is 265/265. Harmonic ratios, peak headroom, high-rate alias omission, finite output, gapless configure transition, and zero process allocations are covered.",
+      "browser": "HeadlessChrome 151 passes local prerecorded Guitar-TECHS stereo-DI Play with scene/preset v2 additive-organ state; browser preset share and production diagnostics preserve v2 and reject organ in v1.",
+      "hosts": "Offline CLI organ render passes; Windows host parser/callback suite passes 9/9; MinGW Windows core/offline/live-host build completes 174/174 targets.",
+      "compatibility": "Native preset schema v11 stage v2 and browser scene schema v21 add organ while preserving prior v1/v20 choices and the Saw/effect-off defaults.",
+      "memory_latency": "A shared read-only 512-float table is 2,048 B; the waveform adds no per-instance table/buffer, callback allocation, or fixed audio-path latency. Exact effect object/state bytes and callback CPU are pending.",
+      "performance": "The matched Saw/additive-organ benchmark was deliberately deferred: the 2026-12-25 06:42 host sample showed load average 16.48 and 57.45% aggregate CPU idle. No DSP percentage is claimed.",
+      "docs": "make -s test-docs verifies 325 source requirements / 354 tracked rows; make -s research-verify passes at the pre-checkpoint count 455/19; JSON and git diff --check pass. The requested make -s brand-sort-test target is absent from this checkout.",
+      "publication": "Functional implementation is published in 02c78e398fa2b93cae16279ed6028652b62b306d on main."
     },
     "remaining": [
-      "Implement and validate SYN-05 before treating the organ role as covered.",
-      "Defret and Bomber remain separate, unimplemented candidates; do not mark either as covered by unrelated processors."
+      "Run a controlled matched Saw/additive-organ processor profile and record CPU percentiles, deadline misses, allocations, and exact object/state bytes before marking SYN-05 complete.",
+      "Physical output, target-device timing, and human listening remain unverified; this does not claim Zoom Z-Organ controls, DSP, sound, or polyphonic tracking.",
+      "The separate Defret and Bomber project-authored role candidates remain open."
     ],
-    "qualification": "This is a source-to-project scope decision, not a fresh complete B1on/B1Xon inventory or a sound, control, tracking, firmware-install, DSP, or latency parity claim.",
-    "implementation_commit": "0d2bd485607476bab5981ab7b26236767584fe12",
-    "status": "Z-Organ is assigned to existing SYN-05; Defret and Bomber remain explicit project-authored candidates with separate behavior requirements."
+    "qualification": "Functional and cross-platform publication is complete, but SYN-05 remains open until controlled processor-cost evidence is recorded. The tracker is monophonic; the source does not establish an organ sample engine.",
+    "implementation_commit": "02c78e398fa2b93cae16279ed6028652b62b306d",
+    "status": "Functional waveform is published and automated checks pass; controlled CPU/state measurement is pending."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Remaining independent source-backed ToneGrid gaps and Android app integration when an app project/toolchain is available",
-    "next_feature": "Implement P1 SYN-05 as an opt-in additive organ-style partial mode on existing Mono Guitar Synth ID 52, with project-authored harmonics, guarded schema migration, focused native/browser/Windows tests, and measured CPU/memory; then revisit the separate Defret and Bomber candidates.",
+    "next_feature": "Measure matched Saw and additive-organ Mono Guitar Synth processing in a controlled quiet-host 48 kHz stereo/128-frame run; record CPU percentiles, misses, allocations, and state before closing SYN-05. Then continue separate Defret/Bomber role decisions and remaining source-backed work. Keep real-bass response, physical playback, and human listening as manual checks.",
     "qualification": "Android callback capture commit a3c045dec27cbd06455b24c5647240d527a6886c and Linux/JACK capture commit 9880afd84d74311b3ffd3ba28e372b73e6759921 are verified on upstream main. Android recorder-copy median added p95 is 0.03169% of a 128-frame/48 kHz deadline; Linux recorder-copy median p95 is 0.02025%; both have zero callback allocations/drops/misses in their reported runs. These measure recorder overhead, not effect DSP or device CPU. Android app/device integration, physical JACK/PipeWire and Windows endpoints, full tone-graph restore, human listening, hardware comparison, firmware applicability, and sustained target-device timing remain open."
   },
   "completed_checkpoints": [
+    {
+      "name": "Mono Guitar Synth additive-organ functional implementation",
+      "date": "2026-12-25",
+      "category": "project-authored synth waveform and cross-platform continuity",
+      "source_revision": {
+        "implementation": "kokizzu/multifx commit 02c78e398fa2b93cae16279ed6028652b62b306d",
+        "related_manufacturer_source": "Zoom B1on/B1Xon Effect Types and Parameters, ©2014, printed p. 18; Z-Organ control names do not publish its DSP or sample structure."
+      },
+      "feature": "Publish the opt-in project-authored additive-organ waveform as value 5 on existing Mono Guitar Synth ID 52. Six sine partials at 1x/2x/3x/4x/6x/8x use fixed weights 0.52/0.20/0.12/0.08/0.05/0.03, and each partial at or above Nyquist is omitted. Saw and effect-off defaults remain.",
+      "verification": {
+        "native": "Focused Mono Guitar Synth, preset-document, and preset-graph CTests pass; the full native CTest run is 265/265. Harmonic ratios, peak headroom, high-rate alias omission, finite output, gapless configure transition, and zero process allocations are covered.",
+        "browser": "HeadlessChrome 151 passes local prerecorded Guitar-TECHS stereo-DI Play with scene/preset v2 additive-organ state; browser preset share and production diagnostics preserve v2 and reject organ in v1.",
+        "hosts": "Offline CLI organ render passes; Windows host parser/callback suite passes 9/9; MinGW Windows core/offline/live-host build completes 174/174 targets.",
+        "compatibility": "Native preset schema v11 stage v2 and browser scene schema v21 add organ while preserving prior v1/v20 choices and the Saw/effect-off defaults.",
+        "memory_latency": "A shared read-only 512-float table is 2,048 B; the waveform adds no per-instance table/buffer, callback allocation, or fixed audio-path latency. Exact effect object/state bytes and callback CPU are pending.",
+        "performance": "The matched Saw/additive-organ benchmark was deliberately deferred: the 2026-12-25 06:42 host sample showed load average 16.48 and 57.45% aggregate CPU idle. No DSP percentage is claimed.",
+        "docs": "make -s test-docs verifies 325 source requirements / 354 tracked rows; make -s research-verify passes at the pre-checkpoint count 455/19; JSON and git diff --check pass. The requested make -s brand-sort-test target is absent from this checkout.",
+        "publication": "Functional implementation is published in 02c78e398fa2b93cae16279ed6028652b62b306d on main."
+      },
+      "remaining": [
+        "Run a controlled matched Saw/additive-organ processor profile and record CPU percentiles, deadline misses, allocations, and exact object/state bytes before marking SYN-05 complete.",
+        "Physical output, target-device timing, and human listening remain unverified; this does not claim Zoom Z-Organ controls, DSP, sound, or polyphonic tracking.",
+        "The separate Defret and Bomber project-authored role candidates remain open."
+      ],
+      "qualification": "Functional and cross-platform publication is complete, but SYN-05 remains open until controlled processor-cost evidence is recorded. The tracker is monophonic; the source does not establish an organ sample engine.",
+      "implementation_commit": "02c78e398fa2b93cae16279ed6028652b62b306d",
+      "status": "Functional waveform is published and automated checks pass; controlled CPU/state measurement is pending."
+    },
     {
       "name": "Zoom B1on unmatched-role project scope",
       "date": "2026-12-25",
@@ -19064,16 +19090,16 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "Mono Guitar Synth preset persistence and transition continuity",
-    "date": "2026-12-25",
-    "category": "Mono Guitar Synth native/browser saved-state and transition checkpoint",
-    "status": "Native preset v11/effect v1 and browser preset v11/scene v20 preserve all 30 controls; schema-v19 scene import remains compatible. Focused playback and transition coverage passes."
-  },
-  "current_checkpoint": {
     "name": "Zoom B1on unmatched-role project scope",
     "date": "2026-12-25",
     "category": "Zoom B1on/B1Xon unmatched source-role scope",
     "status": "Z-Organ maps to P1 SYN-05; Defret and Bomber need distinct project-authored behavior."
+  },
+  "current_checkpoint": {
+    "name": "Mono Guitar Synth additive-organ functional implementation",
+    "date": "2026-12-25",
+    "category": "Mono Guitar Synth additive-organ functional implementation",
+    "status": "Published and functionally verified; controlled CPU/state measurement remains before SYN-05 closure."
   },
   "next_research": [
     {
@@ -19378,6 +19404,13 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "Mono Guitar Synth additive-organ functional implementation",
+      "date": "2026-12-25",
+      "category": "project-authored synth waveform and cross-platform continuity",
+      "implementation_commit": "02c78e398fa2b93cae16279ed6028652b62b306d",
+      "status": "SYN-05 functional behavior is published; controlled CPU/state profiling remains open."
+    },
     {
       "name": "Zoom B1on unmatched-role project scope",
       "date": "2026-12-25",
