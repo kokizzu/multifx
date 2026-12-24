@@ -74,7 +74,7 @@ void print_usage(const char* executable) {
                  " [--brit-viceroy-level-db -24..12]"
                  " [--rhythm-tap-input-gain-db -24..12]"
                  " [--rhythm-tap-balance-percent -100..100]"
-                 " [--mono-guitar-synth-waveform sine|triangle|saw|pulse|square|pwm]"
+                 " [--mono-guitar-synth-waveform sine|triangle|saw|pulse|square|pwm|organ]"
                  " [--mono-guitar-synth-arpeggiator on|off]"
                  " [--fractal-three-voice-synth-tracking-mode guitar|bass]"
                  " [--fractal-three-voice-synth-output-level-db -24..12]"
@@ -560,6 +560,8 @@ void print_usage(const char* executable) {
                  "--mono-guitar-synth-arpeggiator on\n"
               << "Example: --effect mono-guitar-synth "
                  "--mono-guitar-synth-waveform pwm\n"
+              << "Example: --effect mono-guitar-synth "
+                 "--mono-guitar-synth-waveform organ\n"
               << "Output EQ is separate from the selected effect and defaults bypassed. "
                  "Band types: peak, high-pass, low-pass, high-shelf, low-shelf; "
                  "assignments: stereo, left, right. Gain: -12..12 dB, frequency: "
@@ -1137,6 +1139,7 @@ int main(int argc, char** argv) {
                 case Waveform::Sawtooth: return "saw";
                 case Waveform::Square: return "square";
                 case Waveform::PulseWidthModulated: return "pwm";
+                case Waveform::AdditiveOrgan: return "organ";
             }
             return "saw";
         }();

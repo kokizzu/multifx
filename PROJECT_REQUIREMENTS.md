@@ -32,21 +32,25 @@ latency, and memory reporting aligned across the interface and DSP.
 
 ## Mono Guitar Synth saved state
 
-- Native preset schema v11 stores Mono Guitar Synth as effect version 1 with a
-  complete typed state: waveform (`sine`, `triangle`, `sawtooth`, `square`, or
-  project-authored `pwm`), blend/level/gate/envelope/portamento, arpeggiator
-  enable/count/division/tempo/gate/release, and all 16 semitone steps. Named
-  scene overrides may change those same typed fields and must validate the
-  merged base-plus-scene values before a graph is prepared.
-- Browser scene storage advances from v19 to v20 and retains v19 import
-  compatibility. Existing v19 scenes have no Mono Guitar Synth snapshot; load
-  them without inventing old synth settings. Newly captured scenes store the
-  complete 30-control snapshot and round-trip it through local storage and
-  portable scene export/import.
-- Browser preset schema v11 adds the same v1 stage and scene overrides. Saved
-  local copies and reviewed portable shares preserve all 30 controls; Apply
-  sends the validated values through the existing prepared Worklet transition.
-  Keep the normal project defaults when an older preset has no synth stage.
+- Native preset schema v11 accepts Mono Guitar Synth effect versions 1 and 2
+  with the complete 30-control typed state: waveform (`sine`, `triangle`,
+  `sawtooth`, `square`, project-authored `pwm`, and, in v2 only,
+  project-authored `organ`), blend/level/gate/envelope/portamento,
+  arpeggiator enable/count/division/tempo/gate/release, and all 16 semitone
+  steps. Version 1 continues to reject the v2-only organ choice. Named scene
+  overrides may change those same typed fields and must validate the merged
+  base-plus-scene values before a graph is prepared.
+- Browser scene storage advances from v20 to v21 and retains v20 import
+  compatibility. A v20 scene accepts only the original five waveform choices;
+  v21 adds `organ`. Existing v19 and older scenes have no Mono Guitar Synth
+  snapshot; load them without inventing old synth settings. Newly captured
+  scenes store the complete 30-control snapshot and round-trip it through
+  local storage and portable scene export/import.
+- Browser preset schema v11 supports the same v1 and v2 stages and scene
+  overrides. Saved local copies, diagnostics, and reviewed portable shares
+  preserve all 30 controls; Apply sends validated values through the existing
+  prepared Worklet transition. Keep the normal project defaults when an older
+  preset has no synth stage.
 - When live configuration changes, blend from the previous processed signal to
   the new synth state over 256 audio frames. Keep this transition in the
   existing processor: add no audio buffer, fixed latency, or callback
@@ -55,8 +59,16 @@ latency, and memory reporting aligned across the interface and DSP.
   bounded adjacent-sample step; record CPU as measured or unknown.
 - Keep the synth and its arpeggiator disabled by default. PWM is the
   project-authored value at waveform index 4; it does not establish vendor
-  parameter parity. The existing detector is monophonic and its documented
-  response window, tracking limitations, DSP budget, and memory stay explicit.
+  parameter parity. Additive organ is the project-authored waveform value 5:
+  six sine partials at 1×/2×/3×/4×/6×/8× tracked pitch, with weights
+  0.52/0.20/0.12/0.08/0.05/0.03. Omit each partial at or above Nyquist. A
+  shared read-only 512-float lookup table adds no per-instance buffer or
+  process allocation; the selected waveform adds no fixed audio latency. Keep
+  Saw and effect-disabled defaults. This is not a sample-based organ, does not
+  alter the monophonic tracker, and makes no Zoom Z-Organ engine, controls,
+  tracking, or sound-parity claim. Measure the active organ processor against
+  Saw on the same callback workload before publishing CPU percentages. The
+  existing detector's response window and tracking limitations stay explicit.
 
 ## Platforms and playback
 

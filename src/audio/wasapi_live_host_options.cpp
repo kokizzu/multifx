@@ -3913,9 +3913,11 @@ bool parse_wasapi_live_host_options(
             } else if (waveform == "pwm") {
                 parsed.mono_guitar_synth.waveform =
                     Waveform::PulseWidthModulated;
+            } else if (waveform == "organ") {
+                parsed.mono_guitar_synth.waveform = Waveform::AdditiveOrgan;
             } else {
                 error = "--mono-guitar-synth-waveform must be sine, triangle, "
-                        "saw, pulse, square, or pwm";
+                        "saw, pulse, square, pwm, or organ";
                 return false;
             }
             synth_waveform_option_seen = true;

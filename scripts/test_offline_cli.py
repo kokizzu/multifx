@@ -2194,6 +2194,7 @@ def check_mono_guitar_synth(executable: Path) -> None:
         disabled_output = root / "disabled.wav"
         output = root / "synth.wav"
         pwm_output = root / "pwm-synth.wav"
+        organ_output = root / "organ-synth.wav"
         arpeggiated_output = root / "arpeggiated-synth.wav"
         write_pcm16(source, sample_rate, source_samples)
 
@@ -2268,6 +2269,28 @@ def check_mono_guitar_synth(executable: Path) -> None:
             for actual, prior in zip(pwm_samples, rendered, strict=True))
         if pwm_difference <= 1.0e-2:
             raise AssertionError("Mono Guitar Synth PWM did not produce a distinct render")
+
+        organ_result = subprocess.run(
+            [str(executable), "render", str(source), str(organ_output),
+             "--mono-guitar-synth", "--mono-guitar-synth-waveform", "organ",
+             "--mono-guitar-synth-mix", "1", "--mono-guitar-synth-level", "0.8",
+             "--mono-guitar-synth-gate-threshold-db", "-50",
+             "--mono-guitar-synth-attack-ms", "0",
+             "--mono-guitar-synth-release-ms", "100",
+             "--mono-guitar-synth-portamento-ms", "0"],
+            capture_output=True, text=True, check=True,
+        )
+        if "processors=1" not in organ_result.stdout:
+            raise AssertionError("Mono Guitar Synth additive organ did not enable one processor")
+        organ_samples = struct.unpack(
+            f"<{frame_count}f", organ_output.read_bytes()[44:])
+        if not all(math.isfinite(value) for value in organ_samples):
+            raise AssertionError("Mono Guitar Synth additive organ produced non-finite output")
+        organ_difference = sum(
+            (actual - prior) ** 2
+            for actual, prior in zip(organ_samples, rendered, strict=True))
+        if organ_difference <= 1.0e-2:
+            raise AssertionError("Mono Guitar Synth additive organ did not produce a distinct render")
 
         arpeggiated = subprocess.run(
             [str(executable), "render", str(source), str(arpeggiated_output),

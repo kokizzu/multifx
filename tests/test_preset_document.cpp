@@ -1368,6 +1368,30 @@ void test_mono_guitar_synth_stage_schema_round_trip_and_validation() {
     expect(parse(json, decoded, error) && decoded == document,
            "all 30 Mono Guitar Synth controls and overrides round-trip");
 
+    auto organ_v2 = document;
+    organ_v2.stages.front().effect_version = 2U;
+    organ_v2.stages.front().parameters.front().value = std::string("organ");
+    organ_v2.scenes.front().overrides.front().parameters.front().value =
+        std::string("organ");
+    expect(validate(organ_v2, error),
+           "Mono Guitar Synth v2 accepts the project-authored organ waveform");
+    std::string organ_json;
+    PresetDocument decoded_organ;
+    expect(serialize(organ_v2, organ_json, error) &&
+               parse(organ_json, decoded_organ, error) &&
+               decoded_organ == organ_v2,
+           "Mono Guitar Synth v2 organ waveform and scene round-trip");
+
+    auto v1_organ = document;
+    v1_organ.stages.front().parameters.front().value = std::string("organ");
+    expect(!validate(v1_organ, error),
+           "Mono Guitar Synth v1 rejects a v2-only organ waveform");
+
+    auto v2_pwm = document;
+    v2_pwm.stages.front().effect_version = 2U;
+    expect(validate(v2_pwm, error),
+           "Mono Guitar Synth v2 preserves existing waveform choices");
+
     auto missing_parameter = document;
     missing_parameter.stages.front().parameters.pop_back();
     missing_parameter.scenes.clear();

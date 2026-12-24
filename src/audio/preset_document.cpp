@@ -1116,15 +1116,20 @@ bool validate_three_band_drive_stage(const Stage& stage,
 
 bool validate_mono_guitar_synth_stage(const Stage& stage,
                                       std::string& error) {
-    if (stage.effect_version != 1U) {
+    if (stage.effect_version != 1U && stage.effect_version != 2U) {
         return fail(error, "unsupported Mono Guitar Synth stage effect version");
     }
     if (stage.parameters.size() != 30U) {
         return fail(error,
-                    "Mono Guitar Synth v1 requires exactly 30 parameters");
+                    "Mono Guitar Synth requires exactly 30 parameters");
     }
-    constexpr std::array<std::string_view, 5U> waveforms{
+    constexpr std::array<std::string_view, 5U> v1_waveforms{
         "sine", "triangle", "sawtooth", "square", "pwm"};
+    constexpr std::array<std::string_view, 6U> v2_waveforms{
+        "sine", "triangle", "sawtooth", "square", "pwm", "organ"};
+    const auto waveforms = stage.effect_version == 2U
+        ? std::span<const std::string_view>(v2_waveforms)
+        : std::span<const std::string_view>(v1_waveforms);
     constexpr std::array<std::string_view, 14U> divisions{
         "free", "whole", "half", "dotted-half", "quarter",
         "dotted-quarter", "quarter-triplet", "eighth", "dotted-eighth",

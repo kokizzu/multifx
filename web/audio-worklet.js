@@ -738,7 +738,7 @@ function validOutputDspSettings(settings, channels) {
 }
 
 const MONO_GUITAR_SYNTH_WAVEFORMS = [
-  "sine", "triangle", "sawtooth", "square", "pwm",
+  "sine", "triangle", "sawtooth", "square", "pwm", "organ",
 ];
 const MONO_GUITAR_SYNTH_DIVISIONS = [
   "free", "whole", "half", "dotted-half", "quarter", "dotted-quarter",

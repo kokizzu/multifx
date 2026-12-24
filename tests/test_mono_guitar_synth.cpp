@@ -42,6 +42,7 @@ MonoGuitarSynth envelope_test(kSampleRate);
 MonoGuitarSynth whole_block(kSampleRate);
 MonoGuitarSynth split_blocks(kSampleRate);
 MonoGuitarSynth configuration_transition_test(kSampleRate);
+MonoGuitarSynth low_sample_rate_test(8000.0F);
 
 void require_finite(const std::span<const float> samples) {
     for (const float sample : samples) {
@@ -84,6 +85,21 @@ float estimate_positive_crossing_hz(std::span<const float> samples,
     return static_cast<float>(
         static_cast<double>(crossings - 1U) * sample_rate /
         (last_crossing - first_crossing));
+}
+
+float estimate_harmonic_amplitude(std::span<const float> samples,
+                                  float sample_rate, float frequency_hz) {
+    double in_phase = 0.0;
+    double quadrature = 0.0;
+    for (std::size_t index = 0U; index < samples.size(); ++index) {
+        const double angle = 2.0 * static_cast<double>(kPi) *
+            static_cast<double>(frequency_hz) *
+            static_cast<double>(index) / static_cast<double>(sample_rate);
+        in_phase += static_cast<double>(samples[index]) * std::cos(angle);
+        quadrature -= static_cast<double>(samples[index]) * std::sin(angle);
+    }
+    return static_cast<float>(2.0 * std::hypot(in_phase, quadrature) /
+                              static_cast<double>(samples.size()));
 }
 
 float positive_fraction(std::span<const float> samples) {
@@ -212,6 +228,77 @@ void test_pwm_waveform_modulates_pulse_width_without_changing_tuning() {
     assert(std::abs(estimate_positive_crossing_hz(
         std::span<const float>(audio).subspan(12000U, 24000U), kSampleRate) -
         kInputFrequency) < 3.0F);
+}
+
+void test_organ_partial_mode_and_nyquist_bounds() {
+    constexpr std::size_t kFrames = 48000U;
+    constexpr std::size_t kAnalysisStart = 24000U;
+    constexpr float kInputFrequency = 220.0F;
+    std::array<float, kFrames> guitar{};
+    std::array<float, kFrames> audio{};
+    fill_sine(guitar, kInputFrequency, 0.25F);
+
+    auto config = clean_synth_config();
+    config.waveform = MonoGuitarSynthWaveform::AdditiveOrgan;
+    oscillator_test.configure(config);
+    oscillator_test.reset();
+    audio = guitar;
+    allocation_count.store(0U, std::memory_order_relaxed);
+    oscillator_test.process(audio, 1U);
+    assert(allocation_count.load(std::memory_order_relaxed) == 0U);
+    require_finite(audio);
+    const float tracked_frequency =
+        oscillator_test.detected_input_frequency_hz();
+    assert(tracked_frequency > 215.0F && tracked_frequency < 225.0F);
+    const auto steady = std::span<const float>(audio).subspan(kAnalysisStart);
+    const float fundamental = estimate_harmonic_amplitude(
+        steady, kSampleRate, tracked_frequency);
+    const float second = estimate_harmonic_amplitude(
+        steady, kSampleRate, tracked_frequency * 2.0F);
+    const float third = estimate_harmonic_amplitude(
+        steady, kSampleRate, tracked_frequency * 3.0F);
+    const float fourth = estimate_harmonic_amplitude(
+        steady, kSampleRate, tracked_frequency * 4.0F);
+    const float sixth = estimate_harmonic_amplitude(
+        steady, kSampleRate, tracked_frequency * 6.0F);
+    const float eighth = estimate_harmonic_amplitude(
+        steady, kSampleRate, tracked_frequency * 8.0F);
+    assert(fundamental > 0.2F);
+    assert(second / fundamental > 0.30F && second / fundamental < 0.50F);
+    assert(third / fundamental > 0.16F && third / fundamental < 0.30F);
+    assert(fourth / fundamental > 0.09F && fourth / fundamental < 0.20F);
+    assert(sixth / fundamental > 0.06F && sixth / fundamental < 0.13F);
+    assert(eighth / fundamental > 0.03F && eighth / fundamental < 0.09F);
+    assert(wave_stats(steady).peak <= 0.81F);
+
+    constexpr float kLowRate = 8000.0F;
+    constexpr float kLowRateInput = 900.0F;
+    constexpr std::size_t kLowRateFrames = 16384U;
+    constexpr std::size_t kLowRateAnalysisFrames = 7200U;
+    std::array<float, kLowRateFrames> low_rate_guitar{};
+    std::array<float, kLowRateFrames> low_rate_audio{};
+    for (std::size_t index = 0U; index < low_rate_guitar.size(); ++index) {
+        const float phase = 2.0F * kPi * kLowRateInput *
+                            static_cast<float>(index) / kLowRate;
+        low_rate_guitar[index] = 0.25F * std::sin(phase);
+    }
+    low_sample_rate_test.configure(config);
+    low_sample_rate_test.reset();
+    low_rate_audio = low_rate_guitar;
+    low_sample_rate_test.process(low_rate_audio, 1U);
+    require_finite(low_rate_audio);
+    const float low_rate_frequency =
+        low_sample_rate_test.detected_input_frequency_hz();
+    assert(low_rate_frequency > 890.0F && low_rate_frequency < 910.0F);
+    const auto low_rate_steady = std::span<const float>(low_rate_audio).subspan(
+        low_rate_audio.size() - kLowRateAnalysisFrames);
+    const float aliased_sixth = estimate_harmonic_amplitude(
+        low_rate_steady, kLowRate,
+        kLowRate - low_rate_frequency * 6.0F);
+    const float aliased_eighth = estimate_harmonic_amplitude(
+        low_rate_steady, kLowRate,
+        kLowRate - low_rate_frequency * 8.0F);
+    assert(aliased_sixth < 0.02F && aliased_eighth < 0.02F);
 }
 
 void test_envelope_gate_attack_and_release() {
@@ -537,7 +624,7 @@ void test_configuration_change_is_crossfaded_without_a_sample_jump() {
     old_config.mix = 1.0F;
     old_config.level = 1.0F;
     auto new_config = old_config;
-    new_config.waveform = MonoGuitarSynthWaveform::Sine;
+    new_config.waveform = MonoGuitarSynthWaveform::AdditiveOrgan;
 
     allocation_count.store(0U, std::memory_order_relaxed);
     float maximum_boundary_excess = 0.0F;
@@ -599,6 +686,7 @@ void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); 
 int main() {
     test_oscillator_waveforms_and_tuning();
     test_pwm_waveform_modulates_pulse_width_without_changing_tuning();
+    test_organ_partial_mode_and_nyquist_bounds();
     test_envelope_gate_attack_and_release();
     test_silence_noise_and_finite_recovery();
     test_block_partition_invariance();

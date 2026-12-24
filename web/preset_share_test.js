@@ -525,6 +525,49 @@ async function run() {
         parameter.id === "arp_step_16_semitones")?.value === -24 &&
       parsedV11.schema_version === 11,
     "Schema-v11 shares should round-trip all 38 MBC v2 values, all 30 Mono Guitar Synth controls, and sparse scene overrides.");
+    const monoGuitarSynthV2Preset = clone(presetV11);
+    const monoGuitarSynthV2Stage = monoGuitarSynthV2Preset.stages.find(
+      (stage) => stage.effect_id === "mono-guitar-synth",
+    );
+    monoGuitarSynthV2Stage.effect_version = 2;
+    monoGuitarSynthV2Stage.parameters.find(
+      (parameter) => parameter.id === "waveform",
+    ).value = "organ";
+    monoGuitarSynthV2Preset.scenes[0].overrides.find(
+      (override) => override.stage_id === monoGuitarSynthV2Stage.id,
+    ).parameters[0].value = "organ";
+    const monoGuitarSynthV2Share = buildPortablePresetShare(
+      monoGuitarSynthV2Preset,
+    );
+    const monoGuitarSynthV2Parsed = parsePortablePresetShare(
+      monoGuitarSynthV2Share.text,
+    );
+    const parsedMonoGuitarSynthV2 = monoGuitarSynthV2Parsed.stages.find(
+      (stage) => stage.effect_id === "mono-guitar-synth",
+    );
+    assert(parsedMonoGuitarSynthV2.effect_version === 2 &&
+      parsedMonoGuitarSynthV2.parameters.find(
+        (parameter) => parameter.id === "waveform",
+      )?.value === "organ" &&
+      monoGuitarSynthV2Parsed.scenes[0].overrides.find(
+        (override) => override.stage_id === parsedMonoGuitarSynthV2.id,
+      )?.parameters.find((parameter) => parameter.id === "waveform")?.value === "organ",
+    "Mono Guitar Synth v2 shares should preserve the project-authored additive-organ base and scene waveform.");
+    const organInMonoGuitarSynthV1 = clone(presetV11);
+    const legacyMonoGuitarSynth = organInMonoGuitarSynthV1.stages.find(
+      (stage) => stage.effect_id === "mono-guitar-synth",
+    );
+    legacyMonoGuitarSynth.parameters.find(
+      (parameter) => parameter.id === "waveform",
+    ).value = "organ";
+    let v1OrganRejected = false;
+    try {
+      buildPortablePresetShare(organInMonoGuitarSynthV1);
+    } catch {
+      v1OrganRejected = true;
+    }
+    assert(v1OrganRejected,
+      "Mono Guitar Synth v1 shares must reject the v2-only additive-organ waveform.");
     const generatedThreeBandFirV2 = buildPortablePresetShare(
       presetThreeBandFirV2,
     );

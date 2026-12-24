@@ -79,8 +79,10 @@ constexpr std::array<std::string_view, 2U> kGuitarGraphicEQBandwidthModes{
     "constant", "variable"};
 constexpr std::array<std::string_view, 2U> kGuitarGraphicEQOuterBandModes{
     "peaking", "shelving"};
-constexpr std::array<std::string_view, 5U> kMonoGuitarSynthWaveforms{
+constexpr std::array<std::string_view, 5U> kMonoGuitarSynthV1Waveforms{
     "sine", "triangle", "sawtooth", "square", "pwm"};
+constexpr std::array<std::string_view, 6U> kMonoGuitarSynthV2Waveforms{
+    "sine", "triangle", "sawtooth", "square", "pwm", "organ"};
 constexpr std::array<std::string_view, 14U> kMonoGuitarSynthDivisions{
     "free", "whole", "half", "dotted-half", "quarter",
     "dotted-quarter", "quarter-triplet", "eighth", "dotted-eighth",
@@ -915,18 +917,26 @@ struct PresetGraphRuntime::Impl final {
                 !(stage.effect_id == "delay" &&
                   stage.effect_version == 2U) &&
                 !(stage.effect_id == "three-band-drive" &&
+                  stage.effect_version == 2U) &&
+                !(stage.effect_id == "mono-guitar-synth" &&
                   stage.effect_version == 2U)) {
                 error = "unsupported effect version for '" + stage.effect_id + "'";
                 return nullptr;
             }
             std::unique_ptr<Effect> effect;
             if (stage.effect_id == "mono-guitar-synth") {
-                if (stage.effect_version != 1U ||
+                const bool version_two = stage.effect_version == 2U;
+                const auto waveforms = version_two
+                    ? std::span<const std::string_view>(
+                          kMonoGuitarSynthV2Waveforms)
+                    : std::span<const std::string_view>(
+                          kMonoGuitarSynthV1Waveforms);
+                if ((stage.effect_version != 1U && !version_two) ||
                     stage.parameters.size() !=
                         kMonoGuitarSynthParameters.size() ||
                     !only_parameters(stage, kMonoGuitarSynthParameters, error)) {
                     if (error.empty()) {
-                        error = "Mono Guitar Synth v1 requires its complete 30-parameter state";
+                        error = "Mono Guitar Synth requires a supported complete 30-parameter state";
                     }
                     return nullptr;
                 }
@@ -936,7 +946,7 @@ struct PresetGraphRuntime::Impl final {
                 float arpeggiator_steps =
                     static_cast<float>(parameters.arpeggiator_steps);
                 if (!choice_value(stage, "waveform", "sawtooth",
-                                  kMonoGuitarSynthWaveforms, waveform, error) ||
+                                  waveforms, waveform, error) ||
                     !parameter_value(stage, "mix", parameters.mix, 0.0, 1.0,
                                      parameters.mix, error) ||
                     !parameter_value(stage, "level", parameters.level,
@@ -988,9 +998,8 @@ struct PresetGraphRuntime::Impl final {
                 parameters.arpeggiator_steps = static_cast<std::uint8_t>(
                     arpeggiator_steps);
                 const auto waveform_index = static_cast<std::size_t>(
-                    std::distance(kMonoGuitarSynthWaveforms.begin(),
-                        std::find(kMonoGuitarSynthWaveforms.begin(),
-                                  kMonoGuitarSynthWaveforms.end(), waveform)));
+                    std::distance(waveforms.begin(),
+                        std::find(waveforms.begin(), waveforms.end(), waveform)));
                 parameters.waveform =
                     static_cast<tabletfx::effects::MonoGuitarSynthWaveform>(
                         waveform_index);

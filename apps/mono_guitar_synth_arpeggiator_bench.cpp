@@ -186,6 +186,11 @@ int main() {
     pwm.waveform = MonoGuitarSynthWaveform::PulseWidthModulated;
     passed = measure("pwm-waveform-0.5hz-30-70-duty", pwm) && passed;
 
+    auto additive_organ = base;
+    additive_organ.waveform = MonoGuitarSynthWaveform::AdditiveOrgan;
+    passed = measure("additive-organ-6-partial-nyquist-guarded",
+                     additive_organ) && passed;
+
     auto arp = base;
     arp.arpeggiator_enabled = true;
     passed = measure("four-step-120bpm-eighth", arp) && passed;

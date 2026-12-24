@@ -14,6 +14,61 @@ constexpr float kMaximumTrackedHz = 1100.0F;
 constexpr float kInputFollowerAttackMs = 1.0F;
 constexpr float kInputFollowerReleaseMs = 25.0F;
 constexpr float kMaximumOutputMagnitude = 1000000.0F;
+constexpr std::size_t kOrganSineTableSize = 512U;
+constexpr std::array<unsigned, 6U> kOrganPartialNumbers{1U, 2U, 3U, 4U,
+                                                        6U, 8U};
+constexpr std::array<float, 6U> kOrganPartialWeights{
+    0.52F, 0.20F, 0.12F, 0.08F, 0.05F, 0.03F};
+
+constexpr float sine_quarter_cycle(float turns) noexcept {
+    const float x = turns * 2.0F * kPi;
+    const float x_squared = x * x;
+    return x * (1.0F + x_squared *
+        (-1.0F / 6.0F + x_squared *
+        (1.0F / 120.0F + x_squared *
+        (-1.0F / 5040.0F + x_squared *
+        (1.0F / 362880.0F + x_squared *
+        (-1.0F / 39916800.0F))))));
+}
+
+constexpr float organ_sine_value(float phase) noexcept {
+    float reduced_phase = phase;
+    float sign = 1.0F;
+    if (reduced_phase < 0.25F) {
+        return sine_quarter_cycle(reduced_phase);
+    }
+    if (reduced_phase < 0.5F) {
+        return sine_quarter_cycle(0.5F - reduced_phase);
+    }
+    sign = -1.0F;
+    if (reduced_phase < 0.75F) {
+        return sign * sine_quarter_cycle(reduced_phase - 0.5F);
+    }
+    // The table builder only passes phases in [0, 1), so this remains a
+    // quarter-cycle reduction without a runtime remainder.
+    return sign * sine_quarter_cycle(1.0F - reduced_phase);
+}
+
+constexpr std::array<float, kOrganSineTableSize> make_organ_sine_table() {
+    std::array<float, kOrganSineTableSize> table{};
+    for (std::size_t index = 0U; index < table.size(); ++index) {
+        const float phase = static_cast<float>(index) /
+                            static_cast<float>(table.size());
+        table[index] = organ_sine_value(phase);
+    }
+    return table;
+}
+
+constexpr auto kOrganSineTable = make_organ_sine_table();
+
+float organ_sine_lookup(float phase) noexcept {
+    const float position = phase * static_cast<float>(kOrganSineTableSize);
+    const std::size_t index = static_cast<std::size_t>(position);
+    const std::size_t next = (index + 1U) & (kOrganSineTableSize - 1U);
+    const float fraction = position - static_cast<float>(index);
+    const float first = kOrganSineTable[index];
+    return first + (kOrganSineTable[next] - first) * fraction;
+}
 
 bool same_config(const MonoGuitarSynthConfig& left,
                  const MonoGuitarSynthConfig& right) noexcept {
@@ -73,8 +128,7 @@ float MonoGuitarSynth::bounded(float value, float fallback,
 bool MonoGuitarSynth::valid_waveform(
     MonoGuitarSynthWaveform waveform) noexcept {
     return static_cast<unsigned>(waveform) <=
-           static_cast<unsigned>(
-               MonoGuitarSynthWaveform::PulseWidthModulated);
+           static_cast<unsigned>(MonoGuitarSynthWaveform::AdditiveOrgan);
 }
 
 bool MonoGuitarSynth::valid_division(
@@ -288,6 +342,21 @@ float MonoGuitarSynth::oscillator_sample() noexcept {
             pwm_phase_ += 0.5F / sample_rate_;
             if (pwm_phase_ >= 1.0F) {
                 pwm_phase_ -= 1.0F;
+            }
+            break;
+        }
+        case MonoGuitarSynthWaveform::AdditiveOrgan: {
+            for (std::size_t partial = 0U;
+                 partial < kOrganPartialNumbers.size(); ++partial) {
+                const unsigned number = kOrganPartialNumbers[partial];
+                if (increment * static_cast<float>(number) >= 0.5F) {
+                    continue;
+                }
+                float partial_phase = phase * static_cast<float>(number);
+                partial_phase -= static_cast<float>(
+                    static_cast<unsigned>(partial_phase));
+                sample += kOrganPartialWeights[partial] *
+                          organ_sine_lookup(partial_phase);
             }
             break;
         }

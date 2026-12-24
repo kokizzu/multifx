@@ -1691,9 +1691,11 @@ Options parse_options(int argc, char** argv, int first) {
                     parameters.waveform = Waveform::Square;
                 } else if (value == "pwm") {
                     parameters.waveform = Waveform::PulseWidthModulated;
+                } else if (value == "organ") {
+                    parameters.waveform = Waveform::AdditiveOrgan;
                 }
                 else throw std::invalid_argument(
-                    "Mono guitar synth waveform must be sine, triangle, sawtooth, pulse, square, or pwm");
+                    "Mono guitar synth waveform must be sine, triangle, sawtooth, pulse, square, pwm, or organ");
             } else if (setting == "arpeggiator") {
                 if (value == "on" || value == "true" || value == "1") {
                     parameters.arpeggiator_enabled = true;
@@ -7412,7 +7414,7 @@ void print_usage() {
                   " [--pitch-arpeggiator-amplitude-alpha 0..1]"
                   " [--pitch-arpeggiator-pan-shape center|left-to-right|right-to-left|ping-pong]"
                   " [--pitch-arpeggiator-pan-alpha 0..1]"
-                  " [--mono-guitar-synth] [--mono-guitar-synth-waveform sine|triangle|sawtooth|pulse|square|pwm]"
+                  " [--mono-guitar-synth] [--mono-guitar-synth-waveform sine|triangle|sawtooth|pulse|square|pwm|organ]"
                   " [--mono-guitar-synth-mix 0..1] [--mono-guitar-synth-level 0..2]"
                   " [--mono-guitar-synth-gate-threshold-db -90..0]"
                   " [--mono-guitar-synth-attack-ms 0..2000] [--mono-guitar-synth-release-ms 0..5000]"

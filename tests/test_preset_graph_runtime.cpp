@@ -230,6 +230,20 @@ void test_mono_guitar_synth_preset_scene_round_trip_and_gapless_switch() {
             "Mono Guitar Synth scene callback performs no allocations");
     require(runtime.active_scene_id() == scene.id && runtime.reclaim_retired(),
             "Mono Guitar Synth scene activates and retires its prior graph");
+
+    auto organ_preset = imported;
+    organ_preset.id = "preset.mono-guitar-synth-organ-v2";
+    organ_preset.stages.front().effect_version = 2U;
+    organ_preset.stages.front().parameters.front().value = std::string("organ");
+    organ_preset.scenes.front().id = "scene.organ-v2";
+    organ_preset.scenes.front().name = "Organ";
+    organ_preset.scenes.front().overrides.front().parameters.front().value =
+        std::string("organ");
+    PresetGraphRuntime organ_runtime;
+    require(validate(organ_preset, error) &&
+                organ_runtime.configure(48000.0F, 2U, 128U, error) &&
+                organ_runtime.load_initial(organ_preset, "scene.organ-v2", error),
+            "versioned organ preset and scene load in the native graph");
 }
 
 void test_clean_boost_controller_assignment_loads() {

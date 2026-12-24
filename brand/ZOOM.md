@@ -59,7 +59,7 @@ The stable numbers are picker effect IDs.
 | Ba Synth, StdSyn, V-Syn, Z-Syn | Mono Guitar Synth ID 52, Synth | Tracked-oscillator role only. ID 52 tracks one guitar note; Ba Synth is documented for one bass note, while the other Zoom entries do not establish input-note polyphony. Its project-authored PWM is not a Zoom setting or sound match. |
 | SynTlk | Formant Filter ID 43, Filters & wah | Vowel/filter role only; the filter does not generate the synth voice. Chaining it with a synth does not establish integrated SynTlk behavior. |
 | 4VoiceSyn | Three-Voice Tracked Synth ID 78, Synth | Both add harmonies to a tracked note; TabletFX has three voices and a monophonic detector. Four OSC Generator ID 108 is free-running and does not track the input. |
-| Z-Organ | No current organ-simulation processor; project candidate is `SYN-05` on Mono Guitar Synth ID 52, Synth | The planned project-authored additive partial mode would remain monophonic and would not be a sample engine or a Zoom algorithm/control match. Rotary Speaker ID 33 only adds rotary motion and does not generate the organ tone. |
+| Z-Organ | Project-authored additive-organ waveform on Mono Guitar Synth ID 52, Synth | Six fixed sine partials at 1×/2×/3×/4×/6×/8× tracked pitch use weights 0.52/0.20/0.12/0.08/0.05/0.03; partials at or above Nyquist are omitted. It remains monophonic and is not a sample engine or a Zoom algorithm/control match. Rotary Speaker ID 33 only adds rotary motion and does not generate the organ tone. |
 | Defret | No fretless-bass simulator | Acoustic Simulator ID 141, Instrument simulation, is a different role. |
 | Ba Octave | Octave Divider ID 101, Pitch | Both provide an octave-down component, but their voice generation and controls differ; Ba Octave's note handling is unstated. |
 | PitchSHFT, Ba Pitch | Poly Pitch / Pedal Shifter ID 22, Pitch | General pitch/expression-shift role only. Ba Pitch is documented for single bass notes; ID 22 has no distinct mono bass-range mode. |
@@ -74,12 +74,12 @@ The stable numbers are picker effect IDs.
 
 ### Project scope decisions (2026-12-25)
 
-- **Z-Organ:** keep the existing P1 `SYN-05` task and implement it as an opt-in
-  additive organ-style voice on Mono Guitar Synth ID 52. Keep the current Saw
-  default and the effect's disabled-by-default state. The project chooses its
-  partial recipe and levels; the one-note input tracker remains monophonic.
-  This is not a sample engine, not a polyphonic-tracking claim, and not a
-  reproduction of Zoom's Upper/Lower or filter controls.
+- **Z-Organ:** project task P1 `SYN-05` adds an opt-in, project-authored
+  additive organ-style waveform to Mono Guitar Synth ID 52. Keep the current
+  Saw default and the effect's disabled-by-default state. The project chooses
+  its partial recipe and levels; the one-note input tracker remains
+  monophonic. This is not a sample engine, not a polyphonic-tracking claim,
+  and not a reproduction of Zoom's Upper/Lower or filter controls.
 - **Defret:** reserve as a separate bass-oriented Instrument simulation
   candidate. The source names sensitivity, harmonic content, tone, and level
   but gives no transformation, pitch-glide, or transient model. A possible

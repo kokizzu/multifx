@@ -201,6 +201,38 @@ async function run() {
         parameter.id === "arp_step_16_semitones")?.value === -24 &&
       !JSON.stringify(monoGuitarSynthPresetSummary).includes("private-mono-synth"),
     "Native-v11 diagnostic summaries should safely retain all 30 Mono Guitar Synth controls and scene overrides while redacting source IDs.");
+    const monoGuitarSynthV2PresetForSummary =
+      structuredClone(monoGuitarSynthPresetForSummary);
+    monoGuitarSynthV2PresetForSummary.stages[0].effect_version = 2;
+    monoGuitarSynthV2PresetForSummary.stages[0].parameters.find(
+      (parameter) => parameter.id === "waveform",
+    ).value = "organ";
+    monoGuitarSynthV2PresetForSummary.scenes[0].overrides[0]
+      .parameters[0].value = "organ";
+    const monoGuitarSynthV2Summary = buildBrowserPresetDiagnosticSummary(
+      monoGuitarSynthV2PresetForSummary,
+    );
+    assert(monoGuitarSynthV2Summary.stages[0].effect_version === 2 &&
+      monoGuitarSynthV2Summary.stages[0].parameters.find(
+        (parameter) => parameter.id === "waveform",
+      )?.value === "organ" &&
+      monoGuitarSynthV2Summary.scenes[0].overrides[0].parameters.find(
+        (parameter) => parameter.id === "waveform",
+      )?.value === "organ",
+    "Native-v11 diagnostic summaries should preserve the versioned additive-organ waveform in the base stage and scene override.");
+    const organInMonoGuitarSynthV1 =
+      structuredClone(monoGuitarSynthPresetForSummary);
+    organInMonoGuitarSynthV1.stages[0].parameters.find(
+      (parameter) => parameter.id === "waveform",
+    ).value = "organ";
+    let v1OrganSummaryRejected = false;
+    try {
+      buildBrowserPresetDiagnosticSummary(organInMonoGuitarSynthV1);
+    } catch {
+      v1OrganSummaryRejected = true;
+    }
+    assert(v1OrganSummaryRejected,
+      "Native-v11 v1 diagnostics must reject the v2-only additive-organ waveform.");
     const peakMaximizePresetForSummary = structuredClone(spreadPresetForSummary);
     peakMaximizePresetForSummary.schema_version = 8;
     peakMaximizePresetForSummary.stages.push({

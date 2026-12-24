@@ -49,15 +49,29 @@ const MONO_GUITAR_SYNTH_PARAMETER_SCHEMA = Object.freeze({
     },
   ])),
 });
+const MONO_GUITAR_SYNTH_V2_PARAMETER_SCHEMA = Object.freeze({
+  ...MONO_GUITAR_SYNTH_PARAMETER_SCHEMA,
+  waveform: { type: "choice", choices: [
+    ...MONO_GUITAR_SYNTH_PARAMETER_SCHEMA.waveform.choices, "organ",
+  ] },
+});
 
-function validateMonoGuitarSynthParameters(parameters, label, partial = false) {
+function validateMonoGuitarSynthParameters(
+  parameters, label, partial = false, stageVersion = 1,
+) {
+  if (stageVersion !== 1 && stageVersion !== 2) {
+    throw new Error(`${label} has an unsupported Mono Guitar Synth version.`);
+  }
+  const schemas = stageVersion === 2
+    ? MONO_GUITAR_SYNTH_V2_PARAMETER_SCHEMA
+    : MONO_GUITAR_SYNTH_PARAMETER_SCHEMA;
   if (!Array.isArray(parameters) ||
       (!partial && parameters.length !== 30)) {
-    throw new Error(`${label} Mono Guitar Synth v1 requires all 30 controls.`);
+    throw new Error(`${label} Mono Guitar Synth v${stageVersion} requires all 30 controls.`);
   }
   requireParameterList(parameters, label, true);
   for (const parameter of parameters) {
-    const schema = MONO_GUITAR_SYNTH_PARAMETER_SCHEMA[parameter.id];
+    const schema = schemas[parameter.id];
     if (!schema || parameter.type !== schema.type) {
       throw new Error(`${label} contains an unsupported Mono Guitar Synth control.`);
     }
@@ -71,9 +85,9 @@ function validateMonoGuitarSynthParameters(parameters, label, partial = false) {
       throw new Error(`${label} contains an out-of-range Mono Guitar Synth control.`);
     }
   }
-  if (!partial && Object.keys(MONO_GUITAR_SYNTH_PARAMETER_SCHEMA).some((id) =>
+  if (!partial && Object.keys(schemas).some((id) =>
     !parameters.some((parameter) => parameter.id === id))) {
-    throw new Error(`${label} Mono Guitar Synth v1 is missing a control.`);
+    throw new Error(`${label} Mono Guitar Synth v${stageVersion} is missing a control.`);
   }
 }
 
@@ -489,7 +503,8 @@ function validatePresetShape(preset) {
        (stage.effect_version === 2 && preset.schema_version >= 11));
     const validMonoGuitarSynthVersion =
       stage.effect_id === "mono-guitar-synth" &&
-      stage.effect_version === 1 && preset.schema_version >= 11;
+      (stage.effect_version === 1 || stage.effect_version === 2) &&
+      preset.schema_version >= 11;
     if (!Number.isSafeInteger(stage.effect_version) || stage.effect_version < 1 ||
         typeof stage.enabled !== "boolean" || stageIds.has(stage.id) ||
         effectIds.has(stage.effect_id) || effectIndex === undefined ||
@@ -513,7 +528,7 @@ function validatePresetShape(preset) {
         `Preset stage ${index + 1}`);
     } else if (stage.effect_id === "mono-guitar-synth") {
       validateMonoGuitarSynthParameters(stage.parameters,
-        `Preset stage ${index + 1}`);
+        `Preset stage ${index + 1}`, false, stage.effect_version);
     }
     stageIds.add(stage.id);
     stagesById.set(stage.id, stage);
@@ -556,7 +571,8 @@ function validatePresetShape(preset) {
           baseStage.effect_id === "mono-guitar-synth");
       if (baseStage.effect_id === "mono-guitar-synth") {
         validateMonoGuitarSynthParameters(override.parameters,
-          `Preset scene ${index + 1} override`, true);
+          `Preset scene ${index + 1} override`, true,
+          baseStage.effect_version);
       }
       if (baseStage.effect_id === "multiband-compressor" &&
           override.parameters.length > 0) {

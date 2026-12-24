@@ -1241,6 +1241,15 @@ bool test_live_host_option_parser() {
                             PulseWidthModulated,
                 "select Mono Guitar Synth PWM from Windows host CLI")) return false;
 
+    constexpr std::array<std::string_view, 4U> mono_synth_organ_waveform_args{
+        "--effect", "mono-guitar-synth",
+        "--mono-guitar-synth-waveform", "organ"};
+    if (!expect(parse_wasapi_live_host_options(
+                    mono_synth_organ_waveform_args, options, error) &&
+                    options.mono_guitar_synth.waveform ==
+                        tabletfx::effects::MonoGuitarSynthWaveform::AdditiveOrgan,
+                "select Mono Guitar Synth additive organ from Windows host CLI")) return false;
+
     constexpr std::array<std::string_view, 4U> invalid_synth_waveform_args{
         "--effect", "mono-guitar-synth",
         "--mono-guitar-synth-waveform", "noise"};
@@ -3701,28 +3710,37 @@ bool test_mono_guitar_synth_callback() {
     MonoGuitarSynthConfig pwm_config = plain_config;
     pwm_config.waveform =
         tabletfx::effects::MonoGuitarSynthWaveform::PulseWidthModulated;
+    MonoGuitarSynthConfig organ_config = plain_config;
+    organ_config.waveform =
+        tabletfx::effects::MonoGuitarSynthWaveform::AdditiveOrgan;
     WasapiLiveEffectProcessor plain(
         WasapiLiveEffectId::mono_guitar_synth, plain_config);
     WasapiLiveEffectProcessor arpeggiated(
         WasapiLiveEffectId::mono_guitar_synth, arpeggiator_config);
     WasapiLiveEffectProcessor pwm(
         WasapiLiveEffectId::mono_guitar_synth, pwm_config);
+    WasapiLiveEffectProcessor organ(
+        WasapiLiveEffectId::mono_guitar_synth, organ_config);
     constexpr WasapiRuntimeInfo runtime{44100U, 128U, 2U, 2U};
     if (!expect(plain.supported() && arpeggiated.supported() && pwm.supported() &&
+                    organ.supported() &&
                     plain.configure_runtime(runtime) &&
                     arpeggiated.configure_runtime(runtime) &&
-                    pwm.configure_runtime(runtime),
+                    pwm.configure_runtime(runtime) &&
+                    organ.configure_runtime(runtime),
                 "prepare mono guitar synth processors at negotiated 44.1 kHz")) return false;
 
     std::array<float, 256U> input{};
     std::array<float, 256U> plain_output{};
     std::array<float, 256U> arpeggiated_output{};
     std::array<float, 256U> pwm_output{};
+    std::array<float, 256U> organ_output{};
     constexpr std::size_t kCallbacks = 220U;
     double plain_processed_energy = 0.0;
     double arpeggiated_processed_energy = 0.0;
     double arpeggiator_difference_energy = 0.0;
     double pwm_difference_energy = 0.0;
+    double organ_difference_energy = 0.0;
     const auto allocations_before = allocation_count.load(std::memory_order_relaxed);
     for (std::size_t callback = 0U; callback < kCallbacks; ++callback) {
         for (std::size_t frame = 0U; frame < 128U; ++frame) {
@@ -3740,6 +3758,8 @@ bool test_mono_guitar_synth_callback() {
             128U);
         WasapiLiveEffectProcessor::process_callback(
             &pwm, input.data(), 2U, pwm_output.data(), 2U, 128U);
+        WasapiLiveEffectProcessor::process_callback(
+            &organ, input.data(), 2U, organ_output.data(), 2U, 128U);
         if (callback >= 80U) {
             for (std::size_t sample = 0U; sample < input.size(); ++sample) {
                 const double plain_difference =
@@ -3752,25 +3772,32 @@ bool test_mono_guitar_synth_callback() {
                 const double pwm_mode_difference =
                     static_cast<double>(pwm_output[sample]) -
                     plain_output[sample];
+                const double organ_mode_difference =
+                    static_cast<double>(organ_output[sample]) -
+                    plain_output[sample];
                 plain_processed_energy += plain_difference * plain_difference;
                 arpeggiated_processed_energy += arp_difference * arp_difference;
                 arpeggiator_difference_energy +=
                     arp_mode_difference * arp_mode_difference;
                 pwm_difference_energy +=
                     pwm_mode_difference * pwm_mode_difference;
+                organ_difference_energy +=
+                    organ_mode_difference * organ_mode_difference;
             }
         }
     }
     const auto allocations_after = allocation_count.load(std::memory_order_relaxed);
     return expect(plain.ready() && arpeggiated.ready() && pwm.ready() &&
+                      organ.ready() &&
                       plain_processed_energy > 1.0e-4 &&
                       arpeggiated_processed_energy > 1.0e-4 &&
                       arpeggiator_difference_energy > 1.0e-4 &&
                       pwm_difference_energy > 1.0e-4 &&
+                      organ_difference_energy > 1.0e-4 &&
                       allocations_before == allocations_after &&
                       !plain.callback_failed() && !arpeggiated.callback_failed() &&
-                      !pwm.callback_failed(),
-                  "mono guitar synth PWM and arpeggiator change audio without callback allocation");
+                      !pwm.callback_failed() && !organ.callback_failed(),
+                  "mono guitar synth PWM, additive organ, and arpeggiator change audio without callback allocation");
 }
 
 } // namespace

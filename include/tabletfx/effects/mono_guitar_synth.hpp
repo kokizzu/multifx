@@ -16,6 +16,8 @@ enum class MonoGuitarSynthWaveform : std::uint8_t {
     Sawtooth,
     Square,
     PulseWidthModulated,
+    // Fixed project-authored partials; not a vendor organ engine.
+    AdditiveOrgan,
 };
 
 enum class MonoGuitarSynthDivision : std::uint8_t {

@@ -364,8 +364,10 @@ function copyParameter(effectId, parameter, schemaVersion, stageVersion = 1) {
   const threeBandDriveFirEnable = effectId === "three-band-drive" &&
     stageVersion === 2 && parameter.id === "custom_cabinet_ir_enabled";
   const monoGuitarSynth = effectId === "mono-guitar-synth";
-  if (monoGuitarSynth && (schemaVersion < 11 || stageVersion !== 1)) {
-    throw new Error("Mono Guitar Synth parameters require native preset schema v11.");
+  if (monoGuitarSynth &&
+      (schemaVersion < 11 ||
+       (stageVersion !== 1 && stageVersion !== 2))) {
+    throw new Error("Mono Guitar Synth parameters require native preset schema v11 and stage version 1 or 2.");
   }
   if ((!EFFECT_PARAMETERS[effectId]?.has(parameter.id) &&
        !multibandV2Parameter && !threeBandDriveFirEnable) ||
@@ -395,7 +397,10 @@ function copyParameter(effectId, parameter, schemaVersion, stageVersion = 1) {
   if (parameter.type === "choice" && typeof parameter.value === "string" &&
       parameter.value.length <= 64 && ID_PATTERN.test(parameter.value)) {
     const allowed = CHOICE_VALUES[parameter.id];
-    if (!allowed || !allowed.has(parameter.value)) {
+    const v2OrganChoice = effectId === "mono-guitar-synth" &&
+      parameter.id === "waveform" && stageVersion === 2 &&
+      parameter.value === "organ";
+    if (!allowed || (!allowed.has(parameter.value) && !v2OrganChoice)) {
       throw new Error("Preset contains an unsupported diagnostic choice.");
     }
     return { id: parameter.id, type: "choice", value: parameter.value };
@@ -468,8 +473,10 @@ function validateMonoGuitarSynthParameters(
   stageVersion = 1,
 ) {
   if (effectId !== "mono-guitar-synth") return;
-  if (schemaVersion < 11 || stageVersion !== 1 || !Array.isArray(parameters)) {
-    throw new Error(`${label} Mono Guitar Synth requires native preset schema v11.`);
+  if (schemaVersion < 11 ||
+      (stageVersion !== 1 && stageVersion !== 2) ||
+      !Array.isArray(parameters)) {
+    throw new Error(`${label} Mono Guitar Synth requires native preset schema v11 and stage version 1 or 2.`);
   }
   const ids = parameters.map(({ id }) => id);
   const seen = new Set(ids);
@@ -478,6 +485,10 @@ function validateMonoGuitarSynthParameters(
     (!allowPartial && (seen.size !== MONO_GUITAR_SYNTH_PARAMETER_IDS.size ||
       [...MONO_GUITAR_SYNTH_PARAMETER_IDS].some((id) => !seen.has(id))))) {
     throw new Error(`${label} Mono Guitar Synth parameters do not match the supported schema.`);
+  }
+  const waveform = parameters.find((parameter) => parameter.id === "waveform");
+  if (waveform && stageVersion === 1 && waveform.value === "organ") {
+    throw new Error(`${label} Mono Guitar Synth v1 does not support the organ waveform.`);
   }
   for (const parameter of parameters) {
     if (MONO_GUITAR_SYNTH_INTEGER_PARAMETERS.has(parameter.id) &&
@@ -748,7 +759,8 @@ function normalizeSummary(value) {
                !(stage.effect_version === 2 &&
                  value.source_schema_version >= 11)) || hasModelQuality
           : stage.effect_id === "mono-guitar-synth"
-            ? stage.effect_version !== 1 || value.source_schema_version < 11 ||
+            ? (stage.effect_version !== 1 && stage.effect_version !== 2) ||
+              value.source_schema_version < 11 ||
               hasModelQuality
           : stage.effect_version !== 1 || hasModelQuality) ||
         typeof stage.enabled !== "boolean" ||
