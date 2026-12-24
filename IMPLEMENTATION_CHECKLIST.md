@@ -3348,3 +3348,9 @@ The handoff-named `make comparison-plan` and `make comparison-verify` targets ar
 ## Native preset-graph stale failure-marker recheck (2026-12-24)
 
 - [x] 2026-12-24 23:31 (0:00) Review previously recorded MinGW/Wine CLI results before launching a new test; the existing Windows preset/FIR authoring smoke checks passed, and no Wine rerun was needed. The native `build/native/Testing/Temporary/LastTestsFailed.log` marker for `tabletfx_preset_graph_runtime_tests` dates from 17:56. `make -s test-preset-graph-runtime` reconfigured without rebuilding (`ninja: no work to do`) and passed CTest 1/1 in 3.59 s. The stale marker is not a current confirmed audio regression; no DSP/default changed and no timing benchmark was run while unrelated host jobs were active. The Linux stage-parameter marker is already documented as an expected pre-implementation TDD failure and its current focused test passed.
+
+## Zoom B1on / B1Xon selected-effect source inventory (2026-12-25)
+
+- [x] Verify the manufacturer’s ©2014 *Effect Types and Parameters* PDF and its source boundary: the asterisk legend marks Ver. 1.2 additions, the PDF has no firmware-release identifier, and its contents separate a B1Xon-only pedal section.
+- [x] Record listed synth/instrument, pitch, rhythmic-filter, and special-effect names and the controls/ranges printed for them in `brand/ZOOM.md`. Preserve the source’s single-note statements for Ba Synth, Ba Pitch, and 4VoiceSyn; leave HPS/other unstated note handling, PWM rate/duty/default, tracking range, latency, DSP, firmware installed on any unit, and model combination limits unknown.
+- [ ] Map these source-listed roles to actual TabletFX processors and control behavior, then implement only exact-source-supported gaps with focused listening/playback and callback-budget checks. Do not infer polyphonic tracking from voice counts or an algorithm’s name.
