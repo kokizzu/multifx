@@ -1231,6 +1231,31 @@ bool test_live_host_option_parser() {
                     !options.mono_guitar_synth.arpeggiator_enabled,
                 "disable mono guitar synth arpeggiator from CLI")) return false;
 
+    constexpr std::array<std::string_view, 4U> mono_synth_pwm_waveform_args{
+        "--effect", "mono-guitar-synth",
+        "--mono-guitar-synth-waveform", "pwm"};
+    if (!expect(parse_wasapi_live_host_options(
+                    mono_synth_pwm_waveform_args, options, error) &&
+                    options.mono_guitar_synth.waveform ==
+                        tabletfx::effects::MonoGuitarSynthWaveform::
+                            PulseWidthModulated,
+                "select Mono Guitar Synth PWM from Windows host CLI")) return false;
+
+    constexpr std::array<std::string_view, 4U> invalid_synth_waveform_args{
+        "--effect", "mono-guitar-synth",
+        "--mono-guitar-synth-waveform", "noise"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    invalid_synth_waveform_args, options, error),
+                "reject an unknown Mono Guitar Synth waveform")) return false;
+
+    constexpr std::array<std::string_view, 2U> synth_waveform_without_effect_args{
+        "--mono-guitar-synth-waveform", "pwm"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    synth_waveform_without_effect_args, options, error) &&
+                    error.find("requires --effect mono-guitar-synth") !=
+                        std::string::npos,
+                "require Mono Guitar Synth for waveform selection")) return false;
+
     constexpr std::array<std::string_view, 16U> guitar_eq_args{
         "--effect", "guitar-graphic-eq",
         "--guitar-eq-layout", "10",
@@ -3673,23 +3698,31 @@ bool test_mono_guitar_synth_callback() {
     MonoGuitarSynthConfig plain_config;
     MonoGuitarSynthConfig arpeggiator_config = plain_config;
     arpeggiator_config.arpeggiator_enabled = true;
+    MonoGuitarSynthConfig pwm_config = plain_config;
+    pwm_config.waveform =
+        tabletfx::effects::MonoGuitarSynthWaveform::PulseWidthModulated;
     WasapiLiveEffectProcessor plain(
         WasapiLiveEffectId::mono_guitar_synth, plain_config);
     WasapiLiveEffectProcessor arpeggiated(
         WasapiLiveEffectId::mono_guitar_synth, arpeggiator_config);
+    WasapiLiveEffectProcessor pwm(
+        WasapiLiveEffectId::mono_guitar_synth, pwm_config);
     constexpr WasapiRuntimeInfo runtime{44100U, 128U, 2U, 2U};
-    if (!expect(plain.supported() && arpeggiated.supported() &&
+    if (!expect(plain.supported() && arpeggiated.supported() && pwm.supported() &&
                     plain.configure_runtime(runtime) &&
-                    arpeggiated.configure_runtime(runtime),
+                    arpeggiated.configure_runtime(runtime) &&
+                    pwm.configure_runtime(runtime),
                 "prepare mono guitar synth processors at negotiated 44.1 kHz")) return false;
 
     std::array<float, 256U> input{};
     std::array<float, 256U> plain_output{};
     std::array<float, 256U> arpeggiated_output{};
+    std::array<float, 256U> pwm_output{};
     constexpr std::size_t kCallbacks = 220U;
     double plain_processed_energy = 0.0;
     double arpeggiated_processed_energy = 0.0;
     double arpeggiator_difference_energy = 0.0;
+    double pwm_difference_energy = 0.0;
     const auto allocations_before = allocation_count.load(std::memory_order_relaxed);
     for (std::size_t callback = 0U; callback < kCallbacks; ++callback) {
         for (std::size_t frame = 0U; frame < 128U; ++frame) {
@@ -3705,6 +3738,8 @@ bool test_mono_guitar_synth_callback() {
         WasapiLiveEffectProcessor::process_callback(
             &arpeggiated, input.data(), 2U, arpeggiated_output.data(), 2U,
             128U);
+        WasapiLiveEffectProcessor::process_callback(
+            &pwm, input.data(), 2U, pwm_output.data(), 2U, 128U);
         if (callback >= 80U) {
             for (std::size_t sample = 0U; sample < input.size(); ++sample) {
                 const double plain_difference =
@@ -3714,21 +3749,28 @@ bool test_mono_guitar_synth_callback() {
                 const double arp_mode_difference =
                     static_cast<double>(arpeggiated_output[sample]) -
                     plain_output[sample];
+                const double pwm_mode_difference =
+                    static_cast<double>(pwm_output[sample]) -
+                    plain_output[sample];
                 plain_processed_energy += plain_difference * plain_difference;
                 arpeggiated_processed_energy += arp_difference * arp_difference;
                 arpeggiator_difference_energy +=
                     arp_mode_difference * arp_mode_difference;
+                pwm_difference_energy +=
+                    pwm_mode_difference * pwm_mode_difference;
             }
         }
     }
     const auto allocations_after = allocation_count.load(std::memory_order_relaxed);
-    return expect(plain.ready() && arpeggiated.ready() &&
+    return expect(plain.ready() && arpeggiated.ready() && pwm.ready() &&
                       plain_processed_energy > 1.0e-4 &&
                       arpeggiated_processed_energy > 1.0e-4 &&
                       arpeggiator_difference_energy > 1.0e-4 &&
+                      pwm_difference_energy > 1.0e-4 &&
                       allocations_before == allocations_after &&
-                      !plain.callback_failed() && !arpeggiated.callback_failed(),
-                  "mono guitar synth and arpeggiator change audio without callback allocation");
+                      !plain.callback_failed() && !arpeggiated.callback_failed() &&
+                      !pwm.callback_failed(),
+                  "mono guitar synth PWM and arpeggiator change audio without callback allocation");
 }
 
 } // namespace

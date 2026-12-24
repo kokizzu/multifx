@@ -53,7 +53,8 @@ float MonoGuitarSynth::bounded(float value, float fallback,
 bool MonoGuitarSynth::valid_waveform(
     MonoGuitarSynthWaveform waveform) noexcept {
     return static_cast<unsigned>(waveform) <=
-           static_cast<unsigned>(MonoGuitarSynthWaveform::Square);
+           static_cast<unsigned>(
+               MonoGuitarSynthWaveform::PulseWidthModulated);
 }
 
 bool MonoGuitarSynth::valid_division(
@@ -183,6 +184,7 @@ void MonoGuitarSynth::reset() noexcept {
     arpeggiator_envelope_ = config_.arpeggiator_enabled ? 0.0F : 1.0F;
     current_frequency_hz_ = 0.0F;
     phase_ = 0.0;
+    pwm_phase_ = 0.0F;
     arpeggiator_step_ = 0U;
     arpeggiator_elapsed_samples_ = 0.0;
     gate_open_ = false;
@@ -240,6 +242,23 @@ float MonoGuitarSynth::oscillator_sample() noexcept {
             sample = (phase < 0.5F ? 1.0F : -1.0F) +
                      poly_blep(phase, increment) -
                      poly_blep(shifted_phase, increment);
+            break;
+        }
+        case MonoGuitarSynthWaveform::PulseWidthModulated: {
+            const float triangle =
+                1.0F - 4.0F * std::abs(pwm_phase_ - 0.5F);
+            const float duty = 0.5F + 0.2F * triangle;
+            float shifted_phase = phase + (1.0F - duty);
+            if (shifted_phase >= 1.0F) {
+                shifted_phase -= 1.0F;
+            }
+            sample = (phase < duty ? 1.0F : -1.0F) +
+                     poly_blep(phase, increment) -
+                     poly_blep(shifted_phase, increment);
+            pwm_phase_ += 0.5F / sample_rate_;
+            if (pwm_phase_ >= 1.0F) {
+                pwm_phase_ -= 1.0F;
+            }
             break;
         }
     }

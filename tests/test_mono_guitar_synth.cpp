@@ -85,6 +85,15 @@ float estimate_positive_crossing_hz(std::span<const float> samples,
         (last_crossing - first_crossing));
 }
 
+float positive_fraction(std::span<const float> samples) {
+    std::size_t positive = 0U;
+    for (const float sample : samples) {
+        positive += sample > 0.0F ? 1U : 0U;
+    }
+    return static_cast<float>(positive) /
+           static_cast<float>(samples.size());
+}
+
 struct WaveStats {
     float peak = 0.0F;
     float rms = 0.0F;
@@ -160,6 +169,48 @@ void test_oscillator_waveforms_and_tuning() {
     assert(oscillator_test.pitch_response_latency_samples() == 1024U);
     assert(std::abs(oscillator_test.pitch_response_latency_ms() - 21.3333F) <
            0.02F);
+}
+
+void test_pwm_waveform_modulates_pulse_width_without_changing_tuning() {
+    constexpr std::size_t kFrames = 48000U;
+    constexpr std::size_t kEarlyStart = 4800U;
+    constexpr std::size_t kLateStart = 36000U;
+    constexpr std::size_t kWindowFrames = 7200U;
+    constexpr float kInputFrequency = 220.0F;
+    std::array<float, kFrames> guitar{};
+    std::array<float, kFrames> audio{};
+    fill_sine(guitar, kInputFrequency, 0.25F);
+
+    auto config = clean_synth_config();
+    config.waveform = MonoGuitarSynthWaveform::Square;
+    oscillator_test.configure(config);
+    oscillator_test.reset();
+    audio = guitar;
+    oscillator_test.process(audio, 1U);
+    const float square_early = positive_fraction(
+        std::span<const float>(audio).subspan(kEarlyStart, kWindowFrames));
+    const float square_late = positive_fraction(
+        std::span<const float>(audio).subspan(kLateStart, kWindowFrames));
+    assert(square_early > 0.47F && square_early < 0.53F);
+    assert(square_late > 0.47F && square_late < 0.53F);
+    assert(std::abs(square_early - square_late) < 0.025F);
+
+    config.waveform = MonoGuitarSynthWaveform::PulseWidthModulated;
+    oscillator_test.configure(config);
+    oscillator_test.reset();
+    audio = guitar;
+    oscillator_test.process(audio, 1U);
+    require_finite(audio);
+    const float pwm_early = positive_fraction(
+        std::span<const float>(audio).subspan(kEarlyStart, kWindowFrames));
+    const float pwm_late = positive_fraction(
+        std::span<const float>(audio).subspan(kLateStart, kWindowFrames));
+    assert(pwm_early > 0.27F && pwm_early < 0.46F);
+    assert(pwm_late > 0.54F && pwm_late < 0.73F);
+    assert(pwm_late - pwm_early > 0.15F);
+    assert(std::abs(estimate_positive_crossing_hz(
+        std::span<const float>(audio).subspan(12000U, 24000U), kSampleRate) -
+        kInputFrequency) < 3.0F);
 }
 
 void test_envelope_gate_attack_and_release() {
@@ -499,6 +550,7 @@ void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); 
 
 int main() {
     test_oscillator_waveforms_and_tuning();
+    test_pwm_waveform_modulates_pulse_width_without_changing_tuning();
     test_envelope_gate_attack_and_release();
     test_silence_noise_and_finite_recovery();
     test_block_partition_invariance();

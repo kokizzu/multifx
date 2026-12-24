@@ -171,11 +171,15 @@ int main() {
                  "48 kHz stereo, 128 frames (2.667 ms deadline)\n";
 
     MonoGuitarSynthConfig base;
-    base.waveform = MonoGuitarSynthWaveform::Sine;
+    base.waveform = MonoGuitarSynthWaveform::Sawtooth;
     base.mix = 1.0F;
     base.attack_ms = 0.0F;
     base.portamento_ms = 0.0F;
-    bool passed = measure("existing-synth", base);
+    bool passed = measure("default-sawtooth", base);
+
+    auto pwm = base;
+    pwm.waveform = MonoGuitarSynthWaveform::PulseWidthModulated;
+    passed = measure("pwm-waveform-0.5hz-30-70-duty", pwm) && passed;
 
     auto arp = base;
     arp.arpeggiator_enabled = true;

@@ -5678,7 +5678,7 @@ public:
         };
         tabletfx::effects::MonoGuitarSynthConfig config;
         config.waveform = static_cast<tabletfx::effects::MonoGuitarSynthWaveform>(
-            selector(values[0], 3U));
+            selector(values[0], 4U));
         config.mix = values[1];
         config.level = values[2];
         config.gate_threshold_db = values[3];

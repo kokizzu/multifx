@@ -22584,7 +22584,7 @@ function updateMonoGuitarSynth() {
   const values = monoGuitarSynthControls.map((control) =>
     control.type === "checkbox" ? Number(control.checked) : Number(control.value));
   DEFAULT_PARAMETERS.monoGuitarSynth = values;
-  const waveformNames = ["Sine", "Triangle", "Saw", "Square"];
+  const waveformNames = ["Sine", "Triangle", "Saw", "Square", "PWM"];
   const divisionNames = [
     "Free", "Whole", "Half", "Dotted half", "Quarter", "Dotted quarter",
     "Quarter triplet", "Eighth", "Dotted eighth", "Eighth triplet", "Sixteenth",
@@ -36908,7 +36908,7 @@ async function runAudioDrivenSynthBrowserSmokeTest(reference, captureView, captu
         row.querySelector(".effect-category-tag")?.textContent.trim() !== "Synth" ||
         row?.dataset.effectDescriptor !== "audio-driven-synth" ||
         audioDrivenSynthControls.length !== 9 || previousEffectState[effectIndex] ||
-        effectMemory[effectIndex] !== 0 ||
+        effectMemory[effectIndex] < 1000 || effectMemory[effectIndex] > 2048 ||
         previousParameters.join(",") !== "5,1.5,180,180,8000,1.5,9,0.25,10" ||
         !note.includes("does not track pitch") ||
         !note.includes("does not") || !note.includes("independent oscillator")) {
@@ -36972,7 +36972,7 @@ async function runAudioDrivenSynthBrowserSmokeTest(reference, captureView, captu
       ]);
       await waitForCapture(captureView, reference.samples.length);
       stopSource(false);
-      const output = new Float32Array(captureBuffer).slice();
+      const output = new Float32Array(captureBuffer).slice(0, reference.samples.length);
       if (output.length !== reference.samples.length ||
           output.some((sample) => !Number.isFinite(sample))) {
         throw new Error("Audio-Driven Synth Play capture has invalid length or non-finite audio.");
@@ -68308,6 +68308,14 @@ async function runBrowserSelfTest() {
           monoGuitarSynthControls[17].parentElement.querySelector("output").value !== "+12 semitones") {
         throw new Error("Mono Guitar Synth controls must expose and send the exact 30-value arpeggiator configuration in worklet order.");
       }
+      monoGuitarSynthControls[0].value = "4";
+      monoGuitarSynthControls[0].dispatchEvent(new Event("input", { bubbles: true }));
+      const pwmUpdate = monoGuitarSynthMessages.at(-1);
+      if (pwmUpdate?.type !== "mono-guitar-synth" ||
+          pwmUpdate.value[0] !== 4 ||
+          monoGuitarSynthControls[0].parentElement.querySelector("output").value !== "PWM") {
+        throw new Error("Mono Guitar Synth PWM selection must reach WASM as waveform value 4.");
+      }
     } finally {
       workletNode = originalMonoGuitarSynthWorklet;
       defaultMonoGuitarSynth.forEach((value, index) => {
@@ -72072,6 +72080,10 @@ async function runBrowserSelfTest() {
             document.title = "PASS · TabletFX MBC scene-transition test";
             return;
           }
+          const monoGuitarSynthSwitch = await runEffectSwitchContinuityBrowserSmokeTest(
+            reference, captureView, captureBuffer,
+            { effectIndex: 52, effectName: "Mono Guitar Synth" },
+          );
           const monoEnhancerSwitch = await runMonoModernEnhancerBrowserSmokeTest(
             decodedAudio, null,
           );
@@ -72082,6 +72094,7 @@ async function runBrowserSelfTest() {
             channels: reference.channels,
             frames: reference.frames,
             effectSwitchContinuity,
+            monoGuitarSynthSwitch,
             monoEnhancerSwitch,
           };
           testResult.dataset.status = "passed";

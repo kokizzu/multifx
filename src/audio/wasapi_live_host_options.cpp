@@ -546,6 +546,7 @@ bool parse_wasapi_live_host_options(
     bool master_bypass_explicit = false;
     bool has_active_band = false;
     bool arpeggiator_option_seen = false;
+    bool synth_waveform_option_seen = false;
     bool guitar_eq_option_seen = false;
     bool shelf_tilt_option_seen = false;
     bool shelf_tilt_frequency_seen = false;
@@ -3894,6 +3895,32 @@ bool parse_wasapi_live_host_options(
             prime_drum_machine_option_seen = true;
             continue;
         }
+        if (option == "--mono-guitar-synth-waveform") {
+            if (argument >= arguments.size()) {
+                error = "--mono-guitar-synth-waveform requires a waveform";
+                return false;
+            }
+            const std::string_view waveform = arguments[argument++];
+            using Waveform = tabletfx::effects::MonoGuitarSynthWaveform;
+            if (waveform == "sine") {
+                parsed.mono_guitar_synth.waveform = Waveform::Sine;
+            } else if (waveform == "triangle") {
+                parsed.mono_guitar_synth.waveform = Waveform::Triangle;
+            } else if (waveform == "saw" || waveform == "sawtooth") {
+                parsed.mono_guitar_synth.waveform = Waveform::Sawtooth;
+            } else if (waveform == "square" || waveform == "pulse") {
+                parsed.mono_guitar_synth.waveform = Waveform::Square;
+            } else if (waveform == "pwm") {
+                parsed.mono_guitar_synth.waveform =
+                    Waveform::PulseWidthModulated;
+            } else {
+                error = "--mono-guitar-synth-waveform must be sine, triangle, "
+                        "saw, pulse, square, or pwm";
+                return false;
+            }
+            synth_waveform_option_seen = true;
+            continue;
+        }
         if (option == "--mono-guitar-synth-arpeggiator") {
             bool enabled = false;
             if (argument >= arguments.size() ||
@@ -4524,6 +4551,12 @@ bool parse_wasapi_live_host_options(
     if (arpeggiator_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::mono_guitar_synth) {
         error = "--mono-guitar-synth-arpeggiator requires --effect mono-guitar-synth";
+        return false;
+    }
+    if (synth_waveform_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::mono_guitar_synth) {
+        error = "--mono-guitar-synth-waveform requires "
+                "--effect mono-guitar-synth";
         return false;
     }
     if (grunt_boost_option_seen &&

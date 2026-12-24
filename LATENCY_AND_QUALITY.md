@@ -4489,6 +4489,46 @@ performance. Windows WASAPI processor tests and MinGW cross-build pass, but
 physical Windows playback, Android/Linux/Windows target-device timing, and
 human listening remain manual.
 
+## Mono Guitar Synth PWM waveform (2026-12-25)
+
+The optional PWM waveform is project-authored and selectable in the existing
+Mono Guitar Synth ID 52. It uses one phase accumulator and a PolyBLEP pulse
+edge, with a fixed 0.5 Hz triangle sweep from 30% to 70% duty. This is not a
+Zoom Ba Synth control or sound match. Saw remains the default; the ordinary
+Square waveform remains a fixed 50% duty signal. PWM adds no audio buffer,
+fixed algorithmic latency, or process allocation. The existing tracker still
+uses a 1,024-sample pitch-analysis frame (about 21.333 ms at 48 kHz); that is
+pitch-control response, not added fixed delay in the audio path.
+
+One paired Linux Release run on an AMD Ryzen 9 5950X used 48 kHz stereo,
+128-frame callbacks (2.6667 ms budget), and 20,000 measured calls per profile.
+The profiles share the same benchmark configuration except for waveform. The
+current full state and object memory were identical between Saw and PWM; the
+benchmark does not isolate the memory change against a pre-PWM build. These
+values are one desktop run, not a hard real-time guarantee or target-device
+measurement:
+
+| Profile | Mean / p50 / p95 / p99 / p99.9 / max (% of callback budget) | Deadline misses | Process allocations | State / object |
+| --- | ---: | ---: | ---: | ---: |
+| Saw (default waveform) | 2.5857 / 1.3313 / 5.6203 / 6.4952 / 7.3614 / 26.7390 | 0/20,000 | 0 | 1,027,256 / 531,008 B |
+| PWM, 0.5 Hz, 30–70% duty | 2.3221 / 0.9893 / 5.1122 / 5.9319 / 7.2538 / 13.2798 | 0/20,000 | 0 | 1,027,256 / 531,008 B |
+
+The single-run lower PWM percentiles do not establish that PWM is faster; the
+whole-processor measurement includes the same tracker, and callback timing can
+vary with host scheduling. The shared benchmark slot delayed this run by
+703.92 seconds; the measured command completed in 7.87 seconds. Focused native,
+offline CLI, local-prerecorded-guitar browser/WASM, Windows host, and MinGW
+cross-build checks are recorded in the implementation checklist. Physical
+output/listening, guitar-tracking quality, and sustained device timing remain
+manual.
+
+HeadlessChrome 151 with the local prerecorded Guitar-TECHS stereo DI also
+tested live enable/bypass of Mono Guitar Synth ID 52. The switch is requested
+at frame 22,528 with a 256-frame transition; maximum adjacent output step is
+0.0036010, below the 0.0236010 limit. The AudioWorklet did not restart and the
+captured left/right outputs remained identical. This verifies the browser
+transition path, not callback CPU or real-guitar tracking quality.
+
 ## Fractal-family-inspired Guitar Graphic EQ expansion — EQF-03 (2026-12-09)
 
 The November 2026 Fractal Audio Blocks Guide, printed p.53, documents 5/7/8/10-band graphic layouts, Constant/Variable Q, individual gain through ±12 dB, Master Q, and shelving outer bands. The project adds a selectable 10-band layout, Constant/Variable Q, and Master Q to the existing Guitar Graphic EQ picker ID 25. Existing 5/7-band layouts and the 7-band Constant-Q default are preserved. All project bands currently remain peaking filters; the Fractal outer shelves are a documented gap. The guide names FM9 among its original products, while the FM9 Downloads page describes its coverage as Axe-Fx III/FM3 and firmware v12.0 as FM9 Original/Turbo; exact Mark II Turbo applicability and installed firmware remain unknown. No Fractal DSP, settings, or sound parity is claimed.

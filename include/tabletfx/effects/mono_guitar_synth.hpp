@@ -15,6 +15,7 @@ enum class MonoGuitarSynthWaveform : std::uint8_t {
     Triangle,
     Sawtooth,
     Square,
+    PulseWidthModulated,
 };
 
 enum class MonoGuitarSynthDivision : std::uint8_t {
@@ -35,7 +36,7 @@ enum class MonoGuitarSynthDivision : std::uint8_t {
 };
 
 // Project-authored controls and bounds. They are not settings copied from a
-// Fractal Audio or Fender synthesizer model.
+// Fractal Audio, Fender, or Zoom synthesizer model.
 struct MonoGuitarSynthConfig {
     MonoGuitarSynthWaveform waveform = MonoGuitarSynthWaveform::Sawtooth;
     float mix = 0.75F;                 // Linear dry/synth blend, [0, 1].
@@ -65,7 +66,9 @@ struct MonoGuitarSynthConfig {
 // At 48 kHz, a complete detector frame spans 1024 input samples / 21.3 ms. The
 // oscillator adds no separate block delay, but the generated note waits for a
 // confident pitch estimate. Waveforms, envelope behavior, and bounds here are
-// project choices and do not claim Fractal or Fender DSP/parameter parity.
+// project choices and do not claim Fractal, Fender, or Zoom DSP/parameter
+// parity. PulseWidthModulated uses a project-authored 0.5 Hz triangle sweep
+// from 30% to 70% duty; the Zoom B1on PWM timing and width are unpublished.
 // The oscillator is deliberately small: no oversampling or measured aliasing
 // quality is claimed, especially for the brighter waveforms.
 // The input gate uses a linked channel-peak follower with fixed 1 ms attack,
@@ -159,6 +162,7 @@ private:
     float arpeggiator_release_coefficient_ = 0.0184F;
     float arpeggiator_envelope_ = 1.0F;
     double phase_ = 0.0;
+    float pwm_phase_ = 0.0F;
     std::uint8_t arpeggiator_step_ = 0;
     bool gate_open_ = false;
     bool arpeggiator_running_ = false;

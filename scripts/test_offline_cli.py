@@ -2193,6 +2193,7 @@ def check_mono_guitar_synth(executable: Path) -> None:
         source = root / "single-note.wav"
         disabled_output = root / "disabled.wav"
         output = root / "synth.wav"
+        pwm_output = root / "pwm-synth.wav"
         arpeggiated_output = root / "arpeggiated-synth.wav"
         write_pcm16(source, sample_rate, source_samples)
 
@@ -2246,6 +2247,28 @@ def check_mono_guitar_synth(executable: Path) -> None:
         if not 0.45 < rms < 0.68:
             raise AssertionError(f"Mono Guitar Synth mix/level controls produced RMS {rms:.4f}")
 
+        pwm_result = subprocess.run(
+            [str(executable), "render", str(source), str(pwm_output),
+             "--mono-guitar-synth", "--mono-guitar-synth-waveform", "pwm",
+             "--mono-guitar-synth-mix", "1", "--mono-guitar-synth-level", "0.8",
+             "--mono-guitar-synth-gate-threshold-db", "-50",
+             "--mono-guitar-synth-attack-ms", "0",
+             "--mono-guitar-synth-release-ms", "100",
+             "--mono-guitar-synth-portamento-ms", "0"],
+            capture_output=True, text=True, check=True,
+        )
+        if "processors=1" not in pwm_result.stdout:
+            raise AssertionError("Mono Guitar Synth PWM did not enable one processor")
+        pwm_samples = struct.unpack(
+            f"<{frame_count}f", pwm_output.read_bytes()[44:])
+        if not all(math.isfinite(value) for value in pwm_samples):
+            raise AssertionError("Mono Guitar Synth PWM produced non-finite output")
+        pwm_difference = sum(
+            (actual - prior) ** 2
+            for actual, prior in zip(pwm_samples, rendered, strict=True))
+        if pwm_difference <= 1.0e-2:
+            raise AssertionError("Mono Guitar Synth PWM did not produce a distinct render")
+
         arpeggiated = subprocess.run(
             [str(executable), "render", str(source), str(arpeggiated_output),
              "--mono-guitar-synth", "--mono-guitar-synth-waveform", "sine",
@@ -2289,7 +2312,7 @@ def check_mono_guitar_synth(executable: Path) -> None:
 
         invalid = subprocess.run(
             [str(executable), "render", str(source), str(root / "invalid.wav"),
-             "--mono-guitar-synth", "--mono-guitar-synth-waveform", "pulse"],
+             "--mono-guitar-synth", "--mono-guitar-synth-waveform", "noise"],
             capture_output=True, text=True, check=False,
         )
         if invalid.returncode == 0 or "waveform must be" not in invalid.stderr:

@@ -74,6 +74,7 @@ void print_usage(const char* executable) {
                  " [--brit-viceroy-level-db -24..12]"
                  " [--rhythm-tap-input-gain-db -24..12]"
                  " [--rhythm-tap-balance-percent -100..100]"
+                 " [--mono-guitar-synth-waveform sine|triangle|saw|pulse|square|pwm]"
                  " [--mono-guitar-synth-arpeggiator on|off]"
                  " [--fractal-three-voice-synth-tracking-mode guitar|bass]"
                  " [--fractal-three-voice-synth-output-level-db -24..12]"
@@ -557,6 +558,8 @@ void print_usage(const char* executable) {
                  "--five-band-eq-band-enabled 3 off\n"
               << "Example: --effect mono-guitar-synth "
                  "--mono-guitar-synth-arpeggiator on\n"
+              << "Example: --effect mono-guitar-synth "
+                 "--mono-guitar-synth-waveform pwm\n"
               << "Output EQ is separate from the selected effect and defaults bypassed. "
                  "Band types: peak, high-pass, low-pass, high-shelf, low-shelf; "
                  "assignments: stereo, left, right. Gain: -12..12 dB, frequency: "
@@ -1126,7 +1129,18 @@ int main(int argc, char** argv) {
     }
     if (options.selected_effect ==
         tabletfx::audio::WasapiLiveEffectId::mono_guitar_synth) {
-        std::cout << ", arpeggiator="
+        const auto waveform = [&]() noexcept -> std::string_view {
+            using Waveform = tabletfx::effects::MonoGuitarSynthWaveform;
+            switch (options.mono_guitar_synth.waveform) {
+                case Waveform::Sine: return "sine";
+                case Waveform::Triangle: return "triangle";
+                case Waveform::Sawtooth: return "saw";
+                case Waveform::Square: return "square";
+                case Waveform::PulseWidthModulated: return "pwm";
+            }
+            return "saw";
+        }();
+        std::cout << ", waveform=" << waveform << ", arpeggiator="
                   << (options.mono_guitar_synth.arpeggiator_enabled
                           ? "on"
                           : "off");
