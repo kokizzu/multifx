@@ -4,48 +4,66 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "55c485f9fd233b2ae34dee7a9a179c552434191f",
+  "previous_checkpoint_commit": "d72d452b06993f9c1afb6f1ce20cec74434bbc1a",
   "latest_audit": {
-    "name": "Zoom B1on/B1Xon TabletFX role crosswalk",
+    "name": "Mono Guitar Synth project-authored PWM waveform",
     "date": "2026-12-25",
-    "category": "source-to-project role crosswalk",
+    "category": "project-authored synth waveform and cross-platform continuity",
     "source_revision": {
-      "document": "Zoom Effect Types and Parameters, 25-page PDF, © 2014; checked 2026-12-25.",
-      "firmware": "The PDF has no firmware-release identifier; its page 2 legend marks starred entries as Ver. 1.2 additions.",
-      "url": "https://zoomcorp.com/media/documents/E_B1on_B1Xon_FX-list_100.pdf",
-      "printed_pages": [
-        3,
-        6,
-        7,
-        13,
-        16,
-        17,
-        24
-      ]
+      "implementation": "kokizzu/multifx commit 9880fd9962623d03217433361149b5d8363df44c",
+      "related_manufacturer_source": "Zoom B1on/B1Xon Effect Types and Parameters PDF, © 2014; its PWM rate, duty cycle, and default are unpublished."
     },
-    "feature": "Map selected B1on/B1Xon effect roles to current TabletFX processors and identify role gaps without asserting algorithm or setting parity.",
-    "project_crosswalk": "The source's tracked synths map only by role to Mono Guitar Synth ID 52; SynTlk to Formant Filter ID 43; 4VoiceSyn to Three-Voice Tracked Synth ID 78; Z-Organ, Defret, and Bomber have no matching organ, fretless, or pick-triggered processor. Other filter, slicer, ring-modulation, bit-crushing, octave, and pitch entries have qualified role neighbors in brand/ZOOM.md.",
+    "feature": "Add a separate project-authored PWM waveform to Mono Guitar Synth ID 52 with a fixed 0.5 Hz triangle duty sweep from 30% to 70%, keeping Saw as the default and Square fixed at 50% duty.",
     "verification": {
-      "source": "The manufacturer PDF was checked directly, including the B1Xon-only monophonic BaPDLMnP entry on printed p. 24. Project IDs and category roles were checked against the current catalogue and canonical records.",
-      "docs": "make -s test-docs passes (325 source requirements / 354 tracked rows); git diff --check passes.",
-      "publication": "The role crosswalk is published in d72d452b06993f9c1afb6f1ce20cec74434bbc1a on main."
+      "native": "make -s test-mono-guitar-synth-arpeggiator passes CTest 1/1.",
+      "windows_host": "make -s test-windows-host passes CTest 9/9; the current MinGW cross-build completes 2 incremental targets.",
+      "browser": "make -s web-test-effect-switch-continuity-cached passes in HeadlessChrome 151 with local prerecorded Guitar-TECHS DI. ID 52 toggles at frame 22528 with a 256-frame transition; max adjacent step 0.0036010 is below 0.0236010, the AudioWorklet does not restart, and stereo capture remains identical.",
+      "performance": "One paired Ryzen 9 5950X Linux Release run at 48 kHz stereo/128 frames reports Saw p95 5.6203% and PWM p95 5.1122% of a 2.6667 ms callback budget, each with 0/20000 misses and zero process allocations. Both profiles report 1027256 B state and 531008 B object memory; this one run does not establish a PWM CPU reduction.",
+      "docs": "make -s test-docs verifies 325 source requirements / 354 rows; git diff --check passes.",
+      "publication": "Implementation and docs are published in 9880fd9962623d03217433361149b5d8363df44c on main."
     },
     "remaining": [
-      "Do not treat role neighbors as equivalent sound algorithms, numeric controls, firmware applicability, DSP, latency, or tracking quality.",
-      "Any later organ, fretless, or pick-triggered processor needs an independent project-authored sound specification and automated audio/performance checks.",
-      "Keep HPS and other unstated input-note handling, Ba Synth tracking range and PWM rate/duty/default, firmware installed on any unit, and combination limits unknown."
+      "Waveform and control settings still need browser scene/share and native preset-graph persistence, migration, and round-trip tests.",
+      "This is not Zoom Ba Synth algorithm, control, tracking, sound, or firmware parity; real-guitar tracking and listening remain unverified.",
+      "The CPU figures are one desktop run and do not establish target-device or hard real-time performance."
     ],
-    "qualification": "This is a selected source-to-project role map, not a full B1on/B1Xon or TabletFX catalogue audit and not a sound-parity claim.",
-    "implementation_commit": "d72d452b06993f9c1afb6f1ce20cec74434bbc1a",
-    "status": "Published role-level crosswalk; no equivalent algorithm or control behavior is claimed, and unmatched sound behaviors remain separate implementation candidates."
+    "qualification": "The project-authored waveform uses one additional phase float, no audio buffer, and no fixed audio-path delay. The existing 1024-sample pitch-analysis frame is control-response behavior, not added fixed latency.",
+    "implementation_commit": "9880fd9962623d03217433361149b5d8363df44c",
+    "status": "Published and cross-platform tested as a separate PWM waveform. Persistent browser/native rig state and manual/device validation remain open."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Remaining independent source-backed ToneGrid gaps and Android app integration when an app project/toolchain is available",
-    "next_feature": "Cabinet IR asset-bearing portable Windows/WASAPI and Linux/JACK processor tests are verified; continue the next eligible source-backed effect regression and preserve the broader effects work. Keep native/desktop picker flows, Android integration, physical endpoint playback/listening, and device timing as open or manual checks; preserve independent queues.",
+    "next_feature": "Persist Mono Guitar Synth waveform and controls through browser scenes/shares and native preset graphs with migration and round-trip tests; then continue remaining eligible source-backed effect work. Keep physical playback, human listening, and sustained target-device timing as manual checks.",
     "qualification": "Android callback capture commit a3c045dec27cbd06455b24c5647240d527a6886c and Linux/JACK capture commit 9880afd84d74311b3ffd3ba28e372b73e6759921 are verified on upstream main. Android recorder-copy median added p95 is 0.03169% of a 128-frame/48 kHz deadline; Linux recorder-copy median p95 is 0.02025%; both have zero callback allocations/drops/misses in their reported runs. These measure recorder overhead, not effect DSP or device CPU. Android app/device integration, physical JACK/PipeWire and Windows endpoints, full tone-graph restore, human listening, hardware comparison, firmware applicability, and sustained target-device timing remain open."
   },
   "completed_checkpoints": [
+    {
+      "name": "Mono Guitar Synth project-authored PWM waveform",
+      "date": "2026-12-25",
+      "category": "project-authored synth waveform and cross-platform continuity",
+      "source_revision": {
+        "implementation": "kokizzu/multifx commit 9880fd9962623d03217433361149b5d8363df44c",
+        "related_manufacturer_source": "Zoom B1on/B1Xon Effect Types and Parameters PDF, © 2014; its PWM rate, duty cycle, and default are unpublished."
+      },
+      "feature": "Add a separate project-authored PWM waveform to Mono Guitar Synth ID 52 with a fixed 0.5 Hz triangle duty sweep from 30% to 70%, keeping Saw as the default and Square fixed at 50% duty.",
+      "verification": {
+        "native": "make -s test-mono-guitar-synth-arpeggiator passes CTest 1/1.",
+        "windows_host": "make -s test-windows-host passes CTest 9/9; the current MinGW cross-build completes 2 incremental targets.",
+        "browser": "make -s web-test-effect-switch-continuity-cached passes in HeadlessChrome 151 with local prerecorded Guitar-TECHS DI. ID 52 toggles at frame 22528 with a 256-frame transition; max adjacent step 0.0036010 is below 0.0236010, the AudioWorklet does not restart, and stereo capture remains identical.",
+        "performance": "One paired Ryzen 9 5950X Linux Release run at 48 kHz stereo/128 frames reports Saw p95 5.6203% and PWM p95 5.1122% of a 2.6667 ms callback budget, each with 0/20000 misses and zero process allocations. Both profiles report 1027256 B state and 531008 B object memory; this one run does not establish a PWM CPU reduction.",
+        "docs": "make -s test-docs verifies 325 source requirements / 354 rows; git diff --check passes.",
+        "publication": "Implementation and docs are published in 9880fd9962623d03217433361149b5d8363df44c on main."
+      },
+      "remaining": [
+        "Waveform and control settings still need browser scene/share and native preset-graph persistence, migration, and round-trip tests.",
+        "This is not Zoom Ba Synth algorithm, control, tracking, sound, or firmware parity; real-guitar tracking and listening remain unverified.",
+        "The CPU figures are one desktop run and do not establish target-device or hard real-time performance."
+      ],
+      "qualification": "The project-authored waveform uses one additional phase float, no audio buffer, and no fixed audio-path delay. The existing 1024-sample pitch-analysis frame is control-response behavior, not added fixed latency.",
+      "implementation_commit": "9880fd9962623d03217433361149b5d8363df44c",
+      "status": "Published and cross-platform tested as a separate PWM waveform. Persistent browser/native rig state and manual/device validation remain open."
+    },
     {
       "name": "Zoom B1on/B1Xon TabletFX role crosswalk",
       "date": "2026-12-25",
@@ -18984,16 +19002,16 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "Zoom B1on/B1Xon selected-effect source inventory",
-    "date": "2026-12-25",
-    "category": "Zoom B1on/B1Xon manufacturer source inventory",
-    "status": "The selected manufacturer entries and ranges are recorded and documented. Exact installed firmware and project mappings are not inferred."
-  },
-  "current_checkpoint": {
     "name": "Zoom B1on/B1Xon TabletFX role crosswalk",
     "date": "2026-12-25",
     "category": "Zoom B1on/B1Xon source-to-project role crosswalk",
     "status": "Role neighbors are documented with stable picker IDs; no algorithm, control, tracking, firmware, DSP, latency, or sound parity is inferred."
+  },
+  "current_checkpoint": {
+    "name": "Mono Guitar Synth project-authored PWM waveform",
+    "date": "2026-12-25",
+    "category": "Mono Guitar Synth project-authored PWM waveform",
+    "status": "Published and tested across native, offline CLI, browser/WASM, and Windows paths; saved-rig persistence remains the next checkpoint."
   },
   "next_research": [
     {
@@ -19298,6 +19316,13 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "Mono Guitar Synth project-authored PWM waveform",
+      "date": "2026-12-25",
+      "category": "project-authored synth waveform and cross-platform continuity",
+      "implementation_commit": "9880fd9962623d03217433361149b5d8363df44c",
+      "status": "PWM is available in the project-authored Mono Guitar Synth while Saw remains default; persistence and manual/device validation remain open."
+    },
     {
       "name": "Zoom B1on/B1Xon TabletFX role crosswalk",
       "date": "2026-12-25",

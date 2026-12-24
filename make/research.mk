@@ -1761,6 +1761,20 @@ apply-zoom-b1on-role-crosswalk-checkpoint:
 verify-zoom-b1on-role-crosswalk-checkpoint:
 	$(PYTHON) scripts/record_zoom_b1on_role_crosswalk_checkpoint.py verify
 
+# Project-authored Mono Guitar Synth PWM checkpoint.
+.PHONY: plan-mono-guitar-synth-pwm-checkpoint apply-mono-guitar-synth-pwm-checkpoint verify-mono-guitar-synth-pwm-checkpoint test-mono-guitar-synth-pwm-checkpoint
+plan-mono-guitar-synth-pwm-checkpoint:
+	$(PYTHON) scripts/record_mono_guitar_synth_pwm_checkpoint.py plan
+
+apply-mono-guitar-synth-pwm-checkpoint:
+	$(PYTHON) scripts/record_mono_guitar_synth_pwm_checkpoint.py apply
+
+verify-mono-guitar-synth-pwm-checkpoint:
+	$(PYTHON) scripts/record_mono_guitar_synth_pwm_checkpoint.py verify
+
+test-mono-guitar-synth-pwm-checkpoint:
+	$(PYTHON) scripts/record_mono_guitar_synth_pwm_checkpoint.py test
+
 # Pinned-source Cabinet IR library and NAM A2 quality gap audit.
 .PHONY: plan-tonegrid-cabinet-nam-quality-audit-checkpoint \
 	apply-tonegrid-cabinet-nam-quality-audit-checkpoint \
