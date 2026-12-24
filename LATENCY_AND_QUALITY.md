@@ -8950,4 +8950,32 @@ audio-callback DSP, retained processor memory, audio buffering, endpoint
 conversion, or playback latency; temporary importer memory and control-path
 CPU/RSS are unmeasured. The MinGW cross-build plus Wine is not a physical
 Windows endpoint test. Android has no app project/UI integration, and no new
-preset-load CPU measurement or physical-device test is claimed.
+preset-load CPU measurement or physical-device test is claimed. Browser preset
+schema v11 and portable preset shares preserve this FIR state after the user
+explicitly attaches a local WAV to a supported v2 stage and saves a local copy;
+the browser scene-share package is a separate format.
+
+### Browser FIR WAV-to-preset authoring (2026-12-24)
+
+The browser keeps WAV import session-only until an explicit Attach action on a
+loaded schema-v11 preset with exactly one ThreeBandDrive effect-v2 stage. The
+existing bounded decoder still requires a local mono WAV no larger than 1 MiB,
+1–512 finite taps, and an exact AudioContext sample-rate match; it does not
+normalize, trim, resample, upload, or persist the file automatically. Attach
+stages a cloned preset edit without mutating the loaded document or active
+playback. The existing local preset-library Save action stores a new copy, and
+the portable preset-share API round-trips its coefficients, exact rate, and
+enabled state. Clear discards the unsaved attachment and restores any original
+stored taps, base bypass, and scene override from the loaded preset.
+
+`make -s web-test-three-band-drive-cabinet-ir` and
+`make -s web-test-preset-edit-snapshot` cover attachment, bounded validation,
+local copy save/reopen/delete, portable share, source immutability, and Clear
+rollback with an existing different stored FIR and scene state. HeadlessChrome
+151 on local prerecorded Guitar-TECHS DI reports 8,420 B effect state without
+the test FIR and 8,636 B with it; this is effect state, not total browser/WASM
+heap. The file/preset/share control path adds 0% callback DSP and 0 fixed
+frames. Callback CPU remains unmeasured at HeadlessChrome's 0 ms timer
+resolution. This does not add active-chain live FIR replacement, frequency-
+dependent/fractional phase correction, Android app integration, or physical
+playback/listening.

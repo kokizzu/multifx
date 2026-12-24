@@ -26,6 +26,7 @@ import { trimSessionRecorderPair } from "./session_recorder_wav.mjs";
 import { createSessionProjectDocument } from "./session_project_document.mjs";
 import { createSessionProjectStore } from "./session_project_store.mjs";
 import {
+  applyBrowserPresetThreeBandDriveFirEdits,
   insertBrowserPresetNamStage,
   insertBrowserPresetStage,
   mergeBrowserPresetEditSnapshots,
@@ -2028,6 +2029,9 @@ const threeBandDriveControls = [
 ];
 const threeBandDriveCabinetIrFile = document.querySelector(
   "#three-band-drive-cabinet-ir-file",
+);
+const threeBandDriveCabinetIrAttach = document.querySelector(
+  "#three-band-drive-cabinet-ir-attach",
 );
 const threeBandDriveCabinetIrClear = document.querySelector(
   "#three-band-drive-cabinet-ir-clear",
@@ -12198,6 +12202,7 @@ let nextBrowserPresetRequestId = 1;
 let browserPresetAppliedSceneId = null;
 let browserPresetAppliedBaseline = null;
 const browserPresetEditSnapshots = new Map();
+const browserPresetCabinetFirEdits = new Map();
 let browserPresetActiveControllers = [];
 const browserPresetControllerTransientValues = new Map();
 
@@ -12227,6 +12232,17 @@ function browserPresetEditableSnapshot() {
     }
   }
   const graphicEq = scene.parameters[GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID];
+  const threeBandDrivePresetStage = browserPresetDocument?.stages.find(
+    (stage) => stage.effect_id === THREE_BAND_DRIVE_SCENE_EFFECT_ID,
+  );
+  const threeBandDriveParameters = {
+    ...scene.parameters[THREE_BAND_DRIVE_SCENE_EFFECT_ID],
+  };
+  if (threeBandDrivePresetStage?.effect_version === 2 &&
+      browserPresetCabinetFirEdits.has(threeBandDrivePresetStage.id)) {
+    threeBandDriveParameters.custom_cabinet_ir_enabled =
+      threeBandDriveCabinetIREnabled;
+  }
   const parametersByEffect = {
     compressor: scene.parameters[STUDIO_COMPRESSOR_SCENE_EFFECT_ID],
     "clean-boost": { gain_db: scene.cleanBoostDb },
@@ -12247,7 +12263,7 @@ function browserPresetEditableSnapshot() {
     [MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID]:
       scene.parameters[MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID],
     [THREE_BAND_DRIVE_SCENE_EFFECT_ID]:
-      scene.parameters[THREE_BAND_DRIVE_SCENE_EFFECT_ID],
+      threeBandDriveParameters,
   };
   for (const [effectId, transient] of browserPresetControllerTransientValues) {
     const current = parametersByEffect[effectId]?.gain_db;
@@ -12360,9 +12376,14 @@ function promoteEditedBrowserPresetDelayWidth(documentValue, snapshots) {
 }
 
 function buildEditedBrowserPresetDocument() {
-  const editableDocument = promoteEditedBrowserPresetDelayWidth(
+  let editableDocument = promoteEditedBrowserPresetDelayWidth(
     structuredClone(browserPresetDocument), browserPresetEditSnapshots,
   );
+  if (browserPresetCabinetFirEdits.size > 0) {
+    editableDocument = applyBrowserPresetThreeBandDriveFirEdits(
+      editableDocument, browserPresetCabinetFirEdits,
+    );
+  }
   const documentValue = mergeBrowserPresetEditSnapshots(
     editableDocument,
     browserPresetEditSnapshots,
@@ -12560,7 +12581,9 @@ function stageBrowserPresetDocument(documentValue) {
   browserPresetAppliedSceneId = null;
   browserPresetAppliedBaseline = null;
   browserPresetEditSnapshots.clear();
+  browserPresetCabinetFirEdits.clear();
   browserPresetControllerTransientValues.clear();
+  updateThreeBandDriveCabinetFirAttach();
   publishBrowserPresetDiagnosticSummary(documentValue);
   renderBrowserPresetScenes(documentValue);
   renderBrowserPresetStages(documentValue);
@@ -12895,6 +12918,7 @@ function commitBrowserPresetState(state) {
       ? `Preset cabinet FIR staged · ${coefficients.length} taps · ${fir.enabled ? "enabled" : "disabled"} · apply after playback stops`
       : "Preset has no cabinet FIR · default sound applies after playback stops";
   }
+  updateThreeBandDriveCabinetFirAttach();
   setOutputDspUi(state.outputDsp, false);
   for (let slotIndex = 0; slotIndex < namSlotStates.length; slotIndex += 1) {
     const slot = namSlotState(slotIndex);
@@ -21448,8 +21472,81 @@ async function stageThreeBandDriveCabinetIRFile(file) {
   threeBandDriveCabinetIrClear.disabled = false;
   threeBandDriveCabinetIrStatus.value =
     `${file.name} staged · ${parsed.coefficients.length} taps · apply after playback stops`;
+  updateThreeBandDriveCabinetFirAttach();
   return threeBandDriveCabinetIR;
 }
+
+function loadedThreeBandDriveCabinetFirStage() {
+  if (!browserPresetDocument || browserPresetDocument.schema_version < 11) {
+    return null;
+  }
+  const stages = browserPresetDocument.stages.filter((stage) =>
+    stage.effect_id === THREE_BAND_DRIVE_SCENE_EFFECT_ID);
+  return stages.length === 1 && stages[0].effect_version === 2
+    ? stages[0] : null;
+}
+
+function updateThreeBandDriveCabinetFirAttach() {
+  if (threeBandDriveCabinetIrAttach) {
+    threeBandDriveCabinetIrAttach.disabled = !threeBandDriveCabinetIR ||
+      threeBandDriveCabinetIR.fileName === "Preset cabinet FIR" ||
+      !loadedThreeBandDriveCabinetFirStage();
+  }
+}
+
+threeBandDriveCabinetIrAttach?.addEventListener("click", () => {
+  const stage = loadedThreeBandDriveCabinetFirStage();
+  if (!stage || !threeBandDriveCabinetIR) {
+    updateThreeBandDriveCabinetFirAttach();
+    return;
+  }
+  const previousFirEdit = browserPresetCabinetFirEdits.get(stage.id);
+  const previousSnapshots = new Map([...browserPresetEditSnapshots].map(
+    ([sceneId, snapshot]) => [sceneId, structuredClone(snapshot)],
+  ));
+  const previousEnabled = threeBandDriveCabinetIREnabled;
+  const previousPendingRebuild = pendingThreeBandDriveCabinetIRRebuild;
+  try {
+    threeBandDriveCabinetIREnabled = true;
+    pendingThreeBandDriveCabinetIRRebuild = true;
+    saveCurrentBrowserPresetEdits();
+    const sceneId = browserPresetAppliedBaseline
+      ? browserPresetAppliedSceneId ?? ""
+      : browserPresetScene.value || "";
+    const enabledSnapshot = mergeBrowserPresetSnapshotDelta(undefined, {
+      enabledByEffect: {},
+      enabledByStageId: {},
+      parametersByEffect: {
+        [THREE_BAND_DRIVE_SCENE_EFFECT_ID]: {
+          custom_cabinet_ir_enabled: true,
+        },
+      },
+      parametersByStageId: {},
+      outputDsp: {},
+    });
+    browserPresetEditSnapshots.set(sceneId, mergeBrowserPresetSnapshotDelta(
+      browserPresetEditSnapshots.get(sceneId), enabledSnapshot,
+    ));
+    browserPresetCabinetFirEdits.set(stage.id, {
+      coefficients: Float32Array.from(threeBandDriveCabinetIR.coefficients),
+      sampleRateHz: threeBandDriveCabinetIR.sampleRateHz,
+    });
+    buildEditedBrowserPresetDocument();
+    threeBandDriveCabinetIrStatus.value =
+      `${threeBandDriveCabinetIR.fileName} attached to the loaded preset edit · ${threeBandDriveCabinetIR.coefficients.length} taps · save a local copy to keep it · active playback is unchanged`;
+  } catch (error) {
+    if (previousFirEdit) browserPresetCabinetFirEdits.set(stage.id, previousFirEdit);
+    else browserPresetCabinetFirEdits.delete(stage.id);
+    browserPresetEditSnapshots.clear();
+    for (const [sceneId, snapshot] of previousSnapshots) {
+      browserPresetEditSnapshots.set(sceneId, snapshot);
+    }
+    threeBandDriveCabinetIREnabled = previousEnabled;
+    pendingThreeBandDriveCabinetIRRebuild = previousPendingRebuild;
+    threeBandDriveCabinetIrStatus.value =
+      `Preset attachment rejected; the imported session FIR is unchanged: ${error instanceof Error ? error.message : String(error)}`;
+  }
+});
 
 threeBandDriveCabinetIrFile.addEventListener("change", async () => {
   const file = threeBandDriveCabinetIrFile.files?.[0];
@@ -21465,12 +21562,48 @@ threeBandDriveCabinetIrFile.addEventListener("change", async () => {
 });
 
 threeBandDriveCabinetIrClear.addEventListener("click", () => {
-  threeBandDriveCabinetIR = null;
-  threeBandDriveCabinetIREnabled = false;
+  const stage = loadedThreeBandDriveCabinetFirStage();
+  if (stage) browserPresetCabinetFirEdits.delete(stage.id);
+  for (const [sceneId, snapshot] of browserPresetEditSnapshots) {
+    const parameters = snapshot.parametersByEffect?.[
+      THREE_BAND_DRIVE_SCENE_EFFECT_ID
+    ];
+    if (parameters) {
+      delete parameters.custom_cabinet_ir_enabled;
+      if (Object.keys(parameters).length === 0) {
+        delete snapshot.parametersByEffect[THREE_BAND_DRIVE_SCENE_EFFECT_ID];
+      }
+    }
+    if (Object.values(snapshot).every((record) => Object.keys(record).length === 0)) {
+      browserPresetEditSnapshots.delete(sceneId);
+    }
+  }
+  let restoredPresetFir = null;
+  if (browserPresetDocument) {
+    try {
+      restoredPresetFir = resolveBrowserPresetState(
+        buildEditedBrowserPresetDocument(), browserPresetScene.value,
+        enabledEffects(),
+      ).threeBandDriveCabinetIR;
+    } catch {
+      restoredPresetFir = null;
+    }
+  }
+  const restoredCoefficients = restoredPresetFir?.coefficients.length
+    ? Float32Array.from(restoredPresetFir.coefficients) : null;
+  threeBandDriveCabinetIR = restoredCoefficients ? {
+    coefficients: restoredCoefficients,
+    sampleRateHz: restoredPresetFir.sampleRateHz,
+    fileName: "Preset cabinet FIR",
+  } : null;
+  threeBandDriveCabinetIREnabled = restoredPresetFir?.enabled ?? false;
   pendingThreeBandDriveCabinetIRRebuild = true;
-  threeBandDriveCabinetIrClear.disabled = true;
+  threeBandDriveCabinetIrClear.disabled = !threeBandDriveCabinetIR;
   threeBandDriveCabinetIrStatus.value =
-    "Clear staged; the active chain is unchanged until playback stops and restarts.";
+    threeBandDriveCabinetIR
+      ? `Cleared the unsaved FIR attachment; restored ${threeBandDriveCabinetIR.coefficients.length} stored preset taps · apply after playback stops`
+      : "Cleared the staged FIR and unsaved preset attachment; the active chain is unchanged until playback stops and restarts.";
+  updateThreeBandDriveCabinetFirAttach();
 });
 
 function setThreeBandDriveUi(values, post = true) {
@@ -35243,6 +35376,11 @@ async function runThreeBandDriveBrowserSmokeTest(
       sceneId, structuredClone(snapshot),
     ]),
   );
+  const previousBrowserPresetCabinetFirEdits = new Map(
+    [...browserPresetCabinetFirEdits].map(([stageId, fir]) => [
+      stageId, structuredClone(fir),
+    ]),
+  );
   const previousBrowserPresetScene = browserPresetScene.value;
   const previousBrowserPresetStatus = browserPresetStatus.value;
   const previousBrowserPresetActiveControllers =
@@ -35743,9 +35881,182 @@ async function runThreeBandDriveBrowserSmokeTest(
       throw new Error("Selecting the enabled FIR scene must restore the FIR on the next Play.");
     }
 
+    const runBrowserFirPresetAuthoring = async () => {
+    const authoringPreset = structuredClone(parsedPresetFir);
+    authoringPreset.id = "browser-fir-authoring-source";
+    authoringPreset.name = "Browser FIR authoring source";
+    const authoringStage = authoringPreset.stages.find((stage) =>
+      stage.effect_id === THREE_BAND_DRIVE_SCENE_EFFECT_ID);
+    authoringStage.cabinet_fir_coefficients = [0.125, -0.0625];
+    authoringStage.cabinet_fir_sample_rate_hz = audioContext.sampleRate;
+    authoringStage.parameters.find((parameter) =>
+      parameter.id === "custom_cabinet_ir_enabled").value = false;
+    stageBrowserPresetDocument(parseBrowserPresetDocument(
+      JSON.stringify(authoringPreset),
+    ));
+    if (!threeBandDriveCabinetIrAttach.disabled) {
+      throw new Error("FIR-to-preset attach must stay unavailable until a local WAV has been imported.");
+    }
+    await stageThreeBandDriveCabinetIRFile(
+      makeThreeBandDriveCabinetIrTestFile(audioContext.sampleRate),
+    );
+    if (threeBandDriveCabinetIrAttach.disabled) {
+      throw new Error("A staged local WAV and loaded Three-Band Drive v2 preset should enable explicit attachment.");
+    }
+    browserPresetScene.value = "";
+    threeBandDriveCabinetIrAttach.click();
+    const attachedAuthoringPreset = buildEditedBrowserPresetDocument();
+    const attachedFirStage = attachedAuthoringPreset.stages.find((stage) =>
+      stage.effect_id === THREE_BAND_DRIVE_SCENE_EFFECT_ID);
+    const sourceFirStage = browserPresetDocument.stages.find((stage) =>
+      stage.effect_id === THREE_BAND_DRIVE_SCENE_EFFECT_ID);
+    if (attachedFirStage.cabinet_fir_coefficients.length !== 512 ||
+        attachedFirStage.cabinet_fir_sample_rate_hz !== audioContext.sampleRate ||
+        attachedFirStage.parameters.find((parameter) =>
+          parameter.id === "custom_cabinet_ir_enabled")?.value !== true ||
+        sourceFirStage.cabinet_fir_coefficients.join(",") !== "0.125,-0.0625" ||
+        !threeBandDriveCabinetIrStatus.value.includes("save a local copy")) {
+      throw new Error("Explicit attachment must stage a validated enabled FIR edit without mutating the loaded source preset.");
+    }
+    threeBandDriveCabinetIrClear.click();
+    const clearedAuthoringDocument = buildEditedBrowserPresetDocument();
+    const clearedAuthoringStage = clearedAuthoringDocument.stages.find(
+      (stage) => stage.effect_id === THREE_BAND_DRIVE_SCENE_EFFECT_ID,
+    );
+    if (!threeBandDriveCabinetIrAttach.disabled ||
+        clearedAuthoringStage.cabinet_fir_coefficients.join(",") !== "0.125,-0.0625" ||
+        clearedAuthoringStage.cabinet_fir_sample_rate_hz !== audioContext.sampleRate ||
+        clearedAuthoringStage.parameters.find((parameter) =>
+          parameter.id === "custom_cabinet_ir_enabled")?.value !== false ||
+        clearedAuthoringDocument.scenes[0].overrides[0]?.parameters.find((parameter) =>
+          parameter.id === "custom_cabinet_ir_enabled")?.value !== true ||
+        threeBandDriveCabinetIR?.coefficients.length !== 2 ||
+        threeBandDriveCabinetIREnabled !== false) {
+      throw new Error("Clearing an unsaved FIR must restore the loaded preset's stored taps, bypass, and scene state.");
+    }
+    await stageThreeBandDriveCabinetIRFile(
+      makeThreeBandDriveCabinetIrTestFile(audioContext.sampleRate),
+    );
+    threeBandDriveCabinetIrAttach.click();
+    const finalAttachedAuthoringPreset = buildEditedBrowserPresetDocument();
+    if (finalAttachedAuthoringPreset.stages.find((stage) =>
+      stage.effect_id === THREE_BAND_DRIVE_SCENE_EFFECT_ID)
+      .cabinet_fir_coefficients.length !== 512) {
+      throw new Error("Re-importing and attaching the FIR after Clear should produce a fresh local-copy edit.");
+    }
+    let capturedAuthoringPreset = null;
+    const captureAuthoringPreset = (event) => {
+      if (event.detail?.presetId === authoringPreset.id) {
+        capturedAuthoringPreset = event.detail.preset;
+      }
+    };
+    window.addEventListener(
+      "multifx-browser-preset-capture-request", captureAuthoringPreset,
+    );
+    try {
+      const libraryName = document.querySelector("#preset-library-name");
+      const librarySave = document.querySelector("#preset-library-save");
+      const librarySelect = document.querySelector("#preset-library-select");
+      const libraryOpen = document.querySelector("#preset-library-open");
+      const libraryDelete = document.querySelector("#preset-library-delete");
+      const includeNam = document.querySelector("#preset-library-include-nam");
+      const libraryStatus = document.querySelector("#preset-library-status");
+      if (!libraryName || !librarySave || !librarySelect || !libraryOpen ||
+          !libraryDelete || !includeNam || !libraryStatus) {
+        throw new Error("Browser FIR authoring smoke could not find the production local-copy controls.");
+      }
+      const libraryReadyDeadline = performance.now() + 10000;
+      while (librarySave.disabled &&
+             performance.now() < libraryReadyDeadline) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      if (librarySave.disabled) {
+        throw new Error(`Browser FIR authoring smoke could not use the local preset library: ${libraryStatus.textContent}`);
+      }
+      const priorRecordCount = librarySelect.options.length;
+      libraryName.value = "FIR authoring smoke copy";
+      includeNam.checked = false;
+      librarySave.click();
+      const savedRecordDeadline = performance.now() + 10000;
+      while (librarySelect.options.length <= priorRecordCount &&
+             performance.now() < savedRecordDeadline) {
+        if (libraryStatus.textContent.startsWith("Could not") ||
+            libraryStatus.textContent.includes("limit is")) {
+          throw new Error(`Browser FIR authoring smoke could not save its local copy: ${libraryStatus.textContent}`);
+        }
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      const savedAuthoringCopyId = librarySelect.value;
+      if (librarySelect.options.length <= priorRecordCount ||
+          !savedAuthoringCopyId || !capturedAuthoringPreset) {
+        throw new Error(`The existing local-copy save flow did not capture the attached FIR edit: ${JSON.stringify({
+          recordsBefore: priorRecordCount,
+          recordsAfter: librarySelect.options.length,
+          selectedId: savedAuthoringCopyId,
+          captured: Boolean(capturedAuthoringPreset),
+          captureId: capturedAuthoringPreset?.id ?? null,
+          status: libraryStatus.textContent,
+        })}`);
+      }
+      const { buildPortablePresetShare, parsePortablePresetShare } =
+        await import("./preset_share.js");
+      const firShare = buildPortablePresetShare(capturedAuthoringPreset);
+      const roundTripFirShare = parsePortablePresetShare(firShare.text);
+      const sharedFirStage = roundTripFirShare.stages.find((stage) =>
+        stage.effect_id === THREE_BAND_DRIVE_SCENE_EFFECT_ID);
+      if (sharedFirStage?.cabinet_fir_coefficients.length !== 512 ||
+          sharedFirStage.cabinet_fir_sample_rate_hz !== audioContext.sampleRate ||
+          sharedFirStage.parameters.find((parameter) =>
+            parameter.id === "custom_cabinet_ir_enabled")?.value !== true) {
+        throw new Error("The existing portable-share API did not preserve the locally saved FIR edit.");
+      }
+      libraryOpen.click();
+      const reopenedFirDeadline = performance.now() + 10000;
+      while (browserPresetDocument?.id !== savedAuthoringCopyId &&
+             performance.now() < reopenedFirDeadline) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      const reopenedFirStage = browserPresetDocument?.stages.find((stage) =>
+        stage.effect_id === THREE_BAND_DRIVE_SCENE_EFFECT_ID);
+      if (browserPresetDocument?.id !== savedAuthoringCopyId ||
+          reopenedFirStage?.cabinet_fir_coefficients.length !== 512 ||
+          reopenedFirStage.cabinet_fir_sample_rate_hz !== audioContext.sampleRate) {
+        throw new Error("The saved FIR preset copy did not reopen through the browser preset importer.");
+      }
+      librarySelect.value = savedAuthoringCopyId;
+      libraryDelete.click();
+      const deletedFirDeadline = performance.now() + 10000;
+      while ([...librarySelect.options].some((option) =>
+        option.value === savedAuthoringCopyId) && performance.now() < deletedFirDeadline) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      if ([...librarySelect.options].some((option) =>
+        option.value === savedAuthoringCopyId)) {
+        throw new Error("The browser FIR authoring smoke could not remove its temporary local copy.");
+      }
+      return {
+        localCopySavedAndReopened: true,
+        portableShareRoundTrip: true,
+        unsavedClearRestoresSource: true,
+        savedCopyDeleted: true,
+      };
+    } finally {
+      window.removeEventListener(
+        "multifx-browser-preset-capture-request", captureAuthoringPreset,
+      );
+    }
+    };
+
     const fourXBypassed = await captureLocal(false, fourX);
     const fourXActive = await captureLocal(true, fourX);
     const fourXDifferenceRms = differenceRms(fourXActive, fourXBypassed);
+    let fourXDifferencePeak = 0;
+    for (let index = 0; index < fourXActive.length; index += 1) {
+      fourXDifferencePeak = Math.max(fourXDifferencePeak,
+        Math.abs(fourXActive[index] - fourXBypassed[index]));
+    }
+    const fourXBypassedRms = rms(fourXBypassed);
+    const fourXActiveRms = rms(fourXActive);
     const fourXFirstFrame = strongestFrame(fourXBypassed, 256,
       Math.min(reference.frames - 512, Math.floor(reference.frames * 0.45)));
     const fourXSecondFrame = strongestFrame(fourXBypassed,
@@ -35785,6 +36096,11 @@ async function runThreeBandDriveBrowserSmokeTest(
         readyMessages !== 0) {
       throw new Error(`The imported FIR changed 4x output or live-switch continuity: ${JSON.stringify({
         fourXDifferenceRms,
+        fourXDifferencePeak,
+        fourXBypassedRms,
+        fourXActiveRms,
+        firTapCount: threeBandDriveCabinetIR?.coefficients.length ?? 0,
+        firEnabled: threeBandDriveCabinetIREnabled,
         switchFrames: fourXSwitched.switchFrames,
         switchStep: fourXSwitchStep,
         transitionReferenceSteps: fourXTransitionReferenceSteps,
@@ -35896,6 +36212,7 @@ async function runThreeBandDriveBrowserSmokeTest(
         callbackLoad,
       })}`);
     }
+    const browserPresetAuthoring = await runBrowserFirPresetAuthoring();
     return {
       import: "synthetic local mono float32 WAV through the browser file importer",
       stagedDuringPlayback: true,
@@ -35932,6 +36249,7 @@ async function runThreeBandDriveBrowserSmokeTest(
             memoryAfterSwitches.wasmMemoryBytes,
       },
       callbackBudget: callbackLoad,
+      browserPresetAuthoring,
       presetPersistence: {
         schemaVersion: parsedPresetFir.schema_version,
         coefficientCount: parsedPresetFir.stages[0].cabinet_fir_coefficients.length,
@@ -36001,8 +36319,9 @@ async function runThreeBandDriveBrowserSmokeTest(
         !document.querySelector("[data-three-band-drive-note]")?.textContent
           .includes("not ToneGrid TRI-DRIVE parity") ||
         !document.querySelector("[data-three-band-drive-ir-note]")?.textContent
-          .includes("preset persistence") ||
-        !threeBandDriveCabinetIrFile || !threeBandDriveCabinetIrClear ||
+          .includes("Save loaded preset locally") ||
+        !threeBandDriveCabinetIrFile || !threeBandDriveCabinetIrAttach ||
+        !threeBandDriveCabinetIrClear ||
         !threeBandDriveCabinetIrStatus) {
       throw new Error("Three-Band Drive must expose bounded controls, qualified cabinet import, and its authored-design note.");
     }
@@ -36363,6 +36682,11 @@ async function runThreeBandDriveBrowserSmokeTest(
     for (const [sceneId, snapshot] of previousBrowserPresetEditSnapshots) {
       browserPresetEditSnapshots.set(sceneId, snapshot);
     }
+    browserPresetCabinetFirEdits.clear();
+    for (const [stageId, fir] of previousBrowserPresetCabinetFirEdits) {
+      browserPresetCabinetFirEdits.set(stageId, fir);
+    }
+    updateThreeBandDriveCabinetFirAttach();
     browserPresetActiveControllers = previousBrowserPresetActiveControllers;
     browserPresetControllerTransientValues.clear();
     for (const [effectId, transient] of

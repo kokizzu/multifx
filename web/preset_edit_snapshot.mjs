@@ -2,6 +2,38 @@ function clone(value) {
   return structuredClone(value);
 }
 
+export function applyBrowserPresetThreeBandDriveFirEdits(documentValue, edits) {
+  if (!documentValue || documentValue.format !== "multifx.preset" ||
+      !Number.isInteger(documentValue.schema_version) ||
+      documentValue.schema_version < 11 || !Array.isArray(documentValue.stages) ||
+      !(edits instanceof Map) || edits.size < 1) {
+    throw new Error("Browser Three-Band Drive FIR edit inputs are invalid.");
+  }
+  const result = clone(documentValue);
+  for (const [stageId, fir] of edits) {
+    const matches = result.stages.filter((candidate) => candidate?.id === stageId);
+    if (matches.length !== 1 || matches[0].effect_id !== "three-band-drive" ||
+        matches[0].effect_version !== 2) {
+      throw new Error("Three-Band Drive cabinet FIR edits require an existing v2 stage.");
+    }
+    const coefficients = fir?.coefficients;
+    const supportedCoefficients = Array.isArray(coefficients) ||
+      coefficients instanceof Float32Array;
+    if (!supportedCoefficients || coefficients.length < 1 ||
+        coefficients.length > 512 ||
+        Array.from(coefficients).some((value) =>
+          typeof value !== "number" || !Number.isFinite(value) ||
+          value < -16 || value > 16) ||
+        !Number.isSafeInteger(fir.sampleRateHz) ||
+        fir.sampleRateHz < 8000 || fir.sampleRateHz > 192000) {
+      throw new Error("Three-Band Drive FIR edits must contain 1–512 finite taps and an exact supported sample rate.");
+    }
+    matches[0].cabinet_fir_coefficients = Array.from(coefficients);
+    matches[0].cabinet_fir_sample_rate_hz = fir.sampleRateHz;
+  }
+  return result;
+}
+
 const CONTROLLER_SOURCE_PATTERN = /^expression\.(?:[1-9]|[1-5][0-9]|6[0-4])$/u;
 const CONTROLLER_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/u;
 

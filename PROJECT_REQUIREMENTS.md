@@ -316,6 +316,17 @@ latency, and memory reporting aligned across the interface and DSP.
   shares remain asset/controller-free and do not carry NAM stages or per-NAM
   values. This is a supported subset, not full graph editing or cross-host
   library parity.
+- Browser ThreeBandDrive v2 FIR import remains session-only until the user
+  explicitly attaches a local mono WAV to exactly one loaded schema-v11 preset
+  with one ThreeBandDrive effect-v2 stage. Enforce the existing 1 MiB, 1–512
+  finite-tap, and exact AudioContext-rate bounds before changing the preset edit;
+  do not normalize, trim, resample, upload, or mutate the loaded source. Keep
+  active playback and its current Worklet unchanged while attaching. Clear must
+  discard the unsaved attachment and restore the loaded stage's original taps,
+  base bypass, and scene enable values. The existing local-copy Save and
+  portable preset-share APIs must preserve the validated FIR data. This control
+  path adds 0% callback DSP and 0 fixed playback frames; browser callback CPU
+  remains unmeasured when the Worklet timer is too coarse.
 - The native personal NAM model library now has nine per-slot collections,
   exact whole-file SHA-256 identities, and hard bounds of 32 MiB per model, 128
   total published-or-staged entries, and 512 MiB across models, sidecars, and

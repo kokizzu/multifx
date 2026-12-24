@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  applyBrowserPresetThreeBandDriveFirEdits,
   insertBrowserPresetNamStage,
   insertBrowserPresetStage,
   mergeBrowserPresetEditSnapshots,
@@ -10,6 +11,35 @@ import {
   upsertBrowserPresetControllerAssignment,
   validateBrowserPresetControllerAssignments,
 } from "./preset_edit_snapshot.mjs";
+
+function firPresetFixture() {
+  return {
+    format: "multifx.preset",
+    schema_version: 11,
+    id: "fir-source-preset",
+    name: "FIR source preset",
+    revision: 1,
+    routing: { mode: "serial", input_layout: "stereo", output_layout: "stereo" },
+    tempo: { bpm: 120, sync: false },
+    quality: { profile: "balanced", oversampling: 1 },
+    output_dsp: { modulation: {}, delay: {}, reverb: {}, spread: {} },
+    stages: [{
+      id: "stage-three-band-drive",
+      effect_id: "three-band-drive",
+      effect_version: 2,
+      enabled: true,
+      parameters: [
+        { id: "low_mid_crossover_hz", type: "number", value: 180 },
+        { id: "custom_cabinet_ir_enabled", type: "boolean", value: false },
+      ],
+      cabinet_fir_coefficients: [],
+      cabinet_fir_sample_rate_hz: 0,
+    }],
+    assets: [],
+    controllers: [],
+    scenes: [{ id: "scene-one", name: "Scene One", overrides: [] }],
+  };
+}
 
 function fixture() {
   return {
@@ -547,4 +577,44 @@ test("removes an assignment explicitly and when its target stage is removed", ()
   const removedStage = removeBrowserPresetStage(source, "stage-grunt-boost");
   assert.deepEqual(removedStage.controllers, []);
   assert.deepEqual(source.controllers, [assignment]);
+});
+
+test("attaches exact-rate bounded Three-Band Drive FIR data to a copied v2 preset", () => {
+  const source = firPresetFixture();
+  const original = structuredClone(source);
+  const coefficients = new Float32Array([0.75, -0.25, 0.0625]);
+  const result = applyBrowserPresetThreeBandDriveFirEdits(source, new Map([
+    ["stage-three-band-drive", { coefficients, sampleRateHz: 48000 }],
+  ]));
+  const stage = result.stages[0];
+  assert.deepEqual(stage.cabinet_fir_coefficients, [0.75, -0.25, 0.0625]);
+  assert.equal(stage.cabinet_fir_sample_rate_hz, 48000);
+  assert.equal(stage.parameters.find((parameter) =>
+    parameter.id === "custom_cabinet_ir_enabled").value, false);
+  assert.deepEqual(source, original);
+  assert.deepEqual(source.stages[0].cabinet_fir_coefficients, []);
+});
+
+test("rejects FIR attachment to unsupported stages and invalid imported payloads", () => {
+  const source = firPresetFixture();
+  const cases = [
+    ["missing", { coefficients: new Float32Array([1]), sampleRateHz: 48000 }],
+    ["stage-three-band-drive", { coefficients: new Float32Array(), sampleRateHz: 0 }],
+    ["stage-three-band-drive", { coefficients: new Float32Array(513), sampleRateHz: 48000 }],
+    ["stage-three-band-drive", { coefficients: [NaN], sampleRateHz: 48000 }],
+    ["stage-three-band-drive", { coefficients: new Float32Array([1]), sampleRateHz: 48000.5 }],
+    ["stage-three-band-drive", { coefficients: new Float32Array([1]), sampleRateHz: 7999 }],
+  ];
+  for (const [stageId, fir] of cases) {
+    assert.throws(() => applyBrowserPresetThreeBandDriveFirEdits(source, new Map([
+      [stageId, fir],
+    ])));
+  }
+  const unsupported = structuredClone(source);
+  unsupported.stages[0].effect_version = 1;
+  assert.throws(() => applyBrowserPresetThreeBandDriveFirEdits(unsupported, new Map([
+    ["stage-three-band-drive", {
+      coefficients: new Float32Array([1]), sampleRateHz: 48000,
+    }],
+  ])), /v2/u);
 });
