@@ -4,29 +4,29 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "a3c045dec27cbd06455b24c5647240d527a6886c",
+  "previous_checkpoint_commit": "ab20a28d7f48958d993b1126ee99cd38b74a8d29",
   "latest_audit": {
-    "name": "ToneGrid-inspired Android Oboe paired session recording",
+    "name": "ThreeBandDrive custom FIR reference-delay alignment",
     "date": "2026-12-24",
-    "category": "Android Oboe session recording",
-    "feature": "Add an opt-in callback decorator for paired dry-input and final-processed-output session capture around the existing Android Float32 processor.",
+    "category": "ThreeBandDrive custom FIR latency and phase qualification",
+    "feature": "Align Low, block-Mix dry, and bypass to the accepted custom FIR's rounded integer group delay estimated at the fixed 180 Hz Low/Mid reference.",
     "source_revision": {
-      "multifx_base": "737580a89f013c3feb147d0c9464668b8702c5bf",
-      "implementation_commit": "a3c045dec27cbd06455b24c5647240d527a6886c",
-      "android_application": "No Android application/Gradle project or installed NDK compiler is present in this checkout."
+      "fir_core_commit": "6be694e22a7b159ad58969a9a09362d54da75552",
+      "alignment_follow_up_commit": "ab20a28d7f48958d993b1126ee99cd38b74a8d29",
+      "upstream_base_before_follow_up": "0929eb50ac5c4766860b454317caae1a279b4b27"
     },
-    "project_controls": "AndroidSessionRecordingProcessor decorates the existing Float32 graph callback. On the control thread, start_recording lazily allocates the bounded paired recorder and starts its background writer; the idle wrapper has no recorder ring or writer storage. The callback captures aligned Float32 input and final graph output, before the existing final PCM endpoint encode. It publishes aligned PCM16 WAV pairs, a schema-v2 take manifest without a tone snapshot, and a schema-v1 Guitar 1 project, with the shared 300-second take cap. No effect stage or per-effect ADC/DAC conversion is added.",
     "verification": {
-      "automated": "Six make -s test-android-audio-boundary runs pass CTest 1/1 and all 9 callback cases; each checks the actual PCM16 bridge, aligned dry/wet WAV and metadata, zero idle ring storage, and zero callback allocations. make -s test-docs verifies 325 source requirements / 354 tracked rows. research-state.json parses and git diff --check passes.",
-      "callback_cost_and_storage": "Six Release runs each measure 480 Float32 callbacks at 48 kHz stereo/128 frames against a matched non-recording bridge. Baseline/capture p95 pairs are 240/940, 390/1670, 260/1080, 400/1650, 240/1110, and 230/1020 ns. Median baseline/capture p95 is 250/1095 ns; median added p95 is 845 ns (0.03169% of a 2.667 ms callback budget), with median whole capture p95 1095 ns (0.04106%). All runs capture 63,488 frames with zero allocations, drops, or deadline misses. Fixed recorder storage is 1,105,920 B. This measures host-side recorder-copy overhead with a test processor, not Android device CPU or full-chain DSP cost."
+      "native": "make -s test-three-band-drive verifies the two-frame symmetric-FIR reference, Low alignment, loaded-disabled latency, block-Mix dry, bypass, and FIR+4x latency; unsupported negative or undefined reference delay preserves the accepted FIR. Processing allocates no memory.",
+      "browser_and_windows": "make -s web-test-three-band-drive passes on HeadlessChrome 151 with local Guitar-TECHS stereo DI; existing 4x 50% block Mix maximum absolute error is 1.4901161193847656e-8. Browser test does not load the custom FIR. make -s test-windows-three-band-drive passes the portable WASAPI processor at 8,648 B, 12 frames, 1.398% p95 of the 2.667 ms budget, zero allocations, and 0/4,096 misses. make -s windows-cross-build links 157 MinGW targets; no physical Windows endpoint or FIR import is tested.",
+      "performance_and_memory": "Three Ryzen 9 5950X Release runs, 48 kHz stereo/128 frames, 3,000 warm-ups and 20,000 callbacks/profile: default 8,648 B, two-frame 512-tap fixture 8,888 B, zero callback allocations and misses. p95 budget use is 0.2858–0.3446% loaded-disabled, 5.1586–5.7951% active FIR, and 6.7536–7.8239% for 4x plus active FIR. Browser callback CPU is unmeasured."
     },
     "remaining": [
-      "No Android app project exists to wire the wrapper to a record button, permission/foreground-service lifecycle, file-location UI, Oboe/NDK build, or APK; an Android app project and toolchain are required to finish this integration.",
-      "Run physical Android routing/performance, Windows endpoint, and JACK/PipeWire checks; complete the separate full tone-graph/asset restore design."
+      "Add strict mono IR parsing, off-callback preparation and safe prepared replacement; persist FIR state and expose supported controls in browser/WASM and Windows, then Linux and Android.",
+      "Evaluate fractional-sample and frequency-dependent phase behavior before claiming full-band phase correction; physical playback and listening remain manual."
     ],
-    "qualification": "The callback copies the shared Float32 graph input/output to the shared recorder ring; no file I/O, sample conversion, locking, or allocation runs in the audio callback. Portable native Oboe-stub tests do not establish Android app integration, physical route behavior, or target-device timing.",
-    "implementation_commit": "a3c045dec27cbd06455b24c5647240d527a6886c",
-    "status": "Published on kokizzu/multifx main and verified at zero ahead/behind. Native Oboe-stub recording and docs checks pass; Android app/toolchain/device integration and other physical endpoint checks remain open."
+    "qualification": "Reference alignment compensates only the rounded integer group delay estimated at 180 Hz. Frequency-dependent and fractional-sample phase are not corrected. Existing browser and Windows tests validate their current 4x path, not custom FIR import or control. All effect processing remains in the shared Float32 chain with endpoint conversion at existing host boundaries.",
+    "implementation_commit": "ab20a28d7f48958d993b1126ee99cd38b74a8d29",
+    "status": "Native alignment implementation is commit ab20a28d7f48958d993b1126ee99cd38b74a8d29. Automated native, local-guitar browser, portable WASAPI, MinGW, and measured performance checks pass; publication status is recorded in the task checklist. User-facing FIR import, safe live replacement, persistence, and host controls remain open."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
@@ -3647,24 +3647,24 @@
         "default": "disabled; existing Low/Mid/High behavior unchanged",
         "processing_position": "shaped Mid+High sum; Low remains outside FIR",
         "enable_disable_transition_ms": 10,
-        "native_effect_state_bytes": 7920,
+        "native_effect_state_bytes": 8648,
         "fixed_audio_block_buffer_bytes": 0,
         "coefficient_replacement": "only while processing is stopped; no live concurrent replacement guarantee",
-        "phase_alignment": "arbitrary FIR phase/group delay is not aligned with Low/dry",
+        "phase_alignment": "group delay is estimated at the fixed 180 Hz Low/Mid reference and rounded to the nearest frame; Low, block-Mix dry, and bypass are aligned there, while frequency-dependent phase remains uncompensated",
         "browser_wasm": "no loader, UI, or saved-preset integration",
         "windows": "no custom-IR loader or UI integration",
         "linux_android": "no live-host integration"
       },
       "verification": {
         "native": "make -s test-three-band-drive passes coefficient count and magnitude bounds, non-finite rejection, preservation of the prior IR on invalid replacement, scalar stereo reference, chunk invariance, default-off bit-identical output, bypass/re-enable continuity, and zero process allocations.",
-        "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 20,000 callbacks, callback budget 2.667 ms. 512 taps: state 7,920 B; p50/p95/p99/p99.9/max = 3.253/4.044/4.286/5.002/7.400% of budget. 4x plus 512 taps: p50/p95/p99/p99.9/max = 5.259/5.651/6.655/7.976/65.355%; latest maximum 1.743 ms. Both profiles report zero processing allocations and 0/20,000 deadline misses. The combined maximum is an outlier, but remains below the callback deadline. These desktop measurements are not target-device guarantees.",
+        "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 20,000 callbacks, callback budget 2.667 ms. The original pre-alignment checkpoint measured 512 taps at 7,920 B; p50/p95/p99/p99.9/max = 3.253/4.044/4.286/5.002/7.400% of budget. 4x plus 512 taps measured 5.259/5.651/6.655/7.976/65.355%; the 1.743 ms maximum was below the callback deadline. The 2026-12-24 alignment follow-up allocates 240 B for a two-frame 512-tap fixture: across three runs, p95 is 0.2858–0.3446% loaded but disabled, 5.1586–5.7951% active, and 6.7536–7.8239% for 4x+active FIR. All follow-up profiles have zero callback allocations and 0/20,000 misses. These desktop measurements are not target-device guarantees.",
+        "alignment_follow_up_2026_12_24": "make -s test-three-band-drive verifies the two-frame symmetric-FIR reference, Low alignment, loaded-disabled latency, block-Mix dry, bypass, and FIR+4x latency; unsupported negative/undefined reference delay preserves the prior FIR. make -s web-test-three-band-drive passes HeadlessChrome 151 with local Guitar-TECHS stereo DI; the existing 4x 50% block Mix matches 0.5 x 12-frame-delayed dry + 0.5 x wet within 1.4901161193847656e-8, with 8,420 B effect state and 103,907,600/120,848,384 B chain/WASM memory. Browser test does not load the custom FIR. make -s test-windows-three-band-drive passes the portable WASAPI processor at 8,648 B, 12 frames and 1.398% p95 of the 2.667 ms deadline, with zero allocations and 0/4,096 misses; make -s windows-cross-build links 157 MinGW targets. Windows checks do not expose or test a custom FIR loader. Browser callback CPU remains unmeasured.",
         "audio_boundary": "The FIR consumes and produces the existing shared Float32 stream. It adds no per-effect ADC/DAC, PCM conversion, or block-format boundary; endpoint conversion stays at host capture/render edges.",
         "implementation_commit": "6be694e22a7b159ad58969a9a09362d54da75552"
       },
       "remaining": [
         "Add strict local mono IR file parsing, format/rate/content validation, off-callback preparation, and an atomic prepared replacement path that preserves the active IR on failure.",
-        "Measure arbitrary FIR phase/group delay and provide phase/latency alignment for Low, block-Mix dry, and any bypass path before enabling the integrated cabinet by default.",
-        "Add the fixed seven-band post-EQ after the band sum, with flat defaults and gapless parameter updates.",
+        "The implemented group-delay alignment is only a rounded integer delay at 180 Hz; evaluate frequency-dependent and fractional-sample phase behavior before claiming full-band phase correction.",
         "Integrate and persist supported ThreeBandDrive FIR/post-EQ controls in native, browser/WASM, Windows, Linux, and Android routes; measure each host and transition overlap.",
         "Manual physical endpoint playback, listening, and sustained target-device timing remain separate from automated verification."
       ],
@@ -3674,7 +3674,7 @@
       ],
       "qualification": "The source 512-tap FIR behavior is on unmerged ToneGrid feature/bassv1 and is not pinned ToneGrid main behavior. This independently written native core does not reproduce ToneGrid DSP, implementation, controls, or sound. ToneGrid application code is AGPL-3.0-only and its bundled content has separate terms; no source code or assets were copied.",
       "implementation_commit": "6be694e22a7b159ad58969a9a09362d54da75552",
-      "status": "The native ThreeBandDrive custom-cabinet FIR core is published in 6be694e22a7b159ad58969a9a09362d54da75552. It stores 1–512 finite mono taps in fixed capacity, rejects coefficients outside ±16 without replacing the previous IR, is disabled by default, warms history while bypassed, and ramps enable/disable over 10 ms. It filters only the shaped Mid+High sum; the Low band remains outside the FIR. At 48 kHz stereo/128 frames, 20,000 callbacks use 4.044% p95 of a 2.667 ms callback budget at 512 taps and 5.651% with 4x plus FIR; effect state is 7,920 B, with zero callback allocations and deadline misses. The latest combined maximum is 65.355% of budget (1.743 ms), below the 2.667 ms deadline. No ToneGrid code/assets or DSP/sound parity are claimed. This is native core only: file loading, prepared live IR replacement, phase alignment, post-EQ, UI, saved state, browser/WASM, Windows, Linux, and Android routes remain open."
+      "status": "The native ThreeBandDrive custom-cabinet FIR core is published in 6be694e22a7b159ad58969a9a09362d54da75552. It stores 1–512 finite mono taps in fixed capacity, rejects coefficients outside ±16 without replacing the previous IR, is disabled by default, warms history while bypassed, and ramps enable/disable over 10 ms. The 2026-12-24 follow-up adds rounded integer group-delay alignment at the 180 Hz Low/Mid reference for Low, block-Mix dry, and bypass; it does not correct frequency-dependent phase. Focused native, local-Guitar-TECHS browser/WASM, portable WASAPI, and 157-target MinGW checks pass. The default object reports 8,648 B; the tested two-frame 512-tap fixture reports 8,888 B. Three Release runs show zero allocations/misses and p95 ranges of 0.2858–0.3446% for loaded-disabled, 5.1586–5.7951% for active FIR, and 6.7536–7.8239% for 4x plus active FIR. User-facing file loading, off-callback prepared live replacement, persistence, browser/Windows controls, Linux/Android routes, and physical listening remain open. No ToneGrid code/assets or DSP/sound parity are claimed."
     },
     {
       "name": "ToneGrid TRI-DRIVE-inspired aligned 4x Mid/High oversampling",
@@ -18669,19 +18669,42 @@
       "feature": "Add an opt-in callback decorator for paired dry-input and final-processed-output capture around the existing Android Float32 processor.",
       "implementation_commit": "a3c045dec27cbd06455b24c5647240d527a6886c",
       "status": "Published and verified on upstream main. The Oboe-stub callback suite passes 9/9 cases, including aligned PCM16 WAVs plus v2 manifest/v1 project, zero idle ring storage, and zero callback allocations. Six Release runs report median added p95 845 ns (0.03169% of a 2.667 ms callback budget), zero drops and deadline misses, and 1,105,920 B fixed recorder storage. No Android app project, NDK build, permissions/lifecycle UI, or physical-device test is available."
+    },
+    {
+      "name": "ThreeBandDrive custom FIR reference-delay alignment",
+      "date": "2026-12-24",
+      "category": "ThreeBandDrive custom FIR latency and phase qualification",
+      "source_revision": {
+        "fir_core_commit": "6be694e22a7b159ad58969a9a09362d54da75552",
+        "alignment_follow_up_commit": "ab20a28d7f48958d993b1126ee99cd38b74a8d29",
+        "upstream_base_before_follow_up": "0929eb50ac5c4766860b454317caae1a279b4b27"
+      },
+      "feature": "Align Low, block-Mix dry, and bypass to the custom FIR's rounded integer group delay estimated at the fixed 180 Hz Low/Mid reference.",
+      "verification": {
+        "native": "make -s test-three-band-drive verifies a two-frame symmetric-FIR reference, Low alignment, loaded-disabled latency, block-Mix dry, bypass, and FIR+4x latency; unsupported negative or undefined reference delay preserves the accepted FIR, with zero processing allocations.",
+        "browser_and_windows": "HeadlessChrome 151 make -s web-test-three-band-drive passes with local Guitar-TECHS stereo DI; existing 4x 50% block Mix maximum absolute error is 1.4901161193847656e-8. The browser check does not load FIR. make -s test-windows-three-band-drive passes at 8,648 B, 12 frames, 1.398% p95, zero allocations and 0/4,096 misses. make -s windows-cross-build links 157 MinGW targets; no physical Windows route or FIR loader is tested.",
+        "performance_and_memory": "Three Ryzen 9 5950X Release runs at 48 kHz stereo/128 frames report 8,648 B default and 8,888 B with the two-frame fixture. Across 20,000 callbacks/profile, zero allocations and misses; p95 budget use is 0.2858–0.3446% loaded-disabled, 5.1586–5.7951% active FIR, and 6.7536–7.8239% for 4x plus active FIR. Browser callback CPU is unmeasured."
+      },
+      "remaining": [
+        "Add strict mono IR parsing, off-callback preparation and safe prepared replacement; persist FIR state and expose supported controls in browser/WASM, Windows, Linux, and Android.",
+        "Evaluate fractional-sample and frequency-dependent phase behavior before claiming full-band phase correction; physical playback and listening remain manual."
+      ],
+      "qualification": "The reference aligns only the rounded integer group delay estimated at 180 Hz; frequency-dependent and fractional-sample phase are not corrected. Existing browser and Windows tests validate their current 4x routes, not custom FIR import or control.",
+      "implementation_commit": "ab20a28d7f48958d993b1126ee99cd38b74a8d29",
+      "status": "Validated code and evidence are committed as ab20a28d7f48958d993b1126ee99cd38b74a8d29. Native, local-guitar browser, portable WASAPI, MinGW, and benchmark checks pass; the task checklist records normal-push and upstream verification separately."
     }
   ],
   "previous_checkpoint": {
-    "name": "ToneGrid-inspired Linux/JACK paired session recording",
-    "date": "2026-12-24",
-    "category": "Linux/JACK session recording",
-    "status": "Linux/JACK implementation 9880afd84d74311b3ffd3ba28e372b73e6759921 is published on upstream main; Linux host, local-guitar graph-switch capture, MinGW, and docs/research checks pass. Physical JACK/PipeWire, Windows endpoint, Android app/device, and full tone-graph checks remain open."
-  },
-  "current_checkpoint": {
     "name": "ToneGrid-inspired Android Oboe paired session recording",
     "date": "2026-12-24",
     "category": "Android Oboe session recording",
     "status": "Implementation a3c045dec27cbd06455b24c5647240d527a6886c is published on upstream main. Native Oboe-stub callback tests pass 9/9; six Release runs show median added recorder-copy p95 of 845 ns (0.03169% of deadline), zero allocations/drops/misses, and 1,105,920 B fixed storage. Android app, NDK/APK, permissions/lifecycle, and physical-device integration remain open."
+  },
+  "current_checkpoint": {
+    "name": "ThreeBandDrive custom FIR reference-delay alignment",
+    "date": "2026-12-24",
+    "category": "ThreeBandDrive custom FIR latency and phase qualification",
+    "status": "Implementation ab20a28d7f48958d993b1126ee99cd38b74a8d29 aligns Low, block-Mix dry, and bypass to the rounded integer FIR group delay at 180 Hz; it does not correct frequency-dependent or fractional phase. Native, browser/WASM existing 4x Mix, portable WASAPI, and 157-target MinGW checks pass. User-facing FIR import, safe prepared replacement, persistence, and host controls remain open."
   },
   "next_research": [
     {
@@ -20849,24 +20872,24 @@
         "default": "disabled; existing Low/Mid/High behavior unchanged",
         "processing_position": "shaped Mid+High sum; Low remains outside FIR",
         "enable_disable_transition_ms": 10,
-        "native_effect_state_bytes": 7920,
+        "native_effect_state_bytes": 8648,
         "fixed_audio_block_buffer_bytes": 0,
         "coefficient_replacement": "only while processing is stopped; no live concurrent replacement guarantee",
-        "phase_alignment": "arbitrary FIR phase/group delay is not aligned with Low/dry",
+        "phase_alignment": "group delay is estimated at the fixed 180 Hz Low/Mid reference and rounded to the nearest frame; Low, block-Mix dry, and bypass are aligned there, while frequency-dependent phase remains uncompensated",
         "browser_wasm": "no loader, UI, or saved-preset integration",
         "windows": "no custom-IR loader or UI integration",
         "linux_android": "no live-host integration"
       },
       "verification": {
         "native": "make -s test-three-band-drive passes coefficient count and magnitude bounds, non-finite rejection, preservation of the prior IR on invalid replacement, scalar stereo reference, chunk invariance, default-off bit-identical output, bypass/re-enable continuity, and zero process allocations.",
-        "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 20,000 callbacks, callback budget 2.667 ms. 512 taps: state 7,920 B; p50/p95/p99/p99.9/max = 3.253/4.044/4.286/5.002/7.400% of budget. 4x plus 512 taps: p50/p95/p99/p99.9/max = 5.259/5.651/6.655/7.976/65.355%; latest maximum 1.743 ms. Both profiles report zero processing allocations and 0/20,000 deadline misses. The combined maximum is an outlier, but remains below the callback deadline. These desktop measurements are not target-device guarantees.",
+        "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 20,000 callbacks, callback budget 2.667 ms. The original pre-alignment checkpoint measured 512 taps at 7,920 B; p50/p95/p99/p99.9/max = 3.253/4.044/4.286/5.002/7.400% of budget. 4x plus 512 taps measured 5.259/5.651/6.655/7.976/65.355%; the 1.743 ms maximum was below the callback deadline. The 2026-12-24 alignment follow-up allocates 240 B for a two-frame 512-tap fixture: across three runs, p95 is 0.2858–0.3446% loaded but disabled, 5.1586–5.7951% active, and 6.7536–7.8239% for 4x+active FIR. All follow-up profiles have zero callback allocations and 0/20,000 misses. These desktop measurements are not target-device guarantees.",
+        "alignment_follow_up_2026_12_24": "make -s test-three-band-drive verifies the two-frame symmetric-FIR reference, Low alignment, loaded-disabled latency, block-Mix dry, bypass, and FIR+4x latency; unsupported negative/undefined reference delay preserves the prior FIR. make -s web-test-three-band-drive passes HeadlessChrome 151 with local Guitar-TECHS stereo DI; the existing 4x 50% block Mix matches 0.5 x 12-frame-delayed dry + 0.5 x wet within 1.4901161193847656e-8, with 8,420 B effect state and 103,907,600/120,848,384 B chain/WASM memory. Browser test does not load the custom FIR. make -s test-windows-three-band-drive passes the portable WASAPI processor at 8,648 B, 12 frames and 1.398% p95 of the 2.667 ms deadline, with zero allocations and 0/4,096 misses; make -s windows-cross-build links 157 MinGW targets. Windows checks do not expose or test a custom FIR loader. Browser callback CPU remains unmeasured.",
         "audio_boundary": "The FIR consumes and produces the existing shared Float32 stream. It adds no per-effect ADC/DAC, PCM conversion, or block-format boundary; endpoint conversion stays at host capture/render edges.",
         "implementation_commit": "6be694e22a7b159ad58969a9a09362d54da75552"
       },
       "remaining": [
         "Add strict local mono IR file parsing, format/rate/content validation, off-callback preparation, and an atomic prepared replacement path that preserves the active IR on failure.",
-        "Measure arbitrary FIR phase/group delay and provide phase/latency alignment for Low, block-Mix dry, and any bypass path before enabling the integrated cabinet by default.",
-        "Add the fixed seven-band post-EQ after the band sum, with flat defaults and gapless parameter updates.",
+        "The implemented group-delay alignment is only a rounded integer delay at 180 Hz; evaluate frequency-dependent and fractional-sample phase behavior before claiming full-band phase correction.",
         "Integrate and persist supported ThreeBandDrive FIR/post-EQ controls in native, browser/WASM, Windows, Linux, and Android routes; measure each host and transition overlap.",
         "Manual physical endpoint playback, listening, and sustained target-device timing remain separate from automated verification."
       ],
@@ -20876,7 +20899,7 @@
       ],
       "qualification": "The source 512-tap FIR behavior is on unmerged ToneGrid feature/bassv1 and is not pinned ToneGrid main behavior. This independently written native core does not reproduce ToneGrid DSP, implementation, controls, or sound. ToneGrid application code is AGPL-3.0-only and its bundled content has separate terms; no source code or assets were copied.",
       "implementation_commit": "6be694e22a7b159ad58969a9a09362d54da75552",
-      "status": "The native ThreeBandDrive custom-cabinet FIR core is published in 6be694e22a7b159ad58969a9a09362d54da75552. It stores 1–512 finite mono taps in fixed capacity, rejects coefficients outside ±16 without replacing the previous IR, is disabled by default, warms history while bypassed, and ramps enable/disable over 10 ms. It filters only the shaped Mid+High sum; the Low band remains outside the FIR. At 48 kHz stereo/128 frames, 20,000 callbacks use 4.044% p95 of a 2.667 ms callback budget at 512 taps and 5.651% with 4x plus FIR; effect state is 7,920 B, with zero callback allocations and deadline misses. The latest combined maximum is 65.355% of budget (1.743 ms), below the 2.667 ms deadline. No ToneGrid code/assets or DSP/sound parity are claimed. This is native core only: file loading, prepared live IR replacement, phase alignment, post-EQ, UI, saved state, browser/WASM, Windows, Linux, and Android routes remain open."
+      "status": "The native ThreeBandDrive custom-cabinet FIR core is published in 6be694e22a7b159ad58969a9a09362d54da75552. It stores 1–512 finite mono taps in fixed capacity, rejects coefficients outside ±16 without replacing the previous IR, is disabled by default, warms history while bypassed, and ramps enable/disable over 10 ms. The 2026-12-24 follow-up adds rounded integer group-delay alignment at the 180 Hz Low/Mid reference for Low, block-Mix dry, and bypass; it does not correct frequency-dependent phase. Focused native, local-Guitar-TECHS browser/WASM, portable WASAPI, and 157-target MinGW checks pass. The default object reports 8,648 B; the tested two-frame 512-tap fixture reports 8,888 B. Three Release runs show zero allocations/misses and p95 ranges of 0.2858–0.3446% for loaded-disabled, 5.1586–5.7951% for active FIR, and 6.7536–7.8239% for 4x plus active FIR. User-facing file loading, off-callback prepared live replacement, persistence, browser/Windows controls, Linux/Android routes, and physical listening remain open. No ToneGrid code/assets or DSP/sound parity are claimed."
     },
     {
       "name": "ToneGrid TRI-DRIVE-inspired aligned 4x Mid/High oversampling",

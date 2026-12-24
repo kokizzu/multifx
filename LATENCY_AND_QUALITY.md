@@ -8841,3 +8841,50 @@ callback CPU, or manufacturer DSP utilization.
 
 Physical Windows playback, human listening, exact Stadium/firmware behavior,
 and sustained target-device CPU/timing remain manual or unknown.
+
+## ThreeBandDrive custom FIR reference-delay alignment (2026-12-24)
+
+The native custom FIR now estimates group delay at the fixed 180 Hz Low/Mid
+reference and rounds that estimate to the nearest sample. It applies the delay
+to Low and to the block-Mix dry and bypass paths, keeping the existing 1x and
+4x paths additive. A five-tap symmetric FIR test verifies its two-frame delay;
+unsupported negative or undefined delay at the reference is rejected without
+replacing a previously loaded FIR. This is reference-frequency latency
+alignment, not full-band phase correction: phase and group delay may vary at
+other frequencies, and fractional-sample alignment is not implemented.
+
+The caller must set or clear coefficients while processing is stopped. The
+setter prepares the Low and dry-history vectors before audio resumes; processing
+does not allocate. There is still no file parser, off-callback prepared live
+replacement, user-facing FIR import, or FIR persistence/control in browser,
+Windows, Linux, or Android. The browser test below validates the existing 4x
+50% block-Mix path, not custom FIR loading. The Windows processor test likewise
+does not provide a Windows IR loader or control.
+
+`make -s test-three-band-drive` passes the custom-FIR reference convolution,
+Low alignment, loaded-disabled latency, block-Mix dry alignment, bypass, and
+combined FIR+4x delay checks. It also verifies that unsupported replacement
+preserves the accepted FIR and that callback processing allocates no memory.
+`make -s test-windows-three-band-drive` passes the portable WASAPI test; its
+48 kHz stereo/128-frame 4x profile reports 8,648 B, 12 frames, 1.398% p95 of
+the 2.667 ms callback budget, and zero allocations or 4,096-callback deadline
+misses. `make -s windows-cross-build` links all 157 MinGW targets. Those Windows
+checks do not test custom FIR import or physical Windows playback.
+
+The HeadlessChrome 151 `make -s web-test-three-band-drive` run uses the local
+prerecorded Guitar-TECHS stereo DI at 48 kHz. Its 50% 4x block Mix matches
+0.5 × 12-frame-delayed dry plus 0.5 × 4x wet within 1.4901161193847656e-8
+maximum absolute error. The same Worklet stays audible through on/off switches
+and browser callback CPU remains unmeasured. This validates the 4x dry path,
+not browser FIR support.
+
+Three Ryzen 9 5950X Release benchmark runs use 48 kHz stereo, 128-frame blocks
+(2.667 ms budget), 3,000 warm-ups, and 20,000 callbacks per profile. Every
+profile recorded zero allocations and deadline misses. The 512-tap fixture has
+two frames of estimated group delay; dynamic delay/history storage increases
+the fixed effect report by 240 B (8,648 to 8,888 B). Processor p95 use across
+the three runs was 0.2333–0.2415% for the default 1x path, 0.2858–0.3446% for
+a loaded but disabled FIR, 5.1586–5.7951% for an active 512-tap FIR, and
+6.7536–7.8239% for 4x plus active FIR. At 4x, FIR and oversampling latency
+combine to 14 frames (0.292 ms at 48 kHz). These are isolated desktop
+processor measurements, not whole-chain or target-device estimates.
