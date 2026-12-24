@@ -34,6 +34,30 @@ pp. 39–40.
 
 ## Helix Stadium XL
 
+### Mutant Filter hardware vs Native scope (v1.5 source refresh, 2026-12-24)
+
+The current [Helix Stadium model catalogue](https://line6.com/helix-stadium-models/)
+still lists Mutant Filter in Mono and Stereo variants, based on the Musitronics
+Mu-Tron III, first appearing in firmware 1.0. The [Stadium Owner's Manual
+v1.5](https://manuals.line6.com/en/helix-stadium/v1.5) identifies firmware
+version 1.5; its [Effects page](https://manuals.line6.com/en/helix-stadium/v1.5/effect-blocks)
+has category-level descriptions and common controls, but no Mutant Filter
+parameter table. Its common Sidechain entry is for Dynamics models except
+Feedbacker and does not name Mutant Filter.
+
+The separate [Helix Stadium Native v1.5 Effects manual](https://manuals.line6.com/helix-stadium-native/v1.5/effect-blocks)
+explicitly gives Mutant Filter, Mystery Filter, and Autofilter a Sidechain
+On/Off control for DAW audio, aux, or bus routing. This is plugin-specific
+evidence and does not establish a hardware control. The [Stadium 1.5 release
+notes](https://kb.line6.com/helix-stadium-1-5-release-notes), released
+2026-12-15, name Reel Distorted and Brit Viceroy as new effects and do not
+mention a Mutant Filter change. The current sources still provide no exact
+hardware control table, numeric ranges/defaults, DSP cost, or latency; installed
+firmware on any device is unknown. Mu-Tron III controls and Native Sidechain
+behavior must not be copied into the Stadium hardware specification. The
+existing project-authored Mutant Filter role remains separate from vendor
+settings or sound parity.
+
 ### Global TAP modulation reset — Chorus coverage (2026-12-15)
 
 The live Helix Stadium Effects manual selector reads `v1.4 Rev D / v1.3 Rev B / v1.2`. Its common Speed/Rate entry says one TAP press resets modulation in LFO-based effects and gives tremolos and rotary speakers as examples. The manual also lists Chorus in the Modulation category, but does not explicitly name Chorus as a TAP target or specify its reset phase. It publishes no phase angle or numeric setting, and installed firmware is unknown. [Effects manual, Common Effect Parameters](https://manuals.line6.com/en/helix-stadium/live/effect-blocks)

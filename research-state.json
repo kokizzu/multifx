@@ -6,27 +6,26 @@
   "workflow": "flagship-effects-categorized",
   "previous_checkpoint_commit": "ab20a28d7f48958d993b1126ee99cd38b74a8d29",
   "latest_audit": {
-    "name": "ThreeBandDrive custom FIR reference-delay alignment",
+    "name": "Line 6 Helix Stadium Mutant Filter v1.5 hardware vs Native source recheck",
     "date": "2026-12-24",
-    "category": "ThreeBandDrive custom FIR latency and phase qualification",
-    "feature": "Align Low, block-Mix dry, and bypass to the accepted custom FIR's rounded integer group delay estimated at the fixed 180 Hz Low/Mid reference.",
+    "category": "Filter / wah documentation-limited source audit",
+    "feature": "Refresh exact-model Mutant Filter controls and Sidechain scope against the latest Stadium hardware and Native manuals.",
     "source_revision": {
-      "fir_core_commit": "6be694e22a7b159ad58969a9a09362d54da75552",
-      "alignment_follow_up_commit": "ab20a28d7f48958d993b1126ee99cd38b74a8d29",
-      "upstream_base_before_follow_up": "0929eb50ac5c4766860b454317caae1a279b4b27"
+      "hardware_manual": "Helix Stadium Owner's Manual and Effects page v1.5; installed device firmware unknown.",
+      "native_manual": "Helix Stadium Native Effect Blocks manual v1.5.",
+      "model_catalogue": "Current catalogue checked 2026-12-24; Mutant Filter is Mono/Stereo, based on Mu-Tron III, first appearing in 1.0.",
+      "release_notes": "Helix Stadium 1.5 released 2026-12-15."
     },
     "verification": {
-      "native": "make -s test-three-band-drive verifies the two-frame symmetric-FIR reference, Low alignment, loaded-disabled latency, block-Mix dry, bypass, and FIR+4x latency; unsupported negative or undefined reference delay preserves the accepted FIR. Processing allocates no memory.",
-      "browser_and_windows": "make -s web-test-three-band-drive passes on HeadlessChrome 151 with local Guitar-TECHS stereo DI; existing 4x 50% block Mix maximum absolute error is 1.4901161193847656e-8. Browser test does not load the custom FIR. make -s test-windows-three-band-drive passes the portable WASAPI processor at 8,648 B, 12 frames, 1.398% p95 of the 2.667 ms budget, zero allocations, and 0/4,096 misses. make -s windows-cross-build links 157 MinGW targets; no physical Windows endpoint or FIR import is tested.",
-      "performance_and_memory": "Three Ryzen 9 5950X Release runs, 48 kHz stereo/128 frames, 3,000 warm-ups and 20,000 callbacks/profile: default 8,648 B, two-frame 512-tap fixture 8,888 B, zero callback allocations and misses. p95 budget use is 0.2858–0.3446% loaded-disabled, 5.1586–5.7951% active FIR, and 6.7536–7.8239% for 4x plus active FIR. Browser callback CPU is unmeasured."
+      "sources": "The hardware v1.5 manual has no Mutant Filter table; common Sidechain covers Dynamics except Feedbacker and does not name Mutant Filter. Native v1.5 separately names filter Sidechain On/Off for Mutant Filter, Mystery Filter, and Autofilter. The 1.5 release notes name Reel Distorted and Brit Viceroy as new effects and do not mention Mutant Filter.",
+      "repository": "Documentation-only source refresh. Existing project Mutant Filter native/browser/WASM, Windows build, and benchmark evidence remains unchanged; docs, research-state, JSON, and diff validation are required before publication."
     },
     "remaining": [
-      "Add strict mono IR parsing, off-callback preparation and safe prepared replacement; persist FIR state and expose supported controls in browser/WASM and Windows, then Linux and Android.",
-      "Evaluate fractional-sample and frequency-dependent phase behavior before claiming full-band phase correction; physical playback and listening remain manual."
+      "Exact hardware control table, numeric ranges/defaults, DSP cost, and latency remain unpublished.",
+      "Installed firmware, human listening, physical Stadium comparison, and target-device timing remain manual."
     ],
-    "qualification": "Reference alignment compensates only the rounded integer group delay estimated at 180 Hz. Frequency-dependent and fractional-sample phase are not corrected. Existing browser and Windows tests validate their current 4x path, not custom FIR import or control. All effect processing remains in the shared Float32 chain with endpoint conversion at existing host boundaries.",
-    "implementation_commit": "ab20a28d7f48958d993b1126ee99cd38b74a8d29",
-    "status": "Native alignment implementation is commit ab20a28d7f48958d993b1126ee99cd38b74a8d29. Automated native, local-guitar browser, portable WASAPI, MinGW, and measured performance checks pass; publication status is recorded in the task checklist. A saved 11:38 CTest failure entry predates this implementation commit; its detailed output was overwritten. The focused native test was rebuilt and rerun after the commit and passes 1/1, confirming no current failure, default neutral output, and reference-delay behavior. The old failure's exact assertion remains unknown. User-facing FIR import, safe live replacement, persistence, and host controls remain open."
+    "qualification": "Native filter Sidechain behavior is a separate plugin capability and is not transferred to Stadium hardware. Source-pedal controls do not establish Stadium controls or sound parity.",
+    "status": "Documentation-limited source refresh complete; no hardware control or new processor is justified."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
@@ -18692,19 +18691,50 @@
       "qualification": "The reference aligns only the rounded integer group delay estimated at 180 Hz; frequency-dependent and fractional-sample phase are not corrected. Existing browser and Windows tests validate their current 4x routes, not custom FIR import or control.",
       "implementation_commit": "ab20a28d7f48958d993b1126ee99cd38b74a8d29",
       "status": "Validated code and evidence are committed as ab20a28d7f48958d993b1126ee99cd38b74a8d29. Native, local-guitar browser, portable WASAPI, MinGW, and benchmark checks pass; the task checklist records normal-push and upstream verification separately."
+    },
+    {
+      "name": "Line 6 Helix Stadium Mutant Filter v1.5 hardware vs Native source recheck",
+      "date": "2026-12-24",
+      "category": "Filter / wah documentation-limited source audit",
+      "source_revision": {
+        "hardware_manual": "Helix Stadium Owner's Manual v1.5; its Effects page is v1.5. Installed device firmware is unknown.",
+        "native_manual": "Helix Stadium Native Effect Blocks manual v1.5.",
+        "model_catalogue": "Current Line 6 Stadium catalogue checked 2026-12-24.",
+        "release_notes": "Helix Stadium 1.5, released 2026-12-15."
+      },
+      "source_urls": [
+        "https://line6.com/helix-stadium-models/",
+        "https://manuals.line6.com/en/helix-stadium/v1.5",
+        "https://manuals.line6.com/en/helix-stadium/v1.5/effect-blocks",
+        "https://manuals.line6.com/helix-stadium-native/v1.5/effect-blocks",
+        "https://kb.line6.com/helix-stadium-1-5-release-notes"
+      ],
+      "feature": "Refresh the exact-model Mutant Filter hardware control and Sidechain scope against the latest Stadium hardware and Native manuals.",
+      "documented_controls": "The current catalogue lists Mutant Filter as Mono/Stereo, based on Musitronics Mu-Tron III, first appearing in firmware 1.0. The Stadium v1.5 hardware Effects manual provides no Mutant Filter parameter table; its common Sidechain entry is offered for Dynamics models except Feedbacker and does not name Mutant Filter. The separate Native v1.5 manual explicitly gives Mutant Filter, Mystery Filter, and Autofilter Sidechain On/Off for DAW audio/aux/bus routing. Do not attribute this Native control to Stadium XL hardware. The v1.5 release notes name Reel Distorted and Brit Viceroy as new effects and do not mention a Mutant Filter change.",
+      "project_controls": "No project DSP or picker change. Project-authored Mutant Filter remains at Filters & wah ID 111, with existing project controls and measured resource profile; none are Line 6 settings or parity.",
+      "verification": {
+        "sources": "Checked the current model catalogue, Stadium Owner's Manual and Effects page v1.5, Helix Stadium 1.5 release notes, and Native Effects manual v1.5. The hardware page does not provide a Mutant Filter table or name its Sidechain; the Native page explicitly names the control for three filter models.",
+        "repository": "make -s test-docs passes with 325 source requirements and 354 tracked rows; make -s research-verify passes with 443 completed checkpoints and 19 queued items. jq empty research-state.json and git diff --check pass. Existing Mutant Filter native/browser/WASM, Windows cross-build, and benchmark evidence remains unchanged."
+      },
+      "remaining": [
+        "Exact hardware control table, numeric ranges/defaults, DSP cost, and latency remain unpublished.",
+        "Installed firmware, human listening, physical Stadium comparison, and target-device timing remain manual."
+      ],
+      "qualification": "Catalogue availability and the model's initial firmware do not establish installed firmware. Native Sidechain behavior is a separate product capability. Source-pedal controls do not establish Stadium controls or sound parity.",
+      "status": "Documentation-limited source refresh complete; no new hardware control or processor is justified."
     }
   ],
   "previous_checkpoint": {
-    "name": "ToneGrid-inspired Android Oboe paired session recording",
-    "date": "2026-12-24",
-    "category": "Android Oboe session recording",
-    "status": "Implementation a3c045dec27cbd06455b24c5647240d527a6886c is published on upstream main. Native Oboe-stub callback tests pass 9/9; six Release runs show median added recorder-copy p95 of 845 ns (0.03169% of deadline), zero allocations/drops/misses, and 1,105,920 B fixed storage. Android app, NDK/APK, permissions/lifecycle, and physical-device integration remain open."
-  },
-  "current_checkpoint": {
     "name": "ThreeBandDrive custom FIR reference-delay alignment",
     "date": "2026-12-24",
     "category": "ThreeBandDrive custom FIR latency and phase qualification",
-    "status": "Implementation ab20a28d7f48958d993b1126ee99cd38b74a8d29 aligns Low, block-Mix dry, and bypass to the rounded integer FIR group delay at 180 Hz; it does not correct frequency-dependent or fractional phase. Native, browser/WASM existing 4x Mix, portable WASAPI, and 157-target MinGW checks pass. A saved 11:38 native CTest failure record predates the implementation commit; its detail was overwritten, and the post-commit focused native test rerun passes 1/1. Default neutral output remains bit-exact at zero added frames; a loaded disabled test FIR reports its two-frame reference delay. User-facing FIR import, safe prepared replacement, persistence, and host controls remain open."
+    "status": "Implementation ab20a28d7f48958d993b1126ee99cd38b74a8d29 aligns Low, block-Mix dry, and bypass to the rounded integer FIR group delay at 180 Hz; it does not correct frequency-dependent or fractional phase. Native, browser/WASM existing 4x Mix, portable WASAPI, and 157-target MinGW checks pass. User-facing FIR import, safe prepared replacement, persistence, and host controls remain open."
+  },
+  "current_checkpoint": {
+    "name": "Line 6 Helix Stadium Mutant Filter v1.5 hardware vs Native source recheck",
+    "date": "2026-12-24",
+    "category": "Filter / wah documentation-limited source audit",
+    "status": "The current Stadium catalogue still lists Mono/Stereo Mutant Filter based on Mu-Tron III, first appearing in firmware 1.0. Hardware Owner's Manual/Effects v1.5 has no Mutant Filter parameter table; its common Sidechain entry is for Dynamics except Feedbacker and does not name Mutant Filter. Native v1.5 separately documents Sidechain On/Off for Mutant Filter, Mystery Filter, and Autofilter. Existing project ID 111 remains project-authored. No hardware settings, ranges/defaults, DSP, or latency were established. Exact hardware details and physical/device checks remain open."
   },
   "next_research": [
     {
@@ -18867,13 +18897,23 @@
         "release_notes": "Hardware v1.4.2 (released 2026-10-27) contains preset/setlist bug fixes and no Mutant Filter control change.",
         "decision": "No hardware control or new processor is justified. Keep exact model controls, ranges/defaults, DSP, and latency unknown; existing project controls remain explicitly project-authored."
       },
-      "source": "Stadium v1.4 model catalogue and 1.4 release notes; source-pedal control concepts from Mu-Tron III manufacturer page",
+      "recheck_2026_12_24": {
+        "status": "Complete as a documentation-limited source refresh against the current v1.5 manuals.",
+        "finding": "The current catalogue still lists Mono/Stereo Mutant Filter based on Musitronics Mu-Tron III, first appearing in firmware 1.0. Stadium hardware Effects v1.5 gives no model-specific parameter table; its common Sidechain entry is offered for Dynamics except Feedbacker and does not name Mutant Filter. Helix Stadium Native v1.5 separately gives Mutant Filter, Mystery Filter, and Autofilter Sidechain On/Off using DAW audio/aux/bus routing. No Native control is transferred to hardware.",
+        "release_notes": "Helix Stadium 1.5 was released 2026-12-15. Its named new effects are Reel Distorted and Brit Viceroy; no Mutant Filter change is mentioned.",
+        "decision": "No hardware control or new processor is justified. Exact hardware controls, numeric ranges/defaults, DSP cost, and latency remain unknown; project controls remain explicitly project-authored."
+      },
+      "source": "Current Stadium model catalogue and v1.5 hardware and Native Effects manuals; Stadium 1.5 release notes; source-pedal concepts from Mu-Tron III manufacturer page",
       "source_urls": [
         "https://line6.com/helix-stadium-models/",
         "https://kb.line6.com/helix-stadium-1-4-release-notes",
+        "https://kb.line6.com/helix-stadium-1-5-release-notes",
+        "https://manuals.line6.com/en/helix-stadium/v1.5",
+        "https://manuals.line6.com/en/helix-stadium/v1.5/effect-blocks",
+        "https://manuals.line6.com/helix-stadium-native/v1.5/effect-blocks",
         "https://mu-tron.com/vintage-musitronics/mu-tron-iii/"
       ],
-      "status": "The Stadium catalogue lists Mutant Filter as Mono/Stereo and first appearing in 1.0, modeled on Mu-Tron III. No exact Stadium parameter table, ranges/defaults, DSP or latency are published. The source pedal documents low/band/high mode, peak, gain, range, and sweep direction; those are not confirmed Line 6 controls.",
+      "status": "Source audit refreshed 2026-12-24 against current hardware and Native v1.5 docs. Hardware controls/ranges/defaults, DSP, latency, and installed firmware remain unknown; Native's filter Sidechain is a distinct plugin capability. Mu-Tron III low/band/high mode, peak, gain, range, and sweep direction remain source-pedal concepts, not confirmed Line 6 controls.",
       "known_controls": "Potential project-authored related controls: filter mode, envelope sensitivity, sweep range/direction, peak/resonance. Do not claim these names/ranges as Stadium settings until the exact effect page/device is checked.",
       "qualification": "Use an existing envelope/filter path where possible to minimize memory and CPU; project mappings and defaults must be labeled as such. Manual listening/hardware checks remain open."
     },
