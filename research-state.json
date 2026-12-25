@@ -4,44 +4,70 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "319c8fe28ee04a1f1c4799d25e6ff4689dcd4653",
+  "previous_checkpoint_commit": "6f462e067db3ccecb642972d099fa9ca4a1ebb68",
   "latest_audit": {
-    "name": "Zoom B1on Defret role neighbor — Bass Attack Softener browser persistence",
+    "name": "Zoom B1on Defret role neighbor — Bass Attack Softener offline CLI",
     "date": "2026-12-25",
-    "category": "browser scene, local preset, and portable share persistence",
+    "category": "offline render CLI control path",
     "source_revision": {
-      "implementation": "kokizzu/multifx commit 6f462e067db3ccecb642972d099fa9ca4a1ebb68",
-      "native_preset": "Schema v11, Bass Attack Softener stage effect-version 1.",
-      "browser_scene": "Schema v22; schema-v21 scenes remain readable, and Bass Attack Softener fields are rejected in schema v21.",
-      "related_manufacturer_source": "Zoom B1on/B1Xon Effect Types and Parameters, ©2014, printed p. 18; Defret is only a role label and its DSP or sound is not established."
+      "implementation": "kokizzu/multifx commit 10d90fa607f7b7159bcdcccadbe7796a488798f9",
+      "shared_effect": "Bass Attack Softener effect-version 1; six project-defined finite controls and disabled stage default.",
+      "external_qualification": "The project-authored controls are not Zoom B1on Defret settings, DSP, defaults, or sound parity."
     },
-    "feature": "Persist all six project-authored Bass Attack Softener controls and enabled state in browser scenes, native preset v11 local copies, portable shares, preset diagnostics, and the active audio Worklet without changing the shared Float32 chain or active instrument membership.",
-    "project_controls": "Sensitivity 1.5x (0.25–4), Attack Softening 45% (0–100%), Tone 4,500 Hz (800–18,000 Hz subject to sample-rate cap), Mix 50%, Level 0 dB (−24…+12 dB), and Smoothing 10 ms (0–100 ms). The stage defaults disabled.",
+    "feature": "Expose the existing Bass Attack Softener in the offline render CLI, with a disabled-by-default route, all six bounded controls, and explicit invalid-range rejection. Reuse the existing shared Float32 effect chain and endpoint conversion.",
+    "project_controls": "Sensitivity 1.5x (0.25–4), Attack Softening 45% (0–100%), Tone 4,500 Hz (800–18,000 Hz subject to sample-rate cap), Mix 50%, Level 0 dB (−24…+12 dB), and Smoothing 10 ms (0–100 ms).",
     "verification": {
-      "active_worklet_and_audio": "make -s web-smoke-bass-attack-softener passes in HeadlessChrome 151 with the repository-local 48 kHz stereo Guitar-TECHS DI. The production Play route applies six distinct native v11 base values and six scene overrides through the active Worklet, verifies both echoed states, then restores the captured browser scene. Zero-Mix and bypass max error are 0; reset repeat error is 0; the enabled signal changes the guitar output; enable/bypass at frame 16,384 have zero silent audible blocks and retain the same Worklet.",
-      "browser_persistence": "make -s web-test-scene-share web-test-preset-share web-test-preset-stage-editor web-test-diagnostics passes. Scene schema-v22 validation preserves schema-v21 compatibility and rejects Bass fields under v21; native preset v11 local copy save/reopen, portable share round trip and invalid-range/missing-control rejection, and diagnostics pass.",
-      "resources_and_scope": "Active browser effect state remains 120 B, total chain memory in the smoke is 103,907,816 B, added fixed latency is 0 frames, and processing allocations are 0. Preset/scene persistence adds no callback DSP, audio buffer, or endpoint/inter-effect conversion. Browser callback CPU is not measured by this browser test; the previously published native benchmark remains contended-host diagnostic evidence only.",
-      "prior_wine_evidence": "Previously recorded Windows preset/FIR Wine results were reviewed before this checkpoint and do not exercise Bass Attack Softener. No effect-specific Wine result is recorded.",
-      "documentation": "make -s test-docs verifies 325 source requirements / 354 tracked rows; make -s research-verify and git diff --check pass after the ledger update.",
-      "publication": "Browser scene, local preset, and share persistence are published in 6f462e067db3ccecb642972d099fa9ca4a1ebb68 on main.",
-      "retry_note": "The first focused browser smoke attempt ended at the Chrome DevTools socket read timeout without an assertion result; the subsequent run passed with the same test and inputs."
+      "automated": "make -s test-bass-attack-softener passes native and offline CLI CTests 1/1 each. The CLI case verifies default bypass, all six lower/upper endpoint pairs, finite output and preserved frame count, audible processing on a deterministic synthetic bass-like transient, exact zero-Mix dry identity, and rejection of each control just outside its project range.",
+      "audio_scope": "The CLI test signal is synthetic and bass-like; it verifies command routing and does not establish real-bass suitability, fretless behavior, or correspondence to Zoom Defret.",
+      "resources": "The CLI constructs the existing 128 B native effect state and changes no DSP. Previously measured processor evidence remains 0 fixed latency, 0 process allocations, and default/maximum median p95 of 0.109/0.110% of a 2.666667 ms 48 kHz stereo/128-frame callback budget; those three-run measurements were contended-host diagnostics and are not target-device estimates.",
+      "windows_evidence": "Previously recorded preset/FIR Wine checks do not exercise this effect. No Bass Attack Softener-specific Windows or Wine result is recorded yet.",
+      "documentation": "make -s test-docs verifies 325 source requirements / 354 tracked rows; git diff --check passes.",
+      "publication": "Offline render CLI controls and tests are published in 10d90fa607f7b7159bcdcccadbe7796a488798f9 on main."
     },
     "remaining": [
-      "Offline CLI controls and Windows WASAPI live-host integration remain open; they need migration/rejection, no-gap switching, memory/latency/CPU checks, a MinGW build, and effect-specific Wine validation.",
-      "A suitable recorded-bass fixture and human listening are unavailable; the guitar DI confirms routing but not bass suitability or correspondence to Zoom Defret.",
+      "Windows WASAPI live-host controls, migration/compatibility, no-gap switching, MinGW build, and effect-specific Wine validation remain open.",
+      "A suitable recorded-bass fixture and human listening remain unavailable; the synthetic CLI signal is not bass evidence.",
       "Physical Windows, Android, and Linux endpoint playback and sustained target-device timing remain manual."
     ],
-    "qualification": "This is an independently authored limited tone-role neighbor, not Zoom Defret algorithm, settings, sound, pitch-slide, or DSP parity. Browser persistence and Worklet route tests use local guitar DI, not recorded bass.",
-    "implementation_commit": "6f462e067db3ccecb642972d099fa9ca4a1ebb68",
-    "status": "Native and browser preset/scene/share persistence are published and automated-tested, including active-Worklet base/scene application and restoration. Offline CLI, Windows live hosting, and bass-specific evidence remain open."
+    "qualification": "This is the offline CLI route for a project-authored transient/tone processor, not a verified bass-specific, fretless, or Zoom Defret sound result. The CLI integration adds no effect stage to the shared processing chain unless explicitly selected.",
+    "implementation_commit": "10d90fa607f7b7159bcdcccadbe7796a488798f9",
+    "status": "Six bounded offline CLI controls and their default/range/audio acceptance checks are published and automated-tested. Windows live hosting and bass-specific evidence remain open."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Remaining independent source-backed ToneGrid gaps and Android app integration when an app project/toolchain is available",
-    "next_feature": "Add Bass Attack Softener offline CLI controls and the Windows WASAPI live-host route with native/browser-compatible migration and rejection, no-gap switching, memory/latency/CPU checks, MinGW cross-build, and effect-specific Wine validation. Then continue the independent Bomber role candidate and other eligible source-backed gaps; keep bass suitability, physical endpoint playback, and human listening manual.",
+    "next_feature": "Add Bass Attack Softener to the Windows WASAPI live host with bounded controls, compatibility and rejection tests, no-gap effect switching, callback memory/latency/CPU measurement, MinGW cross-build, and effect-specific Wine validation. Then continue the independent Bomber role candidate and remaining eligible source-backed gaps; keep recorded-bass suitability, human listening, physical endpoint playback, and sustained target-device timing manual.",
     "qualification": "Android callback capture commit a3c045dec27cbd06455b24c5647240d527a6886c and Linux/JACK capture commit 9880afd84d74311b3ffd3ba28e372b73e6759921 are verified on upstream main. Android recorder-copy median added p95 is 0.03169% of a 128-frame/48 kHz deadline; Linux recorder-copy median p95 is 0.02025%; both have zero callback allocations/drops/misses in their reported runs. These measure recorder overhead, not effect DSP or device CPU. Android app/device integration, physical JACK/PipeWire and Windows endpoints, full tone-graph restore, human listening, hardware comparison, firmware applicability, and sustained target-device timing remain open."
   },
   "completed_checkpoints": [
+    {
+      "name": "Zoom B1on Defret role neighbor — Bass Attack Softener offline CLI",
+      "date": "2026-12-25",
+      "category": "offline render CLI control path",
+      "source_revision": {
+        "implementation": "kokizzu/multifx commit 10d90fa607f7b7159bcdcccadbe7796a488798f9",
+        "shared_effect": "Bass Attack Softener effect-version 1; six project-defined finite controls and disabled stage default.",
+        "external_qualification": "The project-authored controls are not Zoom B1on Defret settings, DSP, defaults, or sound parity."
+      },
+      "feature": "Expose the existing Bass Attack Softener in the offline render CLI, with a disabled-by-default route, all six bounded controls, and explicit invalid-range rejection. Reuse the existing shared Float32 effect chain and endpoint conversion.",
+      "project_controls": "Sensitivity 1.5x (0.25–4), Attack Softening 45% (0–100%), Tone 4,500 Hz (800–18,000 Hz subject to sample-rate cap), Mix 50%, Level 0 dB (−24…+12 dB), and Smoothing 10 ms (0–100 ms).",
+      "verification": {
+        "automated": "make -s test-bass-attack-softener passes native and offline CLI CTests 1/1 each. The CLI case verifies default bypass, all six lower/upper endpoint pairs, finite output and preserved frame count, audible processing on a deterministic synthetic bass-like transient, exact zero-Mix dry identity, and rejection of each control just outside its project range.",
+        "audio_scope": "The CLI test signal is synthetic and bass-like; it verifies command routing and does not establish real-bass suitability, fretless behavior, or correspondence to Zoom Defret.",
+        "resources": "The CLI constructs the existing 128 B native effect state and changes no DSP. Previously measured processor evidence remains 0 fixed latency, 0 process allocations, and default/maximum median p95 of 0.109/0.110% of a 2.666667 ms 48 kHz stereo/128-frame callback budget; those three-run measurements were contended-host diagnostics and are not target-device estimates.",
+        "windows_evidence": "Previously recorded preset/FIR Wine checks do not exercise this effect. No Bass Attack Softener-specific Windows or Wine result is recorded yet.",
+        "documentation": "make -s test-docs verifies 325 source requirements / 354 tracked rows; git diff --check passes.",
+        "publication": "Offline render CLI controls and tests are published in 10d90fa607f7b7159bcdcccadbe7796a488798f9 on main."
+      },
+      "remaining": [
+        "Windows WASAPI live-host controls, migration/compatibility, no-gap switching, MinGW build, and effect-specific Wine validation remain open.",
+        "A suitable recorded-bass fixture and human listening remain unavailable; the synthetic CLI signal is not bass evidence.",
+        "Physical Windows, Android, and Linux endpoint playback and sustained target-device timing remain manual."
+      ],
+      "qualification": "This is the offline CLI route for a project-authored transient/tone processor, not a verified bass-specific, fretless, or Zoom Defret sound result. The CLI integration adds no effect stage to the shared processing chain unless explicitly selected.",
+      "implementation_commit": "10d90fa607f7b7159bcdcccadbe7796a488798f9",
+      "status": "Six bounded offline CLI controls and their default/range/audio acceptance checks are published and automated-tested. Windows live hosting and bass-specific evidence remain open."
+    },
     {
       "name": "Zoom B1on Defret role neighbor — Bass Attack Softener browser persistence",
       "date": "2026-12-25",
@@ -19178,16 +19204,16 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "Zoom B1on Defret role neighbor — Bass Attack Softener native preset and graph",
-    "date": "2026-12-25",
-    "category": "Bass Attack Softener native preset and prepared graph",
-    "status": "Native preset v11 stage-v1 validation and prepared graph scene switching pass; browser persistence, CLI, Windows live hosting, and bass-specific evidence remain open."
-  },
-  "current_checkpoint": {
     "name": "Zoom B1on Defret role neighbor — Bass Attack Softener browser persistence",
     "date": "2026-12-25",
     "category": "Bass Attack Softener browser persistence and active Worklet",
     "status": "Browser scene v22, native preset v11 local copy, portable share, diagnostics, and active Worklet base/scene application pass focused tests; CLI and Windows live hosting remain open."
+  },
+  "current_checkpoint": {
+    "name": "Zoom B1on Defret role neighbor — Bass Attack Softener offline CLI",
+    "date": "2026-12-25",
+    "category": "Bass Attack Softener offline CLI",
+    "status": "Six bounded offline CLI controls are published and automated-tested; Windows live-host integration, bass-specific evidence, and manual device checks remain open."
   },
   "next_research": [
     {
@@ -19492,6 +19518,13 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "Zoom B1on Defret role neighbor — Bass Attack Softener offline CLI",
+      "date": "2026-12-25",
+      "category": "Bass Attack Softener offline CLI control path",
+      "implementation_commit": "10d90fa607f7b7159bcdcccadbe7796a488798f9",
+      "status": "The six-control offline CLI is published and passes default-bypass, endpoint, zero-Mix, finite-output, frame-count, and range-rejection tests. Windows host integration and bass-specific evidence remain open."
+    },
     {
       "name": "Zoom B1on Defret role neighbor — Bass Attack Softener browser persistence",
       "date": "2026-12-25",
