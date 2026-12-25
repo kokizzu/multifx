@@ -1804,6 +1804,21 @@ test-bass-attack-softener-native-checkpoint:
 	$(PYTHON) scripts/record_bass_attack_softener_native_checkpoint.py test
 	$(PYTHON) scripts/test_bass_attack_softener_native_checkpoint.py
 
+# Project-authored Bass Attack Softener browser scene/preset/share checkpoint.
+.PHONY: plan-bass-attack-softener-browser-persistence-checkpoint apply-bass-attack-softener-browser-persistence-checkpoint verify-bass-attack-softener-browser-persistence-checkpoint test-bass-attack-softener-browser-persistence-checkpoint
+plan-bass-attack-softener-browser-persistence-checkpoint:
+	$(PYTHON) scripts/record_bass_attack_softener_browser_persistence_checkpoint.py plan
+
+apply-bass-attack-softener-browser-persistence-checkpoint:
+	$(PYTHON) scripts/record_bass_attack_softener_browser_persistence_checkpoint.py apply
+
+verify-bass-attack-softener-browser-persistence-checkpoint:
+	$(PYTHON) scripts/record_bass_attack_softener_browser_persistence_checkpoint.py verify
+
+test-bass-attack-softener-browser-persistence-checkpoint:
+	$(PYTHON) scripts/record_bass_attack_softener_browser_persistence_checkpoint.py test
+	$(PYTHON) scripts/test_bass_attack_softener_browser_persistence_checkpoint.py
+
 # Project-authored Mono Guitar Synth native/browser saved-state checkpoint.
 .PHONY: plan-mono-guitar-synth-persistence-checkpoint apply-mono-guitar-synth-persistence-checkpoint verify-mono-guitar-synth-persistence-checkpoint test-mono-guitar-synth-persistence-checkpoint
 plan-mono-guitar-synth-persistence-checkpoint:
