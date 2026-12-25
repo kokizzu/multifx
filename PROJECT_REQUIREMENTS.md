@@ -37,16 +37,21 @@ usability review. Recreate useful layouts and interaction flows from the exact
 models named above. The primary references are Melofty AXOM MAX, Fender Tone
 Master Pro, Line 6 Helix Stadium XL, Fractal FM9 Mark II Turbo, HeadRush Prime,
 and XRecer XR1. Include the previously named HX Effects and BOSS GT-1000CORE
-where their actual interfaces provide relevant evidence. Build a crosswalk
+where their actual interfaces provide relevant evidence. Also retain the
+previously named Neural DSP Quad Cortex, appropriate Zoom modelers, and
+Morningstar controllers as supplemental display/footswitch references. Resolve
+the exact Zoom and Morningstar models before making model-specific claims;
+Morningstar is a controller reference, not an effect engine. Build a crosswalk
 that records each pattern, exact model, manual/app/firmware revision, source
 evidence, and its project implementation status. Treat seller photographs as
 appearance evidence only; do not infer undocumented interaction behavior.
 
 The crosswalk and browser review must cover preset/setlist navigation, the
 signal-chain view, categorized effect discovery, block add/edit/reorder/bypass
-and replacement, parameter editing, scene/snapshot and footswitch assignment,
-perform/live state feedback, save/copy/undo/import/export, audio input/output
-setup, and responsive tablet/desktop/phone use. Preserve recognizable flagship
+and replacement, parameter editing, scenes/snapshots, individual footswitch
+display/label/state and assignment where documented, perform/live state
+feedback, save/copy/undo/import/export, audio input/output setup, and
+responsive tablet/desktop/phone use. Preserve recognizable flagship
 workflow patterns where evidence supports them, while using project-owned
 branding and assets. Keep every visible control connected to real state and
 make active, saved, bypassed, unavailable, and measured/unmeasured states clear.
