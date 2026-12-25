@@ -594,6 +594,7 @@ bench-acoustic-simulator:
 .PHONY: test-bass-attack-softener bench-bass-attack-softener
 test-bass-attack-softener:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_bass_attack_softener_tests --test-filter '^tabletfx_bass_attack_softener_tests$$' --verbose
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_offline --test-filter '^tabletfx_offline_cli_test$$' --verbose
 
 bench-bass-attack-softener:
 	$(PYTHON) scripts/run_cmake.py bench-bass-attack-softener

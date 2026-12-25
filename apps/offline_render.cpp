@@ -48,6 +48,7 @@
 #include "tabletfx/effects/stadium_seven_band_peq.hpp"
 #include "tabletfx/effects/guitar_graphic_eq.hpp"
 #include "tabletfx/effects/bass_graphic_eq.hpp"
+#include "tabletfx/effects/bass_attack_softener.hpp"
 #include "tabletfx/effects/shelf_tilt_eq.hpp"
 #include "tabletfx/effects/high_gain_distortion.hpp"
 #include "tabletfx/effects/mid_overdrive.hpp"
@@ -261,6 +262,8 @@ struct Options {
     tabletfx::BassGraphicEQLayout bass_graphic_eq_layout =
         tabletfx::BassGraphicEQLayout::SevenBand;
     std::array<float, tabletfx::BassGraphicEQ::kMaximumBands> bass_graphic_eq_gains{};
+    bool bass_attack_softener_enabled = false;
+    tabletfx::BassAttackSoftenerParameters bass_attack_softener{};
     bool shelf_tilt_eq_enabled = false;
     tabletfx::ShelfTiltMode shelf_tilt_eq_mode = tabletfx::ShelfTiltMode::LowShelf;
     float shelf_tilt_eq_frequency_hz = 200.0F;
@@ -770,6 +773,10 @@ Options parse_options(int argc, char** argv, int first) {
         }
         if (key == "--bass-graphic-eq") {
             options.bass_graphic_eq_enabled = true;
+            continue;
+        }
+        if (key == "--bass-attack-softener") {
+            options.bass_attack_softener_enabled = true;
             continue;
         }
         if (key == "--shelf-tilt-eq") {
@@ -3941,6 +3948,54 @@ Options parse_options(int argc, char** argv, int first) {
             options.shelf_tilt_eq_gain_db = value;
             options.shelf_tilt_eq_enabled = true;
         }
+        else if (key == "--bass-attack-softener-sensitivity") {
+            if (value < 0.25F || value > 4.0F) {
+                throw std::invalid_argument(
+                    "Bass Attack Softener sensitivity must be within 0.25..4");
+            }
+            options.bass_attack_softener.sensitivity = value;
+            options.bass_attack_softener_enabled = true;
+        }
+        else if (key == "--bass-attack-softener-softening") {
+            if (value < 0.0F || value > 1.0F) {
+                throw std::invalid_argument(
+                    "Bass Attack Softener softening must be within 0..1");
+            }
+            options.bass_attack_softener.softening = value;
+            options.bass_attack_softener_enabled = true;
+        }
+        else if (key == "--bass-attack-softener-tone-hz") {
+            if (value < 800.0F || value > 18000.0F) {
+                throw std::invalid_argument(
+                    "Bass Attack Softener tone must be within 800..18000 Hz");
+            }
+            options.bass_attack_softener.tone_hz = value;
+            options.bass_attack_softener_enabled = true;
+        }
+        else if (key == "--bass-attack-softener-mix") {
+            if (value < 0.0F || value > 1.0F) {
+                throw std::invalid_argument(
+                    "Bass Attack Softener mix must be within 0..1");
+            }
+            options.bass_attack_softener.mix = value;
+            options.bass_attack_softener_enabled = true;
+        }
+        else if (key == "--bass-attack-softener-level-db") {
+            if (value < -24.0F || value > 12.0F) {
+                throw std::invalid_argument(
+                    "Bass Attack Softener level must be within -24..12 dB");
+            }
+            options.bass_attack_softener.level_db = value;
+            options.bass_attack_softener_enabled = true;
+        }
+        else if (key == "--bass-attack-softener-smoothing-ms") {
+            if (value < 0.0F || value > 100.0F) {
+                throw std::invalid_argument(
+                    "Bass Attack Softener smoothing must be within 0..100 ms");
+            }
+            options.bass_attack_softener.smoothing_ms = value;
+            options.bass_attack_softener_enabled = true;
+        }
         else if (key == "--room-size-percent") {
             if (value < 50.0F || value > 100.0F) {
                 throw std::invalid_argument("Room Size scale must be within 50..100 percent");
@@ -5018,6 +5073,10 @@ std::vector<std::unique_ptr<tabletfx::Effect>> make_effects(const Options& optio
             }
         }
         effects.push_back(std::move(eq));
+    }
+    if (options.bass_attack_softener_enabled) {
+        effects.push_back(std::make_unique<tabletfx::BassAttackSoftener>(
+            static_cast<float>(sample_rate), options.bass_attack_softener));
     }
     if (options.shelf_tilt_eq_enabled) {
         effects.push_back(std::make_unique<tabletfx::ShelfTiltEQ>(
@@ -7577,6 +7636,10 @@ void print_usage() {
                  " [--guitar-eq-q-mode constant|variable] [--guitar-eq-master-q 0.25..4]"
                  " [--guitar-eq-outer-bands peak|shelf]\n"
               << "                 [--bass-graphic-eq] [--bass-eq-layout 4|7] [--bass-eq-bandN-gain-db dB] (N=1..7)\n"
+              << "                 [--bass-attack-softener] [--bass-attack-softener-sensitivity 0.25..4]"
+                 " [--bass-attack-softener-softening 0..1] [--bass-attack-softener-tone-hz 800..18000]"
+                 " [--bass-attack-softener-mix 0..1] [--bass-attack-softener-level-db -24..12]"
+                 " [--bass-attack-softener-smoothing-ms 0..100]\n"
               << "                 [--shelf-tilt-eq] [--shelf-tilt-mode low-shelf|high-shelf|tilt|tone-tilt]"
                  " [--shelf-tilt-frequency-hz Hz] [--shelf-tilt-gain-db dB]\n"
               << "                 [--room-reverb] [--room-size small|large] [--room-size-percent 50..100] [--room-decay-s 0.15..8]"

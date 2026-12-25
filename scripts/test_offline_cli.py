@@ -44,6 +44,118 @@ def write_pcm16(path: Path, sample_rate: int, samples: list[int]) -> None:
     write_pcm16_channels(path, sample_rate, 1, samples)
 
 
+def check_bass_attack_softener(executable: Path) -> None:
+    sample_rate = 48000
+    frames = 5760
+    samples = []
+    for frame in range(frames):
+        time_seconds = frame / sample_rate
+        low = 12000.0 * math.sin(2.0 * math.pi * 65.0 * time_seconds)
+        within_pluck = frame % 2400 < 360
+        transient = (
+            6000.0 * math.sin(2.0 * math.pi * 5200.0 * time_seconds)
+            if within_pluck else 0.0
+        )
+        samples.append(round(low + transient))
+
+    with tempfile.TemporaryDirectory(prefix="tabletfx-bass-attack-softener-cli-test-") as directory:
+        root = Path(directory)
+        source = root / "bass-like-input.wav"
+        dry_output = root / "dry-output.wav"
+        default_output = root / "default-output.wav"
+        endpoint_output = root / "endpoint-output.wav"
+        zero_mix_output = root / "zero-mix-output.wav"
+        write_pcm16(source, sample_rate, samples)
+        dry_result = subprocess.run(
+            [str(executable), "render", str(source), str(dry_output)],
+            capture_output=True, text=True, check=True,
+        )
+        if "processors=0" not in dry_result.stdout:
+            raise AssertionError(f"Bass Attack Softener must default to bypass: {dry_result.stdout}")
+
+        default_result = subprocess.run(
+            [str(executable), "render", str(source), str(default_output),
+             "--bass-attack-softener"],
+            capture_output=True, text=True, check=True,
+        )
+        if "processors=1" not in default_result.stdout:
+            raise AssertionError(f"Bass Attack Softener CLI did not enable the effect: {default_result.stdout}")
+
+        endpoint_result = subprocess.run(
+            [
+                str(executable), "render", str(source), str(endpoint_output),
+                "--bass-attack-softener-sensitivity", "4",
+                "--bass-attack-softener-softening", "1",
+                "--bass-attack-softener-tone-hz", "18000",
+                "--bass-attack-softener-mix", "1",
+                "--bass-attack-softener-level-db", "12",
+                "--bass-attack-softener-smoothing-ms", "0",
+            ],
+            capture_output=True, text=True, check=True,
+        )
+        if "processors=1" not in endpoint_result.stdout:
+            raise AssertionError(f"Bass Attack Softener controls did not enable one processor: {endpoint_result.stdout}")
+
+        zero_mix_result = subprocess.run(
+            [
+                str(executable), "render", str(source), str(zero_mix_output),
+                "--bass-attack-softener-sensitivity", "0.25",
+                "--bass-attack-softener-softening", "0",
+                "--bass-attack-softener-tone-hz", "800",
+                "--bass-attack-softener-mix", "0",
+                "--bass-attack-softener-level-db", "-24",
+                "--bass-attack-softener-smoothing-ms", "100",
+            ],
+            capture_output=True, text=True, check=True,
+        )
+        if "processors=1" not in zero_mix_result.stdout:
+            raise AssertionError(f"Bass Attack Softener lower endpoints did not enable one processor: {zero_mix_result.stdout}")
+
+        def read_float_samples(path: Path) -> tuple[float, ...]:
+            data = path.read_bytes()
+            if len(data) < 44:
+                raise AssertionError(f"Bass Attack Softener output is truncated: {path.name}")
+            header = struct.unpack("<4sI4s4sIHHIIHH4sI", data[:44])
+            if header[5:8] != (3, 1, sample_rate) or header[10] != 32:
+                raise AssertionError(f"Unexpected Bass Attack Softener WAV format: {header}")
+            if len(data[44:]) != frames * 4:
+                raise AssertionError(f"Bass Attack Softener changed frame count: {path.name}")
+            return struct.unpack("<" + "f" * frames, data[44:])
+
+        dry_values = read_float_samples(dry_output)
+        default_values = read_float_samples(default_output)
+        endpoint_values = read_float_samples(endpoint_output)
+        zero_mix_values = read_float_samples(zero_mix_output)
+        if not all(math.isfinite(value) for value in (*default_values, *endpoint_values)):
+            raise AssertionError("Bass Attack Softener produced non-finite CLI output")
+        if max(abs(a - b) for a, b in zip(dry_values, default_values, strict=True)) < 1.0e-5:
+            raise AssertionError("Bass Attack Softener default settings did not process the input")
+        if max(abs(a - b) for a, b in zip(dry_values, endpoint_values, strict=True)) < 1.0e-5:
+            raise AssertionError("Bass Attack Softener endpoint controls did not process the input")
+        if max(abs(a - b) for a, b in zip(dry_values, zero_mix_values, strict=True)) > 1.0e-7:
+            raise AssertionError("Bass Attack Softener zero Mix did not preserve the dry signal")
+
+        for option, invalid in (
+            ("--bass-attack-softener-sensitivity", "4.01"),
+            ("--bass-attack-softener-softening", "-0.01"),
+            ("--bass-attack-softener-tone-hz", "799"),
+            ("--bass-attack-softener-mix", "1.01"),
+            ("--bass-attack-softener-level-db", "12.1"),
+            ("--bass-attack-softener-smoothing-ms", "100.1"),
+        ):
+            rejected = subprocess.run(
+                [str(executable), "render", str(source), str(root / "rejected.wav"),
+                 option, invalid],
+                capture_output=True, text=True, check=False,
+            )
+            if rejected.returncode == 0 or "within" not in rejected.stderr:
+                raise AssertionError(
+                    f"Bass Attack Softener CLI did not reject {option}={invalid}: "
+                    f"status={rejected.returncode}, stderr={rejected.stderr}"
+                )
+        print("Bass Attack Softener offline CLI passed: default bypass, enabled settings, all six endpoint pairs, zero-Mix dry identity, and out-of-range rejection")
+
+
 def write_pcm24(path: Path, sample_rate: int, payload: bytes) -> None:
     header = struct.pack(
         "<4sI4s4sIHHIIHH4sI",
@@ -5159,6 +5271,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--executable", type=Path, required=True)
     args = parser.parse_args()
+    check_bass_attack_softener(args.executable.resolve())
     check_render(args.executable.resolve())
     check_convolution_reverb(args.executable.resolve())
     check_five_band_parametric_eq(args.executable.resolve())

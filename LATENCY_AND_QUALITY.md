@@ -9143,6 +9143,11 @@ miss. These are contended-host diagnostics, not controlled-device timing or a
 stable incremental-cost comparison. No browser CPU measurement is available
 from this test. Native preset stage-v1 validation and prepared-graph scene
 switching and browser scene/local-preset/share persistence now pass focused
-tests. Offline CLI, Windows live-host/preset integration, and a recorded-bass
-fixture remain open.
+tests. The offline renderer exposes the same six controls and passes endpoint,
+zero-Mix, finite-output, frame-count, default-bypass, and invalid-range tests
+with a deterministic synthetic bass-like transient fixture; this validates
+command routing, not bass suitability. It reuses the existing 128 B processor
+state, zero-frame-latency DSP, and zero-allocation process path. Windows live-
+host integration, effect-specific Wine coverage, and a recorded-bass fixture
+remain open.
 Human listening and physical-device timing remain manual.
