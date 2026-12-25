@@ -212,7 +212,7 @@ web-toolchain-bootstrap:
 web-toolchain-verify:
 	$(PYTHON) scripts/web.py verify-toolchain
 
-.PHONY: effect-descriptor-manifest-update effect-descriptor-manifest-verify
+.PHONY: effect-descriptor-manifest-update effect-descriptor-manifest-verify web-js-check
 
 effect-descriptor-manifest-update:
 	$(PYTHON) scripts/effect_descriptor_manifest.py update
@@ -220,7 +220,10 @@ effect-descriptor-manifest-update:
 effect-descriptor-manifest-verify:
 	$(PYTHON) scripts/effect_descriptor_manifest.py verify
 
-web-build: effect-descriptor-manifest-verify
+web-js-check:
+	node --check web/app.js
+
+web-build: web-js-check effect-descriptor-manifest-verify
 	$(PYTHON) scripts/web.py build
 
 web-test: test web-build
