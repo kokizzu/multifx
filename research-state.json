@@ -30,11 +30,45 @@
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
-    "next_device": "Remaining independent source-backed ToneGrid gaps and Android app integration when an app project/toolchain is available",
-    "next_feature": "Continue the remaining eligible exact-source-supported ToneGrid effect gaps from IMPLEMENTATION_CHECKLIST.md. Require a checked exact source and an independently defined project-authored sound model before implementation. Preserve the independent 19-item research queue, expression-volume and footswitch-display queues, and flagship capability cursor; do not infer Zoom Bomber pattern parity from undocumented labels.",
+    "next_device": "Android app/session integration and remaining cross-platform graph/preset/library work; no Android application project or Gradle/NDK toolchain is present in this checkout",
+    "next_feature": "The pinned ToneGrid main revision remains current and its existing crosswalk has no newly published standalone effect gap. Continue the independent Android app/session and full graph/preset/assets/controller host-integration items in IMPLEMENTATION_CHECKLIST.md; keep historical unmerged feature/bassv1 behavior separate from main claims. Preserve the independent 19-item research queue, expression-volume and footswitch-display queues, and flagship capability cursor; do not infer Zoom Bomber pattern parity from undocumented labels.",
     "qualification": "Android callback capture commit a3c045dec27cbd06455b24c5647240d527a6886c and Linux/JACK capture commit 9880afd84d74311b3ffd3ba28e372b73e6759921 are verified on upstream main. Android recorder-copy median added p95 is 0.03169% of a 128-frame/48 kHz deadline; Linux recorder-copy median p95 is 0.02025%; both have zero callback allocations/drops/misses in their reported runs. These measure recorder overhead, not effect DSP or device CPU. Android app/device integration, physical JACK/PipeWire and Windows endpoints, full tone-graph restore, human listening, hardware comparison, firmware applicability, and sustained target-device timing remain open."
   },
   "completed_checkpoints": [
+    {
+      "name": "ToneGrid current-main effect-gap freshness recheck",
+      "date": "2026-12-25",
+      "category": "ToneGrid source freshness / effect-gap audit",
+      "source_revision": {
+        "repository": "gbenselum/tonegrid-source",
+        "ref": "refs/heads/main",
+        "observed_sha": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "checked_at": "2026-12-25 16:50 Asia/Singapore",
+        "previously_audited_tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f"
+      },
+      "feature": "Recheck the public main ref against the existing source crosswalk; current main still equals the pinned revision. This freshness check did not repeat the full-source audit.",
+      "result": "No source update requires another standalone DSP effect implementation in the existing crosswalk. The four source-authored pedalboard comparison banks already have project-authored role coverage; the nine named drive/fuzz slots are model-capture identities and are not copied or bundled. Broader application, graph, asset, controller, Android and host/library gaps remain separate.",
+      "verification": {
+        "source_ref": "git ls-remote https://github.com/gbenselum/tonegrid-source.git refs/heads/main returned d1c6c58d9d4c36f3e6686228d0570c43df66004e.",
+        "repository": "make -s test-docs and make -s research-verify pass; git diff --check passes.",
+        "scope": "No DSP, effect membership, defaults, audio memory, callback work, endpoint conversion, or latency changed."
+      },
+      "official_source": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Pedalboard/PedalDefinitions.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Pedalboard/PedalPresets.h"
+        ]
+      },
+      "source_urls": [
+        "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Pedalboard/PedalDefinitions.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Pedalboard/PedalPresets.h"
+      ],
+      "qualification": "This is a main-ref freshness check against the already documented crosswalk, not a fresh exhaustive audit. No ToneGrid source, code, assets, model weights, or preset content were copied. Historical feature/bassv1 branch evidence is not treated as shipped main behavior.",
+      "implementation_commit": null,
+      "status": "Published source main remains at the audited pin; no additional standalone effect was added."
+    },
     {
       "name": "Browser effect-switch continuity and scene schema regression revalidation",
       "date": "2026-12-25",
@@ -19860,8 +19894,17 @@
       "device": "Project-authored role coverage for Helix Stadium v1.5 Brit Viceroy controls based on Marshall The Guv'nor. No vendor hardware was used; installed firmware remains unknown.",
       "feature": "Add a distinct, disabled-by-default drive role with project-owned diode modes, three-band tone, post-drive Volume, and separate Level.",
       "category": "Drive & fuzz / project-authored diode drive and tone controls",
-      "target_effect": {"stable_id": "brit-viceroy-project-authored", "picker_id": 165, "display_number": 166, "category": "Drive & fuzz"},
-      "source_urls": ["https://line6.jp/news/1300/", "https://manuals.line6.com/en/helix-stadium/v1.5/the-blocks", "https://manuals.line6.com/en/helix-stadium/v1.5/effect-blocks"],
+      "target_effect": {
+        "stable_id": "brit-viceroy-project-authored",
+        "picker_id": 165,
+        "display_number": 166,
+        "category": "Drive & fuzz"
+      },
+      "source_urls": [
+        "https://line6.jp/news/1300/",
+        "https://manuals.line6.com/en/helix-stadium/v1.5/the-blocks",
+        "https://manuals.line6.com/en/helix-stadium/v1.5/effect-blocks"
+      ],
       "implementation_commit": "0dae41973db110f91d6e34add6fdaca2332b7894",
       "status": "Published and verified on upstream main. Native, browser/WASM, portable WASAPI, 172-target MinGW, switching, docs, memory, and desktop callback checks pass; human/device checks remain open."
     },

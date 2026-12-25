@@ -655,6 +655,12 @@ RECORD and release workflows. Coverage below distinguishes available algorithms
 from their source-specific routing and persistence; it does not claim full
 application parity or reuse ToneGrid code or assets.
 
+A fresh `git ls-remote` check on 2026-12-25 returned the same `main` SHA, so the
+existing crosswalk remains pinned to current `main`. This freshness check found
+no upstream change that calls for another standalone effect implementation; it
+does not repeat the full source audit or establish DSP, preset, routing, or sound
+parity.
+
 This is the pinned source's fixed audio/UI order, with its separate persistent IDs shown explicitly. The nine NAM rows identify separately licensed capture assets, not nine ordinary DSP algorithms; generic Multifx drive/fuzz effects do not recreate or bundle those captures. The four source-authored algorithmic banks each contain eight entries. Auto Wah, Studio Comp, Graphic EQ, and Clean Boost comparison banks are implemented. Exact source-derived comparison values and provenance are in research-state.json; they do not establish DSP or behavior parity. Source evidence: [PedalDefinitions.h](https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Pedalboard/PedalDefinitions.h), [PedalPresets.h](https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Pedalboard/PedalPresets.h), [GraphicEqProcessor.h](https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/GraphicEq/GraphicEqProcessor.h), and the pinned capture catalog and credits.
 
 | Audio order | Persistent ID | ToneGrid slot (source engine alias) | Multifx crosswalk |

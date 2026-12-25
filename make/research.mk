@@ -1340,6 +1340,24 @@ verify-tonegrid-source-adoption-checkpoint:
 test-tonegrid-source-adoption-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_source_adoption_checkpoint.py
 
+# Refresh the pinned ToneGrid main effect-gap audit without advancing the
+# independent flagship or general research cursors.
+.PHONY: plan-tonegrid-current-main-gap-checkpoint \
+	apply-tonegrid-current-main-gap-checkpoint \
+	verify-tonegrid-current-main-gap-checkpoint \
+	test-tonegrid-current-main-gap-checkpoint
+plan-tonegrid-current-main-gap-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_current_main_gap_checkpoint.py plan
+
+apply-tonegrid-current-main-gap-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_current_main_gap_checkpoint.py apply
+
+verify-tonegrid-current-main-gap-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_current_main_gap_checkpoint.py verify
+
+test-tonegrid-current-main-gap-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_current_main_gap_checkpoint.py
+
 # Record the published final-output correlation meter inspired by pinned main.
 .PHONY: plan-tonegrid-correlation-checkpoint \
 	apply-tonegrid-correlation-checkpoint \
