@@ -4,42 +4,70 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "10d90fa607f7b7159bcdcccadbe7796a488798f9",
+  "previous_checkpoint_commit": "58ca3a8383c31c4f9007e35ddeebe6e4422e1eba",
   "latest_audit": {
-    "name": "Zoom B1on Defret role neighbor — Bass Attack Softener Windows live host",
+    "name": "Zoom B1on Bomber role neighbor — project-authored Pick Burst",
     "date": "2026-12-25",
-    "category": "Windows WASAPI live-host integration",
+    "category": "Special / pick-triggered one-shot role neighbor",
     "source_revision": {
-      "implementation": "kokizzu/multifx commit 58ca3a8383c31c4f9007e35ddeebe6e4422e1eba",
-      "effect": "Bass Attack Softener effect-version 1; project-defined six-control processor.",
-      "external_qualification": "The project-authored processor is not Zoom B1on Defret settings, DSP, defaults, or sound parity."
+      "document": "Zoom Effect Types and Parameters, 25-page PDF, © 2014; checked 2026-12-25.",
+      "firmware": "The PDF has no firmware-release identifier and does not establish firmware installed on a unit.",
+      "url": "https://zoomcorp.com/media/documents/E_B1on_B1Xon_FX-list_100.pdf",
+      "printed_page": 17
     },
-    "feature": "Expose the project-authored Bass Attack Softener in the Windows WASAPI live host with six bounded startup controls, a disabled-by-default state, and allocation-free enable/bypass transitions through the existing shared Float32 chain.",
-    "project_controls": "Sensitivity 1.5x (0.25–4), Attack Softening 45% (0–100%), Tone 4,500 Hz (800–18,000 Hz subject to sample-rate cap), Mix 50%, Level 0 dB (−24…+12 dB), and Smoothing 10 ms (0–100 ms). Startup is bypassed unless explicitly enabled.",
+    "feature": "Add the disabled-by-default, project-authored Pick Burst effect at Special picker ID 167 / display 168 as a bounded functional neighbor to the listed Zoom B1on Bomber pick-trigger role.",
+    "project_controls": "Threshold -24 dBFS (-48..-6); Decay 260 ms (80..1200); Power 35% (0..100); Tone 3000 Hz (300..12000, capped at 0.45 x sample rate); Mix 20% (0..100); Level -6 dB (-24..+12). A linked mono/stereo peak threshold starts one centered filtered-noise burst. Rearming requires 12 ms below 35% of threshold.",
     "verification": {
-      "native_host": "make -s test-windows-host passes all 9/9 focused native WASAPI host CTests. The Bass route uses the local prerecorded Guitar-TECHS stereo DI and checks default-off sample identity, finite audible processing, option bounds and rejection, zero callback allocations, and the first four 128-frame callback blocks immediately after enable and bypass; neither transition has a silent block.",
-      "mingw_and_wine": "make -s test-windows-bass-attack-softener completes the MinGW cross-build and passes the focused effect-specific executable under Wine using an isolated temporary prefix. The first Wine invocation exited 53 before test output; statically linking MinGW runtime libraries into this test executable fixed the launch, and the next run passed. Wine is a portable test harness, not a physical WASAPI endpoint.",
-      "resources": "The effect owns 128 B, reports 0 fixed latency frames, and performs 0 callback allocations. Two native 256-callback smoke means were 2.852 and 3.923 us, 0.10696% and 0.14710% of a 2.666667 ms 48 kHz stereo/128-frame budget; the Wine smoke mean was 3.629 us, 0.13608%. These scheduler-sensitive host observations are not percentile profiles, Windows-device CPU measurements, or target-device estimates.",
-      "persistence": "The Windows live host has no preset load/save path and adds no persisted state. Native preset schema v11 already validates and stores the six controls and disabled flag; its existing native document and graph tests remain the saved-state compatibility evidence.",
-      "audio_boundary": "The host decodes the endpoint input once, processes the existing shared Float32 effect chain, and encodes the final output once. This route adds no per-effect ADC/DAC, PCM conversion, or audio buffer.",
-      "documentation": "make -s test-docs verifies 325 source requirements / 354 tracked rows; make -s research-verify verifies 460 completed checkpoints / 19 queued items before this ledger update. research-state.json parses and git diff --check passes.",
-      "publication": "Windows live-host implementation, focused Wine test, and resource notes are published in 58ca3a8383c31c4f9007e35ddeebe6e4422e1eba on main."
+      "native_and_cli": "make -s test-pick-burst passes native CTest and offline CLI CTest. Coverage includes disabled default, trigger response, all six parameter endpoint pairs, zero-Mix dry identity, bounds rejection, deterministic reset, linked stereo trigger, finite output, and zero process allocations.",
+      "preset_and_browser": "Native schema-v12 preset document/graph tests pass; schema-v11 documents without Pick Burst migrate without fabricated state, and v11 payloads containing Pick Burst reject. Browser scene schema v23, native preset v12 local copies, portable shares, and sanitized diagnostics pass. HeadlessChrome 151 Play on the repository-local Guitar-TECHS stereo DI reports 76 B active WASM state, zero added latency, and zero callback processing allocations. Enable/bypass apply at frame 16384 with zero silent audible blocks and no AudioWorklet restart; zero Mix is identical and bypass differs only by 7.06e-14 peak roundoff.",
+      "windows": "make -s test-windows-pick-burst passes the post-schema-update MinGW build and focused test under Wine. It reports 80 B effect state, zero fixed-latency frames, and 2.453 us mean per 128-frame callback (0.09199% of a 48 kHz stereo callback budget). Wine is not physical Windows endpoint timing.",
+      "performance_and_memory": "AMD Ryzen 9 5950X Linux Release, 48 kHz stereo/128 frames, 3000 warm-up and 20000 measured callbacks/profile. Default p50/p95/p99/p99.9/max is 0.053/0.070/0.098/0.398/14.762%; maximum controls are 0.061/0.064/0.065/0.284/1.256% of the 2.667 ms budget. Both profiles use 80 B state, 0 callback allocations, and 0/20000 deadline misses. Host load was 34.07/31.45/28.30; the maximum is scheduler-contended diagnostic data, not a target-device estimate.",
+      "repository": "make -s test-localization passes 16/16 with 83 visible descriptor controls and 57 unique parameter labels. effect-descriptor-manifest-verify confirms 15 native descriptors; make -s test-docs verifies 325 source requirements / 354 rows. research-verify passes before this ledger append at 461 completed / 19 queued. JSON and git diff --check pass.",
+      "publication": "Implementation bdf899a622249ba43d2de4fa194813efa91479ed is published on upstream main."
     },
     "remaining": [
-      "A suitable recorded-bass fixture and bass-specific response evidence remain unavailable; the existing Guitar-TECHS DI is used only for routing and continuity tests.",
-      "Human listening, physical Windows/WASAPI and Android/Linux playback, and sustained target-device timing remain manual."
+      "Human listening, physical Windows/Android/Linux playback, and sustained target-device timing remain manual.",
+      "The checked Zoom PDF does not define Bomber's four named pattern sounds, trigger envelope, waveforms, or exact timing; no vendor sound/DSP/settings parity is claimed."
     ],
-    "qualification": "This is a project-authored transient/tone processor route, not a verified bass-specific, fretless, or Zoom Defret sound result. Wine validates the Windows test executable without opening a physical audio device.",
-    "implementation_commit": "58ca3a8383c31c4f9007e35ddeebe6e4422e1eba",
-    "status": "The Windows live host, native 9/9 suite, MinGW build, and focused Wine acceptance case are published and pass. The 128 B effect state adds 0 fixed latency and 0 callback allocations; host-only mean timing remains diagnostic. Recorded-bass suitability, human listening, and physical-device checks remain open."
+    "qualification": "Pick Burst is an independently authored linked-peak-triggered filtered-noise one-shot, not a reconstruction of Zoom HndGn / Arm / Bomb / Thndr. Its ranges, defaults, behavior, DSP, latency, and memory are project values. The repository local guitar DI verifies routing/trigger behavior, not physical pickup quality or human listening.",
+    "implementation_commit": "bdf899a622249ba43d2de4fa194813efa91479ed",
+    "status": "Published and verified on upstream main. Native, offline CLI, preset/scene/share, browser Play/continuity, localization, descriptor, MinGW, and Wine checks pass. Only listening and physical/device timing checks remain for this effect; the source's Bomber sounds are undocumented."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Remaining independent source-backed ToneGrid gaps and Android app integration when an app project/toolchain is available",
-    "next_feature": "Implement and verify the project-authored Bomber-like pick-triggered one-shot burst as the next independent effect. Preserve immediate dry response, bounded voices and memory, deterministic reset, explicit onset/rearm behavior, and no-gap switching. Do not map Zoom's undocumented pattern labels to invented sounds or claim Bomber parity. Then continue every eligible exact-source-supported gap; keep recorded-bass suitability, human listening, physical endpoint playback, and sustained target-device timing manual.",
+    "next_feature": "Continue the remaining eligible exact-source-supported ToneGrid effect gaps from IMPLEMENTATION_CHECKLIST.md. Require a checked exact source and an independently defined project-authored sound model before implementation. Preserve the independent 19-item research queue, expression-volume and footswitch-display queues, and flagship capability cursor; do not infer Zoom Bomber pattern parity from undocumented labels.",
     "qualification": "Android callback capture commit a3c045dec27cbd06455b24c5647240d527a6886c and Linux/JACK capture commit 9880afd84d74311b3ffd3ba28e372b73e6759921 are verified on upstream main. Android recorder-copy median added p95 is 0.03169% of a 128-frame/48 kHz deadline; Linux recorder-copy median p95 is 0.02025%; both have zero callback allocations/drops/misses in their reported runs. These measure recorder overhead, not effect DSP or device CPU. Android app/device integration, physical JACK/PipeWire and Windows endpoints, full tone-graph restore, human listening, hardware comparison, firmware applicability, and sustained target-device timing remain open."
   },
   "completed_checkpoints": [
+    {
+      "name": "Zoom B1on Bomber role neighbor — project-authored Pick Burst",
+      "date": "2026-12-25",
+      "category": "Special / pick-triggered one-shot role neighbor",
+      "source_revision": {
+        "document": "Zoom Effect Types and Parameters, 25-page PDF, © 2014; checked 2026-12-25.",
+        "firmware": "The PDF has no firmware-release identifier and does not establish firmware installed on a unit.",
+        "url": "https://zoomcorp.com/media/documents/E_B1on_B1Xon_FX-list_100.pdf",
+        "printed_page": 17
+      },
+      "feature": "Add the disabled-by-default, project-authored Pick Burst effect at Special picker ID 167 / display 168 as a bounded functional neighbor to the listed Zoom B1on Bomber pick-trigger role.",
+      "project_controls": "Threshold -24 dBFS (-48..-6); Decay 260 ms (80..1200); Power 35% (0..100); Tone 3000 Hz (300..12000, capped at 0.45 x sample rate); Mix 20% (0..100); Level -6 dB (-24..+12). A linked mono/stereo peak threshold starts one centered filtered-noise burst. Rearming requires 12 ms below 35% of threshold.",
+      "verification": {
+        "native_and_cli": "make -s test-pick-burst passes native CTest and offline CLI CTest. Coverage includes disabled default, trigger response, all six parameter endpoint pairs, zero-Mix dry identity, bounds rejection, deterministic reset, linked stereo trigger, finite output, and zero process allocations.",
+        "preset_and_browser": "Native schema-v12 preset document/graph tests pass; schema-v11 documents without Pick Burst migrate without fabricated state, and v11 payloads containing Pick Burst reject. Browser scene schema v23, native preset v12 local copies, portable shares, and sanitized diagnostics pass. HeadlessChrome 151 Play on the repository-local Guitar-TECHS stereo DI reports 76 B active WASM state, zero added latency, and zero callback processing allocations. Enable/bypass apply at frame 16384 with zero silent audible blocks and no AudioWorklet restart; zero Mix is identical and bypass differs only by 7.06e-14 peak roundoff.",
+        "windows": "make -s test-windows-pick-burst passes the post-schema-update MinGW build and focused test under Wine. It reports 80 B effect state, zero fixed-latency frames, and 2.453 us mean per 128-frame callback (0.09199% of a 48 kHz stereo callback budget). Wine is not physical Windows endpoint timing.",
+        "performance_and_memory": "AMD Ryzen 9 5950X Linux Release, 48 kHz stereo/128 frames, 3000 warm-up and 20000 measured callbacks/profile. Default p50/p95/p99/p99.9/max is 0.053/0.070/0.098/0.398/14.762%; maximum controls are 0.061/0.064/0.065/0.284/1.256% of the 2.667 ms budget. Both profiles use 80 B state, 0 callback allocations, and 0/20000 deadline misses. Host load was 34.07/31.45/28.30; the maximum is scheduler-contended diagnostic data, not a target-device estimate.",
+        "repository": "make -s test-localization passes 16/16 with 83 visible descriptor controls and 57 unique parameter labels. effect-descriptor-manifest-verify confirms 15 native descriptors; make -s test-docs verifies 325 source requirements / 354 rows. research-verify passes before this ledger append at 461 completed / 19 queued. JSON and git diff --check pass.",
+        "publication": "Implementation bdf899a622249ba43d2de4fa194813efa91479ed is published on upstream main."
+      },
+      "remaining": [
+        "Human listening, physical Windows/Android/Linux playback, and sustained target-device timing remain manual.",
+        "The checked Zoom PDF does not define Bomber's four named pattern sounds, trigger envelope, waveforms, or exact timing; no vendor sound/DSP/settings parity is claimed."
+      ],
+      "qualification": "Pick Burst is an independently authored linked-peak-triggered filtered-noise one-shot, not a reconstruction of Zoom HndGn / Arm / Bomb / Thndr. Its ranges, defaults, behavior, DSP, latency, and memory are project values. The repository local guitar DI verifies routing/trigger behavior, not physical pickup quality or human listening.",
+      "implementation_commit": "bdf899a622249ba43d2de4fa194813efa91479ed",
+      "status": "Published and verified on upstream main. Native, offline CLI, preset/scene/share, browser Play/continuity, localization, descriptor, MinGW, and Wine checks pass. Only listening and physical/device timing checks remain for this effect; the source's Bomber sounds are undocumented."
+    },
     {
       "name": "Zoom B1on Defret role neighbor — Bass Attack Softener Windows live host",
       "date": "2026-12-25",
@@ -19232,16 +19260,16 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "Zoom B1on Defret role neighbor — Bass Attack Softener offline CLI",
-    "date": "2026-12-25",
-    "category": "Bass Attack Softener offline CLI",
-    "status": "Six bounded offline CLI controls are published and automated-tested; Windows live-host integration, bass-specific evidence, and manual device checks remain open."
-  },
-  "current_checkpoint": {
     "name": "Zoom B1on Defret role neighbor — Bass Attack Softener Windows live host",
     "date": "2026-12-25",
     "category": "Bass Attack Softener Windows WASAPI live host",
     "status": "Windows WASAPI live controls, no-gap transition checks, MinGW build, and focused Wine test are published. Continue with the independent Bomber-like effect; recorded-bass and physical-device checks remain open."
+  },
+  "current_checkpoint": {
+    "name": "Zoom B1on Bomber role neighbor — project-authored Pick Burst",
+    "date": "2026-12-25",
+    "category": "Project-authored Special effect / Pick Burst",
+    "status": "Native, browser/WASM, offline, MinGW, and Wine checks pass. Continue the remaining exact-source-supported effect gaps; only manual listening and physical/device checks remain for Pick Burst."
   },
   "next_research": [
     {
@@ -19546,6 +19574,13 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "Zoom B1on Bomber role neighbor — project-authored Pick Burst",
+      "date": "2026-12-25",
+      "category": "Zoom B1on Bomber role neighbor / Pick Burst",
+      "implementation_commit": "bdf899a622249ba43d2de4fa194813efa91479ed",
+      "status": "Project-authored one-shot is published and automated desktop checks pass; source-limited Bomber parity and physical listening remain open."
+    },
     {
       "name": "Zoom B1on Defret role neighbor — Bass Attack Softener Windows live host",
       "date": "2026-12-25",

@@ -1849,6 +1849,20 @@ test-bass-attack-softener-windows-checkpoint:
 	$(PYTHON) scripts/record_bass_attack_softener_windows_checkpoint.py test
 	$(PYTHON) scripts/test_bass_attack_softener_windows_checkpoint.py
 
+# Project-authored Pick Burst implementation and research checkpoint.
+.PHONY: plan-pick-burst-checkpoint apply-pick-burst-checkpoint verify-pick-burst-checkpoint test-pick-burst-checkpoint
+plan-pick-burst-checkpoint:
+	$(PYTHON) scripts/record_pick_burst_checkpoint.py plan
+
+apply-pick-burst-checkpoint:
+	$(PYTHON) scripts/record_pick_burst_checkpoint.py apply
+
+verify-pick-burst-checkpoint:
+	$(PYTHON) scripts/record_pick_burst_checkpoint.py verify
+
+test-pick-burst-checkpoint:
+	$(PYTHON) scripts/record_pick_burst_checkpoint.py test
+
 # Project-authored Mono Guitar Synth native/browser saved-state checkpoint.
 .PHONY: plan-mono-guitar-synth-persistence-checkpoint apply-mono-guitar-synth-persistence-checkpoint verify-mono-guitar-synth-persistence-checkpoint test-mono-guitar-synth-persistence-checkpoint
 plan-mono-guitar-synth-persistence-checkpoint:
