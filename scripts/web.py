@@ -519,6 +519,7 @@ def build_web() -> None:
         str(ROOT / "src" / "effects" / "crisscross_delay.cpp"),
         str(ROOT / "src" / "effects" / "tesselator_delay.cpp"),
         str(ROOT / "src" / "effects" / "acoustic_simulator.cpp"),
+        str(ROOT / "src" / "effects" / "bass_attack_softener.cpp"),
         str(ROOT / "src" / "effects" / "porta_box424.cpp"),
         str(ROOT / "src" / "effects" / "reverse_reverb.cpp"),
         str(ROOT / "src" / "effects" / "barber_pole_phaser.cpp"),
@@ -2749,6 +2750,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                     crisscross_delay_only: bool = False,
                      tesselator_delay_only: bool = False,
                       acoustic_simulator_only: bool = False,
+                      bass_attack_softener_only: bool = False,
                       porta_box424_only: bool = False,
                       prime_eleven_reverb_only: bool = False,
                       spring_reverb_only: bool = False,
@@ -3022,6 +3024,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                           or dynamic_bloom_only or crystal_echoes_only
                            or crisscross_delay_only or tesselator_delay_only
                             or acoustic_simulator_only
+                            or bass_attack_softener_only
                               or porta_box424_only
                                or prime_eleven_reverb_only
                                or hall_reverb_ducking_only
@@ -3703,6 +3706,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=poly-sustain"
         elif acoustic_simulator_only:
             url = base_url + "/web/index.html?selftest=acoustic-simulator"
+        elif bass_attack_softener_only:
+            url = base_url + "/web/index.html?selftest=bass-attack-softener"
         elif porta_box424_only:
             url = base_url + "/web/index.html?selftest=porta-box424"
         elif prime_eleven_reverb_only:
@@ -4687,6 +4692,7 @@ def main() -> None:
         "test-crisscross-delay",
         "test-tesselator-delay",
         "test-acoustic-simulator",
+        "test-bass-attack-softener",
         "test-poly-sustain",
         "test-porta-box424",
         "test-prime-eleven-reverb",
@@ -4884,6 +4890,8 @@ def main() -> None:
         browser_test(tesselator_delay_only=True)
     elif action == "test-acoustic-simulator":
         browser_test(acoustic_simulator_only=True)
+    elif action == "test-bass-attack-softener":
+        browser_test(bass_attack_softener_only=True)
     elif action == "test-poly-sustain":
         browser_test(poly_sustain_only=True)
     elif action == "test-porta-box424":

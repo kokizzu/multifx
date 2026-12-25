@@ -686,6 +686,17 @@ def bench_acoustic_simulator(cmake: str) -> None:
     run([str(executable)])
 
 
+def bench_bass_attack_softener(cmake: str) -> None:
+    build(cmake, "tabletfx_bass_attack_softener_bench")
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_bass_attack_softener_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_bass_attack_softener_bench"
+    )
+    run([str(executable)])
+
+
 def bench_porta_box424(cmake: str) -> None:
     build(cmake)
     print(f"CPU: {cpu_name()}")
@@ -1186,6 +1197,7 @@ def main() -> None:
              "bench-crisscross-delay",
              "bench-tesselator-delay",
              "bench-acoustic-simulator",
+             "bench-bass-attack-softener",
              "bench-porta-box424",
         "bench-multiband-compressor",
             "bench-xr1-cabinet-ir-filters",
@@ -1445,6 +1457,8 @@ def main() -> None:
         bench_barber_pole_phaser(cmake)
     elif action == "bench-acoustic-simulator":
         bench_acoustic_simulator(cmake)
+    elif action == "bench-bass-attack-softener":
+        bench_bass_attack_softener(cmake)
     elif action == "bench-porta-box424":
         bench_porta_box424(cmake)
     elif action == "bench-multiband-compressor":

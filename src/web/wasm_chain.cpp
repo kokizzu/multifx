@@ -22,6 +22,7 @@
 #include "tabletfx/effects/crisscross_delay.hpp"
 #include "tabletfx/effects/tesselator_delay.hpp"
 #include "tabletfx/effects/acoustic_simulator.hpp"
+#include "tabletfx/effects/bass_attack_softener.hpp"
 #include "tabletfx/effects/porta_box424.hpp"
 #include "tabletfx/effects/prime_eleven_reverb.hpp"
 #include "tabletfx/effects/prime_bbd_delay.hpp"
@@ -167,8 +168,9 @@ constexpr std::uint32_t kDattorroReverbIndex = 162U;
 constexpr std::uint32_t kThreeBandDriveIndex = 163U;
 constexpr std::uint32_t kReelDistortedIndex = 164U;
 constexpr std::uint32_t kBritViceroyIndex = 165U;
+constexpr std::uint32_t kBassAttackSoftenerIndex = 166U;
 constexpr std::size_t kEffectSlotCapacity =
-    static_cast<std::size_t>(kBritViceroyIndex) + 1U;
+    static_cast<std::size_t>(kBassAttackSoftenerIndex) + 1U;
 constexpr std::size_t kPhaseInvertWordCapacity =
     (kEffectSlotCapacity + 63U) / 64U;
 constexpr std::uint32_t kNamDocumentLimitBytes = 16U * 1024U * 1024U;
@@ -633,6 +635,9 @@ public:
             static_cast<float>(sample_rate));
         acoustic_simulator_ = std::make_unique<tabletfx::AcousticSimulator>(
             static_cast<float>(sample_rate));
+        bass_attack_softener_ =
+            std::make_unique<tabletfx::BassAttackSoftener>(
+                static_cast<float>(sample_rate));
         porta_box424_ = std::make_unique<tabletfx::PortaBox424>(
             static_cast<float>(sample_rate));
         prime_eleven_reverb_ = std::make_unique<tabletfx::PrimeElevenReverb>(
@@ -652,10 +657,11 @@ public:
     }
 
     [[nodiscard]] std::size_t effect_count() const noexcept {
-        return effects_.size() + 72; // Optional IDs through 165 are exposed here.
+        return effects_.size() + 73; // Optional IDs through 166 are exposed here.
     }
 
     bool acoustic_simulator_enabled_ = false;
+    bool bass_attack_softener_enabled_ = false;
     bool porta_box424_enabled_ = false;
     bool prime_eleven_reverb_enabled_ = false;
     bool prime_bbd_delay_enabled_ = false;
@@ -1094,6 +1100,11 @@ public:
         if (index == 141U) {
             if (!acoustic_simulator_) return false;
             acoustic_simulator_enabled_ = enabled;
+            return true;
+        }
+        if (index == kBassAttackSoftenerIndex) {
+            if (!bass_attack_softener_) return false;
+            bass_attack_softener_enabled_ = enabled;
             return true;
         }
         if (index == 142U) {
@@ -1536,7 +1547,7 @@ public:
     }
 
     [[nodiscard]] std::uint32_t index_capacity_self_test() noexcept {
-        constexpr std::uint32_t last_index = kBritViceroyIndex;
+        constexpr std::uint32_t last_index = kBassAttackSoftenerIndex;
         constexpr std::uint32_t past_last_index = last_index + 1U;
         if (effect_count() != kEffectSlotCapacity) return 4U;
         if (!set_block_mix_percent(last_index, 73U) ||
@@ -2311,6 +2322,13 @@ public:
         if (index == kBritViceroyIndex) {
             if (brit_viceroy_ && brit_viceroy_enabled_) {
                 brit_viceroy_->process(
+                    std::span<float>(output_.data(), samples), channels_);
+            }
+            return;
+        }
+        if (index == kBassAttackSoftenerIndex) {
+            if (bass_attack_softener_ && bass_attack_softener_enabled_) {
+                bass_attack_softener_->process(
                     std::span<float>(output_.data(), samples), channels_);
             }
             return;
@@ -3181,6 +3199,7 @@ public:
         if (crisscross_delay_) crisscross_delay_->reset();
         if (tesselator_delay_) tesselator_delay_->reset();
         if (acoustic_simulator_) acoustic_simulator_->reset();
+        if (bass_attack_softener_) bass_attack_softener_->reset();
         if (porta_box424_) porta_box424_->reset();
         if (prime_eleven_reverb_) prime_eleven_reverb_->reset();
         if (prime_bbd_delay_) prime_bbd_delay_->reset();
@@ -8290,6 +8309,9 @@ public:
         if (crisscross_delay_) bytes += crisscross_delay_->memory_bytes();
         if (tesselator_delay_) bytes += tesselator_delay_->memory_bytes();
         if (acoustic_simulator_) bytes += acoustic_simulator_->memory_bytes();
+        if (bass_attack_softener_) {
+            bytes += bass_attack_softener_->memory_bytes();
+        }
         if (porta_box424_) bytes += porta_box424_->memory_bytes();
         if (prime_eleven_reverb_) bytes += prime_eleven_reverb_->memory_bytes();
         if (prime_bbd_delay_) bytes += prime_bbd_delay_->memory_bytes();
@@ -8636,6 +8658,12 @@ public:
                          ? std::numeric_limits<std::uint32_t>::max()
                          : static_cast<std::uint32_t>(bytes);
         }
+        if (index == kBassAttackSoftenerIndex && bass_attack_softener_) {
+            const std::size_t bytes = bass_attack_softener_->memory_bytes();
+            return bytes > std::numeric_limits<std::uint32_t>::max()
+                       ? std::numeric_limits<std::uint32_t>::max()
+                       : static_cast<std::uint32_t>(bytes);
+        }
         if (index == 142U && porta_box424_) {
             const std::size_t bytes = porta_box424_->memory_bytes();
             return bytes > std::numeric_limits<std::uint32_t>::max()
@@ -8882,6 +8910,9 @@ private:
             return reel_distorted_ != nullptr && reel_distorted_enabled_;
         case kBritViceroyIndex:
             return brit_viceroy_ != nullptr && brit_viceroy_enabled_;
+        case kBassAttackSoftenerIndex:
+            return bass_attack_softener_ != nullptr &&
+                   bass_attack_softener_enabled_;
         default: return false;
         }
     }
@@ -9131,6 +9162,22 @@ public:
         parameters.level_db = values[5];
         parameters.smoothing_ms = values[6];
         acoustic_simulator_->set_parameters(parameters);
+    }
+
+    void configure_bass_attack_softener(const float* values) noexcept {
+        if (values == nullptr) return;
+        std::copy_n(values, bass_attack_softener_parameters_.size(),
+                    bass_attack_softener_parameters_.data());
+        if (!bass_attack_softener_) return;
+
+        tabletfx::BassAttackSoftenerParameters parameters;
+        parameters.sensitivity = values[0];
+        parameters.softening = values[1];
+        parameters.tone_hz = values[2];
+        parameters.mix = values[3];
+        parameters.level_db = values[4];
+        parameters.smoothing_ms = values[5];
+        bass_attack_softener_->set_parameters(parameters);
     }
 
     void configure_tesselator_delay(const float* values) noexcept {
@@ -9582,6 +9629,9 @@ private:
     std::unique_ptr<tabletfx::AcousticSimulator> acoustic_simulator_;
     std::array<float, 7> acoustic_simulator_parameters_{
         0.0F, 2.0F, -3.0F, 2.0F, 0.75F, 0.0F, 10.0F};
+    std::unique_ptr<tabletfx::BassAttackSoftener> bass_attack_softener_;
+    std::array<float, 6> bass_attack_softener_parameters_{
+        1.5F, 0.45F, 4500.0F, 0.5F, 0.0F, 10.0F};
     std::unique_ptr<tabletfx::CrystalEchoes> crystal_echoes_;
     bool crystal_echoes_enabled_ = false;
     std::array<float, 30> crystal_echoes_parameters_{
@@ -10932,6 +10982,16 @@ TABLETFX_WASM_EXPORT void tf_chain_set_acoustic_simulator(
             character, body_db, hollow_db, attack_db, mix, level_db,
             smoothing_ms};
         as_chain(opaque)->configure_acoustic_simulator(values.data());
+    }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_set_bass_attack_softener(
+    void* opaque, float sensitivity, float softening, float tone_hz,
+    float mix, float level_db, float smoothing_ms) {
+    if (opaque != nullptr) {
+        const std::array<float, 6> values{
+            sensitivity, softening, tone_hz, mix, level_db, smoothing_ms};
+        as_chain(opaque)->configure_bass_attack_softener(values.data());
     }
 }
 

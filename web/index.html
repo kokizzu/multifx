@@ -856,6 +856,7 @@
         <label class="effect-row" data-category="drive"><input type="checkbox" data-effect="163"><span class="effect-number">164</span><span class="effect-name">Three-Band Drive · project-authored partial 1x/4x design</span><span class="effect-default">1x default · 180 / 2,500 Hz crossovers · disabled by default</span><span class="effect-category-tag">Drive &amp; fuzz</span></label>
         <label class="effect-row" data-category="drive" data-effect-descriptor="reel-distorted-project-authored"><input type="checkbox" data-effect="164"><span class="effect-number">165</span><span class="effect-name">Reel Distorted · project-authored tape-colour drive</span><span class="effect-default">24% saturation · 55% tape speed · 40% texture · disabled by default</span><span class="effect-category-tag">Drive &amp; fuzz</span></label>
         <label class="effect-row" data-category="drive" data-effect-descriptor="brit-viceroy-project-authored"><input type="checkbox" data-effect="165"><span class="effect-number">166</span><span class="effect-name">Brit Viceroy · project-authored drive</span><span class="effect-default">45% gain · symmetric diodes · flat tone · 75% Volume · disabled by default</span><span class="effect-category-tag">Drive &amp; fuzz</span></label>
+        <label class="effect-row" data-category="instrument-simulation"><input type="checkbox" data-effect="166"><span class="effect-number">167</span><span class="effect-name">Bass Attack Softener · project-authored</span><span class="effect-default">1.5x sensitivity · 45% attack softening · 4.5 kHz tone · 50% mix · disabled by default</span><span class="effect-category-tag">Instrument simulation</span></label>
       </div>
       <p id="effects-empty" class="effects-empty" hidden>No processors match this search.</p>
       <div class="gain-controls">
@@ -1252,6 +1253,18 @@
           <label class="mix-control" for="brit-viceroy-level-db"><span>Level · project range −24…+12 dB</span><output for="brit-viceroy-level-db">0.0 dB</output><input id="brit-viceroy-level-db" data-effect-descriptor="brit-viceroy-project-authored" data-effect-parameter="level_db" type="range" min="-24" max="12" step="0.1" value="0"></label>
         </div>
         <p class="hint" data-brit-viceroy-note>Brit Viceroy is implemented here as a project-authored drive. Gain, Diodes, Bass, Mid, Treble, Volume, and Level are editable roles; the project-selected clipper, filter splits, ranges, defaults, and smoothing do not reproduce vendor DSP. Helix Stadium numeric ranges, defaults, circuit topology, DSP cost, and latency are not established by these controls. No Line 6 or Marshall DSP, circuit, or sound parity is claimed. <a href="https://manuals.line6.com/en/helix-stadium/v1.5/effect-blocks" target="_blank" rel="noreferrer">Helix Stadium Effects manual v1.5</a>.</p>
+      </div>
+      <div class="effect-parameter-group" aria-label="Bass Attack Softener project-authored controls">
+        <h3>Bass Attack Softener · project-authored transient and tone shaping</h3>
+        <p class="hint">This role-neighbor is a fixed-state transient-sensitive high-band softener for bass-oriented input. It is not a fretless slide model and does not claim Zoom Defret DSP or sound parity. No recorded bass fixture is available here, so real-bass usefulness remains unverified.</p>
+        <div class="gain-controls">
+          <label class="mix-control" for="bass-attack-softener-sensitivity"><span>Sensitivity · project range 0.25–4x</span><output for="bass-attack-softener-sensitivity">1.50x</output><input id="bass-attack-softener-sensitivity" type="range" min="0.25" max="4" step="0.01" value="1.5"></label>
+          <label class="mix-control" for="bass-attack-softener-softening"><span>Attack softening · project range 0–100%</span><output for="bass-attack-softener-softening">45%</output><input id="bass-attack-softener-softening" type="range" min="0" max="100" step="1" value="45"></label>
+          <label class="mix-control" for="bass-attack-softener-tone-hz"><span>Tone split · project range 800–18,000 Hz</span><output for="bass-attack-softener-tone-hz">4,500 Hz</output><input id="bass-attack-softener-tone-hz" type="range" min="800" max="18000" step="1" value="4500"></label>
+          <label class="mix-control" for="bass-attack-softener-mix"><span>Mix · project range 0–100%</span><output for="bass-attack-softener-mix">50%</output><input id="bass-attack-softener-mix" type="range" min="0" max="100" step="1" value="50"></label>
+          <label class="mix-control" for="bass-attack-softener-level-db"><span>Level · project range −24…+12 dB</span><output for="bass-attack-softener-level-db">0.0 dB</output><input id="bass-attack-softener-level-db" type="range" min="-24" max="12" step="0.1" value="0"></label>
+          <label class="mix-control" for="bass-attack-softener-smoothing-ms"><span>Parameter smoothing · project range 0–100 ms</span><output for="bass-attack-softener-smoothing-ms">10 ms</output><input id="bass-attack-softener-smoothing-ms" type="range" min="0" max="100" step="1" value="10"></label>
+        </div>
       </div>
       <div class="effect-parameter-group" aria-label="Twelve-String Doubler project-authored controls">
         <h3>Twelve-String Doubler · project-authored</h3>

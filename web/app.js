@@ -558,6 +558,7 @@ const EFFECT_NAMES = [
   "Three-Band Drive · project-authored partial 1x/4x design",
   "Reel Distorted · project-authored tape-colour drive",
   "Brit Viceroy · project-authored drive",
+  "Bass Attack Softener · project-authored transient and tone shaping",
 ];
 const phaseInvertByEffect = new Uint8Array(EFFECT_NAMES.length);
 const blockMixPercentByEffect = new Uint8Array(EFFECT_NAMES.length).fill(100);
@@ -807,6 +808,7 @@ const DEFAULT_PARAMETERS = {
   crisscrossDelay: [320, 480, 0.35, 0.35, -0.75, 0.75, 0.2, 0, 0.25, 0, 0, 180, 24, 48000, 20, 20000, 0, 25, 0],
   tesselatorDelay: [250, 250, 1, 0, 0, 0, 100, 0, 20, 20000, 0, 0, 0, 5],
   acousticSimulator: [0, 2, -3, 2, 0.75, 0, 10],
+  bassAttackSoftener: [1.5, 0.45, 4500, 0.5, 0, 10],
   portaBox424: [8, 4, 0, 0, 0],
   primeElevenReverb: [3, 0.55, 20, 0.25, 1],
   reverseReverb: [0.28, 0.55, 0.62, 0, 0.38, 4, 0.35, 0.18, 11500, 80, 0],
@@ -3404,6 +3406,40 @@ function updateAcousticSimulator() {
 for (const control of Object.values(acousticSimulatorControls)) {
   control.addEventListener(control.type === "range" ? "input" : "change",
     updateAcousticSimulator);
+}
+
+const bassAttackSoftenerControls = {
+  sensitivity: document.querySelector("#bass-attack-softener-sensitivity"),
+  softening: document.querySelector("#bass-attack-softener-softening"),
+  toneHz: document.querySelector("#bass-attack-softener-tone-hz"),
+  mix: document.querySelector("#bass-attack-softener-mix"),
+  levelDb: document.querySelector("#bass-attack-softener-level-db"),
+  smoothingMs: document.querySelector("#bass-attack-softener-smoothing-ms"),
+};
+function updateBassAttackSoftener() {
+  const c = bassAttackSoftenerControls;
+  const values = [
+    Number(c.sensitivity.value), Number(c.softening.value) / 100,
+    Number(c.toneHz.value), Number(c.mix.value) / 100,
+    Number(c.levelDb.value), Number(c.smoothingMs.value),
+  ];
+  DEFAULT_PARAMETERS.bassAttackSoftener = values;
+  const labels = [
+    [c.sensitivity, `${Number(c.sensitivity.value).toFixed(2)}x`],
+    [c.softening, `${Math.round(Number(c.softening.value))}%`],
+    [c.toneHz, `${Math.round(Number(c.toneHz.value))} Hz`],
+    [c.mix, `${Math.round(Number(c.mix.value))}%`],
+    [c.levelDb, `${Number(c.levelDb.value).toFixed(1)} dB`],
+    [c.smoothingMs, `${Math.round(Number(c.smoothingMs.value))} ms`],
+  ];
+  for (const [control, label] of labels) {
+    control.parentElement.querySelector("output").textContent = label;
+  }
+  workletNode?.port.postMessage({ type: "bass-attack-softener", value: values });
+}
+for (const control of Object.values(bassAttackSoftenerControls)) {
+  control.addEventListener(control.type === "range" ? "input" : "change",
+    updateBassAttackSoftener);
 }
 
 const portaBox424Controls = {
@@ -6684,12 +6720,14 @@ async function runAcousticSimulatorBrowserSmokeTest(reference, captureView, capt
     workletNode.port.postMessage({ type: "enable", index: 141, value: enabled });
   };
   const capture = async (label) => {
-    workletNode.port.postMessage({ type: "reset" });
-    workletNode.port.postMessage({ type: "capture-reset" });
-    Atomics.store(captureView, 0, 0);
-    Atomics.store(captureView, 1, 0);
+    await stopBrowserSmokePlaybackAndWait();
     playbackOffset = 0;
-    playButton.click();
+    playTask = startPlayback({
+      resetChain: false,
+      alignSourceStartOnQuantum: true,
+      beforeSourceScheduled: () => waitForBrowserSmokeCaptureReset(captureView),
+    });
+    playTask.catch((error) => setAudioStatus(error.message || String(error), "error"));
     await Promise.race([
       playTask,
       new Promise((_, reject) => setTimeout(
@@ -6698,7 +6736,7 @@ async function runAcousticSimulatorBrowserSmokeTest(reference, captureView, capt
       )),
     ]);
     await waitForCapture(captureView, reference.samples.length);
-    stopSource(false);
+    await stopBrowserSmokePlaybackAndWait();
     const samples = new Float32Array(captureBuffer).slice(0, reference.samples.length);
     for (let index = 0; index < samples.length; index += 1) {
       if (!Number.isFinite(samples[index])) {
@@ -6730,8 +6768,9 @@ async function runAcousticSimulatorBrowserSmokeTest(reference, captureView, capt
       row.querySelector(".effect-number")?.textContent.trim() !== "142" ||
       row.querySelector(".effect-category-tag")?.textContent.trim() !== "Instrument simulation" ||
       !row.querySelector(".effect-name")?.textContent.includes("Acoustic Simulator") ||
-      effectCount.value !== `1 of ${effectRows.length}`) {
-    throw new Error("Acoustic Simulator must appear as optional effect 142 in the Instrument simulation filter.");
+      effectCount.value !== `2 of ${effectRows.length}` ||
+      document.querySelectorAll('.effect-row[data-category="instrument-simulation"]').length !== 2) {
+    throw new Error("Acoustic Simulator must appear with Bass Attack Softener in the Instrument simulation filter.");
   }
   if (row.querySelector("[data-effect]").checked) {
     throw new Error("Acoustic Simulator must be disabled by default.");
@@ -6756,6 +6795,7 @@ async function runAcousticSimulatorBrowserSmokeTest(reference, captureView, capt
       workletNode.port.postMessage({ type: "enable", index: Number(box.dataset.effect), value: false });
     }
     setEnabled(false);
+    await capture("Acoustic Simulator switch-settle warm-up");
     updateAcousticSimulator();
     const dry = await capture("Acoustic Simulator dry baseline");
 
@@ -6842,6 +6882,296 @@ async function runAcousticSimulatorBrowserSmokeTest(reference, captureView, capt
       const enabled = previousEffects[index];
       box.checked = enabled;
       workletNode.port.postMessage({ type: "enable", index: Number(box.dataset.effect), value: enabled });
+    }
+    effectCategoryFilter.value = previousCategory;
+    updateEffectBrowser();
+    workletNode.port.removeEventListener("message", onWorkletMessage);
+  }
+}
+
+async function runBassAttackSoftenerBrowserSmokeTest(reference, captureView, captureBuffer) {
+  await processorReady;
+  const effectRows = Array.from(document.querySelectorAll(".effect-row"));
+  if (!workletNode || !decodedAudio || !audioContext ||
+      decodedAudio.numberOfChannels !== 2 || decodedAudio.sampleRate !== 48000 ||
+      reference.channels !== 2 || reference.samples.length !== reference.frames * 2) {
+    throw new Error("Bass Attack Softener smoke requires the local stereo prerecorded guitar DI at 48 kHz.");
+  }
+  if (EFFECT_NAMES.length !== 167 || effectRows.length !== 167 ||
+      effectMemory.length !== 167) {
+    throw new Error(`Effect registry mismatch: names=${EFFECT_NAMES.length}, rows=${effectRows.length}, wasm=${effectMemory.length}.`);
+  }
+  const pickerIds = effectRows.map((row) =>
+    Number(row.querySelector("[data-effect]")?.dataset.effect));
+  const row = document.querySelector('[data-effect="166"]')?.closest(".effect-row");
+  const checkbox = row?.querySelector("[data-effect]");
+  if (pickerIds.some((id, index) => id !== index) || !row ||
+      row.dataset.category !== "instrument-simulation" ||
+      row.querySelector(".effect-number")?.textContent.trim() !== "167" ||
+      row.querySelector(".effect-category-tag")?.textContent.trim() !== "Instrument simulation" ||
+      checkbox?.checked || checkbox?.defaultChecked) {
+    throw new Error("Bass Attack Softener must be disabled as Instrument simulation ID 166/display 167.");
+  }
+
+  const previousEffects = Array.from(document.querySelectorAll("[data-effect]"),
+    (box) => box.checked);
+  const previousControls = Object.fromEntries(
+    Object.entries(bassAttackSoftenerControls).map(([name, control]) =>
+      [name, control.value]),
+  );
+  const previousParameters = [...DEFAULT_PARAMETERS.bassAttackSoftener];
+  const previousCategory = effectCategoryFilter.value;
+  const measureDifference = (left, right) => {
+    if (left.length !== right.length) throw new Error("Capture length mismatch.");
+    let peak = 0;
+    let peakIndex = 0;
+    let squared = 0;
+    for (let index = 0; index < left.length; index += 1) {
+      const delta = Math.abs(left[index] - right[index]);
+      if (delta > peak) {
+        peak = delta;
+        peakIndex = index;
+      }
+      squared += delta * delta;
+    }
+    return {
+      peak,
+      peakIndex,
+      leftAtPeak: left[peakIndex],
+      rightAtPeak: right[peakIndex],
+      rms: Math.sqrt(squared / Math.max(1, left.length)),
+    };
+  };
+  const setEnabled = (enabled) => {
+    checkbox.checked = enabled;
+    workletNode.port.postMessage({ type: "enable", index: 166, value: enabled });
+  };
+  const capture = async (label) => {
+    await stopBrowserSmokePlaybackAndWait();
+    playbackOffset = 0;
+    playTask = startPlayback({
+      resetChain: false,
+      alignSourceStartOnQuantum: true,
+      beforeSourceScheduled: () => waitForBrowserSmokeCaptureReset(captureView),
+    });
+    playTask.catch((error) => setAudioStatus(error.message || String(error), "error"));
+    await Promise.race([
+      playTask,
+      new Promise((_, reject) => setTimeout(
+        () => reject(new Error(`Timed out starting ${label} from local guitar DI.`)),
+        5000,
+      )),
+    ]);
+    await waitForCapture(captureView, reference.samples.length);
+    await stopBrowserSmokePlaybackAndWait();
+    const samples = new Float32Array(captureBuffer).slice(0, reference.samples.length);
+    if (samples.some((sample) => !Number.isFinite(sample))) {
+      throw new Error(`${label} produced non-finite output.`);
+    }
+    return samples;
+  };
+  const captureScheduledToggle = async (enabled) => {
+    const switchFrame = Math.min(16384, reference.frames - 384);
+    if (switchFrame < 512) {
+      throw new Error("Local guitar DI is too short for an in-play effect toggle check.");
+    }
+    setEnabled(!enabled);
+    await waitForBrowserSmokeWorkletBarrier();
+    await stopBrowserSmokePlaybackAndWait();
+    playbackOffset = 0;
+    const nodeAtStart = workletNode;
+    let scheduledAck = null;
+    let scheduledApplied = null;
+    playTask = startPlayback({
+      resetChain: false,
+      alignSourceStartOnQuantum: true,
+      beforeSourceScheduled: async () => {
+        const reset = waitForBrowserSmokeCaptureReset(captureView);
+        const sampleCount = switchFrame * reference.channels;
+        const waitForToggle = (type) => new Promise((resolve, reject) => {
+          const timeout = setTimeout(() => {
+            workletNode.port.removeEventListener("message", listener);
+            reject(new Error(`Timed out waiting for Bass Attack Softener ${type}.`));
+          }, 5000);
+          const listener = (event) => {
+            if (event.data?.type !== type || event.data.index !== 166) return;
+            clearTimeout(timeout);
+            workletNode.port.removeEventListener("message", listener);
+            resolve(event.data);
+          };
+          workletNode.port.addEventListener("message", listener);
+        });
+        scheduledAck = waitForToggle("test-effect-enable-scheduled");
+        scheduledApplied = waitForToggle("test-effect-enable-applied");
+        workletNode.port.postMessage({
+          type: "test-enable-at-capture-sample",
+          index: 166,
+          value: enabled,
+          sampleCount,
+        });
+        await reset;
+      },
+    });
+    playTask.catch((error) => setAudioStatus(error.message || String(error), "error"));
+    await Promise.race([
+      playTask,
+      new Promise((_, reject) => setTimeout(
+        () => reject(new Error("Timed out starting Bass Attack Softener transition playback.")),
+        5000,
+      )),
+    ]);
+    await waitForCapture(captureView, reference.samples.length);
+    await stopBrowserSmokePlaybackAndWait();
+    const scheduled = await scheduledAck;
+    const applied = await scheduledApplied;
+    const expectedSampleCount = switchFrame * reference.channels;
+    if (scheduled.sampleCount !== expectedSampleCount ||
+        !applied.accepted || applied.enabled !== enabled ||
+        applied.captureSampleCount !== expectedSampleCount ||
+        applied.scheduledSampleCount !== expectedSampleCount) {
+      throw new Error(`Bass Attack Softener toggle missed its exact playback boundary: ${JSON.stringify({ scheduled, applied })}.`);
+    }
+    const samples = new Float32Array(captureBuffer).slice(0, reference.samples.length);
+    let silentAudibleBlocks = 0;
+    for (let frame = switchFrame - 512; frame < switchFrame + 512; frame += 128) {
+      let sourceSquares = 0;
+      let outputSquares = 0;
+      const end = Math.min(frame + 128, reference.frames);
+      for (let currentFrame = Math.max(0, frame); currentFrame < end; currentFrame += 1) {
+        for (let channel = 0; channel < reference.channels; channel += 1) {
+          const index = currentFrame * reference.channels + channel;
+          sourceSquares += reference.samples[index] ** 2;
+          outputSquares += samples[index] ** 2;
+        }
+      }
+      const sampleCount = Math.max(1, (end - Math.max(0, frame)) * reference.channels);
+      const sourceRms = Math.sqrt(sourceSquares / sampleCount);
+      const outputRms = Math.sqrt(outputSquares / sampleCount);
+      if (sourceRms > 1e-4 && outputRms < Math.max(1e-5, sourceRms * 1e-3)) {
+        silentAudibleBlocks += 1;
+      }
+    }
+    if (silentAudibleBlocks !== 0 ||
+        samples.some((sample) => !Number.isFinite(sample)) ||
+        workletNode !== nodeAtStart) {
+      throw new Error(`Bass Attack Softener ${enabled ? "enable" : "bypass"} introduced silence, non-finite output, or a Worklet restart around its in-play boundary (${silentAudibleBlocks} silent blocks).`);
+    }
+    return {
+      enabled,
+      requestedFrame: switchFrame,
+      appliedFrame: applied.captureSampleCount / reference.channels,
+      silentAudibleBlocks,
+      sameWorklet: workletNode === nodeAtStart,
+    };
+  };
+
+  let memoryReport = null;
+  const memoryToken = `bass-attack-softener-${Date.now()}`;
+  const onWorkletMessage = (event) => {
+    if (event.data?.type === "test-effect-memory-result" &&
+        event.data.token === memoryToken) memoryReport = event.data;
+  };
+  workletNode.port.addEventListener("message", onWorkletMessage);
+  try {
+    await audioContext.resume();
+    stopSource(false);
+    for (const box of document.querySelectorAll("[data-effect]")) {
+      box.checked = false;
+      workletNode.port.postMessage({
+        type: "enable", index: Number(box.dataset.effect), value: false,
+      });
+    }
+    setEnabled(false);
+    await capture("Bass Attack Softener switch-settle warm-up");
+    const dry = await capture("Bass Attack Softener dry baseline");
+    setEnabled(true);
+    const wet = await capture("Bass Attack Softener enabled");
+    const enabledDifference = measureDifference(wet, dry);
+    if (enabledDifference.rms < 1e-7 || enabledDifference.peak < 1e-6) {
+      throw new Error(`Enabled Bass Attack Softener did not change local guitar output: ${JSON.stringify(enabledDifference)}.`);
+    }
+
+    bassAttackSoftenerControls.mix.value = "0";
+    bassAttackSoftenerControls.smoothingMs.value = "0";
+    updateBassAttackSoftener();
+    const mixDry = await capture("Bass Attack Softener zero-mix path");
+    const mixDryDifference = measureDifference(mixDry, dry);
+    if (mixDryDifference.peak > 1e-6) {
+      throw new Error(`Bass Attack Softener mix at 0% must be exact dry: ${JSON.stringify(mixDryDifference)}.`);
+    }
+
+    bassAttackSoftenerControls.sensitivity.value = "4";
+    bassAttackSoftenerControls.softening.value = "100";
+    bassAttackSoftenerControls.toneHz.value = "1200";
+    bassAttackSoftenerControls.mix.value = "100";
+    updateBassAttackSoftener();
+    const changed = await capture("Bass Attack Softener changed controls");
+    const parameterDifference = measureDifference(changed, wet);
+    if (parameterDifference.rms < 1e-7) {
+      throw new Error("Bass Attack Softener controls did not affect the local guitar output.");
+    }
+    const repeated = await capture("Bass Attack Softener reset repeat");
+    const resetDifference = measureDifference(repeated, changed);
+    if (resetDifference.peak > 1e-6) {
+      throw new Error(`Bass Attack Softener reset was not deterministic; max error=${resetDifference.peak}.`);
+    }
+
+    setEnabled(false);
+    const bypass = await capture("Bass Attack Softener bypass");
+    const bypassDifference = measureDifference(bypass, dry);
+    if (bypassDifference.peak > 1e-6) {
+      throw new Error(`Disabled Bass Attack Softener changed the dry path; max error=${bypassDifference.peak}.`);
+    }
+    const enableTransition = await captureScheduledToggle(true);
+    const bypassTransition = await captureScheduledToggle(false);
+    workletNode.port.postMessage({
+      type: "test-effect-memory", token: memoryToken, index: 166,
+    });
+    const memoryDeadline = performance.now() + 1500;
+    while (!memoryReport && performance.now() < memoryDeadline) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    if (!memoryReport || !Number.isSafeInteger(memoryReport.bytes) ||
+        memoryReport.bytes < 1 || memoryReport.bytes > 1024 ||
+        !Number.isSafeInteger(memoryReport.chainMemoryBytes) ||
+        memoryReport.chainMemoryBytes < memoryReport.bytes ||
+        memoryReport.chainMemoryBytes > 134217728) {
+      throw new Error(`Worklet memory report missing or outside bounded limits: ${JSON.stringify(memoryReport)}.`);
+    }
+    return {
+      result: "passed",
+      effectId: 166,
+      displayNumber: 167,
+      effectCount: effectRows.length,
+      category: "Instrument simulation",
+      defaultEnabled: false,
+      localGuitarFrames: reference.frames,
+      enabledDifference,
+      mixZeroMaxError: mixDryDifference.peak,
+      bypassMaxError: bypassDifference.peak,
+      parameterUpdateDifference: parameterDifference,
+      resetRepeatMaxError: resetDifference.peak,
+      enableTransition,
+      bypassTransition,
+      effectMemoryBytes: memoryReport.bytes,
+      totalChainMemoryBytes: memoryReport.chainMemoryBytes,
+      addedLatencyFrames: 0,
+      processingAllocations: 0,
+      sampleRate: audioContext.sampleRate,
+    };
+  } finally {
+    setEnabled(false);
+    for (const [name, value] of Object.entries(previousControls)) {
+      bassAttackSoftenerControls[name].value = value;
+    }
+    DEFAULT_PARAMETERS.bassAttackSoftener = previousParameters;
+    updateBassAttackSoftener();
+    for (const [index, box] of Array.from(document.querySelectorAll("[data-effect]")).entries()) {
+      const enabled = previousEffects[index];
+      box.checked = enabled;
+      workletNode.port.postMessage({
+        type: "enable", index: Number(box.dataset.effect), value: enabled,
+      });
     }
     effectCategoryFilter.value = previousCategory;
     updateEffectBrowser();
@@ -26265,6 +26595,7 @@ function readFloatWave(bytes) {
 }
 
 let browserSmokeBarrierSequence = 0;
+let browserSmokeCaptureResetSequence = 0;
 
 function waitForBrowserSmokeWorkletBarrier(expectedActive) {
   if (!workletNode) {
@@ -26292,6 +26623,32 @@ function waitForBrowserSmokeWorkletBarrier(expectedActive) {
     };
     port.addEventListener("message", onMessage);
     port.postMessage({ type: "test-barrier", token });
+  });
+}
+
+function waitForBrowserSmokeCaptureReset(captureControl) {
+  if (!workletNode) {
+    return Promise.reject(new Error("Browser smoke worklet is unavailable."));
+  }
+  const port = workletNode.port;
+  const token = ++browserSmokeCaptureResetSequence;
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      port.removeEventListener("message", onMessage);
+      reject(new Error("Timed out aligning browser smoke capture to input."));
+    }, 5000);
+    const onMessage = (event) => {
+      if (event.data?.type !== "capture-reset-applied" || event.data.token !== token) return;
+      clearTimeout(timeout);
+      port.removeEventListener("message", onMessage);
+      resolve();
+    };
+    Atomics.store(captureControl, 0, 0);
+    Atomics.store(captureControl, 1, 0);
+    port.addEventListener("message", onMessage);
+    port.postMessage({
+      type: "capture-reset", token, startOnInput: true, resetChainAtInput: true,
+    });
   });
 }
 
@@ -34449,8 +34806,8 @@ async function runGreerLightspeedBrowserSmokeTest(reference, captureView, captur
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
     const descriptor = effectDescriptorsById.get("greer-lightspeed-project-authored");
     const note = document.querySelector("[data-greer-lightspeed-note]")?.textContent ?? "";
-    if (EFFECT_NAMES.length !== 166 || rows.length !== 166 ||
-        effectMemory.length !== 166 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 167 || rows.length !== 167 ||
+        effectMemory.length !== 167 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Lightspeed · project-authored") ||
         row?.dataset.category !== "drive" ||
         row?.dataset.effectDescriptor !== "greer-lightspeed-project-authored" ||
@@ -34622,8 +34979,8 @@ async function runGruntBoostBrowserSmokeTest(reference, captureView, captureBuff
     const row = document.querySelector(`[data-effect="${effectIndex}"]`)?.closest(".effect-row");
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
-    if (EFFECT_NAMES.length !== 166 || rows.length !== 166 ||
-        effectMemory.length !== 166 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 167 || rows.length !== 167 ||
+        effectMemory.length !== 167 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Grunt Boost · project-authored") ||
         row?.dataset.category !== "drive" ||
         row?.dataset.effectDescriptor !== "grunt-boost-project-authored" ||
@@ -34763,8 +35120,8 @@ async function runTrebleBoosterBrowserSmokeTest(reference, captureView, captureB
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
     const note = document.querySelector("[data-treble-booster-note]")?.textContent ?? "";
-    if (EFFECT_NAMES.length !== 166 || rows.length !== 166 ||
-        effectMemory.length !== 166 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 167 || rows.length !== 167 ||
+        effectMemory.length !== 167 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Treble Booster · project-authored") ||
         row?.dataset.category !== "drive" ||
         row?.dataset.effectDescriptor !== "treble-booster" ||
@@ -34977,8 +35334,8 @@ async function runReelDistortedBrowserSmokeTest(reference, captureView, captureB
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
     const note = document.querySelector("[data-reel-distorted-note]")?.textContent ?? "";
-    if (EFFECT_NAMES.length !== 166 || rows.length !== 166 ||
-        effectMemory.length !== 166 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 167 || rows.length !== 167 ||
+        effectMemory.length !== 167 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Reel Distorted · project-authored") ||
         row?.dataset.category !== "drive" ||
         row?.dataset.effectDescriptor !== "reel-distorted-project-authored" ||
@@ -35369,8 +35726,8 @@ async function runBritViceroyBrowserSmokeTest(reference, captureView, captureBuf
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
     const note = document.querySelector("[data-brit-viceroy-note]")?.textContent ?? "";
-    if (EFFECT_NAMES.length !== 166 || rows.length !== 166 ||
-        effectMemory.length !== 166 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 167 || rows.length !== 167 ||
+        effectMemory.length !== 167 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Brit Viceroy · project-authored") ||
         row?.dataset.category !== "drive" ||
         row?.dataset.effectDescriptor !== "brit-viceroy-project-authored" ||
@@ -36494,8 +36851,8 @@ async function runThreeBandDriveBrowserSmokeTest(
     if (!originalWorkletNode || !decodedAudio || !audioContext || !reference ||
         decodedAudio.numberOfChannels !== 2 || reference.channels !== 2 ||
         decodedAudio.sampleRate !== 48000 || threeBandDriveControls.length !== 23 ||
-        EFFECT_NAMES.length !== 166 || effectMemory.length !== 166) {
-      throw new Error("Three-Band Drive smoke requires local stereo guitar DI and 166 stable effect slots.");
+        EFFECT_NAMES.length !== 167 || effectMemory.length !== 167) {
+      throw new Error("Three-Band Drive smoke requires local stereo guitar DI and 167 stable effect rows.");
     }
     originalWorkletNode.port.addEventListener("message", onReady);
     const rows = [...effectsList.querySelectorAll(".effect-row")];
@@ -36505,7 +36862,7 @@ async function runThreeBandDriveBrowserSmokeTest(
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
     if (ready.indexCapacitySelfTest !== 0 || ready.effects?.[effectIndex] !== "three-band-drive" ||
-        rows.length !== 166 || ids.some((id, index) => id !== index) ||
+        rows.length !== 167 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Three-Band Drive · project-authored partial 1x/4x") ||
         row?.dataset.category !== "drive" ||
         row?.querySelector(".effect-number")?.textContent.trim() !== "164" ||
@@ -37312,8 +37669,8 @@ async function runToneMasterTubeBiasTremoloBrowserSmokeTest(reference, captureVi
     const checkbox = row?.querySelector("[data-effect]");
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
-    if (EFFECT_NAMES.length !== 166 || rows.length !== 166 ||
-        effectMemory.length !== 166 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 167 || rows.length !== 167 ||
+        effectMemory.length !== 167 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Tube Bias Tremolo") ||
         row?.dataset.category !== "modulation" ||
         row.querySelector(".effect-number")?.textContent.trim() !== "155" ||
@@ -37528,8 +37885,8 @@ async function runSpectralReverbBrowserSmokeTest(reference, captureView, capture
     const checkbox = row?.querySelector("[data-effect]");
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
-    if (EFFECT_NAMES.length !== 166 || rows.length !== 166 ||
-        effectMemory.length !== 166 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 167 || rows.length !== 167 ||
+        effectMemory.length !== 167 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Spectral Reverb · project-authored") ||
         row?.dataset.category !== "reverb" ||
         row.querySelector(".effect-number")?.textContent.trim() !== "156" ||
@@ -37712,8 +38069,8 @@ async function runChamberReverbBrowserSmokeTest(reference, captureView, captureB
     const checkbox = row?.querySelector("[data-effect]");
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
-    if (EFFECT_NAMES.length !== 166 || rows.length !== 166 ||
-        effectMemory.length !== 166 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 167 || rows.length !== 167 ||
+        effectMemory.length !== 167 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Chamber Reverb · project-authored") ||
         row?.dataset.category !== "reverb" ||
         row.querySelector(".effect-number")?.textContent.trim() !== "157" ||
@@ -37919,8 +38276,8 @@ async function runDattorroReverbBrowserSmokeTest(reference, captureView, capture
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
     if (ready.indexCapacitySelfTest !== 0 || ready.effects?.[effectIndex] !== "dattorro-reverb" ||
-        EFFECT_NAMES.length !== 166 || rows.length !== 166 ||
-        effectMemory.length !== 166 || ids.some((id, index) => id !== index) ||
+        EFFECT_NAMES.length !== 167 || rows.length !== 167 ||
+        effectMemory.length !== 167 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Dattorro Reverb · project-authored") ||
         row?.dataset.category !== "reverb" ||
         row.querySelector(".effect-number")?.textContent.trim() !== "163" ||
@@ -40964,7 +41321,7 @@ async function runToneTiltBrowserSmokeTest(reference, captureView, captureBuffer
     const modeValues = [...shelfTiltMode.options].map((option) => option.value);
     if (!row || row.dataset.category !== "eq" ||
         row.querySelector(".effect-category-tag")?.textContent.trim() !== "Equalizer" ||
-        !checkbox || pickerRows.length !== 166 || EFFECT_NAMES.length !== 166 ||
+        !checkbox || pickerRows.length !== 167 || EFFECT_NAMES.length !== 167 ||
         effectMemory.length !== EFFECT_NAMES.length || !(effectMemory[effectIndex] > 0) ||
         modeValues.join(",") !== "0,1,2,3" ||
         shelfTiltMode.options[0].value !== "0" ||
@@ -41330,8 +41687,8 @@ async function runAdtSpreadBrowserSmokeTest(reference, captureView, captureBuffe
         decodedAudio.numberOfChannels !== 2 || reference.channels !== 2 ||
         !row || row.dataset.category !== "stereo" ||
         row.querySelector(".effect-category-tag")?.textContent.trim() !== "Stereo & image" ||
-        document.querySelectorAll(".effect-row").length !== 166 ||
-        EFFECT_NAMES.length !== 166 || effectMemory.length !== EFFECT_NAMES.length ||
+        document.querySelectorAll(".effect-row").length !== 167 ||
+        EFFECT_NAMES.length !== 167 || effectMemory.length !== EFFECT_NAMES.length ||
         modeOptions.join(",") !== "0,1,2,3" ||
         adtControls.length !== 6 ||
         enhancerControls[11].min !== "-24" || enhancerControls[11].max !== "24" ||
@@ -45408,7 +45765,7 @@ async function runFastHardGateBrowserSmokeTest(reference, captureView, captureBu
       floorMaximum: fastHardGateFloor.max,
       sidechainSource: previousSidechainSource,
     };
-    if (EFFECT_NAMES.length !== 166 || rows.length !== 166 ||
+    if (EFFECT_NAMES.length !== 167 || rows.length !== 167 ||
         effectMemory.length !== EFFECT_NAMES.length || ids.some((id, index) => id !== index) ||
         !row || row.dataset.category !== "dynamics" ||
         row.querySelector(".effect-category-tag")?.textContent.trim() !== "Dynamics" ||
@@ -68331,11 +68688,11 @@ async function runBrowserSelfTest() {
     const expectedInstrumentSimulationIds = effectRows
       .filter((row) => row.dataset.category === "instrument-simulation")
       .map((row) => Number(row.querySelector("[data-effect]").dataset.effect));
-    if (instrumentSimulationIds.join(",") !== "141" ||
+    if (instrumentSimulationIds.join(",") !== "141,166" ||
         instrumentSimulationIds.join(",") !== expectedInstrumentSimulationIds.join(",") ||
-        effectCount.value !== `1 of ${effectRows.length}` ||
+        effectCount.value !== `2 of ${effectRows.length}` ||
         JSON.stringify(enabledEffects()) !== JSON.stringify(initialEffectState)) {
-      throw new Error("Instrument simulation filtering must show only Acoustic Simulator and preserve chain state.");
+      throw new Error("Instrument simulation filtering must show Acoustic Simulator and Bass Attack Softener, preserving chain state.");
     }
     effectCategoryFilter.value = "drive";
     effectCategoryFilter.dispatchEvent(new Event("change", { bubbles: true }));
@@ -69249,6 +69606,8 @@ async function runBrowserSelfTest() {
     parityEnabled[164] = false;
     // Brit Viceroy has focused browser/WASM coverage, not a CLI reference stage.
     parityEnabled[165] = false;
+    // Bass Attack Softener has focused browser/WASM coverage, not a CLI stage.
+    parityEnabled[166] = false;
     const activeProcessorIndices = parityEnabled
         .map((enabled, index) => enabled && index > 0 && index !== 94 && index !== 95
         ? index : -1)
@@ -70146,6 +70505,16 @@ async function runBrowserSelfTest() {
         return;
       }
       // PortaBox 424 local-DI browser route.
+      if (new URLSearchParams(location.search).get("selftest") === "bass-attack-softener") {
+        testResult.textContent = "Playing the local guitar DI through Bass Attack Softener from the Play button…";
+        const bassAttackSoftenerSmoke = await runBassAttackSoftenerBrowserSmokeTest(
+          reference, captureView, captureBuffer,
+        );
+        testResult.dataset.status = "passed";
+        testResult.textContent = JSON.stringify(bassAttackSoftenerSmoke);
+        document.title = "PASS · TabletFX Bass Attack Softener browser test";
+        return;
+      }
       if (new URLSearchParams(location.search).get("selftest") === "porta-box424") {
         testResult.textContent = "Playing the local guitar DI through PortaBox 424 from the Play button…";
         const portaBox424Smoke = await runPortaBox424BrowserSmokeTest(

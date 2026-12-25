@@ -60,7 +60,7 @@ The stable numbers are picker effect IDs.
 | SynTlk | Formant Filter ID 43, Filters & wah | Vowel/filter role only; the filter does not generate the synth voice. Chaining it with a synth does not establish integrated SynTlk behavior. |
 | 4VoiceSyn | Three-Voice Tracked Synth ID 78, Synth | Both add harmonies to a tracked note; TabletFX has three voices and a monophonic detector. Four OSC Generator ID 108 is free-running and does not track the input. |
 | Z-Organ | Project-authored additive-organ waveform on Mono Guitar Synth ID 52, Synth | Six fixed sine partials at 1×/2×/3×/4×/6×/8× tracked pitch use weights 0.52/0.20/0.12/0.08/0.05/0.03; partials at or above Nyquist are omitted. It remains monophonic and is not a sample engine or a Zoom algorithm/control match. Rotary Speaker ID 33 only adds rotary motion and does not generate the organ tone. |
-| Defret | No fretless-bass simulator | Acoustic Simulator ID 141, Instrument simulation, is a different role. |
+| Defret | Bass Attack Softener ID 166, Instrument simulation | Project-authored transient-sensitive high-band softening is a limited bass-oriented tone role neighbor. It does not model fretless slides or track pitch. The local browser fixture is guitar DI; a recorded-bass regression and human listening remain unavailable, so bass suitability and any Zoom behavior match are unverified. Acoustic Simulator ID 141 is a separate electric-to-acoustic role. |
 | Ba Octave | Octave Divider ID 101, Pitch | Both provide an octave-down component, but their voice generation and controls differ; Ba Octave's note handling is unstated. |
 | PitchSHFT, Ba Pitch | Poly Pitch / Pedal Shifter ID 22, Pitch | General pitch/expression-shift role only. Ba Pitch is documented for single bass notes; ID 22 has no distinct mono bass-range mode. |
 | HPS | Diatonic Harmonizer ID 50, Pitch | Key/scale harmony role only. TabletFX uses a monophonic tracker; Zoom HPS input-note polyphony is unstated. |
@@ -80,13 +80,16 @@ The stable numbers are picker effect IDs.
   its partial recipe and levels; the one-note input tracker remains
   monophonic. This is not a sample engine, not a polyphonic-tracking claim,
   and not a reproduction of Zoom's Upper/Lower or filter controls.
-- **Defret:** reserve as a separate bass-oriented Instrument simulation
-  candidate. The source names sensitivity, harmonic content, tone, and level
-  but gives no transformation, pitch-glide, or transient model. A possible
-  project-authored tone treatment can soften attacks and emphasize selected
-  midrange harmonics without pitch tracking, but would not emulate fretless
-  slides. Require a bass-input regression fixture and listening before making
-  an instrument-simulation claim.
+- **Defret:** keep as a separate bass-oriented Instrument simulation
+  role-neighbor. The source names sensitivity, harmonic content, tone, and
+  level but gives no transformation, pitch-glide, or transient model. The
+  project-authored Bass Attack Softener at ID 166 compares fast and slow
+  envelopes and softens the high band during attacks without pitch tracking;
+  it cannot emulate fretless slides and does not claim Zoom DSP or sound
+  parity. Its disabled-by-default browser route is verified with prerecorded
+  guitar DI for signal routing, controls, reset, and on/off continuity. No
+  recorded bass fixture or human listening has been verified, so usefulness
+  for bass and correspondence to Defret remain open.
 - **Bomber:** keep as a lower-priority Special effects candidate. A future
   project-authored one-shot burst can use an input-onset trigger, but its four
   sound labels do not specify waveforms or envelopes. Do not infer source

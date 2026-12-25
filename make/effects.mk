@@ -591,9 +591,12 @@ test-acoustic-simulator:
 bench-acoustic-simulator:
 	$(PYTHON) scripts/run_cmake.py bench-acoustic-simulator
 
-.PHONY: test-bass-attack-softener
+.PHONY: test-bass-attack-softener bench-bass-attack-softener
 test-bass-attack-softener:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_bass_attack_softener_tests --test-filter '^tabletfx_bass_attack_softener_tests$$' --verbose
+
+bench-bass-attack-softener:
+	$(PYTHON) scripts/run_cmake.py bench-bass-attack-softener
 
 .PHONY: test-porta-box424 bench-porta-box424
 test-porta-box424:
@@ -632,6 +635,13 @@ web-test-acoustic-simulator: test-acoustic-simulator web-build
 
 web-smoke-acoustic-simulator:
 	$(PYTHON) scripts/web.py test-acoustic-simulator
+
+.PHONY: web-test-bass-attack-softener web-smoke-bass-attack-softener
+web-test-bass-attack-softener: test-bass-attack-softener web-build
+	$(PYTHON) scripts/web.py test-bass-attack-softener
+
+web-smoke-bass-attack-softener:
+	$(PYTHON) scripts/web.py test-bass-attack-softener
 
 .PHONY: web-test-poly-sustain web-smoke-poly-sustain bench-poly-sustain
 

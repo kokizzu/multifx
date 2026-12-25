@@ -653,6 +653,9 @@ add_executable(tabletfx_barber_pole_phaser_bench apps/barber_pole_phaser_bench.c
 target_link_libraries(tabletfx_barber_pole_phaser_bench PRIVATE tabletfx_core)
 add_executable(tabletfx_acoustic_simulator_bench apps/acoustic_simulator_bench.cpp)
 target_link_libraries(tabletfx_acoustic_simulator_bench PRIVATE tabletfx_core)
+add_executable(tabletfx_bass_attack_softener_bench
+    apps/bass_attack_softener_bench.cpp)
+target_link_libraries(tabletfx_bass_attack_softener_bench PRIVATE tabletfx_core)
 
 add_executable(tabletfx_porta_box424_bench apps/porta_box424_bench.cpp)
 target_link_libraries(tabletfx_porta_box424_bench PRIVATE tabletfx_core)

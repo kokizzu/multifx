@@ -9092,3 +9092,50 @@ response nulls, measured callback cost and latency, and actual-IR validation.
 No DSP correction was added because the current low-latency API accepts
 arbitrary FIRs without those constraints. Keep the 180 Hz reference-only claim;
 physical playback and human listening remain manual.
+
+### Project-authored Bass Attack Softener (2026-12-25)
+
+The project-authored Bass Attack Softener is a limited role neighbor for the
+Zoom B1on Defret label. Its two envelope followers identify transient rises and
+reduce the high band above a one-pole tone split. It does not use pitch tracking
+or model fretless slides. Zoom's ©2014 effect-list PDF lists Defret controls but
+does not publish its transformation, defaults, DSP, or latency. No Zoom
+algorithm, settings, DSP, or sound parity is claimed.
+
+The disabled-by-default browser/WASM stage uses picker ID 166 / display 167 in
+Instrument simulation. Defaults are Sensitivity 1.5×, Attack Softening 45%,
+Tone 4,500 Hz, Mix 50%, Level 0 dB, and Smoothing 10 ms. Project ranges are
+0.25–4×, 0–100%, 800–18,000 Hz (effective maximum also capped at 0.45× sample
+rate), 0–100%, −24…+12 dB, and 0–100 ms. Native state is 128 B; active WASM
+effect state is 120 B. Added fixed latency is zero and native/WASM processing
+allocation counters report zero. The browser route reuses the existing shared
+Float32 chain and adds no endpoint/inter-effect PCM conversion.
+
+`make -s test-bass-attack-softener` passes CTest 1/1 for defaults, bounds,
+transient-sensitive response, low-note preservation, stereo state,
+partition/reset determinism, finite output, and zero process allocations.
+`make -s web-smoke-bass-attack-softener` passes with local prerecorded
+Guitar-TECHS stereo DI in HeadlessChrome 151: effect-on RMS difference from dry
+is 0.0001493; zero-Mix maximum error is 3.53e-14; bypass maximum error is
+1.06e-13; parameter change RMS difference is 0.004699; reset replay error is
+zero. At frame 16,384, both enable and bypass apply at the requested capture
+boundary, produce zero silent audible blocks, and retain the same Worklet.
+This is route verification with guitar audio, not a bass-suitability result.
+
+Three sequential `make -s bench-bass-attack-softener` Release runs on an AMD
+Ryzen 9 5950X measured 20,000 callbacks after 3,000 warm-ups per profile at
+48 kHz stereo/128 frames (2.666667 ms callback budget). Values are medians of
+the three runs' per-run percentiles; profile ranges appear in parentheses.
+
+| Profile | Native state | Fixed latency | p50 / p95 / p99 / p99.9 / max as % of budget | Deadline misses / run |
+|---|---:|---:|---:|---:|
+| Project defaults | 128 B | 0 frames | 0.071 (0.070–0.071) / 0.109 (0.107–0.112) / 0.122 (0.112–0.130) / 0.316 (0.311–0.433) / 4.244 (1.565–10.242)% | 0 / 20,000 in every run |
+| Maximum Sensitivity, Softening, Tone, and Mix | 128 B | 0 frames | 0.071 (0.070–0.071) / 0.110 (0.088–0.110) / 0.113 (0.113–0.135) / 0.335 (0.330–0.360) / 2.208 (1.125–2.346)% | 0 / 20,000 in every run |
+
+All profiles counted zero processing allocations. Host load exceeded 17 on 32
+CPUs; the 10.242% maximum is a scheduler/host outlier, not an effect deadline
+miss. These are contended-host diagnostics, not controlled-device timing or a
+stable incremental-cost comparison. No browser CPU measurement is available
+from this test. Native preset and offline CLI support, Windows live-host/preset
+integration, and a recorded-bass fixture remain open. Human listening and
+physical-device timing remain manual.

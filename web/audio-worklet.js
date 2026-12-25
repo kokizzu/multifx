@@ -99,6 +99,7 @@ EFFECTS.push("dattorro-reverb");
 EFFECTS.push("three-band-drive");
 EFFECTS.push("reel-distorted");
 EFFECTS.push("brit-viceroy");
+EFFECTS.push("bass-attack-softener");
 const EFFECTS_REQUIRING_LAZY_PREPARATION = [
   112, 115, 123, 125, 126, 127, 129, 130, 131, 132, 133, 134,
   135, 136, 137, 138, 139, 146, 149, 150, 151, 152, 153, 154,
@@ -6160,6 +6161,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.configureReelDistorted(message.value);
     } else if (message.type === "brit-viceroy" && this.ready) {
       this.configureBritViceroy(message.value);
+    } else if (message.type === "bass-attack-softener" && this.ready) {
+      this.module._tf_chain_set_bass_attack_softener(
+        this.chain, ...message.value,
+      );
     } else if (message.type === "dattorro-reverb" && this.ready) {
       this.configureDattorroReverb(message.value);
     } else if (message.type === "three-band-drive" && this.ready) {
