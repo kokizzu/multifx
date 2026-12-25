@@ -4,29 +4,29 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "bdf899a622249ba43d2de4fa194813efa91479ed",
+  "previous_checkpoint_commit": "d9d4cd55ce25911e34e3ad913cfb974fd7dc18df",
   "latest_audit": {
-    "name": "Browser native-preset stage ordering within existing Worklet passes",
+    "name": "Browser effect-switch continuity and scene schema regression revalidation",
     "date": "2026-12-25",
-    "category": "browser native-preset process order",
+    "category": "browser effect-switch regression and scene schema compatibility",
     "source_revision": {
-      "implementation": "kokizzu/multifx commit d9d4cd55ce25911e34e3ad913cfb974fd7dc18df",
-      "format": "Native preset schema v12; stable built-in stage IDs and existing NAM final slots.",
-      "runtime": "Browser AudioWorklet uses the existing shared Float32 chain and its pipeline/extra-effect passes."
+      "implementation": "kokizzu/multifx commit 227388d01379fea935193a6a9d8d42d30706ac41",
+      "format": "Browser scene schema v23; schema-v13 migration remains covered.",
+      "runtime": "HeadlessChrome 151, local prerecorded Guitar-TECHS stereo DI, 48 kHz, 48,000 source frames."
     },
-    "feature": "Allow a loaded browser preset copy to reorder supported built-in stages within the existing pipeline or extra-effect pass and apply the saved order through precomputed Worklet schedules.",
+    "feature": "Keep the Spectral Reverb tail-reset capture target before AudioBufferSource termination, derive scene-export filenames from the active schema, and strip all post-v13 effect parameters from the legacy migration fixture.",
     "verification": {
-      "automated": "make -s web-check-preset-library-syntax web-test-preset-process-order web-smoke-preset-stage-editor passes: 4 process-order tests, 23 preset edit snapshot tests, and HeadlessChrome save/reopen/explicit-Apply smoke. The production smoke verifies stable scene/controller/asset references, schema-v12 local library persistence, and the loaded order reaching Apply.",
-      "full_suite": "make -s web-test-preset-stage-editor web-test-preset-library passed with the full WASM build in the implementation run; make -s test-docs research-verify, jq empty research-state.json, and git diff --check pass after the ledger update.",
-      "resources": "The two Uint16Array schedules total 360 B at the current 168-effect layout plus JavaScript object metadata. The default process order is unchanged; no new DSP stage, audio buffer, callback allocation, endpoint or inter-effect conversion, or fixed latency is added. The incremental callback CPU delta from indexed schedule reads is unmeasured.",
-      "publication": "Implementation is published in d9d4cd55ce25911e34e3ad913cfb974fd7dc18df on main and verified at zero ahead/behind."
+      "automated": "make -s web-test-effect-switch-continuity-cached passes with local prerecorded stereo guitar in HeadlessChrome 151. It covers 256-frame no-silent-gap switches, the Spectral Reverb tail reset, schema-v23 scene export/import, and schema-v13 migration; the existing Worklet stays active.",
+      "elapsed_and_load": "Wall time was 3:03. An unrelated FFmpeg process was active at approximately 222% CPU; this was a functional regression run, not a callback CPU measurement.",
+      "resources": "The 128-frame playback guard is test-fixture silence beyond the capture target. No production DSP, default, callback work, or fixed audio latency changed.",
+      "publication": "Commit 227388d01379fea935193a6a9d8d42d30706ac41 is verified on origin/main at zero ahead/behind."
     },
     "remaining": [
-      "Incremental callback CPU from the process-order schedule lookup has not been isolated; this change adds no DSP algorithm."
+      "Human listening and physical Android/Linux/Windows endpoint and sustained target-device timing checks remain manual."
     ],
-    "qualification": "Moves are limited to the existing processing pass, cannot cross the pipeline/extra-effect boundary, and leave NAM stages in the dedicated final-slot swap. Changed order is applied only while playback is stopped.",
-    "implementation_commit": "d9d4cd55ce25911e34e3ad913cfb974fd7dc18df",
-    "status": "Browser stage-order editing, schema-v12 local save/reopen, stable-ID references, Worklet application, and stopped-playback guard are automated tested and published; indexed-schedule callback CPU delta remains unmeasured."
+    "qualification": "The tail guard exists only in the browser regression fixture. Scene export names now follow the schema constant; no effect sound, DSP, default, or latency parity claim is implied.",
+    "implementation_commit": "227388d01379fea935193a6a9d8d42d30706ac41",
+    "status": "The cached browser continuity suite and schema migration/export path pass and are published; only physical listening and device timing remain for this checkpoint."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
@@ -35,6 +35,29 @@
     "qualification": "Android callback capture commit a3c045dec27cbd06455b24c5647240d527a6886c and Linux/JACK capture commit 9880afd84d74311b3ffd3ba28e372b73e6759921 are verified on upstream main. Android recorder-copy median added p95 is 0.03169% of a 128-frame/48 kHz deadline; Linux recorder-copy median p95 is 0.02025%; both have zero callback allocations/drops/misses in their reported runs. These measure recorder overhead, not effect DSP or device CPU. Android app/device integration, physical JACK/PipeWire and Windows endpoints, full tone-graph restore, human listening, hardware comparison, firmware applicability, and sustained target-device timing remain open."
   },
   "completed_checkpoints": [
+    {
+      "name": "Browser effect-switch continuity and scene schema regression revalidation",
+      "date": "2026-12-25",
+      "category": "browser effect-switch regression and scene schema compatibility",
+      "source_revision": {
+        "implementation": "kokizzu/multifx commit 227388d01379fea935193a6a9d8d42d30706ac41",
+        "format": "Browser scene schema v23; schema-v13 migration remains covered.",
+        "runtime": "HeadlessChrome 151, local prerecorded Guitar-TECHS stereo DI, 48 kHz, 48,000 source frames."
+      },
+      "feature": "Keep the Spectral Reverb tail-reset capture target before AudioBufferSource termination, derive scene-export filenames from the active schema, and strip all post-v13 effect parameters from the legacy migration fixture.",
+      "verification": {
+        "automated": "make -s web-test-effect-switch-continuity-cached passes with local prerecorded stereo guitar in HeadlessChrome 151. It covers 256-frame no-silent-gap switches, the Spectral Reverb tail reset, schema-v23 scene export/import, and schema-v13 migration; the existing Worklet stays active.",
+        "elapsed_and_load": "Wall time was 3:03. An unrelated FFmpeg process was active at approximately 222% CPU; this was a functional regression run, not a callback CPU measurement.",
+        "resources": "The 128-frame playback guard is test-fixture silence beyond the capture target. No production DSP, default, callback work, or fixed audio latency changed.",
+        "publication": "Commit 227388d01379fea935193a6a9d8d42d30706ac41 is verified on origin/main at zero ahead/behind."
+      },
+      "remaining": [
+        "Human listening and physical Android/Linux/Windows endpoint and sustained target-device timing checks remain manual."
+      ],
+      "qualification": "The tail guard exists only in the browser regression fixture. Scene export names now follow the schema constant; no effect sound, DSP, default, or latency parity claim is implied.",
+      "implementation_commit": "227388d01379fea935193a6a9d8d42d30706ac41",
+      "status": "The cached browser continuity suite and schema migration/export path pass and are published; only physical listening and device timing remain for this checkpoint."
+    },
     {
       "name": "Browser native-preset stage ordering within existing Worklet passes",
       "date": "2026-12-25",
@@ -19278,16 +19301,16 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "Zoom B1on Bomber role neighbor — project-authored Pick Burst",
-    "date": "2026-12-25",
-    "category": "Project-authored Special effect / Pick Burst",
-    "status": "Native, browser/WASM, offline, MinGW, and Wine checks pass. Continue the remaining exact-source-supported effect gaps; only manual listening and physical/device checks remain for Pick Burst."
-  },
-  "current_checkpoint": {
     "name": "Browser native-preset stage ordering within existing Worklet passes",
     "date": "2026-12-25",
     "category": "Browser preset stage order within existing processing passes",
     "status": "Browser stage-order editing, schema-v12 local save/reopen, stable-ID references, Worklet application, and stopped-playback guard are automated tested and published; indexed-schedule callback CPU delta remains unmeasured."
+  },
+  "current_checkpoint": {
+    "name": "Browser effect-switch continuity and scene schema regression revalidation",
+    "date": "2026-12-25",
+    "category": "browser effect-switch regression and scene schema compatibility",
+    "status": "The cached browser continuity suite and schema migration/export path pass and are published; only physical listening and device timing remain for this checkpoint."
   },
   "next_research": [
     {
@@ -19592,6 +19615,13 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "Browser effect-switch continuity and scene schema regression revalidation",
+      "date": "2026-12-25",
+      "category": "browser effect-switch regression and scene schema compatibility",
+      "implementation_commit": "227388d01379fea935193a6a9d8d42d30706ac41",
+      "status": "The cached browser continuity suite and schema migration/export path pass and are published; only physical listening and device timing remain for this checkpoint."
+    },
     {
       "name": "Browser native-preset stage ordering within existing Worklet passes",
       "date": "2026-12-25",
