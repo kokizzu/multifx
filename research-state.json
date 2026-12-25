@@ -36,6 +36,60 @@
   },
   "completed_checkpoints": [
     {
+      "name": "Flagship exact-source availability recheck",
+      "date": "2026-12-25",
+      "category": "flagship manufacturer documentation and implementation readiness",
+      "source_revision": {
+        "checked_at": "2026-12-25 Asia/Singapore",
+        "line6": "Current online Helix Stadium Effects page v1.5 and current Stadium model list checked; the Effects page is a common-parameter reference and directs individual inspection to Home > Edit on-device.",
+        "headrush": "Current Prime product catalogue and Downloads page checked; Downloads lists the v5.2 updater and User Guide. Current catalogue lists seven Vocal FX without model control tables.",
+        "fender": "Current Firmware and Pro Control App Updates page lists Tone Master Pro v1.8.87 dated 2026-11-23; exact installed firmware is unknown.",
+        "fractal": "Current FM9 Downloads page lists v12.0 for FM9 Original and Turbo, not Mark II Turbo separately; linked Blocks Guide description says it covers Axe-Fx III/FM3.",
+        "xrecer": "Official XR1 User Manual V1.1.0 is dated November 2026; its Effects List names effect models and reference products without model-specific controls.",
+        "axom": "Existing exact-model User Manual V1.7.4 evidence retained; official App Store listing reports app version 1.9.2. App version does not establish hardware firmware."
+      },
+      "feature": "Recheck current exact-model source availability for the remaining six-processor flagship effect/control comparison and identify only source-backed implementation gaps.",
+      "result": "Zero new source-backed effect implementations are ready to add. The current Stadium manual does not publish Pitch Ring Mod controls; Prime's current product catalogue names seven Vocal FX but no individual control tables; XR1's Effects List supplies names/reference devices; and the checked AXOM material supplies high-level DeepSynth/Inst.Sim descriptions without model controls. Existing Fender and FM9 checks do not yield a newly verified change that justifies another DSP block.",
+      "verification": {
+        "sources": "Checked the current official Stadium model list and v1.5 Effects page; HeadRush Prime product catalogue and Downloads; Fender firmware history; FM9 Downloads; XR1 V1.1.0 manual and Effects List; and retained exact-model AXOM V1.7.4 manual plus official App Store release listing.",
+        "repository": "FLAGSHIP_EFFECT_COMPARISON.md and IMPLEMENTATION_CHECKLIST.md distinguish current online documentation from model-level controls and physical/device checks. `make -s test-docs research-verify` passes (325/354 documentation rows; 466 completed research records / 19 queued); `jq -e . research-state.json` and `git diff --check` pass.",
+        "scope": "No DSP, picker membership, defaults, audio memory, callback work, or latency changed. This is a six-model source refresh, not a complete fresh catalogue audit."
+      },
+      "official_source": {
+        "urls": [
+          "https://manuals.line6.com/en/helix-stadium/v1.5/effect-blocks",
+          "https://line6.com/helix-stadium-models/",
+          "https://www.headrushfx.com/products/prime/",
+          "https://www.headrushfx.com/downloads",
+          "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+          "https://www.fractalaudio.com/fm9-downloads/",
+          "https://wiki.xrecer.com/docs/intro/index.html",
+          "https://wiki.xrecer.com/docs/effect-list/index.html",
+          "https://cdn.rockboard.de/nos/data/erp/Artikell_PDF/Manual_PDF/Melofty/EN/MEL_AXOM_MAX_Manual_EN.pdf",
+          "https://apps.apple.com/tc/app/melofty/id6762972347"
+        ]
+      },
+      "source_urls": [
+        "https://manuals.line6.com/en/helix-stadium/v1.5/effect-blocks",
+        "https://line6.com/helix-stadium-models/",
+        "https://www.headrushfx.com/products/prime/",
+        "https://www.headrushfx.com/downloads",
+        "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+        "https://www.fractalaudio.com/fm9-downloads/",
+        "https://wiki.xrecer.com/docs/intro/index.html",
+        "https://wiki.xrecer.com/docs/effect-list/index.html",
+        "https://cdn.rockboard.de/nos/data/erp/Artikell_PDF/Manual_PDF/Melofty/EN/MEL_AXOM_MAX_Manual_EN.pdf",
+        "https://apps.apple.com/tc/app/melofty/id6762972347"
+      ],
+      "remaining": [
+        "Exact per-model controls/algorithms for AXOM DeepSynth and Inst.Sim, Prime Vocal FX and Up Tune, Stadium Pitch Ring Mod, and XR1 effect models remain unavailable in the checked public source material; revisit only when specific evidence becomes available.",
+        "Installed firmware, physical comparison, human listening, and sustained Android/Linux/Windows target-device timing remain manual checks."
+      ],
+      "qualification": "The current source check does not imply that unavailable model controls are No, and it does not infer firmware installation from product/download pages. General project category coverage remains project-authored and is not manufacturer algorithm or sound parity.",
+      "implementation_commit": null,
+      "status": "Current-source availability rechecked; no additional source-backed effect implementation is ready, and remaining model/control work is documentation-limited or requires physical/device evidence."
+    },
+    {
       "name": "ToneGrid current-main effect-gap freshness recheck",
       "date": "2026-12-25",
       "category": "ToneGrid source freshness / effect-gap audit",
