@@ -657,9 +657,16 @@ class LocalWebHandler(SimpleHTTPRequestHandler):
 
 
 def serve_web() -> None:
-    server = ThreadingHTTPServer(("127.0.0.1", 8000), LocalWebHandler)
+    port_text = os.environ.get("MULTIFX_WEB_PORT", "8000").strip()
+    try:
+        port = int(port_text)
+    except ValueError as exc:
+        raise SystemExit("MULTIFX_WEB_PORT must be an integer from 1 to 65535") from exc
+    if not 1 <= port <= 65535:
+        raise SystemExit("MULTIFX_WEB_PORT must be an integer from 1 to 65535")
+    server = ThreadingHTTPServer(("127.0.0.1", port), LocalWebHandler)
     server.daemon_threads = True
-    print("TabletFX browser tester: http://127.0.0.1:8000/web/", flush=True)
+    print(f"TabletFX browser tester: http://127.0.0.1:{port}/web/", flush=True)
     print("Cross-origin isolation is enabled for WebAssembly audio metrics.", flush=True)
     try:
         server.serve_forever()

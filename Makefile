@@ -28,6 +28,7 @@ PYTHON ?= python3
 
 DATA_DIR ?= auto
 FIXTURE_LINK ?= testdata/reference_audio
+WEB_PORT ?= 8000
 CHECKPOINT ?= all
 EFFECT_DRAFT ?= octobot
 VOICE_FIXTURE ?=
@@ -309,7 +310,7 @@ bench-fractal-plex-detune:
 	$(PYTHON) scripts/run_cmake.py bench-fractal-plex-detune
 
 web-serve: web-build
-	$(PYTHON) scripts/web.py serve
+	MULTIFX_WEB_PORT="$(WEB_PORT)" $(PYTHON) scripts/web.py serve
 
 diff-check:
 	$(PYTHON) scripts/check_repo_diff.py
