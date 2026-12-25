@@ -14,6 +14,13 @@ Keep the picker categorized by effect type and preserve stable IDs and existing 
 
 Project-wide completion remains open until documented high-priority gaps are either implemented and validated or explicitly marked as unsupported/documentation-limited, leaving only manual listening, physical-device comparison, and target-device runtime/timing checks.
 
+## Browser native-preset stage ordering (2026-12-25)
+
+- [x] Move supported built-in stages earlier/later within their existing pipeline or extra-effect pass in a loaded preset copy. Preserve stable stage IDs and scene/controller/asset references; reject cross-pass moves and keep NAM stages in their dedicated final-slot swap.
+- [x] Send a precomputed `Uint16Array` process schedule to the existing Worklet and apply a changed order only while playback is stopped. Default order remains unchanged; no DSP stage, audio buffer, callback allocation, endpoint/inter-effect conversion, or fixed latency is added. Schedule arrays total 360 B at the current 168-effect layout plus small JavaScript object metadata; the callback CPU delta from indexed schedule reads remains unmeasured.
+- [x] Run `make -s web-check-preset-library-syntax web-test-preset-process-order web-smoke-preset-stage-editor`; the four process-order tests, 23 preset-edit snapshot tests, and HeadlessChrome stage-editor save/reopen/Apply smoke pass. `make -s web-test-preset-stage-editor web-test-preset-library` also passed with the full WASM build in the implementation run. `make -s test-docs research-verify`, JSON validation, and `git diff --check` pass.
+- [x] Publish implementation and UI/docs in `d9d4cd55ce25911e34e3ad913cfb974fd7dc18df`, verified on upstream `main` at zero ahead/behind. The corresponding research ledger checkpoint is recorded separately.
+
 ## Zoom B1on Bomber role neighbor — project-authored Pick Burst (2026-12-25)
 
 - [x] Preserve the manufacturer boundary. Zoom's ©2014 effect-list PDF names Bomber patterns HndGn / Arm / Bomb / Thndr and lists Decay, Balance, Threshold, Power, Tone, and Level, but does not publish the pattern sounds, trigger envelopes, waveform shapes, exact timing, DSP, or latency. The project implementation is explicitly a role neighbor and makes no Bomber sound, setting, or DSP parity claim.

@@ -1819,6 +1819,20 @@ test-bass-attack-softener-browser-persistence-checkpoint:
 	$(PYTHON) scripts/record_bass_attack_softener_browser_persistence_checkpoint.py test
 	$(PYTHON) scripts/test_bass_attack_softener_browser_persistence_checkpoint.py
 
+# Browser native-preset stage ordering within the existing Worklet passes.
+.PHONY: plan-browser-preset-stage-order-checkpoint apply-browser-preset-stage-order-checkpoint verify-browser-preset-stage-order-checkpoint test-browser-preset-stage-order-checkpoint
+plan-browser-preset-stage-order-checkpoint:
+	$(PYTHON) scripts/record_browser_preset_stage_order_checkpoint.py plan
+
+apply-browser-preset-stage-order-checkpoint:
+	$(PYTHON) scripts/record_browser_preset_stage_order_checkpoint.py apply
+
+verify-browser-preset-stage-order-checkpoint:
+	$(PYTHON) scripts/record_browser_preset_stage_order_checkpoint.py verify
+
+test-browser-preset-stage-order-checkpoint:
+	$(PYTHON) scripts/record_browser_preset_stage_order_checkpoint.py test
+
 # Project-authored Bass Attack Softener offline CLI checkpoint.
 .PHONY: plan-bass-attack-softener-cli-checkpoint apply-bass-attack-softener-cli-checkpoint verify-bass-attack-softener-cli-checkpoint test-bass-attack-softener-cli-checkpoint
 plan-bass-attack-softener-cli-checkpoint:
