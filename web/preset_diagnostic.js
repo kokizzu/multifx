@@ -19,6 +19,9 @@ const MONO_GUITAR_SYNTH_INTEGER_PARAMETERS = new Set([
   ...Array.from({ length: 16 }, (_, index) =>
     `arp_step_${index + 1}_semitones`),
 ]);
+const BASS_ATTACK_SOFTENER_PARAMETER_IDS = new Set([
+  "sensitivity", "softening", "tone_hz", "mix", "level_db", "smoothing_ms",
+]);
 const EFFECT_PARAMETERS = Object.freeze({
   "nam-amp": new Set(),
   compressor: new Set([
@@ -53,6 +56,7 @@ const EFFECT_PARAMETERS = Object.freeze({
     "post_eq_5000_hz_db",
   ]),
   "mono-guitar-synth": MONO_GUITAR_SYNTH_PARAMETER_IDS,
+  "bass-attack-softener": BASS_ATTACK_SOFTENER_PARAMETER_IDS,
 });
 const NAM_NEUTRAL_PARAMETERS = Object.freeze({
   input_compensation_db: ["number", 0],
@@ -165,6 +169,10 @@ const PARAMETER_RANGES = Object.freeze({
     ...Object.fromEntries(Array.from({ length: 16 }, (_, index) => [
       `arp_step_${index + 1}_semitones`, [-24, 24],
     ])),
+  },
+  "bass-attack-softener": {
+    sensitivity: [0.25, 4], softening: [0, 1], tone_hz: [800, 18000],
+    mix: [0, 1], level_db: [-24, 12], smoothing_ms: [0, 100],
   },
 });
 const MBC_V2_PARAMETER_RANGES = Object.freeze({
@@ -364,10 +372,15 @@ function copyParameter(effectId, parameter, schemaVersion, stageVersion = 1) {
   const threeBandDriveFirEnable = effectId === "three-band-drive" &&
     stageVersion === 2 && parameter.id === "custom_cabinet_ir_enabled";
   const monoGuitarSynth = effectId === "mono-guitar-synth";
+  const bassAttackSoftener = effectId === "bass-attack-softener";
   if (monoGuitarSynth &&
       (schemaVersion < 11 ||
        (stageVersion !== 1 && stageVersion !== 2))) {
     throw new Error("Mono Guitar Synth parameters require native preset schema v11 and stage version 1 or 2.");
+  }
+  if (bassAttackSoftener &&
+      (schemaVersion < 11 || stageVersion !== 1)) {
+    throw new Error("Bass Attack Softener parameters require native preset schema v11 and stage version 1.");
   }
   if ((!EFFECT_PARAMETERS[effectId]?.has(parameter.id) &&
        !multibandV2Parameter && !threeBandDriveFirEnable) ||
@@ -498,6 +511,24 @@ function validateMonoGuitarSynthParameters(
   }
 }
 
+function validateBassAttackSoftenerParameters(
+  effectId, parameters, schemaVersion, label, allowPartial = false,
+  stageVersion = 1,
+) {
+  if (effectId !== "bass-attack-softener") return;
+  if (schemaVersion < 11 || stageVersion !== 1 || !Array.isArray(parameters)) {
+    throw new Error(`${label} Bass Attack Softener requires native preset schema v11 and stage version 1.`);
+  }
+  const ids = parameters.map(({ id }) => id);
+  const seen = new Set(ids);
+  if (seen.size !== ids.length || ids.some((id) =>
+    !BASS_ATTACK_SOFTENER_PARAMETER_IDS.has(id)) ||
+    (!allowPartial && (seen.size !== BASS_ATTACK_SOFTENER_PARAMETER_IDS.size ||
+      [...BASS_ATTACK_SOFTENER_PARAMETER_IDS].some((id) => !seen.has(id))))) {
+    throw new Error(`${label} Bass Attack Softener parameters do not match the supported schema.`);
+  }
+}
+
 function copyParameters(
   effectId, parameters, budget, label, schemaVersion,
   allowPartialParameters = false, stageVersion = 1,
@@ -526,6 +557,11 @@ function copyParameters(
   validateMonoGuitarSynthParameters(
     effectId, copied, schemaVersion, label,
     allowPartialParameters && effectId === "mono-guitar-synth",
+    stageVersion,
+  );
+  validateBassAttackSoftenerParameters(
+    effectId, copied, schemaVersion, label,
+    allowPartialParameters && effectId === "bass-attack-softener",
     stageVersion,
   );
   return copied;
@@ -762,6 +798,9 @@ function normalizeSummary(value) {
             ? (stage.effect_version !== 1 && stage.effect_version !== 2) ||
               value.source_schema_version < 11 ||
               hasModelQuality
+          : stage.effect_id === "bass-attack-softener"
+            ? stage.effect_version !== 1 || value.source_schema_version < 11 ||
+              hasModelQuality
           : stage.effect_version !== 1 || hasModelQuality) ||
         typeof stage.enabled !== "boolean" ||
         stageSlots.has(stage.slot) ||
@@ -781,6 +820,11 @@ function normalizeSummary(value) {
       stage.effect_version,
     );
     validateMonoGuitarSynthParameters(
+      stage.effect_id, stage.parameters, value.source_schema_version,
+      `Stage ${index + 1}`, value.omitted_parameter_count > 0,
+      stage.effect_version,
+    );
+    validateBassAttackSoftenerParameters(
       stage.effect_id, stage.parameters, value.source_schema_version,
       `Stage ${index + 1}`, value.omitted_parameter_count > 0,
       stage.effect_version,
@@ -852,7 +896,8 @@ function normalizeSummary(value) {
         parameters: copyParameters(
           effectId, override.parameters, budget,
           "Scene override", value.source_schema_version,
-          effectId === "three-band-drive" || effectId === "mono-guitar-synth",
+          effectId === "three-band-drive" || effectId === "mono-guitar-synth" ||
+            effectId === "bass-attack-softener",
           stages[override.stage_slot].effect_version,
         ),
       };
@@ -882,6 +927,19 @@ function normalizeSummary(value) {
           effectId, [...mergedParameters.values()],
           value.source_schema_version, "Scene override merged stage",
           value.omitted_parameter_count > 0,
+          stages[override.stage_slot].effect_version,
+        );
+      } else if (effectId === "bass-attack-softener") {
+        const mergedParameters = new Map(
+          stages[override.stage_slot].parameters.map((parameter) =>
+            [parameter.id, parameter]),
+        );
+        for (const parameter of copied.parameters) {
+          mergedParameters.set(parameter.id, parameter);
+        }
+        validateBassAttackSoftenerParameters(
+          effectId, [...mergedParameters.values()], value.source_schema_version,
+          "Scene override merged stage", value.omitted_parameter_count > 0,
           stages[override.stage_slot].effect_version,
         );
       }
@@ -999,6 +1057,10 @@ export function buildBrowserPresetDiagnosticSummary(documentValue) {
         stage.effect_id, stage.parameters, documentValue.schema_version,
         `Stage ${index + 1}`, false, stage.effect_version,
       );
+      validateBassAttackSoftenerParameters(
+        stage.effect_id, stage.parameters, documentValue.schema_version,
+        `Stage ${index + 1}`, false, stage.effect_version,
+      );
       const summary = {
         slot: index,
         effect_id: stage.effect_id,
@@ -1009,7 +1071,8 @@ export function buildBrowserPresetDiagnosticSummary(documentValue) {
             stage.effect_id, stage.parameters, budget, `Stage ${index + 1}`,
             documentValue.schema_version,
             stage.effect_id === "three-band-drive" ||
-              stage.effect_id === "mono-guitar-synth",
+              stage.effect_id === "mono-guitar-synth" ||
+              stage.effect_id === "bass-attack-softener",
             stage.effect_version,
           ),
       };
@@ -1046,7 +1109,8 @@ export function buildBrowserPresetDiagnosticSummary(documentValue) {
               `Scene ${index + 1} override`,
               documentValue.schema_version,
               effectId === "three-band-drive" ||
-                effectId === "mono-guitar-synth",
+                effectId === "mono-guitar-synth" ||
+                effectId === "bass-attack-softener",
               documentValue.stages[
                 stageSlots.get(override.stage_id)
               ].effect_version,
@@ -1085,6 +1149,17 @@ export function buildBrowserPresetDiagnosticSummary(documentValue) {
         validateMonoGuitarSynthParameters(
           effectId, [...mergedParameters.values()],
           documentValue.schema_version,
+          `Scene ${index + 1} merged stage`, false, baseStage.effect_version,
+        );
+      } else if (effectId === "bass-attack-softener") {
+        const baseStage = documentValue.stages[copied.stage_slot];
+        const mergedParameters = new Map(baseStage.parameters.map((parameter) =>
+          [parameter.id, parameter]));
+        for (const parameter of override.parameters) {
+          mergedParameters.set(parameter.id, parameter);
+        }
+        validateBassAttackSoftenerParameters(
+          effectId, [...mergedParameters.values()], documentValue.schema_version,
           `Scene ${index + 1} merged stage`, false, baseStage.effect_version,
         );
       }

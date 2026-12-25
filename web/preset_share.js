@@ -21,6 +21,7 @@ const BROWSER_EFFECT_ORDER = Object.freeze({
   "grunt-boost-project-authored": 160,
   "dattorro-reverb": 162,
   "three-band-drive": 163,
+  "bass-attack-softener": 166,
 });
 const MONO_GUITAR_SYNTH_PARAMETER_SCHEMA = Object.freeze({
   waveform: { type: "choice", choices: [
@@ -55,6 +56,14 @@ const MONO_GUITAR_SYNTH_V2_PARAMETER_SCHEMA = Object.freeze({
     ...MONO_GUITAR_SYNTH_PARAMETER_SCHEMA.waveform.choices, "organ",
   ] },
 });
+const BASS_ATTACK_SOFTENER_PARAMETER_SCHEMA = Object.freeze({
+  sensitivity: { type: "number", minimum: 0.25, maximum: 4 },
+  softening: { type: "number", minimum: 0, maximum: 1 },
+  tone_hz: { type: "number", minimum: 800, maximum: 18000 },
+  mix: { type: "number", minimum: 0, maximum: 1 },
+  level_db: { type: "number", minimum: -24, maximum: 12 },
+  smoothing_ms: { type: "number", minimum: 0, maximum: 100 },
+});
 
 function validateMonoGuitarSynthParameters(
   parameters, label, partial = false, stageVersion = 1,
@@ -88,6 +97,26 @@ function validateMonoGuitarSynthParameters(
   if (!partial && Object.keys(schemas).some((id) =>
     !parameters.some((parameter) => parameter.id === id))) {
     throw new Error(`${label} Mono Guitar Synth v${stageVersion} is missing a control.`);
+  }
+}
+
+function validateBassAttackSoftenerParameters(parameters, label, partial = false) {
+  if (!Array.isArray(parameters) ||
+      (!partial && parameters.length !== 6)) {
+    throw new Error(`${label} Bass Attack Softener v1 requires all six controls.`);
+  }
+  requireParameterList(parameters, label, true);
+  for (const parameter of parameters) {
+    const schema = BASS_ATTACK_SOFTENER_PARAMETER_SCHEMA[parameter.id];
+    if (!schema || parameter.type !== schema.type ||
+        typeof parameter.value !== "number" || !Number.isFinite(parameter.value) ||
+        parameter.value < schema.minimum || parameter.value > schema.maximum) {
+      throw new Error(`${label} contains an invalid Bass Attack Softener control.`);
+    }
+  }
+  if (!partial && Object.keys(BASS_ATTACK_SOFTENER_PARAMETER_SCHEMA).some((id) =>
+    !parameters.some((parameter) => parameter.id === id))) {
+    throw new Error(`${label} Bass Attack Softener v1 is missing a control.`);
   }
 }
 
@@ -505,13 +534,19 @@ function validatePresetShape(preset) {
       stage.effect_id === "mono-guitar-synth" &&
       (stage.effect_version === 1 || stage.effect_version === 2) &&
       preset.schema_version >= 11;
+    const validBassAttackSoftenerVersion =
+      stage.effect_id === "bass-attack-softener" &&
+      stage.effect_version === 1 && preset.schema_version >= 11;
     if (!Number.isSafeInteger(stage.effect_version) || stage.effect_version < 1 ||
         typeof stage.enabled !== "boolean" || stageIds.has(stage.id) ||
         effectIds.has(stage.effect_id) || effectIndex === undefined ||
         (stage.effect_id === "mono-guitar-synth" &&
          !validMonoGuitarSynthVersion) ||
+        (stage.effect_id === "bass-attack-softener" &&
+         !validBassAttackSoftenerVersion) ||
         (!validThreeBandDriveVersion &&
          !validMonoGuitarSynthVersion &&
+         !validBassAttackSoftenerVersion &&
          stage.effect_version !== expectedEffectVersion) ||
         effectIndex < previousEffectIndex) {
       throw new Error("Preset stages contain an unsupported, invalid, duplicate, or out-of-order effect.");
@@ -519,7 +554,8 @@ function validatePresetShape(preset) {
     requireParameterList(stage.parameters, `Preset stage ${index + 1}`,
       (stage.effect_id === "multiband-compressor" && preset.schema_version >= 8) ||
         stage.effect_id === "three-band-drive" ||
-        stage.effect_id === "mono-guitar-synth");
+        stage.effect_id === "mono-guitar-synth" ||
+        stage.effect_id === "bass-attack-softener");
     if (stage.effect_id === "multiband-compressor") {
       validateMultibandParameters(stage.parameters, preset.schema_version,
         `Preset stage ${index + 1}`);
@@ -529,6 +565,9 @@ function validatePresetShape(preset) {
     } else if (stage.effect_id === "mono-guitar-synth") {
       validateMonoGuitarSynthParameters(stage.parameters,
         `Preset stage ${index + 1}`, false, stage.effect_version);
+    } else if (stage.effect_id === "bass-attack-softener") {
+      validateBassAttackSoftenerParameters(stage.parameters,
+        `Preset stage ${index + 1}`);
     }
     stageIds.add(stage.id);
     stagesById.set(stage.id, stage);
@@ -560,19 +599,26 @@ function validatePresetShape(preset) {
       requireKeys(override, ["stage_id", "parameters"], ["enabled"],
         `Preset scene ${index + 1} override ${overrideIndex + 1}`);
       requireId(override.stage_id, "Preset scene stage ID");
-      if (!stageIds.has(override.stage_id) || overriddenStages.has(override.stage_id) ||
+      const hasUnknownStage = !stageIds.has(override.stage_id);
+      const hasDuplicateStage = overriddenStages.has(override.stage_id);
+      if (hasUnknownStage || hasDuplicateStage ||
           (override.enabled !== undefined && typeof override.enabled !== "boolean")) {
-        throw new Error("Preset scene overrides reference an invalid or duplicate stage.");
+        throw new Error(`Preset scene '${scene.id}' override references ${hasUnknownStage ? "an unknown" : "a duplicate"} stage '${override.stage_id}'.`);
       }
       const baseStage = stagesById.get(override.stage_id);
       requireParameterList(override.parameters, "Preset scene override",
         (baseStage.effect_id === "multiband-compressor" &&
           preset.schema_version >= 8) || baseStage.effect_id === "three-band-drive" ||
-          baseStage.effect_id === "mono-guitar-synth");
+          baseStage.effect_id === "mono-guitar-synth" ||
+          baseStage.effect_id === "bass-attack-softener");
       if (baseStage.effect_id === "mono-guitar-synth") {
         validateMonoGuitarSynthParameters(override.parameters,
           `Preset scene ${index + 1} override`, true,
           baseStage.effect_version);
+      }
+      if (baseStage.effect_id === "bass-attack-softener") {
+        validateBassAttackSoftenerParameters(override.parameters,
+          `Preset scene ${index + 1} override`, true);
       }
       if (baseStage.effect_id === "multiband-compressor" &&
           override.parameters.length > 0) {

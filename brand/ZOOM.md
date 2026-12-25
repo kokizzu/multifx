@@ -88,11 +88,12 @@ The stable numbers are picker effect IDs.
   it cannot emulate fretless slides and does not claim Zoom DSP or sound
   parity. Its disabled-by-default browser route is verified with prerecorded
   guitar DI for signal routing, controls, reset, and on/off continuity. Native
-  preset stage-v1 validation and prepared-graph scene switching now pass
-  focused tests. Browser scene/share persistence, offline CLI, and Windows
-  live-host integration remain open. No recorded bass fixture or human
-  listening has been verified, so usefulness for bass and correspondence to
-  Defret remain open.
+  preset v11 stage-v1 validation and prepared-graph scene switching pass
+  focused tests. Browser scene schema v22, local preset copy, and portable
+  share persistence pass; the active Worklet applies base and scene values and
+  restores the prior scene. Offline CLI and Windows live-host integration
+  remain open. No recorded bass fixture or human listening has been verified,
+  so usefulness for bass and correspondence to Defret remain open.
 - **Bomber:** keep as a lower-priority Special effects candidate. A future
   project-authored one-shot burst can use an input-onset trigger, but its four
   sound labels do not specify waveforms or envelopes. Do not infer source

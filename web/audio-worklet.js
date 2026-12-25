@@ -1678,10 +1678,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       ));
     const fullShapeRequired =
       (schemaKind === "preset" && schemaVersion === 11) ||
-      (schemaKind === "scene" && schemaVersion >= 18 && schemaVersion <= 20);
+      (schemaKind === "scene" && schemaVersion >= 18);
     const fullShapeAllowed = !schemaKind || (
       schemaKind === "preset" ? schemaVersion === 11
-        : schemaVersion >= 18 && schemaVersion <= 20
+        : schemaVersion >= 18
     );
     const hasFullShape = hasExactKeys(MULTIBAND_COMPRESSOR_PARAMETER_IDS);
     if ((fullShapeRequired && !hasFullShape) ||
@@ -3818,6 +3818,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       const toneTiltParameters = stageParameters?.["tone-tilt"];
       const threeBandDriveParameters = stageParameters?.["three-band-drive"];
       const monoGuitarSynthParameters = stageParameters?.["mono-guitar-synth"];
+      const bassAttackSoftenerParameters =
+        stageParameters?.["bass-attack-softener"];
       const toneTiltGainDb = hasObject(toneTiltParameters)
         ? toneTiltParameters.gain_db : Number.NaN;
       const multibandCompressorParameters =
@@ -3831,6 +3833,26 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         );
       const monoGuitarSynthValid = monoGuitarSynthParameters === undefined ||
         monoGuitarSynthValues !== null;
+      const bassAttackSoftenerKeys = [
+        "sensitivity", "softening", "tone_hz", "mix", "level_db",
+        "smoothing_ms",
+      ];
+      const bassAttackSoftenerValues = hasObject(bassAttackSoftenerParameters)
+        ? bassAttackSoftenerKeys.map((key) => bassAttackSoftenerParameters[key])
+        : [];
+      const bassAttackSoftenerBounds = [
+        [0.25, 4], [0, 1], [800, 18000], [0, 1], [-24, 12], [0, 100],
+      ];
+      const bassAttackSoftenerValid =
+        bassAttackSoftenerParameters === undefined || (
+          presetSchemaVersion >= 11 &&
+          hasExactKeys(bassAttackSoftenerParameters, bassAttackSoftenerKeys) &&
+          bassAttackSoftenerValues.every((value, index) => {
+            const [minimum, maximum] = bassAttackSoftenerBounds[index];
+            return typeof value === "number" && Number.isFinite(value) &&
+              value >= minimum && value <= maximum;
+          })
+        );
       const multibandCompressorValues =
         multibandCompressorParameters === undefined
           ? null
@@ -3940,22 +3962,23 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       const toneTiltAndMultibandAndThreeBandStageParameterKeys = [
         ...toneTiltAndMultibandStageParameterKeys, "three-band-drive",
       ];
-      const stageParametersWithoutMonoGuitarSynth = hasObject(stageParameters)
+      const stageParametersWithoutOptionalSynthEffects = hasObject(stageParameters)
         ? Object.fromEntries(Object.entries(stageParameters).filter(
-          ([key]) => key !== "mono-guitar-synth",
+          ([key]) => key !== "mono-guitar-synth" &&
+            key !== "bass-attack-softener",
         )) : stageParameters;
       const stageParameterShapeValid =
-        hasExactKeys(stageParametersWithoutMonoGuitarSynth,
+        hasExactKeys(stageParametersWithoutOptionalSynthEffects,
           legacyStageParameterKeys) ||
-        hasExactKeys(stageParametersWithoutMonoGuitarSynth,
+        hasExactKeys(stageParametersWithoutOptionalSynthEffects,
           currentStageParameterKeys) ||
-        hasExactKeys(stageParametersWithoutMonoGuitarSynth,
+        hasExactKeys(stageParametersWithoutOptionalSynthEffects,
           toneTiltStageParameterKeys) ||
-        hasExactKeys(stageParametersWithoutMonoGuitarSynth,
+        hasExactKeys(stageParametersWithoutOptionalSynthEffects,
           toneTiltAndMultibandStageParameterKeys) ||
-        hasExactKeys(stageParametersWithoutMonoGuitarSynth,
+        hasExactKeys(stageParametersWithoutOptionalSynthEffects,
           toneTiltAndThreeBandStageParameterKeys) ||
-        hasExactKeys(stageParametersWithoutMonoGuitarSynth,
+        hasExactKeys(stageParametersWithoutOptionalSynthEffects,
           toneTiltAndMultibandAndThreeBandStageParameterKeys);
       const multibandCompressorValid =
         multibandCompressorParameters === undefined
@@ -4095,7 +4118,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           gruntBoostDb < 0 || gruntBoostDb > 20 || !dattorroValid ||
           !envelopeWahValid || !guitarGraphicEQValid || !toneTiltValid ||
           !multibandCompressorValid || !threeBandDriveValid ||
-          !monoGuitarSynthValid)) {
+          !monoGuitarSynthValid || !bassAttackSoftenerValid)) {
         accepted = false;
         failedField = "stageParameters";
       }
@@ -4183,6 +4206,11 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         }
         if (monoGuitarSynthParameters !== undefined) {
           this.configureMonoGuitarSynth(monoGuitarSynthValues);
+        }
+        if (bassAttackSoftenerParameters !== undefined) {
+          this.module._tf_chain_set_bass_attack_softener(
+            this.chain, ...bassAttackSoftenerValues,
+          );
         }
       }
       if (accepted && hasOutputDsp) {
@@ -4371,6 +4399,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           this.module._tf_chain_output_dsp_memory_bytes(this.chain),
         wasmMemoryBytes: this.module.HEAPF32.buffer.byteLength,
         outputDsp: accepted && hasOutputDsp ? requestedOutputDsp : undefined,
+        bassAttackSoftener: accepted && bassAttackSoftenerParameters !== undefined
+          ? { ...bassAttackSoftenerParameters } : undefined,
       });
     } else if ((message.type === "enable-mask" ||
                 message.type === "apply-effect-scene") && this.ready) {
@@ -4416,13 +4446,16 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       let hasMonoGuitarSynthParameters = false;
       let monoGuitarSynthParameters = null;
       let monoGuitarSynthValues = null;
+      let hasBassAttackSoftenerParameters = false;
+      let bassAttackSoftenerParameters = null;
+      let bassAttackSoftenerValues = null;
       const sourceSchemaVersion = message.source_schema_version;
       const hasSourceSchemaVersion = Object.prototype.hasOwnProperty.call(
         message, "source_schema_version",
       );
       const sourceSchemaVersionValid = !hasSourceSchemaVersion ||
         (Number.isInteger(sourceSchemaVersion) &&
-         sourceSchemaVersion >= 1 && sourceSchemaVersion <= 20);
+         sourceSchemaVersion >= 1 && sourceSchemaVersion <= 22);
       let parametersValid = sourceSchemaVersionValid && !hasParameters;
       if (sourceSchemaVersionValid && hasParameters &&
           message.type === "apply-effect-scene" &&
@@ -4430,7 +4463,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           typeof requestedParameters === "object" &&
           !Array.isArray(requestedParameters)) {
         const effectIds = Object.keys(requestedParameters);
-        parametersValid = effectIds.length <= 10 && effectIds.every(
+        parametersValid = effectIds.length <= 11 && effectIds.every(
           (effectId) => effectId === "grunt-boost-project-authored" ||
             effectId === "dattorro-reverb" || effectId === "envelope-wah" ||
             effectId === "compressor" || effectId === "guitar-graphic-eq" ||
@@ -4438,7 +4471,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
             effectId === "multiband-compressor" ||
             effectId === "three-band-drive" ||
             (effectId === "mono-guitar-synth" &&
-             sourceSchemaVersion >= 20),
+             sourceSchemaVersion >= 20) ||
+            (effectId === "bass-attack-softener" &&
+             sourceSchemaVersion >= 22),
         );
         if (parametersValid && effectIds.includes("grunt-boost-project-authored")) {
           const gruntBoostParameters = requestedParameters[
@@ -4748,6 +4783,38 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           hasMonoGuitarSynthParameters = monoGuitarSynthValues !== null;
           parametersValid = hasMonoGuitarSynthParameters;
         }
+        if (parametersValid && effectIds.includes("bass-attack-softener")) {
+          bassAttackSoftenerParameters = requestedParameters[
+            "bass-attack-softener"
+          ];
+          const keys = [
+            "sensitivity", "softening", "tone_hz", "mix", "level_db",
+            "smoothing_ms",
+          ];
+          const bounds = [
+            [0.25, 4], [0, 1], [800, 18000], [0, 1], [-24, 12], [0, 100],
+          ];
+          const hasExactBassAttackSoftenerKeys =
+            bassAttackSoftenerParameters !== null &&
+            typeof bassAttackSoftenerParameters === "object" &&
+            !Array.isArray(bassAttackSoftenerParameters) &&
+            Object.keys(bassAttackSoftenerParameters).length === keys.length &&
+            keys.every((key) => Object.prototype.hasOwnProperty.call(
+              bassAttackSoftenerParameters, key,
+            ));
+          hasBassAttackSoftenerParameters = hasExactBassAttackSoftenerKeys &&
+            keys.every((key, index) => {
+            const value = bassAttackSoftenerParameters[key];
+            const [minimum, maximum] = bounds[index];
+            return typeof value === "number" && Number.isFinite(value) &&
+              value >= minimum && value <= maximum;
+          });
+          if (hasBassAttackSoftenerParameters) {
+            bassAttackSoftenerValues = keys.map((key) =>
+              bassAttackSoftenerParameters[key]);
+          }
+          parametersValid = hasBassAttackSoftenerParameters;
+        }
       }
       let accepted = Array.isArray(requested) &&
         requested.length === EFFECTS.length &&
@@ -4913,6 +4980,11 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       if (accepted && hasMonoGuitarSynthParameters) {
         this.configureMonoGuitarSynth(monoGuitarSynthValues);
       }
+      if (accepted && hasBassAttackSoftenerParameters) {
+        this.module._tf_chain_set_bass_attack_softener(
+          this.chain, ...bassAttackSoftenerValues,
+        );
+      }
       const response = {
         type: "effect-scene-applied",
         requestId: Number.isSafeInteger(message.requestId) ? message.requestId : -1,
@@ -4974,6 +5046,12 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         response.parameters = {
           ...response.parameters,
           "mono-guitar-synth": { ...monoGuitarSynthParameters },
+        };
+      }
+      if (accepted && hasBassAttackSoftenerParameters) {
+        response.parameters = {
+          ...response.parameters,
+          "bass-attack-softener": { ...bassAttackSoftenerParameters },
         };
       }
       if (accepted && hasMultibandCompressorParameters) {

@@ -3416,7 +3416,7 @@ const bassAttackSoftenerControls = {
   levelDb: document.querySelector("#bass-attack-softener-level-db"),
   smoothingMs: document.querySelector("#bass-attack-softener-smoothing-ms"),
 };
-function updateBassAttackSoftener() {
+function updateBassAttackSoftener(post = true) {
   const c = bassAttackSoftenerControls;
   const values = [
     Number(c.sensitivity.value), Number(c.softening.value) / 100,
@@ -3435,7 +3435,21 @@ function updateBassAttackSoftener() {
   for (const [control, label] of labels) {
     control.parentElement.querySelector("output").textContent = label;
   }
-  workletNode?.port.postMessage({ type: "bass-attack-softener", value: values });
+  if (post && workletNode) {
+    workletNode.port.postMessage({ type: "bass-attack-softener", value: values });
+  }
+}
+function setBassAttackSoftenerUi(values, post = true) {
+  if (!Array.isArray(values) || values.length !== 6 ||
+      values.some((value) => typeof value !== "number" || !Number.isFinite(value))) {
+    throw new Error("Bass Attack Softener UI requires all six finite controls.");
+  }
+  const displayValues = [values[0], values[1] * 100, values[2], values[3] * 100,
+    values[4], values[5]];
+  Object.values(bassAttackSoftenerControls).forEach((control, index) => {
+    control.value = String(displayValues[index]);
+  });
+  updateBassAttackSoftener(post);
 }
 for (const control of Object.values(bassAttackSoftenerControls)) {
   control.addEventListener(control.type === "range" ? "input" : "change",
@@ -7110,6 +7124,172 @@ async function runBassAttackSoftenerBrowserSmokeTest(reference, captureView, cap
     if (parameterDifference.rms < 1e-7) {
       throw new Error("Bass Attack Softener controls did not affect the local guitar output.");
     }
+    const persistenceProbe = captureCurrentEffectScene(
+      "Bass Softener persistence probe",
+    );
+    const persistenceRoundTrip = parseEffectSceneDocument({
+      schemaVersion: 22,
+      slots: [persistenceProbe, ...emptyEffectSceneSlots().slice(1)],
+    })[0];
+    const persistedBassParameters = persistenceRoundTrip?.parameters?.[
+      "bass-attack-softener"
+    ];
+    if (EFFECT_SCENE_SCHEMA_VERSION !== 22 ||
+        persistenceRoundTrip?.source_schema_version !== 22 ||
+        persistedBassParameters?.sensitivity !== 4 ||
+        persistedBassParameters?.softening !== 1 ||
+        persistedBassParameters?.tone_hz !== 1200 ||
+        persistedBassParameters?.mix !== 1 ||
+        persistedBassParameters?.level_db !== DEFAULT_PARAMETERS.bassAttackSoftener[4] ||
+        persistedBassParameters?.smoothing_ms !== DEFAULT_PARAMETERS.bassAttackSoftener[5]) {
+      throw new Error("Bass Attack Softener controls did not round-trip through the current browser scene schema.");
+    }
+    const legacyBassScene = {
+      ...persistenceRoundTrip,
+      source_schema_version: 21,
+    };
+    let legacyBassRejected = false;
+    try {
+      parseEffectSceneDocument({
+        schemaVersion: 21,
+        slots: [legacyBassScene, ...emptyEffectSceneSlots().slice(1)],
+      });
+    } catch {
+      legacyBassRejected = true;
+    }
+    if (!legacyBassRejected) {
+      throw new Error("Schema-v21 scenes must reject Bass Attack Softener fields.");
+    }
+    const appliedPersistenceRoundTrip = await loadSelectedEffectScene(
+      persistenceRoundTrip,
+    );
+    if (!appliedPersistenceRoundTrip?.applied ||
+        appliedPersistenceRoundTrip.result?.parameters?.[
+          BASS_ATTACK_SOFTENER_SCENE_EFFECT_ID
+        ]?.sensitivity !== 4 ||
+        appliedPersistenceRoundTrip.result?.parameters?.[
+          BASS_ATTACK_SOFTENER_SCENE_EFFECT_ID
+        ]?.tone_hz !== 1200) {
+      throw new Error(`Bass Attack Softener scene controls did not apply through the running audio Worklet: ${JSON.stringify({
+        applied: appliedPersistenceRoundTrip?.applied,
+        result: appliedPersistenceRoundTrip?.result,
+      })}`);
+    }
+    const baseBassPresetValues = {
+      sensitivity: 1.25,
+      softening: 0.2,
+      tone_hz: 2400,
+      mix: 0.7,
+      level_db: -3,
+      smoothing_ms: 6,
+    };
+    const sceneBassPresetValues = {
+      sensitivity: 2.5,
+      softening: 0.7,
+      tone_hz: 3200,
+      mix: 0.65,
+      level_db: 3,
+      smoothing_ms: 12,
+    };
+    const nativeBassPreset = {
+      format: "multifx.preset",
+      schema_version: 11,
+      id: "preset.bass-attack-browser-smoke",
+      name: "Bass Attack browser smoke",
+      revision: 1,
+      routing: { mode: "serial", input_layout: "stereo", output_layout: "stereo" },
+      tempo: { bpm: 120, sync: false },
+      quality: { profile: "balanced", oversampling: 1 },
+      output_dsp: defaultOutputDspSettings(),
+      stages: [{
+        id: "stage.bass-attack",
+        effect_id: BASS_ATTACK_SOFTENER_SCENE_EFFECT_ID,
+        effect_version: 1,
+        enabled: true,
+        parameters: Object.entries(baseBassPresetValues).map(([id, value]) => ({
+          id, type: "number", value,
+        })),
+      }],
+      assets: [],
+      controllers: [],
+      scenes: [{
+        id: "scene.bass-attack-softened",
+        name: "Bass softened",
+        overrides: [{
+          stage_id: "stage.bass-attack",
+          enabled: true,
+          parameters: Object.entries(sceneBassPresetValues).map(([id, value]) => ({
+            id, type: "number", value,
+          })),
+        }],
+      }],
+    };
+    const parsedNativeBassPreset = parseBrowserPresetDocument(
+      JSON.stringify(nativeBassPreset),
+    );
+    const nativeBassBaseState = resolveBrowserPresetState(
+      parsedNativeBassPreset, "", enabledEffects(),
+    );
+    const nativeBassSceneState = resolveBrowserPresetState(
+      parsedNativeBassPreset, "scene.bass-attack-softened", enabledEffects(),
+    );
+    const applyNativeBassPresetState = async (state) => {
+      const requestId = nextBrowserPresetRequestId++;
+      const appliedPromise = waitForBrowserPresetApplied(workletNode, requestId);
+      workletNode.port.postMessage({
+        type: "apply-versioned-preset",
+        requestId,
+        schemaVersion: parsedNativeBassPreset.schema_version,
+        enabled: state.enabled,
+        stageParameters: state.stageParameters,
+        outputDsp: state.outputDsp,
+        namSlots: state.namSlots.map((slot) => ({
+          enabled: slot.enabled,
+          inputCompensationDb: slot.inputCompensationDb,
+          toneTiltGainDb: slot.toneTiltGainDb,
+          postProcessing: slot.postProcessing,
+        })),
+        namEnabled: state.namEnabled,
+        namInputCompensationDb: state.namInputCompensationDb,
+        namToneTiltGainDb: state.namToneTiltGainDb,
+        ...(state.namPostProcessing
+          ? { namPostProcessing: state.namPostProcessing } : {}),
+      });
+      return appliedPromise;
+    };
+    const smokeResult = document.querySelector("#browser-test-result");
+    if (smokeResult) smokeResult.textContent =
+      "Applying native v11 Bass Attack Softener base preset through the active Worklet…";
+    const appliedNativeBassBase = await applyNativeBassPresetState(
+      nativeBassBaseState,
+    );
+    if (smokeResult) smokeResult.textContent =
+      "Applying native v11 Bass Attack Softener scene override through the active Worklet…";
+    const appliedNativeBassScene = await applyNativeBassPresetState(
+      nativeBassSceneState,
+    );
+    const parametersMatch = (actual, expected) => actual &&
+      BASS_ATTACK_SOFTENER_PARAMETER_IDS.every((id) =>
+        actual[id] === expected[id]);
+    if (!appliedNativeBassBase.accepted ||
+        !parametersMatch(appliedNativeBassBase.bassAttackSoftener,
+          baseBassPresetValues) ||
+        !appliedNativeBassScene.accepted ||
+        !parametersMatch(appliedNativeBassScene.bassAttackSoftener,
+          sceneBassPresetValues)) {
+      throw new Error(`Native v11 Bass Attack Softener base/scene preset did not apply through the running audio Worklet: ${JSON.stringify({
+        base: appliedNativeBassBase,
+        scene: appliedNativeBassScene,
+      })}`);
+    }
+    if (smokeResult) smokeResult.textContent =
+      "Restoring the captured browser scene after native preset verification…";
+    const restoredAfterNativeBassPreset = await loadSelectedEffectScene(
+      persistenceRoundTrip,
+    );
+    if (!restoredAfterNativeBassPreset?.applied) {
+      throw new Error("Native preset smoke did not restore the previous browser scene.");
+    }
     const repeated = await capture("Bass Attack Softener reset repeat");
     const resetDifference = measureDifference(repeated, changed);
     if (resetDifference.peak > 1e-6) {
@@ -7157,6 +7337,13 @@ async function runBassAttackSoftenerBrowserSmokeTest(reference, captureView, cap
       totalChainMemoryBytes: memoryReport.chainMemoryBytes,
       addedLatencyFrames: 0,
       processingAllocations: 0,
+      nativePresetPersistence: {
+        schemaVersion: parsedNativeBassPreset.schema_version,
+        baseValues: baseBassPresetValues,
+        sceneValues: sceneBassPresetValues,
+        activeWorkletAppliedBoth: true,
+        previousSceneRestored: true,
+      },
       sampleRate: audioContext.sampleRate,
     };
   } finally {
@@ -10584,7 +10771,7 @@ const LEGACY_EFFECT_SCENE_STORAGE_KEYS = [
   OLDEST_EFFECT_SCENE_STORAGE_KEY,
 ];
 const EFFECT_SCENE_SLOT_COUNT = 8;
-const EFFECT_SCENE_SCHEMA_VERSION = 21;
+const EFFECT_SCENE_SCHEMA_VERSION = 22;
 const MAX_EFFECT_SCENE_IMPORT_BYTES = 131072;
 const GRUNT_BOOST_SCENE_EFFECT_ID = "grunt-boost-project-authored";
 const GRUNT_BOOST_SCENE_PARAMETER_ID = "gain_db";
@@ -10598,6 +10785,10 @@ const TONE_TILT_SCENE_EFFECT_ID = "tone-tilt";
 const MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID = "multiband-compressor";
 const THREE_BAND_DRIVE_SCENE_EFFECT_ID = "three-band-drive";
 const MONO_GUITAR_SYNTH_SCENE_EFFECT_ID = "mono-guitar-synth";
+const BASS_ATTACK_SOFTENER_SCENE_EFFECT_ID = "bass-attack-softener";
+const BASS_ATTACK_SOFTENER_PARAMETER_IDS = [
+  "sensitivity", "softening", "tone_hz", "mix", "level_db", "smoothing_ms",
+];
 const MONO_GUITAR_SYNTH_WAVEFORM_NAMES = [
   "sine", "triangle", "sawtooth", "square", "pwm", "organ",
 ];
@@ -11326,6 +11517,48 @@ function monoGuitarSynthValuesFromSceneParameters(
   ];
 }
 
+function validateSavedBassAttackSoftenerSceneParameters(parameters) {
+  const bounds = {
+    sensitivity: [0.25, 4],
+    softening: [0, 1],
+    tone_hz: [800, 18000],
+    mix: [0, 1],
+    level_db: [-24, 12],
+    smoothing_ms: [0, 100],
+  };
+  if (!isPlainRecord(parameters) ||
+      Object.keys(parameters).length !== BASS_ATTACK_SOFTENER_PARAMETER_IDS.length ||
+      BASS_ATTACK_SOFTENER_PARAMETER_IDS.some((id) =>
+        !Object.prototype.hasOwnProperty.call(parameters, id))) {
+    throw new Error("Saved Bass Attack Softener parameters must contain all six controls.");
+  }
+  for (const id of BASS_ATTACK_SOFTENER_PARAMETER_IDS) {
+    const value = parameters[id];
+    const [minimum, maximum] = bounds[id];
+    if (typeof value !== "number" || !Number.isFinite(value) ||
+        value < minimum || value > maximum) {
+      throw new Error(`Saved Bass Attack Softener '${id}' is outside its supported range.`);
+    }
+  }
+  return Object.fromEntries(BASS_ATTACK_SOFTENER_PARAMETER_IDS.map((id) =>
+    [id, parameters[id]]));
+}
+
+function bassAttackSoftenerSceneParameterObject(
+  values = DEFAULT_PARAMETERS.bassAttackSoftener,
+) {
+  const normalized = Array.isArray(values) && values.length === 6
+    ? values : DEFAULT_PARAMETERS.bassAttackSoftener;
+  return Object.fromEntries(BASS_ATTACK_SOFTENER_PARAMETER_IDS.map(
+    (id, index) => [id, Number(normalized[index])],
+  ));
+}
+
+function bassAttackSoftenerValuesFromSceneParameters(parameters) {
+  const checked = validateSavedBassAttackSoftenerSceneParameters(parameters);
+  return BASS_ATTACK_SOFTENER_PARAMETER_IDS.map((id) => checked[id]);
+}
+
 function validateSavedEffectSceneParameters(
   parameters, schemaVersion, storageSchemaVersion = schemaVersion,
 ) {
@@ -11336,7 +11569,14 @@ function validateSavedEffectSceneParameters(
     return validateSavedGruntBoostSceneParameters(parameters);
   }
   const effectIds = Object.keys(parameters);
-  const supportedEffectIds = schemaVersion >= 20
+  const supportedEffectIds = schemaVersion >= 22
+    ? [GRUNT_BOOST_SCENE_EFFECT_ID, DATTORRO_SCENE_EFFECT_ID,
+      ENVELOPE_WAH_SCENE_EFFECT_ID, STUDIO_COMPRESSOR_SCENE_EFFECT_ID,
+      GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID, STANDARD_DELAY_SCENE_EFFECT_ID,
+      TONE_TILT_SCENE_EFFECT_ID, MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID,
+      THREE_BAND_DRIVE_SCENE_EFFECT_ID, MONO_GUITAR_SYNTH_SCENE_EFFECT_ID,
+      BASS_ATTACK_SOFTENER_SCENE_EFFECT_ID]
+    : schemaVersion >= 20
     ? [GRUNT_BOOST_SCENE_EFFECT_ID, DATTORRO_SCENE_EFFECT_ID,
       ENVELOPE_WAH_SCENE_EFFECT_ID, STUDIO_COMPRESSOR_SCENE_EFFECT_ID,
       GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID, STANDARD_DELAY_SCENE_EFFECT_ID,
@@ -11458,6 +11698,14 @@ function validateSavedEffectSceneParameters(
         schemaVersion,
       );
   }
+  if (schemaVersion >= 22 && Object.prototype.hasOwnProperty.call(
+    parameters, BASS_ATTACK_SOFTENER_SCENE_EFFECT_ID,
+  )) {
+    result[BASS_ATTACK_SOFTENER_SCENE_EFFECT_ID] =
+      validateSavedBassAttackSoftenerSceneParameters(
+        parameters[BASS_ATTACK_SOFTENER_SCENE_EFFECT_ID],
+      );
+  }
   return result;
 }
 
@@ -11541,7 +11789,7 @@ function emptyEffectSceneSlots() {
 
 function parseEffectSceneDocument(parsed) {
   if (!isPlainRecord(parsed) ||
-      ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
+      ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
       !Array.isArray(parsed.slots) ||
       parsed.slots.length !== EFFECT_SCENE_SLOT_COUNT) {
     throw new Error("Saved scenes use an unsupported format; existing data was left untouched.");
@@ -11636,6 +11884,7 @@ const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
   "grunt-boost-project-authored": 160,
   "dattorro-reverb": 162,
   "three-band-drive": 163,
+  [BASS_ATTACK_SOFTENER_SCENE_EFFECT_ID]: 166,
 });
 const BROWSER_PRESET_STAGE_ORDER = Object.freeze({
   ...BROWSER_PRESET_EFFECT_INDEX,
@@ -12012,8 +12261,21 @@ function browserPresetParameterValues(effectId, parameters, label,
        (stageVersion !== 1 && stageVersion !== 2))) {
     throw new Error(`${label} Mono Guitar Synth requires preset schema v11 or later and stage version 1 or 2.`);
   }
+  if (effectId === BASS_ATTACK_SOFTENER_SCENE_EFFECT_ID &&
+      (schemaVersion < 11 || stageVersion !== 1)) {
+    throw new Error(`${label} Bass Attack Softener requires preset schema v11 or later and stage version 1.`);
+  }
   const schemas = effectId === MONO_GUITAR_SYNTH_SCENE_EFFECT_ID
     ? monoGuitarSynthParameterSchemas(schemaVersion, stageVersion)
+    : effectId === BASS_ATTACK_SOFTENER_SCENE_EFFECT_ID
+      ? {
+        sensitivity: { type: "number", minimum: 0.25, maximum: 4, defaultValue: 1.5 },
+        softening: { type: "number", minimum: 0, maximum: 1, defaultValue: 0.45 },
+        tone_hz: { type: "number", minimum: 800, maximum: 18000, defaultValue: 4500 },
+        mix: { type: "number", minimum: 0, maximum: 1, defaultValue: 0.5 },
+        level_db: { type: "number", minimum: -24, maximum: 12, defaultValue: 0 },
+        smoothing_ms: { type: "number", minimum: 0, maximum: 100, defaultValue: 10 },
+      }
     : effectId === "compressor"
     ? {
       threshold_db: { type: "number", minimum: -60, maximum: 0, defaultValue: -18 },
@@ -12151,6 +12413,10 @@ function browserPresetParameterValues(effectId, parameters, label,
     }
     values[parameter.id] = parameter.value;
     seen.add(parameter.id);
+  }
+  if (effectId === BASS_ATTACK_SOFTENER_SCENE_EFFECT_ID &&
+      includeDefaults && seen.size !== BASS_ATTACK_SOFTENER_PARAMETER_IDS.length) {
+    throw new Error(`${label} Bass Attack Softener v1 requires all six controls.`);
   }
   if (effectId === "multiband-compressor") {
     if (schemaVersion >= 11) {
@@ -12327,7 +12593,7 @@ function parseBrowserPresetDocument(documentText) {
     if (!isNamStage && !Object.prototype.hasOwnProperty.call(
       BROWSER_PRESET_EFFECT_INDEX, stage.effect_id,
     )) {
-      throw new Error("Browser preset import currently supports Mono Guitar Synth, Studio Compressor, Envelope Wah, Clean Boost, Delay, Guitar Graphic EQ, Tone Tilt, project-authored Grunt Boost, Dattorro Reverb, and up to two final NAM stages.");
+      throw new Error("Browser preset import currently supports Bass Attack Softener, Mono Guitar Synth, Studio Compressor, Envelope Wah, Clean Boost, Delay, Guitar Graphic EQ, Tone Tilt, project-authored Grunt Boost, Dattorro Reverb, and up to two final NAM stages.");
     }
     const effectIndex = isNamStage
       ? Math.max(...Object.values(BROWSER_PRESET_EFFECT_INDEX)) + 1
@@ -12338,6 +12604,8 @@ function parseBrowserPresetDocument(documentText) {
       stage.effect_id === THREE_BAND_DRIVE_SCENE_EFFECT_ID;
     const isMonoGuitarSynthStage =
       stage.effect_id === MONO_GUITAR_SYNTH_SCENE_EFFECT_ID;
+    const isBassAttackSoftenerStage =
+      stage.effect_id === BASS_ATTACK_SOFTENER_SCENE_EFFECT_ID;
     const supportedStageVersion = isNamStage
       ? stage.effect_version === 1 || stage.effect_version === 2
       : isMultibandStage
@@ -12350,6 +12618,8 @@ function parseBrowserPresetDocument(documentText) {
       : isMonoGuitarSynthStage
         ? (stage.effect_version === 1 || stage.effect_version === 2) &&
           documentValue.schema_version >= 11
+      : isBassAttackSoftenerStage
+        ? stage.effect_version === 1 && documentValue.schema_version >= 11
         : stage.effect_version === 1;
     if (!supportedStageVersion ||
         (isNamStage && stage.effect_version === 2 &&
@@ -12373,6 +12643,12 @@ function parseBrowserPresetDocument(documentText) {
       if (isMonoGuitarSynthStage && stage.parameters.length !== 30) {
         throw new Error(
           `Preset stage '${stage.id}' Mono Guitar Synth v${stage.effect_version} requires all 30 controls.`,
+        );
+      }
+      if (isBassAttackSoftenerStage &&
+          (!Array.isArray(stage.parameters) || stage.parameters.length !== 6)) {
+        throw new Error(
+          `Preset stage '${stage.id}' Bass Attack Softener v1 requires all six controls.`,
         );
       }
       if (isDelayStage && stage.effect_version === 2 &&
@@ -12651,6 +12927,10 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
         (parameterId) => [parameterId, 0],
       )),
     },
+    ...(documentValue.schema_version >= 11 ? {
+      [BASS_ATTACK_SOFTENER_SCENE_EFFECT_ID]:
+        bassAttackSoftenerSceneParameterObject(),
+    } : {}),
   };
   for (const stage of stages.values()) {
     if (stage.effect_id === BROWSER_PRESET_NAM_EFFECT_ID) continue;
@@ -12777,6 +13057,8 @@ function browserPresetEditableSnapshot() {
       threeBandDriveParameters,
     [MONO_GUITAR_SYNTH_SCENE_EFFECT_ID]:
       scene.parameters[MONO_GUITAR_SYNTH_SCENE_EFFECT_ID],
+    [BASS_ATTACK_SOFTENER_SCENE_EFFECT_ID]:
+      scene.parameters[BASS_ATTACK_SOFTENER_SCENE_EFFECT_ID],
   };
   for (const [effectId, transient] of browserPresetControllerTransientValues) {
     const current = parametersByEffect[effectId]?.gain_db;
@@ -13420,6 +13702,12 @@ function commitBrowserPresetState(state) {
       state.stageParameters[MONO_GUITAR_SYNTH_SCENE_EFFECT_ID],
     ), false,
   );
+  setBassAttackSoftenerUi(
+    bassAttackSoftenerValuesFromSceneParameters(
+      state.stageParameters[BASS_ATTACK_SOFTENER_SCENE_EFFECT_ID] ??
+        bassAttackSoftenerSceneParameterObject(),
+    ), false,
+  );
   if (state.threeBandDriveCabinetIR !== null) {
     const fir = state.threeBandDriveCabinetIR;
     const coefficients = fir.coefficients.length > 0
@@ -13792,6 +14080,8 @@ function captureCurrentEffectScene(name) {
         threeBandDriveSceneParameterObject(),
       [MONO_GUITAR_SYNTH_SCENE_EFFECT_ID]:
         monoGuitarSynthSceneParameterObject(DEFAULT_PARAMETERS.monoGuitarSynth),
+      [BASS_ATTACK_SOFTENER_SCENE_EFFECT_ID]:
+        bassAttackSoftenerSceneParameterObject(),
     },
   };
 }
@@ -13852,6 +14142,8 @@ function saveSelectedEffectScene() {
         threeBandDriveSceneParameterObject(),
       [MONO_GUITAR_SYNTH_SCENE_EFFECT_ID]:
         monoGuitarSynthSceneParameterObject(DEFAULT_PARAMETERS.monoGuitarSynth),
+      [BASS_ATTACK_SOFTENER_SCENE_EFFECT_ID]:
+        bassAttackSoftenerSceneParameterObject(),
     },
   };
   try {
@@ -13918,7 +14210,7 @@ function downloadEffectSceneLibrary() {
   const objectUrl = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = objectUrl;
-  link.download = "tabletfx-effect-scenes-v21.json";
+  link.download = "tabletfx-effect-scenes-v22.json";
   link.hidden = true;
   document.body.append(link);
   link.click();
@@ -13981,6 +14273,9 @@ async function loadSelectedEffectScene(sceneOverride = null) {
   const previousDelayParameters = standardDelaySceneParameterObject();
   const previousThreeBandDriveParameters = [...DEFAULT_PARAMETERS.threeBandDrive];
   const previousMonoGuitarSynthParameters = [...DEFAULT_PARAMETERS.monoGuitarSynth];
+  const previousBassAttackSoftenerParameters = [
+    ...DEFAULT_PARAMETERS.bassAttackSoftener,
+  ];
   const savedGruntBoostDb = scene.parameters?.[
     GRUNT_BOOST_SCENE_EFFECT_ID
   ]?.[GRUNT_BOOST_SCENE_PARAMETER_ID];
@@ -14012,6 +14307,9 @@ async function loadSelectedEffectScene(sceneOverride = null) {
   ];
   const savedMonoGuitarSynthParameters = scene.parameters?.[
     MONO_GUITAR_SYNTH_SCENE_EFFECT_ID
+  ];
+  const savedBassAttackSoftenerParameters = scene.parameters?.[
+    BASS_ATTACK_SOFTENER_SCENE_EFFECT_ID
   ];
   if (!workletNode) {
     setOutputDspUi(scene.outputDsp || defaultOutputDspSettings(), false);
@@ -14061,6 +14359,13 @@ async function loadSelectedEffectScene(sceneOverride = null) {
         false,
       );
     }
+    if (savedBassAttackSoftenerParameters !== undefined) {
+      setBassAttackSoftenerUi(
+        bassAttackSoftenerValuesFromSceneParameters(
+          savedBassAttackSoftenerParameters,
+        ), false,
+      );
+    }
     setLocalizedStatus(effectSceneStatus, appLocaleCatalog,
       "scene.status.loadedPending", { name: scene.name });
     return { scene, applied: false };
@@ -14106,6 +14411,7 @@ async function loadSelectedEffectScene(sceneOverride = null) {
     setBrowserSceneDelayUi(previousDelayParameters);
     setThreeBandDriveUi(previousThreeBandDriveParameters, false);
     setMonoGuitarSynthUi(previousMonoGuitarSynthParameters, false);
+    setBassAttackSoftenerUi(previousBassAttackSoftenerParameters, false);
     setOutputDspUi(previousOutputDsp, false);
     if (result.failedField === "cleanBoostDb") {
       setLocalizedStatus(effectSceneStatus, appLocaleCatalog,
@@ -14170,6 +14476,13 @@ async function loadSelectedEffectScene(sceneOverride = null) {
     setMonoGuitarSynthUi(
       monoGuitarSynthValuesFromSceneParameters(savedMonoGuitarSynthParameters),
       false,
+    );
+  }
+  if (savedBassAttackSoftenerParameters !== undefined) {
+    setBassAttackSoftenerUi(
+      bassAttackSoftenerValuesFromSceneParameters(
+        savedBassAttackSoftenerParameters,
+      ), false,
     );
   }
   setLocalizedStatus(effectSceneStatus, appLocaleCatalog,
@@ -75242,6 +75555,14 @@ async function runBrowserPresetStageEditorSelfTest() {
       4, 0.4, 0.85, -36, 12, 300, 24, 1, 5, 0, 300, 55, 12, 700,
       -3, 5, 11, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 24,
     ];
+    const localBassAttackSoftenerValues = {
+      sensitivity: 3.25,
+      softening: 0.7,
+      tone_hz: 3100,
+      mix: 0.85,
+      level_db: -2,
+      smoothing_ms: 22,
+    };
     const localMonoGuitarSynthPreset = {
       format: "multifx.preset",
       schema_version: 11,
@@ -75265,6 +75586,14 @@ async function runBrowserPresetStageEditorSelfTest() {
             : typeof value === "number" ? "number" : "choice",
           value,
         })),
+      }, {
+        id: "stage.local-bass-attack-softener",
+        effect_id: BASS_ATTACK_SOFTENER_SCENE_EFFECT_ID,
+        effect_version: 1,
+        enabled: true,
+        parameters: Object.entries(localBassAttackSoftenerValues).map(
+          ([id, value]) => ({ id, type: "number", value }),
+        ),
       }],
       assets: [],
       controllers: [],
@@ -75277,6 +75606,17 @@ async function runBrowserPresetStageEditorSelfTest() {
           parameters: [
             { id: "waveform", type: "choice", value: "square" },
             { id: "arp_step_16_semitones", type: "number", value: -24 },
+          ],
+        }, {
+          stage_id: "stage.local-bass-attack-softener",
+          enabled: false,
+          parameters: [
+            { id: "sensitivity", type: "number", value: 2.75 },
+            { id: "softening", type: "number", value: 0.8 },
+            { id: "tone_hz", type: "number", value: 2400 },
+            { id: "mix", type: "number", value: 0.75 },
+            { id: "level_db", type: "number", value: -3 },
+            { id: "smoothing_ms", type: "number", value: 18 },
           ],
         }],
       }],
@@ -75324,8 +75664,15 @@ async function runBrowserPresetStageEditorSelfTest() {
     const reopenedLocalMonoSynthStage = browserPresetDocument?.stages.find(
       (stage) => stage.effect_id === MONO_GUITAR_SYNTH_SCENE_EFFECT_ID,
     );
+    const reopenedLocalBassAttackStage = browserPresetDocument?.stages.find(
+      (stage) => stage.effect_id === BASS_ATTACK_SOFTENER_SCENE_EFFECT_ID,
+    );
     const reopenedLocalMonoSynthValues = new Map(
       (reopenedLocalMonoSynthStage?.parameters ?? []).map((parameter) =>
+        [parameter.id, parameter.value]),
+    );
+    const reopenedLocalBassAttackValues = new Map(
+      (reopenedLocalBassAttackStage?.parameters ?? []).map((parameter) =>
         [parameter.id, parameter.value]),
     );
     const reopenedLocalMonoSynthScene = resolveBrowserPresetState(
@@ -75341,8 +75688,20 @@ async function runBrowserPresetStageEditorSelfTest() {
         ].waveform !== "square" ||
         reopenedLocalMonoSynthScene.stageParameters[
           MONO_GUITAR_SYNTH_SCENE_EFFECT_ID
-        ].arp_step_16_semitones !== -24) {
-      throw new Error("The saved browser-local Mono Guitar Synth copy did not reopen all 30 base controls and its sparse scene override.");
+        ].arp_step_16_semitones !== -24 ||
+        reopenedLocalBassAttackValues.size !== 6 ||
+        reopenedLocalBassAttackValues.get("sensitivity") !== 3.25 ||
+        reopenedLocalBassAttackValues.get("tone_hz") !== 3100 ||
+        reopenedLocalMonoSynthScene.stageParameters[
+          BASS_ATTACK_SOFTENER_SCENE_EFFECT_ID
+        ].sensitivity !== 2.75 ||
+        reopenedLocalMonoSynthScene.stageParameters[
+          BASS_ATTACK_SOFTENER_SCENE_EFFECT_ID
+        ].tone_hz !== 2400 ||
+        reopenedLocalMonoSynthScene.enabled[
+          BROWSER_PRESET_EFFECT_INDEX[BASS_ATTACK_SOFTENER_SCENE_EFFECT_ID]
+        ] !== false) {
+      throw new Error("The saved browser-local preset copy did not reopen Mono Guitar Synth and Bass Attack Softener base controls and scene overrides.");
     }
     result.dataset.status = "passed";
     result.textContent = JSON.stringify({
@@ -75359,7 +75718,7 @@ async function runBrowserPresetStageEditorSelfTest() {
         "stable exact-hash and scene binding across slot reorder",
         "fail-closed Apply when the new slot lacks its exact model",
         "swapped and asset-free local library save/reopen",
-        "native-v11 Mono Guitar Synth base and scene values survive local save/reopen",
+        "native-v11 Mono Guitar Synth and Bass Attack Softener base and scene values survive local save/reopen",
         "copy-only removal and asset cleanup",
         "source preset preservation",
         "explicit Apply uses the active-Worklet transition or prepares the next start",

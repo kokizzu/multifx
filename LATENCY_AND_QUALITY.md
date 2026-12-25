@@ -9121,6 +9121,11 @@ is 0.0001493; zero-Mix maximum error is 3.53e-14; bypass maximum error is
 zero. At frame 16,384, both enable and bypass apply at the requested capture
 boundary, produce zero silent audible blocks, and retain the same Worklet.
 This is route verification with guitar audio, not a bass-suitability result.
+Native preset v11 and browser scene schema v22 persist the six controls and
+enabled state. Browser-local preset save/reopen and portable-share checks pass;
+the active Worklet applies both native base and scene values, then restores the
+captured scene. Persistence changes no callback DSP, audio memory, fixed
+latency, or processing allocations. Browser callback CPU remains unmeasured.
 
 Three sequential `make -s bench-bass-attack-softener` Release runs on an AMD
 Ryzen 9 5950X measured 20,000 callbacks after 3,000 warm-ups per profile at
@@ -9137,6 +9142,7 @@ CPUs; the 10.242% maximum is a scheduler/host outlier, not an effect deadline
 miss. These are contended-host diagnostics, not controlled-device timing or a
 stable incremental-cost comparison. No browser CPU measurement is available
 from this test. Native preset stage-v1 validation and prepared-graph scene
-switching now pass focused tests. Browser scene/share persistence, offline CLI,
-Windows live-host/preset integration, and a recorded-bass fixture remain open.
+switching and browser scene/local-preset/share persistence now pass focused
+tests. Offline CLI, Windows live-host/preset integration, and a recorded-bass
+fixture remain open.
 Human listening and physical-device timing remain manual.

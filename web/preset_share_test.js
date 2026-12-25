@@ -342,6 +342,40 @@ presetV11.scenes[0].overrides.push({
     { id: "arp_step_16_semitones", type: "number", value: -24 },
   ],
 });
+const bassAttackSoftenerValues = {
+  sensitivity: 3.75,
+  softening: 0.8,
+  tone_hz: 3200,
+  mix: 1,
+  level_db: -1.5,
+  smoothing_ms: 20,
+};
+const bassAttackSoftenerStage = {
+  id: "private-bass-attack-softener-stage",
+  effect_id: "bass-attack-softener",
+  effect_version: 1,
+  enabled: true,
+  parameters: Object.entries(bassAttackSoftenerValues).map(([id, value]) => ({
+    id, type: "number", value,
+  })),
+};
+const bassAttackSoftenerInsertIndex = presetV11.stages.findIndex((stage) =>
+  stage.effect_id === "nam-amp");
+presetV11.stages.splice(bassAttackSoftenerInsertIndex < 0
+  ? presetV11.stages.length : bassAttackSoftenerInsertIndex,
+0, bassAttackSoftenerStage);
+presetV11.scenes[0].overrides.push({
+  stage_id: bassAttackSoftenerStage.id,
+  enabled: false,
+  parameters: [
+    { id: "sensitivity", type: "number", value: 2.5 },
+    { id: "softening", type: "number", value: 0.65 },
+    { id: "tone_hz", type: "number", value: 2400 },
+    { id: "mix", type: "number", value: 0.75 },
+    { id: "level_db", type: "number", value: -3 },
+    { id: "smoothing_ms", type: "number", value: 15 },
+  ],
+});
 const presetThreeBandFirV2 = clone(presetV11);
 presetThreeBandFirV2.id = "private-fir-v2-preset";
 presetThreeBandFirV2.name = "Private FIR v2 rig";
@@ -504,6 +538,15 @@ async function run() {
     const parsedMonoSynthOverride = parsedV11.scenes[0].overrides.find(
       (override) => override.stage_id === parsedMonoGuitarSynth.id,
     );
+    const parsedBassAttackSoftener = parsedV11.stages.find((stage) =>
+      stage.effect_id === "bass-attack-softener");
+    const parsedBassAttackValues = new Map(
+      parsedBassAttackSoftener.parameters.map((parameter) =>
+        [parameter.id, parameter.value]),
+    );
+    const parsedBassAttackOverride = parsedV11.scenes[0].overrides.find(
+      (override) => override.stage_id === parsedBassAttackSoftener.id,
+    );
     assert(packageV11.dependencies.preset_schema_version === 11 &&
       packageV11.dependencies.effects.find(({ id }) =>
         id === "multiband-compressor").version === 2 &&
@@ -523,8 +566,22 @@ async function run() {
         parameter.id === "waveform")?.value === "square" &&
       parsedMonoSynthOverride.parameters.find((parameter) =>
         parameter.id === "arp_step_16_semitones")?.value === -24 &&
+      packageV11.dependencies.effects.find(({ id }) =>
+        id === "bass-attack-softener")?.version === 1 &&
+      parsedBassAttackSoftener.effect_version === 1 &&
+      parsedBassAttackSoftener.parameters.length === 6 &&
+      parsedBassAttackValues.get("sensitivity") === 3.75 &&
+      parsedBassAttackValues.get("softening") === 0.8 &&
+      parsedBassAttackValues.get("tone_hz") === 3200 &&
+      parsedBassAttackValues.get("mix") === 1 &&
+      parsedBassAttackValues.get("level_db") === -1.5 &&
+      parsedBassAttackValues.get("smoothing_ms") === 20 &&
+      parsedBassAttackOverride.enabled === false &&
+      parsedBassAttackOverride.parameters.length === 6 &&
+      parsedBassAttackOverride.parameters.find((parameter) =>
+        parameter.id === "tone_hz")?.value === 2400 &&
       parsedV11.schema_version === 11,
-    "Schema-v11 shares should round-trip all 38 MBC v2 values, all 30 Mono Guitar Synth controls, and sparse scene overrides.");
+    "Schema-v11 shares should round-trip all 38 MBC v2 values, all 30 Mono Guitar Synth controls, Bass Attack Softener's six controls, and scene overrides.");
     const monoGuitarSynthV2Preset = clone(presetV11);
     const monoGuitarSynthV2Stage = monoGuitarSynthV2Preset.stages.find(
       (stage) => stage.effect_id === "mono-guitar-synth",
@@ -688,9 +745,23 @@ async function run() {
       parameter.id === "arp_step_1_semitones").value = 1.5;
     invalidMbcV11Cases.push(fractionalMonoGuitarSynthStep);
     const invalidMonoGuitarSynthOverride = clone(presetV11);
-    invalidMonoGuitarSynthOverride.scenes[0].overrides.at(-1)
-      .parameters[1].type = "number";
+    invalidMonoGuitarSynthOverride.scenes[0].overrides.find((override) =>
+      override.stage_id === monoGuitarSynthStage.id).parameters[1].type = "number";
     invalidMbcV11Cases.push(invalidMonoGuitarSynthOverride);
+    const missingBassAttackSoftenerParameter = clone(presetV11);
+    missingBassAttackSoftenerParameter.stages.find((stage) =>
+      stage.effect_id === "bass-attack-softener").parameters.pop();
+    invalidMbcV11Cases.push(missingBassAttackSoftenerParameter);
+    const outOfRangeBassAttackSoftenerParameter = clone(presetV11);
+    outOfRangeBassAttackSoftenerParameter.stages.find((stage) =>
+      stage.effect_id === "bass-attack-softener").parameters.find((parameter) =>
+      parameter.id === "tone_hz").value = 18001;
+    invalidMbcV11Cases.push(outOfRangeBassAttackSoftenerParameter);
+    const invalidBassAttackSoftenerOverride = clone(presetV11);
+    invalidBassAttackSoftenerOverride.scenes[0].overrides.find((override) =>
+      override.stage_id === bassAttackSoftenerStage.id).parameters.find((parameter) =>
+      parameter.id === "smoothing_ms").value = 100.1;
+    invalidMbcV11Cases.push(invalidBassAttackSoftenerOverride);
     const monoGuitarSynthInV10 = clone(presetV10);
     monoGuitarSynthInV10.stages.splice(
       monoGuitarSynthInV10.stages.findIndex((stage) =>
