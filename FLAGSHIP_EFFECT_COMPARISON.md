@@ -1653,6 +1653,8 @@ The November 2026 Blocks Guide lists Multitap Delay for Global Mix on printed p.
 
 `make test-fractal-multitap-global-mix` passes focused defaults, disabled-offset identity, positive/negative offsets, clamping, non-finite fallback, storage separation, and zero-process-allocation coverage. `make web-test-fractal-multitap-global-mix` passes HeadlessChrome 151 Play on the local prerecorded stereo Guitar-TECHS DI: category Delay, effect index 72, Off/0 pp defaults, disabled-offset RMS 0, and enabled +20 pp RMS 0.0152142 over 48,000 frames. `make windows-cross-build` compiles the MinGW shared core and offline renderer.
 
+**2026-12-25 browser capture-window correction:** A later run found that the test waited for the 48,000 fixture samples but compared the entire shared buffer, allocated for at least 6.2 seconds. Because the worklet writes whole 128-frame callbacks and the test polls every 20 ms, that included an unrequested suffix. The test now compares exactly `reference.samples.length` samples and requires a repeated unchanged baseline within 1e-7. The focused native CTest and HeadlessChrome 151 browser/WASM Play test pass: repeated-baseline RMS 2.1365005322091626e-17, disabled-offset RMS 0, and enabled +20 pp RMS 0.011124167856011313. This corrects the capture assertion only; no production DSP or resource use changed.
+
 The isolated Release benchmark used AMD Ryzen 9 5950X, 48 kHz, stereo 128-frame callbacks (2.6667 ms), 3,000 warm-up and 20,000 measured calls. CPU values are processor-call time as a percentage of one callback deadline; each profile reports 524,920 B state and 0/20,000 deadline misses:
 
 | Profile | p50 | p95 | p99 | p99.9 | Max |

@@ -457,7 +457,9 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
       ]);
       await waitForCapture(captureView, reference.samples.length);
       stopSource(false);
-      const output = Float32Array.from(new Float32Array(captureBuffer));
+      const output = Float32Array.from(
+        new Float32Array(captureBuffer, 0, reference.samples.length),
+      );
       for (let i = 0; i < output.length; i += 1) {
         if (!Number.isFinite(output[i])) {
           throw new Error(`Multitap Global Mix output is not finite at sample ${i}.`);
@@ -492,6 +494,10 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
       };
     }
     const baseline = await captureAt(false, 0);
+    const repeatedBaseline = await captureAt(false, 0);
+    const baselineRepeatRms = rmsDifference(
+      baseline, repeatedBaseline, reference.channels,
+    );
     const storedDisabled = await captureAt(false, 20);
     const enabled = await captureAt(true, 20);
     const inputLeft = await captureAt(false, 0, false, false,
@@ -632,7 +638,9 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
     const dryDuckerDifference = rmsDifference(
       dryDuckerOff, dryDuckerOn, reference.channels,
     );
-    const disabledRms = rmsDifference(baseline, storedDisabled, reference.channels);
+    const disabledRms = rmsDifference(
+      repeatedBaseline, storedDisabled, reference.channels,
+    );
     const enabledRms = rmsDifference(baseline, enabled, reference.channels);
     const inputSourceDifference = rmsDifference(
       inputLeft, inputRight, reference.channels,
@@ -687,7 +695,8 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
     const highCutSlopeDifference = rmsDifference(
       highCutSlope6, highCutSlope36, reference.channels,
     );
-    if (disabledRms.rms > 1.0e-7 || disabledRms.offsetFrames !== 0 ||
+    if (baselineRepeatRms.rms > 1.0e-7 || baselineRepeatRms.offsetFrames !== 0 ||
+        disabledRms.rms > 1.0e-7 || disabledRms.offsetFrames !== 0 ||
         enabledRms.rms < 1.0e-5 ||
         ringModRms.rms < 1.0e-5 || chorusRms.rms < 1.0e-5 ||
         bandpassRms.rms < 1.0e-5 || bandpassLfoRms.rms < 1.0e-5 ||
@@ -695,7 +704,9 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
         diffusorTimeLfoRms.rms < 1.0e-5 || diffusorFilterLfoRms.rms < 1.0e-5 ||
         diffusorSwellRms.rms < 1.0e-5) {
       throw new Error(
-        `Multi-Delay controls failed: disabled Global Mix RMS ${disabledRms.rms} ` +
+        `Multi-Delay controls failed: repeated baseline RMS ${baselineRepeatRms.rms} ` +
+        `(offset ${baselineRepeatRms.offsetFrames} frames), ` +
+        `disabled Global Mix RMS ${disabledRms.rms} ` +
         `(offset ${disabledRms.offsetFrames} frames), enabled Global Mix RMS ` +
         `${enabledRms.rms} (offset ${enabledRms.offsetFrames} frames), Ring Mod ` +
         `RMS ${ringModRms.rms} (offset ${ringModRms.offsetFrames} frames), Chorus ` +
@@ -748,6 +759,7 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
       effectMemoryBytes: memoryByEffect[72],
       defaultEnabled: false,
       defaultOffsetPoints: 0,
+      repeatedBaselineRms: baselineRepeatRms.rms,
       disabledOffsetRms: disabledRms.rms,
       disabledCaptureOffsetFrames: disabledRms.offsetFrames,
       enabledPlus20ppRms: enabledRms.rms,
