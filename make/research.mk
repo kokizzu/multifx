@@ -1789,6 +1789,21 @@ verify-mono-guitar-synth-organ-checkpoint:
 test-mono-guitar-synth-organ-checkpoint:
 	$(PYTHON) scripts/record_mono_guitar_synth_organ_checkpoint.py test
 
+# Project-authored Bass Attack Softener native preset/graph checkpoint.
+.PHONY: plan-bass-attack-softener-native-checkpoint apply-bass-attack-softener-native-checkpoint verify-bass-attack-softener-native-checkpoint test-bass-attack-softener-native-checkpoint
+plan-bass-attack-softener-native-checkpoint:
+	$(PYTHON) scripts/record_bass_attack_softener_native_checkpoint.py plan
+
+apply-bass-attack-softener-native-checkpoint:
+	$(PYTHON) scripts/record_bass_attack_softener_native_checkpoint.py apply
+
+verify-bass-attack-softener-native-checkpoint:
+	$(PYTHON) scripts/record_bass_attack_softener_native_checkpoint.py verify
+
+test-bass-attack-softener-native-checkpoint:
+	$(PYTHON) scripts/record_bass_attack_softener_native_checkpoint.py test
+	$(PYTHON) scripts/test_bass_attack_softener_native_checkpoint.py
+
 # Project-authored Mono Guitar Synth native/browser saved-state checkpoint.
 .PHONY: plan-mono-guitar-synth-persistence-checkpoint apply-mono-guitar-synth-persistence-checkpoint verify-mono-guitar-synth-persistence-checkpoint test-mono-guitar-synth-persistence-checkpoint
 plan-mono-guitar-synth-persistence-checkpoint:
