@@ -4,42 +4,71 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "0d2bd485607476bab5981ab7b26236767584fe12",
+  "previous_checkpoint_commit": "02c78e398fa2b93cae16279ed6028652b62b306d",
   "latest_audit": {
-    "name": "Mono Guitar Synth additive-organ functional implementation",
+    "name": "Zoom B1on Defret role neighbor — Bass Attack Softener browser/WASM checkpoint",
     "date": "2026-12-25",
-    "category": "project-authored synth waveform and cross-platform continuity",
+    "category": "project-authored transient-sensitive bass-oriented tone treatment",
     "source_revision": {
-      "implementation": "kokizzu/multifx commit 02c78e398fa2b93cae16279ed6028652b62b306d",
-      "related_manufacturer_source": "Zoom B1on/B1Xon Effect Types and Parameters, ©2014, printed p. 18; Z-Organ control names do not publish its DSP or sample structure."
+      "implementation": "kokizzu/multifx commit 3d42f68994e070fd2745631ee18c2f8c9883c0e0",
+      "related_manufacturer_source": "Zoom B1on/B1Xon Effect Types and Parameters, ©2014, printed p. 18; Defret is only a role label here and its DSP or sound is not established."
     },
-    "feature": "Publish the opt-in project-authored additive-organ waveform as value 5 on existing Mono Guitar Synth ID 52. Six sine partials at 1x/2x/3x/4x/6x/8x use fixed weights 0.52/0.20/0.12/0.08/0.05/0.03, and each partial at or above Nyquist is omitted. Saw and effect-off defaults remain.",
+    "feature": "Publish the project-authored Bass Attack Softener at picker ID 166 / display 167, disabled by default. It compares fast and slow per-channel envelopes and reduces a one-pole high band during detected attacks. It does not track pitch or model fretless slides.",
     "verification": {
-      "native": "Focused Mono Guitar Synth, preset-document, and preset-graph CTests pass; the full native CTest run is 265/265. Harmonic ratios, peak headroom, high-rate alias omission, finite output, gapless configure transition, and zero process allocations are covered.",
-      "browser": "HeadlessChrome 151 passes local prerecorded Guitar-TECHS stereo-DI Play with scene/preset v2 additive-organ state; browser preset share and production diagnostics preserve v2 and reject organ in v1.",
-      "hosts": "Offline CLI organ render passes; Windows host parser/callback suite passes 9/9; MinGW Windows core/offline/live-host build completes 174/174 targets.",
-      "compatibility": "Native preset schema v11 stage v2 and browser scene schema v21 add organ while preserving prior v1/v20 choices and the Saw/effect-off defaults.",
-      "memory_latency": "A shared read-only 512-float table is 2,048 B; the waveform adds no per-instance table/buffer, callback allocation, or fixed audio-path latency. Exact effect object/state bytes and callback CPU are pending.",
-      "performance": "The matched Saw/additive-organ benchmark was deliberately deferred: the 2026-12-25 06:42 host sample showed load average 16.48 and 57.45% aggregate CPU idle. No DSP percentage is claimed.",
-      "docs": "make -s test-docs verifies 325 source requirements / 354 tracked rows; make -s research-verify passes at the pre-checkpoint count 455/19; JSON and git diff --check pass. The requested make -s brand-sort-test target is absent from this checkout.",
-      "publication": "Functional implementation is published in 02c78e398fa2b93cae16279ed6028652b62b306d on main."
+      "native": "make -s test-bass-attack-softener passes CTest 1/1 for the shared native core. Native preset persistence, offline CLI wiring, and Windows host wiring are not part of this checkpoint.",
+      "browser_wasm": "make -s web-smoke-bass-attack-softener passes HeadlessChrome 151 with the existing local 48 kHz stereo Guitar-TECHS DI. Picker/default state, parameter response, finite output, deterministic reset, exact zero-Mix and bypass identity, and enabled output change pass.",
+      "continuity": "The production Worklet switches enabled/bypass at capture frame 16,384 with zero silent audible blocks and no Worklet restart. The effect stays on the shared Float32 chain; endpoint decode/encode remain at the chain boundaries with no per-effect ADC/DAC or PCM conversion.",
+      "memory_latency": "Native processor/state is 128 B and active WASM effect state is 120 B. Added fixed latency is 0 frames and processing allocations are 0. The active chain measurement is about 103,907,816 B and is not incremental effect memory.",
+      "performance": "Three sequential Release runs use 48 kHz stereo / 128-frame callbacks, 3,000 warm-up and 20,000 measured callbacks/profile. Median default p50/p95/p99/p99.9/max is 0.071/0.109/0.122/0.316/4.244% of the 2.666667 ms callback budget; maximum controls are 0.071/0.110/0.113/0.335/2.208%. All profiles report 0/20,000 misses and 0 allocations. Host load exceeded 17 on 32 CPUs; timing tails are diagnostic, not controlled-device estimates.",
+      "prior_wine_evidence": "Existing Windows preset/FIR authoring Wine smoke results recorded in IMPLEMENTATION_CHECKLIST.md were reviewed before starting new verification; those passed, but they do not exercise Bass Attack Softener and no effect-specific Wine result is recorded.",
+      "docs": "make -s test-docs verifies 325 source requirements / 354 tracked rows; make -s research-verify passes with 457 completed / 19 queued. JSON and git diff --check pass.",
+      "publication": "Browser/WASM implementation is published in 3d42f68994e070fd2745631ee18c2f8c9883c0e0 on main."
     },
     "remaining": [
-      "Run a controlled matched Saw/additive-organ processor profile and record CPU percentiles, deadline misses, allocations, and exact object/state bytes before marking SYN-05 complete.",
-      "Physical output, target-device timing, and human listening remain unverified; this does not claim Zoom Z-Organ controls, DSP, sound, or polyphonic tracking.",
-      "The separate Defret and Bomber project-authored role candidates remain open."
+      "Persist all six parameters and enabled state through native preset validation/serialization, browser scenes and shares, and prepared native graph replacement; then add offline CLI controls and Windows live/preset paths with migration and failed-request tests.",
+      "Run the completed preset and host route through focused automated no-gap, latency, memory, and CPU checks; an effect-specific Wine result is not yet recorded.",
+      "A recorded-bass fixture and human listening are still unavailable. Guitar DI confirms browser routing only and does not establish bass suitability or Zoom behavior.",
+      "Physical Windows, Android, and Linux endpoint playback and sustained target-device timing remain manual."
     ],
-    "qualification": "Functional and cross-platform publication is complete, but SYN-05 remains open until controlled processor-cost evidence is recorded. The tracker is monophonic; the source does not establish an organ sample engine.",
-    "implementation_commit": "02c78e398fa2b93cae16279ed6028652b62b306d",
-    "status": "Functional waveform is published and automated checks pass; controlled CPU/state measurement is pending."
+    "qualification": "This is an independently authored, limited tone-role neighbor, not Zoom Defret algorithm, settings, sound, pitch-slide, or DSP parity. CPU figures are from a contended Linux desktop and not a device guarantee. The Guitar-TECHS fixture is guitar DI, so bass response and listening remain unverified.",
+    "implementation_commit": "3d42f68994e070fd2745631ee18c2f8c9883c0e0",
+    "status": "Browser/WASM route and processor resource measurements are published and automated-verified; native persistence and offline/Windows host integration remain open."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Remaining independent source-backed ToneGrid gaps and Android app integration when an app project/toolchain is available",
-    "next_feature": "Measure matched Saw and additive-organ Mono Guitar Synth processing in a controlled quiet-host 48 kHz stereo/128-frame run; record CPU percentiles, misses, allocations, and state before closing SYN-05. Then continue separate Defret/Bomber role decisions and remaining source-backed work. Keep real-bass response, physical playback, and human listening as manual checks.",
+    "next_feature": "Finish Bass Attack Softener native preset/scene/share persistence, prepared graph replacement, offline CLI, and Windows host routes with focused migration, failed-request, no-gap, memory, latency, and CPU tests. Then continue the separate Bomber role candidate and the controlled matched Saw/additive-organ SYN-05 benchmark. Keep actual recorded-bass response, physical playback, and human listening as manual checks.",
     "qualification": "Android callback capture commit a3c045dec27cbd06455b24c5647240d527a6886c and Linux/JACK capture commit 9880afd84d74311b3ffd3ba28e372b73e6759921 are verified on upstream main. Android recorder-copy median added p95 is 0.03169% of a 128-frame/48 kHz deadline; Linux recorder-copy median p95 is 0.02025%; both have zero callback allocations/drops/misses in their reported runs. These measure recorder overhead, not effect DSP or device CPU. Android app/device integration, physical JACK/PipeWire and Windows endpoints, full tone-graph restore, human listening, hardware comparison, firmware applicability, and sustained target-device timing remain open."
   },
   "completed_checkpoints": [
+    {
+      "name": "Zoom B1on Defret role neighbor — Bass Attack Softener browser/WASM checkpoint",
+      "date": "2026-12-25",
+      "category": "project-authored transient-sensitive bass-oriented tone treatment",
+      "source_revision": {
+        "implementation": "kokizzu/multifx commit 3d42f68994e070fd2745631ee18c2f8c9883c0e0",
+        "related_manufacturer_source": "Zoom B1on/B1Xon Effect Types and Parameters, ©2014, printed p. 18; Defret is only a role label here and its DSP or sound is not established."
+      },
+      "feature": "Publish the project-authored Bass Attack Softener at picker ID 166 / display 167, disabled by default. It compares fast and slow per-channel envelopes and reduces a one-pole high band during detected attacks. It does not track pitch or model fretless slides.",
+      "project_controls": "Sensitivity 1.5× (0.25–4×), Attack Softening 45% (0–100%), Tone 4,500 Hz (800–18,000 Hz with sample-rate cap), Mix 50% (0–100%), Level 0 dB (−24…+12 dB), and Smoothing 10 ms (0–100 ms). Existing effect/category membership and active instrument counts are unchanged.",
+      "verification": {
+        "native": "make -s test-bass-attack-softener passes CTest 1/1 for the shared core.",
+        "browser_wasm": "make -s web-smoke-bass-attack-softener passes HeadlessChrome 151 on the existing local 48 kHz stereo Guitar-TECHS DI. The production picker and Play route verify controls, finite output, reset, zero-Mix/bypass identity, and audible enabled processing.",
+        "continuity": "Enable and bypass are scheduled at frame 16,384; there are zero silent audible blocks and no Worklet restart. All pedals remain on the shared Float32 stream, with conversion only at endpoint boundaries.",
+        "resources": "Native state 128 B; active WASM effect state 120 B; added fixed latency 0 frames; processing allocations 0. Three contended-host Release profiles report 0/20,000 deadline misses. Default median p50/p95/p99/p99.9/max uses 0.071/0.109/0.122/0.316/4.244% of a 2.666667 ms callback budget; maximum controls use 0.071/0.110/0.113/0.335/2.208%.",
+        "prior_wine_evidence": "Existing Windows preset/FIR authoring Wine smoke results in IMPLEMENTATION_CHECKLIST.md were reviewed before new verification. They pass but do not exercise Bass Attack Softener; no effect-specific Wine result is recorded.",
+        "docs": "make -s test-docs verifies 325 source requirements / 354 tracked rows; make -s research-verify passes with 457 completed / 19 queued; JSON and git diff --check pass.",
+        "publication": "Implementation 3d42f68994e070fd2745631ee18c2f8c9883c0e0 is published on main."
+      },
+      "remaining": [
+        "Native preset/scene/share persistence, prepared graph replacement, offline CLI, and Windows host paths are not yet wired for this effect.",
+        "A suitable recorded-bass fixture and human listening are unavailable; the local guitar DI cannot establish bass response.",
+        "Physical endpoint playback and sustained target-device timing remain manual."
+      ],
+      "qualification": "This project-authored processor is a limited Defret role neighbor, not Zoom algorithm/settings/sound parity or a fretless-slide simulator. The desktop benchmark ran under host contention and is not a target-device guarantee.",
+      "implementation_commit": "3d42f68994e070fd2745631ee18c2f8c9883c0e0",
+      "status": "Browser/WASM route and resource measurements are published and verified; persistence and host integration remain open."
+    },
     {
       "name": "Mono Guitar Synth additive-organ functional implementation",
       "date": "2026-12-25",
@@ -19090,16 +19119,16 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "Zoom B1on unmatched-role project scope",
-    "date": "2026-12-25",
-    "category": "Zoom B1on/B1Xon unmatched source-role scope",
-    "status": "Z-Organ maps to P1 SYN-05; Defret and Bomber need distinct project-authored behavior."
-  },
-  "current_checkpoint": {
     "name": "Mono Guitar Synth additive-organ functional implementation",
     "date": "2026-12-25",
     "category": "Mono Guitar Synth additive-organ functional implementation",
     "status": "Published and functionally verified; controlled CPU/state measurement remains before SYN-05 closure."
+  },
+  "current_checkpoint": {
+    "name": "Zoom B1on Defret role neighbor — Bass Attack Softener browser/WASM checkpoint",
+    "date": "2026-12-25",
+    "category": "project-authored transient-sensitive bass-oriented tone treatment",
+    "status": "Browser/WASM route and resource measurements are published and automated-verified; native persistence and offline/Windows host integration remain open."
   },
   "next_research": [
     {
@@ -19404,6 +19433,13 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "Zoom B1on Defret role neighbor — Bass Attack Softener browser/WASM checkpoint",
+      "date": "2026-12-25",
+      "category": "project-authored transient-sensitive bass-oriented tone treatment",
+      "implementation_commit": "3d42f68994e070fd2745631ee18c2f8c9883c0e0",
+      "status": "Browser/WASM route and resource measurements are published and automated-verified; native persistence and offline/Windows host integration remain open."
+    },
     {
       "name": "Mono Guitar Synth additive-organ functional implementation",
       "date": "2026-12-25",
