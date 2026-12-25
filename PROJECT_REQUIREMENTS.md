@@ -30,6 +30,38 @@ The browser picker must show the same effect categories as the native catalog.
 Keep parameter labels, units, defaults, bounds, smoothing, channel behavior,
 latency, and memory reporting aligned across the interface and DSP.
 
+## Flagship UI and flow fidelity
+
+Flagship UI/UX similarity is a product requirement, not only a generic
+usability review. Recreate useful layouts and interaction flows from the exact
+models named above. The primary references are Melofty AXOM MAX, Fender Tone
+Master Pro, Line 6 Helix Stadium XL, Fractal FM9 Mark II Turbo, HeadRush Prime,
+and XRecer XR1. Include the previously named HX Effects and BOSS GT-1000CORE
+where their actual interfaces provide relevant evidence. Build a crosswalk
+that records each pattern, exact model, manual/app/firmware revision, source
+evidence, and its project implementation status. Treat seller photographs as
+appearance evidence only; do not infer undocumented interaction behavior.
+
+The crosswalk and browser review must cover preset/setlist navigation, the
+signal-chain view, categorized effect discovery, block add/edit/reorder/bypass
+and replacement, parameter editing, scene/snapshot and footswitch assignment,
+perform/live state feedback, save/copy/undo/import/export, audio input/output
+setup, and responsive tablet/desktop/phone use. Preserve recognizable flagship
+workflow patterns where evidence supports them, while using project-owned
+branding and assets. Keep every visible control connected to real state and
+make active, saved, bypassed, unavailable, and measured/unmeasured states clear.
+
+Finish the browser/WASM interface first, including its local-audio Play path,
+before designing graphical Linux and Windows flows and then the Android app
+UI. A Linux or Windows command-line host is not a completed graphical UI, and
+the current Android Oboe callback layer is not an Android app. Review each
+flow against the evidence crosswalk and an explicit revision checklist. Keep
+screenshots and video outside Git. For each review cycle, add the literal
+`-revied` suffix to the exact evidence file under review; after revising and
+validating that flow, delete only that reviewed file, update its checkbox, and
+capture fresh evidence for the next flow. Never copy manufacturer artwork or
+brand marks.
+
 ## Mono Guitar Synth saved state
 
 - Native preset schema v11 accepts Mono Guitar Synth effect versions 1 and 2
