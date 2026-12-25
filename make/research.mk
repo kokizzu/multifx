@@ -1834,6 +1834,21 @@ test-bass-attack-softener-cli-checkpoint:
 	$(PYTHON) scripts/record_bass_attack_softener_cli_checkpoint.py test
 	$(PYTHON) scripts/test_bass_attack_softener_cli_checkpoint.py
 
+# Project-authored Bass Attack Softener Windows live-host checkpoint.
+.PHONY: plan-bass-attack-softener-windows-checkpoint apply-bass-attack-softener-windows-checkpoint verify-bass-attack-softener-windows-checkpoint test-bass-attack-softener-windows-checkpoint
+plan-bass-attack-softener-windows-checkpoint:
+	$(PYTHON) scripts/record_bass_attack_softener_windows_checkpoint.py plan
+
+apply-bass-attack-softener-windows-checkpoint:
+	$(PYTHON) scripts/record_bass_attack_softener_windows_checkpoint.py apply
+
+verify-bass-attack-softener-windows-checkpoint:
+	$(PYTHON) scripts/record_bass_attack_softener_windows_checkpoint.py verify
+
+test-bass-attack-softener-windows-checkpoint:
+	$(PYTHON) scripts/record_bass_attack_softener_windows_checkpoint.py test
+	$(PYTHON) scripts/test_bass_attack_softener_windows_checkpoint.py
+
 # Project-authored Mono Guitar Synth native/browser saved-state checkpoint.
 .PHONY: plan-mono-guitar-synth-persistence-checkpoint apply-mono-guitar-synth-persistence-checkpoint verify-mono-guitar-synth-persistence-checkpoint test-mono-guitar-synth-persistence-checkpoint
 plan-mono-guitar-synth-persistence-checkpoint:
