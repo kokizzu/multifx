@@ -17,6 +17,7 @@ PYTHON ?= python3
 	test-multi-delay test-multi-delay-kill-dry test-multi-delay-cli test-multi-delay-cli-kill-dry \
 	test-windows-multi-delay-echo-drive test-windows-multi-delay-kill-dry \
 	web-build web-browser-test web-test web-test-mono-guitar-synth-arpeggiator \
+	web-test-de-esser-voice \
 	web-test-jam-fretboard web-test-jam-tracks web-test-learn-notebook web-test-preset-share web-test-preset-library web-test-preset-edit-snapshot \
 	plan-tonegrid-browser-preset-edit-copy-checkpoint apply-tonegrid-browser-preset-edit-copy-checkpoint verify-tonegrid-browser-preset-edit-copy-checkpoint test-tonegrid-browser-preset-edit-copy-checkpoint \
 	web-test-multi-delay-echo-drive web-test-multi-delay-kill-dry web-test-pre-pedal-pitch-engine test-pre-pedal-pitch-engine bench-pre-pedal-pitch-engine \
@@ -29,6 +30,7 @@ DATA_DIR ?= auto
 FIXTURE_LINK ?= testdata/reference_audio
 CHECKPOINT ?= all
 EFFECT_DRAFT ?= octobot
+VOICE_FIXTURE ?=
 
 bootstrap-docs:
 	$(PYTHON) scripts/bootstrap_docs.py
@@ -116,6 +118,9 @@ web-test-multi-delay-echo-drive: test-multi-delay-cli web-build
 	$(PYTHON) scripts/web.py test-multi-delay-echo-drive
 
 web-test-multi-delay-kill-dry: web-test-multi-delay-echo-drive
+
+web-test-de-esser-voice: build web-build
+	MULTIFX_VOICE_FIXTURE="$(VOICE_FIXTURE)" $(PYTHON) scripts/web.py test-de-esser-voice
 
 audio-regression: build
 	$(PYTHON) scripts/audio_regression.py --repo-root . --data-dir "$(DATA_DIR)" --link "$(FIXTURE_LINK)" --renderer build/native/tabletfx_offline

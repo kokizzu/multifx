@@ -30196,12 +30196,14 @@ async function runFractalMegatapGlobalMixBrowserSmokeTest(
 async function runDeEsserBrowserSmokeTest(reference, captureView, captureBuffer) {
   const previousEffectState = enabledEffects();
   const previousControls = deEsserControls.map((control) => control.value);
+  const voiceFixtureTest = new URLSearchParams(location.search).get("selftest") ===
+    "de-esser-voice";
   const testEnabled = previousEffectState.map((_, index) =>
-    index === 69 || index === 75 || index === 77);
+    index === 69 || (!voiceFixtureTest && (index === 75 || index === 77)));
   try {
     await processorReady;
     if (!workletNode || !decodedAudio || !audioContext) {
-      throw new Error("De-Esser smoke test requires the ready browser chain and local guitar audio.");
+      throw new Error("De-Esser smoke test requires the ready browser chain and local audio.");
     }
     await audioContext.resume();
     stopSource(false);
@@ -30219,6 +30221,12 @@ async function runDeEsserBrowserSmokeTest(reference, captureView, captureBuffer)
     Atomics.store(captureView, 0, 0);
     Atomics.store(captureView, 1, 0);
     playbackOffset = 0;
+    const captureSamples = voiceFixtureTest
+      ? Math.min(
+        captureBuffer.byteLength / Float32Array.BYTES_PER_ELEMENT,
+        Math.ceil(Math.min(decodedAudio.duration, 0.49) * audioContext.sampleRate) * 2,
+      )
+      : reference.samples.length;
     playButton.click();
     await Promise.race([
       playTask,
@@ -30226,7 +30234,7 @@ async function runDeEsserBrowserSmokeTest(reference, captureView, captureBuffer)
         () => reject(new Error("Timed out starting De-Esser playback.")), 5000,
       )),
     ]);
-    await waitForCapture(captureView, reference.samples.length);
+    await waitForCapture(captureView, captureSamples);
     stopSource(false);
     const actual = Float32Array.from(new Float32Array(captureBuffer));
     let peak = 0;
@@ -30237,9 +30245,18 @@ async function runDeEsserBrowserSmokeTest(reference, captureView, captureBuffer)
       if (magnitude > 1e-6) activeSamples += 1;
     }
     if (peak < 1e-5 || activeSamples < 32) {
-      throw new Error(`De-Esser produced no measurable processed output from local guitar audio (peak ${peak}, active samples ${activeSamples}).`);
+      throw new Error(`De-Esser produced no measurable processed output from local audio (peak ${peak}, active samples ${activeSamples}).`);
     }
-    return { peak, activeSamples, enabledEffectIndex: 69, detectorFrequencyHz: 6500 };
+    return {
+      peak,
+      activeSamples,
+      enabledEffectIndex: 69,
+      category: "Vocal FX",
+      fixture: voiceFixtureTest ? "local MIR-1K clean vocal" : "local guitar audio",
+      capturedSamples: Atomics.load(captureView, 0),
+      detectorFrequencyHz: 6500,
+      effectDefaultBypassed: previousEffectState[69] === false,
+    };
   } finally {
     stopSource(false);
     if (workletNode) {
@@ -67969,7 +67986,7 @@ async function runBrowserSelfTest() {
     }
     const knownCategories = new Set([...effectCategoryFilter.options].map((option) => option.value));
         const expectedEffectIds = Array.from({ length: EFFECT_NAMES.length }, (_, index) => index);
-    const focusedEffectOnly = ["studio-pan-delay", "essex-vibe", "stadium-dynamics-sidechain", "fast-hard-gate", "gate-expander", "adaptive-noise-reducer", "fractal-plex-verb", "fractal-plex-detune", "fractal-plex-time-lfo", "cabinet-ir-filters", "muff-fuzz", "glooper", "deluxe-looper", "phrase-looper", "shuffling-looper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "step-tremolo", "heliosphere-delay", "dynamic-bloom", "crystal-echoes", "crisscross-delay", "tesselator-delay", "acoustic-simulator", "porta-box424", "prime-eleven-reverb", "spring-reverb", "room-reverb-tail-modes", "reverse-reverb", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter", "mice-distortion", "treble-booster", "reel-distorted", "brit-viceroy", "three-band-drive", "audio-driven-synth", "tone-master-tube-bias-tremolo", "synth-texture-reverb", "five-band-eq", "prime-drum-machine", "fractal-global-mix-delay", "delay-tap-tempo", "project-tap-tempo", "fractal-multitap-global-mix", "fractal-resonator", "fractal-resonator-input-gain", "fractal-chromatic-pitch", "compressor-gain-reduction", "pedal-compressor-sidechain", "optical-compressor-sidechain", "fet-compressor-sidechain", "rhythm-tap-delay", "fractal-tzf-auto", "tonegrid-session-recorder", "dattorro-reverb", "nonlinear-reverb", "effect-switch-continuity"].includes(
+    const focusedEffectOnly = ["studio-pan-delay", "essex-vibe", "stadium-dynamics-sidechain", "fast-hard-gate", "gate-expander", "adaptive-noise-reducer", "fractal-plex-verb", "fractal-plex-detune", "fractal-plex-time-lfo", "cabinet-ir-filters", "muff-fuzz", "glooper", "deluxe-looper", "phrase-looper", "shuffling-looper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "step-tremolo", "heliosphere-delay", "dynamic-bloom", "crystal-echoes", "crisscross-delay", "tesselator-delay", "acoustic-simulator", "de-esser-voice", "porta-box424", "prime-eleven-reverb", "spring-reverb", "room-reverb-tail-modes", "reverse-reverb", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter", "mice-distortion", "treble-booster", "reel-distorted", "brit-viceroy", "three-band-drive", "audio-driven-synth", "tone-master-tube-bias-tremolo", "synth-texture-reverb", "five-band-eq", "prime-drum-machine", "fractal-global-mix-delay", "delay-tap-tempo", "project-tap-tempo", "fractal-multitap-global-mix", "fractal-resonator", "fractal-resonator-input-gain", "fractal-chromatic-pitch", "compressor-gain-reduction", "pedal-compressor-sidechain", "optical-compressor-sidechain", "fet-compressor-sidechain", "rhythm-tap-delay", "fractal-tzf-auto", "tonegrid-session-recorder", "dattorro-reverb", "nonlinear-reverb", "effect-switch-continuity"].includes(
       new URLSearchParams(location.search).get("selftest"),
     ) || new URLSearchParams(location.search).get("selftest") === "noise-gate-sidechain" ||
       new URLSearchParams(location.search).get("selftest") === "optical-compressor-sidechain" ||
@@ -74685,6 +74702,24 @@ async function runBrowserSelfTest() {
         testResult.dataset.status = "passed";
         testResult.textContent = JSON.stringify(focusedReport);
         document.title = "PASS · TabletFX Delay tap-tempo browser test";
+        return;
+      }
+      if (new URLSearchParams(location.search).get("selftest") === "de-esser-voice") {
+        if (initialEffectState[69] !== false) {
+          throw new Error("De-Esser must remain bypassed by default before the voice Play test.");
+        }
+        testResult.textContent = "Playing a local MIR-1K clean vocal excerpt through the De-Esser Vocal FX route…";
+        const smoke = await runDeEsserBrowserSmokeTest(reference, captureView, captureBuffer);
+        testResult.dataset.status = "passed";
+        testResult.textContent = JSON.stringify({
+          result: "passed",
+          browser: navigator.userAgent,
+          sampleRate: audioContext.sampleRate,
+          channels: reference.channels,
+          frames: reference.frames,
+          deEsser: smoke,
+        });
+        document.title = "PASS · De-Esser voice fixture";
         return;
       }
      if (convolutionIRUploadedVersion !== convolutionIRVersion) {

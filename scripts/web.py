@@ -729,6 +729,43 @@ def make_prerecorded_guitar_test_audio(
     return str(source_path)
 
 
+def inspect_prerecorded_voice_fixture(source_path: Path) -> dict:
+    """Validate a local MIR-1K clean-vocal excerpt without copying it."""
+    if not source_path.is_file():
+        raise SystemExit("The configured local vocal fixture does not exist or is not a file.")
+    try:
+        with wave.open(str(source_path), "rb") as source:
+            channels = source.getnchannels()
+            sample_width = source.getsampwidth()
+            sample_rate = source.getframerate()
+            frame_count = source.getnframes()
+            if (source.getcomptype() != "NONE" or channels != 1 or
+                    sample_width != 2 or sample_rate != 16000 or
+                    not 4000 <= frame_count <= 160000):
+                raise SystemExit(
+                    "The MIR-1K voice fixture must be mono PCM16 WAV at 16 kHz "
+                    "and contain 0.25–10 seconds of audio."
+                )
+            payload = source.readframes(frame_count)
+    except (wave.Error, OSError) as error:
+        raise SystemExit(f"The local vocal fixture is not a readable WAV: {error}") from error
+    samples = struct.unpack("<" + "h" * (len(payload) // 2), payload)
+    if len(samples) != frame_count or not samples:
+        raise SystemExit("The local vocal fixture has an incomplete PCM payload.")
+    rms = math.sqrt(math.fsum(sample * sample for sample in samples) / len(samples)) / 32768
+    if not math.isfinite(rms) or rms <= 1e-4:
+        raise SystemExit("The local vocal fixture is silent or malformed.")
+    return {
+        "fixture": "MIR-1K clean vocal excerpt",
+        "channels": channels,
+        "sampleWidthBits": sample_width * 8,
+        "sampleRateHz": sample_rate,
+        "frames": frame_count,
+        "durationSeconds": round(frame_count / sample_rate, 3),
+        "rms": round(rms, 6),
+    }
+
+
 def verify_fake_audio_capture_wav(path: Path) -> dict:
     """Require non-silent PCM16 guitar samples for Chrome's fake microphone."""
     with wave.open(str(path), "rb") as source:
@@ -2782,7 +2819,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                   chamber_reverb_only: bool = False,
                   dattorro_reverb_only: bool = False,
                   plate_reverb_tone_only: bool = False,
-                  global_input_stage_only: bool = False) -> None:
+                  global_input_stage_only: bool = False,
+                  de_esser_voice_only: bool = False) -> None:
     effect_switch_continuity_only = (
         effect_switch_continuity_only or mbc_peak_maximize_scene_only
     )
@@ -2814,17 +2852,30 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         oversized_aiff_convolution_ir_path = temp_dir / "convolution-ir-oversized.aif"
         cabinet_ir_path = temp_dir / "cabinet-ir-pcm24.wav"
         long_convolution_ir_path = temp_dir / "convolution-ir-10s.wav"
-        prerecorded_guitar_source = (
-            make_prerecorded_mono_guitar_note_test_audio(input_path)
-            if fractal_diatonic_harmonizer_only else
-            make_prerecorded_guitar_test_audio(
-                input_path, duration_seconds=(
-                    4.2 if prime_drum_machine_only else
-                    4.0 if dattorro_reverb_only else
-                    3.0 if mono_guitar_synth_arpeggiator_only else 1.0
-                ),
+        voice_fixture_info = None
+        if de_esser_voice_only:
+            voice_fixture_setting = os.environ.get("MULTIFX_VOICE_FIXTURE", "").strip()
+            if not voice_fixture_setting:
+                raise SystemExit(
+                    "Set VOICE_FIXTURE to a local mono PCM16 16 kHz MIR-1K clean-vocal WAV."
+                )
+            input_path = Path(voice_fixture_setting).expanduser().resolve()
+            voice_fixture_info = inspect_prerecorded_voice_fixture(input_path)
+            prerecorded_guitar_source = str(input_path)
+            print("Verified local voice fixture: " + json.dumps(voice_fixture_info, sort_keys=True),
+                  flush=True)
+        else:
+            prerecorded_guitar_source = (
+                make_prerecorded_mono_guitar_note_test_audio(input_path)
+                if fractal_diatonic_harmonizer_only else
+                make_prerecorded_guitar_test_audio(
+                    input_path, duration_seconds=(
+                        4.2 if prime_drum_machine_only else
+                        4.0 if dattorro_reverb_only else
+                        3.0 if mono_guitar_synth_arpeggiator_only else 1.0
+                    ),
+                )
             )
-        )
         if (fractal_poly_pitch_only or fractal_global_mix_delay_only or
                 standard_delay_range_only or delay_tap_tempo_only or
                 project_tap_tempo_only or sweep_delay_only or
@@ -3063,6 +3114,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                 )
             make_test_audio(input_path)
             print("Browser guitar input: generated deterministic fallback fixture")
+        elif de_esser_voice_only:
+            print("Browser voice input: existing local MIR-1K clean-vocal excerpt")
         else:
             print(f"Browser guitar input: local prerecorded DI {prerecorded_guitar_source}")
         if nonlinear_reverb_only:
@@ -3665,6 +3718,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=convolution-ir-opus"
         elif mono_guitar_synth_arpeggiator_only:
             url = base_url + "/web/index.html?selftest=audio-driven-synth"
+        elif de_esser_voice_only:
+            url = base_url + "/web/index.html?selftest=de-esser-voice"
         elif audio_driven_synth_only:
             url = base_url + "/web/index.html?selftest=audio-driven-synth"
         elif tone_master_tube_bias_tremolo_only:
@@ -4231,7 +4286,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                 or stereo_harmonic_tremolo_only
                 or ratchet_only or effect_switch_continuity_only or tone_tilt_only
                 or global_input_stage_only
-                or nam_model_worklet_only
+                or nam_model_worklet_only or de_esser_voice_only
                 or session_recorder_only
                 or nonlinear_reverb_only
                 or glooper_only or phrase_looper_only or shuffling_looper_only
@@ -4247,6 +4302,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                 or fractal_flanger_lfo_random_only
                 else stereo_tape_echo_expression,
                 timeout_seconds=180 if nam_model_worklet_only else
+                    60 if de_esser_voice_only else
                     60 if shuffling_looper_only or gate_expander_only or convolution_ir_opus_only or
                     treble_booster_only or reel_distorted_only or
                     brit_viceroy_only or
@@ -4282,10 +4338,15 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             report["monoGuitarSynthArpeggiator"] = result.get(
                 "monoGuitarSynthArpeggiator"
             )
+        if de_esser_voice_only:
+            report["voiceFixture"] = voice_fixture_info
         if fractal_multitap_capacity_only:
             print("Focused Multi-Delay 2,000 ms browser/WASM UI and local-guitar Play smoke passed.")
             print(json.dumps(report, indent=2))
-        if nam_model_worklet_only:
+        if de_esser_voice_only:
+            print("Focused De-Esser browser/WASM Play check passed with a local MIR-1K voice excerpt.")
+            print(json.dumps(report, indent=2))
+        elif nam_model_worklet_only:
             print("Focused production NAM AudioWorklet local-guitar load, processing, enable/bypass, no-gap, and memory smoke passed.")
             print(json.dumps(report, indent=2))
         if studio_pan_delay_only:
@@ -4700,6 +4761,7 @@ def main() -> None:
         "test-crisscross-delay",
         "test-tesselator-delay",
         "test-acoustic-simulator",
+        "test-de-esser-voice",
         "test-bass-attack-softener",
         "test-pick-burst",
         "test-poly-sustain",
@@ -4899,6 +4961,8 @@ def main() -> None:
         browser_test(tesselator_delay_only=True)
     elif action == "test-acoustic-simulator":
         browser_test(acoustic_simulator_only=True)
+    elif action == "test-de-esser-voice":
+        browser_test(de_esser_voice_only=True)
     elif action == "test-bass-attack-softener":
         browser_test(bass_attack_softener_only=True)
     elif action == "test-pick-burst":
