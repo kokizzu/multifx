@@ -1605,7 +1605,7 @@ Latest integrated verification (2026-11-22) covers the 67-entry categorized brow
 | [ ] | `UI-13` | P0 | Create an evidence-backed UI/flow crosswalk for the exact flagship references in `PROJECT_REQUIREMENTS.md`; record model and manual/app/firmware revision, observed pattern, source, and implementation status. | [ ] | [ ] | [ ] | Not started |
 | [ ] | `UI-14` | P0 | Rework and review the browser/WASM interface flow by flow against the flagship crosswalk; complete this phase before starting other platform UIs, preserve local-audio Play, and keep review screenshots/video outside Git using the required revise/delete/fresh-capture cycle. | [ ] | [ ] | [ ] | Not started |
 | [ ] | `UI-15` | P1 | After browser acceptance, implement and review graphical Linux and Windows workflows; do not count existing CLI hosts as graphical UI completion. | [ ] | [ ] | [ ] | Not started |
-| [ ] | `UI-16` | P1 | After the browser phase, build and review the Android app UI around the native audio path; the current Oboe adapter is not an app UI. | [ ] | [ ] | [ ] | Not started |
+| [ ] | `UI-16` | P1 | After browser and Linux/Windows graphical UI acceptance, build and review the Android app UI around the native audio path; the current Oboe adapter is not an app UI. | [ ] | [ ] | [ ] | Not started |
 | [ ] | `PRE-01` | P0 | Save/reload the complete rig with stable processor, backend, and parameter IDs. | [ ] | [ ] | [ ] | Not started |
 | [ ] | `PRE-02` | P0 | Restore −6 and +6 semitone presets exactly after restart. | [ ] | [ ] | [ ] | Not started |
 | [ ] | `PRE-03` | P0 | Implement schema validation, atomic saving, backups, and migration fixtures. | [ ] | [ ] | [ ] | Not started |
