@@ -1,0 +1,103 @@
+export const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
+  "mono-guitar-synth": 52,
+  compressor: 6,
+  "envelope-wah": 8,
+  "clean-boost": 9,
+  delay: 21,
+  "guitar-graphic-eq": 25,
+  "tone-tilt": 27,
+  "multiband-compressor": 45,
+  "grunt-boost-project-authored": 160,
+  "dattorro-reverb": 162,
+  "three-band-drive": 163,
+  "bass-attack-softener": 166,
+  "pick-burst": 167,
+});
+
+const PRESET_STAGE_INDEX_SET = new Set(
+  Object.values(BROWSER_PRESET_EFFECT_INDEX),
+);
+
+export function buildPresetProcessOrder(
+  stageOrder,
+  effectCount = 168,
+  pipelineCount = 96,
+  generatorIndex = 108,
+) {
+  if (!Array.isArray(stageOrder) || stageOrder.length > 13 ||
+      !Number.isSafeInteger(effectCount) || effectCount < pipelineCount ||
+      !Number.isSafeInteger(pipelineCount) || pipelineCount < 1 ||
+      !Number.isSafeInteger(generatorIndex) || generatorIndex < 0) {
+    return null;
+  }
+
+  const seen = new Set();
+  const pipelineStages = [];
+  const extraStages = [];
+  let extraStageSeen = false;
+  for (const index of stageOrder) {
+    if (!Number.isSafeInteger(index) || index < 0 || index >= effectCount ||
+        index === generatorIndex || !PRESET_STAGE_INDEX_SET.has(index) ||
+        seen.has(index)) {
+      return null;
+    }
+    seen.add(index);
+    if (index < pipelineCount) {
+      if (extraStageSeen) return null;
+      pipelineStages.push(index);
+    } else {
+      extraStageSeen = true;
+      extraStages.push(index);
+    }
+  }
+
+  const pipelineOrder = new Uint16Array(pipelineCount);
+  for (let index = 0; index < pipelineCount; index += 1) {
+    pipelineOrder[index] = index;
+  }
+  const extraCount = effectCount - pipelineCount -
+    (generatorIndex >= pipelineCount && generatorIndex < effectCount ? 1 : 0);
+  const extraOrder = new Uint16Array(extraCount);
+  let extraPosition = 0;
+  for (let index = pipelineCount; index < effectCount; index += 1) {
+    if (index !== generatorIndex) extraOrder[extraPosition++] = index;
+  }
+  const reorderSlots = (baseOrder, requestedOrder) => {
+    const requestedSet = new Set(requestedOrder);
+    const slots = [];
+    for (let index = 0; index < baseOrder.length; index += 1) {
+      if (requestedSet.has(baseOrder[index])) slots.push(index);
+    }
+    if (slots.length !== requestedOrder.length) return null;
+    const result = baseOrder.slice();
+    for (let index = 0; index < slots.length; index += 1) {
+      result[slots[index]] = requestedOrder[index];
+    }
+    return result;
+  };
+  const orderedPipeline = reorderSlots(pipelineOrder, pipelineStages);
+  const orderedExtras = reorderSlots(extraOrder, extraStages);
+  if (orderedPipeline === null || orderedExtras === null) return null;
+  return {
+    pipelineOrder: orderedPipeline,
+    extraOrder: orderedExtras,
+    stageOrder: Uint16Array.from(stageOrder),
+  };
+}
+
+export function canApplyPresetProcessOrder(current, requested, active) {
+  if (!current || !requested ||
+      !ArrayBuffer.isView(current.pipelineOrder) ||
+      !ArrayBuffer.isView(current.extraOrder) ||
+      !ArrayBuffer.isView(requested.pipelineOrder) ||
+      !ArrayBuffer.isView(requested.extraOrder)) {
+    return false;
+  }
+  if (!active) return true;
+  return current.pipelineOrder.length === requested.pipelineOrder.length &&
+    current.extraOrder.length === requested.extraOrder.length &&
+    current.pipelineOrder.every((index, position) =>
+      index === requested.pipelineOrder[position]) &&
+    current.extraOrder.every((index, position) =>
+      index === requested.extraOrder[position]);
+}

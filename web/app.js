@@ -30,12 +30,14 @@ import {
   insertBrowserPresetNamStage,
   insertBrowserPresetStage,
   mergeBrowserPresetEditSnapshots,
+  moveBrowserPresetStage,
   removeBrowserPresetControllerAssignment,
   removeBrowserPresetStage,
   swapBrowserPresetNamStages,
   upsertBrowserPresetControllerAssignment,
   validateBrowserPresetControllerAssignments,
 } from "./preset_edit_snapshot.mjs";
+import { BROWSER_PRESET_EFFECT_INDEX } from "./preset_process_order.mjs";
 import { mountJamFretboard } from "./jam_fretboard.js";
 import {
   PRESET_DIAGNOSTIC_EVENT,
@@ -1325,6 +1327,12 @@ const browserPresetControllerRemoveButton = document.querySelector(
 );
 const browserPresetRemoveStageButton = document.querySelector(
   "#browser-preset-remove-stage",
+);
+const browserPresetMoveStageEarlierButton = document.querySelector(
+  "#browser-preset-move-stage-earlier",
+);
+const browserPresetMoveStageLaterButton = document.querySelector(
+  "#browser-preset-move-stage-later",
 );
 const browserPresetSwapNamStagesButton = document.querySelector(
   "#browser-preset-swap-nam-stages",
@@ -12231,21 +12239,6 @@ function parseEffectSceneDocument(parsed) {
 
 const MAX_BROWSER_PRESET_IMPORT_BYTES = 1024 * 1024;
 const BROWSER_PRESET_NAM_EFFECT_ID = "nam-amp";
-const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
-  "mono-guitar-synth": 52,
-  compressor: 6,
-  "envelope-wah": 8,
-  "clean-boost": 9,
-  delay: 21,
-  "guitar-graphic-eq": 25,
-  "tone-tilt": 27,
-  "multiband-compressor": 45,
-  "grunt-boost-project-authored": 160,
-  "dattorro-reverb": 162,
-  "three-band-drive": 163,
-  [BASS_ATTACK_SOFTENER_SCENE_EFFECT_ID]: 166,
-  [PICK_BURST_SCENE_EFFECT_ID]: 167,
-});
 const BROWSER_PRESET_STAGE_ORDER = Object.freeze({
   ...BROWSER_PRESET_EFFECT_INDEX,
   [BROWSER_PRESET_NAM_EFFECT_ID]:
@@ -12954,9 +12947,10 @@ function parseBrowserPresetDocument(documentText) {
 
   const stagesById = new Map();
   const effectIds = new Set();
-  let previousEffectIndex = -1;
   const referencedNamAssetIds = new Set();
   let namStageCount = 0;
+  let extraStageSeen = false;
+  let namStageSeen = false;
   for (const [index, stage] of documentValue.stages.entries()) {
     const threeBandDriveFirV2 = stage?.effect_id ===
       THREE_BAND_DRIVE_SCENE_EFFECT_ID && stage.effect_version === 2;
@@ -13002,6 +12996,8 @@ function parseBrowserPresetDocument(documentText) {
       : isPickBurstStage
         ? stage.effect_version === 1 && documentValue.schema_version >= 12
         : stage.effect_version === 1;
+    const processingPassInvalid = !isNamStage &&
+      (namStageSeen || (effectIndex < 96 && extraStageSeen));
     if (!supportedStageVersion ||
         (isNamStage && stage.effect_version === 2 &&
          documentValue.schema_version < 10) ||
@@ -13009,10 +13005,12 @@ function parseBrowserPresetDocument(documentText) {
         stagesById.has(stage.id) ||
         (effectIds.has(stage.effect_id) && !isNamStage) ||
         (isNamStage && namStageCount >= 2) ||
-        effectIndex < previousEffectIndex ||
+        processingPassInvalid ||
         (isNamStage && index < documentValue.stages.length - 2)) {
-      throw new Error("Preset stages require unique supported versions and the supported browser chain order.");
+      throw new Error("Preset stages require unique supported versions, browser processing-pass order, and final NAM slots.");
     }
+    if (isNamStage) namStageSeen = true;
+    else if (effectIndex >= 96) extraStageSeen = true;
     if (isNamStage) {
       namStageCount += 1;
       const namAsset = browserPresetNamAsset(
@@ -13056,7 +13054,6 @@ function parseBrowserPresetDocument(documentText) {
         );
       }
     }
-    previousEffectIndex = effectIndex;
     stagesById.set(stage.id, stage);
     effectIds.add(stage.effect_id);
   }
@@ -13358,6 +13355,9 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
   }
   return {
     enabled,
+    stageOrder: documentValue.stages
+      .filter((stage) => stage.effect_id !== BROWSER_PRESET_NAM_EFFECT_ID)
+      .map((stage) => BROWSER_PRESET_EFFECT_INDEX[stage.effect_id]),
     stageParameters,
     outputDsp,
     sceneName,
@@ -13382,6 +13382,7 @@ let browserPresetDocument = null;
 let nextBrowserPresetRequestId = 1;
 let browserPresetAppliedSceneId = null;
 let browserPresetAppliedBaseline = null;
+let browserPresetAppliedStageOrder = [];
 const browserPresetEditSnapshots = new Map();
 const browserPresetCabinetFirEdits = new Map();
 let browserPresetActiveControllers = [];
@@ -13617,6 +13618,7 @@ function renderBrowserPresetStages(documentValue) {
   }
   browserPresetStage.disabled = documentValue.stages.length === 0;
   browserPresetRemoveStageButton.disabled = true;
+  updateBrowserPresetStageMoveButtons();
   browserPresetSwapNamStagesButton.disabled =
     documentValue.stages.length < 2 ||
     documentValue.stages.at(-2)?.effect_id !== BROWSER_PRESET_NAM_EFFECT_ID ||
@@ -13658,6 +13660,37 @@ function renderBrowserPresetStages(documentValue) {
     browserPresetAddEffect.options.length <= 1;
   browserPresetAddStageButton.disabled = true;
   renderBrowserPresetControllers(documentValue);
+}
+
+function browserPresetStagePass(stage) {
+  if (!stage || stage.effect_id === BROWSER_PRESET_NAM_EFFECT_ID) return null;
+  const effectIndex = BROWSER_PRESET_EFFECT_INDEX[stage.effect_id];
+  if (!Number.isSafeInteger(effectIndex)) return null;
+  return effectIndex < 96 ? "pipeline" : "extra";
+}
+
+function canMoveBrowserPresetStage(stageId, direction) {
+  if (!browserPresetDocument || !stageId ||
+      ![-1, 1].includes(direction)) return false;
+  const sourceIndex = browserPresetDocument.stages.findIndex((stage) =>
+    stage.id === stageId);
+  const targetIndex = sourceIndex + direction;
+  if (sourceIndex < 0 || targetIndex < 0 ||
+      targetIndex >= browserPresetDocument.stages.length) return false;
+  const sourcePass = browserPresetStagePass(
+    browserPresetDocument.stages[sourceIndex],
+  );
+  return sourcePass !== null && sourcePass === browserPresetStagePass(
+    browserPresetDocument.stages[targetIndex],
+  );
+}
+
+function updateBrowserPresetStageMoveButtons() {
+  const stageId = browserPresetStage.value;
+  browserPresetMoveStageEarlierButton.disabled =
+    !canMoveBrowserPresetStage(stageId, -1);
+  browserPresetMoveStageLaterButton.disabled =
+    !canMoveBrowserPresetStage(stageId, 1);
 }
 
 function browserPresetControllerStageRange(stage) {
@@ -13763,7 +13796,7 @@ function updateBrowserPresetControllerRangeFields(controller = null) {
     !browserPresetControllerSource.value;
 }
 
-function stageBrowserPresetDocument(documentValue) {
+function stageBrowserPresetDocument(documentValue, selectedStageId = "") {
   browserPresetDocument = documentValue;
   browserPresetAppliedSceneId = null;
   browserPresetAppliedBaseline = null;
@@ -13774,11 +13807,41 @@ function stageBrowserPresetDocument(documentValue) {
   publishBrowserPresetDiagnosticSummary(documentValue);
   renderBrowserPresetScenes(documentValue);
   renderBrowserPresetStages(documentValue);
+  if (selectedStageId) browserPresetStage.value = selectedStageId;
+  updateBrowserPresetStageMoveButtons();
   window.dispatchEvent(new CustomEvent("multifx-browser-preset-loaded", {
     detail: { preset: documentValue },
   }));
   setBrowserPresetStatus(
     `Loaded ${documentValue.name}; choose the base preset or a scene, then apply.`);
+}
+
+function moveSelectedBrowserPresetStage(direction) {
+  const stageId = browserPresetStage.value;
+  if (!browserPresetDocument || !canMoveBrowserPresetStage(stageId, direction)) {
+    return;
+  }
+  const stage = browserPresetDocument.stages.find((candidate) =>
+    candidate.id === stageId);
+  try {
+    saveCurrentBrowserPresetEdits();
+    const edited = buildEditedBrowserPresetDocument();
+    const candidate = parseBrowserPresetDocument(JSON.stringify(
+      moveBrowserPresetStage(
+        edited, stageId,
+        edited.stages.findIndex((item) => item.id === stageId) + direction,
+        BROWSER_PRESET_STAGE_ORDER,
+      ),
+    ));
+    stageBrowserPresetDocument(candidate, stageId);
+    setBrowserPresetStatus(
+      `Moved ${stage.effect_id} ${direction < 0 ? "earlier" : "later"} in the loaded copy. Audio is unchanged until Apply; save locally to keep the edit.`,
+    );
+  } catch (error) {
+    setBrowserPresetStatus(error instanceof Error
+      ? `Stage order was not changed: ${error.message}`
+      : "Stage order was not changed; the loaded preset is unchanged.");
+  }
 }
 
 function removeSelectedBrowserPresetStage() {
@@ -14063,6 +14126,7 @@ function setToneTiltUi(gainDb, post = false) {
 }
 
 function commitBrowserPresetState(state) {
+  browserPresetAppliedStageOrder = state.stageOrder.slice();
   const boxes = [...document.querySelectorAll("[data-effect]")];
   boxes.forEach((box, index) => {
     box.checked = state.enabled[index];
@@ -14246,6 +14310,8 @@ async function applyBrowserPresetSelection() {
   browserPresetAddStageButton.disabled = true;
   browserPresetStage.disabled = true;
   browserPresetRemoveStageButton.disabled = true;
+  browserPresetMoveStageEarlierButton.disabled = true;
+  browserPresetMoveStageLaterButton.disabled = true;
   browserPresetSwapNamStagesButton.disabled = true;
   browserPresetControllerSource.disabled = true;
   browserPresetControllerStage.disabled = true;
@@ -14265,6 +14331,7 @@ async function applyBrowserPresetSelection() {
       requestId,
       schemaVersion: applyingPresetDocument.schema_version,
       enabled: state.enabled,
+      stageOrder: state.stageOrder,
       stageParameters: state.stageParameters,
       outputDsp: state.outputDsp,
       namSlots: state.namSlots.map((slot) => ({
@@ -14281,6 +14348,12 @@ async function applyBrowserPresetSelection() {
     });
     const result = await appliedPromise;
     if (!result.accepted) {
+      if (result.failedField === "stageOrder") {
+        setBrowserPresetStatus(
+          "Preset not applied; stop playback to change the pedal order, then apply again.",
+        );
+        return result;
+      }
       const rollbackStatus = result.rollbackSucceeded === false
         ? "The audio state may be partially changed"
         : "the current audio state is unchanged";
@@ -14311,6 +14384,7 @@ async function applyBrowserPresetSelection() {
       browserPresetDocument.stages.length === 0;
     browserPresetRemoveStageButton.disabled = !browserPresetDocument ||
       !browserPresetStage.value;
+    updateBrowserPresetStageMoveButtons();
     browserPresetSwapNamStagesButton.disabled = !browserPresetDocument ||
       browserPresetDocument.stages.length < 2 ||
       browserPresetDocument.stages.at(-2)?.effect_id !== BROWSER_PRESET_NAM_EFFECT_ID ||
@@ -14336,6 +14410,13 @@ browserPresetAddStageButton.addEventListener("click", () => {
 browserPresetStage.addEventListener("change", () => {
   browserPresetRemoveStageButton.disabled = !browserPresetDocument ||
     !browserPresetStage.value;
+  updateBrowserPresetStageMoveButtons();
+});
+browserPresetMoveStageEarlierButton.addEventListener("click", () => {
+  moveSelectedBrowserPresetStage(-1);
+});
+browserPresetMoveStageLaterButton.addEventListener("click", () => {
+  moveSelectedBrowserPresetStage(1);
 });
 browserPresetControllerSource.addEventListener("change", () => {
   browserPresetControllerAddButton.disabled = !browserPresetDocument ||
@@ -18501,6 +18582,7 @@ async function setupProcessor(
   const processorOptions = {
     channels,
     enabled: testOptions?.enabled || enabledEffects(),
+    presetStageOrder: browserPresetAppliedStageOrder,
     phaseInvert: testOptions?.phaseInvert || phaseInvertByEffect.slice(),
     blockMixPercentages: testOptions?.blockMixPercentages ||
       blockMixPercentByEffect.slice(),
@@ -75529,6 +75611,12 @@ async function runBrowserPresetStageEditorSelfTest() {
     const addEffectSelect = document.querySelector("#browser-preset-add-effect");
     const addStageButton = document.querySelector("#browser-preset-add-stage");
     const removeButton = document.querySelector("#browser-preset-remove-stage");
+    const moveStageEarlierButton = document.querySelector(
+      "#browser-preset-move-stage-earlier",
+    );
+    const moveStageLaterButton = document.querySelector(
+      "#browser-preset-move-stage-later",
+    );
     const controllerSourceSelect = document.querySelector(
       "#browser-preset-controller-source",
     );
@@ -75558,6 +75646,7 @@ async function runBrowserPresetStageEditorSelfTest() {
     const librarySelect = document.querySelector("#preset-library-select");
     const libraryOpen = document.querySelector("#preset-library-open");
     if (!stageSelect || !addEffectSelect || !addStageButton || !removeButton ||
+        !moveStageEarlierButton || !moveStageLaterButton ||
         !controllerSourceSelect || !controllerStageSelect || !controllerMinimum ||
         !controllerMaximum || !controllerInverted || !controllerAddButton ||
         !controllerAssignmentSelect || !swapNamStagesButton ||
@@ -75643,6 +75732,58 @@ async function runBrowserPresetStageEditorSelfTest() {
       })}`);
     }
     const addedStageId = addedStage.id;
+    stageSelect.value = addedStageId;
+    stageSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    if (!moveStageLaterButton.disabled) {
+      moveStageLaterButton.click();
+    }
+    const reorderedStageState = resolveBrowserPresetState(
+      browserPresetDocument, "", enabledEffects(),
+    );
+    if (browserPresetDocument.stages[0]?.id !== "stage.clean-boost" ||
+        browserPresetDocument.stages[1]?.id !== addedStageId ||
+        reorderedStageState.stageOrder.join(",") !== "9,6" ||
+        moveStageEarlierButton.disabled || !moveStageLaterButton.disabled ||
+        browserPresetDocument.controllers[0]?.target_stage_id !== "stage.clean-boost" ||
+        browserPresetDocument.scenes[0]?.overrides[0]?.stage_id !== "stage.clean-boost" ||
+        browserPresetDocument.assets.length !== 2 || applyClicks !== 0 ||
+        JSON.stringify(stageEditorPreset) !== sourceText) {
+      throw new Error(`Stage reordering lost its process order or stable-ID references: ${JSON.stringify({
+        stageIds: browserPresetDocument.stages.map((stage) => stage.id),
+        stageOrder: reorderedStageState.stageOrder,
+        moveEarlierDisabled: moveStageEarlierButton.disabled,
+        moveLaterDisabled: moveStageLaterButton.disabled,
+        controllers: browserPresetDocument.controllers,
+        sceneOverrides: browserPresetDocument.scenes[0]?.overrides,
+        assets: browserPresetDocument.assets.length,
+        applyClicks,
+        sourcePreserved: JSON.stringify(stageEditorPreset) === sourceText,
+      })}`);
+    }
+    const invalidPassOrderPreset = structuredClone(browserPresetDocument);
+    invalidPassOrderPreset.stages.unshift({
+      id: "stage.dattorro-before-pipeline",
+      effect_id: DATTORRO_SCENE_EFFECT_ID,
+      effect_version: 1,
+      enabled: false,
+      parameters: [
+        { id: "mode", type: "choice", value: "room" },
+        { id: "time_seconds", type: "number", value: 1.5 },
+        { id: "predelay_ms", type: "number", value: 12 },
+        { id: "color_percent", type: "number", value: 40 },
+        { id: "mix_percent", type: "number", value: 15 },
+      ],
+    });
+    let invalidPassOrderRejected = false;
+    try {
+      parseBrowserPresetDocument(JSON.stringify(invalidPassOrderPreset));
+    } catch (error) {
+      invalidPassOrderRejected = error instanceof Error &&
+        error.message.includes("processing-pass order");
+    }
+    if (!invalidPassOrderRejected) {
+      throw new Error("The browser importer must reject extra-pass stages placed before pipeline stages.");
+    }
     if (swapNamStagesButton.disabled) {
       throw new Error("Exactly two final NAM stages did not enable the copy-only swap.");
     }
@@ -75830,11 +75971,15 @@ async function runBrowserPresetStageEditorSelfTest() {
     const reopenedNamSlots = resolveBrowserPresetState(
       browserPresetDocument, "", enabledEffects(),
     ).namSlots;
+    const reopenedStageOrder = resolveBrowserPresetState(
+      browserPresetDocument, "", enabledEffects(),
+    ).stageOrder;
     if (reopenedSwappedStageIds.length !== 5 ||
-        reopenedSwappedStageIds[1] !== addedStageId ||
-        reopenedSwappedStageIds[2] !== "stage.clean-boost" ||
+        reopenedSwappedStageIds[1] !== "stage.clean-boost" ||
+        reopenedSwappedStageIds[2] !== addedStageId ||
         reopenedSwappedStageIds[3] !== "stage.nam-second" ||
         reopenedSwappedStageIds[4] !== "stage.nam" ||
+        reopenedStageOrder.join(",") !== "9,6" ||
         reopenedNamSlots[0].assetSha256 !== "b".repeat(64) ||
         reopenedNamSlots[1].assetSha256 !== "a".repeat(64) ||
         namDocumentParameter(browserPresetDocument, "stage.nam-second",
@@ -75935,8 +76080,8 @@ async function runBrowserPresetStageEditorSelfTest() {
     }
     const reopenedStageIds = [...stageSelect.options].map((option) => option.value);
     if (reopenedStageIds.length !== 3 ||
-        reopenedStageIds[1] !== addedStageId ||
-        reopenedStageIds[2] !== "stage.clean-boost" ||
+        reopenedStageIds[1] !== "stage.clean-boost" ||
+        reopenedStageIds[2] !== addedStageId ||
         document.querySelector("#preset-library-include-nam")?.checked) {
       throw new Error("Reopening the asset-free copy restored a removed NAM stage or retained a stale attachment.");
     }
@@ -75951,6 +76096,9 @@ async function runBrowserPresetStageEditorSelfTest() {
     if (!browserPresetStatus.value.includes("256-frame effect fades.") &&
         !browserPresetStatus.value.includes("active when playback starts.")) {
       throw new Error(`Explicit preset application failed: ${browserPresetStatus.value}`);
+    }
+    if (browserPresetAppliedStageOrder.join(",") !== "9,6") {
+      throw new Error(`Applying the saved copy did not retain its process order: ${browserPresetAppliedStageOrder}`);
     }
     if (applyClicks !== 1 || workletNode !== workletBeforeApply) {
       throw new Error("Applying the saved graph must use one explicit click and preserve the current AudioWorklet instance.");
@@ -76192,6 +76340,7 @@ async function runBrowserPresetStageEditorSelfTest() {
       checks: [
         "stable-ID stage selection",
         "canonical built-in insertion with safe defaults",
+        "copy-only stage reordering within processing pass with stable scene/controller/asset bindings",
         "exact-hash NAM stage insertion from the browser-local model library",
         "copy-only swap of exactly two final NAM stages",
         "NAM enable, quality, compensation, Tone Tilt and post-processing saved by stable stage ID in base and scenes",
@@ -76204,7 +76353,7 @@ async function runBrowserPresetStageEditorSelfTest() {
         "native-v12 Mono Guitar Synth, Bass Attack Softener, and Pick Burst base and scene values survive local save/reopen",
         "copy-only removal and asset cleanup",
         "source preset preservation",
-        "explicit Apply uses the active-Worklet transition or prepares the next start",
+        "explicit Apply retains the saved order and uses the current stopped-start path",
       ],
       remaining_stage_ids: reopenedStageIds.slice(1),
       explicit_apply_clicks: applyClicks,

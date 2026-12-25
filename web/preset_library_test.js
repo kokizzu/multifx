@@ -462,6 +462,48 @@ function nativeV11MbcProfilePreset(index) {
   return preset;
 }
 
+function nativeV12PickBurstPreset(index) {
+  const preset = fixturePreset(index);
+  preset.schema_version = 12;
+  preset.name = `Local Pick Burst profile ${index}`;
+  preset.output_dsp.reverb = {
+    enabled: false, mode: "room", time_seconds: 1.5,
+    predelay_ms: 12, color_percent: 40, mix_percent: 15,
+  };
+  preset.output_dsp.spread = {
+    enabled: false, offset_ms: 15, wobble_percent: 25,
+    crossover_hz: 130, mix_percent: 100, wobble_enabled: true,
+    crossover_enabled: true, diffuse_enabled: true,
+  };
+  preset.stages = [{
+    id: `stage-pick-burst-v12-${index}`,
+    effect_id: "pick-burst",
+    effect_version: 1,
+    enabled: false,
+    parameters: [
+      { id: "threshold_db", type: "number", value: -30 },
+      { id: "decay_ms", type: "number", value: 400 },
+      { id: "power", type: "number", value: 0.5 },
+      { id: "tone_hz", type: "number", value: 3600 },
+      { id: "mix", type: "number", value: 0.75 },
+      { id: "level_db", type: "number", value: -2 },
+    ],
+  }];
+  preset.scenes = [{
+    id: `scene-pick-burst-v12-${index}`,
+    name: "Pick Burst scene",
+    overrides: [{
+      stage_id: `stage-pick-burst-v12-${index}`,
+      enabled: true,
+      parameters: [
+        { id: "threshold_db", type: "number", value: -24 },
+        { id: "decay_ms", type: "number", value: 520 },
+      ],
+    }],
+  }];
+  return preset;
+}
+
 function waitFor(predicate, message, timeoutMs = 3000) {
   return new Promise((resolve, reject) => {
     const deadline = performance.now() + timeoutMs;
@@ -1025,7 +1067,8 @@ async function runAfterReload() {
   let v11RecordId = "";
   for (let index = 10; index < 16; index += 1) {
     dispatchLoadedPreset(index === 15
-      ? nativeV11MbcProfilePreset(index) : fixturePreset(index));
+      ? nativeV11MbcProfilePreset(index)
+      : index === 14 ? nativeV12PickBurstPreset(index) : fixturePreset(index));
     saveButton().click();
     await waitFor(() => select.options.length === index + 2,
       `Saved preset ${index} should appear in the library.`);
@@ -1056,6 +1099,34 @@ async function runAfterReload() {
           parameter.id === "mid_ratio")?.value === 4.2 &&
         reopenedV11Profile.scenes[0].overrides[0].parameters[0].value === 3.5,
       "Opening should retain all native-v11 MBC profile values and its scene override.");
+    }
+    if (index === 14) {
+      const v12RecordId = select.value;
+      const savedV12Record = await readLibraryEntry("presets", v12RecordId);
+      const savedV12PickBurst = savedV12Record?.preset?.stages?.[0];
+      assert(v12RecordId && savedV12Record?.preset?.schema_version === 12 &&
+        savedV12PickBurst?.effect_id === "pick-burst" &&
+        savedV12PickBurst.effect_version === 1 &&
+        savedV12PickBurst.parameters.length === 6 &&
+        savedV12Record.preset.scenes[0].overrides[0].enabled === true,
+      "The local library should save native-v12 Pick Burst stage and scene values.");
+      select.value = v12RecordId;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      open.click();
+      await waitFor(() => document.querySelector("#browser-preset-status").value.startsWith(
+        "Loaded Local Pick Burst profile 14",
+      ), "Opening a saved native-v12 Pick Burst preset should reach the preset importer.");
+      const reopenedV12Profile = JSON.parse(
+        await document.querySelector("#browser-preset-file").files[0].text(),
+      );
+      const reopenedV12PickBurst = reopenedV12Profile.stages[0];
+      assert(reopenedV12Profile.schema_version === 12 &&
+        reopenedV12PickBurst.effect_id === "pick-burst" &&
+        reopenedV12PickBurst.parameters.find((parameter) =>
+          parameter.id === "threshold_db")?.value === -30 &&
+        reopenedV12Profile.scenes[0].overrides[0].parameters.find((parameter) =>
+          parameter.id === "decay_ms")?.value === 520,
+      "Opening should retain native-v12 Pick Burst controls and its scene override.");
     }
   }
   assert(select.options.length === 17,

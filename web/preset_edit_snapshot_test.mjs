@@ -5,6 +5,7 @@ import {
   insertBrowserPresetNamStage,
   insertBrowserPresetStage,
   mergeBrowserPresetEditSnapshots,
+  moveBrowserPresetStage,
   removeBrowserPresetStage,
   removeBrowserPresetControllerAssignment,
   swapBrowserPresetNamStages,
@@ -286,6 +287,74 @@ test("rejects an unknown stage ID without mutating the loaded preset", () => {
   assert.throws(() => removeBrowserPresetStage(source, "missing-stage"),
     /does not exist in the loaded copy/u);
   assert.deepEqual(source, original);
+});
+
+test("reorders a stable-ID stage within its processing pass and preserves references", () => {
+  const source = fixture();
+  source.stages.splice(1, 0, {
+    id: "stage-compressor-1",
+    effect_id: "compressor",
+    effect_version: 1,
+    enabled: false,
+    parameters: [{ id: "mix", type: "number", value: 1 }],
+  });
+  source.controllers.push({
+    id: "controller-clean-boost",
+    source_id: "expression.1",
+    target_stage_id: "stage-compressor-1",
+    target_parameter_id: "gain_db",
+    minimum: 0,
+    maximum: 24,
+    curve: "linear",
+    inverted: false,
+  });
+  const original = structuredClone(source);
+  const result = moveBrowserPresetStage(source, "stage-compressor-1", 0, {
+    compressor: 6,
+    "multiband-compressor": 45,
+    "nam-amp": 168,
+  });
+  assert.deepEqual(result.stages.map(({ id }) => id), [
+    "stage-compressor-1", "stage-mbc-1", "stage-nam-1",
+  ]);
+  assert.deepEqual(result.controllers, source.controllers);
+  assert.deepEqual(result.scenes, source.scenes);
+  assert.deepEqual(result.assets, source.assets);
+  assert.deepEqual(source, original);
+});
+
+test("rejects stage moves across processing passes and keeps the loaded copy unchanged", () => {
+  const source = fixture();
+  source.stages.splice(1, 0, {
+    id: "stage-dattorro-1",
+    effect_id: "dattorro-reverb",
+    effect_version: 1,
+    enabled: false,
+    parameters: [{ id: "mix", type: "number", value: 15 }],
+  });
+  const original = structuredClone(source);
+  assert.throws(() => moveBrowserPresetStage(source, "stage-mbc-1", 1, {
+    "multiband-compressor": 45,
+    "dattorro-reverb": 162,
+    "nam-amp": 168,
+  }), /cannot cross the browser processing-pass boundary/u);
+  assert.deepEqual(source, original);
+});
+
+test("keeps NAM stages in their dedicated final-slot swap operation", () => {
+  const source = fixture();
+  assert.throws(() => moveBrowserPresetStage(source, "stage-nam-1", 0, {
+    "multiband-compressor": 45,
+    "nam-amp": 168,
+  }), /NAM stages can only be reordered with the dedicated swap control/u);
+  assert.throws(() => moveBrowserPresetStage(source, "stage-mbc-1", 1, {
+    "multiband-compressor": 45,
+    "nam-amp": 168,
+  }), /cannot cross the browser processing-pass boundary/u);
+  assert.throws(() => moveBrowserPresetStage(source, "missing-stage", 0, {
+    "multiband-compressor": 45,
+    "nam-amp": 168,
+  }), /does not exist in the loaded copy/u);
 });
 
 test("inserts a default-off stage at its canonical position without changing the source", () => {

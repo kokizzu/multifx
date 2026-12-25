@@ -1,0 +1,44 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  buildPresetProcessOrder,
+  canApplyPresetProcessOrder,
+} from "./preset_process_order.mjs";
+
+test("keeps the default browser process order and skips the preprocessed generator", () => {
+  const result = buildPresetProcessOrder([]);
+  assert.deepEqual(Array.from(result.pipelineOrder), Array.from({ length: 96 }, (_, index) => index));
+  assert.equal(result.extraOrder.length, 168 - 96 - 1);
+  assert.equal(result.extraOrder.includes(108), false);
+  assert.deepEqual(Array.from(result.stageOrder), []);
+});
+
+test("moves only supported stage slots within their processing pass", () => {
+  const result = buildPresetProcessOrder([45, 21, 6, 162, 160]);
+  assert.equal(result.pipelineOrder[6], 45);
+  assert.equal(result.pipelineOrder[21], 21);
+  assert.equal(result.pipelineOrder[45], 6);
+  assert.equal(result.extraOrder[63], 162);
+  assert.equal(result.extraOrder[65], 160);
+  for (const index of [0, 1, 94, 95]) {
+    assert.equal(result.pipelineOrder[index], index);
+  }
+  assert.deepEqual(Array.from(result.stageOrder), [45, 21, 6, 162, 160]);
+});
+
+test("rejects duplicates, unsupported indices, host controls, and cross-pass order", () => {
+  for (const stageOrder of [
+    [6, 6], [159], [0], [94], [160, 6], [168], Array(14).fill(6),
+  ]) {
+    assert.equal(buildPresetProcessOrder(stageOrder), null, JSON.stringify(stageOrder));
+  }
+});
+
+test("accepts order changes only while stopped and keeps active audio order stable", () => {
+  const initial = buildPresetProcessOrder([6, 9, 160]);
+  const changed = buildPresetProcessOrder([9, 6, 160]);
+  assert.equal(canApplyPresetProcessOrder(initial, changed, false), true);
+  assert.equal(canApplyPresetProcessOrder(initial, changed, true), false);
+  assert.equal(canApplyPresetProcessOrder(initial, buildPresetProcessOrder([6, 9, 160]), true), true);
+  assert.equal(canApplyPresetProcessOrder(initial, null, false), false);
+});

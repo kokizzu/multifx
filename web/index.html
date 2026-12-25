@@ -455,7 +455,7 @@
         </div>
       </section>
       <section class="effect-parameter-group" aria-labelledby="browser-preset-title">
-        <h3 id="browser-preset-title" data-locale-key="preset.import.title">Versioned preset import · native format v2–v11</h3>
+        <h3 id="browser-preset-title" data-locale-key="preset.import.title">Versioned preset import · native format v2–v12</h3>
         <div class="effect-scene-controls">
           <label for="browser-preset-file"><span data-locale-key="preset.import.fileLabel">Preset JSON</span>
             <input id="browser-preset-file" type="file" accept="application/json,.json">
@@ -465,7 +465,7 @@
               <option value="" data-locale-key="preset.import.base">Base preset</option>
             </select>
           </label>
-          <label for="browser-preset-stage"><span data-locale-key="preset.edit.stageLabel">Stage to remove from loaded copy</span>
+          <label for="browser-preset-stage"><span data-locale-key="preset.edit.stageLabel">Stage in loaded copy</span>
             <select id="browser-preset-stage" disabled>
               <option value="" data-locale-key="preset.edit.chooseStage">Choose a stage</option>
             </select>
@@ -477,6 +477,8 @@
           </label>
           <button id="browser-preset-add-stage" class="button" type="button" disabled data-locale-key="preset.edit.addStage">Add default stage to copy</button>
           <button id="browser-preset-remove-stage" class="button" type="button" disabled data-locale-key="preset.edit.removeStage">Remove stage from copy</button>
+          <button id="browser-preset-move-stage-earlier" class="button" type="button" disabled data-locale-key="preset.edit.moveStageEarlier">Move selected stage earlier</button>
+          <button id="browser-preset-move-stage-later" class="button" type="button" disabled data-locale-key="preset.edit.moveStageLater">Move selected stage later</button>
           <button id="browser-preset-swap-nam-stages" class="button" type="button" disabled data-locale-key="preset.edit.swapNamStages">Swap the two final NAM stages in copy</button>
           <label for="browser-preset-controller-source"><span data-locale-key="preset.controller.sourceLabel">Expression source</span>
             <select id="browser-preset-controller-source" disabled></select>
@@ -502,15 +504,15 @@
           <button id="browser-preset-apply" class="button button-primary" type="button" disabled data-locale-key="preset.import.apply">Apply preset</button>
           <output id="browser-preset-status" role="status" aria-live="polite" data-locale-key="preset.import.initialStatus">Choose a local Multifx preset JSON file.</output>
         </div>
-        <p class="hint" data-locale-key="preset.edit.stageHelp">Adding a built-in stage follows the supported browser order and starts bypassed with native defaults. Removing a stage clears its scene overrides, controller assignments and unused asset references. The two final NAM stages can be swapped while keeping their stable-ID settings together. The browser can assign expression sources to Clean Boost or Grunt Boost gain. These edits affect only the loaded copy; audio changes only after Apply. Each NAM model must match its exact hash in the new slot. Save the copy locally to keep the edits.</p>
-        <p id="browser-preset-note-1" class="hint" data-locale-key="preset.import.help.1">This browser imports a bounded native v2–v11 preset subset: stereo serial routing, balanced quality without oversampling, supported Compressor, Envelope Wah, Clean Boost, Delay, Guitar Graphic EQ, Multiband Compressor, Grunt Boost, Dattorro Reverb, and up to two final NAM stages in the supported browser order.</p>
+        <p class="hint" data-locale-key="preset.edit.stageHelp">A new built-in stage starts bypassed with native defaults. Move stages earlier or later within their browser processing pass; stages cannot cross the pipeline boundary, and NAM stages stay last. Removing a stage clears its scene overrides, controller assignments and unused asset references. The two final NAM stages can be swapped while keeping their stable-ID settings together. Stage-order changes apply while playback is stopped; other accepted effect changes use the existing 256-frame transitions. Save the copy locally to keep edits.</p>
+        <p id="browser-preset-note-1" class="hint" data-locale-key="preset.import.help.1">This browser imports a bounded native v2–v12 preset subset: stereo serial routing, balanced quality without oversampling, supported Compressor, Envelope Wah, Clean Boost, Delay, Guitar Graphic EQ, Multiband Compressor, Grunt Boost, Dattorro Reverb, and up to two final NAM stages, with built-in order editable within each processing pass.</p>
         <p id="browser-preset-note-2" class="hint" data-locale-key="preset.import.help.2">Native schema v10 carries the three Multiband Compressor harmonic modes; v1–v9 migrate them to Clean. Schema v9 carries MBC Mix (v1–v8 default to 100% wet); v8 carries Peak Maximize; v7 adds per-NAM Tone Tilt; v6 adds separate post-chain Stereo Spread alongside output modulation, delay, and reverb.</p>
         <p id="browser-preset-note-3" class="hint" data-locale-key="preset.import.help.3">A NAM stage stores only a safe relative model reference and exact SHA-256, never model bytes; select that exact local file separately. Preset controller assignments are limited to Clean Boost and Grunt Boost gain; unsupported parameters and external assets are rejected. Portable preset shares still omit controller assignments. Older schemas migrate newer settings to neutral/off defaults.</p>
         <p id="browser-preset-note-4" class="hint" data-locale-key="preset.import.help.4">Unsupported stages/settings are rejected before audio changes. Apply updates the existing Float32 WASM chain with one worklet message; switches keep their 256-frame fades and controls keep existing ramps.</p>
         <p id="browser-preset-note-5" class="hint" data-locale-key="preset.import.help.5">No second chain or audio buffer or per-effect PCM conversion is added. Browser-only Delay extras are not encoded by native presets.</p>
         <details class="scene-share-panel" id="browser-preset-share">
           <summary data-locale-key="preset.share.title">Share a supported full preset</summary>
-          <p class="hint" data-locale-key="preset.share.help.1">After a supported native v2–v11 preset passes the browser importer, prepare a portable file containing its supported graph, stage parameters, and scenes. Private preset/stage/scene names and IDs are replaced.</p>
+          <p class="hint" data-locale-key="preset.share.help.1">After a supported native v2–v12 preset passes the browser importer, prepare a portable file containing its supported graph, stage parameters, and scenes. Private preset/stage/scene names and IDs are replaced.</p>
           <p class="hint" data-locale-key="preset.share.help.2">The package records schema and effect versions, contains no external assets or controller assignments, and must pass the browser validator on import. NAM stages and their per-model Tone Tilt stay local because portable shares exclude external model assets.</p>
           <p class="hint" data-locale-key="preset.share.help.3">Review the exact JSON before download. Import only loads the preset for review; it does not apply it or change audio. This transfers the browser-supported preset subset, not native host/library attachments.</p>
           <div class="diagnostics-actions">
@@ -5169,7 +5171,7 @@
         <label><input id="diagnostics-include-controls" type="checkbox"> Include current effect settings</label>
         <label><input id="diagnostics-include-preset" type="checkbox"> Include the validated browser-supported native preset summary</label>
       </div>
-      <p id="diagnostics-preset-note" class="hint">The preset summary is available after a browser-supported native v2–v11 preset is validated. It omits preset/scene/stage IDs and names, assets, controllers, paths, and arbitrary text values; it does not apply or modify a preset.</p>
+      <p id="diagnostics-preset-note" class="hint">The preset summary is available after a browser-supported native v2–v12 preset is validated. It omits preset/scene/stage IDs and names, assets, controllers, paths, and arbitrary text values; it does not apply or modify a preset.</p>
       <div class="diagnostics-actions">
         <button class="button" id="diagnostics-preview" type="button">Generate preview</button>
         <button class="button" id="diagnostics-download" type="button" disabled>Download reviewed JSON</button>

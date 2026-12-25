@@ -245,6 +245,56 @@ export function insertBrowserPresetStage(documentValue, stageValue, effectOrder)
   return result;
 }
 
+export function moveBrowserPresetStage(documentValue, stageId, targetIndex, effectOrder) {
+  if (!documentValue || documentValue.format !== "multifx.preset" ||
+      !Array.isArray(documentValue.stages) ||
+      typeof stageId !== "string" || stageId.length === 0 ||
+      !Number.isSafeInteger(targetIndex) ||
+      !effectOrder || typeof effectOrder !== "object") {
+    throw new Error("Browser preset stage-move inputs are invalid.");
+  }
+  const matches = documentValue.stages.filter((stage) => stage?.id === stageId);
+  if (matches.length !== 1) {
+    throw new Error(`Preset stage '${stageId}' does not exist in the loaded copy.`);
+  }
+  const stage = matches[0];
+  if (stage.effect_id === "nam-amp") {
+    throw new Error("NAM stages can only be reordered with the dedicated swap control.");
+  }
+  if (targetIndex < 0 || targetIndex >= documentValue.stages.length) {
+    throw new Error("Browser preset stage-move target is outside the loaded copy.");
+  }
+  const processingPass = (candidate) => {
+    if (candidate?.effect_id === "nam-amp") return "nam";
+    if (!Number.isInteger(effectOrder[candidate?.effect_id])) return null;
+    return effectOrder[candidate.effect_id] < 96 ? "pipeline" : "extra";
+  };
+  const sourceIndex = documentValue.stages.indexOf(stage);
+  const sourcePass = processingPass(stage);
+  if (sourcePass === null || documentValue.stages.some((candidate) =>
+    processingPass(candidate) === null)) {
+    throw new Error("Loaded preset contains an unsupported stage effect.");
+  }
+  let passStart = sourceIndex;
+  let passEnd = sourceIndex;
+  while (passStart > 0 &&
+      processingPass(documentValue.stages[passStart - 1]) === sourcePass) {
+    passStart -= 1;
+  }
+  while (passEnd + 1 < documentValue.stages.length &&
+      processingPass(documentValue.stages[passEnd + 1]) === sourcePass) {
+    passEnd += 1;
+  }
+  if (targetIndex < passStart || targetIndex > passEnd) {
+    throw new Error("A preset stage cannot cross the browser processing-pass boundary.");
+  }
+  if (targetIndex === sourceIndex) return clone(documentValue);
+  const result = clone(documentValue);
+  const [moved] = result.stages.splice(sourceIndex, 1);
+  result.stages.splice(targetIndex, 0, moved);
+  return result;
+}
+
 export function removeBrowserPresetStage(documentValue, stageId) {
   if (!documentValue || documentValue.format !== "multifx.preset" ||
       !Array.isArray(documentValue.stages) || !Array.isArray(documentValue.assets) ||

@@ -125,6 +125,14 @@ latency, and memory reporting aligned across the interface and DSP.
   edit and persistence path adds 0% audio-callback DSP, 0 B callback audio
   memory, no endpoint/inter-effect conversion, and no playback latency; an
   explicit Apply remains on the existing prepared Worklet transition path.
+  Supported built-in stage order is editable only within the existing pipeline
+  and extra-effect passes; cross-pass moves are rejected and NAM stages stay
+  final. A changed order applies while playback is stopped. The Worklet builds
+  bounded `Uint16Array` schedules off the audio callback and uses them in the
+  existing shared Float32 chain; the default order remains unchanged. This adds
+  no DSP stage, audio buffer, or fixed latency. The schedule payload is 360 B
+  at the current 168-effect layout, plus JavaScript object metadata. The
+  callback CPU delta from indexed schedule reads is unmeasured.
   From a verified model already in the browser-local library, the editor can
   also add a new bypassed NAM stage to a separate saved-preset copy when the
   graph and two-slot limits allow it. Require exact SHA-256, user-entered

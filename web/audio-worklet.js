@@ -8,6 +8,10 @@ import {
   SESSION_RECORDER_STATE,
 } from "./session_recorder_ring.mjs";
 import { BassRackSnapshotProducer } from "./bass_rack_snapshot_ring.mjs";
+import {
+  buildPresetProcessOrder,
+  canApplyPresetProcessOrder,
+} from "./preset_process_order.mjs";
 
 const SESSION_HEADER = SESSION_RECORDER_HEADER;
 const SESSION_STATE = SESSION_RECORDER_STATE;
@@ -107,7 +111,6 @@ const EFFECTS_REQUIRING_LAZY_PREPARATION = [
   155, 156, 157, 158, 159, 160, 161, 162, 163, 164, 165,
 ];
 const EFFECT_PIPELINE_EFFECT_COUNT = 96;
-const FIRST_EXTRA_EFFECT_INDEX = 96;
 const OUTPUT_LEVEL_INDEX = 94;
 const PEAK_LIMITER_INDEX = 95;
 const FOUR_OSC_GENERATOR_INDEX = EFFECTS.indexOf("four-osc-generator");
@@ -816,6 +819,14 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     this.disposed = false;
     this.chain = 0;
     this.module = null;
+    const initialPresetProcessOrder = buildPresetProcessOrder(
+      config.presetStageOrder ?? [], EFFECTS.length,
+      EFFECT_PIPELINE_EFFECT_COUNT, FOUR_OSC_GENERATOR_INDEX,
+    );
+    this.presetStageOrderValid = initialPresetProcessOrder !== null;
+    this.presetStageOrder = initialPresetProcessOrder?.stageOrder ?? [];
+    this.pipelineProcessOrder = initialPresetProcessOrder?.pipelineOrder ?? [];
+    this.extraProcessOrder = initialPresetProcessOrder?.extraOrder ?? [];
     this.namSlots = Array.from({ length: 2 }, () => ({
       loaded: false,
       enabled: false,
@@ -896,6 +907,13 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     wasmModulePromise.then((module) => {
       if (this.disposed) return;
       this.module = module;
+      if (!this.presetStageOrderValid) {
+        this.port.postMessage({
+          type: "error",
+          message: "The browser preset stage order is invalid for this audio chain.",
+        });
+        return;
+      }
       this.chain = module._tf_chain_create(sampleRate, this.channels, MAX_BLOCK_FRAMES);
       if (!this.chain) {
         this.port.postMessage({ type: "error", message: "Could not allocate the audio chain." });
@@ -3689,6 +3707,19 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       const hasOutputDsp = Object.prototype.hasOwnProperty.call(
         message, "outputDsp",
       );
+      const hasStageOrder = Object.prototype.hasOwnProperty.call(
+        message, "stageOrder",
+      );
+      const requestedProcessOrder = hasStageOrder
+        ? buildPresetProcessOrder(
+          message.stageOrder, EFFECTS.length,
+          EFFECT_PIPELINE_EFFECT_COUNT, FOUR_OSC_GENERATOR_INDEX,
+        ) : null;
+      const stageOrderChangeAllowed = hasStageOrder &&
+        requestedProcessOrder !== null && canApplyPresetProcessOrder({
+          pipelineOrder: this.pipelineProcessOrder,
+          extraOrder: this.extraProcessOrder,
+        }, requestedProcessOrder, this.active);
       const hasNamEnabled = Object.prototype.hasOwnProperty.call(
         message, "namEnabled",
       );
@@ -4094,6 +4125,14 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       let changedCount = 0;
       let rollbackSucceeded = true;
       let namChanged = false;
+      if (accepted && hasStageOrder && requestedProcessOrder === null) {
+        accepted = false;
+        failedField = "stageOrder";
+      }
+      if (accepted && hasStageOrder && !stageOrderChangeAllowed) {
+        accepted = false;
+        failedField = "stageOrder";
+      }
       if (accepted && hasNamSlots && !namSlotsShapeValid) {
         accepted = false;
         failedField = "namSlots";
@@ -4408,12 +4447,18 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           this.configureMultiband(multibandCompressorValues);
         }
       }
+      if (accepted && hasStageOrder) {
+        this.presetStageOrder = requestedProcessOrder.stageOrder;
+        this.pipelineProcessOrder = requestedProcessOrder.pipelineOrder;
+        this.extraProcessOrder = requestedProcessOrder.extraOrder;
+      }
       this.port.postMessage({
         type: "versioned-preset-applied",
         requestId: Number.isSafeInteger(message.requestId) ? message.requestId : -1,
         accepted,
         failedIndex,
         failedField,
+        stageOrder: this.presetStageOrder.slice(),
         changedCount,
         namChanged,
         namEnabled: namSlot0.enabled,
@@ -6512,7 +6557,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       module._tf_chain_process_effect(chain, FOUR_OSC_GENERATOR_INDEX);
       let delaySlotOutput = null;
       let delaySlotInput = null;
-      for (let effect = 0; effect < EFFECT_PIPELINE_EFFECT_COUNT; effect += 1) {
+      for (let slot = 0; slot < this.pipelineProcessOrder.length; slot += 1) {
+        const effect = this.pipelineProcessOrder[slot];
         if (effect === delayIndex) {
           delaySlotInput = module.HEAPF32.slice(workIndex, workIndex + input.length);
         }
@@ -6522,8 +6568,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         }
       }
       module._tf_chain_finish(chain, frames);
-      for (let effect = FIRST_EXTRA_EFFECT_INDEX; effect < chainEffectCount; effect += 1) {
-        if (effect === FOUR_OSC_GENERATOR_INDEX) continue;
+      for (let slot = 0; slot < this.extraProcessOrder.length; slot += 1) {
+        const effect = this.extraProcessOrder[slot];
         module._tf_chain_process_effect(chain, effect);
       }
       module._tf_chain_process_nam(chain);
@@ -6829,7 +6875,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     if (this.stats) {
       this.stats[ringOffset + FOUR_OSC_GENERATOR_INDEX] = Math.round(fourOscElapsedMs * 1000000);
     }
-    for (let effect = 0; effect < EFFECT_PIPELINE_EFFECT_COUNT; effect += 1) {
+    for (let slot = 0; slot < this.pipelineProcessOrder.length; slot += 1) {
+      const effect = this.pipelineProcessOrder[slot];
       const startMs = nowMs();
       if (effect === MULTIBAND_COMPRESSOR_INDEX && this.bassRackProducer) {
         const byteOffset = this.workIndex * Float32Array.BYTES_PER_ELEMENT;
@@ -6856,8 +6903,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       if (this.stats) this.stats[ringOffset + effect] = Math.round(elapsedMs * 1000000);
     }
     this.module._tf_chain_finish(this.chain, frames);
-    for (let effect = FIRST_EXTRA_EFFECT_INDEX; effect < EFFECTS.length; effect += 1) {
-      if (effect === FOUR_OSC_GENERATOR_INDEX) continue;
+    for (let slot = 0; slot < this.extraProcessOrder.length; slot += 1) {
+      const effect = this.extraProcessOrder[slot];
       const startMs = nowMs();
       this.module._tf_chain_process_effect(this.chain, effect);
       const elapsedMs = nowMs() - startMs;
