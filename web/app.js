@@ -14691,7 +14691,7 @@ function downloadEffectSceneLibrary() {
   const objectUrl = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = objectUrl;
-  link.download = "tabletfx-effect-scenes-v22.json";
+  link.download = `tabletfx-effect-scenes-v${EFFECT_SCENE_SCHEMA_VERSION}.json`;
   link.hidden = true;
   document.body.append(link);
   link.click();
@@ -60131,11 +60131,16 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       const tailSilenceFrames = Math.ceil(originalTailAudio.sampleRate * 2);
       const tailFixtureFrames = originalTailAudio.length + tailSilenceFrames;
       const tailFixtureSamples = tailFixtureFrames * channels;
+      // Keep one render quantum after the captured fixture. AudioBufferSource
+      // `ended` can deactivate the Worklet before its last callback copies the
+      // final block, so the capture target must end before source playback.
+      const tailPlaybackGuardFrames = 128;
       if (tailFixtureSamples > captureBuffer.byteLength / Float32Array.BYTES_PER_ELEMENT) {
         throw new Error(`The temporary guitar-plus-silence fixture exceeds the existing Worklet capture buffer (${tailFixtureSamples} > ${captureBuffer.byteLength / Float32Array.BYTES_PER_ELEMENT} samples).`);
       }
       const tailFixtureAudio = audioContext.createBuffer(
-        channels, tailFixtureFrames, originalTailAudio.sampleRate,
+        channels, tailFixtureFrames + tailPlaybackGuardFrames,
+        originalTailAudio.sampleRate,
       );
       for (let channel = 0; channel < channels; channel += 1) {
         tailFixtureAudio.getChannelData(channel).set(
@@ -60218,6 +60223,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         effectIndex: spectralReverbIndex,
         resetEntryPoint: 'Worklet message { type: "reset" }',
         spilloverEnabled: true,
+        playbackGuardFrames: tailPlaybackGuardFrames,
         parameters: [...DEFAULT_PARAMETERS.spectralReverb],
         temporarySilenceFrames: tailSilenceFrames,
         tailFrame: tailResetFrame,
@@ -60699,7 +60705,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       const downloadedSceneDocument = downloadedSceneText
         ? JSON.parse(downloadedSceneText) : null;
       if (!downloadedBlob || downloadedFilename !==
-          "tabletfx-effect-scenes-v21.json" ||
+          `tabletfx-effect-scenes-v${EFFECT_SCENE_SCHEMA_VERSION}.json` ||
           downloadedSceneDocument?.schemaVersion !== EFFECT_SCENE_SCHEMA_VERSION ||
           JSON.stringify(parseEffectSceneDocument(downloadedSceneDocument)) !==
             JSON.stringify(effectSceneStorage.slots)) {
@@ -62044,6 +62050,12 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     ].stereo_wet_width;
     delete legacyPeakMaximizeDocument.slots[7].parameters[
       MONO_GUITAR_SYNTH_SCENE_EFFECT_ID
+    ];
+    delete legacyPeakMaximizeDocument.slots[7].parameters[
+      BASS_ATTACK_SOFTENER_SCENE_EFFECT_ID
+    ];
+    delete legacyPeakMaximizeDocument.slots[7].parameters[
+      PICK_BURST_SCENE_EFFECT_ID
     ];
     const legacyPeakMaximizeScene = parseEffectSceneDocument(
       legacyPeakMaximizeDocument,
