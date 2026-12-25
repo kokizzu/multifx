@@ -142,6 +142,104 @@ Stage mono_guitar_synth_stage() {
         number("arp_step_16_semitones", 24.0)});
 }
 
+Stage bass_attack_softener_stage(bool enabled) {
+    return stage("stage.bass-softener", "bass-attack-softener", enabled, {
+        number("sensitivity", 1.5), number("softening", 0.45),
+        number("tone_hz", 4500.0), number("mix", 0.5),
+        number("level_db", 0.0), number("smoothing_ms", 10.0)});
+}
+
+void test_bass_attack_softener_saved_scene_switch_is_gapless() {
+    auto preset = document("preset.bass-attack-softener", {
+        bass_attack_softener_stage(false)});
+    Scene scene;
+    scene.id = "scene.bass-attack";
+    scene.name = "Attack";
+    scene.overrides.push_back(SceneOverride{
+        "stage.bass-softener", true,
+        {number("sensitivity", 3.75), number("softening", 0.8),
+         number("tone_hz", 3200.0), number("mix", 1.0),
+         number("level_db", -1.5), number("smoothing_ms", 20.0)}});
+    preset.scenes.push_back(scene);
+
+    std::string error;
+    require(validate(preset, error),
+            "Bass Attack Softener saved base and scene state validates");
+    PresetGraphRuntime runtime;
+    require(runtime.configure(48000.0F, 2U, 128U, error) &&
+                runtime.load_initial(preset, {}, error),
+            "saved Bass Attack Softener builds in the native graph");
+    require(runtime.active_graph_memory_bytes() > 0U,
+            "Bass Attack Softener graph reports prepared effect memory");
+
+    std::array<float, 256U> input{};
+    std::array<float, 256U> output{};
+    const std::filesystem::path root(TABLETFX_SOURCE_DIR);
+    const auto guitar = tabletfx::read_wav(
+        root / "testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/"
+              "directinput/directinput_01.wav");
+    require(guitar.sample_rate == 48000U && guitar.channels == 2U &&
+                guitar.frames() >= 4096U,
+            "Bass Attack Softener graph test requires local prerecorded stereo guitar");
+    std::size_t cursor = 48000U * 4U * 2U;
+    const auto fill_input = [&]() {
+        if (cursor + input.size() > guitar.interleaved.size()) cursor = 0U;
+        std::copy_n(guitar.interleaved.data() + cursor, input.size(),
+                    input.data());
+        cursor += input.size();
+    };
+    for (std::size_t block = 0U; block < 8U; ++block) {
+        fill_input();
+        require(runtime.process(input, output),
+                "disabled Bass Attack Softener stage preserves the native Float32 route");
+    }
+    require(runtime.request(preset, scene.id, GraphTailPolicy::cut(), error),
+            "Bass Attack Softener scene is prepared off the audio callback");
+
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    bool callback_ok = true;
+    bool finite = true;
+    bool every_block_audible = true;
+    float largest_step = 0.0F;
+    float previous = 0.0F;
+    bool have_previous = false;
+    double output_energy = 0.0;
+    double changed_energy = 0.0;
+    for (std::size_t block = 0U; block < 32U; ++block) {
+        fill_input();
+        callback_ok = runtime.process(input, output) && callback_ok;
+        double block_energy = 0.0;
+        for (std::size_t index = 0U; index < output.size(); ++index) {
+            const float sample = output[index];
+            finite = finite && std::isfinite(sample);
+            const double energy = static_cast<double>(sample) * sample;
+            output_energy += energy;
+            block_energy += energy;
+            changed_energy += std::abs(static_cast<double>(sample) - input[index]);
+            if (have_previous) {
+                largest_step = std::max(largest_step,
+                                        std::abs(sample - previous));
+            }
+            previous = sample;
+            have_previous = true;
+        }
+        every_block_audible = every_block_audible && block_energy > 1.0e-9;
+    }
+    count_allocations.store(false, std::memory_order_release);
+    require(callback_ok && finite && every_block_audible && output_energy > 0.01,
+            "Bass Attack Softener scene handoff stays finite and has no silent blocks");
+    require(changed_energy > 1.0e-5,
+            "Bass Attack Softener scene applies saved processing parameters");
+    require(largest_step < 0.75F,
+            "Bass Attack Softener scene handoff keeps adjacent guitar samples bounded");
+    require(allocation_count.load(std::memory_order_relaxed) == allocations_before,
+            "Bass Attack Softener scene callback performs no allocations");
+    require(runtime.active_scene_id() == scene.id && runtime.reclaim_retired(),
+            "Bass Attack Softener scene activates and retires the prior graph");
+}
+
 void test_mono_guitar_synth_preset_scene_round_trip_and_gapless_switch() {
     auto preset = document("preset.mono-guitar-synth", {
         mono_guitar_synth_stage()});
@@ -3803,6 +3901,7 @@ int main() {
         test_tone_tilt_preset_stage_round_trip_and_gapless_switch();
         test_three_band_drive_preset_stage_round_trip_and_gapless_switch();
         test_three_band_drive_custom_fir_loads_from_preset_and_scene();
+        test_bass_attack_softener_saved_scene_switch_is_gapless();
         test_mono_guitar_synth_preset_scene_round_trip_and_gapless_switch();
         test_unsupported_graph_leaves_active_graph_unchanged();
         test_workspace_and_channel_limits();

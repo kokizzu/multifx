@@ -1416,6 +1416,74 @@ void test_mono_guitar_synth_stage_schema_round_trip_and_validation() {
            "Mono Guitar Synth scene overrides validate the merged stage state");
 }
 
+Stage bass_attack_softener_stage() {
+    Stage result;
+    result.id = "stage.bass-softener";
+    result.effect_id = "bass-attack-softener";
+    result.effect_version = 1U;
+    result.enabled = false;
+    result.parameters = {
+        Parameter{"sensitivity", ParameterType::number, 1.5},
+        Parameter{"softening", ParameterType::number, 0.45},
+        Parameter{"tone_hz", ParameterType::number, 4500.0},
+        Parameter{"mix", ParameterType::number, 0.5},
+        Parameter{"level_db", ParameterType::number, 0.0},
+        Parameter{"smoothing_ms", ParameterType::number, 10.0},
+    };
+    return result;
+}
+
+void test_bass_attack_softener_stage_schema_round_trip_and_validation() {
+    auto document = minimal_document();
+    document.stages = {bass_attack_softener_stage()};
+    document.scenes.push_back(Scene{
+        "scene.bass-attack", "Attack",
+        {SceneOverride{
+            "stage.bass-softener", true,
+            {Parameter{"sensitivity", ParameterType::number, 3.75},
+             Parameter{"softening", ParameterType::number, 0.8},
+             Parameter{"tone_hz", ParameterType::number, 3200.0},
+             Parameter{"mix", ParameterType::number, 1.0},
+             Parameter{"level_db", ParameterType::number, -1.5},
+             Parameter{"smoothing_ms", ParameterType::number, 20.0}}}}});
+
+    std::string json;
+    std::string error;
+    expect(validate(document, error),
+           "Bass Attack Softener stores its complete disabled default state and scene override");
+    expect(serialize(document, json, error),
+           "Bass Attack Softener stage and scene serialize");
+    PresetDocument decoded;
+    expect(parse(json, decoded, error) && decoded == document,
+           "Bass Attack Softener all six parameters and enabled state round-trip");
+
+    auto missing_parameter = document;
+    missing_parameter.stages.front().parameters.pop_back();
+    expect(!validate(missing_parameter, error),
+           "Bass Attack Softener rejects incomplete saved state");
+
+    auto wrong_type = document;
+    wrong_type.stages.front().parameters.front() =
+        Parameter{"sensitivity", ParameterType::choice, std::string("high")};
+    expect(!validate(wrong_type, error),
+           "Bass Attack Softener rejects a control with the wrong type");
+
+    auto out_of_range = document;
+    out_of_range.stages.front().parameters[0].value = 4.01;
+    expect(!validate(out_of_range, error),
+           "Bass Attack Softener rejects parameters beyond the project bounds");
+
+    auto invalid_scene = document;
+    invalid_scene.scenes.front().overrides.front().parameters[2].value = 18001.0;
+    expect(!validate(invalid_scene, error),
+           "Bass Attack Softener validates the merged scene parameters");
+
+    auto unsupported_version = document;
+    unsupported_version.stages.front().effect_version = 2U;
+    expect(!validate(unsupported_version, error),
+           "Bass Attack Softener rejects unsupported effect versions");
+}
+
 void test_three_band_drive_stage_schema_round_trip_and_validation() {
     auto document = minimal_document();
     document.stages = {three_band_drive_stage()};
@@ -2221,6 +2289,7 @@ int main() {
     test_dattorro_parameters_and_scene_round_trip();
     test_mbc_full_schema_v11_migration_and_validation();
     test_mono_guitar_synth_stage_schema_round_trip_and_validation();
+    test_bass_attack_softener_stage_schema_round_trip_and_validation();
     test_three_band_drive_stage_schema_round_trip_and_validation();
     test_three_band_drive_v2_custom_ir_persistence_and_validation();
     test_nam_input_compensation_parameter_and_scene_round_trip();

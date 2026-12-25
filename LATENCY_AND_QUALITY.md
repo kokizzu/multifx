@@ -9136,6 +9136,7 @@ All profiles counted zero processing allocations. Host load exceeded 17 on 32
 CPUs; the 10.242% maximum is a scheduler/host outlier, not an effect deadline
 miss. These are contended-host diagnostics, not controlled-device timing or a
 stable incremental-cost comparison. No browser CPU measurement is available
-from this test. Native preset and offline CLI support, Windows live-host/preset
-integration, and a recorded-bass fixture remain open. Human listening and
-physical-device timing remain manual.
+from this test. Native preset stage-v1 validation and prepared-graph scene
+switching now pass focused tests. Browser scene/share persistence, offline CLI,
+Windows live-host/preset integration, and a recorded-bass fixture remain open.
+Human listening and physical-device timing remain manual.

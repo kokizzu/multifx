@@ -2,6 +2,7 @@
 
 #include "tabletfx/audio/input_calibration_profile.hpp"
 #include "tabletfx/effects.hpp"
+#include "tabletfx/effects/bass_attack_softener.hpp"
 #include "tabletfx/effects/cabinet_ir.hpp"
 #include "tabletfx/effects/compressor.hpp"
 #include "tabletfx/effects/clean_boost.hpp"
@@ -103,6 +104,9 @@ constexpr std::array<std::string_view, 30U> kMonoGuitarSynthParameters{
     "arp_step_14_semitones", "arp_step_15_semitones",
     "arp_step_16_semitones"};
 constexpr std::array<std::string_view, 1U> kToneTiltParameters{"gain_db"};
+constexpr std::array<std::string_view, 6U> kBassAttackSoftenerParameters{
+    "sensitivity", "softening", "tone_hz", "mix", "level_db",
+    "smoothing_ms"};
 constexpr std::array<std::string_view, 38U> kMultibandCompressorParameters{
     "low_mid_crossover_hz", "mid_high_crossover_hz", "crossover_slope",
     "auto_attack_release", "low_threshold_db", "low_ratio", "low_knee_db",
@@ -1024,6 +1028,38 @@ struct PresetGraphRuntime::Impl final {
                 effect = std::make_unique<
                     tabletfx::effects::MonoGuitarSynth>(sample_rate_hz,
                                                         parameters);
+            } else if (stage.effect_id == "bass-attack-softener") {
+                if (stage.effect_version != 1U ||
+                    stage.parameters.size() !=
+                        kBassAttackSoftenerParameters.size() ||
+                    !only_parameters(stage, kBassAttackSoftenerParameters,
+                                     error)) {
+                    if (error.empty()) {
+                        error = "Bass Attack Softener requires a supported complete six-parameter state";
+                    }
+                    return nullptr;
+                }
+                tabletfx::BassAttackSoftenerParameters parameters;
+                if (!parameter_value(stage, "sensitivity", 1.5,
+                                     0.25, 4.0, parameters.sensitivity,
+                                     error) ||
+                    !parameter_value(stage, "softening", 0.45,
+                                     0.0, 1.0, parameters.softening, error) ||
+                    !parameter_value(stage, "tone_hz", 4500.0,
+                                     800.0, 18000.0, parameters.tone_hz,
+                                     error) ||
+                    !parameter_value(stage, "mix", 0.5,
+                                     0.0, 1.0, parameters.mix, error) ||
+                    !parameter_value(stage, "level_db", 0.0,
+                                     -24.0, 12.0, parameters.level_db,
+                                     error) ||
+                    !parameter_value(stage, "smoothing_ms", 10.0,
+                                     0.0, 100.0, parameters.smoothing_ms,
+                                     error)) {
+                    return nullptr;
+                }
+                effect = std::make_unique<tabletfx::BassAttackSoftener>(
+                    sample_rate_hz, parameters);
             } else if (stage.effect_id == "clean-boost") {
                 if (!only_parameters(stage, clean_boost_parameters, error)) return nullptr;
                 float gain_db = 0.0F;

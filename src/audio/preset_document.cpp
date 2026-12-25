@@ -1200,6 +1200,38 @@ bool validate_mono_guitar_synth_stage(const Stage& stage,
     return true;
 }
 
+bool validate_bass_attack_softener_stage(const Stage& stage,
+                                         std::string& error) {
+    if (stage.effect_version != 1U) {
+        return fail(error,
+                    "unsupported Bass Attack Softener stage effect version");
+    }
+    constexpr std::array<std::string_view, 6U> parameter_ids{
+        "sensitivity", "softening", "tone_hz", "mix", "level_db",
+        "smoothing_ms"};
+    constexpr std::array<double, 6U> minimums{
+        0.25, 0.0, 800.0, 0.0, -24.0, 0.0};
+    constexpr std::array<double, 6U> maximums{
+        4.0, 1.0, 18000.0, 1.0, 12.0, 100.0};
+    if (stage.parameters.size() != parameter_ids.size()) {
+        return fail(error,
+                    "Bass Attack Softener requires exactly six parameters");
+    }
+    for (std::size_t index = 0U; index < parameter_ids.size(); ++index) {
+        const Parameter* parameter = find_parameter(stage, parameter_ids[index]);
+        const auto* value = parameter == nullptr ||
+                parameter->type != ParameterType::number
+            ? nullptr : std::get_if<double>(&parameter->value);
+        if (value == nullptr || !std::isfinite(*value) ||
+            *value < minimums[index] || *value > maximums[index]) {
+            return fail(error, "Bass Attack Softener parameter '" +
+                               std::string(parameter_ids[index]) +
+                               "' is outside its supported finite range");
+        }
+    }
+    return true;
+}
+
 bool validate_multiband_parameters(std::span<const Parameter> parameters,
                                    bool require_complete,
                                    std::string& error) {
@@ -1705,6 +1737,8 @@ bool validate(const PresetDocument& document, std::string& error) {
             if (!validate_three_band_drive_stage(stage, error)) return false;
         } else if (stage.effect_id == "mono-guitar-synth") {
             if (!validate_mono_guitar_synth_stage(stage, error)) return false;
+        } else if (stage.effect_id == "bass-attack-softener") {
+            if (!validate_bass_attack_softener_stage(stage, error)) return false;
         } else if (find_parameter(stage, "peak_maximize") != nullptr) {
             return fail(error,
                         "peak_maximize is supported only on Multiband Compressor stages");
@@ -1960,6 +1994,23 @@ bool validate(const PresetDocument& document, std::string& error) {
                     *base_parameter = parameter;
                 }
                 if (!validate_mono_guitar_synth_stage(merged, error)) {
+                    return false;
+                }
+            } else if (stage->effect_id == "bass-attack-softener") {
+                Stage merged = *stage;
+                for (const auto& parameter : override_value.parameters) {
+                    const auto base_parameter = std::find_if(
+                        merged.parameters.begin(), merged.parameters.end(),
+                        [&parameter](const Parameter& item) {
+                            return item.id == parameter.id;
+                        });
+                    if (base_parameter == merged.parameters.end()) {
+                        return fail(error,
+                                    "Bass Attack Softener scene parameter has no base value");
+                    }
+                    *base_parameter = parameter;
+                }
+                if (!validate_bass_attack_softener_stage(merged, error)) {
                     return false;
                 }
             }
