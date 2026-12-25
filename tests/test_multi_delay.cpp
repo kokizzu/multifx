@@ -1123,6 +1123,35 @@ void test_global_mix_defaults_disabled_identity_and_base_mix_storage() {
             "Global Mix must keep base Mix and the disabled offset separately stored");
 }
 
+void test_disabled_global_mix_offset_is_identity_after_same_instance_reset() {
+    auto parameters = impulse_parameters();
+    parameters.global_mix_enabled = false;
+    parameters.global_mix_offset = 0.0F;
+    parameters.mix = 0.35F;
+    tabletfx::MultiDelay delay(8000.0F, 100.0F, parameters);
+
+    std::vector<float> input(4096U);
+    for (std::size_t frame = 0U; frame < input.size() / 2U; ++frame) {
+        const float time = static_cast<float>(frame) / 8000.0F;
+        input[frame * 2U] = 0.2F * std::sin(2.0F * 3.14159265358979323846F *
+                                             223.0F * time);
+        input[frame * 2U + 1U] = 0.2F * std::sin(
+            2.0F * 3.14159265358979323846F * 337.0F * time);
+    }
+    auto baseline = input;
+    delay.process(baseline, 2U);
+
+    auto stored_offset = delay.parameters();
+    stored_offset.global_mix_offset = 0.2F;
+    delay.configure(stored_offset);
+    delay.reset();
+    auto with_disabled_offset = input;
+    delay.process(with_disabled_offset, 2U);
+
+    require(with_disabled_offset == baseline,
+            "a disabled Global Mix offset must remain an exact identity after reconfiguring and resetting the same instance");
+}
+
 void test_global_mix_offsets_adjust_final_wet_dry_mix() {
     auto parameters = impulse_parameters();
     parameters.level = {1.0F, 0.0F, 0.0F, 0.0F};
@@ -2512,6 +2541,7 @@ int main() {
         test_self_feedback_and_negative_phase();
         test_tempo_sync_and_project_bounds();
         test_global_mix_defaults_disabled_identity_and_base_mix_storage();
+        test_disabled_global_mix_offset_is_identity_after_same_instance_reset();
         test_global_mix_offsets_adjust_final_wet_dry_mix();
         test_global_mix_clamps_offset_and_effective_mix_endpoints();
         test_global_mix_nonfinite_offsets_fall_back_to_zero();
