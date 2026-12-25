@@ -51446,6 +51446,161 @@ async function runFractalDiatonicHarmonizerBrowserSmokeTest(reference, captureVi
   }
 }
 
+async function runPrimeVocalGuideVoiceBrowserSmokeTest(
+  reference, captureView, captureBuffer, defaultEffectState,
+) {
+  const effectIndex = 115;
+  const previousEffectState = enabledEffects();
+  const previousAudio = decodedAudio;
+  const previousCategory = effectCategoryFilter.value;
+  const controls = [
+    ...fractalDiatonicGlobalControls,
+    fractalDiatonicPitchQuantize,
+    fractalDiatonicGuideSource,
+    fractalDiatonicCustomScaleCount,
+    ...fractalDiatonicCustomScaleNotes,
+    ...fractalDiatonicHarmonizerControls,
+  ];
+  const previousControls = controls.map((control) =>
+    control.type === "checkbox" ? control.checked : control.value);
+
+  try {
+    await processorReady;
+    if (!workletNode || !previousAudio || !audioContext ||
+        previousAudio.numberOfChannels !== 1 || reference.channels !== 1 ||
+        defaultEffectState?.[effectIndex] !== false) {
+      throw new Error("Recorded-voice guide smoke requires mono vocal audio and a bypassed default Harmonizer.");
+    }
+    await audioContext.resume();
+    stopSource(false);
+    effectCategoryFilter.value = "pitch";
+    updateEffectBrowser();
+    const row = document.querySelector(`[data-effect="${effectIndex}"]`)?.closest(".effect-row");
+    const checkbox = row?.querySelector("[data-effect]");
+    if (row?.dataset.category !== "pitch" ||
+        row.querySelector(".effect-category-tag")?.textContent.trim() !== "Pitch" ||
+        !row.querySelector(".effect-name")?.textContent.includes("Diatonic Harmony") ||
+        !checkbox || checkbox.defaultChecked !== false) {
+      throw new Error("The recorded-voice guide route must use the bypassed Diatonic Harmony Pitch row.");
+    }
+
+    const voiceProgram = previousAudio.getChannelData(0);
+    let voicePeak = 0;
+    for (const sample of voiceProgram) voicePeak = Math.max(voicePeak, Math.abs(sample));
+    if (voicePeak < 1e-4) {
+      throw new Error("The local recorded-vocal Play input is silent.");
+    }
+    const guidedAudio = audioContext.createBuffer(
+      2, previousAudio.length, previousAudio.sampleRate,
+    );
+    guidedAudio.getChannelData(0).set(voiceProgram);
+    const rootGuide = guidedAudio.getChannelData(1);
+    const guideFrequency = 261.625565;
+    let guidePeak = 0;
+    for (let frame = 0; frame < guidedAudio.length; frame += 1) {
+      const phase = 2 * Math.PI * guideFrequency * frame / guidedAudio.sampleRate;
+      const sample = 0.18 * (
+        Math.sin(phase) + 0.25 * Math.sin(2 * phase) + 0.1 * Math.sin(3 * phase)
+      );
+      rootGuide[frame] = sample;
+      guidePeak = Math.max(guidePeak, Math.abs(sample));
+    }
+    decodedAudio = guidedAudio;
+
+    const checkboxes = [...document.querySelectorAll("[data-effect]")];
+    checkboxes.forEach((box, index) => {
+      const enabled = index === 0;
+      box.checked = enabled;
+      workletNode.port.postMessage({ type: "enable", index, value: enabled });
+    });
+    fractalDiatonicGuideSource.value = "external-right";
+    updateFractalDiatonicHarmonizer();
+    if (!fractalDiatonicGlobalControls[5].disabled ||
+        !fractalDiatonicGuideStatus.textContent.includes("does not decode chord voicings")) {
+      throw new Error("The synchronized root-guide mode must own Learn and identify monophonic guide limits.");
+    }
+    const captureSamples = Math.min(
+      captureBuffer.byteLength / Float32Array.BYTES_PER_ELEMENT,
+      Math.ceil(Math.min(guidedAudio.duration, 0.49) * audioContext.sampleRate) * 2,
+    );
+    const capture = async () => {
+      workletNode.port.postMessage({ type: "reset" });
+      workletNode.port.postMessage({ type: "capture-reset" });
+      Atomics.store(captureView, 0, 0);
+      Atomics.store(captureView, 1, 0);
+      playbackOffset = 0;
+      playButton.click();
+      await Promise.race([
+        playTask,
+        new Promise((_, reject) => setTimeout(
+          () => reject(new Error("Timed out starting recorded-vocal guide playback.")), 5000,
+        )),
+      ]);
+      await waitForCapture(captureView, captureSamples);
+      stopSource(false);
+      return new Float32Array(captureBuffer).slice(0, captureSamples);
+    };
+
+    const baseline = await capture();
+    checkbox.click();
+    if (!checkbox.checked) {
+      throw new Error("The Diatonic Harmony Pitch row did not enable from its normal picker control.");
+    }
+    const processed = await capture();
+    let outputPeak = 0;
+    let activeSamples = 0;
+    let differenceSquares = 0;
+    const sampleCount = Math.min(baseline.length, processed.length);
+    for (let index = 0; index < sampleCount; index += 1) {
+      const sample = processed[index];
+      outputPeak = Math.max(outputPeak, Math.abs(sample));
+      if (Math.abs(sample) > 1e-6) activeSamples += 1;
+      const difference = sample - baseline[index];
+      differenceSquares += difference * difference;
+    }
+    const differenceRms = Math.sqrt(differenceSquares / Math.max(1, sampleCount));
+    if (outputPeak < 1e-5 || activeSamples < 32 || differenceRms < 1e-5 ||
+        !(effectMemory[effectIndex] > 500_000 && effectMemory[effectIndex] < 2_500_000)) {
+      throw new Error(`Recorded-voice guide Play failed: peak=${outputPeak}, active=${activeSamples}, difference=${differenceRms}, memory=${effectMemory[effectIndex]}.`);
+    }
+    return {
+      category: "Pitch",
+      effectIndex,
+      source: "local recorded vocal on left",
+      guide: "project-generated monophonic C4 root on right",
+      guideFrequencyHz: guideFrequency,
+      voicePeak,
+      guidePeak,
+      outputPeak,
+      activeSamples,
+      baselineDifferenceRms: differenceRms,
+      capturedSamples: Atomics.load(captureView, 0),
+      effectMemoryBytes: effectMemory[effectIndex],
+      effectDefaultBypassed: defaultEffectState[effectIndex] === false,
+      externalGuideOwnsLearn: fractalDiatonicGlobalControls[5].disabled,
+    };
+  } finally {
+    stopSource(false);
+    decodedAudio = previousAudio;
+    if (workletNode) {
+      controls.forEach((control, index) => {
+        if (control.type === "checkbox") control.checked = previousControls[index];
+        else control.value = previousControls[index];
+      });
+      updateFractalDiatonicHarmonizer();
+      const checkboxes = [...document.querySelectorAll("[data-effect]")];
+      checkboxes.forEach((box, index) => {
+        box.checked = previousEffectState[index];
+        workletNode.port.postMessage({ type: "enable", index, value: previousEffectState[index] });
+      });
+      effectCategoryFilter.value = previousCategory;
+      updateEffectBrowser();
+      workletNode.port.postMessage({ type: "reset" });
+      workletNode.port.postMessage({ type: "capture-reset" });
+    }
+  }
+}
+
 async function runFractalCustomShifterBrowserSmokeTest(reference, captureView, captureBuffer) {
   const effectIndex = 146;
   const checkbox = document.querySelector(`[data-effect="${effectIndex}"]`);
@@ -67986,7 +68141,7 @@ async function runBrowserSelfTest() {
     }
     const knownCategories = new Set([...effectCategoryFilter.options].map((option) => option.value));
         const expectedEffectIds = Array.from({ length: EFFECT_NAMES.length }, (_, index) => index);
-    const focusedEffectOnly = ["studio-pan-delay", "essex-vibe", "stadium-dynamics-sidechain", "fast-hard-gate", "gate-expander", "adaptive-noise-reducer", "fractal-plex-verb", "fractal-plex-detune", "fractal-plex-time-lfo", "cabinet-ir-filters", "muff-fuzz", "glooper", "deluxe-looper", "phrase-looper", "shuffling-looper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "step-tremolo", "heliosphere-delay", "dynamic-bloom", "crystal-echoes", "crisscross-delay", "tesselator-delay", "acoustic-simulator", "de-esser-voice", "porta-box424", "prime-eleven-reverb", "spring-reverb", "room-reverb-tail-modes", "reverse-reverb", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter", "mice-distortion", "treble-booster", "reel-distorted", "brit-viceroy", "three-band-drive", "audio-driven-synth", "tone-master-tube-bias-tremolo", "synth-texture-reverb", "five-band-eq", "prime-drum-machine", "fractal-global-mix-delay", "delay-tap-tempo", "project-tap-tempo", "fractal-multitap-global-mix", "fractal-resonator", "fractal-resonator-input-gain", "fractal-chromatic-pitch", "compressor-gain-reduction", "pedal-compressor-sidechain", "optical-compressor-sidechain", "fet-compressor-sidechain", "rhythm-tap-delay", "fractal-tzf-auto", "tonegrid-session-recorder", "dattorro-reverb", "nonlinear-reverb", "effect-switch-continuity"].includes(
+    const focusedEffectOnly = ["studio-pan-delay", "essex-vibe", "stadium-dynamics-sidechain", "fast-hard-gate", "gate-expander", "adaptive-noise-reducer", "fractal-plex-verb", "fractal-plex-detune", "fractal-plex-time-lfo", "cabinet-ir-filters", "muff-fuzz", "glooper", "deluxe-looper", "phrase-looper", "shuffling-looper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "step-tremolo", "heliosphere-delay", "dynamic-bloom", "crystal-echoes", "crisscross-delay", "tesselator-delay", "acoustic-simulator", "de-esser-voice", "prime-vocal-guide-voice", "porta-box424", "prime-eleven-reverb", "spring-reverb", "room-reverb-tail-modes", "reverse-reverb", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter", "mice-distortion", "treble-booster", "reel-distorted", "brit-viceroy", "three-band-drive", "audio-driven-synth", "tone-master-tube-bias-tremolo", "synth-texture-reverb", "five-band-eq", "prime-drum-machine", "fractal-global-mix-delay", "delay-tap-tempo", "project-tap-tempo", "fractal-multitap-global-mix", "fractal-resonator", "fractal-resonator-input-gain", "fractal-chromatic-pitch", "compressor-gain-reduction", "pedal-compressor-sidechain", "optical-compressor-sidechain", "fet-compressor-sidechain", "rhythm-tap-delay", "fractal-tzf-auto", "tonegrid-session-recorder", "dattorro-reverb", "nonlinear-reverb", "effect-switch-continuity"].includes(
       new URLSearchParams(location.search).get("selftest"),
     ) || new URLSearchParams(location.search).get("selftest") === "noise-gate-sidechain" ||
       new URLSearchParams(location.search).get("selftest") === "optical-compressor-sidechain" ||
@@ -74380,6 +74535,27 @@ async function runBrowserSelfTest() {
         document.title = fractalPitchSelfTest === "fractal-chromatic-pitch-bypass"
           ? "PASS · TabletFX Fractal Pitch bypass test"
           : "PASS · TabletFX Fractal Chromatic browser test";
+        return;
+      }
+      if (new URLSearchParams(location.search).get("selftest") === "prime-vocal-guide-voice") {
+        if (initialEffectState[115] !== false) {
+          throw new Error("Fractal Diatonic Harmony must remain bypassed by default before the recorded-vocal guide Play test.");
+        }
+        testResult.textContent = "Checking the synchronized vocal/root-guide Play route with local recorded voice…";
+        const harmonizerSmoke = await runPrimeVocalGuideVoiceBrowserSmokeTest(
+          reference, captureView, captureBuffer, initialEffectState,
+        );
+        const focusedReport = {
+          result: "passed",
+          browser: navigator.userAgent,
+          sampleRate: audioContext.sampleRate,
+          channels: reference.channels,
+          frames: reference.frames,
+          primeVocalGuideVoice: harmonizerSmoke,
+        };
+        testResult.dataset.status = "passed";
+        testResult.textContent = JSON.stringify(focusedReport);
+        document.title = "PASS · recorded-vocal guide route";
         return;
       }
       if (new URLSearchParams(location.search).get("selftest") === "fractal-diatonic-harmonizer") {

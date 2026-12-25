@@ -2820,7 +2820,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                   dattorro_reverb_only: bool = False,
                   plate_reverb_tone_only: bool = False,
                   global_input_stage_only: bool = False,
-                  de_esser_voice_only: bool = False) -> None:
+                  de_esser_voice_only: bool = False,
+                  prime_vocal_guide_voice_only: bool = False) -> None:
     effect_switch_continuity_only = (
         effect_switch_continuity_only or mbc_peak_maximize_scene_only
     )
@@ -2853,7 +2854,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         cabinet_ir_path = temp_dir / "cabinet-ir-pcm24.wav"
         long_convolution_ir_path = temp_dir / "convolution-ir-10s.wav"
         voice_fixture_info = None
-        if de_esser_voice_only:
+        if de_esser_voice_only or prime_vocal_guide_voice_only:
             voice_fixture_setting = os.environ.get("MULTIFX_VOICE_FIXTURE", "").strip()
             if not voice_fixture_setting:
                 raise SystemExit(
@@ -3116,6 +3117,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             print("Browser guitar input: generated deterministic fallback fixture")
         elif de_esser_voice_only:
             print("Browser voice input: existing local MIR-1K clean-vocal excerpt")
+        elif prime_vocal_guide_voice_only:
+            print("Prime Vocal Harmony voice input: existing local MIR-1K clean-vocal excerpt")
         else:
             print(f"Browser guitar input: local prerecorded DI {prerecorded_guitar_source}")
         if nonlinear_reverb_only:
@@ -3720,6 +3723,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=audio-driven-synth"
         elif de_esser_voice_only:
             url = base_url + "/web/index.html?selftest=de-esser-voice"
+        elif prime_vocal_guide_voice_only:
+            url = base_url + "/web/index.html?selftest=prime-vocal-guide-voice"
         elif audio_driven_synth_only:
             url = base_url + "/web/index.html?selftest=audio-driven-synth"
         elif tone_master_tube_bias_tremolo_only:
@@ -4287,6 +4292,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                 or ratchet_only or effect_switch_continuity_only or tone_tilt_only
                 or global_input_stage_only
                 or nam_model_worklet_only or de_esser_voice_only
+                or prime_vocal_guide_voice_only
                 or session_recorder_only
                 or nonlinear_reverb_only
                 or glooper_only or phrase_looper_only or shuffling_looper_only
@@ -4302,7 +4308,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                 or fractal_flanger_lfo_random_only
                 else stereo_tape_echo_expression,
                 timeout_seconds=180 if nam_model_worklet_only else
-                    60 if de_esser_voice_only else
+                    60 if de_esser_voice_only or prime_vocal_guide_voice_only else
                     60 if shuffling_looper_only or gate_expander_only or convolution_ir_opus_only or
                     treble_booster_only or reel_distorted_only or
                     brit_viceroy_only or
@@ -4338,13 +4344,16 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             report["monoGuitarSynthArpeggiator"] = result.get(
                 "monoGuitarSynthArpeggiator"
             )
-        if de_esser_voice_only:
+        if de_esser_voice_only or prime_vocal_guide_voice_only:
             report["voiceFixture"] = voice_fixture_info
         if fractal_multitap_capacity_only:
             print("Focused Multi-Delay 2,000 ms browser/WASM UI and local-guitar Play smoke passed.")
             print(json.dumps(report, indent=2))
         if de_esser_voice_only:
             print("Focused De-Esser browser/WASM Play check passed with a local MIR-1K voice excerpt.")
+            print(json.dumps(report, indent=2))
+        elif prime_vocal_guide_voice_only:
+            print("Focused Prime Vocal Harmony guide browser/WASM Play check passed with a local MIR-1K voice excerpt.")
             print(json.dumps(report, indent=2))
         elif nam_model_worklet_only:
             print("Focused production NAM AudioWorklet local-guitar load, processing, enable/bypass, no-gap, and memory smoke passed.")
@@ -4762,6 +4771,7 @@ def main() -> None:
         "test-tesselator-delay",
         "test-acoustic-simulator",
         "test-de-esser-voice",
+        "test-prime-vocal-guide-voice",
         "test-bass-attack-softener",
         "test-pick-burst",
         "test-poly-sustain",
@@ -4963,6 +4973,8 @@ def main() -> None:
         browser_test(acoustic_simulator_only=True)
     elif action == "test-de-esser-voice":
         browser_test(de_esser_voice_only=True)
+    elif action == "test-prime-vocal-guide-voice":
+        browser_test(prime_vocal_guide_voice_only=True)
     elif action == "test-bass-attack-softener":
         browser_test(bass_attack_softener_only=True)
     elif action == "test-pick-burst":

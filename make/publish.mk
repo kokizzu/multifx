@@ -1005,12 +1005,15 @@ test-fractal-chromatic-harmonizer:
 web-test-fractal-chromatic-harmonizer: web-build
 	$(PYTHON) scripts/web.py test-fractal-chromatic-harmonizer
 
-.PHONY: test-fractal-diatonic-harmonizer web-test-fractal-diatonic-harmonizer bench-fractal-diatonic-harmonizer
+.PHONY: test-fractal-diatonic-harmonizer web-test-fractal-diatonic-harmonizer web-test-prime-vocal-guide-voice bench-fractal-diatonic-harmonizer
 test-fractal-diatonic-harmonizer:
 	$(PYTHON) scripts/run_cmake.py test --verbose --test-filter "tabletfx_fractal_(diatonic|chromatic)_harmonizer_tests"
 
 web-test-fractal-diatonic-harmonizer: web-build
 	$(PYTHON) scripts/web.py test-fractal-diatonic-harmonizer
+
+web-test-prime-vocal-guide-voice: build web-build
+	MULTIFX_VOICE_FIXTURE="$(VOICE_FIXTURE)" $(PYTHON) scripts/web.py test-prime-vocal-guide-voice
 
 bench-fractal-diatonic-harmonizer:
 	$(PYTHON) scripts/run_cmake.py bench-fractal-diatonic-harmonizer
