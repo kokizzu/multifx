@@ -36,7 +36,7 @@ void request_stop(int) noexcept {
 
 void print_usage(const char* executable) {
     std::cout << "Usage: " << executable
-              << " [--effect clean-boost|grunt-boost-project-authored|treble-booster|reel-distorted|brit-viceroy|peak-limiter|pedal-compressor|compressor|"
+              << " [--effect clean-boost|grunt-boost-project-authored|treble-booster|reel-distorted|brit-viceroy|bass-attack-softener|peak-limiter|pedal-compressor|compressor|"
                  "optical-compressor|fet-compressor|multiband-compressor|audio-driven-synth|"
                  "prime-drum-machine|prime-drum-machine-count-in|"
                  "mono-guitar-synth|fractal-three-voice-synth|guitar-graphic-eq|shelf-tilt-eq|adt-spread|three-band-drive|greer-lightspeed|gate-expander|"
@@ -72,6 +72,13 @@ void print_usage(const char* executable) {
                  " [--brit-viceroy-treble-db -12..12]"
                  " [--brit-viceroy-volume 0..1]"
                  " [--brit-viceroy-level-db -24..12]"
+                 " [--bass-attack-softener-enabled on|off]"
+                 " [--bass-attack-softener-sensitivity 0.25..4]"
+                 " [--bass-attack-softener-softening 0..1]"
+                 " [--bass-attack-softener-tone-hz 800..18000]"
+                 " [--bass-attack-softener-mix 0..1]"
+                 " [--bass-attack-softener-level-db -24..12]"
+                 " [--bass-attack-softener-smoothing-ms 0..100]"
                  " [--rhythm-tap-input-gain-db -24..12]"
                  " [--rhythm-tap-balance-percent -100..100]"
                  " [--mono-guitar-synth-waveform sine|triangle|saw|pulse|square|pwm|organ]"
@@ -693,6 +700,13 @@ int main(int argc, char** argv) {
         std::cerr << "Could not configure Brit Viceroy before WASAPI startup.\n";
         return 1;
     }
+    if (options.selected_effect == WasapiLiveEffectId::bass_attack_softener &&
+        !processor.configure_bass_attack_softener(
+            options.bass_attack_softener,
+            options.bass_attack_softener_enabled)) {
+        std::cerr << "Could not configure Bass Attack Softener before WASAPI startup.\n";
+        return 1;
+    }
     if (options.selected_effect ==
             WasapiLiveEffectId::fractal_three_voice_synth &&
         !processor.configure_fractal_three_voice_synth(
@@ -1099,6 +1113,22 @@ int main(int argc, char** argv) {
                   << ", effect_state_bytes="
                   << processor.brit_viceroy_memory_bytes();
     }
+    if (options.selected_effect == WasapiLiveEffectId::bass_attack_softener) {
+        std::cout << ", sensitivity="
+                  << options.bass_attack_softener.sensitivity
+                  << ", softening=" << options.bass_attack_softener.softening
+                  << ", tone_hz=" << options.bass_attack_softener.tone_hz
+                  << ", mix=" << options.bass_attack_softener.mix
+                  << ", level_db=" << options.bass_attack_softener.level_db
+                  << ", smoothing_ms="
+                  << options.bass_attack_softener.smoothing_ms
+                  << ", enabled="
+                  << (options.bass_attack_softener_enabled ? "yes" : "no")
+                  << ", effect_state_bytes="
+                  << processor.bass_attack_softener_memory_bytes()
+                  << ", fixed_latency_frames="
+                  << processor.bass_attack_softener_fixed_latency_frames();
+    }
     if (options.selected_effect ==
         WasapiLiveEffectId::convolution_reverb) {
         std::cout << ", ir_frames="
@@ -1350,6 +1380,8 @@ int main(int argc, char** argv) {
         tabletfx::audio::WasapiLiveEffectId::nam_amp;
     const bool three_band_drive_selected = options.selected_effect ==
         tabletfx::audio::WasapiLiveEffectId::three_band_drive;
+    const bool bass_attack_softener_selected = options.selected_effect ==
+        tabletfx::audio::WasapiLiveEffectId::bass_attack_softener;
     const bool tesselator_delay_selected = options.selected_effect ==
         tabletfx::audio::WasapiLiveEffectId::tesselator_delay;
     const bool poly_sustain_selected = options.selected_effect ==
@@ -1585,6 +1617,9 @@ int main(int argc, char** argv) {
     bool nam_amp_enabled = true;
     bool three_band_drive_bypass_key_pressed = false;
     bool three_band_drive_enabled = true;
+    bool bass_attack_softener_bypass_key_pressed = false;
+    bool bass_attack_softener_enabled =
+        options.bass_attack_softener_enabled;
     bool tesselator_space_pressed = false;
     bool poly_sustain_space_pressed = false;
     bool poly_pitch_left_pressed = false;
@@ -1639,6 +1674,13 @@ int main(int argc, char** argv) {
     }
     if (three_band_drive_selected) {
         std::cout << "Three-Band Drive is active. Press B to bypass or re-enable with a 256-frame wet transition.\n";
+    }
+    if (bass_attack_softener_selected) {
+        std::cout << "Bass Attack Softener is "
+                  << (options.bass_attack_softener_enabled
+                          ? "active"
+                          : "bypassed by default")
+                  << ". Press B to toggle with a 256-frame wet transition.\n";
     }
     if (tesselator_delay_selected) {
         std::cout << "Tesselator Delay is bypassed by default. Hold Space to play the captured sequence; release to return to live input.\n";
@@ -1990,6 +2032,25 @@ int main(int argc, char** argv) {
                 }
             }
             three_band_drive_bypass_key_pressed = current_bypass_key_pressed;
+        }
+        if (bass_attack_softener_selected) {
+            const bool current_bypass_key_pressed =
+                (GetAsyncKeyState('B') & 0x8000) != 0;
+            if (current_bypass_key_pressed &&
+                !bass_attack_softener_bypass_key_pressed) {
+                const bool requested_enabled = !bass_attack_softener_enabled;
+                if (processor.set_bass_attack_softener_enabled(
+                        requested_enabled)) {
+                    bass_attack_softener_enabled = requested_enabled;
+                    std::cout << "Bass Attack Softener "
+                              << (bass_attack_softener_enabled
+                                      ? "enabled"
+                                      : "bypassed")
+                              << ".\n";
+                }
+            }
+            bass_attack_softener_bypass_key_pressed =
+                current_bypass_key_pressed;
         }
         if (nam_amp_selected) {
             const bool current_bypass_key_pressed =

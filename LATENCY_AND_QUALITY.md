@@ -9147,7 +9147,23 @@ tests. The offline renderer exposes the same six controls and passes endpoint,
 zero-Mix, finite-output, frame-count, default-bypass, and invalid-range tests
 with a deterministic synthetic bass-like transient fixture; this validates
 command routing, not bass suitability. It reuses the existing 128 B processor
-state, zero-frame-latency DSP, and zero-allocation process path. Windows live-
-host integration, effect-specific Wine coverage, and a recorded-bass fixture
-remain open.
+state, zero-frame-latency DSP, and zero-allocation process path.
+
+The Windows WASAPI live host now accepts the same six bounded startup controls
+and defaults the effect off. It uses the existing shared Float32 chain and its
+preallocated 256-frame wet transition; no per-effect ADC/DAC or sample-format
+conversion was added. The Windows live host has no preset load/save path, so
+there is no Windows-specific persisted-state migration; native preset schema
+v11 already validates and stores the effect controls and disabled state.
+`make -s test-windows-host` passes 9/9 native CTests, and
+`make -s test-windows-bass-attack-softener` builds the MinGW test and passes its
+focused local Guitar-TECHS DI case under Wine. That case checks option bounds
+and rejection, default bypass identity, active output, and the first four
+callback blocks after both enable and bypass without a silent block. It reports
+128 B effect state, zero fixed latency, and zero callback allocations.
+Two 256-callback native smokes measured means of 2.852 and 3.923 µs (0.10696%
+and 0.14710% of the 2.666667 ms budget); the Wine smoke measured 3.629 µs
+(0.13608%). These scheduler-sensitive samples are host wall-time observations,
+not Windows-device CPU measurements, percentile profiles, or target-device
+guarantees. The recorded-bass fixture and human listening remain open.
 Human listening and physical-device timing remain manual.

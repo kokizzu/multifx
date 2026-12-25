@@ -618,6 +618,7 @@ bool parse_wasapi_live_host_options(
     bool treble_booster_option_seen = false;
     bool reel_distorted_option_seen = false;
     bool brit_viceroy_option_seen = false;
+    bool bass_attack_softener_option_seen = false;
     bool fractal_three_voice_synth_option_seen = false;
     std::array<bool, GuitarGraphicEQ::kMaximumBands> guitar_eq_band_seen{};
 
@@ -822,6 +823,68 @@ bool parse_wasapi_live_host_options(
                 parsed.reel_distorted.level_db = value;
             }
             reel_distorted_option_seen = true;
+            continue;
+        }
+        if (option == "--bass-attack-softener-enabled") {
+            if (argument >= arguments.size() ||
+                !parse_boolean(arguments[argument++],
+                               parsed.bass_attack_softener_enabled)) {
+                error = "--bass-attack-softener-enabled requires on or off";
+                return false;
+            }
+            bass_attack_softener_option_seen = true;
+            continue;
+        }
+        if (option == "--bass-attack-softener-sensitivity" ||
+            option == "--bass-attack-softener-softening" ||
+            option == "--bass-attack-softener-tone-hz" ||
+            option == "--bass-attack-softener-mix" ||
+            option == "--bass-attack-softener-level-db" ||
+            option == "--bass-attack-softener-smoothing-ms") {
+            float value = 0.0F;
+            if (argument >= arguments.size() ||
+                !parse_float(arguments[argument++], value)) {
+                error = std::string(option) + " requires a finite numeric value";
+                return false;
+            }
+            if (option == "--bass-attack-softener-sensitivity") {
+                if (value < 0.25F || value > 4.0F) {
+                    error = "--bass-attack-softener-sensitivity must be within 0.25..4";
+                    return false;
+                }
+                parsed.bass_attack_softener.sensitivity = value;
+            } else if (option == "--bass-attack-softener-softening") {
+                if (value < 0.0F || value > 1.0F) {
+                    error = "--bass-attack-softener-softening must be within 0..1";
+                    return false;
+                }
+                parsed.bass_attack_softener.softening = value;
+            } else if (option == "--bass-attack-softener-tone-hz") {
+                if (value < 800.0F || value > 18000.0F) {
+                    error = "--bass-attack-softener-tone-hz must be within 800..18000 Hz";
+                    return false;
+                }
+                parsed.bass_attack_softener.tone_hz = value;
+            } else if (option == "--bass-attack-softener-mix") {
+                if (value < 0.0F || value > 1.0F) {
+                    error = "--bass-attack-softener-mix must be within 0..1";
+                    return false;
+                }
+                parsed.bass_attack_softener.mix = value;
+            } else if (option == "--bass-attack-softener-level-db") {
+                if (value < -24.0F || value > 12.0F) {
+                    error = "--bass-attack-softener-level-db must be within -24..12 dB";
+                    return false;
+                }
+                parsed.bass_attack_softener.level_db = value;
+            } else {
+                if (value < 0.0F || value > 100.0F) {
+                    error = "--bass-attack-softener-smoothing-ms must be within 0..100 ms";
+                    return false;
+                }
+                parsed.bass_attack_softener.smoothing_ms = value;
+            }
+            bass_attack_softener_option_seen = true;
             continue;
         }
         if (option == "--brit-viceroy-diodes") {
@@ -4581,6 +4644,11 @@ bool parse_wasapi_live_host_options(
     if (brit_viceroy_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::brit_viceroy) {
         error = "Brit Viceroy options require --effect brit-viceroy";
+        return false;
+    }
+    if (bass_attack_softener_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::bass_attack_softener) {
+        error = "Bass Attack Softener options require --effect bass-attack-softener";
         return false;
     }
     if (guitar_eq_option_seen &&

@@ -1,5 +1,6 @@
 .PHONY: test-windows-preset-host-support test-windows-nam-library-host \
-	test-windows-preset-share test-windows-preset-fir-authoring
+	test-windows-preset-share test-windows-preset-fir-authoring \
+	test-windows-bass-attack-softener
 
 # Portable path-safety tests for Windows preset asset handling.
 test-windows-preset-host-support:
@@ -18,3 +19,7 @@ test-windows-preset-share: windows-cross-build
 # Offline ThreeBandDrive WAV import and explicit enable/bypass Save As under Wine.
 test-windows-preset-fir-authoring: windows-cross-build
 	$(PYTHON) scripts/test_windows_preset_host.py --fir-authoring-only
+
+# Run the Bass Attack Softener's local-DI callback acceptance case in Wine.
+test-windows-bass-attack-softener: windows-cross-build
+	$(PYTHON) scripts/test_windows_bass_attack_softener.py

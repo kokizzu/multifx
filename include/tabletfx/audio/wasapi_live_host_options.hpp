@@ -19,6 +19,8 @@ struct WasapiLiveHostOptions {
     TrebleBoosterParameters treble_booster{};
     ReelDistortedParameters reel_distorted{};
     BritViceroyParameters brit_viceroy{};
+    BassAttackSoftenerParameters bass_attack_softener{};
+    bool bass_attack_softener_enabled = false;
     // Chain-level shared phase source for effects opting into LFO1 routing.
     float lfo1_rate_hz = 0.8F;
     // Project-authored wet mix for the selected Windows effect block.

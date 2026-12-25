@@ -12899,7 +12899,280 @@ bool test_rhythm_tap_bypass_continuity() {
                   "Rhythm Tap re-enable keeps the output continuous without allocation");
 }
 
+bool test_bass_attack_softener_windows_option_parser() {
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveHostOptions;
+    using tabletfx::audio::parse_wasapi_live_effect_id;
+    using tabletfx::audio::parse_wasapi_live_host_options;
+    using tabletfx::audio::wasapi_live_effect_id;
+    WasapiLiveEffectId id = WasapiLiveEffectId::peak_limiter;
+    WasapiLiveHostOptions options;
+    std::string error;
+    constexpr std::array<std::string_view, 0U> defaults{};
+    if (!expect(parse_wasapi_live_effect_id("bass-attack-softener", id) &&
+                    wasapi_live_effect_id(id) == "bass-attack-softener" &&
+                    parse_wasapi_live_host_options(defaults, options, error) &&
+                    !options.bass_attack_softener_enabled &&
+                    options.bass_attack_softener.sensitivity == 1.5F &&
+                    options.bass_attack_softener.softening == 0.45F &&
+                    options.bass_attack_softener.tone_hz == 4500.0F &&
+                    options.bass_attack_softener.mix == 0.5F &&
+                    options.bass_attack_softener.level_db == 0.0F &&
+                    options.bass_attack_softener.smoothing_ms == 10.0F,
+                "Bass Attack Softener ID and disabled defaults match native controls")) {
+        return false;
+    }
+    constexpr std::array<std::string_view, 16U> minimum{
+        "--effect", "bass-attack-softener",
+        "--bass-attack-softener-enabled", "off",
+        "--bass-attack-softener-sensitivity", "0.25",
+        "--bass-attack-softener-softening", "0",
+        "--bass-attack-softener-tone-hz", "800",
+        "--bass-attack-softener-mix", "0",
+        "--bass-attack-softener-level-db", "-24",
+        "--bass-attack-softener-smoothing-ms", "0"};
+    constexpr std::array<std::string_view, 16U> maximum{
+        "--effect", "bass-attack-softener",
+        "--bass-attack-softener-enabled", "on",
+        "--bass-attack-softener-sensitivity", "4",
+        "--bass-attack-softener-softening", "1",
+        "--bass-attack-softener-tone-hz", "18000",
+        "--bass-attack-softener-mix", "1",
+        "--bass-attack-softener-level-db", "12",
+        "--bass-attack-softener-smoothing-ms", "100"};
+    WasapiLiveHostOptions low;
+    WasapiLiveHostOptions high;
+    if (!expect(parse_wasapi_live_host_options(minimum, low, error) &&
+                    parse_wasapi_live_host_options(maximum, high, error) &&
+                    !low.bass_attack_softener_enabled &&
+                    high.bass_attack_softener_enabled &&
+                    low.bass_attack_softener.sensitivity == 0.25F &&
+                    low.bass_attack_softener.softening == 0.0F &&
+                    low.bass_attack_softener.tone_hz == 800.0F &&
+                    low.bass_attack_softener.mix == 0.0F &&
+                    low.bass_attack_softener.level_db == -24.0F &&
+                    low.bass_attack_softener.smoothing_ms == 0.0F &&
+                    high.bass_attack_softener.sensitivity == 4.0F &&
+                    high.bass_attack_softener.softening == 1.0F &&
+                    high.bass_attack_softener.tone_hz == 18000.0F &&
+                    high.bass_attack_softener.mix == 1.0F &&
+                    high.bass_attack_softener.level_db == 12.0F &&
+                    high.bass_attack_softener.smoothing_ms == 100.0F,
+                "Windows host accepts all six inclusive Bass Attack Softener limits")) {
+        return false;
+    }
+    constexpr std::array<std::array<std::string_view, 4U>, 6U> invalid{{
+        {{"--effect", "bass-attack-softener", "--bass-attack-softener-sensitivity", "0.24"}},
+        {{"--effect", "bass-attack-softener", "--bass-attack-softener-softening", "1.01"}},
+        {{"--effect", "bass-attack-softener", "--bass-attack-softener-tone-hz", "18000.1"}},
+        {{"--effect", "bass-attack-softener", "--bass-attack-softener-mix", "-0.01"}},
+        {{"--effect", "bass-attack-softener", "--bass-attack-softener-level-db", "12.01"}},
+        {{"--effect", "bass-attack-softener", "--bass-attack-softener-smoothing-ms", "100.1"}},
+    }};
+    for (const auto& args : invalid) {
+        if (parse_wasapi_live_host_options(args, high, error)) {
+            return expect(false, "reject each out-of-range Bass Attack Softener control");
+        }
+    }
+    constexpr std::array<std::string_view, 4U> non_finite{
+        "--effect", "bass-attack-softener", "--bass-attack-softener-mix", "nan"};
+    constexpr std::array<std::string_view, 4U> invalid_toggle{
+        "--effect", "bass-attack-softener", "--bass-attack-softener-enabled", "maybe"};
+    constexpr std::array<std::string_view, 4U> wrong_effect{
+        "--effect", "peak-limiter", "--bass-attack-softener-mix", "0.5"};
+    constexpr std::array<std::string_view, 3U> missing_value{
+        "--effect", "bass-attack-softener",
+        "--bass-attack-softener-mix"};
+    return expect(!parse_wasapi_live_host_options(non_finite, high, error) &&
+                      !parse_wasapi_live_host_options(invalid_toggle, high, error) &&
+                      !parse_wasapi_live_host_options(wrong_effect, high, error) &&
+                      !parse_wasapi_live_host_options(missing_value, high, error),
+                  "reject non-finite values, invalid toggles, wrong effect, and missing values");
+}
+
+bool test_bass_attack_softener_windows_route_with_local_di() {
+    using tabletfx::BassAttackSoftener;
+    using tabletfx::BassAttackSoftenerParameters;
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveEffectProcessor;
+    using tabletfx::audio::WasapiRuntimeInfo;
+
+    std::vector<float> guitar_samples;
+    bool fixture_found = false;
+    if (!load_guitar_techs_fixture(guitar_samples, fixture_found) ||
+        !fixture_found || guitar_samples.size() < 256U) {
+        return expect(false,
+                      "load the existing local Guitar-TECHS stereo DI fixture for the WASAPI route");
+    }
+
+    BassAttackSoftenerParameters parameters;
+    parameters.sensitivity = 4.0F;
+    parameters.softening = 1.0F;
+    parameters.tone_hz = 18000.0F;
+    parameters.mix = 1.0F;
+    parameters.level_db = 0.0F;
+    parameters.smoothing_ms = 0.0F;
+    WasapiLiveEffectProcessor wrong_route(WasapiLiveEffectId::peak_limiter);
+    WasapiLiveEffectProcessor low_rate(
+        WasapiLiveEffectId::bass_attack_softener);
+    auto rate_limited = parameters;
+    rate_limited.tone_hz = 4000.0F;
+    constexpr WasapiRuntimeInfo low_runtime{8000U, 64U, 1U, 1U};
+    if (!expect(!wrong_route.configure_bass_attack_softener(parameters) &&
+                    low_rate.configure_bass_attack_softener(rate_limited) &&
+                    !low_rate.configure_runtime(low_runtime),
+                "reject effect configuration on another route and Tone above the active sample-rate ceiling")) {
+        return false;
+    }
+
+    WasapiLiveEffectProcessor processor(
+        WasapiLiveEffectId::bass_attack_softener);
+    constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+    if (!expect(!processor.set_bass_attack_softener_enabled(true) &&
+                    processor.configure_bass_attack_softener(parameters) &&
+                    processor.configure_runtime(runtime) &&
+                    processor.ready() &&
+                    processor.bass_attack_softener_memory_bytes() ==
+                        sizeof(BassAttackSoftener) &&
+                    processor.bass_attack_softener_fixed_latency_frames() == 0U,
+                "prepare disabled effect state with bounded memory and zero added latency")) {
+        return false;
+    }
+
+    std::array<float, 256U> input{};
+    std::array<float, 256U> output{};
+    bool bypass_identity = true;
+    for (std::size_t offset = 0U;
+         offset + input.size() <= guitar_samples.size();
+         offset += input.size()) {
+        std::copy_n(guitar_samples.begin() +
+                        static_cast<std::ptrdiff_t>(offset),
+                    input.size(), input.begin());
+        WasapiLiveEffectProcessor::process_callback(
+            &processor, input.data(), 2U, output.data(), 2U, 128U);
+        for (std::size_t sample = 0U; sample < input.size(); ++sample) {
+            bypass_identity = bypass_identity && output[sample] == input[sample];
+        }
+    }
+    if (!expect(bypass_identity && !processor.callback_failed(),
+                "default-off live route preserves local guitar DI exactly")) {
+        return false;
+    }
+
+    std::array<float, 256U> continuity_input{};
+    double loudest_energy = 0.0;
+    for (std::size_t offset = 0U;
+         offset + continuity_input.size() <= guitar_samples.size();
+         offset += continuity_input.size()) {
+        double energy = 0.0;
+        for (std::size_t sample = 0U; sample < continuity_input.size(); ++sample) {
+            const double value = guitar_samples[offset + sample];
+            energy += value * value;
+        }
+        if (energy > loudest_energy) {
+            loudest_energy = energy;
+            std::copy_n(guitar_samples.begin() +
+                            static_cast<std::ptrdiff_t>(offset),
+                        continuity_input.size(), continuity_input.begin());
+        }
+    }
+    const double input_rms = std::sqrt(
+        loudest_energy / static_cast<double>(continuity_input.size()));
+    if (!expect(input_rms > 1.0e-4,
+                "local guitar DI has an audible block for transition checks")) {
+        return false;
+    }
+
+    bool finite_output = true;
+    double changed_energy = 0.0;
+    auto process_continuity_block = [&]() {
+        std::copy(continuity_input.begin(), continuity_input.end(), input.begin());
+        WasapiLiveEffectProcessor::process_callback(
+            &processor, input.data(), 2U, output.data(), 2U, 128U);
+        double energy = 0.0;
+        for (const float sample : output) {
+            finite_output = finite_output && std::isfinite(sample);
+            energy += static_cast<double>(sample) * sample;
+        }
+        return energy;
+    };
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    if (!expect(processor.set_bass_attack_softener_enabled(true),
+                "queue live effect enable after preparation")) {
+        return false;
+    }
+    for (std::size_t callback = 0U; callback < 4U; ++callback) {
+        if (process_continuity_block() <= input_rms * input_rms * 2.56) {
+            return expect(false, "enable transition has no silent callback block");
+        }
+    }
+    for (std::size_t offset = 0U;
+         offset + input.size() <= guitar_samples.size();
+         offset += input.size()) {
+        std::copy_n(guitar_samples.begin() +
+                        static_cast<std::ptrdiff_t>(offset),
+                    input.size(), input.begin());
+        WasapiLiveEffectProcessor::process_callback(
+            &processor, input.data(), 2U, output.data(), 2U, 128U);
+        for (std::size_t sample = 0U; sample < output.size(); ++sample) {
+            finite_output = finite_output && std::isfinite(output[sample]);
+            const double difference =
+                static_cast<double>(output[sample]) - input[sample];
+            changed_energy += difference * difference;
+        }
+    }
+
+    if (!expect(processor.set_bass_attack_softener_enabled(false),
+                "queue live effect bypass")) {
+        return false;
+    }
+    for (std::size_t callback = 0U; callback < 4U; ++callback) {
+        if (process_continuity_block() <= input_rms * input_rms * 2.56) {
+            return expect(false, "bypass transition has no silent callback block");
+        }
+    }
+    const std::size_t allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    if (!expect(finite_output && changed_energy > 1.0e-8 &&
+                    allocations_before == allocations_after &&
+                    !processor.callback_failed(),
+                "finite local-DI processing is audible and callback allocation-free")) {
+        return false;
+    }
+
+    if (!processor.set_bass_attack_softener_enabled(true)) return false;
+    for (std::size_t callback = 0U; callback < 4U; ++callback) {
+        (void)process_continuity_block();
+    }
+    const auto started = std::chrono::steady_clock::now();
+    for (std::size_t callback = 0U; callback < 256U; ++callback) {
+        WasapiLiveEffectProcessor::process_callback(
+            &processor, continuity_input.data(), 2U,
+            output.data(), 2U, 128U);
+    }
+    const double mean_callback_us =
+        std::chrono::duration<double, std::micro>(
+            std::chrono::steady_clock::now() - started).count() / 256.0;
+    constexpr double callback_budget_us = 128.0 * 1000000.0 / 48000.0;
+    std::printf(
+        "WASAPI_BASS_ATTACK_SOFTENER_PERF block_frames=128 state_bytes=%zu fixed_latency_frames=0 mean_callback_us=%.3f callback_budget_percent=%.5f\n",
+        processor.bass_attack_softener_memory_bytes(), mean_callback_us,
+        100.0 * mean_callback_us / callback_budget_us);
+    return expect(!processor.callback_failed(),
+                  "live Bass Attack Softener callback remains healthy after timing");
+}
+
 int main(int argc, char** argv) {
+    if (argc == 2 &&
+        std::string_view(argv[1]) == "--bass-attack-softener-only") {
+        if (!test_bass_attack_softener_windows_option_parser() ||
+            !test_bass_attack_softener_windows_route_with_local_di()) {
+            return 1;
+        }
+        std::puts("BASS_ATTACK_SOFTENER_WINDOWS_TEST_PASS");
+        return 0;
+    }
     if (argc == 2 &&
         std::string_view(argv[1]) == "--shuffling-looper-only") {
         return test_shuffling_looper_windows_route() ? 0 : 1;
@@ -13058,6 +13331,8 @@ int main(int argc, char** argv) {
     using tabletfx::audio::wasapi_live_effect_id;
 
     if (!test_live_host_option_parser()) return 1;
+    if (!test_bass_attack_softener_windows_option_parser()) return 1;
+    if (!test_bass_attack_softener_windows_route_with_local_di()) return 1;
     if (!test_fractal_pitch_global_mix_wasapi_path()) return 1;
     if (!test_fractal_pitch_bypass_wasapi_path()) return 1;
     if (!test_block_mix_wasapi_route_and_performance()) return 1;

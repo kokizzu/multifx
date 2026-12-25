@@ -146,6 +146,10 @@ bool parse_wasapi_live_effect_id(std::string_view text,
         effect = WasapiLiveEffectId::brit_viceroy;
         return true;
     }
+    if (text == "bass-attack-softener") {
+        effect = WasapiLiveEffectId::bass_attack_softener;
+        return true;
+    }
     if (text == "peak-limiter") {
         effect = WasapiLiveEffectId::peak_limiter;
         return true;
@@ -393,6 +397,8 @@ std::string_view wasapi_live_effect_id(WasapiLiveEffectId effect) noexcept {
         return "reel-distorted";
     case WasapiLiveEffectId::brit_viceroy:
         return "brit-viceroy";
+    case WasapiLiveEffectId::bass_attack_softener:
+        return "bass-attack-softener";
     case WasapiLiveEffectId::peak_limiter:
         return "peak-limiter";
     case WasapiLiveEffectId::pedal_compressor:
@@ -757,6 +763,31 @@ bool WasapiLiveEffectProcessor::configure_brit_viceroy(
         return false;
     }
     brit_viceroy_parameters_ = parameters;
+    return true;
+}
+
+bool WasapiLiveEffectProcessor::configure_bass_attack_softener(
+    const BassAttackSoftenerParameters& parameters,
+    const bool enabled) noexcept {
+    if (!supported_ ||
+        selected_effect_ != WasapiLiveEffectId::bass_attack_softener ||
+        ready_.load(std::memory_order_acquire) ||
+        !std::isfinite(parameters.sensitivity) ||
+        !std::isfinite(parameters.softening) ||
+        !std::isfinite(parameters.tone_hz) ||
+        !std::isfinite(parameters.mix) ||
+        !std::isfinite(parameters.level_db) ||
+        !std::isfinite(parameters.smoothing_ms) ||
+        parameters.sensitivity < 0.25F || parameters.sensitivity > 4.0F ||
+        parameters.softening < 0.0F || parameters.softening > 1.0F ||
+        parameters.tone_hz < 800.0F || parameters.tone_hz > 18000.0F ||
+        parameters.mix < 0.0F || parameters.mix > 1.0F ||
+        parameters.level_db < -24.0F || parameters.level_db > 12.0F ||
+        parameters.smoothing_ms < 0.0F || parameters.smoothing_ms > 100.0F) {
+        return false;
+    }
+    bass_attack_softener_parameters_ = parameters;
+    bass_attack_softener_startup_enabled_ = enabled;
     return true;
 }
 
@@ -1505,6 +1536,19 @@ bool WasapiLiveEffectProcessor::set_three_band_drive_enabled(
     return true;
 }
 
+bool WasapiLiveEffectProcessor::set_bass_attack_softener_enabled(
+    const bool enabled) noexcept {
+    if (selected_effect_ != WasapiLiveEffectId::bass_attack_softener ||
+        !bass_attack_softener_ ||
+        bass_attack_softener_chain_stage_ >= chain_.size() ||
+        !ready_.load(std::memory_order_acquire)) {
+        return false;
+    }
+    bass_attack_softener_enabled_requested_.store(
+        enabled, std::memory_order_release);
+    return true;
+}
+
 bool WasapiLiveEffectProcessor::set_delay_tap_tempo_bpm(
     const float bpm) noexcept {
     if (selected_effect_ != WasapiLiveEffectId::delay ||
@@ -1637,6 +1681,13 @@ std::size_t WasapiLiveEffectProcessor::three_band_drive_memory_bytes()
 std::size_t WasapiLiveEffectProcessor::three_band_drive_fixed_latency_frames()
     const noexcept {
     return three_band_drive_ ? three_band_drive_->fixed_latency_frames() : 0U;
+}
+
+std::size_t WasapiLiveEffectProcessor::bass_attack_softener_memory_bytes()
+    const noexcept {
+    return bass_attack_softener_
+        ? bass_attack_softener_->memory_bytes()
+        : 0U;
 }
 
 std::size_t WasapiLiveEffectProcessor::nam_model_memory_bytes() const noexcept {
@@ -1842,6 +1893,11 @@ bool WasapiLiveEffectProcessor::configure_runtime(
          !supported_three_band_drive_parameters(
              three_band_drive_config_,
              static_cast<float>(runtime.sample_rate_hz))) ||
+        (selected_effect_ == WasapiLiveEffectId::bass_attack_softener &&
+         bass_attack_softener_parameters_.tone_hz > std::max(
+             800.0F,
+             std::min(18000.0F,
+                      0.45F * static_cast<float>(runtime.sample_rate_hz)))) ||
         (selected_effect_ == WasapiLiveEffectId::nam_amp &&
          nam_model_path_.empty()) ||
         runtime.max_block_frames == 0U ||
@@ -1934,6 +1990,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     std::unique_ptr<TrebleBooster> prepared_treble_booster;
     std::unique_ptr<ReelDistorted> prepared_reel_distorted;
     std::unique_ptr<BritViceroy> prepared_brit_viceroy;
+    std::unique_ptr<BassAttackSoftener> prepared_bass_attack_softener;
     std::unique_ptr<GreerLightspeed> prepared_greer_lightspeed;
     std::unique_ptr<FractalChromaticPitch> prepared_fractal_chromatic_pitch;
     std::unique_ptr<PolyPitchShifter> prepared_poly_pitch_shifter;
@@ -2067,6 +2124,11 @@ bool WasapiLiveEffectProcessor::configure_runtime(
         if (selected_effect_ == WasapiLiveEffectId::brit_viceroy) {
             prepared_brit_viceroy = std::make_unique<BritViceroy>(
                 sample_rate, brit_viceroy_parameters_);
+        }
+        if (selected_effect_ == WasapiLiveEffectId::bass_attack_softener) {
+            prepared_bass_attack_softener =
+                std::make_unique<BassAttackSoftener>(
+                    sample_rate, bass_attack_softener_parameters_);
         }
         if (selected_effect_ == WasapiLiveEffectId::fractal_chromatic_pitch) {
             prepared_fractal_chromatic_pitch =
@@ -2369,6 +2431,14 @@ bool WasapiLiveEffectProcessor::configure_runtime(
         !chain_.add(*prepared_brit_viceroy, true)) {
         return false;
     }
+    if (prepared_bass_attack_softener) {
+        bass_attack_softener_chain_stage_ = chain_.size();
+        if (!chain_.add(*prepared_bass_attack_softener,
+                        bass_attack_softener_startup_enabled_)) {
+            bass_attack_softener_chain_stage_ = RealtimeEffectChain::kMaxStages;
+            return false;
+        }
+    }
     if (prepared_fractal_chromatic_pitch &&
         !chain_.add(*prepared_fractal_chromatic_pitch,
                     !fractal_chromatic_pitch_bypassed_)) {
@@ -2546,6 +2616,11 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     treble_booster_ = std::move(prepared_treble_booster);
     reel_distorted_ = std::move(prepared_reel_distorted);
     brit_viceroy_ = std::move(prepared_brit_viceroy);
+    bass_attack_softener_ = std::move(prepared_bass_attack_softener);
+    bass_attack_softener_enabled_requested_.store(
+        bass_attack_softener_startup_enabled_, std::memory_order_relaxed);
+    bass_attack_softener_enabled_applied_ =
+        bass_attack_softener_startup_enabled_;
     mono_guitar_synth_ = std::move(prepared_mono_guitar_synth);
     fractal_three_voice_synth_ =
         std::move(prepared_fractal_three_voice_synth);
@@ -2849,6 +2924,19 @@ void WasapiLiveEffectProcessor::process(
                 return;
             }
             three_band_drive_enabled_applied_ = requested;
+        }
+    }
+    if (selected_effect_ == WasapiLiveEffectId::bass_attack_softener &&
+        bass_attack_softener_) {
+        const bool requested = bass_attack_softener_enabled_requested_.load(
+            std::memory_order_acquire);
+        if (requested != bass_attack_softener_enabled_applied_) {
+            if (!chain_.set_enabled(bass_attack_softener_chain_stage_,
+                                    requested)) {
+                callback_failed_.store(true, std::memory_order_release);
+                return;
+            }
+            bass_attack_softener_enabled_applied_ = requested;
         }
     }
     if (selected_effect_ == WasapiLiveEffectId::nam_amp && nam_model_) {

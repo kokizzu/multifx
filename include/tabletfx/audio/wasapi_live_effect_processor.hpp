@@ -18,6 +18,7 @@
 #include "tabletfx/effects/treble_booster.hpp"
 #include "tabletfx/effects/reel_distorted.hpp"
 #include "tabletfx/effects/brit_viceroy.hpp"
+#include "tabletfx/effects/bass_attack_softener.hpp"
 #include "tabletfx/effects/auto_swell.hpp"
 #include "tabletfx/effects/chorus.hpp"
 #include "tabletfx/effects/audio_driven_synth.hpp"
@@ -141,6 +142,7 @@ enum class WasapiLiveEffectId : std::uint8_t {
     rotary_speaker,
     reel_distorted,
     brit_viceroy,
+    bass_attack_softener,
 };
 
 struct WasapiGuitarGraphicEQConfig {
@@ -335,6 +337,11 @@ public:
     // Configure project-authored Brit Viceroy controls before WASAPI startup.
     [[nodiscard]] bool configure_brit_viceroy(
         const BritViceroyParameters& parameters) noexcept;
+    // Configure project-authored Bass Attack Softener controls and startup
+    // state before WASAPI runtime preparation.
+    [[nodiscard]] bool configure_bass_attack_softener(
+        const BassAttackSoftenerParameters& parameters,
+        bool enabled = false) noexcept;
     // Configure the project Shelf/Tilt EQ before WASAPI startup.
     [[nodiscard]] bool configure_shelf_tilt_eq(
         const WasapiShelfTiltEQConfig& config) noexcept;
@@ -563,6 +570,10 @@ public:
     // Lock-free live bypass request; transitions use the chain's 256-frame
     // wet-difference fade and retain the prepared effect state.
     [[nodiscard]] bool set_three_band_drive_enabled(bool enabled) noexcept;
+    // Lock-free live bypass request; callback applies the chain's 256-frame
+    // wet-difference transition without replacing the prepared effect.
+    [[nodiscard]] bool set_bass_attack_softener_enabled(
+        bool enabled) noexcept;
     // Lock-free request consumed by the audio callback. A release stops the
     // accent only when the selected project One-Shot setting is off.
     [[nodiscard]] bool set_prime_drum_machine_accent_pressed(
@@ -634,6 +645,12 @@ public:
     [[nodiscard]] std::size_t treble_booster_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t reel_distorted_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t brit_viceroy_memory_bytes() const noexcept;
+    [[nodiscard]] std::size_t bass_attack_softener_memory_bytes()
+        const noexcept;
+    [[nodiscard]] constexpr std::uint32_t
+    bass_attack_softener_fixed_latency_frames() const noexcept {
+        return 0U;
+    }
     [[nodiscard]] std::size_t fractal_diatonic_harmonizer_memory_bytes()
         const noexcept;
     [[nodiscard]] std::size_t diatonic_harmonizer_memory_bytes()
@@ -675,6 +692,12 @@ private:
     std::unique_ptr<ReelDistorted> reel_distorted_;
     BritViceroyParameters brit_viceroy_parameters_{};
     std::unique_ptr<BritViceroy> brit_viceroy_;
+    BassAttackSoftenerParameters bass_attack_softener_parameters_{};
+    std::unique_ptr<BassAttackSoftener> bass_attack_softener_;
+    bool bass_attack_softener_startup_enabled_ = false;
+    std::size_t bass_attack_softener_chain_stage_ = RealtimeEffectChain::kMaxStages;
+    std::atomic<bool> bass_attack_softener_enabled_requested_{false};
+    bool bass_attack_softener_enabled_applied_ = false;
     AudioDrivenSynth audio_driven_synth_;
     std::unique_ptr<effects::MonoGuitarSynth> mono_guitar_synth_;
     effects::MonoGuitarSynthConfig mono_guitar_synth_config_{};
