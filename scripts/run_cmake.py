@@ -697,6 +697,17 @@ def bench_bass_attack_softener(cmake: str) -> None:
     run([str(executable)])
 
 
+def bench_pick_burst(cmake: str) -> None:
+    build(cmake, "tabletfx_pick_burst_bench")
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_pick_burst_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_pick_burst_bench"
+    )
+    run([str(executable)])
+
+
 def bench_porta_box424(cmake: str) -> None:
     build(cmake)
     print(f"CPU: {cpu_name()}")
@@ -1198,6 +1209,7 @@ def main() -> None:
              "bench-tesselator-delay",
              "bench-acoustic-simulator",
              "bench-bass-attack-softener",
+             "bench-pick-burst",
              "bench-porta-box424",
         "bench-multiband-compressor",
             "bench-xr1-cabinet-ir-filters",
@@ -1459,6 +1471,8 @@ def main() -> None:
         bench_acoustic_simulator(cmake)
     elif action == "bench-bass-attack-softener":
         bench_bass_attack_softener(cmake)
+    elif action == "bench-pick-burst":
+        bench_pick_burst(cmake)
     elif action == "bench-porta-box424":
         bench_porta_box424(cmake)
     elif action == "bench-multiband-compressor":

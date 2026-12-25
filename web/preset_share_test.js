@@ -376,6 +376,39 @@ presetV11.scenes[0].overrides.push({
     { id: "smoothing_ms", type: "number", value: 15 },
   ],
 });
+const pickBurstValues = {
+  threshold_db: -31,
+  decay_ms: 540,
+  power: 0.62,
+  tone_hz: 4600,
+  mix: 0.8,
+  level_db: -2,
+};
+const pickBurstStage = {
+  id: "private-pick-burst-stage",
+  effect_id: "pick-burst",
+  effect_version: 1,
+  enabled: false,
+  parameters: Object.entries(pickBurstValues).map(([id, value]) => ({
+    id, type: "number", value,
+  })),
+};
+const presetV12 = clone(presetV11);
+presetV12.schema_version = 12;
+presetV12.id = "private-v12-preset";
+presetV12.name = "Private v12 rig";
+const pickBurstInsertIndex = presetV12.stages.findIndex((stage) =>
+  stage.effect_id === "nam-amp");
+presetV12.stages.splice(pickBurstInsertIndex < 0
+  ? presetV12.stages.length : pickBurstInsertIndex, 0, pickBurstStage);
+presetV12.scenes[0].overrides.push({
+  stage_id: pickBurstStage.id,
+  enabled: true,
+  parameters: [
+    { id: "threshold_db", type: "number", value: -28 },
+    { id: "decay_ms", type: "number", value: 430 },
+  ],
+});
 const presetThreeBandFirV2 = clone(presetV11);
 presetThreeBandFirV2.id = "private-fir-v2-preset";
 presetThreeBandFirV2.name = "Private FIR v2 rig";
@@ -582,6 +615,67 @@ async function run() {
         parameter.id === "tone_hz")?.value === 2400 &&
       parsedV11.schema_version === 11,
     "Schema-v11 shares should round-trip all 38 MBC v2 values, all 30 Mono Guitar Synth controls, Bass Attack Softener's six controls, and scene overrides.");
+    assert(!parsedV11.stages.some((stage) => stage.effect_id === "pick-burst"),
+      "Schema-v11 presets must retain Pick Burst's disabled defaults without importing v12-only controls.");
+    const generatedV12 = buildPortablePresetShare(presetV12);
+    const packageV12 = JSON.parse(generatedV12.text);
+    const parsedV12 = parsePortablePresetShare(generatedV12.text);
+    const sharedPickBurst = packageV12.preset.stages.find((stage) =>
+      stage.effect_id === "pick-burst");
+    const parsedPickBurst = parsedV12.stages.find((stage) =>
+      stage.effect_id === "pick-burst");
+    const parsedPickBurstValues = new Map(parsedPickBurst.parameters.map(
+      (parameter) => [parameter.id, parameter.value],
+    ));
+    const parsedPickBurstOverride = parsedV12.scenes[0].overrides.find(
+      (override) => override.stage_id === parsedPickBurst.id,
+    );
+    const diagnosticV12 = sanitizeBrowserPresetDiagnosticSummary(
+      buildBrowserPresetDiagnosticSummary(presetV12),
+    );
+    const diagnosticPickBurst = diagnosticV12.stages.find((stage) =>
+      stage.effect_id === "pick-burst");
+    const diagnosticPickBurstOverride = diagnosticV12.scenes[0].overrides.find(
+      (override) => override.stage_slot === diagnosticPickBurst.slot,
+    );
+    assert(packageV12.dependencies.preset_schema_version === 12 &&
+      sharedPickBurst.effect_version === 1 && sharedPickBurst.enabled === false &&
+      sharedPickBurst.parameters.length === 6 &&
+      Object.entries(pickBurstValues).every(([id, value]) =>
+        parsedPickBurstValues.get(id) === value) &&
+      parsedPickBurstOverride.enabled === true &&
+      parsedPickBurstOverride.parameters.length === 2 &&
+      parsedPickBurstOverride.parameters.some((parameter) =>
+        parameter.id === "threshold_db" && parameter.value === -28) &&
+      diagnosticPickBurst.parameters.length === 6 &&
+      diagnosticPickBurstOverride.parameters.length === 2 &&
+      diagnosticPickBurstOverride.parameters.some((parameter) =>
+        parameter.id === "decay_ms" && parameter.value === 430) &&
+      parsedV12.schema_version === 12,
+    "Schema-v12 portable sharing and sanitized diagnostics should round-trip Pick Burst base controls, disabled default state, and partial scene overrides.");
+    const invalidPickBurstV11 = clone(presetV12);
+    invalidPickBurstV11.schema_version = 11;
+    const missingPickBurstControl = clone(presetV12);
+    missingPickBurstControl.stages.find((stage) =>
+      stage.effect_id === "pick-burst").parameters.pop();
+    const outOfRangePickBurstControl = clone(presetV12);
+    outOfRangePickBurstControl.stages.find((stage) =>
+      stage.effect_id === "pick-burst").parameters.find((parameter) =>
+      parameter.id === "decay_ms").value = 1201;
+    const outOfRangePickBurstOverride = clone(presetV12);
+    outOfRangePickBurstOverride.scenes[0].overrides.find((override) =>
+      override.stage_id === pickBurstStage.id).parameters.find((parameter) =>
+      parameter.id === "threshold_db").value = -48.1;
+    assert([invalidPickBurstV11, missingPickBurstControl,
+      outOfRangePickBurstControl, outOfRangePickBurstOverride].every((invalid) => {
+      try {
+        buildPortablePresetShare(invalid);
+        return false;
+      } catch {
+        return true;
+      }
+    }),
+    "Pick Burst sharing should reject schema-v11 payloads and incomplete or out-of-range base and scene controls.");
     const monoGuitarSynthV2Preset = clone(presetV11);
     const monoGuitarSynthV2Stage = monoGuitarSynthV2Preset.stages.find(
       (stage) => stage.effect_id === "mono-guitar-synth",
@@ -1330,7 +1424,7 @@ async function run() {
     result.dataset.status = "passed";
     result.textContent = JSON.stringify({
       status: "passed",
-      schema_versions: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+      schema_versions: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
       included_stage_count: packageValue.preset.stages.length,
       generated_bytes: new TextEncoder().encode(generatedV3.text).byteLength,
       generation_ms: Number(generationMs.toFixed(3)),

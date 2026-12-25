@@ -278,6 +278,7 @@
             <option value="loop" data-locale-key="processor.category.loop">Loop &amp; performance</option>
             <option value="resonator" data-locale-key="processor.category.resonator">Resonator</option>
             <option value="reverb" data-locale-key="processor.category.reverb">Reverb</option>
+            <option value="special" data-locale-key="processor.category.special">Special</option>
             <option value="ir-loader" data-locale-key="processor.category.irLoader">IR Loader</option>
           </select>
         </label>
@@ -857,6 +858,7 @@
         <label class="effect-row" data-category="drive" data-effect-descriptor="reel-distorted-project-authored"><input type="checkbox" data-effect="164"><span class="effect-number">165</span><span class="effect-name">Reel Distorted · project-authored tape-colour drive</span><span class="effect-default">24% saturation · 55% tape speed · 40% texture · disabled by default</span><span class="effect-category-tag">Drive &amp; fuzz</span></label>
         <label class="effect-row" data-category="drive" data-effect-descriptor="brit-viceroy-project-authored"><input type="checkbox" data-effect="165"><span class="effect-number">166</span><span class="effect-name">Brit Viceroy · project-authored drive</span><span class="effect-default">45% gain · symmetric diodes · flat tone · 75% Volume · disabled by default</span><span class="effect-category-tag">Drive &amp; fuzz</span></label>
         <label class="effect-row" data-category="instrument-simulation"><input type="checkbox" data-effect="166"><span class="effect-number">167</span><span class="effect-name">Bass Attack Softener · project-authored</span><span class="effect-default">1.5x sensitivity · 45% attack softening · 4.5 kHz tone · 50% mix · disabled by default</span><span class="effect-category-tag">Instrument simulation</span></label>
+        <label class="effect-row" data-category="special" data-effect-descriptor="pick-burst"><input type="checkbox" data-effect="167"><span class="effect-number">168</span><span class="effect-name">Pick Burst · project-authored triggered noise burst</span><span class="effect-default">−24 dBFS trigger · 260 ms decay · 35% power · 20% mix · disabled by default</span><span class="effect-category-tag">Special</span></label>
       </div>
       <p id="effects-empty" class="effects-empty" hidden>No processors match this search.</p>
       <div class="gain-controls">
@@ -1265,6 +1267,18 @@
           <label class="mix-control" for="bass-attack-softener-level-db"><span>Level · project range −24…+12 dB</span><output for="bass-attack-softener-level-db">0.0 dB</output><input id="bass-attack-softener-level-db" type="range" min="-24" max="12" step="0.1" value="0"></label>
           <label class="mix-control" for="bass-attack-softener-smoothing-ms"><span>Parameter smoothing · project range 0–100 ms</span><output for="bass-attack-softener-smoothing-ms">10 ms</output><input id="bass-attack-softener-smoothing-ms" type="range" min="0" max="100" step="1" value="10"></label>
         </div>
+      </div>
+      <div class="effect-parameter-group" aria-label="Pick Burst project-authored controls">
+        <h3>Pick Burst · project-authored one-shot</h3>
+        <div class="gain-controls">
+          <label class="mix-control" for="pick-burst-threshold-db"><span>Pick threshold · project range −48…−6 dBFS</span><output for="pick-burst-threshold-db">−24.0 dBFS</output><input id="pick-burst-threshold-db" data-effect-descriptor="pick-burst" data-effect-parameter="threshold_db" type="range" min="-48" max="-6" step="0.1" value="-24"></label>
+          <label class="mix-control" for="pick-burst-decay-ms"><span>Burst decay · project range 80–1,200 ms</span><output for="pick-burst-decay-ms">260 ms</output><input id="pick-burst-decay-ms" data-effect-descriptor="pick-burst" data-effect-parameter="decay_ms" type="range" min="80" max="1200" step="1" value="260"></label>
+          <label class="mix-control" for="pick-burst-power-percent"><span>Burst power · project range 0–100%</span><output for="pick-burst-power-percent">35%</output><input id="pick-burst-power-percent" data-effect-descriptor="pick-burst" data-effect-parameter="power" data-effect-parameter-scale="100" type="range" min="0" max="100" step="1" value="35"></label>
+          <label class="mix-control" for="pick-burst-tone-hz"><span>Burst tone · project range 300–12,000 Hz</span><output for="pick-burst-tone-hz">3,000 Hz</output><input id="pick-burst-tone-hz" data-effect-descriptor="pick-burst" data-effect-parameter="tone_hz" type="range" min="300" max="12000" step="1" value="3000"></label>
+          <label class="mix-control" for="pick-burst-mix-percent"><span>Mix · project range 0–100%</span><output for="pick-burst-mix-percent">20%</output><input id="pick-burst-mix-percent" data-effect-descriptor="pick-burst" data-effect-parameter="mix" data-effect-parameter-scale="100" type="range" min="0" max="100" step="1" value="20"></label>
+          <label class="mix-control" for="pick-burst-level-db"><span>Level · project range −24…+12 dB</span><output for="pick-burst-level-db">−6.0 dB</output><input id="pick-burst-level-db" data-effect-descriptor="pick-burst" data-effect-parameter="level_db" type="range" min="-24" max="12" step="0.1" value="-6"></label>
+        </div>
+        <p class="hint">The linked input peak triggers one deterministic filtered-noise burst. It rearms after 12 ms below 35% of the trigger threshold. The trigger and synthesized sound are project-authored and do not reproduce Zoom Bomber patterns or sound. The processor adds no fixed input-path delay.</p>
       </div>
       <div class="effect-parameter-group" aria-label="Twelve-String Doubler project-authored controls">
         <h3>Twelve-String Doubler · project-authored</h3>

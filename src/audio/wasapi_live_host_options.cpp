@@ -619,6 +619,7 @@ bool parse_wasapi_live_host_options(
     bool reel_distorted_option_seen = false;
     bool brit_viceroy_option_seen = false;
     bool bass_attack_softener_option_seen = false;
+    bool pick_burst_option_seen = false;
     bool fractal_three_voice_synth_option_seen = false;
     std::array<bool, GuitarGraphicEQ::kMaximumBands> guitar_eq_band_seen{};
 
@@ -833,6 +834,68 @@ bool parse_wasapi_live_host_options(
                 return false;
             }
             bass_attack_softener_option_seen = true;
+            continue;
+        }
+        if (option == "--pick-burst-enabled") {
+            if (argument >= arguments.size() ||
+                !parse_boolean(arguments[argument++],
+                               parsed.pick_burst_enabled)) {
+                error = "--pick-burst-enabled requires on or off";
+                return false;
+            }
+            pick_burst_option_seen = true;
+            continue;
+        }
+        if (option == "--pick-burst-threshold-db" ||
+            option == "--pick-burst-decay-ms" ||
+            option == "--pick-burst-power" ||
+            option == "--pick-burst-tone-hz" ||
+            option == "--pick-burst-mix" ||
+            option == "--pick-burst-level-db") {
+            float value = 0.0F;
+            if (argument >= arguments.size() ||
+                !parse_float(arguments[argument++], value)) {
+                error = std::string(option) + " requires a finite numeric value";
+                return false;
+            }
+            if (option == "--pick-burst-threshold-db") {
+                if (value < -48.0F || value > -6.0F) {
+                    error = "--pick-burst-threshold-db must be within -48..-6 dBFS";
+                    return false;
+                }
+                parsed.pick_burst.threshold_db = value;
+            } else if (option == "--pick-burst-decay-ms") {
+                if (value < 80.0F || value > 1200.0F) {
+                    error = "--pick-burst-decay-ms must be within 80..1200 ms";
+                    return false;
+                }
+                parsed.pick_burst.decay_ms = value;
+            } else if (option == "--pick-burst-power") {
+                if (value < 0.0F || value > 1.0F) {
+                    error = "--pick-burst-power must be within 0..1";
+                    return false;
+                }
+                parsed.pick_burst.power = value;
+            } else if (option == "--pick-burst-tone-hz") {
+                if (value < 300.0F || value > 12000.0F) {
+                    error = "--pick-burst-tone-hz must be within 300..12000 Hz";
+                    return false;
+                }
+                parsed.pick_burst.tone_hz = value;
+            } else if (option == "--pick-burst-mix") {
+                if (value < 0.0F || value > 1.0F) {
+                    error = "--pick-burst-mix must be within 0..1";
+                    return false;
+                }
+                parsed.pick_burst.mix = value;
+            } else {
+                if (value < -24.0F || value > 12.0F) {
+                    error = "--pick-burst-level-db must be within -24..12 dB";
+                    return false;
+                }
+                parsed.pick_burst.level_db = value;
+            }
+            pick_burst_option_seen = true;
             continue;
         }
         if (option == "--bass-attack-softener-sensitivity" ||
@@ -4649,6 +4712,11 @@ bool parse_wasapi_live_host_options(
     if (bass_attack_softener_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::bass_attack_softener) {
         error = "Bass Attack Softener options require --effect bass-attack-softener";
+        return false;
+    }
+    if (pick_burst_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::pick_burst) {
+        error = "Pick Burst options require --effect pick-burst";
         return false;
     }
     if (guitar_eq_option_seen &&

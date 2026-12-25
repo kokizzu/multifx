@@ -19,6 +19,7 @@
 #include "tabletfx/effects/reel_distorted.hpp"
 #include "tabletfx/effects/brit_viceroy.hpp"
 #include "tabletfx/effects/bass_attack_softener.hpp"
+#include "tabletfx/effects/pick_burst.hpp"
 #include "tabletfx/effects/auto_swell.hpp"
 #include "tabletfx/effects/chorus.hpp"
 #include "tabletfx/effects/audio_driven_synth.hpp"
@@ -143,6 +144,7 @@ enum class WasapiLiveEffectId : std::uint8_t {
     reel_distorted,
     brit_viceroy,
     bass_attack_softener,
+    pick_burst,
 };
 
 struct WasapiGuitarGraphicEQConfig {
@@ -341,6 +343,11 @@ public:
     // state before WASAPI runtime preparation.
     [[nodiscard]] bool configure_bass_attack_softener(
         const BassAttackSoftenerParameters& parameters,
+        bool enabled = false) noexcept;
+    // Configure project-authored Pick Burst controls and startup state before
+    // WASAPI runtime preparation.
+    [[nodiscard]] bool configure_pick_burst(
+        const PickBurstParameters& parameters,
         bool enabled = false) noexcept;
     // Configure the project Shelf/Tilt EQ before WASAPI startup.
     [[nodiscard]] bool configure_shelf_tilt_eq(
@@ -574,6 +581,8 @@ public:
     // wet-difference transition without replacing the prepared effect.
     [[nodiscard]] bool set_bass_attack_softener_enabled(
         bool enabled) noexcept;
+    // Queue a lock-free Pick Burst bypass change for the next audio callback.
+    [[nodiscard]] bool set_pick_burst_enabled(bool enabled) noexcept;
     // Lock-free request consumed by the audio callback. A release stops the
     // accent only when the selected project One-Shot setting is off.
     [[nodiscard]] bool set_prime_drum_machine_accent_pressed(
@@ -651,6 +660,11 @@ public:
     bass_attack_softener_fixed_latency_frames() const noexcept {
         return 0U;
     }
+    [[nodiscard]] std::size_t pick_burst_memory_bytes() const noexcept;
+    [[nodiscard]] constexpr std::uint32_t
+    pick_burst_fixed_latency_frames() const noexcept {
+        return 0U;
+    }
     [[nodiscard]] std::size_t fractal_diatonic_harmonizer_memory_bytes()
         const noexcept;
     [[nodiscard]] std::size_t diatonic_harmonizer_memory_bytes()
@@ -698,6 +712,12 @@ private:
     std::size_t bass_attack_softener_chain_stage_ = RealtimeEffectChain::kMaxStages;
     std::atomic<bool> bass_attack_softener_enabled_requested_{false};
     bool bass_attack_softener_enabled_applied_ = false;
+    PickBurstParameters pick_burst_parameters_{};
+    std::unique_ptr<PickBurst> pick_burst_;
+    bool pick_burst_startup_enabled_ = false;
+    std::size_t pick_burst_chain_stage_ = RealtimeEffectChain::kMaxStages;
+    std::atomic<bool> pick_burst_enabled_requested_{false};
+    bool pick_burst_enabled_applied_ = false;
     AudioDrivenSynth audio_driven_synth_;
     std::unique_ptr<effects::MonoGuitarSynth> mono_guitar_synth_;
     effects::MonoGuitarSynthConfig mono_guitar_synth_config_{};

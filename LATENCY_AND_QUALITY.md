@@ -1,5 +1,46 @@
 # Latency, quality, and DSP-load protocol
 
+## Pick Burst — project-authored Zoom Bomber role neighbor (2026-12-25)
+
+Pick Burst is a project-authored, disabled-by-default Special effect at stable
+ID 167 / picker display 168. Its defaults are −24 dBFS linked-peak threshold,
+260 ms decay, 35% power, 3 kHz tone, 20% Mix, and −6 dB Level. A threshold
+crossing starts one filtered-noise burst; it rearms only after the linked
+stereo detector stays below 35% of threshold for 12 ms. It does not reproduce
+the Zoom B1on Bomber's HndGn, Arm, Bomb, or Thndr pattern sounds.
+
+The Linux Release benchmark was measured on an AMD Ryzen 9 5950X at 48 kHz,
+stereo, 128 frames per callback (2.667 ms budget), after 3,000 warm-up and over
+20,000 measured callbacks per profile. The `bench-pick-burst` job waited 690.06
+seconds for an available shared benchmark slot, then measured for 1.02 seconds.
+The host load average was 34.07 / 31.45 / 28.30, so the large observed maximum
+is scheduler/host-contended diagnostic data, not a target-device estimate.
+
+| Profile | p50 % | p95 % | p99 % | p99.9 % | Max % | State | Allocations / misses |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Default controls | 0.053 | 0.070 | 0.098 | 0.398 | 14.762 | 80 B | 0 / 0 |
+| Maximum controls | 0.061 | 0.064 | 0.065 | 0.284 | 1.256 | 80 B | 0 / 0 |
+
+The high default-profile maximum occurred under the measured host load; its
+p95 is 0.070% of the callback budget. The earlier uncoordinated run is not used
+as the published benchmark. A separate Windows processor-test run under Wine
+reports 2.453 μs mean per 128-frame callback, 0.09199% of budget, 80 B state,
+and zero added fixed frames. Wine validates the Windows code path but is not a
+physical Windows endpoint or device timing claim.
+
+Native, offline CLI, browser/WASM, persistence, switch, and Wine tests cover
+off-by-default behavior, all six control ranges, triggered finite output,
+exact zero-Mix and bypass identity, deterministic reset, schema-v12 native
+preset migration, browser scene schema v23 and portable/local preset v12,
+and switching at frame 16,384 with no silent audible blocks. The local
+prerecorded Guitar-TECHS stereo DI browser Play check measures 76 B active WASM
+effect state, zero added latency, and zero callback processing allocations.
+Its default-on comparison output has peak difference 0.756852 / RMS 0.183098;
+zero Mix is identical, and bypass differs only by floating-point roundoff
+(peak 7.06e−14). Browser timing is not an isolated DSP CPU measurement.
+Physical listening, real Windows playback, and sustained target-device timing
+remain manual.
+
 ## XRecer XR1 firmware 1.1 stereo-delay Width — project control (2026-12-23)
 
 XRecer's December 14 firmware 1.1 note says Width was added to every stereo

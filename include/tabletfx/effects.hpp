@@ -100,6 +100,7 @@
 #include "tabletfx/effects/chromatic_pitch_delay.hpp"
 #include "tabletfx/effects/mutant_filter.hpp"
 #include "tabletfx/effects/phase_invert.hpp"
+#include "tabletfx/effects/pick_burst.hpp"
 
 #include <array>
 #include <cstddef>

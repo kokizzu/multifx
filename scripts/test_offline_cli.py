@@ -156,6 +156,111 @@ def check_bass_attack_softener(executable: Path) -> None:
         print("Bass Attack Softener offline CLI passed: default bypass, enabled settings, all six endpoint pairs, zero-Mix dry identity, and out-of-range rejection")
 
 
+def check_pick_burst(executable: Path) -> None:
+    sample_rate = 48000
+    frames = 9600
+    samples = [0] * frames
+    samples[240] = 22000
+    samples[4800] = -20000
+
+    with tempfile.TemporaryDirectory(prefix="tabletfx-pick-burst-cli-test-") as directory:
+        root = Path(directory)
+        source = root / "pick-input.wav"
+        dry_output = root / "dry-output.wav"
+        enabled_output = root / "enabled-output.wav"
+        endpoint_output = root / "endpoint-output.wav"
+        zero_mix_output = root / "zero-mix-output.wav"
+        write_pcm16(source, sample_rate, samples)
+
+        dry_result = subprocess.run(
+            [str(executable), "render", str(source), str(dry_output)],
+            capture_output=True, text=True, check=True,
+        )
+        if "processors=0" not in dry_result.stdout:
+            raise AssertionError(f"Pick Burst must default to bypass: {dry_result.stdout}")
+
+        enabled_result = subprocess.run(
+            [str(executable), "render", str(source), str(enabled_output), "--pick-burst"],
+            capture_output=True, text=True, check=True,
+        )
+        if "processors=1" not in enabled_result.stdout:
+            raise AssertionError(f"Pick Burst CLI did not enable one processor: {enabled_result.stdout}")
+
+        endpoint_result = subprocess.run(
+            [
+                str(executable), "render", str(source), str(endpoint_output),
+                "--pick-burst-threshold-db", "-48",
+                "--pick-burst-decay-ms", "1200",
+                "--pick-burst-power", "1",
+                "--pick-burst-tone-hz", "12000",
+                "--pick-burst-mix", "1",
+                "--pick-burst-level-db", "12",
+            ],
+            capture_output=True, text=True, check=True,
+        )
+        if "processors=1" not in endpoint_result.stdout:
+            raise AssertionError(f"Pick Burst controls did not enable one processor: {endpoint_result.stdout}")
+
+        zero_mix_result = subprocess.run(
+            [
+                str(executable), "render", str(source), str(zero_mix_output),
+                "--pick-burst-threshold-db", "-6",
+                "--pick-burst-decay-ms", "80",
+                "--pick-burst-power", "0",
+                "--pick-burst-tone-hz", "300",
+                "--pick-burst-mix", "0",
+                "--pick-burst-level-db", "-24",
+            ],
+            capture_output=True, text=True, check=True,
+        )
+        if "processors=1" not in zero_mix_result.stdout:
+            raise AssertionError(f"Pick Burst lower endpoints did not enable one processor: {zero_mix_result.stdout}")
+
+        def read_float_samples(path: Path) -> tuple[float, ...]:
+            data = path.read_bytes()
+            if len(data) < 44:
+                raise AssertionError(f"Pick Burst output is truncated: {path.name}")
+            header = struct.unpack("<4sI4s4sIHHIIHH4sI", data[:44])
+            if header[5:8] != (3, 1, sample_rate) or header[10] != 32:
+                raise AssertionError(f"Unexpected Pick Burst WAV format: {header}")
+            if len(data[44:]) != frames * 4:
+                raise AssertionError(f"Pick Burst changed frame count: {path.name}")
+            return struct.unpack("<" + "f" * frames, data[44:])
+
+        dry_values = read_float_samples(dry_output)
+        enabled_values = read_float_samples(enabled_output)
+        endpoint_values = read_float_samples(endpoint_output)
+        zero_mix_values = read_float_samples(zero_mix_output)
+        if not all(math.isfinite(value) for value in (*enabled_values, *endpoint_values)):
+            raise AssertionError("Pick Burst produced non-finite CLI output")
+        if max(abs(a - b) for a, b in zip(dry_values, enabled_values, strict=True)) < 1.0e-5:
+            raise AssertionError("Pick Burst did not generate output for the pick transients")
+        if max(abs(a - b) for a, b in zip(dry_values, endpoint_values, strict=True)) < 1.0e-5:
+            raise AssertionError("Pick Burst endpoint controls did not generate output")
+        if max(abs(a - b) for a, b in zip(dry_values, zero_mix_values, strict=True)) > 1.0e-7:
+            raise AssertionError("Pick Burst zero Mix did not preserve the dry signal")
+
+        for option, invalid in (
+            ("--pick-burst-threshold-db", "-48.1"),
+            ("--pick-burst-decay-ms", "79.9"),
+            ("--pick-burst-power", "1.01"),
+            ("--pick-burst-tone-hz", "299"),
+            ("--pick-burst-mix", "1.01"),
+            ("--pick-burst-level-db", "12.1"),
+        ):
+            rejected = subprocess.run(
+                [str(executable), "render", str(source), str(root / "rejected.wav"),
+                 option, invalid],
+                capture_output=True, text=True, check=False,
+            )
+            if rejected.returncode == 0 or "within" not in rejected.stderr:
+                raise AssertionError(
+                    f"Pick Burst CLI did not reject {option}={invalid}: "
+                    f"status={rejected.returncode}, stderr={rejected.stderr}"
+                )
+        print("Pick Burst offline CLI passed: default bypass, triggered burst, all six endpoint pairs, zero-Mix dry identity, and out-of-range rejection")
+
+
 def write_pcm24(path: Path, sample_rate: int, payload: bytes) -> None:
     header = struct.pack(
         "<4sI4s4sIHHIIHH4sI",
@@ -5272,6 +5377,7 @@ def main() -> None:
     parser.add_argument("--executable", type=Path, required=True)
     args = parser.parse_args()
     check_bass_attack_softener(args.executable.resolve())
+    check_pick_burst(args.executable.resolve())
     check_render(args.executable.resolve())
     check_convolution_reverb(args.executable.resolve())
     check_five_band_parametric_eq(args.executable.resolve())

@@ -107,6 +107,8 @@ constexpr std::array<std::string_view, 1U> kToneTiltParameters{"gain_db"};
 constexpr std::array<std::string_view, 6U> kBassAttackSoftenerParameters{
     "sensitivity", "softening", "tone_hz", "mix", "level_db",
     "smoothing_ms"};
+constexpr std::array<std::string_view, 6U> kPickBurstParameters{
+    "threshold_db", "decay_ms", "power", "tone_hz", "mix", "level_db"};
 constexpr std::array<std::string_view, 38U> kMultibandCompressorParameters{
     "low_mid_crossover_hz", "mid_high_crossover_hz", "crossover_slope",
     "auto_attack_release", "low_threshold_db", "low_ratio", "low_knee_db",
@@ -1059,6 +1061,36 @@ struct PresetGraphRuntime::Impl final {
                     return nullptr;
                 }
                 effect = std::make_unique<tabletfx::BassAttackSoftener>(
+                    sample_rate_hz, parameters);
+            } else if (stage.effect_id == "pick-burst") {
+                if (stage.effect_version != 1U ||
+                    stage.parameters.size() != kPickBurstParameters.size() ||
+                    !only_parameters(stage, kPickBurstParameters, error)) {
+                    if (error.empty()) {
+                        error = "Pick Burst requires a supported complete six-parameter state";
+                    }
+                    return nullptr;
+                }
+                tabletfx::PickBurstParameters parameters;
+                if (!parameter_value(stage, "threshold_db", -24.0,
+                                     -48.0, -6.0, parameters.threshold_db,
+                                     error) ||
+                    !parameter_value(stage, "decay_ms", 260.0,
+                                     80.0, 1200.0, parameters.decay_ms,
+                                     error) ||
+                    !parameter_value(stage, "power", 0.35,
+                                     0.0, 1.0, parameters.power, error) ||
+                    !parameter_value(stage, "tone_hz", 3000.0,
+                                     300.0, 12000.0, parameters.tone_hz,
+                                     error) ||
+                    !parameter_value(stage, "mix", 0.2,
+                                     0.0, 1.0, parameters.mix, error) ||
+                    !parameter_value(stage, "level_db", -6.0,
+                                     -24.0, 12.0, parameters.level_db,
+                                     error)) {
+                    return nullptr;
+                }
+                effect = std::make_unique<tabletfx::PickBurst>(
                     sample_rate_hz, parameters);
             } else if (stage.effect_id == "clean-boost") {
                 if (!only_parameters(stage, clean_boost_parameters, error)) return nullptr;

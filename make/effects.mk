@@ -599,6 +599,21 @@ test-bass-attack-softener:
 bench-bass-attack-softener:
 	$(PYTHON) scripts/run_cmake.py bench-bass-attack-softener
 
+.PHONY: test-pick-burst bench-pick-burst
+test-pick-burst:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_pick_burst_tests --test-filter '^tabletfx_pick_burst_tests$$' --verbose
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_offline --test-filter '^tabletfx_offline_cli_test$$' --verbose
+
+bench-pick-burst:
+	$(PYTHON) scripts/run_cmake.py bench-pick-burst
+
+.PHONY: web-test-pick-burst web-smoke-pick-burst
+web-test-pick-burst: test-pick-burst web-build
+	$(PYTHON) scripts/web.py test-pick-burst
+
+web-smoke-pick-burst:
+	$(PYTHON) scripts/web.py test-pick-burst
+
 .PHONY: test-porta-box424 bench-porta-box424
 test-porta-box424:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_porta_box424_tests --test-filter tabletfx_porta_box424_tests --verbose

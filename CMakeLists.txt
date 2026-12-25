@@ -114,6 +114,7 @@ add_library(tabletfx_core
     src/effects/barber_pole_phaser.cpp
     src/effects/acoustic_simulator.cpp
     src/effects/bass_attack_softener.cpp
+    src/effects/pick_burst.cpp
     src/effects/porta_box424.cpp
     src/effects/auto_swell_delay.cpp
     src/effects/shuffling_looper.cpp
@@ -660,6 +661,8 @@ target_link_libraries(tabletfx_acoustic_simulator_bench PRIVATE tabletfx_core)
 add_executable(tabletfx_bass_attack_softener_bench
     apps/bass_attack_softener_bench.cpp)
 target_link_libraries(tabletfx_bass_attack_softener_bench PRIVATE tabletfx_core)
+add_executable(tabletfx_pick_burst_bench apps/pick_burst_bench.cpp)
+target_link_libraries(tabletfx_pick_burst_bench PRIVATE tabletfx_core)
 
 add_executable(tabletfx_porta_box424_bench apps/porta_box424_bench.cpp)
 target_link_libraries(tabletfx_porta_box424_bench PRIVATE tabletfx_core)
@@ -1312,6 +1315,10 @@ add_test(NAME tabletfx_prime_global_eq_tests COMMAND tabletfx_prime_global_eq_te
     add_executable(tabletfx_bass_attack_softener_tests tests/test_bass_attack_softener.cpp)
     target_link_libraries(tabletfx_bass_attack_softener_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_bass_attack_softener_tests COMMAND tabletfx_bass_attack_softener_tests)
+
+    add_executable(tabletfx_pick_burst_tests tests/test_pick_burst.cpp)
+    target_link_libraries(tabletfx_pick_burst_tests PRIVATE tabletfx_core)
+    add_test(NAME tabletfx_pick_burst_tests COMMAND tabletfx_pick_burst_tests)
 
     add_executable(tabletfx_porta_box424_tests tests/test_porta_box424.cpp)
     target_link_libraries(tabletfx_porta_box424_tests PRIVATE tabletfx_core)

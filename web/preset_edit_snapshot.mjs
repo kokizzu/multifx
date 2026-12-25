@@ -85,7 +85,7 @@ function validateControllerAssignment(documentValue, assignment) {
 export function validateBrowserPresetControllerAssignments(documentValue) {
   if (!documentValue || documentValue.format !== "multifx.preset" ||
       !Number.isInteger(documentValue.schema_version) ||
-      documentValue.schema_version < 2 || documentValue.schema_version > 11 ||
+      documentValue.schema_version < 2 || documentValue.schema_version > 12 ||
       !Array.isArray(documentValue.stages) ||
       !Array.isArray(documentValue.controllers) || documentValue.controllers.length > 64) {
     throw new Error("Browser preset controller document is invalid.");
@@ -131,7 +131,7 @@ export function removeBrowserPresetControllerAssignment(documentValue, controlle
 export function insertBrowserPresetNamStage(documentValue, { stageId, asset }) {
   if (!documentValue || documentValue.format !== "multifx.preset" ||
       !Number.isInteger(documentValue.schema_version) ||
-      documentValue.schema_version < 7 || documentValue.schema_version > 11 ||
+      documentValue.schema_version < 7 || documentValue.schema_version > 12 ||
       !Array.isArray(documentValue.stages) ||
       !Array.isArray(documentValue.assets) ||
       !Array.isArray(documentValue.scenes) ||

@@ -32,8 +32,8 @@ test("every visible descriptor parameter has project-authored English and Indone
     effect.parameters.filter((parameter) => parameter.editorVisible));
   const labels = new Set(parameters.map((parameter) => parameterLocaleKey(parameter.label)));
 
-  assert.equal(parameters.length, 77);
-  assert.equal(labels.size, 53);
+  assert.equal(parameters.length, 83);
+  assert.equal(labels.size, 57);
   const missing = [];
   for (const key of labels) {
     if (typeof english[key] !== "string") missing.push(`en:${key}`);

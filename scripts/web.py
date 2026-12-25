@@ -388,6 +388,7 @@ def build_web() -> None:
         "_tf_chain_set_crisscross_delay",
         "_tf_chain_set_tesselator_delay",
         "_tf_chain_set_acoustic_simulator",
+        "_tf_chain_set_pick_burst",
         "_tf_chain_set_porta_box424",
         "_tf_chain_set_prime_eleven_reverb",
         "_tf_chain_set_reverse_reverb",
@@ -520,6 +521,7 @@ def build_web() -> None:
         str(ROOT / "src" / "effects" / "tesselator_delay.cpp"),
         str(ROOT / "src" / "effects" / "acoustic_simulator.cpp"),
         str(ROOT / "src" / "effects" / "bass_attack_softener.cpp"),
+        str(ROOT / "src" / "effects" / "pick_burst.cpp"),
         str(ROOT / "src" / "effects" / "porta_box424.cpp"),
         str(ROOT / "src" / "effects" / "reverse_reverb.cpp"),
         str(ROOT / "src" / "effects" / "barber_pole_phaser.cpp"),
@@ -2751,6 +2753,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                      tesselator_delay_only: bool = False,
                       acoustic_simulator_only: bool = False,
                       bass_attack_softener_only: bool = False,
+                      pick_burst_only: bool = False,
                       porta_box424_only: bool = False,
                       prime_eleven_reverb_only: bool = False,
                       spring_reverb_only: bool = False,
@@ -3708,6 +3711,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=acoustic-simulator"
         elif bass_attack_softener_only:
             url = base_url + "/web/index.html?selftest=bass-attack-softener"
+        elif pick_burst_only:
+            url = base_url + "/web/index.html?selftest=pick-burst"
         elif porta_box424_only:
             url = base_url + "/web/index.html?selftest=porta-box424"
         elif prime_eleven_reverb_only:
@@ -4236,6 +4241,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                 or pedal_compressor_sidechain_only
                 or optical_compressor_sidechain_only
                 or fet_compressor_sidechain_only
+                or pick_burst_only
                 or rhythm_tap_delay_only
                 or fractal_multitap_capacity_only
                 or fractal_flanger_lfo_random_only
@@ -4250,6 +4256,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                 post_test_report_key=(
                     "monoGuitarSynthArpeggiator"
                     if mono_guitar_synth_arpeggiator_only else
+                    "pickBurst"
+                    if pick_burst_only else
                     "multitapGlobalMix"
                     if fractal_multitap_capacity_only else "stereoTapeEcho"
                 ),
@@ -4693,6 +4701,7 @@ def main() -> None:
         "test-tesselator-delay",
         "test-acoustic-simulator",
         "test-bass-attack-softener",
+        "test-pick-burst",
         "test-poly-sustain",
         "test-porta-box424",
         "test-prime-eleven-reverb",
@@ -4892,6 +4901,8 @@ def main() -> None:
         browser_test(acoustic_simulator_only=True)
     elif action == "test-bass-attack-softener":
         browser_test(bass_attack_softener_only=True)
+    elif action == "test-pick-burst":
+        browser_test(pick_burst_only=True)
     elif action == "test-poly-sustain":
         browser_test(poly_sustain_only=True)
     elif action == "test-porta-box424":

@@ -79,6 +79,13 @@ void print_usage(const char* executable) {
                  " [--bass-attack-softener-mix 0..1]"
                  " [--bass-attack-softener-level-db -24..12]"
                  " [--bass-attack-softener-smoothing-ms 0..100]"
+                 " [--pick-burst-enabled on|off]"
+                 " [--pick-burst-threshold-db -48..-6]"
+                 " [--pick-burst-decay-ms 80..1200]"
+                 " [--pick-burst-power 0..1]"
+                 " [--pick-burst-tone-hz 300..12000]"
+                 " [--pick-burst-mix 0..1]"
+                 " [--pick-burst-level-db -24..12]"
                  " [--rhythm-tap-input-gain-db -24..12]"
                  " [--rhythm-tap-balance-percent -100..100]"
                  " [--mono-guitar-synth-waveform sine|triangle|saw|pulse|square|pwm|organ]"
@@ -707,6 +714,12 @@ int main(int argc, char** argv) {
         std::cerr << "Could not configure Bass Attack Softener before WASAPI startup.\n";
         return 1;
     }
+    if (options.selected_effect == WasapiLiveEffectId::pick_burst &&
+        !processor.configure_pick_burst(
+            options.pick_burst, options.pick_burst_enabled)) {
+        std::cerr << "Could not configure Pick Burst before WASAPI startup.\n";
+        return 1;
+    }
     if (options.selected_effect ==
             WasapiLiveEffectId::fractal_three_voice_synth &&
         !processor.configure_fractal_three_voice_synth(
@@ -1129,6 +1142,20 @@ int main(int argc, char** argv) {
                   << ", fixed_latency_frames="
                   << processor.bass_attack_softener_fixed_latency_frames();
     }
+    if (options.selected_effect == WasapiLiveEffectId::pick_burst) {
+        std::cout << ", threshold_db=" << options.pick_burst.threshold_db
+                  << ", decay_ms=" << options.pick_burst.decay_ms
+                  << ", power=" << options.pick_burst.power
+                  << ", tone_hz=" << options.pick_burst.tone_hz
+                  << ", mix=" << options.pick_burst.mix
+                  << ", level_db=" << options.pick_burst.level_db
+                  << ", enabled="
+                  << (options.pick_burst_enabled ? "yes" : "no")
+                  << ", effect_state_bytes="
+                  << processor.pick_burst_memory_bytes()
+                  << ", fixed_latency_frames="
+                  << processor.pick_burst_fixed_latency_frames();
+    }
     if (options.selected_effect ==
         WasapiLiveEffectId::convolution_reverb) {
         std::cout << ", ir_frames="
@@ -1382,6 +1409,8 @@ int main(int argc, char** argv) {
         tabletfx::audio::WasapiLiveEffectId::three_band_drive;
     const bool bass_attack_softener_selected = options.selected_effect ==
         tabletfx::audio::WasapiLiveEffectId::bass_attack_softener;
+    const bool pick_burst_selected = options.selected_effect ==
+        tabletfx::audio::WasapiLiveEffectId::pick_burst;
     const bool tesselator_delay_selected = options.selected_effect ==
         tabletfx::audio::WasapiLiveEffectId::tesselator_delay;
     const bool poly_sustain_selected = options.selected_effect ==
@@ -1620,6 +1649,8 @@ int main(int argc, char** argv) {
     bool bass_attack_softener_bypass_key_pressed = false;
     bool bass_attack_softener_enabled =
         options.bass_attack_softener_enabled;
+    bool pick_burst_bypass_key_pressed = false;
+    bool pick_burst_enabled = options.pick_burst_enabled;
     bool tesselator_space_pressed = false;
     bool poly_sustain_space_pressed = false;
     bool poly_pitch_left_pressed = false;
@@ -1678,6 +1709,13 @@ int main(int argc, char** argv) {
     if (bass_attack_softener_selected) {
         std::cout << "Bass Attack Softener is "
                   << (options.bass_attack_softener_enabled
+                          ? "active"
+                          : "bypassed by default")
+                  << ". Press B to toggle with a 256-frame wet transition.\n";
+    }
+    if (pick_burst_selected) {
+        std::cout << "Pick Burst is "
+                  << (options.pick_burst_enabled
                           ? "active"
                           : "bypassed by default")
                   << ". Press B to toggle with a 256-frame wet transition.\n";
@@ -2051,6 +2089,23 @@ int main(int argc, char** argv) {
             }
             bass_attack_softener_bypass_key_pressed =
                 current_bypass_key_pressed;
+        }
+        if (pick_burst_selected) {
+            const bool current_bypass_key_pressed =
+                (GetAsyncKeyState('B') & 0x8000) != 0;
+            if (current_bypass_key_pressed &&
+                !pick_burst_bypass_key_pressed) {
+                const bool requested_enabled = !pick_burst_enabled;
+                if (processor.set_pick_burst_enabled(requested_enabled)) {
+                    pick_burst_enabled = requested_enabled;
+                    std::cout << "Pick Burst "
+                              << (pick_burst_enabled
+                                      ? "enabled"
+                                      : "bypassed")
+                              << ".\n";
+                }
+            }
+            pick_burst_bypass_key_pressed = current_bypass_key_pressed;
         }
         if (nam_amp_selected) {
             const bool current_bypass_key_pressed =

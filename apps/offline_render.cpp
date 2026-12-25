@@ -49,6 +49,7 @@
 #include "tabletfx/effects/guitar_graphic_eq.hpp"
 #include "tabletfx/effects/bass_graphic_eq.hpp"
 #include "tabletfx/effects/bass_attack_softener.hpp"
+#include "tabletfx/effects/pick_burst.hpp"
 #include "tabletfx/effects/shelf_tilt_eq.hpp"
 #include "tabletfx/effects/high_gain_distortion.hpp"
 #include "tabletfx/effects/mid_overdrive.hpp"
@@ -264,6 +265,8 @@ struct Options {
     std::array<float, tabletfx::BassGraphicEQ::kMaximumBands> bass_graphic_eq_gains{};
     bool bass_attack_softener_enabled = false;
     tabletfx::BassAttackSoftenerParameters bass_attack_softener{};
+    bool pick_burst_enabled = false;
+    tabletfx::PickBurstParameters pick_burst{};
     bool shelf_tilt_eq_enabled = false;
     tabletfx::ShelfTiltMode shelf_tilt_eq_mode = tabletfx::ShelfTiltMode::LowShelf;
     float shelf_tilt_eq_frequency_hz = 200.0F;
@@ -777,6 +780,10 @@ Options parse_options(int argc, char** argv, int first) {
         }
         if (key == "--bass-attack-softener") {
             options.bass_attack_softener_enabled = true;
+            continue;
+        }
+        if (key == "--pick-burst") {
+            options.pick_burst_enabled = true;
             continue;
         }
         if (key == "--shelf-tilt-eq") {
@@ -3996,6 +4003,54 @@ Options parse_options(int argc, char** argv, int first) {
             options.bass_attack_softener.smoothing_ms = value;
             options.bass_attack_softener_enabled = true;
         }
+        else if (key == "--pick-burst-threshold-db") {
+            if (value < -48.0F || value > -6.0F) {
+                throw std::invalid_argument(
+                    "Pick Burst threshold must be within -48..-6 dBFS");
+            }
+            options.pick_burst.threshold_db = value;
+            options.pick_burst_enabled = true;
+        }
+        else if (key == "--pick-burst-decay-ms") {
+            if (value < 80.0F || value > 1200.0F) {
+                throw std::invalid_argument(
+                    "Pick Burst decay must be within 80..1200 ms");
+            }
+            options.pick_burst.decay_ms = value;
+            options.pick_burst_enabled = true;
+        }
+        else if (key == "--pick-burst-power") {
+            if (value < 0.0F || value > 1.0F) {
+                throw std::invalid_argument(
+                    "Pick Burst power must be within 0..1");
+            }
+            options.pick_burst.power = value;
+            options.pick_burst_enabled = true;
+        }
+        else if (key == "--pick-burst-tone-hz") {
+            if (value < 300.0F || value > 12000.0F) {
+                throw std::invalid_argument(
+                    "Pick Burst tone must be within 300..12000 Hz");
+            }
+            options.pick_burst.tone_hz = value;
+            options.pick_burst_enabled = true;
+        }
+        else if (key == "--pick-burst-mix") {
+            if (value < 0.0F || value > 1.0F) {
+                throw std::invalid_argument(
+                    "Pick Burst mix must be within 0..1");
+            }
+            options.pick_burst.mix = value;
+            options.pick_burst_enabled = true;
+        }
+        else if (key == "--pick-burst-level-db") {
+            if (value < -24.0F || value > 12.0F) {
+                throw std::invalid_argument(
+                    "Pick Burst level must be within -24..12 dB");
+            }
+            options.pick_burst.level_db = value;
+            options.pick_burst_enabled = true;
+        }
         else if (key == "--room-size-percent") {
             if (value < 50.0F || value > 100.0F) {
                 throw std::invalid_argument("Room Size scale must be within 50..100 percent");
@@ -5077,6 +5132,10 @@ std::vector<std::unique_ptr<tabletfx::Effect>> make_effects(const Options& optio
     if (options.bass_attack_softener_enabled) {
         effects.push_back(std::make_unique<tabletfx::BassAttackSoftener>(
             static_cast<float>(sample_rate), options.bass_attack_softener));
+    }
+    if (options.pick_burst_enabled) {
+        effects.push_back(std::make_unique<tabletfx::PickBurst>(
+            static_cast<float>(sample_rate), options.pick_burst));
     }
     if (options.shelf_tilt_eq_enabled) {
         effects.push_back(std::make_unique<tabletfx::ShelfTiltEQ>(
@@ -7640,6 +7699,10 @@ void print_usage() {
                  " [--bass-attack-softener-softening 0..1] [--bass-attack-softener-tone-hz 800..18000]"
                  " [--bass-attack-softener-mix 0..1] [--bass-attack-softener-level-db -24..12]"
                  " [--bass-attack-softener-smoothing-ms 0..100]\n"
+              << "                 [--pick-burst] [--pick-burst-threshold-db -48..-6]"
+                 " [--pick-burst-decay-ms 80..1200] [--pick-burst-power 0..1]"
+                 " [--pick-burst-tone-hz 300..12000] [--pick-burst-mix 0..1]"
+                 " [--pick-burst-level-db -24..12]\n"
               << "                 [--shelf-tilt-eq] [--shelf-tilt-mode low-shelf|high-shelf|tilt|tone-tilt]"
                  " [--shelf-tilt-frequency-hz Hz] [--shelf-tilt-gain-db dB]\n"
               << "                 [--room-reverb] [--room-size small|large] [--room-size-percent 50..100] [--room-decay-s 0.15..8]"

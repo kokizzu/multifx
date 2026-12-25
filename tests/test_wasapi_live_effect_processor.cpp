@@ -13163,7 +13163,271 @@ bool test_bass_attack_softener_windows_route_with_local_di() {
                   "live Bass Attack Softener callback remains healthy after timing");
 }
 
+bool test_pick_burst_windows_option_parser() {
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveHostOptions;
+    using tabletfx::audio::parse_wasapi_live_effect_id;
+    using tabletfx::audio::parse_wasapi_live_host_options;
+    using tabletfx::audio::wasapi_live_effect_id;
+
+    WasapiLiveEffectId id = WasapiLiveEffectId::peak_limiter;
+    WasapiLiveHostOptions defaults;
+    std::string error;
+    constexpr std::array<std::string_view, 0U> no_arguments{};
+    if (!expect(parse_wasapi_live_effect_id("pick-burst", id) &&
+                    wasapi_live_effect_id(id) == "pick-burst" &&
+                    parse_wasapi_live_host_options(
+                        no_arguments, defaults, error) &&
+                    !defaults.pick_burst_enabled &&
+                    defaults.pick_burst.threshold_db == -24.0F &&
+                    defaults.pick_burst.decay_ms == 260.0F &&
+                    defaults.pick_burst.power == 0.35F &&
+                    defaults.pick_burst.tone_hz == 3000.0F &&
+                    defaults.pick_burst.mix == 0.2F &&
+                    defaults.pick_burst.level_db == -6.0F,
+                "Pick Burst stable ID and disabled defaults match effect controls")) {
+        return false;
+    }
+
+    constexpr std::array<std::string_view, 16U> minimum{
+        "--effect", "pick-burst", "--pick-burst-enabled", "off",
+        "--pick-burst-threshold-db", "-48", "--pick-burst-decay-ms", "80",
+        "--pick-burst-power", "0", "--pick-burst-tone-hz", "300",
+        "--pick-burst-mix", "0", "--pick-burst-level-db", "-24"};
+    constexpr std::array<std::string_view, 16U> maximum{
+        "--effect", "pick-burst", "--pick-burst-enabled", "on",
+        "--pick-burst-threshold-db", "-6", "--pick-burst-decay-ms", "1200",
+        "--pick-burst-power", "1", "--pick-burst-tone-hz", "12000",
+        "--pick-burst-mix", "1", "--pick-burst-level-db", "12"};
+    WasapiLiveHostOptions low;
+    WasapiLiveHostOptions high;
+    if (!expect(parse_wasapi_live_host_options(minimum, low, error) &&
+                    parse_wasapi_live_host_options(maximum, high, error) &&
+                    !low.pick_burst_enabled && high.pick_burst_enabled &&
+                    low.pick_burst.threshold_db == -48.0F &&
+                    low.pick_burst.decay_ms == 80.0F &&
+                    low.pick_burst.power == 0.0F &&
+                    low.pick_burst.tone_hz == 300.0F &&
+                    low.pick_burst.mix == 0.0F &&
+                    low.pick_burst.level_db == -24.0F &&
+                    high.pick_burst.threshold_db == -6.0F &&
+                    high.pick_burst.decay_ms == 1200.0F &&
+                    high.pick_burst.power == 1.0F &&
+                    high.pick_burst.tone_hz == 12000.0F &&
+                    high.pick_burst.mix == 1.0F &&
+                    high.pick_burst.level_db == 12.0F,
+                "Windows host accepts all six inclusive Pick Burst bounds")) {
+        return false;
+    }
+
+    constexpr std::array<std::array<std::string_view, 4U>, 6U> invalid{{
+        {{"--effect", "pick-burst", "--pick-burst-threshold-db", "-48.1"}},
+        {{"--effect", "pick-burst", "--pick-burst-decay-ms", "79.9"}},
+        {{"--effect", "pick-burst", "--pick-burst-power", "1.01"}},
+        {{"--effect", "pick-burst", "--pick-burst-tone-hz", "12000.1"}},
+        {{"--effect", "pick-burst", "--pick-burst-mix", "-0.01"}},
+        {{"--effect", "pick-burst", "--pick-burst-level-db", "12.1"}},
+    }};
+    for (const auto& arguments : invalid) {
+        if (parse_wasapi_live_host_options(arguments, high, error)) {
+            return expect(false,
+                          "reject each out-of-range Pick Burst control");
+        }
+    }
+    constexpr std::array<std::string_view, 4U> non_finite{
+        "--effect", "pick-burst", "--pick-burst-mix", "nan"};
+    constexpr std::array<std::string_view, 4U> invalid_toggle{
+        "--effect", "pick-burst", "--pick-burst-enabled", "maybe"};
+    constexpr std::array<std::string_view, 4U> wrong_effect{
+        "--effect", "peak-limiter", "--pick-burst-power", "0.5"};
+    constexpr std::array<std::string_view, 3U> missing_value{
+        "--effect", "pick-burst", "--pick-burst-tone-hz"};
+    return expect(!parse_wasapi_live_host_options(non_finite, high, error) &&
+                      !parse_wasapi_live_host_options(invalid_toggle, high, error) &&
+                      !parse_wasapi_live_host_options(wrong_effect, high, error) &&
+                      !parse_wasapi_live_host_options(missing_value, high, error),
+                  "reject non-finite, invalid enable, mismatched, and missing values");
+}
+
+bool test_pick_burst_windows_route_with_local_di() {
+    using tabletfx::PickBurst;
+    using tabletfx::PickBurstParameters;
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveEffectProcessor;
+    using tabletfx::audio::WasapiRuntimeInfo;
+
+    std::vector<float> guitar_samples;
+    bool fixture_found = false;
+    if (!load_guitar_techs_fixture(guitar_samples, fixture_found) ||
+        !fixture_found || guitar_samples.size() < 256U) {
+        return expect(false,
+                      "load existing local Guitar-TECHS stereo DI for Pick Burst WASAPI test");
+    }
+
+    PickBurstParameters parameters;
+    parameters.threshold_db = -48.0F;
+    parameters.decay_ms = 1200.0F;
+    parameters.power = 1.0F;
+    parameters.tone_hz = 3000.0F;
+    parameters.mix = 1.0F;
+    parameters.level_db = 0.0F;
+
+    WasapiLiveEffectProcessor wrong_route(WasapiLiveEffectId::peak_limiter);
+    WasapiLiveEffectProcessor low_rate(WasapiLiveEffectId::pick_burst);
+    PickBurstParameters too_high_tone = parameters;
+    too_high_tone.tone_hz = 4000.0F;
+    constexpr WasapiRuntimeInfo low_runtime{8000U, 64U, 1U, 1U};
+    if (!expect(!wrong_route.configure_pick_burst(parameters) &&
+                    low_rate.configure_pick_burst(too_high_tone) &&
+                    !low_rate.configure_runtime(low_runtime),
+                "reject wrong effect and tone above sample-rate ceiling")) {
+        return false;
+    }
+
+    WasapiLiveEffectProcessor processor(WasapiLiveEffectId::pick_burst);
+    constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+    if (!expect(!processor.set_pick_burst_enabled(true) &&
+                    processor.configure_pick_burst(parameters) &&
+                    processor.configure_runtime(runtime) &&
+                    processor.ready() &&
+                    processor.pick_burst_memory_bytes() == sizeof(PickBurst) &&
+                    processor.pick_burst_fixed_latency_frames() == 0U,
+                "prepare default-bypassed Pick Burst with bounded state and zero algorithmic latency")) {
+        return false;
+    }
+
+    std::array<float, 256U> input{};
+    std::array<float, 256U> output{};
+    bool bypass_identity = true;
+    for (std::size_t offset = 0U;
+         offset + input.size() <= guitar_samples.size();
+         offset += input.size()) {
+        std::copy_n(guitar_samples.begin() +
+                        static_cast<std::ptrdiff_t>(offset),
+                    input.size(), input.begin());
+        WasapiLiveEffectProcessor::process_callback(
+            &processor, input.data(), 2U, output.data(), 2U, 128U);
+        for (std::size_t sample = 0U; sample < input.size(); ++sample) {
+            bypass_identity = bypass_identity && output[sample] == input[sample];
+        }
+    }
+    if (!expect(bypass_identity && !processor.callback_failed(),
+                "default-off Pick Burst preserves prerecorded stereo DI exactly")) {
+        return false;
+    }
+
+    std::array<float, 256U> continuity_input{};
+    double loudest_energy = 0.0;
+    for (std::size_t offset = 0U;
+         offset + continuity_input.size() <= guitar_samples.size();
+         offset += continuity_input.size()) {
+        double energy = 0.0;
+        for (std::size_t sample = 0U; sample < continuity_input.size(); ++sample) {
+            const double value = guitar_samples[offset + sample];
+            energy += value * value;
+        }
+        if (energy > loudest_energy) {
+            loudest_energy = energy;
+            std::copy_n(guitar_samples.begin() +
+                            static_cast<std::ptrdiff_t>(offset),
+                        continuity_input.size(), continuity_input.begin());
+        }
+    }
+    const double input_rms = std::sqrt(
+        loudest_energy / static_cast<double>(continuity_input.size()));
+    if (!expect(input_rms > 1.0e-4,
+                "local guitar DI contains an audible block for transition checks")) {
+        return false;
+    }
+
+    bool finite_output = true;
+    double changed_energy = 0.0;
+    auto process_continuity_block = [&]() {
+        std::copy(continuity_input.begin(), continuity_input.end(), input.begin());
+        WasapiLiveEffectProcessor::process_callback(
+            &processor, input.data(), 2U, output.data(), 2U, 128U);
+        double energy = 0.0;
+        for (const float sample : output) {
+            finite_output = finite_output && std::isfinite(sample);
+            energy += static_cast<double>(sample) * sample;
+        }
+        return energy;
+    };
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    if (!expect(processor.set_pick_burst_enabled(true),
+                "queue Pick Burst enable after runtime preparation")) {
+        return false;
+    }
+    for (std::size_t callback = 0U; callback < 4U; ++callback) {
+        if (process_continuity_block() <= input_rms * input_rms * 2.56) {
+            return expect(false, "Pick Burst enable transition has no silent block");
+        }
+    }
+    for (std::size_t offset = 0U;
+         offset + input.size() <= guitar_samples.size();
+         offset += input.size()) {
+        std::copy_n(guitar_samples.begin() +
+                        static_cast<std::ptrdiff_t>(offset),
+                    input.size(), input.begin());
+        WasapiLiveEffectProcessor::process_callback(
+            &processor, input.data(), 2U, output.data(), 2U, 128U);
+        for (std::size_t sample = 0U; sample < output.size(); ++sample) {
+            finite_output = finite_output && std::isfinite(output[sample]);
+            const double difference =
+                static_cast<double>(output[sample]) - input[sample];
+            changed_energy += difference * difference;
+        }
+    }
+    if (!expect(processor.set_pick_burst_enabled(false),
+                "queue Pick Burst bypass")) {
+        return false;
+    }
+    for (std::size_t callback = 0U; callback < 4U; ++callback) {
+        if (process_continuity_block() <= input_rms * input_rms * 2.56) {
+            return expect(false, "Pick Burst bypass transition has no silent block");
+        }
+    }
+    const std::size_t allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    if (!expect(finite_output && changed_energy > 1.0e-8 &&
+                    allocations_before == allocations_after &&
+                    !processor.callback_failed(),
+                "Pick Burst processes finite local DI audibly without callback allocations")) {
+        return false;
+    }
+
+    if (!processor.set_pick_burst_enabled(true)) return false;
+    for (std::size_t callback = 0U; callback < 4U; ++callback) {
+        (void)process_continuity_block();
+    }
+    const auto started = std::chrono::steady_clock::now();
+    for (std::size_t callback = 0U; callback < 256U; ++callback) {
+        WasapiLiveEffectProcessor::process_callback(
+            &processor, continuity_input.data(), 2U,
+            output.data(), 2U, 128U);
+    }
+    const double mean_callback_us =
+        std::chrono::duration<double, std::micro>(
+            std::chrono::steady_clock::now() - started).count() / 256.0;
+    constexpr double callback_budget_us = 128.0 * 1000000.0 / 48000.0;
+    std::printf(
+        "WASAPI_PICK_BURST_PERF block_frames=128 state_bytes=%zu fixed_latency_frames=0 mean_callback_us=%.3f callback_budget_percent=%.5f\n",
+        processor.pick_burst_memory_bytes(), mean_callback_us,
+        100.0 * mean_callback_us / callback_budget_us);
+    return expect(!processor.callback_failed(),
+                  "Pick Burst callback remains healthy after timing");
+}
+
 int main(int argc, char** argv) {
+    if (argc == 2 && std::string_view(argv[1]) == "--pick-burst-only") {
+        if (!test_pick_burst_windows_option_parser() ||
+            !test_pick_burst_windows_route_with_local_di()) {
+            return 1;
+        }
+        std::puts("PICK_BURST_WINDOWS_TEST_PASS");
+        return 0;
+    }
     if (argc == 2 &&
         std::string_view(argv[1]) == "--bass-attack-softener-only") {
         if (!test_bass_attack_softener_windows_option_parser() ||
@@ -15110,6 +15374,8 @@ int main(int argc, char** argv) {
 
     if (!expect(measure_output_eq_callback_budget(),
                 "measure active output EQ callback budget")) return 1;
+    if (!test_pick_burst_windows_option_parser()) return 1;
+    if (!test_pick_burst_windows_route_with_local_di()) return 1;
     if (!test_multi_delay_live_callback()) return 1;
     if (!test_plex_delay_live_callback()) return 1;
     if (!test_room_reverb_live_callback()) return 1;

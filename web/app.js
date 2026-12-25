@@ -559,6 +559,7 @@ const EFFECT_NAMES = [
   "Reel Distorted · project-authored tape-colour drive",
   "Brit Viceroy · project-authored drive",
   "Bass Attack Softener · project-authored transient and tone shaping",
+  "Pick Burst · project-authored triggered noise burst",
 ];
 const phaseInvertByEffect = new Uint8Array(EFFECT_NAMES.length);
 const blockMixPercentByEffect = new Uint8Array(EFFECT_NAMES.length).fill(100);
@@ -809,6 +810,7 @@ const DEFAULT_PARAMETERS = {
   tesselatorDelay: [250, 250, 1, 0, 0, 0, 100, 0, 20, 20000, 0, 0, 0, 5],
   acousticSimulator: [0, 2, -3, 2, 0.75, 0, 10],
   bassAttackSoftener: [1.5, 0.45, 4500, 0.5, 0, 10],
+  pickBurst: [-24, 260, 0.35, 3000, 0.2, -6],
   portaBox424: [8, 4, 0, 0, 0],
   primeElevenReverb: [3, 0.55, 20, 0.25, 1],
   reverseReverb: [0.28, 0.55, 0.62, 0, 0.38, 4, 0.35, 0.18, 11500, 80, 0],
@@ -3455,6 +3457,53 @@ for (const control of Object.values(bassAttackSoftenerControls)) {
   control.addEventListener(control.type === "range" ? "input" : "change",
     updateBassAttackSoftener);
 }
+
+const pickBurstControls = {
+  thresholdDb: document.querySelector("#pick-burst-threshold-db"),
+  decayMs: document.querySelector("#pick-burst-decay-ms"),
+  powerPercent: document.querySelector("#pick-burst-power-percent"),
+  toneHz: document.querySelector("#pick-burst-tone-hz"),
+  mixPercent: document.querySelector("#pick-burst-mix-percent"),
+  levelDb: document.querySelector("#pick-burst-level-db"),
+};
+function updatePickBurst(post = true) {
+  const c = pickBurstControls;
+  const values = [Number(c.thresholdDb.value), Number(c.decayMs.value),
+    Number(c.powerPercent.value) / 100, Number(c.toneHz.value),
+    Number(c.mixPercent.value) / 100, Number(c.levelDb.value)];
+  DEFAULT_PARAMETERS.pickBurst = values;
+  const labels = [
+    [c.thresholdDb, `${Number(c.thresholdDb.value).toFixed(1)} dBFS`],
+    [c.decayMs, `${Math.round(Number(c.decayMs.value))} ms`],
+    [c.powerPercent, `${Math.round(Number(c.powerPercent.value))}%`],
+    [c.toneHz, `${Math.round(Number(c.toneHz.value))} Hz`],
+    [c.mixPercent, `${Math.round(Number(c.mixPercent.value))}%`],
+    [c.levelDb, `${Number(c.levelDb.value).toFixed(1)} dB`],
+  ];
+  for (const [control, label] of labels) {
+    control.parentElement.querySelector("output").textContent = label;
+  }
+  if (post && workletNode) {
+    workletNode.port.postMessage({ type: "pick-burst", value: values });
+  }
+}
+function setPickBurstUi(values, post = true) {
+  if (!Array.isArray(values) || values.length !== 6 ||
+      values.some((value) => typeof value !== "number" || !Number.isFinite(value))) {
+    throw new Error("Pick Burst UI requires all six finite controls.");
+  }
+  const displayValues = [values[0], values[1], values[2] * 100, values[3],
+    values[4] * 100, values[5]];
+  Object.values(pickBurstControls).forEach((control, index) => {
+    control.value = String(displayValues[index]);
+  });
+  updatePickBurst(post);
+}
+for (const control of Object.values(pickBurstControls)) {
+  control.addEventListener(control.type === "range" ? "input" : "change",
+    updatePickBurst);
+}
+updatePickBurst(false);
 
 const portaBox424Controls = {
   gain1Db: document.querySelector("#porta-box424-gain1"),
@@ -6903,6 +6952,250 @@ async function runAcousticSimulatorBrowserSmokeTest(reference, captureView, capt
   }
 }
 
+async function runPickBurstBrowserSmokeTest(reference, captureView, captureBuffer) {
+  await processorReady;
+  const effectRows = Array.from(document.querySelectorAll(".effect-row"));
+  if (!workletNode || !decodedAudio || !audioContext ||
+      decodedAudio.numberOfChannels !== 2 || decodedAudio.sampleRate !== 48000 ||
+      reference.channels !== 2 || reference.samples.length !== reference.frames * 2) {
+    throw new Error("Pick Burst smoke requires local stereo prerecorded guitar DI at 48 kHz.");
+  }
+  if (EFFECT_NAMES.length !== 168 || effectRows.length !== 168 ||
+      effectMemory.length !== 168) {
+    throw new Error(`Effect registry mismatch: names=${EFFECT_NAMES.length}, rows=${effectRows.length}, wasm=${effectMemory.length}.`);
+  }
+  const pickerIds = effectRows.map((entry) =>
+    Number(entry.querySelector("[data-effect]")?.dataset.effect));
+  const row = document.querySelector('[data-effect="167"]')?.closest(".effect-row");
+  const checkbox = row?.querySelector("[data-effect]");
+  if (pickerIds.some((id, index) => id !== index) || !row ||
+      row.dataset.category !== "special" ||
+      row.querySelector(".effect-number")?.textContent.trim() !== "168" ||
+      row.querySelector(".effect-category-tag")?.textContent.trim() !== "Special" ||
+      checkbox?.checked || checkbox?.defaultChecked || effectMemory[167] < 1) {
+    throw new Error("Pick Burst must be disabled as Special ID 167/display 168 with prepared WASM state.");
+  }
+
+  const previousEffects = Array.from(document.querySelectorAll("[data-effect]"),
+    (box) => box.checked);
+  const previousControls = Object.fromEntries(
+    Object.entries(pickBurstControls).map(([name, control]) => [name, control.value]),
+  );
+  const previousParameters = [...DEFAULT_PARAMETERS.pickBurst];
+  const previousCategory = effectCategoryFilter.value;
+  const capture = async (label) => {
+    await waitForBrowserSmokeWorkletBarrier();
+    await stopBrowserSmokePlaybackAndWait();
+    playbackOffset = 0;
+    playTask = startPlayback({
+      resetChain: false,
+      alignSourceStartOnQuantum: true,
+      beforeSourceScheduled: () => waitForBrowserSmokeCaptureReset(captureView),
+    });
+    playTask.catch((error) => setAudioStatus(error.message || String(error), "error"));
+    await Promise.race([
+      playTask,
+      new Promise((_, reject) => setTimeout(
+        () => reject(new Error(`Timed out starting ${label} from local guitar DI.`)),
+        5000,
+      )),
+    ]);
+    await waitForCapture(captureView, reference.samples.length);
+    await stopBrowserSmokePlaybackAndWait();
+    return new Float32Array(captureBuffer).slice(0, reference.samples.length);
+  };
+  const difference = (left, right) => {
+    let peak = 0;
+    let squares = 0;
+    for (let index = 0; index < left.length; index += 1) {
+      if (!Number.isFinite(left[index])) throw new Error(`Non-finite capture at sample ${index}.`);
+      const delta = left[index] - right[index];
+      peak = Math.max(peak, Math.abs(delta));
+      squares += delta * delta;
+    }
+    return { peak, rms: Math.sqrt(squares / Math.max(1, left.length)) };
+  };
+  const peak = (samples) => {
+    let result = 0;
+    for (const sample of samples) result = Math.max(result, Math.abs(sample));
+    return result;
+  };
+  let sourcePeak = 0;
+  for (let channel = 0; channel < decodedAudio.numberOfChannels; channel += 1) {
+    sourcePeak = Math.max(sourcePeak, peak(decodedAudio.getChannelData(channel)));
+  }
+  const setEnabled = (enabled) => {
+    checkbox.checked = enabled;
+    workletNode.port.postMessage({ type: "enable", index: 167, value: enabled });
+  };
+  const captureScheduledToggle = async (enabled) => {
+    const switchFrame = Math.min(16384, reference.frames - 384);
+    if (switchFrame < 512) {
+      throw new Error("Local guitar DI is too short for an in-play Pick Burst toggle check.");
+    }
+    setEnabled(!enabled);
+    await waitForBrowserSmokeWorkletBarrier();
+    await stopBrowserSmokePlaybackAndWait();
+    playbackOffset = 0;
+    const nodeAtStart = workletNode;
+    let scheduledAck;
+    let appliedAck;
+    const waitForToggle = (type) => new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        workletNode.port.removeEventListener("message", listener);
+        reject(new Error(`Timed out waiting for Pick Burst ${type}.`));
+      }, 5000);
+      const listener = (event) => {
+        if (event.data?.type !== type || event.data.index !== 167) return;
+        clearTimeout(timeout);
+        workletNode.port.removeEventListener("message", listener);
+        resolve(event.data);
+      };
+      workletNode.port.addEventListener("message", listener);
+    });
+    playTask = startPlayback({
+      resetChain: false,
+      alignSourceStartOnQuantum: true,
+      beforeSourceScheduled: async () => {
+        const reset = waitForBrowserSmokeCaptureReset(captureView);
+        scheduledAck = waitForToggle("test-effect-enable-scheduled");
+        appliedAck = waitForToggle("test-effect-enable-applied");
+        workletNode.port.postMessage({
+          type: "test-enable-at-capture-sample",
+          index: 167,
+          value: enabled,
+          sampleCount: switchFrame * reference.channels,
+        });
+        await reset;
+      },
+    });
+    playTask.catch((error) => setAudioStatus(error.message || String(error), "error"));
+    await Promise.race([
+      playTask,
+      new Promise((_, reject) => setTimeout(
+        () => reject(new Error("Timed out starting Pick Burst transition playback.")),
+        5000,
+      )),
+    ]);
+    await waitForCapture(captureView, reference.samples.length);
+    await stopBrowserSmokePlaybackAndWait();
+    const scheduled = await scheduledAck;
+    const applied = await appliedAck;
+    const sampleCount = switchFrame * reference.channels;
+    if (scheduled.sampleCount !== sampleCount || !applied.accepted ||
+        applied.enabled !== enabled || applied.captureSampleCount !== sampleCount ||
+        applied.scheduledSampleCount !== sampleCount) {
+      throw new Error(`Pick Burst toggle missed its exact playback boundary: ${JSON.stringify({ scheduled, applied })}.`);
+    }
+    const samples = new Float32Array(captureBuffer).slice(0, reference.samples.length);
+    let silentAudibleBlocks = 0;
+    for (let frame = switchFrame - 512; frame < switchFrame + 512; frame += 128) {
+      let sourceSquares = 0;
+      let outputSquares = 0;
+      const start = Math.max(0, frame);
+      const end = Math.min(frame + 128, reference.frames);
+      for (let currentFrame = start; currentFrame < end; currentFrame += 1) {
+        for (let channel = 0; channel < reference.channels; channel += 1) {
+          const index = currentFrame * reference.channels + channel;
+          sourceSquares += reference.samples[index] ** 2;
+          outputSquares += samples[index] ** 2;
+        }
+      }
+      const count = Math.max(1, (end - start) * reference.channels);
+      const sourceRms = Math.sqrt(sourceSquares / count);
+      const outputRms = Math.sqrt(outputSquares / count);
+      if (sourceRms > 1e-4 && outputRms < Math.max(1e-5, sourceRms * 1e-3)) {
+        silentAudibleBlocks += 1;
+      }
+    }
+    if (silentAudibleBlocks !== 0 ||
+        samples.some((sample) => !Number.isFinite(sample)) ||
+        workletNode !== nodeAtStart) {
+      throw new Error(`Pick Burst ${enabled ? "enable" : "bypass"} introduced silence, non-finite output, or a Worklet restart (${silentAudibleBlocks} silent blocks).`);
+    }
+    return {
+      enabled,
+      requestedFrame: switchFrame,
+      appliedFrame: applied.captureSampleCount / reference.channels,
+      silentAudibleBlocks,
+      sameWorklet: workletNode === nodeAtStart,
+    };
+  };
+
+  try {
+    effectCategoryFilter.value = "special";
+    updateEffectBrowser();
+    if (row.hidden || row.style.display === "none") {
+      throw new Error("Special category filtering hid Pick Burst.");
+    }
+    for (const [index, box] of Array.from(
+      document.querySelectorAll("[data-effect]"),
+    ).entries()) {
+      box.checked = false;
+      workletNode.port.postMessage({ type: "enable", index, value: false });
+    }
+    await waitForBrowserSmokeWorkletBarrier(false);
+    setPickBurstUi([-36, 700, 0.9, 6000, 1, 0]);
+    const dry = await capture("Pick Burst dry-path baseline");
+    setEnabled(true);
+    const enabledState = await waitForBrowserSmokeWorkletBarrier(undefined, 167);
+    if (!enabledState.effectEnabled) {
+      throw new Error(`Pick Burst enable did not reach the WASM chain: ${JSON.stringify(enabledState)}.`);
+    }
+    const wet = await capture("Pick Burst enabled playback");
+    const enabledDifference = difference(wet, dry);
+    if (enabledDifference.peak < 1e-4 || enabledDifference.rms < 1e-6) {
+      throw new Error(`Pick Burst did not trigger on the local guitar DI: ${JSON.stringify({ ...enabledDifference, sourcePeak, dryPeak: peak(dry), wetPeak: peak(wet), inputPeakAfterDry: enabledState.inputPeak })}.`);
+    }
+    setPickBurstUi([-36, 700, 0.9, 6000, 0, 0]);
+    const zeroMix = await capture("Pick Burst zero-Mix identity");
+    const zeroMixDifference = difference(zeroMix, dry);
+    if (zeroMixDifference.peak > 1e-6) {
+      throw new Error(`Pick Burst zero Mix changed the local dry path: ${JSON.stringify(zeroMixDifference)}.`);
+    }
+    setPickBurstUi([-36, 700, 0.9, 6000, 1, 0]);
+    setEnabled(false);
+    const bypass = await capture("Pick Burst bypass identity");
+    const bypassDifference = difference(bypass, dry);
+    if (bypassDifference.peak > 1e-6) {
+      throw new Error(`Pick Burst bypass changed the dry path: ${JSON.stringify(bypassDifference)}.`);
+    }
+    const enableTransition = await captureScheduledToggle(true);
+    const bypassTransition = await captureScheduledToggle(false);
+    return {
+      result: "passed",
+      effectId: 167,
+      displayNumber: 168,
+      category: "Special",
+      defaultEnabled: false,
+      fixture: "local prerecorded stereo guitar DI",
+      frames: reference.frames,
+      enabledDifference,
+      zeroMixDifference,
+      bypassDifference,
+      enableTransition,
+      bypassTransition,
+      effectMemoryBytes: effectMemory[167],
+      addedFixedLatencyFrames: 0,
+      sampleRate: audioContext.sampleRate,
+    };
+  } finally {
+    setEnabled(false);
+    for (const [name, value] of Object.entries(previousControls)) {
+      pickBurstControls[name].value = value;
+    }
+    DEFAULT_PARAMETERS.pickBurst = previousParameters;
+    updatePickBurst();
+    for (const [index, box] of Array.from(document.querySelectorAll("[data-effect]")).entries()) {
+      const enabled = previousEffects[index];
+      box.checked = enabled;
+      workletNode.port.postMessage({ type: "enable", index: Number(box.dataset.effect), value: enabled });
+    }
+    effectCategoryFilter.value = previousCategory;
+    updateEffectBrowser();
+  }
+}
+
 async function runBassAttackSoftenerBrowserSmokeTest(reference, captureView, captureBuffer) {
   await processorReady;
   const effectRows = Array.from(document.querySelectorAll(".effect-row"));
@@ -6911,8 +7204,8 @@ async function runBassAttackSoftenerBrowserSmokeTest(reference, captureView, cap
       reference.channels !== 2 || reference.samples.length !== reference.frames * 2) {
     throw new Error("Bass Attack Softener smoke requires the local stereo prerecorded guitar DI at 48 kHz.");
   }
-  if (EFFECT_NAMES.length !== 167 || effectRows.length !== 167 ||
-      effectMemory.length !== 167) {
+  if (EFFECT_NAMES.length !== 168 || effectRows.length !== 168 ||
+      effectMemory.length !== 168) {
     throw new Error(`Effect registry mismatch: names=${EFFECT_NAMES.length}, rows=${effectRows.length}, wasm=${effectMemory.length}.`);
   }
   const pickerIds = effectRows.map((row) =>
@@ -7127,14 +7420,21 @@ async function runBassAttackSoftenerBrowserSmokeTest(reference, captureView, cap
     const persistenceProbe = captureCurrentEffectScene(
       "Bass Softener persistence probe",
     );
+    const legacyPersistenceProbe = {
+      ...persistenceProbe,
+      source_schema_version: 22,
+      enabled: persistenceProbe.enabled.slice(0, -1),
+      parameters: { ...persistenceProbe.parameters },
+    };
+    delete legacyPersistenceProbe.parameters["pick-burst"];
     const persistenceRoundTrip = parseEffectSceneDocument({
       schemaVersion: 22,
-      slots: [persistenceProbe, ...emptyEffectSceneSlots().slice(1)],
+      slots: [legacyPersistenceProbe, ...emptyEffectSceneSlots().slice(1)],
     })[0];
     const persistedBassParameters = persistenceRoundTrip?.parameters?.[
       "bass-attack-softener"
     ];
-    if (EFFECT_SCENE_SCHEMA_VERSION !== 22 ||
+    if (EFFECT_SCENE_SCHEMA_VERSION !== 23 ||
         persistenceRoundTrip?.source_schema_version !== 22 ||
         persistedBassParameters?.sensitivity !== 4 ||
         persistedBassParameters?.softening !== 1 ||
@@ -10771,7 +11071,7 @@ const LEGACY_EFFECT_SCENE_STORAGE_KEYS = [
   OLDEST_EFFECT_SCENE_STORAGE_KEY,
 ];
 const EFFECT_SCENE_SLOT_COUNT = 8;
-const EFFECT_SCENE_SCHEMA_VERSION = 22;
+const EFFECT_SCENE_SCHEMA_VERSION = 23;
 const MAX_EFFECT_SCENE_IMPORT_BYTES = 131072;
 const GRUNT_BOOST_SCENE_EFFECT_ID = "grunt-boost-project-authored";
 const GRUNT_BOOST_SCENE_PARAMETER_ID = "gain_db";
@@ -10788,6 +11088,10 @@ const MONO_GUITAR_SYNTH_SCENE_EFFECT_ID = "mono-guitar-synth";
 const BASS_ATTACK_SOFTENER_SCENE_EFFECT_ID = "bass-attack-softener";
 const BASS_ATTACK_SOFTENER_PARAMETER_IDS = [
   "sensitivity", "softening", "tone_hz", "mix", "level_db", "smoothing_ms",
+];
+const PICK_BURST_SCENE_EFFECT_ID = "pick-burst";
+const PICK_BURST_PARAMETER_IDS = [
+  "threshold_db", "decay_ms", "power", "tone_hz", "mix", "level_db",
 ];
 const MONO_GUITAR_SYNTH_WAVEFORM_NAMES = [
   "sine", "triangle", "sawtooth", "square", "pwm", "organ",
@@ -11559,6 +11863,46 @@ function bassAttackSoftenerValuesFromSceneParameters(parameters) {
   return BASS_ATTACK_SOFTENER_PARAMETER_IDS.map((id) => checked[id]);
 }
 
+function validateSavedPickBurstSceneParameters(parameters) {
+  const bounds = {
+    threshold_db: [-48, -6],
+    decay_ms: [80, 1200],
+    power: [0, 1],
+    tone_hz: [300, 12000],
+    mix: [0, 1],
+    level_db: [-24, 12],
+  };
+  if (!isPlainRecord(parameters) ||
+      Object.keys(parameters).length !== PICK_BURST_PARAMETER_IDS.length ||
+      PICK_BURST_PARAMETER_IDS.some((id) =>
+        !Object.prototype.hasOwnProperty.call(parameters, id))) {
+    throw new Error("Saved Pick Burst parameters must contain all six controls.");
+  }
+  for (const id of PICK_BURST_PARAMETER_IDS) {
+    const value = parameters[id];
+    const [minimum, maximum] = bounds[id];
+    if (typeof value !== "number" || !Number.isFinite(value) ||
+        value < minimum || value > maximum) {
+      throw new Error(`Saved Pick Burst '${id}' is outside its supported range.`);
+    }
+  }
+  return Object.fromEntries(PICK_BURST_PARAMETER_IDS.map((id) =>
+    [id, parameters[id]]));
+}
+
+function pickBurstSceneParameterObject(values = DEFAULT_PARAMETERS.pickBurst) {
+  const normalized = Array.isArray(values) && values.length === 6
+    ? values : DEFAULT_PARAMETERS.pickBurst;
+  return Object.fromEntries(PICK_BURST_PARAMETER_IDS.map(
+    (id, index) => [id, Number(normalized[index])],
+  ));
+}
+
+function pickBurstValuesFromSceneParameters(parameters) {
+  const checked = validateSavedPickBurstSceneParameters(parameters);
+  return PICK_BURST_PARAMETER_IDS.map((id) => checked[id]);
+}
+
 function validateSavedEffectSceneParameters(
   parameters, schemaVersion, storageSchemaVersion = schemaVersion,
 ) {
@@ -11569,7 +11913,14 @@ function validateSavedEffectSceneParameters(
     return validateSavedGruntBoostSceneParameters(parameters);
   }
   const effectIds = Object.keys(parameters);
-  const supportedEffectIds = schemaVersion >= 22
+  const supportedEffectIds = schemaVersion >= 23
+    ? [GRUNT_BOOST_SCENE_EFFECT_ID, DATTORRO_SCENE_EFFECT_ID,
+      ENVELOPE_WAH_SCENE_EFFECT_ID, STUDIO_COMPRESSOR_SCENE_EFFECT_ID,
+      GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID, STANDARD_DELAY_SCENE_EFFECT_ID,
+      TONE_TILT_SCENE_EFFECT_ID, MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID,
+      THREE_BAND_DRIVE_SCENE_EFFECT_ID, MONO_GUITAR_SYNTH_SCENE_EFFECT_ID,
+      BASS_ATTACK_SOFTENER_SCENE_EFFECT_ID, PICK_BURST_SCENE_EFFECT_ID]
+    : schemaVersion >= 22
     ? [GRUNT_BOOST_SCENE_EFFECT_ID, DATTORRO_SCENE_EFFECT_ID,
       ENVELOPE_WAH_SCENE_EFFECT_ID, STUDIO_COMPRESSOR_SCENE_EFFECT_ID,
       GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID, STANDARD_DELAY_SCENE_EFFECT_ID,
@@ -11706,6 +12057,14 @@ function validateSavedEffectSceneParameters(
         parameters[BASS_ATTACK_SOFTENER_SCENE_EFFECT_ID],
       );
   }
+  if (schemaVersion >= 23 && Object.prototype.hasOwnProperty.call(
+    parameters, PICK_BURST_SCENE_EFFECT_ID,
+  )) {
+    result[PICK_BURST_SCENE_EFFECT_ID] =
+      validateSavedPickBurstSceneParameters(
+        parameters[PICK_BURST_SCENE_EFFECT_ID],
+      );
+  }
   return result;
 }
 
@@ -11789,7 +12148,7 @@ function emptyEffectSceneSlots() {
 
 function parseEffectSceneDocument(parsed) {
   if (!isPlainRecord(parsed) ||
-      ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
+      ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
       !Array.isArray(parsed.slots) ||
       parsed.slots.length !== EFFECT_SCENE_SLOT_COUNT) {
     throw new Error("Saved scenes use an unsupported format; existing data was left untouched.");
@@ -11885,6 +12244,7 @@ const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
   "dattorro-reverb": 162,
   "three-band-drive": 163,
   [BASS_ATTACK_SOFTENER_SCENE_EFFECT_ID]: 166,
+  [PICK_BURST_SCENE_EFFECT_ID]: 167,
 });
 const BROWSER_PRESET_STAGE_ORDER = Object.freeze({
   ...BROWSER_PRESET_EFFECT_INDEX,
@@ -12265,6 +12625,10 @@ function browserPresetParameterValues(effectId, parameters, label,
       (schemaVersion < 11 || stageVersion !== 1)) {
     throw new Error(`${label} Bass Attack Softener requires preset schema v11 or later and stage version 1.`);
   }
+  if (effectId === PICK_BURST_SCENE_EFFECT_ID &&
+      (schemaVersion < 12 || stageVersion !== 1)) {
+    throw new Error(`${label} Pick Burst requires preset schema v12 or later and stage version 1.`);
+  }
   const schemas = effectId === MONO_GUITAR_SYNTH_SCENE_EFFECT_ID
     ? monoGuitarSynthParameterSchemas(schemaVersion, stageVersion)
     : effectId === BASS_ATTACK_SOFTENER_SCENE_EFFECT_ID
@@ -12275,6 +12639,15 @@ function browserPresetParameterValues(effectId, parameters, label,
         mix: { type: "number", minimum: 0, maximum: 1, defaultValue: 0.5 },
         level_db: { type: "number", minimum: -24, maximum: 12, defaultValue: 0 },
         smoothing_ms: { type: "number", minimum: 0, maximum: 100, defaultValue: 10 },
+      }
+    : effectId === PICK_BURST_SCENE_EFFECT_ID
+      ? {
+        threshold_db: { type: "number", minimum: -48, maximum: -6, defaultValue: -24 },
+        decay_ms: { type: "number", minimum: 80, maximum: 1200, defaultValue: 260 },
+        power: { type: "number", minimum: 0, maximum: 1, defaultValue: 0.35 },
+        tone_hz: { type: "number", minimum: 300, maximum: 12000, defaultValue: 3000 },
+        mix: { type: "number", minimum: 0, maximum: 1, defaultValue: 0.2 },
+        level_db: { type: "number", minimum: -24, maximum: 12, defaultValue: -6 },
       }
     : effectId === "compressor"
     ? {
@@ -12418,6 +12791,10 @@ function browserPresetParameterValues(effectId, parameters, label,
       includeDefaults && seen.size !== BASS_ATTACK_SOFTENER_PARAMETER_IDS.length) {
     throw new Error(`${label} Bass Attack Softener v1 requires all six controls.`);
   }
+  if (effectId === PICK_BURST_SCENE_EFFECT_ID && includeDefaults &&
+      seen.size !== PICK_BURST_PARAMETER_IDS.length) {
+    throw new Error(`${label} Pick Burst v1 requires all six controls.`);
+  }
   if (effectId === "multiband-compressor") {
     if (schemaVersion >= 11) {
       if (includeDefaults && seen.size !== 38) {
@@ -12512,12 +12889,12 @@ function parseBrowserPresetDocument(documentText) {
     "tempo", "quality", "stages", "assets", "controllers", "scenes",
   ], ["output_dsp"]);
   if (documentValue.format !== "multifx.preset" ||
-      ![2, 3, 4, 5, 6, 7, 8, 9, 10, 11].includes(documentValue.schema_version)) {
-    throw new Error("Browser preset import supports native schema versions 2 through 11.");
+      ![2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].includes(documentValue.schema_version)) {
+    throw new Error("Browser preset import supports native schema versions 2 through 12.");
   }
   if (documentValue.schema_version >= 3 &&
       !Object.prototype.hasOwnProperty.call(documentValue, "output_dsp")) {
-    throw new Error("Native schema v3 through v11 presets must include output_dsp settings.");
+    throw new Error("Native schema v3 through v12 presets must include output_dsp settings.");
   }
   if (documentValue.schema_version === 2 &&
       Object.prototype.hasOwnProperty.call(documentValue, "output_dsp")) {
@@ -12593,7 +12970,7 @@ function parseBrowserPresetDocument(documentText) {
     if (!isNamStage && !Object.prototype.hasOwnProperty.call(
       BROWSER_PRESET_EFFECT_INDEX, stage.effect_id,
     )) {
-      throw new Error("Browser preset import currently supports Bass Attack Softener, Mono Guitar Synth, Studio Compressor, Envelope Wah, Clean Boost, Delay, Guitar Graphic EQ, Tone Tilt, project-authored Grunt Boost, Dattorro Reverb, and up to two final NAM stages.");
+      throw new Error("Browser preset import currently supports Pick Burst, Bass Attack Softener, Mono Guitar Synth, Studio Compressor, Envelope Wah, Clean Boost, Delay, Guitar Graphic EQ, Tone Tilt, project-authored Grunt Boost, Dattorro Reverb, and up to two final NAM stages.");
     }
     const effectIndex = isNamStage
       ? Math.max(...Object.values(BROWSER_PRESET_EFFECT_INDEX)) + 1
@@ -12606,6 +12983,8 @@ function parseBrowserPresetDocument(documentText) {
       stage.effect_id === MONO_GUITAR_SYNTH_SCENE_EFFECT_ID;
     const isBassAttackSoftenerStage =
       stage.effect_id === BASS_ATTACK_SOFTENER_SCENE_EFFECT_ID;
+    const isPickBurstStage =
+      stage.effect_id === PICK_BURST_SCENE_EFFECT_ID;
     const supportedStageVersion = isNamStage
       ? stage.effect_version === 1 || stage.effect_version === 2
       : isMultibandStage
@@ -12620,6 +12999,8 @@ function parseBrowserPresetDocument(documentText) {
           documentValue.schema_version >= 11
       : isBassAttackSoftenerStage
         ? stage.effect_version === 1 && documentValue.schema_version >= 11
+      : isPickBurstStage
+        ? stage.effect_version === 1 && documentValue.schema_version >= 12
         : stage.effect_version === 1;
     if (!supportedStageVersion ||
         (isNamStage && stage.effect_version === 2 &&
@@ -12649,6 +13030,12 @@ function parseBrowserPresetDocument(documentText) {
           (!Array.isArray(stage.parameters) || stage.parameters.length !== 6)) {
         throw new Error(
           `Preset stage '${stage.id}' Bass Attack Softener v1 requires all six controls.`,
+        );
+      }
+      if (isPickBurstStage &&
+          (!Array.isArray(stage.parameters) || stage.parameters.length !== 6)) {
+        throw new Error(
+          `Preset stage '${stage.id}' Pick Burst v1 requires all six controls.`,
         );
       }
       if (isDelayStage && stage.effect_version === 2 &&
@@ -12931,6 +13318,9 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
       [BASS_ATTACK_SOFTENER_SCENE_EFFECT_ID]:
         bassAttackSoftenerSceneParameterObject(),
     } : {}),
+    ...(documentValue.schema_version >= 12 ? {
+      [PICK_BURST_SCENE_EFFECT_ID]: pickBurstSceneParameterObject(),
+    } : {}),
   };
   for (const stage of stages.values()) {
     if (stage.effect_id === BROWSER_PRESET_NAM_EFFECT_ID) continue;
@@ -13059,6 +13449,8 @@ function browserPresetEditableSnapshot() {
       scene.parameters[MONO_GUITAR_SYNTH_SCENE_EFFECT_ID],
     [BASS_ATTACK_SOFTENER_SCENE_EFFECT_ID]:
       scene.parameters[BASS_ATTACK_SOFTENER_SCENE_EFFECT_ID],
+    [PICK_BURST_SCENE_EFFECT_ID]:
+      scene.parameters[PICK_BURST_SCENE_EFFECT_ID],
   };
   for (const [effectId, transient] of browserPresetControllerTransientValues) {
     const current = parametersByEffect[effectId]?.gain_db;
@@ -13708,6 +14100,12 @@ function commitBrowserPresetState(state) {
         bassAttackSoftenerSceneParameterObject(),
     ), false,
   );
+  setPickBurstUi(
+    pickBurstValuesFromSceneParameters(
+      state.stageParameters[PICK_BURST_SCENE_EFFECT_ID] ??
+        pickBurstSceneParameterObject(),
+    ), false,
+  );
   if (state.threeBandDriveCabinetIR !== null) {
     const fir = state.threeBandDriveCabinetIR;
     const coefficients = fir.coefficients.length > 0
@@ -14082,6 +14480,7 @@ function captureCurrentEffectScene(name) {
         monoGuitarSynthSceneParameterObject(DEFAULT_PARAMETERS.monoGuitarSynth),
       [BASS_ATTACK_SOFTENER_SCENE_EFFECT_ID]:
         bassAttackSoftenerSceneParameterObject(),
+      [PICK_BURST_SCENE_EFFECT_ID]: pickBurstSceneParameterObject(),
     },
   };
 }
@@ -14144,6 +14543,7 @@ function saveSelectedEffectScene() {
         monoGuitarSynthSceneParameterObject(DEFAULT_PARAMETERS.monoGuitarSynth),
       [BASS_ATTACK_SOFTENER_SCENE_EFFECT_ID]:
         bassAttackSoftenerSceneParameterObject(),
+      [PICK_BURST_SCENE_EFFECT_ID]: pickBurstSceneParameterObject(),
     },
   };
   try {
@@ -14276,6 +14676,7 @@ async function loadSelectedEffectScene(sceneOverride = null) {
   const previousBassAttackSoftenerParameters = [
     ...DEFAULT_PARAMETERS.bassAttackSoftener,
   ];
+  const previousPickBurstParameters = [...DEFAULT_PARAMETERS.pickBurst];
   const savedGruntBoostDb = scene.parameters?.[
     GRUNT_BOOST_SCENE_EFFECT_ID
   ]?.[GRUNT_BOOST_SCENE_PARAMETER_ID];
@@ -14310,6 +14711,9 @@ async function loadSelectedEffectScene(sceneOverride = null) {
   ];
   const savedBassAttackSoftenerParameters = scene.parameters?.[
     BASS_ATTACK_SOFTENER_SCENE_EFFECT_ID
+  ];
+  const savedPickBurstParameters = scene.parameters?.[
+    PICK_BURST_SCENE_EFFECT_ID
   ];
   if (!workletNode) {
     setOutputDspUi(scene.outputDsp || defaultOutputDspSettings(), false);
@@ -14366,6 +14770,11 @@ async function loadSelectedEffectScene(sceneOverride = null) {
         ), false,
       );
     }
+    setPickBurstUi(
+      pickBurstValuesFromSceneParameters(
+        savedPickBurstParameters ?? pickBurstSceneParameterObject(),
+      ), false,
+    );
     setLocalizedStatus(effectSceneStatus, appLocaleCatalog,
       "scene.status.loadedPending", { name: scene.name });
     return { scene, applied: false };
@@ -14412,6 +14821,7 @@ async function loadSelectedEffectScene(sceneOverride = null) {
     setThreeBandDriveUi(previousThreeBandDriveParameters, false);
     setMonoGuitarSynthUi(previousMonoGuitarSynthParameters, false);
     setBassAttackSoftenerUi(previousBassAttackSoftenerParameters, false);
+    setPickBurstUi(previousPickBurstParameters, false);
     setOutputDspUi(previousOutputDsp, false);
     if (result.failedField === "cleanBoostDb") {
       setLocalizedStatus(effectSceneStatus, appLocaleCatalog,
@@ -14485,6 +14895,11 @@ async function loadSelectedEffectScene(sceneOverride = null) {
       ), false,
     );
   }
+  setPickBurstUi(
+    pickBurstValuesFromSceneParameters(
+      savedPickBurstParameters ?? pickBurstSceneParameterObject(),
+    ), false,
+  );
   setLocalizedStatus(effectSceneStatus, appLocaleCatalog,
     "scene.status.loaded", { name: scene.name });
   return { scene, applied: true, result };
@@ -14687,7 +15102,7 @@ function verifyEffectDescriptorEditorMetadata() {
       }
     }
   }
-  if (visibleCount !== 77) throw new Error(`Expected 77 visible descriptor controls; found ${visibleCount}.`);
+  if (visibleCount !== 83) throw new Error(`Expected 83 visible descriptor controls; found ${visibleCount}.`);
 
   const tremolo = effectDescriptorsById.get("stereo-harmonic-tremolo");
   const crossover = tremolo.parameters.find((parameter) => parameter.key === "crossover_hz");
@@ -26910,7 +27325,7 @@ function readFloatWave(bytes) {
 let browserSmokeBarrierSequence = 0;
 let browserSmokeCaptureResetSequence = 0;
 
-function waitForBrowserSmokeWorkletBarrier(expectedActive) {
+function waitForBrowserSmokeWorkletBarrier(expectedActive, effectIndex) {
   if (!workletNode) {
     return Promise.reject(new Error("Browser smoke worklet is unavailable."));
   }
@@ -26932,10 +27347,10 @@ function waitForBrowserSmokeWorkletBarrier(expectedActive) {
         ));
         return;
       }
-      resolve(active);
+      resolve(effectIndex === undefined ? active : event.data);
     };
     port.addEventListener("message", onMessage);
-    port.postMessage({ type: "test-barrier", token });
+      port.postMessage({ type: "test-barrier", token, effectIndex });
   });
 }
 
@@ -35119,8 +35534,8 @@ async function runGreerLightspeedBrowserSmokeTest(reference, captureView, captur
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
     const descriptor = effectDescriptorsById.get("greer-lightspeed-project-authored");
     const note = document.querySelector("[data-greer-lightspeed-note]")?.textContent ?? "";
-    if (EFFECT_NAMES.length !== 167 || rows.length !== 167 ||
-        effectMemory.length !== 167 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 168 || rows.length !== 168 ||
+        effectMemory.length !== 168 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Lightspeed · project-authored") ||
         row?.dataset.category !== "drive" ||
         row?.dataset.effectDescriptor !== "greer-lightspeed-project-authored" ||
@@ -35292,8 +35707,8 @@ async function runGruntBoostBrowserSmokeTest(reference, captureView, captureBuff
     const row = document.querySelector(`[data-effect="${effectIndex}"]`)?.closest(".effect-row");
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
-    if (EFFECT_NAMES.length !== 167 || rows.length !== 167 ||
-        effectMemory.length !== 167 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 168 || rows.length !== 168 ||
+        effectMemory.length !== 168 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Grunt Boost · project-authored") ||
         row?.dataset.category !== "drive" ||
         row?.dataset.effectDescriptor !== "grunt-boost-project-authored" ||
@@ -35433,8 +35848,8 @@ async function runTrebleBoosterBrowserSmokeTest(reference, captureView, captureB
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
     const note = document.querySelector("[data-treble-booster-note]")?.textContent ?? "";
-    if (EFFECT_NAMES.length !== 167 || rows.length !== 167 ||
-        effectMemory.length !== 167 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 168 || rows.length !== 168 ||
+        effectMemory.length !== 168 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Treble Booster · project-authored") ||
         row?.dataset.category !== "drive" ||
         row?.dataset.effectDescriptor !== "treble-booster" ||
@@ -35647,8 +36062,8 @@ async function runReelDistortedBrowserSmokeTest(reference, captureView, captureB
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
     const note = document.querySelector("[data-reel-distorted-note]")?.textContent ?? "";
-    if (EFFECT_NAMES.length !== 167 || rows.length !== 167 ||
-        effectMemory.length !== 167 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 168 || rows.length !== 168 ||
+        effectMemory.length !== 168 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Reel Distorted · project-authored") ||
         row?.dataset.category !== "drive" ||
         row?.dataset.effectDescriptor !== "reel-distorted-project-authored" ||
@@ -36039,8 +36454,8 @@ async function runBritViceroyBrowserSmokeTest(reference, captureView, captureBuf
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
     const note = document.querySelector("[data-brit-viceroy-note]")?.textContent ?? "";
-    if (EFFECT_NAMES.length !== 167 || rows.length !== 167 ||
-        effectMemory.length !== 167 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 168 || rows.length !== 168 ||
+        effectMemory.length !== 168 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Brit Viceroy · project-authored") ||
         row?.dataset.category !== "drive" ||
         row?.dataset.effectDescriptor !== "brit-viceroy-project-authored" ||
@@ -37164,8 +37579,8 @@ async function runThreeBandDriveBrowserSmokeTest(
     if (!originalWorkletNode || !decodedAudio || !audioContext || !reference ||
         decodedAudio.numberOfChannels !== 2 || reference.channels !== 2 ||
         decodedAudio.sampleRate !== 48000 || threeBandDriveControls.length !== 23 ||
-        EFFECT_NAMES.length !== 167 || effectMemory.length !== 167) {
-      throw new Error("Three-Band Drive smoke requires local stereo guitar DI and 167 stable effect rows.");
+        EFFECT_NAMES.length !== 168 || effectMemory.length !== 168) {
+      throw new Error("Three-Band Drive smoke requires local stereo guitar DI and 168 stable effect rows.");
     }
     originalWorkletNode.port.addEventListener("message", onReady);
     const rows = [...effectsList.querySelectorAll(".effect-row")];
@@ -37175,7 +37590,7 @@ async function runThreeBandDriveBrowserSmokeTest(
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
     if (ready.indexCapacitySelfTest !== 0 || ready.effects?.[effectIndex] !== "three-band-drive" ||
-        rows.length !== 167 || ids.some((id, index) => id !== index) ||
+        rows.length !== 168 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Three-Band Drive · project-authored partial 1x/4x") ||
         row?.dataset.category !== "drive" ||
         row?.querySelector(".effect-number")?.textContent.trim() !== "164" ||
@@ -37982,8 +38397,8 @@ async function runToneMasterTubeBiasTremoloBrowserSmokeTest(reference, captureVi
     const checkbox = row?.querySelector("[data-effect]");
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
-    if (EFFECT_NAMES.length !== 167 || rows.length !== 167 ||
-        effectMemory.length !== 167 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 168 || rows.length !== 168 ||
+        effectMemory.length !== 168 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Tube Bias Tremolo") ||
         row?.dataset.category !== "modulation" ||
         row.querySelector(".effect-number")?.textContent.trim() !== "155" ||
@@ -38198,8 +38613,8 @@ async function runSpectralReverbBrowserSmokeTest(reference, captureView, capture
     const checkbox = row?.querySelector("[data-effect]");
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
-    if (EFFECT_NAMES.length !== 167 || rows.length !== 167 ||
-        effectMemory.length !== 167 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 168 || rows.length !== 168 ||
+        effectMemory.length !== 168 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Spectral Reverb · project-authored") ||
         row?.dataset.category !== "reverb" ||
         row.querySelector(".effect-number")?.textContent.trim() !== "156" ||
@@ -38382,8 +38797,8 @@ async function runChamberReverbBrowserSmokeTest(reference, captureView, captureB
     const checkbox = row?.querySelector("[data-effect]");
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
-    if (EFFECT_NAMES.length !== 167 || rows.length !== 167 ||
-        effectMemory.length !== 167 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 168 || rows.length !== 168 ||
+        effectMemory.length !== 168 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Chamber Reverb · project-authored") ||
         row?.dataset.category !== "reverb" ||
         row.querySelector(".effect-number")?.textContent.trim() !== "157" ||
@@ -38589,8 +39004,8 @@ async function runDattorroReverbBrowserSmokeTest(reference, captureView, capture
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
     if (ready.indexCapacitySelfTest !== 0 || ready.effects?.[effectIndex] !== "dattorro-reverb" ||
-        EFFECT_NAMES.length !== 167 || rows.length !== 167 ||
-        effectMemory.length !== 167 || ids.some((id, index) => id !== index) ||
+        EFFECT_NAMES.length !== 168 || rows.length !== 168 ||
+        effectMemory.length !== 168 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Dattorro Reverb · project-authored") ||
         row?.dataset.category !== "reverb" ||
         row.querySelector(".effect-number")?.textContent.trim() !== "163" ||
@@ -41634,7 +42049,7 @@ async function runToneTiltBrowserSmokeTest(reference, captureView, captureBuffer
     const modeValues = [...shelfTiltMode.options].map((option) => option.value);
     if (!row || row.dataset.category !== "eq" ||
         row.querySelector(".effect-category-tag")?.textContent.trim() !== "Equalizer" ||
-        !checkbox || pickerRows.length !== 167 || EFFECT_NAMES.length !== 167 ||
+        !checkbox || pickerRows.length !== 168 || EFFECT_NAMES.length !== 168 ||
         effectMemory.length !== EFFECT_NAMES.length || !(effectMemory[effectIndex] > 0) ||
         modeValues.join(",") !== "0,1,2,3" ||
         shelfTiltMode.options[0].value !== "0" ||
@@ -42000,8 +42415,8 @@ async function runAdtSpreadBrowserSmokeTest(reference, captureView, captureBuffe
         decodedAudio.numberOfChannels !== 2 || reference.channels !== 2 ||
         !row || row.dataset.category !== "stereo" ||
         row.querySelector(".effect-category-tag")?.textContent.trim() !== "Stereo & image" ||
-        document.querySelectorAll(".effect-row").length !== 167 ||
-        EFFECT_NAMES.length !== 167 || effectMemory.length !== EFFECT_NAMES.length ||
+        document.querySelectorAll(".effect-row").length !== 168 ||
+        EFFECT_NAMES.length !== 168 || effectMemory.length !== EFFECT_NAMES.length ||
         modeOptions.join(",") !== "0,1,2,3" ||
         adtControls.length !== 6 ||
         enhancerControls[11].min !== "-24" || enhancerControls[11].max !== "24" ||
@@ -46078,7 +46493,7 @@ async function runFastHardGateBrowserSmokeTest(reference, captureView, captureBu
       floorMaximum: fastHardGateFloor.max,
       sidechainSource: previousSidechainSource,
     };
-    if (EFFECT_NAMES.length !== 167 || rows.length !== 167 ||
+    if (EFFECT_NAMES.length !== 168 || rows.length !== 168 ||
         effectMemory.length !== EFFECT_NAMES.length || ids.some((id, index) => id !== index) ||
         !row || row.dataset.category !== "dynamics" ||
         row.querySelector(".effect-category-tag")?.textContent.trim() !== "Dynamics" ||
@@ -69921,6 +70336,8 @@ async function runBrowserSelfTest() {
     parityEnabled[165] = false;
     // Bass Attack Softener has focused browser/WASM coverage, not a CLI stage.
     parityEnabled[166] = false;
+    // Pick Burst has focused browser/WASM coverage, not a CLI stage.
+    parityEnabled[167] = false;
     const activeProcessorIndices = parityEnabled
         .map((enabled, index) => enabled && index > 0 && index !== 94 && index !== 95
         ? index : -1)
@@ -70815,6 +71232,22 @@ async function runBrowserSelfTest() {
         testResult.dataset.status = "passed";
         testResult.textContent = JSON.stringify(acousticSimulatorSmoke);
         document.title = "PASS · TabletFX Acoustic Simulator browser test";
+        return;
+      }
+      if (new URLSearchParams(location.search).get("selftest") === "pick-burst") {
+        testResult.textContent = "Playing local prerecorded guitar DI through Pick Burst…";
+        const pickBurstSmoke = await runPickBurstBrowserSmokeTest(
+          reference, captureView, captureBuffer,
+        );
+        testResult.dataset.status = "passed";
+        testResult.textContent = JSON.stringify({
+          result: "passed",
+          browser: navigator.userAgent,
+          sampleRate: audioContext.sampleRate,
+          channels: reference.channels,
+          pickBurst: pickBurstSmoke,
+        });
+        document.title = "PASS · TabletFX Pick Burst browser test";
         return;
       }
       // PortaBox 424 local-DI browser route.
@@ -75563,9 +75996,17 @@ async function runBrowserPresetStageEditorSelfTest() {
       level_db: -2,
       smoothing_ms: 22,
     };
+    const localPickBurstValues = {
+      threshold_db: -32,
+      decay_ms: 620,
+      power: 0.7,
+      tone_hz: 5100,
+      mix: 0.6,
+      level_db: -4,
+    };
     const localMonoGuitarSynthPreset = {
       format: "multifx.preset",
-      schema_version: 11,
+      schema_version: 12,
       id: "preset.browser-local-mono-synth",
       name: "Browser local Mono Guitar Synth",
       revision: 1,
@@ -75594,6 +76035,14 @@ async function runBrowserPresetStageEditorSelfTest() {
         parameters: Object.entries(localBassAttackSoftenerValues).map(
           ([id, value]) => ({ id, type: "number", value }),
         ),
+      }, {
+        id: "stage.local-pick-burst",
+        effect_id: PICK_BURST_SCENE_EFFECT_ID,
+        effect_version: 1,
+        enabled: false,
+        parameters: Object.entries(localPickBurstValues).map(
+          ([id, value]) => ({ id, type: "number", value }),
+        ),
       }],
       assets: [],
       controllers: [],
@@ -75618,6 +76067,17 @@ async function runBrowserPresetStageEditorSelfTest() {
             { id: "level_db", type: "number", value: -3 },
             { id: "smoothing_ms", type: "number", value: 18 },
           ],
+        }, {
+          stage_id: "stage.local-pick-burst",
+          enabled: true,
+          parameters: [
+            { id: "threshold_db", type: "number", value: -28 },
+            { id: "decay_ms", type: "number", value: 430 },
+            { id: "power", type: "number", value: 0.55 },
+            { id: "tone_hz", type: "number", value: 4100 },
+            { id: "mix", type: "number", value: 0.75 },
+            { id: "level_db", type: "number", value: -1 },
+          ],
         }],
       }],
     };
@@ -75625,17 +76085,20 @@ async function runBrowserPresetStageEditorSelfTest() {
       configurable: true,
       writable: true,
       value: [new File([JSON.stringify(localMonoGuitarSynthPreset)],
-        "local-mono-guitar-synth-v11.json", { type: "application/json" })],
+        "local-mono-guitar-synth-v12.json", { type: "application/json" })],
     });
     browserPresetFile.dispatchEvent(new Event("change"));
     await waitFor(() => browserPresetStatus.value.startsWith(
       "Loaded Browser local Mono Guitar Synth"),
-    "the native-v11 Mono Guitar Synth preset import");
+    "the native-v12 Mono Guitar Synth and Pick Burst preset import");
     const localMonoSynthStage = browserPresetDocument?.stages.find((stage) =>
       stage.effect_id === MONO_GUITAR_SYNTH_SCENE_EFFECT_ID);
+    const localPickBurstStage = browserPresetDocument?.stages.find((stage) =>
+      stage.effect_id === PICK_BURST_SCENE_EFFECT_ID);
     if (!localMonoSynthStage || localMonoSynthStage.parameters.length !== 30 ||
-        browserPresetDocument?.schema_version !== 11) {
-      throw new Error("The local preset path did not retain the complete native-v11 Mono Guitar Synth stage.");
+        !localPickBurstStage || localPickBurstStage.parameters.length !== 6 ||
+        browserPresetDocument?.schema_version !== 12) {
+      throw new Error("The local preset path did not retain the complete native-v12 Mono Guitar Synth and Pick Burst stages.");
     }
     libraryName.value = "Mono Guitar Synth local copy";
     await waitFor(() => !librarySave.disabled,
@@ -75667,12 +76130,19 @@ async function runBrowserPresetStageEditorSelfTest() {
     const reopenedLocalBassAttackStage = browserPresetDocument?.stages.find(
       (stage) => stage.effect_id === BASS_ATTACK_SOFTENER_SCENE_EFFECT_ID,
     );
+    const reopenedLocalPickBurstStage = browserPresetDocument?.stages.find(
+      (stage) => stage.effect_id === PICK_BURST_SCENE_EFFECT_ID,
+    );
     const reopenedLocalMonoSynthValues = new Map(
       (reopenedLocalMonoSynthStage?.parameters ?? []).map((parameter) =>
         [parameter.id, parameter.value]),
     );
     const reopenedLocalBassAttackValues = new Map(
       (reopenedLocalBassAttackStage?.parameters ?? []).map((parameter) =>
+        [parameter.id, parameter.value]),
+    );
+    const reopenedLocalPickBurstValues = new Map(
+      (reopenedLocalPickBurstStage?.parameters ?? []).map((parameter) =>
         [parameter.id, parameter.value]),
     );
     const reopenedLocalMonoSynthScene = resolveBrowserPresetState(
@@ -75692,16 +76162,29 @@ async function runBrowserPresetStageEditorSelfTest() {
         reopenedLocalBassAttackValues.size !== 6 ||
         reopenedLocalBassAttackValues.get("sensitivity") !== 3.25 ||
         reopenedLocalBassAttackValues.get("tone_hz") !== 3100 ||
+        reopenedLocalPickBurstValues.size !== 6 ||
+        reopenedLocalPickBurstValues.get("threshold_db") !== -32 ||
+        reopenedLocalPickBurstValues.get("decay_ms") !== 620 ||
+        reopenedLocalPickBurstValues.get("power") !== 0.7 ||
         reopenedLocalMonoSynthScene.stageParameters[
           BASS_ATTACK_SOFTENER_SCENE_EFFECT_ID
         ].sensitivity !== 2.75 ||
         reopenedLocalMonoSynthScene.stageParameters[
           BASS_ATTACK_SOFTENER_SCENE_EFFECT_ID
         ].tone_hz !== 2400 ||
+        reopenedLocalMonoSynthScene.stageParameters[
+          PICK_BURST_SCENE_EFFECT_ID
+        ].threshold_db !== -28 ||
+        reopenedLocalMonoSynthScene.stageParameters[
+          PICK_BURST_SCENE_EFFECT_ID
+        ].decay_ms !== 430 ||
+        reopenedLocalMonoSynthScene.enabled[
+          BROWSER_PRESET_EFFECT_INDEX[PICK_BURST_SCENE_EFFECT_ID]
+        ] !== true ||
         reopenedLocalMonoSynthScene.enabled[
           BROWSER_PRESET_EFFECT_INDEX[BASS_ATTACK_SOFTENER_SCENE_EFFECT_ID]
         ] !== false) {
-      throw new Error("The saved browser-local preset copy did not reopen Mono Guitar Synth and Bass Attack Softener base controls and scene overrides.");
+      throw new Error("The saved browser-local preset copy did not reopen Mono Guitar Synth, Bass Attack Softener, and Pick Burst base controls and scene overrides.");
     }
     result.dataset.status = "passed";
     result.textContent = JSON.stringify({
@@ -75718,7 +76201,7 @@ async function runBrowserPresetStageEditorSelfTest() {
         "stable exact-hash and scene binding across slot reorder",
         "fail-closed Apply when the new slot lacks its exact model",
         "swapped and asset-free local library save/reopen",
-        "native-v11 Mono Guitar Synth and Bass Attack Softener base and scene values survive local save/reopen",
+        "native-v12 Mono Guitar Synth, Bass Attack Softener, and Pick Burst base and scene values survive local save/reopen",
         "copy-only removal and asset cleanup",
         "source preset preservation",
         "explicit Apply uses the active-Worklet transition or prepares the next start",

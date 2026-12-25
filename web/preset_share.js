@@ -22,6 +22,7 @@ const BROWSER_EFFECT_ORDER = Object.freeze({
   "dattorro-reverb": 162,
   "three-band-drive": 163,
   "bass-attack-softener": 166,
+  "pick-burst": 167,
 });
 const MONO_GUITAR_SYNTH_PARAMETER_SCHEMA = Object.freeze({
   waveform: { type: "choice", choices: [
@@ -63,6 +64,14 @@ const BASS_ATTACK_SOFTENER_PARAMETER_SCHEMA = Object.freeze({
   mix: { type: "number", minimum: 0, maximum: 1 },
   level_db: { type: "number", minimum: -24, maximum: 12 },
   smoothing_ms: { type: "number", minimum: 0, maximum: 100 },
+});
+const PICK_BURST_PARAMETER_SCHEMA = Object.freeze({
+  threshold_db: { type: "number", minimum: -48, maximum: -6 },
+  decay_ms: { type: "number", minimum: 80, maximum: 1200 },
+  power: { type: "number", minimum: 0, maximum: 1 },
+  tone_hz: { type: "number", minimum: 300, maximum: 12000 },
+  mix: { type: "number", minimum: 0, maximum: 1 },
+  level_db: { type: "number", minimum: -24, maximum: 12 },
 });
 
 function validateMonoGuitarSynthParameters(
@@ -117,6 +126,25 @@ function validateBassAttackSoftenerParameters(parameters, label, partial = false
   if (!partial && Object.keys(BASS_ATTACK_SOFTENER_PARAMETER_SCHEMA).some((id) =>
     !parameters.some((parameter) => parameter.id === id))) {
     throw new Error(`${label} Bass Attack Softener v1 is missing a control.`);
+  }
+}
+
+function validatePickBurstParameters(parameters, label, partial = false) {
+  if (!Array.isArray(parameters) || (!partial && parameters.length !== 6)) {
+    throw new Error(`${label} Pick Burst v1 requires all six controls.`);
+  }
+  requireParameterList(parameters, label, true);
+  for (const parameter of parameters) {
+    const schema = PICK_BURST_PARAMETER_SCHEMA[parameter.id];
+    if (!schema || parameter.type !== schema.type ||
+        typeof parameter.value !== "number" || !Number.isFinite(parameter.value) ||
+        parameter.value < schema.minimum || parameter.value > schema.maximum) {
+      throw new Error(`${label} contains an invalid Pick Burst control.`);
+    }
+  }
+  if (!partial && Object.keys(PICK_BURST_PARAMETER_SCHEMA).some((id) =>
+    !parameters.some((parameter) => parameter.id === id))) {
+    throw new Error(`${label} Pick Burst v1 is missing a control.`);
   }
 }
 
@@ -480,8 +508,8 @@ function validatePresetShape(preset) {
     "tempo", "quality", "stages", "assets", "controllers", "scenes",
   ], ["output_dsp"], "Preset document");
   if (preset.format !== "multifx.preset" ||
-      ![2, 3, 4, 5, 6, 7, 8, 9, 10, 11].includes(preset.schema_version)) {
-    throw new Error("Preset sharing supports native schema versions 2 through 11.");
+      ![2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].includes(preset.schema_version)) {
+    throw new Error("Preset sharing supports native schema versions 2 through 12.");
   }
   if ((preset.schema_version >= 3) !== Object.hasOwn(preset, "output_dsp")) {
     throw new Error("Preset output DSP fields do not match its schema version.");
@@ -537,6 +565,8 @@ function validatePresetShape(preset) {
     const validBassAttackSoftenerVersion =
       stage.effect_id === "bass-attack-softener" &&
       stage.effect_version === 1 && preset.schema_version >= 11;
+    const validPickBurstVersion = stage.effect_id === "pick-burst" &&
+      stage.effect_version === 1 && preset.schema_version >= 12;
     if (!Number.isSafeInteger(stage.effect_version) || stage.effect_version < 1 ||
         typeof stage.enabled !== "boolean" || stageIds.has(stage.id) ||
         effectIds.has(stage.effect_id) || effectIndex === undefined ||
@@ -544,9 +574,11 @@ function validatePresetShape(preset) {
          !validMonoGuitarSynthVersion) ||
         (stage.effect_id === "bass-attack-softener" &&
          !validBassAttackSoftenerVersion) ||
+        (stage.effect_id === "pick-burst" && !validPickBurstVersion) ||
         (!validThreeBandDriveVersion &&
          !validMonoGuitarSynthVersion &&
          !validBassAttackSoftenerVersion &&
+         !validPickBurstVersion &&
          stage.effect_version !== expectedEffectVersion) ||
         effectIndex < previousEffectIndex) {
       throw new Error("Preset stages contain an unsupported, invalid, duplicate, or out-of-order effect.");
@@ -555,7 +587,8 @@ function validatePresetShape(preset) {
       (stage.effect_id === "multiband-compressor" && preset.schema_version >= 8) ||
         stage.effect_id === "three-band-drive" ||
         stage.effect_id === "mono-guitar-synth" ||
-        stage.effect_id === "bass-attack-softener");
+        stage.effect_id === "bass-attack-softener" ||
+        stage.effect_id === "pick-burst");
     if (stage.effect_id === "multiband-compressor") {
       validateMultibandParameters(stage.parameters, preset.schema_version,
         `Preset stage ${index + 1}`);
@@ -567,6 +600,9 @@ function validatePresetShape(preset) {
         `Preset stage ${index + 1}`, false, stage.effect_version);
     } else if (stage.effect_id === "bass-attack-softener") {
       validateBassAttackSoftenerParameters(stage.parameters,
+        `Preset stage ${index + 1}`);
+    } else if (stage.effect_id === "pick-burst") {
+      validatePickBurstParameters(stage.parameters,
         `Preset stage ${index + 1}`);
     }
     stageIds.add(stage.id);
@@ -610,7 +646,8 @@ function validatePresetShape(preset) {
         (baseStage.effect_id === "multiband-compressor" &&
           preset.schema_version >= 8) || baseStage.effect_id === "three-band-drive" ||
           baseStage.effect_id === "mono-guitar-synth" ||
-          baseStage.effect_id === "bass-attack-softener");
+          baseStage.effect_id === "bass-attack-softener" ||
+          baseStage.effect_id === "pick-burst");
       if (baseStage.effect_id === "mono-guitar-synth") {
         validateMonoGuitarSynthParameters(override.parameters,
           `Preset scene ${index + 1} override`, true,
@@ -618,6 +655,10 @@ function validatePresetShape(preset) {
       }
       if (baseStage.effect_id === "bass-attack-softener") {
         validateBassAttackSoftenerParameters(override.parameters,
+          `Preset scene ${index + 1} override`, true);
+      }
+      if (baseStage.effect_id === "pick-burst") {
+        validatePickBurstParameters(override.parameters,
           `Preset scene ${index + 1} override`, true);
       }
       if (baseStage.effect_id === "multiband-compressor" &&

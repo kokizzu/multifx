@@ -1,6 +1,6 @@
 .PHONY: test-windows-preset-host-support test-windows-nam-library-host \
 	test-windows-preset-share test-windows-preset-fir-authoring \
-	test-windows-bass-attack-softener
+	test-windows-bass-attack-softener test-windows-pick-burst
 
 # Portable path-safety tests for Windows preset asset handling.
 test-windows-preset-host-support:
@@ -23,3 +23,7 @@ test-windows-preset-fir-authoring: windows-cross-build
 # Run the Bass Attack Softener's local-DI callback acceptance case in Wine.
 test-windows-bass-attack-softener: windows-cross-build
 	$(PYTHON) scripts/test_windows_bass_attack_softener.py
+
+# Cross-build and exercise Pick Burst controls and live switching in Wine.
+test-windows-pick-burst: windows-cross-build
+	$(PYTHON) scripts/test_windows_pick_burst.py

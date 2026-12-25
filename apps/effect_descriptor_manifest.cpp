@@ -12,6 +12,7 @@
 #include "tabletfx/effects/rock_box_dist.hpp"
 #include "tabletfx/effects/stereo_harmonic_tremolo.hpp"
 #include "tabletfx/effects/xr1_wow_flutter.hpp"
+#include "tabletfx/effects/pick_burst.hpp"
 
 #include <array>
 #include <charconv>
@@ -169,6 +170,7 @@ int main() {
         &tabletfx::kRockBoxBoostDescriptor,
         &tabletfx::kRockBoxDistortionDescriptor,
         &tabletfx::kStereoHarmonicTremoloDescriptor,
+        &tabletfx::kPickBurstDescriptor,
         &tabletfx::kXr1WowFlutterDescriptor,
     };
     std::cout << "{\n  \"schemaVersion\": 2,\n  \"effects\": [\n";

@@ -150,6 +150,10 @@ bool parse_wasapi_live_effect_id(std::string_view text,
         effect = WasapiLiveEffectId::bass_attack_softener;
         return true;
     }
+    if (text == "pick-burst") {
+        effect = WasapiLiveEffectId::pick_burst;
+        return true;
+    }
     if (text == "peak-limiter") {
         effect = WasapiLiveEffectId::peak_limiter;
         return true;
@@ -399,6 +403,8 @@ std::string_view wasapi_live_effect_id(WasapiLiveEffectId effect) noexcept {
         return "brit-viceroy";
     case WasapiLiveEffectId::bass_attack_softener:
         return "bass-attack-softener";
+    case WasapiLiveEffectId::pick_burst:
+        return "pick-burst";
     case WasapiLiveEffectId::peak_limiter:
         return "peak-limiter";
     case WasapiLiveEffectId::pedal_compressor:
@@ -788,6 +794,31 @@ bool WasapiLiveEffectProcessor::configure_bass_attack_softener(
     }
     bass_attack_softener_parameters_ = parameters;
     bass_attack_softener_startup_enabled_ = enabled;
+    return true;
+}
+
+bool WasapiLiveEffectProcessor::configure_pick_burst(
+    const PickBurstParameters& parameters,
+    const bool enabled) noexcept {
+    if (!supported_ ||
+        selected_effect_ != WasapiLiveEffectId::pick_burst ||
+        ready_.load(std::memory_order_acquire) ||
+        !std::isfinite(parameters.threshold_db) ||
+        !std::isfinite(parameters.decay_ms) ||
+        !std::isfinite(parameters.power) ||
+        !std::isfinite(parameters.tone_hz) ||
+        !std::isfinite(parameters.mix) ||
+        !std::isfinite(parameters.level_db) ||
+        parameters.threshold_db < -48.0F || parameters.threshold_db > -6.0F ||
+        parameters.decay_ms < 80.0F || parameters.decay_ms > 1200.0F ||
+        parameters.power < 0.0F || parameters.power > 1.0F ||
+        parameters.tone_hz < 300.0F || parameters.tone_hz > 12000.0F ||
+        parameters.mix < 0.0F || parameters.mix > 1.0F ||
+        parameters.level_db < -24.0F || parameters.level_db > 12.0F) {
+        return false;
+    }
+    pick_burst_parameters_ = parameters;
+    pick_burst_startup_enabled_ = enabled;
     return true;
 }
 
@@ -1549,6 +1580,17 @@ bool WasapiLiveEffectProcessor::set_bass_attack_softener_enabled(
     return true;
 }
 
+bool WasapiLiveEffectProcessor::set_pick_burst_enabled(
+    const bool enabled) noexcept {
+    if (selected_effect_ != WasapiLiveEffectId::pick_burst ||
+        !pick_burst_ || pick_burst_chain_stage_ >= chain_.size() ||
+        !ready_.load(std::memory_order_acquire)) {
+        return false;
+    }
+    pick_burst_enabled_requested_.store(enabled, std::memory_order_release);
+    return true;
+}
+
 bool WasapiLiveEffectProcessor::set_delay_tap_tempo_bpm(
     const float bpm) noexcept {
     if (selected_effect_ != WasapiLiveEffectId::delay ||
@@ -1688,6 +1730,10 @@ std::size_t WasapiLiveEffectProcessor::bass_attack_softener_memory_bytes()
     return bass_attack_softener_
         ? bass_attack_softener_->memory_bytes()
         : 0U;
+}
+
+std::size_t WasapiLiveEffectProcessor::pick_burst_memory_bytes() const noexcept {
+    return pick_burst_ ? pick_burst_->memory_bytes() : 0U;
 }
 
 std::size_t WasapiLiveEffectProcessor::nam_model_memory_bytes() const noexcept {
@@ -1898,6 +1944,10 @@ bool WasapiLiveEffectProcessor::configure_runtime(
              800.0F,
              std::min(18000.0F,
                       0.45F * static_cast<float>(runtime.sample_rate_hz)))) ||
+        (selected_effect_ == WasapiLiveEffectId::pick_burst &&
+         pick_burst_parameters_.tone_hz > std::min(
+             12000.0F,
+             0.45F * static_cast<float>(runtime.sample_rate_hz))) ||
         (selected_effect_ == WasapiLiveEffectId::nam_amp &&
          nam_model_path_.empty()) ||
         runtime.max_block_frames == 0U ||
@@ -1991,6 +2041,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     std::unique_ptr<ReelDistorted> prepared_reel_distorted;
     std::unique_ptr<BritViceroy> prepared_brit_viceroy;
     std::unique_ptr<BassAttackSoftener> prepared_bass_attack_softener;
+    std::unique_ptr<PickBurst> prepared_pick_burst;
     std::unique_ptr<GreerLightspeed> prepared_greer_lightspeed;
     std::unique_ptr<FractalChromaticPitch> prepared_fractal_chromatic_pitch;
     std::unique_ptr<PolyPitchShifter> prepared_poly_pitch_shifter;
@@ -2129,6 +2180,10 @@ bool WasapiLiveEffectProcessor::configure_runtime(
             prepared_bass_attack_softener =
                 std::make_unique<BassAttackSoftener>(
                     sample_rate, bass_attack_softener_parameters_);
+        }
+        if (selected_effect_ == WasapiLiveEffectId::pick_burst) {
+            prepared_pick_burst =
+                std::make_unique<PickBurst>(sample_rate, pick_burst_parameters_);
         }
         if (selected_effect_ == WasapiLiveEffectId::fractal_chromatic_pitch) {
             prepared_fractal_chromatic_pitch =
@@ -2439,6 +2494,13 @@ bool WasapiLiveEffectProcessor::configure_runtime(
             return false;
         }
     }
+    if (prepared_pick_burst) {
+        pick_burst_chain_stage_ = chain_.size();
+        if (!chain_.add(*prepared_pick_burst, pick_burst_startup_enabled_)) {
+            pick_burst_chain_stage_ = RealtimeEffectChain::kMaxStages;
+            return false;
+        }
+    }
     if (prepared_fractal_chromatic_pitch &&
         !chain_.add(*prepared_fractal_chromatic_pitch,
                     !fractal_chromatic_pitch_bypassed_)) {
@@ -2621,6 +2683,10 @@ bool WasapiLiveEffectProcessor::configure_runtime(
         bass_attack_softener_startup_enabled_, std::memory_order_relaxed);
     bass_attack_softener_enabled_applied_ =
         bass_attack_softener_startup_enabled_;
+    pick_burst_ = std::move(prepared_pick_burst);
+    pick_burst_enabled_requested_.store(
+        pick_burst_startup_enabled_, std::memory_order_relaxed);
+    pick_burst_enabled_applied_ = pick_burst_startup_enabled_;
     mono_guitar_synth_ = std::move(prepared_mono_guitar_synth);
     fractal_three_voice_synth_ =
         std::move(prepared_fractal_three_voice_synth);
@@ -2937,6 +3003,17 @@ void WasapiLiveEffectProcessor::process(
                 return;
             }
             bass_attack_softener_enabled_applied_ = requested;
+        }
+    }
+    if (selected_effect_ == WasapiLiveEffectId::pick_burst && pick_burst_) {
+        const bool requested = pick_burst_enabled_requested_.load(
+            std::memory_order_acquire);
+        if (requested != pick_burst_enabled_applied_) {
+            if (!chain_.set_enabled(pick_burst_chain_stage_, requested)) {
+                callback_failed_.store(true, std::memory_order_release);
+                return;
+            }
+            pick_burst_enabled_applied_ = requested;
         }
     }
     if (selected_effect_ == WasapiLiveEffectId::nam_amp && nam_model_) {

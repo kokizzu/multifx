@@ -23,6 +23,7 @@
 #include "tabletfx/effects/tesselator_delay.hpp"
 #include "tabletfx/effects/acoustic_simulator.hpp"
 #include "tabletfx/effects/bass_attack_softener.hpp"
+#include "tabletfx/effects/pick_burst.hpp"
 #include "tabletfx/effects/porta_box424.hpp"
 #include "tabletfx/effects/prime_eleven_reverb.hpp"
 #include "tabletfx/effects/prime_bbd_delay.hpp"
@@ -169,8 +170,9 @@ constexpr std::uint32_t kThreeBandDriveIndex = 163U;
 constexpr std::uint32_t kReelDistortedIndex = 164U;
 constexpr std::uint32_t kBritViceroyIndex = 165U;
 constexpr std::uint32_t kBassAttackSoftenerIndex = 166U;
+constexpr std::uint32_t kPickBurstIndex = 167U;
 constexpr std::size_t kEffectSlotCapacity =
-    static_cast<std::size_t>(kBassAttackSoftenerIndex) + 1U;
+    static_cast<std::size_t>(kPickBurstIndex) + 1U;
 constexpr std::size_t kPhaseInvertWordCapacity =
     (kEffectSlotCapacity + 63U) / 64U;
 constexpr std::uint32_t kNamDocumentLimitBytes = 16U * 1024U * 1024U;
@@ -638,6 +640,8 @@ public:
         bass_attack_softener_ =
             std::make_unique<tabletfx::BassAttackSoftener>(
                 static_cast<float>(sample_rate));
+        pick_burst_ = std::make_unique<tabletfx::PickBurst>(
+            static_cast<float>(sample_rate));
         porta_box424_ = std::make_unique<tabletfx::PortaBox424>(
             static_cast<float>(sample_rate));
         prime_eleven_reverb_ = std::make_unique<tabletfx::PrimeElevenReverb>(
@@ -657,11 +661,12 @@ public:
     }
 
     [[nodiscard]] std::size_t effect_count() const noexcept {
-        return effects_.size() + 73; // Optional IDs through 166 are exposed here.
+        return effects_.size() + 74; // Optional IDs through 167 are exposed here.
     }
 
     bool acoustic_simulator_enabled_ = false;
     bool bass_attack_softener_enabled_ = false;
+    bool pick_burst_enabled_ = false;
     bool porta_box424_enabled_ = false;
     bool prime_eleven_reverb_enabled_ = false;
     bool prime_bbd_delay_enabled_ = false;
@@ -1107,6 +1112,11 @@ public:
             bass_attack_softener_enabled_ = enabled;
             return true;
         }
+        if (index == kPickBurstIndex) {
+            if (!pick_burst_) return false;
+            pick_burst_enabled_ = enabled;
+            return true;
+        }
         if (index == 142U) {
             if (!porta_box424_) return false;
             porta_box424_enabled_ = enabled;
@@ -1547,7 +1557,7 @@ public:
     }
 
     [[nodiscard]] std::uint32_t index_capacity_self_test() noexcept {
-        constexpr std::uint32_t last_index = kBassAttackSoftenerIndex;
+        constexpr std::uint32_t last_index = kPickBurstIndex;
         constexpr std::uint32_t past_last_index = last_index + 1U;
         if (effect_count() != kEffectSlotCapacity) return 4U;
         if (!set_block_mix_percent(last_index, 73U) ||
@@ -2329,6 +2339,13 @@ public:
         if (index == kBassAttackSoftenerIndex) {
             if (bass_attack_softener_ && bass_attack_softener_enabled_) {
                 bass_attack_softener_->process(
+                    std::span<float>(output_.data(), samples), channels_);
+            }
+            return;
+        }
+        if (index == kPickBurstIndex) {
+            if (pick_burst_ && pick_burst_enabled_) {
+                pick_burst_->process(
                     std::span<float>(output_.data(), samples), channels_);
             }
             return;
@@ -3200,6 +3217,7 @@ public:
         if (tesselator_delay_) tesselator_delay_->reset();
         if (acoustic_simulator_) acoustic_simulator_->reset();
         if (bass_attack_softener_) bass_attack_softener_->reset();
+        if (pick_burst_) pick_burst_->reset();
         if (porta_box424_) porta_box424_->reset();
         if (prime_eleven_reverb_) prime_eleven_reverb_->reset();
         if (prime_bbd_delay_) prime_bbd_delay_->reset();
@@ -4770,8 +4788,7 @@ public:
     }
 
     [[nodiscard]] bool effect_enabled(std::uint32_t index) const noexcept {
-        if (index == kThreeBandDriveIndex) return three_band_drive_enabled_;
-        return index < effects_.size() && effects_[index].enabled;
+        return stage_enabled(index);
     }
 
     [[nodiscard]] float compressor_gain_reduction_db(
@@ -8664,6 +8681,12 @@ public:
                        ? std::numeric_limits<std::uint32_t>::max()
                        : static_cast<std::uint32_t>(bytes);
         }
+        if (index == kPickBurstIndex && pick_burst_) {
+            const std::size_t bytes = pick_burst_->memory_bytes();
+            return bytes > std::numeric_limits<std::uint32_t>::max()
+                       ? std::numeric_limits<std::uint32_t>::max()
+                       : static_cast<std::uint32_t>(bytes);
+        }
         if (index == 142U && porta_box424_) {
             const std::size_t bytes = porta_box424_->memory_bytes();
             return bytes > std::numeric_limits<std::uint32_t>::max()
@@ -8913,6 +8936,8 @@ private:
         case kBassAttackSoftenerIndex:
             return bass_attack_softener_ != nullptr &&
                    bass_attack_softener_enabled_;
+        case kPickBurstIndex:
+            return pick_burst_ != nullptr && pick_burst_enabled_;
         default: return false;
         }
     }
@@ -9178,6 +9203,21 @@ public:
         parameters.level_db = values[4];
         parameters.smoothing_ms = values[5];
         bass_attack_softener_->set_parameters(parameters);
+    }
+
+    void configure_pick_burst(const float* values) noexcept {
+        if (values == nullptr) return;
+        std::copy_n(values, pick_burst_parameters_.size(),
+                    pick_burst_parameters_.data());
+        if (!pick_burst_) return;
+        tabletfx::PickBurstParameters parameters;
+        parameters.threshold_db = values[0];
+        parameters.decay_ms = values[1];
+        parameters.power = values[2];
+        parameters.tone_hz = values[3];
+        parameters.mix = values[4];
+        parameters.level_db = values[5];
+        pick_burst_->set_parameters(parameters);
     }
 
     void configure_tesselator_delay(const float* values) noexcept {
@@ -9632,6 +9672,9 @@ private:
     std::unique_ptr<tabletfx::BassAttackSoftener> bass_attack_softener_;
     std::array<float, 6> bass_attack_softener_parameters_{
         1.5F, 0.45F, 4500.0F, 0.5F, 0.0F, 10.0F};
+    std::unique_ptr<tabletfx::PickBurst> pick_burst_;
+    std::array<float, 6> pick_burst_parameters_{
+        -24.0F, 260.0F, 0.35F, 3000.0F, 0.2F, -6.0F};
     std::unique_ptr<tabletfx::CrystalEchoes> crystal_echoes_;
     bool crystal_echoes_enabled_ = false;
     std::array<float, 30> crystal_echoes_parameters_{
@@ -10992,6 +11035,16 @@ TABLETFX_WASM_EXPORT void tf_chain_set_bass_attack_softener(
         const std::array<float, 6> values{
             sensitivity, softening, tone_hz, mix, level_db, smoothing_ms};
         as_chain(opaque)->configure_bass_attack_softener(values.data());
+    }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_set_pick_burst(
+    void* opaque, float threshold_db, float decay_ms, float power,
+    float tone_hz, float mix, float level_db) {
+    if (opaque != nullptr) {
+        const std::array<float, 6> values{
+            threshold_db, decay_ms, power, tone_hz, mix, level_db};
+        as_chain(opaque)->configure_pick_burst(values.data());
     }
 }
 

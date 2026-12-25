@@ -69,7 +69,7 @@ The stable numbers are picker effect IDs.
 | Slicer | Rhythmic Slicer ID 35, Modulation | Rhythmic-gating role overlap; Zoom's pattern, speed, threshold, and balance controls do not map one-to-one. |
 | BendCho, MojoRolle | No exact trigger-driven pitch processor | Vibrato ID 19 and Poly Pitch / Pedal Shifter ID 22 are partial modulation/shift neighbors; neither documents Zoom's per-note or pick-trigger behavior. |
 | RingMod, BitCrush | Ring Modulator ID 34, Modulation; Bit Crusher ID 46, Drive & fuzz | Broad algorithm-role overlap only. The Zoom control ranges are not the TabletFX ranges. |
-| Bomber | No pick-triggered explosive-effect processor | The source says the sound is triggered when picking and lists PTTRN HndGn / Arm / Bomb / Thndr, Decay 1–100, Balance 0–100, Threshold 0–50, Power 0–30, Tone 0–10, and Level 0–150. It does not define the trigger envelope or generated waveforms; those would need project-authored behavior. |
+| Bomber | Pick Burst ID 167 / display 168, Special | Project-authored linked-peak pick trigger and filtered-noise one-shot. Zoom's four pattern labels, trigger envelope, waveforms, and exact timing are not published by the effect-list PDF; TabletFX does not reproduce them or claim sound/DSP parity. |
 | B1Xon-only BaPDLMnP | Poly Pitch / Pedal Shifter ID 22, Pitch | Both use expression-controlled pitch, but Zoom explicitly specifies monophonic single-note operation; ID 22 does not provide a distinct B1Xon-style mono bass mode. |
 
 ### Project scope decisions (2026-12-25)
@@ -94,10 +94,18 @@ The stable numbers are picker effect IDs.
   restores the prior scene. Offline CLI and Windows live-host integration
   remain open. No recorded bass fixture or human listening has been verified,
   so usefulness for bass and correspondence to Defret remain open.
-- **Bomber:** keep as a lower-priority Special effects candidate. A future
-  project-authored one-shot burst can use an input-onset trigger, but its four
-  sound labels do not specify waveforms or envelopes. Do not infer source
-  timing or sound from the names.
+- **Bomber:** the project-authored Pick Burst role neighbor is implemented at
+  Special ID 167 / display 168 and remains disabled by default. It triggers a
+  centered filtered-noise one-shot from linked mono/stereo input peak. Project
+  controls are Threshold −48…−6 dBFS (−24 default), Decay 80…1,200 ms (260 ms),
+  Power 0…100% (35%), Tone 300…12,000 Hz (3,000 Hz, with an effective ceiling
+  of min(12,000 Hz, 0.45 × sample rate)), Mix 0…100% (20%), and Level
+  −24…+12 dB (−6 dB). The trigger rearms after 12 ms below 35% of threshold.
+  Its bounded state, browser/native preset persistence, and resource
+  measurements are in `EFFECTS_MATRIX.md` and `LATENCY_AND_QUALITY.md`. Zoom's
+  HndGn / Arm / Bomb / Thndr labels do not define waveforms, envelopes, or
+  timing; the project does not infer or claim those sounds, controls, DSP, or
+  parity.
 
 The source does not publish DSP algorithms or sound targets for the unmatched
 behaviors. Each implementation needs focused audio tests and its own CPU,

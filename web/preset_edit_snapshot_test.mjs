@@ -529,6 +529,45 @@ test("stores bounded expression assignments by stable stage and parameter IDs", 
   }]);
 });
 
+test("accepts schema-v12 preset controller validation and NAM-copy editing", () => {
+  const source = controllerFixture();
+  source.schema_version = 12;
+  assert.deepEqual(validateBrowserPresetControllerAssignments(source), []);
+  const assignment = {
+    id: "controller-clean-gain-v12",
+    source_id: "expression.12",
+    target_stage_id: "stage-clean-boost",
+    target_parameter_id: "gain_db",
+    minimum: 0,
+    maximum: 24,
+    curve: "linear",
+    inverted: false,
+  };
+  const assigned = upsertBrowserPresetControllerAssignment(source, assignment);
+  assert.deepEqual(validateBrowserPresetControllerAssignments(assigned), [assignment]);
+
+  const namSource = fixture();
+  namSource.schema_version = 12;
+  const asset = {
+    id: "asset-v12",
+    kind: "nam_model",
+    path: `models/${"c".repeat(64)}.nam`,
+    sha256: "c".repeat(64),
+    provenance: {
+      origin: "user-confirmed model origin",
+      license: "user-confirmed license",
+      attribution: "user-confirmed attribution",
+    },
+  };
+  const inserted = insertBrowserPresetNamStage(namSource, {
+    stageId: "stage-nam-v12",
+    asset,
+  });
+  assert.equal(inserted.stages.at(-1).effect_version, 2);
+  assert.equal(inserted.stages.at(-1).enabled, false);
+  assert.equal(inserted.assets.at(-1).sha256, asset.sha256);
+});
+
 test("rejects unsupported source, target, range, curve, duplicate target, and extra keys", () => {
   const source = controllerFixture();
   const valid = {

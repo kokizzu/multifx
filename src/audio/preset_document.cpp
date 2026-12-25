@@ -1232,6 +1232,34 @@ bool validate_bass_attack_softener_stage(const Stage& stage,
     return true;
 }
 
+bool validate_pick_burst_stage(const Stage& stage, std::string& error) {
+    if (stage.effect_version != 1U) {
+        return fail(error, "unsupported Pick Burst stage effect version");
+    }
+    constexpr std::array<std::string_view, 6U> parameter_ids{
+        "threshold_db", "decay_ms", "power", "tone_hz", "mix", "level_db"};
+    constexpr std::array<double, 6U> minimums{
+        -48.0, 80.0, 0.0, 300.0, 0.0, -24.0};
+    constexpr std::array<double, 6U> maximums{
+        -6.0, 1200.0, 1.0, 12000.0, 1.0, 12.0};
+    if (stage.parameters.size() != parameter_ids.size()) {
+        return fail(error, "Pick Burst requires exactly six parameters");
+    }
+    for (std::size_t index = 0U; index < parameter_ids.size(); ++index) {
+        const Parameter* parameter = find_parameter(stage, parameter_ids[index]);
+        const auto* value = parameter == nullptr ||
+                parameter->type != ParameterType::number
+            ? nullptr : std::get_if<double>(&parameter->value);
+        if (value == nullptr || !std::isfinite(*value) ||
+            *value < minimums[index] || *value > maximums[index]) {
+            return fail(error, "Pick Burst parameter '" +
+                               std::string(parameter_ids[index]) +
+                               "' is outside its supported finite range");
+        }
+    }
+    return true;
+}
+
 bool validate_multiband_parameters(std::span<const Parameter> parameters,
                                    bool require_complete,
                                    std::string& error) {
@@ -1739,6 +1767,8 @@ bool validate(const PresetDocument& document, std::string& error) {
             if (!validate_mono_guitar_synth_stage(stage, error)) return false;
         } else if (stage.effect_id == "bass-attack-softener") {
             if (!validate_bass_attack_softener_stage(stage, error)) return false;
+        } else if (stage.effect_id == "pick-burst") {
+            if (!validate_pick_burst_stage(stage, error)) return false;
         } else if (find_parameter(stage, "peak_maximize") != nullptr) {
             return fail(error,
                         "peak_maximize is supported only on Multiband Compressor stages");
@@ -2013,6 +2043,21 @@ bool validate(const PresetDocument& document, std::string& error) {
                 if (!validate_bass_attack_softener_stage(merged, error)) {
                     return false;
                 }
+            } else if (stage->effect_id == "pick-burst") {
+                Stage merged = *stage;
+                for (const auto& parameter : override_value.parameters) {
+                    const auto base_parameter = std::find_if(
+                        merged.parameters.begin(), merged.parameters.end(),
+                        [&parameter](const Parameter& item) {
+                            return item.id == parameter.id;
+                        });
+                    if (base_parameter == merged.parameters.end()) {
+                        return fail(error,
+                                    "Pick Burst scene parameter has no base value");
+                    }
+                    *base_parameter = parameter;
+                }
+                if (!validate_pick_burst_stage(merged, error)) return false;
             }
         }
     }
@@ -2257,12 +2302,15 @@ bool parse(std::string_view json_text, PresetDocument& document,
     const bool is_v9 = version == 9U;
     const bool is_v10 = version == 10U;
     const bool is_v11 = version == 11U;
+    const bool is_v12 = version == 12U;
+    const bool is_v11_or_later = is_v11 || is_v12;
     const bool has_output_reverb =
         is_v4 || is_v5 || is_v6 || is_v7 || is_v8 || is_v9 || is_v10 ||
-        is_v11;
-    const bool has_spread = is_v6 || is_v7 || is_v8 || is_v9 || is_v10 || is_v11;
+        is_v11_or_later;
+    const bool has_spread =
+        is_v6 || is_v7 || is_v8 || is_v9 || is_v10 || is_v11_or_later;
     if (!is_v1 && !is_v2 && !is_v3 && !is_v4 && !is_v5 && !is_v6 &&
-        !is_v7 && !is_v8 && !is_v9 && !is_v10 && !is_v11) {
+        !is_v7 && !is_v8 && !is_v9 && !is_v10 && !is_v11 && !is_v12) {
         return fail(error, "preset schema version is unsupported");
     }
     const bool known_root_keys = is_v1
@@ -2296,7 +2344,7 @@ bool parse(std::string_view json_text, PresetDocument& document,
         if (stage.effect_id == "nam-amp") {
             const Parameter* tone_tilt =
                 find_parameter(stage, "tone_tilt_gain_db");
-            if (is_v7 || is_v8 || is_v9 || is_v10 || is_v11) {
+            if (is_v7 || is_v8 || is_v9 || is_v10 || is_v11_or_later) {
                 if (tone_tilt == nullptr) {
                     return fail(error,
                                 "native v7+ NAM stage requires tone_tilt_gain_db");
@@ -2310,11 +2358,14 @@ bool parse(std::string_view json_text, PresetDocument& document,
                     Parameter{"tone_tilt_gain_db", ParameterType::number, 0.0});
             }
         }
+        if (stage.effect_id == "pick-burst" && !is_v12) {
+            return fail(error, "Pick Burst requires preset schema v12");
+        }
         if (stage.effect_id == "multiband-compressor") {
-            if (is_v11) {
+            if (is_v11_or_later) {
                 if (stage.effect_version != 2U) {
                     return fail(error,
-                                "native v11 Multiband Compressor requires stage effect version 2");
+                                "native v11+ Multiband Compressor requires stage effect version 2");
                 }
                 continue;
             }
@@ -2397,21 +2448,22 @@ bool parse(std::string_view json_text, PresetDocument& document,
 
     const bool has_v3_collections =
         is_v2 || is_v3 || is_v4 || is_v5 || is_v6 || is_v7 || is_v8 ||
-        is_v9 || is_v10 || is_v11;
+        is_v9 || is_v10 || is_v11_or_later;
     if (has_v3_collections &&
         (!parse_collection(root, "assets", kMaxAssets, parsed.assets, parse_asset) ||
          !parse_collection(root, "controllers", kMaxControllers,
                            parsed.controllers, parse_controller) ||
          !parse_collection(root, "scenes", kMaxScenes, parsed.scenes,
                            [has_output_reverb, is_v5, is_v6, is_v7, is_v8,
-                           is_v9, is_v10, is_v11](
+                           is_v9, is_v10, is_v11_or_later](
                                const Json& value, Scene& scene) {
                                return parse_scene(value, scene, has_output_reverb,
                                                   is_v5 || is_v6 || is_v7 ||
                                                       is_v8 || is_v9 || is_v10 ||
-                                                      is_v11,
+                                                      is_v11_or_later,
                                                   is_v6 || is_v7 || is_v8 ||
-                                                      is_v9 || is_v10 || is_v11);
+                                                      is_v9 || is_v10 ||
+                                                      is_v11_or_later);
                            }))) {
         return fail(error, "preset contains an invalid asset, controller, or scene field");
     }
@@ -2427,20 +2479,20 @@ bool parse(std::string_view json_text, PresetDocument& document,
                 continue;
             }
             for (const auto& parameter : override_value.parameters) {
-                if (stage->effect_id == "multiband-compressor" && !is_v11 &&
+                if (stage->effect_id == "multiband-compressor" &&
+                    !is_v11_or_later &&
                     std::find(kMultibandV11OnlyParameters.begin(),
                               kMultibandV11OnlyParameters.end(), parameter.id) !=
                         kMultibandV11OnlyParameters.end()) {
                     return fail(error,
                                 "Multiband Compressor v2 scene overrides require preset schema v11");
                 }
-                if (!is_v8 && !is_v9 && !is_v10 &&
-                    !is_v11 &&
+                if (!is_v8 && !is_v9 && !is_v10 && !is_v11_or_later &&
                     parameter.id == "peak_maximize") {
                     return fail(error,
                                 "MBC Peak Maximize scene overrides require preset schema v8");
                 }
-                if (!is_v9 && !is_v10 && !is_v11 &&
+                if (!is_v9 && !is_v10 && !is_v11_or_later &&
                     parameter.id == "mix") {
                     return fail(error,
                                 "MBC Mix scene overrides require preset schema v9");
@@ -2448,7 +2500,7 @@ bool parse(std::string_view json_text, PresetDocument& document,
                 constexpr std::array<std::string_view, 3U> harmonic_parameter_ids{
                     "low_harmonic_mode", "mid_harmonic_mode",
                     "high_harmonic_mode"};
-                if (!is_v10 && !is_v11 &&
+                if (!is_v10 && !is_v11_or_later &&
                     std::find(harmonic_parameter_ids.begin(),
                               harmonic_parameter_ids.end(), parameter.id) !=
                         harmonic_parameter_ids.end()) {
@@ -2462,7 +2514,7 @@ bool parse(std::string_view json_text, PresetDocument& document,
         if (!parse_output_dsp(root.at("output_dsp"), parsed.output_dsp,
                               has_output_reverb,
                               is_v5 || is_v6 || is_v7 || is_v8 || is_v9 ||
-                                  is_v10 || is_v11,
+                                  is_v10 || is_v11_or_later,
                               has_spread)) {
             return fail(error, "preset output DSP settings are invalid");
         }
