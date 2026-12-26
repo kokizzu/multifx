@@ -4,7 +4,7 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "d9d4cd55ce25911e34e3ad913cfb974fd7dc18df",
+  "previous_checkpoint_commit": "83e76d8ab5b9210f08ed061f330bcfb9da63df96",
   "latest_audit": {
     "name": "Browser effect-switch continuity and scene schema regression revalidation",
     "date": "2026-12-25",
@@ -31,8 +31,8 @@
   "continuation_cursor": {
     "task": "Flagship UI and flow fidelity",
     "next_device": "Browser/WASM flow review first; graphical Linux/Windows only after browser acceptance, then Android app UI",
-    "next_feature": "UI-13 and UI-14a are complete. UI-14a is published as 090ab2ce7d95bed53fab68f863293bbf602b5ff0: the browser entry screen now centers local guitar file selection and Play/Stop, places A-B practice next to transport, adds rig/preset/practice navigation, and folds take management plus optional DeFormer controls. HeadlessChrome loads the repository-local stereo Guitar-TECHS DI and verifies Play/Stop; the no-gap A-B regression observes three wraps with the same source and Worklet and zero ended events. Onboarding keyboard/persistence/audio-isolation checks pass. A 1365x900 screenshot was reviewed, renamed with -revied, then removed. Continue UI-14b: revise the rig overview, category-first effect discovery, audition, and add/replace flow, then proceed through UI-14c-f. Preserve local prerecorded-guitar testing and the screenshot review/delete cycle. After browser acceptance continue UI-15 and UI-16. Keep the independent 19-item research queue, expression-volume queue, footswitch-display queue, and broader effect audit intact.",
-    "qualification": "The crosswalk records manufacturer interaction patterns and source/version limits; it does not claim TabletFX already matches any flagship UI or prove installed hardware firmware. UI-14a has desktop evidence only: responsive behavior and the remaining browser flows are still open. Android callback capture commit a3c045dec27cbd06455b24c5647240d527a6886c and Linux/JACK capture commit 9880afd84d74311b3ffd3ba28e372b73e6759921 remain published; Android app/device integration, physical JACK/PipeWire and Windows endpoints, full tone-graph restore, human listening, hardware comparison, exact FM9 Mark II Turbo applicability, installed firmware, and sustained target-device timing remain open."
+    "next_feature": "UI-13, UI-14a, and UI-14b1–b2 are complete. UI-14b2 is published as 83e76d8ab5b9210f08ed061f330bcfb9da63df96: the browser can add an effect or replace an enabled block, audition live or stage it for next Play, keep the choice, or cancel and restore the exact prior enabled set. HeadlessChrome with local Guitar-TECHS DI confirms both replacement and cancel use the existing 256-frame transitions without silent 128-frame output blocks. The 1365x900 desktop screenshot was inspected after fixing sticky-navigation overlap, renamed -revied, and removed. Next is UI-14b3: disclose measured project CPU time as callback-budget percentage and effect-owned memory before add/replace; the existing diagnostic's constant 0% is not a live measurement. Keep unavailable values unknown and do not present project CPU percentage as vendor DSP percentage. Then continue UI-14c–f, followed by graphical Linux/Windows and Android UI. Preserve local prerecorded-guitar checks, screenshot cleanup, the independent 19-item research queue, expression-volume queue, footswitch-display queue, and broader effect audit.",
+    "qualification": "The crosswalk records manufacturer interaction patterns and source/version limits; it does not claim TabletFX already matches any flagship UI or prove installed hardware firmware. UI-14a and UI-14b2 have desktop evidence only; responsive behavior and remaining browser flows are still open. UI-14b2 retains built-in signal positions, so reorder remains UI-14c. Android callback capture commit a3c045dec27cbd06455b24c5647240d527a6886c and Linux/JACK capture commit 9880afd84d74311b3ffd3ba28e372b73e6759921 remain published; Android app/device integration, physical JACK/PipeWire and Windows endpoints, full tone-graph restore, human listening, hardware comparison, exact FM9 Mark II Turbo applicability, installed firmware, and sustained target-device timing remain open."
   },
   "completed_checkpoints": [
     {
@@ -28258,6 +28258,24 @@
       "category": "ThreeBandDrive custom FIR browser/WASM import and switch continuity",
       "implementation_commit": "0ee4db321cc4a60a150df0d51bece66955bc29e",
       "status": "Published and verified on upstream main. Browser local WAV import remains session-only, staged during playback, and applied to a fresh chain after Stop. Native 265/265 CTests, focused HeadlessChrome local-guitar import/switch checks, docs/research validation, and the 435-target MinGW build pass. Native benchmark profiles have zero allocations/misses; browser callback CPU is unmeasurable."
+    },
+    {
+      "name": "Flagship browser rig editor and effect audition — UI-14b2",
+      "date": "2026-12-26",
+      "category": "flagship browser UI flow review",
+      "feature": "Add a categorized live effect chooser, atomic add/replace preview, keep/cancel actions, and an accessible status path without claiming arbitrary chain reorder.",
+      "implementation_commit": "83e76d8ab5b9210f08ed061f330bcfb9da63df96",
+      "verification": {
+        "automated": "make -s web-js-check test-localization web-test-ui-workspace web-test-onboarding web-test-scene-share web-test-preset-share test-ui-review-artifact test-docs research-verify passes. Localization 16/16; workspace, onboarding, scene/preset sharing, screenshot-artifact checks, and docs/research validators pass. The prerecorded Guitar-TECHS stereo DI test verifies grouped selection, atomic replacement, exact cancel restoration, add/keep, and no silent 128-frame block across both 256-frame transitions; observed minimum RMS is 0.019945392288006458 on this run.",
+        "visual_review": "A 1365x900 desktop screenshot initially revealed the sticky navigation covering the panel heading; scroll-margin-top was added. The fresh screenshot shows the heading, fixed-position limitation, selectors, and actions clearly, was renamed with the exact -revied suffix, then removed through the reviewed-scratch plan/apply target.",
+        "performance": "No effect DSP algorithm, active model count, fixed latency, audio buffer, or process callback work was added. Selection changes existing block enable state through one Worklet message. Per-effect CPU callback-budget percentage and effect-owned memory are not yet shown in the picker and remain UI-14b3; the diagnostic field is a placeholder 0%, not measured load.",
+        "publication": "Commit 83e76d8ab5b9210f08ed061f330bcfb9da63df96 is verified on upstream main at zero ahead/behind."
+      },
+      "remaining": [
+        "UI-14b3: show measured per-effect project callback-budget CPU percentage and effect-owned state memory before Add/Replace; preserve unknown values and distinguish these measurements from vendor DSP percentages or target-device cost.",
+        "UI-14c–f: parameter and chain editing, presets and recovery, performance/scene assignment, and responsive/accessibility review."
+      ],
+      "status": "Published and verified on upstream main. Add/replace, live audition, keep, and cancel are automated-tested with local prerecorded guitar and visually reviewed at desktop size. Arbitrary chain reorder and per-effect resource disclosure remain open."
     }
   ],
   "constraints": [
