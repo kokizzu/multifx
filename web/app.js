@@ -78050,6 +78050,37 @@ async function runActiveRigSwitchBrowserSelfTest() {
     }
     checks.catalogReenableRestoresCurrentRigControl = true;
 
+    messages.length = 0;
+    const neighborCheckboxes = [10, 11].map((index) =>
+      effectsList.querySelector(`input[data-effect="${index}"]`));
+    if (neighborCheckboxes.some((neighbor) => !neighbor)) {
+      throw new Error("The neighboring current-rig test blocks are missing from the catalog.");
+    }
+    neighborCheckboxes.forEach((neighbor) => {
+      neighbor.checked = true;
+      neighbor.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    const middleBypass = activeRigEffects.querySelector('[data-bypass-effect="10"]');
+    middleBypass?.click();
+    const nextNeighbor = activeRigEffects.querySelector('[data-focus-effect="11"]');
+    if (!middleBypass || neighborCheckboxes[0].checked || !neighborCheckboxes[1].checked ||
+        document.activeElement !== nextNeighbor ||
+        [...activeRigEffects.querySelectorAll("[data-focus-effect]")]
+          .map((button) => button.dataset.focusEffect).join(",") !== "9,11") {
+      throw new Error("Bypassing a middle current-rig block did not advance focus to the next enabled block.");
+    }
+    checks.middleBlockBypassAdvancesFocus = true;
+    const lastBypass = activeRigEffects.querySelector('[data-bypass-effect="11"]');
+    lastBypass?.click();
+    const previousNeighbor = activeRigEffects.querySelector('[data-focus-effect="9"]');
+    if (!lastBypass || neighborCheckboxes[1].checked ||
+        document.activeElement !== previousNeighbor ||
+        [...activeRigEffects.querySelectorAll("[data-focus-effect]")]
+          .map((button) => button.dataset.focusEffect).join(",") !== "9") {
+      throw new Error("Bypassing the last current-rig block did not return focus to the previous enabled block.");
+    }
+    checks.lastBlockBypassReturnsFocusToPrevious = true;
+
     workletNode = originalNode;
     [...document.querySelectorAll("[data-effect]")].forEach((control) => {
       control.checked = false;
