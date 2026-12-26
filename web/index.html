@@ -517,7 +517,7 @@
       </section>
       <section class="effect-parameter-group" aria-labelledby="browser-preset-title">
         <h3 id="browser-preset-title" data-locale-key="preset.import.title">Versioned preset import · native format v2–v12</h3>
-        <div class="effect-scene-controls">
+        <div class="effect-scene-controls browser-preset-editor-controls">
           <label for="browser-preset-file"><span data-locale-key="preset.import.fileLabel">Preset JSON</span>
             <input id="browser-preset-file" type="file" accept="application/json,.json">
           </label>
@@ -531,6 +531,12 @@
               <option value="" data-locale-key="preset.edit.chooseStage">Choose a stage</option>
             </select>
           </label>
+          <div class="browser-preset-stage-order-panel">
+            <h4 data-locale-key="preset.edit.stageOrderLabel">Stage order in loaded copy</h4>
+            <ol id="browser-preset-stage-order" class="browser-preset-stage-order" role="list" aria-label="Ordered stages in loaded copy" data-locale-aria-label="preset.edit.stageOrderList" hidden></ol>
+            <p id="browser-preset-stage-order-empty" class="browser-preset-stage-order-empty" data-locale-key="preset.edit.stageOrderEmpty">Import a supported preset to view its stage order.</p>
+            <p class="browser-preset-stage-order-help" data-locale-key="preset.edit.stageOrderHelp">Drag a stage within its processing pass. Use the Move Earlier and Move Later buttons for keyboard access. Changes stay in this copy until Apply.</p>
+          </div>
           <label for="browser-preset-add-effect"><span data-locale-key="preset.edit.addStageLabel">Built-in stage to add to loaded copy</span>
             <select id="browser-preset-add-effect" disabled>
               <option value="" data-locale-key="preset.edit.chooseEffect">Choose a built-in effect</option>
@@ -553,7 +559,7 @@
           <label for="browser-preset-controller-maximum"><span data-locale-key="preset.controller.maximumLabel">Maximum gain (dB)</span>
             <input id="browser-preset-controller-maximum" type="number" min="0" max="24" step="0.5" value="24" disabled>
           </label>
-          <label for="browser-preset-controller-inverted">
+          <label class="browser-preset-inverted-label" for="browser-preset-controller-inverted">
             <input id="browser-preset-controller-inverted" type="checkbox" disabled>
             <span data-locale-key="preset.controller.inverted">Invert expression direction</span>
           </label>

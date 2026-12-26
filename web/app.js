@@ -1306,6 +1306,12 @@ const browserPresetAddStageButton = document.querySelector(
   "#browser-preset-add-stage",
 );
 const browserPresetStage = document.querySelector("#browser-preset-stage");
+const browserPresetStageOrderList = document.querySelector(
+  "#browser-preset-stage-order",
+);
+const browserPresetStageOrderEmpty = document.querySelector(
+  "#browser-preset-stage-order-empty",
+);
 const browserPresetControllerSource = document.querySelector(
   "#browser-preset-controller-source",
 );
@@ -13401,6 +13407,7 @@ let nextBrowserPresetRequestId = 1;
 let browserPresetAppliedSceneId = null;
 let browserPresetAppliedBaseline = null;
 let browserPresetAppliedStageOrder = [];
+let browserPresetDraggedStageId = null;
 const browserPresetEditSnapshots = new Map();
 const browserPresetCabinetFirEdits = new Map();
 let browserPresetActiveControllers = [];
@@ -13621,6 +13628,56 @@ function renderBrowserPresetScenes(documentValue) {
   browserPresetApplyButton.disabled = false;
 }
 
+function browserPresetStageDisplayName(stage) {
+  if (stage.effect_id === BROWSER_PRESET_NAM_EFFECT_ID) return "NAM stage";
+  const effectIndex = BROWSER_PRESET_EFFECT_INDEX[stage.effect_id];
+  const effectRow = Number.isSafeInteger(effectIndex)
+    ? effectsList.querySelector(`.effect-row input[data-effect="${effectIndex}"]`)
+      ?.closest(".effect-row") : null;
+  return effectRow?.querySelector(".effect-name")?.textContent.trim() ||
+    stage.effect_id;
+}
+
+function renderBrowserPresetStageOrderList(documentValue) {
+  if (!browserPresetStageOrderList) return;
+  const stages = documentValue?.stages ?? [];
+  browserPresetStageOrderList.hidden = stages.length === 0;
+  if (browserPresetStageOrderEmpty) {
+    browserPresetStageOrderEmpty.hidden = stages.length > 0;
+  }
+  const fragment = document.createDocumentFragment();
+  for (const [index, stage] of stages.entries()) {
+    const item = document.createElement("li");
+    item.className = "browser-preset-stage-order-item";
+    item.setAttribute("role", "listitem");
+    item.dataset.presetStageId = stage.id;
+    const movable = browserPresetStagePass(stage) !== null;
+    item.draggable = movable;
+    item.classList.toggle("is-movable", movable);
+    item.classList.toggle("is-fixed", !movable);
+
+    const grip = document.createElement("span");
+    grip.className = "browser-preset-stage-grip";
+    grip.setAttribute("aria-hidden", "true");
+    grip.textContent = movable ? "⠿" : "•";
+
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "browser-preset-stage-select";
+    button.dataset.selectPresetStage = stage.id;
+    button.setAttribute("aria-pressed", String(stage.id === browserPresetStage.value));
+    const number = document.createElement("span");
+    number.className = "browser-preset-stage-number";
+    number.textContent = String(index + 1).padStart(2, "0");
+    const name = document.createElement("span");
+    name.textContent = browserPresetStageDisplayName(stage);
+    button.append(number, name);
+    item.append(grip, button);
+    fragment.append(item);
+  }
+  browserPresetStageOrderList.replaceChildren(fragment);
+}
+
 function renderBrowserPresetStages(documentValue) {
   browserPresetStage.replaceChildren();
   const placeholder = document.createElement("option");
@@ -13634,6 +13691,7 @@ function renderBrowserPresetStages(documentValue) {
     option.textContent = `${stage.effect_id} · ${stage.id}`;
     browserPresetStage.append(option);
   }
+  renderBrowserPresetStageOrderList(documentValue);
   browserPresetStage.disabled = documentValue.stages.length === 0;
   browserPresetRemoveStageButton.disabled = true;
   updateBrowserPresetStageMoveButtons();
@@ -13687,19 +13745,52 @@ function browserPresetStagePass(stage) {
   return effectIndex < 96 ? "pipeline" : "extra";
 }
 
-function canMoveBrowserPresetStage(stageId, direction) {
-  if (!browserPresetDocument || !stageId ||
-      ![-1, 1].includes(direction)) return false;
+function canMoveBrowserPresetStageTo(stageId, targetIndex) {
+  if (!browserPresetDocument || !stageId || !Number.isSafeInteger(targetIndex)) {
+    return false;
+  }
   const sourceIndex = browserPresetDocument.stages.findIndex((stage) =>
     stage.id === stageId);
-  const targetIndex = sourceIndex + direction;
   if (sourceIndex < 0 || targetIndex < 0 ||
       targetIndex >= browserPresetDocument.stages.length) return false;
   const sourcePass = browserPresetStagePass(
     browserPresetDocument.stages[sourceIndex],
   );
-  return sourcePass !== null && sourcePass === browserPresetStagePass(
-    browserPresetDocument.stages[targetIndex],
+  if (sourcePass === null) return false;
+  let passStart = sourceIndex;
+  let passEnd = sourceIndex;
+  while (passStart > 0 && browserPresetStagePass(
+    browserPresetDocument.stages[passStart - 1],
+  ) === sourcePass) passStart -= 1;
+  while (passEnd + 1 < browserPresetDocument.stages.length &&
+      browserPresetStagePass(browserPresetDocument.stages[passEnd + 1]) === sourcePass) {
+    passEnd += 1;
+  }
+  return targetIndex >= passStart && targetIndex <= passEnd;
+}
+
+function browserPresetDropTargetIndex(stageId, targetStageId, dropAfter) {
+  if (!browserPresetDocument || !stageId || !targetStageId ||
+      stageId === targetStageId) return null;
+  const sourceIndex = browserPresetDocument.stages.findIndex((stage) =>
+    stage.id === stageId);
+  const targetIndex = browserPresetDocument.stages.findIndex((stage) =>
+    stage.id === targetStageId);
+  if (sourceIndex < 0 || targetIndex < 0) return null;
+  let insertionIndex = targetIndex + (dropAfter ? 1 : 0);
+  if (insertionIndex > sourceIndex) insertionIndex -= 1;
+  return canMoveBrowserPresetStageTo(stageId, insertionIndex)
+    ? insertionIndex : null;
+}
+
+function canMoveBrowserPresetStage(stageId, direction) {
+  if (![-1, 1].includes(direction) || !browserPresetDocument || !stageId) {
+    return false;
+  }
+  const sourceIndex = browserPresetDocument.stages.findIndex((stage) =>
+    stage.id === stageId);
+  return sourceIndex >= 0 && canMoveBrowserPresetStageTo(
+    stageId, sourceIndex + direction,
   );
 }
 
@@ -13709,6 +13800,14 @@ function updateBrowserPresetStageMoveButtons() {
     !canMoveBrowserPresetStage(stageId, -1);
   browserPresetMoveStageLaterButton.disabled =
     !canMoveBrowserPresetStage(stageId, 1);
+  for (const item of browserPresetStageOrderList?.querySelectorAll(
+    "[data-preset-stage-id]",
+  ) ?? []) {
+    const selected = item.dataset.presetStageId === stageId;
+    item.classList.toggle("is-selected", selected);
+    item.querySelector("[data-select-preset-stage]")
+      ?.setAttribute("aria-pressed", String(selected));
+  }
 }
 
 function browserPresetControllerStageRange(stage) {
@@ -13834,32 +13933,49 @@ function stageBrowserPresetDocument(documentValue, selectedStageId = "") {
     `Loaded ${documentValue.name}; choose the base preset or a scene, then apply.`);
 }
 
-function moveSelectedBrowserPresetStage(direction) {
-  const stageId = browserPresetStage.value;
-  if (!browserPresetDocument || !canMoveBrowserPresetStage(stageId, direction)) {
-    return;
+function moveBrowserPresetStageTo(stageId, targetIndex, focusMovedStage = false) {
+  if (!browserPresetDocument || !stageId || !canMoveBrowserPresetStageTo(stageId, targetIndex)) {
+    return false;
   }
+  const sourceIndex = browserPresetDocument.stages.findIndex((candidate) =>
+    candidate.id === stageId);
+  if (sourceIndex === targetIndex) return false;
   const stage = browserPresetDocument.stages.find((candidate) =>
     candidate.id === stageId);
+  const direction = targetIndex < sourceIndex ? "earlier" : "later";
   try {
     saveCurrentBrowserPresetEdits();
     const edited = buildEditedBrowserPresetDocument();
     const candidate = parseBrowserPresetDocument(JSON.stringify(
       moveBrowserPresetStage(
-        edited, stageId,
-        edited.stages.findIndex((item) => item.id === stageId) + direction,
+        edited, stageId, targetIndex,
         BROWSER_PRESET_STAGE_ORDER,
       ),
     ));
     stageBrowserPresetDocument(candidate, stageId);
     setBrowserPresetStatus(
-      `Moved ${stage.effect_id} ${direction < 0 ? "earlier" : "later"} in the loaded copy. Audio is unchanged until Apply; save locally to keep the edit.`,
+      `Moved ${browserPresetStageDisplayName(stage)} ${direction} in the loaded copy. Audio is unchanged until Apply; save locally to keep the edit.`,
     );
+    if (focusMovedStage) {
+      browserPresetStageOrderList.querySelector(
+        `[data-select-preset-stage="${CSS.escape(stageId)}"]`,
+      )?.focus({ preventScroll: true });
+    }
+    return true;
   } catch (error) {
     setBrowserPresetStatus(error instanceof Error
       ? `Stage order was not changed: ${error.message}`
       : "Stage order was not changed; the loaded preset is unchanged.");
+    return false;
   }
+}
+
+function moveSelectedBrowserPresetStage(direction) {
+  const stageId = browserPresetStage.value;
+  const sourceIndex = browserPresetDocument?.stages.findIndex((stage) =>
+    stage.id === stageId) ?? -1;
+  if (sourceIndex < 0 || !canMoveBrowserPresetStage(stageId, direction)) return;
+  moveBrowserPresetStageTo(stageId, sourceIndex + direction);
 }
 
 function removeSelectedBrowserPresetStage() {
@@ -14434,6 +14550,73 @@ browserPresetStage.addEventListener("change", () => {
   browserPresetRemoveStageButton.disabled = !browserPresetDocument ||
     !browserPresetStage.value;
   updateBrowserPresetStageMoveButtons();
+});
+browserPresetStageOrderList.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-select-preset-stage]");
+  if (!button) return;
+  browserPresetStage.value = button.dataset.selectPresetStage;
+  browserPresetStage.dispatchEvent(new Event("change", { bubbles: true }));
+});
+browserPresetStageOrderList.addEventListener("dragstart", (event) => {
+  const item = event.target.closest("[data-preset-stage-id]");
+  if (!item?.draggable || !browserPresetDocument) {
+    event.preventDefault();
+    return;
+  }
+  browserPresetDraggedStageId = item.dataset.presetStageId;
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", browserPresetDraggedStageId);
+  }
+  browserPresetStage.value = browserPresetDraggedStageId;
+  updateBrowserPresetStageMoveButtons();
+  item.classList.add("is-dragging");
+});
+browserPresetStageOrderList.addEventListener("dragover", (event) => {
+  const targetItem = event.target.closest("[data-preset-stage-id]");
+  if (!browserPresetDraggedStageId || !targetItem) return;
+  event.preventDefault();
+  for (const item of browserPresetStageOrderList.querySelectorAll(
+    ".is-drop-target",
+  )) item.classList.remove("is-drop-target");
+  const rect = targetItem.getBoundingClientRect();
+  const dropAfter = event.clientY >= rect.top + rect.height / 2;
+  const targetIndex = browserPresetDropTargetIndex(
+    browserPresetDraggedStageId, targetItem.dataset.presetStageId, dropAfter,
+  );
+  if (targetIndex !== null) {
+    targetItem.classList.add("is-drop-target");
+    if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+  }
+});
+browserPresetStageOrderList.addEventListener("drop", (event) => {
+  const targetItem = event.target.closest("[data-preset-stage-id]");
+  if (!browserPresetDraggedStageId || !targetItem) return;
+  event.preventDefault();
+  const stageId = browserPresetDraggedStageId;
+  const targetStageId = targetItem.dataset.presetStageId;
+  if (stageId !== targetStageId) {
+    const rect = targetItem.getBoundingClientRect();
+    const dropAfter = event.clientY >= rect.top + rect.height / 2;
+    const targetIndex = browserPresetDropTargetIndex(
+      stageId, targetStageId, dropAfter,
+    );
+    if (targetIndex === null) {
+      setBrowserPresetStatus(appLocaleCatalog.get("preset.edit.dropBoundary"));
+    } else {
+      moveBrowserPresetStageTo(stageId, targetIndex, true);
+    }
+  }
+  browserPresetDraggedStageId = null;
+  for (const item of browserPresetStageOrderList.querySelectorAll(
+    ".is-dragging, .is-drop-target",
+  )) item.classList.remove("is-dragging", "is-drop-target");
+});
+browserPresetStageOrderList.addEventListener("dragend", () => {
+  browserPresetDraggedStageId = null;
+  for (const item of browserPresetStageOrderList.querySelectorAll(
+    ".is-dragging, .is-drop-target",
+  )) item.classList.remove("is-dragging", "is-drop-target");
 });
 browserPresetMoveStageEarlierButton.addEventListener("click", () => {
   moveSelectedBrowserPresetStage(-1);
@@ -76289,6 +76472,19 @@ async function runBrowserPresetStageEditorSelfTest() {
     });
     const sourceText = JSON.stringify(stageEditorPreset);
     const stageSelect = document.querySelector("#browser-preset-stage");
+    const stageOrderList = document.querySelector("#browser-preset-stage-order");
+    const presetEditorControls = document.querySelector(
+      ".browser-preset-editor-controls",
+    );
+    const presetFileLabel = presetEditorControls?.querySelector(
+      'label[for="browser-preset-file"]',
+    );
+    const baseSceneLabel = presetEditorControls?.querySelector(
+      'label[for="browser-preset-scene"]',
+    );
+    const invertedCheckbox = presetEditorControls?.querySelector(
+      "#browser-preset-controller-inverted",
+    );
     const addEffectSelect = document.querySelector("#browser-preset-add-effect");
     const addStageButton = document.querySelector("#browser-preset-add-stage");
     const removeButton = document.querySelector("#browser-preset-remove-stage");
@@ -76326,13 +76522,24 @@ async function runBrowserPresetStageEditorSelfTest() {
     const libraryName = document.querySelector("#preset-library-name");
     const librarySelect = document.querySelector("#preset-library-select");
     const libraryOpen = document.querySelector("#preset-library-open");
-    if (!stageSelect || !addEffectSelect || !addStageButton || !removeButton ||
+    if (!stageSelect || !stageOrderList || !presetEditorControls ||
+        !presetFileLabel || !baseSceneLabel || !invertedCheckbox ||
+        !addEffectSelect || !addStageButton || !removeButton ||
         !moveStageEarlierButton || !moveStageLaterButton ||
         !controllerSourceSelect || !controllerStageSelect || !controllerMinimum ||
         !controllerMaximum || !controllerInverted || !controllerAddButton ||
         !controllerAssignmentSelect || !swapNamStagesButton ||
         !librarySave || !libraryName || !librarySelect || !libraryOpen) {
       throw new Error("Preset stage editor or local library controls are missing.");
+    }
+    if (Math.abs(presetFileLabel.getBoundingClientRect().width -
+        baseSceneLabel.getBoundingClientRect().width) > 2 ||
+        stageOrderList.closest(".browser-preset-stage-order-panel")
+          .getBoundingClientRect().width <
+          presetFileLabel.getBoundingClientRect().width * 1.9 ||
+        getComputedStyle(invertedCheckbox.closest("label")).display !== "flex" ||
+        invertedCheckbox.getBoundingClientRect().width > 30) {
+      throw new Error("Preset controls did not use the readable two-column layout and compact inversion checkbox.");
     }
     await waitFor(() => document.querySelector("#preset-library-status")
       ?.textContent.includes("Local library ready"), "the local preset library");
@@ -76349,6 +76556,16 @@ async function runBrowserPresetStageEditorSelfTest() {
     if (![...stageSelect.options].some((option) =>
       option.value === "stage.nam")) {
       throw new Error("The stage selector did not expose the loaded NAM stage by stable ID.");
+    }
+    const orderedStageIds = () => [...stageOrderList.querySelectorAll(
+      ":scope > [data-preset-stage-id]",
+    )].map((item) => item.dataset.presetStageId);
+    if (stageOrderList.getAttribute("role") !== "list" ||
+        orderedStageIds().join(",") !== "stage.clean-boost,stage.nam,stage.nam-second" ||
+        [...stageOrderList.children].some((item) =>
+          item.getAttribute("role") !== "listitem" ||
+          item.querySelector("button")?.tagName !== "BUTTON")) {
+      throw new Error("The loaded-copy editor did not expose its ordered stages as an accessible selectable list.");
     }
     let applyClicks = 0;
     const countApply = () => { applyClicks += 1; };
@@ -76440,6 +76657,76 @@ async function runBrowserPresetStageEditorSelfTest() {
         applyClicks,
         sourcePreserved: JSON.stringify(stageEditorPreset) === sourceText,
       })}`);
+    }
+    const stageOrderItem = (stageId) => [...stageOrderList.children].find(
+      (item) => item.dataset.presetStageId === stageId,
+    );
+    const dragStage = (stageId, targetStageId, dropAfter) => {
+      const sourceItem = stageOrderItem(stageId);
+      const targetItem = stageOrderItem(targetStageId);
+      if (!sourceItem?.draggable || !targetItem) {
+        throw new Error("The preset stage drag preview is missing a draggable source or target.");
+      }
+      const dataTransfer = new DataTransfer();
+      sourceItem.dispatchEvent(new DragEvent("dragstart", {
+        bubbles: true, cancelable: true, dataTransfer,
+      }));
+      const rect = targetItem.getBoundingClientRect();
+      const clientY = dropAfter ? rect.bottom : rect.top;
+      targetItem.dispatchEvent(new DragEvent("dragover", {
+        bubbles: true, cancelable: true, dataTransfer, clientY,
+      }));
+      targetItem.dispatchEvent(new DragEvent("drop", {
+        bubbles: true, cancelable: true, dataTransfer, clientY,
+      }));
+      sourceItem.dispatchEvent(new DragEvent("dragend", {
+        bubbles: true, cancelable: true, dataTransfer,
+      }));
+    };
+    if (!stageOrderItem("stage.clean-boost")?.draggable ||
+        stageOrderItem("stage.nam")?.draggable ||
+        orderedStageIds().join(",") !== `stage.clean-boost,${addedStageId},stage.nam,stage.nam-second`) {
+      throw new Error("The visual stage list did not update after a step-button reorder or keep the NAM slots fixed.");
+    }
+    dragStage("stage.clean-boost", addedStageId, true);
+    const draggedStageState = resolveBrowserPresetState(
+      browserPresetDocument, "", enabledEffects(),
+    );
+    const draggedSceneOverride = browserPresetDocument.scenes[0]?.overrides.find(
+      (override) => override.stage_id === "stage.clean-boost",
+    );
+    if (orderedStageIds().join(",") !== `${addedStageId},stage.clean-boost,stage.nam,stage.nam-second` ||
+        draggedStageState.stageOrder.join(",") !== "6,9" ||
+        browserPresetStage.value !== "stage.clean-boost" ||
+        !stageOrderItem("stage.clean-boost")?.classList.contains("is-selected") ||
+        !browserPresetStatus.value.includes("Moved Clean boost later") ||
+        browserPresetDocument.controllers[0]?.target_stage_id !== "stage.clean-boost" ||
+        draggedSceneOverride?.stage_id !== "stage.clean-boost" ||
+        JSON.stringify(browserPresetDocument.assets) !==
+          JSON.stringify(stageEditorPreset.assets) ||
+        applyClicks !== 0 || JSON.stringify(stageEditorPreset) !== sourceText) {
+      throw new Error(`Dragging a stage did not reorder only the selected loaded copy: ${JSON.stringify({
+        stageIds: orderedStageIds(), stageOrder: draggedStageState.stageOrder,
+        selectedStageId: browserPresetStage.value, status: browserPresetStatus.value,
+        controllers: browserPresetDocument.controllers,
+        sceneOverride: draggedSceneOverride,
+        assetsPreserved: JSON.stringify(browserPresetDocument.assets) ===
+          JSON.stringify(stageEditorPreset.assets),
+        applyClicks, sourcePreserved: JSON.stringify(stageEditorPreset) === sourceText,
+      })}`);
+    }
+    browserPresetStage.value = "stage.clean-boost";
+    browserPresetStage.dispatchEvent(new Event("change", { bubbles: true }));
+    moveStageEarlierButton.click();
+    if (orderedStageIds().join(",") !== `stage.clean-boost,${addedStageId},stage.nam,stage.nam-second`) {
+      throw new Error("The accessible move button did not restore the copied stage order after drag.");
+    }
+    const beforeCrossPassDrop = JSON.stringify(browserPresetDocument.stages);
+    dragStage("stage.clean-boost", "stage.nam", true);
+    if (JSON.stringify(browserPresetDocument.stages) !== beforeCrossPassDrop ||
+        !browserPresetStatus.value.includes("cannot cross a processing-pass boundary") ||
+        applyClicks !== 0 || JSON.stringify(stageEditorPreset) !== sourceText) {
+      throw new Error("A drag across the pipeline boundary changed the preset copy or active audio.");
     }
     const invalidPassOrderPreset = structuredClone(browserPresetDocument);
     invalidPassOrderPreset.stages.unshift({
@@ -77021,7 +77308,8 @@ async function runBrowserPresetStageEditorSelfTest() {
       checks: [
         "stable-ID stage selection",
         "canonical built-in insertion with safe defaults",
-        "copy-only stage reordering within processing pass with stable scene/controller/asset bindings",
+        "copy-only drag and keyboard-safe stage reordering within a processing pass with stable scene/controller/asset bindings",
+        "drag across a processing-pass boundary is rejected without changing audio or the loaded copy",
         "exact-hash NAM stage insertion from the browser-local model library",
         "copy-only swap of exactly two final NAM stages",
         "NAM enable, quality, compensation, Tone Tilt and post-processing saved by stable stage ID in base and scenes",
