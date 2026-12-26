@@ -77627,7 +77627,8 @@ async function runBrowserPresetStageEditorSelfTest() {
       stage.effect_id === "compressor") || historyMix(browserPresetDocument) !==
         savedMix + 0.01 || redoButton.disabled ||
         applyClicks !== historyApplyClicks ||
-        workletNode !== resetWorkletBefore) {
+        workletNode !== resetWorkletBefore ||
+        !browserPresetStatus.value.includes("active chain was not reloaded")) {
       throw new Error(`Undo must reverse the latest loaded-copy stage edit while preserving the earlier parameter copy and active audio: ${JSON.stringify({
         stageIds: browserPresetDocument.stages.map((stage) => stage.effect_id),
         mix: historyMix(browserPresetDocument), savedMix,
@@ -77646,7 +77647,8 @@ async function runBrowserPresetStageEditorSelfTest() {
     redoButton.click();
     if (browserPresetDocument.stages.some((stage) =>
       stage.effect_id === "compressor") || historyMix(browserPresetDocument) !==
-        savedMix + 0.01 || undoButton.disabled || redoButton.disabled) {
+        savedMix + 0.01 || undoButton.disabled || redoButton.disabled ||
+        !browserPresetStatus.value.includes("active chain was not reloaded")) {
       throw new Error("Redo must restore the staged parameter edit without restoring the later stage edit.");
     }
     redoButton.click();
@@ -77669,7 +77671,7 @@ async function runBrowserPresetStageEditorSelfTest() {
         browserPresetApplyButton.disabled || applyClicksDuringReset !== 0 ||
         workletNode !== resetWorkletBefore ||
         librarySelect.options.length !== resetLibraryCount ||
-        !browserPresetStatus.value.includes("Audio is unchanged until Apply")) {
+        !browserPresetStatus.value.includes("Reset did not change the active chain")) {
       throw new Error("Reset must restore only the loaded copy, clear edit snapshots, and leave audio/library untouched.");
     }
     undoButton.click();
