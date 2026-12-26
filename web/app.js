@@ -78244,6 +78244,50 @@ async function runActiveRigSwitchBrowserSelfTest() {
   }
 }
 
+async function runPresetNavigationBrowserSelfTest() {
+  testResult.hidden = false;
+  testResult.dataset.status = "running";
+  testResult.textContent = "Checking the preset workspace navigation…";
+  const checks = {};
+  try {
+    const link = document.querySelector('.workspace-nav a[href="#browser-preset-title"]');
+    const title = document.querySelector("#browser-preset-title");
+    const libraryTitle = document.querySelector("#preset-library-title");
+    if (!link || !title || !libraryTitle) {
+      throw new Error("Presets navigation does not target the import/edit section at the start of the preset workflow.");
+    }
+    if (!(title.compareDocumentPosition(libraryTitle) & Node.DOCUMENT_POSITION_FOLLOWING)) {
+      throw new Error("The local preset library no longer follows the import/edit section.");
+    }
+    link.click();
+    const navigation = document.querySelector(".workspace-nav");
+    const deadline = performance.now() + 4000;
+    let targetTop = Number.NaN;
+    let navigationBottom = Number.NaN;
+    while (performance.now() < deadline) {
+      targetTop = title.getBoundingClientRect().top;
+      navigationBottom = navigation?.getBoundingClientRect().bottom ?? 0;
+      if (location.hash === "#browser-preset-title" &&
+          targetTop >= navigationBottom - 2 && targetTop <= navigationBottom + 24) break;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    if (location.hash !== "#browser-preset-title" ||
+        targetTop < navigationBottom - 2 || targetTop > navigationBottom + 24) {
+      throw new Error(`Presets navigation did not reveal the import/edit heading below sticky navigation (${targetTop}px / ${navigationBottom}px).`);
+    }
+    checks.presetsLinkOpensImportAndEdit = true;
+    checks.localLibraryFollowsImportAndEdit = true;
+    checks.headingClearsStickyNavigation = true;
+    testResult.dataset.status = "passed";
+    testResult.textContent = JSON.stringify({ status: "passed", checks, targetTop, navigationBottom }, null, 2);
+    document.title = "PASS · Preset navigation";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error instanceof Error ? error.stack || error.message : String(error);
+    document.title = "FAIL · Preset navigation";
+  }
+}
+
 async function runUIWorkspaceBrowserSelfTest() {
   testResult.hidden = false;
   testResult.dataset.status = "running";
@@ -78257,7 +78301,7 @@ async function runUIWorkspaceBrowserSelfTest() {
     throw new Error(message);
   };
   try {
-    const expectedTargets = ["#source-panel", "#chain-title", "#preset-library-title", "#practice-loop-title"];
+    const expectedTargets = ["#source-panel", "#chain-title", "#browser-preset-title", "#practice-loop-title"];
     const workspaceNavigation = document.querySelector(".workspace-nav");
     const navigation = [...document.querySelectorAll(".workspace-nav a")];
     const playButton = document.querySelector("#play-button");
@@ -78727,6 +78771,8 @@ if (selftestMode === "practice-loop") {
   void runActiveRigExactValueReviewFixture();
 } else if (selftestMode === "active-rig-switch") {
   void runActiveRigSwitchBrowserSelfTest();
+} else if (selftestMode === "preset-navigation") {
+  void runPresetNavigationBrowserSelfTest();
 } else if (selftestMode === "ui-workspace") {
   void runUIWorkspaceBrowserSelfTest();
 } else if (selftestMode === "deformer-practice") {

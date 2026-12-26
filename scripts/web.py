@@ -2844,6 +2844,41 @@ def active_rig_switch_browser_test() -> None:
         server_thread.join(timeout=5)
 
 
+def preset_navigation_browser_test() -> None:
+    """Verify the Presets workspace jump opens the first preset workflow panel."""
+    chrome = shutil.which("google-chrome")
+    if chrome is None:
+        raise SystemExit("Google Chrome is required for `make web-test-preset-navigation`")
+
+    LocalWebHandler.request_paths = []
+    server = ThreadingHTTPServer(("127.0.0.1", 0), LocalWebHandler)
+    server.daemon_threads = True
+    server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+    server_thread.start()
+    try:
+        with tempfile.TemporaryDirectory(prefix="multifx-preset-navigation-test-") as temp_name:
+            temp_dir = Path(temp_name)
+            url = f"http://127.0.0.1:{server.server_port}/web/index.html?selftest=preset-navigation"
+            result, chrome_log = run_chrome_page(
+                chrome,
+                temp_dir / "chrome-profile",
+                url,
+                temp_dir / "chrome-stderr.log",
+                timeout_seconds=15,
+            )
+            print(json.dumps(result, indent=2))
+            if chrome_log:
+                print("Chrome stderr tail:")
+                print(chrome_log)
+            if result.get("status") != "passed":
+                raise SystemExit("Preset navigation browser test failed.")
+            print("Preset navigation opens the import/edit workflow below sticky navigation.")
+    finally:
+        server.shutdown()
+        server.server_close()
+        server_thread.join(timeout=5)
+
+
 def deformer_practice_browser_test() -> None:
     """Exercise local DeFormer upload, stem isolation, and playback with a stub."""
     from deformer_practice import STEM_IDS
@@ -4907,6 +4942,7 @@ def main() -> None:
         "bootstrap-toolchain", "verify-toolchain", "build", "serve", "test",
         "capture-ui-review",
         "test-practice-loop", "test-ui-workspace", "test-active-rig-switch",
+        "test-preset-navigation",
         "serve-deformer", "test-deformer-practice",
         "test-guitar-graphic-eq",
         "test-jam-fretboard",
@@ -5093,6 +5129,8 @@ def main() -> None:
         ui_workspace_browser_test()
     elif action == "test-active-rig-switch":
         active_rig_switch_browser_test()
+    elif action == "test-preset-navigation":
+        preset_navigation_browser_test()
     elif action == "serve-deformer":
         if args.deformer_root is None or args.checkpoint is None:
             raise SystemExit(
