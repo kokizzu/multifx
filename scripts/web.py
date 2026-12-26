@@ -1284,13 +1284,17 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                     process.wait(timeout=5)
 
 
-def capture_ui_review(url: str, output: Path, width: int, height: int) -> None:
-    """Capture one local browser UI viewport outside the repository."""
+def capture_ui_review(url: str, output: Path, width: int, height: int,
+                      selector: str = "", dismiss_selector: str = "") -> None:
+    """Capture one rendered local browser UI viewport outside the repository."""
     parsed = urlsplit(url)
     if parsed.scheme != "http" or parsed.hostname not in {"127.0.0.1", "localhost", "::1"}:
         raise SystemExit("UI review screenshots are limited to the local HTTP app.")
     if not (800 <= width <= 2560 and 600 <= height <= 1800):
         raise SystemExit("UI review viewport must be between 800x600 and 2560x1800.")
+    if any(len(value) > 512 or any(character in value for character in "\r\n")
+           for value in (selector, dismiss_selector)):
+        raise SystemExit("UI review selectors must be at most 512 characters on one line.")
     output = output.expanduser().resolve()
     if output.is_relative_to(ROOT):
         raise SystemExit("UI review screenshots must stay outside the repository.")
@@ -1304,12 +1308,124 @@ def capture_ui_review(url: str, output: Path, width: int, height: int) -> None:
         command = [
             chrome, "--headless=new", "--no-first-run", "--no-default-browser-check",
             "--no-sandbox", "--disable-dev-shm-usage", "--hide-scrollbars",
-            "--run-all-compositor-stages-before-draw",
+            "--remote-debugging-port=0",
             f"--user-data-dir={profile}", f"--window-size={width},{height}",
-            "--virtual-time-budget=2500", f"--screenshot={output}", url,
+            "about:blank",
         ]
         print("+ " + " ".join(command), flush=True)
-        subprocess.run(command, cwd=ROOT, check=True, timeout=45)
+        stderr_path = Path(profile) / "chrome-stderr.log"
+        process = subprocess.Popen(command, cwd=ROOT, stdout=subprocess.DEVNULL,
+                                   stderr=stderr_path.open("w", encoding="utf-8"), text=True)
+        sock: socket.socket | None = None
+        try:
+            port = wait_for_devtools_port(Path(profile) / "DevToolsActivePort", process)
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/list", timeout=5) as response:
+                targets = json.load(response)
+            target = next((item for item in targets if item.get("type") == "page"), None)
+            if target is None:
+                raise RuntimeError("Chrome DevTools did not expose a page target for the screenshot.")
+            endpoint = urlsplit(target["webSocketDebuggerUrl"])
+            sock = socket.create_connection((endpoint.hostname, endpoint.port), timeout=10)
+            key = base64.b64encode(os.urandom(16)).decode("ascii")
+            handshake = (
+                f"GET {endpoint.path} HTTP/1.1\r\n"
+                f"Host: {endpoint.hostname}:{endpoint.port}\r\n"
+                "Upgrade: websocket\r\nConnection: Upgrade\r\n"
+                f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n"
+            )
+            sock.sendall(handshake.encode("ascii"))
+            stream = sock.makefile("rb")
+            response_head = b""
+            while not response_head.endswith(b"\r\n\r\n"):
+                chunk = stream.read(1)
+                if not chunk:
+                    raise RuntimeError("Chrome DevTools screenshot handshake failed.")
+                response_head += chunk
+                if len(response_head) > 8192:
+                    raise RuntimeError("Chrome DevTools screenshot handshake was oversized.")
+            if b" 101 " not in response_head:
+                raise RuntimeError("Chrome DevTools rejected the screenshot connection.")
+
+            command_id = 1
+            cdp_call(sock, stream, command_id, "Runtime.enable")
+            command_id += 1
+            cdp_call(sock, stream, command_id, "Page.enable")
+            command_id += 1
+            cdp_call(sock, stream, command_id, "Emulation.setDeviceMetricsOverride", {
+                "width": width,
+                "height": height,
+                "deviceScaleFactor": 1,
+                "mobile": False,
+            })
+            command_id += 1
+            cdp_call(sock, stream, command_id, "Page.navigate", {"url": url})
+            command_id += 1
+            ready_expression = "document.readyState === 'complete' && Boolean(document.body)"
+            deadline = time.monotonic() + 30
+            while time.monotonic() < deadline:
+                ready = cdp_call(sock, stream, command_id, "Runtime.evaluate", {
+                    "expression": ready_expression,
+                    "returnByValue": True,
+                })
+                command_id += 1
+                if ready.get("result", {}).get("result", {}).get("value"):
+                    break
+                time.sleep(0.05)
+            else:
+                raise RuntimeError("The local UI page did not finish loading before capture.")
+
+            if dismiss_selector:
+                dismissed = cdp_call(sock, stream, command_id, "Runtime.evaluate", {
+                    "expression": (
+                        "(()=>{const button=document.querySelector(" +
+                        json.dumps(dismiss_selector) +
+                        ");if(!button)return false;button.click();"
+                        "const dialog=button.closest('dialog');return Boolean(dialog&&!dialog.open)})()"
+                    ),
+                    "returnByValue": True,
+                })
+                command_id += 1
+                if not dismissed.get("result", {}).get("result", {}).get("value"):
+                    raise RuntimeError(
+                        f"UI review dismiss selector did not close its dialog: {dismiss_selector}"
+                    )
+
+            if selector:
+                scroll = cdp_call(sock, stream, command_id, "Runtime.evaluate", {
+                    "expression": (
+                        "(()=>{const target=document.querySelector(" + json.dumps(selector) + ");"
+                        "if(!target)return false;target.scrollIntoView({block:'start'});return true})()"
+                    ),
+                    "returnByValue": True,
+                })
+                command_id += 1
+                if not scroll.get("result", {}).get("result", {}).get("value"):
+                    raise RuntimeError(f"UI review selector did not match the loaded page: {selector}")
+                cdp_call(sock, stream, command_id, "Runtime.evaluate", {
+                    "expression": "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))",
+                    "returnByValue": True,
+                    "awaitPromise": True,
+                })
+                command_id += 1
+            screenshot = cdp_call(sock, stream, command_id, "Page.captureScreenshot", {
+                "format": "png",
+                "fromSurface": True,
+                "captureBeyondViewport": False,
+            })
+            encoded = screenshot.get("result", {}).get("data")
+            if not isinstance(encoded, str):
+                raise RuntimeError("Chrome DevTools did not return PNG screenshot data.")
+            output.write_bytes(base64.b64decode(encoded, validate=True))
+        finally:
+            if sock is not None:
+                sock.close()
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait(timeout=5)
     try:
         header = output.read_bytes()[:24]
     except OSError as error:
@@ -4713,6 +4829,8 @@ def main() -> None:
                         default=Path("/tmp/multifx-ui-review-pending.png"))
     parser.add_argument("--review-width", type=int, default=1365)
     parser.add_argument("--review-height", type=int, default=900)
+    parser.add_argument("--review-selector", default="")
+    parser.add_argument("--review-dismiss-selector", default="")
     parser.add_argument("action", choices=(
         "bootstrap-toolchain", "verify-toolchain", "build", "serve", "test",
         "capture-ui-review",
@@ -4892,7 +5010,8 @@ def main() -> None:
         serve_web()
     elif action == "capture-ui-review":
         capture_ui_review(args.review_url, args.review_output,
-                          args.review_width, args.review_height)
+                          args.review_width, args.review_height, args.review_selector,
+                          args.review_dismiss_selector)
     elif action == "test":
         browser_test()
     elif action == "test-practice-loop":

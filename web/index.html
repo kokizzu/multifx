@@ -244,8 +244,8 @@
     <section class="panel chain-panel" aria-labelledby="chain-title">
       <div class="section-heading">
         <div>
-          <p class="eyebrow" data-locale-key="processor.eyebrow">SIGNAL CHAIN</p>
-          <h2 id="chain-title" data-locale-key="processor.title">Processors</h2>
+          <p class="eyebrow" data-locale-key="processor.eyebrow">EFFECT RIG</p>
+          <h2 id="chain-title" data-locale-key="processor.title">Rig &amp; effects</h2>
         </div>
         <label class="mix-control" for="wet-mix">
           <span data-locale-key="processor.dryWet">Dry / wet</span>
@@ -272,7 +272,7 @@
           data-locale-title="processor.modulationTapTitle"
           data-locale-key="processor.modulationTap" disabled>TAP · reset modulation</button>
       </div>
-      <div class="effect-browser-controls" aria-label="Browse processors" data-locale-aria-label="processor.browse">
+      <div class="effect-browser-controls" aria-label="Browse effect blocks" data-locale-aria-label="processor.browse">
         <label for="effect-category-filter"><span data-locale-key="processor.category">Category</span>
           <select id="effect-category-filter" aria-controls="effects-list">
             <option value="all" data-locale-key="processor.category.all">All categories</option>
@@ -303,6 +303,27 @@
           <output id="effect-count" class="effect-count" aria-live="polite">101 of 101</output>
       </div>
       <p id="effects-browse-note" class="effects-browse-note" data-locale-key="processor.browseNote">Browse by effect type or name. Filtering keeps the current signal-chain order and settings.</p>
+      <section class="active-rig-overview" aria-labelledby="active-rig-title">
+        <div class="active-rig-heading">
+          <div>
+            <h3 id="active-rig-title" data-locale-key="rig.active.title">Current rig</h3>
+            <p data-locale-key="rig.active.description">Enabled blocks run in this fixed signal-chain order. Select a block to find its bypass switch.</p>
+          </div>
+          <output id="active-rig-count" aria-live="polite">0 blocks enabled</output>
+        </div>
+        <div id="active-rig-effects" class="active-rig-list" role="list" aria-label="Enabled effect blocks" data-locale-aria-label="rig.active.list"></div>
+      </section>
+      <section class="effect-catalog-panel" aria-labelledby="effect-catalog-title">
+        <div class="effect-catalog-heading">
+          <div>
+            <h3 id="effect-catalog-title" data-locale-key="rig.catalog.title">Effect catalog</h3>
+            <p data-locale-key="rig.catalog.description">Turn a block on at its built-in position; clear its checkbox to bypass it. This catalog does not reorder the chain.</p>
+          </div>
+        </div>
+        <div id="effect-catalog"></div>
+      </section>
+      <details id="rig-advanced-settings" class="rig-advanced-settings">
+        <summary data-locale-key="rig.advanced.tools">Advanced rig tools · Scenes, output tone and pedal skins</summary>
       <details class="pedal-skin-panel" data-pedal-skin-ui>
         <summary data-locale-key="skins.title">Personalize effect-row skins</summary>
         <p class="hint" data-locale-key="skins.description">Choose a local PNG and assign it to a categorized processor row. Images stay in this browser and are never sent to the audio engine or uploaded.</p>
@@ -707,6 +728,7 @@
         </div>
         <div id="xr1-global-output-eq-bands" class="global-output-eq-profiles"></div>
       </section>
+      </details>
       <div id="effects-list" class="effects-list">
         <label class="effect-row" data-category="utility"><input type="checkbox" data-effect="0" checked><span class="effect-number">01</span><span class="effect-name">Input trim</span><span class="effect-default">0 dB</span><span class="effect-category-tag">Utility</span></label>
         <label class="effect-row" data-category="utility"><input type="checkbox" data-effect="1" checked><span class="effect-number">02</span><span class="effect-name">Volume pedal</span><span class="effect-default">Audio taper · 0–100%</span><span class="effect-category-tag">Utility</span></label>

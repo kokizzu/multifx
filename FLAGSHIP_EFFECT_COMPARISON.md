@@ -42,7 +42,7 @@ and real local-audio checks for each revised flow.
 | Flow to review and revise | Flagship interaction evidence | Current TabletFX evidence/status |
 | --- | --- | --- |
 | Open, choose local audio, configure output, and Play | Prime/XR1 practice and input/output affordances; preserve the user's supplied local guitar workflow. | Revised first screen: focused local source/Play, adjacent A–B loop, compact rig/preset/practice navigation, and collapsed take-management/optional DeFormer panels. HeadlessChrome loaded the repository's stereo Guitar-TECHS DI and verified processed Play/Stop. Desktop screenshot reviewed; tablet/mobile behavior remains open under UI-14f. |
-| Build a rig and discover effects | AXOM category-then-model chooser; Stadium/FM9/Quad Cortex chain/grid with categorized search; G11 visible multi-effect surface. | Category filter and search exist. Direct add/replace, audition/cancel, chain overview and discoverability are not accepted. |
+| Build a rig and discover effects | AXOM category-then-model chooser; Stadium/FM9/Quad Cortex chain/grid with categorized search; G11 visible multi-effect surface. | UI-14b1 is reviewed: a current-rig strip shows enabled blocks in signal order, each chip jumps to its bypass switch, and a two-column desktop catalog supports category/search plus live enable/bypass while playing the local Guitar-TECHS DI. The live graph still has fixed effect positions; it cannot insert or replace a block in a slot. True add/replace and audition-cancel remain open under UI-14b2. |
 | Edit the chain and parameters | AXOM/Stadium/XR1 touch editing and drag reorder; Fractal whole-preset editor; HeadRush hands-free edit. | Preset-copy reorder and many parameters exist; it is not yet reviewed as a single chain-first editor with stable selection, undo, numeric entry and reset. |
 | Save, import/export and recover a preset | Fender preset/Song/Setlist flow; XR1 File Manager and save prompt; FM9-Edit library/templates. | Import, local preset/library and portable-share pieces exist. Their discoverability, dirty/saved feedback and complete-rig boundaries need flow review. |
 | Configure scenes, switches and a safe performance view | Stadium/Prime/XR1 scene and switch modes; six primary products' documented switch labels and LED/state feedback. | Browser scenes exist; complete editable labeled-switch assignments and a locked perform view are not established. |
@@ -51,7 +51,8 @@ and real local-audio checks for each revised flow.
 ### UI-14 visual review checklist
 
 - [x] First run, local audio selection, output playback, and practice-loop access. Desktop screenshot reviewed and removed; onboarding, real Guitar-TECHS Play/Stop, and A–B no-gap checks pass. Responsive review remains open below.
-- [ ] Rig overview, category-first effect discovery, and effect audition.
+- [x] Rig overview, category-first effect discovery, live effect audition/bypass, and active-block jump. A fresh desktop screenshot was reviewed and removed; HeadlessChrome verified filter state, current-rig order, and on/off while the local Guitar-TECHS recording played. The catalog still has fixed positions.
+- [ ] Implement live chain-slot add/replace and a cancelable audition preview; current controls only enable/bypass fixed effect positions.
 - [ ] Block selection, parameter editing, reorder, and undo/reset feedback.
 - [ ] Preset save, import/export, dirty state, and recovery path.
 - [ ] Scene/switch assignment and a readable performance view.

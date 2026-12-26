@@ -52,7 +52,7 @@ button, input { font: inherit; }
 .workspace-nav { position: sticky; top: 0; z-index: 5; display: flex; gap: 7px; margin: 0 0 16px; padding: 9px 0; overflow-x: auto; border-bottom: 1px solid #293342; background: #10141bf2; scrollbar-width: thin; }
 .workspace-nav a { flex: 0 0 auto; min-height: 38px; padding: 9px 13px; border: 1px solid #344354; border-radius: 9px; color: #c7d1dd; background: #171e28; font-size: 0.78rem; font-weight: 680; text-decoration: none; }
 .workspace-nav a:hover, .workspace-nav a:focus-visible { border-color: #6ad7bd; color: #f1f5f9; background: #1c2b2b; outline: none; }
-#source-panel, #chain-title, #preset-library-title, #practice-loop-title { scroll-margin-top: 68px; }
+#source-panel, #chain-title, #effect-catalog-title, #preset-library-title, #practice-loop-title { scroll-margin-top: 68px; }
 .eyebrow { margin: 0 0 7px; color: #76d8c1; font-size: 0.7rem; font-weight: 750; letter-spacing: 0.14em; }
 h1, h2, p { margin-top: 0; }
 h1 { margin-bottom: 0; font-size: clamp(1.7rem, 4vw, 2.4rem); letter-spacing: -0.045em; }
@@ -157,6 +157,26 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .effects-browse-note, .effects-empty { margin: 7px 0 10px; color: #8999ac; font-size: 0.72rem; line-height: 1.45; }
 .effects-empty { padding: 18px; border: 1px dashed #344354; border-radius: 10px; text-align: center; }
 .effects-list { display: grid; gap: 7px; }
+.active-rig-overview, .effect-catalog-panel, .rig-advanced-settings { margin-top: 14px; padding: 13px 14px; border: 1px solid #293442; border-radius: 12px; background: #141b24; }
+.active-rig-heading, .effect-catalog-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
+.active-rig-heading h3, .effect-catalog-heading h3 { margin: 0; color: #dce5ef; font-size: 0.87rem; }
+.active-rig-heading p, .effect-catalog-heading p { margin: 5px 0 0; color: #92a0b2; font-size: 0.72rem; line-height: 1.45; }
+.active-rig-heading output { flex: 0 0 auto; padding: 5px 8px; border: 1px solid #2b6557; border-radius: 999px; color: #92e2cc; background: #153229; font-size: 0.7rem; font-variant-numeric: tabular-nums; }
+.active-rig-list { display: flex; gap: 7px; margin-top: 10px; padding: 1px 1px 4px; overflow-x: auto; scrollbar-width: thin; }
+.active-rig-block { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 8px; min-height: 38px; padding: 7px 10px; border: 1px solid #2b6557; border-radius: 9px; color: #dcefe8; background: #172820; text-align: left; cursor: pointer; }
+.active-rig-block:hover, .active-rig-block:focus-visible { border-color: #6ad7bd; background: #203b30; outline: 2px solid #6ad7bd; outline-offset: 2px; }
+.active-rig-block-number { color: #8fe2cb; font-size: 0.67rem; font-variant-numeric: tabular-nums; }
+.active-rig-block-name { max-width: 220px; overflow: hidden; font-size: 0.74rem; font-weight: 680; text-overflow: ellipsis; white-space: nowrap; }
+.active-rig-empty { margin: 0; color: #8999ac; font-size: 0.74rem; }
+.effect-catalog-panel > #effect-catalog { margin-top: 11px; }
+.rig-advanced-settings > summary { color: #dce5ef; font-size: 0.82rem; font-weight: 700; cursor: pointer; }
+.rig-advanced-settings > summary:focus-visible { outline: 2px solid #6ad7bd; outline-offset: 3px; }
+.rig-advanced-settings[open] > summary { margin-bottom: 10px; }
+.effect-row.is-enabled { border-color: #2b6557; background: #14241f; }
+.effect-row.is-enabled:hover { border-color: #6ad7bd; }
+@media (min-width: 980px) {
+  .effects-list { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+}
 .pedal-skin-panel { margin: 10px 0 16px; padding: 12px 14px; border: 1px solid #293442; border-radius: 12px; background: #141b24; }
 .pedal-skin-panel > summary { color: #dce5ef; font-size: 0.84rem; font-weight: 700; cursor: pointer; }
 .pedal-skin-panel > summary:focus-visible, .pedal-skin-panel input:focus-visible,
@@ -376,6 +396,9 @@ code { padding: 2px 5px; border-radius: 5px; background: #222b38; color: #d7e2ee
   .slicer-step-grid { grid-template-columns: repeat(8, minmax(24px, 1fr)); gap: 3px; }
   .slicer-step input { width: 24px; }
   .effect-browser-controls { grid-template-columns: 1fr; gap: 10px; }
+  .active-rig-heading, .effect-catalog-heading { flex-direction: column; }
+  .active-rig-heading output { align-self: flex-start; }
+  .active-rig-overview, .effect-catalog-panel, .rig-advanced-settings { padding: 11px; }
   .pedal-skin-controls { grid-template-columns: 1fr; }
   .pedal-skin-geometry-controls { grid-template-columns: 1fr; }
   .pedal-skin-geometry-controls label, .pedal-skin-geometry-controls .hint { grid-column: 1; }

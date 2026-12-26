@@ -40,9 +40,14 @@ test("built-in locales and system language negotiation select a supported pack",
 
 test("processor menus and preset-library labels have Indonesian built-in translations", () => {
   const catalog = createLocaleCatalog({ storage: memoryStorage(), systemLanguages: ["id-ID"] });
+  assert.equal(catalog.get("processor.title"), "Rig & efek");
+  assert.equal(catalog.get("processor.search"), "Cari efek");
   assert.equal(catalog.get("processor.category"), "Kategori");
   assert.equal(catalog.get("processor.category.all"), "Semua kategori");
   assert.equal(catalog.get("processor.searchPlaceholder"), "mis. chorus, kompresor");
+  assert.equal(catalog.get("rig.active.title"), "Rig saat ini");
+  assert.equal(catalog.get("rig.active.enabled.many"), "blok aktif");
+  assert.equal(catalog.get("rig.catalog.title"), "Katalog efek");
   assert.equal(catalog.get("preset.libraryTitle"), "Pustaka preset lokal");
   assert.equal(catalog.get("preset.save"), "Simpan preset yang dimuat secara lokal");
 });
@@ -50,6 +55,10 @@ test("processor menus and preset-library labels have Indonesian built-in transla
 test("audio, preset/share help, and target categories exist in both bounded locale packs", () => {
   const catalog = createLocaleCatalog({ storage: memoryStorage() });
   const requiredKeys = [
+    "rig.active.title", "rig.active.description", "rig.active.enabled.one",
+    "rig.active.enabled.many", "rig.active.empty", "rig.active.list",
+    "rig.active.focus", "rig.catalog.title", "rig.catalog.description",
+    "rig.advanced.tools",
     "audio.source.title", "audio.source.fileHelp", "audio.source.stop",
     "audio.status.ready", "preset.import.title", "preset.import.help.4",
     "preset.import.help.5", "preset.share.title", "preset.share.help.3",

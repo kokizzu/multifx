@@ -1286,6 +1286,10 @@ const phaseInvertEnabled = document.querySelector("#phase-invert-enabled");
 const blockMixPercent = document.querySelector("#block-mix-percent");
 const blockMixPercentValue = document.querySelector("#block-mix-percent-value");
 const effectsList = document.querySelector("#effects-list");
+const effectCatalog = document.querySelector("#effect-catalog");
+const activeRigCount = document.querySelector("#active-rig-count");
+const activeRigEffects = document.querySelector("#active-rig-effects");
+if (effectCatalog && effectsList) effectCatalog.append(effectsList);
 const effectSceneSlot = document.querySelector("#effect-scene-slot");
 const effectSceneName = document.querySelector("#effect-scene-name");
 const effectSceneSaveButton = document.querySelector("#effect-scene-save");
@@ -1341,6 +1345,7 @@ const browserPresetApplyButton = document.querySelector("#browser-preset-apply")
 const browserPresetStatus = document.querySelector("#browser-preset-status");
 const effectCount = document.querySelector("#effect-count");
 const effectsEmpty = document.querySelector("#effects-empty");
+if (effectCatalog && effectsEmpty) effectCatalog.append(effectsEmpty);
 const looperStatus = document.querySelector("#looper-status");
 const deluxeLooperStatus = document.querySelector("#deluxe-looper-status");
 const deluxeLooperOneSwitchButton = document.querySelector("#deluxe-looper-one-switch");
@@ -14203,6 +14208,7 @@ function commitBrowserPresetState(state) {
   }
   updateNamControls();
   updateNamModelStatus();
+  renderActiveRigOverview();
 }
 
 function activateBrowserPresetControllers(documentValue) {
@@ -14983,6 +14989,7 @@ async function loadSelectedEffectScene(sceneOverride = null) {
   );
   setLocalizedStatus(effectSceneStatus, appLocaleCatalog,
     "scene.status.loaded", { name: scene.name });
+  renderActiveRigOverview();
   return { scene, applied: true, result };
 }
 
@@ -15227,6 +15234,61 @@ function updateEffectBrowser() {
   effectCount.value = `${visibleCount} of ${rows.length}`;
   effectsEmpty.hidden = visibleCount !== 0;
 }
+
+function renderActiveRigOverview() {
+  if (!activeRigCount || !activeRigEffects) return;
+  const enabledRows = [...effectsList.querySelectorAll(".effect-row")].filter((row) => {
+    const enabled = row.querySelector("input[data-effect]")?.checked ?? false;
+    row.classList.toggle("is-enabled", enabled);
+    return enabled;
+  });
+  const countKey = enabledRows.length === 1
+    ? "rig.active.enabled.one"
+    : "rig.active.enabled.many";
+  activeRigCount.value = `${enabledRows.length} ${appLocaleCatalog.get(countKey)}`;
+  activeRigEffects.replaceChildren();
+  if (!enabledRows.length) {
+    const empty = document.createElement("p");
+    empty.className = "active-rig-empty";
+    empty.textContent = appLocaleCatalog.get("rig.active.empty");
+    activeRigEffects.append(empty);
+    return;
+  }
+  for (const row of enabledRows) {
+    const checkbox = row.querySelector("input[data-effect]");
+    const name = row.querySelector(".effect-name")?.textContent.trim() || "Effect block";
+    const category = row.querySelector(".effect-category-tag")?.textContent.trim() || "Effect";
+    const button = document.createElement("button");
+    button.className = "active-rig-block";
+    button.type = "button";
+    button.dataset.focusEffect = checkbox.dataset.effect;
+    button.setAttribute("role", "listitem");
+    button.setAttribute("aria-label", `${appLocaleCatalog.get("rig.active.focus")}: ${name} (${category})`);
+    const number = document.createElement("span");
+    number.className = "active-rig-block-number";
+    number.textContent = String(Number(checkbox.dataset.effect) + 1).padStart(2, "0");
+    const label = document.createElement("span");
+    label.className = "active-rig-block-name";
+    label.textContent = name;
+    button.append(number, label);
+    activeRigEffects.append(button);
+  }
+}
+
+activeRigEffects?.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-focus-effect]");
+  if (!button) return;
+  const row = effectsList.querySelector(
+    `.effect-row input[data-effect="${CSS.escape(button.dataset.focusEffect)}"]`,
+  )?.closest(".effect-row");
+  if (!row) return;
+  effectCategoryFilter.value = row.dataset.category;
+  effectSearch.value = "";
+  updateEffectBrowser();
+  row.scrollIntoView({ behavior: "smooth", block: "center" });
+  row.querySelector("input[data-effect]")?.focus({ preventScroll: true });
+});
+window.addEventListener(LIVE_LOCALE_CHANGE_EVENT, renderActiveRigOverview);
 
 function populatePhaseInvertTargets() {
   const previousTarget = phaseInvertTarget.value;
@@ -19950,6 +20012,7 @@ updateMultiDelayOptions();
 effectCategoryFilter.addEventListener("change", updateEffectBrowser);
 effectSearch.addEventListener("input", updateEffectBrowser);
 updateEffectBrowser();
+renderActiveRigOverview();
 populatePhaseInvertTargets();
 phaseInvertTarget.addEventListener("change", updatePhaseInvertControl);
 blockMixPercent.addEventListener("input", updateBlockMixControl);
@@ -19988,6 +20051,7 @@ for (const control of [
 
 for (const checkbox of document.querySelectorAll("[data-effect]")) {
   checkbox.addEventListener("change", () => {
+    renderActiveRigOverview();
     if (workletNode) {
       const index = Number(checkbox.dataset.effect);
       const targetChannels = processorChannelCount(
@@ -76625,9 +76689,68 @@ async function runUIWorkspaceBrowserSelfTest() {
         && (playButton.compareDocumentPosition(practiceLoopTitle) & Node.DOCUMENT_POSITION_FOLLOWING)),
       takeToolsCollapsed: document.querySelector("#take-tools")?.open === false,
       optionalIsolationCollapsed: document.querySelector(".deformer-details")?.open === false,
+      advancedRigToolsCollapsed: document.querySelector("#rig-advanced-settings")?.open === false,
+      effectCatalogInPrimaryFlow: effectsList.parentElement === effectCatalog &&
+        Boolean(effectCatalog.compareDocumentPosition(
+          document.querySelector("#rig-advanced-settings"),
+        ) & Node.DOCUMENT_POSITION_FOLLOWING),
     };
     const failed = Object.entries(checks).filter(([, passed]) => !passed).map(([name]) => name);
     if (failed.length) throw new Error(`Workspace flow checks failed: ${failed.join(", ")}`);
+    const effectRows = [...effectsList.querySelectorAll(".effect-row")];
+    const originalCategory = effectCategoryFilter.value;
+    const originalSearch = effectSearch.value;
+    const originalEnabled = effectRows.map((row) => row.querySelector("input[data-effect]").checked);
+    const activeIds = effectRows
+      .filter((row) => row.querySelector("input[data-effect]").checked)
+      .map((row) => row.querySelector("input[data-effect]").dataset.effect);
+    const activeButtons = [...activeRigEffects.querySelectorAll("[data-focus-effect]")];
+    const activeCountKey = activeIds.length === 1
+      ? "rig.active.enabled.one"
+      : "rig.active.enabled.many";
+    if (activeRigCount.value !== `${activeIds.length} ${appLocaleCatalog.get(activeCountKey)}` ||
+        activeButtons.map((button) => button.dataset.focusEffect).join(",") !== activeIds.join(",")) {
+      throw new Error("Current rig overview does not match the enabled effect blocks in chain order.");
+    }
+    checks.activeRigMatchesEnabledBlocks = true;
+    effectCategoryFilter.value = "drive";
+    effectCategoryFilter.dispatchEvent(new Event("change", { bubbles: true }));
+    const driveCount = effectRows.filter((row) => row.dataset.category === "drive").length;
+    if (effectCount.value !== `${driveCount} of ${effectRows.length}` ||
+        JSON.stringify(enabledEffects()) !== JSON.stringify(originalEnabled)) {
+      throw new Error("Category-first effect discovery changed the current rig or showed an incorrect count.");
+    }
+    checks.categoryFilterPreservesChain = true;
+    const auditionRow = effectRows.find((row) =>
+      row.querySelector("input[data-effect]")?.dataset.effect === "9");
+    const auditionSwitch = auditionRow?.querySelector("input[data-effect]");
+    if (!auditionRow || !auditionSwitch) throw new Error("Clean Boost is missing from the effect catalog.");
+    const auditionInitial = auditionSwitch.checked;
+    auditionSwitch.checked = true;
+    auditionSwitch.dispatchEvent(new Event("change", { bubbles: true }));
+    if (!activeRigEffects.querySelector('[data-focus-effect="9"]') ||
+        !auditionRow.classList.contains("is-enabled")) {
+      throw new Error("Turning on a catalog effect did not add it to the current rig overview.");
+    }
+    checks.effectToggleUpdatesActiveRig = true;
+    auditionSwitch.checked = auditionInitial;
+    auditionSwitch.dispatchEvent(new Event("change", { bubbles: true }));
+    if (JSON.stringify(enabledEffects()) !== JSON.stringify(originalEnabled)) {
+      throw new Error("Effect audition did not restore the original processor bypass state.");
+    }
+    const firstActiveButton = activeRigEffects.querySelector("[data-focus-effect]");
+    const firstActiveRow = firstActiveButton && effectsList.querySelector(
+      `.effect-row input[data-effect="${CSS.escape(firstActiveButton.dataset.focusEffect)}"]`,
+    )?.closest(".effect-row");
+    firstActiveButton?.click();
+    if (!firstActiveRow || effectCategoryFilter.value !== firstActiveRow.dataset.category ||
+        effectSearch.value !== "" || document.activeElement !== firstActiveRow.querySelector("input[data-effect]")) {
+      throw new Error("Selecting a current-rig block did not reveal and focus its catalog bypass switch.");
+    }
+    checks.activeRigJumpFocusesCatalogSwitch = true;
+    effectCategoryFilter.value = originalCategory;
+    effectSearch.value = originalSearch;
+    updateEffectBrowser();
     navigation.find((candidate) => candidate.getAttribute("href") === "#chain-title")?.click();
     if (location.hash !== "#chain-title") throw new Error("Rig navigation did not reach the chain section.");
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -76657,6 +76780,21 @@ async function runUIWorkspaceBrowserSelfTest() {
       "The normal Play button did not start the local prerecorded Guitar-TECHS DI.");
     const selectedName = document.querySelector("#file-name")?.textContent.trim();
     if (selectedName !== guitarFile.name) throw new Error("The selected local guitar file name was not shown.");
+    const cleanBoostSwitch = effectsList.querySelector('.effect-row input[data-effect="9"]');
+    if (!cleanBoostSwitch || !workletNode) {
+      throw new Error("Live effect audition needs the Clean Boost catalog switch and active audio Worklet.");
+    }
+    const cleanBoostWasEnabled = cleanBoostSwitch.checked;
+    cleanBoostSwitch.checked = true;
+    cleanBoostSwitch.dispatchEvent(new Event("change", { bubbles: true }));
+    await waitFor(() => activeRigEffects.querySelector('[data-focus-effect="9"]'),
+      "Turning on Clean Boost during playback did not update the current rig.");
+    checks.livePlaybackEffectEnable = true;
+    cleanBoostSwitch.checked = cleanBoostWasEnabled;
+    cleanBoostSwitch.dispatchEvent(new Event("change", { bubbles: true }));
+    await waitFor(() => !activeRigEffects.querySelector('[data-focus-effect="9"]'),
+      "Bypassing Clean Boost during playback did not update the current rig.");
+    checks.livePlaybackEffectBypass = true;
     stopButton.click();
     await waitFor(() => !activeSource, "Stop did not release the local guitar playback source.");
     testResult.dataset.status = "passed";
