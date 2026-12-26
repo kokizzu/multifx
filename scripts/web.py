@@ -1285,7 +1285,8 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
 
 
 def capture_ui_review(url: str, output: Path, width: int, height: int,
-                      selector: str = "", dismiss_selector: str = "") -> None:
+                      selector: str = "", dismiss_selector: str = "",
+                      wait_selector: str = "") -> None:
     """Capture one rendered local browser UI viewport outside the repository."""
     parsed = urlsplit(url)
     if parsed.scheme != "http" or parsed.hostname not in {"127.0.0.1", "localhost", "::1"}:
@@ -1293,7 +1294,7 @@ def capture_ui_review(url: str, output: Path, width: int, height: int,
     if not (800 <= width <= 2560 and 600 <= height <= 1800):
         raise SystemExit("UI review viewport must be between 800x600 and 2560x1800.")
     if any(len(value) > 512 or any(character in value for character in "\r\n")
-           for value in (selector, dismiss_selector)):
+           for value in (selector, dismiss_selector, wait_selector)):
         raise SystemExit("UI review selectors must be at most 512 characters on one line.")
     output = output.expanduser().resolve()
     if output.is_relative_to(ROOT):
@@ -1388,6 +1389,28 @@ def capture_ui_review(url: str, output: Path, width: int, height: int,
                 if not dismissed.get("result", {}).get("result", {}).get("value"):
                     raise RuntimeError(
                         f"UI review dismiss selector did not close its dialog: {dismiss_selector}"
+                    )
+
+            if wait_selector:
+                visible_expression = (
+                    "(()=>{const target=document.querySelector(" + json.dumps(wait_selector) + ");"
+                    "if(!target||target.hidden)return false;const style=getComputedStyle(target);"
+                    "return style.display!=='none'&&style.visibility!=='hidden'&&"
+                    "target.getClientRects().length>0})()"
+                )
+                deadline = time.monotonic() + 30
+                while time.monotonic() < deadline:
+                    visible = cdp_call(sock, stream, command_id, "Runtime.evaluate", {
+                        "expression": visible_expression,
+                        "returnByValue": True,
+                    })
+                    command_id += 1
+                    if visible.get("result", {}).get("result", {}).get("value"):
+                        break
+                    time.sleep(0.05)
+                else:
+                    raise RuntimeError(
+                        f"UI review wait selector did not become visible: {wait_selector}"
                     )
 
             if selector:
@@ -4831,6 +4854,7 @@ def main() -> None:
     parser.add_argument("--review-height", type=int, default=900)
     parser.add_argument("--review-selector", default="")
     parser.add_argument("--review-dismiss-selector", default="")
+    parser.add_argument("--review-wait-selector", default="")
     parser.add_argument("action", choices=(
         "bootstrap-toolchain", "verify-toolchain", "build", "serve", "test",
         "capture-ui-review",
@@ -5011,7 +5035,7 @@ def main() -> None:
     elif action == "capture-ui-review":
         capture_ui_review(args.review_url, args.review_output,
                           args.review_width, args.review_height, args.review_selector,
-                          args.review_dismiss_selector)
+                          args.review_dismiss_selector, args.review_wait_selector)
     elif action == "test":
         browser_test()
     elif action == "test-practice-loop":
