@@ -4,7 +4,7 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "448ed7e0a71c39fb2f7a71cbeccf4350e6c15936",
+  "previous_checkpoint_commit": "7a29d60c61fe84f657bf4c7121f4637de3a1a55b",
   "latest_audit": {
     "name": "Browser effect-switch continuity and scene schema regression revalidation",
     "date": "2026-12-25",
@@ -31,10 +31,34 @@
   "continuation_cursor": {
     "task": "Flagship UI and flow fidelity",
     "next_device": "Browser/WASM flow review first; graphical Linux/Windows only after browser acceptance, then Android app UI",
-    "next_feature": "UI-13, UI-14a, UI-14b1–b3, and UI-14c1–c4 are complete. UI-14c3a provides loaded-copy dirty/reset feedback; UI-14c3b provides bounded undo/redo without implicit Apply; UI-14c4 adds exact numeric entry for the selected block's visible descriptor-backed continuous controls. UI-14f1/f2 reviewed one selected-effect group at 800x900 tablet and 390x844 mobile sizes; UI-14f3 verifies its six accessible names and Enter commit through a focused fixture. The broad workspace run timed out at initial CDP navigation under host load, before assertions; it was not retried. Next is broader chain-first live editing, including legacy/non-descriptor parameter entry, broader selection, active-rig reorder, and switch feedback. Then continue remaining UI-14d–f, graphical Linux/Windows, and Android UI. Keep local prerecorded-guitar verification, screenshot cleanup, the independent 19-item research queue, expression-volume queue, footswitch-display queue, and broader effect audit. SYN-05 and PitchEngine remain gated by a future fresh quiet-host check; do not rerun the failed request or gated profiles now.",
-    "qualification": "The crosswalk records manufacturer interaction patterns and source/version limits; it does not claim TabletFX already matches any flagship UI or prove installed hardware firmware. UI-14a, UI-14b1–b3, and UI-14c1–c4 have desktop evidence only; UI-14f1/f2 add one selected-effect tablet-width sample at 800x900 and one mobile-emulated sample at 390x844, and UI-14f3 adds focused accessible-name and Enter-commit evidence for that selected block. Other phone-width flows, complete keyboard-only use/focus, contrast, touch-size, screen-reader, and remaining browser-flow checks remain open. The broader `web-test-ui-workspace` attempt timed out before assertions while host load was 30.77/20.63/17.67 with active FFmpeg/gopls work; it was not retried. UI-14c1 selects and edits an existing fixed audio block. UI-14c2 changes only a loaded preset copy, cannot cross processing-pass boundaries, and does not reorder active-rig blocks. UI-14c3a resets only the staged loaded copy; UI-14c3b adds bounded undo/redo for that copy, with at most 12 entries and 4 MiB serialized UTF-8 payload; JavaScript heap overhead and browser control-path CPU are unmeasured. UI-14c4 is limited to visible descriptor-backed continuous/range parameters on the selected active-rig block; native choice controls and legacy/non-descriptor controls do not gain numeric fields. Browser numeric editor memory and browser control-path CPU are unmeasured. Apply remains separate, and no DSP, callback work, or fixed latency changed. Browser callback percentages and state bytes are project measurements on this browser/host, not vendor DSP percentages or target-device guarantees. SYN-05/PitchEngine gates remain unrun, and no failed request was retried. Android callback capture commit a3c045dec27cbd06455b24c5647240d527a6886c and Linux/JACK capture commit 9880afd84d74311b3ffd3ba28e372b73e6759921 remain published; Android app/device integration, physical JACK/PipeWire and Windows endpoints, full tone-graph restore, human listening, hardware comparison, exact FM9 Mark II Turbo applicability, installed firmware, and sustained target-device timing remain open."
+    "next_feature": "UI-13, UI-14a, UI-14b1–b3, and UI-14c1–c5 are complete. UI-14c3a provides loaded-copy dirty/reset feedback; UI-14c3b provides bounded undo/redo without implicit Apply; UI-14c4 adds exact numeric entry for selected-block descriptor-backed continuous controls; UI-14c5 adds direct current-rig bypass and focus recovery through the existing live switch path. UI-14f1/f2 reviewed one selected-effect group at 800x900 tablet and 390x844 mobile sizes; UI-14f3 verifies its six accessible names and Enter commit through a focused fixture. The broad workspace run timed out at initial CDP navigation under host load, before assertions; it was not retried. Next is the remaining chain-first live editor: numeric entry for legacy/non-descriptor and other supported controls, broader selection, and active-rig reorder. Then continue remaining UI-14d–f, graphical Linux/Windows, and Android UI. Keep local prerecorded-guitar verification, screenshot cleanup, the independent 19-item research queue, expression-volume queue, footswitch-display queue, and broader effect audit. SYN-05 and PitchEngine remain gated by a future fresh quiet-host check; do not rerun the failed request or gated profiles now.",
+    "qualification": "The crosswalk records manufacturer interaction patterns and source/version limits; it does not claim TabletFX already matches any flagship UI or prove installed hardware firmware. UI-14a, UI-14b1–b3, and UI-14c1–c5 have desktop evidence only; UI-14f1/f2 add one selected-effect tablet-width sample at 800x900 and one mobile-emulated sample at 390x844, and UI-14f3 adds focused accessible-name and Enter-commit evidence for that selected block. Other phone-width flows, complete keyboard-only use/focus, contrast, touch-size, screen-reader, and remaining browser-flow checks remain open. The broad `web-test-ui-workspace` attempt timed out before assertions while host load was 30.77/20.63/17.67 with active FFmpeg/gopls work; it was not retried. UI-14c1 selects and edits an existing fixed audio block. UI-14c2 changes only a loaded preset copy, cannot cross processing-pass boundaries, and does not reorder active-rig blocks. UI-14c3a resets only the staged loaded copy; UI-14c3b adds bounded undo/redo for that copy, with at most 12 entries and 4 MiB serialized UTF-8 payload; JavaScript heap overhead and browser control-path CPU are unmeasured. UI-14c4 is limited to visible descriptor-backed continuous/range parameters on the selected active-rig block; native choice controls and legacy/non-descriptor controls do not gain numeric fields. UI-14c5 adds a browser-only Bypass control through the existing effect enable message; the focused local-guitar test sees no silent 128-frame block, while browser control-path CPU and UI memory remain unmeasured. Apply remains separate, and no DSP, callback work, or fixed latency changed. Browser callback percentages and state bytes are project measurements on this browser/host, not vendor DSP percentages or target-device guarantees. SYN-05/PitchEngine gates remain unrun, and no failed request was retried. Android callback capture commit a3c045dec27cbd06455b24c5647240d527a6886c and Linux/JACK capture commit 9880afd84d74311b3ffd3ba28e372b73e6759921 remain published; Android app/device integration, physical JACK/PipeWire and Windows endpoints, full tone-graph restore, human listening, hardware comparison, exact FM9 Mark II Turbo applicability, installed firmware, and sustained target-device timing remain open."
   },
   "completed_checkpoints": [
+    {
+      "name": "Flagship browser direct current-rig bypass — UI-14c5",
+      "date": "2026-12-26",
+      "category": "flagship browser UI flow review",
+      "source_revision": {
+        "implementation_commit": "7a29d60c61fe84f657bf4c7121f4637de3a1a55b",
+        "runtime": "HeadlessChrome 151; local prerecorded stereo Guitar-TECHS DI."
+      },
+      "feature": "Add a direct Bypass action to each enabled current-rig chip, synchronized through the existing catalog checkbox and Worklet enable path, with focus recovery after removal.",
+      "verification": {
+        "automated": "`make -s web-js-check test-localization web-test-active-rig-switch` passes. The focused browser check verifies accessible labeling, catalog re-enable, same source and Worklet, normal Play/Stop, and no silent 128-frame output blocks across enable and bypass. The latest minimum block RMS values are 0.0185199 on enable and 0.0199828 on bypass; localization passes 16/16.",
+        "visual_review": "Fresh 1365x900 desktop and 390x844 mobile screenshots were inspected, marked with exact `-revied`, and removed through reviewed-scratch plan/apply. The first desktop capture was obscured by sticky navigation; the final capture anchors on the current-rig heading. No image/video is tracked.",
+        "performance": "No DSP, callback algorithm, audio buffer, endpoint PCM conversion, fixed latency, or effect-owned state changed. UI memory and browser control-path CPU remain unmeasured.",
+        "publication": "Commit 7a29d60c61fe84f657bf4c7121f4637de3a1a55b is verified on origin/main at zero ahead/behind."
+      },
+      "remaining": [
+        "UI-14c unified chain-first editing remains open: legacy/non-descriptor numeric entry, other supported controls, broader selection, and live active-rig reorder.",
+        "UI-14d–f save/recovery, scene/switch performance flow, and responsive/accessibility checks remain open; graphical Linux/Windows and Android UI follow browser acceptance.",
+        "SYN-05/PitchEngine profiles remain quiet-host gated; manual listening, physical processor comparison, and sustained device timing remain manual-only."
+      ],
+      "qualification": "This browser action uses the existing effect enable message and does not add an audio transition implementation. The local-guitar fixture detects silent 128-frame blocks; it does not establish physical-device timing, complete keyboard-only use, or flagship parity.",
+      "implementation_commit": "7a29d60c61fe84f657bf4c7121f4637de3a1a55b",
+      "status": "Published, automated-tested, and visually reviewed on desktop and mobile-emulated viewports. Broader chain editing, other UI flows, manual/device checks, and gated profiles remain open."
+    },
     {
       "name": "Flagship selected exact-value keyboard and accessible-name check — UI-14f3",
       "date": "2026-12-26",
@@ -19803,6 +19827,13 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "Flagship browser direct current-rig bypass — UI-14c5",
+      "date": "2026-12-26",
+      "category": "flagship browser UI flow review",
+      "implementation_commit": "7a29d60c61fe84f657bf4c7121f4637de3a1a55b",
+      "status": "Direct current-rig Bypass, catalog synchronization, focus recovery, same-Worklet local-guitar playback, and no-silent-128-frame checks pass; code and screenshots are published/reviewed. Broader chain editing, remaining browser flows, accessibility, platform UIs, and manual/device checks remain open."
+    },
     {
       "name": "Flagship selected exact-value keyboard and accessible-name check — UI-14f3",
       "date": "2026-12-26",
