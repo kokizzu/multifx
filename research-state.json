@@ -31,8 +31,8 @@
   "continuation_cursor": {
     "task": "Flagship UI and flow fidelity",
     "next_device": "Browser/WASM flow review first; graphical Linux/Windows only after browser acceptance, then Android app UI",
-    "next_feature": "UI-13, UI-14a, UI-14b1–b3, and UI-14c1–c2 are complete. UI-14c1 selects the active rig chip's first mapped parameter and preserves the checkbox fallback. UI-14c2 publishes a numbered selectable drag-order list for supported stages in a loaded browser preset copy, with Move Earlier/Later controls and pass-boundary rejection; scene/controller/asset references remain attached by stable ID and edits reach audio only through Apply while stopped. The populated-state desktop screenshot was reviewed and removed after the visual revisions. The active rig's existing block positions remain fixed. Next is UI-14c3: undo/reset feedback and the remaining chain-first editing flow. Continue UI-14d–f, then graphical Linux/Windows and Android UI. Preserve local prerecorded-guitar checks, screenshot cleanup, the independent 19-item research queue, expression-volume queue, footswitch-display queue, and broader effect audit.",
-    "qualification": "The crosswalk records manufacturer interaction patterns and source/version limits; it does not claim TabletFX already matches any flagship UI or prove installed hardware firmware. UI-14a, UI-14b1–b3, and UI-14c1–c2 have desktop evidence only; responsive behavior and remaining browser flows are still open. UI-14c1 selects and edits an existing fixed audio block. UI-14c2 changes only a loaded preset copy, cannot cross processing-pass boundaries, and does not reorder active-rig blocks; no DSP, callback work, or fixed latency changed. Browser callback percentages and state bytes are project measurements on this browser/host, not vendor DSP percentages or target-device guarantees. Android callback capture commit a3c045dec27cbd06455b24c5647240d527a6886c and Linux/JACK capture commit 9880afd84d74311b3ffd3ba28e372b73e6759921 remain published; Android app/device integration, physical JACK/PipeWire and Windows endpoints, full tone-graph restore, human listening, hardware comparison, exact FM9 Mark II Turbo applicability, installed firmware, and sustained target-device timing remain open."
+    "next_feature": "UI-13, UI-14a, UI-14b1–b3, and UI-14c1–c3a are complete. UI-14c3a adds clean/dirty feedback and copy-only Reset to the last imported or locally opened preset; Reset leaves active audio and saved library unchanged; Apply remains separate. UI-14c1 selects the active rig chip's first mapped parameter and preserves the checkbox fallback. UI-14c2 publishes a numbered selectable drag-order list for supported stages in a loaded browser preset copy, with Move Earlier/Later controls and pass-boundary rejection; scene/controller/asset references remain attached by stable ID and edits reach audio only through Apply while stopped. The populated-state desktop screenshot was reviewed and removed after the visual revisions. The active rig's existing block positions remain fixed. Next is UI-14c3: true undo/redo and the remaining chain-first editing flow. Continue UI-14d–f, then graphical Linux/Windows and Android UI. Preserve local prerecorded-guitar checks, screenshot cleanup, the independent 19-item research queue, expression-volume queue, footswitch-display queue, and broader effect audit.",
+    "qualification": "The crosswalk records manufacturer interaction patterns and source/version limits; it does not claim TabletFX already matches any flagship UI or prove installed hardware firmware. UI-14a, UI-14b1–b3, and UI-14c1–c3a have desktop evidence only; responsive behavior and remaining browser flows are still open. UI-14c1 selects and edits an existing fixed audio block. UI-14c2 changes only a loaded preset copy, cannot cross processing-pass boundaries, and does not reorder active-rig blocks. UI-14c3a resets only the staged loaded copy; explicit Apply remains separate, with no DSP, callback work, or fixed latency changed. Browser callback percentages and state bytes are project measurements on this browser/host, not vendor DSP percentages or target-device guarantees. Android callback capture commit a3c045dec27cbd06455b24c5647240d527a6886c and Linux/JACK capture commit 9880afd84d74311b3ffd3ba28e372b73e6759921 remain published; Android app/device integration, physical JACK/PipeWire and Windows endpoints, full tone-graph restore, human listening, hardware comparison, exact FM9 Mark II Turbo applicability, installed firmware, and sustained target-device timing remain open."
   },
   "completed_checkpoints": [
     {
@@ -28297,6 +28297,26 @@
       "status": "Published and verified on upstream main. The browser resource disclosure and diagnostic unknown value are implemented, automated-tested, and visually reviewed at desktop size; responsive/accessibility review and the remaining browser flows stay open."
     },
     {
+      "name": "Browser preset-copy reset and dirty feedback — UI-14c3a",
+      "date": "2026-12-26",
+      "category": "flagship browser UI flow review",
+      "feature": "Provide clean/dirty feedback and a copy-only Reset to the last imported or locally opened browser preset; keep active audio and IndexedDB library state untouched, with Apply remaining a separate action.",
+      "implementation_commit": "d77156ecdd140b2f9d32e6bdd1c1f1023a70d0bc",
+      "verification": {
+        "automated": "make -s web-js-check test-localization web-smoke-preset-stage-editor passes: 16 localization tests, 23 edit-snapshot tests, 4 process-order tests, and the HeadlessChrome production editor path. It verifies a local-library reopen establishes the reset baseline; reset clears staged parameter/stage snapshots, keeps the active Worklet and current parameter control unchanged, leaves the saved library intact, and causes zero Apply clicks. The existing explicit Apply path remains separate. Previously collected Dec 25 Pick Burst and Bass Attack Softener MinGW/Wine smoke results are unrelated and were reused; Wine was not rerun.",
+        "visual_review": "A fresh 1365x900 HeadlessChrome capture shows Reset, the dirty-state explanation, and separate Apply below sticky navigation. It was inspected, marked with the exact -revied suffix, and removed through reviewed-scratch plan/apply; no screenshot or video is tracked.",
+        "performance": "No DSP algorithm, default, effect count, audio buffer, callback work, PCM conversion, or fixed latency changed. CPU/RSS of this browser-only control path is unmeasured; this is not a device timing result.",
+        "publication": "Implementation commit d77156ecdd140b2f9d32e6bdd1c1f1023a70d0bc is pushed and verified on origin/main at zero ahead/behind."
+      },
+      "remaining": [
+        "UI-14c3: true undo/redo and the unified chain-first active-rig editor, including remaining selection and numeric-control coverage; existing active-rig block positions remain fixed.",
+        "UI-14d–f: preset save/import/export and recovery, scene/switch performance flow, and responsive/accessibility behavior.",
+        "UI-15–16: graphical Linux/Windows workflows, then Android app UI."
+      ],
+      "qualification": "Reset restores only the validated loaded copy to its last imported or locally opened baseline. It does not change active audio or local saved preset records, and the user must still Apply separately. This small desktop flow does not complete the flagship chain-first UI, responsive review, or physical-device checks.",
+      "status": "Published, automated-tested, and visually reviewed at desktop size. Copy-only reset and dirty feedback are available; true undo/redo, chain-first editor, other browser flows, responsive accessibility, other platform UIs, and manual/device checks remain open."
+    },
+    {
       "name": "Flagship browser preset-copy stage reorder — UI-14c2",
       "date": "2026-12-26",
       "category": "flagship browser UI flow review",
@@ -28310,12 +28330,12 @@
         "publication": "Implementation cf0c1ba2dd52fd61b8f94dce1e6bdc07a688b9fa and populated-review support 6b02528831b9004890dacf2d34ed9a26617476c7 are pushed and verified on upstream main at zero ahead/behind."
       },
       "remaining": [
-        "UI-14c3: add undo/reset feedback and continue the complete chain-first browser editing flow; current active-rig blocks remain fixed in their built-in positions.",
+        "UI-14c3: add true undo/redo and continue the complete chain-first browser editing flow; current active-rig blocks remain fixed in their built-in positions.",
         "UI-14d–f: review preset save/import/export and recovery, scene/switch performance flow, and responsive/accessibility behavior.",
         "UI-15–16: graphical Linux/Windows workflows, then Android app UI."
       ],
       "qualification": "This adds reorder to the supported browser preset-copy subset only; it does not provide full graph editing, live active-rig block movement, or vendor UI/DSP/sound parity. Moves cannot cross the existing pipeline/extra-effect boundary. Screenshot evidence is desktop only; tablet/mobile and physical device behavior remain open.",
-      "status": "Published, automated-tested, and visually reviewed at desktop size. Loaded-copy ordering is available with stable-ID bindings and the stopped-playback Apply guard; undo/reset, full active-rig editing, responsive accessibility, other platforms, and physical/manual checks remain open."
+      "status": "Published, automated-tested, and visually reviewed at desktop size. Loaded-copy ordering is available with stable-ID bindings and the stopped-playback Apply guard; true undo/redo and full active-rig editing, responsive accessibility, other platforms, and physical/manual checks remain open."
     },
     {
       "name": "Flagship browser active-block parameter selection — UI-14c1",
