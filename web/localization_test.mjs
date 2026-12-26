@@ -60,7 +60,7 @@ test("audio, preset/share help, and target categories exist in both bounded loca
   const requiredKeys = [
     "rig.active.title", "rig.active.description", "rig.active.enabled.one",
     "rig.active.enabled.many", "rig.active.empty", "rig.active.list",
-    "rig.active.focus", "rig.catalog.title", "rig.catalog.description",
+    "rig.active.focus", "rig.active.edit", "rig.catalog.title", "rig.catalog.description",
     "rig.change.title", "rig.change.help", "rig.change.source",
     "rig.change.resourcesBeforeLink", "rig.change.resourcesLink", "rig.change.resourcesAfterLink",
     "rig.change.sourceAdd", "rig.change.target", "rig.change.chooseEffect",

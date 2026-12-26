@@ -1289,6 +1289,7 @@ const effectsList = document.querySelector("#effects-list");
 const effectCatalog = document.querySelector("#effect-catalog");
 const activeRigCount = document.querySelector("#active-rig-count");
 const activeRigEffects = document.querySelector("#active-rig-effects");
+let activeRigSelectedEffectIndex = null;
 if (effectCatalog && effectsList) effectCatalog.append(effectsList);
 const effectSceneSlot = document.querySelector("#effect-scene-slot");
 const effectSceneName = document.querySelector("#effect-scene-name");
@@ -15562,6 +15563,19 @@ async function finishRigChangePreview(keep) {
   }
 }
 
+function firstVisibleEffectParameterControl(row) {
+  const descriptor = effectDescriptorsById.get(row?.dataset.effectDescriptor);
+  if (!descriptor) return null;
+  for (const parameter of descriptor.parameters) {
+    if (!parameter.editorVisible) continue;
+    const control = effectDescriptorParameterControls.get(
+      effectDescriptorParameterKey(descriptor.id, parameter.key),
+    );
+    if (control && !control.disabled && !control.closest("[hidden]")) return control;
+  }
+  return null;
+}
+
 function renderActiveRigOverview() {
   if (!activeRigCount || !activeRigEffects) return;
   const enabledRows = [...effectsList.querySelectorAll(".effect-row")].filter((row) => {
@@ -15569,6 +15583,10 @@ function renderActiveRigOverview() {
     row.classList.toggle("is-enabled", enabled);
     return enabled;
   });
+  if (activeRigSelectedEffectIndex !== null && !enabledRows.some((row) =>
+    Number(row.querySelector("input[data-effect]")?.dataset.effect) === activeRigSelectedEffectIndex)) {
+    activeRigSelectedEffectIndex = null;
+  }
   const countKey = enabledRows.length === 1
     ? "rig.active.enabled.one"
     : "rig.active.enabled.many";
@@ -15590,8 +15608,13 @@ function renderActiveRigOverview() {
     button.className = "active-rig-block";
     button.type = "button";
     button.dataset.focusEffect = checkbox.dataset.effect;
-    button.setAttribute("role", "listitem");
-    button.setAttribute("aria-label", `${appLocaleCatalog.get("rig.active.focus")}: ${name} (${category})`);
+    const effectIndex = Number(checkbox.dataset.effect);
+    const selected = effectIndex === activeRigSelectedEffectIndex;
+    const hasMappedControls = firstVisibleEffectParameterControl(row) !== null;
+    button.setAttribute("aria-pressed", String(selected));
+    button.setAttribute("aria-label", `${appLocaleCatalog.get(
+      hasMappedControls ? "rig.active.edit" : "rig.active.focus",
+    )}: ${name} (${category})`);
     const number = document.createElement("span");
     number.className = "active-rig-block-number";
     number.textContent = String(Number(checkbox.dataset.effect) + 1).padStart(2, "0");
@@ -15607,15 +15630,24 @@ function renderActiveRigOverview() {
 activeRigEffects?.addEventListener("click", (event) => {
   const button = event.target.closest("[data-focus-effect]");
   if (!button) return;
+  const effectIndex = Number(button.dataset.focusEffect);
   const row = effectsList.querySelector(
     `.effect-row input[data-effect="${CSS.escape(button.dataset.focusEffect)}"]`,
   )?.closest(".effect-row");
   if (!row) return;
+  activeRigSelectedEffectIndex = effectIndex;
   effectCategoryFilter.value = row.dataset.category;
   effectSearch.value = "";
   updateEffectBrowser();
-  row.scrollIntoView({ behavior: "smooth", block: "center" });
-  row.querySelector("input[data-effect]")?.focus({ preventScroll: true });
+  renderActiveRigOverview();
+  const parameterControl = firstVisibleEffectParameterControl(row);
+  const focusTarget = parameterControl ?? row.querySelector("input[data-effect]");
+  for (let parent = focusTarget?.parentElement; parent; parent = parent.parentElement) {
+    if (parent instanceof HTMLDetailsElement) parent.open = true;
+  }
+  (parameterControl?.closest("label") ?? row)
+    .scrollIntoView({ behavior: "smooth", block: "center" });
+  focusTarget?.focus({ preventScroll: true });
 });
 rigChangeSource?.addEventListener("change", () => {
   updateRigChangeControls(rigChangeEffectRows()
@@ -77122,6 +77154,46 @@ async function runUIWorkspaceBrowserSelfTest() {
       throw new Error("Selecting a current-rig block did not reveal and focus its catalog bypass switch.");
     }
     checks.activeRigJumpFocusesCatalogSwitch = true;
+    await processorReady;
+    const pickBurstCheckbox = effectsList.querySelector('input[data-effect="167"]');
+    const pickBurstRow = pickBurstCheckbox?.closest(".effect-row");
+    const pickBurstWasEnabled = Boolean(pickBurstCheckbox?.checked);
+    const pickBurstThreshold = document.querySelector("#pick-burst-threshold-db");
+    if (!pickBurstCheckbox || !pickBurstRow || !pickBurstThreshold) {
+      throw new Error("The descriptor-backed Pick Burst block is missing its selectable parameter control.");
+    }
+    pickBurstCheckbox.checked = true;
+    pickBurstCheckbox.dispatchEvent(new Event("change", { bubbles: true }));
+    const pickBurstChip = activeRigEffects.querySelector('[data-focus-effect="167"]');
+    pickBurstChip?.click();
+    const selectedPickBurstChip = activeRigEffects.querySelector('[data-focus-effect="167"]');
+    const originalPickBurstThreshold = pickBurstThreshold.value;
+    const originalPickBurstOutput = pickBurstThreshold.parentElement.querySelector("output")?.textContent;
+    const selectedPickBurstStyle = selectedPickBurstChip && getComputedStyle(selectedPickBurstChip);
+    if (effectCategoryFilter.value !== "special" || pickBurstRow.hidden ||
+        document.activeElement !== pickBurstThreshold ||
+        selectedPickBurstChip?.getAttribute("aria-pressed") !== "true" ||
+        selectedPickBurstChip?.tagName !== "BUTTON" ||
+        selectedPickBurstChip?.getAttribute("role") !== null ||
+        activeRigEffects.getAttribute("role") !== "group" ||
+        !selectedPickBurstChip?.getAttribute("aria-label")?.startsWith("Edit this effect’s controls:") ||
+        selectedPickBurstStyle?.borderTopColor !== "rgb(106, 215, 189)" ||
+        !selectedPickBurstStyle?.boxShadow.includes("inset")) {
+      throw new Error("Selecting Pick Burst did not reveal and focus its first control as the current block.");
+    }
+    const steppedThreshold = Math.min(Number(pickBurstThreshold.max),
+      Number(originalPickBurstThreshold) + Number(pickBurstThreshold.step));
+    pickBurstThreshold.value = String(steppedThreshold);
+    pickBurstThreshold.dispatchEvent(new Event("input", { bubbles: true }));
+    if (pickBurstThreshold.parentElement.querySelector("output")?.textContent ===
+        originalPickBurstOutput || DEFAULT_PARAMETERS.pickBurst[0] !== steppedThreshold) {
+      throw new Error("The selected block's focused parameter did not edit the normal effect controls.");
+    }
+    pickBurstThreshold.value = originalPickBurstThreshold;
+    pickBurstThreshold.dispatchEvent(new Event("input", { bubbles: true }));
+    pickBurstCheckbox.checked = pickBurstWasEnabled;
+    pickBurstCheckbox.dispatchEvent(new Event("change", { bubbles: true }));
+    checks.activeRigSelectionEditsParameters = true;
     effectCategoryFilter.value = originalCategory;
     effectSearch.value = originalSearch;
     updateEffectBrowser();
