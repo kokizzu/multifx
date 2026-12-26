@@ -2417,6 +2417,8 @@ def preset_stage_editor_browser_test() -> None:
         'id="browser-preset-add-effect"',
         'id="browser-preset-add-stage"',
         'id="browser-preset-remove-stage"',
+        'id="browser-preset-undo"',
+        'id="browser-preset-redo"',
         'id="browser-preset-reset"',
         'id="browser-preset-edit-state"',
         'id="browser-preset-apply"',

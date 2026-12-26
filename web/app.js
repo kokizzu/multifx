@@ -1350,6 +1350,8 @@ const browserPresetSwapNamStagesButton = document.querySelector(
 );
 const browserPresetApplyButton = document.querySelector("#browser-preset-apply");
 const browserPresetStatus = document.querySelector("#browser-preset-status");
+const browserPresetUndoButton = document.querySelector("#browser-preset-undo");
+const browserPresetRedoButton = document.querySelector("#browser-preset-redo");
 const browserPresetResetButton = document.querySelector("#browser-preset-reset");
 const browserPresetEditState = document.querySelector("#browser-preset-edit-state");
 const effectCount = document.querySelector("#effect-count");
@@ -13408,6 +13410,14 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
 let browserPresetDocument = null;
 let browserPresetResetBaseline = null;
 let browserPresetStructuralDirty = false;
+const BROWSER_PRESET_HISTORY_MAX_ENTRIES = 12;
+const BROWSER_PRESET_HISTORY_MAX_BYTES = 4 * 1024 * 1024;
+const browserPresetUndoHistory = [];
+const browserPresetRedoHistory = [];
+let browserPresetHistorySequence = 0;
+let browserPresetHistoryRestoring = false;
+let browserPresetHistoryLimitReached = false;
+let browserPresetPendingUndoSnapshot = null;
 let nextBrowserPresetRequestId = 1;
 let browserPresetAppliedSceneId = null;
 let browserPresetAppliedBaseline = null;
@@ -13567,8 +13577,12 @@ function updateBrowserPresetEditState() {
   browserPresetEditState.dataset.dirty = String(
     key === "preset.reset.dirty",
   );
-  browserPresetEditState.dataset.localeKey = key;
-  browserPresetEditState.textContent = appLocaleCatalog.get(key);
+  const displayKey = key === "preset.reset.dirty" &&
+      browserPresetHistoryLimitReached
+    ? "preset.history.limit" : key;
+  browserPresetEditState.dataset.localeKey = displayKey;
+  browserPresetEditState.textContent = appLocaleCatalog.get(displayKey);
+  updateBrowserPresetHistoryButtons();
 }
 
 function markBrowserPresetEditStateDirty() {
@@ -13681,6 +13695,142 @@ function buildEditedBrowserPresetDocument() {
     },
   );
   return parseBrowserPresetDocument(JSON.stringify(documentValue));
+}
+
+function updateBrowserPresetHistoryButtons() {
+  if (browserPresetUndoButton) {
+    browserPresetUndoButton.disabled = !browserPresetDocument ||
+      browserPresetUndoHistory.length === 0;
+  }
+  if (browserPresetRedoButton) {
+    browserPresetRedoButton.disabled = !browserPresetDocument ||
+      browserPresetRedoHistory.length === 0;
+  }
+}
+
+function browserPresetHistoryBytes() {
+  return [...browserPresetUndoHistory, ...browserPresetRedoHistory]
+    .reduce((total, entry) => total + entry.sizeBytes, 0);
+}
+
+function trimBrowserPresetHistory() {
+  while (browserPresetUndoHistory.length + browserPresetRedoHistory.length >
+      BROWSER_PRESET_HISTORY_MAX_ENTRIES ||
+      browserPresetHistoryBytes() > BROWSER_PRESET_HISTORY_MAX_BYTES) {
+    const oldestUndo = browserPresetUndoHistory[0];
+    const oldestRedo = browserPresetRedoHistory[0];
+    if (!oldestRedo || (oldestUndo && oldestUndo.sequence < oldestRedo.sequence)) {
+      browserPresetUndoHistory.shift();
+    } else {
+      browserPresetRedoHistory.shift();
+    }
+  }
+}
+
+function clearBrowserPresetHistory() {
+  browserPresetUndoHistory.length = 0;
+  browserPresetRedoHistory.length = 0;
+  browserPresetPendingUndoSnapshot = null;
+  browserPresetHistoryLimitReached = false;
+  updateBrowserPresetHistoryButtons();
+}
+
+function captureBrowserPresetHistorySnapshot() {
+  if (!browserPresetDocument) return null;
+  try {
+    const documentValue = buildEditedBrowserPresetDocument();
+    const serialized = JSON.stringify(documentValue);
+    return {
+      serialized,
+      sizeBytes: new TextEncoder().encode(serialized).byteLength,
+      selectedSceneId: browserPresetScene.value,
+      selectedStageId: browserPresetStage.value,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function storeBrowserPresetHistorySnapshot(stack, snapshot) {
+  if (!snapshot || snapshot.sizeBytes > BROWSER_PRESET_HISTORY_MAX_BYTES) {
+    browserPresetHistoryLimitReached = Boolean(snapshot);
+    updateBrowserPresetEditState();
+    return false;
+  }
+  snapshot.sequence = ++browserPresetHistorySequence;
+  stack.push(snapshot);
+  trimBrowserPresetHistory();
+  updateBrowserPresetHistoryButtons();
+  return true;
+}
+
+function recordBrowserPresetHistoryChange(before, afterSerialized) {
+  if (!before || typeof afterSerialized !== "string" ||
+      before.serialized === afterSerialized) return false;
+  browserPresetRedoHistory.length = 0;
+  browserPresetHistoryLimitReached = false;
+  return storeBrowserPresetHistorySnapshot(browserPresetUndoHistory, before);
+}
+
+function finalizePendingBrowserPresetParameterEdit() {
+  const before = browserPresetPendingUndoSnapshot;
+  if (!before) return false;
+  browserPresetPendingUndoSnapshot = null;
+  saveCurrentBrowserPresetEdits();
+  const after = captureBrowserPresetHistorySnapshot();
+  return recordBrowserPresetHistoryChange(before, after?.serialized);
+}
+
+function restoreBrowserPresetHistoryEntry(source, destination, statusKey) {
+  if (!source.length || !browserPresetDocument) return false;
+  const target = source.at(-1);
+  const current = captureBrowserPresetHistorySnapshot();
+  if (!target || !current || target.sizeBytes > BROWSER_PRESET_HISTORY_MAX_BYTES) {
+    return false;
+  }
+  source.pop();
+  if (!storeBrowserPresetHistorySnapshot(destination, current)) {
+    source.push(target);
+    return false;
+  }
+  browserPresetHistoryRestoring = true;
+  try {
+    const candidate = parseBrowserPresetDocument(target.serialized);
+    const selectedStageId = candidate.stages.some((stage) =>
+      stage.id === target.selectedStageId) ? target.selectedStageId : "";
+    stageBrowserPresetDocument(candidate, selectedStageId);
+    browserPresetScene.value = candidate.scenes.some((scene) =>
+      scene.id === target.selectedSceneId) ? target.selectedSceneId : "";
+    browserPresetPendingUndoSnapshot = null;
+    browserPresetHistoryLimitReached = false;
+    setBrowserPresetStatus(appLocaleCatalog.get(statusKey));
+    updateBrowserPresetHistoryButtons();
+    return true;
+  } catch (error) {
+    destination.pop();
+    source.push(target);
+    setBrowserPresetStatus(error instanceof Error
+      ? `Preset history change was rejected: ${error.message}`
+      : "Preset history change was rejected; the loaded copy is unchanged.");
+    updateBrowserPresetHistoryButtons();
+    return false;
+  } finally {
+    browserPresetHistoryRestoring = false;
+  }
+}
+
+function undoBrowserPresetCopyEdit() {
+  return restoreBrowserPresetHistoryEntry(
+    browserPresetUndoHistory, browserPresetRedoHistory,
+    "preset.history.undoStatus",
+  );
+}
+
+function redoBrowserPresetCopyEdit() {
+  return restoreBrowserPresetHistoryEntry(
+    browserPresetRedoHistory, browserPresetUndoHistory,
+    "preset.history.redoStatus",
+  );
 }
 
 function renderBrowserPresetScenes(documentValue) {
@@ -13987,6 +14137,15 @@ function updateBrowserPresetControllerRangeFields(controller = null) {
 function stageBrowserPresetDocument(
   documentValue, selectedStageId = "", recordResetBaseline = false,
 ) {
+  if (recordResetBaseline) {
+    clearBrowserPresetHistory();
+  } else if (!browserPresetHistoryRestoring && browserPresetDocument) {
+    finalizePendingBrowserPresetParameterEdit();
+    const before = captureBrowserPresetHistorySnapshot();
+    recordBrowserPresetHistoryChange(before, JSON.stringify(documentValue));
+  } else if (browserPresetHistoryRestoring) {
+    browserPresetPendingUndoSnapshot = null;
+  }
   browserPresetDocument = documentValue;
   if (recordResetBaseline) {
     browserPresetResetBaseline = structuredClone(documentValue);
@@ -14619,12 +14778,20 @@ browserPresetFile.addEventListener("change", () => {
 browserPresetResetButton.addEventListener("click", () => {
   resetBrowserPresetCopy();
 });
+browserPresetUndoButton.addEventListener("click", undoBrowserPresetCopyEdit);
+browserPresetRedoButton.addEventListener("click", redoBrowserPresetCopyEdit);
 browserPresetScene.addEventListener("change", updateBrowserPresetEditState);
 document.addEventListener("input", (event) => {
   const target = event.target;
   if (!(target instanceof Element) ||
       !target.closest("#effects-list, .effect-parameter-group") ||
       target.closest(".browser-preset-editor-controls")) return;
+  if (!browserPresetPendingUndoSnapshot && browserPresetDocument &&
+      browserPresetAppliedBaseline && browserPresetAppliedSceneId !== null &&
+      browserPresetScene.value === browserPresetAppliedSceneId) {
+    browserPresetPendingUndoSnapshot =
+      captureBrowserPresetHistorySnapshot();
+  }
   markBrowserPresetEditStateDirty();
 });
 document.addEventListener("change", (event) => {
@@ -14632,6 +14799,11 @@ document.addEventListener("change", (event) => {
   if (!(target instanceof Element) ||
       !target.closest("#effects-list, .effect-parameter-group") ||
       target.closest(".browser-preset-editor-controls")) return;
+  if (!browserPresetPendingUndoSnapshot) {
+    browserPresetPendingUndoSnapshot =
+      captureBrowserPresetHistorySnapshot();
+  }
+  finalizePendingBrowserPresetParameterEdit();
   updateBrowserPresetEditState();
 });
 browserPresetApplyButton.addEventListener("click", () => {
@@ -76593,6 +76765,8 @@ async function runBrowserPresetStageEditorSelfTest() {
     const removeButton = document.querySelector("#browser-preset-remove-stage");
     const resetButton = document.querySelector("#browser-preset-reset");
     const editState = document.querySelector("#browser-preset-edit-state");
+    const undoButton = document.querySelector("#browser-preset-undo");
+    const redoButton = document.querySelector("#browser-preset-redo");
     const moveStageEarlierButton = document.querySelector(
       "#browser-preset-move-stage-earlier",
     );
@@ -76630,7 +76804,7 @@ async function runBrowserPresetStageEditorSelfTest() {
     if (!stageSelect || !stageOrderList || !presetEditorControls ||
         !presetFileLabel || !baseSceneLabel || !invertedCheckbox ||
         !addEffectSelect || !addStageButton || !removeButton || !resetButton ||
-        !editState ||
+        !editState || !undoButton || !redoButton ||
         !moveStageEarlierButton || !moveStageLaterButton ||
         !controllerSourceSelect || !controllerStageSelect || !controllerMinimum ||
         !controllerMaximum || !controllerInverted || !controllerAddButton ||
@@ -76666,6 +76840,7 @@ async function runBrowserPresetStageEditorSelfTest() {
       throw new Error("The stage selector did not expose the loaded NAM stage by stable ID.");
     }
     if (!resetButton.disabled || editState.dataset.dirty !== "false" ||
+        !undoButton.disabled || !redoButton.disabled ||
         editState.textContent !== appLocaleCatalog.get(
           "preset.reset.clean")) {
       throw new Error("An unedited imported preset copy must show a clean state and keep Reset disabled.");
@@ -77439,8 +77614,47 @@ async function runBrowserPresetStageEditorSelfTest() {
         (parameter) => parameter.id === "mix")?.value;
     if (!browserPresetDocument.stages.some((stage) =>
       stage.effect_id === "compressor") || editedMix !== savedMix + 0.01 ||
-        resetButton.disabled || editState.dataset.dirty !== "true") {
+        resetButton.disabled || editState.dataset.dirty !== "true" ||
+        undoButton.disabled || !redoButton.disabled) {
       throw new Error("Reset coverage did not stage both a live parameter edit and a structural copy edit.");
+    }
+    const historyMix = (documentValue) => documentValue.stages.find((stage) =>
+      stage.effect_id === MONO_GUITAR_SYNTH_SCENE_EFFECT_ID)?.parameters.find(
+      (parameter) => parameter.id === "mix")?.value;
+    const historyApplyClicks = applyClicks;
+    undoButton.click();
+    if (browserPresetDocument.stages.some((stage) =>
+      stage.effect_id === "compressor") || historyMix(browserPresetDocument) !==
+        savedMix + 0.01 || redoButton.disabled ||
+        applyClicks !== historyApplyClicks ||
+        workletNode !== resetWorkletBefore) {
+      throw new Error(`Undo must reverse the latest loaded-copy stage edit while preserving the earlier parameter copy and active audio: ${JSON.stringify({
+        stageIds: browserPresetDocument.stages.map((stage) => stage.effect_id),
+        mix: historyMix(browserPresetDocument), savedMix,
+        undoDisabled: undoButton.disabled, redoDisabled: redoButton.disabled,
+        applyClicks, sameWorklet: workletNode === resetWorkletBefore,
+        status: browserPresetStatus.value,
+      })}`);
+    }
+    undoButton.click();
+    if (JSON.stringify(browserPresetDocument) !== resetBaselineText ||
+        !undoButton.disabled || redoButton.disabled ||
+        applyClicks !== historyApplyClicks ||
+        workletNode !== resetWorkletBefore) {
+      throw new Error("A second copy undo must restore the last opened baseline without applying audio.");
+    }
+    redoButton.click();
+    if (browserPresetDocument.stages.some((stage) =>
+      stage.effect_id === "compressor") || historyMix(browserPresetDocument) !==
+        savedMix + 0.01 || undoButton.disabled || redoButton.disabled) {
+      throw new Error("Redo must restore the staged parameter edit without restoring the later stage edit.");
+    }
+    redoButton.click();
+    if (!browserPresetDocument.stages.some((stage) =>
+      stage.effect_id === "compressor") || historyMix(browserPresetDocument) !==
+        savedMix + 0.01 || !redoButton.disabled ||
+        applyClicks !== historyApplyClicks || workletNode !== resetWorkletBefore) {
+      throw new Error("A second copy redo must restore the later stage edit in order.");
     }
     let applyClicksDuringReset = 0;
     const countApplyDuringReset = () => { applyClicksDuringReset += 1; };
@@ -77448,6 +77662,7 @@ async function runBrowserPresetStageEditorSelfTest() {
     resetButton.click();
     if (JSON.stringify(browserPresetDocument) !== resetBaselineText ||
         !resetButton.disabled || editState.dataset.dirty !== "false" ||
+        undoButton.disabled || !redoButton.disabled ||
         Number(monoGuitarSynthControls[1].value) !== savedMix + 0.01 ||
         browserPresetEditSnapshots.size !== 0 ||
         browserPresetCabinetFirEdits.size !== 0 ||
@@ -77456,6 +77671,79 @@ async function runBrowserPresetStageEditorSelfTest() {
         librarySelect.options.length !== resetLibraryCount ||
         !browserPresetStatus.value.includes("Audio is unchanged until Apply")) {
       throw new Error("Reset must restore only the loaded copy, clear edit snapshots, and leave audio/library untouched.");
+    }
+    undoButton.click();
+    if (!browserPresetDocument.stages.some((stage) =>
+      stage.effect_id === "compressor") || editState.dataset.dirty !== "true" ||
+        redoButton.disabled || applyClicksDuringReset !== 0 ||
+        workletNode !== resetWorkletBefore) {
+      throw new Error("Undoing copy Reset must restore the prior dirty copy without changing audio.");
+    }
+    redoButton.click();
+    if (JSON.stringify(browserPresetDocument) !== resetBaselineText ||
+        editState.dataset.dirty !== "false" || !redoButton.disabled ||
+        applyClicksDuringReset !== 0 ||
+        workletNode !== resetWorkletBefore) {
+      throw new Error("Redoing copy Reset must restore the clean loaded baseline without applying audio.");
+    }
+    const historyCapacityBaselineText = JSON.stringify(browserPresetDocument);
+    const historyCapacityApplyClicks = applyClicks;
+    for (let editIndex = 0; editIndex < BROWSER_PRESET_HISTORY_MAX_ENTRIES + 2;
+         editIndex += 1) {
+      const compressorStage = browserPresetDocument.stages.find((stage) =>
+        stage.effect_id === "compressor");
+      if (compressorStage) {
+        browserPresetStage.value = compressorStage.id;
+        browserPresetStage.dispatchEvent(new Event("change", { bubbles: true }));
+        removeButton.click();
+      } else {
+        addEffectSelect.value = "compressor";
+        addEffectSelect.dispatchEvent(new Event("change", { bubbles: true }));
+        addStageButton.click();
+      }
+    }
+    const historyCapacityFinalText = JSON.stringify(browserPresetDocument);
+    if (browserPresetUndoHistory.length !== BROWSER_PRESET_HISTORY_MAX_ENTRIES ||
+        browserPresetRedoHistory.length !== 0 ||
+        browserPresetHistoryBytes() > BROWSER_PRESET_HISTORY_MAX_BYTES ||
+        undoButton.disabled || historyCapacityFinalText !== historyCapacityBaselineText ||
+        applyClicks !== historyCapacityApplyClicks ||
+        workletNode !== resetWorkletBefore) {
+      throw new Error(`Copy history must retain no more than its bounded entries and byte budget: ${JSON.stringify({
+        undoEntries: browserPresetUndoHistory.length,
+        redoEntries: browserPresetRedoHistory.length,
+        historyBytes: browserPresetHistoryBytes(),
+        maximumEntries: BROWSER_PRESET_HISTORY_MAX_ENTRIES,
+        maximumBytes: BROWSER_PRESET_HISTORY_MAX_BYTES,
+        undoDisabled: undoButton.disabled,
+        copyRestored: historyCapacityFinalText === historyCapacityBaselineText,
+        applyClicks,
+        sameWorklet: workletNode === resetWorkletBefore,
+      })}`);
+    }
+    for (let editIndex = 0; editIndex < BROWSER_PRESET_HISTORY_MAX_ENTRIES;
+         editIndex += 1) {
+      undoButton.click();
+    }
+    if (!undoButton.disabled || redoButton.disabled ||
+        browserPresetUndoHistory.length !== 0 ||
+        JSON.stringify(browserPresetDocument) !== historyCapacityBaselineText ||
+        browserPresetHistoryBytes() > BROWSER_PRESET_HISTORY_MAX_BYTES) {
+      throw new Error("Undo must stop at the oldest retained history entry after trimming.");
+    }
+    for (let editIndex = 0; editIndex < BROWSER_PRESET_HISTORY_MAX_ENTRIES;
+         editIndex += 1) {
+      redoButton.click();
+    }
+    if (!redoButton.disabled || browserPresetUndoHistory.length !==
+        BROWSER_PRESET_HISTORY_MAX_ENTRIES ||
+        JSON.stringify(browserPresetDocument) !== historyCapacityFinalText ||
+        browserPresetHistoryBytes() > BROWSER_PRESET_HISTORY_MAX_BYTES) {
+      throw new Error("Redo must restore the retained history without exceeding its memory budget.");
+    }
+    if (applyClicks !== historyCapacityApplyClicks ||
+        workletNode !== resetWorkletBefore || editState.dataset.dirty !== "false") {
+      throw new Error("Bounded history changes must remain copy-only and keep Reset clean.");
     }
     let reopenedResetBaselineId = null;
     const onResetBaselineLoaded = (event) => {
@@ -77473,7 +77761,8 @@ async function runBrowserPresetStageEditorSelfTest() {
     browserPresetApplyButton.removeEventListener("click", countApplyDuringReset);
     if (reopenedResetBaselineId !== localMonoSynthRecordId ||
         JSON.stringify(browserPresetDocument) !== resetBaselineText ||
-        applyClicksDuringReset !== 0) {
+        applyClicksDuringReset !== 0 || !undoButton.disabled ||
+        !redoButton.disabled) {
       throw new Error("Reset must not modify the locally saved library record or apply audio.");
     }
     addEffectSelect.value = "compressor";
@@ -77501,6 +77790,8 @@ async function runBrowserPresetStageEditorSelfTest() {
         "swapped and asset-free local library save/reopen",
         "native-v12 Mono Guitar Synth, Bass Attack Softener, and Pick Burst base and scene values survive local save/reopen",
         "copy reset restores the last opened preset and clears live parameter/stage edits without applying audio or changing the local library",
+        "bounded copy-only undo/redo restores parameter, stage, and Reset edits without applying audio",
+        "copy-only undo history trims to 12 entries and stays within its 4 MiB snapshot budget",
         "copy-only removal and asset cleanup",
         "source preset preservation",
         "explicit Apply retains the saved order and uses the current stopped-start path",
