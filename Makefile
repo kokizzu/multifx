@@ -20,7 +20,7 @@ PYTHON ?= python3
 	web-test-de-esser-voice \
 	web-test-jam-fretboard web-test-jam-tracks web-test-learn-notebook web-test-preset-share web-test-preset-library web-test-preset-edit-snapshot \
 	plan-tonegrid-browser-preset-edit-copy-checkpoint apply-tonegrid-browser-preset-edit-copy-checkpoint verify-tonegrid-browser-preset-edit-copy-checkpoint test-tonegrid-browser-preset-edit-copy-checkpoint \
-	web-test-multi-delay-echo-drive web-test-multi-delay-kill-dry web-test-pre-pedal-pitch-engine test-pre-pedal-pitch-engine bench-pre-pedal-pitch-engine \
+	web-test-multi-delay-echo-drive web-test-multi-delay-kill-dry web-test-pre-pedal-pitch-engine test-pre-pedal-pitch-engine bench-pre-pedal-pitch-engine web-capture-ui-review web-mark-ui-artifact-reviewed test-ui-review-artifact web-test-ui-workspace \
 	web-test-prime-block-mix-cached \
 	web-test-mercator-distortion web-serve diff-check bench-pitch-ring-mod \
 	test-mercator-distortion bench-mercator-distortion bench-muff-fuzz bench-multi-delay-echo-drive plan-stadium-tap-modulation-wasapi-checkpoint apply-stadium-tap-modulation-wasapi-checkpoint verify-stadium-tap-modulation-wasapi-checkpoint test-stadium-tap-modulation-wasapi-checkpoint \

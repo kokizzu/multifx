@@ -1284,6 +1284,46 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                     process.wait(timeout=5)
 
 
+def capture_ui_review(url: str, output: Path, width: int, height: int) -> None:
+    """Capture one local browser UI viewport outside the repository."""
+    parsed = urlsplit(url)
+    if parsed.scheme != "http" or parsed.hostname not in {"127.0.0.1", "localhost", "::1"}:
+        raise SystemExit("UI review screenshots are limited to the local HTTP app.")
+    if not (800 <= width <= 2560 and 600 <= height <= 1800):
+        raise SystemExit("UI review viewport must be between 800x600 and 2560x1800.")
+    output = output.expanduser().resolve()
+    if output.is_relative_to(ROOT):
+        raise SystemExit("UI review screenshots must stay outside the repository.")
+    if output.exists():
+        raise SystemExit(f"Refusing to overwrite existing review artifact: {output}")
+    chrome = shutil.which("google-chrome")
+    if chrome is None:
+        raise SystemExit("google-chrome was not found.")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="multifx-ui-review-") as profile:
+        command = [
+            chrome, "--headless=new", "--no-first-run", "--no-default-browser-check",
+            "--no-sandbox", "--disable-dev-shm-usage", "--hide-scrollbars",
+            "--run-all-compositor-stages-before-draw",
+            f"--user-data-dir={profile}", f"--window-size={width},{height}",
+            "--virtual-time-budget=2500", f"--screenshot={output}", url,
+        ]
+        print("+ " + " ".join(command), flush=True)
+        subprocess.run(command, cwd=ROOT, check=True, timeout=45)
+    try:
+        header = output.read_bytes()[:24]
+    except OSError as error:
+        raise SystemExit(f"Chrome did not create the requested screenshot: {error}") from error
+    if len(header) != 24 or header[:8] != b"\x89PNG\r\n\x1a\n" or header[12:16] != b"IHDR":
+        raise SystemExit(f"Chrome output is not a valid PNG screenshot: {output}")
+    image_width, image_height = struct.unpack(">II", header[16:24])
+    if (image_width, image_height) != (width, height):
+        raise SystemExit(
+            f"Screenshot is {image_width}x{image_height}, expected {width}x{height}: {output}"
+        )
+    print(f"UI review screenshot captured: {output} ({width}x{height}, {output.stat().st_size} bytes)")
+
+
 def jam_fretboard_browser_test() -> None:
     """Test the local JAM selector and fretboard UI without initializing audio."""
     chrome = shutil.which("google-chrome")
@@ -2576,6 +2616,42 @@ def practice_loop_browser_test() -> None:
             if result.get("status") != "passed":
                 raise SystemExit("Local-file A–B practice-loop browser test failed.")
             print("A–B loop reused one source and Worklet across native loop boundaries.")
+    finally:
+        server.shutdown()
+        server.server_close()
+        server_thread.join(timeout=5)
+
+
+def ui_workspace_browser_test() -> None:
+    """Check the production entry flow, workspace jumps, and optional disclosures."""
+    chrome = shutil.which("google-chrome")
+    if chrome is None:
+        raise SystemExit("Google Chrome is required for `make web-test-ui-workspace`")
+
+    LocalWebHandler.request_paths = []
+    server = ThreadingHTTPServer(("127.0.0.1", 0), LocalWebHandler)
+    server.daemon_threads = True
+    server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+    server_thread.start()
+    try:
+        with tempfile.TemporaryDirectory(prefix="multifx-ui-workspace-test-") as temp_name:
+            temp_dir = Path(temp_name)
+            url = f"http://127.0.0.1:{server.server_port}/web/index.html?selftest=ui-workspace"
+            result, chrome_log = run_chrome_page(
+                chrome,
+                temp_dir / "chrome-profile",
+                url,
+                temp_dir / "chrome-stderr.log",
+                timeout_seconds=20,
+                fake_media_devices=False,
+            )
+            print(json.dumps(result, indent=2))
+            if chrome_log:
+                print("Chrome stderr tail:")
+                print(chrome_log)
+            if result.get("status") != "passed":
+                raise SystemExit("Browser workspace entry-flow test failed.")
+            print("Local audio, practice placement, collapsed optional tools, and rig navigation passed.")
     finally:
         server.shutdown()
         server.server_close()
@@ -4632,9 +4708,15 @@ def main() -> None:
     parser.add_argument("--checkpoint", type=Path)
     parser.add_argument("--device", default="auto")
     parser.add_argument("--port", type=int, default=8001)
+    parser.add_argument("--review-url", default="http://127.0.0.1:8000/web/")
+    parser.add_argument("--review-output", type=Path,
+                        default=Path("/tmp/multifx-ui-review-pending.png"))
+    parser.add_argument("--review-width", type=int, default=1365)
+    parser.add_argument("--review-height", type=int, default=900)
     parser.add_argument("action", choices=(
         "bootstrap-toolchain", "verify-toolchain", "build", "serve", "test",
-        "test-practice-loop",
+        "capture-ui-review",
+        "test-practice-loop", "test-ui-workspace",
         "serve-deformer", "test-deformer-practice",
         "test-guitar-graphic-eq",
         "test-jam-fretboard",
@@ -4808,10 +4890,15 @@ def main() -> None:
         verify_toolchain()
     elif action == "serve":
         serve_web()
+    elif action == "capture-ui-review":
+        capture_ui_review(args.review_url, args.review_output,
+                          args.review_width, args.review_height)
     elif action == "test":
         browser_test()
     elif action == "test-practice-loop":
         practice_loop_browser_test()
+    elif action == "test-ui-workspace":
+        ui_workspace_browser_test()
     elif action == "serve-deformer":
         if args.deformer_root is None or args.checkpoint is None:
             raise SystemExit(

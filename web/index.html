@@ -11,8 +11,8 @@
   <main class="app-shell">
     <header class="topbar">
       <div>
-        <p class="eyebrow">TABLETFX · WEBASSEMBLY PROTOTYPE</p>
-        <h1>Guitar chain tester</h1>
+        <p class="eyebrow">TABLETFX · GUITAR WORKSPACE</p>
+        <h1>Guitar rig</h1>
       </div>
       <div class="topbar-actions">
         <span class="local-badge" data-locale-key="app.localAudioOnly">Local audio only</span>
@@ -20,9 +20,16 @@
       </div>
     </header>
 
+    <nav class="workspace-nav" aria-label="Workspace sections">
+      <a href="#source-panel">Source</a>
+      <a href="#chain-title">Rig &amp; effects</a>
+      <a href="#preset-library-title">Presets</a>
+      <a href="#practice-loop-title">Practice loop</a>
+    </nav>
+
     <p class="hint"><a href="/web/nam_inspector.html">Inspect local NAM metadata</a> · isolated tool; no model playback.</p>
 
-    <section class="panel source-panel" aria-labelledby="source-title">
+    <section class="panel source-panel" id="source-panel" aria-labelledby="source-title">
       <div class="section-heading">
         <div>
           <p class="eyebrow" data-locale-key="audio.source.eyebrow">SOURCE</p>
@@ -45,6 +52,26 @@
         <button id="rewind-button" class="button" type="button" disabled data-locale-key="audio.source.rewind">Rewind</button>
         <button id="panic-mute" class="button button-danger" type="button" aria-pressed="false" data-locale-key="audio.source.panicMute">Panic mute</button>
       </div>
+      <div class="progress-track" aria-label="Playback progress" data-locale-aria-label="audio.source.progress"><span id="progress-fill"></span></div>
+      <p class="hint" data-locale-key="audio.source.playHelp">Play sends the selected file through enabled processors to your browser’s audio output.</p>
+      <section class="practice-loop-panel" aria-labelledby="practice-loop-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow" data-locale-key="practice.loop.eyebrow">PRACTICE</p>
+            <h3 id="practice-loop-title" data-locale-key="practice.loop.title">A–B practice loop</h3>
+          </div>
+          <span id="practice-loop-status" class="status" role="status" aria-live="polite" data-locale-key="practice.loop.status.empty">Mark A and B while playing; looping starts off.</span>
+        </div>
+        <div class="transport" role="group" data-locale-aria-label="practice.loop.controls">
+          <button id="practice-loop-mark-a" class="button" type="button" disabled data-locale-key="practice.loop.markA">Set A at playhead</button>
+          <button id="practice-loop-mark-b" class="button" type="button" disabled data-locale-key="practice.loop.markB">Set B at playhead</button>
+          <button id="practice-loop-toggle" class="button" type="button" disabled aria-pressed="false" data-locale-key="practice.loop.toggle">A–B loop</button>
+        </div>
+        <p class="hint practice-loop-help" data-locale-key="practice.loop.help">Play the audio and mark A and B at the phrase boundaries. Stop, enable the loop, then play. One continuous audio source avoids a restart gap; mismatched waveforms at A and B can still click.</p>
+      </section>
+
+      <details class="advanced-audio-panel" id="take-tools">
+        <summary>Record and manage takes</summary>
       <div class="transport" aria-label="Dry and processed take recording">
         <button id="session-record-button" class="button" type="button" disabled>Record dry DI + processed</button>
         <button id="session-record-stop" class="button" type="button" disabled>Stop recording</button>
@@ -86,23 +113,10 @@
         <p class="hint session-record-range-hint">Choose an inclusive start frame and exclusive end frame. The same sample-aligned range is exported from both WAVs; full takes remain available above.</p>
       </div>
       <p id="session-record-status" class="hint" role="status" data-locale-key="recording.status.ready">Records dry input and final processed output as aligned local PCM16 WAV files, with a start-tone snapshot and take manifest. Import a manifest, its two WAVs, and its tone JSON together to restore range export. Five-minute limit; files stay local.</p>
-      <div class="progress-track" aria-label="Playback progress" data-locale-aria-label="audio.source.progress"><span id="progress-fill"></span></div>
-      <p class="hint" data-locale-key="audio.source.playHelp">Play sends the selected file through enabled processors to your browser’s audio output.</p>
-      <section class="practice-loop-panel" aria-labelledby="practice-loop-title">
-        <div class="section-heading">
-          <div>
-            <p class="eyebrow" data-locale-key="practice.loop.eyebrow">PRACTICE</p>
-            <h3 id="practice-loop-title" data-locale-key="practice.loop.title">A–B practice loop</h3>
-          </div>
-          <span id="practice-loop-status" class="status" role="status" aria-live="polite" data-locale-key="practice.loop.status.empty">Mark A and B while playing; looping starts off.</span>
-        </div>
-        <div class="transport" role="group" data-locale-aria-label="practice.loop.controls">
-          <button id="practice-loop-mark-a" class="button" type="button" disabled data-locale-key="practice.loop.markA">Set A at playhead</button>
-          <button id="practice-loop-mark-b" class="button" type="button" disabled data-locale-key="practice.loop.markB">Set B at playhead</button>
-          <button id="practice-loop-toggle" class="button" type="button" disabled aria-pressed="false" data-locale-key="practice.loop.toggle">A–B loop</button>
-        </div>
-        <p class="hint practice-loop-help" data-locale-key="practice.loop.help">Play the audio and mark A and B at the phrase boundaries. Stop, enable the loop, then play. One continuous audio source avoids a restart gap; mismatched waveforms at A and B can still click.</p>
-      </section>
+      </details>
+
+      <details class="advanced-audio-panel deformer-details">
+        <summary>Instrument isolation · optional</summary>
       <section class="practice-loop-panel deformer-practice-panel" aria-labelledby="deformer-practice-title">
         <div class="section-heading">
           <div>
@@ -119,6 +133,7 @@
         <div id="deformer-practice-stems" class="deformer-stem-grid" role="group" aria-label="Separated instrument stems" data-locale-aria-label="deformer.practice.stems"></div>
         <p class="hint deformer-license" data-locale-key="deformer.practice.license">DeFormer code and model weights are CC-BY-NC 4.0. They are not included or fetched by TabletFX.</p>
       </section>
+      </details>
       <div id="nam-model-panel" class="nam-model-panel" role="group" data-locale-aria-label="nam.controls.ariaLabel">
         <div class="section-heading">
           <div>

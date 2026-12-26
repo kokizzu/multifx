@@ -41,12 +41,26 @@ and real local-audio checks for each revised flow.
 
 | Flow to review and revise | Flagship interaction evidence | Current TabletFX evidence/status |
 | --- | --- | --- |
-| Open, choose local audio, configure output, and Play | Prime/XR1 practice and input/output affordances; preserve the user's supplied local guitar workflow. | Local-audio Play exists. Visual hierarchy, setup clarity, and phone/tablet behavior are not reviewed. |
+| Open, choose local audio, configure output, and Play | Prime/XR1 practice and input/output affordances; preserve the user's supplied local guitar workflow. | Revised first screen: focused local source/Play, adjacent A–B loop, compact rig/preset/practice navigation, and collapsed take-management/optional DeFormer panels. HeadlessChrome loaded the repository's stereo Guitar-TECHS DI and verified processed Play/Stop. Desktop screenshot reviewed; tablet/mobile behavior remains open under UI-14f. |
 | Build a rig and discover effects | AXOM category-then-model chooser; Stadium/FM9/Quad Cortex chain/grid with categorized search; G11 visible multi-effect surface. | Category filter and search exist. Direct add/replace, audition/cancel, chain overview and discoverability are not accepted. |
 | Edit the chain and parameters | AXOM/Stadium/XR1 touch editing and drag reorder; Fractal whole-preset editor; HeadRush hands-free edit. | Preset-copy reorder and many parameters exist; it is not yet reviewed as a single chain-first editor with stable selection, undo, numeric entry and reset. |
 | Save, import/export and recover a preset | Fender preset/Song/Setlist flow; XR1 File Manager and save prompt; FM9-Edit library/templates. | Import, local preset/library and portable-share pieces exist. Their discoverability, dirty/saved feedback and complete-rig boundaries need flow review. |
 | Configure scenes, switches and a safe performance view | Stadium/Prime/XR1 scene and switch modes; six primary products' documented switch labels and LED/state feedback. | Browser scenes exist; complete editable labeled-switch assignments and a locked perform view are not established. |
 | Verify responsive and accessible interaction | Touch, encoder/keyboard, and stage-use layouts across touchscreen and compact switch surfaces. | Tablet/desktop/mobile, keyboard-only, contrast, target-size and screen-reader review remain open. |
+
+### UI-14 visual review checklist
+
+- [x] First run, local audio selection, output playback, and practice-loop access. Desktop screenshot reviewed and removed; onboarding, real Guitar-TECHS Play/Stop, and A–B no-gap checks pass. Responsive review remains open below.
+- [ ] Rig overview, category-first effect discovery, and effect audition.
+- [ ] Block selection, parameter editing, reorder, and undo/reset feedback.
+- [ ] Preset save, import/export, dirty state, and recovery path.
+- [ ] Scene/switch assignment and a readable performance view.
+- [ ] Desktop/tablet/mobile layout, keyboard navigation, contrast, and touch targets.
+
+Close each item only after its screenshot is inspected, the revised flow passes
+the normal browser entry point with local audio where applicable, and the
+temporary screenshot is renamed `-revied` then removed. Keep screenshot files
+outside Git. The wider UI-14 item remains open until all six rows pass.
 
 The current implementation target is the browser/WASM experience. Graphical Linux
 and Windows follow browser acceptance; the Android application UI follows those

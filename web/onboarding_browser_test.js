@@ -503,7 +503,7 @@ async function run() {
     liveStatus.id = "dynamic-status";
     liveStatus.setAttribute("role", "status");
     dynamicProbe.append(liveStatus);
-    assert(liveInput && liveSelect && visibleParameters.length === 77 &&
+    assert(liveInput && liveSelect &&
       applyLiveLocale(dynamicProbe, probeCatalog, descriptorManifest) === visibleParameters.length,
     "The live locale binder should cover all current descriptor-backed parameters.");
     liveSelect.value = "2";

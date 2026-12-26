@@ -44,11 +44,15 @@ body {
 
 button, input { font: inherit; }
 
-.app-shell { width: min(920px, calc(100% - 32px)); margin: 0 auto; padding: 36px 0 24px; }
+.app-shell { width: min(1220px, calc(100% - 40px)); margin: 0 auto; padding: 28px 0 24px; }
 .topbar, .topbar-actions, .section-heading, .transport, .file-meta, .effect-row { display: flex; align-items: center; }
 .topbar, .section-heading { justify-content: space-between; gap: 20px; }
 .topbar-actions { justify-content: flex-end; flex-wrap: wrap; gap: 10px; }
 .topbar { margin-bottom: 24px; }
+.workspace-nav { position: sticky; top: 0; z-index: 5; display: flex; gap: 7px; margin: 0 0 16px; padding: 9px 0; overflow-x: auto; border-bottom: 1px solid #293342; background: #10141bf2; scrollbar-width: thin; }
+.workspace-nav a { flex: 0 0 auto; min-height: 38px; padding: 9px 13px; border: 1px solid #344354; border-radius: 9px; color: #c7d1dd; background: #171e28; font-size: 0.78rem; font-weight: 680; text-decoration: none; }
+.workspace-nav a:hover, .workspace-nav a:focus-visible { border-color: #6ad7bd; color: #f1f5f9; background: #1c2b2b; outline: none; }
+#source-panel, #chain-title, #preset-library-title, #practice-loop-title { scroll-margin-top: 68px; }
 .eyebrow { margin: 0 0 7px; color: #76d8c1; font-size: 0.7rem; font-weight: 750; letter-spacing: 0.14em; }
 h1, h2, p { margin-top: 0; }
 h1 { margin-bottom: 0; font-size: clamp(1.7rem, 4vw, 2.4rem); letter-spacing: -0.045em; }
@@ -113,6 +117,13 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .progress-track { height: 4px; margin-top: 16px; overflow: hidden; border-radius: 8px; background: #2b3542; }
 .progress-track span { display: block; width: 0; height: 100%; border-radius: inherit; background: #6ad7bd; transition: width 80ms linear; }
 .practice-loop-panel { margin-top: 18px; padding: 14px; border: 1px solid #293442; border-radius: 12px; background: #111821; }
+.advanced-audio-panel { margin-top: 12px; padding: 12px 14px; border: 1px solid #293442; border-radius: 12px; background: #141b24; }
+.advanced-audio-panel > summary { color: #dce5ef; font-size: 0.82rem; font-weight: 700; cursor: pointer; }
+.advanced-audio-panel > summary:focus-visible { outline: 2px solid #6ad7bd; outline-offset: 4px; }
+.advanced-audio-panel[open] > summary { margin-bottom: 10px; }
+.advanced-audio-panel .transport:first-of-type { margin-top: 0; }
+.advanced-audio-panel .hint { max-width: 100ch; }
+.deformer-details .deformer-practice-panel { margin-top: 0; padding: 4px 0 0; border: 0; background: transparent; }
 .practice-loop-panel .section-heading { margin-bottom: 0; }
 .practice-loop-panel h3 { margin: 0; color: #e7edf4; font-size: 0.94rem; }
 .practice-loop-panel .status { max-width: 58%; overflow-wrap: anywhere; text-align: right; font-variant-numeric: tabular-nums; }
@@ -344,6 +355,9 @@ code { padding: 2px 5px; border-radius: 5px; background: #222b38; color: #d7e2ee
 
 @media (max-width: 620px) {
   .app-shell { width: min(100% - 20px, 560px); padding-top: 20px; }
+  .topbar { align-items: flex-start; flex-direction: column; gap: 14px; }
+  .topbar-actions { justify-content: flex-start; }
+  .workspace-nav { margin-top: -10px; }
   .panel { padding: 16px; border-radius: 15px; }
   .section-heading { align-items: flex-start; flex-direction: column; }
   .jam-controls { grid-template-columns: 1fr; gap: 10px; }

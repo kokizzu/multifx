@@ -20,6 +20,26 @@ web-test-custom-cabinet-ir-import:
 
 NODE ?= node
 
+# Capture one local UI review viewport outside the repository.
+UI_REVIEW_URL ?= http://127.0.0.1:8000/web/
+UI_REVIEW_OUTPUT ?= /tmp/multifx-ui-review-pending.png
+UI_REVIEW_WIDTH ?= 1365
+UI_REVIEW_HEIGHT ?= 900
+UI_REVIEW_INPUT ?= /tmp/multifx-ui-review-pending.png
+
+.PHONY: web-capture-ui-review web-mark-ui-artifact-reviewed test-ui-review-artifact web-test-ui-workspace
+web-capture-ui-review:
+	$(PYTHON) scripts/web.py capture-ui-review --review-url "$(UI_REVIEW_URL)" --review-output "$(UI_REVIEW_OUTPUT)" --review-width "$(UI_REVIEW_WIDTH)" --review-height "$(UI_REVIEW_HEIGHT)"
+
+web-mark-ui-artifact-reviewed:
+	$(PYTHON) scripts/mark_ui_reviewed_artifact.py "$(UI_REVIEW_INPUT)"
+
+test-ui-review-artifact:
+	$(PYTHON) -m unittest discover -s tests -p 'test_mark_ui_reviewed_artifact.py'
+
+web-test-ui-workspace:
+	$(PYTHON) scripts/web.py test-ui-workspace
+
 # Rerun the complete HeadlessChrome suite after a build without repeating CTest.
 .PHONY: web-test-browser
 web-test-browser: web-build

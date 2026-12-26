@@ -76596,9 +76596,86 @@ async function runBrowserPresetStageEditorSelfTest() {
 }
 
 
+async function runUIWorkspaceBrowserSelfTest() {
+  testResult.hidden = false;
+  testResult.dataset.status = "running";
+  testResult.textContent = "Checking the browser workspace entry flow…";
+  const waitFor = async (predicate, message, timeoutMs = 12000) => {
+    const deadline = performance.now() + timeoutMs;
+    while (performance.now() < deadline) {
+      if (predicate()) return;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    throw new Error(message);
+  };
+  try {
+    const expectedTargets = ["#source-panel", "#chain-title", "#preset-library-title", "#practice-loop-title"];
+    const workspaceNavigation = document.querySelector(".workspace-nav");
+    const navigation = [...document.querySelectorAll(".workspace-nav a")];
+    const playButton = document.querySelector("#play-button");
+    const practiceLoopTitle = document.querySelector("#practice-loop-title");
+    const checks = {
+      navigationTargets: expectedTargets.every((target) => {
+        const link = navigation.find((candidate) => candidate.getAttribute("href") === target);
+        return Boolean(link && document.querySelector(target));
+      }),
+      localAudioPicker: Boolean(document.querySelector("#audio-file")),
+      processedPlayback: Boolean(playButton),
+      practiceLoopAfterPlayback: Boolean(playButton && practiceLoopTitle
+        && (playButton.compareDocumentPosition(practiceLoopTitle) & Node.DOCUMENT_POSITION_FOLLOWING)),
+      takeToolsCollapsed: document.querySelector("#take-tools")?.open === false,
+      optionalIsolationCollapsed: document.querySelector(".deformer-details")?.open === false,
+    };
+    const failed = Object.entries(checks).filter(([, passed]) => !passed).map(([name]) => name);
+    if (failed.length) throw new Error(`Workspace flow checks failed: ${failed.join(", ")}`);
+    navigation.find((candidate) => candidate.getAttribute("href") === "#chain-title")?.click();
+    if (location.hash !== "#chain-title") throw new Error("Rig navigation did not reach the chain section.");
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const chainHeadingTop = document.querySelector("#chain-title")?.getBoundingClientRect().top;
+    if (chainHeadingTop === undefined ||
+        chainHeadingTop < (workspaceNavigation?.getBoundingClientRect().bottom ?? 0) - 1) {
+      throw new Error("Sticky workspace navigation covered the rig heading after a section jump.");
+    }
+    const response = await fetch(
+      "/testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav",
+    );
+    if (!response.ok) throw new Error("The local prerecorded Guitar-TECHS fixture was not served.");
+    const guitarFile = new File([await response.arrayBuffer()], "guitar-techs-local.wav", {
+      type: "audio/wav",
+    });
+    const transfer = new DataTransfer();
+    transfer.items.add(guitarFile);
+    fileInput.files = transfer.files;
+    fileInput.dispatchEvent(new Event("change", { bubbles: true }));
+    await loadTask;
+    if (!decodedAudio || decodedAudio.numberOfChannels !== 2 ||
+        !document.querySelector("#play-button") || playButton.disabled) {
+      throw new Error("The local stereo Guitar-TECHS DI did not enable the real Play path.");
+    }
+    playButton.click();
+    await waitFor(() => activeSource && audioStatus.textContent.trim() === "Playing processed chain",
+      "The normal Play button did not start the local prerecorded Guitar-TECHS DI.");
+    const selectedName = document.querySelector("#file-name")?.textContent.trim();
+    if (selectedName !== guitarFile.name) throw new Error("The selected local guitar file name was not shown.");
+    stopButton.click();
+    await waitFor(() => !activeSource, "Stop did not release the local guitar playback source.");
+    testResult.dataset.status = "passed";
+    testResult.textContent = JSON.stringify({
+      status: "passed",
+      checks: { ...checks, prerecordedGuitarLoad: true, processedPlayStop: true },
+    }, null, 2);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error instanceof Error ? error.stack || error.message : String(error);
+    document.title = "FAIL · Browser workspace";
+  }
+}
+
 const selftestMode = new URLSearchParams(location.search).get("selftest");
 if (selftestMode === "practice-loop") {
   void runPracticeLoopBrowserSelfTest();
+} else if (selftestMode === "ui-workspace") {
+  void runUIWorkspaceBrowserSelfTest();
 } else if (selftestMode === "deformer-practice") {
   void runDeformerPracticeBrowserSelfTest();
 } else if (selftestMode === "fractal-chorus-controls") {
