@@ -27,6 +27,11 @@ Project-wide completion remains open until documented high-priority gaps are eit
 - [x] Verify `make -s test-localization web-check-preset-library-syntax test-docs`, locale JSON parsing with `jq`, and `git diff --check`. The localization suite passes 17/17 and documentation validation passes 325 source requirements / 358 tracked rows. Commit `4284fe67bfb9303e846494504cf1fb4b49197c4c` is pushed and verified on upstream `main` at zero ahead/behind.
 - [ ] Continue the parent UI-14d browser acceptance: run the local-library save-preservation regression and inspect fresh desktop/mobile screenshots after a quiet-host check. A prior HeadlessChrome run timed out during initial CDP navigation before assertions; it was not retried during this checkpoint.
 
+## Protect dirty preset copies on replacement — UI-14d2b
+
+- [ ] Before replacing the editor copy through direct file import, saved-library Open for review, or portable-share import, check whether it has unsaved edits. Offer an accessible confirm/discard choice only when dirty. Confirm may stage the incoming review copy but must leave active audio unchanged until explicit Apply; cancel must preserve the exact current copy, dirty indicator, library records, and active Worklet.
+- [ ] Cover clean and dirty states plus confirm/cancel on all three entry paths. Verify cancel never imports, clears dirty state, edits local records, clicks Apply, or replaces the Worklet; confirm stages the incoming copy but still does not Apply audio. Capture and inspect desktop/mobile review screenshots after a quiet-host gate. Source audit shows all three paths reach `importBrowserPresetFile()` → `stageBrowserPresetDocument()` without a dirty-copy guard.
+
 ## Browser active-rig exact numeric entry — UI-14c4 (2026-12-26)
 
 - [x] Add an exact-value number field beside each visible descriptor-backed continuous/range parameter on the selected active-rig block. It uses the existing range control's `input`/`change` path, clamps to the supported bounds, follows the native step, and stays synchronized when descriptor bounds change. Choice parameters remain selects; the built-in effect positions and audio path do not change.
