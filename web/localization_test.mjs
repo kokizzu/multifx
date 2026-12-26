@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   applyLocaleBindings,
   createLocaleCatalog,
@@ -52,7 +53,22 @@ test("processor menus and preset-library labels have Indonesian built-in transla
   assert.equal(catalog.get("rig.change.resourcesLink"), "Beban audio");
   assert.equal(catalog.get("rig.change.preview"), "Pratinjau perubahan");
   assert.equal(catalog.get("preset.libraryTitle"), "Pustaka preset lokal");
-  assert.equal(catalog.get("preset.save"), "Simpan preset yang dimuat secara lokal");
+  assert.equal(catalog.get("preset.name"), "Nama preset lokal baru");
+  assert.equal(catalog.get("preset.save"), "Simpan sebagai salinan lokal baru");
+  assert.equal(catalog.get("preset.library.saveBoundary"),
+    "Menyimpan akan membuat entri lokal baru dan tidak pernah menimpa preset tersimpan. Buka preset tersimpan untuk ditinjau, lalu pilih Terapkan untuk mengubah audio.");
+});
+
+test("the production preset library separates save-copy from applying audio", () => {
+  const html = readFileSync(new URL("./index.html", import.meta.url), "utf8");
+  assert.match(html,
+    /<label for="preset-library-name"><span data-locale-key="preset\.name">New local preset name<\/span>/);
+  assert.match(html,
+    /<button id="preset-library-save"[^>]*data-locale-key="preset\.save"[^>]*>Save as new local copy<\/button>/);
+  assert.match(html,
+    /<p id="preset-library-save-boundary"[^>]*data-locale-key="preset\.library\.saveBoundary">Saving creates a new local entry and never overwrites a saved preset\. Open a saved preset for review, then choose Apply to change audio\.<\/p>/);
+  assert.ok(html.indexOf('id="preset-library-save"') <
+    html.indexOf('id="preset-library-save-boundary"'));
 });
 
 test("audio, preset/share help, and target categories exist in both bounded locale packs", () => {
@@ -79,7 +95,7 @@ test("audio, preset/share help, and target categories exist in both bounded loca
     "audio.source.title", "audio.source.fileHelp", "audio.source.stop",
     "audio.status.ready", "preset.import.title", "preset.import.help.4",
     "preset.import.help.5", "preset.share.title", "preset.share.help.3",
-    "preset.library.help.4", "preset.library.help.5",
+    "preset.library.help.4", "preset.library.help.5", "preset.library.saveBoundary",
     "prime.blockEdit.category.utility", "prime.blockEdit.category.instrumentSimulation",
   ];
   for (const pack of catalog.available) {

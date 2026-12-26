@@ -131,7 +131,7 @@ async function run() {
       + '<button data-locale-key="audio.playProcessed">Play processed chain</button>'
       + '<label data-locale-key="processor.category">Category</label>'
       + '<option data-locale-key="processor.category.all">All categories</option>'
-      + '<button data-locale-key="preset.save">Save loaded preset locally</button>'
+      + '<button data-locale-key="preset.save">Save as new local copy</button>'
       + '<button data-locale-key="recording.applyTone">Apply supported start tone</button>'
       + '<p data-locale-key="recording.applyToneHint"></p>'
       + '<input data-locale-aria-label="locale.label" data-locale-title="locale.importLabel"'

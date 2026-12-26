@@ -38762,7 +38762,7 @@ async function runThreeBandDriveBrowserSmokeTest(
         !document.querySelector("[data-three-band-drive-note]")?.textContent
           .includes("not ToneGrid TRI-DRIVE parity") ||
         !document.querySelector("[data-three-band-drive-ir-note]")?.textContent
-          .includes("Save loaded preset locally") ||
+          .includes("Save as new local copy") ||
         !threeBandDriveCabinetIrFile || !threeBandDriveCabinetIrAttach ||
         !threeBandDriveCabinetIrClear ||
         !threeBandDriveCabinetIrStatus) {
