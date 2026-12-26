@@ -1286,13 +1286,17 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
 
 def capture_ui_review(url: str, output: Path, width: int, height: int,
                       selector: str = "", dismiss_selector: str = "",
-                      wait_selector: str = "") -> None:
+                      wait_selector: str = "", mobile: bool = False) -> None:
     """Capture one rendered local browser UI viewport outside the repository."""
     parsed = urlsplit(url)
     if parsed.scheme != "http" or parsed.hostname not in {"127.0.0.1", "localhost", "::1"}:
         raise SystemExit("UI review screenshots are limited to the local HTTP app.")
-    if not (800 <= width <= 2560 and 600 <= height <= 1800):
-        raise SystemExit("UI review viewport must be between 800x600 and 2560x1800.")
+    valid_width = 320 <= width < 800 if mobile else 800 <= width <= 2560
+    if not (valid_width and 600 <= height <= 1800):
+        viewport = "320–799" if mobile else "800–2560"
+        raise SystemExit(
+            f"UI review viewport width must be {viewport}px and height 600–1800px."
+        )
     if any(len(value) > 512 or any(character in value for character in "\r\n")
            for value in (selector, dismiss_selector, wait_selector)):
         raise SystemExit("UI review selectors must be at most 512 characters on one line.")
@@ -1356,7 +1360,7 @@ def capture_ui_review(url: str, output: Path, width: int, height: int,
                 "width": width,
                 "height": height,
                 "deviceScaleFactor": 1,
-                "mobile": False,
+                "mobile": mobile,
             })
             command_id += 1
             cdp_call(sock, stream, command_id, "Page.navigate", {"url": url})
@@ -1460,7 +1464,11 @@ def capture_ui_review(url: str, output: Path, width: int, height: int,
         raise SystemExit(
             f"Screenshot is {image_width}x{image_height}, expected {width}x{height}: {output}"
         )
-    print(f"UI review screenshot captured: {output} ({width}x{height}, {output.stat().st_size} bytes)")
+    mode = " mobile" if mobile else " desktop/tablet"
+    print(
+        f"UI review screenshot captured: {output} ({width}x{height}{mode}, "
+        f"{output.stat().st_size} bytes)"
+    )
 
 
 def jam_fretboard_browser_test() -> None:
@@ -4856,6 +4864,7 @@ def main() -> None:
                         default=Path("/tmp/multifx-ui-review-pending.png"))
     parser.add_argument("--review-width", type=int, default=1365)
     parser.add_argument("--review-height", type=int, default=900)
+    parser.add_argument("--review-mobile", choices=("true", "false"), default="false")
     parser.add_argument("--review-selector", default="")
     parser.add_argument("--review-dismiss-selector", default="")
     parser.add_argument("--review-wait-selector", default="")
@@ -5039,7 +5048,8 @@ def main() -> None:
     elif action == "capture-ui-review":
         capture_ui_review(args.review_url, args.review_output,
                           args.review_width, args.review_height, args.review_selector,
-                          args.review_dismiss_selector, args.review_wait_selector)
+                          args.review_dismiss_selector, args.review_wait_selector,
+                          args.review_mobile == "true")
     elif action == "test":
         browser_test()
     elif action == "test-practice-loop":
