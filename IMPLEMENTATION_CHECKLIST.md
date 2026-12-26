@@ -14,6 +14,13 @@ Keep the picker categorized by effect type and preserve stable IDs and existing 
 
 Project-wide completion remains open until documented high-priority gaps are either implemented and validated or explicitly marked as unsupported/documentation-limited, leaving only manual listening, physical-device comparison, and target-device runtime/timing checks.
 
+## Browser loaded-preset copy undo/redo — UI-14c3b (2026-12-26)
+
+- [x] Add accessible Undo and Redo controls for loaded-copy edits. History includes validated preset snapshots plus the selected scene/stage and supports parameter, structural stage, and Reset edits. Undo/Redo do not click Apply; the existing stopped-playback Apply path remains separate.
+- [x] Bound retained history to 12 entries and at most 4 MiB of serialized UTF-8 snapshot payload. The HeadlessChrome editor regression cycles stage add/remove beyond the entry cap, verifies only the newest retained actions remain undoable/redone, checks the byte budget, and confirms no Apply click or Worklet replacement. This payload accounting does not measure JavaScript string/object heap overhead.
+- [x] Verify `make -s web-js-check test-localization web-test-preset-library web-smoke-preset-stage-editor`: 16 localization tests, 23 preset-edit snapshot tests, 4 process-order tests, local-library HeadlessChrome checks, and the production editor flow pass. The fresh anchored 1365x900 editor screenshot was reviewed, marked with exact `-revied`, and removed through reviewed-scratch plan/apply. `git diff --check` passes.
+- [x] Publish implementation commit `66fc27c18b9f91b3d28a71f2322845a939ee47ec` and the active-chain status-copy correction `ed750c61b0081dd268c43083d40591a97c893243` on verified upstream `main`; a fresh `git fetch origin main` confirms zero ahead/behind. No DSP, audio callback work, audio buffer, effect default, or fixed latency changed. Browser control-path CPU and snapshot heap overhead remain unmeasured. SYN-05, PitchEngine, and manual/device gates remain open and were not run or retried.
+
 ## Browser native-preset stage ordering (2026-12-25)
 
 - [x] Move supported built-in stages earlier/later within their existing pipeline or extra-effect pass in a loaded preset copy. Preserve stable stage IDs and scene/controller/asset references; reject cross-pass moves and keep NAM stages in their dedicated final-slot swap.
