@@ -94,6 +94,7 @@ const effectDescriptorManifestPromise = fetch("/web/effect-descriptors.json", { 
   });
 const effectDescriptorsById = new Map();
 const effectDescriptorParameterControls = new Map();
+const activeRigExactValueControls = new Map();
 const effectDescriptorControlSelector =
   "input[data-effect-descriptor][data-effect-parameter], select[data-effect-descriptor][data-effect-parameter]";
 
@@ -15605,6 +15606,8 @@ function refreshEffectDescriptorParameterBounds(sampleRate = audioContext?.sampl
       control.max = String(effectDescriptorParameterMaximum(descriptor, parameter, sampleRate) * scale);
       if (Number(control.value) < Number(control.min)) control.value = control.min;
       if (Number(control.value) > Number(control.max)) control.value = control.max;
+      const exactValueEditor = activeRigExactValueControls.get(control);
+      if (exactValueEditor) syncActiveRigExactValueEditor(control, exactValueEditor);
     }
   }
 }
@@ -16029,6 +16032,79 @@ function firstVisibleEffectParameterControl(row) {
   return null;
 }
 
+function syncActiveRigExactValueEditor(control, editor) {
+  editor.min = control.min;
+  editor.max = control.max;
+  editor.step = control.step;
+  editor.value = control.value;
+}
+
+function commitActiveRigExactValue(control, editor) {
+  const requested = Number(editor.value);
+  const minimum = Number(control.min);
+  const maximum = Number(control.max);
+  const step = Number(control.step);
+  if (editor.value.trim() === "" || !Number.isFinite(requested) ||
+      !Number.isFinite(minimum) || !Number.isFinite(maximum)) {
+    syncActiveRigExactValueEditor(control, editor);
+    return;
+  }
+  const bounded = Math.max(minimum, Math.min(maximum, requested));
+  const validStep = Number.isFinite(step) && step > 0 ? step : 1;
+  control.value = String(minimum + Math.round((bounded - minimum) / validStep) * validStep);
+  control.dispatchEvent(new Event("input", { bubbles: true }));
+  control.dispatchEvent(new Event("change", { bubbles: true }));
+  syncActiveRigExactValueEditor(control, editor);
+}
+
+function renderActiveRigExactValueEditors(row) {
+  for (const [control, editor] of activeRigExactValueControls) {
+    editor.hidden = true;
+    control.closest("label")?.classList.remove("has-exact-value");
+  }
+  const descriptor = effectDescriptorsById.get(row?.dataset.effectDescriptor);
+  if (!descriptor) return;
+  for (const parameter of descriptor.parameters) {
+    if (!parameter.editorVisible || parameter.kind === "choice") continue;
+    const control = effectDescriptorParameterControls.get(
+      effectDescriptorParameterKey(descriptor.id, parameter.key),
+    );
+    const label = control?.closest("label");
+    if (!control || control.type !== "range" || !label) continue;
+    let editor = activeRigExactValueControls.get(control);
+    if (!editor) {
+      editor = document.createElement("input");
+      editor.type = "number";
+      editor.id = `${control.id}-exact-value`;
+      editor.className = "effect-exact-value";
+      editor.dataset.exactValueFor = control.id;
+      editor.inputMode = "decimal";
+      editor.autocomplete = "off";
+      editor.addEventListener("change", () =>
+        commitActiveRigExactValue(control, editor));
+      editor.addEventListener("keydown", (event) => {
+        if (event.key !== "Enter") return;
+        event.preventDefault();
+        commitActiveRigExactValue(control, editor);
+      });
+      const sync = () => syncActiveRigExactValueEditor(control, editor);
+      control.addEventListener("input", sync);
+      control.addEventListener("change", sync);
+      label.append(editor);
+      activeRigExactValueControls.set(control, editor);
+    }
+    const parameterLabel = label.querySelector("span")?.textContent.trim() ||
+      parameter.key.replaceAll("_", " ");
+    editor.setAttribute("aria-label", `${parameterLabel}: ${appLocaleCatalog.get(
+      "rig.active.exactValue",
+    )}`);
+    editor.title = editor.getAttribute("aria-label");
+    editor.hidden = false;
+    label.classList.add("has-exact-value");
+    syncActiveRigExactValueEditor(control, editor);
+  }
+}
+
 function renderActiveRigOverview() {
   if (!activeRigCount || !activeRigEffects) return;
   const enabledRows = [...effectsList.querySelectorAll(".effect-row")].filter((row) => {
@@ -16040,6 +16116,10 @@ function renderActiveRigOverview() {
     Number(row.querySelector("input[data-effect]")?.dataset.effect) === activeRigSelectedEffectIndex)) {
     activeRigSelectedEffectIndex = null;
   }
+  const selectedRow = enabledRows.find((row) =>
+    Number(row.querySelector("input[data-effect]")?.dataset.effect) ===
+      activeRigSelectedEffectIndex) ?? null;
+  renderActiveRigExactValueEditors(selectedRow);
   const countKey = enabledRows.length === 1
     ? "rig.active.enabled.one"
     : "rig.active.enabled.many";
@@ -77816,6 +77896,34 @@ async function runBrowserPresetStageEditorSelfTest() {
 }
 
 
+async function runActiveRigExactValueReviewFixture() {
+  testResult.hidden = false;
+  testResult.dataset.status = "running";
+  testResult.textContent = "Opening a selected effect with exact-value controls…";
+  try {
+    await processorReady;
+    const checkbox = effectsList.querySelector('input[data-effect="167"]');
+    const row = checkbox?.closest(".effect-row");
+    if (!checkbox || !row) throw new Error("Pick Burst is missing from the effect catalog.");
+    checkbox.checked = true;
+    checkbox.dispatchEvent(new Event("change", { bubbles: true }));
+    activeRigEffects.querySelector('[data-focus-effect="167"]')?.click();
+    const editor = document.querySelector(
+      '[data-exact-value-for="pick-burst-threshold-db"]',
+    );
+    if (!editor || editor.hidden || document.activeElement?.id !== "pick-burst-threshold-db") {
+      throw new Error("The selected block did not reveal its exact-value controls.");
+    }
+    testResult.dataset.status = "passed";
+    testResult.textContent = "Selected effect controls are ready for visual review.";
+    document.title = "PASS · Active rig exact values";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error instanceof Error ? error.message : String(error);
+    document.title = "FAIL · Active rig exact values";
+  }
+}
+
 async function runUIWorkspaceBrowserSelfTest() {
   testResult.hidden = false;
   testResult.dataset.status = "running";
@@ -77921,6 +78029,7 @@ async function runUIWorkspaceBrowserSelfTest() {
     const pickBurstRow = pickBurstCheckbox?.closest(".effect-row");
     const pickBurstWasEnabled = Boolean(pickBurstCheckbox?.checked);
     const pickBurstThreshold = document.querySelector("#pick-burst-threshold-db");
+    let pickBurstExactThreshold = null;
     if (!pickBurstCheckbox || !pickBurstRow || !pickBurstThreshold) {
       throw new Error("The descriptor-backed Pick Burst block is missing its selectable parameter control.");
     }
@@ -77928,12 +78037,30 @@ async function runUIWorkspaceBrowserSelfTest() {
     pickBurstCheckbox.dispatchEvent(new Event("change", { bubbles: true }));
     const pickBurstChip = activeRigEffects.querySelector('[data-focus-effect="167"]');
     pickBurstChip?.click();
+    pickBurstExactThreshold = document.querySelector(
+      '[data-exact-value-for="pick-burst-threshold-db"]',
+    );
     const selectedPickBurstChip = activeRigEffects.querySelector('[data-focus-effect="167"]');
     const originalPickBurstThreshold = pickBurstThreshold.value;
     const originalPickBurstOutput = pickBurstThreshold.parentElement.querySelector("output")?.textContent;
     const selectedPickBurstStyle = selectedPickBurstChip && getComputedStyle(selectedPickBurstChip);
+    const pickBurstDescriptor = effectDescriptorsById.get(pickBurstRow.dataset.effectDescriptor);
+    const pickBurstContinuousKeys = pickBurstDescriptor?.parameters
+      .filter((parameter) => parameter.editorVisible && parameter.kind !== "choice")
+      .map((parameter) => parameter.key) ?? [];
+    const pickBurstExactInputs = pickBurstContinuousKeys.map((parameterKey) => {
+      const control = effectDescriptorParameterControls.get(
+        effectDescriptorParameterKey(pickBurstDescriptor.id, parameterKey),
+      );
+      return control && document.querySelector(
+        `[data-exact-value-for="${CSS.escape(control.id)}"]`,
+      );
+    });
     if (effectCategoryFilter.value !== "special" || pickBurstRow.hidden ||
         document.activeElement !== pickBurstThreshold ||
+        !pickBurstExactThreshold || pickBurstExactThreshold.hidden ||
+        pickBurstExactInputs.length !== pickBurstContinuousKeys.length ||
+        pickBurstExactInputs.some((control) => !control || control.hidden) ||
         selectedPickBurstChip?.getAttribute("aria-pressed") !== "true" ||
         selectedPickBurstChip?.tagName !== "BUTTON" ||
         selectedPickBurstChip?.getAttribute("role") !== null ||
@@ -77941,21 +78068,60 @@ async function runUIWorkspaceBrowserSelfTest() {
         !selectedPickBurstChip?.getAttribute("aria-label")?.startsWith("Edit this effect’s controls:") ||
         selectedPickBurstStyle?.borderTopColor !== "rgb(106, 215, 189)" ||
         !selectedPickBurstStyle?.boxShadow.includes("inset")) {
-      throw new Error("Selecting Pick Burst did not reveal and focus its first control as the current block.");
+      throw new Error(`Selecting Pick Burst did not reveal and focus its first control as the current block: ${JSON.stringify({
+        category: effectCategoryFilter.value,
+        rowHidden: pickBurstRow.hidden,
+        focusedControl: document.activeElement?.id,
+        exactThresholdFound: Boolean(pickBurstExactThreshold),
+        exactThresholdHidden: pickBurstExactThreshold?.hidden,
+        continuousParameterKeys: pickBurstContinuousKeys,
+        exactInputs: pickBurstExactInputs.map((control) => ({
+          id: control?.id ?? null,
+          hidden: control?.hidden ?? null,
+        })),
+        pressed: selectedPickBurstChip?.getAttribute("aria-pressed"),
+        buttonStyle: selectedPickBurstStyle?.borderTopColor,
+        boxShadow: selectedPickBurstStyle?.boxShadow,
+      })}`);
     }
     const steppedThreshold = Math.min(Number(pickBurstThreshold.max),
       Number(originalPickBurstThreshold) + Number(pickBurstThreshold.step));
     pickBurstThreshold.value = String(steppedThreshold);
     pickBurstThreshold.dispatchEvent(new Event("input", { bubbles: true }));
     if (pickBurstThreshold.parentElement.querySelector("output")?.textContent ===
-        originalPickBurstOutput || DEFAULT_PARAMETERS.pickBurst[0] !== steppedThreshold) {
+        originalPickBurstOutput || DEFAULT_PARAMETERS.pickBurst[0] !== steppedThreshold ||
+        Number(pickBurstExactThreshold.value) !== steppedThreshold) {
       throw new Error("The selected block's focused parameter did not edit the normal effect controls.");
     }
-    pickBurstThreshold.value = originalPickBurstThreshold;
-    pickBurstThreshold.dispatchEvent(new Event("input", { bubbles: true }));
+    const exactEnteredThreshold = Math.min(Number(pickBurstThreshold.max),
+      steppedThreshold + Number(pickBurstThreshold.step));
+    pickBurstExactThreshold.value = String(exactEnteredThreshold);
+    pickBurstExactThreshold.dispatchEvent(new Event("change", { bubbles: true }));
+    if (Math.abs(Number(pickBurstThreshold.value) - exactEnteredThreshold) > 1e-6 ||
+        Math.abs(DEFAULT_PARAMETERS.pickBurst[0] - exactEnteredThreshold) > 1e-6) {
+      throw new Error(`Entering an exact selected-block value did not update the existing control and processor state: ${JSON.stringify({
+        exactEnteredThreshold,
+        sliderValue: pickBurstThreshold.value,
+        parameterValue: DEFAULT_PARAMETERS.pickBurst[0],
+        editorValue: pickBurstExactThreshold.value,
+        editorStep: pickBurstExactThreshold.step,
+      })}`);
+    }
+    pickBurstExactThreshold.value = String(Number(pickBurstThreshold.max) + 10);
+    pickBurstExactThreshold.dispatchEvent(new Event("change", { bubbles: true }));
+    if (pickBurstThreshold.value !== pickBurstThreshold.max ||
+        pickBurstExactThreshold.value !== pickBurstThreshold.max) {
+      throw new Error("An exact selected-block value outside the supported range was not clamped safely.");
+    }
+    pickBurstExactThreshold.value = originalPickBurstThreshold;
+    pickBurstExactThreshold.dispatchEvent(new Event("change", { bubbles: true }));
     pickBurstCheckbox.checked = pickBurstWasEnabled;
     pickBurstCheckbox.dispatchEvent(new Event("change", { bubbles: true }));
+    if (!pickBurstWasEnabled && !pickBurstExactThreshold.hidden) {
+      throw new Error("Disabling the selected effect left its exact-value editor visible.");
+    }
     checks.activeRigSelectionEditsParameters = true;
+    checks.selectedBlocksExposeExactValues = true;
     effectCategoryFilter.value = originalCategory;
     effectSearch.value = originalSearch;
     updateEffectBrowser();
@@ -78224,6 +78390,8 @@ async function runUIWorkspaceBrowserSelfTest() {
 const selftestMode = new URLSearchParams(location.search).get("selftest");
 if (selftestMode === "practice-loop") {
   void runPracticeLoopBrowserSelfTest();
+} else if (selftestMode === "active-rig-exact-values") {
+  void runActiveRigExactValueReviewFixture();
 } else if (selftestMode === "ui-workspace") {
   void runUIWorkspaceBrowserSelfTest();
 } else if (selftestMode === "deformer-practice") {

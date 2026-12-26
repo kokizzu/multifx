@@ -138,6 +138,11 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .mix-control output { color: #8fe2cb; text-align: right; font-variant-numeric: tabular-nums; }
 .mix-control input { grid-column: 1 / span 2; width: 150px; accent-color: #6ad7bd; }
 .mix-control select { grid-column: 1 / span 2; min-height: 30px; color: #e7edf4; background: #111821; border: 1px solid #344354; border-radius: 7px; }
+.mix-control.has-exact-value { grid-template-columns: minmax(0, 1fr) auto 5.25rem; }
+.mix-control.has-exact-value input[type="range"] { grid-column: 1 / -1; width: 150px; }
+.mix-control.has-exact-value input.effect-exact-value { grid-column: 3; grid-row: 1; width: 5.25rem; min-width: 0; min-height: 29px; padding: 4px 6px; border: 1px solid #344354; border-radius: 7px; color: #e7edf4; background: #111821; font: inherit; font-variant-numeric: tabular-nums; text-align: right; }
+.mix-control.has-exact-value input.effect-exact-value:focus-visible { border-color: #6ad7bd; outline: 2px solid #6ad7bd; outline-offset: 2px; }
+.mix-control.has-exact-value input.effect-exact-value[hidden] { display: none; }
 .studio-pan-delay-tap-control { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
 .studio-pan-delay-tap-control output { color: #aeb9c6; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
 .delay-tap-control { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: #c7d1dd; font-size: 0.78rem; }
@@ -240,7 +245,7 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .pedal-skin-row-stage { position: absolute; z-index: 2; top: 50%; right: 8px; display: block; max-width: 88px; max-height: 42px; overflow: hidden; transform: translateY(-50%); border: 1px solid #d2ded3a8; border-radius: 5px; background: #111821; box-shadow: 0 1px 5px #000a; pointer-events: none; }
 .pedal-skin-row-stage > img { position: absolute; z-index: 0; display: block; max-width: none; max-height: none; object-fit: fill; }
 .pedal-skin-row-stage .pedal-skin-preview-overlays { display: block; }
-.effect-parameter-group { margin-top: 18px; padding: 14px; border: 1px solid #293442; border-radius: 12px; background: #141b24; }
+.effect-parameter-group { margin-top: 18px; padding: 14px; border: 1px solid #293442; border-radius: 12px; background: #141b24; scroll-margin-top: 84px; }
 .effect-parameter-group h3 { margin: 0 0 12px; color: #dce5ef; font-size: 0.88rem; }
 .effect-parameter-group .gain-controls { margin-top: 0; }
 .effect-parameter-group .hint { margin-bottom: 0; }
