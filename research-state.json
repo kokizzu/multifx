@@ -4,7 +4,7 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "87e013796da2bd20614deaca3a1e757bf363c2fb",
+  "previous_checkpoint_commit": "cd3484468e54d72e53db2fc9f1c0813b6ca78d1e",
   "latest_audit": {
     "name": "Browser effect-switch continuity and scene schema regression revalidation",
     "date": "2026-12-25",
@@ -42,6 +42,7 @@
       "source_revision": {
         "implementation_commit": "7a29d60c61fe84f657bf4c7121f4637de3a1a55b",
         "focus_regression_commit": "87e013796da2bd20614deaca3a1e757bf363c2fb",
+        "comparison_note_commit": "cd3484468e54d72e53db2fc9f1c0813b6ca78d1e",
         "runtime": "HeadlessChrome 151; local prerecorded stereo Guitar-TECHS DI."
       },
       "feature": "Add a direct Bypass action to each enabled current-rig chip, synchronized through the existing catalog checkbox and Worklet enable path, with focus recovery after removal.",
@@ -49,7 +50,7 @@
         "automated": "`make -s web-js-check test-localization web-test-active-rig-switch` passes. The focused browser check verifies accessible labeling, catalog re-enable, focus to the next block after a middle bypass, focus to the previous block after the last bypass, and catalog-checkbox fallback for the sole active block; it also verifies the same source and Worklet, normal Play/Stop, and no silent 128-frame output blocks across enable and bypass. The latest minimum block RMS values are 0.0168188 on enable and 0.0185199 on bypass; localization passes 16/16.",
         "visual_review": "Fresh 1365x900 desktop and 390x844 mobile screenshots were inspected, marked with exact `-revied`, and removed through reviewed-scratch plan/apply. The first desktop capture was obscured by sticky navigation; the final capture anchors on the current-rig heading. No image/video is tracked.",
         "performance": "No DSP, callback algorithm, audio buffer, endpoint PCM conversion, fixed latency, or effect-owned state changed. UI memory and browser control-path CPU remain unmeasured.",
-        "publication": "Implementation commit 7a29d60c61fe84f657bf4c7121f4637de3a1a55b and focus-regression test commit 87e013796da2bd20614deaca3a1e757bf363c2fb are verified on origin/main at zero ahead/behind."
+        "publication": "Implementation commit 7a29d60c61fe84f657bf4c7121f4637de3a1a55b, focus-regression test commit 87e013796da2bd20614deaca3a1e757bf363c2fb, and comparison-note correction cd3484468e54d72e53db2fc9f1c0813b6ca78d1e are verified on origin/main at zero ahead/behind."
       },
       "remaining": [
         "UI-14c unified chain-first editing remains open: legacy/non-descriptor numeric entry, other supported controls, broader selection, and live active-rig reorder.",
@@ -19834,7 +19835,8 @@
       "category": "flagship browser UI flow review",
       "implementation_commit": "7a29d60c61fe84f657bf4c7121f4637de3a1a55b",
       "focus_regression_commit": "87e013796da2bd20614deaca3a1e757bf363c2fb",
-      "status": "Direct current-rig Bypass, catalog synchronization, next/previous/sole-block focus recovery, same-Worklet local-guitar playback, and no-silent-128-frame checks pass; code and screenshots are published/reviewed. Broader chain editing, remaining browser flows, accessibility, platform UIs, and manual/device checks remain open."
+      "comparison_note_commit": "cd3484468e54d72e53db2fc9f1c0813b6ca78d1e",
+      "status": "Direct current-rig Bypass, catalog synchronization, next/previous/sole-block focus recovery, same-Worklet local-guitar playback, and no-silent-128-frame checks pass; code and screenshots are published/reviewed, and the crosswalk describes the tested focus paths. Broader chain editing, remaining browser flows, accessibility, platform UIs, and manual/device checks remain open."
     },
     {
       "name": "Flagship selected exact-value keyboard and accessible-name check — UI-14f3",
