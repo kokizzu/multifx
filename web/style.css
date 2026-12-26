@@ -168,6 +168,17 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .active-rig-block-number { color: #8fe2cb; font-size: 0.67rem; font-variant-numeric: tabular-nums; }
 .active-rig-block-name { max-width: 220px; overflow: hidden; font-size: 0.74rem; font-weight: 680; text-overflow: ellipsis; white-space: nowrap; }
 .active-rig-empty { margin: 0; color: #8999ac; font-size: 0.74rem; }
+.rig-change-tool { display: grid; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px solid #293442; }
+.rig-change-tool h4 { scroll-margin-top: 88px; margin: 0; color: #dce5ef; font-size: 0.78rem; }
+.rig-change-tool p { margin: 5px 0 0; color: #92a0b2; font-size: 0.7rem; line-height: 1.45; }
+.rig-change-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.rig-change-controls label { display: grid; gap: 6px; min-width: 0; color: #aab7c7; font-size: 0.71rem; font-weight: 650; }
+.rig-change-controls select { box-sizing: border-box; width: 100%; min-width: 0; min-height: 40px; padding: 8px 10px; border: 1px solid #344354; border-radius: 8px; background: #111821; color: #e7edf4; font: inherit; }
+.rig-change-controls select:focus-visible, .rig-change-actions .button:focus-visible { outline: 2px solid #6ad7bd; outline-offset: 2px; }
+.rig-change-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.rig-change-status { min-height: 1.2em; color: #9daabc; font-size: 0.7rem; line-height: 1.45; }
+.rig-change-status[data-state="active"] { color: #92e2cc; }
+.rig-change-status[data-state="error"] { color: #ffb2aa; }
 .effect-catalog-panel > #effect-catalog { margin-top: 11px; }
 .rig-advanced-settings > summary { color: #dce5ef; font-size: 0.82rem; font-weight: 700; cursor: pointer; }
 .rig-advanced-settings > summary:focus-visible { outline: 2px solid #6ad7bd; outline-offset: 3px; }
@@ -399,6 +410,8 @@ code { padding: 2px 5px; border-radius: 5px; background: #222b38; color: #d7e2ee
   .active-rig-heading, .effect-catalog-heading { flex-direction: column; }
   .active-rig-heading output { align-self: flex-start; }
   .active-rig-overview, .effect-catalog-panel, .rig-advanced-settings { padding: 11px; }
+  .rig-change-controls { grid-template-columns: 1fr; }
+  .rig-change-actions { display: grid; grid-template-columns: 1fr; }
   .pedal-skin-controls { grid-template-columns: 1fr; }
   .pedal-skin-geometry-controls { grid-template-columns: 1fr; }
   .pedal-skin-geometry-controls label, .pedal-skin-geometry-controls .hint { grid-column: 1; }

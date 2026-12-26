@@ -105,6 +105,17 @@ EFFECTS.push("reel-distorted");
 EFFECTS.push("brit-viceroy");
 EFFECTS.push("bass-attack-softener");
 EFFECTS.push("pick-burst");
+const EFFECTS_REQUIRING_MEMORY_REPORT_ON_ENABLE = new Set([
+  "fractal-chromatic-harmonizer", "fractal-chromatic-pitch",
+  "fractal-diatonic-harmonizer", "fractal-custom-shifter",
+  "studio-pan-delay", "euclidean-delay", "synth-texture-reverb",
+  "ladder-filter", "stereo-harmonic-tremolo", "ratchet",
+  "nonlinear-reverb", "heliosphere-delay", "dynamic-bloom",
+  "crystal-echoes", "crisscross-delay", "tesselator-delay",
+  "acoustic-simulator", "porta-box424", "prime-eleven-reverb",
+  "reverse-reverb", "barber-pole-phaser", "plex-verb",
+  "project-shimmer-verb", "gate-expander", "adaptive-noise-reducer",
+]);
 const EFFECTS_REQUIRING_LAZY_PREPARATION = [
   112, 115, 123, 125, 126, 127, 129, 130, 131, 132, 133, 134,
   135, 136, 137, 138, 139, 146, 149, 150, 151, 152, 153, 154,
@@ -3367,6 +3378,36 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     this.port.postMessage(pending.failureMessage);
   }
 
+  setEffectEnabledState(index, value) {
+    if (!Number.isInteger(index) || index < 0 || index >= EFFECTS.length ||
+        !this.module || !this.chain) return false;
+    this.enabled[index] = Boolean(value);
+    const accepted = this.module._tf_chain_set_enabled(
+      this.chain, index, this.enabled[index] ? 1 : 0,
+    );
+    if (!accepted) {
+      this.enabled[index] = false;
+      return false;
+    }
+    if (index === 21) {
+      this.port.postMessage({
+        type: "delay-enabled-state", index, value: this.enabled[index],
+      });
+    } else if (index === 5 ||
+               EFFECTS_REQUIRING_MEMORY_REPORT_ON_ENABLE.has(EFFECTS[index])) {
+      const effectMemoryBytes = this.module._tf_chain_effect_memory_bytes(
+        this.chain, index,
+      );
+      this.port.postMessage({
+        type: "effect-memory",
+        index,
+        effectMemoryBytes,
+        memoryBytes: this.module._tf_chain_memory_bytes(this.chain),
+      });
+    }
+    return true;
+  }
+
   onMessage(message) {
     if (!message || typeof message.type !== "string") return;
     if (message.type === "nam-model-load") {
@@ -5196,6 +5237,60 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         };
       }
       this.port.postMessage(response);
+    } else if (message.type === "enable-batch" && this.ready) {
+      const changes = message.changes;
+      const uniqueIndices = new Set();
+      const valid = Array.isArray(changes) && changes.length > 0 &&
+        changes.length <= 8 && changes.every((change) => {
+          if (!change || !Number.isInteger(change.index) ||
+              change.index < 0 || change.index >= EFFECTS.length ||
+              typeof change.value !== "boolean" ||
+              uniqueIndices.has(change.index)) return false;
+          uniqueIndices.add(change.index);
+          return true;
+        });
+      if (!valid) {
+        this.port.postMessage({
+          type: "enable-batch-result",
+          requestId: message.requestId,
+          accepted: false,
+          changedCount: 0,
+          transitionFrames: 0,
+          captureSampleCount: this.captureOffset,
+          message: "Invalid or duplicate effect switch in the requested change.",
+        });
+      } else {
+        const previous = changes.map((change) => this.enabled[change.index]);
+        let failedIndex = -1;
+        let changedCount = 0;
+        for (let changeIndex = 0; changeIndex < changes.length; changeIndex += 1) {
+          const change = changes[changeIndex];
+          if (previous[changeIndex] === change.value) continue;
+          if (!this.setEffectEnabledState(change.index, change.value)) {
+            failedIndex = change.index;
+            break;
+          }
+          changedCount += 1;
+        }
+        const accepted = failedIndex < 0;
+        if (!accepted) {
+          for (let changeIndex = 0; changeIndex < changes.length; changeIndex += 1) {
+            this.setEffectEnabledState(changes[changeIndex].index, previous[changeIndex]);
+          }
+        }
+        this.port.postMessage({
+          type: "enable-batch-result",
+          requestId: message.requestId,
+          accepted,
+          changedCount: accepted ? changedCount : 0,
+          transitionFrames: accepted && changedCount > 0 ? 256 : 0,
+          captureSampleCount: this.captureOffset,
+          ...(accepted ? {} : {
+            failedIndex,
+            message: "The audio engine rejected an effect switch; previous state restored.",
+          }),
+        });
+      }
     } else if (message.type === "enable" && this.ready) {
       const index = message.index | 0;
       if (index >= 0 && index < EFFECTS.length) {

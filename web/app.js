@@ -1346,6 +1346,18 @@ const browserPresetStatus = document.querySelector("#browser-preset-status");
 const effectCount = document.querySelector("#effect-count");
 const effectsEmpty = document.querySelector("#effects-empty");
 if (effectCatalog && effectsEmpty) effectCatalog.append(effectsEmpty);
+const rigChangeSource = document.querySelector("#rig-change-source");
+const rigChangeTarget = document.querySelector("#rig-change-target");
+const rigChangePreviewButton = document.querySelector("#rig-change-preview");
+const rigChangeKeepButton = document.querySelector("#rig-change-keep");
+const rigChangeCancelButton = document.querySelector("#rig-change-cancel");
+const rigChangeStatus = document.querySelector("#rig-change-status");
+let rigChangePreview = null;
+let rigChangeBusy = false;
+let rigChangeRequestId = 1;
+let rigChangeTask = Promise.resolve();
+let rigChangeStatusKey = "rig.change.status.ready";
+let rigChangeStatusValues = {};
 const looperStatus = document.querySelector("#looper-status");
 const deluxeLooperStatus = document.querySelector("#deluxe-looper-status");
 const deluxeLooperOneSwitchButton = document.querySelector("#deluxe-looper-one-switch");
@@ -14252,6 +14264,10 @@ window.addEventListener("multifx-midi-expression-source", (event) => {
 });
 
 async function applyBrowserPresetSelection() {
+  if (rigChangePreview || rigChangeBusy) {
+    setRigChangeStatus("rig.change.status.finishFirst", {}, "error");
+    return null;
+  }
   if (!browserPresetDocument) {
     setBrowserPresetStatus("Choose a supported versioned preset file first.");
     return null;
@@ -14592,6 +14608,10 @@ function createRecordingToneSnapshot(takeId, capturedAt) {
 }
 
 function saveSelectedEffectScene() {
+  if (rigChangePreview || rigChangeBusy) {
+    setRigChangeStatus("rig.change.status.finishFirst", {}, "error");
+    return;
+  }
   if (effectSceneStorage.error) {
     setUnlocalizedStatus(effectSceneStatus, effectSceneStorage.error);
     return;
@@ -14726,6 +14746,10 @@ function waitForEffectSceneApplied(node, requestId) {
 }
 
 async function loadSelectedEffectScene(sceneOverride = null) {
+  if (rigChangePreview || rigChangeBusy) {
+    setRigChangeStatus("rig.change.status.finishFirst", {}, "error");
+    return null;
+  }
   if (!sceneOverride && effectSceneStorage.error) {
     setUnlocalizedStatus(effectSceneStatus, effectSceneStorage.error);
     return null;
@@ -15235,6 +15259,309 @@ function updateEffectBrowser() {
   effectsEmpty.hidden = visibleCount !== 0;
 }
 
+const RIG_CHANGE_CATEGORY_LOCALE_KEYS = Object.freeze({
+  utility: "processor.category.utility",
+  amp: "processor.category.amp",
+  dynamics: "processor.category.dynamics",
+  vocal: "processor.category.vocal",
+  filter: "processor.category.filter",
+  drive: "processor.category.drive",
+  mod: "processor.category.modulation",
+  stereo: "processor.category.stereo",
+  crossover: "processor.category.crossover",
+  eq: "processor.category.eq",
+  delay: "processor.category.delay",
+  pitch: "processor.category.pitch",
+  synth: "processor.category.synth",
+  "instrument-simulation": "processor.category.instrumentSimulation",
+  loop: "processor.category.loop",
+  resonator: "processor.category.resonator",
+  reverb: "processor.category.reverb",
+  special: "processor.category.special",
+  "ir-loader": "processor.category.irLoader",
+});
+
+function rigChangeEffectRows() {
+  return [...effectsList.querySelectorAll(".effect-row")].map((row) => {
+    const checkbox = row.querySelector("input[data-effect]");
+    return {
+      row,
+      checkbox,
+      index: Number(checkbox?.dataset.effect),
+      name: row.querySelector(".effect-name")?.textContent.trim() || "Effect block",
+      category: row.dataset.category || "special",
+    };
+  }).filter((item) => item.checkbox && Number.isInteger(item.index));
+}
+
+function setRigChangeStatus(key, values = {}, state = "info") {
+  rigChangeStatusKey = key;
+  rigChangeStatusValues = values;
+  if (!rigChangeStatus) return;
+  setLocalizedStatus(rigChangeStatus, appLocaleCatalog, key, values);
+  rigChangeStatus.dataset.state = state;
+}
+
+function renderRigChangeOptions(enabledRows) {
+  if (!rigChangeSource || !rigChangeTarget) return;
+  const previousSource = rigChangeSource.value;
+  const previousTarget = rigChangeTarget.value;
+  const rows = rigChangeEffectRows();
+  const enabledIndices = new Set(enabledRows.map((row) =>
+    Number(row.querySelector("input[data-effect]")?.dataset.effect)));
+  if (rigChangePreview?.sourceIndex !== null &&
+      rigChangePreview?.sourceIndex !== undefined) {
+    enabledIndices.add(rigChangePreview.sourceIndex);
+  }
+
+  rigChangeSource.replaceChildren();
+  const addSource = document.createElement("option");
+  addSource.value = "";
+  addSource.dataset.localeKey = "rig.change.sourceAdd";
+  addSource.textContent = appLocaleCatalog.get("rig.change.sourceAdd");
+  rigChangeSource.append(addSource);
+  for (const item of rows) {
+    if (!enabledIndices.has(item.index)) continue;
+    const option = document.createElement("option");
+    option.value = String(item.index);
+    option.textContent = item.name;
+    rigChangeSource.append(option);
+  }
+
+  rigChangeTarget.replaceChildren();
+  const chooseEffect = document.createElement("option");
+  chooseEffect.value = "";
+  chooseEffect.dataset.localeKey = "rig.change.chooseEffect";
+  chooseEffect.textContent = appLocaleCatalog.get("rig.change.chooseEffect");
+  rigChangeTarget.append(chooseEffect);
+  const groups = new Map();
+  for (const item of rows) {
+    if (enabledIndices.has(item.index) &&
+        item.index !== rigChangePreview?.targetIndex) continue;
+    let group = groups.get(item.category);
+    if (!group) {
+      group = document.createElement("optgroup");
+      const localeKey = RIG_CHANGE_CATEGORY_LOCALE_KEYS[item.category];
+      if (localeKey) {
+        group.dataset.localeLabelKey = localeKey;
+        group.label = appLocaleCatalog.get(localeKey);
+      } else {
+        group.label = item.category;
+      }
+      groups.set(item.category, group);
+      rigChangeTarget.append(group);
+    }
+    const option = document.createElement("option");
+    option.value = String(item.index);
+    option.textContent = item.name;
+    group.append(option);
+  }
+
+  const sourceValue = rigChangePreview
+    ? (rigChangePreview.sourceIndex === null ? "" : String(rigChangePreview.sourceIndex))
+    : previousSource;
+  const targetValue = rigChangePreview
+    ? String(rigChangePreview.targetIndex) : previousTarget;
+  rigChangeSource.value = [...rigChangeSource.options].some((option) =>
+    option.value === sourceValue) ? sourceValue : "";
+  rigChangeTarget.value = [...rigChangeTarget.options].some((option) =>
+    option.value === targetValue) ? targetValue : "";
+}
+
+function updateRigChangeControls(enabledRows) {
+  if (!rigChangeSource || !rigChangeTarget || !rigChangePreviewButton ||
+      !rigChangeKeepButton || !rigChangeCancelButton) return;
+  renderRigChangeOptions(enabledRows);
+  const sourceValue = rigChangeSource.value;
+  const targetValue = rigChangeTarget.value;
+  const sourceIndex = sourceValue === "" ? null : Number(sourceValue);
+  const targetIndex = targetValue === "" ? null : Number(targetValue);
+  const enabledIndices = new Set(enabledRows.map((row) =>
+    Number(row.querySelector("input[data-effect]")?.dataset.effect)));
+  const candidateAlreadyEnabled = targetIndex !== null &&
+    enabledIndices.has(targetIndex) && targetIndex !== sourceIndex;
+  const validSource = sourceIndex === null || enabledIndices.has(sourceIndex);
+  rigChangeSource.disabled = rigChangeBusy || rigChangePreview !== null ||
+    enabledRows.length === 0;
+  rigChangeTarget.disabled = rigChangeBusy || rigChangePreview !== null;
+  rigChangePreviewButton.disabled = rigChangeBusy || rigChangePreview !== null ||
+    targetIndex === null || !validSource || candidateAlreadyEnabled ||
+    targetIndex === sourceIndex;
+  rigChangeKeepButton.disabled = rigChangeBusy || rigChangePreview === null;
+  rigChangeCancelButton.disabled = rigChangeBusy || rigChangePreview === null;
+}
+
+function waitForRigEnableBatch(node, changes) {
+  if (!node || changes.length === 0) {
+    return Promise.resolve({ accepted: true, captureSampleCount: 0, transitionFrames: 0 });
+  }
+  const requestId = rigChangeRequestId++;
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      node.port.removeEventListener("message", onMessage);
+      reject(new Error("The audio engine did not acknowledge the effect change."));
+    }, 5000);
+    const onMessage = (event) => {
+      const message = event.data;
+      if (message?.type !== "enable-batch-result" ||
+          message.requestId !== requestId) return;
+      clearTimeout(timeout);
+      node.port.removeEventListener("message", onMessage);
+      resolve(message);
+    };
+    node.port.addEventListener("message", onMessage);
+    node.port.postMessage({ type: "enable-batch", requestId, changes });
+  });
+}
+
+async function applyRigEnabledMap(nextByIndex) {
+  const rows = rigChangeEffectRows();
+  const previousByIndex = new Map(rows.map((item) =>
+    [item.index, item.checkbox.checked]));
+  const changes = rows.filter((item) =>
+    previousByIndex.get(item.index) !== Boolean(nextByIndex.get(item.index)))
+    .map((item) => ({
+      index: item.index,
+      value: Boolean(nextByIndex.get(item.index)),
+    }));
+  const nextVector = rows.map((item) => Boolean(nextByIndex.get(item.index)));
+  const inputChannels = decodedAudio?.numberOfChannels || preparedChannels;
+  const targetChannels = processorChannelCount(inputChannels, nextVector);
+  if (workletNode && activeSource && targetChannels !== preparedChannels) {
+    const error = new Error("Stop playback before previewing this channel-layout change.");
+    error.rigChangeCode = "channelLayout";
+    throw error;
+  }
+  for (const item of rows) {
+    item.checkbox.checked = Boolean(nextByIndex.get(item.index));
+  }
+  renderActiveRigOverview();
+  if (!workletNode || changes.length === 0 || targetChannels !== preparedChannels) {
+    return { accepted: true, captureSampleCount: 0, transitionFrames: 0 };
+  }
+  const node = workletNode;
+  const response = await waitForRigEnableBatch(node, changes);
+  if (workletNode !== node || !response.accepted) {
+    for (const item of rows) item.checkbox.checked = previousByIndex.get(item.index);
+    renderActiveRigOverview();
+    throw new Error(response.message || "The audio engine rejected this effect change.");
+  }
+  return response;
+}
+
+function setRigChangeCheckboxesDisabled(disabled, originalDisabled = null) {
+  for (const item of rigChangeEffectRows()) {
+    item.checkbox.disabled = disabled
+      ? true : (originalDisabled?.get(item.index) ?? false);
+  }
+}
+
+async function previewSelectedRigChange() {
+  if (rigChangeBusy || rigChangePreview) return;
+  const sourceIndex = rigChangeSource.value === ""
+    ? null : Number(rigChangeSource.value);
+  const targetIndex = Number(rigChangeTarget.value);
+  if (!Number.isInteger(targetIndex)) return;
+  const rows = rigChangeEffectRows();
+  const previousEnabled = new Map(rows.map((item) =>
+    [item.index, item.checkbox.checked]));
+  if (sourceIndex !== null && !previousEnabled.get(sourceIndex)) {
+    setRigChangeStatus("rig.change.status.activeSourceRequired", {}, "error");
+    return;
+  }
+  if (previousEnabled.get(targetIndex) && targetIndex !== sourceIndex) {
+    setRigChangeStatus("rig.change.status.targetActive", {}, "error");
+    return;
+  }
+  const nextEnabled = new Map(previousEnabled);
+  nextEnabled.set(targetIndex, true);
+  if (sourceIndex !== null) nextEnabled.set(sourceIndex, false);
+  const previousDisabled = new Map(rows.map((item) =>
+    [item.index, item.checkbox.disabled]));
+  rigChangeBusy = true;
+  setRigChangeCheckboxesDisabled(true);
+  updateRigChangeControls(rows.filter((item) => previousEnabled.get(item.index))
+    .map((item) => item.row));
+  try {
+    const response = await applyRigEnabledMap(nextEnabled);
+    const targetName = rows.find((item) => item.index === targetIndex)?.name || "Effect";
+    const sourceName = sourceIndex === null ? "" :
+      (rows.find((item) => item.index === sourceIndex)?.name || "Effect");
+    rigChangePreview = {
+      previousEnabled,
+      previousDisabled,
+      sourceIndex,
+      targetIndex,
+      targetName,
+      sourceName,
+    };
+    setRigChangeCheckboxesDisabled(true);
+    if (activeSource) {
+      setRigChangeStatus(
+        sourceIndex === null
+          ? "rig.change.status.previewAdd"
+          : "rig.change.status.previewReplace",
+        sourceIndex === null ? { target: targetName }
+          : { target: targetName, source: sourceName },
+        "active",
+      );
+    } else {
+      setRigChangeStatus(
+        sourceIndex === null
+          ? "rig.change.status.stagedAdd"
+          : "rig.change.status.stagedReplace",
+        sourceIndex === null ? { target: targetName }
+          : { target: targetName, source: sourceName },
+        "active",
+      );
+    }
+    return response;
+  } catch (error) {
+    setRigChangeCheckboxesDisabled(false, previousDisabled);
+    const key = error?.rigChangeCode === "channelLayout"
+      ? "rig.change.status.channelLayout" : "rig.change.status.failed";
+    setRigChangeStatus(key, key.endsWith("failed")
+      ? { error: error instanceof Error ? error.message : String(error) } : {}, "error");
+    return null;
+  } finally {
+    rigChangeBusy = false;
+    updateRigChangeControls(rigChangeEffectRows()
+      .filter((item) => item.checkbox.checked).map((item) => item.row));
+  }
+}
+
+async function finishRigChangePreview(keep) {
+  const preview = rigChangePreview;
+  if (!preview || rigChangeBusy) return;
+  if (keep) {
+    rigChangePreview = null;
+    setRigChangeCheckboxesDisabled(false, preview.previousDisabled);
+    setRigChangeStatus("rig.change.status.kept", {}, "active");
+    renderActiveRigOverview();
+    return { accepted: true, kept: true };
+  }
+  rigChangeBusy = true;
+  setRigChangeCheckboxesDisabled(true);
+  updateRigChangeControls(rigChangeEffectRows()
+    .filter((item) => item.checkbox.checked).map((item) => item.row));
+  try {
+    const response = await applyRigEnabledMap(preview.previousEnabled);
+    rigChangePreview = null;
+    setRigChangeCheckboxesDisabled(false, preview.previousDisabled);
+    setRigChangeStatus("rig.change.status.cancelled", {}, "info");
+    return response;
+  } catch (error) {
+    const key = error?.rigChangeCode === "channelLayout"
+      ? "rig.change.status.channelLayout" : "rig.change.status.failed";
+    setRigChangeStatus(key, key.endsWith("failed")
+      ? { error: error instanceof Error ? error.message : String(error) } : {}, "error");
+    return null;
+  } finally {
+    rigChangeBusy = false;
+    renderActiveRigOverview();
+  }
+}
+
 function renderActiveRigOverview() {
   if (!activeRigCount || !activeRigEffects) return;
   const enabledRows = [...effectsList.querySelectorAll(".effect-row")].filter((row) => {
@@ -15252,6 +15579,7 @@ function renderActiveRigOverview() {
     empty.className = "active-rig-empty";
     empty.textContent = appLocaleCatalog.get("rig.active.empty");
     activeRigEffects.append(empty);
+    updateRigChangeControls([]);
     return;
   }
   for (const row of enabledRows) {
@@ -15273,6 +15601,7 @@ function renderActiveRigOverview() {
     button.append(number, label);
     activeRigEffects.append(button);
   }
+  updateRigChangeControls(enabledRows);
 }
 
 activeRigEffects?.addEventListener("click", (event) => {
@@ -15288,7 +15617,28 @@ activeRigEffects?.addEventListener("click", (event) => {
   row.scrollIntoView({ behavior: "smooth", block: "center" });
   row.querySelector("input[data-effect]")?.focus({ preventScroll: true });
 });
-window.addEventListener(LIVE_LOCALE_CHANGE_EVENT, renderActiveRigOverview);
+rigChangeSource?.addEventListener("change", () => {
+  updateRigChangeControls(rigChangeEffectRows()
+    .filter((item) => item.checkbox.checked).map((item) => item.row));
+});
+rigChangeTarget?.addEventListener("change", () => {
+  updateRigChangeControls(rigChangeEffectRows()
+    .filter((item) => item.checkbox.checked).map((item) => item.row));
+});
+rigChangePreviewButton?.addEventListener("click", () => {
+  rigChangeTask = previewSelectedRigChange();
+});
+rigChangeKeepButton?.addEventListener("click", () => {
+  rigChangeTask = finishRigChangePreview(true);
+});
+rigChangeCancelButton?.addEventListener("click", () => {
+  rigChangeTask = finishRigChangePreview(false);
+});
+window.addEventListener(LIVE_LOCALE_CHANGE_EVENT, () => {
+  setRigChangeStatus(rigChangeStatusKey, rigChangeStatusValues,
+    rigChangeStatus?.dataset.state || "info");
+  renderActiveRigOverview();
+});
 
 function populatePhaseInvertTargets() {
   const previousTarget = phaseInvertTarget.value;
@@ -20051,6 +20401,18 @@ for (const control of [
 
 for (const checkbox of document.querySelectorAll("[data-effect]")) {
   checkbox.addEventListener("change", () => {
+    if (rigChangePreview || rigChangeBusy) {
+      const index = Number(checkbox.dataset.effect);
+      const previewValue = rigChangePreview
+        ? (index === rigChangePreview.targetIndex ? true
+          : index === rigChangePreview.sourceIndex ? false
+            : rigChangePreview.previousEnabled.get(index))
+        : checkbox.checked;
+      checkbox.checked = Boolean(previewValue);
+      setRigChangeStatus("rig.change.status.finishFirst", {}, "error");
+      renderActiveRigOverview();
+      return;
+    }
     renderActiveRigOverview();
     if (workletNode) {
       const index = Number(checkbox.dataset.effect);
@@ -76694,6 +77056,15 @@ async function runUIWorkspaceBrowserSelfTest() {
         Boolean(effectCatalog.compareDocumentPosition(
           document.querySelector("#rig-advanced-settings"),
         ) & Node.DOCUMENT_POSITION_FOLLOWING),
+      rigAddReplaceControls: Boolean(
+        document.querySelector("#rig-change-source") &&
+        document.querySelector("#rig-change-target") &&
+        document.querySelector("#rig-change-preview") &&
+        document.querySelector("#rig-change-keep") &&
+        document.querySelector("#rig-change-cancel") &&
+        document.querySelector("#rig-change-status") &&
+        document.querySelector("#rig-change-fixed-order-note"),
+      ),
     };
     const failed = Object.entries(checks).filter(([, passed]) => !passed).map(([name]) => name);
     if (failed.length) throw new Error(`Workspace flow checks failed: ${failed.join(", ")}`);
@@ -76775,6 +77146,33 @@ async function runUIWorkspaceBrowserSelfTest() {
         !document.querySelector("#play-button") || playButton.disabled) {
       throw new Error("The local stereo Guitar-TECHS DI did not enable the real Play path.");
     }
+    const captureSampleCapacity = decodedAudio.length * decodedAudio.numberOfChannels;
+    const captureBuffer = new SharedArrayBuffer(
+      captureSampleCapacity * Float32Array.BYTES_PER_ELEMENT,
+    );
+    const captureControl = new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT * 2);
+    const captureView = new Int32Array(captureControl);
+    await setupProcessor({ captureBuffer, captureControl });
+    const captureResetToken = 20261226;
+    const captureReset = new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        workletNode?.port.removeEventListener("message", onCaptureReset);
+        reject(new Error("The local-guitar capture did not align to its first input sample."));
+      }, 5000);
+      const onCaptureReset = (event) => {
+        if (event.data?.type !== "capture-reset-applied" ||
+            event.data.token !== captureResetToken) return;
+        clearTimeout(timeout);
+        workletNode?.port.removeEventListener("message", onCaptureReset);
+        resolve();
+      };
+      workletNode?.port.addEventListener("message", onCaptureReset);
+      workletNode?.port.postMessage({
+        type: "capture-reset", token: captureResetToken,
+        startOnInput: true, resetChainAtInput: true,
+      });
+    });
+    await captureReset;
     playButton.click();
     await waitFor(() => activeSource && audioStatus.textContent.trim() === "Playing processed chain",
       "The normal Play button did not start the local prerecorded Guitar-TECHS DI.");
@@ -76795,14 +77193,166 @@ async function runUIWorkspaceBrowserSelfTest() {
     await waitFor(() => !activeRigEffects.querySelector('[data-focus-effect="9"]'),
       "Bypassing Clean Boost during playback did not update the current rig.");
     checks.livePlaybackEffectBypass = true;
+
+    const channels = decodedAudio.numberOfChannels;
+    let leadingFrame = 0;
+    for (; leadingFrame < decodedAudio.length; leadingFrame += 1) {
+      if (Array.from({ length: channels }, (_, channel) =>
+        decodedAudio.getChannelData(channel)[leadingFrame]).some((sample) =>
+        Math.abs(sample) > 1e-6)) break;
+    }
+    const scanEnd = Math.min(decodedAudio.length,
+      leadingFrame + Math.floor(audioContext.sampleRate * 2));
+    const windowFrames = Math.min(4096, scanEnd - leadingFrame);
+    let strongestStart = leadingFrame;
+    let strongestEnergy = -1;
+    for (let start = leadingFrame; start + windowFrames <= scanEnd; start += 256) {
+      let energy = 0;
+      for (let frame = start; frame < start + windowFrames; frame += 1) {
+        for (let channel = 0; channel < channels; channel += 1) {
+          energy += decodedAudio.getChannelData(channel)[frame] ** 2;
+        }
+      }
+      if (energy > strongestEnergy) {
+        strongestEnergy = energy;
+        strongestStart = start;
+      }
+    }
+    if (windowFrames <= 0 || strongestEnergy <= 0) {
+      throw new Error("The local guitar excerpt has no usable non-silent audition window.");
+    }
+    const auditionFrame = strongestStart + Math.floor(windowFrames / 2);
+    const auditionSample = Math.max(1,
+      (auditionFrame - leadingFrame) * channels);
+    await waitForCapture(captureView, auditionSample);
+
+    const liveBaseline = new Map(effectRows.map((row) => {
+      const checkbox = row.querySelector("input[data-effect]");
+      return [Number(checkbox.dataset.effect), checkbox.checked];
+    }));
+    const duplicateSwitchRequest = await waitForRigEnableBatch(workletNode, [
+      { index: 6, value: false }, { index: 6, value: true },
+    ]);
+    if (duplicateSwitchRequest.accepted ||
+        duplicateSwitchRequest.changedCount !== 0 ||
+        JSON.stringify(enabledEffects()) !== JSON.stringify(
+          effectRows.map((row) => liveBaseline.get(
+            Number(row.querySelector("input[data-effect]").dataset.effect),
+          )),
+        )) {
+      throw new Error("The audio engine did not reject a duplicate-index batch without changing the current rig.");
+    }
+    checks.invalidSwitchBatchRejectedAtomically = true;
+    const assertNoSilentTransitionBlock = async (ack, label) => {
+      if (!ack?.accepted || ack.transitionFrames !== 256 ||
+          !Number.isSafeInteger(ack.captureSampleCount)) {
+        throw new Error(`${label} did not report an accepted 256-frame switch at a captured boundary.`);
+      }
+      const transitionFrame = Math.floor(ack.captureSampleCount / channels);
+      const finalFrame = transitionFrame + 6 * 128;
+      await waitForCapture(captureView, finalFrame * channels);
+      const samples = new Float32Array(captureBuffer);
+      let minimumBlockRms = Number.POSITIVE_INFINITY;
+      for (let start = Math.max(0, transitionFrame - 128);
+           start + 128 <= finalFrame; start += 128) {
+        let energy = 0;
+        for (let frame = start; frame < start + 128; frame += 1) {
+          for (let channel = 0; channel < channels; channel += 1) {
+            const sample = samples[frame * channels + channel];
+            if (!Number.isFinite(sample)) {
+              throw new Error(`${label} produced a non-finite captured guitar sample.`);
+            }
+            energy += sample * sample;
+          }
+        }
+        minimumBlockRms = Math.min(minimumBlockRms,
+          Math.sqrt(energy / (128 * channels)));
+      }
+      if (!(minimumBlockRms > 1e-6)) {
+        throw new Error(`${label} left a silent 128-frame block in the captured guitar output (${minimumBlockRms}).`);
+      }
+      return minimumBlockRms;
+    };
+
+    rigChangeSource.value = "6";
+    rigChangeSource.dispatchEvent(new Event("change", { bubbles: true }));
+    rigChangeTarget.value = "10";
+    rigChangeTarget.dispatchEvent(new Event("change", { bubbles: true }));
+    if (rigChangePreviewButton.disabled) {
+      throw new Error("The active Studio Compressor could not be replaced with Transparent Overdrive.");
+    }
+    rigChangePreviewButton.click();
+    const replacementAck = await rigChangeTask;
+    if (!replacementAck?.accepted || replacementAck.changedCount !== 2 ||
+        effectsList.querySelector('input[data-effect="6"]')?.checked ||
+        !effectsList.querySelector('input[data-effect="10"]')?.checked ||
+        rigChangeKeepButton.disabled || rigChangeCancelButton.disabled) {
+      throw new Error(`Atomic live block replacement did not reach its preview state: ${JSON.stringify(replacementAck)}.`);
+    }
+    checks.atomicLiveReplacement = true;
+    checks.liveReplacementNoSilentBlock = true;
+    const replacementWindowRms = await assertNoSilentTransitionBlock(
+      replacementAck, "Live effect replacement",
+    );
+    rigChangeCancelButton.click();
+    const cancelAck = await rigChangeTask;
+    if (!cancelAck?.accepted || cancelAck.changedCount !== 2 ||
+        JSON.stringify(enabledEffects()) !== JSON.stringify(
+          effectRows.map((row) => liveBaseline.get(
+            Number(row.querySelector("input[data-effect]").dataset.effect),
+          )),
+        )) {
+      throw new Error("Cancelling the replacement did not restore the exact previous rig.");
+    }
+    checks.cancelRestoresPreviousRig = true;
+    checks.cancelSwitchNoSilentBlock = true;
+    const cancelWindowRms = await assertNoSilentTransitionBlock(
+      cancelAck, "Cancelled effect replacement",
+    );
+
+    rigChangeSource.value = "";
+    rigChangeSource.dispatchEvent(new Event("change", { bubbles: true }));
+    rigChangeTarget.value = "9";
+    rigChangeTarget.dispatchEvent(new Event("change", { bubbles: true }));
+    rigChangePreviewButton.click();
+    const addAck = await rigChangeTask;
+    if (!addAck?.accepted || addAck.changedCount !== 1 ||
+        !effectsList.querySelector('input[data-effect="9"]')?.checked) {
+      throw new Error("Adding and previewing one effect did not enable only its built-in block.");
+    }
+    rigChangeKeepButton.click();
+    await rigChangeTask;
+    if (rigChangePreview !== null || !rigChangeKeepButton.disabled ||
+        !rigChangeCancelButton.disabled ||
+        !effectsList.querySelector('input[data-effect="9"]')?.checked) {
+      throw new Error("Keeping the effect preview did not retain the chosen block.");
+    }
+    checks.addPreviewAndKeep = true;
+    await applyRigEnabledMap(liveBaseline);
+    if (JSON.stringify(enabledEffects()) !== JSON.stringify(
+      effectRows.map((row) => liveBaseline.get(
+        Number(row.querySelector("input[data-effect]").dataset.effect),
+      )),
+    )) {
+      throw new Error("Browser workspace self-test did not restore the original rig after effect audition.");
+    }
+    checks.rigChangeTestRestoredBaseline = true;
     stopButton.click();
     await waitFor(() => !activeSource, "Stop did not release the local guitar playback source.");
     testResult.dataset.status = "passed";
     testResult.textContent = JSON.stringify({
       status: "passed",
-      checks: { ...checks, prerecordedGuitarLoad: true, processedPlayStop: true },
+      checks: {
+        ...checks,
+        prerecordedGuitarLoad: true,
+        processedPlayStop: true,
+        replacementWindowRms,
+        cancelWindowRms,
+      },
     }, null, 2);
   } catch (error) {
+    if (rigChangePreview) await finishRigChangePreview(false);
+    if (activeSource) stopButton.click();
     testResult.dataset.status = "failed";
     testResult.textContent = error instanceof Error ? error.stack || error.message : String(error);
     document.title = "FAIL · Browser workspace";

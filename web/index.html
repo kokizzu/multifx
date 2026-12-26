@@ -312,6 +312,30 @@
           <output id="active-rig-count" aria-live="polite">0 blocks enabled</output>
         </div>
         <div id="active-rig-effects" class="active-rig-list" role="list" aria-label="Enabled effect blocks" data-locale-aria-label="rig.active.list"></div>
+        <section class="rig-change-tool" aria-labelledby="rig-change-title">
+          <div>
+            <h4 id="rig-change-title" data-locale-key="rig.change.title">Add or replace an effect</h4>
+            <p id="rig-change-fixed-order-note" data-locale-key="rig.change.help">Leave the source empty to add. A replacement switches both blocks together with the existing 256-frame fades. Blocks stay in built-in signal order.</p>
+          </div>
+          <div class="rig-change-controls">
+            <label for="rig-change-source"><span data-locale-key="rig.change.source">Active block to replace · optional</span>
+              <select id="rig-change-source">
+                <option value="" data-locale-key="rig.change.sourceAdd">Add without replacing a block</option>
+              </select>
+            </label>
+            <label for="rig-change-target"><span data-locale-key="rig.change.target">Effect to add or replace with</span>
+              <select id="rig-change-target">
+                <option value="" data-locale-key="rig.change.chooseEffect">Choose an effect</option>
+              </select>
+            </label>
+          </div>
+          <div class="rig-change-actions">
+            <button id="rig-change-preview" class="button button-primary" type="button" disabled data-locale-key="rig.change.preview">Preview change</button>
+            <button id="rig-change-keep" class="button" type="button" disabled data-locale-key="rig.change.keep">Keep change</button>
+            <button id="rig-change-cancel" class="button" type="button" disabled data-locale-key="rig.change.cancel">Cancel preview</button>
+          </div>
+          <output id="rig-change-status" role="status" aria-live="polite" data-locale-key="rig.change.status.ready">Choose an effect to add, or choose an active block to replace.</output>
+        </section>
       </section>
       <section class="effect-catalog-panel" aria-labelledby="effect-catalog-title">
         <div class="effect-catalog-heading">
