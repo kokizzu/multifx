@@ -1350,6 +1350,8 @@ const browserPresetSwapNamStagesButton = document.querySelector(
 );
 const browserPresetApplyButton = document.querySelector("#browser-preset-apply");
 const browserPresetStatus = document.querySelector("#browser-preset-status");
+const browserPresetResetButton = document.querySelector("#browser-preset-reset");
+const browserPresetEditState = document.querySelector("#browser-preset-edit-state");
 const effectCount = document.querySelector("#effect-count");
 const effectsEmpty = document.querySelector("#effects-empty");
 if (effectCatalog && effectsEmpty) effectCatalog.append(effectsEmpty);
@@ -10393,6 +10395,7 @@ async function runDeformerPracticeBrowserSelfTest() {
 function setBrowserPresetStatus(text) {
   browserPresetStatus.removeAttribute("data-locale-key");
   browserPresetStatus.value = String(text ?? "");
+  updateBrowserPresetEditState();
 }
 
 function bytesLabel(bytes) {
@@ -13403,6 +13406,8 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
 }
 
 let browserPresetDocument = null;
+let browserPresetResetBaseline = null;
+let browserPresetStructuralDirty = false;
 let nextBrowserPresetRequestId = 1;
 let browserPresetAppliedSceneId = null;
 let browserPresetAppliedBaseline = null;
@@ -13532,6 +13537,72 @@ function browserPresetSnapshotDelta(baseline, current) {
     parametersByStageId,
     outputDsp,
   };
+}
+
+function browserPresetSnapshotHasChanges(snapshot) {
+  return Object.values(snapshot).some((record) => Object.keys(record).length > 0);
+}
+
+function browserPresetCopyHasChanges() {
+  if (!browserPresetDocument || !browserPresetResetBaseline) return false;
+  if (browserPresetStructuralDirty ||
+      browserPresetEditSnapshots.size > 0 || browserPresetCabinetFirEdits.size > 0) {
+    return true;
+  }
+  if (!browserPresetAppliedBaseline || browserPresetAppliedSceneId === null ||
+      browserPresetScene.value !== browserPresetAppliedSceneId) return false;
+  return browserPresetSnapshotHasChanges(browserPresetSnapshotDelta(
+    browserPresetAppliedBaseline, browserPresetEditableSnapshot(),
+  ));
+}
+
+function updateBrowserPresetEditState() {
+  if (!browserPresetEditState || !browserPresetResetButton) return;
+  const key = !browserPresetDocument
+    ? "preset.reset.noPreset"
+    : browserPresetCopyHasChanges()
+      ? "preset.reset.dirty"
+      : "preset.reset.clean";
+  browserPresetResetButton.disabled = key !== "preset.reset.dirty";
+  browserPresetEditState.dataset.dirty = String(
+    key === "preset.reset.dirty",
+  );
+  browserPresetEditState.dataset.localeKey = key;
+  browserPresetEditState.textContent = appLocaleCatalog.get(key);
+}
+
+function markBrowserPresetEditStateDirty() {
+  if (!browserPresetDocument || !browserPresetResetBaseline ||
+      !browserPresetAppliedBaseline || browserPresetAppliedSceneId === null ||
+      browserPresetScene.value !== browserPresetAppliedSceneId) {
+    updateBrowserPresetEditState();
+    return;
+  }
+  browserPresetResetButton.disabled = false;
+  browserPresetEditState.dataset.dirty = "true";
+  browserPresetEditState.dataset.localeKey = "preset.reset.dirty";
+  browserPresetEditState.textContent = appLocaleCatalog.get(
+    "preset.reset.dirty",
+  );
+}
+
+function resetBrowserPresetCopy() {
+  if (!browserPresetCopyHasChanges()) return false;
+  try {
+    const candidate = parseBrowserPresetDocument(JSON.stringify(
+      browserPresetResetBaseline,
+    ));
+    const selectedStageId = candidate.stages.some((stage) =>
+      stage.id === browserPresetStage.value) ? browserPresetStage.value : "";
+    stageBrowserPresetDocument(candidate, selectedStageId);
+    setBrowserPresetStatus(appLocaleCatalog.get("preset.reset.status"));
+    return true;
+  } catch (error) {
+    setBrowserPresetStatus(error instanceof Error
+      ? `Could not reset the loaded copy: ${error.message}`
+      : "Could not reset the loaded copy; the current copy is unchanged.");
+    return false;
+  }
 }
 
 function mergeBrowserPresetSnapshotDelta(previous, current) {
@@ -13913,8 +13984,17 @@ function updateBrowserPresetControllerRangeFields(controller = null) {
     !browserPresetControllerSource.value;
 }
 
-function stageBrowserPresetDocument(documentValue, selectedStageId = "") {
+function stageBrowserPresetDocument(
+  documentValue, selectedStageId = "", recordResetBaseline = false,
+) {
   browserPresetDocument = documentValue;
+  if (recordResetBaseline) {
+    browserPresetResetBaseline = structuredClone(documentValue);
+    browserPresetStructuralDirty = false;
+  } else if (browserPresetResetBaseline) {
+    browserPresetStructuralDirty = JSON.stringify(documentValue) !==
+      JSON.stringify(browserPresetResetBaseline);
+  }
   browserPresetAppliedSceneId = null;
   browserPresetAppliedBaseline = null;
   browserPresetEditSnapshots.clear();
@@ -14150,7 +14230,7 @@ async function importBrowserPresetFile(file) {
   }
   try {
     const documentValue = parseBrowserPresetDocument(await file.text());
-    stageBrowserPresetDocument(documentValue);
+    stageBrowserPresetDocument(documentValue, "", true);
   } catch (error) {
     setBrowserPresetStatus(error instanceof Error
       ? `Preset rejected; the active preset is unchanged: ${error.message}`
@@ -14535,6 +14615,24 @@ async function applyBrowserPresetSelection() {
 browserPresetFile.addEventListener("change", () => {
   void importBrowserPresetFile(browserPresetFile.files?.[0]);
   browserPresetFile.value = "";
+});
+browserPresetResetButton.addEventListener("click", () => {
+  resetBrowserPresetCopy();
+});
+browserPresetScene.addEventListener("change", updateBrowserPresetEditState);
+document.addEventListener("input", (event) => {
+  const target = event.target;
+  if (!(target instanceof Element) ||
+      !target.closest("#effects-list, .effect-parameter-group") ||
+      target.closest(".browser-preset-editor-controls")) return;
+  markBrowserPresetEditStateDirty();
+});
+document.addEventListener("change", (event) => {
+  const target = event.target;
+  if (!(target instanceof Element) ||
+      !target.closest("#effects-list, .effect-parameter-group") ||
+      target.closest(".browser-preset-editor-controls")) return;
+  updateBrowserPresetEditState();
 });
 browserPresetApplyButton.addEventListener("click", () => {
   void applyBrowserPresetSelection();
@@ -23522,6 +23620,7 @@ threeBandDriveCabinetIrAttach?.addEventListener("click", () => {
       sampleRateHz: threeBandDriveCabinetIR.sampleRateHz,
     });
     buildEditedBrowserPresetDocument();
+    updateBrowserPresetEditState();
     threeBandDriveCabinetIrStatus.value =
       `${threeBandDriveCabinetIR.fileName} attached to the loaded preset edit · ${threeBandDriveCabinetIR.coefficients.length} taps · save a local copy to keep it · active playback is unchanged`;
   } catch (error) {
@@ -23594,6 +23693,7 @@ threeBandDriveCabinetIrClear.addEventListener("click", () => {
       ? `Cleared the unsaved FIR attachment; restored ${threeBandDriveCabinetIR.coefficients.length} stored preset taps · apply after playback stops`
       : "Cleared the staged FIR and unsaved preset attachment; the active chain is unchanged until playback stops and restarts.";
   updateThreeBandDriveCabinetFirAttach();
+  updateBrowserPresetEditState();
 });
 
 function setThreeBandDriveUi(values, post = true) {
@@ -76384,6 +76484,9 @@ async function runBrowserPresetStageEditorSelfTest() {
   try {
     result.hidden = false;
     result.dataset.status = "running";
+    const advancedRigTools = document.querySelector("#rig-advanced-settings");
+    if (!advancedRigTools) throw new Error("Advanced rig tools are missing from the browser review page.");
+    advancedRigTools.open = true;
     const stageEditorPresetBase = {
       format: "multifx.preset",
       schema_version: 10,
@@ -76488,6 +76591,8 @@ async function runBrowserPresetStageEditorSelfTest() {
     const addEffectSelect = document.querySelector("#browser-preset-add-effect");
     const addStageButton = document.querySelector("#browser-preset-add-stage");
     const removeButton = document.querySelector("#browser-preset-remove-stage");
+    const resetButton = document.querySelector("#browser-preset-reset");
+    const editState = document.querySelector("#browser-preset-edit-state");
     const moveStageEarlierButton = document.querySelector(
       "#browser-preset-move-stage-earlier",
     );
@@ -76524,7 +76629,8 @@ async function runBrowserPresetStageEditorSelfTest() {
     const libraryOpen = document.querySelector("#preset-library-open");
     if (!stageSelect || !stageOrderList || !presetEditorControls ||
         !presetFileLabel || !baseSceneLabel || !invertedCheckbox ||
-        !addEffectSelect || !addStageButton || !removeButton ||
+        !addEffectSelect || !addStageButton || !removeButton || !resetButton ||
+        !editState ||
         !moveStageEarlierButton || !moveStageLaterButton ||
         !controllerSourceSelect || !controllerStageSelect || !controllerMinimum ||
         !controllerMaximum || !controllerInverted || !controllerAddButton ||
@@ -76538,8 +76644,10 @@ async function runBrowserPresetStageEditorSelfTest() {
           .getBoundingClientRect().width <
           presetFileLabel.getBoundingClientRect().width * 1.9 ||
         getComputedStyle(invertedCheckbox.closest("label")).display !== "flex" ||
-        invertedCheckbox.getBoundingClientRect().width > 30) {
-      throw new Error("Preset controls did not use the readable two-column layout and compact inversion checkbox.");
+        invertedCheckbox.getBoundingClientRect().width > 30 ||
+        resetButton.getAttribute("aria-describedby") !== editState.id ||
+        Number.parseFloat(getComputedStyle(resetButton).scrollMarginTop) < 80) {
+      throw new Error("Preset controls missed the readable two-column layout, compact inversion checkbox, or sticky-navigation-safe Reset position.");
     }
     await waitFor(() => document.querySelector("#preset-library-status")
       ?.textContent.includes("Local library ready"), "the local preset library");
@@ -76556,6 +76664,11 @@ async function runBrowserPresetStageEditorSelfTest() {
     if (![...stageSelect.options].some((option) =>
       option.value === "stage.nam")) {
       throw new Error("The stage selector did not expose the loaded NAM stage by stable ID.");
+    }
+    if (!resetButton.disabled || editState.dataset.dirty !== "false" ||
+        editState.textContent !== appLocaleCatalog.get(
+          "preset.reset.clean")) {
+      throw new Error("An unedited imported preset copy must show a clean state and keep Reset disabled.");
     }
     const orderedStageIds = () => [...stageOrderList.querySelectorAll(
       ":scope > [data-preset-stage-id]",
@@ -76585,6 +76698,7 @@ async function runBrowserPresetStageEditorSelfTest() {
         savedController?.target_parameter_id !== "gain_db" ||
         savedController?.minimum !== 2 || savedController?.maximum !== 18 ||
         savedController?.inverted !== true || applyClicks !== 0 ||
+        resetButton.disabled || editState.dataset.dirty !== "true" ||
         JSON.stringify(stageEditorPreset) !== sourceText) {
       throw new Error(`Browser controller assignment did not stay in the loaded copy: ${JSON.stringify({
         controllers: browserPresetDocument.controllers,
@@ -77302,6 +77416,72 @@ async function runBrowserPresetStageEditorSelfTest() {
         ] !== false) {
       throw new Error("The saved browser-local preset copy did not reopen Mono Guitar Synth, Bass Attack Softener, and Pick Burst base controls and scene overrides.");
     }
+    const resetBaselineText = JSON.stringify(browserPresetDocument);
+    const resetLibraryCount = librarySelect.options.length;
+    const resetWorkletBefore = workletNode;
+    if (!resetButton.disabled || editState.dataset.dirty !== "false") {
+      throw new Error("Opening a saved preset must establish a clean reset baseline.");
+    }
+    browserPresetAppliedSceneId = browserPresetScene.value;
+    browserPresetAppliedBaseline = browserPresetEditableSnapshot();
+    const savedMix = Number(monoGuitarSynthControls[1].value);
+    monoGuitarSynthControls[1].value = String(savedMix + 0.01);
+    monoGuitarSynthControls[1].dispatchEvent(new Event("input", { bubbles: true }));
+    monoGuitarSynthControls[1].dispatchEvent(new Event("change", { bubbles: true }));
+    if (resetButton.disabled || editState.dataset.dirty !== "true") {
+      throw new Error("Changing an applied preset parameter must enable copy reset and show dirty feedback.");
+    }
+    addEffectSelect.value = "compressor";
+    addEffectSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    addStageButton.click();
+    const editedMix = browserPresetDocument.stages.find((stage) =>
+      stage.effect_id === MONO_GUITAR_SYNTH_SCENE_EFFECT_ID)?.parameters.find(
+        (parameter) => parameter.id === "mix")?.value;
+    if (!browserPresetDocument.stages.some((stage) =>
+      stage.effect_id === "compressor") || editedMix !== savedMix + 0.01 ||
+        resetButton.disabled || editState.dataset.dirty !== "true") {
+      throw new Error("Reset coverage did not stage both a live parameter edit and a structural copy edit.");
+    }
+    let applyClicksDuringReset = 0;
+    const countApplyDuringReset = () => { applyClicksDuringReset += 1; };
+    browserPresetApplyButton.addEventListener("click", countApplyDuringReset);
+    resetButton.click();
+    if (JSON.stringify(browserPresetDocument) !== resetBaselineText ||
+        !resetButton.disabled || editState.dataset.dirty !== "false" ||
+        Number(monoGuitarSynthControls[1].value) !== savedMix + 0.01 ||
+        browserPresetEditSnapshots.size !== 0 ||
+        browserPresetCabinetFirEdits.size !== 0 ||
+        browserPresetApplyButton.disabled || applyClicksDuringReset !== 0 ||
+        workletNode !== resetWorkletBefore ||
+        librarySelect.options.length !== resetLibraryCount ||
+        !browserPresetStatus.value.includes("Audio is unchanged until Apply")) {
+      throw new Error("Reset must restore only the loaded copy, clear edit snapshots, and leave audio/library untouched.");
+    }
+    let reopenedResetBaselineId = null;
+    const onResetBaselineLoaded = (event) => {
+      if (event.detail?.preset?.id === localMonoSynthRecordId) {
+        reopenedResetBaselineId = localMonoSynthRecordId;
+      }
+    };
+    window.addEventListener("multifx-browser-preset-loaded", onResetBaselineLoaded);
+    libraryOpen.click();
+    await waitFor(() => reopenedResetBaselineId === localMonoSynthRecordId ||
+      document.querySelector("#preset-library-status")?.textContent
+        .startsWith("Could not open the saved preset:"),
+    "the original saved preset after copy reset");
+    window.removeEventListener("multifx-browser-preset-loaded", onResetBaselineLoaded);
+    browserPresetApplyButton.removeEventListener("click", countApplyDuringReset);
+    if (reopenedResetBaselineId !== localMonoSynthRecordId ||
+        JSON.stringify(browserPresetDocument) !== resetBaselineText ||
+        applyClicksDuringReset !== 0) {
+      throw new Error("Reset must not modify the locally saved library record or apply audio.");
+    }
+    addEffectSelect.value = "compressor";
+    addEffectSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    addStageButton.click();
+    if (resetButton.disabled || editState.dataset.dirty !== "true") {
+      throw new Error("The populated reset-review state did not show an enabled reset and dirty feedback.");
+    }
     result.dataset.status = "passed";
     result.textContent = JSON.stringify({
       status: "passed",
@@ -77320,6 +77500,7 @@ async function runBrowserPresetStageEditorSelfTest() {
         "fail-closed Apply when the new slot lacks its exact model",
         "swapped and asset-free local library save/reopen",
         "native-v12 Mono Guitar Synth, Bass Attack Softener, and Pick Burst base and scene values survive local save/reopen",
+        "copy reset restores the last opened preset and clears live parameter/stage edits without applying audio or changing the local library",
         "copy-only removal and asset cleanup",
         "source preset preservation",
         "explicit Apply retains the saved order and uses the current stopped-start path",

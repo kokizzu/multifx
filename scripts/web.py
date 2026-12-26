@@ -2417,6 +2417,8 @@ def preset_stage_editor_browser_test() -> None:
         'id="browser-preset-add-effect"',
         'id="browser-preset-add-stage"',
         'id="browser-preset-remove-stage"',
+        'id="browser-preset-reset"',
+        'id="browser-preset-edit-state"',
         'id="browser-preset-apply"',
         'id="preset-library-save"',
         'id="preset-library-open"',
@@ -2455,7 +2457,7 @@ def preset_stage_editor_browser_test() -> None:
                 print(chrome_log)
             if result.get("status") != "passed":
                 raise SystemExit("Local preset stage editor browser test failed.")
-            print("Preset stage editing passed canonical insertion, copy-only NAM-slot swap, per-stage NAM base/scene edit save/reopen, exact-hash rejection, stable scene bindings, removal/reference cleanup, and local-library persistence.")
+            print("Preset stage editing passed canonical insertion, copy-only NAM-slot swap, per-stage NAM base/scene edit save/reopen, exact-hash rejection, stable scene bindings, removal/reference cleanup, local-library persistence, and copy-only reset with dirty feedback.")
     finally:
         server.shutdown()
         server.server_close()

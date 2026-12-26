@@ -227,6 +227,15 @@ test("aggregate storage limit rejects an import without changing the last valid 
   const allMessages = Object.fromEntries(
     Object.keys(catalog.available[0].messages).map((key) => [key, "x"]),
   );
+  const packSize = () => new TextEncoder().encode(JSON.stringify({
+    version: 1,
+    locale: "xy-AA",
+    name: "Pack 0",
+    messages: allMessages,
+  })).byteLength;
+  while (packSize() > MAX_LOCALE_PACK_BYTES) {
+    delete allMessages[Object.keys(allMessages).at(-1)];
+  }
   let rejectedForAggregateSize = false;
   for (let index = 0; index < 8; index += 1) {
     const priorLocale = catalog.current.locale;
