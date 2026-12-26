@@ -37,6 +37,8 @@ async function run() {
     const baseReport = JSON.parse(preview.textContent);
     assert(baseReport.schema === "multifx.local-diagnostic" && baseReport.schema_version === 2,
       "The report should use the new explicit schema version.");
+    assert(baseReport.dsp_callback_load_percent === null,
+      "The diagnostic must mark unavailable callback-load measurements as unknown, not report 0%.");
     assert(!("device" in baseReport) && !("effect_settings" in baseReport) &&
       !("preset_summary" in baseReport),
     "The default report should omit optional device, effect, and preset data.");
@@ -630,7 +632,7 @@ async function run() {
       cappedPreviewDurationMs,
       networkCalls: window.__diagnosticNetworkCalls,
       audioDeviceRequests: window.__diagnosticDeviceRequests,
-      dspLoadPercent: 0,
+      dspLoadPercent: null,
     });
   } catch (error) {
     result.dataset.status = "failed";

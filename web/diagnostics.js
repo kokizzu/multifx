@@ -152,7 +152,7 @@ export function buildDiagnosticReport({
     schema_version: REPORT_VERSION,
     generated_at: new Date().toISOString(),
     application: "Multifx browser app",
-    dsp_callback_load_percent: 0,
+    dsp_callback_load_percent: null,
     limits: { max_serialized_bytes: REPORT_MAX_BYTES },
   };
   if (includeDevice) report.device = collectDeviceDetails();

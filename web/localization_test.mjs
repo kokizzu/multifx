@@ -49,6 +49,7 @@ test("processor menus and preset-library labels have Indonesian built-in transla
   assert.equal(catalog.get("rig.active.enabled.many"), "blok aktif");
   assert.equal(catalog.get("rig.catalog.title"), "Katalog efek");
   assert.equal(catalog.get("rig.change.title"), "Tambah atau ganti efek");
+  assert.equal(catalog.get("rig.change.resourcesLink"), "Beban audio");
   assert.equal(catalog.get("rig.change.preview"), "Pratinjau perubahan");
   assert.equal(catalog.get("preset.libraryTitle"), "Pustaka preset lokal");
   assert.equal(catalog.get("preset.save"), "Simpan preset yang dimuat secara lokal");
@@ -61,6 +62,7 @@ test("audio, preset/share help, and target categories exist in both bounded loca
     "rig.active.enabled.many", "rig.active.empty", "rig.active.list",
     "rig.active.focus", "rig.catalog.title", "rig.catalog.description",
     "rig.change.title", "rig.change.help", "rig.change.source",
+    "rig.change.resourcesBeforeLink", "rig.change.resourcesLink", "rig.change.resourcesAfterLink",
     "rig.change.sourceAdd", "rig.change.target", "rig.change.chooseEffect",
     "rig.change.preview", "rig.change.keep", "rig.change.cancel",
     "rig.change.status.ready", "rig.change.status.previewAdd",

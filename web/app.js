@@ -76141,7 +76141,7 @@ async function runBrowserPresetDiagnosticSelfTest() {
       report_bytes: new TextEncoder().encode(reportText).byteLength,
       preview_after_rejected_import_bytes: new TextEncoder().encode(diagnosticPreview.textContent).byteLength,
       v10_summary_bytes: new TextEncoder().encode(v10SummaryText).byteLength,
-      dsp_callback_load_percent: 0,
+      dsp_callback_load_percent: null,
     });
     document.title = "PASS · Preset diagnostics";
   } catch (error) {
@@ -77065,6 +77065,9 @@ async function runUIWorkspaceBrowserSelfTest() {
         document.querySelector("#rig-change-status") &&
         document.querySelector("#rig-change-fixed-order-note"),
       ),
+      rigChangeResourceLink: Boolean(
+        document.querySelector('#rig-change-resource-note a[href="#metrics-title"]'),
+      ),
     };
     const failed = Object.entries(checks).filter(([, passed]) => !passed).map(([name]) => name);
     if (failed.length) throw new Error(`Workspace flow checks failed: ${failed.join(", ")}`);
@@ -77130,6 +77133,17 @@ async function runUIWorkspaceBrowserSelfTest() {
         chainHeadingTop < (workspaceNavigation?.getBoundingClientRect().bottom ?? 0) - 1) {
       throw new Error("Sticky workspace navigation covered the rig heading after a section jump.");
     }
+    document.querySelector('#rig-change-resource-note a[href="#metrics-title"]')?.click();
+    if (location.hash !== "#metrics-title") {
+      throw new Error("The Add/Replace resource link did not reach the Audio load table.");
+    }
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const metricsHeadingTop = document.querySelector("#metrics-title")?.getBoundingClientRect().top;
+    if (metricsHeadingTop === undefined ||
+        metricsHeadingTop < (workspaceNavigation?.getBoundingClientRect().bottom ?? 0) - 1) {
+      throw new Error("Sticky workspace navigation covered the Audio load heading after a resource-link jump.");
+    }
+    checks.resourceLinkReachesVisibleMetrics = true;
     const response = await fetch(
       "/testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav",
     );
@@ -77294,6 +77308,20 @@ async function runUIWorkspaceBrowserSelfTest() {
     const replacementWindowRms = await assertNoSilentTransitionBlock(
       replacementAck, "Live effect replacement",
     );
+    const liveResourceSnapshot = readLoadWindow();
+    if (!liveResourceSnapshot || liveResourceSnapshot.count < 1) {
+      throw new Error("The active effect did not produce a measured callback-load window.");
+    }
+    renderLoadRows(liveResourceSnapshot);
+    const liveResourceRow = [...loadRows.querySelectorAll("tr")].find((row) =>
+      row.cells[0]?.textContent === EFFECT_NAMES[10]);
+    if (!liveResourceRow || liveResourceRow.cells.length !== 4 ||
+        !/^\d+(?:\.\d+)?%$/.test(liveResourceRow.cells[1].textContent) ||
+        !/^\d+(?:\.\d+)?%$/.test(liveResourceRow.cells[2].textContent) ||
+        liveResourceRow.cells[3].textContent !== bytesLabel(effectMemory[10])) {
+      throw new Error("Audio load did not show the active effect's callback-budget percentages and effect-owned memory.");
+    }
+    checks.livePerEffectCpuAndMemory = true;
     rigChangeCancelButton.click();
     const cancelAck = await rigChangeTask;
     if (!cancelAck?.accepted || cancelAck.changedCount !== 2 ||
