@@ -31,10 +31,34 @@
   "continuation_cursor": {
     "task": "Flagship UI and flow fidelity",
     "next_device": "Browser/WASM flow review first; graphical Linux/Windows only after browser acceptance, then Android app UI",
-    "next_feature": "UI-13, UI-14a, UI-14b1–b3, and UI-14c1–c5 are complete. UI-14c3a provides loaded-copy dirty/reset feedback; UI-14c3b provides bounded undo/redo without implicit Apply; UI-14c4 adds exact numeric entry for selected-block descriptor-backed continuous controls; UI-14c5 adds direct current-rig bypass and focus recovery through the existing live switch path. UI-14f1/f2 reviewed one selected-effect group at 800x900 tablet and 390x844 mobile sizes; UI-14f3 verifies its six accessible names and Enter commit through a focused fixture. The broad workspace run timed out at initial CDP navigation under host load, before assertions; it was not retried. Next is the remaining chain-first live editor: numeric entry for legacy/non-descriptor and other supported controls, broader selection, and active-rig reorder. Then continue remaining UI-14d–f, graphical Linux/Windows, and Android UI. Keep local prerecorded-guitar verification, screenshot cleanup, the independent 19-item research queue, expression-volume queue, footswitch-display queue, and broader effect audit. SYN-05 and PitchEngine remain gated by a future fresh quiet-host check; do not rerun the failed request or gated profiles now.",
+    "next_feature": "UI-14d1 moves the Presets workspace link to the first versioned preset import/edit section and is published in 292a37fd1b5aa0644036b0baee03d0ad1efc2002. Next in UI-14d, review saved/unsaved discovery, complete-rig save boundaries, import/export, and interruption/recovery; keep the remaining UI-14c chain-first editor gaps open. Then review UI-14e scene/switch performance flow and UI-14f responsive/accessibility behavior. Browser acceptance precedes graphical Linux/Windows and Android UI. Preserve local prerecorded-guitar verification, the independent 19-item research queue, expression-volume and footswitch-display queues, and the broader effect audit. SYN-05 and PitchEngine remain behind fresh quiet-host gates; do not retry the failed request or run gated profiles now.",
     "qualification": "The crosswalk records manufacturer interaction patterns and source/version limits; it does not claim TabletFX already matches any flagship UI or prove installed hardware firmware. UI-14a, UI-14b1–b3, and UI-14c1–c5 have desktop evidence only; UI-14f1/f2 add one selected-effect tablet-width sample at 800x900 and one mobile-emulated sample at 390x844, and UI-14f3 adds focused accessible-name and Enter-commit evidence for that selected block. Other phone-width flows, complete keyboard-only use/focus, contrast, touch-size, screen-reader, and remaining browser-flow checks remain open. The broad `web-test-ui-workspace` attempt timed out before assertions while host load was 30.77/20.63/17.67 with active FFmpeg/gopls work; it was not retried. UI-14c1 selects and edits an existing fixed audio block. UI-14c2 changes only a loaded preset copy, cannot cross processing-pass boundaries, and does not reorder active-rig blocks. UI-14c3a resets only the staged loaded copy; UI-14c3b adds bounded undo/redo for that copy, with at most 12 entries and 4 MiB serialized UTF-8 payload; JavaScript heap overhead and browser control-path CPU are unmeasured. UI-14c4 is limited to visible descriptor-backed continuous/range parameters on the selected active-rig block; native choice controls and legacy/non-descriptor controls do not gain numeric fields. UI-14c5 adds a browser-only Bypass control through the existing effect enable message; the focused local-guitar test sees no silent 128-frame block, while browser control-path CPU and UI memory remain unmeasured. Apply remains separate, and no DSP, callback work, or fixed latency changed. Browser callback percentages and state bytes are project measurements on this browser/host, not vendor DSP percentages or target-device guarantees. SYN-05/PitchEngine gates remain unrun, and no failed request was retried. Android callback capture commit a3c045dec27cbd06455b24c5647240d527a6886c and Linux/JACK capture commit 9880afd84d74311b3ffd3ba28e372b73e6759921 remain published; Android app/device integration, physical JACK/PipeWire and Windows endpoints, full tone-graph restore, human listening, hardware comparison, exact FM9 Mark II Turbo applicability, installed firmware, and sustained target-device timing remain open."
   },
   "completed_checkpoints": [
+    {
+      "name": "Flagship browser preset import/edit navigation — UI-14d1",
+      "date": "2026-12-26",
+      "category": "flagship browser preset workflow review",
+      "source_revision": {
+        "implementation_commit": "292a37fd1b5aa0644036b0baee03d0ad1efc2002",
+        "runtime": "HeadlessChrome 151; local browser app; 1365x900 desktop screenshot."
+      },
+      "feature": "Make the Presets workspace navigation open the first versioned preset import/edit section before the local preset library.",
+      "verification": {
+        "automated": "`make -s web-js-check web-test-preset-navigation` passes. HeadlessChrome checks the nav href, import/edit-before-library document order, and heading position below sticky navigation (67.95 px target top; 57 px navigation bottom).",
+        "visual_review": "A fresh 1365x900 local-app screenshot with the first-run guide dismissed shows the import/edit heading and controls below the workspace nav. It was inspected, marked with exact `-revied`, and removed through reviewed-scratch plan/apply. The initial guide-obscured capture was also marked and removed before recapture; no screenshot or video is tracked.",
+        "resources": "Navigation adds no DSP, callback work, preset-content mutation, audio memory, PCM conversion, or playback latency. Browser UI memory and control-path CPU are unmeasured. No audio regression was in scope for this navigation-only change.",
+        "publication": "Implementation and comparison/checklist documentation are published in 292a37fd1b5aa0644036b0baee03d0ad1efc2002 on main and verified at zero ahead/behind."
+      },
+      "remaining": [
+        "UI-14d saved/unsaved discovery, complete-rig boundaries, import/export, and interruption/recovery flow review remains open.",
+        "The remaining UI-14c chain-first editor, UI-14e performance flow, and UI-14f responsive/accessibility checks remain open.",
+        "SYN-05 and PitchEngine profiles remain gated; human listening, physical comparison, and sustained device checks remain manual-only."
+      ],
+      "qualification": "This fixes only the Presets navigation entry point. It does not establish complete preset save/export/recovery behavior or flagship UI parity. The quiet-host and physical-device gates remain closed, and the prior failed workspace request was not retried.",
+      "implementation_commit": "292a37fd1b5aa0644036b0baee03d0ad1efc2002",
+      "status": "Published, automated-tested, and visually reviewed. Presets opens the import/edit section before the local library; the rest of UI-14d remains open."
+    },
     {
       "name": "Flagship browser direct current-rig bypass — UI-14c5",
       "date": "2026-12-26",
@@ -19829,6 +19853,13 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "Flagship browser preset import/edit navigation — UI-14d1",
+      "date": "2026-12-26",
+      "category": "flagship browser preset workflow review",
+      "implementation_commit": "292a37fd1b5aa0644036b0baee03d0ad1efc2002",
+      "status": "Published, automated-tested, and visually reviewed. Presets opens the import/edit section before the local library; the rest of UI-14d remains open."
+    },
     {
       "name": "Flagship browser direct current-rig bypass — UI-14c5",
       "date": "2026-12-26",

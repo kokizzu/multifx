@@ -3724,6 +3724,23 @@ verify-tonegrid-browser-preset-edit-copy-checkpoint:
 test-tonegrid-browser-preset-edit-copy-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_browser_preset_edit_copy_checkpoint.py
 
+# Flagship browser preset navigation UI-14d1 continuation ledger.
+.PHONY: plan-flagship-ui-preset-navigation-checkpoint \
+	apply-flagship-ui-preset-navigation-checkpoint \
+	verify-flagship-ui-preset-navigation-checkpoint \
+	test-flagship-ui-preset-navigation-checkpoint
+plan-flagship-ui-preset-navigation-checkpoint:
+	$(PYTHON) scripts/record_flagship_ui_preset_navigation_checkpoint.py plan
+
+apply-flagship-ui-preset-navigation-checkpoint:
+	$(PYTHON) scripts/record_flagship_ui_preset_navigation_checkpoint.py apply
+
+verify-flagship-ui-preset-navigation-checkpoint:
+	$(PYTHON) scripts/record_flagship_ui_preset_navigation_checkpoint.py verify
+
+test-flagship-ui-preset-navigation-checkpoint:
+	$(PYTHON) scripts/record_flagship_ui_preset_navigation_checkpoint.py test
+
 # Native-v7 browser preset-library and share compatibility research ledger.
 .PHONY: plan-tonegrid-browser-preset-v7-checkpoint \
 	apply-tonegrid-browser-preset-v7-checkpoint \
