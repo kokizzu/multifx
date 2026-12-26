@@ -77914,8 +77914,35 @@ async function runActiveRigExactValueReviewFixture() {
     if (!editor || editor.hidden || document.activeElement?.id !== "pick-burst-threshold-db") {
       throw new Error("The selected block did not reveal its exact-value controls.");
     }
+    const accessibleLabel = editor.getAttribute("aria-label");
+    if (!accessibleLabel || editor.title !== accessibleLabel) {
+      throw new Error("The selected exact-value control is missing its accessible name.");
+    }
+    const descriptor = effectDescriptorsById.get(row.dataset.effectDescriptor);
+    const expectedExactCount = descriptor?.parameters.filter(
+      (parameter) => parameter.editorVisible && parameter.kind !== "choice",
+    ).length ?? 0;
+    const activeExactEditors = [...document.querySelectorAll(
+      ".effect-parameter-group input.effect-exact-value:not([hidden])",
+    )];
+    if (activeExactEditors.length !== expectedExactCount || activeExactEditors.some((input) => {
+      const label = input.getAttribute("aria-label");
+      return input.type !== "number" || !label || input.title !== label;
+    })) {
+      throw new Error("One or more selected continuous controls lack a synchronized accessible name.");
+    }
+    const slider = document.querySelector("#pick-burst-threshold-db");
+    editor.focus();
+    const entered = Math.min(Number(editor.max), Number(editor.value) + Number(editor.step));
+    editor.value = String(entered);
+    const enter = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    editor.dispatchEvent(enter);
+    if (!enter.defaultPrevented || Number(slider?.value) !== entered ||
+        document.activeElement !== editor) {
+      throw new Error("Enter did not commit the focused exact value through the existing slider.");
+    }
     testResult.dataset.status = "passed";
-    testResult.textContent = "Selected effect controls are ready for visual review.";
+    testResult.textContent = "Exact value is named and keyboard entry is ready for visual review.";
     document.title = "PASS · Active rig exact values";
   } catch (error) {
     testResult.dataset.status = "failed";
@@ -78056,11 +78083,16 @@ async function runUIWorkspaceBrowserSelfTest() {
         `[data-exact-value-for="${CSS.escape(control.id)}"]`,
       );
     });
+    const exactInputsHaveAccessibleNames = pickBurstExactInputs.every((control) => {
+      const label = control?.getAttribute("aria-label");
+      return control?.type === "number" && Boolean(label) && control.title === label;
+    });
     if (effectCategoryFilter.value !== "special" || pickBurstRow.hidden ||
         document.activeElement !== pickBurstThreshold ||
         !pickBurstExactThreshold || pickBurstExactThreshold.hidden ||
         pickBurstExactInputs.length !== pickBurstContinuousKeys.length ||
         pickBurstExactInputs.some((control) => !control || control.hidden) ||
+        !exactInputsHaveAccessibleNames ||
         selectedPickBurstChip?.getAttribute("aria-pressed") !== "true" ||
         selectedPickBurstChip?.tagName !== "BUTTON" ||
         selectedPickBurstChip?.getAttribute("role") !== null ||
@@ -78078,6 +78110,7 @@ async function runUIWorkspaceBrowserSelfTest() {
         exactInputs: pickBurstExactInputs.map((control) => ({
           id: control?.id ?? null,
           hidden: control?.hidden ?? null,
+          accessibleName: control?.getAttribute("aria-label") ?? null,
         })),
         pressed: selectedPickBurstChip?.getAttribute("aria-pressed"),
         buttonStyle: selectedPickBurstStyle?.borderTopColor,
@@ -78096,15 +78129,20 @@ async function runUIWorkspaceBrowserSelfTest() {
     const exactEnteredThreshold = Math.min(Number(pickBurstThreshold.max),
       steppedThreshold + Number(pickBurstThreshold.step));
     pickBurstExactThreshold.value = String(exactEnteredThreshold);
-    pickBurstExactThreshold.dispatchEvent(new Event("change", { bubbles: true }));
+    pickBurstExactThreshold.focus();
+    const exactEnter = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    pickBurstExactThreshold.dispatchEvent(exactEnter);
     if (Math.abs(Number(pickBurstThreshold.value) - exactEnteredThreshold) > 1e-6 ||
-        Math.abs(DEFAULT_PARAMETERS.pickBurst[0] - exactEnteredThreshold) > 1e-6) {
+        Math.abs(DEFAULT_PARAMETERS.pickBurst[0] - exactEnteredThreshold) > 1e-6 ||
+        !exactEnter.defaultPrevented || document.activeElement !== pickBurstExactThreshold) {
       throw new Error(`Entering an exact selected-block value did not update the existing control and processor state: ${JSON.stringify({
         exactEnteredThreshold,
         sliderValue: pickBurstThreshold.value,
         parameterValue: DEFAULT_PARAMETERS.pickBurst[0],
         editorValue: pickBurstExactThreshold.value,
         editorStep: pickBurstExactThreshold.step,
+        enterDefaultPrevented: exactEnter.defaultPrevented,
+        focusedInput: document.activeElement?.id,
       })}`);
     }
     pickBurstExactThreshold.value = String(Number(pickBurstThreshold.max) + 10);
@@ -78122,6 +78160,8 @@ async function runUIWorkspaceBrowserSelfTest() {
     }
     checks.activeRigSelectionEditsParameters = true;
     checks.selectedBlocksExposeExactValues = true;
+    checks.selectedExactFieldsHaveAccessibleNames = exactInputsHaveAccessibleNames;
+    checks.selectedExactFieldEnterCommits = true;
     effectCategoryFilter.value = originalCategory;
     effectSearch.value = originalSearch;
     updateEffectBrowser();
