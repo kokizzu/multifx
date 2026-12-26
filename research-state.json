@@ -31,10 +31,27 @@
   "continuation_cursor": {
     "task": "Flagship UI and flow fidelity",
     "next_device": "Browser/WASM flow review first; graphical Linux/Windows only after browser acceptance, then Android app UI",
-    "next_feature": "UI-13, UI-14a, UI-14b1–b3, and UI-14c1–c4 are complete. UI-14c3a provides loaded-copy dirty/reset feedback; UI-14c3b provides bounded undo/redo without implicit Apply; UI-14c4 adds exact numeric entry for the selected block's visible descriptor-backed continuous controls, synchronized through the existing range-control events and descriptor bounds. The native choice controls and built-in effect positions remain. Next is broader chain-first live editing, including legacy/non-descriptor parameter entry, broader selection, active-rig reorder, and switch feedback. Then continue UI-14d–f, graphical Linux/Windows, and Android UI. Keep local prerecorded-guitar verification, screenshot cleanup, the independent 19-item research queue, expression-volume queue, footswitch-display queue, and broader effect audit. SYN-05 and PitchEngine remain gated by a future fresh quiet-host check; do not rerun the failed request or gated profiles now.",
-    "qualification": "The crosswalk records manufacturer interaction patterns and source/version limits; it does not claim TabletFX already matches any flagship UI or prove installed hardware firmware. UI-14a, UI-14b1–b3, and UI-14c1–c4 have desktop evidence only; responsive behavior and remaining browser flows are still open. UI-14c1 selects and edits an existing fixed audio block. UI-14c2 changes only a loaded preset copy, cannot cross processing-pass boundaries, and does not reorder active-rig blocks. UI-14c3a resets only the staged loaded copy; UI-14c3b adds bounded undo/redo for that copy, with at most 12 entries and 4 MiB serialized UTF-8 payload; JavaScript heap overhead and browser control-path CPU are unmeasured. UI-14c4 is limited to visible descriptor-backed continuous/range parameters on the selected active-rig block; native choice controls and legacy/non-descriptor controls do not gain numeric fields. Browser numeric editor memory and browser control-path CPU are unmeasured. Apply remains separate, and no DSP, callback work, or fixed latency changed. Browser callback percentages and state bytes are project measurements on this browser/host, not vendor DSP percentages or target-device guarantees. SYN-05/PitchEngine gates remain unrun, and no failed request was retried. Android callback capture commit a3c045dec27cbd06455b24c5647240d527a6886c and Linux/JACK capture commit 9880afd84d74311b3ffd3ba28e372b73e6759921 remain published; Android app/device integration, physical JACK/PipeWire and Windows endpoints, full tone-graph restore, human listening, hardware comparison, exact FM9 Mark II Turbo applicability, installed firmware, and sustained target-device timing remain open."
+    "next_feature": "UI-13, UI-14a, UI-14b1–b3, and UI-14c1–c4 are complete. UI-14c3a provides loaded-copy dirty/reset feedback; UI-14c3b provides bounded undo/redo without implicit Apply; UI-14c4 adds exact numeric entry for the selected block's visible descriptor-backed continuous controls. UI-14f1 reviewed one selected-effect 800x900 tablet viewport; this does not close phone-width or accessibility checks. Next is broader chain-first live editing, including legacy/non-descriptor parameter entry, broader selection, active-rig reorder, and switch feedback. Then continue the remaining UI-14d–f flows, graphical Linux/Windows, and Android UI. Keep local prerecorded-guitar verification, screenshot cleanup, the independent 19-item research queue, expression-volume queue, footswitch-display queue, and broader effect audit. SYN-05 and PitchEngine remain gated by a future fresh quiet-host check; do not rerun the failed request or gated profiles now.",
+    "qualification": "The crosswalk records manufacturer interaction patterns and source/version limits; it does not claim TabletFX already matches any flagship UI or prove installed hardware firmware. UI-14a, UI-14b1–b3, and UI-14c1–c4 have desktop evidence only; UI-14f1 adds only a selected-effect tablet-width sample at 800x900. Phone-width, keyboard-only, contrast, touch-size, screen-reader, and remaining browser-flow checks remain open. UI-14c1 selects and edits an existing fixed audio block. UI-14c2 changes only a loaded preset copy, cannot cross processing-pass boundaries, and does not reorder active-rig blocks. UI-14c3a resets only the staged loaded copy; UI-14c3b adds bounded undo/redo for that copy, with at most 12 entries and 4 MiB serialized UTF-8 payload; JavaScript heap overhead and browser control-path CPU are unmeasured. UI-14c4 is limited to visible descriptor-backed continuous/range parameters on the selected active-rig block; native choice controls and legacy/non-descriptor controls do not gain numeric fields. Browser numeric editor memory and browser control-path CPU are unmeasured. Apply remains separate, and no DSP, callback work, or fixed latency changed. Browser callback percentages and state bytes are project measurements on this browser/host, not vendor DSP percentages or target-device guarantees. SYN-05/PitchEngine gates remain unrun, and no failed request was retried. Android callback capture commit a3c045dec27cbd06455b24c5647240d527a6886c and Linux/JACK capture commit 9880afd84d74311b3ffd3ba28e372b73e6759921 remain published; Android app/device integration, physical JACK/PipeWire and Windows endpoints, full tone-graph restore, human listening, hardware comparison, exact FM9 Mark II Turbo applicability, installed firmware, and sustained target-device timing remain open."
   },
   "completed_checkpoints": [
+    {
+      "name": "Flagship browser tablet-width selected-effect review — UI-14f1",
+      "date": "2026-12-26",
+      "category": "flagship browser responsive UI review",
+      "feature": "Review the selected active-rig effect's parameter group and exact-value controls at an 800x900 tablet-width viewport through the local browser app.",
+      "verification": {
+        "automated": "A successful 800x900 HeadlessChrome capture waited for `#browser-test-result[data-status=passed]` and anchored on the Pick Burst parameter group. The active-rig fixture passed before capture; all six exact-value fields and sliders fit in two columns, the selected group heading clears sticky navigation, and no selected control or group content is clipped.",
+        "visual_review": "The fresh selected-group screenshot was inspected, marked with exact -revied, and removed with the reviewed-scratch helper. No screenshot is tracked or remains in /tmp.",
+        "elapsed_and_cleanup": "The first 800x900 capture exited during Python temporary-profile cleanup after writing a valid but incorrectly anchored top-of-page screenshot; the wait selector had accepted the running state. After review and diagnosis, that screenshot and its two exact Chrome profile files (22,861 B total) plus empty task-owned directories were removed via plan/apply. The corrected, exact-passed capture succeeded; its profile directory was cleaned automatically.",
+        "publication": "This viewport evidence is recorded with the UI checklist and ledger; no DSP, callback path, effect default, or fixed latency changed."
+      },
+      "remaining": [
+        "Phone-width behavior, keyboard-only navigation, contrast, touch-target size, and screen-reader behavior remain open; this sample does not close UI-14f."
+      ],
+      "qualification": "This is one tablet-width selected-effect view, not full responsive, accessibility, mobile, or flagship-parity acceptance.",
+      "status": "The selected effect controls fit and remain readable at 800x900; phone-width and accessibility review remain open."
+    },
     {
       "name": "Flagship browser active-rig exact numeric values — UI-14c4",
       "date": "2026-12-26",
@@ -19747,6 +19764,12 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "Flagship browser tablet-width selected-effect review — UI-14f1",
+      "date": "2026-12-26",
+      "category": "flagship browser responsive UI review",
+      "status": "Selected Pick Burst parameters fit at 800x900; phone-width and accessibility review remain open."
+    },
     {
       "name": "Flagship browser active-rig exact numeric values — UI-14c4",
       "date": "2026-12-26",
