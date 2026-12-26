@@ -21,6 +21,12 @@ Project-wide completion remains open until documented high-priority gaps are eit
 - [x] Inspect the fresh 1365x900 screenshot with the first-run guide dismissed in the temporary browser profile. The import/edit heading and controls are visible beneath workspace navigation. The screenshot was marked with exact `-revied` and removed through reviewed-scratch plan/apply; no screenshot or video is tracked. No DSP, callback, preset content, audio memory, or latency changed.
 - [ ] Continue UI-14d: review saved/unsaved discovery, complete-rig save boundaries, import/export, and interruption/recovery flows. This navigation entry point alone does not close preset workflow review.
 
+## Browser preset save-copy boundary — UI-14d2a (2026-12-26)
+
+- [x] Clarify the local-library action as “Save as new local copy”; label its name field as a new local preset; explain that saving never overwrites a saved record, opening prepares it for review, and explicit Apply changes audio. Keep the helper full-width and localize both built-in packs.
+- [x] Verify `make -s test-localization web-check-preset-library-syntax test-docs`, locale JSON parsing with `jq`, and `git diff --check`. The localization suite passes 17/17 and documentation validation passes 325 source requirements / 358 tracked rows. Commit `4284fe67bfb9303e846494504cf1fb4b49197c4c` is pushed and verified on upstream `main` at zero ahead/behind.
+- [ ] Continue the parent UI-14d browser acceptance: run the local-library save-preservation regression and inspect fresh desktop/mobile screenshots after a quiet-host check. A prior HeadlessChrome run timed out during initial CDP navigation before assertions; it was not retried during this checkpoint.
+
 ## Browser active-rig exact numeric entry — UI-14c4 (2026-12-26)
 
 - [x] Add an exact-value number field beside each visible descriptor-backed continuous/range parameter on the selected active-rig block. It uses the existing range control's `input`/`change` path, clamps to the supported bounds, follows the native step, and stays synchronized when descriptor bounds change. Choice parameters remain selects; the built-in effect positions and audio path do not change.
