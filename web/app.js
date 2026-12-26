@@ -16137,6 +16137,8 @@ function renderActiveRigOverview() {
     const checkbox = row.querySelector("input[data-effect]");
     const name = row.querySelector(".effect-name")?.textContent.trim() || "Effect block";
     const category = row.querySelector(".effect-category-tag")?.textContent.trim() || "Effect";
+    const slot = document.createElement("div");
+    slot.className = "active-rig-slot";
     const button = document.createElement("button");
     button.className = "active-rig-block";
     button.type = "button";
@@ -16155,12 +16157,51 @@ function renderActiveRigOverview() {
     label.className = "active-rig-block-name";
     label.textContent = name;
     button.append(number, label);
-    activeRigEffects.append(button);
+    const bypass = document.createElement("button");
+    bypass.className = "active-rig-bypass";
+    bypass.type = "button";
+    bypass.dataset.bypassEffect = checkbox.dataset.effect;
+    bypass.textContent = appLocaleCatalog.get("rig.active.bypass");
+    const bypassLabel = `${appLocaleCatalog.get("rig.active.bypassLabel")}: ${name}`;
+    bypass.setAttribute("aria-label", bypassLabel);
+    bypass.setAttribute("aria-pressed", "true");
+    bypass.title = bypassLabel;
+    bypass.disabled = checkbox.disabled || rigChangeBusy || rigChangePreview !== null;
+    slot.append(button, bypass);
+    activeRigEffects.append(slot);
   }
   updateRigChangeControls(enabledRows);
 }
 
 activeRigEffects?.addEventListener("click", (event) => {
+  const bypass = event.target.closest("[data-bypass-effect]");
+  if (bypass) {
+    const effectIndex = Number(bypass.dataset.bypassEffect);
+    const checkbox = effectsList.querySelector(
+      `.effect-row input[data-effect="${CSS.escape(bypass.dataset.bypassEffect)}"]`,
+    );
+    if (!checkbox || !checkbox.checked || checkbox.disabled ||
+        rigChangeBusy || rigChangePreview !== null) return;
+    const activeIndices = [...activeRigEffects.querySelectorAll("[data-focus-effect]")]
+      .map((button) => Number(button.dataset.focusEffect));
+    const currentPosition = activeIndices.indexOf(effectIndex);
+    const nextIndex = activeIndices.slice(currentPosition + 1).find((index) =>
+      index !== effectIndex) ?? activeIndices.slice(0, currentPosition).at(-1) ?? null;
+    checkbox.checked = false;
+    checkbox.dispatchEvent(new Event("change", { bubbles: true }));
+    const nextBlock = nextIndex === null ? null : activeRigEffects.querySelector(
+      `[data-focus-effect="${CSS.escape(String(nextIndex))}"]`,
+    );
+    if (nextBlock) {
+      nextBlock.focus();
+    } else {
+      effectCategoryFilter.value = checkbox.closest(".effect-row")?.dataset.category ?? "all";
+      effectSearch.value = "";
+      updateEffectBrowser();
+      checkbox.focus({ preventScroll: true });
+    }
+    return;
+  }
   const button = event.target.closest("[data-focus-effect]");
   if (!button) return;
   const effectIndex = Number(button.dataset.focusEffect);
@@ -77951,6 +77992,227 @@ async function runActiveRigExactValueReviewFixture() {
   }
 }
 
+async function runActiveRigSwitchBrowserSelfTest() {
+  testResult.hidden = false;
+  testResult.dataset.status = "running";
+  testResult.textContent = "Checking direct current-rig bypass controls…";
+  const originalEnabled = enabledEffects();
+  const originalNode = workletNode;
+  const originalSelected = activeRigSelectedEffectIndex;
+  const keepReviewState = new URLSearchParams(location.search).get("review") === "1";
+  const messages = [];
+  const checks = {};
+  const stopButton = document.querySelector("#stop-button");
+  try {
+    await processorReady;
+    const checkbox = effectsList.querySelector('input[data-effect="9"]');
+    const row = checkbox?.closest(".effect-row");
+    if (!checkbox || !row) throw new Error("Clean Boost is missing from the effect catalog.");
+    [...document.querySelectorAll("[data-effect]")].forEach((control) => {
+      control.checked = false;
+    });
+    activeRigSelectedEffectIndex = null;
+    renderActiveRigOverview();
+    workletNode = { port: { postMessage: (message) => messages.push(message) } };
+    checkbox.checked = true;
+    checkbox.dispatchEvent(new Event("change", { bubbles: true }));
+    const stage = activeRigEffects.querySelector('[data-focus-effect="9"]');
+    const bypass = activeRigEffects.querySelector('[data-bypass-effect="9"]');
+    const name = row.querySelector(".effect-name")?.textContent.trim() || "Clean Boost";
+    const expectedLabel = `${appLocaleCatalog.get("rig.active.bypassLabel")}: ${name}`;
+    if (!stage || !bypass || !bypass.getAttribute("aria-label") ||
+        bypass.getAttribute("aria-label") !== expectedLabel ||
+        bypass.title !== expectedLabel || bypass.getAttribute("aria-pressed") !== "true" ||
+        bypass.textContent.trim() !== appLocaleCatalog.get("rig.active.bypass")) {
+      throw new Error("The enabled current-rig block is missing its accessible direct bypass control.");
+    }
+    if (messages.length !== 1 || messages[0]?.type !== "enable" ||
+        messages[0]?.index !== 9 || messages[0]?.value !== true) {
+      throw new Error("Adding a current-rig block did not use the existing live enable message.");
+    }
+    checks.enabledBlockHasAccessibleBypass = true;
+    messages.length = 0;
+    bypass.click();
+    if (checkbox.checked || activeRigEffects.querySelector('[data-focus-effect="9"]') ||
+        document.activeElement !== checkbox || messages.length !== 1 ||
+        messages[0]?.type !== "enable" || messages[0]?.index !== 9 ||
+        messages[0]?.value !== false) {
+      throw new Error("Direct bypass did not update the catalog switch, recover focus, and send the normal live disable message.");
+    }
+    checks.directBypassUsesExistingLiveDisablePath = true;
+    checkbox.click();
+    const restoredStage = activeRigEffects.querySelector('[data-focus-effect="9"]');
+    const restoredBypass = activeRigEffects.querySelector('[data-bypass-effect="9"]');
+    if (!checkbox.checked || !restoredStage || !restoredBypass ||
+        messages.length !== 2 || messages[1]?.type !== "enable" ||
+        messages[1]?.index !== 9 || messages[1]?.value !== true) {
+      throw new Error("Catalog re-enable did not restore the current-rig switch control through the same live path.");
+    }
+    checks.catalogReenableRestoresCurrentRigControl = true;
+
+    workletNode = originalNode;
+    [...document.querySelectorAll("[data-effect]")].forEach((control) => {
+      control.checked = false;
+    });
+    renderActiveRigOverview();
+    const guitarResponse = await fetch(
+      "/testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav",
+    );
+    if (!guitarResponse.ok) throw new Error("The local prerecorded Guitar-TECHS fixture was not served.");
+    const guitarFile = new File([await guitarResponse.arrayBuffer()], "guitar-techs-local.wav", {
+      type: "audio/wav",
+    });
+    const transfer = new DataTransfer();
+    transfer.items.add(guitarFile);
+    fileInput.files = transfer.files;
+    fileInput.dispatchEvent(new Event("change", { bubbles: true }));
+    await loadTask;
+    if (!decodedAudio || decodedAudio.numberOfChannels !== 2) {
+      throw new Error("The local Guitar-TECHS DI did not load as stereo audio.");
+    }
+    const channels = decodedAudio.numberOfChannels;
+    const captureBuffer = new SharedArrayBuffer(
+      decodedAudio.length * channels * Float32Array.BYTES_PER_ELEMENT,
+    );
+    const captureControl = new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT * 2);
+    const captureView = new Int32Array(captureControl);
+    await setupProcessor({ captureBuffer, captureControl });
+    const resetToken = 202612261940;
+    const captureReset = new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        workletNode?.port.removeEventListener("message", onCaptureReset);
+        reject(new Error("The active-rig switch capture did not align to the local guitar input."));
+      }, 5000);
+      const onCaptureReset = (event) => {
+        if (event.data?.type !== "capture-reset-applied" || event.data.token !== resetToken) return;
+        clearTimeout(timeout);
+        workletNode?.port.removeEventListener("message", onCaptureReset);
+        resolve();
+      };
+      workletNode?.port.addEventListener("message", onCaptureReset);
+      workletNode?.port.postMessage({
+        type: "capture-reset", token: resetToken,
+        startOnInput: true, resetChainAtInput: true,
+      });
+    });
+    await captureReset;
+    const playButton = document.querySelector("#play-button");
+    if (!playButton || !stopButton || playButton.disabled) {
+      throw new Error("The normal local Guitar-TECHS Play/Stop controls are unavailable.");
+    }
+    playButton.click();
+    const waitFor = async (predicate, message, timeoutMs = 12000) => {
+      const deadline = performance.now() + timeoutMs;
+      while (performance.now() < deadline) {
+        if (predicate()) return;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      throw new Error(message);
+    };
+    await waitFor(() => activeSource && audioStatus.textContent.trim() === "Playing processed chain",
+      "The normal Play button did not start the local Guitar-TECHS DI.");
+    let leadingFrame = 0;
+    for (; leadingFrame < decodedAudio.length; leadingFrame += 1) {
+      if (Array.from({ length: channels }, (_, channel) =>
+        decodedAudio.getChannelData(channel)[leadingFrame]).some((sample) =>
+        Math.abs(sample) > 1e-6)) break;
+    }
+    const scanEnd = Math.min(decodedAudio.length,
+      leadingFrame + Math.floor(audioContext.sampleRate * 2));
+    const windowFrames = Math.min(16384, scanEnd - leadingFrame);
+    let strongestStart = leadingFrame;
+    let strongestEnergy = -1;
+    for (let start = leadingFrame; start + windowFrames <= scanEnd; start += 256) {
+      let energy = 0;
+      for (let frame = start; frame < start + windowFrames; frame += 1) {
+        for (let channel = 0; channel < channels; channel += 1) {
+          energy += decodedAudio.getChannelData(channel)[frame] ** 2;
+        }
+      }
+      if (energy > strongestEnergy) {
+        strongestEnergy = energy;
+        strongestStart = start;
+      }
+    }
+    if (windowFrames < 1024 || strongestEnergy <= 0) {
+      throw new Error("The local Guitar-TECHS DI has no sustained non-silent switch-test window.");
+    }
+    const switchTargetFrame = strongestStart + Math.floor(windowFrames / 2);
+    await waitForCapture(captureView, switchTargetFrame * channels);
+    const liveNode = workletNode;
+    const assertAudibleSwitch = async (label, action) => {
+      const startFrame = Math.floor(Atomics.load(captureView, 0) / channels);
+      action();
+      if (workletNode !== liveNode || !activeSource) {
+        throw new Error(`${label} replaced the Worklet or interrupted the local audio source.`);
+      }
+      const endFrame = startFrame + 8 * 128;
+      await waitForCapture(captureView, endFrame * channels);
+      const samples = new Float32Array(captureBuffer);
+      let minimumBlockRms = Number.POSITIVE_INFINITY;
+      for (let start = startFrame; start < endFrame; start += 128) {
+        let energy = 0;
+        for (let frame = start; frame < start + 128; frame += 1) {
+          for (let channel = 0; channel < channels; channel += 1) {
+            const sample = samples[frame * channels + channel];
+            if (!Number.isFinite(sample)) {
+              throw new Error(`${label} produced a non-finite local-guitar sample.`);
+            }
+            energy += sample * sample;
+          }
+        }
+        minimumBlockRms = Math.min(minimumBlockRms,
+          Math.sqrt(energy / (128 * channels)));
+      }
+      if (!(minimumBlockRms > 1e-6)) {
+        throw new Error(`${label} left a silent 128-frame block in local guitar output (${minimumBlockRms}).`);
+      }
+      return minimumBlockRms;
+    };
+    const liveCheckbox = effectsList.querySelector('input[data-effect="9"]');
+    const liveEnableRms = await assertAudibleSwitch("Active-rig enable", () => {
+      if (!liveCheckbox) throw new Error("Clean Boost disappeared before live enable.");
+      liveCheckbox.checked = true;
+      liveCheckbox.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    const liveBypassRms = await assertAudibleSwitch("Active-rig bypass", () => {
+      const liveBypassButton = activeRigEffects.querySelector('[data-bypass-effect="9"]');
+      if (!liveBypassButton) throw new Error("The active Clean Boost has no direct bypass button.");
+      liveBypassButton.click();
+    });
+    checks.localGuitarEnableNoSilentBlock = true;
+    checks.localGuitarBypassNoSilentBlock = true;
+    checks.liveSourceAndWorkletRetained = true;
+    checkbox.checked = true;
+    checkbox.dispatchEvent(new Event("change", { bubbles: true }));
+    stopButton.click();
+    await waitFor(() => !activeSource, "Stop did not release the local Guitar-TECHS playback source.");
+    checks.prerecordedGuitarPlayStop = true;
+    testResult.dataset.status = "passed";
+    testResult.textContent = JSON.stringify({
+      status: "passed", checks, minimumBlockRms: {
+        enable: liveEnableRms, bypass: liveBypassRms,
+      },
+    }, null, 2);
+    document.title = "PASS · Current rig bypass";
+  } catch (error) {
+    if (activeSource) stopButton?.click();
+    testResult.dataset.status = "failed";
+    testResult.textContent = error instanceof Error ? error.stack || error.message : String(error);
+    document.title = "FAIL · Current rig bypass";
+  } finally {
+    workletNode = originalNode;
+    if (keepReviewState && testResult.dataset.status === "passed") {
+      activeRigSelectedEffectIndex = 9;
+    } else {
+      const checkboxes = [...document.querySelectorAll("[data-effect]")];
+      checkboxes.forEach((checkbox, index) => { checkbox.checked = originalEnabled[index]; });
+      activeRigSelectedEffectIndex = originalSelected;
+    }
+    renderActiveRigOverview();
+  }
+}
+
 async function runUIWorkspaceBrowserSelfTest() {
   testResult.hidden = false;
   testResult.dataset.status = "running";
@@ -78432,6 +78694,8 @@ if (selftestMode === "practice-loop") {
   void runPracticeLoopBrowserSelfTest();
 } else if (selftestMode === "active-rig-exact-values") {
   void runActiveRigExactValueReviewFixture();
+} else if (selftestMode === "active-rig-switch") {
+  void runActiveRigSwitchBrowserSelfTest();
 } else if (selftestMode === "ui-workspace") {
   void runUIWorkspaceBrowserSelfTest();
 } else if (selftestMode === "deformer-practice") {

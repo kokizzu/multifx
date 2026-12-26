@@ -31,7 +31,7 @@ UI_REVIEW_SELECTOR ?=
 UI_REVIEW_DISMISS_SELECTOR ?=
 UI_REVIEW_WAIT_SELECTOR ?=
 
-.PHONY: web-capture-ui-review web-mark-ui-artifact-reviewed test-ui-review-artifact web-test-ui-workspace
+.PHONY: web-capture-ui-review web-mark-ui-artifact-reviewed test-ui-review-artifact web-test-ui-workspace web-test-active-rig-switch
 web-capture-ui-review:
 	$(PYTHON) scripts/web.py capture-ui-review --review-url "$(UI_REVIEW_URL)" --review-output "$(UI_REVIEW_OUTPUT)" --review-width "$(UI_REVIEW_WIDTH)" --review-height "$(UI_REVIEW_HEIGHT)" --review-mobile "$(UI_REVIEW_MOBILE)" --review-selector "$(UI_REVIEW_SELECTOR)" --review-dismiss-selector "$(UI_REVIEW_DISMISS_SELECTOR)" --review-wait-selector "$(UI_REVIEW_WAIT_SELECTOR)"
 
@@ -43,6 +43,9 @@ test-ui-review-artifact:
 
 web-test-ui-workspace:
 	$(PYTHON) scripts/web.py test-ui-workspace
+
+web-test-active-rig-switch:
+	$(PYTHON) scripts/web.py test-active-rig-switch
 
 # Rerun the complete HeadlessChrome suite after a build without repeating CTest.
 .PHONY: web-test-browser

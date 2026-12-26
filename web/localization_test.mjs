@@ -60,7 +60,8 @@ test("audio, preset/share help, and target categories exist in both bounded loca
   const requiredKeys = [
     "rig.active.title", "rig.active.description", "rig.active.enabled.one",
     "rig.active.enabled.many", "rig.active.empty", "rig.active.list",
-    "rig.active.focus", "rig.active.edit", "rig.catalog.title", "rig.catalog.description",
+    "rig.active.focus", "rig.active.edit", "rig.active.bypass", "rig.active.bypassLabel",
+    "rig.catalog.title", "rig.catalog.description",
     "preset.edit.stageOrderLabel", "preset.edit.stageOrderList",
     "preset.edit.stageOrderEmpty", "preset.edit.stageOrderHelp", "preset.edit.dropBoundary",
     "rig.change.title", "rig.change.help", "rig.change.source",
