@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated": "2026-12-25",
+  "updated": "2026-12-26",
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
@@ -29,10 +29,10 @@
     "status": "The cached browser continuity suite and schema migration/export path pass and are published; only physical listening and device timing remain for this checkpoint."
   },
   "continuation_cursor": {
-    "task": "Flagship effects implementation and capability audit",
-    "next_device": "Android app/session integration and remaining cross-platform graph/preset/library work; no Android application project or Gradle/NDK toolchain is present in this checkout",
-    "next_feature": "The pinned ToneGrid main revision remains current and its existing crosswalk has no newly published standalone effect gap. Continue the independent Android app/session and full graph/preset/assets/controller host-integration items in IMPLEMENTATION_CHECKLIST.md; keep historical unmerged feature/bassv1 behavior separate from main claims. Preserve the independent 19-item research queue, expression-volume and footswitch-display queues, and flagship capability cursor; do not infer Zoom Bomber pattern parity from undocumented labels.",
-    "qualification": "Android callback capture commit a3c045dec27cbd06455b24c5647240d527a6886c and Linux/JACK capture commit 9880afd84d74311b3ffd3ba28e372b73e6759921 are verified on upstream main. Android recorder-copy median added p95 is 0.03169% of a 128-frame/48 kHz deadline; Linux recorder-copy median p95 is 0.02025%; both have zero callback allocations/drops/misses in their reported runs. These measure recorder overhead, not effect DSP or device CPU. Android app/device integration, physical JACK/PipeWire and Windows endpoints, full tone-graph restore, human listening, hardware comparison, firmware applicability, and sustained target-device timing remain open."
+    "task": "Flagship UI and flow fidelity",
+    "next_device": "Browser/WASM flow review first; graphical Linux/Windows only after browser acceptance, then Android app UI",
+    "next_feature": "UI-13 is complete: FLAGSHIP_EFFECT_COMPARISON.md now contains the evidence-backed six-model crosswalk and five supplemental references. Continue UI-14 by capturing and reviewing each browser flow outside Git, then revise and automate the flow before moving to the next. Preserve local prerecorded-guitar Play and the documented screenshot rename/delete cycle. After browser acceptance continue UI-15 and UI-16. Keep the independent 19-item research queue, expression-volume queue, footswitch-display queue, and broader effect audit intact.",
+    "qualification": "The crosswalk records manufacturer interaction patterns and source/version limits; it does not claim TabletFX already matches any flagship UI or prove installed hardware firmware. The browser app still needs real flow-by-flow screenshot and responsive review. Android callback capture commit a3c045dec27cbd06455b24c5647240d527a6886c and Linux/JACK capture commit 9880afd84d74311b3ffd3ba28e372b73e6759921 remain published; Android app/device integration, physical JACK/PipeWire and Windows endpoints, full tone-graph restore, human listening, hardware comparison, exact FM9 Mark II Turbo applicability, installed firmware, and sustained target-device timing remain open."
   },
   "completed_checkpoints": [
     {
