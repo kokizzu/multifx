@@ -6383,6 +6383,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       }
     } else if (message.type === "round-fuzz" && this.ready) {
       this.module._tf_chain_set_round_fuzz(this.chain, ...message.value);
+      if (this.captureControl) {
+        this.port.postMessage({ type: "round-fuzz-edit", value: message.value[2],
+          settings: message.value, offset: this.captureOffset });
+      }
     } else if (message.type === "tremolo" && this.ready) {
       this.module._tf_chain_set_tremolo(this.chain, ...message.value);
     } else if (message.type === "harmonic-tremolo" && this.ready) {

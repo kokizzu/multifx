@@ -3350,20 +3350,24 @@
         <p class="hint">The same guide says LFO Quantize turns a smooth LFO into flat stages similar to sample-and-hold, but does not publish a step-count range, default, or phase-bin mapping; exact FM9 Mark II Turbo applicability is unverified. This project-authored selector defaults Off and offers 2–16 phase bins only in Auto mode; one step is omitted because it normalizes to Off in the project DSP. No extra delay storage or fixed latency is added, and Fractal settings, DSP use, and sound parity are not claimed.</p>
         <p class="hint">Square uses a fixed project-authored 50% duty cycle. The November 2026 Fractal Blocks Guide warns sharp Square LFO transitions can click or pop without damping; lower this project LFO High Cut below its 50 Hz bypass setting to round the edges. Sine remains the default. No Fractal parameter or DSP parity is claimed.</p>
       </div>
-      <div class="gain-controls" aria-label="Round fuzz controls">
-        <label class="mix-control" for="round-fuzz-amount">
-          <span>Round fuzz amount</span><output id="round-fuzz-amount-value" for="round-fuzz-amount">0.55</output>
-          <input id="round-fuzz-amount" type="range" min="0" max="1" step="0.01" value="0.55">
-        </label>
-        <label class="mix-control" for="round-fuzz-level-db">
-          <span>Round fuzz level</span><output id="round-fuzz-level-value" for="round-fuzz-level-db">−6.0 dB</output>
-          <input id="round-fuzz-level-db" type="range" min="-24" max="12" step="0.5" value="-6">
-        </label>
-        <label class="mix-control" for="round-fuzz-mix">
-          <span>Round fuzz mix</span><output id="round-fuzz-mix-value" for="round-fuzz-mix">85%</output>
-          <input id="round-fuzz-mix" type="range" min="0" max="1" step="0.01" value="0.85">
-        </label>
-      </div>
+      <section id="round-fuzz-editor" class="effect-parameter-group paged-editor" aria-labelledby="round-fuzz-title">
+        <h3 id="round-fuzz-title">Round Fuzz</h3>
+        <div class="gain-controls" aria-label="Round fuzz controls">
+          <label class="mix-control" for="round-fuzz-amount">
+            <span>Amount</span><output id="round-fuzz-amount-value" for="round-fuzz-amount">0.55</output>
+            <input id="round-fuzz-amount" type="range" min="0" max="1" step="0.01" value="0.55">
+          </label>
+          <label class="mix-control" for="round-fuzz-level-db">
+            <span>Level</span><output id="round-fuzz-level-value" for="round-fuzz-level-db">−6.0 dB</output>
+            <input id="round-fuzz-level-db" type="range" min="-24" max="12" step="0.5" value="-6">
+          </label>
+          <label class="mix-control" for="round-fuzz-mix">
+            <span>Mix</span><output id="round-fuzz-mix-value" for="round-fuzz-mix">85%</output>
+            <input id="round-fuzz-mix" data-exact-scale="100" type="range" min="0" max="1" step="0.01" value="0.85">
+          </label>
+        </div>
+        <p class="hint">Amount drives the soft clipper. Mix runs from clean (0%) to fuzz only (100%). Level adjusts both.</p>
+      </section>
       <p class="hint">Two-Stage Fuzz is a project-authored processor, not a Tone Master Pro model or a circuit/sound match. Its bounds and defaults are project choices. Tone 0–1 maps approximately 350 Hz–12 kHz (sample-rate limited); Mids 0–1 maps −9…+9 dB. Clean signal Blend direction: 0% = fuzz only, 100% = clean only. This direction is not the Big Horn Blend knob mapping.</p>
       <div class="gain-controls" aria-label="Two-Stage Fuzz project-authored controls">
         <label class="mix-control" for="muff-fuzz-sustain">

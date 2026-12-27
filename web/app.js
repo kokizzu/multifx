@@ -16173,6 +16173,10 @@ function* activeRigParameters(row) {
     yield { control: pedalCompressorSidechainSourceControl, key: "detector", kind: "choice" };
     return;
   }
+  if (row?.querySelector('input[data-effect="13"]')) {
+    for (const control of [roundFuzzAmount, roundFuzzLevel, roundFuzzMix]) yield { control, key: control.id };
+    return;
+  }
   if (row?.querySelector('input[data-effect="12"]')) {
     for (const control of [highGainDrive, highGainPreLowCut, highGainPreHighCut,
       highGainPostTone, highGainLevel, highGainMix]) yield { control, key: control.id };
@@ -79358,24 +79362,38 @@ async function runHighGainRigReview() {
   }
 }
 
-async function runOverdriveRigReview(mid = false) {
+async function runDriveRigReview(model) {
   testResult.hidden = false;
   try {
     await processorReady;
-    const id = mid ? 11 : 10;
-    const message = mid ? "mid-overdrive-edit" : "overdrive-edit";
-    const settings = () => (mid ? DEFAULT_PARAMETERS.midOverdrive : DEFAULT_PARAMETERS.overdrive).join();
+    const profiles = {
+      roundFuzz: {
+        id: 13, message: "round-fuzz-edit", defaults: "0.55,-6,0.85", displayed: "0.55,-6,85",
+        controls: [roundFuzzAmount, roundFuzzLevel, roundFuzzMix],
+        mix: roundFuzzMixValue, level: roundFuzzLevelValue, target: "0.7,-4.5,", gain: 1 + 31 * 0.7,
+      },
+      midOverdrive: {
+        id: 11, message: "mid-overdrive-edit", defaults: "0.18,6,-4,0.4", displayed: "0.18,6,-4,40",
+        controls: [midOverdriveDrive, midOverdriveBoost, midOverdriveLevel, midOverdriveMix],
+        mix: midOverdriveMixValue, level: midOverdriveLevelValue, target: "0.5,8.5,-4.5,", gain: 4,
+      },
+      overdrive: {
+        id: 10, message: "overdrive-edit", defaults: "0.15,-3,0.35", displayed: "0.15,-3,35",
+        controls: [overdriveDrive, overdriveLevel, overdriveMix],
+        mix: overdriveMixValue, level: overdriveLevelValue, target: "0.5,-4.5,", gain: 4,
+      },
+    };
+    const { id, message, defaults, displayed, controls, mix, level, target, gain } = profiles[model];
+    const mid = model === "midOverdrive";
+    const settings = () => DEFAULT_PARAMETERS[model].join();
     const box = effectsList.querySelector(`[data-category="drive"] input[data-effect="${id}"]`);
-    const defaults = mid ? "0.18,6,-4,0.4" : "0.15,-3,0.35";
-    if (!box || box.checked || settings() !== defaults) throw new Error("Overdrive defaults changed.");
+    if (!box || box.checked || settings() !== defaults) throw new Error("Drive block defaults changed.");
     box.click();
     activeRigEffects.querySelector(`[data-focus-effect="${id}"]`).click();
-    const controls = mid ? [midOverdriveDrive, midOverdriveBoost, midOverdriveLevel, midOverdriveMix]
-      : [overdriveDrive, overdriveLevel, overdriveMix];
     const fields = controls.map(control => activeRigExactValueControls.get(control));
     if (!rigEditor.contains(controls[0]) || document.activeElement !== controls[0] ||
         fields.some(field => !field?.offsetWidth || !field.getAttribute("aria-label")) ||
-        fields.map(field => field.value).join() !== (mid ? "0.18,6,-4,40" : "0.15,-3,35")) throw new Error("Missing overdrive editor or wrong units.");
+        fields.map(field => field.value).join() !== displayed) throw new Error("Missing drive editor or wrong units.");
     const review = await startIsolatedRigReview(box);
     const { live, enter, params, counts, inputCounts, dry, samples } = review;
     enter(controls[0], "0.7");
@@ -79383,7 +79401,6 @@ async function runOverdriveRigReview(mid = false) {
       enter(midOverdriveBoost, "8.5");
       if (midOverdriveBoostValue.value !== "8.5 dB") throw new Error("Mid boost readout failed.");
     }
-    const target = mid ? "0.5,8.5,-4.5," : "0.5,-4.5,";
     enter(controls.at(-2), "-4.5");
     const dryApplied = live ? waitForWorkletState(message, 0) : null;
     enter(controls.at(-1), "0");
@@ -79391,8 +79408,8 @@ async function runOverdriveRigReview(mid = false) {
     if (live) await waitForCapture(counts, (await dryApplied).offset + 4096);
     const applied = live ? waitForWorkletState(message, 0.62) : null;
     enter(controls.at(-1), "62");
-    if ((mid ? midOverdriveMixValue : overdriveMixValue).value !== "62%" || (mid ? midOverdriveLevelValue : overdriveLevelValue).value !== "-4.5 dB" ||
-        settings() !== target + "0.62") throw new Error("Overdrive readouts diverged.");
+    if (mix.value !== "62%" || level.value !== "-4.5 dB" ||
+        settings() !== target + "0.62") throw new Error("Drive block readouts diverged.");
     if (live) {
       const { offset } = await applied;
       await waitForCapture(counts, offset + 4096);
@@ -79412,7 +79429,7 @@ async function runOverdriveRigReview(mid = false) {
           low += lowAlpha * (dry[i] - low);
           high += highAlpha * (dry[i] - high);
           if (frame < -512) continue;
-          const x = (dry[i] + (high - low) * emphasis) * 4;
+          const x = (dry[i] + (high - low) * emphasis) * gain;
           const clip = Math.abs(x) >= 3 ? Math.sign(x) : x * (27 + x*x) / (27 + 9*x*x);
           const mix = 0.62 * Math.max(0, Math.min(1, (frame + 1) / ramp));
           const delta = (clip - dry[i]) * mix;
@@ -79420,12 +79437,12 @@ async function runOverdriveRigReview(mid = false) {
           wetChange = Math.max(wetChange, Math.abs(delta));
           error = Math.max(error, Math.abs(samples[i] - expected));
         }
-        if (!(wetChange > 1e-5 && error < 1e-5)) throw new Error(`Overdrive channel ${channel} error ${error}, change ${wetChange}`);
+        if (!(wetChange > 1e-5 && error < 1e-5)) throw new Error(`${model} channel ${channel} error ${error}, change ${wetChange}`);
       }
     }
     if (!live && params.has("dry")) enter(controls.at(-1), "0");
     if (rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
-        [...controls, ...fields].some(input => input.offsetHeight < 44)) throw new Error("Overdrive layout failed.");
+        [...controls, ...fields].some(input => input.offsetHeight < 44)) throw new Error("Drive block layout failed.");
     await finishRigAudioReview(review, applied, settings(), id, fields);
   } catch (error) {
     testResult.dataset.status = "failed";
@@ -79541,7 +79558,7 @@ async function runInlineRigReview() {
       if (!enabled) check(id).click();
       mapped++;
     }
-    if (mapped < 47) throw new Error("Missing mapped editor coverage.");
+    if (mapped < 48) throw new Error("Missing mapped editor coverage.");
     for (const id of [123, 126]) if (!check(id).checked) check(id).click();
     block(126).click();
     const dock = document.querySelector("#rig-editor");
@@ -82257,10 +82274,12 @@ if (selftestMode === "practice-position") {
   });
 } else if (selftestMode === "rig-high-gain") {
   void runHighGainRigReview();
+} else if (selftestMode === "rig-round-fuzz") {
+  void runDriveRigReview("roundFuzz");
 } else if (selftestMode === "rig-mid-overdrive") {
-  void runOverdriveRigReview(true);
+  void runDriveRigReview("midOverdrive");
 } else if (selftestMode === "rig-overdrive") {
-  void runOverdriveRigReview();
+  void runDriveRigReview("overdrive");
 } else if (selftestMode === "rig-boost") {
   void runBoostRigReview();
 } else if (selftestMode === "rig-inline") {
