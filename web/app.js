@@ -2197,6 +2197,7 @@ function appendResonatorControl(parent, labelText, index, options) {
   const control = options.choices ? document.createElement("select") : document.createElement("input");
   control.id = id;
   control.dataset.resonatorIndex = String(index);
+  if (options.format === "percent") control.dataset.exactScale = "100";
   control.dataset.displayFormat = options.format;
   if (options.choices) {
     for (const [value, text] of options.choices) {
@@ -2218,89 +2219,86 @@ function appendResonatorControl(parent, labelText, index, options) {
 }
 
 function buildFourBandResonatorControls() {
-  const modeGroup = document.createElement("div");
-  modeGroup.className = "gain-controls";
-  appendResonatorControl(modeGroup, "Mode", 0, {
+  const tune = document.getElementById("fourband-tune");
+  const master = document.getElementById("fourband-master");
+  const blend = document.getElementById("fourband-blend");
+  const output = document.getElementById("fourband-output");
+  appendResonatorControl(tune, "Mode", 0, {
     id: "mode", format: "choice", choices: [[0, "Manual"], [1, "Chord"]],
   });
-  appendResonatorControl(modeGroup, "Chord", 1, {
+  appendResonatorControl(tune, "Chord", 1, {
     id: "chord", format: "choice",
     choices: [[0, "Major"], [1, "Major 6"], [2, "Dominant 7"], [3, "Major 7"],
       [4, "Minor"], [5, "Minor 6"], [6, "Minor 7"], [7, "Diminished"], [8, "Augmented"]],
   });
-  appendResonatorControl(modeGroup, "Master Freq · project-authored range", 2, {
+  appendResonatorControl(tune, "Tuning scale", 2, {
     id: "master-frequency", format: "factor", min: 0.1, max: 10, step: 0.01,
   });
-  appendResonatorControl(modeGroup, "Chord-mode Frequency · project-authored range", 7, {
+  appendResonatorControl(tune, "Root", 7, {
     id: "frequency-hz", format: "hz", min: 50, max: 5000, step: 0.1,
   });
-  appendResonatorControl(modeGroup, "Input routing", 28, {
+  appendResonatorControl(tune, "Input routing", 28, {
     id: "input-mode", format: "choice", choices: [[0, "Mono sum to all bands"], [1, "Stereo pairs"]],
   });
-  appendResonatorControl(modeGroup, "Bypass Mode · project-authored", 35, {
+  appendResonatorControl(output, "Bypass Mode", 35, {
     id: "bypass-mode", format: "choice", choices: [[0, "THRU"], [1, "MUTE"]],
   });
-  appendResonatorControl(modeGroup, "Master Level · project-authored range", 29, {
+  appendResonatorControl(master, "Level", 29, {
     id: "master-level", format: "factor", min: 0, max: 2, step: 0.01,
   });
-  appendResonatorControl(modeGroup, "Master Pan · project-authored range", 30, {
+  appendResonatorControl(master, "Pan", 30, {
     id: "master-pan", format: "pan", min: -1, max: 1, step: 0.01,
   });
-  appendResonatorControl(modeGroup, "Master Feedback · project-authored range", 31, {
+  appendResonatorControl(master, "Feedback", 31, {
     id: "master-feedback", format: "ratio", min: 0, max: 1, step: 0.01,
   });
-  appendResonatorControl(modeGroup, "Master Q · project-authored range", 32, {
+  appendResonatorControl(master, "Q", 32, {
     id: "master-q", format: "ratio", min: 0.1, max: 4, step: 0.01,
   });
-  appendResonatorControl(modeGroup, "Mix · project-authored range", 33, {
+  appendResonatorControl(blend, "Mix", 33, {
     id: "mix", format: "percent", min: 0, max: 1, step: 0.01,
   });
-  appendResonatorControl(modeGroup, "Input Gain · project-authored range", 34, {
+  appendResonatorControl(output, "Input Gain", 34, {
     id: "input-gain-db", format: "db", min: -24, max: 12, step: 0.1,
   });
-  appendResonatorControl(modeGroup, "Block Output Level · project-authored range", 36, {
+  appendResonatorControl(output, "Output level", 36, {
     id: "output-level-db", format: "db", min: -24, max: 12, step: 0.1,
   });
-  appendResonatorControl(modeGroup, "Stereo Balance · project-authored law", 37, {
+  appendResonatorControl(output, "Balance", 37, {
     id: "balance-percent", format: "balance", min: -100, max: 100, step: 1,
   });
-  appendResonatorControl(modeGroup, "Project Global Mix · opt-in", 38, {
+  appendResonatorControl(blend, "Global mix", 38, {
     id: "global-mix-enabled", format: "choice", choices: [[0, "Off"], [1, "On"]],
   });
-  appendResonatorControl(modeGroup, "Project Global Mix Offset · percentage points", 39, {
+  appendResonatorControl(blend, "Offset", 39, {
     id: "global-mix-offset-pp", format: "pp", min: -50, max: 50, step: 1,
   });
-  fourBandResonatorControls.append(modeGroup);
 
   for (let band = 0; band < 4; band += 1) {
-    const details = document.createElement("details");
-    details.className = "resonator-band-controls";
-    const summary = document.createElement("summary");
-    summary.textContent = `Band ${band + 1}`;
-    details.append(summary);
     const group = document.createElement("div");
     group.className = "gain-controls";
-    appendResonatorControl(group, `Frequency · project-authored range`, 3 + band, {
+    appendResonatorControl(group, "Frequency", 3 + band, {
       id: `band-${band + 1}-frequency-hz`, format: "hz", min: 100, max: 10000, step: 0.01,
     });
-    appendResonatorControl(group, "Feedback · project-authored range", 8 + band, {
+    appendResonatorControl(group, "Feedback", 8 + band, {
       id: `band-${band + 1}-feedback`, format: "ratio", min: 0, max: 0.98, step: 0.01,
     });
-    appendResonatorControl(group, "Filter Q · project-authored range", 12 + band, {
+    appendResonatorControl(group, "Filter Q", 12 + band, {
       id: `band-${band + 1}-q`, format: "ratio", min: 0.5, max: 12, step: 0.01,
     });
-    appendResonatorControl(group, "Level · project-authored range", 16 + band, {
+    appendResonatorControl(group, "Level", 16 + band, {
       id: `band-${band + 1}-level`, format: "factor", min: 0, max: 2, step: 0.01,
     });
-    appendResonatorControl(group, "Pan · project-authored range", 20 + band, {
+    appendResonatorControl(group, "Pan", 20 + band, {
       id: `band-${band + 1}-pan`, format: "pan", min: -1, max: 1, step: 0.01,
     });
     appendResonatorControl(group, "Filter Location", 24 + band, {
       id: `band-${band + 1}-filter-location`, format: "choice",
       choices: [[0, "Pre resonator"], [1, "Post resonator"]],
     });
-    details.append(group);
-    fourBandResonatorControls.append(details);
+    group.id = "fourband-band-" + band;
+    group.hidden = band !== 0;
+    document.getElementById("fourband-bands").append(group);
   }
 }
 
@@ -16315,6 +16313,12 @@ function* activeRigParameters(row) {
     }
     return;
   }
+  if (row?.querySelector('input[data-effect="49"]')) {
+    for (const control of fourBandFields) {
+      yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
+    }
+    return;
+  }
   if (row?.querySelector('input[data-effect="48"]')) {
     yield { control: tripleProfiles[0], key: "profile", kind: "choice" };
     for (const control of tripleRanges) yield { control, key: control.id };
@@ -16702,6 +16706,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 31) showSlicerPage(document.querySelector("#spring-editor .editor-pages button"));
   if (effectIndex === 41) showSlicerPage(document.querySelector("#filtered-editor .editor-pages button"));
   if (effectIndex === 42) showSlicerPage(document.querySelector("#sweep-editor .editor-pages button"));
+  if (effectIndex === 49) showSlicerPage(document.querySelector("#fourband-editor .editor-pages button"));
   if (effectIndex === 22) {
     showSlicerPage(document.querySelector("#poly-pitch-editor .editor-pages button"));
     syncPolyPitchEditor();
@@ -25577,16 +25582,16 @@ for (const control of [tripleDoubleChorusPresetSwitch,
   control.addEventListener("change", updateTripleDoubleChorus);
 }
 
-function updateFourBandResonator() {
-  const controls = [...fourBandResonatorControls.querySelectorAll("[data-resonator-index]")];
+const fourBandFields = [...fourBandResonatorControls.querySelectorAll("[data-resonator-index]")];
+function updateFourBandResonator(event) {
   const values = Array(40).fill(0);
-  for (const control of controls) {
+  for (const control of fourBandFields) {
     const index = Number(control.dataset.resonatorIndex);
     const value = Number(control.value);
     values[index] = value;
     const output = control.parentElement.querySelector("output");
     switch (control.dataset.displayFormat) {
-      case "hz": output.value = `${value.toFixed(1)} Hz`; break;
+      case "hz": output.value = `${Number(value.toFixed(2))} Hz`; break;
       case "factor": output.value = `${value.toFixed(2)}×`; break;
       case "ratio": output.value = value.toFixed(2); break;
       case "percent": output.value = `${Math.round(value * 100)}%`; break;
@@ -25599,13 +25604,24 @@ function updateFourBandResonator() {
       default: output.value = control.selectedOptions[0].textContent;
     }
   }
+  for (const control of fourBandFields) {
+    const index = Number(control.dataset.resonatorIndex);
+    const chord = values[0] === 1;
+    control.closest("label").hidden = (index === 1 || index === 7) ? !chord :
+      (index >= 2 && index <= 6) ? chord : index === 39 && !values[38];
+    const field = activeRigExactValueControls.get(control);
+    if (field) syncActiveRigExactValueEditor(control, field);
+  }
+  const wet = Math.round(values[33] * 100) + (values[38] ? values[39] : 0);
+  document.getElementById("fourband-effective").value = Math.max(0, Math.min(100, wet)) + "% wet";
+  const changed = values.some((value, index) => value !== DEFAULT_PARAMETERS.fourBandResonator[index]);
   DEFAULT_PARAMETERS.fourBandResonator = values;
-  if (workletNode) {
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "four-band-resonator", value: values });
   }
 }
 
-for (const control of fourBandResonatorControls.querySelectorAll("[data-resonator-index]")) {
+for (const control of fourBandFields) {
   control.addEventListener("input", updateFourBandResonator);
   control.addEventListener("change", updateFourBandResonator);
 }
@@ -79954,6 +79970,89 @@ async function checkRigRepeats(review, repeats, metrics, id, target) {
   }
 }
 
+async function runFourBandRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="resonator"] input[data-effect="49"]');
+    const defaults = "0,0,1,110,164.81,220,329.63,110,0.75,0.75,0.75,0.75,2,2,2,2,0.5,0.5,0.5,0.5,-0.75,-0.25,0.25,0.75,1,1,1,1,0,1,1,1,1,0.5,0,0,0,0,0,0";
+    if (!box || box.checked || DEFAULT_PARAMETERS.fourBandResonator.join() !== defaults) throw new Error("Resonator defaults changed.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="49"]').click();
+    const control = i => rigEditor.querySelector('[data-resonator-index="' + i + '"]');
+    if (!control(0) || document.activeElement !== control(0)) throw new Error("Missing inline resonator tuning.");
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, field, params } = review;
+    const fields = [...rigEditor.querySelectorAll("#fourband-editor input[type=range]")].map(field);
+    if ([...rigEditor.querySelectorAll("#fourband-editor > .editor-pages button")].some(button =>
+        button.offsetWidth < 44 || button.offsetHeight < 44 || button.scrollWidth > button.clientWidth + 1)) {
+      throw new Error("Small or clipped resonator tab.");
+    }
+    const page = name => {
+      rigEditor.querySelector('[aria-controls="fourband-' + name + '"]').click();
+      if (rigEditor.scrollWidth > rigEditor.clientWidth + 1 || fields.some(input =>
+          !input || (input.offsetWidth && (input.disabled || input.offsetHeight < 44)))) throw new Error("Layout failed on " + name);
+    };
+    const choose = (i, value) => {
+      const select = control(i);
+      if (!select.offsetWidth || select.offsetHeight < 44) throw new Error("Missing selector " + i);
+      select.value = String(value);
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    page("mix");
+    const { applied, expected, metrics } = await checkRigDryMix(review, 49, control(33), "fourband-edit", defaults, 33);
+    enter(control(33), "65");
+    choose(38, 1);
+    enter(control(39), "50");
+    const blend = document.getElementById("fourband-effective");
+    if (blend.textContent !== "100% wet") throw new Error("Offset not clamped.");
+    enter(control(39), "-15");
+    choose(38, 0);
+    if (field(control(39)).offsetWidth || blend.textContent !== "65% wet") throw new Error("Inactive offset applied.");
+    choose(38, 1);
+    if (blend.textContent !== "50% wet") throw new Error("Offset lost.");
+    page("bands");
+    for (let i = 0; i < 4; i++) {
+      page("band-" + i);
+      enter(control(3 + i), String(220 + i * 110));
+      choose(24 + i, i % 2);
+    }
+    page("master");
+    enter(control(30), "-0.5");
+    page("tune");
+    enter(control(2), "1.25");
+    choose(0, 1);
+    if (field(control(2)).offsetWidth) throw new Error("Chord exposed manual multiplier.");
+    choose(1, 6);
+    enter(control(7), "196");
+    page("bands");
+    if (fields.length !== 31 || [3,4,5,6].some(i => field(control(i)).offsetWidth)) throw new Error("Chord exposed band tuning.");
+    page("tune");
+    choose(0, 0);
+    if (control(1).offsetWidth || field(control(7)).offsetWidth || field(control(2)).value !== "1.25") throw new Error("Manual tuning lost.");
+    page("bands");
+    page("band-1");
+    if (field(control(4)).value !== "330") throw new Error("Band frequency lost.");
+    page("output");
+    const wet = live ? waitForWorkletState("fourband-output", -3) : null;
+    enter(control(36), "-3");
+    const target = "0,6,1.25,220,330,440,550,196,0.75,0.75,0.75,0.75,2,2,2,2,0.5,0.5,0.5,0.5,-0.75,-0.25,0.25,0.75,0,1,0,1,0,1,-0.5,1,1,0.65,0,0,-3,0,1,-15";
+    if (DEFAULT_PARAMETERS.fourBandResonator.join() !== target) throw new Error("Lost band settings.");
+    await checkRigRepeats(review, wet, metrics, 49, target);
+    if (params.has("manual")) page("tune");
+    if (params.has("chord")) {
+      page("tune");
+      choose(0, 1);
+    }
+    for (const name of ["bands", "master", "mix"]) if (params.has(name)) page(name);
+    await finishRigAudioReview(review, applied, expected, 49, fields);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTripleRigReview() {
   testResult.hidden = false;
   try {
@@ -84328,6 +84427,8 @@ if (selftestMode === "practice-position") {
   });
 } else if (selftestMode === "rig-high-gain") {
   void runHighGainRigReview();
+} else if (selftestMode === "rig-fourband") {
+  void runFourBandRigReview();
 } else if (selftestMode === "rig-triple") {
   void runTripleRigReview();
 } else if (selftestMode === "rig-dimension") {

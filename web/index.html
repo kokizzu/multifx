@@ -4125,10 +4125,35 @@
           <p class="hint">Fender’s Tone Master Pro Model Guide v1.1.100 lists Preset Switch, Manual Switch, Rate, L/C/R Depth, Feedback, Sparkle, and Stereo Switch, but gives no numeric ranges or DSP details. This project’s rate/depth/feedback/sparkle bounds, Classic/Wide values, fixed 72/28 dry/wet blend, and stereo behavior are project-authored. No Fender sound or preset parity is claimed. Manual Switch uses the numeric controls; when it is off, Preset Switch selects a project-authored profile. The project exposes no separate Mix control because the guide does not list one.</p>
         </details>
       </div>
-      <div class="effect-parameter-group" aria-label="Four-band resonator controls">
-        <h3>Four-band resonator · project-authored DSP</h3>
-        <div id="four-band-resonator-controls" class="gain-controls"></div>
-        <p class="hint">Fractal’s November 2026 Blocks Guide (printed pp. 91–92) describes a four-path feedback resonator with Manual and Chordal modes, per-band Frequency, Feedback, Filter Location, Filter Q, Level and Pan, plus Master Frequency, Level, Pan, Feedback and Q. It lists Mix-page Level, Balance, Bypass, Bypass Mode, Input Gain and Global Mix, but publishes no numeric Input Gain/Level/Balance ranges or defaults, no Balance law, and no Global Mix formula. This project’s block Output Level is post-mix, −24…+12 dB (0 dB default); Balance is a project-authored linear L100…R100 attenuator (center default); and Global Mix is off by default with a project-authored additive −50…+50 percentage-point offset clamped to 0…100%. These separate Mix-page Level/Pan controls do not replace the resonator’s Master Level/Pan. Input Gain uses a project-authored 0 dB default and −24…+12 dB bounds, scaling only the wet resonator input before band routing. The common Mix/Level section (printed p. 4) defines THRU and MUTE and says available bypass modes vary by block; the guide does not enumerate the Resonator's exact mode choices. This project's Bypass Mode defaults to THRU and offers MUTE, which silences the signal at this stage while bypassed. The guide gives 100–10,000 Hz for Manual frequencies and 50–5,000 Hz for Chordal root Frequency; other ranges and this implementation’s DSP are project-authored. Mono sums stereo input to all bands; Stereo routes left to bands 1–2 and right to bands 3–4. No Fractal sound or setting parity is claimed.</p>
+      <div class="effect-parameter-group paged-editor" id="fourband-editor" aria-label="Four-band resonator controls">
+        <h3>Four-band resonator</h3>
+        <div class="editor-pages" role="group" aria-label="Resonator parameters">
+          <button type="button" class="button" aria-controls="fourband-tune" aria-pressed="true">Tune</button>
+          <button type="button" class="button" aria-controls="fourband-bands" aria-pressed="false">Bands</button>
+          <button type="button" class="button" aria-controls="fourband-master" aria-pressed="false">Master</button>
+          <button type="button" class="button" aria-controls="fourband-mix" aria-pressed="false">Mix</button>
+          <button type="button" class="button" aria-controls="fourband-output" aria-pressed="false">Out</button>
+        </div>
+        <div id="four-band-resonator-controls">
+          <div class="gain-controls" id="fourband-tune"></div>
+          <div id="fourband-bands" hidden>
+            <div class="editor-pages" role="group" aria-label="Band">
+              <button type="button" class="button" aria-controls="fourband-band-0" aria-pressed="true">1</button>
+              <button type="button" class="button" aria-controls="fourband-band-1" aria-pressed="false">2</button>
+              <button type="button" class="button" aria-controls="fourband-band-2" aria-pressed="false">3</button>
+              <button type="button" class="button" aria-controls="fourband-band-3" aria-pressed="false">4</button>
+            </div>
+          </div>
+          <div class="gain-controls" id="fourband-master" hidden></div>
+          <div id="fourband-mix" hidden>
+            <div class="gain-controls" id="fourband-blend"></div>
+            <output id="fourband-effective" aria-label="Effective mix"></output>
+          </div>
+          <div class="gain-controls" id="fourband-output" hidden></div>
+        </div>
+        <details><summary>Routing and control ranges</summary>
+          <p class="hint">Fractal’s November 2026 Blocks Guide (printed pp. 91–92) describes a four-path feedback resonator with Manual and Chordal modes, per-band Frequency, Feedback, Filter Location, Filter Q, Level and Pan, plus Master Frequency, Level, Pan, Feedback and Q. It lists Mix-page Level, Balance, Bypass, Bypass Mode, Input Gain and Global Mix, but publishes no numeric Input Gain/Level/Balance ranges or defaults, no Balance law, and no Global Mix formula. This project’s block Output Level is post-mix, −24…+12 dB (0 dB default); Balance is a project-authored linear L100…R100 attenuator (center default); and Global Mix is off by default with a project-authored additive −50…+50 percentage-point offset clamped to 0…100%. These separate Mix-page Level/Pan controls do not replace the resonator’s Master Level/Pan. Input Gain uses a project-authored 0 dB default and −24…+12 dB bounds, scaling only the wet resonator input before band routing. The common Mix/Level section (printed p. 4) defines THRU and MUTE and says available bypass modes vary by block; the guide does not enumerate the Resonator's exact mode choices. This project's Bypass Mode defaults to THRU and offers MUTE, which silences the signal at this stage while bypassed. The guide gives 100–10,000 Hz for Manual frequencies and 50–5,000 Hz for Chordal root Frequency; other ranges and this implementation’s DSP are project-authored. Mono sums stereo input to all bands; Stereo routes left to bands 1–2 and right to bands 3–4. No Fractal sound or setting parity is claimed.</p>
+        </details>
       </div>
       <div class="effect-parameter-group" aria-label="Diatonic Harmonizer controls">
         <h3>Diatonic Harmonizer · project-authored monophonic tracker</h3>

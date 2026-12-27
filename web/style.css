@@ -455,7 +455,15 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .delay-editor .mix-control:has(select) { grid-template-columns: minmax(0, 1fr); }
 .delay-editor select { padding: 0 6px; }
 #poly-pitch-editor [hidden] { display: none; }
-:is(#room-editor, #hall-editor, #plate-editor, #spring-editor, #filtered-editor, #sweep-editor, #dimension-editor, #triple-editor) .gain-controls { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+:is(#room-editor, #hall-editor, #plate-editor, #spring-editor, #filtered-editor, #sweep-editor, #dimension-editor, #triple-editor, #fourband-editor) .gain-controls { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+#fourband-editor .mix-control:has(select) { grid-template-columns: minmax(0, 1fr); }
+#fourband-editor select { padding-inline: 6px; }
+@media (max-width: 370px) {
+  #fourband-editor > .editor-pages { display: grid; grid-template-columns: 1fr 1.05fr 1.15fr 1fr 1fr; gap: 3px; }
+  #fourband-editor > .editor-pages button { padding: 0; font-size: .81rem; }
+}
+#fourband-editor .mix-control:has(select) output { display: none; }
+#fourband-effective { display: block; margin-top: 8px; color: #87e6ce; }
 #dimension-editor [role="group"] { display: grid; gap: 4px; margin-bottom: 10px; }
 #dimension-versions { grid-template-columns: repeat(2, 1fr); }
 #dimension-modes { grid-template-columns: repeat(5, 1fr); }

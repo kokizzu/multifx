@@ -193,6 +193,10 @@ web-test-rig-dimension: web-js-check
 web-test-rig-triple: web-js-check
 	$(PYTHON) scripts/web.py test-rig-triple
 
+.PHONY: web-test-rig-fourband
+web-test-rig-fourband: web-js-check
+	$(PYTHON) scripts/web.py test-rig-fourband
+
 .PHONY: web-test-rig-flanger
 web-test-rig-flanger: web-js-check
 	$(PYTHON) scripts/web.py test-rig-flanger

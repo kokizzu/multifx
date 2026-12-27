@@ -6515,6 +6515,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       }
     } else if (message.type === "four-band-resonator" && this.ready) {
       this.configureFourBandResonator(message.value);
+      if (this.captureControl) {
+        this.port.postMessage({ type: "fourband-edit", value: message.value[33], settings: message.value, offset: this.captureOffset });
+        this.port.postMessage({ type: "fourband-output", value: message.value[36], settings: message.value, offset: this.captureOffset });
+      }
     } else if (message.type === "diatonic-harmonizer" && this.ready) {
       this.configureDiatonicHarmonizer(message.value);
     } else if (message.type === "diatonic-custom-scale" && this.ready) {
