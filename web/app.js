@@ -16179,6 +16179,12 @@ function* activeRigParameters(row) {
     yield { control: pedalCompressorSidechainSourceControl, key: "detector", kind: "choice" };
     return;
   }
+  if (row?.querySelector('input[data-effect="30"]')) {
+    for (const control of plateEditorControls) {
+      yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
+    }
+    return;
+  }
   if (row?.querySelector('input[data-effect="29"]')) {
     for (const control of hallEditorControls) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -16677,6 +16683,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 20) showSlicerPage(peqPages[0]);
   if (effectIndex === 28) showSlicerPage(document.querySelector("#room-editor .editor-pages button"));
   if (effectIndex === 29) showSlicerPage(document.querySelector("#hall-editor .editor-pages button"));
+  if (effectIndex === 30) showSlicerPage(document.querySelector("#plate-editor .editor-pages button"));
   if (effectIndex === 22) {
     showSlicerPage(document.querySelector("#poly-pitch-editor .editor-pages button"));
     syncPolyPitchEditor();
@@ -27260,7 +27267,8 @@ function updateHallReverb(event) {
   }
 }
 
-function updatePlateReverb() {
+const plateEditorControls = document.querySelectorAll("#plate-editor input");
+function updatePlateReverb(event) {
   const values = [
     Number(plateReverbDecay.value),
     Number(plateReverbPreDelay.value),
@@ -27285,8 +27293,13 @@ function updatePlateReverb() {
   plateReverbLowToneValue.value = `${values[8].toFixed(1)} dB`;
   plateReverbHighToneValue.value = `${values[9].toFixed(1)} dB`;
   plateReverbLowDampValue.value = `${values[10].toFixed(1)} dB`;
+  for (const control of plateEditorControls) {
+    const field = activeRigExactValueControls.get(control);
+    if (field) syncActiveRigExactValueEditor(control, field);
+  }
+  const changed = values.some((value, index) => value !== DEFAULT_PARAMETERS.plateReverb[index]);
   DEFAULT_PARAMETERS.plateReverb = values;
-  if (workletNode) {
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "plate-reverb", value: values });
   }
 }
@@ -79799,7 +79812,7 @@ async function verifyRigPeakTransition(review, applied, frequency, q, firstWeigh
   }
 }
 
-async function checkReverbDryMix(review, id, control, message, defaults) {
+async function checkReverbDryMix(review, id, control, message, defaults, mixIndex = 4) {
   const { live, enter } = review;
   const start = live ? Atomics.load(stats, 0) : null;
   const applied = live ? waitForWorkletState(message, 0) : null;
@@ -79807,7 +79820,7 @@ async function checkReverbDryMix(review, id, control, message, defaults) {
   const countEdit = event => { if (event.data?.type === message) messages++; };
   if (live) review.node.port.addEventListener("message", countEdit);
   enter(control, "0");
-  const expected = defaults.split(",").map((value, index) => index === 4 ? "0" : value).join();
+  const expected = defaults.split(",").map((value, index) => index === mixIndex ? "0" : value).join();
   let metrics;
   if (live) {
     const { offset } = await applied;
@@ -79830,6 +79843,49 @@ async function checkReverbDryMix(review, id, control, message, defaults) {
       rate: load.sampleRate, averagePercent: load.sums[id] / load.count, peakPercent: load.peaks[id] };
   }
   return { applied, expected, metrics };
+}
+
+async function runPlateRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="reverb"] input[data-effect="30"]');
+    const defaults = "1.8,0,7500,0.82,0.5,0.2,0,0,0,0,0";
+    if (!box || box.checked || DEFAULT_PARAMETERS.plateReverb.join() !== defaults) throw new Error("Plate defaults changed.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="30"]').click();
+    if (!rigEditor.contains(plateReverbDecay) || document.activeElement !== plateReverbDecay) {
+      throw new Error("Missing inline Plate decay.");
+    }
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, field, params } = review;
+    const fields = [...rigEditor.querySelectorAll("#plate-editor input[type=range]")].map(field);
+    const page = name => {
+      rigEditor.querySelector('[aria-controls="plate-' + name + '"]').click();
+      if (rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+          fields.some(input => !input || (input.offsetWidth && (input.disabled || input.offsetHeight < 44)))) {
+        throw new Error("Plate page layout failed on " + name);
+      }
+    };
+    page("blend");
+    const { applied, expected, metrics } = await checkReverbDryMix(review, 30, plateReverbMix, "plate-edit", defaults, 5);
+    enter(plateReverbMix, "35");
+    plateReverbSpillover.click();
+    page("tone");
+    enter(plateReverbLowDamp, "-3");
+    enter(plateReverbHighTone, "-2.5");
+    page("main");
+    enter(plateReverbBalance, "65");
+    if (fields.length !== 10 || DEFAULT_PARAMETERS.plateReverb.join() !== "1.8,0,7500,0.82,0.65,0.35,0,1,0,-2.5,-3") {
+      throw new Error("Lost Plate edits.");
+    }
+    for (const name of ["tone", "blend"]) if (params.has(name)) page(name);
+    await finishRigAudioReview(review, applied, expected, 30, fields);
+    if (live) testResult.textContent = JSON.stringify({ expected, offset: (await applied).offset, metrics });
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
 }
 
 async function runHallReverbRigReview() {
@@ -83842,6 +83898,8 @@ if (selftestMode === "practice-position") {
   });
 } else if (selftestMode === "rig-high-gain") {
   void runHighGainRigReview();
+} else if (selftestMode === "rig-plate") {
+  void runPlateRigReview();
 } else if (selftestMode === "rig-hall-reverb") {
   void runHallReverbRigReview();
 } else if (selftestMode === "rig-room") {

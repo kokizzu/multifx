@@ -169,6 +169,10 @@ web-test-rig-room: web-js-check
 web-test-rig-hall-reverb: web-js-check
 	$(PYTHON) scripts/web.py test-rig-hall-reverb
 
+.PHONY: web-test-rig-plate
+web-test-rig-plate: web-js-check
+	$(PYTHON) scripts/web.py test-rig-plate
+
 .PHONY: web-test-rig-flanger
 web-test-rig-flanger: web-js-check
 	$(PYTHON) scripts/web.py test-rig-flanger
