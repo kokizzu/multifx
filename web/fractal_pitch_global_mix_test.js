@@ -94,7 +94,7 @@ export async function runFractalPitchGlobalMixBrowserSmokeTest(context) {
       await waitForBarrier();
 
       workletNode.port.postMessage({ type: "reset" });
-      workletNode.port.postMessage({ type: "capture-reset" });
+      workletNode.port.postMessage({ type: "capture-reset", startOnInput: true, resetChainAtInput: true });
       await waitForBarrier();
       Atomics.store(captureView, 0, 0);
       Atomics.store(captureView, 1, 0);
@@ -108,7 +108,7 @@ export async function runFractalPitchGlobalMixBrowserSmokeTest(context) {
       ]);
       await waitForCapture(captureView, reference.samples.length);
       stopSource(false);
-      const output = Float32Array.from(new Float32Array(captureBuffer));
+      const output = new Float32Array(captureBuffer, 0, reference.samples.length).slice();
       if (output.some((sample) => !Number.isFinite(sample))) {
         throw new Error("Pitch Global Mix playback produced a non-finite sample.");
       }

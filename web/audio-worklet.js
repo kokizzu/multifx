@@ -5535,6 +5535,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.module._tf_chain_set_pitch(this.chain, Number(message.value));
     } else if (message.type === "pitch-mix" && this.ready) {
       this.module._tf_chain_set_pitch_mix(this.chain, Number(message.value));
+      if (this.captureControl) {
+        this.port.postMessage({ type: "pitch-mix-edit", value: message.value, offset: this.captureOffset });
+      }
     } else if (message.type === "pitch-level-db" && this.ready) {
       this.module._tf_chain_set_pitch_level(this.chain, Number(message.value));
     } else if (message.type === "pitch-global-mix" && this.ready) {
@@ -5547,6 +5550,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.module._tf_chain_set_pitch_expression(
         this.chain, Number(message.targetSemitones), Number(message.position),
       );
+      if (this.captureControl) {
+        this.port.postMessage({ type: "pitch-pedal-edit", value: message.position,
+          settings: [message.targetSemitones, message.position], offset: this.captureOffset });
+      }
     } else if (message.type === "compressor" && this.ready) {
       const values = Array.isArray(message.value) && message.value.length === 6
         ? [...message.value, 1]

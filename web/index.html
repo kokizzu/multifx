@@ -976,48 +976,66 @@
         <label class="effect-row" data-category="special" data-effect-descriptor="pick-burst"><input type="checkbox" data-effect="167"><span class="effect-number">168</span><span class="effect-name">Pick Burst · project-authored triggered noise burst</span><span class="effect-default">−24 dBFS trigger · 260 ms decay · 35% power · 20% mix · disabled by default</span><span class="effect-category-tag">Special</span></label>
       </div>
       <p id="effects-empty" class="effects-empty" hidden>No processors match this search.</p>
-      <div class="gain-controls">
-        <label class="mix-control" for="pitch-mode">
-          <span>Pitch mode</span>
-          <select id="pitch-mode">
-            <option value="static" selected>Static polyphonic transpose</option>
-            <option value="pedal-shifter">Pedal Shifter sweep</option>
-            <option value="drop-tune">Drop Tune · project workflow</option>
-          </select>
-        </label>
-        <label class="mix-control" for="pitch-semitones">
-          <span id="pitch-semitones-label">Pitch transpose</span><output id="pitch-semitones-value" for="pitch-semitones">0.0 semitones</output>
-          <input id="pitch-semitones" type="range" min="-24" max="24" step="0.5" value="0">
-        </label>
-        <label class="mix-control" for="pitch-mix">
-          <span>Pitch Mix · shifted / original</span><output id="pitch-mix-value" for="pitch-mix">100% shifted / 0% original</output>
-          <input id="pitch-mix" type="range" min="0" max="100" step="1" value="100">
-        </label>
-        <label class="mix-control" for="pitch-level-db">
-          <span>Pitch · Poly Pitch Output Level · project-authored</span><output id="pitch-level-db-value" for="pitch-level-db">0.0 dB</output>
-          <input id="pitch-level-db" type="range" min="-24" max="12" step="0.1" value="0">
-        </label>
-        <label class="mix-control" for="pitch-global-mix-enabled">
-          <span>Project Global Mix · opt-in</span>
-          <input id="pitch-global-mix-enabled" type="checkbox">
-        </label>
-        <label class="mix-control" for="pitch-global-mix-offset">
-          <span>Project-only Mix offset</span><output id="pitch-global-mix-offset-value" for="pitch-global-mix-offset">0 pp</output>
-          <input id="pitch-global-mix-offset" type="range" min="-50" max="50" step="1" value="0">
-        </label>
-        <label class="mix-control" for="pitch-expression-target">
-          <span>Pedal Shifter · PITCH target</span><output id="pitch-expression-target-value" for="pitch-expression-target">+12.0 semitones</output>
-          <input id="pitch-expression-target" type="range" min="-24" max="24" step="0.5" value="12" disabled>
-        </label>
-        <label class="mix-control" for="pitch-expression-position">
-          <span>Pedal Shifter · POSITION</span><output id="pitch-expression-position-value" for="pitch-expression-position">0%</output>
-          <input id="pitch-expression-position" type="range" min="0" max="100" step="1" value="0" disabled>
-        </label>
-        <p class="hint">Fender's <a href="https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf" target="_blank" rel="noreferrer">Tone Master Pro Model Guide v1.1.100 / Rev. A, p. 68</a> describes PEDAL SHIFTER as wet-only: PITCH selects one of 10 intervals at full POSITION, which sweeps from unison at minimum to that interval at maximum. The guide does not expose the interval labels, numeric bounds, or sweep curve. This project uses its existing ±24-semitone engine and linearly maps POSITION to a continuous target; it does not reproduce Fender's interval list or DSP. The POSITION slider is software control only and is not connected to a physical expression pedal.</p>
-        <p class="hint">Fender's Tone Master Pro firmware 1.8.85 introduced a rebuilt polyphonic Virtual Capo with a Mix control for blending shifted and original signals. Fender does not publish the Mix range or default. This project-authored control uses 0–100%, defaults to 100% shifted, and aligns the original path with the project's 256-sample (5.333 ms at 48 kHz) pitch-shifter latency. The aligned dry path adds no further latency; this is not a claim of Fender algorithm, latency, or DSP parity. Firmware 1.8.87 later fixed a semitone-selection issue in the earlier beta; installed firmware is unknown.</p>
-        <p class="hint">The <a href="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" target="_blank" rel="noreferrer">November 2026 FM9-family Blocks Guide</a> lists Pitch for the shared Global Mix offset, up to ±50%, but does not publish the Pitch-specific combination equation. This project-only opt-in adds the selected percentage-point offset to base Mix and clamps the result to 0–100%; it defaults off at 0 pp and preserves the base Mix. This is a project interpretation, not Fractal settings, DSP, mix law, or sound parity. The guide also documents up to ±24 semitones for several pitch voices; the project uses its own polyphonic pitch engine and tracking behavior. The current <a href="https://www.fractalaudio.com/fm9-downloads/" target="_blank" rel="noreferrer">FM9 firmware page</a> names Original and Turbo, not Mark II Turbo; exact applicability and installed firmware remain unconfirmed.</p>
-        <p class="hint">HeadRush Prime lists Up Tune and Drop Tune under Pitch. Its v5.0 release material documents Drop Tune down to −12 semitones, and v5.0.1 names Legacy and Refined modes; the v5.2 guide is listed but could not be read during this audit, and no Up Tune control table, Mix, polyphony, or effect latency is verified. This project’s Drop Tune workflow reuses the existing Poly Pitch shifter, offers uniform whole-semitone shifts from −1 to −12 at 100% wet, and adds no second shifter, buffer, memory, or processing stage. Its steps/default are project choices, not HeadRush settings; it is not string-specific alternate tuning such as Drop D, and does not claim Prime algorithm or sound parity. Browser scene v2 stores the enabled/bypassed mask and Clean Boost only; it does not save Drop Tune or other effect parameters.</p>
-      </div>
+      <section id="poly-pitch-editor" class="effect-parameter-group paged-editor" aria-label="Poly Pitch controls">
+        <h3>Poly Pitch</h3>
+        <div class="editor-pages" role="group" aria-label="Pitch parameters">
+          <button class="button" type="button" aria-pressed="true" aria-controls="poly-pitch-shift">Shift</button>
+          <button class="button" type="button" aria-pressed="false" aria-controls="poly-pitch-blend">Mix &amp; level</button>
+        </div>
+        <div id="poly-pitch-shift">
+          <div class="gain-controls">
+            <label class="mix-control" for="pitch-mode">
+              <span>Pitch mode</span>
+              <select id="pitch-mode">
+                <option value="static" selected>Static transpose</option>
+                <option value="pedal-shifter">Pedal Shifter sweep</option>
+                <option value="drop-tune">Drop Tune</option>
+              </select>
+            </label>
+            <label class="mix-control" for="pitch-semitones">
+              <span id="pitch-semitones-label">Pitch transpose</span><output id="pitch-semitones-value" for="pitch-semitones">0.0 semitones</output>
+              <input id="pitch-semitones" type="range" min="-24" max="24" step="0.5" value="0">
+            </label>
+            <label class="mix-control" for="pitch-expression-target">
+              <span>Toe shift</span><output id="pitch-expression-target-value" for="pitch-expression-target">+12.0 semitones</output>
+              <input id="pitch-expression-target" type="range" min="-24" max="24" step="0.5" value="12" disabled>
+            </label>
+            <label class="mix-control" for="pitch-expression-position">
+              <span>Position</span><output id="pitch-expression-position-value" for="pitch-expression-position">0%</output>
+              <input id="pitch-expression-position" type="range" min="0" max="100" step="1" value="0" disabled>
+            </label>
+          </div>
+          <output id="pitch-shift-summary" class="hint"></output>
+        </div>
+        <div id="poly-pitch-blend" hidden>
+          <div class="gain-controls">
+            <label class="mix-control" for="pitch-mix">
+              <span>Shifted</span><output id="pitch-mix-value" for="pitch-mix">100%</output>
+              <input id="pitch-mix" type="range" min="0" max="100" step="1" value="100">
+            </label>
+            <label class="mix-control" for="pitch-level-db">
+              <span>Output level</span><output id="pitch-level-db-value" for="pitch-level-db">0.0 dB</output>
+              <input id="pitch-level-db" type="range" min="-24" max="12" step="0.1" value="0">
+            </label>
+            <label class="slicer-sync" for="pitch-global-mix-enabled">
+              <input id="pitch-global-mix-enabled" type="checkbox">
+              <span>Global Mix</span>
+            </label>
+            <label class="mix-control" for="pitch-global-mix-offset">
+              <span>Mix offset</span><output id="pitch-global-mix-offset-value" for="pitch-global-mix-offset">0 pp</output>
+              <input id="pitch-global-mix-offset" type="range" min="-50" max="50" step="1" value="0">
+            </label>
+          </div>
+          <output id="pitch-blend-summary" class="hint"></output>
+        </div>
+        <details>
+          <summary>Pitch controls and model notes</summary>
+          <p class="hint">Fender's <a href="https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf" target="_blank" rel="noreferrer">Tone Master Pro Model Guide v1.1.100 / Rev. A, p. 68</a> describes PEDAL SHIFTER as wet-only: PITCH selects one of 10 intervals at full POSITION, which sweeps from unison at minimum to that interval at maximum. The guide does not expose the interval labels, numeric bounds, or sweep curve. This project uses its existing ±24-semitone engine and linearly maps POSITION to a continuous target; it does not reproduce Fender's interval list or DSP. The POSITION slider is software control only and is not connected to a physical expression pedal.</p>
+          <p class="hint">Fender's Tone Master Pro firmware 1.8.85 introduced a rebuilt polyphonic Virtual Capo with a Mix control for blending shifted and original signals. Fender does not publish the Mix range or default. This project-authored control uses 0–100%, defaults to 100% shifted, and aligns the original path with the project's 256-sample (5.333 ms at 48 kHz) pitch-shifter latency. The aligned dry path adds no further latency; this is not a claim of Fender algorithm, latency, or DSP parity. Firmware 1.8.87 later fixed a semitone-selection issue in the earlier beta; installed firmware is unknown.</p>
+          <p class="hint">The <a href="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" target="_blank" rel="noreferrer">November 2026 FM9-family Blocks Guide</a> lists Pitch for the shared Global Mix offset, up to ±50%, but does not publish the Pitch-specific combination equation. This project-only opt-in adds the selected percentage-point offset to base Mix and clamps the result to 0–100%; it defaults off at 0 pp and preserves the base Mix. This is a project interpretation, not Fractal settings, DSP, mix law, or sound parity. The guide also documents up to ±24 semitones for several pitch voices; the project uses its own polyphonic pitch engine and tracking behavior. The current <a href="https://www.fractalaudio.com/fm9-downloads/" target="_blank" rel="noreferrer">FM9 firmware page</a> names Original and Turbo, not Mark II Turbo; exact applicability and installed firmware remain unconfirmed.</p>
+          <p class="hint">HeadRush Prime lists Up Tune and Drop Tune under Pitch. Its v5.0 release material documents Drop Tune down to −12 semitones, and v5.0.1 names Legacy and Refined modes; the v5.2 guide is listed but could not be read during this audit, and no Up Tune control table, Mix, polyphony, or effect latency is verified. This project’s Drop Tune workflow reuses the existing Poly Pitch shifter, offers uniform whole-semitone shifts from −1 to −12 at 100% wet, and adds no second shifter, buffer, memory, or processing stage. Its steps/default are project choices, not HeadRush settings; it is not string-specific alternate tuning such as Drop D, and does not claim Prime algorithm or sound parity. Browser scene v2 stores the enabled/bypassed mask and Clean Boost only; it does not save Drop Tune or other effect parameters.</p>
+        </details>
+      </section>
        <div class="effect-parameter-group" aria-label="Fractal Chromatic Pitch controls">
           <h3>Fractal Chromatic · project-authored Dual/Quad pitch</h3>
           <p class="hint">The November 2026 <a href="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" target="_blank" rel="noreferrer">Blocks Guide, printed pp. 76–79</a>, documents Dual/Quad Chromatic per-voice Shift, Detune, Delay, Feedback, Level and Pan, plus shared Input Mode, LFO Rate/Tempo/Depth, Master Level/Pan/Feedback/Pitch/Delay and Mix. Shift, Detune and Delay voice bounds follow the guide; numeric defaults, Level/Pan bounds and master scale bounds/defaults below are project choices. Printed p. 86 also lists wet-only Low Cut and High Cut with a 6 dB slope, without publishing numeric ranges or defaults. This project adds two project-authored first-order filters after the summed wet voices and before Mix; 0 Hz bypasses each, and both default Off. The selected cutoff uses the usual one-pole −3 dB point; local slider ranges are 0–2,000 Hz and 0–20,000 Hz. The Pitch Mix page also lists Kill Dry, and the common Mix guidance says it removes the direct signal while other settings remain active. This project-authored control defaults Off, removes only direct input, and keeps the project Mix scaling on the wet voices. A 5 ms linear ramp de-clicks toggles; it adds no fixed latency, buffer, or process allocation. This does not reproduce the vendor Mix law or DSP. The guide lists Pitch Tracking and Global Mix, and its common Mix page defines Level as the block's overall output level (printed p. 4); the Pitch Mix page includes Level (printed p. 86). Numeric Level bounds/defaults are not published. This project adds a separate −24…+12 dB Block Level output trim, default 0 dB, with a 5 ms gain ramp after the wet/dry mix and Balance. It covers mono and stereo output, adds no buffer, fixed latency, or processing allocation, and is a project mapping rather than a Fractal range or control-law claim. The effect row provides simple on/off bypass. The two project-authored bypass behaviors below are THRU and MUTE FX IN; the exhaustive Pitch menu remains unknown. The same Pitch Mix page documents Input Gain as gain into the effect processor, without changing dry signal. This project adds a project-authored −24…+12 dB input control (0 dB default) before pitch voices; dry output and internal Dual feedback returns are unchanged. Its linear gain is cached at setup/control updates, with no additional buffer, latency, or process allocation. The project range and default do not claim Fractal settings. The dry path is immediate; shifted voices use a 20 ms read window, approximately 0.021–20.021 ms wet read age at 48 kHz plus the selected voice delay. Dual uses project-authored pre-shifter cross-feedback; Quad has no feedback. Quad Chromatic Delay uses separate per-voice post-shifter feedback lines so repeats retain their shifted pitch. Delay Tempo reuses the project LFO tempo and offers a documented-guide-inspired subset of common beat divisions, with Manual selecting each voice's millisecond Delay. These are project-authored controls and DSP, not Fractal algorithm, settings, or sound parity. Per-voice delay storage is allocated when a nonzero synced/manual delay is configured and is included in reported effect memory; sample processing performs no allocation. ID 112 stays disabled until selected.</p>

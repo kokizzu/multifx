@@ -454,6 +454,10 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 :is(.delay-editor, .hall-editor, .paged-editor) [hidden] { display: none; }
 .delay-editor .mix-control:has(select) { grid-template-columns: minmax(0, 1fr); }
 .delay-editor select { padding: 0 6px; }
+#poly-pitch-editor [hidden] { display: none; }
+#poly-pitch-editor .mix-control:has(select) { grid-template-columns: minmax(0, 1fr); }
+#poly-pitch-editor select { padding: 0 8px; }
+#pitch-shift-summary, #pitch-blend-summary { display: block; color: #8fe2cb; margin-top: 10px; }
 #digital-delay-editor [hidden] { display: none; }
 #digital-delay-editor .delay-head-option { min-height: 44px; }
 #digital-delay-editor .delay-head-option input { min-height: 18px; }

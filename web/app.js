@@ -16179,6 +16179,12 @@ function* activeRigParameters(row) {
     yield { control: pedalCompressorSidechainSourceControl, key: "detector", kind: "choice" };
     return;
   }
+  if (row?.querySelector('input[data-effect="22"]')) {
+    for (const control of polyPitchControls) {
+      yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
+    }
+    return;
+  }
   if (row?.querySelector('input[data-effect="21"]')) {
     for (const control of digitalDelayControls) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -16636,6 +16642,10 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 17) showSlicerPage(document.querySelector("#flanger-editor .editor-pages button"));
   if (effectIndex === 18) showSlicerPage(document.querySelector("#phaser-editor .editor-pages button"));
   if (effectIndex === 20) showSlicerPage(peqPages[0]);
+  if (effectIndex === 22) {
+    showSlicerPage(document.querySelector("#poly-pitch-editor .editor-pages button"));
+    syncPolyPitchEditor();
+  }
   if (effectIndex === 21) {
     showSlicerPage(digitalDelayPanel.querySelector(".editor-pages button"));
     syncDigitalDelayEditor();
@@ -22806,6 +22816,35 @@ outputSpreadWobbleEnabled.addEventListener("change", updateOutputDspFromControls
 outputSpreadCrossoverEnabled.addEventListener("change", updateOutputDspFromControls);
 outputSpreadDiffuseEnabled.addEventListener("change", updateOutputDspFromControls);
 
+const polyPitchControls = [pitchMode, pitchSemitones, pitchExpressionTarget, pitchExpressionPosition,
+  pitchMix, pitchLevelDb, pitchGlobalMixEnabled, pitchGlobalMixOffset];
+let beforeDropTune = null;
+let lastDropInterval = null;
+
+function syncPolyPitchEditor() {
+  const pedal = pitchMode.value === "pedal-shifter";
+  const drop = pitchMode.value === "drop-tune";
+  pitchGlobalMixEnabled.disabled = drop;
+  pitchGlobalMixOffset.disabled = drop || !pitchGlobalMixEnabled.checked;
+  for (const control of polyPitchControls) {
+    control.closest("label").hidden = control.disabled;
+    const field = activeRigExactValueControls.get(control);
+    if (!field) continue;
+    field.disabled = control.disabled;
+    field.setAttribute("aria-label", control.closest("label").querySelector("span").textContent +
+      ": " + appLocaleCatalog.get("rig.active.exactValue"));
+    syncActiveRigExactValueEditor(control, field);
+  }
+  const shift = Number(pitchExpressionTarget.value) * Number(pitchExpressionPosition.value) / 100;
+  document.getElementById("pitch-shift-summary").textContent = pedal
+    ? `Current shift ${shift > 0 ? "+" : ""}${shift.toFixed(2).replace(/0$/, "")} st · software pedal`
+    : drop ? "All strings shift together · 100% shifted" : "±24 semitones · 0.5 st increments";
+  const mix = Math.min(100, Math.max(0, Number(pitchMix.value) +
+    (pitchGlobalMixEnabled.checked && !drop ? Number(pitchGlobalMixOffset.value) : 0)));
+  document.getElementById("pitch-blend-summary").textContent =
+    `${mix}% shifted / ${100 - mix}% original · 256 frames aligned`;
+}
+
 pitchSemitones.addEventListener("input", () => {
   const value = Number(pitchSemitones.value);
   DEFAULT_PARAMETERS.pitchSemitones = value;
@@ -22817,7 +22856,8 @@ pitchMix.addEventListener("input", () => {
   const percent = Number(pitchMix.value);
   const mix = percent / 100;
   DEFAULT_PARAMETERS.pitchMix = mix;
-  pitchMixValue.value = `${percent}% shifted / ${100 - percent}% original`;
+  pitchMixValue.value = `${percent}%`;
+  syncPolyPitchEditor();
   if (workletNode) workletNode.port.postMessage({ type: "pitch-mix", value: mix });
 });
 
@@ -22829,7 +22869,8 @@ pitchLevelDb.addEventListener("input", () => {
 });
 
 function updatePitchGlobalMix() {
-  const enabled = pitchGlobalMixEnabled.checked;
+  const enabled = pitchMode.value !== "drop-tune" && pitchGlobalMixEnabled.checked;
+  syncPolyPitchEditor();
   const offset = Number(pitchGlobalMixOffset.value);
   DEFAULT_PARAMETERS.pitchGlobalMix = [enabled ? 1 : 0, offset];
   pitchGlobalMixOffsetValue.value = `${offset.toFixed(0)} pp`;
@@ -22854,27 +22895,27 @@ function updatePitchExpressionPosition() {
   const position = Number(pitchExpressionPosition.value) / 100;
 
   if (dropTune) {
+    if (!beforeDropTune) beforeDropTune = { shift: pitchSemitones.value, mix: pitchMix.value };
     pitchSemitones.min = "-12";
     pitchSemitones.max = "0";
     pitchSemitones.step = "1";
-    let semitones = Number(pitchSemitones.value);
-    if (!Number.isInteger(semitones) || semitones >= 0) semitones = -1;
-    semitones = Math.max(-12, Math.min(-1, semitones));
-    pitchSemitones.value = String(semitones);
-    pitchSemitonesLabel.textContent = "Drop by semitones · project workflow";
-    pitchSemitonesValue.value = `${semitones.toFixed(1)} semitones`;
+    const previous = Number(beforeDropTune.shift);
+    pitchSemitones.value = lastDropInterval ??
+      String(Number.isInteger(previous) && previous < 0 ? Math.max(-12, previous) : -1);
+    pitchSemitonesLabel.textContent = "Drop (st)";
     pitchMix.value = "100";
-    pitchMix.disabled = true;
-    pitchMixValue.value = "100% shifted / 0% original";
-    DEFAULT_PARAMETERS.pitchSemitones = semitones;
-    DEFAULT_PARAMETERS.pitchMix = 1;
   } else {
+    if (beforeDropTune) lastDropInterval = pitchSemitones.value;
     pitchSemitones.min = "-24";
     pitchSemitones.max = "24";
     pitchSemitones.step = "0.5";
-    pitchSemitonesLabel.textContent = "Pitch transpose";
-    pitchMix.disabled = false;
+    pitchSemitonesLabel.textContent = "Transpose";
+    if (beforeDropTune) {
+      pitchSemitones.value = beforeDropTune.shift;
+      pitchMix.value = beforeDropTune.mix;
+    }
   }
+  pitchMix.disabled = dropTune;
 
   pitchSemitones.disabled = enabled;
   pitchExpressionTarget.disabled = !enabled;
@@ -22882,13 +22923,20 @@ function updatePitchExpressionPosition() {
   pitchExpressionTargetValue.value = `${targetSemitones > 0 ? "+" : ""}${targetSemitones.toFixed(1)} semitones`;
   pitchExpressionPositionValue.value = `${Math.round(position * 100)}%`;
   DEFAULT_PARAMETERS.pitchExpression = { enabled, targetSemitones, position };
+  if (beforeDropTune) {
+    DEFAULT_PARAMETERS.pitchSemitones = Number(pitchSemitones.value);
+    pitchSemitonesValue.value = pitchSemitones.value + " st";
+    pitchMix.dispatchEvent(new Event("input"));
+    updatePitchGlobalMix();
+    if (!dropTune) beforeDropTune = null;
+  }
+  syncPolyPitchEditor();
   if (!workletNode) return;
   if (enabled) {
     workletNode.port.postMessage({
       type: "pitch-expression-position", targetSemitones, position,
     });
   } else {
-    if (dropTune) workletNode.port.postMessage({ type: "pitch-mix", value: 1 });
     workletNode.port.postMessage({
       type: "pitch-semitones", value: Number(pitchSemitones.value),
     });
@@ -45478,7 +45526,7 @@ async function runFractalPolyPitchRangeBrowserSmokeTest(reference, captureView, 
       pitchLevelDb.value = String(levelDb);
       pitchLevelDb.dispatchEvent(new Event("input", { bubbles: true }));
       workletNode.port.postMessage({ type: "reset" });
-      workletNode.port.postMessage({ type: "capture-reset" });
+      workletNode.port.postMessage({ type: "capture-reset", startOnInput: true, resetChainAtInput: true });
       Atomics.store(captureView, 0, 0);
       Atomics.store(captureView, 1, 0);
       playbackOffset = 0;
@@ -45492,7 +45540,7 @@ async function runFractalPolyPitchRangeBrowserSmokeTest(reference, captureView, 
       ]);
       await waitForCapture(captureView, reference.samples.length);
       stopSource(false);
-      return new Float32Array(captureBuffer).slice();
+      return new Float32Array(captureBuffer, 0, reference.samples.length).slice();
     };
     const at12 = await captureAt(12, 0);
     const at24 = await captureAt(24, 0);
@@ -45610,7 +45658,7 @@ async function runHeadRushDropTuneBrowserSmokeTest(reference, captureView, captu
       pitchSemitones.value = String(semitones);
       pitchSemitones.dispatchEvent(new Event("input", { bubbles: true }));
       workletNode.port.postMessage({ type: "reset" });
-      workletNode.port.postMessage({ type: "capture-reset" });
+      workletNode.port.postMessage({ type: "capture-reset", startOnInput: true, resetChainAtInput: true });
       Atomics.store(captureView, 0, 0);
       Atomics.store(captureView, 1, 0);
       playbackOffset = 0;
@@ -45624,7 +45672,7 @@ async function runHeadRushDropTuneBrowserSmokeTest(reference, captureView, captu
       ]);
       await waitForCapture(captureView, reference.samples.length);
       stopSource(false);
-      const output = new Float32Array(captureBuffer).slice();
+      const output = new Float32Array(captureBuffer, 0, reference.samples.length).slice();
       let peak = 0;
       for (let i = 0; i < output.length; i += 1) {
         if (!Number.isFinite(output[i])) throw new Error(`Drop Tune output is not finite at ${i}.`);
@@ -51268,7 +51316,7 @@ async function runFenderVirtualCapoMixBrowserSmokeTest(reference, captureView, c
       ]);
       await waitForCapture(captureView, reference.samples.length);
       stopSource(false);
-      return new Float32Array(captureBuffer).slice();
+      return new Float32Array(captureBuffer, 0, reference.samples.length).slice();
     };
 
     const fullyShifted = await captureAt(100);
@@ -51431,7 +51479,7 @@ async function runFenderPedalShifterBrowserSmokeTest(reference, captureView, cap
       ]);
       await waitForCapture(captureView, reference.samples.length);
       stopSource(false);
-      return new Float32Array(captureBuffer).slice();
+      return new Float32Array(captureBuffer, 0, reference.samples.length).slice();
     };
 
     const captureContinuousSweep = async () => {
@@ -51475,7 +51523,7 @@ async function runFenderPedalShifterBrowserSmokeTest(reference, captureView, cap
         await new Promise((resolve) => setTimeout(resolve, 15));
       }
       stopSource(false);
-      return new Float32Array(captureBuffer).slice();
+      return new Float32Array(captureBuffer, 0, reference.samples.length).slice();
     };
 
     const pedalHeel = await captureAt({ mode: "pedal-shifter", target: 12, position: 0 });
@@ -75817,6 +75865,13 @@ async function runBrowserSelfTest() {
           document.title = "PASS · TabletFX Tremolo Duty Cycle browser test";
           return;
         }
+        if (new URLSearchParams(location.search).get("selftest") === "headrush-drop-tune") {
+          const dropTune = await runHeadRushDropTuneBrowserSmokeTest(reference, captureView, captureBuffer);
+          testResult.textContent = JSON.stringify({ result: "passed", sampleRate: audioContext.sampleRate, dropTune });
+          testResult.dataset.status = "passed";
+          document.title = "PASS · TabletFX Drop Tune browser test";
+          return;
+        }
         if (new URLSearchParams(location.search).get("selftest") === "headrush-phase-invert") {
           testResult.textContent = "Checking categorized Prime Phase Invert on local guitar audio…";
           const phaseInvertSmoke = await runHeadRushPhaseInvertBrowserSmokeTest(
@@ -79605,6 +79660,87 @@ async function runHighGainRigReview() {
   }
 }
 
+async function runPolyPitchRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="pitch"] input[data-effect="22"]');
+    if (!box || box.checked) throw new Error("Pitch must start bypassed.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="22"]').click();
+    const panel = rigEditor.querySelector("#poly-pitch-editor");
+    if (!panel || document.activeElement !== pitchMode) throw new Error("Missing inline pitch mode.");
+    const fields = [...panel.querySelectorAll("input[type=range]")].map(control => activeRigExactValueControls.get(control));
+    const review = await startIsolatedRigReview(box);
+    const { live, field, enter, counts, inputCounts, samples, dry, params } = review;
+    const mode = value => {
+      pitchMode.value = value;
+      pitchMode.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const page = id => {
+      panel.querySelector('[aria-controls="poly-pitch-' + id + '"]').click();
+      if (rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+          fields.some(input => input.offsetWidth && (input.disabled || input.offsetHeight < 44))) {
+        throw new Error("Pitch layout failed on " + id);
+      }
+    };
+    if (field(pitchSemitones).value !== "0" || field(pitchLevelDb).value !== "0" ||
+        field(pitchMix).value !== "100" || field(pitchExpressionTarget).offsetWidth) throw new Error("Wrong pitch defaults.");
+    enter(pitchSemitones, "7.5");
+    page("blend");
+    const aligned = live ? waitForWorkletState("pitch-mix-edit", 0) : null;
+    enter(pitchMix, "0");
+    if (live) {
+      const { offset } = await aligned;
+      await waitForCapture(counts, offset + 4096);
+      await waitForCapture(inputCounts, offset + 4096);
+      for (const channel of [0, 1]) {
+        let error = 0, energy = 0;
+        for (let i = offset + 2048 + channel; i < offset + 4096; i += 2) {
+          error = Math.max(error, Math.abs(samples[i] - dry[i - 512]));
+          energy += samples[i] ** 2;
+        }
+        if (!(energy > 0 && error < 1e-5)) throw new Error("Pitch alignment failed on channel " + channel + ": " + error);
+      }
+    }
+    enter(pitchMix, "70");
+    pitchGlobalMixEnabled.click();
+    enter(pitchGlobalMixOffset, "-20");
+    if (!panel.textContent.includes("50% shifted")) throw new Error("Incorrect pitch blend.");
+    page("shift");
+    mode("pedal-shifter");
+    if (field(pitchSemitones).offsetWidth) throw new Error("Static shift visible in pedal mode.");
+    enter(pitchExpressionTarget, "-12");
+    enter(pitchExpressionPosition, "60");
+    if (!panel.textContent.includes("-7.2 st")) throw new Error("Pedal position not mapped.");
+    mode("drop-tune");
+    enter(pitchSemitones, "-15");
+    if (field(pitchSemitones).value !== "-12" || field(pitchSemitones).step !== "1" ||
+        DEFAULT_PARAMETERS.pitchGlobalMix[0] || DEFAULT_PARAMETERS.pitchMix !== 1 ||
+        field(pitchExpressionTarget).offsetWidth) throw new Error("Drop Tune leaked dry mix or stale bounds.");
+    page("blend");
+    if (field(pitchMix).offsetWidth || field(pitchGlobalMixOffset).offsetWidth) throw new Error("Drop Tune exposed mix.");
+    page("shift");
+    mode("static");
+    if (field(pitchSemitones).value !== "7.5" || field(pitchSemitones).step !== "0.5" ||
+        DEFAULT_PARAMETERS.pitchMix !== 0.7 || DEFAULT_PARAMETERS.pitchGlobalMix.join() !== "1,-20") {
+      throw new Error("Pitch settings lost after Drop Tune.");
+    }
+    mode("drop-tune");
+    if (field(pitchSemitones).value !== "-12") throw new Error("Drop interval lost on re-entry.");
+    mode("pedal-shifter");
+    const applied = live ? waitForWorkletState("pitch-pedal-edit", 0.5) : null;
+    enter(pitchExpressionPosition, "50");
+    if (params.has("drop")) mode("drop-tune");
+    if (params.has("blend")) page("blend");
+    if (params.has("static")) mode("static");
+    await finishRigAudioReview(review, applied, "-12,0.5", 22, fields);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runDigitalDelayRigReview() {
   testResult.hidden = false;
   try {
@@ -83250,6 +83386,8 @@ if (selftestMode === "practice-position") {
   });
 } else if (selftestMode === "rig-high-gain") {
   void runHighGainRigReview();
+} else if (selftestMode === "rig-poly-pitch") {
+  void runPolyPitchRigReview();
 } else if (selftestMode === "rig-digital-delay") {
   void runDigitalDelayRigReview();
 } else if (selftestMode === "rig-peq") {
