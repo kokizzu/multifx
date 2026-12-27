@@ -16166,6 +16166,12 @@ function* activeRigParameters(row) {
     yield { control: pedalCompressorSidechainSourceControl, key: "detector", kind: "choice" };
     return;
   }
+  if (row?.querySelector('input[data-effect="6"]')) {
+    yield { control: studioCompressorPresetControl, key: "voice", kind: "choice" };
+    for (const { input } of studioCompressorControls) yield { control: input, key: input.id };
+    yield { control: compressorSidechainSourceControl, key: "detector", kind: "choice" };
+    return;
+  }
   const descriptor = effectDescriptorsById.get(row?.dataset.effectDescriptor);
   if (!descriptor) return;
   for (const parameter of descriptor.parameters) {
@@ -16185,6 +16191,13 @@ function firstVisibleEffectParameterControl(row) {
 }
 
 function syncActiveRigExactValueEditor(control, editor) {
+  if (control.id === "studio-compressor-mix") {
+    editor.min = "0";
+    editor.max = "100";
+    editor.step = "1";
+    editor.value = String(Math.round(Number(control.value) * 100));
+    return;
+  }
   editor.min = control.min;
   editor.max = control.max;
   editor.step = control.step;
@@ -16192,7 +16205,7 @@ function syncActiveRigExactValueEditor(control, editor) {
 }
 
 function commitActiveRigExactValue(control, editor) {
-  const requested = Number(editor.value);
+  const requested = Number(editor.value) / (control.id === "studio-compressor-mix" ? 100 : 1);
   const minimum = Number(control.min);
   const maximum = Number(control.max);
   const step = Number(control.step);
@@ -16368,7 +16381,8 @@ activeRigEffects?.addEventListener("click", (event) => {
     if (parent instanceof HTMLDetailsElement) parent.open = true;
   }
   if (parameterControl === inputTrim || parameterControl === volumePosition ||
-      parameterControl === noiseGateThreshold || parameterControl === pedalCompRanges[0]) {
+      parameterControl === noiseGateThreshold || parameterControl === pedalCompRanges[0] ||
+      parameterControl === studioCompressorPresetControl) {
     // Cross the long catalog without animating past hundreds of unrelated blocks.
     parameterControl.closest(".effect-parameter-group").scrollIntoView({ behavior: "instant", block: "start" });
   } else {
@@ -19808,6 +19822,7 @@ async function setupProcessor(
     processorOptions,
   });
   preparedChannels = channels;
+  updateCompressorSidechainSource();
   updatePedalCompressorSidechainSource();
   updateOpticalCompressorSidechainSource();
   updateFetCompressorSidechainSource();
@@ -26224,6 +26239,11 @@ function updateStudioCompressor(post = true) {
   const matchingPreset = STUDIO_COMPRESSOR_PRESETS.find((preset) =>
     preset.values.every((value, index) => Math.abs(value - values[index]) < 1e-6));
   studioCompressorPresetControl.value = matchingPreset?.id ?? "custom";
+  // Voice and scene recalls set the sliders directly, without input events.
+  for (const { input } of studioCompressorControls) {
+    const editor = activeRigExactValueControls.get(input);
+    if (editor && !editor.hidden) syncActiveRigExactValueEditor(input, editor);
+  }
   updateCompressorControls(
     studioCompressorControls, "compressor", "compressor",
     [" dB", "ratio", " dB", " ms", " ms", " dB", " mix"], post,
@@ -78296,6 +78316,103 @@ function checkUnmappedRigFallback() {
   }
 }
 
+async function runStudioReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const params = new URLSearchParams(location.search);
+    const live = params.has("review");
+    const voice = studioCompressorPresetControl;
+    const detector = compressorSidechainSourceControl;
+    activeRigEffects.querySelector('[data-focus-effect="6"]').click();
+    const fields = studioCompressorControls.map(({ input }) => activeRigExactValueControls.get(input));
+    if (document.activeElement !== voice || fields.some(field => !field || field.hidden ||
+        !field.getAttribute("aria-label"))) throw new Error("Studio compressor did not open seven fields.");
+    const values = () => fields.map(field => field.value).join();
+    if (voice.value !== "custom" || values() !== "-18,3,6,8,100,0,100" ||
+        !detector.options[2].disabled) throw new Error("Studio defaults changed.");
+    const captureControl = new SharedArrayBuffer(8);
+    const counts = new Int32Array(captureControl);
+    const captureBuffer = new SharedArrayBuffer(48000 * 2 * 4 * 4);
+    if (live) {
+      const response = await fetch("/testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav");
+      if (!response.ok) throw new Error("Missing stereo DI.");
+      await loadFile(new File([await response.arrayBuffer()], "studio.wav"), { captureBuffer, captureControl });
+      await startPlayback({ beforeSourceScheduled: () => waitForBrowserSmokeCaptureReset(counts) });
+      await waitForCapture(counts, 48000);
+      if (detector.options[2].disabled) throw new Error("Stereo detector unavailable.");
+    }
+    const source = activeSource;
+    const node = workletNode;
+    const choose = id => {
+      voice.value = id;
+      voice.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const parallel = live ? waitForWorkletState("studio-edit", 0.4) : null;
+    choose("parallel");
+    if (values() !== "-32,8,6,5,160,3,40" || voice.value !== "parallel") throw new Error("Stale Parallel fields.");
+    const edits = [];
+    if (live) {
+      edits.push(await parallel);
+      await waitForCapture(counts, edits[0].offset + 8192);
+    }
+    if (!params.has("voice")) {
+      const custom = live ? waitForWorkletState("studio-edit", 0.57) : null;
+      const enter = (i, value) => {
+        fields[i].focus({ preventScroll: true });
+        fields[i].value = value;
+        fields[i].dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      };
+      enter(0, "-24.4");
+      enter(6, "57");
+      if (voice.value !== "custom" || values() !== "-24.5,8,6,5,160,3,57" ||
+          studioCompressorControls[6].output.value !== "57%") throw new Error("Custom percentage mismatch.");
+      if (live) edits.push(await custom);
+    }
+    const panel = voice.closest(".effect-parameter-group");
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    if (panel.scrollWidth > panel.clientWidth + 1 || [voice, ...fields, detector].some(field => {
+      const rect = field.getBoundingClientRect();
+      const left = rect.left - visualViewport.offsetLeft;
+      return rect.height < 44 || left < 0 || left + rect.width > visualViewport.width;
+    })) throw new Error("Studio layout failed.");
+    if (live) {
+      const samples = new Float32Array(captureBuffer);
+      for (const [index, edit] of edits.entries()) {
+        const expected = index ? "-24.5,8,6,5,160,3,0.57" : "-32,8,6,5,160,3,0.4";
+        if (edit.settings.join() !== expected || edit.offset < 2048 || edit.offset % 256) throw new Error("WASM mismatch.");
+        await waitForCapture(counts, edit.offset + 2048);
+        for (let i = edit.offset - 2048; i < edit.offset + 2048; i += 256) {
+          let energy = 0;
+          for (let j = i; j < i + 256; j++) energy += samples[j] ** 2;
+          if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Invalid studio block.");
+        }
+      }
+      if (!source || activeSource !== source || workletNode !== node) throw new Error("Playback restarted.");
+      for (const mode of ["1", "2", "0"]) {
+        detector.value = mode;
+        detector.dispatchEvent(new Event("change", { bubbles: true }));
+        if (DEFAULT_PARAMETERS.compressorSidechainSource !== Number(mode)) throw new Error("Detector mismatch.");
+      }
+      stopButton.click();
+      for (const preset of STUDIO_COMPRESSOR_PRESETS) {
+        choose(preset.id);
+        if (voice.value !== preset.id || fields.some((field, i) =>
+            Number(field.value) !== (i === 6 ? Math.round(preset.values[i] * 100) : preset.values[i]))) {
+          throw new Error("Voice sync failed: " + preset.id);
+        }
+      }
+      activeRigEffects.querySelector('[data-bypass-effect="6"]').click();
+      if (fields.some(field => !field.hidden)) throw new Error("Bypass left fields visible.");
+    }
+    testResult.textContent = JSON.stringify({ edits });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runPedalCompressorReview() {
   testResult.hidden = false;
   try {
@@ -79648,6 +79765,8 @@ if (selftestMode === "practice-position") {
   void runPracticePositionReview();
 } else if (selftestMode === "practice-loop") {
   void runPracticeLoopBrowserSelfTest();
+} else if (selftestMode === "rig-studio") {
+  void runStudioReview();
 } else if (selftestMode === "rig-pedal-comp") {
   void runPedalCompressorReview();
 } else if (selftestMode === "rig-gate") {

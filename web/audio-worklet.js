@@ -5545,6 +5545,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         : message.value;
       if (Array.isArray(values) && values.length === 7) {
         this.module._tf_chain_set_compressor(this.chain, ...values);
+        if (this.captureControl) {
+          this.port.postMessage({ type: "studio-edit", value: values[6],
+            settings: values, offset: this.captureOffset });
+        }
       }
     } else if (message.type === "pedal-compressor-sidechain-source" && this.ready) {
       const accepted = this.module._tf_chain_set_pedal_compressor_sidechain_source(
