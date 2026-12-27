@@ -78336,6 +78336,66 @@ function checkUnmappedRigFallback() {
   }
 }
 
+async function runSourceLevelReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const response = await fetch("/testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav");
+    if (!response.ok) throw new Error("Missing stereo Guitar-TECHS DI.");
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([await response.arrayBuffer()], "directinput_01.wav", { type: "audio/wav" }));
+    fileInput.files = transfer.files;
+    fileInput.dispatchEvent(new Event("change", { bubbles: true }));
+    await loadTask;
+    if (decodedAudio.numberOfChannels !== 2 || Number(outputGain.value) !== 0) {
+      throw new Error("Expected stereo input and the default 0 dB output.");
+    }
+    const rate = audioContext.sampleRate;
+    const samples = new Float32Array(new SharedArrayBuffer(4 * rate * Float32Array.BYTES_PER_ELEMENT));
+    const counts = new Int32Array(new SharedArrayBuffer(8));
+    await setupProcessor({ captureBuffer: samples.buffer, captureControl: counts.buffer });
+    const node = workletNode;
+    const capture = async (attenuate) => {
+      rewindButton.click();
+      await waitForBrowserSmokeCaptureReset(counts);
+      playButton.click();
+      await playTask;
+      const source = activeSource;
+      if (attenuate) {
+        await waitForCapture(counts, rate / 2);
+        outputGain.value = "-6";
+        outputGain.dispatchEvent(new Event("input", { bubbles: true }));
+        await waitForWorkletBarrier(node.port, "source-level");
+        if (Atomics.load(counts, 0) >= 2 * rate || outputGainValue.value !== "-6.0 dB") {
+          throw new Error("Output edit missed the measurement window.");
+        }
+      }
+      await waitForCapture(counts, samples.length);
+      if (!source || activeSource !== source || workletNode !== node) throw new Error("Playback interrupted.");
+      stopButton.click();
+      // Compare seconds 1–2 after the same input onset, clear of the gain ramp.
+      return [0, 1].map(channel => {
+        let energy = 0;
+        for (let i = 2 * rate + channel; i < samples.length; i += 2) energy += samples[i] ** 2;
+        return Math.sqrt(energy / rate);
+      });
+    };
+    const reference = await capture(false);
+    const reduced = await capture(true);
+    const deltaDb = reduced.map((rms, i) => 20 * Math.log10(rms / reference[i]));
+    const result = JSON.stringify({ rate, reference, reduced, deltaDb });
+    if (reference.some(rms => !(rms > 1e-6)) ||
+        deltaDb.some(db => !Number.isFinite(db) || Math.abs(db + 6) > 0.05)) {
+      throw new Error("Unexpected stereo attenuation " + result);
+    }
+    testResult.textContent = result;
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runOpticalReview() {
   testResult.hidden = false;
   try {
@@ -79855,6 +79915,8 @@ if (selftestMode === "practice-position") {
   void runPracticePositionReview();
 } else if (selftestMode === "practice-loop") {
   void runPracticeLoopBrowserSelfTest();
+} else if (selftestMode === "source-level") {
+  void runSourceLevelReview();
 } else if (selftestMode === "rig-optical") {
   void runOpticalReview();
 } else if (selftestMode === "rig-studio") {
