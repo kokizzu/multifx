@@ -104,6 +104,10 @@ web-test-rig-crusher: web-js-check
 web-test-rig-mbc: web-js-check
 	$(PYTHON) scripts/web.py test-rig-mbc
 
+.PHONY: web-test-rig-reverse
+web-test-rig-reverse: web-js-check
+	$(PYTHON) scripts/web.py test-rig-reverse
+
 .PHONY: web-test-rig-swell
 web-test-rig-swell: web-js-check
 	$(PYTHON) scripts/web.py test-rig-swell

@@ -16172,6 +16172,12 @@ function* activeRigParameters(row) {
     yield { control: pedalCompressorSidechainSourceControl, key: "detector", kind: "choice" };
     return;
   }
+  if (row?.querySelector('input[data-effect="38"]')) {
+    for (const control of document.querySelectorAll("#reverse-editor input:not(.effect-exact-value), #reverse-editor select")) {
+      yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
+    }
+    return;
+  }
   if (row?.querySelector('input[data-effect="45"]')) {
     for (const control of document.querySelectorAll('#mbc-editor input[type="range"], #mbc-editor select, #mbc-editor input[type="checkbox"]')) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -16477,6 +16483,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   renderActiveRigOverview();
   if (effectIndex === 43) showSlicerPage(document.querySelector(".formant-pages button"));
   if (effectIndex === 45) showSlicerPage(document.querySelector(".mbc-pages button"));
+  if (effectIndex === 38) showSlicerPage(document.querySelector(".reverse-pages button"));
   if (effectIndex === 156) showSlicerPage(document.querySelector(".chamber-pages button"));
   if (effectIndex === 35 || effectIndex === 36) {
     const panel = effectIndex === 35 ? "#slicer-editor" : "#step-filter-editor";
@@ -16488,6 +16495,7 @@ activeRigEffects?.addEventListener("click", (event) => {
     if (parent instanceof HTMLDetailsElement) parent.open = true;
   }
   if (effectIndex === 33 || effectIndex === 35 || effectIndex === 36 ||
+      parameterControl === reverseDelayTimeMode ||
       parameterControl === multibandLowMid ||
       parameterControl === bitCrusherBitDepth ||
       parameterControl === harmonicResonatorRoot ||
@@ -26944,7 +26952,7 @@ function updateRingModulator() {
   }
 }
 
-const slicerPages = document.querySelectorAll(".slicer-pages button, .chamber-pages button, .formant-pages button, .mbc-pages button");
+const slicerPages = document.querySelectorAll(".slicer-pages button, .chamber-pages button, .formant-pages button, .mbc-pages button, .reverse-pages button");
 function showSlicerPage(selected) {
   for (const button of selected.parentElement.querySelectorAll("button")) {
     button.setAttribute("aria-pressed", String(button === selected));
@@ -27453,9 +27461,15 @@ function updateReverseDelay() {
   const tempoBpm = Number(reverseDelayTempo.value);
   const beatsPerDivision = [4, 3, 2, 1.5, 1, 2 / 3, 0.75, 0.5,
     1 / 3, 0.375, 0.25, 1 / 6];
-  const effectiveTimeMs = timeMode === 1
-    ? (60000 * beatsPerDivision[division]) / tempoBpm
-    : timeMs;
+  const synced = timeMode === 1;
+  const requestedMs = synced ? (60000 * beatsPerDivision[division]) / tempoBpm : timeMs;
+  const effectiveTimeMs = Math.min(Number(reverseDelayTime.max), requestedMs);
+  reverseDelayTime.closest("label").hidden = synced;
+  reverseDelayTempo.closest("label").hidden = !synced;
+  reverseDelayDivision.closest("label").hidden = !synced;
+  const syncTime = document.querySelector("#reverse-sync-time");
+  syncTime.hidden = !synced;
+  syncTime.value = `${effectiveTimeMs.toFixed(0)} ms${requestedMs > effectiveTimeMs ? " (limited)" : ""}`;
   const maximumCrossfade = Math.min(50, effectiveTimeMs / 2);
   reverseDelayCrossfade.max = String(maximumCrossfade);
   if (Number(reverseDelayCrossfade.value) > maximumCrossfade) {
@@ -27474,7 +27488,7 @@ function updateReverseDelay() {
     Number(reverseDelayForwardLevel.value) / 100,
     reverseDelaySpillover.checked ? 1 : 0,
   ];
-  reverseDelayTimeValue.value = `${effectiveTimeMs.toFixed(0)} ms${timeMode === 1 ? " (sync)" : ""}`;
+  reverseDelayTimeValue.value = `${timeMs.toFixed(0)} ms`;
   reverseDelayTempoValue.value = `${tempoBpm.toFixed(0)} BPM`;
   reverseDelayFeedbackValue.value = `${Math.round(values[1] * 100)}%`;
   reverseDelayMixValue.value = `${Math.round(values[2] * 100)}%`;
@@ -27483,6 +27497,10 @@ function updateReverseDelay() {
   reverseDelayHighCutValue.value = values[8] <= 0 ? "Off" : `${values[8].toFixed(0)} Hz`;
   reverseDelayForwardLevelValue.value = `${Math.round(values[9] * 100)}%`;
   DEFAULT_PARAMETERS.reverseDelay = values;
+  for (const control of [reverseDelayCrossfade, reverseDelayTempo, reverseDelayTime]) {
+    const field = activeRigExactValueControls.get(control);
+    if (field) syncActiveRigExactValueEditor(control, field);
+  }
   if (workletNode) {
     workletNode.port.postMessage({ type: "reverse-delay", value: values });
   }
@@ -78998,6 +79016,121 @@ async function runSpectralRigReview() {
   }
 }
 
+async function runReverseRigReview() {
+  testResult.hidden = false;
+  try {
+    const box = effectsList.querySelector('[data-category="delay"] input[data-effect="38"]');
+    if (!box || box.checked || DEFAULT_PARAMETERS.reverseDelay.join() !== "350,0.25,0.35,10,0,4,120,0,0,0,0" ||
+        !reverseDelayRun.checked) throw new Error("Reverse Delay defaults changed.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="38"]').click();
+    const panel = reverseDelayTimeMode.closest(".effect-parameter-group");
+    const change = (control, value) => {
+      control.value = value;
+      control.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    change(reverseDelayTimeMode, "1");
+    change(reverseDelayTempo, "20");
+    change(reverseDelayDivision, "0");
+    const sync = document.querySelector("#reverse-sync-time");
+    if (sync?.value !== "2000 ms (limited)") {
+      throw new Error("Whole note at 20 BPM must show the 2 s limit, got " + (sync?.value || reverseDelayTimeValue.value));
+    }
+    if (document.activeElement !== reverseDelayTimeMode || !reverseDelayTime.closest("label").hidden ||
+        sync.hidden || !reverseDelayTempo.offsetWidth) throw new Error("Sync mode focus or visibility failed.");
+    const ranges = [...panel.querySelectorAll('input[type="range"]')];
+    const fields = ranges.map(range => activeRigExactValueControls.get(range));
+    if (fields.length !== 8 || fields.some(input => !input || input.hidden || !input.getAttribute("aria-label"))) {
+      throw new Error("Missing Reverse Delay fields.");
+    }
+    const field = control => activeRigExactValueControls.get(control);
+    const enter = (control, value) => {
+      const input = field(control);
+      if (input.disabled || !input.offsetWidth) throw new Error("Unavailable " + control.id);
+      input.value = value;
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    };
+    const params = new URLSearchParams(location.search);
+    const live = params.has("review");
+    const counts = new Int32Array(new SharedArrayBuffer(8));
+    const samples = new Float32Array(new SharedArrayBuffer(48000 * 2 * 4 * 4));
+    if (live) {
+      const response = await fetch("/testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav");
+      if (!response.ok) throw new Error("Missing stereo DI.");
+      await loadFile(new File([await response.arrayBuffer()], "reverse.wav"),
+        { captureBuffer: samples.buffer, captureControl: counts.buffer });
+      await startPlayback({ beforeSourceScheduled: () => waitForBrowserSmokeCaptureReset(counts) });
+      await waitForCapture(counts, 48000);
+    }
+    const source = activeSource;
+    const node = workletNode;
+
+
+    change(reverseDelayTimeMode, "0");
+    if (reverseDelayTempo.offsetWidth || reverseDelayDivision.offsetWidth || !sync.hidden) throw new Error("Inactive sync controls visible.");
+    enter(reverseDelayTime, "12");
+    if (field(reverseDelayCrossfade).value !== "6" || field(reverseDelayCrossfade).max !== "6") {
+      throw new Error("Crossfade field missed short delay limit.");
+    }
+    enter(reverseDelayTime, "425");
+    enter(reverseDelayCrossfade, "18");
+    change(reverseDelayTimeMode, "1");
+    change(reverseDelayDivision, "6");
+    enter(reverseDelayTempo, "100");
+    if (sync.value !== "450 ms") throw new Error("Dotted eighth mismatch.");
+    change(reverseDelayTimeMode, "0");
+    if (field(reverseDelayTime).value !== "425") throw new Error("Manual time lost.");
+    change(reverseDelayTimeMode, "1");
+    enter(reverseDelayFeedback, "42");
+    const output = panel.querySelector('[aria-controls="reverse-output"]');
+    output.click();
+    enter(reverseDelayLowCut, "180");
+    enter(reverseDelayHighCut, "6200");
+    enter(reverseDelayForwardLevel, "22");
+    reverseDelaySpillover.click();
+    reverseDelayRun.click();
+    if (DEFAULT_PARAMETERS.reverseDelayRun) throw new Error("Run did not stop.");
+    reverseDelayRun.click();
+    reverseDelayRestart.click();
+    const applied = live ? waitForWorkletState("reverse-edit", 0.61) : null;
+    enter(reverseDelayMix, "61");
+    const expected = "425,0.42,0.61,18,1,6,100,180,6200,0.22,1";
+    if (DEFAULT_PARAMETERS.reverseDelay.join() !== expected || !DEFAULT_PARAMETERS.reverseDelayRun) {
+      throw new Error("Reverse settings changed across pages.");
+    }
+    if (!params.has("output")) panel.querySelector('[aria-controls="reverse-time"]').click();
+    if (params.has("manual")) change(reverseDelayTimeMode, "0");
+    if (params.has("limit")) {
+      change(reverseDelayDivision, "0");
+      enter(reverseDelayTempo, "20");
+    }
+    if (panel.scrollWidth > panel.clientWidth + 1 || fields.some(input => input.offsetWidth && input.offsetHeight < 44)) {
+      throw new Error("Reverse Delay controls too small or clipped.");
+    }
+    let offset = null;
+    if (live) {
+      const ack = await applied;
+      offset = ack.offset;
+      if (ack.settings.join() !== expected || offset < 2048 || offset % 256) throw new Error("WASM edit missed.");
+      await waitForCapture(counts, offset + 2048);
+      if (!source || activeSource !== source || workletNode !== node) throw new Error("Playback restarted.");
+      for (let i = offset - 2048; i < offset + 2048; i += 256) {
+        let energy = 0;
+        for (let j = i; j < i + 256; j++) energy += samples[j] ** 2;
+        if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Invalid Reverse Delay block.");
+      }
+      stopButton.click();
+      activeRigEffects.querySelector(`[data-bypass-effect="38"]`).click();
+      if (fields.some(input => !input.hidden)) throw new Error("Bypass left fields visible.");
+    }
+    testResult.textContent = JSON.stringify({ expected, offset });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runMultibandRigReview() {
   testResult.hidden = false;
   try {
@@ -81238,6 +81371,8 @@ if (selftestMode === "practice-position") {
     edits: ["713", "6.25", "64", "72"], expected: "713,6.25,0.64,0.72",
     units: ["713 Hz", "6.25 s", "64%", "72%"], ackType: "resonator-edit",
   });
+} else if (selftestMode === "rig-reverse") {
+  void runReverseRigReview();
 } else if (selftestMode === "rig-mbc") {
   void runMultibandRigReview();
 } else if (selftestMode === "rig-crusher") {

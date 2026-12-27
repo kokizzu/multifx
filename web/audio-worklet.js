@@ -6203,6 +6203,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       }
     } else if (message.type === "reverse-delay" && this.ready) {
       this.module._tf_chain_set_reverse_delay(this.chain, ...message.value);
+      if (this.captureControl) {
+        this.port.postMessage({ type: "reverse-edit", value: message.value[2],
+          settings: message.value, offset: this.captureOffset });
+      }
     } else if (message.type === "reverse-delay-run" && this.ready) {
       this.module._tf_chain_set_reverse_delay_run(this.chain, message.value ? 1 : 0);
     } else if (message.type === "reverse-delay-restart" && this.ready) {
