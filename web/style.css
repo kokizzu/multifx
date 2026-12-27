@@ -468,13 +468,14 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 #tzf-editor select { min-height: 44px; }
 #ofuzz-editor .gain-controls, #octo-editor .gain-controls { grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); }
 @media (min-width: 760px) {
-  #tape-editor .gain-controls, #am-editor .gain-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #xvr-editor .gain-controls, #tape-editor .gain-controls, #am-editor .gain-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 #tape-editor .gain-controls[hidden], #tape-editor label[hidden] { display: none; }
 #tape-time > .gain-controls { grid-column: 1 / -1; }
-#tape-editor select { min-height: 44px; }
+#xvr-editor select, #tape-editor select { min-height: 44px; }
 #ofuzz-editor input[type="checkbox"], #tape-editor input[type="checkbox"] { margin: 0; height: 44px; }
-#ofuzz-status, #tape-status, #am-status, #octo-status, #tzf-status, #merc-status, #cloud-status, #celestial-status, #rhythm-effective, #tentap-effective, #autopan-effective, #mega-status, #deesser-effective, #dual-route, #vibe-effective, #md-status, #porta-status, #pseq-status { color: #87e6ce; margin: 8px 0; }
+#xvr-editor .editor-pages { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+#xvr-status, #ofuzz-status, #tape-status, #am-status, #octo-status, #tzf-status, #merc-status, #cloud-status, #celestial-status, #rhythm-effective, #tentap-effective, #autopan-effective, #mega-status, #deesser-effective, #dual-route, #vibe-effective, #md-status, #porta-status, #pseq-status { color: #87e6ce; margin: 8px 0; }
 .pseq-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .pseq-heading h3 { margin: 0; }
 .pseq-heading .mix-control { width: auto; flex: none; grid-template-columns: auto auto 32px; align-items: center; min-height: 44px; }
@@ -557,8 +558,8 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 @media (max-width: 520px) {
   #mega-editor .editor-pages { display: grid; grid-template-columns: repeat(3, 1fr); }
 }
-:is(#tape-editor, #tzf-editor, #merc-editor, #cloud-editor, #celestial-editor, #rhythm-editor, #tentap-editor, #mega-editor, #md-editor) .editor-pages button { min-height: 44px; padding: 0; border: 1px solid #41536a; border-radius: 8px; }
-:is(#tape-editor, #tzf-editor, #merc-editor, #cloud-editor, #celestial-editor, #rhythm-editor, #tentap-editor, #mega-editor, #md-editor) .editor-pages button[aria-pressed="false"] { background: #202b39; color: #e7edf4; }
+:is(#xvr-editor, #tape-editor, #tzf-editor, #merc-editor, #cloud-editor, #celestial-editor, #rhythm-editor, #tentap-editor, #mega-editor, #md-editor) .editor-pages button { min-height: 44px; padding: 0; border: 1px solid #41536a; border-radius: 8px; }
+:is(#xvr-editor, #tape-editor, #tzf-editor, #merc-editor, #cloud-editor, #celestial-editor, #rhythm-editor, #tentap-editor, #mega-editor, #md-editor) .editor-pages button[aria-pressed="false"] { background: #202b39; color: #e7edf4; }
 :is(#rhythm-editor, #tentap-editor, #autopan-editor, #mega-editor) .mix-control:has(select) { grid-template-columns: minmax(0, 1fr); }
 :is(#rhythm-editor, #tentap-editor, #autopan-editor, #mega-editor) select { min-height: 44px; }
 :is(#rhythm-editor, #tentap-editor, #autopan-editor, #mega-editor) label:has(input[type="checkbox"]) { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }

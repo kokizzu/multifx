@@ -3435,23 +3435,39 @@
           <p class="hint">Fender’s Tone Master Pro Model Guide v1.1.100 p. 26 lists Boost, Volume, and Octave Switch for its Octave Fuzz, but publishes no numeric ranges, defaults, or DSP. These controls, ranges, and the project’s octave-plus-fuzz algorithm are independent and do not claim Fender model parity. <a href="https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf" target="_blank" rel="noreferrer">Tone Master Pro Model Guide v1.1.100</a>.</p>
         </details>
       </div>
-      <div class="effect-parameter-group" aria-label="Stereo Crossover project-authored controls">
-        <h3>Stereo Crossover · project-authored</h3>
-        <div class="gain-controls">
-          <label class="mix-control" for="stereo-crossover-frequency-hz"><span>Frequency · project range 20–2,000 Hz before multiplier; project default 500 Hz</span><output for="stereo-crossover-frequency-hz">500 Hz</output><input id="stereo-crossover-frequency-hz" type="range" min="20" max="2000" step="1" value="500"></label>
-          <label class="mix-control" for="stereo-crossover-frequency-multiplier"><span>Frequency Multiplier</span><select id="stereo-crossover-frequency-multiplier"><option value="x1" selected>×1</option><option value="x10">×10</option></select></label>
-          <label class="mix-control" for="stereo-crossover-low-level-left-db"><span>Lo Level Left · project range −60…+12 dB</span><output for="stereo-crossover-low-level-left-db">0.0 dB</output><input id="stereo-crossover-low-level-left-db" type="range" min="-60" max="12" step="0.1" value="0"></label>
-          <label class="mix-control" for="stereo-crossover-low-level-right-db"><span>Lo Level Right · project range −60…+12 dB</span><output for="stereo-crossover-low-level-right-db">0.0 dB</output><input id="stereo-crossover-low-level-right-db" type="range" min="-60" max="12" step="0.1" value="0"></label>
-          <label class="mix-control" for="stereo-crossover-high-level-left-db"><span>Hi Level Left · project range −60…+12 dB</span><output for="stereo-crossover-high-level-left-db">0.0 dB</output><input id="stereo-crossover-high-level-left-db" type="range" min="-60" max="12" step="0.1" value="0"></label>
-          <label class="mix-control" for="stereo-crossover-high-level-right-db"><span>Hi Level Right · project range −60…+12 dB</span><output for="stereo-crossover-high-level-right-db">0.0 dB</output><input id="stereo-crossover-high-level-right-db" type="range" min="-60" max="12" step="0.1" value="0"></label>
-          <label class="mix-control" for="stereo-crossover-low-pan-left"><span>Lo Pan Left · project range −1…+1</span><output for="stereo-crossover-low-pan-left">−100%</output><input id="stereo-crossover-low-pan-left" type="range" min="-1" max="1" step="0.01" value="-1"></label>
-          <label class="mix-control" for="stereo-crossover-high-pan-left"><span>Hi Pan Left · project range −1…+1</span><output for="stereo-crossover-high-pan-left">−100%</output><input id="stereo-crossover-high-pan-left" type="range" min="-1" max="1" step="0.01" value="-1"></label>
-          <label class="mix-control" for="stereo-crossover-low-pan-right"><span>Lo Pan Right · project range −1…+1</span><output for="stereo-crossover-low-pan-right">100%</output><input id="stereo-crossover-low-pan-right" type="range" min="-1" max="1" step="0.01" value="1"></label>
-          <label class="mix-control" for="stereo-crossover-high-pan-right"><span>Hi Pan Right · project range −1…+1</span><output for="stereo-crossover-high-pan-right">100%</output><input id="stereo-crossover-high-pan-right" type="range" min="-1" max="1" step="0.01" value="1"></label>
-          <label class="mix-control" for="stereo-crossover-level-db"><span>Level · project range −60…+12 dB</span><output for="stereo-crossover-level-db">0.0 dB</output><input id="stereo-crossover-level-db" type="range" min="-60" max="12" step="0.1" value="0"></label>
-          <label class="mix-control" for="stereo-crossover-balance"><span>Balance · project range −1…+1</span><output for="stereo-crossover-balance">0%</output><input id="stereo-crossover-balance" type="range" min="-1" max="1" step="0.01" value="0"></label>
+      <div id="xvr-editor" class="effect-parameter-group paged-editor" aria-label="Stereo Crossover project-authored controls">
+        <h3>Stereo Crossover</h3>
+        <p id="xvr-status" role="status"></p>
+        <div class="editor-pages">
+          <button type="button" aria-controls="xvr-split" aria-pressed="true">Split</button>
+          <button type="button" aria-controls="xvr-low" aria-pressed="false">Low</button>
+          <button type="button" aria-controls="xvr-high" aria-pressed="false">High</button>
+          <button type="button" aria-controls="xvr-mix" aria-pressed="false">Mix</button>
         </div>
-        <p class="hint">The November 2026 Fractal Audio Blocks Guide documents XVR as a two-way stereo fourth-order Linkwitz–Reilly split, with Frequency at 40–800 Hz and a ×1/×10 multiplier (400 Hz–8 kHz at ×10), plus separate Lo/Hi left/right levels and pans and Mix-page Level, Balance, Bypass, and Bypass Mode. The guide publishes no frequency default. TabletFX’s base range is a separate project choice of 20–2,000 Hz (up to 20 kHz at ×10), with a 500 Hz project default; its controls, ranges, and DSP are project-authored, with no Fractal DSP/settings parity claim. The guide covers the FM9 family; checked firmware v12.0 (2026-07-07) names FM9 Original and FM9 Turbo, not Mark II Turbo. Exact Mark II Turbo applicability remains qualified. <a href="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" target="_blank" rel="noreferrer">Fractal Audio Blocks Guide · November 2026</a>.</p>
+        <div id="xvr-split" class="gain-controls">
+          <label class="mix-control" for="stereo-crossover-frequency-hz"><span>Base frequency</span><output for="stereo-crossover-frequency-hz">500 Hz</output><input id="stereo-crossover-frequency-hz" type="range" min="20" max="2000" step="1" value="500"></label>
+          <label class="mix-control" for="stereo-crossover-frequency-multiplier"><span>Multiplier</span><select id="stereo-crossover-frequency-multiplier"><option value="x1" selected>×1</option><option value="x10">×10</option></select></label>
+        </div>
+        <div id="xvr-low" class="gain-controls" hidden>
+          <label class="mix-control" for="stereo-crossover-low-level-left-db"><span>Left input · level</span><output for="stereo-crossover-low-level-left-db">0.0 dB</output><input id="stereo-crossover-low-level-left-db" type="range" min="-60" max="12" step="0.1" value="0"></label>
+          <label class="mix-control" for="stereo-crossover-low-pan-left"><span>Left input · pan</span><output for="stereo-crossover-low-pan-left">−100%</output><input id="stereo-crossover-low-pan-left" data-exact-scale="100" type="range" min="-1" max="1" step="0.01" value="-1"></label>
+          <label class="mix-control" for="stereo-crossover-low-level-right-db"><span>Right input · level</span><output for="stereo-crossover-low-level-right-db">0.0 dB</output><input id="stereo-crossover-low-level-right-db" type="range" min="-60" max="12" step="0.1" value="0"></label>
+          <label class="mix-control" for="stereo-crossover-low-pan-right"><span>Right input · pan</span><output for="stereo-crossover-low-pan-right">100%</output><input id="stereo-crossover-low-pan-right" data-exact-scale="100" type="range" min="-1" max="1" step="0.01" value="1"></label>
+        </div>
+        <div id="xvr-high" class="gain-controls" hidden>
+          <label class="mix-control" for="stereo-crossover-high-level-left-db"><span>Left input · level</span><output for="stereo-crossover-high-level-left-db">0.0 dB</output><input id="stereo-crossover-high-level-left-db" type="range" min="-60" max="12" step="0.1" value="0"></label>
+          <label class="mix-control" for="stereo-crossover-high-pan-left"><span>Left input · pan</span><output for="stereo-crossover-high-pan-left">−100%</output><input id="stereo-crossover-high-pan-left" data-exact-scale="100" type="range" min="-1" max="1" step="0.01" value="-1"></label>
+          <label class="mix-control" for="stereo-crossover-high-level-right-db"><span>Right input · level</span><output for="stereo-crossover-high-level-right-db">0.0 dB</output><input id="stereo-crossover-high-level-right-db" type="range" min="-60" max="12" step="0.1" value="0"></label>
+          <label class="mix-control" for="stereo-crossover-high-pan-right"><span>Right input · pan</span><output for="stereo-crossover-high-pan-right">100%</output><input id="stereo-crossover-high-pan-right" data-exact-scale="100" type="range" min="-1" max="1" step="0.01" value="1"></label>
+        </div>
+        <div id="xvr-mix" class="gain-controls" hidden>
+          <label class="mix-control" for="stereo-crossover-level-db"><span>Level</span><output for="stereo-crossover-level-db">0.0 dB</output><input id="stereo-crossover-level-db" type="range" min="-60" max="12" step="0.1" value="0"></label>
+          <label class="mix-control" for="stereo-crossover-balance"><span>Balance</span><output for="stereo-crossover-balance">0%</output><input id="stereo-crossover-balance" data-exact-scale="100" type="range" min="-1" max="1" step="0.01" value="0"></label>
+        </div>
+        <details><summary>How to route the bands</summary>
+          <p>Pan each input separately within Low and High. Enter −100 for left, 0 for center or 100 for right. Balance attenuates the opposite output after both bands are combined.</p>
+          <p class="hint">The November 2026 Fractal Audio Blocks Guide documents XVR as a two-way stereo fourth-order Linkwitz–Reilly split, with Frequency at 40–800 Hz and a ×1/×10 multiplier (400 Hz–8 kHz at ×10), plus separate Lo/Hi left/right levels and pans and Mix-page Level, Balance, Bypass, and Bypass Mode. The guide publishes no frequency default. TabletFX’s base range is a separate project choice of 20–2,000 Hz (up to 20 kHz at ×10), with a 500 Hz project default; its controls, ranges, and DSP are project-authored, with no Fractal DSP/settings parity claim. The guide covers the FM9 family; checked firmware v12.0 (2026-07-07) names FM9 Original and FM9 Turbo, not Mark II Turbo. Exact Mark II Turbo applicability remains qualified. <a href="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" target="_blank" rel="noreferrer">Fractal Audio Blocks Guide · November 2026</a>.</p>
+        </details>
       </div>
       <div id="tzf-editor" class="effect-parameter-group paged-editor" aria-label="Through-Zero Flanger">
         <h3>Through-Zero Flanger</h3>

@@ -2296,11 +2296,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       Number(parameters.levelDb),
       Number(parameters.balance),
     ];
-    const pointer = this.module._malloc(values.length * Float32Array.BYTES_PER_ELEMENT);
-    if (!pointer) return;
-    this.module.HEAPF32.set(values, pointer >>> 2);
-    this.module._tf_chain_set_stereo_crossover(this.chain, pointer);
-    this.module._free(pointer);
+    this.xvrBuffer ||= this.module._malloc(12 * Float32Array.BYTES_PER_ELEMENT);
+    if (!this.xvrBuffer) throw new Error("Could not allocate crossover settings.");
+    this.module.HEAPF32.set(values, this.xvrBuffer >>> 2);
+    this.module._tf_chain_set_stereo_crossover(this.chain, this.xvrBuffer);
   }
 
   loadConvolutionIR(message) {
@@ -3568,6 +3567,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     if (message.type === "dispose") {
       this.active = false;
       this.disposed = true;
+      if (this.xvrBuffer) {
+        this.module._free(this.xvrBuffer);
+        this.xvrBuffer = 0;
+      }
       if (this.octoBuffer) {
         this.module._free(this.octoBuffer);
         this.octoBuffer = 0;
@@ -6782,6 +6785,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       });
     } else if (message.type === "stereo-crossover" && this.ready) {
       this.configureStereoCrossover(message.value);
+      if (this.captureControl) {
+        this.port.postMessage({ type: "xvr-edit", value: message.value.balance, settings: Object.values(message.value), offset: this.captureOffset });
+      }
     } else if (message.type === "convolution-reverb" && this.ready) {
       this.module._tf_chain_set_convolution_reverb(this.chain, ...message.value);
       if (this.captureControl) {

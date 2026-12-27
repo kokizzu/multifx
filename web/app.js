@@ -16334,7 +16334,8 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="82"]') ? "#octo-editor" :
     row?.querySelector('input[data-effect="83"]') ? "#am-editor" :
     row?.querySelector('input[data-effect="84"]') ? "#tape-editor" :
-    row?.querySelector('input[data-effect="85"]') ? "#ofuzz-editor" : null;
+    row?.querySelector('input[data-effect="85"]') ? "#ofuzz-editor" :
+    row?.querySelector('input[data-effect="86"]') ? "#xvr-editor" : null;
   if (pagedEditor) {
     for (const control of document.querySelector(pagedEditor).querySelectorAll("select, input[type=range]")) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -16765,6 +16766,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 80) showSlicerPage(document.querySelector("#merc-editor .editor-pages button"));
   if (effectIndex === 81) showSlicerPage(document.querySelector("#tzf-editor .editor-pages button"));
   if (effectIndex === 84) showSlicerPage(document.querySelector("#tape-editor .editor-pages button"));
+  if (effectIndex === 86) showSlicerPage(document.querySelector("#xvr-editor .editor-pages button"));
   if (effectIndex === 22) {
     showSlicerPage(document.querySelector("#poly-pitch-editor .editor-pages button"));
     syncPolyPitchEditor();
@@ -25392,7 +25394,7 @@ for (const control of Object.values(dattorroReverbControls)) {
 }
 updateDattorroReverb();
 
-function updateStereoCrossover() {
+function updateStereoCrossover(event) {
   const values = {
     frequencyHz: Number(stereoCrossoverControls.frequencyHz.value),
     frequencyMultiplier: stereoCrossoverControls.frequencyMultiplier.value,
@@ -25407,7 +25409,13 @@ function updateStereoCrossover() {
     levelDb: Number(stereoCrossoverControls.levelDb.value),
     balance: Number(stereoCrossoverControls.balance.value),
   };
+  const changed = Object.keys(values).some(key => values[key] !== DEFAULT_PARAMETERS.stereoCrossover[key]);
   DEFAULT_PARAMETERS.stereoCrossover = values;
+  const requested = values.frequencyHz * (values.frequencyMultiplier === "x10" ? 10 : 1);
+  const split = Math.min(requested, 20000, 0.45 * (audioContext?.sampleRate ?? 48000));
+  document.getElementById("xvr-status").textContent =
+    "Split " + split + " Hz" + (requested > split ? " (limited)" : "") +
+    " · Output " + values.levelDb.toFixed(1) + " dB";
   stereoCrossoverControls.frequencyHz.parentElement.querySelector("output").value =
     `${Math.round(values.frequencyHz)} Hz`;
   for (const key of [
@@ -25418,9 +25426,9 @@ function updateStereoCrossover() {
   }
   for (const key of ["lowPanLeft", "highPanLeft", "lowPanRight", "highPanRight", "balance"]) {
     stereoCrossoverControls[key].parentElement.querySelector("output").value =
-      `${Math.round(values[key] * 100)}%`;
+      values[key] === 0 ? "Center" : `${values[key] < 0 ? "L" : "R"} ${Math.round(Math.abs(values[key]) * 100)}%`;
   }
-  if (workletNode) {
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "stereo-crossover", value: values });
   }
 }
@@ -82584,6 +82592,88 @@ async function runOfuzzRigReview() {
   }
 }
 
+async function runXvrRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="crossover"] input[data-effect="86"]');
+    const c = stereoCrossoverControls;
+    if (!box || box.checked || Object.values(DEFAULT_PARAMETERS.stereoCrossover).join() !== "500,x1,0,0,0,0,-1,-1,1,1,0,0")
+      throw new Error("Crossover defaults.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="86"]').click();
+    if (!rigEditor.contains(c.frequencyHz) || document.activeElement !== c.frequencyHz) throw new Error("Missing inline crossover.");
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, field, params, dry, samples } = review;
+    const fields = Object.values(c).filter(control => control.type === "range").map(field);
+    const status = document.getElementById("xvr-status");
+    const page = name => {
+      const button = rigEditor.querySelector('[aria-controls="xvr-' + name + '"]');
+      button.click();
+      if (button.offsetHeight < 44 || fields.some(f => !f || (f.offsetWidth && f.offsetHeight < 44)) ||
+          rigEditor.scrollWidth > rigEditor.clientWidth + 1) throw new Error("Crossover layout " + name);
+      const visible = rigEditor.querySelectorAll("#xvr-editor .gain-controls");
+      for (const panel of visible) {
+        if (Boolean(panel.offsetWidth) !== (panel.id === "xvr-" + name)) throw new Error("Overlapping crossover pages.");
+      }
+    };
+    page("split");
+    enter(c.frequencyHz, "120");
+    c.frequencyMultiplier.value = "x10";
+    c.frequencyMultiplier.dispatchEvent(new Event("change", { bubbles: true }));
+    if (!status.textContent.includes("1200 Hz")) throw new Error("Missing effective split.");
+    page("low");
+    enter(c.lowLevelLeftDb, "-3");
+    enter(c.lowLevelRightDb, "-6");
+    enter(c.lowPanRight, "-100");
+    page("high");
+    enter(c.highLevelLeftDb, "-9");
+    enter(c.highLevelRightDb, "-4");
+    enter(c.highPanLeft, "100");
+    page("mix");
+    enter(c.levelDb, "-2");
+    const applied = live ? waitForWorkletState("xvr-edit", 0.25) : null;
+    enter(c.balance, "25");
+    const expected = "120,x10,-3,-6,-9,-4,-1,1,-1,1,-2,0.25";
+    if (Object.values(DEFAULT_PARAMETERS.stereoCrossover).join() !== expected) throw new Error("Incorrect crossover units.");
+    const metrics = {};
+    await checkRigRepeats(review, applied, metrics, 86, expected);
+    if (live) {
+      const { offset } = await applied;
+      // Two cascaded Butterworth sections per band, direct form I reference.
+      const k = Math.tan(Math.PI * 1200 / audioContext.sampleRate);
+      const norm = 1 / (1 + Math.SQRT2 * k + k*k);
+      const section = high => {
+        const b = (high ? 1 : k*k) * norm;
+        let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+        return x => {
+          const y = b * (x + (high ? -2 : 2) * x1 + x2) -
+            norm * (2 * (k*k - 1) * y1 + (1 - Math.SQRT2*k + k*k) * y2);
+          x2 = x1; x1 = x; y2 = y1; y1 = y;
+          return y;
+        };
+      };
+      const gain = db => 10 ** (db / 20);
+      const errors = [0, 0];
+      for (const band of [0, 1]) {
+        const first = section(band), second = section(band);
+        for (let i = offset; i < offset + 96000; i += 2) {
+          const mono = dry[i] * gain(band ? -9 : -3) + dry[i+1] * gain(band ? -4 : -6);
+          const reference = second(first(mono)) * gain(-2) * (band ? 1 : 0.75);
+          if (i >= offset + 4096) errors[band] = Math.max(errors[band], Math.abs(samples[i+band] - reference));
+        }
+      }
+      if (!errors.every(error => error < 0.00001)) throw new Error("LR4 output errors " + errors);
+      Object.assign(metrics, { errors, bytes: effectMemory[86], bypass: await checkRigLiveBypass(review, 86) });
+    } else if (!params.has("mix")) page(params.has("low") ? "low" : params.has("high") ? "high" : "split");
+    await finishRigAudioReview(review, applied, expected, 86, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -88461,6 +88551,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-xvr") {
+  void runXvrRigReview();
 } else if (selftestMode === "rig-ofuzz") {
   void runOfuzzRigReview();
 } else if (selftestMode === "rig-tape") {
