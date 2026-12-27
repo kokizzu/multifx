@@ -127,6 +127,29 @@ void test_gain() {
     require(std::abs(samples[1] + expected) < 1.0e-5F, "gain stereo channel mismatch");
 }
 
+void test_soft_drive_live_edits() {
+    tabletfx::SoftDrive drive(3.0F);
+    std::array<float, 24> audio;
+    audio.fill(0.25F);
+    const auto before = allocation_count.load(std::memory_order_relaxed);
+    drive.ramp_drive(1.0F, 4);
+    drive.process(std::span(audio).first(4), 2);
+    drive.ramp_drive(1.0F, 4); // Duplicate change must not restart the ramp.
+    drive.process(std::span(audio).subspan(4, 6), 2);
+    drive.ramp_drive(5.0F, 4);
+    drive.process(std::span(audio).subspan(10, 4), 2);
+    drive.ramp_drive(1.0F, 4); // Retarget from the audible 3x.
+    drive.process(std::span(audio).subspan(14), 2);
+    const auto after = allocation_count.load(std::memory_order_relaxed);
+    require(after == before, "live drive edit allocated");
+    constexpr float gains[] = {2.5F, 2, 1.5F, 1, 1, 2, 3, 2.5F, 2, 1.5F, 1, 1};
+    for (std::size_t i = 0; i < audio.size(); ++i) {
+        const float gain = gains[i / 2];
+        const float expected = gain == 1 ? 0.25F : std::tanh(0.25F * gain) / std::tanh(gain);
+        require(std::abs(audio[i] - expected) < 1e-6F, "incorrect stereo drive ramp");
+    }
+}
+
 void test_gate_and_drive_are_finite() {
     tabletfx::NoiseGate gate(48000.0F, -45.0F, -72.0F, 1.0F, 50.0F);
     tabletfx::SoftDrive drive(4.0F);
@@ -926,6 +949,7 @@ void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); 
 int main() {
     try {
         test_gain();
+        test_soft_drive_live_edits();
         test_gate_and_drive_are_finite();
         test_delay_impulse_position();
         test_effect_processing_allocates_nothing();

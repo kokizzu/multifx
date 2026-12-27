@@ -2958,6 +2958,8 @@ const highGainLevel = document.querySelector("#high-gain-level-db");
 const highGainLevelValue = document.querySelector("#high-gain-level-value");
 const highGainMix = document.querySelector("#high-gain-mix");
 const highGainMixValue = document.querySelector("#high-gain-mix-value");
+const softDrive = document.getElementById("soft-drive");
+const softDriveValue = document.getElementById("soft-drive-value");
 const roundFuzzAmount = document.querySelector("#round-fuzz-amount");
 const roundFuzzAmountValue = document.querySelector("#round-fuzz-amount-value");
 const roundFuzzLevel = document.querySelector("#round-fuzz-level-db");
@@ -16173,6 +16175,10 @@ function* activeRigParameters(row) {
     yield { control: pedalCompressorSidechainSourceControl, key: "detector", kind: "choice" };
     return;
   }
+  if (row?.querySelector('input[data-effect="14"]')) {
+    yield { control: softDrive, key: "drive" };
+    return;
+  }
   if (row?.querySelector('input[data-effect="13"]')) {
     for (const control of [roundFuzzAmount, roundFuzzLevel, roundFuzzMix]) yield { control, key: control.id };
     return;
@@ -24838,6 +24844,16 @@ for (const control of manualThruZeroFlangerControls) {
   control.addEventListener("change", updateManualThruZeroFlanger);
 }
 updateManualThruZeroFlanger();
+
+function updateSoftDrive() {
+  const value = Number(softDrive.value);
+  softDriveValue.value = value.toFixed(1) + "×";
+  if (DEFAULT_PARAMETERS.drive === value) return;
+  DEFAULT_PARAMETERS.drive = value;
+  if (workletNode) workletNode.port.postMessage({ type: "soft-drive", value });
+}
+softDrive.addEventListener("input", updateSoftDrive);
+softDrive.addEventListener("change", updateSoftDrive);
 
 function updateRoundFuzz() {
   const values = [Number(roundFuzzAmount.value), Number(roundFuzzLevel.value),
@@ -79362,6 +79378,55 @@ async function runHighGainRigReview() {
   }
 }
 
+async function runSoftDriveRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="drive"] input[data-effect="14"]');
+    if (!box || box.checked || DEFAULT_PARAMETERS.drive !== 3) throw new Error("Soft Drive defaults changed.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="14"]').click();
+    const control = document.getElementById("soft-drive");
+    const field = activeRigExactValueControls.get(control);
+    if (!control || !rigEditor.contains(control) || document.activeElement !== control ||
+        !field?.getAttribute("aria-label") || field.value !== "3" || field.offsetHeight < 44 ||
+        control.offsetHeight < 44 || rigEditor.scrollWidth > rigEditor.clientWidth + 1) throw new Error("Missing accessible Soft Drive editor.");
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, params, counts, inputCounts, dry, samples } = review;
+    const clean = live ? waitForWorkletState("soft-drive-edit", 1) : null;
+    enter(control, "0");
+    if (DEFAULT_PARAMETERS.drive !== 1 || field.value !== "1") throw new Error("Dry clamp failed.");
+    if (live) await waitForCapture(counts, (await clean).offset + 4096);
+    const driven = live ? waitForWorkletState("soft-drive-edit", 6.5) : null;
+    enter(control, "6.5");
+    if (DEFAULT_PARAMETERS.drive !== 6.5 || softDriveValue.value !== "6.5×") throw new Error("Drive readout failed.");
+    if (live) {
+      const ramp = Math.ceil(audioContext.sampleRate / 100);
+      for (const [ack, from, to] of [[await clean, 3, 1], [await driven, 1, 6.5]]) {
+        await waitForCapture(counts, ack.offset + 4096);
+        await waitForCapture(inputCounts, ack.offset + 4096);
+        for (const channel of [0, 1]) {
+          let error = 0, change = 0;
+          for (let frame = -256; frame < 2048; frame++) {
+            const i = ack.offset + 2 * frame + channel;
+            const gain = from + (to - from) * Math.max(0, Math.min(1, (frame + 1) / ramp));
+            const wet = Math.min(1, (gain - 1) * 10);
+            const clipped = Math.tanh(dry[i] * gain) / Math.tanh(gain);
+            const delta = wet * (clipped - dry[i]);
+            change = Math.max(change, Math.abs(delta));
+            error = Math.max(error, Math.abs(samples[i] - dry[i] - delta));
+          }
+          if (!(change > 1e-5 && error < 1e-4)) throw new Error(`Soft Drive ${to}× channel ${channel} error ${error}, change ${change}`);
+        }
+      }
+    } else if (params.has("dry")) enter(control, "1");
+    await finishRigAudioReview(review, driven, String(DEFAULT_PARAMETERS.drive), 14, [field]);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runDriveRigReview(model) {
   testResult.hidden = false;
   try {
@@ -79558,7 +79623,7 @@ async function runInlineRigReview() {
       if (!enabled) check(id).click();
       mapped++;
     }
-    if (mapped < 48) throw new Error("Missing mapped editor coverage.");
+    if (mapped < 49) throw new Error("Missing mapped editor coverage.");
     for (const id of [123, 126]) if (!check(id).checked) check(id).click();
     block(126).click();
     const dock = document.querySelector("#rig-editor");
@@ -82274,6 +82339,8 @@ if (selftestMode === "practice-position") {
   });
 } else if (selftestMode === "rig-high-gain") {
   void runHighGainRigReview();
+} else if (selftestMode === "rig-soft-drive") {
+  void runSoftDriveRigReview();
 } else if (selftestMode === "rig-round-fuzz") {
   void runDriveRigReview("roundFuzz");
 } else if (selftestMode === "rig-mid-overdrive") {

@@ -128,6 +128,10 @@ web-test-rig-small-hall: web-js-check
 web-test-rig-large-hall: web-js-check
 	$(PYTHON) scripts/web.py test-rig-large-hall
 
+.PHONY: web-test-rig-soft-drive
+web-test-rig-soft-drive: web-js-check
+	$(PYTHON) scripts/web.py test-rig-soft-drive
+
 .PHONY: web-test-rig-round-fuzz
 web-test-rig-round-fuzz: web-js-check
 	$(PYTHON) scripts/web.py test-rig-round-fuzz

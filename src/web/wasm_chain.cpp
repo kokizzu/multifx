@@ -3471,6 +3471,11 @@ public:
         return true;
     }
 
+    void edit_drive(float drive) noexcept {
+        auto* effect = static_cast<tabletfx::SoftDrive*>(effects_[14].effect.get());
+        effect->ramp_drive(drive, effects_[14].enabled ? (sample_rate_ + 99U) / 100U : 0U);
+    }
+
     void configure_drive(float drive) noexcept {
         static_cast<tabletfx::SoftDrive*>(effects_[14].effect.get())->set_drive(drive);
     }
@@ -12191,6 +12196,10 @@ TABLETFX_WASM_EXPORT void tf_chain_set_round_fuzz(
     if (opaque != nullptr) {
         as_chain(opaque)->configure_round_fuzz(fuzz, level_db, mix);
     }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_edit_drive(void* opaque, float drive) noexcept {
+    if (opaque != nullptr) as_chain(opaque)->edit_drive(drive);
 }
 
 TABLETFX_WASM_EXPORT void tf_chain_set_drive(void* opaque, float drive) noexcept {

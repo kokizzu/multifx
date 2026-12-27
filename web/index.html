@@ -3350,6 +3350,16 @@
         <p class="hint">The same guide says LFO Quantize turns a smooth LFO into flat stages similar to sample-and-hold, but does not publish a step-count range, default, or phase-bin mapping; exact FM9 Mark II Turbo applicability is unverified. This project-authored selector defaults Off and offers 2–16 phase bins only in Auto mode; one step is omitted because it normalizes to Off in the project DSP. No extra delay storage or fixed latency is added, and Fractal settings, DSP use, and sound parity are not claimed.</p>
         <p class="hint">Square uses a fixed project-authored 50% duty cycle. The November 2026 Fractal Blocks Guide warns sharp Square LFO transitions can click or pop without damping; lower this project LFO High Cut below its 50 Hz bypass setting to round the edges. Sine remains the default. No Fractal parameter or DSP parity is claimed.</p>
       </div>
+      <section id="soft-drive-editor" class="effect-parameter-group paged-editor" aria-labelledby="soft-drive-title">
+        <h3 id="soft-drive-title">Soft Drive</h3>
+        <div class="gain-controls">
+          <label class="mix-control" for="soft-drive">
+            <span>Drive</span><output id="soft-drive-value" for="soft-drive">3.0×</output>
+            <input id="soft-drive" type="range" min="1" max="20" step="0.1" value="3">
+          </label>
+        </div>
+        <p class="hint">1× leaves the signal clean. Raise Drive for more saturation. Start low as quiet notes get louder.</p>
+      </section>
       <section id="round-fuzz-editor" class="effect-parameter-group paged-editor" aria-labelledby="round-fuzz-title">
         <h3 id="round-fuzz-title">Round Fuzz</h3>
         <div class="gain-controls" aria-label="Round fuzz controls">

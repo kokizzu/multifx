@@ -209,11 +209,15 @@ public:
     [[nodiscard]] std::string_view id() const noexcept override { return "soft-drive"; }
     [[nodiscard]] std::size_t memory_bytes() const noexcept override { return sizeof(*this); }
     void set_drive(float drive) noexcept;
+    void ramp_drive(float drive, std::uint32_t frames) noexcept;
     void process(std::span<float> interleaved, std::uint16_t channels) noexcept override;
 
 private:
     float drive_;
     float normalization_;
+    float target_ = 1.0F;
+    float step_ = 0.0F;
+    std::uint32_t remaining_ = 0;
 };
 
 inline constexpr std::size_t maximum_delay_taps = 4;

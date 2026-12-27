@@ -253,14 +253,34 @@ SoftDrive::SoftDrive(float drive) noexcept : drive_(1.0F), normalization_(1.0F) 
 }
 
 void SoftDrive::set_drive(float drive) noexcept {
-    drive_ = std::clamp(drive, 1.0F, 20.0F);
+    drive_ = target_ = std::isfinite(drive) ? std::clamp(drive, 1.0F, 20.0F) : 1.0F;
+    remaining_ = 0;
     normalization_ = std::tanh(drive_);
 }
 
+void SoftDrive::ramp_drive(float drive, std::uint32_t frames) noexcept {
+    if (!frames) return set_drive(drive);
+    if (!std::isfinite(drive)) return;
+    drive = std::clamp(drive, 1.0F, 20.0F);
+    if (drive == target_) return;
+    target_ = drive;
+    remaining_ = frames;
+    step_ = (target_ - drive_) / static_cast<float>(frames);
+}
+
 void SoftDrive::process(std::span<float> interleaved, std::uint16_t channels) noexcept {
-    if (channels == 0 || drive_ <= 1.0001F) {
-        return;
+    if (!channels) return;
+    while (remaining_ && interleaved.size() >= channels) {
+        drive_ = --remaining_ ? drive_ + step_ : target_;
+        normalization_ = std::tanh(drive_);
+        // The 1x setting is true dry. Ease into the first 0.1x slider step.
+        const float wet = std::clamp((drive_ - 1.0F) * 10.0F, 0.0F, 1.0F);
+        for (float& sample : interleaved.first(channels)) {
+            sample += wet * (std::tanh(sample * drive_) / normalization_ - sample);
+        }
+        interleaved = interleaved.subspan(channels);
     }
+    if (drive_ <= 1.0001F) return;
     for (float& sample : interleaved) {
         sample = std::tanh(sample * drive_) / normalization_;
     }
