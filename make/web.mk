@@ -128,6 +128,10 @@ web-test-rig-small-hall: web-js-check
 web-test-rig-large-hall: web-js-check
 	$(PYTHON) scripts/web.py test-rig-large-hall
 
+.PHONY: web-test-rig-overdrive
+web-test-rig-overdrive: web-js-check
+	$(PYTHON) scripts/web.py test-rig-overdrive
+
 .PHONY: web-test-rig-boost
 web-test-rig-boost: web-js-check
 	$(PYTHON) scripts/web.py test-rig-boost

@@ -16173,6 +16173,10 @@ function* activeRigParameters(row) {
     yield { control: pedalCompressorSidechainSourceControl, key: "detector", kind: "choice" };
     return;
   }
+  if (row?.querySelector('input[data-effect="10"]')) {
+    for (const control of [overdriveDrive, overdriveLevel, overdriveMix]) yield { control, key: control.id };
+    return;
+  }
   if (row?.querySelector('input[data-effect="9"]')) {
     yield { control: cleanBoost, key: "gain_db" };
     yield { control: cleanBoostVoiceControl, key: "comparison", kind: "choice" };
@@ -79253,6 +79257,78 @@ async function runHallRigReview({ id, name, controls, defaults, edits, expected,
   }
 }
 
+async function startIsolatedRigReview(box) {
+  for (const control of effectsList.querySelectorAll("input[data-effect]:checked")) {
+    if (control !== box) control.click();
+  }
+  // MUTE FX IN at Plex's default 25% mix scales dry even when bypassed.
+  const plexBypass = document.getElementById("plex-delay-bypass-mode");
+  plexBypass.value = "0";
+  plexBypass.dispatchEvent(new Event("change", { bubbles: true }));
+  const dry = new Float32Array(new SharedArrayBuffer(48000 * 2 * 4 * 4));
+  const inputCounts = new Int32Array(new SharedArrayBuffer(8));
+  const review = await startRigAudioReview({
+    captureInputBuffer: dry.buffer, captureInputControl: inputCounts.buffer,
+  });
+  return { ...review, dry, inputCounts };
+}
+
+async function runOverdriveRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="drive"] input[data-effect="10"]');
+    if (!box || box.checked || DEFAULT_PARAMETERS.overdrive.join() !== "0.15,-3,0.35") throw new Error("Overdrive defaults changed.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="10"]').click();
+    const controls = [overdriveDrive, overdriveLevel, overdriveMix];
+    const fields = controls.map(control => activeRigExactValueControls.get(control));
+    if (!rigEditor.contains(overdriveDrive) || document.activeElement !== overdriveDrive ||
+        fields.some(field => !field?.offsetWidth || !field.getAttribute("aria-label")) ||
+        fields.map(field => field.value).join() !== "0.15,-3,35") throw new Error("Missing overdrive editor or wrong units.");
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, params, counts, inputCounts, dry, samples } = review;
+    enter(overdriveDrive, "0.7");
+    enter(overdriveLevel, "-4.5");
+    const dryApplied = live ? waitForWorkletState("overdrive-edit", 0) : null;
+    enter(overdriveMix, "0");
+    if (DEFAULT_PARAMETERS.overdrive.join() !== "0.5,-4.5,0") throw new Error("Drive clamp or dry mix failed.");
+    if (live) await waitForCapture(counts, (await dryApplied).offset + 4096);
+    const applied = live ? waitForWorkletState("overdrive-edit", 0.62) : null;
+    enter(overdriveMix, "62");
+    if (overdriveMixValue.value !== "62%" || overdriveLevelValue.value !== "-4.5 dB" ||
+        DEFAULT_PARAMETERS.overdrive.join() !== "0.5,-4.5,0.62") throw new Error("Overdrive readouts diverged.");
+    if (live) {
+      const { offset } = await applied;
+      await waitForCapture(counts, offset + 4096);
+      await waitForCapture(inputCounts, offset + 4096);
+      const ramp = Math.ceil(audioContext.sampleRate * 0.01);
+      for (const channel of [0, 1]) {
+        let error = 0;
+        let wetChange = 0;
+        for (let frame = -512; frame < 2048; frame++) {
+          const i = offset + 2 * frame + channel;
+          const x = dry[i] * 4;
+          const clip = Math.abs(x) >= 3 ? Math.sign(x) : x * (27 + x*x) / (27 + 9*x*x);
+          const mix = 0.62 * Math.max(0, Math.min(1, (frame + 1) / ramp));
+          const delta = (clip - dry[i]) * mix;
+          const expected = (dry[i] + delta) * 10 ** (-4.5 / 20);
+          wetChange = Math.max(wetChange, Math.abs(delta));
+          error = Math.max(error, Math.abs(samples[i] - expected));
+        }
+        if (!(wetChange > 1e-5 && error < 1e-5)) throw new Error(`Overdrive channel ${channel} error ${error}, change ${wetChange}`);
+      }
+    }
+    if (!live && params.has("dry")) enter(overdriveMix, "0");
+    if (rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+        [...controls, ...fields].some(input => input.offsetHeight < 44)) throw new Error("Overdrive layout failed.");
+    await finishRigAudioReview(review, applied, DEFAULT_PARAMETERS.overdrive.join(), 10, fields);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runBoostRigReview() {
   testResult.hidden = false;
   try {
@@ -79285,19 +79361,8 @@ async function runBoostRigReview() {
     await loadSelectedEffectScene(scene);
     verify(12);
     unity.click();
-    // Isolate the boost for a sample-aligned gain check, including both stereo channels.
-    for (const control of effectsList.querySelectorAll("input[data-effect]:checked")) {
-      if (control !== box) control.click();
-    }
-    // MUTE FX IN at Plex's default 25% mix scales dry even when bypassed.
-    const plexBypass = document.getElementById("plex-delay-bypass-mode");
-    plexBypass.value = "0";
-    plexBypass.dispatchEvent(new Event("change", { bubbles: true }));
-    const dry = new Float32Array(new SharedArrayBuffer(48000 * 2 * 4 * 4));
-    const inputCounts = new Int32Array(new SharedArrayBuffer(8));
-    const review = await startRigAudioReview({
-      captureInputBuffer: dry.buffer, captureInputControl: inputCounts.buffer,
-    });
+    const review = await startIsolatedRigReview(box);
+    const { dry, inputCounts } = review;
     const { params, live, enter } = review;
     const applied = live ? waitForWorkletState("boost-edit", 5.5) : null;
     enter(cleanBoost, "5.4");
@@ -79372,7 +79437,7 @@ async function runInlineRigReview() {
       if (!enabled) check(id).click();
       mapped++;
     }
-    if (mapped < 44) throw new Error("Missing mapped editor coverage.");
+    if (mapped < 45) throw new Error("Missing mapped editor coverage.");
     for (const id of [123, 126]) if (!check(id).checked) check(id).click();
     block(126).click();
     const dock = document.querySelector("#rig-editor");
@@ -82086,6 +82151,8 @@ if (selftestMode === "practice-position") {
     defaults: "0.28,6.5,1,0.74,0.23,0.2,-1.5,-0.5,0", edits: ["39", "9.6", "1.25", "81", "0.38", "34", "-4.5", "2.5"],
     expected: "0.39,9.6,1.25,0.81,0.38,0.34,-4.5,2.5,1", dwellText: "1.25×",
   });
+} else if (selftestMode === "rig-overdrive") {
+  void runOverdriveRigReview();
 } else if (selftestMode === "rig-boost") {
   void runBoostRigReview();
 } else if (selftestMode === "rig-inline") {

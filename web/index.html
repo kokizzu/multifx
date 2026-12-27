@@ -3045,20 +3045,24 @@
           <p class="hint">ToneGrid recommends +1 dB. Multifx starts at unity (0 dB). The comparison choices and manual gain control set the same boost, from 0 to 24 dB in 0.5 dB steps.</p>
         </details>
       </section>
-      <div class="gain-controls" aria-label="Transparent overdrive controls">
-        <label class="mix-control" for="overdrive-drive">
-          <span>Overdrive drive</span><output id="overdrive-drive-value" for="overdrive-drive">0.15</output>
-          <input id="overdrive-drive" type="range" min="0" max="0.5" step="0.01" value="0.15">
-        </label>
-        <label class="mix-control" for="overdrive-level-db">
-          <span>Overdrive level</span><output id="overdrive-level-value" for="overdrive-level-db">−3.0 dB</output>
-          <input id="overdrive-level-db" type="range" min="-24" max="12" step="0.5" value="-3">
-        </label>
-        <label class="mix-control" for="overdrive-mix">
-          <span>Overdrive mix</span><output id="overdrive-mix-value" for="overdrive-mix">35%</output>
-          <input id="overdrive-mix" type="range" min="0" max="1" step="0.01" value="0.35">
-        </label>
-      </div>
+      <section id="overdrive-editor" class="effect-parameter-group paged-editor" aria-labelledby="overdrive-title">
+        <h3 id="overdrive-title">Transparent Overdrive</h3>
+        <div class="gain-controls" aria-label="Transparent overdrive controls">
+          <label class="mix-control" for="overdrive-drive">
+            <span>Drive</span><output id="overdrive-drive-value" for="overdrive-drive">0.15</output>
+            <input id="overdrive-drive" type="range" min="0" max="0.5" step="0.01" value="0.15">
+          </label>
+          <label class="mix-control" for="overdrive-level-db">
+            <span>Level</span><output id="overdrive-level-value" for="overdrive-level-db">−3.0 dB</output>
+            <input id="overdrive-level-db" type="range" min="-24" max="12" step="0.5" value="-3">
+          </label>
+          <label class="mix-control" for="overdrive-mix">
+            <span>Mix</span><output id="overdrive-mix-value" for="overdrive-mix">35%</output>
+            <input id="overdrive-mix" data-exact-scale="100" type="range" min="0" max="1" step="0.01" value="0.35">
+          </label>
+        </div>
+        <p class="hint">Level adjusts the whole blend, including the dry signal at 0% Mix.</p>
+      </section>
       <div class="gain-controls" aria-label="Mid-focused overdrive controls">
         <label class="mix-control" for="mid-overdrive-drive">
           <span>Mid overdrive drive</span><output id="mid-overdrive-drive-value" for="mid-overdrive-drive">0.18</output>

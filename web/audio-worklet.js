@@ -6365,6 +6365,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       }
     } else if (message.type === "overdrive" && this.ready) {
       this.module._tf_chain_set_overdrive(this.chain, ...message.value);
+      if (this.captureControl) {
+        this.port.postMessage({ type: "overdrive-edit", value: message.value[2],
+          settings: message.value, offset: this.captureOffset });
+      }
     } else if (message.type === "mid-overdrive" && this.ready) {
       this.module._tf_chain_set_mid_overdrive(this.chain, ...message.value);
     } else if (message.type === "high-gain-distortion" && this.ready) {
