@@ -6139,6 +6139,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       }
     } else if (message.type === "porta-preamp" && this.ready) {
       this.module._tf_chain_set_porta_preamp(this.chain, ...message.value);
+      if (this.captureControl) {
+        this.port.postMessage({ type: "porta-edit", value: message.value[4], settings: message.value, offset: this.captureOffset });
+      }
     } else if (message.type === "pitch-sequence" && this.ready) {
       this.configurePitchSequence(message.value);
     } else if (message.type === "poly-sustain" && this.ready) {

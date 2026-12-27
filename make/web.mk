@@ -249,6 +249,10 @@ web-test-rig-enhancer: web-js-check
 web-test-rig-resonant-delay: web-js-check
 	$(PYTHON) scripts/web.py test-rig-resonant-delay
 
+.PHONY: web-test-rig-porta
+web-test-rig-porta: web-js-check
+	$(PYTHON) scripts/web.py test-rig-porta
+
 .PHONY: web-test-rig-multidelay
 web-test-rig-multidelay: web-js-check
 	$(PYTHON) scripts/web.py test-rig-multidelay

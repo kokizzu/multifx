@@ -456,7 +456,7 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .delay-editor select { padding: 0 6px; }
 #poly-pitch-editor [hidden] { display: none; }
 :is(#room-editor, #hall-editor, #plate-editor, #spring-editor, #filtered-editor, #sweep-editor, #dimension-editor, #triple-editor, #fourband-editor, #diatonic-editor, #arp-editor, #mono-editor, #note-editor, #grain-editor, #pitch-feedback-editor, #sustain-editor, #shimmer-editor, #convolution-editor, #five-eq-editor, :is(#phrase-editor, #shuffle-editor, #tentap-editor, #autopan-editor, #mega-editor), #enhancer-editor, #resonant-delay-editor, #harmonic-editor, #autoswell-editor, #shuffle-editor) .gain-controls { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
-#tentap-effective, #autopan-effective, #mega-status, #deesser-effective, #dual-route, #vibe-effective, #md-status { color: #87e6ce; margin: 8px 0; }
+#tentap-effective, #autopan-effective, #mega-status, #deesser-effective, #dual-route, #vibe-effective, #md-status, #porta-status { color: #87e6ce; margin: 8px 0; }
 #md-editor .editor-pages { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 #md-editor .editor-pages button { white-space: pre-line; min-height: 46px; padding: 2px; }
 #md-editor :is(.gain-controls, .mix-control, details) { min-width: 0; }

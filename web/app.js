@@ -7725,27 +7725,9 @@ async function runPortaBox424BrowserSmokeTest(reference, captureView, captureBuf
     checkbox.checked = enabled;
     workletNode.port.postMessage({ type: "enable", index: 142, value: enabled });
   };
-  let captureResetToken = 0;
-  const resetWorkletForCapture = () => new Promise((resolve, reject) => {
-    const token = ++captureResetToken;
-    const timeout = setTimeout(() => {
-      workletNode.port.removeEventListener("message", onResetApplied);
-      reject(new Error("Timed out waiting for the audio worklet reset acknowledgement."));
-    }, 2000);
-    const onResetApplied = (event) => {
-      if (event.data?.type !== "capture-reset-applied" || event.data.token !== token) return;
-      clearTimeout(timeout);
-      workletNode.port.removeEventListener("message", onResetApplied);
-      resolve();
-    };
-    workletNode.port.addEventListener("message", onResetApplied);
-    workletNode.port.postMessage({ type: "reset" });
-    workletNode.port.postMessage({ type: "capture-reset", token });
-  });
   const capture = async (label) => {
-    await resetWorkletForCapture();
-    Atomics.store(captureView, 0, 0);
-    Atomics.store(captureView, 1, 0);
+    // Ignore silent render quanta between Play and the first frame of the DI.
+    await waitForBrowserSmokeCaptureReset(captureView);
     playbackOffset = 0;
     playButton.click();
     await Promise.race([
@@ -16346,7 +16328,8 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="69"]') ? "#deesser-editor" :
     row?.querySelector('input[data-effect="70"]') ? "#dual-editor" :
     row?.querySelector('input[data-effect="71"]') ? "#vibe-editor" :
-    row?.querySelector('input[data-effect="72"]') ? "#md-editor" : null;
+    row?.querySelector('input[data-effect="72"]') ? "#md-editor" :
+    row?.querySelector('input[data-effect="73"]') ? "#porta-editor" : null;
   if (pagedEditor) {
     for (const control of document.querySelector(pagedEditor).querySelectorAll("select, input[type=range]")) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -18005,14 +17988,22 @@ function updateUniVerseVibeOptions() {
   }
 }
 
-function updatePortaPreampOptions() {
+function updatePortaPreampOptions(event) {
   const values = portaPreampControls.map((control) => Number(control.value));
+  const changed = values.some((value, i) => value !== DEFAULT_PARAMETERS.portaPreamp[i]);
   DEFAULT_PARAMETERS.portaPreamp = values;
+  const sum = values[0] + values[1] + values[4];
+  document.getElementById("porta-status").textContent =
+    "Gain 1 + Gain 2 + Level · " + (sum > 0 ? "+" : "") + sum + " dB excluding EQ and saturation" +
+    (sum > 12 ? " · Compare volume with bypass" : "");
   for (let index = 0; index < portaPreampControls.length; index += 1) {
-    const output = portaPreampControls[index].parentElement.querySelector("output");
+    const control = portaPreampControls[index];
+    const field = activeRigExactValueControls.get(control);
+    if (field) syncActiveRigExactValueEditor(control, field);
+    const output = control.parentElement.querySelector("output");
     if (output) output.value = `${values[index].toFixed(1)} dB`;
   }
-  if (workletNode) {
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "porta-preamp", value: values });
   }
 }
@@ -81177,6 +81168,81 @@ async function runMultiDelayRigReview() {
   }
 }
 
+async function runPortaRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="drive"] input[data-effect="73"]');
+    const defaults = "6,3,0,0,0";
+    if (!box || box.checked || DEFAULT_PARAMETERS.portaPreamp.join() !== defaults) throw new Error("Porta Preamp defaults.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="73"]').click();
+    if (!rigEditor.contains(portaPreampGain1) || document.activeElement !== portaPreampGain1) throw new Error("Missing inline Porta Preamp.");
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, field, params, dry, samples } = review;
+    const fields = portaPreampControls.map(field);
+    const hint = document.getElementById("porta-status");
+    if (fields.map(f => f.value).join() !== defaults || fields.some(f => f.offsetHeight < 44) ||
+        !hint.textContent.includes("+9 dB")) throw new Error("Porta defaults or field layout.");
+    const metrics = {};
+    let edits = 0;
+    const count = event => { if (event.data?.type === "porta-edit") edits++; };
+    if (live) review.node.port.addEventListener("message", count);
+    enter(portaPreampGain1, "21.5");
+    enter(portaPreampGain2, "9");
+    enter(portaPreampBass, "3.5");
+    enter(portaPreampTreble, "-2");
+    const applied = live ? waitForWorkletState("porta-edit", -7.5) : null;
+    enter(portaPreampLevel, "-7.5");
+    const expected = "21.5,9,3.5,-2,-7.5";
+    if (DEFAULT_PARAMETERS.portaPreamp.join() !== expected || !hint.textContent.includes("+23 dB") ||
+        rigEditor.scrollWidth > rigEditor.clientWidth + 1) throw new Error("Porta small-signal readout.");
+    await checkRigRepeats(review, applied, metrics, 73, expected);
+    if (live) {
+      review.node.port.removeEventListener("message", count);
+      if (edits !== 5 || !(effectMemory[73] > 0)) throw new Error("Invalid edit count or memory.");
+      const { offset } = await applied;
+      const rate = audioContext.sampleRate;
+      const gain = db => 10 ** (db / 20);
+      const alpha = hz => -Math.expm1(-2 * Math.PI * hz / rate);
+      const clip = x => Math.abs(x) <= 0.5 ? x : Math.sign(x) * (0.5 + 0.5 * Math.tanh(2*Math.abs(x) - 1));
+      let error = 0, first = 0, second = 0;
+      for (const channel of [0, 1]) {
+        let bass = 0, treble = 0;
+        for (let i = offset + channel; i < offset + 96000; i += 2) {
+          const a = dry[i] * gain(21.5);
+          const b = clip(a) * gain(9);
+          const driven = clip(b);
+          bass += alpha(220) * (driven - bass);
+          treble += alpha(3000) * (driven - treble);
+          if (i < offset + 4096) continue;
+          if (Math.abs(a) > 0.5) first++;
+          if (Math.abs(b) > 0.5) second++;
+          const shaped = driven + bass * (gain(3.5) - 1) + (driven - treble) * (gain(-2) - 1);
+          error = Math.max(error, Math.abs(samples[i] - shaped * gain(-7.5)));
+        }
+      }
+      if (!(first > 100 && second > first && error < 1e-5)) throw new Error("Porta stages " + JSON.stringify({ error, first, second }));
+      Object.assign(metrics, { edits, first, second, error, rate, bytes: effectMemory[73], bypass: await checkRigLiveBypass(review, 73) });
+    } else if (params.has("default")) {
+      portaPreampControls.forEach((c, i) => enter(c, defaults.split(",")[i]));
+    } else if (params.has("flat")) {
+      portaPreampControls.forEach(c => enter(c, "0"));
+      if (!hint.textContent.includes("0 dB")) throw new Error("Unity gain hint.");
+    } else if (params.has("cut")) {
+      enter(portaPreampGain1, "-12");
+      enter(portaPreampGain2, "-12");
+      enter(portaPreampLevel, "-24");
+      if (!hint.textContent.includes("-48 dB")) throw new Error("Attenuation hint.");
+    }
+    await finishRigAudioReview(review, applied, expected, 73, fields, true);
+    testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -87054,6 +87120,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-porta") {
+  void runPortaRigReview();
 } else if (selftestMode === "rig-multidelay") {
   void runMultiDelayRigReview();
 } else if (selftestMode === "rig-vibe") {

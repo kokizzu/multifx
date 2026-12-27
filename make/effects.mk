@@ -675,6 +675,10 @@ web-test-pick-burst: test-pick-burst web-build
 web-smoke-pick-burst:
 	$(PYTHON) scripts/web.py test-pick-burst
 
+.PHONY: test-porta-preamp
+test-porta-preamp:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_porta_preamp_tests --test-filter '^tabletfx_porta_preamp_tests$$'
+
 .PHONY: test-porta-box424 bench-porta-box424
 test-porta-box424:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_porta_box424_tests --test-filter tabletfx_porta_box424_tests --verbose
