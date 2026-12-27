@@ -16336,7 +16336,8 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="67"]') ? "#autopan-editor" :
     row?.querySelector('input[data-effect="68"]') ? "#mega-editor" :
     row?.querySelector('input[data-effect="69"]') ? "#deesser-editor" :
-    row?.querySelector('input[data-effect="70"]') ? "#dual-editor" : null;
+    row?.querySelector('input[data-effect="70"]') ? "#dual-editor" :
+    row?.querySelector('input[data-effect="71"]') ? "#vibe-editor" : null;
   if (pagedEditor) {
     for (const control of document.querySelector(pagedEditor).querySelectorAll("select, input[type=range]")) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -17901,7 +17902,7 @@ function updateDualEngineDistortionOptions(event) {
   }
 }
 
-function updateVibeOptions() {
+function updateVibeOptions(event) {
   const rateMode = Number(vibeRateMode.value);
   const noteDivision = Number(vibeRateDivision.value);
   const tempoBpm = Number(vibeTempoBpm.value);
@@ -17916,7 +17917,22 @@ function updateVibeOptions() {
     Number(vibeSpread.value) / 100, Number(vibeLevel.value),
     rateMode, noteDivision, tempoBpm,
   ];
+  const changed = values.some((value, i) => value !== DEFAULT_PARAMETERS.vibe[i]);
   DEFAULT_PARAMETERS.vibe = values;
+  const pulse = rateMode ? vibeRateDivision.selectedOptions[0].text + " · " + tempoBpm + " BPM local · " : "";
+  const character = !values[5] ? "Muted · Raise Level" :
+    !values[1] && !values[2] ? "Dry signal × " + values[5] + " · Raise Depth or Trem" :
+    !values[2] ? "Phase only · Raise Trem for Spread" :
+    (values[1] ? "Phase + tremolo" : "Tremolo only") + " · " + Math.round(values[4] * 180) + "° stereo";
+  document.getElementById("vibe-effective").textContent = pulse + effectiveRateHz.toFixed(2) + " Hz · " + character;
+  vibeRate.closest("label").hidden = rateMode === 1;
+  vibeRateDivision.closest("label").hidden = vibeTempoBpm.closest("label").hidden = rateMode === 0;
+  vibeStages.closest("label").hidden = values[1] === 0;
+  vibeSpread.closest("label").hidden = values[2] === 0;
+  for (const control of vibeControls) {
+    const field = activeRigExactValueControls.get(control);
+    if (field) syncActiveRigExactValueEditor(control, field);
+  }
   const show = (control, text) => {
     const output = control.parentElement.querySelector("output");
     if (output) output.value = text;
@@ -17935,7 +17951,7 @@ function updateVibeOptions() {
   vibeRate.disabled = rateMode === 1;
   vibeRateDivision.disabled = rateMode !== 1;
   vibeTempoBpm.disabled = rateMode !== 1;
-  if (workletNode) workletNode.port.postMessage({ type: "vibe", value: values });
+  if (workletNode && (changed || !event)) workletNode.port.postMessage({ type: "vibe", value: values });
 }
 
 function updateUniVerseVibeOptions() {
@@ -80887,6 +80903,110 @@ async function runDualRigReview() {
   }
 }
 
+async function runVibeRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="modulation"] input[data-effect="71"]');
+    const settings = () => DEFAULT_PARAMETERS.vibe.join();
+    if (!box || box.checked || settings() !== "1.5,0.7,0.2,2,0.5,1,0,4,120") throw new Error("Vibe defaults.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="71"]').click();
+    if (!rigEditor.contains(vibeRate) || document.activeElement !== vibeRateMode) throw new Error("Missing inline Vibe mode.");
+    const review = await startIsolatedRigReview(box);
+    const { live, params, enter, field, dry, samples, counts } = review;
+    const fields = vibeControls.filter(control => control.type === "range").map(field);
+    const status = document.getElementById("vibe-effective");
+    const choose = (control, value) => {
+      control.value = value;
+      control.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    if (!status.textContent.includes("1.50 Hz") || field(vibeTempoBpm).offsetWidth ||
+        !field(vibeRate).offsetWidth) throw new Error("Free rate layout.");
+    const metrics = {};
+    const verifyRate = async (applied, hz, expected) => {
+      if (!status.textContent.includes(hz.toFixed(2) + " Hz") || settings() !== expected) throw new Error("Vibe units " + settings());
+      if (!live) return;
+      const { offset, settings: received } = await applied;
+      if (received.join() !== expected) throw new Error("Vibe rate edit missed.");
+      const start = Atomics.load(stats, 0);
+      await waitForCapture(counts, offset + 52800);
+      await waitForCapture(review.inputCounts, offset + 52800);
+      const load = readLoadWindow(start);
+      // Depth zero isolates Trem. Fit the left LFO phase, then predict both channels.
+      const step = 2 * Math.PI * hz / load.sampleRate;
+      const frames = load.sampleRate / 2;
+      const first = offset + 4096;
+      for (let i = offset - 2048; i < offset + 2048; i += 256) {
+        let energy = 0;
+        for (let j = i; j < i + 256; j++) energy += samples[j] ** 2;
+        if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Invalid Vibe transition.");
+      }
+      let ss = 0, cc = 0, sc = 0, sine = 0, cosine = 0, valid = 0;
+      for (let n = 0; n < frames; n++) {
+        const i = first + 2*n;
+        if (Math.abs(dry[i]) < 0.001) continue;
+        const lfo = (samples[i] / dry[i] / 0.9 - 0.6) / 0.4;
+        const s = Math.sin(step * n), c = Math.cos(step * n);
+        ss += s*s;
+        cc += c*c;
+        sc += s*c;
+        sine += lfo * s;
+        cosine += lfo * c;
+        valid++;
+      }
+      const phase = Math.atan2(cosine * ss - sine * sc, sine * cc - cosine * sc);
+      let error = 0, power = 0;
+      for (let n = 0; n < frames; n++) {
+        for (const channel of [0, 1]) {
+          const i = first + 2*n + channel;
+          const gain = 0.9 * (0.6 + (channel ? -0.4 : 0.4) * Math.sin(step*n + phase));
+          error += (samples[i] - dry[i] * gain) ** 2;
+          power += dry[i] ** 2;
+        }
+      }
+      const relative = Math.sqrt(error / power);
+      if (!(valid > frames / 2 && relative < 0.001)) throw new Error("Stereo Trem mismatch " + JSON.stringify({ hz, relative, valid }));
+      metrics[hz] = { relative, bytes: effectMemory[71], callbacks: load.count, rate: load.sampleRate,
+        frames: load.blockFrames, averagePercent: load.sums[71] / load.count, peakPercent: load.peaks[71] };
+    };
+    if (!params.has("default")) {
+      enter(vibeRate, "4");
+      choose(vibeStages, "1");
+      enter(vibeDepth, "0");
+      enter(vibeTrem, "0");
+      if (vibeStages.offsetWidth || vibeSpread.offsetWidth || !status.textContent.includes("Dry")) throw new Error("Inactive modulation guidance.");
+      enter(vibeTrem, "80");
+      enter(vibeSpread, "100");
+      enter(vibeLevel, "0.9");
+      choose(vibeRateMode, "1");
+      if (field(vibeRate).offsetWidth || !field(vibeTempoBpm).offsetWidth) throw new Error("Tempo layout.");
+      choose(vibeRateDivision, "7");
+      const tempo = live ? waitForWorkletState("vibe-edit", "1:180") : null;
+      enter(vibeTempoBpm, "180");
+      await verifyRate(tempo, 6, "4,0,0.8,1,1,0.9,1,7,180");
+      const free = live ? waitForWorkletState("vibe-edit", "0:180") : null;
+      choose(vibeRateMode, "0");
+      const expected = "4,0,0.8,1,1,0.9,0,7,180";
+      await verifyRate(free, 4, expected);
+      if (live) {
+        metrics.bypass = await checkRigLiveBypass(review, 71);
+        await finishRigAudioReview(review, free, expected, 71, fields, true);
+      } else if (params.has("tempo")) {
+        choose(vibeRateMode, "1");
+        enter(vibeDepth, "65");
+        if (field(vibeTempoBpm).value !== "180" || !vibeStages.offsetWidth || vibeStages.value !== "1") throw new Error("Lost tempo or stage.");
+      } else if (params.has("dry")) enter(vibeTrem, "0");
+    }
+    if (rigEditor.scrollWidth > rigEditor.clientWidth + 1) throw new Error("Vibe overflow.");
+    testResult.textContent = JSON.stringify(metrics);
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -86764,6 +86884,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-vibe") {
+  void runVibeRigReview();
 } else if (selftestMode === "rig-dual") {
   void runDualRigReview();
 } else if (selftestMode === "rig-deesser") {

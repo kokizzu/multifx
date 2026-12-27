@@ -695,7 +695,7 @@ inspect-browser-test-stability-state-diff:
 .PHONY: test-optical-tremolo test-fractal-bias-trem web-test-fractal-bias-trem
 .PHONY: test-vibe test-vibratone test-note-generator web-test-fender-vibratone web-test-fender-universe-vibe web-test-line6-four-osc-generator test-poly-detune web-test-line6-poly-detune web-test-fractal-poly-pitch-range web-test-fender-pedal-shifter web-test-fractal-diatonic-custom-scale test-fender-pedal-shifter test-pre-pedal-pitch-engine bench-pre-pedal-pitch-engine
 test-vibe:
-	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_vibe_tests
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_vibe_tests --test-filter '^tabletfx_vibe_tests$$'
 
 test-step-tremolo:
 	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_step_tremolo_tests
