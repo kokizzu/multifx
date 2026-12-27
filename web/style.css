@@ -365,6 +365,15 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .active-rig-block-number { color: #8fe2cb; font-size: 0.67rem; font-variant-numeric: tabular-nums; }
 .active-rig-block-name { min-width: 0; overflow-wrap: anywhere; font-size: 0.8rem; font-weight: 680; }
 .active-rig-empty { margin: 0; color: #8999ac; font-size: 0.74rem; }
+#rig-editor { margin-top: 12px; scroll-margin-top: 64px; border-top: 1px solid #315448; }
+.rig-editor-actions { display: flex; justify-content: space-between; gap: 6px; padding: 8px 0; }
+.rig-editor-actions button { min-height: 44px; }
+#rig-editor > .effect-parameter-group { margin: 0; padding: 8px 0 0; border: none; }
+#rig-editor > .effect-parameter-group h3 { color: #8fe2cb; }
+#rig-editor .mix-control { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+#rig-editor .mix-control.has-exact-value input[type="range"] { margin-inline: 0; width: 100%; }
+#rig-editor .help-text { color: #b3c4d6; line-height: 1.5; font-size: .82rem; margin-top: 12px; }
+#rig-editor .mix-control :is(input[type="range"], select, .effect-exact-value) { min-width: 0; max-width: 100%; min-height: 44px; }
 .rig-change-tool { display: grid; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px solid #293442; }
 .rig-change-tool h4 { scroll-margin-top: 88px; margin: 0; color: #dce5ef; font-size: 0.78rem; }
 .rig-change-tool p { margin: 5px 0 0; color: #92a0b2; font-size: 0.7rem; line-height: 1.45; }
@@ -638,6 +647,7 @@ code { padding: 2px 5px; border-radius: 5px; background: #222b38; color: #d7e2ee
   .topbar { align-items: flex-start; flex-direction: column; gap: 14px; }
   .topbar-actions { justify-content: flex-start; }
   .workspace-nav { margin-top: -10px; gap: 4px; }
+  #rig-editor { scroll-margin-top: 10px; }
   .workspace-nav a { padding-inline: clamp(4px, 8vw - 22px, 7px); }
   .file-meta { align-items: stretch; flex-direction: column; gap: 4px; }
   .panel { padding: 16px; border-radius: 15px; }

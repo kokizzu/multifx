@@ -133,6 +133,7 @@
     "rig.active.list": "Enabled effect blocks",
     "rig.active.focus": "Show this effect in the catalog",
     "rig.active.edit": "Edit this effect’s controls",
+    "rig.active.back": "Back to rig",
     "rig.active.bypass": "Bypass",
     "rig.active.bypassLabel": "Bypass this effect",
     "rig.active.exactValue": "Exact value",

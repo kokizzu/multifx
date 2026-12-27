@@ -133,6 +133,7 @@
     "rig.active.list": "Blok efek aktif",
     "rig.active.focus": "Tampilkan efek ini di katalog",
     "rig.active.edit": "Edit kontrol efek ini",
+    "rig.active.back": "Kembali ke rig",
     "rig.active.bypass": "Bypass",
     "rig.active.bypassLabel": "Lakukan bypass efek ini",
     "rig.active.exactValue": "Nilai tepat",

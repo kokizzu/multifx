@@ -15824,9 +15824,10 @@ function verifyEffectDescriptorEditorMetadata() {
       Math.abs(Number(gateFloor.value) + 110) > 1e-4) {
     throw new Error("Threshold-dependent gate floor maximum is incorrect.");
   }
+  // Restore the bound before assigning the floor or the range input clamps it to −110.
   gateThreshold.value = originalThreshold;
-  gateFloor.value = originalFloor;
   refreshEffectDescriptorParameterBounds(48000);
+  gateFloor.value = originalFloor;
 }
 
 function updateEffectBrowser() {
@@ -16411,6 +16412,39 @@ function renderActiveRigExactValueEditors(row) {
   }
 }
 
+// Move the live controls, keeping their listeners, IDs and catalog position.
+const rigEditor = document.getElementById("rig-editor");
+const rigEditorBypass = document.getElementById("rig-editor-bypass");
+let rigEditorHome = null;
+
+function restoreRigPanel() {
+  if (!rigEditorHome) return;
+  const { marker, panel } = rigEditorHome;
+  marker.replaceWith(panel);
+  rigEditorHome = null;
+  rigEditor.hidden = true;
+}
+
+function returnToRig() {
+  const id = activeRigSelectedEffectIndex;
+  activeRigSelectedEffectIndex = null;
+  renderActiveRigOverview();
+  const block = activeRigEffects.querySelector(`[data-focus-effect="${id}"]`);
+  block?.focus({ preventScroll: true });
+  block?.scrollIntoView({ behavior: "instant", block: "center" });
+}
+
+document.getElementById("rig-editor-close").addEventListener("click", returnToRig);
+rigEditor.addEventListener("keydown", event => {
+  if (event.key === "Escape" && !event.defaultPrevented) {
+    event.preventDefault();
+    returnToRig();
+  }
+});
+rigEditorBypass.addEventListener("click", () => {
+  activeRigEffects.querySelector(`[data-bypass-effect="${activeRigSelectedEffectIndex}"]`)?.click();
+});
+
 function renderActiveRigOverview() {
   if (!activeRigCount || !activeRigEffects) return;
   const enabledRows = [...effectsList.querySelectorAll(".effect-row")].filter((row) => {
@@ -16425,6 +16459,7 @@ function renderActiveRigOverview() {
   const selectedRow = enabledRows.find((row) =>
     Number(row.querySelector("input[data-effect]")?.dataset.effect) ===
       activeRigSelectedEffectIndex) ?? null;
+  if (rigEditorHome && rigEditorHome.id !== activeRigSelectedEffectIndex) restoreRigPanel();
   renderActiveRigExactValueEditors(selectedRow);
   const countKey = enabledRows.length === 1
     ? "rig.active.enabled.one"
@@ -16473,6 +16508,10 @@ function renderActiveRigOverview() {
     bypass.setAttribute("aria-pressed", "true");
     bypass.title = bypassLabel;
     bypass.disabled = checkbox.disabled || rigChangeBusy || rigChangePreview !== null;
+    if (selected) {
+      rigEditorBypass.disabled = bypass.disabled;
+      rigEditorBypass.setAttribute("aria-label", bypassLabel);
+    }
     slot.append(button, bypass);
     activeRigEffects.append(slot);
   }
@@ -16539,27 +16578,16 @@ activeRigEffects?.addEventListener("click", (event) => {
   for (let parent = focusTarget?.parentElement; parent; parent = parent.parentElement) {
     if (parent instanceof HTMLDetailsElement) parent.open = true;
   }
-  if (effectIndex === 33 || effectIndex === 35 || effectIndex === 36 ||
-      parameterControl === synthTextureReverbControls[0] ||
-      parameterControl === duckingDelayTimeMode ||
-      parameterControl === toneMasterModulatedLargeHallControls[0] ||
-      parameterControl === toneMasterSmallHallControls[0] ||
-      parameterControl === studioPanDelayControls[0] || parameterControl === studioPanDelayControls[1] ||
-      parameterControl === fenderMemoryDelayTimeMode ||
-      parameterControl === modulatedDelayTime ||
-      parameterControl === reverseDelayTimeMode ||
-      parameterControl === multibandLowMid ||
-      parameterControl === bitCrusherBitDepth ||
-      parameterControl === harmonicResonatorRoot ||
-      parameterControl === formantFilterMode ||
-      parameterControl === dattorroReverbControls.mode || parameterControl === chamberReverbControls.mixPercent ||
-      parameterControl === spectralReverbControls.decaySeconds || parameterControl === notchFilterFrequency ||
-      parameterControl === ringModType || parameterControl === inputTrim || parameterControl === volumePosition ||
-      parameterControl === noiseGateThreshold || parameterControl === pedalCompRanges[0] ||
-      parameterControl === studioCompressorPresetControl || parameterControl === opticalCompressorControls[0].input ||
-      parameterControl === fetCompressorControls[0].input || parameterControl === autoSwellThreshold) {
-    // Cross the long catalog without animating past hundreds of unrelated blocks.
-    parameterControl.closest(".effect-parameter-group").scrollIntoView({ behavior: "instant", block: "start" });
+  const panel = parameterControl?.closest(".effect-parameter-group");
+  if (panel) {
+    if (!rigEditorHome) {
+      const marker = document.createComment("Rig panel position");
+      panel.before(marker);
+      rigEditorHome = { id: effectIndex, marker, panel };
+      rigEditor.append(panel);
+      rigEditor.hidden = false;
+    }
+    rigEditor.scrollIntoView({ behavior: "instant", block: "start" });
   } else {
     (parameterControl?.closest("label") ?? row)
       .scrollIntoView({ behavior: "smooth", block: "center" });
@@ -79212,6 +79240,86 @@ async function runHallRigReview({ id, name, controls, defaults, edits, expected,
   }
 }
 
+async function runInlineRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const block = id => activeRigEffects.querySelector('[data-focus-effect="' + id + '"]');
+    const check = id => effectsList.querySelector('input[data-effect="' + id + '"]');
+    const texture = document.getElementById("texture-editor");
+    const delay = document.getElementById("studio-delay-editor");
+    const neighbor = texture.nextElementSibling;
+    const original = texture.parentElement;
+    const mix = synthTextureReverbControls[0];
+    let mapped = 0;
+    for (const row of effectsList.querySelectorAll(".effect-row")) {
+      const first = firstVisibleEffectParameterControl(row);
+      if (!first) continue;
+      const id = row.querySelector("input[data-effect]").dataset.effect;
+      const enabled = check(id).checked;
+      const panel = first.closest(".effect-parameter-group");
+      const parent = panel?.parentElement;
+      const next = panel?.nextSibling;
+      if (!enabled) check(id).click();
+      block(id).click();
+      if (!panel || panel.parentElement !== rigEditor || !panel.contains(document.activeElement) ||
+          rigEditor.scrollWidth > rigEditor.clientWidth + 1) {
+        throw new Error("Inline panel, focus or width failed for " + id);
+      }
+      if (id === "128" && (fastHardGateFloor.value !== "-96" || fastHardGateFloor.max !== "-55" ||
+          fastHardGateFloorValue.value !== "-96 dB" || activeRigExactValueControls.get(fastHardGateFloor).value !== "-96" ||
+          DEFAULT_PARAMETERS.fastHardGate[1] !== -96)) throw new Error("Fast gate floor drifted during startup.");
+      document.getElementById("rig-editor-close").click();
+      if (panel.parentElement !== parent || panel.nextSibling !== next || document.activeElement !== block(id)) {
+        throw new Error("Catalog position or return focus lost for " + id);
+      }
+      if (!enabled) check(id).click();
+      mapped++;
+    }
+    if (mapped < 43) throw new Error("Missing mapped editor coverage.");
+    for (const id of [123, 126]) if (!check(id).checked) check(id).click();
+    block(126).click();
+    const dock = document.querySelector("#rig-editor");
+    if (!dock?.contains(texture) || dock.contains(neighbor) || document.activeElement !== mix) {
+      throw new Error("Selected editor is still in the parameter catalog.");
+    }
+    const review = await startRigAudioReview();
+    const { params, live, enter } = review;
+    enter(mix, "39");
+    block(123).click();
+    if (!dock.contains(delay) || texture.nextElementSibling !== neighbor ||
+        dock.querySelectorAll(".effect-parameter-group").length !== 1) throw new Error("Stale editor on switch.");
+    dock.querySelector("#rig-editor-close").click();
+    if (!dock.hidden || document.activeElement !== block(123) || !check(123).checked) throw new Error("Return lost rig focus.");
+    block(123).click();
+    dock.querySelector("#rig-editor-bypass").click();
+    if (!dock.hidden || check(123).checked || document.activeElement !== block(126)) throw new Error("Inline bypass failed.");
+    block(126).click();
+    mix.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    if (!dock.hidden || document.activeElement !== block(126) || texture.parentElement !== original) {
+      throw new Error("Escape failed to restore catalog and focus.");
+    }
+    block(126).click();
+    if (mix.value !== "39" || dock.scrollWidth > dock.clientWidth + 1 ||
+        dock.querySelector("#rig-editor-close").offsetHeight < 44) throw new Error("Inline state or layout failed.");
+    const applied = live ? waitForWorkletState("texture-edit", 0.41) : null;
+    enter(mix, "41");
+    const expected = "0.41,0.45,4.5,7200,0,240,0,0,20000,3,0,0,0,0,0";
+    if (params.has("voice")) texture.querySelector('[aria-controls="texture-voice"]').click();
+    if (!live && (params.has("gate") || params.has("expander"))) {
+      const id = params.has("gate") ? 128 : 158;
+      if (!check(id).checked) check(id).click();
+      block(id).click();
+    }
+    await finishRigAudioReview(review, applied, expected, 126, [activeRigExactValueControls.get(mix)]);
+    if (live && (!dock.hidden || texture.nextElementSibling !== neighbor)) throw new Error("Bypass left editor open.");
+    testResult.textContent = JSON.stringify({ mapped, ...JSON.parse(testResult.textContent) });
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTextureRigReview() {
   testResult.hidden = false;
   try {
@@ -81882,6 +81990,8 @@ if (selftestMode === "practice-position") {
     defaults: "0.28,6.5,1,0.74,0.23,0.2,-1.5,-0.5,0", edits: ["39", "9.6", "1.25", "81", "0.38", "34", "-4.5", "2.5"],
     expected: "0.39,9.6,1.25,0.81,0.38,0.34,-4.5,2.5,1", dwellText: "1.25×",
   });
+} else if (selftestMode === "rig-inline") {
+  void runInlineRigReview();
 } else if (selftestMode === "rig-texture") {
   void runTextureRigReview();
 } else if (selftestMode === "rig-studio-delay") {

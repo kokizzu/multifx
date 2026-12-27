@@ -322,6 +322,12 @@
           </div>
         </div>
         <div id="active-rig-effects" class="active-rig-list" role="group" aria-label="Enabled effect blocks" data-locale-aria-label="rig.active.list"></div>
+        <div id="rig-editor" hidden>
+          <div class="rig-editor-actions">
+            <button id="rig-editor-close" class="button" type="button" data-locale-key="rig.active.back">Back to rig</button>
+            <button id="rig-editor-bypass" class="active-rig-bypass" type="button" data-locale-key="rig.active.bypass">Bypass</button>
+          </div>
+        </div>
         <section class="rig-change-tool" aria-labelledby="rig-change-title">
           <div>
             <h4 id="rig-change-title" data-locale-key="rig.change.title">Add or replace an effect</h4>
@@ -2640,6 +2646,8 @@
         </label>
       </div>
       <p class="help-text">This separate mono stage runs immediately after the Noise Gate and before the remaining effect slots; it is not a picker row. Active stereo input is folded to mono and returned dual-mono. Off is bit-exact passthrough. Eco processing reports 128 samples of shifter latency at 48 kHz; switching warms on dry audio and crossfades without muting the signal.</p>
+      <section class="effect-parameter-group" aria-labelledby="fast-gate-title">
+        <h3 id="fast-gate-title">Fast Hard Gate</h3>
       <div class="gain-controls">
         <label class="mix-control" for="fast-hard-gate-threshold-db">
           <span>Fast gate threshold</span><output id="fast-hard-gate-threshold-value" for="fast-hard-gate-threshold-db">−55 dB</output>
@@ -2674,6 +2682,7 @@
         </label>
       </div>
       <p id="fast-hard-gate-sidechain-note" class="help-text" data-fast-hard-gate-note>Project-authored linked peak gate settings; these are not vendor-model parameters. External Right requires synchronized stereo input, uses Left as the mono program and Right as the detector, then duplicates the program to stereo output. It is not a hardware-input selector or a full Line 6 bus-routing implementation.</p>
+      </section>
       <div class="effect-parameter-group" aria-label="Adaptive mains hum reducer controls">
         <h3>Adaptive Mains Hum Reducer · project-authored</h3>
         <p class="hint">This project-authored adaptive harmonic canceller uses the selected 50/60 Hz mains reference and learns only while the input stays below its threshold. It is inspired by Fractal’s documented Intelligent/Noise Reducer role, not its undocumented algorithm, settings, latency, or sound. Guitar partials near mains harmonics can be attenuated. The effect is disabled by default and adds no fixed sample delay.</p>
@@ -2684,6 +2693,8 @@
           <label class="mix-control" for="adaptive-noise-quiet-hold"><span>Quiet before learning</span><output id="adaptive-noise-quiet-hold-value" for="adaptive-noise-quiet-hold">250 ms</output><input id="adaptive-noise-quiet-hold" data-effect-descriptor="adaptive-noise-reducer" data-effect-parameter="quiet_hold_ms" type="range" min="50" max="2000" step="10" value="250"></label>
         </div>
       </div>
+      <section class="effect-parameter-group" aria-labelledby="gate-expander-title">
+        <h3 id="gate-expander-title">Gate Expander</h3>
       <div class="gain-controls" aria-label="Gate and expander controls">
         <label class="mix-control" for="gate-expander-mode">
           <span>Gate / Expander type</span><output id="gate-expander-mode-value" for="gate-expander-mode">Modern Expander</output>
@@ -2745,6 +2756,7 @@
         </label>
       </div>
       <p id="gate-expander-detector-route-note" class="help-text">These controls are project-authored interpretations of documented Fractal control roles. In Block input mode, Sidechain source selects this block’s Left + Right, Left, or Right detector. External synchronized stereo instead uses Left as mono program and Right as the mono detector, then duplicates the processed program to stereo output; it requires a stereo input. This project route does not select Stadium hardware inputs or claim vendor settings, DSP, or sound parity.</p>
+      </section>
       <div class="gain-controls">
         <label class="mix-control" for="plex-verb-size">
           <span>Feedback reverb size</span><output id="plex-verb-size-value" for="plex-verb-size">0.50</output>
