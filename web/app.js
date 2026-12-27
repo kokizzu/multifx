@@ -8568,6 +8568,12 @@ const stepTremoloRateHz = document.querySelector("#step-tremolo-rate-hz");
 const stepTremoloDepth = document.querySelector("#step-tremolo-depth");
 const stepTremoloTransitionMs = document.querySelector("#step-tremolo-transition-ms");
 const stepTremoloLevels = [...document.querySelectorAll("[data-step-tremolo-level]")];
+const stepTremoloBars = stepTremoloLevels.map(() => {
+  const bar = document.createElement("span");
+  document.getElementById("strem-pattern").append(bar);
+  return bar;
+});
+const stepTremoloPages = [...document.querySelectorAll("#strem-editor .editor-pages button")];
 const stepTremoloControls = [
   stepTremoloStepCount, stepTremoloRateHz, stepTremoloDepth,
   stepTremoloTransitionMs, ...stepTremoloLevels,
@@ -16363,7 +16369,8 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="93"]') ? "#vp-editor" :
     row?.querySelector('input[data-effect="94"]') ? "#rig-output-editor" :
     row?.querySelector('input[data-effect="95"]') ? "#peak-editor" :
-    row?.querySelector('input[data-effect="96"]') ? "#sf-editor" : null;
+    row?.querySelector('input[data-effect="96"]') ? "#sf-editor" :
+    row?.querySelector('input[data-effect="97"]') ? "#strem-editor" : null;
   if (pagedEditor) {
     for (const control of document.querySelector(pagedEditor).querySelectorAll("select, input[type=range]")) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -16804,6 +16811,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 92) showSlicerPage(document.querySelector("#sfd-editor .editor-pages button"));
   if (effectIndex === 93) showSlicerPage(document.querySelector("#vp-editor .editor-pages button"));
   if (effectIndex === 96) showSlicerPage(document.querySelector("#sf-editor .editor-pages button:not([hidden])"));
+  if (effectIndex === 97) showSlicerPage(stepTremoloPages[0]);
   if (effectIndex === 22) {
     showSlicerPage(document.querySelector("#poly-pitch-editor .editor-pages button"));
     syncPolyPitchEditor();
@@ -18597,7 +18605,7 @@ function updateStereoFilterOptions(event) {
   }
 }
 
-function updateStepTremoloOptions() {
+function updateStepTremoloOptions(event) {
   const values = [
     Number(stepTremoloRateHz.value),
     Number(stepTremoloDepth.value) / 100,
@@ -18605,20 +18613,38 @@ function updateStepTremoloOptions() {
     ...stepTremoloLevels.map((control) => Number(control.value) / 100),
     Number(stepTremoloTransitionMs.value),
   ];
+  const changed = values.some((value, index) => value !== DEFAULT_PARAMETERS.stepTremolo[index]);
   DEFAULT_PARAMETERS.stepTremolo = values;
   const rateLabel = (value) => Number(value).toFixed(2).replace(/\.?0+$/, "");
   stepTremoloStepCount.parentElement.querySelector("output").value =
-    `${stepTremoloStepCount.value} steps`;
+    values[2] === 1 ? "1 step" : `${values[2]} steps`;
   stepTremoloRateHz.parentElement.querySelector("output").value =
     `${rateLabel(stepTremoloRateHz.value)} Hz`;
   stepTremoloDepth.parentElement.querySelector("output").value =
     `${stepTremoloDepth.value}%`;
   stepTremoloTransitionMs.parentElement.querySelector("output").value =
     `${stepTremoloTransitionMs.value} ms`;
-  for (const control of stepTremoloLevels) {
-    control.parentElement.querySelector("output").value = `${control.value}%`;
+  const [rate, depth, count] = values;
+  const duration = 1000 / (rate * count);
+  const timing = count === 1 ? "Constant gain" : rateLabel(duration) + " ms per step";
+  document.getElementById("strem-status").textContent = depth === 0 ? "Dry · depth is zero" :
+    timing + (count > 1 && values[19] > duration ? " · smoothing limited" : "");
+  document.getElementById("strem-pattern").style.gridTemplateColumns = "repeat(" + count + ", 1fr)";
+  stepTremoloLevels.forEach((control, index) => {
+    control.parentElement.hidden = index >= count;
+    control.parentElement.querySelector("output").value = control.value + "%";
+    const bar = stepTremoloBars[index];
+    bar.hidden = index >= count;
+    bar.style.height = (100 - depth * (100 - Number(control.value))) + "%";
+  });
+  for (let i = 1; i < stepTremoloPages.length; i++) {
+    const first = 4 * (i - 1) + 1;
+    const button = stepTremoloPages[i];
+    button.hidden = first > count;
+    if (!button.hidden) button.textContent = first === count ? String(first) : first + "–" + Math.min(count, first + 3);
+    if (button.hidden && button.getAttribute("aria-pressed") === "true") showSlicerPage(stepTremoloPages[0]);
   }
-  if (workletNode) {
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "step-tremolo", value: values });
   }
 }
@@ -28540,6 +28566,10 @@ function showSlicerPage(selected) {
   for (const button of selected.parentElement.querySelectorAll("button")) {
     button.setAttribute("aria-pressed", String(button === selected));
     document.getElementById(button.getAttribute("aria-controls")).hidden = button !== selected;
+  }
+  if (selected.closest("#strem-editor")) {
+    const bank = stepTremoloPages.indexOf(selected) - 1;
+    stepTremoloBars.forEach((bar, index) => bar.classList.toggle("selected-bank", Math.floor(index / 4) === bank));
   }
   if (selected.closest("#tri-editor")) syncTriEditor(DEFAULT_PARAMETERS.fractalThreeVoiceSynth);
 }
@@ -83419,6 +83449,99 @@ async function runSfRigReview() {
   }
 }
 
+async function runStremRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="modulation"] input[data-effect="97"]');
+    const c = stepTremoloControls;
+    if (!box || box.checked || DEFAULT_PARAMETERS.stepTremolo.join() !== "4,0.75,8,1,0.75,0.5,0.75,1,0.75,0.5,0.75,1,0.75,0.5,0.75,1,0.75,0.5,0.75,4")
+      throw new Error("Step Tremolo defaults.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="97"]').click();
+    if (!rigEditor.contains(c[0]) || document.activeElement !== c[0]) throw new Error("Missing inline Step Tremolo.");
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, field, params, dry, samples } = review;
+    const fields = c.slice(1).map(field);
+    const status = document.getElementById("strem-status");
+    const page = name => {
+      const button = rigEditor.querySelector('[aria-controls="strem-' + name + '"]');
+      button.click();
+      if (button.offsetHeight < 44 || fields.some(f => !f || (f.offsetWidth && f.offsetHeight < 44)) ||
+          rigEditor.scrollWidth > rigEditor.clientWidth + 1) throw new Error("Step Tremolo layout " + name);
+    };
+    const length = count => {
+      c[0].value = String(count);
+      c[0].dispatchEvent(new Event("change", { bubbles: true }));
+      if (rigEditor.querySelectorAll("#strem-editor .editor-pages button:not([hidden])").length !== 1 + Math.ceil(count / 4))
+        throw new Error("Incorrect step pages.");
+    };
+    page("clock");
+    length(16);
+    enter(c[1], "20");
+    enter(c[3], "100");
+    if (!status.textContent.includes("limited")) throw new Error("Missing smoothing limit.");
+    const levels = [100, 25, 75, 50, 0, 15, 45, 85, 90, 20, 55, 80, 65, 40, 10, 70];
+    for (let i = 0; i < levels.length; i++) {
+      if (!(i % 4)) page(i / 4);
+      enter(c[i + 4], String(levels[i]));
+    }
+    length(1);
+    if (field(c[19]).offsetWidth || !status.textContent.includes("Constant")) throw new Error("Stale step bank.");
+    length(13);
+    page(3);
+    if (!stepTremoloBars[12].classList.contains("selected-bank") || !stepTremoloBars[13].hidden ||
+        !field(c[16]).offsetWidth || field(c[17]).offsetWidth || field(c[16]).value !== "65")
+      throw new Error("Partial step bank.");
+    page("clock");
+    length(4);
+    enter(c[1], "2");
+    enter(c[3], "0");
+    const applied = live ? waitForWorkletState("strem-edit", 0.8) : null;
+    enter(c[2], "80");
+    const expected = [2, 0.8, 4, ...levels.map(level => level / 100), 0].join();
+    if (stepTremoloBars[1].style.height !== "40%") throw new Error("Depth preview.");
+    if (!status.textContent.includes("125 ms") || DEFAULT_PARAMETERS.stepTremolo.join() !== expected)
+      throw new Error("Step duration or level memory.");
+    const metrics = {};
+    await checkRigRepeats(review, applied, metrics, 97, expected);
+    if (live) {
+      const { offset } = await applied;
+      const gains = [1, 0.4, 0.8, 0.6];
+      let previous = -1, last = 0, intervals = 0;
+      for (let i = offset + 2048; i < offset + 96000; i += 2) {
+        if (Math.abs(dry[i]) < 1e-5) continue;
+        const step = gains.findIndex(gain => Math.abs(samples[i] / dry[i] - gain) < 1e-5);
+        if (step < 0 || Math.abs(samples[i+1] - dry[i+1] * gains[step]) > 1e-6)
+          throw new Error("Wrong step gain.");
+        if (step === previous) continue;
+        if (previous >= 0 && step !== (previous + 1) % 4) throw new Error("Skipped step.");
+        if (last && Math.abs((i - last) / 2 - 6000) > 5) throw new Error("Step timing drift.");
+        if (last) intervals++;
+        if (previous >= 0) last = i;
+        previous = step;
+      }
+      if (intervals < 6) throw new Error("Missing pattern cycles.");
+      Object.assign(metrics, { intervals, bytes: effectMemory[97], bypass: await checkRigLiveBypass(review, 97) });
+    } else if (params.has("single")) {
+      length(1);
+      page(0);
+    } else if (params.has("full")) {
+      length(16);
+      enter(c[1], "20");
+      enter(c[3], "100");
+    } else if (params.has("partial")) {
+      length(14);
+      page(3);
+    } else page(0);
+    await finishRigAudioReview(review, applied, expected, 97, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -89302,6 +89425,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-strem") {
+  void runStremRigReview();
 } else if (selftestMode === "rig-sf") {
   void runSfRigReview();
 } else if (selftestMode === "rig-peak") {

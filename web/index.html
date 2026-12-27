@@ -5685,33 +5685,51 @@
         <p class="hint">The <a href="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=46" target="_blank" rel="noreferrer">November 2026 Blocks Guide</a> lists All-Pass Order at 1–12 and says LFO is available; it names Feedback but defines no Feedback law, topology, range, or default. In this project, All-Pass Cascade defaults to one stage, LFO Off, and separate project-authored Feedback at zero. When enabled, the existing project LFO controls sweep cutoff logarithmically from Frequency to Modulation Frequency. These behaviors, range, and sweep are project choices, not Fractal settings or sound parity.</p>
         </details>
       </div>
-      <div class="effect-parameter-group" aria-label="Step Tremolo controls">
-        <h3>Step Tremolo · project-authored</h3>
-        <p class="hint">A repeating, project-authored per-step amplitude pattern. Set 1–16 steps, rate, depth, step levels, and edge smoothing. This is a separate effect from Rhythmic Slicer; these controls and DSP do not claim Fender parameter or sound parity.</p>
-        <div class="gain-controls">
-          <label class="mix-control" for="step-tremolo-step-count"><span>Step count</span><output for="step-tremolo-step-count">8 steps</output><select id="step-tremolo-step-count"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8" selected>8</option><option value="9">9</option><option value="10">10</option><option value="11">11</option><option value="12">12</option><option value="13">13</option><option value="14">14</option><option value="15">15</option><option value="16">16</option></select></label>
-          <label class="mix-control" for="step-tremolo-rate-hz"><span>Rate</span><output for="step-tremolo-rate-hz">4 Hz</output><input id="step-tremolo-rate-hz" type="range" min="0.05" max="20" step="0.05" value="4"></label>
+      <div class="effect-parameter-group paged-editor" id="strem-editor" aria-label="Step Tremolo controls">
+        <h3>Step Tremolo</h3>
+          <label class="mix-control" for="step-tremolo-step-count"><span>Pattern length</span><output for="step-tremolo-step-count">8 steps</output><select id="step-tremolo-step-count"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8" selected>8</option><option value="9">9</option><option value="10">10</option><option value="11">11</option><option value="12">12</option><option value="13">13</option><option value="14">14</option><option value="15">15</option><option value="16">16</option></select></label>
+        <p id="strem-status" role="status"></p>
+        <div id="strem-pattern" aria-hidden="true"></div>
+        <div class="editor-pages">
+          <button type="button" aria-controls="strem-clock" aria-pressed="true">Rate</button>
+          <button type="button" aria-controls="strem-0" aria-pressed="false">1–4</button>
+          <button type="button" aria-controls="strem-1" aria-pressed="false">5–8</button>
+          <button type="button" aria-controls="strem-2" aria-pressed="false">9–12</button>
+          <button type="button" aria-controls="strem-3" aria-pressed="false">13–16</button>
+        </div>
+        <div id="strem-clock" class="gain-controls">
+          <label class="mix-control" for="step-tremolo-rate-hz"><span>Cycle rate</span><output for="step-tremolo-rate-hz">4 Hz</output><input id="step-tremolo-rate-hz" type="range" min="0.05" max="20" step="0.05" value="4"></label>
           <label class="mix-control" for="step-tremolo-depth"><span>Depth</span><output for="step-tremolo-depth">75%</output><input id="step-tremolo-depth" type="range" min="0" max="100" step="1" value="75"></label>
-          <label class="mix-control" for="step-tremolo-transition-ms"><span>Edge smoothing</span><output for="step-tremolo-transition-ms">4 ms</output><input id="step-tremolo-transition-ms" type="range" min="0" max="100" step="1" value="4"></label>
+          <label class="mix-control" for="step-tremolo-transition-ms"><span>Smoothing</span><output for="step-tremolo-transition-ms">4 ms</output><input id="step-tremolo-transition-ms" type="range" min="0" max="100" step="1" value="4"></label>
         </div>
-        <div class="gain-controls">
-          <label class="mix-control" for="step-tremolo-level-1"><span>Step 1 level</span><output for="step-tremolo-level-1">100%</output><input id="step-tremolo-level-1" data-step-tremolo-level type="range" min="0" max="100" step="1" value="100"></label>
-          <label class="mix-control" for="step-tremolo-level-2"><span>Step 2 level</span><output for="step-tremolo-level-2">75%</output><input id="step-tremolo-level-2" data-step-tremolo-level type="range" min="0" max="100" step="1" value="75"></label>
-          <label class="mix-control" for="step-tremolo-level-3"><span>Step 3 level</span><output for="step-tremolo-level-3">50%</output><input id="step-tremolo-level-3" data-step-tremolo-level type="range" min="0" max="100" step="1" value="50"></label>
-          <label class="mix-control" for="step-tremolo-level-4"><span>Step 4 level</span><output for="step-tremolo-level-4">75%</output><input id="step-tremolo-level-4" data-step-tremolo-level type="range" min="0" max="100" step="1" value="75"></label>
-          <label class="mix-control" for="step-tremolo-level-5"><span>Step 5 level</span><output for="step-tremolo-level-5">100%</output><input id="step-tremolo-level-5" data-step-tremolo-level type="range" min="0" max="100" step="1" value="100"></label>
-          <label class="mix-control" for="step-tremolo-level-6"><span>Step 6 level</span><output for="step-tremolo-level-6">75%</output><input id="step-tremolo-level-6" data-step-tremolo-level type="range" min="0" max="100" step="1" value="75"></label>
-          <label class="mix-control" for="step-tremolo-level-7"><span>Step 7 level</span><output for="step-tremolo-level-7">50%</output><input id="step-tremolo-level-7" data-step-tremolo-level type="range" min="0" max="100" step="1" value="50"></label>
-          <label class="mix-control" for="step-tremolo-level-8"><span>Step 8 level</span><output for="step-tremolo-level-8">75%</output><input id="step-tremolo-level-8" data-step-tremolo-level type="range" min="0" max="100" step="1" value="75"></label>
-          <label class="mix-control" for="step-tremolo-level-9"><span>Step 9 level</span><output for="step-tremolo-level-9">100%</output><input id="step-tremolo-level-9" data-step-tremolo-level type="range" min="0" max="100" step="1" value="100"></label>
-          <label class="mix-control" for="step-tremolo-level-10"><span>Step 10 level</span><output for="step-tremolo-level-10">75%</output><input id="step-tremolo-level-10" data-step-tremolo-level type="range" min="0" max="100" step="1" value="75"></label>
-          <label class="mix-control" for="step-tremolo-level-11"><span>Step 11 level</span><output for="step-tremolo-level-11">50%</output><input id="step-tremolo-level-11" data-step-tremolo-level type="range" min="0" max="100" step="1" value="50"></label>
-          <label class="mix-control" for="step-tremolo-level-12"><span>Step 12 level</span><output for="step-tremolo-level-12">75%</output><input id="step-tremolo-level-12" data-step-tremolo-level type="range" min="0" max="100" step="1" value="75"></label>
-          <label class="mix-control" for="step-tremolo-level-13"><span>Step 13 level</span><output for="step-tremolo-level-13">100%</output><input id="step-tremolo-level-13" data-step-tremolo-level type="range" min="0" max="100" step="1" value="100"></label>
-          <label class="mix-control" for="step-tremolo-level-14"><span>Step 14 level</span><output for="step-tremolo-level-14">75%</output><input id="step-tremolo-level-14" data-step-tremolo-level type="range" min="0" max="100" step="1" value="75"></label>
-          <label class="mix-control" for="step-tremolo-level-15"><span>Step 15 level</span><output for="step-tremolo-level-15">50%</output><input id="step-tremolo-level-15" data-step-tremolo-level type="range" min="0" max="100" step="1" value="50"></label>
-          <label class="mix-control" for="step-tremolo-level-16"><span>Step 16 level</span><output for="step-tremolo-level-16">75%</output><input id="step-tremolo-level-16" data-step-tremolo-level type="range" min="0" max="100" step="1" value="75"></label>
+        <div id="strem-0" class="gain-controls" hidden>
+          <label class="mix-control" for="step-tremolo-level-1"><span>Step 1</span><output for="step-tremolo-level-1">100%</output><input id="step-tremolo-level-1" data-step-tremolo-level type="range" min="0" max="100" step="1" value="100"></label>
+          <label class="mix-control" for="step-tremolo-level-2"><span>Step 2</span><output for="step-tremolo-level-2">75%</output><input id="step-tremolo-level-2" data-step-tremolo-level type="range" min="0" max="100" step="1" value="75"></label>
+          <label class="mix-control" for="step-tremolo-level-3"><span>Step 3</span><output for="step-tremolo-level-3">50%</output><input id="step-tremolo-level-3" data-step-tremolo-level type="range" min="0" max="100" step="1" value="50"></label>
+          <label class="mix-control" for="step-tremolo-level-4"><span>Step 4</span><output for="step-tremolo-level-4">75%</output><input id="step-tremolo-level-4" data-step-tremolo-level type="range" min="0" max="100" step="1" value="75"></label>
         </div>
+        <div id="strem-1" class="gain-controls" hidden>
+          <label class="mix-control" for="step-tremolo-level-5"><span>Step 5</span><output for="step-tremolo-level-5">100%</output><input id="step-tremolo-level-5" data-step-tremolo-level type="range" min="0" max="100" step="1" value="100"></label>
+          <label class="mix-control" for="step-tremolo-level-6"><span>Step 6</span><output for="step-tremolo-level-6">75%</output><input id="step-tremolo-level-6" data-step-tremolo-level type="range" min="0" max="100" step="1" value="75"></label>
+          <label class="mix-control" for="step-tremolo-level-7"><span>Step 7</span><output for="step-tremolo-level-7">50%</output><input id="step-tremolo-level-7" data-step-tremolo-level type="range" min="0" max="100" step="1" value="50"></label>
+          <label class="mix-control" for="step-tremolo-level-8"><span>Step 8</span><output for="step-tremolo-level-8">75%</output><input id="step-tremolo-level-8" data-step-tremolo-level type="range" min="0" max="100" step="1" value="75"></label>
+        </div>
+        <div id="strem-2" class="gain-controls" hidden>
+          <label class="mix-control" for="step-tremolo-level-9"><span>Step 9</span><output for="step-tremolo-level-9">100%</output><input id="step-tremolo-level-9" data-step-tremolo-level type="range" min="0" max="100" step="1" value="100"></label>
+          <label class="mix-control" for="step-tremolo-level-10"><span>Step 10</span><output for="step-tremolo-level-10">75%</output><input id="step-tremolo-level-10" data-step-tremolo-level type="range" min="0" max="100" step="1" value="75"></label>
+          <label class="mix-control" for="step-tremolo-level-11"><span>Step 11</span><output for="step-tremolo-level-11">50%</output><input id="step-tremolo-level-11" data-step-tremolo-level type="range" min="0" max="100" step="1" value="50"></label>
+          <label class="mix-control" for="step-tremolo-level-12"><span>Step 12</span><output for="step-tremolo-level-12">75%</output><input id="step-tremolo-level-12" data-step-tremolo-level type="range" min="0" max="100" step="1" value="75"></label>
+        </div>
+        <div id="strem-3" class="gain-controls" hidden>
+          <label class="mix-control" for="step-tremolo-level-13"><span>Step 13</span><output for="step-tremolo-level-13">100%</output><input id="step-tremolo-level-13" data-step-tremolo-level type="range" min="0" max="100" step="1" value="100"></label>
+          <label class="mix-control" for="step-tremolo-level-14"><span>Step 14</span><output for="step-tremolo-level-14">75%</output><input id="step-tremolo-level-14" data-step-tremolo-level type="range" min="0" max="100" step="1" value="75"></label>
+          <label class="mix-control" for="step-tremolo-level-15"><span>Step 15</span><output for="step-tremolo-level-15">50%</output><input id="step-tremolo-level-15" data-step-tremolo-level type="range" min="0" max="100" step="1" value="50"></label>
+          <label class="mix-control" for="step-tremolo-level-16"><span>Step 16</span><output for="step-tremolo-level-16">75%</output><input id="step-tremolo-level-16" data-step-tremolo-level type="range" min="0" max="100" step="1" value="75"></label>
+        </div>
+        <p class="hint">Bars show gain after Depth. Shortening the pattern keeps the unused levels for later.</p>
+        <details><summary>About Step Tremolo</summary>
+          <p class="hint">A repeating, project-authored per-step amplitude pattern. Set 1–16 steps, rate, depth, step levels, and edge smoothing. This is a separate effect from Rhythmic Slicer; these controls and DSP do not claim Fender parameter or sound parity.</p>
+        </details>
       </div>
       <div id="pseq-editor" class="effect-parameter-group paged-editor" aria-label="Pitch Sequence controls">
         <div class="pseq-heading">
