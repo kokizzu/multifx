@@ -1916,10 +1916,11 @@ class TabletFxProcessor extends AudioWorkletProcessor {
   }
 
   configureDiatonicHarmonizer(values) {
-    if (!this.module || !this.chain || !Array.isArray(values) || values.length !== 10) {
+    if (!this.module || !this.chain || !Array.isArray(values) || values.length !== 9) {
       return;
     }
     this.module._tf_chain_set_diatonic_harmonizer(this.chain, ...values);
+    return true;
   }
 
   configureDiatonicCustomScale(values) {
@@ -6520,7 +6521,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         this.port.postMessage({ type: "fourband-output", value: message.value[36], settings: message.value, offset: this.captureOffset });
       }
     } else if (message.type === "diatonic-harmonizer" && this.ready) {
-      this.configureDiatonicHarmonizer(message.value);
+      if (this.configureDiatonicHarmonizer(message.value) && this.captureControl) this.port.postMessage({ type: "diatonic-edit",
+        value: message.value[0], settings: message.value, offset: this.captureOffset });
     } else if (message.type === "diatonic-custom-scale" && this.ready) {
       this.configureDiatonicCustomScale(message.value);
     } else if (message.type === "pitch-arpeggiator" && this.ready) {

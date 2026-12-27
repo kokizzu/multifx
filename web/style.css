@@ -455,7 +455,13 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .delay-editor .mix-control:has(select) { grid-template-columns: minmax(0, 1fr); }
 .delay-editor select { padding: 0 6px; }
 #poly-pitch-editor [hidden] { display: none; }
-:is(#room-editor, #hall-editor, #plate-editor, #spring-editor, #filtered-editor, #sweep-editor, #dimension-editor, #triple-editor, #fourband-editor) .gain-controls { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+:is(#room-editor, #hall-editor, #plate-editor, #spring-editor, #filtered-editor, #sweep-editor, #dimension-editor, #triple-editor, #fourband-editor, #diatonic-editor) .gain-controls { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+#diatonic-editor .mix-control:has(select) { grid-template-columns: minmax(0, 1fr); }
+#diatonic-editor [hidden] { display: none; }
+#diatonic-editor #diatonic-harmonizer-custom-scale-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#diatonic-notes label { grid-template-columns: minmax(0, 1fr); }
+#diatonic-notes label:first-child { grid-column: 1 / -1; }
+#diatonic-notes input { width: 100%; min-height: 44px; }
 #fourband-editor .mix-control:has(select) { grid-template-columns: minmax(0, 1fr); }
 #fourband-editor select { padding-inline: 6px; }
 @media (max-width: 370px) {

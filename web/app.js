@@ -16313,6 +16313,13 @@ function* activeRigParameters(row) {
     }
     return;
   }
+  if (row?.querySelector('input[data-effect="50"]')) {
+    for (const index of [2, 3, 1, 0, 4, 7, 5, 8, 6]) {
+      const control = diatonicHarmonizerControls[index];
+      yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
+    }
+    return;
+  }
   if (row?.querySelector('input[data-effect="49"]')) {
     for (const control of fourBandFields) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -16707,6 +16714,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 41) showSlicerPage(document.querySelector("#filtered-editor .editor-pages button"));
   if (effectIndex === 42) showSlicerPage(document.querySelector("#sweep-editor .editor-pages button"));
   if (effectIndex === 49) showSlicerPage(document.querySelector("#fourband-editor .editor-pages button"));
+  if (effectIndex === 50) showSlicerPage(document.querySelector("#diatonic-editor .editor-pages button"));
   if (effectIndex === 22) {
     showSlicerPage(document.querySelector("#poly-pitch-editor .editor-pages button"));
     syncPolyPitchEditor();
@@ -25627,9 +25635,14 @@ for (const control of fourBandFields) {
 }
 updateFourBandResonator();
 
-function updateDiatonicHarmonizer() {
+function updateDiatonicHarmonizer(event) {
   const values = diatonicHarmonizerControls.map((control) => Number(control.value));
+  const changed = values.some((value, i) => value !== DEFAULT_PARAMETERS.diatonicHarmonizer[i]);
   DEFAULT_PARAMETERS.diatonicHarmonizer = values;
+  for (const control of diatonicHarmonizerControls) {
+    const field = activeRigExactValueControls.get(control);
+    if (field) syncActiveRigExactValueEditor(control, field);
+  }
   const [mix, interval, , , tone, delay, feedback, , tempo] = values;
   diatonicHarmonizerControls[0].parentElement.querySelector("output").value =
     `${Math.round(mix * 100)}%`;
@@ -25643,13 +25656,20 @@ function updateDiatonicHarmonizer() {
     `${Math.round(feedback * 100)}%`;
   diatonicHarmonizerControls[8].parentElement.querySelector("output").value =
     `${Math.round(tempo)} BPM`;
-  if (workletNode) {
+  const division = values[7];
+  diatonicHarmonizerControls[5].parentElement.hidden = division !== 0;
+  diatonicHarmonizerControls[8].parentElement.hidden = division === 0;
+  const beats = [0, 2, 1, 1.5, 2/3, 0.5, 0.75, 1/3, 0.25];
+  const ms = division ? 60000 * beats[division] / tempo : delay;
+  document.querySelector("#diatonic-time").textContent = ms > 600 ? "Voice delay capped at 600 ms" :
+    ms ? "Voice delay " + Math.round(ms) + " ms" : "No delay or repeats";
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "diatonic-harmonizer", value: values });
   }
-  updateDiatonicCustomScale();
+  updateDiatonicCustomScale(event);
 }
 
-function updateDiatonicCustomScale() {
+function updateDiatonicCustomScale(event) {
   const noteCount = Number(diatonicCustomScaleCount.value);
   const values = [noteCount];
   let previous = -1;
@@ -25670,9 +25690,13 @@ function updateDiatonicCustomScale() {
     values.push(sanitized);
     previous = sanitized;
   }
+  const changed = values.some((value, i) => value !== DEFAULT_PARAMETERS.diatonicHarmonizerCustomScale[i]);
   DEFAULT_PARAMETERS.diatonicHarmonizerCustomScale = values;
   diatonicCustomScaleGroup.hidden = diatonicHarmonizerControls[3].value !== "13";
-  if (workletNode) {
+  const notes = document.querySelector('[aria-controls="diatonic-notes"]');
+  notes.hidden = diatonicCustomScaleGroup.hidden;
+  if (notes.hidden && notes.getAttribute("aria-pressed") === "true") showSlicerPage(notes.previousElementSibling);
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "diatonic-custom-scale", value: values });
   }
 }
@@ -25684,7 +25708,7 @@ for (const control of diatonicHarmonizerControls) {
 diatonicCustomScaleCount.addEventListener("input", updateDiatonicCustomScale);
 diatonicCustomScaleCount.addEventListener("change", updateDiatonicCustomScale);
 for (const control of diatonicCustomScaleNotes) {
-  control.addEventListener("input", updateDiatonicCustomScale);
+  // Wait for commit so typing 10 or 11 does not clamp the first digit.
   control.addEventListener("change", updateDiatonicCustomScale);
 }
 updateDiatonicHarmonizer();
@@ -79918,7 +79942,7 @@ async function verifyRigPeakTransition(review, applied, frequency, q, firstWeigh
   }
 }
 
-async function checkRigDryMix(review, id, control, message, defaults, mixIndex = 4) {
+async function checkRigDryMix(review, id, control, message, defaults, mixIndex = 4, latencyFrames = 0) {
   const { live, enter } = review;
   const start = live ? Atomics.load(stats, 0) : null;
   const applied = live ? waitForWorkletState(message, 0) : null;
@@ -79938,7 +79962,7 @@ async function checkRigDryMix(review, id, control, message, defaults, mixIndex =
       let wet = 0, error = 0;
       for (let frame = -2048; frame < 4096; frame++) {
         const i = offset + frame * 2 + channel;
-        const difference = Math.abs(review.samples[i] - review.dry[i]);
+        const difference = Math.abs(review.samples[i] - review.dry[i - 2 * latencyFrames]);
         if (frame < 0) wet = Math.max(wet, difference);
         if (frame >= 960) error = Math.max(error, difference);
       }
@@ -79951,7 +79975,7 @@ async function checkRigDryMix(review, id, control, message, defaults, mixIndex =
   return { applied, expected, metrics };
 }
 
-async function checkRigRepeats(review, repeats, metrics, id, target) {
+async function checkRigRepeats(review, repeats, metrics, id, target, latencyFrames = 0) {
   if (review.live) {
     const { settings, offset } = await repeats;
     if (settings.join() !== target) throw new Error("WASM repeat filters missed.");
@@ -79963,10 +79987,71 @@ async function checkRigRepeats(review, repeats, metrics, id, target) {
     for (const channel of [0, 1]) {
       let difference = 0;
       for (let i = offset + 48000 + channel; i < offset + 96000; i += 2) {
-        difference += (review.samples[i] - review.dry[i]) ** 2;
+        difference += (review.samples[i] - review.dry[i - 2 * latencyFrames]) ** 2;
       }
       if (!Number.isFinite(difference) || difference < 1e-6) throw new Error("Missing repeats on channel " + channel);
     }
+  }
+}
+
+async function runDiatonicRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('input[data-effect="50"]');
+    const defaults = "0.35,2,0,0,8000,0,0.2,0,120";
+    if (!box || box.checked || DEFAULT_PARAMETERS.diatonicHarmonizer.join() !== defaults) throw new Error("Harmony defaults changed.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="50"]').click();
+    const [mix, interval, key, scale, tone, delay, feedback, division, tempo] = diatonicHarmonizerControls;
+    if (!rigEditor.contains(key) || document.activeElement !== key) throw new Error("Missing inline harmony key.");
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, field, params } = review;
+    const fields = [...rigEditor.querySelectorAll("#diatonic-editor input[type=range]")].map(field);
+    const page = name => {
+      const tab = rigEditor.querySelector('[aria-controls="diatonic-' + name + '"]');
+      if (tab.offsetHeight < 44 || tab.scrollWidth > tab.clientWidth + 1) throw new Error("Missing tab " + name);
+      tab.click();
+      if (rigEditor.scrollWidth > rigEditor.clientWidth + 1 || fields.length !== 6 ||
+          fields.some(input => !input || (input.offsetWidth && input.offsetHeight < 44))) throw new Error("Harmony layout " + name);
+    };
+    const change = (control, value) => {
+      if (control.offsetHeight < 44) throw new Error("Missing " + control.id);
+      control.value = String(value);
+      control.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    page("main");
+    const { metrics } = await checkRigDryMix(review, 50, mix, "diatonic-edit", defaults, 0, 256);
+    change(key, 7);
+    change(scale, 13);
+    enter(interval, "3");
+    enter(tone, "6500");
+    page("notes");
+    change(diatonicCustomScaleCount, 6);
+    change(diatonicCustomScaleNotes[5], 10);
+    page("main");
+    change(scale, 2);
+    if (rigEditor.querySelector('[aria-controls="diatonic-notes"]').offsetWidth) throw new Error("Inactive notes visible.");
+    change(scale, 13);
+    if (DEFAULT_PARAMETERS.diatonicHarmonizerCustomScale.join() !== "6,0,2,4,5,7,10,0,0") throw new Error("Lost custom scale.");
+    page("delay");
+    enter(delay, "140");
+    enter(feedback, "30");
+    change(division, 1);
+    enter(tempo, "100");
+    if (delay.offsetWidth || !rigEditor.querySelector("#diatonic-time").textContent.includes("600 ms")) throw new Error("Sync limit missed.");
+    page("main");
+    const applied = live ? waitForWorkletState("diatonic-edit", 0.65) : null;
+    enter(mix, "65");
+    const expected = "0.65,3,7,13,6500,140,0.3,1,100";
+    await checkRigRepeats(review, applied, metrics, 50, expected, 256);
+    if (params.has("custom")) page("notes");
+    if (params.has("sync")) page("delay");
+    await finishRigAudioReview(review, applied, expected, 50, fields);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
   }
 }
 
@@ -84427,6 +84512,8 @@ if (selftestMode === "practice-position") {
   });
 } else if (selftestMode === "rig-high-gain") {
   void runHighGainRigReview();
+} else if (selftestMode === "rig-diatonic") {
+  void runDiatonicRigReview();
 } else if (selftestMode === "rig-fourband") {
   void runFourBandRigReview();
 } else if (selftestMode === "rig-triple") {

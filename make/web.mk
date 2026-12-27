@@ -197,6 +197,10 @@ web-test-rig-triple: web-js-check
 web-test-rig-fourband: web-js-check
 	$(PYTHON) scripts/web.py test-rig-fourband
 
+.PHONY: web-test-rig-diatonic
+web-test-rig-diatonic: web-js-check
+	$(PYTHON) scripts/web.py test-rig-diatonic
+
 .PHONY: web-test-rig-flanger
 web-test-rig-flanger: web-js-check
 	$(PYTHON) scripts/web.py test-rig-flanger
