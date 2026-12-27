@@ -16333,7 +16333,8 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="64"]') ? "#autoswell-editor" :
     row?.querySelector('input[data-effect="65"]') ? "#shuffle-editor" :
     row?.querySelector('input[data-effect="66"]') ? "#tentap-editor" :
-    row?.querySelector('input[data-effect="67"]') ? "#autopan-editor" : null;
+    row?.querySelector('input[data-effect="67"]') ? "#autopan-editor" :
+    row?.querySelector('input[data-effect="68"]') ? "#mega-editor" : null;
   if (pagedEditor) {
     for (const control of document.querySelector(pagedEditor).querySelectorAll("select, input[type=range]")) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -16753,6 +16754,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 60) showSlicerPage(document.querySelector("#phrase-editor .editor-pages button"));
   if (effectIndex === 65) showSlicerPage(document.querySelector("#shuffle-editor .editor-pages button"));
   if (effectIndex === 66) showSlicerPage(document.querySelector("#tentap-editor .editor-pages button"));
+  if (effectIndex === 68) showSlicerPage(document.querySelector("#mega-editor .editor-pages button"));
   if (effectIndex === 22) {
     showSlicerPage(document.querySelector("#poly-pitch-editor .editor-pages button"));
     syncPolyPitchEditor();
@@ -17683,7 +17685,57 @@ function updateStereoPannerOptions() {
   }
 }
 
-function updateMegatapDelayOptions() {
+function syncMegatapPattern(v) {
+  // Mirror MegatapDelay::rebuild_taps, including its seeded jitter order.
+  const rate = audioContext?.sampleRate ?? 48000;
+  const capacity = Math.min(5000, 262143000 / rate);
+  const span = Math.min(v[0], capacity);
+  const pre = Math.min(v[10], capacity - span);
+  const count = v[1];
+  let seed = 0x4D475450;
+  const jitter = () => {
+    seed ^= seed << 13;
+    seed ^= seed >>> 17;
+    seed ^= seed << 5;
+    return 2 * Math.fround((seed >>> 8) / 16777215) - 1;
+  };
+  let sum = 0;
+  const times = Array.from({ length: count }, (_, i) => (sum += Math.fround(v[2]) ** i));
+  for (let i = 0; i < count; i++) {
+    const shift = v[3] ? jitter() * span / count * v[3] / 100 : 0;
+    times[i] = pre + Math.min(span, Math.max(v[3] ? 1000 / rate : 0, span * times[i] / sum + shift));
+  }
+  times.sort((a, b) => a - b);
+  const timeline = document.getElementById("mega-timeline");
+  while (timeline.childElementCount < count) timeline.append(document.createElement("i"));
+  let silent = false;
+  for (let i = 0; i < timeline.childElementCount; i++) {
+    const bar = timeline.children[i];
+    bar.hidden = i >= count;
+    if (bar.hidden) continue;
+    const position = (i + 1) / count;
+    let gain = 1;
+    if (v[4] === 1) gain = position ** v[5];
+    if (v[4] === 2 && count > 1) gain = (1 - position) ** v[5];
+    if (v[4] === 3) gain = Math.sin(Math.PI * position) ** v[5];
+    if (v[4] === 4 && i % 2) gain = 0.65;
+    if (v[6]) gain *= 1 + jitter() * v[6] / 100;
+    const feedback = v[11] > 0 && i + 1 === v[12];
+    if (feedback && gain < 1e-8) silent = true;
+    bar.classList.toggle("feedback", feedback);
+    bar.style.left = 100 * times[i] / (span + pre) + "%";
+    bar.style.height = Math.min(100, 50 * gain) + "%";
+  }
+  const ms = value => Number((Math.max(1, Math.round(value * rate / 1000)) * 1000 / rate).toFixed(2)) + " ms";
+  const wet = Math.round(100 * Math.max(0, Math.min(1, v[23] + (v[27] ? v[28] : 0))));
+  document.getElementById("mega-status").textContent =
+    count + (count === 1 ? " tap · " : " taps · ") + ms(times[0]) +
+    (count > 1 ? " → " + ms(times[count - 1]) : "") + " · " + wet + "% wet" +
+    (v[0] + v[10] > capacity ? " · Buffer limit" : "") +
+    (silent ? " · Feedback tap is silent. Change tap or amplitude shape." : "");
+}
+
+function updateMegatapDelayOptions(event) {
   const tapCount = Number(megatapDelayTapCount.value);
   const globalMixOffsetPoints = Number(megatapDelayGlobalMixOffset.value);
   megatapDelayFeedbackTap.max = String(tapCount);
@@ -17717,7 +17769,22 @@ function updateMegatapDelayOptions() {
     megatapDelayGlobalMixEnabled.checked ? 1 : 0,
     globalMixOffsetPoints / 100,
   ];
+  const changed = values.some((value, index) => value !== DEFAULT_PARAMETERS.megatapDelay[index]);
   DEFAULT_PARAMETERS.megatapDelay = values;
+  megatapDelayFeedbackTap.parentElement.hidden = !values[11];
+  megatapDelayAmplitudeAlpha.parentElement.hidden = values[4] === 0 || values[4] === 4;
+  megatapDelayGlobalMixOffset.parentElement.hidden = !values[27];
+  for (const control of [megatapDelayDiffusionTime, megatapDelayDiffusionRate, megatapDelayDiffusionDepth]) {
+    control.parentElement.hidden = !values[15];
+  }
+  for (const control of [megatapDelayEnvelopeThreshold, megatapDelayEnvelopeAttack, megatapDelayEnvelopeRelease]) {
+    control.parentElement.hidden = !values[26];
+  }
+  for (const control of megatapDelayControls) {
+    const field = activeRigExactValueControls.get(control);
+    if (field) syncActiveRigExactValueEditor(control, field);
+  }
+  syncMegatapPattern(values);
   const show = (control, text) => {
     const output = control.parentElement.querySelector("output");
     if (output) output.value = text;
@@ -17753,7 +17820,7 @@ function updateMegatapDelayOptions() {
   const globalMixOffsetSign = globalMixOffsetPoints > 0 ? "+" : "";
   megatapDelayGlobalMixOffsetValue.textContent =
     `${globalMixOffsetSign}${globalMixOffsetPoints.toFixed(0)} pp`;
-  if (workletNode) {
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "megatap-delay", value: values });
   }
 }
@@ -19574,6 +19641,7 @@ async function getAudioContext() {
   updateEnhancer();
   updateHarmonicTremolo();
   syncTenTapTimes(DEFAULT_PARAMETERS.tenTapDelay);
+  syncMegatapPattern(DEFAULT_PARAMETERS.megatapDelay);
   updatePeq();
   updateFastHardGate();
   updateStereoHarmonicTremolo();
@@ -21521,6 +21589,7 @@ for (const control of megatapDelayControls) {
   control.addEventListener("input", updateMegatapDelayOptions);
   control.addEventListener("change", updateMegatapDelayOptions);
 }
+updateMegatapDelayOptions();
 for (const control of deEsserControls) {
   control.addEventListener("input", updateDeEsserOptions);
   control.addEventListener("change", updateDeEsserOptions);
@@ -80480,6 +80549,140 @@ async function runAutoPanRigReview() {
   }
 }
 
+async function runMegatapRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="delay"] input[data-effect="68"]');
+    const defaults = "1000,16,1,0,2,1,0,1,100,0,0,0,16,20,20000,0,10,0.5,0,-70,400,15,0,0.25,0,0,0,0,0";
+    if (!box || box.checked || DEFAULT_PARAMETERS.megatapDelay.join() !== defaults) throw new Error("Megatap defaults.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="68"]').click();
+    if (!rigEditor.contains(megatapDelayTime) || document.activeElement !== megatapDelayTime) throw new Error("Missing inline Megatap time.");
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, field, params, samples, dry } = review;
+    const fields = megatapDelayControls.filter(c => c.type === "range").map(field);
+    const hint = document.getElementById("mega-status");
+    const page = name => {
+      rigEditor.querySelector('[aria-controls="mega-' + name + '"]').click();
+      if (fields.length !== 24 || fields.some(f => !f || (f.offsetWidth && f.offsetHeight < 44)) ||
+          rigEditor.scrollWidth > rigEditor.clientWidth + 1) throw new Error("Megatap layout " + name);
+    };
+    const shape = value => {
+      megatapDelayAmplitudeShape.value = value;
+      megatapDelayAmplitudeShape.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    page("mix");
+    const { metrics } = await checkRigDryMix(review, 68, megatapDelayMix, "mega-edit", defaults, 23);
+    megatapDelayGlobalMixEnabled.click();
+    enter(megatapDelayGlobalMixOffset, "15");
+    if (!hint.textContent.includes("15% wet")) throw new Error("Missing mix offset.");
+    megatapDelayGlobalMixEnabled.click();
+    page("input");
+    if (field(megatapDelayEnvelopeAttack).offsetWidth) throw new Error("Inactive envelope.");
+    megatapDelayEnvelopeEnabled.click();
+    enter(megatapDelayEnvelopeAttack, "125");
+    megatapDelayEnvelopeEnabled.click();
+    page("tone");
+    enter(megatapDelayLowCut, "0");
+    enter(megatapDelayDiffusionMix, "40");
+    enter(megatapDelayDiffusionTime, "8");
+    enter(megatapDelayDiffusionMix, "0");
+    if (field(megatapDelayDiffusionTime).offsetWidth) throw new Error("Inactive diffusion.");
+    page("time");
+    enter(megatapDelayTime, "200");
+    enter(megatapDelayPredelay, "25");
+    enter(megatapDelayTapCount, "2");
+    enter(megatapDelayFeedback, "35");
+    if (field(megatapDelayFeedbackTap).max !== "2" || field(megatapDelayFeedbackTap).value !== "2" ||
+        !hint.textContent.includes("silent")) throw new Error("Silent feedback tap not identified.");
+    enter(megatapDelayFeedbackTap, "1");
+    page("shape");
+    shape("0");
+    if (field(megatapDelayAmplitudeAlpha).offsetWidth || !hint.textContent.includes("125 ms") ||
+        !hint.textContent.includes("225 ms") || hint.textContent.includes("silent")) throw new Error("Tap timing or gain.");
+    page("mix");
+    const applied = live ? waitForWorkletState("mega-edit", 1) : null;
+    enter(megatapDelayMix, "100");
+    const expected = "200,2,1,0,0,1,0,1,100,0,25,0.35,1,0,20000,0,8,0.5,0,-70,125,15,0,1,0,0,0,0,0.15";
+    if (DEFAULT_PARAMETERS.megatapDelay.join() !== expected) throw new Error("Megatap parameters.");
+    await checkRigRepeats(review, applied, metrics, 68, expected);
+    if (live) {
+      const { offset } = await applied;
+      // Tap one is centered. Tap two is hard right. Recover the feedback
+      // source from the isolated first tap and verify both filtered echoes.
+      const alpha = 1 - Math.exp(-2 * Math.PI * 20000 / 48000);
+      let first = 0, last = 0, error = 0, peak = 0;
+      for (let i = offset + 26000; i < offset + 96000; i += 2) {
+        const input = j => (dry[j] + dry[j + 1]) / 2 + 0.35 * Math.SQRT2 * samples[j];
+        first += alpha * (input(i - 12000) - first);
+        last += alpha * (input(i - 21600) - last);
+        if (i < offset + 27000) continue;
+        const left = first * Math.SQRT1_2;
+        error = Math.max(error, Math.abs(samples[i] - left), Math.abs(samples[i + 1] - left - last));
+        peak = Math.max(peak, Math.abs(last));
+      }
+      if (!(error < 1e-6 && peak > 1e-4)) throw new Error("Megatap echo error " + error + " peak " + peak);
+      Object.assign(metrics, { error, peak });
+      page("time");
+      enter(megatapDelayFeedback, "0");
+      enter(megatapDelayTapCount, "64");
+      page("shape");
+      enter(megatapDelayTimeRandomize, "45");
+      enter(megatapDelayAmplitudeRandomize, "35");
+      page("mix");
+      const dense = waitForWorkletState("mega-edit", 0.1);
+      enter(megatapDelayMix, "10");
+      const denseMetrics = {};
+      await checkRigRepeats(review, dense, denseMetrics, 68, DEFAULT_PARAMETERS.megatapDelay.join());
+      metrics.dense = denseMetrics.wet;
+      metrics.bypass = await checkRigLiveBypass(review, 68);
+    } else {
+      page("time");
+      if (params.has("dense")) {
+        enter(megatapDelayTapCount, "64");
+        enter(megatapDelayTime, "4000");
+        enter(megatapDelayPredelay, "1000");
+        enter(megatapDelayFeedbackTap, "64");
+        if (!hint.textContent.includes("5000 ms")) throw new Error("Missing last tap.");
+      } else if (params.has("shape")) {
+        page("shape");
+        shape("2");
+        enter(megatapDelayTimeAlpha, "3");
+        if (!hint.textContent.includes("75 ms")) throw new Error("Tap spacing.");
+      } else if (params.has("input")) {
+        page("input");
+        megatapDelayEnvelopeEnabled.click();
+      } else if (params.has("tone")) {
+        page("tone");
+        enter(megatapDelayDiffusionMix, "40");
+      } else if (params.has("pan")) {
+        page("pan");
+        enter(megatapDelayStereoSpread, "-50");
+      } else if (params.has("mix")) {
+        page("mix");
+        enter(megatapDelayMix, "35");
+        megatapDelayGlobalMixEnabled.click();
+      } else if (params.has("random")) {
+        enter(megatapDelayTapCount, "24");
+        page("shape");
+        enter(megatapDelayTimeRandomize, "70");
+        enter(megatapDelayAmplitudeRandomize, "90");
+        const bars = document.querySelectorAll("#mega-timeline i:not([hidden])");
+        if (bars.length !== 24 || new Set([...bars].map(bar => bar.style.height)).size < 20) throw new Error("Missing randomized bars.");
+      } else if (params.has("silent")) {
+        shape("2");
+        enter(megatapDelayFeedbackTap, "2");
+      }
+    }
+    await finishRigAudioReview(review, applied, expected, 68, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -86357,6 +86560,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-megatap") {
+  void runMegatapRigReview();
 } else if (selftestMode === "rig-autopan") {
   void runAutoPanRigReview();
 } else if (selftestMode === "rig-tentap") {
