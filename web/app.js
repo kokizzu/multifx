@@ -20828,8 +20828,10 @@ sessionRecordRangeExport.addEventListener("click", () => {
 });
 
 stopButton.addEventListener("click", () => {
+  const returnToPlay = document.activeElement === stopButton;
   stopSource(true);
   setAudioStatus("Stopped", "ready");
+  if (returnToPlay) playButton.focus();
 });
 
 rewindButton.addEventListener("click", () => {

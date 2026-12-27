@@ -35,6 +35,10 @@ UI_REVIEW_WAIT_SELECTOR ?=
 web-capture-ui-review:
 	$(PYTHON) scripts/web.py capture-ui-review --review-url "$(UI_REVIEW_URL)" --review-output "$(UI_REVIEW_OUTPUT)" --review-width "$(UI_REVIEW_WIDTH)" --review-height "$(UI_REVIEW_HEIGHT)" --review-mobile "$(UI_REVIEW_MOBILE)" --review-selector "$(UI_REVIEW_SELECTOR)" --review-dismiss-selector "$(UI_REVIEW_DISMISS_SELECTOR)" --review-wait-selector "$(UI_REVIEW_WAIT_SELECTOR)"
 
+.PHONY: web-test-source-keys
+web-test-source-keys:
+	$(PYTHON) scripts/web.py test-source-keys --review-output "$(UI_REVIEW_OUTPUT)" --review-width "$(UI_REVIEW_WIDTH)" --review-height "$(UI_REVIEW_HEIGHT)" --review-mobile "$(UI_REVIEW_MOBILE)"
+
 web-mark-ui-artifact-reviewed:
 	$(PYTHON) scripts/mark_ui_reviewed_artifact.py "$(UI_REVIEW_INPUT)"
 

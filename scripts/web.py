@@ -1297,9 +1297,84 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                     process.wait(timeout=5)
 
 
+def source_keyboard_review(sock, stream, command_id: int) -> int:
+    """Drive Chrome's real tab order and file input on the isolated project server."""
+    def call(method, params=None):
+        nonlocal command_id
+        response = cdp_call(sock, stream, command_id, method, params)
+        command_id += 1
+        return response["result"]
+
+    def evaluate(expression):
+        return call("Runtime.evaluate", {"expression": expression, "returnByValue": True})["result"].get("value")
+
+    def wait_for(expression):
+        deadline = time.monotonic() + 6
+        while time.monotonic() < deadline:
+            if evaluate(expression):
+                return
+            time.sleep(0.05)
+        status = evaluate("document.querySelector('#audio-status').textContent")
+        raise RuntimeError(f"Source keyboard check failed: {expression} ({status})")
+
+    def press(key, number):
+        for kind in ("keyDown", "keyUp"):
+            call("Input.dispatchKeyEvent", {"type": kind, "key": key, "code": key,
+                                           "text": "\r" if key == "Enter" and kind == "keyDown" else "",
+                                           "windowsVirtualKeyCode": number})
+
+    def focus(expected):
+        actual = evaluate("document.activeElement.id || document.activeElement.tagName")
+        if actual != expected:
+            raise RuntimeError(f"Expected focus on {expected}, got {actual}")
+
+    fixture = ROOT / "testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav"
+    if not fixture.is_file():
+        raise RuntimeError("Source keyboard review needs the local stereo Guitar-TECHS DI.")
+    for _ in range(8):
+        press("Tab", 9)
+        if evaluate("document.activeElement.id === 'audio-file'"):
+            break
+    focus("audio-file")
+    root = call("DOM.getDocument")["root"]["nodeId"]
+    node = call("DOM.querySelector", {"nodeId": root, "selector": "#audio-file"})["nodeId"]
+    call("DOM.setFileInputFiles", {"nodeId": node, "files": [str(fixture)]})
+    wait_for("!document.querySelector('#play-button').disabled")
+    press("Tab", 9)
+    focus("output-gain-db")
+    press("ArrowLeft", 37)
+    wait_for("document.querySelector('#output-gain-value').value === '-0.5 dB'")
+    press("Tab", 9)
+    focus("play-button")
+    position = "Number(document.querySelector('.progress-track').getAttribute('aria-valuenow'))"
+    press("Enter", 13)
+    wait_for(f"{position} > 0.5")
+    press("Tab", 9)
+    focus("stop-button")
+    press("Enter", 13)
+    wait_for("document.querySelector('#stop-button').disabled")
+    focus("play-button")
+    stopped = evaluate(position)
+    press("Enter", 13)
+    wait_for("!document.querySelector('#stop-button').disabled")
+    wait_for(f"{position} !== {stopped}")
+    resumed = evaluate(position)
+    if resumed < stopped:
+        raise RuntimeError("Play lost the stopped position")
+    wait_for(f"{position} > {stopped} + 0.25")
+    press("Tab", 9)
+    focus("stop-button")
+    press("Enter", 13)
+    wait_for("document.querySelector('#stop-button').disabled")
+    focus("play-button")
+    wait_for("document.activeElement.matches(':focus-visible')")
+    print(f"Keyboard output -0.5 dB, stopped {stopped:.3f}s, resumed {resumed:.3f}s, stopped {evaluate(position):.3f}s")
+    return command_id
+
+
 def capture_ui_review(url: str, output: Path, width: int, height: int,
                       selector: str = "", dismiss_selector: str = "",
-                      wait_selector: str = "", mobile: bool = False) -> None:
+                      wait_selector: str = "", mobile: bool = False, source_keys: bool = False) -> None:
     """Capture one rendered local browser UI viewport outside the repository."""
     parsed = urlsplit(url)
     if parsed.scheme != "http" or parsed.hostname not in {"127.0.0.1", "localhost", "::1"}:
@@ -1326,6 +1401,7 @@ def capture_ui_review(url: str, output: Path, width: int, height: int,
         command = [
             chrome, "--headless=new", "--no-first-run", "--no-default-browser-check",
             "--no-sandbox", "--disable-dev-shm-usage", "--hide-scrollbars",
+            *(["--mute-audio"] if source_keys else []),
             *(["--mute-audio", "--autoplay-policy=no-user-gesture-required"]
               if parsed.query == "selftest=practice-position" else []),
             "--remote-debugging-port=0",
@@ -1409,6 +1485,9 @@ def capture_ui_review(url: str, output: Path, width: int, height: int,
                     raise RuntimeError(
                         f"UI review dismiss selector did not close its dialog: {dismiss_selector}"
                     )
+
+            if source_keys:
+                command_id = source_keyboard_review(sock, stream, command_id)
 
             if wait_selector:
                 visible_expression = (
@@ -4956,7 +5035,7 @@ def main() -> None:
     parser.add_argument("--review-wait-selector", default="")
     parser.add_argument("action", choices=(
         "bootstrap-toolchain", "verify-toolchain", "build", "serve", "test",
-        "capture-ui-review",
+        "capture-ui-review", "test-source-keys",
         "test-practice-loop", "test-ui-workspace", "test-active-rig-switch",
         "test-preset-navigation", "test-scene-switches", "test-scene-performance", "test-scene-mapping",
         "test-practice-position", "test-rig-trim", "test-rig-volume", "test-rig-gate", "test-rig-pedal-comp", "test-rig-studio", "test-rig-optical",
@@ -5133,6 +5212,17 @@ def main() -> None:
         verify_toolchain()
     elif action == "serve":
         serve_web()
+    elif action == "test-source-keys":
+        with ThreadingHTTPServer(("127.0.0.1", 0), LocalWebHandler) as server:
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                capture_ui_review(f"http://127.0.0.1:{server.server_port}/web/", args.review_output,
+                                  args.review_width, args.review_height, mobile=args.review_mobile == "true",
+                                  dismiss_selector="#first-run-audio-setup-dismiss", source_keys=True)
+            finally:
+                server.shutdown()
+                thread.join(timeout=5)
     elif action == "capture-ui-review":
         capture_ui_review(args.review_url, args.review_output,
                           args.review_width, args.review_height, args.review_selector,

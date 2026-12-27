@@ -48,7 +48,8 @@ Project-wide completion remains open until documented high-priority gaps are eit
 - [x] Review idle Source at 390×844, 800×700 and 1365×650. Move the partially obscured NAM inspector link to the model panel, compact phone navigation and inspect fresh captures. Reviewed images were marked and removed.
 - [x] Reproduce a long filename hiding recording details on mobile. Wrap names and stack metadata. Review fresh loaded views at 390×844 and 320×750 with the stereo 48 kHz, 72.50 s recording. At 320 px, also fix clipped navigation and align transport buttons. The focused browser check guards against metadata overflow.
 - [x] UI-14f4: Review the playing A–B transport at four widths. `make web-test-practice-position` reproduced a frozen playhead when elapsed time exceeded the file duration. Wrap before clamping so Stop retains the current loop position. The test advances the display clock during actual WASM guitar playback and checks phrase scaling, accessible progress values, Stop, full-file scale, Rewind and file reload. Visual updates are capped at 20 Hz outside the audio callback.
-- [ ] UI-14f still needs keyboard and screen-reader review. Physical output selection and listening require device access.
+- [x] UI-14f5: Run `make web-test-source-keys UI_REVIEW_OUTPUT=/absolute/private/path/review.png` with a fresh path outside Git. Headless Chrome tabs to the file input, attaches the 72.50 s stereo Guitar-TECHS DI via DevTools, then uses ArrowLeft and Enter for −0.5 dB and Play/Stop/resume/Stop. At 800×700 the clock stopped at 0.832 s, advanced to 0.896 s on resume and stopped at 1.131 s. All three reviewed widths returned visible focus to Play after both stops. The test mutes browser output.
+- [ ] UI-14f still needs broader keyboard and screen-reader review. Physical output selection and listening require device access.
 
 ## Protect dirty preset copies on replacement — UI-14d2b
 
