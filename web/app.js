@@ -16333,7 +16333,8 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="81"]') ? "#tzf-editor" :
     row?.querySelector('input[data-effect="82"]') ? "#octo-editor" :
     row?.querySelector('input[data-effect="83"]') ? "#am-editor" :
-    row?.querySelector('input[data-effect="84"]') ? "#tape-editor" : null;
+    row?.querySelector('input[data-effect="84"]') ? "#tape-editor" :
+    row?.querySelector('input[data-effect="85"]') ? "#ofuzz-editor" : null;
   if (pagedEditor) {
     for (const control of document.querySelector(pagedEditor).querySelectorAll("select, input[type=range]")) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -24743,18 +24744,23 @@ for (const control of tapeEchoControls) {
 }
 updateTapeEcho();
 
-function updateOctaveFuzz() {
+function updateOctaveFuzz(event) {
   const values = [
     Number(octaveFuzzControls[0].value),
     Number(octaveFuzzControls[1].value),
     octaveFuzzControls[2].checked ? 1 : 0,
   ];
+  const changed = values.some((value, i) => value !== DEFAULT_PARAMETERS.octaveFuzz[i]);
   DEFAULT_PARAMETERS.octaveFuzz = values;
+  const mode = values[2] ? "Fuzz +1 octave" : "Fuzz only";
+  document.getElementById("ofuzz-status").textContent = values[1] === 0
+    ? "Silent · raise Volume or bypass"
+    : mode + " · 256 frames" + (values[1] > 1 ? " · Watch for clipping" : "");
   octaveFuzzControls[0].parentElement.querySelector("output").value =
     `${Math.round(values[0] * 100)}%`;
   octaveFuzzControls[1].parentElement.querySelector("output").value =
     `${Math.round(values[1] * 100)}%`;
-  if (workletNode) {
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "octave-fuzz", value: values });
   }
 }
@@ -82513,6 +82519,71 @@ async function runTapeRigReview() {
   }
 }
 
+async function runOfuzzRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="drive"] input[data-effect="85"]');
+    const c = octaveFuzzControls;
+    if (!box || box.checked || DEFAULT_PARAMETERS.octaveFuzz.join() !== "0.55,0.75,1")
+      throw new Error("Octave Fuzz defaults.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="85"]').click();
+    if (!rigEditor.contains(c[0]) || document.activeElement !== c[0]) throw new Error("Missing inline Octave Fuzz.");
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, field, params, dry, samples } = review;
+    const fields = c.slice(0, 2).map(field);
+    const hint = document.getElementById("ofuzz-status");
+    if (fields.some(f => !f || f.offsetHeight < 44) || fields.map(f => f.value).join() !== "55,75" ||
+        field(c[1]).max !== "200" || c[2].offsetHeight < 44 || c[2].offsetWidth < 44 ||
+        rigEditor.scrollWidth > rigEditor.clientWidth + 1) throw new Error("Octave Fuzz layout or units.");
+    let edits = 0;
+    const count = event => { if (event.data?.type === "ofuzz-edit") edits++; };
+    if (live) review.node.port.addEventListener("message", count);
+    enter(c[0], "40");
+    enter(c[1], "62");
+    const off = live ? waitForWorkletState("ofuzz-edit", 0) : null;
+    c[2].click();
+    if (!hint.textContent.includes("Fuzz only") || !hint.textContent.includes("256")) throw new Error("Switch off readout.");
+    const metrics = {};
+    const base = i => 0.62 * Math.tanh(dry[i - 512] * 2 * (1 + 39 * 0.4 ** 2));
+    if (live) {
+      const { offset } = await off;
+      await waitForCapture(review.counts, offset + 24000);
+      let error = 0, difference = 0;
+      for (let i = offset + 4096; i < offset + 24000; i++) {
+        error = Math.max(error, Math.abs(samples[i] - base(i)));
+        difference += (samples[i] - dry[i - 512]) ** 2;
+      }
+      if (!(error < 1e-6 && difference > 0.01)) throw new Error("Fuzz only alignment " + error);
+      metrics.baseError = error;
+    }
+    const applied = live ? waitForWorkletState("ofuzz-edit", 1) : null;
+    c[2].click();
+    if (!hint.textContent.includes("+1 octave")) throw new Error("Octave restore.");
+    const expected = "0.4,0.62,1";
+    await checkRigRepeats(review, applied, metrics, 85, expected, 256);
+    if (live) {
+      review.node.port.removeEventListener("message", count);
+      const { offset } = await applied;
+      let energy = 0;
+      for (let i = offset + 48000; i < offset + 96000; i++) energy += (samples[i] - base(i)) ** 2;
+      const rms = Math.sqrt(energy / 48000);
+      if (!(rms > 1e-4 && Number.isFinite(rms)) || edits !== 4) throw new Error("Octave contribution " + [rms, edits]);
+      Object.assign(metrics, { rms, edits, bytes: effectMemory[85], bypass: await checkRigLiveBypass(review, 85) });
+    } else if (params.has("off")) c[2].click();
+    else if (params.has("mute")) {
+      enter(c[1], "0");
+      if (!hint.textContent.includes("Silent")) throw new Error("Missing mute warning.");
+    } else if (params.has("help")) rigEditor.querySelector("#ofuzz-editor summary").click();
+    await finishRigAudioReview(review, applied, expected, 85, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -88390,6 +88461,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-ofuzz") {
+  void runOfuzzRigReview();
 } else if (selftestMode === "rig-tape") {
   void runTapeRigReview();
 } else if (selftestMode === "rig-am") {

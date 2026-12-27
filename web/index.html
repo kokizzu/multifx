@@ -3422,14 +3422,18 @@
           <p class="hint">Fender’s Tone Master Pro Model Guide v1.1.100 pp. 49–50 documents Stereo Tape Echo with independent left/right delay times and tap divisions, plus shared Feedback, Mix, Record Level, Tape Bias, Tape Noise, Wow and Flutter, and Spillover. The latest checked firmware notes are v1.8.85 (2026-11-18) and do not mention this model; exact applicability of the older control table to v1.8.85 is unconfirmed. In independent mode, this project’s shared time-mode selector chooses milliseconds or tempo divisions for both channels; each channel then has its own value. Fender warns that high Feedback may self-oscillate but publishes no numeric ranges, defaults, or DSP. Project controls, ramps, saturation/noise, modulation, ranges, and defaults are not Fender or Echoplex parity. Manual: <a href="https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf" target="_blank" rel="noreferrer">Tone Master Pro Model Guide v1.1.100</a>; <a href="https://support.fender.com/hc/en-gb/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates" target="_blank" rel="noreferrer">current firmware notes</a>.</p>
         </details>
       </div>
-      <div class="effect-parameter-group" aria-label="Octave Fuzz project-authored controls">
-        <h3>Octave Fuzz · project-authored</h3>
+      <div id="ofuzz-editor" class="effect-parameter-group" aria-label="Octave Fuzz project-authored controls">
+        <h3>Octave Fuzz</h3>
+        <p id="ofuzz-status" role="status"></p>
         <div class="gain-controls">
-          <label class="mix-control" for="octave-fuzz-boost"><span>Boost · project range 0–100%</span><output id="octave-fuzz-boost-value" for="octave-fuzz-boost">55%</output><input id="octave-fuzz-boost" type="range" min="0" max="1" step="0.01" value="0.55"></label>
-          <label class="mix-control" for="octave-fuzz-volume"><span>Volume · project range 0–200%</span><output id="octave-fuzz-volume-value" for="octave-fuzz-volume">75%</output><input id="octave-fuzz-volume" type="range" min="0" max="2" step="0.01" value="0.75"></label>
+          <label class="mix-control" for="octave-fuzz-boost"><span>Boost</span><output id="octave-fuzz-boost-value" for="octave-fuzz-boost">55%</output><input id="octave-fuzz-boost" data-exact-scale="100" type="range" min="0" max="1" step="0.01" value="0.55"></label>
+          <label class="mix-control" for="octave-fuzz-volume"><span>Volume</span><output id="octave-fuzz-volume-value" for="octave-fuzz-volume">75%</output><input id="octave-fuzz-volume" data-exact-scale="100" type="range" min="0" max="2" step="0.01" value="0.75"></label>
           <label class="mix-control" for="octave-fuzz-octave-switch"><span>Octave Switch</span><input id="octave-fuzz-octave-switch" type="checkbox" checked></label>
         </div>
-        <p class="hint">Fender’s Tone Master Pro Model Guide v1.1.100 p. 26 lists Boost, Volume, and Octave Switch for its Octave Fuzz, but publishes no numeric ranges, defaults, or DSP. These controls, ranges, and the project’s octave-plus-fuzz algorithm are independent and do not claim Fender model parity. <a href="https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf" target="_blank" rel="noreferrer">Tone Master Pro Model Guide v1.1.100</a>.</p>
+        <details><summary>Octave Switch and latency</summary>
+          <p>Switch off the octave to keep the fuzz alone. Both settings delay the signal by 256 frames (5.33 ms at 48 kHz). Bypass restores the undelayed input.</p>
+          <p class="hint">Fender’s Tone Master Pro Model Guide v1.1.100 p. 26 lists Boost, Volume, and Octave Switch for its Octave Fuzz, but publishes no numeric ranges, defaults, or DSP. These controls, ranges, and the project’s octave-plus-fuzz algorithm are independent and do not claim Fender model parity. <a href="https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf" target="_blank" rel="noreferrer">Tone Master Pro Model Guide v1.1.100</a>.</p>
+        </details>
       </div>
       <div class="effect-parameter-group" aria-label="Stereo Crossover project-authored controls">
         <h3>Stereo Crossover · project-authored</h3>
