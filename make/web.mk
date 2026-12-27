@@ -233,6 +233,10 @@ web-test-rig-shimmer: web-js-check
 web-test-rig-convolution: web-js-check
 	$(PYTHON) scripts/web.py test-rig-convolution
 
+.PHONY: web-test-rig-five-eq
+web-test-rig-five-eq: web-js-check
+	$(PYTHON) scripts/web.py test-rig-five-eq
+
 .PHONY: web-test-rig-flanger
 web-test-rig-flanger: web-js-check
 	$(PYTHON) scripts/web.py test-rig-flanger

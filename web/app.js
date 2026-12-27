@@ -16323,7 +16323,8 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="55"]') ? "#pitch-feedback-editor" :
     row?.querySelector('input[data-effect="56"]') ? "#sustain-editor" :
     row?.querySelector('input[data-effect="57"]') ? "#shimmer-editor" :
-    row?.querySelector('input[data-effect="58"]') ? "#convolution-editor" : null;
+    row?.querySelector('input[data-effect="58"]') ? "#convolution-editor" :
+    row?.querySelector('input[data-effect="59"]') ? "#five-eq-editor" : null;
   if (pagedEditor) {
     for (const control of document.querySelector(pagedEditor).querySelectorAll("select, input[type=range]")) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -16739,6 +16740,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 56) showSlicerPage(document.querySelector("#sustain-editor .editor-pages button"));
   if (effectIndex === 57) showSlicerPage(document.querySelector("#shimmer-editor .editor-pages button"));
   if (effectIndex === 58) showSlicerPage(document.querySelector("#convolution-editor .editor-pages button"));
+  if (effectIndex === 59) showSlicerPage(document.querySelector("#five-eq-editor .editor-pages button"));
   if (effectIndex === 22) {
     showSlicerPage(document.querySelector("#poly-pitch-editor .editor-pages button"));
     syncPolyPitchEditor();
@@ -27354,7 +27356,16 @@ function updateShelfTiltEQ(post = true) {
   }
 }
 
-function updateFiveBandEQ() {
+function syncFiveBandMonitor() {
+  const solo = Number(fiveBandEqSolo.value);
+  const band = fiveBandEqControls[solo - 1];
+  const disabled = fiveBandEqControls.flatMap((item, index) => item.enabled.checked ? [] : [index + 1]);
+  document.getElementById("five-eq-status").textContent = band
+    ? `Solo ${solo} · ${band.frequency.value} Hz · Q ${band.q.value} · Band-pass even when bypassed`
+    : disabled.length ? `Bypassed bands · ${disabled.join(", ")}` : "All five bands enabled";
+}
+
+function updateFiveBandEQ(event) {
   const values = [];
   for (const band of fiveBandEqControls) {
     const frequency = Number(band.frequency.value);
@@ -27366,16 +27377,25 @@ function updateFiveBandEQ() {
     const usesQ = [0, 5, 6, 7].includes(shape);
     band.frequencyValue.value = `${frequency.toFixed(0)} Hz`;
     band.gainValue.value = `${gain.toFixed(1)} dB`;
-    band.qValue.value = q.toFixed(2);
+    band.qValue.value = String(q);
     band.gain.disabled = isBlocking;
-    band.q.disabled = !usesQ;
+    const audition = fiveBandEqControls[Number(fiveBandEqSolo.value) - 1] === band;
+    band.q.disabled = !usesQ && !audition;
     if (band.slope) band.slope.disabled = !isBlocking;
     if (band.slopeValue) band.slopeValue.value = `${slope} dB/oct`;
+    for (const control of [band.frequency, band.gain, band.q, band.slope]) {
+      if (!control) continue;
+      control.parentElement.hidden = control.disabled;
+      const field = activeRigExactValueControls.get(control);
+      if (field) syncActiveRigExactValueEditor(control, field);
+    }
     values.push(frequency, gain, q, shape, slope);
   }
   values.push(Number(fiveBandEqSolo.value));
+  syncFiveBandMonitor();
+  const changed = values.some((value, index) => value !== DEFAULT_PARAMETERS.fiveBandEq[index]);
   DEFAULT_PARAMETERS.fiveBandEq = values;
-  if (workletNode) {
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "five-band-eq", value: values });
   }
 }
@@ -27388,6 +27408,7 @@ function updateFiveBandEQBandEnabled(index) {
     : [true, true, true, true, true];
   bandStates[index] = enabled;
   DEFAULT_PARAMETERS.fiveBandEqBandEnabled = bandStates;
+  syncFiveBandMonitor();
   if (workletNode) {
     workletNode.port.postMessage({
       type: "five-band-eq-band-enabled",
@@ -27407,7 +27428,11 @@ for (const band of fiveBandEqControls) {
     updateFiveBandEQBandEnabled(fiveBandEqControls.indexOf(band));
   });
 }
-fiveBandEqSolo.addEventListener("change", updateFiveBandEQ);
+fiveBandEqSolo.addEventListener("change", event => {
+  updateFiveBandEQ(event);
+  const solo = Number(fiveBandEqSolo.value);
+  if (solo) showSlicerPage(document.querySelector(`[aria-controls="five-eq-${solo}"]`));
+});
 updateFiveBandEQ();
 
 const roomEditorControls = document.querySelectorAll("#room-editor select, #room-editor input");
@@ -80205,6 +80230,91 @@ async function checkDelayRigOutput(review, applied, metrics, id, expected, mix) 
   }
 }
 
+async function runFiveEqRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="eq"] input[data-effect="59"]');
+    if (!box || box.checked) throw new Error("Five-band EQ picker changed.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="59"]').click();
+    const bands = fiveBandEqControls;
+    if (!rigEditor.contains(fiveBandEqSolo) || document.activeElement !== fiveBandEqSolo) throw new Error("Missing inline EQ solo.");
+    if (bands.some(band => !band.enabled.checked || band.q.value !== "0.707" || band.gain.value !== "0")) {
+      throw new Error("Flat defaults or Q rounded.");
+    }
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, field, params, samples, dry, counts, inputCounts } = review;
+    const fields = bands.flatMap(band => [band.frequency, band.gain, band.q, band.slope].filter(Boolean).map(field));
+    const page = n => {
+      const button = rigEditor.querySelector('[aria-controls="five-eq-' + n + '"]');
+      button.click();
+      if (button.offsetWidth < 44 || button.offsetHeight < 44 || !field(bands[n - 1].frequency).offsetWidth ||
+          rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+          fields.some(input => !input || (input.offsetWidth && input.offsetHeight < 44))) throw new Error("EQ layout " + n);
+    };
+    const choose = (control, value) => {
+      control.value = value;
+      control.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const metrics = { bytes: effectMemory[59] };
+    const checkAudio = async changed => {
+      if (!live) return;
+      const end = Atomics.load(counts, 0) + 12288;
+      await waitForCapture(counts, end);
+      await waitForCapture(inputCounts, end);
+      let peak = 0;
+      for (let i = end - 4096; i < end; i++) peak = Math.max(peak, Math.abs(samples[i] - dry[i]));
+      if (changed ? !(peak > 1e-5) : !(peak < 1e-6)) throw new Error("EQ alignment " + peak);
+      return peak;
+    };
+    await checkAudio(false);
+    for (let n = 1; n <= 5; n++) page(n);
+    const [low, , mid, , high] = bands;
+    page(3);
+    enter(mid.frequency, "850");
+    enter(mid.q, "1.25");
+    enter(mid.gain, "6");
+    metrics.boost = await checkAudio(true);
+    mid.enabled.click();
+    metrics.bandBypass = await checkAudio(false);
+    page(2);
+    choose(fiveBandEqSolo, "3");
+    if (!field(mid.frequency).offsetWidth) throw new Error("Solo did not select its band.");
+    metrics.solo = await checkAudio(true);
+    if (!rigEditor.querySelector("#five-eq-status").textContent.includes("850 Hz")) throw new Error("Solo feedback missing.");
+    choose(fiveBandEqSolo, "0");
+    await checkAudio(false);
+    mid.enabled.click();
+    page(1);
+    choose(low.shape, "1");
+    if (field(low.q).offsetWidth || field(low.slope).offsetWidth) throw new Error("Inactive shelf controls.");
+    choose(low.shape, "3");
+    if (field(low.gain).offsetWidth || field(low.q).offsetWidth) throw new Error("Inactive cut controls.");
+    enter(low.slope, "24");
+    page(5);
+    choose(high.shape, "7");
+    enter(high.q, "0.825");
+    const applied = live ? waitForWorkletState("five-eq-edit", -3) : null;
+    enter(high.gain, "-3");
+    const expected = "100,0,0.707,3,24,350,0,0.707,0,12,850,6,1.25,0,12,3500,0,0.707,0,12,8000,-3,0.825,7,12,0";
+    if (DEFAULT_PARAMETERS.fiveBandEq.join() !== expected) throw new Error("EQ values " + DEFAULT_PARAMETERS.fiveBandEq);
+    await checkRigRepeats(review, applied, metrics, 59, expected);
+    if (live) metrics.bypass = await checkRigLiveBypass(review, 59);
+    else if (params.has("cut")) page(1);
+    else if (params.has("solo")) {
+      page(3);
+      mid.enabled.click();
+      choose(fiveBandEqSolo, "3");
+    }
+    await finishRigAudioReview(review, applied, expected, 59, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runConvolutionRigReview() {
   testResult.hidden = false;
   try {
@@ -85341,6 +85451,8 @@ if (selftestMode === "practice-position") {
   });
 } else if (selftestMode === "rig-high-gain") {
   void runHighGainRigReview();
+} else if (selftestMode === "rig-five-eq") {
+  void runFiveEqRigReview();
 } else if (selftestMode === "rig-convolution") {
   void runConvolutionRigReview();
 } else if (selftestMode === "rig-shimmer") {

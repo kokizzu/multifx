@@ -5630,6 +5630,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       }
     } else if (message.type === "five-band-eq" && this.ready) {
       this.module._tf_chain_set_five_band_eq(this.chain, ...message.value);
+      if (this.captureControl) {
+        this.port.postMessage({ type: "five-eq-edit", value: message.value[21], settings: message.value, offset: this.captureOffset });
+      }
     } else if (message.type === "five-band-eq-band-enabled" && this.ready) {
       const band = Number(message.band) | 0;
       if (band >= 0 && band < 5) {
