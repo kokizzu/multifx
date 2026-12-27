@@ -16347,7 +16347,8 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="87"]') ? "#ash-editor" :
     row?.querySelector('input[data-effect="90"]') ? "#pan-editor" :
     row?.querySelector('input[data-effect="91"]') ? "#hold-editor" :
-    row?.querySelector('input[data-effect="92"]') ? "#sfd-editor" : null;
+    row?.querySelector('input[data-effect="92"]') ? "#sfd-editor" :
+    row?.querySelector('input[data-effect="93"]') ? "#vp-editor" : null;
   if (pagedEditor) {
     for (const control of document.querySelector(pagedEditor).querySelectorAll("select, input[type=range]")) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -16590,7 +16591,7 @@ function renderActiveRigExactValueEditors(row) {
     )}`);
     editor.title = editor.getAttribute("aria-label");
     editor.hidden = false;
-    if (control.closest("#sfd-editor, #pan-editor, #tzf-editor, #rotary-editor, #ring-editor, #slicer-editor, #step-filter-editor")) editor.disabled = control.disabled;
+    if (control.closest("#vp-editor, #sfd-editor, #pan-editor, #tzf-editor, #rotary-editor, #ring-editor, #slicer-editor, #step-filter-editor")) editor.disabled = control.disabled;
     label.classList.add("has-exact-value");
     syncActiveRigExactValueEditor(control, editor);
   }
@@ -16783,6 +16784,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 90) showSlicerPage(document.querySelector("#pan-editor .editor-pages button"));
   if (effectIndex === 91) showSlicerPage(document.querySelector("#hold-editor .editor-pages button"));
   if (effectIndex === 92) showSlicerPage(document.querySelector("#sfd-editor .editor-pages button"));
+  if (effectIndex === 93) showSlicerPage(document.querySelector("#vp-editor .editor-pages button"));
   if (effectIndex === 22) {
     showSlicerPage(document.querySelector("#poly-pitch-editor .editor-pages button"));
     syncPolyPitchEditor();
@@ -19172,7 +19174,7 @@ function updateVibratoneOptions() {
   }
 }
 
-function updateVolumePanOptions() {
+function updateVolumePanOptions(event) {
   const values = [
     Number(volumePanPosition.value) / 100,
     Number(volumePanMinimumDb.value),
@@ -19186,6 +19188,7 @@ function updateVolumePanOptions() {
     Number(volumePanBypassed.checked),
     Number(volumePanBypassMode.value),
   ];
+  const changed = values.some((value, index) => value !== DEFAULT_PARAMETERS.volumePan[index]);
   DEFAULT_PARAMETERS.volumePan = values;
   const show = (control, value) => {
     const output = control.parentElement.querySelector("output");
@@ -19202,9 +19205,17 @@ function updateVolumePanOptions() {
   show(volumePanRight, `${Math.round(values[7])}%`);
   show(volumePanBalance, `${Math.round(values[4])}%`);
   show(volumePanOutputLevel, `${values[8].toFixed(1)} dB`);
-  show(volumePanBypassed, values[9] ? "On" : "Off");
   show(volumePanBypassMode, values[10] ? "Mute input" : "Pass input");
-  if (workletNode) {
+  for (const [control, excluded] of [[volumePanLeft, 2], [volumePanRight, 1]]) {
+    control.disabled = values[5] === excluded;
+    const field = activeRigExactValueControls.get(control);
+    if (field) field.disabled = control.disabled;
+  }
+  const status = document.getElementById("vp-status");
+  status.textContent = values[9] ? (values[10] ? "Muted by block bypass" : "Block bypass · passing input") :
+    inputs[values[5]] + " · " + Math.round(values[0] * 100) + "% · " + tapers[values[3]] +
+    (values[1] > values[2] ? " · limits swapped" : "");
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "volume-pan", value: values });
   }
 }
@@ -83048,6 +83059,94 @@ async function runSfdRigReview() {
   }
 }
 
+async function runVpRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="utility"] input[data-effect="93"]');
+    const c = volumePanControls;
+    if (!box || box.checked || DEFAULT_PARAMETERS.volumePan.join() !== "1,-96,0,0,0,0,-100,100,0,0,0")
+      throw new Error("Volume/Pan defaults.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="93"]').click();
+    if (!rigEditor.contains(c[0]) || document.activeElement !== c[0]) throw new Error("Missing inline Volume/Pan.");
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, field, params, dry, samples, counts, inputCounts } = review;
+    const fields = c.filter(control => control.type === "range").map(field);
+    const page = name => {
+      const button = rigEditor.querySelector('[aria-controls="vp-' + name + '"]');
+      button.click();
+      if (button.offsetHeight < 44 || fields.some(f => !f || (f.offsetWidth && f.offsetHeight < 44)) ||
+          rigEditor.scrollWidth > rigEditor.clientWidth + 1) throw new Error("Volume layout " + name);
+    };
+    const select = (i, value) => {
+      if (!c[i].offsetWidth) throw new Error("Hidden routing selector.");
+      c[i].value = String(value);
+      c[i].dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    page("gain");
+    enter(c[0], "25");
+    enter(c[1], "-18");
+    enter(c[2], "-3");
+    select(3, 6);
+    page("pan");
+    select(4, 2);
+    if (!field(c[5]).disabled || field(c[6]).disabled) throw new Error("Right-only panning.");
+    select(4, 1);
+    if (field(c[5]).disabled || !field(c[6]).disabled) throw new Error("Left-only panning.");
+    enter(c[5], "0");
+    enter(c[7], "25");
+    page("out");
+    const metrics = {};
+    const checkBlock = async (state, gain) => {
+      if (!live) return;
+      const { offset } = await state;
+      await waitForCapture(counts, offset + 8192);
+      await waitForCapture(inputCounts, offset + 8192);
+      let error = 0, energy = 0;
+      for (let i = offset + 2048; i < offset + 8192; i++) {
+        energy += dry[i] ** 2;
+        error = Math.max(error, Math.abs(samples[i] - gain * dry[i]));
+      }
+      if (!(energy > 0 && error < 1e-6)) throw new Error("Block bypass " + error);
+      return error;
+    };
+    const pass = live ? waitForWorkletState("vp-edit", "1:0") : null;
+    c[9].click();
+    metrics.pass = await checkBlock(pass, 1);
+    const mute = live ? waitForWorkletState("vp-edit", "1:1") : null;
+    select(10, 1);
+    metrics.mute = await checkBlock(mute, 0);
+    if (!document.getElementById("vp-status").textContent.includes("Muted")) throw new Error("Missing mute warning.");
+    c[9].click();
+    if (live) await waitForCapture(counts, Atomics.load(counts, 0) + 8192);
+    const applied = live ? waitForWorkletState("vp-edit", "0:1:-2") : null;
+    enter(c[8], "-2");
+    const expected = "0.25,-18,-3,6,25,1,0,100,-2,0,1";
+    if (DEFAULT_PARAMETERS.volumePan.join() !== expected) throw new Error("Volume routing settings.");
+    await checkRigRepeats(review, applied, metrics, 93, expected);
+    if (live) {
+      const { offset } = await applied;
+      const gain = db => 10 ** (db / 20);
+      const curve = 0.25 ** 2 * 2.5;
+      const level = (gain(-18) + (gain(-3) - gain(-18)) * curve) * gain(-2) / Math.SQRT2;
+      const errors = [0, 0];
+      for (const channel of [0, 1]) {
+        for (let i = offset + 2048; i < offset + 96000; i += 2)
+          errors[channel] = Math.max(errors[channel], Math.abs(samples[i + channel] - dry[i] * level * (channel ? 1 : 0.75)));
+      }
+      if (!errors.every(error => error < 1e-6)) throw new Error("Pan errors " + errors);
+      Object.assign(metrics, { errors, bytes: effectMemory[93], bypass: await checkRigLiveBypass(review, 93) });
+    } else if (params.has("mute")) c[9].click();
+    else if (!params.has("out")) page(params.has("pan") ? "pan" : "gain");
+    await finishRigAudioReview(review, applied, expected, 93, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -88931,6 +89030,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-vp") {
+  void runVpRigReview();
 } else if (selftestMode === "rig-sfd") {
   void runSfdRigReview();
 } else if (selftestMode === "rig-hold") {

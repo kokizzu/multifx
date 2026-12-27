@@ -6187,6 +6187,11 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       }
     } else if (message.type === "volume-pan" && this.ready) {
       this.configureVolumePan(message.value);
+      if (this.captureControl) {
+        const settings = message.value;
+        const value = settings[9] ? "1:" + settings[10] : "0:" + settings[10] + ":" + settings[8];
+        this.port.postMessage({ type: "vp-edit", value, settings, offset: this.captureOffset });
+      }
     } else if (message.type === "stereo-filter" && this.ready) {
       this.configureStereoFilter(message.value);
     } else if (message.type === "step-tremolo" && this.ready) {
