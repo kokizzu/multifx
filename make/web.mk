@@ -225,6 +225,10 @@ web-test-rig-pitch-feedback: web-js-check
 web-test-rig-sustain: web-js-check
 	$(PYTHON) scripts/web.py test-rig-sustain
 
+.PHONY: web-test-rig-shimmer
+web-test-rig-shimmer: web-js-check
+	$(PYTHON) scripts/web.py test-rig-shimmer
+
 .PHONY: web-test-rig-flanger
 web-test-rig-flanger: web-js-check
 	$(PYTHON) scripts/web.py test-rig-flanger

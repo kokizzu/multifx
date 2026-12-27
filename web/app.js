@@ -16318,7 +16318,8 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="53"]') ? "#note-editor" :
     row?.querySelector('input[data-effect="54"]') ? "#grain-editor" :
     row?.querySelector('input[data-effect="55"]') ? "#pitch-feedback-editor" :
-    row?.querySelector('input[data-effect="56"]') ? "#sustain-editor" : null;
+    row?.querySelector('input[data-effect="56"]') ? "#sustain-editor" :
+    row?.querySelector('input[data-effect="57"]') ? "#shimmer-editor" : null;
   if (pagedEditor) {
     for (const control of document.querySelector(pagedEditor).querySelectorAll("select, input[type=range]")) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -16732,6 +16733,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 53) showSlicerPage(document.querySelector("#note-editor .editor-pages button"));
   if (effectIndex === 54) showSlicerPage(document.querySelector("#grain-editor .editor-pages button"));
   if (effectIndex === 56) showSlicerPage(document.querySelector("#sustain-editor .editor-pages button"));
+  if (effectIndex === 57) showSlicerPage(document.querySelector("#shimmer-editor .editor-pages button"));
   if (effectIndex === 22) {
     showSlicerPage(document.querySelector("#poly-pitch-editor .editor-pages button"));
     syncPolyPitchEditor();
@@ -26421,7 +26423,7 @@ feedbackerRetrigger.addEventListener("click", () => {
 });
 updateFeedbacker();
 
-function updateShimmerReverb() {
+function updateShimmerReverb(event) {
   const values = [
     Number(shimmerReverbControls[0].value),
     Number(shimmerReverbControls[1].value),
@@ -26434,7 +26436,14 @@ function updateShimmerReverb() {
     Number(shimmerReverbControls[8].value),
     shimmerReverbSpillover.checked ? 1 : 0,
   ];
+  const changed = values.some((value, index) => value !== DEFAULT_PARAMETERS.shimmerReverb[index]);
   DEFAULT_PARAMETERS.shimmerReverb = values;
+  const intensity = Math.round(values[6] * 100);
+  shimmerReverbControls[4].parentElement.hidden = !values[3];
+  shimmerReverbControls[5].parentElement.hidden = !values[3] && !intensity;
+  document.querySelector("#shimmer-blend").textContent = intensity
+    ? `Wet blend · ${100 - intensity}% plate · ${intensity}% shifted`
+    : values[3] ? "Plate only in wet mix · Pitch still feeds the plate" : "Plate only · Pitch return off";
   const formats = [
     (value) => `${value.toFixed(2)} s`,
     (value) => `${Math.round(value)} Hz`,
@@ -26447,11 +26456,13 @@ function updateShimmerReverb() {
     (value) => `${value.toFixed(1)} dB`,
   ];
   shimmerReverbControls.forEach((control, index) => {
+    const field = activeRigExactValueControls.get(control);
+    if (field) syncActiveRigExactValueEditor(control, field);
     control.parentElement.querySelector("output").value = formats[index](values[index]);
   });
   shimmerReverbSpillover.parentElement.querySelector("output").value =
     shimmerReverbSpillover.checked ? "On" : "Off";
-  if (workletNode) {
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "shimmer-reverb", value: values });
   }
 }
@@ -80144,7 +80155,7 @@ async function checkRigRepeats(review, repeats, metrics, id, target, latencyFram
   }
 }
 
-async function checkRigLiveBypass({ counts, inputCounts, samples, dry }, id) {
+async function checkRigLiveBypass({ counts, inputCounts, samples, dry }, id, expectTail = false) {
   const before = Atomics.load(counts, 0);
   activeRigEffects.querySelector(`[data-bypass-effect="${id}"]`).click();
   const state = waitForWorkletState("enabled-state", null);
@@ -80162,7 +80173,7 @@ async function checkRigLiveBypass({ counts, inputCounts, samples, dry }, id) {
     }
     if (!(power > 0 && Number.isFinite(power))) throw new Error("Invalid bypass block.");
   }
-  if (!(error < 1e-6)) throw new Error("Guitar did not return " + error);
+  if (expectTail ? !(error > 1e-5) : !(error < 1e-6)) throw new Error("Unexpected bypass residual " + error);
   return error;
 }
 
@@ -80179,6 +80190,61 @@ async function checkDelayRigOutput(review, applied, metrics, id, expected, mix) 
     });
     if (!metrics.wetRms.every(rms => rms > 1e-5 && Number.isFinite(rms))) throw new Error("Missing wet delay audio.");
     metrics.bypassError = await checkRigLiveBypass(review, id);
+  }
+}
+
+async function runShimmerRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="reverb"] input[data-effect="57"]');
+    const defaults = "3,6500,0.85,0.25,80,12,1,0.25,0,0";
+    if (!box || box.checked || DEFAULT_PARAMETERS.shimmerReverb.join() !== defaults) throw new Error("Shimmer defaults changed.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="57"]').click();
+    const c = shimmerReverbControls;
+    if (!rigEditor.contains(c[0]) || document.activeElement !== c[0]) throw new Error("Missing inline shimmer decay.");
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, field, params } = review;
+    const fields = c.map(field);
+    const page = name => {
+      const button = rigEditor.querySelector('[aria-controls="shimmer-' + name + '"]');
+      if (button.offsetHeight < 44 || button.scrollWidth > button.clientWidth + 1) throw new Error("Shimmer tab " + name);
+      button.click();
+      if (rigEditor.scrollWidth > rigEditor.clientWidth + 1 || fields.some(input =>
+          !input || (input.offsetWidth && (input.disabled || input.offsetHeight < 44)))) throw new Error("Shimmer layout " + name);
+    };
+    page("mix");
+    const { metrics } = await checkRigDryMix(review, 57, c[7], "shimmer-edit", defaults, 7);
+    page("plate");
+    enter(c[0], "4.5");
+    enter(c[1], "7200");
+    enter(c[2], "72");
+    page("pitch");
+    enter(c[3], "0");
+    if (fields[4].offsetWidth) throw new Error("Inactive return filter visible.");
+    enter(c[6], "0");
+    if (fields[5].offsetWidth) throw new Error("Inactive pitch visible.");
+    enter(c[3], "40");
+    if (!fields[5].offsetWidth || !fields[4].offsetWidth) throw new Error("Pitch return controls missing.");
+    enter(c[4], "160");
+    enter(c[5], "7.5");
+    if (!params.has("off")) enter(c[6], "60");
+    page("mix");
+    enter(c[8], "-3");
+    shimmerReverbSpillover.click();
+    const applied = live ? waitForWorkletState("shimmer-edit", 0.65) : null;
+    enter(c[7], "65");
+    const expected = "4.5,7200,0.72,0.4,160,7.5,0.6,0.65,-3,1";
+    await checkRigRepeats(review, applied, metrics, 57, expected);
+    if (live) metrics.tailPeak = await checkRigLiveBypass(review, 57, true);
+    else if (params.has("pitch") || params.has("off")) page("pitch");
+    else if (params.has("plate")) page("plate");
+    await finishRigAudioReview(review, applied, expected, 57, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
   }
 }
 
@@ -85194,6 +85260,8 @@ if (selftestMode === "practice-position") {
   });
 } else if (selftestMode === "rig-high-gain") {
   void runHighGainRigReview();
+} else if (selftestMode === "rig-shimmer") {
+  void runShimmerRigReview();
 } else if (selftestMode === "rig-sustain") {
   void runSustainRigReview();
 } else if (selftestMode === "rig-pitch-feedback") {

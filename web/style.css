@@ -455,7 +455,7 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .delay-editor .mix-control:has(select) { grid-template-columns: minmax(0, 1fr); }
 .delay-editor select { padding: 0 6px; }
 #poly-pitch-editor [hidden] { display: none; }
-:is(#room-editor, #hall-editor, #plate-editor, #spring-editor, #filtered-editor, #sweep-editor, #dimension-editor, #triple-editor, #fourband-editor, #diatonic-editor, #arp-editor, #mono-editor, #note-editor, #grain-editor, #pitch-feedback-editor, #sustain-editor) .gain-controls { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+:is(#room-editor, #hall-editor, #plate-editor, #spring-editor, #filtered-editor, #sweep-editor, #dimension-editor, #triple-editor, #fourband-editor, #diatonic-editor, #arp-editor, #mono-editor, #note-editor, #grain-editor, #pitch-feedback-editor, #sustain-editor, #shimmer-editor) .gain-controls { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
 #sustain-editor .mix-control:has(select) { grid-template-columns: minmax(0, 1fr); }
 #sustain-editor .mix-control:has(select) output { display: none; }
 #sustain-pitch { color: #8fe2cb; margin: 10px 0 0; font-size: .9rem; }
@@ -482,9 +482,9 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 #note-mix .hint { margin-bottom: 10px; }
 #note-warning { color: #ffce82; margin-top: 10px; }
 :is(#arp-steps, #mono-steps) .hint { margin-bottom: 10px; }
-:is(#arp-time, #mono-arp) label:has(input[type="checkbox"]) { grid-template-columns: 1fr auto 44px; min-height: 44px; align-items: center; cursor: pointer; }
-:is(#arp-time, #mono-arp) label:has(input:disabled) { grid-template-columns: 1fr auto; cursor: default; }
-:is(#arp-time, #mono-arp) input[type="checkbox"] { grid-column: 3; grid-row: 1; width: 44px; }
+:is(#arp-time, #mono-arp, #shimmer-mix) label:has(input[type="checkbox"]) { grid-template-columns: 1fr auto 44px; min-height: 44px; align-items: center; cursor: pointer; }
+:is(#arp-time, #mono-arp, #shimmer-mix) label:has(input:disabled) { grid-template-columns: 1fr auto; cursor: default; }
+:is(#arp-time, #mono-arp, #shimmer-mix) input[type="checkbox"] { grid-column: 3; grid-row: 1; width: 44px; }
 #mono-arp > label { max-width: 23rem; margin-bottom: 10px; }
 #diatonic-editor .mix-control:has(select) { grid-template-columns: minmax(0, 1fr); }
 #diatonic-editor [hidden] { display: none; }

@@ -21,6 +21,10 @@ test-pitch-feedback-delay:
 test-feedback-generator:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_feedback_generator_tests --test-filter '^tabletfx_feedback_generator_tests$$' --verbose
 
+.PHONY: test-shimmer-reverb
+test-shimmer-reverb:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_shimmer_reverb_tests --test-filter '^tabletfx_shimmer_reverb_tests$$' --verbose
+
 .PHONY: test-sweep-delay
 test-sweep-delay:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_sweep_delay_tests --test-filter '^tabletfx_sweep_delay_tests$$' --verbose

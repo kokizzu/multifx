@@ -2435,21 +2435,33 @@
           <p class="hint">A project-authored dispersive feedback-delay-line spring-style effect, not an emulation of a named product or amp circuit. Spring count (1–3), Parallel/Series-parallel routing, and Scattering (0–100%, available with two or three springs in Series-parallel) are project-defined controls inspired by documented spring-tank roles; they do not copy a manufacturer's ranges or topology. Wet Tone applies a project-authored ±12 dB high shelf at 6.5 kHz to the reverb return, with 0 dB preserving the previous response. Fender's Tone Master Pro guide describes spring Tone as adjusting treble heard in the reverb but publishes no range or default; this control does not claim Fender settings or sound parity. Dwell controls tank excitation and nonlinear drive. Wet pre-delay affects only the wet path. Tails on bypass is off by default; when enabled, only stored wet reverb decays after bypass.</p>
         </details>
       </div>
-      <div class="effect-parameter-group" aria-label="Shimmer reverb controls">
-        <h3>Shimmer Reverb · project-authored pitch-fed reverb</h3>
-        <p class="hint">An original topology built from the project's plate reverb and polyphonic pitch shifter. The pitch-shifted wet signal feeds a bounded reverb return. The controls and ranges below are project-authored and do not copy a named pedal's parameter map; the implementation is not a commercial algorithm emulation. Optional tails run only while this block is bypassed, not across presets.</p>
-        <div class="gain-controls">
+      <div class="effect-parameter-group paged-editor" id="shimmer-editor" aria-label="Shimmer reverb controls">
+        <h3>Shimmer Reverb</h3>
+        <div class="editor-pages" role="group" aria-label="Shimmer settings">
+          <button type="button" aria-controls="shimmer-plate" aria-pressed="true">Plate</button>
+          <button type="button" aria-controls="shimmer-pitch" aria-pressed="false">Pitch</button>
+          <button type="button" aria-controls="shimmer-mix" aria-pressed="false">Mix</button>
+        </div>
+        <div class="gain-controls" id="shimmer-plate">
           <label class="mix-control" for="shimmer-reverb-decay"><span>Decay</span><output id="shimmer-reverb-decay-value" for="shimmer-reverb-decay">3.00 s</output><input id="shimmer-reverb-decay" type="range" min="0.2" max="12" step="0.05" value="3"></label>
           <label class="mix-control" for="shimmer-reverb-damping"><span>Damping</span><output id="shimmer-reverb-damping-value" for="shimmer-reverb-damping">6500 Hz</output><input id="shimmer-reverb-damping" type="range" min="200" max="18000" step="100" value="6500"></label>
           <label class="mix-control" for="shimmer-reverb-diffusion"><span>Diffusion</span><output id="shimmer-reverb-diffusion-value" for="shimmer-reverb-diffusion">85%</output><input id="shimmer-reverb-diffusion" type="range" min="0" max="100" step="1" value="85"></label>
-          <label class="mix-control" for="shimmer-reverb-feedback"><span>Pitch return</span><output id="shimmer-reverb-feedback-value" for="shimmer-reverb-feedback">25%</output><input id="shimmer-reverb-feedback" type="range" min="0" max="65" step="1" value="25"></label>
-          <label class="mix-control" for="shimmer-reverb-high-pass"><span>Return high-pass</span><output id="shimmer-reverb-high-pass-value" for="shimmer-reverb-high-pass">80 Hz</output><input id="shimmer-reverb-high-pass" type="range" min="20" max="1500" step="5" value="80"></label>
+        </div>
+        <div class="gain-controls" id="shimmer-pitch" hidden>
           <label class="mix-control" for="shimmer-reverb-pitch"><span>Pitch shift</span><output id="shimmer-reverb-pitch-value" for="shimmer-reverb-pitch">+12 semitones</output><input id="shimmer-reverb-pitch" type="range" min="1" max="12" step="0.5" value="12"></label>
           <label class="mix-control" for="shimmer-reverb-intensity"><span>Shimmer intensity</span><output id="shimmer-reverb-intensity-value" for="shimmer-reverb-intensity">100%</output><input id="shimmer-reverb-intensity" type="range" min="0" max="100" step="1" value="100"></label>
+          <label class="mix-control" for="shimmer-reverb-feedback"><span>Pitch return</span><output id="shimmer-reverb-feedback-value" for="shimmer-reverb-feedback">25%</output><input id="shimmer-reverb-feedback" type="range" min="0" max="65" step="1" value="25"></label>
+          <label class="mix-control" for="shimmer-reverb-high-pass"><span>Return high-pass</span><output id="shimmer-reverb-high-pass-value" for="shimmer-reverb-high-pass">80 Hz</output><input id="shimmer-reverb-high-pass" type="range" min="20" max="1500" step="5" value="80"></label>
+        </div>
+        <div class="gain-controls" id="shimmer-mix" hidden>
           <label class="mix-control" for="shimmer-reverb-mix"><span>Mix</span><output id="shimmer-reverb-mix-value" for="shimmer-reverb-mix">25%</output><input id="shimmer-reverb-mix" type="range" min="0" max="100" step="1" value="25"></label>
           <label class="mix-control" for="shimmer-reverb-level"><span>Wet level</span><output id="shimmer-reverb-level-value" for="shimmer-reverb-level">0.0 dB</output><input id="shimmer-reverb-level" type="range" min="-24" max="12" step="0.5" value="0"></label>
           <label class="mix-control" for="shimmer-reverb-spillover"><span>Tails on bypass</span><output for="shimmer-reverb-spillover">Off</output><input id="shimmer-reverb-spillover" type="checkbox"></label>
         </div>
+        <p class="hint" id="shimmer-blend"></p>
+        <details><summary>How shimmer works</summary>
+          <p class="hint">An original topology built from the project's plate reverb and polyphonic pitch shifter. The pitch-shifted wet signal feeds a bounded reverb return. The controls and ranges below are project-authored and do not copy a named pedal's parameter map; the implementation is not a commercial algorithm emulation. Optional tails run only while this block is bypassed, not across presets.</p>
+        </details>
       </div>
       <div class="effect-parameter-group" aria-label="Celestial reverb controls">
         <h3>Celestial Reverb · project-authored dual-pitch feedback</h3>

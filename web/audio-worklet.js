@@ -1982,6 +1982,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     this.module.HEAPF32.set(values, pointer >>> 2);
     this.module._tf_chain_set_shimmer_reverb(this.chain, pointer);
     this.module._free(pointer);
+    return true;
   }
 
   configureCelestialReverb(values) {
@@ -6596,7 +6597,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     } else if (message.type === "feedbacker-retrigger" && this.ready) {
       this.retriggerFeedbacker();
     } else if (message.type === "shimmer-reverb" && this.ready) {
-      this.configureShimmerReverb(message.value);
+      if (this.configureShimmerReverb(message.value) && this.captureControl) {
+        this.port.postMessage({ type: "shimmer-edit", value: message.value[7], settings: message.value, offset: this.captureOffset });
+      }
     } else if (message.type === "celestial-reverb" && this.ready) {
       this.configureCelestialReverb(message.value);
     } else if (message.type === "cloud-reverb" && this.ready) {
