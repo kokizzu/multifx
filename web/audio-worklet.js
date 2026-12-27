@@ -6683,6 +6683,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.configureStereoCrossover(message.value);
     } else if (message.type === "convolution-reverb" && this.ready) {
       this.module._tf_chain_set_convolution_reverb(this.chain, ...message.value);
+      if (this.captureControl) {
+        this.port.postMessage({ type: "convolution-edit", value: message.value[0], settings: message.value, offset: this.captureOffset });
+      }
     } else if (message.type === "convolution-ir" && this.ready) {
       this.loadConvolutionIR(message);
     } else if (message.type === "cabinet-ir" && this.ready) {

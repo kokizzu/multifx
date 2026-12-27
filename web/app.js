@@ -10408,6 +10408,9 @@ function bytesLabel(bytes) {
 }
 
 function updateSessionRecorderButtons() {
+  convolutionIrFileInput.disabled = Boolean(activeSource);
+  document.querySelector("#convolution-action").textContent =
+    activeSource ? "Stop audio to change IR" : "Open a reverb IR";
   const microphoneAvailable = window.isSecureContext &&
     typeof navigator.mediaDevices?.getUserMedia === "function";
   const fileRouteReady = Boolean(workletNode && decodedAudio && audioContext &&
@@ -16319,7 +16322,8 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="54"]') ? "#grain-editor" :
     row?.querySelector('input[data-effect="55"]') ? "#pitch-feedback-editor" :
     row?.querySelector('input[data-effect="56"]') ? "#sustain-editor" :
-    row?.querySelector('input[data-effect="57"]') ? "#shimmer-editor" : null;
+    row?.querySelector('input[data-effect="57"]') ? "#shimmer-editor" :
+    row?.querySelector('input[data-effect="58"]') ? "#convolution-editor" : null;
   if (pagedEditor) {
     for (const control of document.querySelector(pagedEditor).querySelectorAll("select, input[type=range]")) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -16734,6 +16738,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 54) showSlicerPage(document.querySelector("#grain-editor .editor-pages button"));
   if (effectIndex === 56) showSlicerPage(document.querySelector("#sustain-editor .editor-pages button"));
   if (effectIndex === 57) showSlicerPage(document.querySelector("#shimmer-editor .editor-pages button"));
+  if (effectIndex === 58) showSlicerPage(document.querySelector("#convolution-editor .editor-pages button"));
   if (effectIndex === 22) {
     showSlicerPage(document.querySelector("#poly-pitch-editor .editor-pages button"));
     syncPolyPitchEditor();
@@ -21013,10 +21018,12 @@ namSlotControls.forEach((controls, slotIndex) => {
 updateNamControls();
 updateNamModelStatus();
 
+let convolutionImportTask;
 convolutionIrFileInput.addEventListener("change", () => {
+  if (activeSource) return;
   const file = convolutionIrFileInput.files?.[0] || null;
-  const task = loadConvolutionIRFile(file);
-  task.catch(() => {});
+  convolutionImportTask = loadConvolutionIRFile(file);
+  convolutionImportTask.catch(() => {});
 });
 
 cabinetIrFileInput.addEventListener("change", () => {
@@ -26549,7 +26556,7 @@ for (const control of cloudReverbControls) {
 }
 updateCloudReverb();
 
-function updateConvolutionReverb() {
+function updateConvolutionReverb(event) {
   const values = [
     Number(convolutionReverbControls[0].value) / 100,
     Number(convolutionReverbControls[1].value),
@@ -26557,7 +26564,12 @@ function updateConvolutionReverb() {
     Number(convolutionReverbControls[3].value),
     Number(convolutionReverbTails.checked),
   ];
+  const changed = values.some((value, index) => value !== DEFAULT_PARAMETERS.convolutionReverb[index]);
   DEFAULT_PARAMETERS.convolutionReverb = values;
+  for (const control of convolutionReverbControls) {
+    const field = activeRigExactValueControls.get(control);
+    if (field) syncActiveRigExactValueEditor(control, field);
+  }
   convolutionReverbControls[0].parentElement.querySelector("output").value =
     `${Math.round(values[0] * 100)}%`;
   convolutionReverbControls[1].parentElement.querySelector("output").value =
@@ -26568,7 +26580,7 @@ function updateConvolutionReverb() {
     values[3] === 0 ? "Off" : `${Math.round(values[3])} Hz`;
   convolutionReverbTails.parentElement.querySelector("output").value =
     convolutionReverbTails.checked ? "On" : "Off";
-  if (workletNode) {
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "convolution-reverb", value: values });
   }
 }
@@ -70926,7 +70938,7 @@ async function runBrowserSelfTest() {
        [convolutionReverbControls[3], "0", "20000"],
      ];
      const convolutionHint = document.querySelector(
-       '.effect-parameter-group[aria-label="Convolution reverb controls"] .hint',
+       '.effect-parameter-group[aria-label="Convolution reverb controls"] details .hint',
      ).textContent;
      if (convolutionDefaults.join(",") !== "0.25,0,0,0,0" ||
          convolutionRanges.some(([control, minimum, maximum]) =>
@@ -80193,6 +80205,75 @@ async function checkDelayRigOutput(review, applied, metrics, id, expected, mix) 
   }
 }
 
+async function runConvolutionRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="reverb"] input[data-effect="58"]');
+    const defaults = "0.25,0,0,0,0";
+    if (!box || box.checked || DEFAULT_PARAMETERS.convolutionReverb.join() !== defaults) throw new Error("Convolution defaults changed.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="58"]').click();
+    const c = convolutionReverbControls;
+    if (!rigEditor.contains(c[0]) || document.activeElement !== c[0]) throw new Error("Missing inline convolution mix.");
+    if (!rigEditor.contains(convolutionIrFileInput) || convolutionIrFileInput.disabled ||
+        !convolutionIrStatus.textContent.includes("No IR")) throw new Error("Missing IR picker or dry state.");
+    const options = new URLSearchParams(location.search);
+    if (!options.has("empty")) {
+      const impulse = new Float32Array(12000);
+      impulse[0] = 0.25;
+      impulse[9600] = 0.5;
+      const files = new DataTransfer();
+      files.items.add(new File([encodePhraseLoopWav(impulse, 48000, 1)],
+        "Long-Studio-Chamber-Impulse-Response-48kHz.wav", { type: "audio/wav" }));
+      convolutionIrFileInput.files = files.files;
+      convolutionIrFileInput.dispatchEvent(new Event("change", { bubbles: true }));
+      await convolutionImportTask;
+      if (!convolutionIrStatus.textContent.includes("0.250 s")) throw new Error("IR details missing.");
+    }
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, field, params } = review;
+    const fields = c.map(field);
+    const page = name => {
+      const button = rigEditor.querySelector('[aria-controls="convolution-' + name + '"]');
+      if (button.offsetHeight < 44 || button.scrollWidth > button.clientWidth + 1) throw new Error("Convolution tab " + name);
+      button.click();
+      if (rigEditor.scrollWidth > rigEditor.clientWidth + 1 || fields.some(input =>
+          !input || (input.offsetWidth && (input.disabled || input.offsetHeight < 44)))) throw new Error("Convolution layout " + name);
+    };
+    page("mix");
+    if (live && (!convolutionIrFileInput.disabled || convolutionIRUploadedVersion !== convolutionIRVersion)) {
+      throw new Error("Live IR replacement unguarded or IR missing.");
+    }
+    const { metrics } = await checkRigDryMix(review, 58, c[0], "convolution-edit", defaults, 0);
+    enter(c[1], "-3");
+    convolutionReverbTails.click();
+    page("filters");
+    enter(c[2], "120");
+    enter(c[3], "8400");
+    page("mix");
+    const applied = live ? waitForWorkletState("convolution-edit", 0.65) : null;
+    enter(c[0], "65");
+    const expected = "0.65,-3,120,8400,1";
+    await checkRigRepeats(review, applied, metrics, 58, expected);
+    if (live) {
+      metrics.tailPeak = await checkRigLiveBypass(review, 58, true);
+      const end = Atomics.load(review.counts, 0) + 24000;
+      await waitForCapture(review.counts, end);
+      await waitForCapture(review.inputCounts, end);
+      for (let i = end - 2048; i < end; i++) {
+        if (!(Math.abs(review.samples[i] - review.dry[i]) < 1e-6)) throw new Error("IR tail failed to clear.");
+      }
+    } else if (params.has("filters")) page("filters");
+    await finishRigAudioReview(review, applied, expected, 58, fields, true);
+    if (convolutionIrFileInput.disabled) throw new Error("Picker unavailable after stop.");
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runShimmerRigReview() {
   testResult.hidden = false;
   try {
@@ -85260,6 +85341,8 @@ if (selftestMode === "practice-position") {
   });
 } else if (selftestMode === "rig-high-gain") {
   void runHighGainRigReview();
+} else if (selftestMode === "rig-convolution") {
+  void runConvolutionRigReview();
 } else if (selftestMode === "rig-shimmer") {
   void runShimmerRigReview();
 } else if (selftestMode === "rig-sustain") {
