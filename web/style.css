@@ -431,7 +431,7 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .effect-parameter-group .gain-controls { margin-top: 0; }
 #soft-drive-editor .gain-controls { grid-template-columns: 1fr; }
 @media (min-width: 980px) {
-  :is(#overdrive-editor, #high-gain-editor, #round-fuzz-editor) .gain-controls { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  :is(#overdrive-editor, #high-gain-editor, #round-fuzz-editor, #vibrato-editor) .gain-controls { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 :is(#spectral-editor, #chamber-editor) .mix-control:has(input[type=checkbox]) {
   grid-template-columns: 1fr auto 44px;

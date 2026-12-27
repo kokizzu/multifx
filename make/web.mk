@@ -132,6 +132,10 @@ web-test-rig-large-hall: web-js-check
 web-test-rig-phaser: web-js-check
 	$(PYTHON) scripts/web.py test-rig-phaser
 
+.PHONY: web-test-rig-vibrato
+web-test-rig-vibrato: web-js-check
+	$(PYTHON) scripts/web.py test-rig-vibrato
+
 .PHONY: web-test-rig-flanger
 web-test-rig-flanger: web-js-check
 	$(PYTHON) scripts/web.py test-rig-flanger

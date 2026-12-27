@@ -6702,6 +6702,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       }
     } else if (message.type === "vibrato" && this.ready) {
       this.module._tf_chain_set_vibrato(this.chain, ...message.value);
+      if (this.captureControl) {
+        this.port.postMessage({ type: "vibrato-edit", value: message.value[2],
+          settings: message.value, offset: this.captureOffset });
+      }
     } else if (message.type === "limiter" && this.ready) {
       this.module._tf_chain_set_limiter(this.chain, ...message.value);
     } else if (message.type === "delay-trails-wasm-selftest" && this.ready) {

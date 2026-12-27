@@ -5380,20 +5380,24 @@
           <p class="hint">The <a href="https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf" target="_blank" rel="noreferrer">HeadRush Prime User Guide v5.0.0 §4.4.2, printed p. 23</a> shows Rate, Stereo, and Sync on its Orange Phaser example; the <a href="https://www.headrushfx.com/products/prime/" target="_blank" rel="noreferrer">Prime product page</a> describes Orange Phaser as Phase 90-inspired. The screenshot’s 0.6 Hz is an example, not a published range/default, and the guide does not define Stereo’s behavior. TabletFX’s project Stereo switch selects opposite or linked L/R LFO phase; it defaults On to preserve the existing sound. This is a project control, not HeadRush parameter or algorithm parity. The current Prime v5.2.0 notes do not mention an Orange Phaser change; installed firmware is unknown.</p>
         </details>
       </section>
-      <div class="gain-controls" aria-label="Vibrato controls">
-        <label class="mix-control" for="vibrato-rate-hz">
-          <span>Vibrato rate</span><output id="vibrato-rate-value" for="vibrato-rate-hz">5.0 Hz</output>
-          <input id="vibrato-rate-hz" type="range" min="0.1" max="10" step="0.1" value="5">
-        </label>
-        <label class="mix-control" for="vibrato-depth-ms">
-          <span>Pitch depth</span><output id="vibrato-depth-value" for="vibrato-depth-ms">0.35 ms</output>
-          <input id="vibrato-depth-ms" type="range" min="0" max="1.5" step="0.01" value="0.35">
-        </label>
-        <label class="mix-control" for="vibrato-mix">
-          <span>Vibrato wet mix</span><output id="vibrato-mix-value" for="vibrato-mix">100%</output>
-          <input id="vibrato-mix" type="range" min="0" max="1" step="0.01" value="1">
-        </label>
-      </div>
+      <section id="vibrato-editor" class="effect-parameter-group" aria-label="Vibrato controls">
+        <h3>Vibrato</h3>
+        <div class="gain-controls">
+          <label class="mix-control" for="vibrato-rate-hz">
+            <span>Rate</span><output id="vibrato-rate-value" for="vibrato-rate-hz">5.0 Hz</output>
+            <input id="vibrato-rate-hz" type="range" min="0.1" max="10" step="0.1" value="5">
+          </label>
+          <label class="mix-control" for="vibrato-depth-ms">
+            <span>Depth</span><output id="vibrato-depth-value" for="vibrato-depth-ms">0.35 ms</output>
+            <input id="vibrato-depth-ms" type="range" min="0" max="1.5" step="0.01" value="0.35">
+          </label>
+          <label class="mix-control" for="vibrato-mix">
+            <span>Wet mix</span><output id="vibrato-mix-value" for="vibrato-mix">100%</output>
+            <input id="vibrato-mix" data-exact-scale="100" type="range" min="0" max="1" step="0.01" value="1">
+          </label>
+        </div>
+        <p class="hint">Depth varies the wet delay around 2 ms. Set Wet mix to 0% for dry sound.</p>
+      </section>
       <div class="gain-controls" aria-label="Digital delay controls">
         <label class="mix-control" for="delay-routing">
           <span>Echo routing</span>

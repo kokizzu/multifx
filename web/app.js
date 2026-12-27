@@ -16177,6 +16177,10 @@ function* activeRigParameters(row) {
     yield { control: pedalCompressorSidechainSourceControl, key: "detector", kind: "choice" };
     return;
   }
+  if (row?.querySelector('input[data-effect="19"]')) {
+    for (const control of vibratoControls) yield { control, key: control.id };
+    return;
+  }
   if (row?.querySelector('input[data-effect="18"]')) {
     for (const control of phaserControls) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -26387,7 +26391,8 @@ function updateVibrato() {
   if (workletNode) workletNode.port.postMessage({ type: "vibrato", value: values });
 }
 
-for (const control of [vibratoRate, vibratoDepth, vibratoMix]) {
+const vibratoControls = [vibratoRate, vibratoDepth, vibratoMix];
+for (const control of vibratoControls) {
   control.addEventListener("input", updateVibrato);
   control.addEventListener("change", updateVibrato);
 }
@@ -79501,6 +79506,79 @@ async function runHighGainRigReview() {
   }
 }
 
+async function runVibratoRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="modulation"] input[data-effect="19"]');
+    if (!box || box.checked || DEFAULT_PARAMETERS.vibrato.join() !== "5,0.35,1") throw new Error("Vibrato defaults changed.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="19"]').click();
+    const fields = [vibratoRate, vibratoDepth, vibratoMix].map(control => activeRigExactValueControls.get(control));
+    if (!rigEditor.contains(vibratoRate) || document.activeElement !== vibratoRate ||
+        fields.some(field => !field?.offsetWidth || field.offsetHeight < 44 || !field.getAttribute("aria-label")) ||
+        fields.map(field => field.value).join() !== "5,0.35,100" ||
+        rigEditor.scrollWidth > rigEditor.clientWidth + 1) throw new Error("Missing Vibrato editor or wrong units.");
+    const review = await startIsolatedRigReview(box);
+    const { live, params, enter, counts, inputCounts, samples, dry } = review;
+    enter(vibratoRate, "6.2");
+    enter(vibratoDepth, "0");
+    const clean = live ? waitForWorkletState("vibrato-edit", 0) : null;
+    enter(vibratoMix, "0");
+    if (live) await waitForCapture(counts, (await clean).offset + 4096);
+    const applied = live ? waitForWorkletState("vibrato-edit", 0.65) : null;
+    enter(vibratoMix, "65");
+    const expected = "6.2,0,0.65";
+    if (DEFAULT_PARAMETERS.vibrato.join() !== expected || vibratoMixValue.value !== "65%" ||
+        vibratoDepthValue.value !== "0.00 ms" || vibratoRateValue.value !== "6.2 Hz") throw new Error("Stale Vibrato values.");
+    if (live) {
+      const { offset } = await applied;
+      await waitForCapture(counts, offset + 4096);
+      await waitForCapture(inputCounts, offset + 4096);
+      // At zero depth only the fixed 2 ms center delay remains on the wet path.
+      const delay = audioContext.sampleRate * 0.002;
+      const fraction = delay - Math.floor(delay);
+      const ramp = Math.round(audioContext.sampleRate / 100);
+      for (const channel of [0, 1]) {
+        let error = 0, change = 0;
+        for (let frame = -512; frame < 2048; frame++) {
+          const i = offset + 2 * frame + channel;
+          const j = i - 2 * Math.floor(delay);
+          const wet = dry[j] * (1 - fraction) + dry[j - 2] * fraction;
+          const mix = 0.65 * Math.max(0, Math.min(1, (frame + 1) / ramp));
+          const delta = mix * (wet - dry[i]);
+          change = Math.max(change, Math.abs(delta));
+          error = Math.max(error, Math.abs(samples[i] - dry[i] - delta));
+        }
+        if (!(error < 1e-5 && change > 1e-5)) throw new Error(`Vibrato channel ${channel} error ${error}, change ${change}`);
+      }
+      const moving = waitForWorkletState("vibrato-edit", 0.65);
+      enter(vibratoDepth, "0.42");
+      const start = (await moving).offset;
+      // Compare a full modulation cycle after smoothing against the fixed-delay blend.
+      const end = start + 2 * (ramp + Math.ceil(audioContext.sampleRate / 6.2));
+      await waitForCapture(counts, end);
+      await waitForCapture(inputCounts, end);
+      for (const channel of [0, 1]) {
+        let difference = 0;
+        for (let i = start + 2 * ramp + channel; i < end; i += 2) {
+          const j = i - 2 * Math.floor(delay);
+          const fixed = dry[j] * (1 - fraction) + dry[j - 2] * fraction;
+          difference += (samples[i] - (0.35 * dry[i] + 0.65 * fixed)) ** 2;
+        }
+        if (!(difference > 1e-6)) throw new Error("Vibrato depth edit had no audible-path effect.");
+      }
+      await finishRigAudioReview(review, moving, "6.2,0.42,0.65", 19, fields);
+    } else {
+      if (!params.has("fixed")) enter(vibratoDepth, "0.42");
+      await finishRigAudioReview(review, null, DEFAULT_PARAMETERS.vibrato.join(), 19, fields);
+    }
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runPhaserRigReview() {
   testResult.hidden = false;
   try {
@@ -82857,6 +82935,8 @@ if (selftestMode === "practice-position") {
   });
 } else if (selftestMode === "rig-high-gain") {
   void runHighGainRigReview();
+} else if (selftestMode === "rig-vibrato") {
+  void runVibratoRigReview();
 } else if (selftestMode === "rig-phaser") {
   void runPhaserRigReview();
 } else if (selftestMode === "rig-flanger") {
