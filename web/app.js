@@ -21168,10 +21168,43 @@ modulationTap.addEventListener("click", () => {
   }
 });
 
+const performDialog = document.querySelector("#perform-dialog");
+const performOpen = document.querySelector("#perform-open");
+const performClose = document.querySelector("#perform-close");
+const performBank = document.querySelector("#perform-bank");
+const performSafety = document.querySelector("#perform-safety");
+// Move the actual controls so mute, playback and recall state stay synchronized.
+const performanceControls = [sceneSwitches, effectSceneStatus, panicMute, stopButton].map(control => {
+  const marker = document.createComment(control.id);
+  control.before(marker);
+  return { control, marker };
+});
+performOpen.addEventListener("click", () => {
+  if (rigChangeBusy || rigChangePreview) {
+    setLocalizedStatus(effectSceneStatus, appLocaleCatalog, "scenes.wait");
+    return;
+  }
+  performBank.append(sceneSwitches, effectSceneStatus);
+  performSafety.append(stopButton, panicMute);
+  performDialog.showModal();
+  performClose.focus();
+});
+function exitPerformance() {
+  for (const { control, marker } of performanceControls) marker.after(control);
+  performDialog.close();
+  performOpen.focus({ preventScroll: true });
+}
+performClose.addEventListener("click", exitPerformance);
+performDialog.addEventListener("cancel", event => {
+  event.preventDefault();
+  exitPerformance();
+});
+
 panicMute.addEventListener("click", () => {
   const muted = panicMute.getAttribute("aria-pressed") !== "true";
   panicMute.setAttribute("aria-pressed", String(muted));
-  panicMute.textContent = muted ? "Release panic mute" : "Panic mute";
+  panicMute.dataset.localeKey = muted ? "perform.release" : "audio.source.panicMute";
+  panicMute.textContent = appLocaleCatalog.get(panicMute.dataset.localeKey);
   if (workletNode) workletNode.port.postMessage({ type: "panic-mute", value: muted });
 });
 
@@ -78013,7 +78046,7 @@ async function runBrowserPresetStageEditorSelfTest() {
 }
 
 
-async function checkLiveSceneSwitch(button) {
+async function checkLiveSceneSwitch(button, perform = false) {
   const response = await fetch("/testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav");
   if (!response.ok) throw new Error("Missing stereo guitar fixture.");
   const captureBuffer = new SharedArrayBuffer(48000 * 2 * 4 * 8);
@@ -78025,15 +78058,26 @@ async function checkLiveSceneSwitch(button) {
     const node = workletNode;
     const source = activeSource;
     await waitForCapture(control, 48000);
+    if (perform) document.querySelector("#perform-open").click();
     const ack = waitForEffectSceneApplied(node, nextEffectSceneRequestId);
     button.click();
     const result = await ack;
     const offset = result.captureSampleCount;
     await waitForCapture(control, offset + 8 * 256);
+    // Audio may already be buffered when the acknowledgment arrives. Allow
+    // the separate UI listener to finish the same recall before reading it.
+    const deadline = performance.now() + 1000;
+    while (sceneRecallBusy && performance.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
     if (!result.accepted || result.changedCount !== 1 || offset % 256 ||
         !source || source !== activeSource || node !== workletNode ||
         button.getAttribute("aria-current") !== "true" || enabledEffects()[9]) {
-      throw new Error("Scene switch missed its block boundary, state or playback continuity.");
+      throw new Error("Scene switch failed " + JSON.stringify({
+        accepted: result.accepted, changed: result.changedCount, offset,
+        source: Boolean(source && source === activeSource), node: node === workletNode,
+        current: button.getAttribute("aria-current"), lead: enabledEffects()[9], busy: sceneRecallBusy,
+      }));
     }
     const audio = new Float32Array(captureBuffer);
     let minimumRms = Infinity;
@@ -78043,9 +78087,72 @@ async function checkLiveSceneSwitch(button) {
       minimumRms = Math.min(minimumRms, Math.sqrt(energy / 256));
     }
     if (!(minimumRms > 1e-6) || !Number.isFinite(minimumRms)) throw new Error("Invalid or silent scene block.");
+    if (perform) {
+      const dialog = document.querySelector("#perform-dialog");
+      if (!dialog.matches(":modal") || !dialog.contains(stopButton)) throw new Error("Stop unavailable.");
+      stopButton.click();
+      if (activeSource) throw new Error("Performance Stop failed.");
+      document.querySelector("#perform-close").click();
+    }
     return { switchFrame: offset / 2, minimumRms };
   } finally {
     stopSource(false);
+  }
+}
+
+async function runScenePerformanceReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const open = document.querySelector("#perform-open");
+    const dialog = document.querySelector("#perform-dialog");
+    if (!open || !dialog) throw new Error("Missing performance lock.");
+    const slots = emptyEffectSceneSlots();
+    ["Clean", "Verse", "Chorus", "Lead", "Ambient delay", "Clean with tremolo"].forEach((name, i) => {
+      slots[i] = captureCurrentEffectScene(name);
+    });
+    slots[3].enabled[9] = true;
+    effectSceneStorage = { slots, error: "" };
+    renderEffectSceneOptions();
+    const buttons = sceneSwitches.children;
+    effectSceneName.value = "Draft";
+    open.focus();
+    open.click();
+    effectSceneName.focus();
+    if (!dialog.matches(":modal") || dialog.contains(effectSceneSaveButton) ||
+        !dialog.contains(document.activeElement) || !dialog.contains(panicMute) ||
+        !dialog.contains(sceneSwitches)) throw new Error("Performance controls are not isolated.");
+    panicMute.click();
+    if (panicMute.getAttribute("aria-pressed") !== "true") throw new Error("Mute unavailable.");
+    panicMute.click();
+    buttons[3].click();
+    await Promise.resolve();
+    if (!enabledEffects()[9] || !effectSceneStatus.value.includes("Lead") ||
+        dialog.scrollWidth > dialog.clientWidth + 1) throw new Error("Performance recall or layout failed.");
+    document.querySelector("#perform-close").click();
+    if (dialog.open || document.activeElement !== open || effectSceneName.value !== "Draft" ||
+        !panicMute.closest("#source-panel") || !sceneSwitches.closest(".scene-bank")) {
+      throw new Error("Performance exit lost focus, controls or draft.");
+    }
+    open.click();
+    dialog.dispatchEvent(new Event("cancel", { cancelable: true }));
+    if (dialog.open || document.activeElement !== open) throw new Error("Cancel failed.");
+    const live = new URLSearchParams(location.search).has("review")
+      ? await checkLiveSceneSwitch(buttons[0], true) : null;
+    if (!live) {
+      open.click();
+      const bounds = dialog.getBoundingClientRect();
+      if (bounds.left < 0 || bounds.top < 0 || bounds.right > visualViewport.width + 1 ||
+          bounds.bottom > visualViewport.height + 1 || performBank.scrollWidth > performBank.clientWidth + 1 ||
+          panicMute.getBoundingClientRect().bottom > bounds.bottom) {
+        throw new Error("Performance controls outside the visible viewport.");
+      }
+    }
+    testResult.textContent = JSON.stringify({ performanceLock: true, live });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
   }
 }
 
@@ -78997,6 +79104,8 @@ async function runUIWorkspaceBrowserSelfTest() {
 const selftestMode = new URLSearchParams(location.search).get("selftest");
 if (selftestMode === "practice-loop") {
   void runPracticeLoopBrowserSelfTest();
+} else if (selftestMode === "scene-performance") {
+  void runScenePerformanceReview();
 } else if (selftestMode === "scene-switches") {
   void runSceneSwitchReview();
 } else if (selftestMode === "rig-layout") {

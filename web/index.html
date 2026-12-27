@@ -346,7 +346,18 @@
         </section>
       </section>
       <section class="effect-parameter-group scene-bank" aria-labelledby="effect-scene-title">
-        <h3 id="effect-scene-title" data-locale-key="scenes.title">Effect scenes · eight local slots</h3>
+        <div class="performance-heading">
+          <h3 id="effect-scene-title" data-locale-key="scenes.title">Effect scenes · eight local slots</h3>
+          <button type="button" class="button" id="perform-open" aria-haspopup="dialog" data-locale-key="perform.open">Perform</button>
+        </div>
+        <dialog id="perform-dialog" aria-labelledby="perform-title">
+          <div class="performance-heading">
+            <h2 id="perform-title" data-locale-key="perform.title">Performance · edits locked</h2>
+            <button type="button" class="button" id="perform-close" data-locale-key="perform.exit">Exit performance</button>
+          </div>
+          <div id="perform-bank" role="group" data-locale-aria-label="scenes.title"></div>
+          <div id="perform-safety"></div>
+        </dialog>
         <div id="scene-switches" role="group" aria-labelledby="effect-scene-title"></div>
         <output id="effect-scene-status" role="status" aria-live="polite">Slots are saved in this browser.</output>
         <details id="scene-editor">

@@ -44,6 +44,10 @@ test-ui-review-artifact:
 web-test-ui-workspace:
 	$(PYTHON) scripts/web.py test-ui-workspace
 
+.PHONY: web-test-scene-performance
+web-test-scene-performance: web-js-check
+	$(PYTHON) scripts/web.py test-scene-performance
+
 .PHONY: web-test-scene-switches
 web-test-scene-switches: web-js-check
 	$(PYTHON) scripts/web.py test-scene-switches
