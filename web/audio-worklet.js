@@ -6191,6 +6191,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       }
     } else if (message.type === "multiband-compressor" && this.ready) {
       this.configureMultiband(message.value);
+      if (this.captureControl) {
+        this.port.postMessage({ type: "mbc-edit", value: message.value[34],
+          settings: message.value, offset: this.captureOffset });
+      }
     } else if (message.type === "bit-crusher" && this.ready) {
       this.configureBitCrusher(message.value);
       if (this.captureControl) {

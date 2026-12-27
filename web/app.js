@@ -16172,6 +16172,12 @@ function* activeRigParameters(row) {
     yield { control: pedalCompressorSidechainSourceControl, key: "detector", kind: "choice" };
     return;
   }
+  if (row?.querySelector('input[data-effect="45"]')) {
+    for (const control of document.querySelectorAll('#mbc-editor input[type="range"], #mbc-editor select, #mbc-editor input[type="checkbox"]')) {
+      yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
+    }
+    return;
+  }
   if (row?.querySelector('input[data-effect="46"]')) {
     for (const control of [bitCrusherBitDepth, bitCrusherRateDivisor, bitCrusherMix]) {
       yield { control, key: control.id, kind: "range" };
@@ -16470,6 +16476,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   updateEffectBrowser();
   renderActiveRigOverview();
   if (effectIndex === 43) showSlicerPage(document.querySelector(".formant-pages button"));
+  if (effectIndex === 45) showSlicerPage(document.querySelector(".mbc-pages button"));
   if (effectIndex === 156) showSlicerPage(document.querySelector(".chamber-pages button"));
   if (effectIndex === 35 || effectIndex === 36) {
     const panel = effectIndex === 35 ? "#slicer-editor" : "#step-filter-editor";
@@ -16481,6 +16488,7 @@ activeRigEffects?.addEventListener("click", (event) => {
     if (parent instanceof HTMLDetailsElement) parent.open = true;
   }
   if (effectIndex === 33 || effectIndex === 35 || effectIndex === 36 ||
+      parameterControl === multibandLowMid ||
       parameterControl === bitCrusherBitDepth ||
       parameterControl === harmonicResonatorRoot ||
       parameterControl === formantFilterMode ||
@@ -26936,7 +26944,7 @@ function updateRingModulator() {
   }
 }
 
-const slicerPages = document.querySelectorAll(".slicer-pages button, .chamber-pages button, .formant-pages button");
+const slicerPages = document.querySelectorAll(".slicer-pages button, .chamber-pages button, .formant-pages button, .mbc-pages button");
 function showSlicerPage(selected) {
   for (const button of selected.parentElement.querySelectorAll("button")) {
     button.setAttribute("aria-pressed", String(button === selected));
@@ -27317,6 +27325,9 @@ function updateMultibandCompressor(post = true) {
   multibandBalanceValue.value = balance === 0 ? "Center"
     : `${balance > 0 ? "R" : "L"}${Math.abs(balance)}`;
   DEFAULT_PARAMETERS.multibandCompressor = values;
+  for (const [control, field] of activeRigExactValueControls) {
+    if (!field.hidden && control.id.startsWith("multiband-")) syncActiveRigExactValueEditor(control, field);
+  }
   if (post && workletNode) {
     workletNode.port.postMessage({
       type: "multiband-compressor",
@@ -78987,6 +78998,101 @@ async function runSpectralRigReview() {
   }
 }
 
+async function runMultibandRigReview() {
+  testResult.hidden = false;
+  try {
+    const box = effectsList.querySelector('[data-category="dynamics"] input[data-effect="45"]');
+    if (!box || box.checked || multibandMix.value !== "100") throw new Error("MBC defaults changed.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="45"]').click();
+    const panel = multibandLowMid.closest(".effect-parameter-group");
+    const buttons = [...panel.querySelectorAll(".mbc-pages button")];
+    if (buttons.length !== 5 || panel.querySelector("h3").nextElementSibling !== buttons[0].parentElement) {
+      throw new Error("Expected five MBC pages before research notes.");
+    }
+    if (document.activeElement !== multibandLowMid) throw new Error("Expected crossover focus.");
+    if (buttons.some(button => button.offsetHeight < 44 || button.scrollWidth > button.clientWidth)) {
+      throw new Error("MBC page button clipped or too small.");
+    }
+    const ranges = [...panel.querySelectorAll('input[type="range"]')];
+    const fields = ranges.map(range => activeRigExactValueControls.get(range));
+    if (fields.length !== 24 || fields.some(field => !field || field.hidden)) throw new Error("Missing MBC fields.");
+    const page = index => {
+      buttons[index].click();
+      for (const button of buttons) {
+        const selected = button === buttons[index];
+        if (document.getElementById(button.getAttribute("aria-controls")).hidden === selected ||
+            button.getAttribute("aria-pressed") !== String(selected)) throw new Error("Wrong MBC page.");
+      }
+      if (panel.scrollWidth > panel.clientWidth + 1) throw new Error("MBC page clipped: " + index);
+    };
+    const field = control => activeRigExactValueControls.get(control);
+    const enter = (control, value) => {
+      const input = field(control);
+      if (input.disabled || !input.offsetWidth) throw new Error("Unavailable " + control.id);
+      input.value = value;
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    };
+    const params = new URLSearchParams(location.search);
+    const live = params.has("review");
+    const counts = new Int32Array(new SharedArrayBuffer(8));
+    const samples = new Float32Array(new SharedArrayBuffer(48000 * 2 * 4 * 4));
+    if (live) {
+      const response = await fetch("/testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav");
+      if (!response.ok) throw new Error("Missing stereo DI.");
+      await loadFile(new File([await response.arrayBuffer()], "mbc.wav"),
+        { captureBuffer: samples.buffer, captureControl: counts.buffer });
+      await startPlayback({ beforeSourceScheduled: () => waitForBrowserSmokeCaptureReset(counts) });
+      await waitForCapture(counts, 48000);
+    } else {
+      await prepareProcessor(null, 2);
+    }
+    const source = activeSource;
+    const node = workletNode;
+
+    if (multibandProfileSelect.options.length !== 9) throw new Error("MBC profiles unavailable.");
+    multibandProfileSelect.value = "parallel-density";
+    multibandProfileSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    if (ranges.some((range, i) => range.value !== fields[i].value)) throw new Error("Stale profile fields.");
+    enter(multibandLowMid, "375");
+    if (multibandProfileSelect.value !== "") throw new Error("MBC edit failed to clear profile.");
+    for (const [index, band] of multibandBandControls.entries()) {
+      page(index + 1);
+      enter(band.threshold, String(-18 - index));
+    }
+    page(4);
+    const applied = live ? waitForWorkletState("mbc-edit", 0.73) : null;
+    enter(multibandMix, "73");
+    const values = DEFAULT_PARAMETERS.multibandCompressor;
+    if ([0, 4, 12, 20, 34].map(i => values[i]).join() !== "375,-18,-19,-20,0.73") {
+      throw new Error("MBC edits lost on page switch.");
+    }
+    const expected = multibandCompressorUiValuesToAbi(values).join();
+    page(Number(params.get("page") || 0));
+    let offset = null;
+    if (live) {
+      const ack = await applied;
+      offset = ack.offset;
+      if (ack.settings.join() !== expected || offset < 2048 || offset % 256) throw new Error("WASM edit missed.");
+      await waitForCapture(counts, offset + 2048);
+      if (!source || activeSource !== source || workletNode !== node) throw new Error("Playback restarted.");
+      for (let i = offset - 2048; i < offset + 2048; i += 256) {
+        let energy = 0;
+        for (let j = i; j < i + 256; j++) energy += samples[j] ** 2;
+        if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Invalid MBC block.");
+      }
+      stopButton.click();
+      activeRigEffects.querySelector(`[data-bypass-effect="45"]`).click();
+      if (fields.some(input => !input.hidden)) throw new Error("Bypass left fields visible.");
+    }
+    testResult.textContent = JSON.stringify({ expected, offset });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runRangeRigReview({ id, category, name, first, defaults, displayed, slider, edits, expected, units, ackType }) {
   testResult.hidden = false;
   try {
@@ -81132,6 +81238,8 @@ if (selftestMode === "practice-position") {
     edits: ["713", "6.25", "64", "72"], expected: "713,6.25,0.64,0.72",
     units: ["713 Hz", "6.25 s", "64%", "72%"], ackType: "resonator-edit",
   });
+} else if (selftestMode === "rig-mbc") {
+  void runMultibandRigReview();
 } else if (selftestMode === "rig-crusher") {
   void runRangeRigReview({
     id: 46, category: "drive", name: "bitCrusher", first: bitCrusherBitDepth,

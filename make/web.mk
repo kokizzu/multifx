@@ -100,6 +100,10 @@ web-test-rig-resonator: web-js-check
 web-test-rig-crusher: web-js-check
 	$(PYTHON) scripts/web.py test-rig-crusher
 
+.PHONY: web-test-rig-mbc
+web-test-rig-mbc: web-js-check
+	$(PYTHON) scripts/web.py test-rig-mbc
+
 .PHONY: web-test-rig-swell
 web-test-rig-swell: web-js-check
 	$(PYTHON) scripts/web.py test-rig-swell
