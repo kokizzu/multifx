@@ -16140,15 +16140,26 @@ async function finishRigChangePreview(keep) {
   }
 }
 
-function firstVisibleEffectParameterControl(row) {
+function* activeRigParameters(row) {
+  // Input trim is global and stays outside the effect scene schema.
+  if (row?.querySelector('input[data-effect="0"]')) {
+    yield { control: inputTrim, key: "input_trim" };
+    return;
+  }
   const descriptor = effectDescriptorsById.get(row?.dataset.effectDescriptor);
-  if (!descriptor) return null;
+  if (!descriptor) return;
   for (const parameter of descriptor.parameters) {
     if (!parameter.editorVisible) continue;
     const control = effectDescriptorParameterControls.get(
       effectDescriptorParameterKey(descriptor.id, parameter.key),
     );
-    if (control && !control.disabled && !control.closest("[hidden]")) return control;
+    if (control) yield { control, key: parameter.key, kind: parameter.kind };
+  }
+}
+
+function firstVisibleEffectParameterControl(row) {
+  for (const { control } of activeRigParameters(row)) {
+    if (!control.disabled && !control.closest("[hidden]")) return control;
   }
   return null;
 }
@@ -16183,13 +16194,9 @@ function renderActiveRigExactValueEditors(row) {
     editor.hidden = true;
     control.closest("label")?.classList.remove("has-exact-value");
   }
-  const descriptor = effectDescriptorsById.get(row?.dataset.effectDescriptor);
-  if (!descriptor) return;
-  for (const parameter of descriptor.parameters) {
-    if (!parameter.editorVisible || parameter.kind === "choice") continue;
-    const control = effectDescriptorParameterControls.get(
-      effectDescriptorParameterKey(descriptor.id, parameter.key),
-    );
+  for (const parameter of activeRigParameters(row)) {
+    if (parameter.kind === "choice") continue;
+    const control = parameter.control;
     const label = control?.closest("label");
     if (!control || control.type !== "range" || !label) continue;
     let editor = activeRigExactValueControls.get(control);
@@ -16340,8 +16347,13 @@ activeRigEffects?.addEventListener("click", (event) => {
   for (let parent = focusTarget?.parentElement; parent; parent = parent.parentElement) {
     if (parent instanceof HTMLDetailsElement) parent.open = true;
   }
-  (parameterControl?.closest("label") ?? row)
-    .scrollIntoView({ behavior: "smooth", block: "center" });
+  if (parameterControl === inputTrim) {
+    // Cross the long catalog without animating past hundreds of unrelated blocks.
+    inputTrim.closest(".effect-parameter-group").scrollIntoView({ behavior: "instant", block: "start" });
+  } else {
+    (parameterControl?.closest("label") ?? row)
+      .scrollIntoView({ behavior: "smooth", block: "center" });
+  }
   focusTarget?.focus({ preventScroll: true });
 });
 rigChangeSource?.addEventListener("change", () => {
@@ -78241,6 +78253,83 @@ async function checkLiveSceneSwitch(button, perform = false) {
   }
 }
 
+async function runRigTrimReview() {
+  testResult.hidden = false;
+  const previous = localStorage.getItem(GLOBAL_ROUTE_SETTINGS_STORAGE_KEY);
+  try {
+    await processorReady;
+    activeRigEffects.querySelector('[data-focus-effect="1"]').click();
+    if (document.activeElement !== effectsList.querySelector('input[data-effect="1"]')) {
+      throw new Error("Unmapped pedal lost its catalog fallback.");
+    }
+    activeRigEffects.querySelector('[data-focus-effect="0"]').click();
+    const editor = document.querySelector("#input-trim-db-exact-value");
+    if (document.activeElement !== inputTrim || !editor || editor.hidden) {
+      throw new Error("Input trim selection missed the slider or exact field.");
+    }
+    const live = new URLSearchParams(location.search).has("review");
+    const captureControl = new SharedArrayBuffer(8);
+    const counts = new Int32Array(captureControl);
+    const captureBuffer = new SharedArrayBuffer(48000 * 2 * 4 * 4);
+    if (live) {
+      const response = await fetch("/testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav");
+      if (!response.ok) throw new Error("Missing stereo DI.");
+      await loadFile(new File([await response.arrayBuffer()], "trim.wav"), { captureBuffer, captureControl });
+      await startPlayback({ beforeSourceScheduled: () => waitForBrowserSmokeCaptureReset(counts) });
+      await waitForCapture(counts, 48000);
+    }
+    const source = activeSource;
+    const node = workletNode;
+    const enter = value => {
+      editor.value = value;
+      editor.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    };
+    editor.focus({ preventScroll: true });
+    enter("-40");
+    if (inputTrim.value !== "-24") throw new Error("Trim limit failed.");
+    inputTrim.value = "-2";
+    inputTrim.dispatchEvent(new Event("input", { bubbles: true }));
+    if (editor.value !== "-2") throw new Error("Slider and field disagree.");
+    enter("-6.4");
+    const group = inputTrim.closest(".effect-parameter-group");
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const rect = editor.getBoundingClientRect();
+    const top = rect.top - visualViewport.offsetTop;
+    const left = rect.left - visualViewport.offsetLeft;
+    if (top < 0 || top + rect.height > visualViewport.height ||
+        left < 0 || left + rect.width > visualViewport.width) {
+      throw new Error("Input trim outside visible workspace.");
+    }
+    if (editor.value !== "-6.5" || inputTrimValue.value !== "-6.5 dB" ||
+        JSON.parse(localStorage.getItem(GLOBAL_ROUTE_SETTINGS_STORAGE_KEY)).inputGainDb !== -6.5 ||
+        !editor.getAttribute("aria-label") || editor.offsetHeight < 44 ||
+        group.scrollWidth > group.clientWidth + 1) throw new Error("Trim value, storage or layout failed.");
+    let offset = null;
+    if (live) {
+      offset = Atomics.load(counts, 0);
+      await waitForCapture(counts, offset + 2048);
+      if (!source || activeSource !== source || workletNode !== node) throw new Error("Playback restarted.");
+      const samples = new Float32Array(captureBuffer);
+      for (let i = offset - 2048; i < offset + 2048; i += 256) {
+        let energy = 0;
+        for (let j = i; j < i + 256; j++) energy += samples[j] ** 2;
+        if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Invalid trim block.");
+      }
+      stopButton.click();
+      activeRigEffects.querySelector('[data-bypass-effect="0"]').click();
+      if (!editor.hidden) throw new Error("Trim editor remained after bypass.");
+    }
+    testResult.textContent = JSON.stringify({ trim: editor.value, offset });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  } finally {
+    if (previous === null) localStorage.removeItem(GLOBAL_ROUTE_SETTINGS_STORAGE_KEY);
+    else localStorage.setItem(GLOBAL_ROUTE_SETTINGS_STORAGE_KEY, previous);
+  }
+}
+
 async function runSceneMappingReview() {
   testResult.hidden = false;
   const previous = localStorage.getItem(switchMapKey);
@@ -78910,7 +78999,8 @@ async function runUIWorkspaceBrowserSelfTest() {
     if (JSON.stringify(enabledEffects()) !== JSON.stringify(originalEnabled)) {
       throw new Error("Effect audition did not restore the original processor bypass state.");
     }
-    const firstActiveButton = activeRigEffects.querySelector("[data-focus-effect]");
+    // Input trim now opens a slider. Exercise the unmapped volume pedal fallback.
+    const firstActiveButton = activeRigEffects.querySelector('[data-focus-effect="1"]');
     const firstActiveRow = firstActiveButton && effectsList.querySelector(
       `.effect-row input[data-effect="${CSS.escape(firstActiveButton.dataset.focusEffect)}"]`,
     )?.closest(".effect-row");
@@ -79301,6 +79391,8 @@ if (selftestMode === "practice-position") {
   void runPracticePositionReview();
 } else if (selftestMode === "practice-loop") {
   void runPracticeLoopBrowserSelfTest();
+} else if (selftestMode === "rig-trim") {
+  void runRigTrimReview();
 } else if (selftestMode === "scene-mapping") {
   void runSceneMappingReview();
 } else if (selftestMode === "scene-performance") {

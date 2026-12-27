@@ -44,6 +44,10 @@ test-ui-review-artifact:
 web-test-ui-workspace:
 	$(PYTHON) scripts/web.py test-ui-workspace
 
+.PHONY: web-test-rig-trim
+web-test-rig-trim: web-js-check
+	$(PYTHON) scripts/web.py test-rig-trim
+
 .PHONY: web-test-scene-mapping
 web-test-scene-mapping: web-js-check
 	$(PYTHON) scripts/web.py test-scene-mapping

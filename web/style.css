@@ -153,6 +153,15 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .mix-control.has-exact-value input[type="range"] { grid-column: 1 / -1; width: 150px; }
 .mix-control.has-exact-value input.effect-exact-value { grid-column: 3; grid-row: 1; width: 5.25rem; min-width: 0; min-height: 29px; padding: 4px 6px; border: 1px solid #344354; border-radius: 7px; color: #e7edf4; background: #111821; font: inherit; font-variant-numeric: tabular-nums; text-align: right; }
 .mix-control.has-exact-value input.effect-exact-value:focus-visible { border-color: #6ad7bd; outline: 2px solid #6ad7bd; outline-offset: 2px; }
+#global-route { scroll-margin-top: 64px; }
+#global-route input[type="checkbox"] { width: 24px; height: 24px; margin: 10px auto; }
+@media (max-width: 620px) {
+  #global-route { scroll-margin-top: 10px; }
+}
+#global-route .mix-control { white-space: normal; overflow-wrap: anywhere; grid-template-columns: minmax(0, 1fr) auto; }
+#global-route .mix-control.has-exact-value { grid-template-columns: minmax(0, 1fr) auto 5.25rem; }
+#global-route input[type="range"] { width: 100%; min-width: 0; min-height: 44px; margin: 0; }
+#global-route input.effect-exact-value { min-height: 44px; font-size: 1rem; }
 .mix-control.has-exact-value input.effect-exact-value[hidden] { display: none; }
 .studio-pan-delay-tap-control { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
 .studio-pan-delay-tap-control output { color: #aeb9c6; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
