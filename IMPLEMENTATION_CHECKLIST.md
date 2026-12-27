@@ -27,6 +27,11 @@ Project-wide completion remains open until documented high-priority gaps are eit
 - [x] Verify `make -s test-localization web-check-preset-library-syntax test-docs`, locale JSON parsing with `jq`, and `git diff --check`. The localization suite passes 17/17 and documentation validation passes 325 source requirements / 358 tracked rows. Commit `4284fe67bfb9303e846494504cf1fb4b49197c4c` is pushed and verified on upstream `main` at zero ahead/behind.
 - [ ] Continue the parent UI-14d browser acceptance: run the local-library save-preservation regression and inspect fresh desktop/mobile screenshots after a quiet-host check. A prior HeadlessChrome run timed out during initial CDP navigation before assertions; it was not retried during this checkpoint.
 
+## Current rig visibility — UI-14c6
+
+- [x] Review the enabled chain and Bypass controls. At 390 px only one of five pairs was fully visible. At 800 px the fourth pair was clipped. Wrap whole pairs in order, allow names to wrap and give both controls at least 44 CSS pixels of height.
+- [x] Use `make web-capture-ui-review` with the local app at `/web/?selftest=rig-layout`, wait selector `#browser-test-result[data-status=passed]` and capture selector `#active-rig-title`. The fixture reproduced the original failure at 390 px. Fresh 320×700, 390×844, 800×620 and 1365×600 captures passed and were visually inspected. The fixture checks horizontal fit, Pick Burst threshold focus, bypass, restored block order and focus recovery. It starts no playback. Existing audio evidence stands. Live reorder and broader parameter mapping remain open.
+
 ## Local playback and output setup — UI-14a2
 
 - [x] Move the only global Output level slider beside Play. Keep −24 to +12 dB, 0.5 dB steps, 0 dB default and existing persistence. English and Indonesian guidance explains system output selection. No DSP or latency change.

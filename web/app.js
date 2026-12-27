@@ -77964,6 +77964,44 @@ async function runBrowserPresetStageEditorSelfTest() {
 }
 
 
+async function runRigLayoutReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const ids = () => [...activeRigEffects.querySelectorAll("[data-focus-effect]")]
+      .map(button => button.dataset.focusEffect);
+    const initial = ids();
+    const checkLayout = () => {
+      const slots = [...activeRigEffects.querySelectorAll(".active-rig-slot")];
+      if (!slots.length || activeRigEffects.scrollWidth > activeRigEffects.clientWidth + 1 ||
+          slots.some(slot => slot.scrollWidth > slot.clientWidth + 1 ||
+            [...slot.querySelectorAll("button")].some(button => button.offsetHeight < 44))) {
+        throw new Error("Rig blocks or bypass targets require horizontal scrolling or are too small.");
+      }
+    };
+    checkLayout();
+    const pick = effectsList.querySelector('input[data-effect="167"]');
+    if (pick.checked) throw new Error("Expected Pick Burst to start bypassed.");
+    pick.click();
+    activeRigEffects.querySelector('[data-focus-effect="167"]').click();
+    if (document.activeElement?.id !== "pick-burst-threshold-db") {
+      throw new Error("Block selection missed the mapped threshold.");
+    }
+    checkLayout();
+    activeRigEffects.querySelector('[data-bypass-effect="167"]').click();
+    if (pick.checked || ids().join() !== initial.join() ||
+        document.activeElement?.dataset.focusEffect !== initial.at(-1)) {
+      throw new Error("Bypass did not restore the rig and focus its previous block.");
+    }
+    checkLayout();
+    testResult.dataset.status = "passed";
+    testResult.textContent = "Rig layout, selection and bypass passed.";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runActiveRigExactValueReviewFixture() {
   testResult.hidden = false;
   testResult.dataset.status = "running";
@@ -78814,6 +78852,8 @@ async function runUIWorkspaceBrowserSelfTest() {
 const selftestMode = new URLSearchParams(location.search).get("selftest");
 if (selftestMode === "practice-loop") {
   void runPracticeLoopBrowserSelfTest();
+} else if (selftestMode === "rig-layout") {
+  void runRigLayoutReview();
 } else if (selftestMode === "active-rig-exact-values") {
   void runActiveRigExactValueReviewFixture();
 } else if (selftestMode === "active-rig-switch") {

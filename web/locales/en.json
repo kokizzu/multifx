@@ -126,7 +126,7 @@
     "processor.searchPlaceholder": "e.g. chorus, compressor",
     "processor.browseNote": "Browse by effect type or name. Filtering keeps the current signal-chain order and settings.",
     "rig.active.title": "Current rig",
-    "rig.active.description": "Enabled blocks run in this fixed signal-chain order. Select a block to open its mapped controls and enter exact values beside supported sliders; use Bypass to turn it off, then re-enable it from the catalog.",
+    "rig.active.description": "Select a block to edit it. Bypass turns it off. Re-enable it in the catalog. Signal order is fixed.",
     "rig.active.enabled.one": "block enabled",
     "rig.active.enabled.many": "blocks enabled",
     "rig.active.empty": "No blocks enabled. Choose a category below to build the sound.",
