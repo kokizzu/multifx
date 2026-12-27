@@ -6714,6 +6714,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       }
     } else if (message.type === "tape-echo" && this.ready) {
       this.configureTapeEcho(message.value);
+      if (this.captureControl) {
+        this.port.postMessage({ type: "tape-edit", value: message.value[10], settings: message.value, offset: this.captureOffset });
+      }
     } else if (message.type === "octave-fuzz" && this.ready) {
       this.configureOctaveFuzz(message.value);
     } else if (message.type === "rock-box-dist" && this.ready) {

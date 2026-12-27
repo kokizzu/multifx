@@ -16332,7 +16332,8 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="80"]') ? "#merc-editor" :
     row?.querySelector('input[data-effect="81"]') ? "#tzf-editor" :
     row?.querySelector('input[data-effect="82"]') ? "#octo-editor" :
-    row?.querySelector('input[data-effect="83"]') ? "#am-editor" : null;
+    row?.querySelector('input[data-effect="83"]') ? "#am-editor" :
+    row?.querySelector('input[data-effect="84"]') ? "#tape-editor" : null;
   if (pagedEditor) {
     for (const control of document.querySelector(pagedEditor).querySelectorAll("select, input[type=range]")) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -16762,6 +16763,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 79) showSlicerPage(document.querySelector("#cloud-editor .editor-pages button"));
   if (effectIndex === 80) showSlicerPage(document.querySelector("#merc-editor .editor-pages button"));
   if (effectIndex === 81) showSlicerPage(document.querySelector("#tzf-editor .editor-pages button"));
+  if (effectIndex === 84) showSlicerPage(document.querySelector("#tape-editor .editor-pages button"));
   if (effectIndex === 22) {
     showSlicerPage(document.querySelector("#poly-pitch-editor .editor-pages button"));
     syncPolyPitchEditor();
@@ -24684,7 +24686,7 @@ for (const control of amRingModControls) {
 }
 updateAmRingMod();
 
-function updateTapeEcho() {
+function updateTapeEcho(event) {
   const values = [
     Number(tapeEchoControls[0].value),
     Number(tapeEchoControls[1].value),
@@ -24703,10 +24705,21 @@ function updateTapeEcho() {
     Number(tapeEchoControls[14].value),
     Number(tapeEchoControls[15].value),
   ];
+  const changed = values.some((value, i) => value !== DEFAULT_PARAMETERS.tapeEcho[i]);
   DEFAULT_PARAMETERS.tapeEcho = values;
   const independent = values[11] === 1;
   document.querySelector("#tape-echo-shared-time-controls").hidden = independent;
   document.querySelector("#tape-echo-independent-time-controls").hidden = !independent;
+  const synced = values[0] === 1;
+  for (const i of [1, 12, 13]) tapeEchoControls[i].parentElement.hidden = synced;
+  for (const i of [2, 3, 14, 15]) tapeEchoControls[i].parentElement.hidden = !synced;
+  const time = (free, division) => {
+    const ms = synced ? 60000 * flangerDivisionBeats[values[division]] / values[2] : values[free];
+    return ms > 2000 ? "2000 ms (limit)" : Number(ms.toFixed(2)) + " ms";
+  };
+  document.getElementById("tape-status").textContent = (independent
+    ? "L " + time(12, 14) + " · R " + time(13, 15) : "Linked · " + time(1, 3)) +
+    (values[10] ? " · Spillover on" : "");
   tapeEchoControls[1].parentElement.querySelector("output").value =
     `${Math.round(values[1])} ms`;
   tapeEchoControls[2].parentElement.querySelector("output").value =
@@ -24719,7 +24732,7 @@ function updateTapeEcho() {
     tapeEchoControls[index].parentElement.querySelector("output").value =
       `${Math.round(values[index] * 100)}%`;
   }
-  if (workletNode) {
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "tape-echo", value: values });
   }
 }
@@ -82405,6 +82418,101 @@ async function runAmRigReview() {
   }
 }
 
+async function runTapeRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="delay"] input[data-effect="84"]');
+    const c = tapeEchoControls;
+    if (!box || box.checked || DEFAULT_PARAMETERS.tapeEcho.join() !== "0,350,120,4,0.35,0.25,0.25,0.35,0,0.15,0,0,350,350,4,4")
+      throw new Error("Tape Echo defaults.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="84"]').click();
+    if (!rigEditor.contains(c[0]) || document.activeElement !== c[0]) throw new Error("Missing inline Tape Echo.");
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, field, params, dry, samples } = review;
+    const fields = c.filter(control => control.type === "range").map(field);
+    const status = document.getElementById("tape-status");
+    const page = name => {
+      const button = rigEditor.querySelector('[aria-controls="tape-' + name + '"]');
+      button.click();
+      if (button.offsetHeight < 44 || fields.some(f => !f || (f.offsetWidth && f.offsetHeight < 44)) ||
+          rigEditor.scrollWidth > rigEditor.clientWidth + 1) throw new Error("Tape layout " + [name, button.offsetHeight, rigEditor.scrollWidth, rigEditor.clientWidth, ...fields.map(f => f?.offsetHeight)]);
+    };
+    const select = (index, value) => {
+      c[index].value = String(value);
+      c[index].dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    page("time");
+    if (!status.textContent.includes("350 ms") || field(c[2]).offsetWidth || c[3].offsetWidth)
+      throw new Error("Linked milliseconds.");
+    enter(c[1], "410");
+    c[11].click();
+    enter(c[12], "110");
+    enter(c[13], "220");
+    select(0, 1);
+    if (field(c[12]).offsetWidth || !c[15].offsetWidth) throw new Error("Stereo tempo.");
+    select(14, 10);
+    select(15, 7);
+    enter(c[2], "20");
+    select(15, 0);
+    if (!status.textContent.includes("2000 ms") || !status.textContent.includes("limit")) throw new Error("Tempo cap.");
+    select(15, 7);
+    enter(c[2], "120");
+    c[11].click();
+    if (!status.textContent.includes("500 ms")) throw new Error("Linked quarter.");
+    c[11].click();
+    if (!status.textContent.includes("125 ms") || !status.textContent.includes("250 ms")) throw new Error("Stereo readout.");
+    page("tone");
+    enter(c[6], "40");
+    enter(c[7], "20");
+    enter(c[9], "0");
+    page("mix");
+    enter(c[4], "0");
+    enter(c[5], "45");
+    const applied = live ? waitForWorkletState("tape-edit", 1) : null;
+    c[10].click();
+    const expected = "1,410,120,4,0,0.45,0.4,0.2,0,0,1,1,110,220,10,7";
+    if (DEFAULT_PARAMETERS.tapeEcho.join() !== expected) throw new Error("Tape recall.");
+    const metrics = {};
+    await checkRigRepeats(review, applied, metrics, 84, expected);
+    if (live) {
+      const { offset } = await applied;
+      const errors = [0, 0];
+      for (let i = offset + 48000; i < offset + 96000; i++) {
+        const channel = i % 2;
+        const delayed = dry[i - (channel ? 24000 : 12000)];
+        const reference = dry[i] * 0.55 + 0.45 * 1.3 * Math.tanh(delayed * 2);
+        errors[channel] = Math.max(errors[channel], Math.abs(samples[i] - reference));
+      }
+      if (!errors.every(error => error < 1e-5)) throw new Error("Stereo tape mismatch " + errors);
+      const tail = await checkRigLiveBypass(review, 84, true);
+      const end = Atomics.load(review.counts, 0) + 30000;
+      await waitForCapture(review.counts, end);
+      let residual = 0;
+      for (let i = end - 2048; i < end; i++) residual = Math.max(residual, Math.abs(samples[i] - dry[i]));
+      if (!(residual < 1e-6)) throw new Error("Tape tail did not end.");
+      Object.assign(metrics, { errors, tail, residual, bytes: effectMemory[84] });
+    } else if (params.has("tone")) page("tone");
+    else if (!params.has("mix")) {
+      page("time");
+      if (params.has("limit")) {
+        enter(c[2], "20");
+        select(15, 0);
+      }
+      if (params.has("free")) {
+        select(0, 0);
+        if (field(c[12]).value !== "110" || field(c[13]).value !== "220") throw new Error("Free times lost.");
+      }
+    }
+    await finishRigAudioReview(review, applied, expected, 84, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -88282,6 +88390,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-tape") {
+  void runTapeRigReview();
 } else if (selftestMode === "rig-am") {
   void runAmRigReview();
 } else if (selftestMode === "rig-octo") {
