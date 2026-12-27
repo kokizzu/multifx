@@ -409,6 +409,10 @@ web-test-stadium-tap-phaser: test-stadium-tap-phaser web-build
 test-dimension-chorus:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_dimension_chorus_tests --test-filter '^tabletfx_dimension_chorus_tests$$' --verbose
 
+.PHONY: test-triple-double-chorus
+test-triple-double-chorus:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_triple_double_chorus_tests --test-filter '^tabletfx_triple_double_chorus_tests$$' --verbose
+
 .PHONY: test-stadium-tap-chorus web-test-stadium-tap-chorus
 test-stadium-tap-chorus:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_chorus_tests --test-filter '^tabletfx_chorus_tests$$'

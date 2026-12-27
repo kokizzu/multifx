@@ -16315,6 +16315,11 @@ function* activeRigParameters(row) {
     }
     return;
   }
+  if (row?.querySelector('input[data-effect="48"]')) {
+    yield { control: tripleProfiles[0], key: "profile", kind: "choice" };
+    for (const control of tripleRanges) yield { control, key: control.id };
+    return;
+  }
   if (row?.querySelector('input[data-effect="47"]')) {
     yield { control: document.querySelector("#dimension-versions button"), key: "version", kind: "choice" };
     yield { control: dimensionChorusMix, key: dimensionChorusMix.id };
@@ -25518,7 +25523,17 @@ fractalSurroundDelayGlobalMixOffset.addEventListener("input", updateFractalSurro
 fractalSurroundDelayGlobalMixOffset.addEventListener("change", updateFractalSurroundDelay);
 updateFractalSurroundDelay();
 
-function updateTripleDoubleChorus() {
+const tripleProfiles = document.querySelectorAll("#triple-profiles button");
+const tripleRanges = document.querySelectorAll("#triple-manual input[type=range]");
+tripleProfiles.forEach((button, index) => {
+  button.addEventListener("click", () => {
+    if (index !== 2) tripleDoubleChorusPresetSwitch.value = String(index);
+    tripleDoubleChorusManualSwitch.value = index === 2 ? "1" : "0";
+    tripleDoubleChorusManualSwitch.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+});
+
+function updateTripleDoubleChorus(event) {
   const values = [
     Number(tripleDoubleChorusPresetSwitch.value),
     Number(tripleDoubleChorusManualSwitch.value),
@@ -25530,6 +25545,17 @@ function updateTripleDoubleChorus() {
     Number(tripleDoubleChorusSparkle.value),
     Number(tripleDoubleChorusStereoSwitch.value),
   ];
+  const panel = document.getElementById("triple-manual");
+  if (panel.hidden && values[1]) showSlicerPage(panel.querySelector("button"));
+  panel.hidden = !values[1];
+  tripleProfiles.forEach((button, index) => {
+    button.setAttribute("aria-pressed", String(index === (values[1] ? 2 : values[0])));
+  });
+  for (const control of tripleRanges) {
+    const field = activeRigExactValueControls.get(control);
+    if (field) syncActiveRigExactValueEditor(control, field);
+  }
+  const changed = values.some((value, index) => value !== DEFAULT_PARAMETERS.tripleDoubleChorus[index]);
   DEFAULT_PARAMETERS.tripleDoubleChorus = values;
   tripleDoubleChorusRateValue.value = `${Number(tripleDoubleChorusRate.value).toFixed(2)} Hz`;
   tripleDoubleChorusLeftDepthValue.value = `${Number(tripleDoubleChorusLeftDepth.value).toFixed(1)} ms`;
@@ -25537,7 +25563,7 @@ function updateTripleDoubleChorus() {
   tripleDoubleChorusRightDepthValue.value = `${Number(tripleDoubleChorusRightDepth.value).toFixed(1)} ms`;
   tripleDoubleChorusFeedbackValue.value = Number(tripleDoubleChorusFeedback.value).toFixed(2);
   tripleDoubleChorusSparkleValue.value = `${Math.round(Number(tripleDoubleChorusSparkle.value) * 100)}%`;
-  if (workletNode) {
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "triple-double-chorus", value: values });
   }
 }
@@ -79928,6 +79954,83 @@ async function checkRigRepeats(review, repeats, metrics, id, target) {
   }
 }
 
+async function runTripleRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="modulation"] input[data-effect="48"]');
+    if (!box || box.checked || DEFAULT_PARAMETERS.tripleDoubleChorus.join() !== "0,0,0.8,7,5,8,0.1,0.2,1") {
+      throw new Error("Triple-Double defaults changed.");
+    }
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="48"]').click();
+    const [classic, wide, manual] = rigEditor.querySelectorAll("#triple-profiles button");
+    if (!classic || document.activeElement !== classic || classic.ariaPressed !== "true") throw new Error("Missing inline Classic.");
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, field, params } = review;
+    const fields = [...rigEditor.querySelectorAll("#triple-editor input[type=range]")].map(field);
+    if (fields.length !== 6 || fields.some(input => input.offsetWidth)) throw new Error("Inactive manual fields visible.");
+    const selectProfile = async (button, profile) => {
+      const ack = live ? waitForWorkletState("triple-edit", profile) : null;
+      button.click();
+      if (button.ariaPressed !== "true") throw new Error("Profile selection failed.");
+      if (ack) {
+        const { offset } = await ack;
+        await waitForCapture(review.counts, offset + 4096);
+        for (let i = offset - 1024; i < offset + 4096; i += 256) {
+          let energy = 0;
+          for (let j = i; j < i + 256; j++) energy += review.samples[j] ** 2;
+          if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Interrupted profile change.");
+        }
+      }
+    };
+    await selectProfile(wide, 1);
+    await selectProfile(manual, 2);
+    enter(tripleDoubleChorusRate, "1.25");
+    enter(tripleDoubleChorusFeedback, "-0.2");
+    enter(tripleDoubleChorusSparkle, "65");
+    rigEditor.querySelector('[aria-controls="triple-depth"]').click();
+    enter(tripleDoubleChorusLeftDepth, "10");
+    enter(tripleDoubleChorusCenterDepth, "6");
+    enter(tripleDoubleChorusRightDepth, "14");
+    const route = async value => {
+      const ack = live ? waitForWorkletState("triple-route", value) : null;
+      tripleDoubleChorusStereoSwitch.value = String(value);
+      tripleDoubleChorusStereoSwitch.dispatchEvent(new Event("change", { bubbles: true }));
+      if (!live) return;
+      const { offset } = await ack;
+      await waitForCapture(review.counts, offset + 8192);
+      let width = 0, power = 0;
+      for (let i = offset + 4096; i < offset + 8192; i += 2) {
+        width += (review.samples[i] - review.samples[i + 1]) ** 2;
+        power += review.samples[i] ** 2;
+      }
+      if (!(power > 0 && Number.isFinite(power) && (value ? width > 1e-6 : width === 0))) throw new Error("Incorrect chorus routing.");
+    };
+    await route(0);
+    await selectProfile(classic, 0);
+    await selectProfile(manual, 2);
+    if (field(tripleDoubleChorusSparkle).value !== "65") throw new Error("Manual sparkle lost.");
+    await route(1);
+    const applied = live ? waitForWorkletState("triple-edit", 1) : null;
+    wide.click();
+    const expected = "1,0,1.25,10,6,14,-0.2,0.65,1";
+    const metrics = { bytes: effectMemory[48] };
+    if (DEFAULT_PARAMETERS.tripleDoubleChorus.join() !== expected) throw new Error("Manual edits lost.");
+    await checkRigRepeats(review, applied, metrics, 48, expected);
+    if (!params.has("wide")) manual.click();
+    if (params.has("depth")) rigEditor.querySelector('[aria-controls="triple-depth"]').click();
+    if (rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+        [classic, wide, manual, tripleDoubleChorusStereoSwitch, ...fields].some(input =>
+          input.offsetWidth && (input.disabled || input.offsetHeight < 44))) throw new Error("Triple-Double layout failed.");
+    await finishRigAudioReview(review, applied, expected, 48, fields);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runDimensionRigReview() {
   testResult.hidden = false;
   try {
@@ -84225,6 +84328,8 @@ if (selftestMode === "practice-position") {
   });
 } else if (selftestMode === "rig-high-gain") {
   void runHighGainRigReview();
+} else if (selftestMode === "rig-triple") {
+  void runTripleRigReview();
 } else if (selftestMode === "rig-dimension") {
   void runDimensionRigReview();
 } else if (selftestMode === "rig-sweep") {

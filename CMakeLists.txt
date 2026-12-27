@@ -1254,6 +1254,10 @@ add_test(NAME tabletfx_prime_global_eq_tests COMMAND tabletfx_prime_global_eq_te
 
     add_executable(tabletfx_triple_double_chorus_tests tests/test_triple_double_chorus.cpp)
     target_link_libraries(tabletfx_triple_double_chorus_tests PRIVATE tabletfx_core)
+    # Keep assert-based regression checks active in Release test builds.
+    target_compile_options(tabletfx_triple_double_chorus_tests PRIVATE
+        $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-UNDEBUG>
+        $<$<CXX_COMPILER_ID:MSVC>:/UNDEBUG>)
     add_test(NAME tabletfx_triple_double_chorus_tests COMMAND tabletfx_triple_double_chorus_tests)
 
     add_executable(tabletfx_four_band_resonator_tests tests/test_four_band_resonator.cpp)

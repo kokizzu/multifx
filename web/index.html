@@ -4092,20 +4092,38 @@
         </div>
         <p class="hint">The November 2026 Fractal Audio Blocks Guide, printed pp. 31–34, documents Surround Delay controls for Time/Tempo, Master Time (25–400%), stereo L/R time ratio, independent Feedback L/R, Master Feedback (0–200%), Rotation with negative values reversing direction, and Width/Spread. Tempo sync is not implemented here. The guide does not publish most numeric bounds/defaults, a Rotation range/curve, DSP, or latency. These project-authored bounds/defaults and stereo feedback mapping are not Fractal settings, DSP, or sound parity. The optional Shared Effects Mix offset is project-authored, ±50 percentage points with default off/0; this implementation uses clamp(base Mix + offset, 0, 1) and does not assert the manufacturer’s exact Surround Delay mix-law interaction. The ring grows to the longest selected echo, with a four-second project cap: about 144 KB at the 375 ms default at 48 kHz, up to about 1.54 MB at maximum settings; at 192 kHz the maximum remains below 6.15 MB. Growth happens during control updates, not process(), and the audio callback does not allocate. Dry audio has no fixed algorithmic latency; wet echoes follow the selected time. FM9 v12.0 downloads list Original/Turbo, not Mark II Turbo separately; exact model applicability and installed firmware are unknown. <a href="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" target="_blank" rel="noreferrer">Blocks Guide</a> · <a href="https://www.fractalaudio.com/fm9-downloads/" target="_blank" rel="noreferrer">FM9 firmware downloads</a>.</p>
       </div>
-      <div class="effect-parameter-group" aria-label="Triple-Double Chorus controls">
-        <h3>Triple-Double Chorus · project-authored DSP</h3>
-        <div class="gain-controls">
-          <label class="mix-control" for="triple-double-chorus-preset-switch"><span>Preset Switch</span><select id="triple-double-chorus-preset-switch"><option value="0" selected>Classic</option><option value="1">Wide</option></select></label>
-          <label class="mix-control" for="triple-double-chorus-manual-switch"><span>Manual Switch</span><select id="triple-double-chorus-manual-switch"><option value="0" selected>Off</option><option value="1">On</option></select></label>
-          <label class="mix-control" for="triple-double-chorus-rate-hz"><span>Rate · project-authored range</span><output id="triple-double-chorus-rate-hz-value" for="triple-double-chorus-rate-hz">0.80 Hz</output><input id="triple-double-chorus-rate-hz" type="range" min="0.05" max="8" step="0.01" value="0.8"></label>
-          <label class="mix-control" for="triple-double-chorus-left-depth-ms"><span>Left Depth · project-authored range</span><output id="triple-double-chorus-left-depth-ms-value" for="triple-double-chorus-left-depth-ms">7.0 ms</output><input id="triple-double-chorus-left-depth-ms" type="range" min="0" max="20" step="0.1" value="7"></label>
-          <label class="mix-control" for="triple-double-chorus-center-depth-ms"><span>Center Depth · project-authored range</span><output id="triple-double-chorus-center-depth-ms-value" for="triple-double-chorus-center-depth-ms">5.0 ms</output><input id="triple-double-chorus-center-depth-ms" type="range" min="0" max="20" step="0.1" value="5"></label>
-          <label class="mix-control" for="triple-double-chorus-right-depth-ms"><span>Right Depth · project-authored range</span><output id="triple-double-chorus-right-depth-ms-value" for="triple-double-chorus-right-depth-ms">8.0 ms</output><input id="triple-double-chorus-right-depth-ms" type="range" min="0" max="20" step="0.1" value="8"></label>
-          <label class="mix-control" for="triple-double-chorus-feedback"><span>Feedback · project-authored range</span><output id="triple-double-chorus-feedback-value" for="triple-double-chorus-feedback">0.10</output><input id="triple-double-chorus-feedback" type="range" min="-0.8" max="0.8" step="0.01" value="0.1"></label>
-          <label class="mix-control" for="triple-double-chorus-sparkle"><span>Sparkle · project-authored range</span><output id="triple-double-chorus-sparkle-value" for="triple-double-chorus-sparkle">20%</output><input id="triple-double-chorus-sparkle" type="range" min="0" max="1" step="0.01" value="0.2"></label>
-          <label class="mix-control" for="triple-double-chorus-stereo-switch"><span>Stereo Switch</span><select id="triple-double-chorus-stereo-switch"><option value="1" selected>Stereo spread</option><option value="0">Dual mono</option></select></label>
+      <div class="effect-parameter-group paged-editor" id="triple-editor" aria-label="Triple-Double Chorus controls">
+        <h3>Triple-Double Chorus</h3>
+          <label hidden class="mix-control" for="triple-double-chorus-preset-switch"><span>Preset Switch</span><select id="triple-double-chorus-preset-switch"><option value="0" selected>Classic</option><option value="1">Wide</option></select></label>
+          <label hidden class="mix-control" for="triple-double-chorus-manual-switch"><span>Manual Switch</span><select id="triple-double-chorus-manual-switch"><option value="0" selected>Off</option><option value="1">On</option></select></label>
+        <div id="triple-profiles" role="group" aria-label="Chorus profile">
+          <button type="button" class="button" aria-pressed="true">Classic</button>
+          <button type="button" class="button" aria-pressed="false">Wide</button>
+          <button type="button" class="button" aria-pressed="false">Manual</button>
         </div>
-        <p class="hint">Fender’s Tone Master Pro Model Guide v1.1.100 lists Preset Switch, Manual Switch, Rate, L/C/R Depth, Feedback, Sparkle, and Stereo Switch, but gives no numeric ranges or DSP details. This project’s rate/depth/feedback/sparkle bounds, Classic/Wide values, fixed 72/28 dry/wet blend, and stereo behavior are project-authored. No Fender sound or preset parity is claimed. Manual Switch uses the numeric controls; when it is off, Preset Switch selects a project-authored profile. The project exposes no separate Mix control because the guide does not list one.</p>
+        <div id="triple-manual" hidden>
+          <div class="editor-pages" role="group" aria-label="Manual parameters">
+            <button type="button" class="button" aria-controls="triple-motion" aria-pressed="true">Motion</button>
+            <button type="button" class="button" aria-controls="triple-depth" aria-pressed="false">Depth</button>
+          </div>
+          <div class="gain-controls" id="triple-motion">
+            <label class="mix-control" for="triple-double-chorus-rate-hz"><span>Rate</span><output id="triple-double-chorus-rate-hz-value" for="triple-double-chorus-rate-hz">0.80 Hz</output><input id="triple-double-chorus-rate-hz" type="range" min="0.05" max="8" step="0.01" value="0.8"></label>
+            <label class="mix-control" for="triple-double-chorus-feedback"><span>Feedback</span><output id="triple-double-chorus-feedback-value" for="triple-double-chorus-feedback">0.10</output><input id="triple-double-chorus-feedback" type="range" min="-0.8" max="0.8" step="0.01" value="0.1"></label>
+            <label class="mix-control" for="triple-double-chorus-sparkle"><span>Sparkle</span><output id="triple-double-chorus-sparkle-value" for="triple-double-chorus-sparkle">20%</output><input id="triple-double-chorus-sparkle" data-exact-scale="100" type="range" min="0" max="1" step="0.01" value="0.2"></label>
+          </div>
+          <div class="gain-controls" id="triple-depth" hidden>
+            <label class="mix-control" for="triple-double-chorus-left-depth-ms"><span>Left Depth</span><output id="triple-double-chorus-left-depth-ms-value" for="triple-double-chorus-left-depth-ms">7.0 ms</output><input id="triple-double-chorus-left-depth-ms" type="range" min="0" max="20" step="0.1" value="7"></label>
+            <label class="mix-control" for="triple-double-chorus-center-depth-ms"><span>Center Depth</span><output id="triple-double-chorus-center-depth-ms-value" for="triple-double-chorus-center-depth-ms">5.0 ms</output><input id="triple-double-chorus-center-depth-ms" type="range" min="0" max="20" step="0.1" value="5"></label>
+            <label class="mix-control" for="triple-double-chorus-right-depth-ms"><span>Right Depth</span><output id="triple-double-chorus-right-depth-ms-value" for="triple-double-chorus-right-depth-ms">8.0 ms</output><input id="triple-double-chorus-right-depth-ms" type="range" min="0" max="20" step="0.1" value="8"></label>
+          </div>
+        </div>
+        <div class="gain-controls">
+          <label class="mix-control" for="triple-double-chorus-stereo-switch"><span>Output</span><select id="triple-double-chorus-stereo-switch"><option value="1" selected>Stereo spread</option><option value="0">Mono sum</option></select></label>
+        </div>
+        <p class="hint">Fixed blend · 72% dry / 28% wet</p>
+        <details><summary>About these profiles</summary>
+          <p class="hint">Fender’s Tone Master Pro Model Guide v1.1.100 lists Preset Switch, Manual Switch, Rate, L/C/R Depth, Feedback, Sparkle, and Stereo Switch, but gives no numeric ranges or DSP details. This project’s rate/depth/feedback/sparkle bounds, Classic/Wide values, fixed 72/28 dry/wet blend, and stereo behavior are project-authored. No Fender sound or preset parity is claimed. Manual Switch uses the numeric controls; when it is off, Preset Switch selects a project-authored profile. The project exposes no separate Mix control because the guide does not list one.</p>
+        </details>
       </div>
       <div class="effect-parameter-group" aria-label="Four-band resonator controls">
         <h3>Four-band resonator · project-authored DSP</h3>
