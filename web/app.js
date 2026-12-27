@@ -16146,6 +16146,13 @@ function* activeRigParameters(row) {
     yield { control: inputTrim, key: "input_trim" };
     return;
   }
+  if (row?.querySelector('input[data-effect="1"]')) {
+    yield { control: volumePosition, key: "position" };
+    yield { control: volumeTaper, key: "taper", kind: "choice" };
+    yield { control: volumeMinimum, key: "heel" };
+    yield { control: volumeMaximum, key: "toe" };
+    return;
+  }
   const descriptor = effectDescriptorsById.get(row?.dataset.effectDescriptor);
   if (!descriptor) return;
   for (const parameter of descriptor.parameters) {
@@ -16347,9 +16354,9 @@ activeRigEffects?.addEventListener("click", (event) => {
   for (let parent = focusTarget?.parentElement; parent; parent = parent.parentElement) {
     if (parent instanceof HTMLDetailsElement) parent.open = true;
   }
-  if (parameterControl === inputTrim) {
+  if (parameterControl === inputTrim || parameterControl === volumePosition) {
     // Cross the long catalog without animating past hundreds of unrelated blocks.
-    inputTrim.closest(".effect-parameter-group").scrollIntoView({ behavior: "instant", block: "start" });
+    parameterControl.closest(".effect-parameter-group").scrollIntoView({ behavior: "instant", block: "start" });
   } else {
     (parameterControl?.closest("label") ?? row)
       .scrollIntoView({ behavior: "smooth", block: "center" });
@@ -78253,15 +78260,100 @@ async function checkLiveSceneSwitch(button, perform = false) {
   }
 }
 
+function checkUnmappedRigFallback() {
+  const button = [...activeRigEffects.querySelectorAll("[data-focus-effect]")].find(item =>
+    !firstVisibleEffectParameterControl(effectsList.querySelector(
+      `input[data-effect="${CSS.escape(item.dataset.focusEffect)}"]`).closest(".effect-row")));
+  if (!button) throw new Error("Missing unmapped rig fixture.");
+  const checkbox = effectsList.querySelector(`input[data-effect="${CSS.escape(button.dataset.focusEffect)}"]`);
+  button.click();
+  if (effectCategoryFilter.value !== checkbox.closest(".effect-row").dataset.category ||
+      effectSearch.value !== "" || document.activeElement !== checkbox) {
+    throw new Error("Selecting an unmapped block did not focus its catalog bypass switch.");
+  }
+}
+
+async function runRigVolumeReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    activeRigEffects.querySelector('[data-focus-effect="1"]').click();
+    const inputs = [volumePosition, volumeMinimum, volumeMaximum];
+    const fields = inputs.map(control => activeRigExactValueControls.get(control));
+    if (document.activeElement !== volumePosition || fields.some(field => !field || field.hidden)) {
+      throw new Error("Volume pedal did not open the three numeric controls.");
+    }
+    if (inputs.map(input => input.value).join() !== "100,-96,0" || volumeTaper.value !== "audio" ||
+        activeRigExactValueControls.has(volumeTaper)) throw new Error("Unexpected pedal defaults or taper.");
+    const live = new URLSearchParams(location.search).has("review");
+    const captureControl = new SharedArrayBuffer(8);
+    const counts = new Int32Array(captureControl);
+    const captureBuffer = new SharedArrayBuffer(48000 * 2 * 4 * 4);
+    if (live) {
+      const response = await fetch("/testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav");
+      if (!response.ok) throw new Error("Missing stereo DI.");
+      await loadFile(new File([await response.arrayBuffer()], "volume.wav"), { captureBuffer, captureControl });
+      await startPlayback({ beforeSourceScheduled: () => waitForBrowserSmokeCaptureReset(counts) });
+      await waitForCapture(counts, 48000);
+    }
+    const source = activeSource;
+    const node = workletNode;
+    const offset = Atomics.load(counts, 0);
+    const enter = (index, value) => {
+      fields[index].value = value;
+      fields[index].dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    };
+    enter(1, "-120");
+    if (fields[1].value !== "-96") throw new Error("Heel limit failed.");
+    volumeTaper.value = "linear";
+    volumeTaper.dispatchEvent(new Event("change", { bubbles: true }));
+    volumePosition.value = "85";
+    volumePosition.dispatchEvent(new Event("input", { bubbles: true }));
+    if (fields[0].value !== "85") throw new Error("Position did not synchronize.");
+    enter(1, "-48");
+    enter(2, "-2.4");
+    enter(0, "72");
+    if (DEFAULT_PARAMETERS.volumePedal.join() !== "0.72,-48,-2.5,0" ||
+        volumePositionValue.value !== "72%" || volumeMaximumValue.value !== "-2.5 dB") {
+      throw new Error("Volume control values disagree.");
+    }
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const panel = volumePosition.closest(".effect-parameter-group");
+    if (panel.scrollWidth > panel.clientWidth + 1 || [...fields, volumeTaper].some(field => {
+      const rect = field.getBoundingClientRect();
+      const top = rect.top - visualViewport.offsetTop;
+      const left = rect.left - visualViewport.offsetLeft;
+      return rect.height < 44 || top < 0 || top + rect.height > visualViewport.height ||
+        left < 0 || left + rect.width > visualViewport.width ||
+        !(field.labels.length || field.getAttribute("aria-label"));
+    })) throw new Error("Pedal editor clipped or unlabeled.");
+    if (live) {
+      await waitForCapture(counts, offset + 2048);
+      if (!source || activeSource !== source || workletNode !== node) throw new Error("Playback restarted.");
+      const samples = new Float32Array(captureBuffer);
+      for (let i = offset - 2048; i < offset + 2048; i += 256) {
+        let energy = 0;
+        for (let j = i; j < i + 256; j++) energy += samples[j] ** 2;
+        if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Invalid pedal block.");
+      }
+      stopButton.click();
+      activeRigEffects.querySelector('[data-bypass-effect="1"]').click();
+      if (fields.some(field => !field.hidden)) throw new Error("Bypass left fields visible.");
+      checkUnmappedRigFallback();
+    }
+    testResult.textContent = JSON.stringify({ pedal: DEFAULT_PARAMETERS.volumePedal, offset });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runRigTrimReview() {
   testResult.hidden = false;
   const previous = localStorage.getItem(GLOBAL_ROUTE_SETTINGS_STORAGE_KEY);
   try {
     await processorReady;
-    activeRigEffects.querySelector('[data-focus-effect="1"]').click();
-    if (document.activeElement !== effectsList.querySelector('input[data-effect="1"]')) {
-      throw new Error("Unmapped pedal lost its catalog fallback.");
-    }
     activeRigEffects.querySelector('[data-focus-effect="0"]').click();
     const editor = document.querySelector("#input-trim-db-exact-value");
     if (document.activeElement !== inputTrim || !editor || editor.hidden) {
@@ -78999,16 +79091,7 @@ async function runUIWorkspaceBrowserSelfTest() {
     if (JSON.stringify(enabledEffects()) !== JSON.stringify(originalEnabled)) {
       throw new Error("Effect audition did not restore the original processor bypass state.");
     }
-    // Input trim now opens a slider. Exercise the unmapped volume pedal fallback.
-    const firstActiveButton = activeRigEffects.querySelector('[data-focus-effect="1"]');
-    const firstActiveRow = firstActiveButton && effectsList.querySelector(
-      `.effect-row input[data-effect="${CSS.escape(firstActiveButton.dataset.focusEffect)}"]`,
-    )?.closest(".effect-row");
-    firstActiveButton?.click();
-    if (!firstActiveRow || effectCategoryFilter.value !== firstActiveRow.dataset.category ||
-        effectSearch.value !== "" || document.activeElement !== firstActiveRow.querySelector("input[data-effect]")) {
-      throw new Error("Selecting a current-rig block did not reveal and focus its catalog bypass switch.");
-    }
+    checkUnmappedRigFallback();
     checks.activeRigJumpFocusesCatalogSwitch = true;
     await processorReady;
     const pickBurstCheckbox = effectsList.querySelector('input[data-effect="167"]');
@@ -79391,6 +79474,8 @@ if (selftestMode === "practice-position") {
   void runPracticePositionReview();
 } else if (selftestMode === "practice-loop") {
   void runPracticeLoopBrowserSelfTest();
+} else if (selftestMode === "rig-volume") {
+  void runRigVolumeReview();
 } else if (selftestMode === "rig-trim") {
   void runRigTrimReview();
 } else if (selftestMode === "scene-mapping") {

@@ -2376,7 +2376,9 @@
         </label>
       </div>
       </div>
-      <div class="gain-controls">
+      <section class="effect-parameter-group" id="volume-editor" aria-labelledby="volume-title">
+        <h3 id="volume-title" data-locale-key="rig.volume.title">Volume pedal</h3>
+        <div class="gain-controls">
         <label class="mix-control" for="volume-position">
           <span>Expression position</span><output id="volume-position-value" for="volume-position">100%</output>
           <input id="volume-position" type="range" min="0" max="100" step="1" value="100">
@@ -2393,7 +2395,8 @@
           <span>Toe endpoint</span><output id="volume-max-value" for="volume-max-db">0 dB</output>
           <input id="volume-max-db" type="range" min="-24" max="12" step="0.5" value="0">
         </label>
-      </div>
+        </div>
+      </section>
       <div class="gain-controls">
         <label class="mix-control" for="noise-gate-threshold-db">
           <span>Gate threshold</span><output id="noise-gate-threshold-value" for="noise-gate-threshold-db">−60 dB</output>

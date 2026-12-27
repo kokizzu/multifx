@@ -163,6 +163,7 @@
     "rig.change.status.finishFirst": "Keep or cancel the current preview before changing another effect.",
     "rig.change.status.failed": "Change was not applied: {error}",
     "rig.advanced.tools": "Advanced rig tools · Output tone and pedal skins",
+    "rig.volume.title": "Volume pedal",
     "perform.open": "Perform",
     "perform.title": "Performance · edits locked",
     "perform.exit": "Exit performance",

@@ -163,6 +163,7 @@
     "rig.change.status.finishFirst": "Pertahankan atau batalkan pratinjau saat ini sebelum mengubah efek lain.",
     "rig.change.status.failed": "Perubahan tidak diterapkan: {error}",
     "rig.advanced.tools": "Alat rig lanjutan · Suara keluaran dan tampilan pedal",
+    "rig.volume.title": "Pedal volume",
     "perform.open": "Mode panggung",
     "perform.title": "Mode panggung · edit terkunci",
     "perform.exit": "Keluar dari mode panggung",
