@@ -16179,6 +16179,12 @@ function* activeRigParameters(row) {
     yield { control: pedalCompressorSidechainSourceControl, key: "detector", kind: "choice" };
     return;
   }
+  if (row?.querySelector('input[data-effect="31"]')) {
+    for (const control of springEditorControls) {
+      yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
+    }
+    return;
+  }
   if (row?.querySelector('input[data-effect="30"]')) {
     for (const control of plateEditorControls) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -16684,6 +16690,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 28) showSlicerPage(document.querySelector("#room-editor .editor-pages button"));
   if (effectIndex === 29) showSlicerPage(document.querySelector("#hall-editor .editor-pages button"));
   if (effectIndex === 30) showSlicerPage(document.querySelector("#plate-editor .editor-pages button"));
+  if (effectIndex === 31) showSlicerPage(document.querySelector("#spring-editor .editor-pages button"));
   if (effectIndex === 22) {
     showSlicerPage(document.querySelector("#poly-pitch-editor .editor-pages button"));
     syncPolyPitchEditor();
@@ -27304,7 +27311,8 @@ function updatePlateReverb(event) {
   }
 }
 
-function updateSpringReverb() {
+const springEditorControls = document.querySelectorAll("#spring-editor input, #spring-editor select");
+function updateSpringReverb(event) {
   const values = [
     Number(springReverbDecay.value),
     Number(springReverbPreDelay.value),
@@ -27329,9 +27337,20 @@ function updateSpringReverb() {
   springReverbTopologyValue.value = values[8] ? "Series-parallel" : "Parallel";
   springReverbScatteringValue.value = `${Math.round(values[9] * 100)}%`;
   springReverbWetToneValue.value = `${values[10].toFixed(1)} dB`;
-  springReverbScattering.disabled = values[8] === 0;
+  // Coupling feeds the second and third springs. Retain edits when switching to one.
+  springReverbTopology.closest("label").hidden = values[7] === 1;
+  springReverbScattering.disabled = values[7] === 1 || values[8] === 0;
+  springReverbScattering.closest("label").hidden = springReverbScattering.disabled;
+  for (const control of springEditorControls) {
+    const field = activeRigExactValueControls.get(control);
+    if (field) {
+      field.disabled = control.disabled;
+      syncActiveRigExactValueEditor(control, field);
+    }
+  }
+  const changed = values.some((value, index) => value !== DEFAULT_PARAMETERS.springReverb[index]);
   DEFAULT_PARAMETERS.springReverb = values;
-  if (workletNode) {
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "spring-reverb", value: values });
   }
 }
@@ -79845,6 +79864,62 @@ async function checkReverbDryMix(review, id, control, message, defaults, mixInde
   return { applied, expected, metrics };
 }
 
+async function runSpringRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="reverb"] input[data-effect="31"]');
+    const defaults = "2.4,0,8000,0.35,0.2,0,0,3,0,0.35,0";
+    if (!box || box.checked || DEFAULT_PARAMETERS.springReverb.join() !== defaults) throw new Error("Spring defaults changed.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="31"]').click();
+    if (!rigEditor.contains(springReverbDecay) || document.activeElement !== springReverbDecay) {
+      throw new Error("Missing inline Spring decay.");
+    }
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, field, params } = review;
+    const fields = [...rigEditor.querySelectorAll("#spring-editor input[type=range]")].map(field);
+    const page = name => {
+      rigEditor.querySelector('[aria-controls="spring-' + name + '"]').click();
+      if (rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+          fields.some(input => !input || (input.offsetWidth && (input.disabled || input.offsetHeight < 44)))) {
+        throw new Error("Spring page layout failed on " + name);
+      }
+    };
+    page("blend");
+    const { applied, expected, metrics } = await checkReverbDryMix(review, 31, springReverbMix, "spring-edit", defaults);
+    enter(springReverbMix, "35");
+    springReverbSpillover.click();
+    page("main");
+    enter(springReverbDwell, "45");
+    enter(springReverbWetTone, "-2.5");
+    page("tank");
+    const choose = (control, value) => {
+      if (!control.offsetWidth || control.offsetHeight < 44 || control.disabled) throw new Error("Tank selector unavailable.");
+      control.value = value;
+      control.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const scatter = field(springReverbScattering);
+    if (scatter.offsetWidth) throw new Error("Parallel tank exposed scattering.");
+    choose(springReverbTopology, "1");
+    enter(springReverbScattering, "60");
+    choose(springReverbCount, "1");
+    if (scatter.offsetWidth || springReverbTopology.offsetWidth) throw new Error("Single spring exposed coupling.");
+    choose(springReverbCount, "2");
+    if (!scatter.offsetWidth || scatter.disabled || scatter.value !== "60") throw new Error("Lost tank settings.");
+    if (fields.length !== 8 || DEFAULT_PARAMETERS.springReverb.join() !== "2.4,0,8000,0.45,0.35,0,1,2,1,0.6,-2.5") {
+      throw new Error("Lost Spring edits.");
+    }
+    if (params.has("single")) choose(springReverbCount, "1");
+    for (const name of ["main", "blend"]) if (params.has(name)) page(name);
+    await finishRigAudioReview(review, applied, expected, 31, fields);
+    if (live) testResult.textContent = JSON.stringify({ expected, offset: (await applied).offset, metrics });
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runPlateRigReview() {
   testResult.hidden = false;
   try {
@@ -83898,6 +83973,8 @@ if (selftestMode === "practice-position") {
   });
 } else if (selftestMode === "rig-high-gain") {
   void runHighGainRigReview();
+} else if (selftestMode === "rig-spring") {
+  void runSpringRigReview();
 } else if (selftestMode === "rig-plate") {
   void runPlateRigReview();
 } else if (selftestMode === "rig-hall-reverb") {

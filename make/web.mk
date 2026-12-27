@@ -173,6 +173,10 @@ web-test-rig-hall-reverb: web-js-check
 web-test-rig-plate: web-js-check
 	$(PYTHON) scripts/web.py test-rig-plate
 
+.PHONY: web-test-rig-spring
+web-test-rig-spring: web-js-check
+	$(PYTHON) scripts/web.py test-rig-spring
+
 .PHONY: web-test-rig-flanger
 web-test-rig-flanger: web-js-check
 	$(PYTHON) scripts/web.py test-rig-flanger
