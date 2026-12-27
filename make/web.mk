@@ -161,6 +161,10 @@ web-test-rig-shelf-tilt: web-js-check
 	$(PYTHON) scripts/web.py test-rig-shelf-tilt
 	$(PYTHON) scripts/web.py test-tone-tilt-switch
 
+.PHONY: web-test-rig-room
+web-test-rig-room: web-js-check
+	$(PYTHON) scripts/web.py test-rig-room
+
 .PHONY: web-test-rig-flanger
 web-test-rig-flanger: web-js-check
 	$(PYTHON) scripts/web.py test-rig-flanger

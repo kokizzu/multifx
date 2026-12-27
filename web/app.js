@@ -16179,6 +16179,12 @@ function* activeRigParameters(row) {
     yield { control: pedalCompressorSidechainSourceControl, key: "detector", kind: "choice" };
     return;
   }
+  if (row?.querySelector('input[data-effect="28"]')) {
+    for (const control of roomEditorControls) {
+      yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
+    }
+    return;
+  }
   if (row?.querySelector('input[data-effect="27"]')) {
     yield { control: shelfTiltMode, key: shelfTiltMode.id, kind: "choice" };
     for (const control of [shelfTiltFrequency, shelfTiltGain]) {
@@ -16663,6 +16669,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 17) showSlicerPage(document.querySelector("#flanger-editor .editor-pages button"));
   if (effectIndex === 18) showSlicerPage(document.querySelector("#phaser-editor .editor-pages button"));
   if (effectIndex === 20) showSlicerPage(peqPages[0]);
+  if (effectIndex === 28) showSlicerPage(document.querySelector("#room-editor .editor-pages button"));
   if (effectIndex === 22) {
     showSlicerPage(document.querySelector("#poly-pitch-editor .editor-pages button"));
     syncPolyPitchEditor();
@@ -27108,6 +27115,7 @@ for (const band of fiveBandEqControls) {
 fiveBandEqSolo.addEventListener("change", updateFiveBandEQ);
 updateFiveBandEQ();
 
+const roomEditorControls = document.querySelectorAll("#room-editor select, #room-editor input");
 function updateRoomReverb() {
   const values = [
     Number(roomReverbSize.value),
@@ -27160,6 +27168,20 @@ function updateRoomReverb() {
   roomReverbGateAttackValue.value = `${values[11].toFixed(2)} ms`;
   roomReverbGateHoldValue.value = `${values[12].toFixed(0)} ms`;
   roomReverbGateReleaseValue.value = `${values[13].toFixed(1)} ms`;
+  for (const control of roomEditorControls) {
+    if (control.id.startsWith("room-reverb-gate-")) control.disabled = values[7] !== 3;
+    control.closest("label").hidden = control.disabled;
+    const field = activeRigExactValueControls.get(control);
+    if (field) syncActiveRigExactValueEditor(control, field);
+  }
+  const hint = document.getElementById("room-tail-hint");
+  const description = [
+    "Natural decay. Tails on bypass lets the room ring out after bypass.",
+    "Hold sustains the current tail without adding new notes.",
+    "Stack sustains the tail and adds new notes.",
+    "The input controls the gate on the wet signal. Dry audio passes through.",
+  ][values[7]];
+  if (hint.textContent !== description) hint.textContent = description;
   DEFAULT_PARAMETERS.roomReverb = values;
   if (workletNode) {
     workletNode.port.postMessage({ type: "room-reverb", value: values });
@@ -28767,8 +28789,13 @@ for (const input of [roomReverbSize, roomReverbSizePercent, roomReverbDecay, roo
   input.addEventListener("input", updateRoomReverb);
   input.addEventListener("change", updateRoomReverb);
 }
+// Seed the split from the shared time until either band is edited.
+let roomSplitEdited = false;
+for (const control of [roomReverbLowFreqTime, roomReverbHighFreqTime]) {
+  control.addEventListener("input", () => { roomSplitEdited = true; });
+}
 roomReverbFrequencyDecayEnabled.addEventListener("change", () => {
-  if (roomReverbFrequencyDecayEnabled.checked) {
+  if (roomReverbFrequencyDecayEnabled.checked && !roomSplitEdited) {
     roomReverbLowFreqTime.value = roomReverbDecay.value;
     roomReverbHighFreqTime.value = roomReverbDecay.value;
   }
@@ -79748,6 +79775,84 @@ async function verifyRigPeakTransition(review, applied, frequency, q, firstWeigh
   }
 }
 
+async function runRoomRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="reverb"] input[data-effect="28"]');
+    const defaults = "0,0.8,10,6000,0.2,0,0,0,-36,-96,3,0.5,80,20,68,0,0,0,500,0.8,0.8,0,100";
+    if (!box || box.checked || DEFAULT_PARAMETERS.roomReverb.join() !== defaults) throw new Error("Room defaults changed.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="28"]').click();
+    if (!rigEditor.contains(roomReverbSize) || document.activeElement !== roomReverbSize) {
+      throw new Error("Missing inline Room size.");
+    }
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, field, params } = review;
+    const fields = [...rigEditor.querySelectorAll("#room-editor input[type=range]")].map(field);
+    const page = name => {
+      rigEditor.querySelector('[aria-controls="room-' + name + '"]').click();
+      if (rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+          fields.some(input => !input || (input.offsetWidth && (input.disabled || input.offsetHeight < 44)))) {
+        throw new Error("Room page layout failed on " + name);
+      }
+    };
+    const tail = value => {
+      roomReverbTailMode.value = String(value);
+      roomReverbTailMode.dispatchEvent(new Event("change", { bubbles: true }));
+      if (Boolean(field(roomReverbGateThreshold).offsetWidth) !== (value === 3)) throw new Error("Gate visibility.");
+    };
+    const start = live ? Atomics.load(stats, 0) : null;
+    const applied = live ? waitForWorkletState("room-edit", 0) : null;
+    enter(roomReverbMix, "0");
+    const expected = defaults.replace("0.2,", "0,");
+    let metrics;
+    if (live) {
+      const { offset } = await applied;
+      await waitForCapture(review.counts, offset + 48000);
+      await waitForCapture(review.inputCounts, offset + 48000);
+      for (const channel of [0, 1]) {
+        let wet = 0, error = 0;
+        for (let frame = -2048; frame < 4096; frame++) {
+          const i = offset + frame * 2 + channel;
+          const difference = Math.abs(review.samples[i] - review.dry[i]);
+          if (frame < 0) wet = Math.max(wet, difference);
+          if (frame >= 960) error = Math.max(error, difference);
+        }
+        if (!(wet > 1e-5 && error < 1e-6)) throw new Error("Room dry alignment " + channel + ": " + error);
+      }
+      const load = readLoadWindow(start);
+      metrics = { bytes: effectMemory[28], callbacks: load.count, frames: load.blockFrames,
+        rate: load.sampleRate, averagePercent: load.sums[28] / load.count, peakPercent: load.peaks[28] };
+    }
+    enter(roomReverbMix, "35");
+    page("decay");
+    enter(roomReverbDecay, "1.6");
+    roomReverbFrequencyDecayEnabled.click();
+    if (field(roomReverbDecay).offsetWidth || field(roomReverbHighFreqTime).value !== "1.6") throw new Error("Decay split failed.");
+    enter(roomReverbLowFreqTime, "2.4");
+    enter(roomReverbHighFreqTime, "1.2");
+    roomReverbFrequencyDecayEnabled.click();
+    roomReverbFrequencyDecayEnabled.click();
+    if (field(roomReverbLowFreqTime).value !== "2.4" || field(roomReverbHighFreqTime).value !== "1.2" ||
+        DEFAULT_PARAMETERS.roomReverb.slice(19, 21).join() !== "2.4,1.2") throw new Error("Lost split decay edits.");
+    page("tone");
+    enter(roomReverbHighEQ, "-2.5");
+    page("tail");
+    for (const value of [1, 2, 0, 3]) tail(value);
+    enter(roomReverbGateThreshold, "-42");
+    roomReverbSpillover.click();
+    if (DEFAULT_PARAMETERS.roomReverb.slice(6, 9).join() !== "1,3,-42") throw new Error("Tail edit missed.");
+    if (params.has("hold")) tail(1);
+    for (const name of ["main", "decay", "tone", "tail"]) if (params.has(name)) page(name);
+    await finishRigAudioReview(review, applied, expected, 28, fields);
+    if (live) testResult.textContent = JSON.stringify({ expected, offset: (await applied).offset, metrics });
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runShelfTiltRigReview() {
   testResult.hidden = false;
   try {
@@ -83643,6 +83748,8 @@ if (selftestMode === "practice-position") {
   });
 } else if (selftestMode === "rig-high-gain") {
   void runHighGainRigReview();
+} else if (selftestMode === "rig-room") {
+  void runRoomRigReview();
 } else if (selftestMode === "rig-shelf-tilt") {
   void runShelfTiltRigReview();
 } else if (selftestMode === "rig-bass-eq") {

@@ -6139,6 +6139,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       }
     } else if (message.type === "room-reverb" && this.ready) {
       this.module._tf_chain_set_room_reverb(this.chain, ...message.value);
+      if (this.captureControl) {
+        this.port.postMessage({ type: "room-edit", value: message.value[4],
+          settings: message.value, offset: this.captureOffset });
+      }
     } else if (message.type === "hall-reverb" && this.ready) {
       this.module._tf_chain_set_hall_reverb(this.chain, ...message.value);
     } else if (message.type === "plate-reverb" && this.ready) {
