@@ -16172,6 +16172,12 @@ function* activeRigParameters(row) {
     yield { control: pedalCompressorSidechainSourceControl, key: "detector", kind: "choice" };
     return;
   }
+  if (row?.querySelector('input[data-effect="37"]')) {
+    for (const control of [notchFilterFrequency, notchFilterQ, notchFilterMix]) {
+      yield { control, key: control.id };
+    }
+    return;
+  }
   const sequence = row?.querySelector('input[data-effect="35"], input[data-effect="36"]');
   if (sequence) {
     const panel = document.getElementById(sequence.dataset.effect === "35" ? "slicer-editor" : "step-filter-editor");
@@ -16441,6 +16447,7 @@ activeRigEffects?.addEventListener("click", (event) => {
     if (parent instanceof HTMLDetailsElement) parent.open = true;
   }
   if (effectIndex === 33 || effectIndex === 35 || effectIndex === 36 ||
+      parameterControl === notchFilterFrequency ||
       parameterControl === ringModType || parameterControl === inputTrim || parameterControl === volumePosition ||
       parameterControl === noiseGateThreshold || parameterControl === pedalCompRanges[0] ||
       parameterControl === studioCompressorPresetControl || parameterControl === opticalCompressorControls[0].input ||
@@ -78544,6 +78551,85 @@ async function runSourceLevelReview() {
   }
 }
 
+async function runNotchRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="filter"] input[data-effect="37"]');
+    if (!box || box.checked) throw new Error("Expected Notch Filter bypassed.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="37"]').click();
+    const panel = notchFilterFrequency.closest(".effect-parameter-group");
+    const ranges = [...panel.querySelectorAll('input[type="range"]')];
+    const fields = ranges.map(range => activeRigExactValueControls.get(range));
+    if (fields.length !== 3 || fields.some(field => !field || field.hidden || !field.getAttribute("aria-label"))) {
+      throw new Error("Notch Filter missing exact fields.");
+    }
+    if (document.activeElement !== notchFilterFrequency ||
+        fields.map(field => field.value).join() !== "1000,4,100" ||
+        DEFAULT_PARAMETERS.notchFilter.join() !== "1000,4,1") throw new Error("Notch defaults or focus changed.");
+    const field = control => activeRigExactValueControls.get(control);
+    const enter = (control, value) => {
+      const input = field(control);
+      if (input.disabled || !input.offsetWidth) throw new Error("Unavailable " + control.id);
+      input.value = value;
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    };
+    const params = new URLSearchParams(location.search);
+    const live = params.has("review");
+    const counts = new Int32Array(new SharedArrayBuffer(8));
+    const samples = new Float32Array(new SharedArrayBuffer(48000 * 2 * 4 * 4));
+    if (live) {
+      const response = await fetch("/testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav");
+      if (!response.ok) throw new Error("Missing stereo DI.");
+      await loadFile(new File([await response.arrayBuffer()], "notch.wav"),
+        { captureBuffer: samples.buffer, captureControl: counts.buffer });
+      await startPlayback({ beforeSourceScheduled: () => waitForBrowserSmokeCaptureReset(counts) });
+      await waitForCapture(counts, 48000);
+    }
+    const source = activeSource;
+    const node = workletNode;
+    notchFilterFrequency.value = "820";
+    notchFilterFrequency.dispatchEvent(new Event("input", { bubbles: true }));
+    if (fields[0].value !== "820") throw new Error("Slider and field disagree.");
+    enter(notchFilterFrequency, "713");
+    enter(notchFilterQ, "6.25");
+    const applied = live ? waitForWorkletState("notch-edit", 0.72) : null;
+    enter(notchFilterMix, "72");
+    const expected = "713,6.25,0.72";
+    if (DEFAULT_PARAMETERS.notchFilter.join() !== expected ||
+        notchFilterFrequencyValue.value !== "713 Hz" || notchFilterQValue.value !== "6.25" ||
+        notchFilterMixValue.value !== "72%") throw new Error("Notch units changed.");
+    if (panel.scrollWidth > panel.clientWidth + 1 || fields.some(input => input.offsetHeight < 44 ||
+        input.getBoundingClientRect().right > panel.getBoundingClientRect().right)) {
+      throw new Error("Notch controls too small or clipped.");
+    }
+    const nextPanel = document.getElementById("spectral-reverb-tone-hz").closest(".effect-parameter-group");
+    if (nextPanel.scrollWidth > nextPanel.clientWidth + 1) throw new Error("Spectral Reverb overflows below Notch.");
+    let offset = null;
+    if (live) {
+      const ack = await applied;
+      offset = ack.offset;
+      if (ack.settings.join() !== expected || offset < 2048 || offset % 256) throw new Error("WASM edit missed.");
+      await waitForCapture(counts, offset + 2048);
+      if (!source || activeSource !== source || workletNode !== node) throw new Error("Playback restarted.");
+      for (let i = offset - 2048; i < offset + 2048; i += 256) {
+        let energy = 0;
+        for (let j = i; j < i + 256; j++) energy += samples[j] ** 2;
+        if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Invalid filter block.");
+      }
+      stopButton.click();
+      activeRigEffects.querySelector('[data-bypass-effect="37"]').click();
+      if (fields.some(input => !input.hidden)) throw new Error("Bypass left fields visible.");
+    }
+    testResult.textContent = JSON.stringify({ expected, offset });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runStepFilterRigReview() {
   testResult.hidden = false;
   try {
@@ -80517,6 +80603,8 @@ if (selftestMode === "practice-position") {
   void runSourceStereoReview();
 } else if (selftestMode === "source-level") {
   void runSourceLevelReview();
+} else if (selftestMode === "rig-notch") {
+  void runNotchRigReview();
 } else if (selftestMode === "rig-step-filter") {
   void runStepFilterRigReview();
 } else if (selftestMode === "rig-slicer") {

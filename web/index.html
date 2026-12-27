@@ -1461,14 +1461,14 @@
         </div>
         <p class="hint" data-tone-master-tube-bias-tremolo-note>Fender's <a href="https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf" target="_blank" rel="noreferrer">Tone Master Pro Model Guide</a> lists Speed, Tap Division, Intensity, and Level for Tube Bias Tremolo. Tempo Sync and BPM are project-added controls. Numeric ranges/defaults and this smooth sine tremolo implementation are project-authored; this does not reproduce Fender DSP or claim sound parity.</p>
       </div>
-      <div class="effect-parameter-group" aria-label="Notch Filter controls">
-        <h3>Notch Filter · project-authored</h3>
+      <div class="effect-parameter-group" id="notch-editor" aria-label="Notch Filter controls">
+        <h3>Notch Filter</h3>
         <div class="gain-controls">
           <label class="mix-control" for="notch-filter-frequency-hz"><span>Center frequency</span><output id="notch-filter-frequency-hz-value" for="notch-filter-frequency-hz">1000 Hz</output><input id="notch-filter-frequency-hz" type="range" min="20" max="18000" step="1" value="1000"></label>
           <label class="mix-control" for="notch-filter-q"><span>Q</span><output id="notch-filter-q-value" for="notch-filter-q">4.00</output><input id="notch-filter-q" type="range" min="0.5" max="12" step="0.01" value="4"></label>
           <label class="mix-control" for="notch-filter-mix"><span>Wet mix</span><output id="notch-filter-mix-value" for="notch-filter-mix">100%</output><input id="notch-filter-mix" type="range" min="0" max="100" step="1" value="100"></label>
         </div>
-        <p class="hint">A stationary narrow cut, separate from Step Filter’s moving Notch response. Frequency, Q, mix, defaults, and smoothing are project-authored; they are not copied from Fender or Fractal controls.</p>
+        <p class="hint">Set the frequency to cut. Raise Q to narrow the cut. Wet mix blends the filtered signal with the original. This notch stays fixed while Step Filter can move its notch. Controls, defaults and smoothing are project-authored.</p>
       </div>
       <div class="effect-parameter-group" aria-label="Spectral Reverb project-authored controls">
         <h3>Spectral Reverb · project-authored</h3>
