@@ -16172,6 +16172,12 @@ function* activeRigParameters(row) {
     yield { control: pedalCompressorSidechainSourceControl, key: "detector", kind: "choice" };
     return;
   }
+  if (row?.querySelector('input[data-effect="43"]')) {
+    for (const control of document.querySelectorAll('#formant-editor input[type=range], #formant-editor select')) {
+      yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
+    }
+    return;
+  }
   if (row?.querySelector('input[data-effect="162"]')) {
     for (const [key, control] of Object.entries(dattorroReverbControls)) {
       yield { control, key, kind: control === dattorroReverbControls.mode ? "choice" : "range" };
@@ -16451,6 +16457,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   effectSearch.value = "";
   updateEffectBrowser();
   renderActiveRigOverview();
+  if (effectIndex === 43) showSlicerPage(document.querySelector(".formant-pages button"));
   if (effectIndex === 156) showSlicerPage(document.querySelector(".chamber-pages button"));
   if (effectIndex === 35 || effectIndex === 36) {
     const panel = effectIndex === 35 ? "#slicer-editor" : "#step-filter-editor";
@@ -16462,6 +16469,7 @@ activeRigEffects?.addEventListener("click", (event) => {
     if (parent instanceof HTMLDetailsElement) parent.open = true;
   }
   if (effectIndex === 33 || effectIndex === 35 || effectIndex === 36 ||
+      parameterControl === formantFilterMode ||
       parameterControl === dattorroReverbControls.mode || parameterControl === chamberReverbControls.mixPercent ||
       parameterControl === spectralReverbControls.decaySeconds || parameterControl === notchFilterFrequency ||
       parameterControl === ringModType || parameterControl === inputTrim || parameterControl === volumePosition ||
@@ -26914,7 +26922,7 @@ function updateRingModulator() {
   }
 }
 
-const slicerPages = document.querySelectorAll(".slicer-pages button, .chamber-pages button");
+const slicerPages = document.querySelectorAll(".slicer-pages button, .chamber-pages button, .formant-pages button");
 function showSlicerPage(selected) {
   for (const button of selected.parentElement.querySelectorAll("button")) {
     button.setAttribute("aria-pressed", String(button === selected));
@@ -78681,6 +78689,114 @@ async function runChamberRigReview() {
   }
 }
 
+async function runFormantRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="filter"] input[data-effect="43"]');
+    if (!box || box.checked) throw new Error("Expected Formant Filter bypassed.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="43"]').click();
+    const panel = formantFilterMode.closest(".effect-parameter-group");
+    if (panel.querySelector("p")?.compareDocumentPosition(formantFilterMode) & Node.DOCUMENT_POSITION_FOLLOWING) {
+      throw new Error("Research notes precede Formant controls.");
+    }
+    const fields = [...panel.querySelectorAll("input[type=range]")].map(range => activeRigExactValueControls.get(range));
+    if (fields.length !== 10 || fields.some(field => !field || field.hidden || !field.getAttribute("aria-label")) ||
+        document.activeElement !== formantFilterMode || !formantFilterMorphControls.hidden) {
+      throw new Error("Formant fields or initial focus missing.");
+    }
+    const field = control => activeRigExactValueControls.get(control);
+    const enter = (control, value) => {
+      const input = field(control);
+      if (input.disabled || !input.offsetWidth) throw new Error("Unavailable " + control.id);
+      input.value = value;
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    };
+    const params = new URLSearchParams(location.search);
+    const live = params.has("review");
+    const counts = new Int32Array(new SharedArrayBuffer(8));
+    const samples = new Float32Array(new SharedArrayBuffer(48000 * 2 * 4 * 4));
+    if (live) {
+      const response = await fetch("/testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav");
+      if (!response.ok) throw new Error("Missing stereo DI.");
+      await loadFile(new File([await response.arrayBuffer()], "formant.wav"),
+        { captureBuffer: samples.buffer, captureControl: counts.buffer });
+      await startPlayback({ beforeSourceScheduled: () => waitForBrowserSmokeCaptureReset(counts) });
+      await waitForCapture(counts, 48000);
+    }
+    const source = activeSource;
+    const node = workletNode;
+    const choose = (control, value) => {
+      if (!control.offsetWidth) throw new Error("Hidden " + control.id);
+      control.value = value;
+      control.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const pages = [...panel.querySelectorAll("button")];
+    const check = () => {
+      if (panel.scrollWidth > panel.clientWidth + 1 ||
+          [...panel.querySelectorAll("select, input")].some(input => input.offsetWidth &&
+            (input.offsetHeight < 44 || input.getBoundingClientRect().right > panel.getBoundingClientRect().right + 1))) {
+        throw new Error("Formant layout clipped.");
+      }
+    };
+    check();
+    enter(formantFilterVowel, "1.5");
+    choose(formantFilterMode, "1");
+    choose(formantFilterMiddleVowel, "2");
+    choose(formantFilterEndVowel, "7");
+    enter(formantFilterControl, "65");
+    check();
+    choose(formantFilterControlSource, "1");
+    if (formantFilterControl.offsetWidth || formantFilterExpressionPosition.offsetWidth) throw new Error("Inactive controls visible.");
+    choose(formantFilterControlLfoWaveform, "1");
+    enter(formantFilterControlLfoRate, "1.25");
+    enter(formantFilterControlLfoMin, "12");
+    enter(formantFilterControlLfoMax, "86");
+    check();
+    choose(formantFilterControlSource, "2");
+    if (formantFilterControlLfoRate.offsetWidth) throw new Error("LFO still visible.");
+    enter(formantFilterExpressionPosition, "72");
+    check();
+    pages[1].click();
+    enter(formantFilterQ, "5.5");
+    enter(formantFilterMix, "78");
+    enter(formantFilterLevel, "-2");
+    const applied = live ? waitForWorkletState("formant-edit", -25) : null;
+    enter(formantFilterBalance, "-25");
+    const expected = "1.5,5.5,0.78,-2,1,0,2,7,65,-25,2,1,1.25,12,86,0,0.72";
+    if (DEFAULT_PARAMETERS.formantFilter.join() !== expected) throw new Error("Formant units changed.");
+    check();
+    if (!live && !params.has("output")) {
+      pages[0].click();
+      choose(formantFilterControlSource, params.get("source") || "0");
+      if (params.has("sweep")) choose(formantFilterMode, "0");
+      check();
+    }
+    let offset = null;
+    if (live) {
+      const ack = await applied;
+      offset = ack.offset;
+      if (ack.settings.join() !== expected || offset < 2048 || offset % 256) throw new Error("WASM edit missed.");
+      await waitForCapture(counts, offset + 2048);
+      if (!source || activeSource !== source || workletNode !== node) throw new Error("Playback restarted.");
+      for (let i = offset - 2048; i < offset + 2048; i += 256) {
+        let energy = 0;
+        for (let j = i; j < i + 256; j++) energy += samples[j] ** 2;
+        if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Invalid formant block.");
+      }
+      stopButton.click();
+      activeRigEffects.querySelector('[data-bypass-effect="43"]').click();
+      if (fields.some(input => !input.hidden)) throw new Error("Bypass left fields visible.");
+    }
+    testResult.textContent = JSON.stringify({ expected, offset });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runDattorroRigReview() {
   testResult.hidden = false;
   try {
@@ -80911,6 +81027,8 @@ if (selftestMode === "practice-position") {
   void runSourceLevelReview();
 } else if (selftestMode === "rig-chamber") {
   void runChamberRigReview();
+} else if (selftestMode === "rig-formant") {
+  void runFormantRigReview();
 } else if (selftestMode === "rig-dattorro") {
   void runDattorroRigReview();
 } else if (selftestMode === "rig-spectral") {

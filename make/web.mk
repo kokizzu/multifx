@@ -88,6 +88,10 @@ web-test-rig-chamber: web-js-check
 web-test-rig-dattorro: web-js-check
 	$(PYTHON) scripts/web.py test-rig-dattorro
 
+.PHONY: web-test-rig-formant
+web-test-rig-formant: web-js-check
+	$(PYTHON) scripts/web.py test-rig-formant
+
 .PHONY: web-test-rig-swell
 web-test-rig-swell: web-js-check
 	$(PYTHON) scripts/web.py test-rig-swell
