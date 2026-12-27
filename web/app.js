@@ -16172,6 +16172,12 @@ function* activeRigParameters(row) {
     yield { control: pedalCompressorSidechainSourceControl, key: "detector", kind: "choice" };
     return;
   }
+  if (row?.querySelector('input[data-effect="162"]')) {
+    for (const [key, control] of Object.entries(dattorroReverbControls)) {
+      yield { control, key, kind: control === dattorroReverbControls.mode ? "choice" : "range" };
+    }
+    return;
+  }
   const reverb = row?.querySelector('input[data-effect="155"], input[data-effect="156"]');
   if (reverb) {
     const controls = reverb.dataset.effect === "155" ? spectralReverbControls : chamberReverbControls;
@@ -16456,7 +16462,7 @@ activeRigEffects?.addEventListener("click", (event) => {
     if (parent instanceof HTMLDetailsElement) parent.open = true;
   }
   if (effectIndex === 33 || effectIndex === 35 || effectIndex === 36 ||
-      parameterControl === chamberReverbControls.mixPercent ||
+      parameterControl === dattorroReverbControls.mode || parameterControl === chamberReverbControls.mixPercent ||
       parameterControl === spectralReverbControls.decaySeconds || parameterControl === notchFilterFrequency ||
       parameterControl === ringModType || parameterControl === inputTrim || parameterControl === volumePosition ||
       parameterControl === noiseGateThreshold || parameterControl === pedalCompRanges[0] ||
@@ -24497,6 +24503,11 @@ function setDattorroReverbUi(values, notifyWorklet = true) {
   controls.predelayMs.value = String(normalized[2]);
   controls.colorPercent.value = String(normalized[3]);
   controls.mixPercent.value = String(normalized[4]);
+  // Scene and preset restores set slider values without firing input events.
+  for (const control of [controls.timeSeconds, controls.predelayMs, controls.colorPercent, controls.mixPercent]) {
+    const editor = activeRigExactValueControls.get(control);
+    if (editor) syncActiveRigExactValueEditor(control, editor);
+  }
   controls.mode.parentElement.querySelector("output").value =
     ["Room", "Plate", "Large"][normalized[0]] || "Room";
   controls.timeSeconds.parentElement.querySelector("output").value =
@@ -78670,6 +78681,95 @@ async function runChamberRigReview() {
   }
 }
 
+async function runDattorroRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="reverb"] input[data-effect="162"]');
+    if (!box || box.checked) throw new Error("Expected Dattorro Reverb bypassed.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="162"]').click();
+    const panel = dattorroReverbControls.mode.closest(".effect-parameter-group");
+    const ranges = [...panel.querySelectorAll('input[type="range"]')];
+    const fields = ranges.map(range => activeRigExactValueControls.get(range));
+    if (fields.length !== 4 || fields.some(field => !field || field.hidden || !field.getAttribute("aria-label"))) {
+      throw new Error("Dattorro Reverb missing exact fields.");
+    }
+    const { mode, timeSeconds, predelayMs, colorPercent, mixPercent } = dattorroReverbControls;
+    if (document.activeElement !== mode || DEFAULT_PARAMETERS.dattorroReverb.join() !== "0,1.5,12,40,15") {
+      throw new Error("Dattorro defaults or focus changed.");
+    }
+    setDattorroReverbUi([1, 2.2, 23, 55, 32], false);
+    if (mode.value !== "1" || fields.map(field => field.value).join() !== "2.2,23,55,32") {
+      throw new Error("Stale Dattorro fields after UI restore.");
+    }
+    const field = control => activeRigExactValueControls.get(control);
+    const enter = (control, value) => {
+      const input = field(control);
+      if (input.disabled || !input.offsetWidth) throw new Error("Unavailable " + control.id);
+      input.value = value;
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    };
+    const params = new URLSearchParams(location.search);
+    const live = params.has("review");
+    const counts = new Int32Array(new SharedArrayBuffer(8));
+    const samples = new Float32Array(new SharedArrayBuffer(48000 * 2 * 4 * 4));
+    if (live) {
+      const response = await fetch("/testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav");
+      if (!response.ok) throw new Error("Missing stereo DI.");
+      await loadFile(new File([await response.arrayBuffer()], "dattorro.wav"),
+        { captureBuffer: samples.buffer, captureControl: counts.buffer });
+      await startPlayback({ beforeSourceScheduled: () => waitForBrowserSmokeCaptureReset(counts) });
+      await waitForCapture(counts, 48000);
+    }
+    const source = activeSource;
+    const node = workletNode;
+    mode.value = "2";
+    mode.dispatchEvent(new Event("change", { bubbles: true }));
+    timeSeconds.value = "3.5";
+    timeSeconds.dispatchEvent(new Event("input", { bubbles: true }));
+    if (fields[0].value !== "3.5") throw new Error("Decay slider and field disagree.");
+    enter(timeSeconds, "4.25");
+    enter(predelayMs, "38");
+    enter(colorPercent, "67");
+    const applied = live ? waitForWorkletState("dattorro-edit", 46) : null;
+    enter(mixPercent, "46");
+    const expected = "2,4.25,38,67,46";
+    const outputs = [...panel.querySelectorAll("output")].map(output => output.value);
+    if (DEFAULT_PARAMETERS.dattorroReverb.join() !== expected ||
+        outputs.join() !== "Large,4.25 s,38 ms,67%,46%") throw new Error("Dattorro units changed.");
+    if (panel.scrollWidth > panel.clientWidth + 1 || [...fields, mode].some(input => input.offsetHeight < 44 ||
+        input.getBoundingClientRect().right > panel.getBoundingClientRect().right)) {
+      throw new Error("Dattorro controls too small or clipped.");
+    }
+    const notes = panel.querySelector("details");
+    notes.querySelector("summary").click();
+    if (!notes.open || panel.scrollWidth > panel.clientWidth + 1) throw new Error("Dattorro notes clipped.");
+    if (!params.has("notes")) notes.querySelector("summary").click();
+    let offset = null;
+    if (live) {
+      const ack = await applied;
+      offset = ack.offset;
+      if (ack.settings.join() !== expected || offset < 2048 || offset % 256) throw new Error("WASM edit missed.");
+      await waitForCapture(counts, offset + 2048);
+      if (!source || activeSource !== source || workletNode !== node) throw new Error("Playback restarted.");
+      for (let i = offset - 2048; i < offset + 2048; i += 256) {
+        let energy = 0;
+        for (let j = i; j < i + 256; j++) energy += samples[j] ** 2;
+        if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Invalid reverb block.");
+      }
+      stopButton.click();
+      activeRigEffects.querySelector('[data-bypass-effect="162"]').click();
+      if (fields.some(input => !input.hidden)) throw new Error("Bypass left fields visible.");
+    }
+    testResult.textContent = JSON.stringify({ expected, offset });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runSpectralRigReview() {
   testResult.hidden = false;
   try {
@@ -80811,6 +80911,8 @@ if (selftestMode === "practice-position") {
   void runSourceLevelReview();
 } else if (selftestMode === "rig-chamber") {
   void runChamberRigReview();
+} else if (selftestMode === "rig-dattorro") {
+  void runDattorroRigReview();
 } else if (selftestMode === "rig-spectral") {
   void runSpectralRigReview();
 } else if (selftestMode === "rig-notch") {

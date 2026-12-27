@@ -84,6 +84,10 @@ web-test-rig-spectral: web-js-check
 web-test-rig-chamber: web-js-check
 	$(PYTHON) scripts/web.py test-rig-chamber
 
+.PHONY: web-test-rig-dattorro
+web-test-rig-dattorro: web-js-check
+	$(PYTHON) scripts/web.py test-rig-dattorro
+
 .PHONY: web-test-rig-swell
 web-test-rig-swell: web-js-check
 	$(PYTHON) scripts/web.py test-rig-swell

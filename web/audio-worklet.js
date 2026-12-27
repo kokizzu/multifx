@@ -6514,6 +6514,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       );
     } else if (message.type === "dattorro-reverb" && this.ready) {
       this.configureDattorroReverb(message.value);
+      if (this.captureControl) {
+        this.port.postMessage({ type: "dattorro-edit", value: message.value[4],
+          settings: message.value, offset: this.captureOffset });
+      }
     } else if (message.type === "three-band-drive" && this.ready) {
       this.configureThreeBandDrive(message.value);
       this.port.postMessage({
