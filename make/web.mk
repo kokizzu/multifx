@@ -112,6 +112,10 @@ web-test-rig-reverse: web-js-check
 web-test-rig-ducking: web-js-check
 	$(PYTHON) scripts/web.py test-rig-ducking
 
+.PHONY: web-test-rig-modulated
+web-test-rig-modulated: web-js-check
+	$(PYTHON) scripts/web.py test-rig-modulated
+
 .PHONY: web-test-rig-swell
 web-test-rig-swell: web-js-check
 	$(PYTHON) scripts/web.py test-rig-swell

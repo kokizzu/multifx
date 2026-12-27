@@ -16178,6 +16178,12 @@ function* activeRigParameters(row) {
     }
     return;
   }
+  if (row?.querySelector('input[data-effect="40"]')) {
+    for (const control of document.querySelectorAll('#modulated-editor input[type="range"], #modulated-editor select')) {
+      yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
+    }
+    return;
+  }
   if (row?.querySelector('input[data-effect="38"]')) {
     for (const control of document.querySelectorAll("#reverse-editor input:not(.effect-exact-value), #reverse-editor select")) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -16503,6 +16509,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   }
   if (effectIndex === 33 || effectIndex === 35 || effectIndex === 36 ||
       parameterControl === duckingDelayTimeMode ||
+      parameterControl === modulatedDelayTime ||
       parameterControl === reverseDelayTimeMode ||
       parameterControl === multibandLowMid ||
       parameterControl === bitCrusherBitDepth ||
@@ -27601,6 +27608,12 @@ function updateModulatedDelay() {
   modulatedDelayDepthValue.value = `${values[4].toFixed(1)} ms`;
   modulatedDelaySpreadValue.value = `${values[6].toFixed(0)}°`;
   modulatedDelayTriggerThresholdValue.value = `${values[7].toFixed(0)} dB`;
+  modulatedDelayTriggerThreshold.closest("label").hidden = values[5] !== 3;
+  const depth = Math.min(values[4], values[0] - Number(modulatedDelayTime.min),
+    Number(modulatedDelayTime.max) - values[0]);
+  const limit = document.querySelector("#modulated-depth-limit");
+  limit.hidden = depth >= values[4];
+  limit.value = limit.hidden ? "" : `Mod depth limited to ${depth} ms at this delay time.`;
   DEFAULT_PARAMETERS.modulatedDelay = values;
   if (workletNode) workletNode.port.postMessage({ type: "modulated-delay", value: values });
 }
@@ -79086,6 +79099,64 @@ async function finishDelayReview({ live, counts, samples, source, node }, applie
   testResult.dataset.status = "passed";
 }
 
+async function runModulatedRigReview() {
+  testResult.hidden = false;
+  try {
+    const box = effectsList.querySelector('[data-category="delay"] input[data-effect="40"]');
+    if (!box || box.checked || DEFAULT_PARAMETERS.modulatedDelay.join() !== "350,0.25,0.25,0.8,2,0,180,-24") {
+      throw new Error("Modulated Delay defaults changed.");
+    }
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="40"]').click();
+    const panel = modulatedDelayTime.closest(".effect-parameter-group");
+    if (modulatedDelayTriggerThreshold.offsetWidth) throw new Error("Sine exposes inactive trigger threshold.");
+    if (document.activeElement !== modulatedDelayTime) throw new Error("Delay time not focused.");
+    const ranges = [...panel.querySelectorAll('input[type="range"]')];
+    const fields = ranges.map(control => activeRigExactValueControls.get(control));
+    if (fields.length !== 7 || fields.some(field => !field || field.hidden || !field.getAttribute("aria-label"))) {
+      throw new Error("Missing Modulated Delay numeric fields.");
+    }
+    const review = await startDelayReview();
+    const { params, enter, live } = review;
+    const mode = value => {
+      modulatedDelayWaveform.value = value;
+      modulatedDelayWaveform.dispatchEvent(new Event("change", { bubbles: true }));
+      if (Boolean(modulatedDelayTriggerThreshold.offsetWidth) !== (value === "3")) throw new Error("Trigger visibility mismatch.");
+    };
+    const limit = document.querySelector("#modulated-depth-limit");
+    enter(modulatedDelayTime, "10");
+    enter(modulatedDelayDepth, "14");
+    if (limit.hidden || !limit.value.includes("9 ms")) throw new Error("Missing lower depth limit.");
+    enter(modulatedDelayTime, "1996");
+    if (limit.hidden || !limit.value.includes("4 ms")) throw new Error("Missing upper depth limit.");
+    enter(modulatedDelayTime, "380");
+    if (!limit.hidden || modulatedDelayDepth.value !== "14") throw new Error("Requested depth lost.");
+    mode("3");
+    enter(modulatedDelayTriggerThreshold, "-32");
+    mode("1");
+    mode("2");
+    mode("3");
+    enter(modulatedDelayRate, "1.25");
+    enter(modulatedDelaySpread, "120");
+    enter(modulatedDelayFeedback, "38");
+    const applied = live ? waitForWorkletState("modulated-edit", 0.54) : null;
+    enter(modulatedDelayMix, "54");
+    const expected = "380,0.38,0.54,1.25,14,3,120,-32";
+    if (DEFAULT_PARAMETERS.modulatedDelay.join() !== expected) throw new Error("Modulated Delay edit lost.");
+    if (params.has("limit")) enter(modulatedDelayTime, "10");
+    if (params.has("sine")) mode("0");
+    if (params.has("random")) mode("2");
+    if (panel.scrollWidth > panel.clientWidth + 1 || fields.some(field => field.offsetWidth && field.offsetHeight < 44) ||
+        ranges.some(range => range.offsetWidth < range.closest("label").clientWidth / 2)) {
+      throw new Error("Modulated Delay controls too short or clipped.");
+    }
+    await finishDelayReview(review, applied, expected, 40, fields);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runDuckingRigReview() {
   testResult.hidden = false;
   try {
@@ -81478,6 +81549,8 @@ if (selftestMode === "practice-position") {
     edits: ["713", "6.25", "64", "72"], expected: "713,6.25,0.64,0.72",
     units: ["713 Hz", "6.25 s", "64%", "72%"], ackType: "resonator-edit",
   });
+} else if (selftestMode === "rig-modulated") {
+  void runModulatedRigReview();
 } else if (selftestMode === "rig-ducking") {
   void runDuckingRigReview();
 } else if (selftestMode === "rig-reverse") {
