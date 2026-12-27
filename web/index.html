@@ -4767,10 +4767,10 @@
         <p class="hint">HeadRush Prime's cumulative v5.2.0 firmware notes retain a v4.0.0 entry stating that Quantize Changes applies Looper speed changes on the next measure downbeat when Global Tempo Sync is enabled; the v4.1 guide lists 1/2 Speed, 2X Speed, and those settings. This project-authored mapping keeps both options Off by default and schedules active Half Time or 2× playback-speed changes to its local 4/4 Beat tempo. 2× Speed is playback-only; it records at normal rate and does not preserve pitch. It has no shared song-position or MIDI clock, and does not claim Prime timing, DSP, or sound parity.</p>
         </details>
       </div>
-      <div class="effect-parameter-group" aria-label="Deluxe Looper controls">
-        <h3>Deluxe Looper · project-authored</h3>
-        <p class="hint">The <a href="https://manuals.line6.com/en/helix-stadium/live/looper-block" target="_blank" rel="noreferrer">current Helix Stadium manual</a> lists Playback, Overdub (loop-level decay per pass), Low Cut, and High Cut. It gives no numeric control ranges/defaults. This project uses its own ranges and DSP. The manual lists 120 s mono / 60 s stereo at full speed (double at half speed); this project applies those limits at 48 kHz. Loop audio is temporary and is not saved with a preset or file.</p>
-        <div class="transport" aria-label="Deluxe Looper transport">
+      <div id="dlp-editor" class="effect-parameter-group paged-editor" aria-label="Deluxe Looper controls">
+        <h3>Deluxe Looper</h3>
+        <output id="deluxe-looper-status" class="status" role="status">Stopped · no loop</output>
+        <div class="phrase-pads" aria-label="Deluxe Looper transport">
           <button class="button" type="button" data-deluxe-looper-command="0">Record</button>
           <button class="button" type="button" data-deluxe-looper-command="1">Play</button>
           <button class="button" type="button" data-deluxe-looper-command="2">Overdub</button>
@@ -4780,23 +4780,36 @@
           <button class="button" type="button" data-deluxe-looper-command="5">Redo</button>
           <button class="button" type="button" data-deluxe-looper-command="6">Clear</button>
         </div>
+        <div class="editor-pages">
+          <button type="button" aria-controls="dlp-mix" aria-pressed="true">Mix</button>
+          <button type="button" aria-controls="dlp-cuts" aria-pressed="false">Cuts</button>
+          <button type="button" aria-controls="dlp-speed" aria-pressed="false">Speed</button>
+        </div>
+        <div id="dlp-mix" class="gain-controls">
+          <label class="mix-control" for="deluxe-looper-playback"><span>Playback</span><output for="deluxe-looper-playback">100%</output><input id="deluxe-looper-playback" type="range" min="0" max="100" step="1" value="100"></label>
+          <label class="mix-control" for="deluxe-looper-overdub-decay"><span>Overdub decay</span><output for="deluxe-looper-overdub-decay">0 dB</output><input id="deluxe-looper-overdub-decay" type="range" min="-50" max="0" step="1" value="0"></label>
+        </div>
+        <div id="dlp-cuts" class="gain-controls" hidden>
+          <label class="mix-control" for="deluxe-looper-low-cut-hz"><span>Low cut</span><output for="deluxe-looper-low-cut-hz">Off</output><input id="deluxe-looper-low-cut-hz" type="range" min="0" max="20000" step="1" value="0"></label>
+          <label class="mix-control" for="deluxe-looper-high-cut-hz"><span>High cut</span><output for="deluxe-looper-high-cut-hz">Off</output><input id="deluxe-looper-high-cut-hz" type="range" min="0" max="20000" step="1" value="0"></label>
+          <p class="hint">0 turns a cut off. Active cuts start at 20 Hz.</p>
+        </div>
+        <div id="dlp-speed" class="gain-controls" hidden>
+          <label><input id="deluxe-looper-reverse" type="checkbox"> Reverse playback</label>
+          <label><input id="deluxe-looper-half-speed" type="checkbox"> Half-speed playback</label>
+        </div>
+        <p class="hint">Finish &amp; play ends the take. Stop keeps it until you clear it or end the session.</p>
         <details id="deluxe-looper-one-switch-profile">
-          <summary>1 Switch Looper controller profile</summary>
+          <summary>1 Switch Looper</summary>
           <p class="hint">Uses this same Deluxe Looper stage and buffer. Tap to record, then tap to play and toggle overdub. A quick double press stops and keeps the loop; hold for 1 second during playback/overdub to undo or redo, or while stopped to clear. The 280 ms double-press window is a project UI choice; Line 6 does not publish its timing.</p>
           <div class="transport" aria-label="1 Switch Looper transport">
             <button id="deluxe-looper-one-switch" class="button" type="button">1 Switch Looper</button>
             <output id="deluxe-looper-one-switch-status" class="status" role="status" aria-live="polite">Stopped · no loop</output>
           </div>
         </details>
-        <div class="gain-controls">
-          <label><input id="deluxe-looper-reverse" type="checkbox"> Reverse playback</label>
-          <label><input id="deluxe-looper-half-speed" type="checkbox"> Half-speed playback</label>
-          <label class="mix-control" for="deluxe-looper-playback"><span>Playback</span><output for="deluxe-looper-playback">100%</output><input id="deluxe-looper-playback" type="range" min="0" max="100" step="1" value="100"></label>
-          <label class="mix-control" for="deluxe-looper-overdub-decay"><span>Overdub decay per loop</span><output for="deluxe-looper-overdub-decay">0 dB</output><input id="deluxe-looper-overdub-decay" type="range" min="-50" max="0" step="1" value="0"></label>
-          <label class="mix-control" for="deluxe-looper-low-cut-hz"><span>Low cut</span><output for="deluxe-looper-low-cut-hz">Off</output><input id="deluxe-looper-low-cut-hz" type="range" min="0" max="20000" step="1" value="0"></label>
-          <label class="mix-control" for="deluxe-looper-high-cut-hz"><span>High cut</span><output for="deluxe-looper-high-cut-hz">Off</output><input id="deluxe-looper-high-cut-hz" type="range" min="0" max="20000" step="1" value="0"></label>
-        </div>
-        <output id="deluxe-looper-status" class="status" role="status">Stopped · no loop</output>
+        <details><summary>About Deluxe Looper</summary>
+          <p class="hint">The <a href="https://manuals.line6.com/en/helix-stadium/live/looper-block" target="_blank" rel="noreferrer">current Helix Stadium manual</a> lists Playback, Overdub (loop-level decay per pass), Low Cut, and High Cut. It gives no numeric control ranges/defaults. This project uses its own ranges and DSP. The manual lists 120 s mono / 60 s stereo at full speed (double at half speed); this project applies those limits at 48 kHz. Loop audio is temporary and is not saved with a preset or file.</p>
+        </details>
       </div>
       <div id="shuffle-editor" class="effect-parameter-group paged-editor" aria-label="Shuffling Looper controls">
         <h3>Shuffling Looper</h3>

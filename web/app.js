@@ -16341,6 +16341,7 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="63"]') ? "#harmonic-editor" :
     row?.querySelector('input[data-effect="64"]') ? "#autoswell-editor" :
     row?.querySelector('input[data-effect="65"]') ? "#shuffle-editor" :
+    row?.querySelector('input[data-effect="98"]') ? "#dlp-editor" :
     row?.querySelector('input[data-effect="66"]') ? "#tentap-editor" :
     row?.querySelector('input[data-effect="67"]') ? "#autopan-editor" :
     row?.querySelector('input[data-effect="68"]') ? "#mega-editor" :
@@ -16792,6 +16793,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 59) showSlicerPage(document.querySelector("#five-eq-editor .editor-pages button"));
   if (effectIndex === 60) showSlicerPage(document.querySelector("#phrase-editor .editor-pages button"));
   if (effectIndex === 65) showSlicerPage(document.querySelector("#shuffle-editor .editor-pages button"));
+  if (effectIndex === 98) showSlicerPage(document.querySelector("#dlp-editor .editor-pages button"));
   if (effectIndex === 66) showSlicerPage(document.querySelector("#tentap-editor .editor-pages button"));
   if (effectIndex === 68) showSlicerPage(document.querySelector("#mega-editor .editor-pages button"));
   if (effectIndex === 72) showSlicerPage(multiDelayEditor.querySelector(".editor-pages button"));
@@ -16837,6 +16839,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   const parameterControl = firstVisibleEffectParameterControl(row);
   const focusTarget = effectIndex === 60 ? document.querySelector('[data-looper-command="0"]') :
     effectIndex === 65 ? document.querySelector('[data-shuffling-looper-command="0"]') :
+    effectIndex === 98 ? document.querySelector('[data-deluxe-looper-command="0"]') :
     effectIndex === 67 ? autoPanTempoSync :
     effectIndex === 74 ? pitchSequenceRun :
     effectIndex === 75 ? rhythmTapRepeatCount :
@@ -17224,6 +17227,14 @@ function renderDeluxeLooperStatus(message) {
     deluxeLooperOneSwitchUndoRedoCommand = 0;
   }
   deluxeLooperStatus.value = `${labels[state] || "Unknown"} · ${length}${message.accepted === false ? " · command unavailable" : ""}`;
+  for (const pad of document.querySelectorAll("#dlp-editor .phrase-pads button")) {
+    if (pad.dataset.deluxeLooperCommand === "3") {
+      pad.textContent = state === 1 || state === 3 ? "Finish & play" : "Stop";
+    }
+    const current = Number(pad.dataset.deluxeLooperCommand) === [3, 0, 1, 2][state];
+    pad.classList.toggle("is-current", current);
+    pad.setAttribute("aria-current", String(current));
+  }
   deluxeLooperOneSwitchStatus.value = `${labels[state] || "Unknown"} · ${length}${message.accepted === false ? " · command unavailable" : ""}`;
   scheduleDeluxeLooperStatusPoll(state);
 }
@@ -83542,6 +83553,84 @@ async function runStremRigReview() {
   }
 }
 
+async function runDlpRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="loop"] input[data-effect="98"]');
+    const ranges = [deluxeLooperPlayback, deluxeLooperOverdubDecay, deluxeLooperLowCut, deluxeLooperHighCut];
+    if (!box || box.checked || ranges.map(c => c.value).join() !== "100,0,0,0" ||
+        deluxeLooperHalfSpeed.checked || deluxeLooperReverse.checked) throw new Error("Deluxe defaults.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="98"]').click();
+    const pad = id => rigEditor.querySelector('[data-deluxe-looper-command="' + id + '"]');
+    if (!pad(0) || document.activeElement !== pad(0)) throw new Error("Missing inline Deluxe Record.");
+    const review = await startIsolatedRigReview(box);
+    const { live, field, enter, params } = review;
+    const page = name => {
+      rigEditor.querySelector('[aria-controls="dlp-' + name + '"]').click();
+      if (rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+          [...Array(8).keys()].some(id => pad(id).offsetHeight < 44) ||
+          ranges.some(c => !field(c) || (field(c).offsetWidth && field(c).offsetHeight < 44))) {
+        throw new Error("Deluxe layout " + name);
+      }
+    };
+    page("mix");
+    enter(deluxeLooperPlayback, "70");
+    enter(deluxeLooperOverdubDecay, "-6");
+    page("cuts");
+    enter(deluxeLooperLowCut, "5");
+    enter(deluxeLooperHighCut, "7200");
+    if (field(deluxeLooperLowCut).value !== "20") throw new Error("Low cut stale.");
+    page("speed");
+    deluxeLooperHalfSpeed.click();
+    deluxeLooperReverse.click();
+    const metrics = {};
+    if (live) {
+      const command = async (id, label, current) => {
+        deluxeLooperStatus.value = "Waiting";
+        pad(id).click();
+        const result = await waitForDeluxeLooperStatus(value => value.startsWith(label), label);
+        const stopLabel = current === 0 || current === 2 ? "Finish & play" : "Stop";
+        if (pad(3).textContent !== stopLabel || result.includes("unavailable") || !pad(current).classList.contains("is-current")) {
+          throw new Error("Transport mismatch " + result);
+        }
+        return result;
+      };
+      await command(0, "Recording", 0);
+      metrics.monitor = await checkLoopAudio(review, false, 48000);
+      metrics.take = await command(3, "Playing", 1);
+      const start = Atomics.load(stats, 0);
+      metrics.play = await checkLoopAudio(review, true, 48000);
+      page("mix");
+      enter(deluxeLooperPlayback, "0");
+      metrics.mute = await checkLoopAudio(review, false, 24000);
+      enter(deluxeLooperPlayback, "70");
+      metrics.restore = await checkLoopAudio(review, true, 24000);
+      const load = readLoadWindow(start);
+      metrics.wet = { callbacks: load.count, averagePercent: load.sums[98] / load.count, peakPercent: load.peaks[98] };
+      metrics.bytes = effectMemory[98];
+      await command(2, "Overdubbing", 2);
+      await command(3, "Playing", 1);
+      await command(3, "Stopped", 3);
+      metrics.stop = await checkLoopAudio(review, false, 16384);
+      await command(6, "Stopped · no loop", 3);
+      metrics.bypass = await checkRigLiveBypass(review, 98);
+      if (activeSource !== review.source || workletNode !== review.node) throw new Error("Deluxe source restart.");
+      stopButton.click();
+    } else {
+      if (params.has("mix")) page("mix");
+      if (params.has("cuts")) page("cuts");
+      if (params.has("switch")) deluxeLooperOneSwitchProfile.open = true;
+    }
+    testResult.textContent = JSON.stringify(metrics);
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -89425,6 +89514,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-dlp") {
+  void runDlpRigReview();
 } else if (selftestMode === "rig-strem") {
   void runStremRigReview();
 } else if (selftestMode === "rig-sf") {
