@@ -6854,6 +6854,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.configureStadiumSevenBandPeq(message.value);
     } else if (message.type === "optical-tremolo" && this.ready) {
       this.configureOpticalTremolo(message.value);
+      if (this.captureControl) this.port.postMessage({
+        type: "optrem-edit", value: message.value[2], settings: message.value, offset: this.captureOffset,
+      });
     } else if (message.type === "fractal-bias-trem" && this.ready) {
       this.configureFractalBiasTrem(message.value);
     } else if (message.type === "vibratone" && this.ready) {

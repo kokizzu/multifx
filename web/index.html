@@ -2725,29 +2725,49 @@
         </div>
         <div id="stadium-seven-band-peq-bands" class="gain-controls"></div>
       </div>
-      <div class="effect-parameter-group" aria-label="Optical Tremolo controls">
-        <h3>Optical Tremolo · FM9-family control roles</h3>
-        <p class="hint">The Fractal Blocks Guide names Optical Trem 1, Optical Trem 2, and Neon Trem and documents LFO, tempo, duty/shape, phase, trigger, ducking, mix, level, and balance controls. Fractal does not publish these numeric ranges/defaults or the DSP curves here. All values and DSP in this project are project-authored. Neon uses its own fixed LFO; editable LFO, Duty, and Shape controls are disabled for Neon. Bypass mode is a project wrapper choice.</p>
-        <div class="gain-controls">
-          <label class="mix-control" for="optical-tremolo-variant"><span>Variant</span><output>Optical 1</output><select id="optical-tremolo-variant"><option value="0" selected>Optical 1</option><option value="1">Optical 2</option><option value="2">Neon Trem</option></select></label>
-          <label class="mix-control" for="optical-tremolo-rate-hz"><span>Rate · project range 0.05–20 Hz</span><output id="optical-tremolo-rate-hz-value">4.50 Hz</output><input id="optical-tremolo-rate-hz" type="range" min="0.05" max="20" step="0.05" value="4.5"></label>
-          <label class="mix-control" for="optical-tremolo-depth"><span>Depth · project range 0–100%</span><output id="optical-tremolo-depth-value">50%</output><input id="optical-tremolo-depth" type="range" min="0" max="100" step="1" value="50"></label>
-          <label class="mix-control" for="optical-tremolo-lfo"><span>LFO shape</span><output>Sine</output><select id="optical-tremolo-lfo"><option value="0" selected>Sine</option><option value="1">Triangle</option><option value="2">Square</option><option value="3">Saw Up</option><option value="4">Saw Down</option><option value="5">Random</option><option value="6">Logarithmic</option><option value="7">Exponential</option><option value="8">Trapezoid</option><option value="9">Astable</option></select></label>
-          <label class="mix-control" for="optical-tremolo-tempo-sync"><span>Tempo sync</span><output>Off</output><input id="optical-tremolo-tempo-sync" type="checkbox"></label>
-          <label class="mix-control" for="optical-tremolo-tempo-bpm"><span>Tempo · project range 30–300 BPM</span><output id="optical-tremolo-tempo-bpm-value">120 BPM</output><input id="optical-tremolo-tempo-bpm" type="range" min="30" max="300" step="1" value="120"></label>
-          <label class="mix-control" for="optical-tremolo-beats-per-cycle"><span>Beats per cycle · project range 1/16–16</span><output id="optical-tremolo-beats-per-cycle-value">1 beat</output><input id="optical-tremolo-beats-per-cycle" type="range" min="0.0625" max="16" step="0.0625" value="1"></label>
-          <label class="mix-control" for="optical-tremolo-duty-percent"><span>Duty · project range 5–95%</span><output id="optical-tremolo-duty-percent-value">50%</output><input id="optical-tremolo-duty-percent" type="range" min="5" max="95" step="1" value="50"></label>
-          <label class="mix-control" for="optical-tremolo-shape-percent"><span>Shape · project range 0–100%</span><output id="optical-tremolo-shape-percent-value">50%</output><input id="optical-tremolo-shape-percent" type="range" min="0" max="100" step="1" value="50"></label>
-          <label class="mix-control" for="optical-tremolo-phase-degrees"><span>Phase · project range 0–360°</span><output id="optical-tremolo-phase-degrees-value">0°</output><input id="optical-tremolo-phase-degrees" type="range" min="0" max="360" step="1" value="0"></label>
-          <label class="mix-control" for="optical-tremolo-start-phase-degrees"><span>Start phase · project range 0–360°</span><output id="optical-tremolo-start-phase-degrees-value">0°</output><input id="optical-tremolo-start-phase-degrees" type="range" min="0" max="360" step="1" value="0"></label>
-          <label class="mix-control" for="optical-tremolo-trigger-enabled"><span>Trigger</span><output>Off</output><input id="optical-tremolo-trigger-enabled" type="checkbox"></label>
-          <label class="mix-control" for="optical-tremolo-trigger-threshold-dbfs"><span>Trigger threshold · project range −90–0 dBFS</span><output id="optical-tremolo-trigger-threshold-dbfs-value">−36 dBFS</output><input id="optical-tremolo-trigger-threshold-dbfs" type="range" min="-90" max="0" step="1" value="-36"></label>
-          <label class="mix-control" for="optical-tremolo-ducking-percent"><span>Ducking · project range 0–100%</span><output id="optical-tremolo-ducking-percent-value">0%</output><input id="optical-tremolo-ducking-percent" type="range" min="0" max="100" step="1" value="0"></label>
-          <label class="mix-control" for="optical-tremolo-mix"><span>Mix · project range 0–100%</span><output id="optical-tremolo-mix-value">100%</output><input id="optical-tremolo-mix" type="range" min="0" max="100" step="1" value="100"></label>
-          <label class="mix-control" for="optical-tremolo-level-db"><span>Level · project range −24–+12 dB</span><output id="optical-tremolo-level-db-value">0.0 dB</output><input id="optical-tremolo-level-db" type="range" min="-24" max="12" step="0.1" value="0"></label>
-          <label class="mix-control" for="optical-tremolo-balance-percent"><span>Balance · project range −100–+100%</span><output id="optical-tremolo-balance-percent-value">0%</output><input id="optical-tremolo-balance-percent" type="range" min="-100" max="100" step="1" value="0"></label>
-          <label class="mix-control" for="optical-tremolo-bypass-mode"><span>Bypass mode · project wrapper</span><output>Pass</output><select id="optical-tremolo-bypass-mode"><option value="0" selected>Pass audio</option><option value="1">Mute audio</option></select></label>
+      <div id="optrem-editor" class="effect-parameter-group paged-editor" aria-label="Optical Tremolo controls">
+        <h3>Optical Tremolo</h3>
+        <p id="optrem-status" role="status"></p>
+        <div class="editor-pages">
+          <button type="button" aria-controls="optrem-tone" aria-pressed="true">Tone</button>
+          <button type="button" aria-controls="optrem-clock" aria-pressed="false">Time</button>
+          <button type="button" aria-controls="optrem-phase" aria-pressed="false">Phase</button>
+          <button type="button" aria-controls="optrem-play" aria-pressed="false">Play</button>
+          <button type="button" aria-controls="optrem-mix" aria-pressed="false">Mix</button>
         </div>
+        <div id="optrem-tone" class="gain-controls">
+          <label class="mix-control" for="optical-tremolo-variant"><span>Variant</span><output>Optical 1</output><select id="optical-tremolo-variant"><option value="0" selected>Optical 1</option><option value="1">Optical 2</option><option value="2">Neon Trem</option></select></label>
+          <label class="mix-control" for="optical-tremolo-depth"><span>Depth</span><output id="optical-tremolo-depth-value">50%</output><input id="optical-tremolo-depth" type="range" min="0" max="100" step="1" value="50"></label>
+          <label class="mix-control" for="optical-tremolo-lfo"><span>LFO shape</span><output>Sine</output><select id="optical-tremolo-lfo"><option value="0" selected>Sine</option><option value="1">Triangle</option><option value="2">Square</option><option value="3">Saw Up</option><option value="4">Saw Down</option><option value="5">Random</option><option value="6">Logarithmic</option><option value="7">Exponential</option><option value="8">Trapezoid</option><option value="9">Astable</option></select></label>
+          <label class="mix-control" for="optical-tremolo-duty-percent"><span>Duty</span><output id="optical-tremolo-duty-percent-value">50%</output><input id="optical-tremolo-duty-percent" type="range" min="5" max="95" step="1" value="50"></label>
+          <label class="mix-control" for="optical-tremolo-shape-percent"><span>Shape</span><output id="optical-tremolo-shape-percent-value">50%</output><input id="optical-tremolo-shape-percent" type="range" min="0" max="100" step="1" value="50"></label>
+        </div>
+        <div id="optrem-clock" class="gain-controls" hidden>
+          <label class="mix-control" for="optical-tremolo-tempo-sync"><span>Tempo sync</span><output>Off</output><input id="optical-tremolo-tempo-sync" type="checkbox"></label>
+          <label class="mix-control" for="optical-tremolo-rate-hz"><span>Rate</span><output id="optical-tremolo-rate-hz-value">4.50 Hz</output><input id="optical-tremolo-rate-hz" type="range" min="0.05" max="20" step="0.05" value="4.5"></label>
+          <label class="mix-control" for="optical-tremolo-tempo-bpm"><span>Tempo</span><output id="optical-tremolo-tempo-bpm-value">120 BPM</output><input id="optical-tremolo-tempo-bpm" type="range" min="30" max="300" step="1" value="120"></label>
+          <label class="mix-control" for="optical-tremolo-beats-per-cycle"><span>Beats per cycle</span><output id="optical-tremolo-beats-per-cycle-value">1 beat</output><input id="optical-tremolo-beats-per-cycle" type="range" min="0.0625" max="16" step="0.0625" value="1"></label>
+        </div>
+        <div id="optrem-phase" class="gain-controls" hidden>
+          <label class="mix-control" for="optical-tremolo-phase-degrees"><span>Phase</span><output id="optical-tremolo-phase-degrees-value">0°</output><input id="optical-tremolo-phase-degrees" type="range" min="0" max="360" step="1" value="0"></label>
+          <label class="mix-control" for="optical-tremolo-start-phase-degrees"><span>Start phase</span><output id="optical-tremolo-start-phase-degrees-value">0°</output><input id="optical-tremolo-start-phase-degrees" type="range" min="0" max="360" step="1" value="0"></label>
+          <p class="hint">Phase shifts the running wave. Start phase sets its position on reset or retrigger.</p>
+        </div>
+        <div id="optrem-play" class="gain-controls" hidden>
+          <label class="mix-control" for="optical-tremolo-trigger-enabled"><span>Trigger</span><output>Off</output><input id="optical-tremolo-trigger-enabled" type="checkbox"></label>
+          <label class="mix-control" for="optical-tremolo-trigger-threshold-dbfs"><span>Trigger threshold</span><output id="optical-tremolo-trigger-threshold-dbfs-value">−36 dBFS</output><input id="optical-tremolo-trigger-threshold-dbfs" type="range" min="-90" max="0" step="1" value="-36"></label>
+          <label class="mix-control" for="optical-tremolo-ducking-percent"><span>Ducking</span><output id="optical-tremolo-ducking-percent-value">0%</output><input id="optical-tremolo-ducking-percent" type="range" min="0" max="100" step="1" value="0"></label>
+          <p class="hint">Trigger restarts the pulse when the envelope crosses the threshold. Ducking reduces the effect as you play louder.</p>
+        </div>
+        <div id="optrem-mix" class="gain-controls" hidden>
+          <label class="mix-control" for="optical-tremolo-mix"><span>Mix</span><output id="optical-tremolo-mix-value">100%</output><input id="optical-tremolo-mix" type="range" min="0" max="100" step="1" value="100"></label>
+          <label class="mix-control" for="optical-tremolo-level-db"><span>Level</span><output id="optical-tremolo-level-db-value">0.0 dB</output><input id="optical-tremolo-level-db" type="range" min="-24" max="12" step="0.1" value="0"></label>
+          <label class="mix-control" for="optical-tremolo-balance-percent"><span>Balance</span><output id="optical-tremolo-balance-percent-value">0%</output><input id="optical-tremolo-balance-percent" type="range" min="-100" max="100" step="1" value="0"></label>
+          <label class="mix-control" for="optical-tremolo-bypass-mode"><span>Bypass mode</span><output>Pass</output><select id="optical-tremolo-bypass-mode"><option value="0" selected>Pass audio</option><option value="1">Mute audio</option></select></label>
+        </div>
+        <details><summary>FM9 family reference</summary>
+          <p class="hint">The Fractal Blocks Guide names Optical Trem 1, Optical Trem 2, and Neon Trem and documents LFO, tempo, duty/shape, phase, trigger, ducking, mix, level, and balance controls. Fractal does not publish these numeric ranges/defaults or the DSP curves here. All values and DSP in this project are project-authored. Neon uses its own fixed LFO; editable LFO, Duty, and Shape controls are disabled for Neon. Bypass mode is a project wrapper choice.</p>
+        </details>
       </div>
       <div class="effect-parameter-group" aria-label="Bias Trem controls">
         <h3>Bias Trem · project-authored Fractal Blocks Guide-inspired processing</h3>
