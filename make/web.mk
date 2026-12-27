@@ -80,6 +80,10 @@ web-test-rig-notch: web-js-check
 web-test-rig-spectral: web-js-check
 	$(PYTHON) scripts/web.py test-rig-spectral
 
+.PHONY: web-test-rig-chamber
+web-test-rig-chamber: web-js-check
+	$(PYTHON) scripts/web.py test-rig-chamber
+
 .PHONY: web-test-rig-swell
 web-test-rig-swell: web-js-check
 	$(PYTHON) scripts/web.py test-rig-swell

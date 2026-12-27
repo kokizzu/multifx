@@ -6490,6 +6490,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       }
     } else if (message.type === "chamber-reverb" && this.ready) {
       this.module._tf_chain_set_chamber_reverb(this.chain, ...message.value);
+      if (this.captureControl) {
+        this.port.postMessage({ type: "chamber-edit", value: message.value[9],
+          settings: message.value, offset: this.captureOffset });
+      }
     } else if (message.type === "greer-lightspeed" && this.ready) {
       this.configureGreerLightspeed(message.value);
     } else if (message.type === "grunt-boost" && this.ready) {

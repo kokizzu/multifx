@@ -16172,8 +16172,10 @@ function* activeRigParameters(row) {
     yield { control: pedalCompressorSidechainSourceControl, key: "detector", kind: "choice" };
     return;
   }
-  if (row?.querySelector('input[data-effect="155"]')) {
-    for (const [key, control] of Object.entries(spectralReverbControls)) {
+  const reverb = row?.querySelector('input[data-effect="155"], input[data-effect="156"]');
+  if (reverb) {
+    const controls = reverb.dataset.effect === "155" ? spectralReverbControls : chamberReverbControls;
+    for (const [key, control] of Object.entries(controls)) {
       yield { control, key, kind: control.type === "checkbox" ? "choice" : "range" };
     }
     return;
@@ -16443,6 +16445,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   effectSearch.value = "";
   updateEffectBrowser();
   renderActiveRigOverview();
+  if (effectIndex === 156) showSlicerPage(document.querySelector(".chamber-pages button"));
   if (effectIndex === 35 || effectIndex === 36) {
     const panel = effectIndex === 35 ? "#slicer-editor" : "#step-filter-editor";
     showSlicerPage(document.querySelector(panel + " .slicer-pages button"));
@@ -16453,6 +16456,7 @@ activeRigEffects?.addEventListener("click", (event) => {
     if (parent instanceof HTMLDetailsElement) parent.open = true;
   }
   if (effectIndex === 33 || effectIndex === 35 || effectIndex === 36 ||
+      parameterControl === chamberReverbControls.mixPercent ||
       parameterControl === spectralReverbControls.decaySeconds || parameterControl === notchFilterFrequency ||
       parameterControl === ringModType || parameterControl === inputTrim || parameterControl === volumePosition ||
       parameterControl === noiseGateThreshold || parameterControl === pedalCompRanges[0] ||
@@ -26899,7 +26903,7 @@ function updateRingModulator() {
   }
 }
 
-const slicerPages = document.querySelectorAll(".slicer-pages button");
+const slicerPages = document.querySelectorAll(".slicer-pages button, .chamber-pages button");
 function showSlicerPage(selected) {
   for (const button of selected.parentElement.querySelectorAll("button")) {
     button.setAttribute("aria-pressed", String(button === selected));
@@ -78557,6 +78561,115 @@ async function runSourceLevelReview() {
   }
 }
 
+async function runChamberRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="reverb"] input[data-effect="156"]');
+    if (!box || box.checked) throw new Error("Expected Chamber Reverb bypassed.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="156"]').click();
+    const panel = chamberReverbControls.mixPercent.closest(".effect-parameter-group");
+    const ranges = [...panel.querySelectorAll('input[type="range"]')];
+    const fields = ranges.map(range => activeRigExactValueControls.get(range));
+    if (fields.length !== 15 || fields.some(field => !field || field.hidden || !field.getAttribute("aria-label"))) {
+      throw new Error("Chamber Reverb missing exact fields.");
+    }
+    const c = chamberReverbControls;
+    if (document.activeElement !== c.mixPercent ||
+        DEFAULT_PARAMETERS.chamberReverb.join() !== "0.22,1.35,8,0.75,0.72,0.4,8000,80,0,0,1,0,0,2,0,0") {
+      throw new Error("Chamber defaults or focus changed.");
+    }
+    const field = control => activeRigExactValueControls.get(control);
+    const enter = (control, value) => {
+      const input = field(control);
+      if (input.disabled || !input.offsetWidth) throw new Error("Unavailable " + control.id);
+      input.value = value;
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    };
+    const params = new URLSearchParams(location.search);
+    const live = params.has("review");
+    const counts = new Int32Array(new SharedArrayBuffer(8));
+    const samples = new Float32Array(new SharedArrayBuffer(48000 * 2 * 4 * 4));
+    if (live) {
+      const response = await fetch("/testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav");
+      if (!response.ok) throw new Error("Missing stereo DI.");
+      await loadFile(new File([await response.arrayBuffer()], "chamber.wav"),
+        { captureBuffer: samples.buffer, captureControl: counts.buffer });
+      await startPlayback({ beforeSourceScheduled: () => waitForBrowserSmokeCaptureReset(counts) });
+      await waitForCapture(counts, 48000);
+    }
+    const source = activeSource;
+    const node = workletNode;
+    const pages = [...panel.querySelectorAll("button")];
+    const show = index => {
+      pages[index].click();
+      const groups = panel.querySelectorAll(".gain-controls:not([hidden])");
+      if (groups.length !== 1 || groups[0].id !== pages[index].getAttribute("aria-controls") ||
+          pages[index].getAttribute("aria-pressed") !== "true" || panel.scrollWidth > panel.clientWidth + 1 ||
+          [...groups[0].querySelectorAll("input")].some(input => input.offsetHeight < 44 ||
+            input.getBoundingClientRect().right > panel.getBoundingClientRect().right)) {
+        throw new Error("Chamber page clipped or inactive " + index);
+      }
+    };
+    show(0);
+    c.mixPercent.value = "35";
+    c.mixPercent.dispatchEvent(new Event("input", { bubbles: true }));
+    if (field(c.mixPercent).value !== "35") throw new Error("Mix slider and field disagree.");
+    enter(c.mixPercent, "42");
+    enter(c.decaySeconds, "2.15");
+    enter(c.preDelayMs, "18");
+    enter(c.size, "1.12");
+    show(1);
+    enter(c.earlyLevelPercent, "53");
+    enter(c.earlyDecayPercent, "36");
+    enter(c.earlyDiffusionPercent, "48");
+    enter(c.earlyDiffusionTimeMs, "3.5");
+    enter(c.stereoSpacingMs, "1.25");
+    show(2);
+    enter(c.lateLevelPercent, "76");
+    enter(c.lateInputMixPercent, "27");
+    enter(c.diffusionPercent, "64");
+    enter(c.dampingHz, "6940");
+    show(3);
+    enter(c.lowCutHz, "115");
+    enter(c.levelDb, "-2.5");
+    const applied = live ? waitForWorkletState("chamber-edit", 1) : null;
+    c.spillover.click();
+    const expected = "0.42,2.15,18,1.12,0.64,0.53,6940,115,-2.5,1,0.76,0.36,0.48,3.5,0.27,1.25";
+    if (DEFAULT_PARAMETERS.chamberReverb.join() !== expected ||
+        c.spillover.parentElement.querySelector("output").value !== "On") throw new Error("Chamber values changed.");
+    show(Number(params.get("page") || 0));
+    const notes = panel.querySelector("details");
+    notes.querySelector("summary").click();
+    if (!notes.open || panel.scrollWidth > panel.clientWidth + 1) throw new Error("Chamber notes clipped.");
+    if (!params.has("notes")) notes.querySelector("summary").click();
+    const adjacent = document.getElementById("dattorro-reverb-mode").closest(".effect-parameter-group");
+    if (adjacent.scrollWidth > adjacent.clientWidth + 1) throw new Error("Adjacent reverb overflows.");
+    let offset = null;
+    if (live) {
+      const ack = await applied;
+      offset = ack.offset;
+      if (ack.settings.join() !== expected || offset < 2048 || offset % 256) throw new Error("WASM edit missed.");
+      await waitForCapture(counts, offset + 2048);
+      if (!source || activeSource !== source || workletNode !== node) throw new Error("Playback restarted.");
+      for (let i = offset - 2048; i < offset + 2048; i += 256) {
+        let energy = 0;
+        for (let j = i; j < i + 256; j++) energy += samples[j] ** 2;
+        if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Invalid reverb block.");
+      }
+      stopButton.click();
+      activeRigEffects.querySelector('[data-bypass-effect="156"]').click();
+      if (fields.some(input => !input.hidden)) throw new Error("Bypass left fields visible.");
+    }
+    testResult.textContent = JSON.stringify({ expected, offset });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runSpectralRigReview() {
   testResult.hidden = false;
   try {
@@ -80696,6 +80809,8 @@ if (selftestMode === "practice-position") {
   void runSourceStereoReview();
 } else if (selftestMode === "source-level") {
   void runSourceLevelReview();
+} else if (selftestMode === "rig-chamber") {
+  void runChamberRigReview();
 } else if (selftestMode === "rig-spectral") {
   void runSpectralRigReview();
 } else if (selftestMode === "rig-notch") {
