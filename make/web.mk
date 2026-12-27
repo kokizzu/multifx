@@ -64,6 +64,10 @@ web-test-rig-rotary: web-js-check
 web-test-rig-ring: web-js-check
 	$(PYTHON) scripts/web.py test-rig-ring
 
+.PHONY: web-test-rig-slicer
+web-test-rig-slicer: web-js-check
+	$(PYTHON) scripts/web.py test-rig-slicer
+
 .PHONY: web-test-rig-swell
 web-test-rig-swell: web-js-check
 	$(PYTHON) scripts/web.py test-rig-swell

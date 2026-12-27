@@ -5113,7 +5113,7 @@ def main() -> None:
         "test-practice-loop", "test-ui-workspace", "test-active-rig-switch",
         "test-preset-navigation", "test-scene-switches", "test-scene-performance", "test-scene-mapping",
         "test-practice-position", "test-rig-trim", "test-rig-volume", "test-rig-gate", "test-rig-pedal-comp", "test-rig-studio", "test-rig-optical", "test-rig-fet",
-        "test-rig-swell", "test-rig-rotary", "test-rig-ring", "test-source-level", "test-source-stereo",
+        "test-rig-swell", "test-rig-rotary", "test-rig-ring", "test-rig-slicer", "test-source-level", "test-source-stereo",
         "serve-deformer", "test-deformer-practice",
         "test-guitar-graphic-eq",
         "test-jam-fretboard",
@@ -5312,7 +5312,7 @@ def main() -> None:
     elif action in ("test-active-rig-switch", "test-scene-switches", "test-scene-performance",
                     "test-scene-mapping", "test-practice-position", "test-rig-trim", "test-rig-volume",
                     "test-rig-gate", "test-rig-pedal-comp", "test-rig-studio", "test-rig-optical", "test-rig-fet",
-                    "test-rig-swell", "test-rig-rotary", "test-rig-ring", "test-source-level", "test-source-stereo"):
+                    "test-rig-swell", "test-rig-rotary", "test-rig-ring", "test-rig-slicer", "test-source-level", "test-source-stereo"):
         switch_browser_test(action.removeprefix("test-"))
     elif action == "test-preset-navigation":
         preset_navigation_browser_test()

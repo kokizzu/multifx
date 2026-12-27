@@ -9349,6 +9349,9 @@ const rhythmicSlicerSteps = Array.from({ length: 16 }, (_, index) => {
   input.max = "1";
   input.step = "0.01";
   input.value = index % 2 === 0 ? "1" : "0";
+  input.id = `rhythmic-slicer-step-${index + 1}`;
+  input.dataset.exactScale = "100";
+  label.htmlFor = input.id;
   input.setAttribute("aria-label", `Rhythmic Slicer step ${index + 1} level`);
   label.append(name, output, input);
   rhythmicSlicerStepsRoot.append(label);
@@ -16166,6 +16169,12 @@ function* activeRigParameters(row) {
     yield { control: pedalCompressorSidechainSourceControl, key: "detector", kind: "choice" };
     return;
   }
+  if (row?.querySelector('input[data-effect="35"]')) {
+    for (const control of document.querySelectorAll('#slicer-editor input:not(.effect-exact-value), #slicer-editor select')) {
+      yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
+    }
+    return;
+  }
   if (row?.querySelector('input[data-effect="34"]')) {
     for (const control of [ringModType, ringModPitchTracking, ringModTrackingMode,
         ringModFrequency, ringModMultiplier, ringModHighCut, ringModMix]) {
@@ -16294,14 +16303,15 @@ function renderActiveRigExactValueEditors(row) {
       label.append(editor);
       activeRigExactValueControls.set(control, editor);
     }
-    const parameterLabel = label.querySelector("span")?.textContent.trim() ||
+    const parameterLabel = control.closest("#rhythmic-slicer-steps") ? control.getAttribute("aria-label") :
+      label.querySelector("span")?.textContent.trim() ||
       parameter.key.replaceAll("_", " ");
     editor.setAttribute("aria-label", `${parameterLabel}: ${appLocaleCatalog.get(
       "rig.active.exactValue",
     )}`);
     editor.title = editor.getAttribute("aria-label");
     editor.hidden = false;
-    if (control.closest("#rotary-editor, #ring-editor")) editor.disabled = control.disabled;
+    if (control.closest("#rotary-editor, #ring-editor, #slicer-editor")) editor.disabled = control.disabled;
     label.classList.add("has-exact-value");
     syncActiveRigExactValueEditor(control, editor);
   }
@@ -16416,12 +16426,13 @@ activeRigEffects?.addEventListener("click", (event) => {
   effectSearch.value = "";
   updateEffectBrowser();
   renderActiveRigOverview();
+  if (effectIndex === 35) showSlicerPage(slicerPages[0]);
   const parameterControl = firstVisibleEffectParameterControl(row);
   const focusTarget = parameterControl ?? row.querySelector("input[data-effect]");
   for (let parent = focusTarget?.parentElement; parent; parent = parent.parentElement) {
     if (parent instanceof HTMLDetailsElement) parent.open = true;
   }
-  if (effectIndex === 33 || parameterControl === ringModType || parameterControl === inputTrim || parameterControl === volumePosition ||
+  if (effectIndex === 33 || effectIndex === 35 || parameterControl === ringModType || parameterControl === inputTrim || parameterControl === volumePosition ||
       parameterControl === noiseGateThreshold || parameterControl === pedalCompRanges[0] ||
       parameterControl === studioCompressorPresetControl || parameterControl === opticalCompressorControls[0].input ||
       parameterControl === fetCompressorControls[0].input || parameterControl === autoSwellThreshold) {
@@ -26866,7 +26877,21 @@ function updateRingModulator() {
   }
 }
 
+const slicerPages = document.querySelectorAll(".slicer-pages button");
+function showSlicerPage(selected) {
+  for (const button of slicerPages) {
+    button.setAttribute("aria-pressed", String(button === selected));
+    document.getElementById(button.getAttribute("aria-controls")).hidden = button !== selected;
+  }
+}
+for (const button of slicerPages) button.addEventListener("click", () => showSlicerPage(button));
+
 function updateRhythmicSlicer() {
+  for (const control of [rhythmicSlicerTempoBpm, rhythmicSlicerDivision, rhythmicSlicerRate]) {
+    control.disabled = control === rhythmicSlicerRate ? rhythmicSlicerTempoSync.checked : !rhythmicSlicerTempoSync.checked;
+    const field = activeRigExactValueControls.get(control);
+    if (field) field.disabled = control.disabled;
+  }
   const stepValues = rhythmicSlicerSteps.map(({ input }) => Number(input.value));
   const values = [
     rhythmicSlicerTempoSync.checked ? 1 : 0,
@@ -78505,6 +78530,98 @@ async function runSourceLevelReview() {
   }
 }
 
+async function runSlicerRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="modulation"] input[data-effect="35"]');
+    if (!box || box.checked) throw new Error("Expected Rhythmic Slicer bypassed.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="35"]').click();
+    const panel = rhythmicSlicerTempoSync.closest(".effect-parameter-group");
+    const ranges = [...panel.querySelectorAll('input[type="range"]')];
+    const fields = ranges.map(range => activeRigExactValueControls.get(range));
+    if (fields.length !== 23 || fields.some(field => !field || field.hidden || !field.getAttribute("aria-label"))) {
+      throw new Error("Rhythmic Slicer missing exact fields.");
+    }
+    if (document.activeElement !== rhythmicSlicerTempoSync ||
+        DEFAULT_PARAMETERS.rhythmicSlicer.join() !== "1,120,8,8,1,0.15,1,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0" ||
+        !fields[1].disabled) throw new Error("Slicer defaults or focus changed.");
+    const field = control => activeRigExactValueControls.get(control);
+    const enter = (control, value) => {
+      const input = field(control);
+      if (input.disabled || !input.offsetWidth) throw new Error("Unavailable " + control.id);
+      input.value = value;
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    };
+    // Avoid the intentional silent steps of a full-depth gate during continuity checks.
+    enter(rhythmicSlicerDepth, "45");
+    const params = new URLSearchParams(location.search);
+    const live = params.has("review");
+    const counts = new Int32Array(new SharedArrayBuffer(8));
+    const samples = new Float32Array(new SharedArrayBuffer(48000 * 2 * 4 * 4));
+    if (live) {
+      const response = await fetch("/testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav");
+      if (!response.ok) throw new Error("Missing stereo DI.");
+      await loadFile(new File([await response.arrayBuffer()], "slicer.wav"),
+        { captureBuffer: samples.buffer, captureControl: counts.buffer });
+      await startPlayback({ beforeSourceScheduled: () => waitForBrowserSmokeCaptureReset(counts) });
+      await waitForCapture(counts, 48000);
+    }
+    const source = activeSource;
+    const node = workletNode;
+    rhythmicSlicerTempoSync.click();
+    if (!fields[0].disabled || !rhythmicSlicerDivision.disabled) throw new Error("Sync controls still active.");
+    enter(rhythmicSlicerRate, "7.25");
+    rhythmicSlicerTempoSync.click();
+    enter(rhythmicSlicerTempoBpm, "126");
+    rhythmicSlicerDivision.value = "5";
+    rhythmicSlicerDivision.dispatchEvent(new Event("change", { bubbles: true }));
+    enter(rhythmicSlicerShape, "24");
+    enter(rhythmicSlicerAttack, "3.2");
+    enter(rhythmicSlicerRelease, "5.4");
+    enter(rhythmicSlicerPhase, "10");
+    const checkPage = group => {
+      if (group.hidden || panel.scrollWidth > panel.clientWidth + 1 ||
+          [...group.querySelectorAll("input[type=number]")].some(input =>
+            input.offsetHeight < 44 || input.getBoundingClientRect().right > panel.getBoundingClientRect().right)) {
+        throw new Error("Slicer page clipped.");
+      }
+    };
+    checkPage(panel.querySelector(".slicer-global-controls"));
+    const [timing, pattern] = panel.querySelectorAll("button");
+    pattern.click();
+    checkPage(rhythmicSlicerStepsRoot);
+    enter(rhythmicSlicerSteps[0].input, "85");
+    const applied = live ? waitForWorkletState("slicer-edit", 0.63) : null;
+    enter(rhythmicSlicerSteps[15].input, "63");
+    const expected = "1,126,5,7.25,0.45,0.24,3.2,5.4,0.1,0.85,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0.63";
+    if (DEFAULT_PARAMETERS.rhythmicSlicer.join() !== expected) throw new Error("Slicer units changed.");
+    if (!params.has("pattern")) timing.click();
+    let offset = null;
+    if (live) {
+      const ack = await applied;
+      offset = ack.offset;
+      if (ack.settings.join() !== expected || offset < 2048 || offset % 256) throw new Error("WASM edit missed.");
+      await waitForCapture(counts, offset + 2048);
+      if (!source || activeSource !== source || workletNode !== node) throw new Error("Playback restarted.");
+      for (let i = offset - 2048; i < offset + 2048; i += 256) {
+        let energy = 0;
+        for (let j = i; j < i + 256; j++) energy += samples[j] ** 2;
+        if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Invalid slicer block.");
+      }
+      stopButton.click();
+      activeRigEffects.querySelector('[data-bypass-effect="35"]').click();
+      if (fields.some(input => !input.hidden)) throw new Error("Bypass left fields visible.");
+    }
+    testResult.textContent = JSON.stringify({ expected, offset });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runRingRigReview() {
   testResult.hidden = false;
   try {
@@ -80288,6 +80405,8 @@ if (selftestMode === "practice-position") {
   void runSourceStereoReview();
 } else if (selftestMode === "source-level") {
   void runSourceLevelReview();
+} else if (selftestMode === "rig-slicer") {
+  void runSlicerRigReview();
 } else if (selftestMode === "rig-ring") {
   void runRingRigReview();
 } else if (selftestMode === "rig-rotary") {
