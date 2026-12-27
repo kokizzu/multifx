@@ -16315,7 +16315,8 @@ function* activeRigParameters(row) {
   }
   const pagedEditor = row?.querySelector('input[data-effect="51"]') ? "#arp-editor" :
     row?.querySelector('input[data-effect="52"]') ? "#mono-editor" :
-    row?.querySelector('input[data-effect="53"]') ? "#note-editor" : null;
+    row?.querySelector('input[data-effect="53"]') ? "#note-editor" :
+    row?.querySelector('input[data-effect="54"]') ? "#grain-editor" : null;
   if (pagedEditor) {
     for (const control of document.querySelector(pagedEditor).querySelectorAll("select, input[type=range]")) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -16727,6 +16728,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 51) showSlicerPage(document.querySelector("#arp-editor .editor-pages button"));
   if (effectIndex === 52) showSlicerPage(document.querySelector("#mono-editor .editor-pages button"));
   if (effectIndex === 53) showSlicerPage(document.querySelector("#note-editor .editor-pages button"));
+  if (effectIndex === 54) showSlicerPage(document.querySelector("#grain-editor .editor-pages button"));
   if (effectIndex === 22) {
     showSlicerPage(document.querySelector("#poly-pitch-editor .editor-pages button"));
     syncPolyPitchEditor();
@@ -26208,18 +26210,35 @@ for (const control of resonantDelayControls) {
 }
 updateResonantDelay();
 
-function updateGrainDelay() {
+function updateGrainDelay(event) {
   const values = grainDelayControls.map((control) => Number(control.value));
+  const changed = values.some((value, i) => value !== DEFAULT_PARAMETERS.grainDelay[i]);
   DEFAULT_PARAMETERS.grainDelay = values;
+  for (const control of grainDelayControls) {
+    const field = activeRigExactValueControls.get(control);
+    if (field) syncActiveRigExactValueEditor(control, field);
+  }
+  // Match GrainDelay::grain_length_for and its integer launch interval.
+  const rate = audioContext?.sampleRate || 48000;
+  const delay = Math.round(values[0] * rate / 1000);
+  const requested = Math.round(values[3] * rate / 1000);
+  const step = Math.fround(2 ** (values[5] / 12));
+  const length = step > 1 ? Math.min(requested, Math.floor((delay - 1) / (step - 1)) + 1) : requested;
+  const interval = Math.max(1, Math.floor(length / values[4]));
+  const ms = frames => Number((frames * 1000 / rate).toFixed(2)) + " ms";
+  const timing = document.querySelector("#grain-timing");
+  timing.classList.toggle("limited", length < requested);
+  timing.textContent = "Grain " + ms(length) + " · starts every " + ms(interval) +
+    (length < requested ? ". Increase Time or lower Pitch for the full " + ms(requested) + "." : "");
   grainDelayControls[0].parentElement.querySelector("output").value = `${Math.round(values[0])} ms`;
   grainDelayControls[1].parentElement.querySelector("output").value = `${Math.round(values[1] * 100)}%`;
   grainDelayControls[2].parentElement.querySelector("output").value = `${Math.round(values[2] * 100)}%`;
   grainDelayControls[3].parentElement.querySelector("output").value = `${Math.round(values[3])} ms`;
-  grainDelayControls[4].parentElement.querySelector("output").value = `${values[4]} grains`;
+  grainDelayControls[4].parentElement.querySelector("output").value = `${values[4]} grain${values[4] === 1 ? "" : "s"}`;
   grainDelayControls[5].parentElement.querySelector("output").value =
     `${values[5] > 0 ? "+" : ""}${values[5]} semitones`;
   grainDelayControls[6].parentElement.querySelector("output").value = `${Math.round(values[6])} ms`;
-  if (workletNode) {
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "grain-delay", value: values });
   }
 }
@@ -80084,6 +80103,92 @@ async function checkRigRepeats(review, repeats, metrics, id, target, latencyFram
   }
 }
 
+async function checkRigLiveBypass({ counts, inputCounts, samples, dry }, id) {
+  const before = Atomics.load(counts, 0);
+  activeRigEffects.querySelector(`[data-bypass-effect="${id}"]`).click();
+  const state = waitForWorkletState("enabled-state", null);
+  workletNode.port.postMessage({ type: "inspect-enabled" });
+  if ((await state).value[id]) throw new Error("Effect stayed on.");
+  const after = Atomics.load(counts, 0);
+  await waitForCapture(counts, after + 8192);
+  await waitForCapture(inputCounts, after + 8192);
+  let error = 0;
+  for (let i = before; i < after + 8192; i += 256) {
+    let power = 0;
+    for (let j = i; j < i + 256; j++) {
+      power += samples[j] ** 2;
+      if (j >= after + 2048) error = Math.max(error, Math.abs(samples[j] - dry[j]));
+    }
+    if (!(power > 0 && Number.isFinite(power))) throw new Error("Invalid bypass block.");
+  }
+  if (!(error < 1e-6)) throw new Error("Guitar did not return " + error);
+  return error;
+}
+
+async function runGrainRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="delay"] input[data-effect="54"]');
+    const defaults = "350,0.25,0.25,80,2,0,0";
+    if (!box || box.checked || DEFAULT_PARAMETERS.grainDelay.join() !== defaults) throw new Error("Grain defaults changed.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="54"]').click();
+    const c = grainDelayControls;
+    if (!rigEditor.contains(c[0]) || document.activeElement !== c[0]) throw new Error("Missing inline grain time.");
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, field, params } = review;
+    const fields = c.map(field);
+    const page = name => {
+      const button = rigEditor.querySelector('[aria-controls="grain-' + name + '"]');
+      if (button.offsetHeight < 44 || button.scrollWidth > button.clientWidth + 1) throw new Error("Grain tab " + name);
+      button.click();
+      if (rigEditor.scrollWidth > rigEditor.clientWidth + 1 || fields.some(input =>
+          !input || (input.offsetWidth && (input.disabled || input.offsetHeight < 44)))) throw new Error("Grain layout " + name);
+    };
+    page("delay");
+    const { metrics } = await checkRigDryMix(review, 54, c[2], "grain-edit", defaults, 2);
+    enter(c[0], "20");
+    enter(c[1], "35");
+    page("texture");
+    enter(c[3], "120");
+    enter(c[4], "4");
+    enter(c[5], "24");
+    enter(c[6], "30");
+    const timing = rigEditor.querySelector("#grain-timing");
+    if (!timing.textContent.includes("6.67 ms") || !timing.textContent.includes("1.67 ms")) throw new Error("Missing grain limit.");
+    enter(c[5], "-7.5");
+    if (!timing.textContent.includes("120 ms") || !timing.textContent.includes("30 ms")) throw new Error("Size did not recover.");
+    page("delay");
+    enter(c[0], "180");
+    const applied = live ? waitForWorkletState("grain-edit", 0.65) : null;
+    enter(c[2], "65");
+    const expected = "180,0.35,0.65,120,4,-7.5,30";
+    await checkRigRepeats(review, applied, metrics, 54, expected);
+    if (live) {
+      const { offset } = await applied;
+      metrics.wetRms = [0, 1].map(channel => {
+        let energy = 0;
+        for (let i = offset + 48000 + channel; i < offset + 96000; i += 2) {
+          energy += (review.samples[i] - 0.35 * review.dry[i]) ** 2;
+        }
+        return Math.sqrt(energy / 24000);
+      });
+      if (!metrics.wetRms.every(rms => rms > 1e-5 && Number.isFinite(rms))) throw new Error("Missing grain audio.");
+      metrics.bypassError = await checkRigLiveBypass(review, 54);
+    } else if (params.has("limit")) {
+      enter(c[0], "20");
+      page("texture");
+      enter(c[5], "24");
+    } else if (params.has("texture")) page("texture");
+    await finishRigAudioReview(review, applied, expected, 54, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runNoteRigReview() {
   testResult.hidden = false;
   try {
@@ -80149,24 +80254,7 @@ async function runNoteRigReview() {
       const hz = crossings * audioContext.sampleRate / 24000;
       const rms = Math.sqrt(energy / 24000);
       if (!(Math.abs(hz - 440) <= 2 && Math.abs(rms - 0.2 * Math.SQRT1_2) < 0.001)) throw new Error("Tone mismatch " + hz + "/" + rms);
-      const before = Atomics.load(counts, 0);
-      activeRigEffects.querySelector('[data-bypass-effect="53"]').click();
-      const state = waitForWorkletState("enabled-state", null);
-      workletNode.port.postMessage({ type: "inspect-enabled" });
-      if ((await state).value[53]) throw new Error("Generator stayed on.");
-      const after = Atomics.load(counts, 0);
-      await waitForCapture(counts, after + 8192);
-      await waitForCapture(review.inputCounts, after + 8192);
-      let error = 0;
-      for (let i = before; i < after + 8192; i += 256) {
-        let power = 0;
-        for (let j = i; j < i + 256; j++) {
-          power += samples[j] ** 2;
-          if (j >= after + 2048) error = Math.max(error, Math.abs(samples[j] - dry[j]));
-        }
-        if (!(power > 0 && Number.isFinite(power))) throw new Error("Invalid bypass block.");
-      }
-      if (!(error < 1e-6)) throw new Error("Guitar did not return " + error);
+      const error = await checkRigLiveBypass(review, 53);
       Object.assign(metrics, { hz, rms, error });
     } else if (params.has("voice")) page("1");
     else if (params.has("all") || params.has("warning")) {
@@ -84908,6 +84996,8 @@ if (selftestMode === "practice-position") {
   });
 } else if (selftestMode === "rig-high-gain") {
   void runHighGainRigReview();
+} else if (selftestMode === "rig-grain") {
+  void runGrainRigReview();
 } else if (selftestMode === "rig-note") {
   void runNoteRigReview();
 } else if (selftestMode === "rig-monosynth") {

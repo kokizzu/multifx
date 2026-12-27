@@ -455,7 +455,9 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .delay-editor .mix-control:has(select) { grid-template-columns: minmax(0, 1fr); }
 .delay-editor select { padding: 0 6px; }
 #poly-pitch-editor [hidden] { display: none; }
-:is(#room-editor, #hall-editor, #plate-editor, #spring-editor, #filtered-editor, #sweep-editor, #dimension-editor, #triple-editor, #fourband-editor, #diatonic-editor, #arp-editor, #mono-editor, #note-editor) .gain-controls { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+:is(#room-editor, #hall-editor, #plate-editor, #spring-editor, #filtered-editor, #sweep-editor, #dimension-editor, #triple-editor, #fourband-editor, #diatonic-editor, #arp-editor, #mono-editor, #note-editor, #grain-editor) .gain-controls { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+#grain-timing { margin: 10px 0 0; color: #8fe2cb; font-size: .9rem; }
+#grain-timing.limited { color: #ffce82; }
 :is(#arp-editor, #mono-editor, #note-editor) [hidden], :is(#arp-editor, #mono-editor, #note-editor) .mix-control:has(select) output { display: none; }
 :is(#arp-editor, #mono-editor, #note-editor) .mix-control:has(select) { grid-template-columns: minmax(0, 1fr); }
 :is(#arp-editor, #mono-editor, #note-editor) .editor-pages button { min-width: 0; padding: 0; }

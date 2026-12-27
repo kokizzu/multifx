@@ -5364,18 +5364,33 @@
           <label class="mix-control" for="stereo-panner-smoothing-ms"><span>Parameter smoothing · project range 0–1,000 ms</span><output id="stereo-panner-smoothing-ms-value" for="stereo-panner-smoothing-ms">10 ms</output><input id="stereo-panner-smoothing-ms" type="range" min="0" max="1000" step="1" value="10"></label>
         </div>
       </div>
-      <div class="effect-parameter-group" aria-label="Grain Delay controls">
-        <h3>Grain Delay · project-authored</h3>
-        <p class="hint">HeadRush Prime firmware v4.1.0 introduced its original Grain Delay, and the current Prime catalog lists it under Delay. Public manufacturer material checked here does not expose this effect’s control ranges or algorithm details. All controls and DSP below are project-authored; they do not claim HeadRush settings or sound parity.</p>
-        <div class="gain-controls">
+      <div class="effect-parameter-group paged-editor" id="grain-editor" aria-label="Grain Delay controls">
+        <h3>Grain Delay</h3>
+        <div class="editor-pages" role="group" aria-label="Grain settings">
+          <button type="button" aria-controls="grain-delay" aria-pressed="true">Delay</button>
+          <button type="button" aria-controls="grain-texture" aria-pressed="false">Texture</button>
+        </div>
+        <div id="grain-delay">
+          <div class="gain-controls">
           <label class="mix-control" for="grain-delay-time"><span>Time</span><output id="grain-delay-time-value" for="grain-delay-time">350 ms</output><input id="grain-delay-time" type="range" min="20" max="2000" step="1" value="350"></label>
-          <label class="mix-control" for="grain-delay-feedback"><span>Feedback</span><output id="grain-delay-feedback-value" for="grain-delay-feedback">25%</output><input id="grain-delay-feedback" type="range" min="0" max="0.9" step="0.01" value="0.25"></label>
-          <label class="mix-control" for="grain-delay-mix"><span>Mix</span><output id="grain-delay-mix-value" for="grain-delay-mix">25%</output><input id="grain-delay-mix" type="range" min="0" max="1" step="0.01" value="0.25"></label>
+          <label class="mix-control" for="grain-delay-feedback"><span>Feedback</span><output id="grain-delay-feedback-value" for="grain-delay-feedback">25%</output><input id="grain-delay-feedback" data-exact-scale="100" type="range" min="0" max="0.9" step="0.01" value="0.25"></label>
+          <label class="mix-control" for="grain-delay-mix"><span>Mix</span><output id="grain-delay-mix-value" for="grain-delay-mix">25%</output><input id="grain-delay-mix" data-exact-scale="100" type="range" min="0" max="1" step="0.01" value="0.25"></label>
+          </div>
+          <p class="hint">Time sets the base delay. Use Texture to shift the pitch and spread out the repeats.</p>
+        </div>
+        <div id="grain-texture" hidden>
+          <div class="gain-controls">
           <label class="mix-control" for="grain-delay-size"><span>Grain size</span><output id="grain-delay-size-value" for="grain-delay-size">80 ms</output><input id="grain-delay-size" type="range" min="10" max="250" step="1" value="80"></label>
           <label class="mix-control" for="grain-delay-overlap"><span>Overlap</span><output id="grain-delay-overlap-value" for="grain-delay-overlap">2 grains</output><input id="grain-delay-overlap" type="range" min="1" max="4" step="1" value="2"></label>
           <label class="mix-control" for="grain-delay-pitch"><span>Pitch</span><output id="grain-delay-pitch-value" for="grain-delay-pitch">0 semitones</output><input id="grain-delay-pitch" type="range" min="-24" max="24" step="0.5" value="0"></label>
           <label class="mix-control" for="grain-delay-spray"><span>Spray</span><output id="grain-delay-spray-value" for="grain-delay-spray">0 ms</output><input id="grain-delay-spray" type="range" min="0" max="100" step="1" value="0"></label>
+          </div>
+          <p class="hint">Spray adds a random delay to each grain, up to the selected time.</p>
         </div>
+        <p id="grain-timing"></p>
+        <details><summary>About this effect</summary>
+          <p class="hint">HeadRush Prime firmware v4.1.0 introduced its original Grain Delay, and the current Prime catalog lists it under Delay. Public manufacturer material checked here does not expose this effect’s control ranges or algorithm details. All controls and DSP here are project-authored; they do not claim HeadRush settings or sound parity.</p>
+        </details>
       </div>
       <div class="effect-parameter-group" aria-label="Pitch Feedback Delay controls">
         <h3>Pitch Feedback Delay · project-authored</h3>

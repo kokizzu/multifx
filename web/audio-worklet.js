@@ -1935,6 +1935,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       return;
     }
     this.module._tf_chain_set_grain_delay(this.chain, ...values);
+    return true;
   }
 
   configurePitchFeedbackDelay(values) {
@@ -6575,7 +6576,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     } else if (message.type === "resonant-delay" && this.ready) {
       this.configureResonantDelay(message.value);
     } else if (message.type === "grain-delay" && this.ready) {
-      this.configureGrainDelay(message.value);
+      if (this.configureGrainDelay(message.value) && this.captureControl) this.port.postMessage({
+        type: "grain-edit", value: message.value[2], settings: message.value, offset: this.captureOffset,
+      });
     } else if (message.type === "pitch-feedback-delay" && this.ready) {
       this.configurePitchFeedbackDelay(message.value);
     } else if (message.type === "chromatic-pitch-delay" && this.ready) {

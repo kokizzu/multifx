@@ -9,6 +9,10 @@ test-pitch-arpeggiator:
 test-filtered-delay:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_filtered_delay_tests --test-filter '^tabletfx_filtered_delay_tests$$' --verbose
 
+.PHONY: test-grain-delay
+test-grain-delay:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_grain_delay_tests --test-filter '^tabletfx_grain_delay_tests$$' --verbose
+
 .PHONY: test-sweep-delay
 test-sweep-delay:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_sweep_delay_tests --test-filter '^tabletfx_sweep_delay_tests$$' --verbose
