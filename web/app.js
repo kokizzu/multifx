@@ -16339,7 +16339,8 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="84"]') ? "#tape-editor" :
     row?.querySelector('input[data-effect="85"]') ? "#ofuzz-editor" :
     row?.querySelector('input[data-effect="86"]') ? "#xvr-editor" :
-    row?.querySelector('input[data-effect="87"]') ? "#ash-editor" : null;
+    row?.querySelector('input[data-effect="87"]') ? "#ash-editor" :
+    row?.querySelector('input[data-effect="90"]') ? "#pan-editor" : null;
   if (pagedEditor) {
     for (const control of document.querySelector(pagedEditor).querySelectorAll("select, input[type=range]")) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -16582,7 +16583,7 @@ function renderActiveRigExactValueEditors(row) {
     )}`);
     editor.title = editor.getAttribute("aria-label");
     editor.hidden = false;
-    if (control.closest("#tzf-editor, #rotary-editor, #ring-editor, #slicer-editor, #step-filter-editor")) editor.disabled = control.disabled;
+    if (control.closest("#pan-editor, #tzf-editor, #rotary-editor, #ring-editor, #slicer-editor, #step-filter-editor")) editor.disabled = control.disabled;
     label.classList.add("has-exact-value");
     syncActiveRigExactValueEditor(control, editor);
   }
@@ -16772,6 +16773,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 84) showSlicerPage(document.querySelector("#tape-editor .editor-pages button"));
   if (effectIndex === 86) showSlicerPage(document.querySelector("#xvr-editor .editor-pages button"));
   if (effectIndex === 87) showSlicerPage(document.querySelector("#ash-editor .editor-pages button"));
+  if (effectIndex === 90) showSlicerPage(document.querySelector("#pan-editor .editor-pages button"));
   if (effectIndex === 22) {
     showSlicerPage(document.querySelector("#poly-pitch-editor .editor-pages button"));
     syncPolyPitchEditor();
@@ -17777,7 +17779,7 @@ function updateAutoPanOptions(event) {
   }
 }
 
-function updateStereoPannerOptions() {
+function updateStereoPannerOptions(event) {
   const values = [
     Number(stereoPannerControls[0].value),
     Number(stereoPannerControls[1].value),
@@ -17794,6 +17796,7 @@ function updateStereoPannerOptions() {
     Number(stereoPannerControls[12].value),
     Number(stereoPannerControls[13].value),
   ];
+  const changed = values.some((value, index) => value !== DEFAULT_PARAMETERS.stereoPanner[index]);
   DEFAULT_PARAMETERS.stereoPanner = values;
   stereoPannerControls[0].parentElement.querySelector("output").value =
     `${values[0].toFixed(2)} Hz`;
@@ -17809,10 +17812,18 @@ function updateStereoPannerOptions() {
     `${values[11].toFixed(1)} dB`;
   stereoPannerControls[13].parentElement.querySelector("output").value =
     `${Math.round(values[13])} ms`;
+  stereoPannerControls[0].disabled = values[3] !== 0;
   stereoPannerControls[4].disabled = values[3] === 0;
   stereoPannerControls[5].disabled = values[3] === 0;
   stereoPannerControls[10].disabled = values[2] === 10;
-  if (workletNode) {
+  for (const index of [0, 4, 10]) {
+    const field = activeRigExactValueControls.get(stereoPannerControls[index]);
+    if (field) field.disabled = stereoPannerControls[index].disabled;
+  }
+  const timing = values[3] ? values[4] + " BPM · " + stereoPannerControls[5].selectedOptions[0].text : values[0].toFixed(2) + " Hz";
+  const motion = !values[1] ? "No motion" : values[2] === 10 ? "Quieter pans wider" : values[1] + "% width";
+  document.getElementById("pan-status").textContent = timing + " · " + motion;
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "stereo-panner", value: values });
   }
 }
@@ -82780,6 +82791,73 @@ async function runAshRigReview() {
   }
 }
 
+async function runPanRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="modulation"] input[data-effect="90"]');
+    const c = stereoPannerControls;
+    if (!box || box.checked || DEFAULT_PARAMETERS.stereoPanner.join() !== "0.5,100,0,0,120,5,50,50,180,0,0,0,0,10")
+      throw new Error("Stereo Panner defaults.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="90"]').click();
+    if (!rigEditor.contains(c[0]) || document.activeElement !== c[0]) throw new Error("Missing inline Stereo Panner.");
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, field, params, dry, samples } = review;
+    const fields = c.filter(control => control.type === "range").map(field);
+    const page = name => {
+      const button = rigEditor.querySelector('[aria-controls="pan-' + name + '"]');
+      button.click();
+      if (button.offsetHeight < 44 || fields.some(f => !f || (f.offsetWidth && f.offsetHeight < 44)) ||
+          rigEditor.scrollWidth > rigEditor.clientWidth + 1) throw new Error("Panner layout " + name);
+      for (const panel of rigEditor.querySelectorAll("#pan-editor .gain-controls")) {
+        if (Boolean(panel.offsetWidth) !== (panel.id === "pan-" + name)) throw new Error("Overlapping pan pages.");
+      }
+    };
+    page("time");
+    if (!field(c[4]).disabled || !c[5].disabled) throw new Error("Free tempo controls.");
+    enter(c[0], "1.25");
+    c[3].click();
+    if (!field(c[0]).disabled || field(c[4]).disabled || c[5].disabled) throw new Error("Synced tempo controls.");
+    enter(c[4], "90");
+    page("wave");
+    c[2].value = "10";
+    c[2].dispatchEvent(new Event("change", { bubbles: true }));
+    enter(c[6], "35");
+    enter(c[7], "60");
+    enter(c[8], "90");
+    page("motion");
+    if (!field(c[10]).disabled) throw new Error("Envelope ducking still editable.");
+    enter(c[1], "0");
+    enter(c[9], "-20");
+    page("mix");
+    enter(c[11], "-3");
+    enter(c[13], "0");
+    const applied = live ? waitForWorkletState("pan-edit", 60) : null;
+    enter(c[12], "60");
+    const expected = "1.25,0,10,1,90,5,35,60,90,-20,0,-3,60,0";
+    if (DEFAULT_PARAMETERS.stereoPanner.join() !== expected) throw new Error("Panner units.");
+    const metrics = {};
+    await checkRigRepeats(review, applied, metrics, 90, expected);
+    if (live) {
+      const { offset } = await applied;
+      const errors = [0, 0];
+      for (const channel of [0, 1]) {
+        const gain = 10 ** (-3 / 20) * Math.sqrt(channel ? 1.6 : 0.4);
+        for (let i = offset + 4096 + channel; i < offset + 96000; i += 2)
+          errors[channel] = Math.max(errors[channel], Math.abs(samples[i] - dry[i] * gain));
+      }
+      if (!errors.every(error => error < 0.00001)) throw new Error("Panner routing " + errors);
+      Object.assign(metrics, { errors, bytes: effectMemory[90], bypass: await checkRigLiveBypass(review, 90) });
+    } else if (!params.has("mix")) page(params.has("wave") ? "wave" : params.has("motion") ? "motion" : "time");
+    await finishRigAudioReview(review, applied, expected, 90, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -88663,6 +88741,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-pan") {
+  void runPanRigReview();
 } else if (selftestMode === "rig-ash") {
   void runAshRigReview();
 } else if (selftestMode === "rig-xvr") {
