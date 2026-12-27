@@ -5534,6 +5534,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       });
     } else if (message.type === "output-gain" && this.ready) {
       this.module._tf_chain_ramp_output_gain(this.chain, Number(message.value));
+      if (this.captureControl) {
+        this.port.postMessage({ type: "rig-output-edit", value: message.value, settings: [message.value], offset: this.captureOffset });
+      }
     } else if (message.type === "output-dsp" && this.ready) {
       const accepted = configureOutputDsp(
         this.module, this.chain, message.value,

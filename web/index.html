@@ -49,6 +49,7 @@
         <output id="output-gain-value" for="output-gain-db">0.0 dB</output>
         <input id="output-gain-db" type="range" min="-24" max="12" step="0.5" value="0" aria-describedby="output-route-help">
       </label>
+      <p id="output-bypass-note" class="hint" hidden>Bypassed at 0 dB. Restore the level shown above? <button type="button" class="button" id="enable-output-level">Restore level</button></p>
       <p id="output-route-help" class="hint" data-locale-key="audio.source.playHelp">Choose speakers or headphones in your system sound settings. Play sends the file through the enabled effects.</p>
       <div class="transport" aria-label="Playback controls" data-locale-aria-label="audio.source.playbackControls">
         <button id="play-button" class="button button-primary" type="button" disabled data-locale-key="audio.playProcessed">Play processed chain</button>
@@ -2733,6 +2734,15 @@
           <label class="mix-control" for="vibratone-sensitivity"><span>Sensitivity · project threshold control</span><output>50%</output><input id="vibratone-sensitivity" type="range" min="0" max="100" step="1" value="50"></label>
           <label class="mix-control" for="vibratone-dynamics-switch"><span>Dynamics Switch · project input-envelope mode</span><output>Off</output><input id="vibratone-dynamics-switch" type="checkbox"></label>
         </div>
+      </div>
+      <div class="effect-parameter-group" id="rig-output-editor" aria-label="Global output">
+        <h3>Global output</h3>
+        <label class="mix-control" for="rig-output-db">
+          <span data-locale-key="audio.source.outputLevel">Output level</span>
+          <output id="rig-output-value" for="rig-output-db">0.0 dB</output>
+          <input id="rig-output-db" type="range" min="-24" max="12" step="0.5" value="0" aria-describedby="rig-output-help">
+        </label>
+        <p class="hint" id="rig-output-help">Shared with Source across presets. Bypass returns this stage to 0 dB.</p>
       </div>
       <div class="effect-parameter-group" id="global-route" aria-label="Global route controls">
         <h3>Global route controls</h3>

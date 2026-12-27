@@ -2664,6 +2664,16 @@ inputGateThreshold.value = String(DEFAULT_PARAMETERS.inputGateThresholdDb);
 inputGateThresholdValue.value = `${Number(DEFAULT_PARAMETERS.inputGateThresholdDb).toFixed(1)} dBFS`;
 outputGain.value = String(DEFAULT_PARAMETERS.outputGainDb);
 outputGainValue.value = `${Number(DEFAULT_PARAMETERS.outputGainDb).toFixed(1)} dB`;
+const outputLevelBlock = effectsList.querySelector('input[data-effect="94"]');
+const rigOutputGain = document.getElementById("rig-output-db");
+const rigOutputValue = document.getElementById("rig-output-value");
+function syncRigOutput() {
+  rigOutputGain.value = outputGain.value;
+  rigOutputValue.value = outputGainValue.value;
+  const field = activeRigExactValueControls.get(rigOutputGain);
+  if (field) syncActiveRigExactValueEditor(rigOutputGain, field);
+}
+syncRigOutput();
 const outputModulationEnabled = document.querySelector("#output-modulation-enabled");
 const outputModulationType = document.querySelector("#output-modulation-type");
 const outputModulationRate = document.querySelector("#output-modulation-rate");
@@ -16348,7 +16358,8 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="90"]') ? "#pan-editor" :
     row?.querySelector('input[data-effect="91"]') ? "#hold-editor" :
     row?.querySelector('input[data-effect="92"]') ? "#sfd-editor" :
-    row?.querySelector('input[data-effect="93"]') ? "#vp-editor" : null;
+    row?.querySelector('input[data-effect="93"]') ? "#vp-editor" :
+    row?.querySelector('input[data-effect="94"]') ? "#rig-output-editor" : null;
   if (pagedEditor) {
     for (const control of document.querySelector(pagedEditor).querySelectorAll("select, input[type=range]")) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -16632,6 +16643,9 @@ rigEditorBypass.addEventListener("click", () => {
 
 function renderActiveRigOverview() {
   if (!activeRigCount || !activeRigEffects) return;
+  outputGain.disabled = !outputLevelBlock.checked;
+  document.getElementById("output-bypass-note").hidden = outputLevelBlock.checked;
+  document.getElementById("enable-output-level").disabled = outputLevelBlock.disabled || rigChangeBusy || rigChangePreview !== null;
   const enabledRows = [...effectsList.querySelectorAll(".effect-row")].filter((row) => {
     const enabled = row.querySelector("input[data-effect]")?.checked ?? false;
     row.classList.toggle("is-enabled", enabled);
@@ -23267,9 +23281,19 @@ outputGain.addEventListener("input", () => {
   const value = Number(outputGain.value);
   DEFAULT_PARAMETERS.outputGainDb = value;
   outputGainValue.value = `${value.toFixed(1)} dB`;
+  syncRigOutput();
   if (workletNode) workletNode.port.postMessage({ type: "output-gain", value });
 });
 outputGain.addEventListener("change", persistGlobalRouteSettings);
+rigOutputGain.addEventListener("input", () => {
+  outputGain.value = rigOutputGain.value;
+  outputGain.dispatchEvent(new Event("input", { bubbles: true }));
+});
+rigOutputGain.addEventListener("change", persistGlobalRouteSettings);
+document.getElementById("enable-output-level").addEventListener("click", () => {
+  if (!outputLevelBlock.checked) outputLevelBlock.click();
+  outputGain.focus({ preventScroll: true });
+});
 
 function setOutputDspUi(settings, post = false) {
   const next = parseBrowserOutputDspSettings(settings);
@@ -83147,6 +83171,69 @@ async function runVpRigReview() {
   }
 }
 
+async function runOutgainRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="utility"] input[data-effect="94"]');
+    const level = document.getElementById("rig-output-db");
+    const focus = () => activeRigEffects.querySelector('[data-focus-effect="94"]').click();
+    if (!box?.checked || outputGain.value !== "0") throw new Error("Output defaults.");
+    focus();
+    if (!level || !rigEditor.contains(level) || document.activeElement !== level) throw new Error("Missing inline Output level.");
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, field, params, dry, samples } = review;
+    const exact = field(level);
+    if (!outputGain.closest("#source-panel") || exact.offsetHeight < 44 ||
+        rigEditor.scrollWidth > rigEditor.clientWidth + 1) throw new Error("Output layout.");
+    const check = db => {
+      if ([outputGain, level, exact].some(input => Number(input.value) !== db) ||
+          outputGainValue.value !== db.toFixed(1) + " dB" ||
+          document.getElementById("rig-output-value").value !== outputGainValue.value ||
+          DEFAULT_PARAMETERS.outputGainDb !== db) throw new Error("Output views disagree at " + db);
+    };
+    const applied = live ? waitForWorkletState("rig-output-edit", -9.5) : null;
+    enter(level, "-9.5");
+    check(-9.5);
+    if (readGlobalRouteSettings().outputGainDb !== -9.5) throw new Error("Global output was not saved.");
+    const metrics = {};
+    await checkRigRepeats(review, applied, metrics, 94, "-9.5");
+    if (live) {
+      const { offset } = await applied;
+      const target = 10 ** (-9.5 / 20);
+      let error = 0;
+      for (let i = 0; i < 96000; i++) {
+        const gain = 1 + (target - 1) * Math.min(1, (Math.floor(i / 2) + 1) / 480);
+        error = Math.max(error, Math.abs(samples[offset + i] - dry[offset + i] * gain));
+      }
+      if (!(error < 1e-5)) throw new Error("Unexpected gain ramp " + error);
+      Object.assign(metrics, { error, bytes: effectMemory[94], bypass: await checkRigLiveBypass(review, 94) });
+      if (!outputGain.disabled || document.getElementById("output-bypass-note").hidden ||
+          !document.getElementById("output-bypass-note").textContent.includes("0 dB"))
+        throw new Error("Source does not reflect bypass.");
+      document.getElementById("enable-output-level").click();
+      if (outputGain.disabled || !document.getElementById("output-bypass-note").hidden ||
+          document.activeElement !== outputGain) throw new Error("Source stayed bypassed.");
+      focus();
+      check(-9.5);
+    }
+    outputGain.value = "-3";
+    outputGain.dispatchEvent(new Event("input", { bubbles: true }));
+    check(-3);
+    enter(level, params.has("boost") ? "20" : params.has("cut") ? "-30" : params.has("unity") ? "0" : "-9.5");
+    check(params.has("boost") ? 12 : params.has("cut") ? -24 : params.has("unity") ? 0 : -9.5);
+    if (!live && params.has("bypass")) {
+      rigEditorBypass.click();
+      document.getElementById("source-panel").scrollIntoView({ behavior: "instant" });
+    }
+    await finishRigAudioReview(review, applied, "-9.5", 94, [exact]);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -89030,6 +89117,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-outgain") {
+  void runOutgainRigReview();
 } else if (selftestMode === "rig-vp") {
   void runVpRigReview();
 } else if (selftestMode === "rig-sfd") {

@@ -148,6 +148,9 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .source-panel > .file-picker:focus-within, .source-output input:focus-visible,
 .source-panel > .transport button:focus-visible { outline: 3px solid #8fe8d1; outline-offset: 3px; }
 .source-panel .source-output { margin-top: 12px; font-size: .9rem; }
+#output-bypass-note:not([hidden]) { display: flex; align-items: center; gap: 12px; }
+#enable-output-level { min-height: 44px; flex-shrink: 0; }
+#rig-output-editor .mix-control { max-width: 42rem; }
 .source-panel .source-output input { width: 100%; margin: 0; min-height: 32px; }
 #output-route-help { margin: 0; }
 .mix-control select { grid-column: 1 / span 2; min-height: 30px; color: #e7edf4; background: #111821; border: 1px solid #344354; border-radius: 7px; }
