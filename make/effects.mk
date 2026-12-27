@@ -127,6 +127,10 @@ web-test-chamber-reverb: test-chamber-reverb web-build
 bench-chamber-reverb:
 	$(PYTHON) scripts/run_cmake.py bench-chamber-reverb
 
+.PHONY: test-cloud-reverb
+test-cloud-reverb:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_cloud_reverb_tests --test-filter '^tabletfx_cloud_reverb_tests$$'
+
 .PHONY: test-celestial-reverb web-test-celestial-reverb bench-celestial-reverb
 test-celestial-reverb:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_celestial_reverb_tests --test-filter '^tabletfx_celestial_reverb_tests$$'

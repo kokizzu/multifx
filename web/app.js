@@ -16327,7 +16327,8 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="75"]') ? "#rhythm-editor" :
     row?.querySelector('input[data-effect="76"]') ? "#plex-editor" :
     row?.querySelector('input[data-effect="77"]') ? "#celestial-editor" :
-    row?.querySelector('input[data-effect="78"]') ? "#tri-editor" : null;
+    row?.querySelector('input[data-effect="78"]') ? "#tri-editor" :
+    row?.querySelector('input[data-effect="79"]') ? "#cloud-editor" : null;
   if (pagedEditor) {
     for (const control of document.querySelector(pagedEditor).querySelectorAll("select, input[type=range]")) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -16754,6 +16755,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 76) showSlicerPage(document.querySelector("#plex-editor .editor-pages button"));
   if (effectIndex === 77) showSlicerPage(document.querySelector("#celestial-editor .editor-pages button"));
   if (effectIndex === 78) showSlicerPage(document.querySelector("#tri-editor .editor-pages button"));
+  if (effectIndex === 79) showSlicerPage(document.querySelector("#cloud-editor .editor-pages button"));
   if (effectIndex === 22) {
     showSlicerPage(document.querySelector("#poly-pitch-editor .editor-pages button"));
     syncPolyPitchEditor();
@@ -27077,7 +27079,7 @@ for (const control of celestialReverbControls) {
 }
 updateCelestialReverb();
 
-function updateCloudReverb() {
+function updateCloudReverb(event) {
   const values = [
     Number(cloudReverbControls[0].value) / 100,
     Number(cloudReverbControls[1].value) / 100,
@@ -27089,7 +27091,16 @@ function updateCloudReverb() {
     Number(cloudReverbControls[7].value) / 100,
     Number(cloudReverbControls[8].checked),
   ];
+  const changed = values.some((value, i) => value !== DEFAULT_PARAMETERS.cloudReverb[i]);
   DEFAULT_PARAMETERS.cloudReverb = values;
+  cloudReverbControls[6].parentElement.hidden = values[7] === 0;
+  const hint = document.getElementById("cloud-paused");
+  hint.hidden = values[7] !== 0;
+  if (!hint.hidden) hint.textContent = "Raise Depth to resume modulation at " + values[6].toFixed(2) + " Hz.";
+  const motion = values[7] ? "±" + (values[7] * 4).toFixed(2) + " ms at " + values[6].toFixed(2) + " Hz" : "Modulation off";
+  document.getElementById("cloud-status").textContent =
+    (values[0] ? Math.round(values[0] * 100) + "% wet" : "Dry only") +
+    " · " + motion + (values[8] ? " · Keep tails" : " · Cut tails");
   const formats = [
     (value) => `${Math.round(value * 100)}%`,
     (value) => `${Math.round(value * 100)}%`,
@@ -27104,7 +27115,7 @@ function updateCloudReverb() {
   cloudReverbControls.forEach((control, index) => {
     control.parentElement.querySelector("output").value = formats[index](values[index]);
   });
-  if (workletNode) {
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "cloud-reverb", value: values });
   }
 }
@@ -81777,6 +81788,30 @@ async function runPlexRigReview() {
   }
 }
 
+async function checkRigReverbTail(review, applied, metrics, id, message, mix, spillover) {
+  const { offset } = await applied;
+  let minEnergy = Infinity;
+  for (let i = offset; i < offset + 96000; i += 256) {
+    let energy = 0;
+    for (let j = i; j < i + 256; j++) energy += review.samples[j] ** 2;
+    if (!Number.isFinite(energy) || energy <= 0) throw new Error("Invalid reverb wet block.");
+    minEnergy = Math.min(minEnergy, energy);
+  }
+  metrics.minBlockRms = Math.sqrt(minEnergy / 256);
+  metrics.tailPeak = await checkRigLiveBypass(review, id, true);
+  // Exercise the underlying spillover control after bypass closes the inline panel.
+  const cleared = waitForWorkletState(message, mix);
+  spillover.click();
+  const { offset: start, settings } = await cleared;
+  if (settings.at(-1) !== 0) throw new Error("Spillover stayed enabled.");
+  await waitForCapture(review.counts, start + 16384);
+  await waitForCapture(review.inputCounts, start + 16384);
+  let error = 0;
+  for (let i = start + 8192; i < start + 16384; i++) error = Math.max(error, Math.abs(review.dry[i] - review.samples[i]));
+  if (!(error < 1e-6)) throw new Error("Tail did not clear " + error);
+  metrics.clearedError = error;
+}
+
 async function runCelestialRigReview() {
   testResult.hidden = false;
   try {
@@ -81823,27 +81858,7 @@ async function runCelestialRigReview() {
     if (DEFAULT_PARAMETERS.celestialReverb.join() !== expected) throw new Error("Celestial settings.");
     await checkRigRepeats(review, applied, metrics, 77, expected);
     if (live) {
-      const { offset } = await applied;
-      let minEnergy = Infinity;
-      for (let i = offset; i < offset + 96000; i += 256) {
-        let energy = 0;
-        for (let j = i; j < i + 256; j++) energy += review.samples[j] ** 2;
-        if (!Number.isFinite(energy) || energy <= 0) throw new Error("Invalid Celestial wet block.");
-        minEnergy = Math.min(minEnergy, energy);
-      }
-      metrics.minBlockRms = Math.sqrt(minEnergy / 256);
-      metrics.tailPeak = await checkRigLiveBypass(review, 77, true);
-      // Exercise the underlying spillover control after bypass closes the inline panel.
-      const cleared = waitForWorkletState("celestial-edit", 0.55);
-      c[7].click();
-      const { offset: start, settings } = await cleared;
-      if (settings[7] !== 0) throw new Error("Spillover stayed enabled.");
-      await waitForCapture(review.counts, start + 16384);
-      await waitForCapture(review.inputCounts, start + 16384);
-      let error = 0;
-      for (let i = start + 8192; i < start + 16384; i++) error = Math.max(error, Math.abs(review.dry[i] - review.samples[i]));
-      if (!(error < 1e-6)) throw new Error("Tail did not clear " + error);
-      metrics.clearedError = error;
+      await checkRigReverbTail(review, applied, metrics, 77, "celestial-edit", 0.55, c[7]);
     } else if (!params.has("mix")) {
       page("pitch");
       if (params.has("unison") || params.has("half")) {
@@ -81960,6 +81975,66 @@ async function runTriRigReview() {
       if (params.has("off")) choose(c[22], "7");
     }
     await finishRigAudioReview(review, applied, expected, 78, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
+async function runCloudRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="reverb"] input[data-effect="79"]');
+    const defaults = "0.25,0.5,7,0.8,9000,80,0.3,0.15,0";
+    if (!box || box.checked || DEFAULT_PARAMETERS.cloudReverb.join() !== defaults) throw new Error("Cloud defaults changed.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="79"]').click();
+    const c = cloudReverbControls;
+    if (!rigEditor.contains(c[0]) || document.activeElement !== c[0]) throw new Error("Missing inline Cloud mix.");
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, field, params } = review;
+    const fields = c.slice(0, 8).map(field);
+    const status = document.getElementById("cloud-status");
+    const page = name => {
+      const button = rigEditor.querySelector('[aria-controls="cloud-' + name + '"]');
+      button.click();
+      if (button.offsetHeight < 44 || rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+          fields.some(input => !input || (input.offsetWidth && input.offsetHeight < 44))) throw new Error("Cloud layout " + name);
+    };
+    page("mix");
+    const { metrics } = await checkRigDryMix(review, 79, c[0], "cloud-edit", defaults, 0);
+    if (!status.textContent.includes("Dry only")) throw new Error("Zero Mix warning.");
+    enter(c[2], "11.3");
+    enter(c[3], "72");
+    c[8].click();
+    page("tone");
+    enter(c[1], "63");
+    enter(c[4], "7249");
+    enter(c[5], "150");
+    if (fields[4].value !== "7200") throw new Error("High Damp step.");
+    page("motion");
+    enter(c[6], "0.85");
+    const width = c[7].offsetWidth;
+    enter(c[7], "0");
+    if (fields[6].offsetWidth || !status.textContent.includes("Modulation off")) throw new Error("Depth zero.");
+    if (width !== c[7].offsetWidth) throw new Error("Depth slider moved at zero.");
+    enter(c[7], "36");
+    if (fields[6].value !== "0.85" || !status.textContent.includes("±1.44 ms")) throw new Error("Modulation restore.");
+    page("mix");
+    const applied = live ? waitForWorkletState("cloud-edit", 0.55) : null;
+    enter(c[0], "55");
+    const expected = "0.55,0.63,11.3,0.72,7200,150,0.85,0.36,1";
+    if (DEFAULT_PARAMETERS.cloudReverb.join() !== expected) throw new Error("Cloud settings.");
+    await checkRigRepeats(review, applied, metrics, 79, expected);
+    if (live) await checkRigReverbTail(review, applied, metrics, 79, "cloud-edit", 0.55, c[8]);
+    else if (params.has("tone")) page("tone");
+    else if (!params.has("mix")) {
+      page("motion");
+      if (params.has("off")) enter(c[7], "0");
+    }
+    await finishRigAudioReview(review, applied, expected, 79, fields, true);
     if (live) testResult.textContent = JSON.stringify(metrics);
   } catch (error) {
     testResult.dataset.status = "failed";
@@ -87844,6 +87919,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-cloud") {
+  void runCloudRigReview();
 } else if (selftestMode === "rig-tri") {
   void runTriRigReview();
 } else if (selftestMode === "rig-celestial") {

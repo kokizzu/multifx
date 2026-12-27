@@ -1999,11 +1999,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     if (!this.module || !this.chain || !Array.isArray(values) || values.length !== 9) {
       return;
     }
-    const pointer = this.module._malloc(values.length * Float32Array.BYTES_PER_ELEMENT);
-    if (!pointer) return;
-    this.module.HEAPF32.set(values, pointer >>> 2);
-    this.module._tf_chain_set_cloud_reverb(this.chain, pointer);
-    this.module._free(pointer);
+    this.cloudBuffer ||= this.module._malloc(9 * Float32Array.BYTES_PER_ELEMENT);
+    if (!this.cloudBuffer) throw new Error("Could not allocate Cloud settings.");
+    this.module.HEAPF32.set(values, this.cloudBuffer >>> 2);
+    this.module._tf_chain_set_cloud_reverb(this.chain, this.cloudBuffer);
   }
 
   configureMercatorDistortion(values) {
@@ -3572,6 +3571,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     if (message.type === "dispose") {
       this.active = false;
       this.disposed = true;
+      if (this.cloudBuffer) {
+        this.module._free(this.cloudBuffer);
+        this.cloudBuffer = 0;
+      }
       if (this.triBuffer) {
         this.module._free(this.triBuffer);
         this.triBuffer = 0;
@@ -6672,6 +6675,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       }
     } else if (message.type === "cloud-reverb" && this.ready) {
       this.configureCloudReverb(message.value);
+      if (this.captureControl) {
+        this.port.postMessage({ type: "cloud-edit", value: message.value[0], settings: message.value, offset: this.captureOffset });
+      }
     } else if (message.type === "mercator-distortion" && this.ready) {
       this.configureMercatorDistortion(message.value);
     } else if (message.type === "manual-thru-zero-flanger" && this.ready) {

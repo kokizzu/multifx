@@ -2496,20 +2496,34 @@
         <p class="hint">Fender's <a href="https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf" target="_blank" rel="noreferrer">Tone Master Pro Model Guide v1.1.100</a> lists Mix, Decay, Pitch 1, Pitch 2, Pitch Decay, High Cut, Blend, and Spillover. The guide does not establish your unit’s installed firmware. The manual publishes no numeric ranges or DSP topology. TabletFX supplies its own ranges, defaults, plate network, and pitch-feedback behavior; this does not emulate Fender DSP or claim sound parity. Spillover preserves this block’s tail on bypass only.</p>
         </details>
       </div>
-      <div class="effect-parameter-group" aria-label="Cloud reverb controls">
-        <h3>Cloud Reverb · project-authored modulated reverb</h3>
-        <p class="hint">Fender's <a href="https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf" target="_blank" rel="noreferrer">Tone Master Pro Model Guide v1.1.100</a> (p. 55) lists Mix, Tone, Decay, Diffuse, High Damp, Low Damp, Rate, Depth, and Spillover; it describes pitch modulation but does not publish numeric ranges, defaults, a modulation waveform, or DSP topology. Fender's current checked firmware history lists v1.8.85 (2026-11-18) and records a High Damp increment change in v1.2.56; that does not identify firmware installed on any unit. TabletFX uses project-selected controls, bounds, defaults, and modulation DSP, not Fender settings or algorithm parity. Spillover keeps this block's tail on bypass only; preset/rig spillover is not implemented.</p>
-        <div class="gain-controls">
+      <div id="cloud-editor" class="effect-parameter-group paged-editor" aria-label="Cloud reverb controls">
+        <h3>Cloud Reverb</h3>
+        <p id="cloud-status" role="status"></p>
+        <div class="editor-pages" role="group" aria-label="Cloud settings">
+          <button type="button" aria-controls="cloud-mix" aria-pressed="true">Mix &amp; decay</button>
+          <button type="button" aria-controls="cloud-tone" aria-pressed="false">Tone</button>
+          <button type="button" aria-controls="cloud-motion" aria-pressed="false">Motion</button>
+        </div>
+        <div class="gain-controls" id="cloud-mix">
           <label class="mix-control" for="cloud-reverb-mix"><span>Mix</span><output id="cloud-reverb-mix-value" for="cloud-reverb-mix">25%</output><input id="cloud-reverb-mix" type="range" min="0" max="100" step="1" value="25"></label>
-          <label class="mix-control" for="cloud-reverb-tone"><span>Tone</span><output id="cloud-reverb-tone-value" for="cloud-reverb-tone">50%</output><input id="cloud-reverb-tone" type="range" min="0" max="100" step="1" value="50"></label>
           <label class="mix-control" for="cloud-reverb-decay"><span>Decay</span><output id="cloud-reverb-decay-value" for="cloud-reverb-decay">7.00 s</output><input id="cloud-reverb-decay" type="range" min="0.2" max="20" step="0.1" value="7"></label>
           <label class="mix-control" for="cloud-reverb-diffusion"><span>Diffuse</span><output id="cloud-reverb-diffusion-value" for="cloud-reverb-diffusion">80%</output><input id="cloud-reverb-diffusion" type="range" min="0" max="100" step="1" value="80"></label>
-          <label class="mix-control" for="cloud-reverb-high-damp"><span>High Damp</span><output id="cloud-reverb-high-damp-value" for="cloud-reverb-high-damp">9000 Hz</output><input id="cloud-reverb-high-damp" type="range" min="1000" max="20000" step="100" value="9000"></label>
-          <label class="mix-control" for="cloud-reverb-low-damp"><span>Low Damp</span><output id="cloud-reverb-low-damp-value" for="cloud-reverb-low-damp">80 Hz</output><input id="cloud-reverb-low-damp" type="range" min="20" max="1000" step="10" value="80"></label>
-          <label class="mix-control" for="cloud-reverb-modulation-rate"><span>Rate</span><output id="cloud-reverb-modulation-rate-value" for="cloud-reverb-modulation-rate">0.30 Hz</output><input id="cloud-reverb-modulation-rate" type="range" min="0.05" max="8" step="0.05" value="0.3"></label>
-          <label class="mix-control" for="cloud-reverb-modulation-depth"><span>Depth</span><output id="cloud-reverb-modulation-depth-value" for="cloud-reverb-modulation-depth">15%</output><input id="cloud-reverb-modulation-depth" type="range" min="0" max="100" step="1" value="15"></label>
           <label class="mix-control" for="cloud-reverb-spillover"><span>Tails on bypass</span><output id="cloud-reverb-spillover-value" for="cloud-reverb-spillover">Off</output><input id="cloud-reverb-spillover" type="checkbox"></label>
         </div>
+        <div class="gain-controls" id="cloud-tone" hidden>
+          <label class="mix-control" for="cloud-reverb-tone"><span>Tone</span><output id="cloud-reverb-tone-value" for="cloud-reverb-tone">50%</output><input id="cloud-reverb-tone" type="range" min="0" max="100" step="1" value="50"></label>
+          <label class="mix-control" for="cloud-reverb-low-damp"><span>Low Damp</span><output id="cloud-reverb-low-damp-value" for="cloud-reverb-low-damp">80 Hz</output><input id="cloud-reverb-low-damp" type="range" min="20" max="1000" step="10" value="80"></label>
+          <label class="mix-control" for="cloud-reverb-high-damp"><span>High Damp</span><output id="cloud-reverb-high-damp-value" for="cloud-reverb-high-damp">9000 Hz</output><input id="cloud-reverb-high-damp" type="range" min="1000" max="20000" step="100" value="9000"></label>
+        </div>
+        <div class="gain-controls" id="cloud-motion" hidden>
+          <label class="mix-control" for="cloud-reverb-modulation-depth"><span>Depth</span><output id="cloud-reverb-modulation-depth-value" for="cloud-reverb-modulation-depth">15%</output><input id="cloud-reverb-modulation-depth" type="range" min="0" max="100" step="1" value="15"></label>
+          <label class="mix-control" for="cloud-reverb-modulation-rate"><span>Rate</span><output id="cloud-reverb-modulation-rate-value" for="cloud-reverb-modulation-rate">0.30 Hz</output><input id="cloud-reverb-modulation-rate" type="range" min="0.05" max="8" step="0.05" value="0.3"></label>
+          <p class="hint" id="cloud-paused" hidden></p>
+        </div>
+        <details><summary>How Cloud works</summary>
+          <p>Depth varies the delay times inside the reverb by up to ±4 ms. Set it to zero to stop modulation while keeping your Rate setting. Tails on bypass lets the stored sound decay when you switch this block off.</p>
+        <p class="hint">Fender's <a href="https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf" target="_blank" rel="noreferrer">Tone Master Pro Model Guide v1.1.100</a> (p. 55) lists Mix, Tone, Decay, Diffuse, High Damp, Low Damp, Rate, Depth, and Spillover; it describes pitch modulation but does not publish numeric ranges, defaults, a modulation waveform, or DSP topology. Fender changed the High Damp step to 100 Hz in v1.2.56. The ranges, defaults and algorithm are project choices. Spillover applies only to block bypass.</p>
+        </details>
       </div>
       <div class="effect-parameter-group paged-editor" id="convolution-editor" aria-label="Convolution reverb controls">
         <h3>Convolution Reverb</h3>
