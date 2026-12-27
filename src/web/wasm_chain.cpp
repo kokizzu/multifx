@@ -708,7 +708,9 @@ public:
         }
         if (index == 99U) {
             chromatic_pitch_delay_enabled_ = enabled;
-            if (!enabled) chromatic_pitch_delay_->reset();
+            if (!enabled && !chromatic_pitch_delay_->parameters().spillover) {
+                chromatic_pitch_delay_->reset();
+            }
             return true;
         }
         if (index == 100U) {

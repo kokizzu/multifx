@@ -5,6 +5,10 @@
 test-auto-pan:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_auto_pan_tests --test-filter '^tabletfx_auto_pan_tests$$' --verbose
 
+.PHONY: test-chromatic-pitch-delay
+test-chromatic-pitch-delay:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_chromatic_pitch_delay_tests --test-filter '^tabletfx_chromatic_pitch_delay_tests$$' --verbose
+
 .PHONY: test-pitch-arpeggiator
 test-pitch-arpeggiator:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_pitch_arpeggiator_tests --test-filter '^tabletfx_pitch_arpeggiator_tests$$' --verbose

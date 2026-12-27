@@ -16342,6 +16342,7 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="64"]') ? "#autoswell-editor" :
     row?.querySelector('input[data-effect="65"]') ? "#shuffle-editor" :
     row?.querySelector('input[data-effect="98"]') ? "#dlp-editor" :
+    row?.querySelector('input[data-effect="99"]') ? "#cpd-editor" :
     row?.querySelector('input[data-effect="66"]') ? "#tentap-editor" :
     row?.querySelector('input[data-effect="67"]') ? "#autopan-editor" :
     row?.querySelector('input[data-effect="68"]') ? "#mega-editor" :
@@ -16794,6 +16795,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 60) showSlicerPage(document.querySelector("#phrase-editor .editor-pages button"));
   if (effectIndex === 65) showSlicerPage(document.querySelector("#shuffle-editor .editor-pages button"));
   if (effectIndex === 98) showSlicerPage(document.querySelector("#dlp-editor .editor-pages button"));
+  if (effectIndex === 99) showSlicerPage(document.querySelector("#cpd-editor .editor-pages button"));
   if (effectIndex === 66) showSlicerPage(document.querySelector("#tentap-editor .editor-pages button"));
   if (effectIndex === 68) showSlicerPage(document.querySelector("#mega-editor .editor-pages button"));
   if (effectIndex === 72) showSlicerPage(multiDelayEditor.querySelector(".editor-pages button"));
@@ -27073,13 +27075,24 @@ for (const control of pitchFeedbackDelayControls) {
 }
 updatePitchFeedbackDelay();
 
-function updateChromaticPitchDelay() {
+function updateChromaticPitchDelay(event) {
   const [pitch, time, feedback, tone, mix, timeMode, tempo, division, spillover] =
     chromaticPitchDelayControls.map((control, index) =>
       index === 8 ? Number(control.checked) : Number(control.value));
   const values = [pitch, time, feedback / 100, tone / 100, mix / 100,
     timeMode, tempo, division, spillover];
-  chromaticPitchDelayControls[1].disabled = timeMode === 1;
+  const synced = timeMode === 1;
+  for (const index of [1, 6, 7]) {
+    const control = chromaticPitchDelayControls[index];
+    control.parentElement.hidden = control.disabled = index === 1 ? synced : !synced;
+    const field = activeRigExactValueControls.get(control);
+    if (field) field.disabled = control.disabled;
+  }
+  const requested = synced ? 60000 * flangerDivisionBeats[division] / tempo : time;
+  const ms = Math.min(2000, Math.max(10, requested));
+  document.getElementById("cpd-status").textContent =
+    (pitch > 0 ? "+" : "") + pitch + " st · " + Number(ms.toFixed(2)) + " ms" +
+    (requested !== ms ? " (limit)" : "") + (spillover ? " · Tails on" : " · Tails off");
   chromaticPitchDelayControls[0].parentElement.querySelector("output").value =
     `${pitch > 0 ? "+" : ""}${pitch.toFixed(0)} semitones`;
   chromaticPitchDelayControls[1].parentElement.querySelector("output").value =
@@ -27094,8 +27107,9 @@ function updateChromaticPitchDelay() {
     `${tempo.toFixed(0)} BPM`;
   chromaticPitchDelayControls[7].parentElement.querySelector("output").value =
     chromaticPitchDelayControls[7].selectedOptions[0].textContent;
+  const changed = values.some((value, index) => value !== DEFAULT_PARAMETERS.chromaticPitchDelay[index]);
   DEFAULT_PARAMETERS.chromaticPitchDelay = values;
-  if (workletNode) {
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "chromatic-pitch-delay", value: values });
   }
 }
@@ -83631,6 +83645,81 @@ async function runDlpRigReview() {
   }
 }
 
+async function runCpdRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const c = chromaticPitchDelayControls;
+    const box = effectsList.querySelector('[data-category="pitch"] input[data-effect="99"]');
+    if (!box || box.checked || DEFAULT_PARAMETERS.chromaticPitchDelay.join() !== "0,350,0.25,0.65,0.25,0,120,4,0") {
+      throw new Error("Chromatic Pitch Delay defaults.");
+    }
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="99"]').click();
+    if (!rigEditor.contains(c[0]) || document.activeElement !== c[0]) throw new Error("Missing inline Chromatic Pitch Delay.");
+    const review = await startIsolatedRigReview(box);
+    const { live, params, enter, field } = review;
+    const fields = c.filter(input => input.type === "range").map(field);
+    const status = document.getElementById("cpd-status");
+    const page = name => {
+      const button = rigEditor.querySelector('[aria-controls="cpd-' + name + '"]');
+      button.click();
+      if (button.offsetHeight < 44 || rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+          fields.some(input => !input || (input.offsetWidth && input.offsetHeight < 44))) throw new Error("Pitch delay layout " + name);
+    };
+    const choose = (index, value) => {
+      c[index].value = String(value);
+      c[index].dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    page("pitch");
+    enter(c[0], "-24");
+    enter(c[0], "24");
+    enter(c[0], "12");
+    enter(c[4], "40");
+    page("clock");
+    enter(c[1], "185");
+    choose(5, 1);
+    if (field(c[1]).offsetWidth || !c[1].disabled) throw new Error("Manual time still active.");
+    enter(c[6], "20");
+    choose(7, 0);
+    if (!status.textContent.includes("2000 ms") || !status.textContent.includes("limit")) throw new Error("Tempo cap missing.");
+    enter(c[6], "120");
+    for (const [index, ms] of [2000,1500,1000,750,500,333.33,375,250,166.67,187.5,125,83.33,62.5,31.25].entries()) {
+      choose(7, index);
+      if (!status.textContent.includes(ms + " ms")) throw new Error("Division " + index);
+    }
+    choose(7, 6);
+    choose(5, 0);
+    if (field(c[1]).value !== "185" || c[7].offsetWidth || field(c[6]).offsetWidth) throw new Error("Free time recall.");
+    choose(5, 1);
+    page("echo");
+    enter(c[2], "35");
+    enter(c[3], "75");
+    const applied = live ? waitForWorkletState("cpd-edit", 1) : null;
+    c[8].click();
+    const expected = "12,185,0.35,0.75,0.4,1,120,6,1";
+    if (DEFAULT_PARAMETERS.chromaticPitchDelay.join() !== expected) throw new Error("Pitch delay settings.");
+    const metrics = {};
+    await checkRigRepeats(review, applied, metrics, 99, expected);
+    if (live) {
+      metrics.bytes = effectMemory[99];
+      await checkRigReverbTail(review, applied, metrics, 99, "cpd-edit", 0, c[8]);
+    } else if (params.has("pitch")) page("pitch");
+    else if (!params.has("echo")) {
+      page("clock");
+      if (params.has("limit")) {
+        enter(c[6], "20");
+        choose(7, 0);
+      }
+    }
+    await finishRigAudioReview(review, applied, expected, 99, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -89514,6 +89603,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-cpd") {
+  void runCpdRigReview();
 } else if (selftestMode === "rig-dlp") {
   void runDlpRigReview();
 } else if (selftestMode === "rig-strem") {
