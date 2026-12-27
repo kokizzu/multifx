@@ -6640,6 +6640,11 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.configureVibratone(message.value);
     } else if (message.type === "flanger" && this.ready) {
       this.module._tf_chain_set_flanger(this.chain, ...message.value);
+      if (this.captureControl) {
+        const settings = message.value;
+        this.port.postMessage({ type: "flanger-edit", value: [settings[10], settings[13], settings[11]].join(),
+          settings, offset: this.captureOffset });
+      }
     } else if (message.type === "delay" && this.ready) {
       const delay = message.value;
       if (delay.tempoSync) {

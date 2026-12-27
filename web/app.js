@@ -16177,6 +16177,12 @@ function* activeRigParameters(row) {
     yield { control: pedalCompressorSidechainSourceControl, key: "detector", kind: "choice" };
     return;
   }
+  if (row?.querySelector('input[data-effect="17"]')) {
+    for (const control of flangerControls) {
+      yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
+    }
+    return;
+  }
   if (row?.querySelector('input[data-effect="16"]')) {
     for (const control of [chorusRate, chorusTempoMode, chorusTempoBpm, chorusSharedRate,
       chorusMix, chorusGlobalMixEnabled,
@@ -16605,6 +16611,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   renderActiveRigOverview();
   if (effectIndex === 15) showSlicerPage(document.querySelector("#tremolo-editor .editor-pages button"));
   if (effectIndex === 16) showSlicerPage(document.querySelector("#chorus-editor .editor-pages button"));
+  if (effectIndex === 17) showSlicerPage(document.querySelector("#flanger-editor .editor-pages button"));
   if (effectIndex === 43) showSlicerPage(document.querySelector(".formant-pages button"));
   if (effectIndex === 45) showSlicerPage(document.querySelector(".mbc-pages button"));
   if (effectIndex === 38) showSlicerPage(document.querySelector(".reverse-pages button"));
@@ -26186,6 +26193,13 @@ convolutionReverbTails.addEventListener("input", updateConvolutionReverb);
 convolutionReverbTails.addEventListener("change", updateConvolutionReverb);
 updateConvolutionReverb();
 
+const flangerTiming = document.getElementById("flanger-timing-note");
+const flangerBlend = document.getElementById("flanger-effective-mix");
+const flangerControls = [flangerMode, flangerRate, flangerDelay, flangerDepth, flangerFeedback,
+  flangerPolarity, flangerRightPhase, flangerMix, flangerTapDivision, flangerTempoBpm, flangerColor,
+  flangerGlobalMixEnabled, flangerGlobalMixOffset, flangerAutoDepth,
+  flangerLfoWaveform, flangerLfoQuantize, flangerLfoHighCut];
+
 function updateFlanger() {
   const filterMode = flangerMode.value === "filter";
   const delayMs = Number(flangerDelay.value);
@@ -26224,7 +26238,7 @@ function updateFlanger() {
   flangerRightPhase.disabled = filterMode;
   flangerColor.disabled = !filterMode;
   flangerRateLabel.textContent = filterMode
-    ? "Filter Rate position · project scale"
+    ? "Tone position"
     : "Flanger rate";
   const values = [
     freeRateHz, delayMs, Number(flangerDepth.value),
@@ -26260,6 +26274,22 @@ function updateFlanger() {
     ? "Off"
     : `${lfoQuantizeSteps} steps`;
   flangerLfoHighCutValue.value = `${lfoHighCutHz.toFixed(1)} Hz`;
+  flangerGlobalMixEnabled.disabled = filterMode;
+  flangerGlobalMixOffset.disabled = filterMode || !globalMixEnabled;
+  for (const control of flangerControls) control.closest("label").hidden = control.disabled;
+  document.querySelector('[aria-controls="flanger-timing"]').textContent = filterMode ? "Tone" : "Rate";
+  for (const button of document.querySelectorAll('#flanger-editor [aria-controls="flanger-wave"], #flanger-editor [aria-controls="flanger-sweep"]')) {
+    button.hidden = filterMode;
+  }
+  const depthField = activeRigExactValueControls.get(flangerDepth);
+  if (depthField) syncActiveRigExactValueEditor(flangerDepth, depthField);
+  const rateField = activeRigExactValueControls.get(flangerRate);
+  if (rateField) rateField.setAttribute("aria-label", flangerRateLabel.textContent + ": " + appLocaleCatalog.get("rig.active.exactValue"));
+  flangerTiming.textContent = filterMode ? "Static comb filter. Tone position sets the delay and Color controls feedback."
+    : tempoSync ? "Synced rate · " + synchronizedRateHz.toFixed(2) + " Hz" : "Select a tap division to sync to tempo.";
+  const effectiveMix = values[5] + (filterMode || !globalMixEnabled ? 0 : globalMixOffset);
+  flangerBlend.textContent = `Effective wet mix · ${Math.round(100 * Math.min(1, Math.max(0, effectiveMix)))}%` +
+    (filterMode ? " · Filter ignores Global Mix." : "");
   if (workletNode) {
     workletNode.port.postMessage({
       type: "flanger", value: [...values, globalMixEnabled ? 1 : 0,
@@ -26269,11 +26299,8 @@ function updateFlanger() {
   }
 }
 
-for (const control of [flangerRate, flangerDelay, flangerDepth, flangerFeedback,
-  flangerPolarity, flangerRightPhase, flangerMix, flangerTapDivision,
-  flangerTempoBpm, flangerMode, flangerColor,
-  flangerGlobalMixEnabled, flangerGlobalMixOffset, flangerAutoDepth,
-  flangerLfoWaveform, flangerLfoQuantize, flangerLfoHighCut]) {
+updateFlanger();
+for (const control of flangerControls) {
   control.addEventListener("input", updateFlanger);
   control.addEventListener("change", updateFlanger);
 }
@@ -79434,6 +79461,114 @@ async function runHighGainRigReview() {
   }
 }
 
+async function runFlangerRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="modulation"] input[data-effect="17"]');
+    if (!box || box.checked) throw new Error("Flanger must start bypassed.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="17"]').click();
+    const fields = [flangerRate, flangerTempoBpm, flangerDelay, flangerDepth, flangerLfoHighCut,
+      flangerFeedback, flangerRightPhase, flangerColor, flangerMix, flangerGlobalMixOffset]
+      .map(control => activeRigExactValueControls.get(control));
+    if (!rigEditor.contains(flangerMode) || document.activeElement !== flangerMode ||
+        fields.some(field => !field?.getAttribute("aria-label")) ||
+        fields.map(field => field.value).join() !== "0.25,120,2,1,50,35,180,35,35,0" ||
+        fields[1].offsetWidth || fields[7].offsetWidth) throw new Error("Missing Flanger editor or wrong defaults.");
+    const review = await startIsolatedRigReview(box);
+    const { live, params, enter, counts, inputCounts, samples, dry } = review;
+    const choose = (control, value) => {
+      if (!control.offsetWidth || control.disabled) throw new Error("Unavailable " + control.id);
+      control.value = value;
+      control.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const page = id => {
+      const button = rigEditor.querySelector('[aria-controls="flanger-' + id + '"]');
+      if (!button.offsetWidth) throw new Error("Unavailable page " + id);
+      button.click();
+      if (rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+          fields.some(field => field.offsetWidth && field.offsetHeight < 44)) throw new Error("Flanger layout failed.");
+    };
+    enter(flangerRate, "0.05");
+    choose(flangerTapDivision, "7");
+    enter(flangerTempoBpm, "135");
+    if (fields[0].offsetWidth || !flangerTiming.textContent.includes("4.50 Hz")) throw new Error("Tap sync failed.");
+    page("sweep");
+    enter(flangerDelay, "0.5");
+    if (Number(fields[3].max) !== 0.25 || fields[3].value !== "0.25") throw new Error("Depth limit stale.");
+    enter(flangerDelay, "3");
+    enter(flangerDepth, "2");
+    choose(flangerAutoDepth, "2");
+    enter(flangerFeedback, "40");
+    choose(flangerPolarity, "negative");
+    page("wave");
+    choose(flangerLfoQuantize, "6");
+    for (const wave of ["1", "5"]) {
+      choose(flangerLfoWaveform, wave);
+      if (flangerLfoQuantize.offsetWidth || DEFAULT_PARAMETERS.flangerLfoQuantize) throw new Error("Inactive quantize shown.");
+    }
+    choose(flangerLfoWaveform, "2");
+    if (!flangerLfoQuantize.offsetWidth || DEFAULT_PARAMETERS.flangerLfoQuantize !== 6) throw new Error("Lost phase steps.");
+    enter(flangerLfoHighCut, "12");
+    enter(flangerRightPhase, "90");
+    page("blend");
+    enter(flangerMix, "40");
+    flangerGlobalMixEnabled.click();
+    const clean = live ? waitForWorkletState("flanger-edit", "0,-0.45,0.35") : null;
+    enter(flangerGlobalMixOffset, "-45");
+    if (!flangerBlend.textContent.includes("0%")) throw new Error("Mix floor failed.");
+    if (live) {
+      const start = (await clean).offset + 4096;
+      await waitForCapture(counts, start + 4096);
+      await waitForCapture(inputCounts, start + 4096);
+      for (let i = start; i < start + 4096; i++) {
+        if (!(Math.abs(samples[i] - dry[i]) < 1e-5)) throw new Error("Flanger offset failed.");
+      }
+    }
+    page("timing");
+    choose(flangerMode, "filter");
+    if (rigEditor.querySelector('[aria-controls="flanger-timing"]').textContent !== "Tone" ||
+        flangerTapDivision.offsetWidth || fields[1].offsetWidth ||
+        rigEditor.querySelector('[aria-controls="flanger-wave"]').offsetWidth) throw new Error("Filter still shows modulation.");
+    const applied = live ? waitForWorkletState("flanger-edit", "1,-0.45,0") : null;
+    enter(flangerColor, "0");
+    page("blend");
+    if (flangerGlobalMixEnabled.offsetWidth || fields[9].offsetWidth ||
+        !flangerBlend.textContent.includes("40%")) throw new Error("Filter inherited Global Mix.");
+    const expected = "0.05,3,2,0.4,1,0.4,90,0,135,4,1,0,1,-0.45,2,6,12,2";
+    if (live) {
+      // Minimum Filter position gives a static 0.5 ms delay. Zero Color removes feedback.
+      const start = (await applied).offset + 4096;
+      await waitForCapture(counts, start + 4096);
+      await waitForCapture(inputCounts, start + 4096);
+      const delay = audioContext.sampleRate * 0.0005;
+      const fraction = delay - Math.floor(delay);
+      for (const channel of [0, 1]) {
+        let change = 0, error = 0;
+        for (let i = start + channel; i < start + 4096; i += 2) {
+          const j = i - 2 * Math.floor(delay);
+          const wet = dry[j] * (1 - fraction) + dry[j - 2] * fraction;
+          change = Math.max(change, Math.abs(samples[i] - dry[i]));
+          error = Math.max(error, Math.abs(samples[i] - (0.6 * dry[i] + 0.4 * wet)));
+        }
+        if (!(change > 1e-5 && error < 1e-5)) throw new Error(`Filter channel ${channel} error ${error}, change ${change}`);
+      }
+    }
+    page("timing");
+    if (!live && params.has("static")) page("blend");
+    else if (!live && !params.has("filter")) {
+      choose(flangerMode, "flanger");
+      if (flangerTapDivision.value !== "7" || !fields[1].offsetWidth) throw new Error("Lost tap division.");
+      for (const id of ["sweep", "wave", "blend"]) if (params.has(id)) page(id);
+    }
+    await finishRigAudioReview(review, applied, expected, 17, fields);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runChorusRigReview() {
   testResult.hidden = false;
   try {
@@ -79871,7 +80006,7 @@ async function runInlineRigReview() {
       if (!enabled) check(id).click();
       mapped++;
     }
-    if (mapped < 51) throw new Error("Missing mapped editor coverage.");
+    if (mapped < 52) throw new Error("Missing mapped editor coverage.");
     for (const id of [123, 126]) if (!check(id).checked) check(id).click();
     block(126).click();
     const dock = document.querySelector("#rig-editor");
@@ -82587,6 +82722,8 @@ if (selftestMode === "practice-position") {
   });
 } else if (selftestMode === "rig-high-gain") {
   void runHighGainRigReview();
+} else if (selftestMode === "rig-flanger") {
+  void runFlangerRigReview();
 } else if (selftestMode === "rig-chorus") {
   void runChorusRigReview();
 } else if (selftestMode === "rig-tremolo") {

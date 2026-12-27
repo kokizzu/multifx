@@ -5151,116 +5151,146 @@
           <button id="feedbacker-retrigger" type="button">Retrigger</button>
         </div>
       </div>
-      <div class="gain-controls" aria-label="Flanger controls">
-        <label class="mix-control" for="flanger-mode">
-          <span>Flanger mode · project choices</span>
-          <select id="flanger-mode">
-            <option value="flanger" selected>Flanger</option>
-            <option value="filter">Filter · no frequency modulation</option>
-          </select>
-        </label>
-        <label class="mix-control" for="flanger-rate-hz">
-          <span id="flanger-rate-label">Flanger rate</span><output id="flanger-rate-value" for="flanger-rate-hz">0.25 Hz</output>
-          <input id="flanger-rate-hz" type="range" min="0.05" max="8" step="0.05" value="0.25">
-        </label>
-        <label class="mix-control" for="flanger-tap-division">
-          <span>Tap Division · project choices</span>
-          <select id="flanger-tap-division">
-            <option value="free" selected>Free rate</option>
-            <option value="0">Whole</option>
-            <option value="1">Dotted half</option>
-            <option value="2">Half</option>
-            <option value="3">Dotted quarter</option>
-            <option value="4">Quarter</option>
-            <option value="5">Quarter triplet</option>
-            <option value="6">Dotted eighth</option>
-            <option value="7">Eighth</option>
-            <option value="8">Eighth triplet</option>
-            <option value="9">Dotted sixteenth</option>
-            <option value="10">Sixteenth</option>
-            <option value="11">Sixteenth triplet</option>
-            <option value="12">Thirty-second</option>
-            <option value="13">Sixty-fourth</option>
-          </select>
-        </label>
-        <label class="mix-control" for="flanger-tempo-bpm">
-          <span>Tempo · project range 20–300 BPM</span>
-          <output id="flanger-tempo-bpm-value" for="flanger-tempo-bpm">120 BPM</output>
-          <input id="flanger-tempo-bpm" type="range" min="20" max="300" step="1" value="120" disabled>
-        </label>
-        <label class="mix-control" for="flanger-delay-ms">
-          <span>Base delay</span><output id="flanger-delay-value" for="flanger-delay-ms">2.00 ms</output>
-          <input id="flanger-delay-ms" type="range" min="0.5" max="10" step="0.05" value="2">
-        </label>
-        <label class="mix-control" for="flanger-depth-ms">
-          <span>Modulation depth</span><output id="flanger-depth-value" for="flanger-depth-ms">1.00 ms</output>
-          <input id="flanger-depth-ms" type="range" min="0" max="4.5" step="0.05" value="1">
-        </label>
-        <label class="mix-control" for="flanger-auto-depth">
-          <span>Auto Depth · project profiles</span>
-          <select id="flanger-auto-depth">
-            <option value="0" selected>Off · preserve current sound</option>
-            <option value="1">Low</option>
-            <option value="2">Medium</option>
-            <option value="3">High</option>
-          </select>
-        </label>
-        <label class="mix-control" for="flanger-lfo-waveform">
-          <span>LFO waveform · project option</span>
-          <select id="flanger-lfo-waveform">
-            <option value="0" selected>Sine · default</option>
-            <option value="1">Square · 50% duty</option>
-            <option value="2">Triangle · linear rise/fall</option>
-            <option value="3">Saw Up · rising ramp</option>
-            <option value="4">Saw Down · falling ramp</option>
-            <option value="5">Random · held per cycle</option>
-          </select>
-        </label>
-        <p class="hint">Square, Triangle, Saw Up/Down, and Random are project-authored LFO options. Random holds one deterministic value per cycle, shares it across stereo, and ignores phase. High Cut rounds sharp transitions; Quantize can step Triangle and saw ramps into phase bins. Fractal warns that undamped square, saw, and random LFOs may click when changing delay time. These controls do not claim Fractal settings or sound parity.</p>
-        <label class="mix-control" for="flanger-lfo-quantize">
-          <span>LFO Quantize · project phase bins</span><output id="flanger-lfo-quantize-value" for="flanger-lfo-quantize">Off</output>
-          <select id="flanger-lfo-quantize"><option value="0" selected>Off</option><option value="2">2 steps</option><option value="3">3 steps</option><option value="4">4 steps</option><option value="5">5 steps</option><option value="6">6 steps</option><option value="7">7 steps</option><option value="8">8 steps</option><option value="9">9 steps</option><option value="10">10 steps</option><option value="11">11 steps</option><option value="12">12 steps</option><option value="13">13 steps</option><option value="14">14 steps</option><option value="15">15 steps</option><option value="16">16 steps</option></select>
-        </label>
-        <p class="hint">Fractal's November 2026 Blocks Guide describes Flanger LFO Quantize as stepped, sample-and-hold-like motion but publishes no step range, default, or phase mapping. This project-authored control uses Off by default and 2–16 phase bins; it is not Fractal settings or DSP parity.</p>
-        <label class="mix-control" for="flanger-lfo-high-cut">
-          <span>LFO High Cut · project range 1–50 Hz</span><output id="flanger-lfo-high-cut-value" for="flanger-lfo-high-cut">50.0 Hz</output>
-          <input id="flanger-lfo-high-cut" type="range" min="1" max="50" step="0.1" value="50">
-        </label>
-        <p class="hint">50 Hz bypasses the project one-pole LFO smoother. Lower values soften the selected LFO; Square and Saw Up/Down can click at 50 Hz.</p>
-        <label class="mix-control" for="flanger-feedback">
-          <span>Feedback amount</span><output id="flanger-feedback-value" for="flanger-feedback">35%</output>
-          <input id="flanger-feedback" type="range" min="0" max="0.9" step="0.01" value="0.35">
-        </label>
-        <label class="mix-control" for="flanger-feedback-polarity">
-          <span>Feedback polarity</span>
-          <select id="flanger-feedback-polarity"><option value="positive" selected>Positive</option><option value="negative">Negative</option></select>
-        </label>
-        <label class="mix-control" for="flanger-right-phase-degrees">
-          <span>L/R phase offset · project range</span><output id="flanger-right-phase-value" for="flanger-right-phase-degrees">180°</output>
-          <input id="flanger-right-phase-degrees" type="range" min="0" max="360" step="1" value="180">
-        </label>
-        <label class="mix-control" for="flanger-color">
-          <span>Filter Color · project range</span>
-          <output id="flanger-color-value" for="flanger-color">35%</output>
-          <input id="flanger-color" type="range" min="0" max="0.9" step="0.01" value="0.35" disabled>
-        </label>
-        <label class="mix-control" for="flanger-mix">
-          <span>Flanger wet mix</span><output id="flanger-mix-value" for="flanger-mix">35%</output>
-          <input id="flanger-mix" type="range" min="0" max="1" step="0.01" value="0.35">
-        </label>
-        <label class="mix-control" for="flanger-global-mix-enabled">
-          <span>Fractal Flanger Global Mix · project opt-in</span>
-          <input id="flanger-global-mix-enabled" type="checkbox">
-        </label>
-        <label class="mix-control" for="flanger-global-mix-offset">
-          <span>Project global Effects Mix offset</span>
-          <output id="flanger-global-mix-offset-value" for="flanger-global-mix-offset">0 pp</output>
-          <input id="flanger-global-mix-offset" type="range" min="-50" max="50" step="1" value="0">
-        </label>
-      </div>
-      <p class="hint">The <a href="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" target="_blank" rel="noreferrer">Fractal Audio Blocks Guide</a> describes Flanger Auto Depth as scaling Depth with Rate. The checked guide does not publish a selector list or mapping, and its applicability to FM9 Mark II Turbo firmware is unverified; the <a href="https://www.fractalaudio.com/fm9-downloads/" target="_blank" rel="noreferrer">FM9 downloads page</a> currently lists v12.0 for FM9 Original/Turbo, not Mark II Turbo by name. Off/Low/Medium/High and their curve here are project choices; Off preserves the prior sound. The profile is calculated only when parameters change, adding no per-sample work, delay storage, or fixed latency. No Fractal DSP, settings, or sound parity is claimed.</p>
-      <p class="hint">Fender's <a href="https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf" target="_blank" rel="noreferrer">Tone Master Pro Model Guide v1.1.100 / Rev. A, p. 38</a> lists Rate, Depth, Resonance, Tap Division and Manual for Mono Flanger; Stereo also lists L/R Phase. Tap Division selects a subdivision of the current tempo for effect speed. The guide does not state the available divisions, numeric bounds, defaults or DSP. This project adds a free-rate/tempo-sync selector, project-selected divisions and 20–300 BPM range while preserving the existing free-rate default. The project exposes a right-channel offset of 0–360°, default 180°. These mappings, values and processing are project-authored, not Fender settings or sound parity. Fender's current listed firmware is v1.8.87 (23 Nov 2026); its notes do not mention a Flanger change, and installed firmware is unknown.</p>
-      <p class="hint">Fender's <a href="https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf" target="_blank" rel="noreferrer">Tone Master Pro Model Guide v1.1.100 / Rev. A, p. 39</a> describes Electric Flanger Filter mode as retaining harmonic flanging without frequency modulation; Rate changes the resulting tonality, and Color controls effect intensity. This project adds a static short-comb Filter mode at the existing picker row. Its Rate-to-delay mapping, positive-feedback interpretation of Color, 0–0.9 Color bounds and 35% default are project-authored; Depth and tempo division are inactive in Filter mode. This is not Fender DSP, control-range, or sound parity. The Global Mix control applies only in Flanger mode. Fractal's November 2026 Blocks Guide documents a shared ±50% Effects Mix offset, but not its combination equation; TabletFX uses an opt-in project percentage-point offset with clamping and claims no Fractal settings or sound parity.</p>
+      <section id="flanger-editor" class="effect-parameter-group paged-editor" aria-labelledby="flanger-title">
+        <h3 id="flanger-title">Flanger</h3>
+        <div class="editor-pages" role="group" aria-label="Flanger parameters">
+          <button type="button" class="button" aria-controls="flanger-timing" aria-pressed="true">Rate</button>
+          <button type="button" class="button" aria-controls="flanger-sweep" aria-pressed="false">Sweep</button>
+          <button type="button" class="button" aria-controls="flanger-wave" aria-pressed="false">Wave</button>
+          <button type="button" class="button" aria-controls="flanger-blend" aria-pressed="false">Mix</button>
+        </div>
+        <div id="flanger-timing">
+          <div class="gain-controls">
+            <label class="mix-control" for="flanger-mode">
+              <span>Mode</span>
+              <select id="flanger-mode">
+                <option value="flanger" selected>Flanger</option>
+                <option value="filter">Filter</option>
+              </select>
+            </label>
+            <label class="mix-control" for="flanger-tap-division">
+              <span>Tap Division</span>
+              <select id="flanger-tap-division">
+                <option value="free" selected>Free rate</option>
+                <option value="0">Whole</option>
+                <option value="1">Dotted half</option>
+                <option value="2">Half</option>
+                <option value="3">Dotted quarter</option>
+                <option value="4">Quarter</option>
+                <option value="5">Quarter triplet</option>
+                <option value="6">Dotted eighth</option>
+                <option value="7">Eighth</option>
+                <option value="8">Eighth triplet</option>
+                <option value="9">Dotted sixteenth</option>
+                <option value="10">Sixteenth</option>
+                <option value="11">Sixteenth triplet</option>
+                <option value="12">Thirty-second</option>
+                <option value="13">Sixty-fourth</option>
+              </select>
+            </label>
+            <label class="mix-control" for="flanger-rate-hz">
+              <span id="flanger-rate-label">Flanger rate</span><output id="flanger-rate-value" for="flanger-rate-hz">0.25 Hz</output>
+              <input id="flanger-rate-hz" type="range" min="0.05" max="8" step="0.05" value="0.25">
+            </label>
+            <label class="mix-control" for="flanger-tempo-bpm">
+              <span>Tempo</span>
+              <output id="flanger-tempo-bpm-value" for="flanger-tempo-bpm">120 BPM</output>
+              <input id="flanger-tempo-bpm" type="range" min="20" max="300" step="1" value="120" disabled>
+            </label>
+            <label class="mix-control" for="flanger-color">
+              <span>Filter Color</span>
+              <output id="flanger-color-value" for="flanger-color">35%</output>
+              <input id="flanger-color" data-exact-scale="100" type="range" min="0" max="0.9" step="0.01" value="0.35" disabled>
+            </label>
+          </div>
+          <p id="flanger-timing-note" class="hint"></p>
+        </div>
+        <div id="flanger-sweep" hidden>
+          <div class="gain-controls">
+            <label class="mix-control" for="flanger-delay-ms">
+              <span>Base delay</span><output id="flanger-delay-value" for="flanger-delay-ms">2.00 ms</output>
+              <input id="flanger-delay-ms" type="range" min="0.5" max="10" step="0.05" value="2">
+            </label>
+            <label class="mix-control" for="flanger-depth-ms">
+              <span>Depth</span><output id="flanger-depth-value" for="flanger-depth-ms">1.00 ms</output>
+              <input id="flanger-depth-ms" type="range" min="0" max="4.5" step="0.05" value="1">
+            </label>
+            <label class="mix-control" for="flanger-auto-depth">
+              <span>Auto Depth</span>
+              <select id="flanger-auto-depth">
+                <option value="0" selected>Off · preserve current sound</option>
+                <option value="1">Low</option>
+                <option value="2">Medium</option>
+                <option value="3">High</option>
+              </select>
+            </label>
+            <label class="mix-control" for="flanger-feedback">
+              <span>Feedback</span><output id="flanger-feedback-value" for="flanger-feedback">35%</output>
+              <input id="flanger-feedback" data-exact-scale="100" type="range" min="0" max="0.9" step="0.01" value="0.35">
+            </label>
+            <label class="mix-control" for="flanger-feedback-polarity">
+              <span>Feedback polarity</span>
+              <select id="flanger-feedback-polarity"><option value="positive" selected>Positive</option><option value="negative">Negative</option></select>
+            </label>
+          </div>
+          <p class="hint">Base delay limits Depth. Auto Depth scales the sweep with rate.</p>
+        </div>
+        <div id="flanger-wave" hidden>
+          <div class="gain-controls">
+            <label class="mix-control" for="flanger-lfo-waveform">
+              <span>LFO waveform</span>
+              <select id="flanger-lfo-waveform">
+                <option value="0" selected>Sine · default</option>
+                <option value="1">Square · 50% duty</option>
+                <option value="2">Triangle · linear rise/fall</option>
+                <option value="3">Saw Up · rising ramp</option>
+                <option value="4">Saw Down · falling ramp</option>
+                <option value="5">Random · held per cycle</option>
+              </select>
+            </label>
+            <label class="mix-control" for="flanger-lfo-quantize">
+              <span>LFO Quantize</span><output id="flanger-lfo-quantize-value" for="flanger-lfo-quantize">Off</output>
+              <select id="flanger-lfo-quantize"><option value="0" selected>Off</option><option value="2">2 steps</option><option value="3">3 steps</option><option value="4">4 steps</option><option value="5">5 steps</option><option value="6">6 steps</option><option value="7">7 steps</option><option value="8">8 steps</option><option value="9">9 steps</option><option value="10">10 steps</option><option value="11">11 steps</option><option value="12">12 steps</option><option value="13">13 steps</option><option value="14">14 steps</option><option value="15">15 steps</option><option value="16">16 steps</option></select>
+            </label>
+            <label class="mix-control" for="flanger-lfo-high-cut">
+              <span>LFO High Cut</span><output id="flanger-lfo-high-cut-value" for="flanger-lfo-high-cut">50.0 Hz</output>
+              <input id="flanger-lfo-high-cut" type="range" min="1" max="50" step="0.1" value="50">
+            </label>
+            <label class="mix-control" for="flanger-right-phase-degrees">
+              <span>L/R phase offset</span><output id="flanger-right-phase-value" for="flanger-right-phase-degrees">180°</output>
+              <input id="flanger-right-phase-degrees" type="range" min="0" max="360" step="1" value="180">
+            </label>
+          </div>
+          <p class="hint">Lower High Cut to soften sharp transitions. 50 Hz turns smoothing off.</p>
+        </div>
+        <div id="flanger-blend" hidden>
+          <div class="gain-controls">
+            <label class="mix-control" for="flanger-mix">
+              <span>Wet mix</span><output id="flanger-mix-value" for="flanger-mix">35%</output>
+              <input id="flanger-mix" data-exact-scale="100" type="range" min="0" max="1" step="0.01" value="0.35">
+            </label>
+            <label class="toggle-control" for="flanger-global-mix-enabled">
+              <span>Apply Global Mix</span>
+              <input id="flanger-global-mix-enabled" type="checkbox">
+            </label>
+            <label class="mix-control" for="flanger-global-mix-offset">
+              <span>Mix offset</span>
+              <output id="flanger-global-mix-offset-value" for="flanger-global-mix-offset">0 pp</output>
+              <input id="flanger-global-mix-offset" type="range" min="-50" max="50" step="1" value="0">
+            </label>
+          </div>
+          <p id="flanger-effective-mix" class="hint" aria-live="polite"></p>
+        </div>
+        <details>
+          <summary>Control ranges and model references</summary>
+          <p class="hint">Square, Triangle, Saw Up/Down, and Random are project-authored LFO options. Random holds one deterministic value per cycle, shares it across stereo, and ignores phase. High Cut rounds sharp transitions; Quantize can step Triangle and saw ramps into phase bins. Fractal warns that undamped square, saw, and random LFOs may click when changing delay time. These controls do not claim Fractal settings or sound parity.</p>
+          <p class="hint">Fractal's November 2026 Blocks Guide describes Flanger LFO Quantize as stepped, sample-and-hold-like motion but publishes no step range, default, or phase mapping. This project-authored control uses Off by default and 2–16 phase bins; it is not Fractal settings or DSP parity.</p>
+          <p class="hint">50 Hz bypasses the project one-pole LFO smoother. Lower values soften the selected LFO; Square and Saw Up/Down can click at 50 Hz.</p>
+          <p class="hint">The <a href="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" target="_blank" rel="noreferrer">Fractal Audio Blocks Guide</a> describes Flanger Auto Depth as scaling Depth with Rate. The checked guide does not publish a selector list or mapping, and its applicability to FM9 Mark II Turbo firmware is unverified; the <a href="https://www.fractalaudio.com/fm9-downloads/" target="_blank" rel="noreferrer">FM9 downloads page</a> currently lists v12.0 for FM9 Original/Turbo, not Mark II Turbo by name. Off/Low/Medium/High and their curve here are project choices; Off preserves the prior sound. The profile is calculated only when parameters change, adding no per-sample work, delay storage, or fixed latency. No Fractal DSP, settings, or sound parity is claimed.</p>
+          <p class="hint">Fender's <a href="https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf" target="_blank" rel="noreferrer">Tone Master Pro Model Guide v1.1.100 / Rev. A, p. 38</a> lists Rate, Depth, Resonance, Tap Division and Manual for Mono Flanger; Stereo also lists L/R Phase. Tap Division selects a subdivision of the current tempo for effect speed. The guide does not state the available divisions, numeric bounds, defaults or DSP. This project adds a free-rate/tempo-sync selector, project-selected divisions and 20–300 BPM range while preserving the existing free-rate default. The project exposes a right-channel offset of 0–360°, default 180°. These mappings, values and processing are project-authored, not Fender settings or sound parity. Fender's current listed firmware is v1.8.87 (23 Nov 2026); its notes do not mention a Flanger change, and installed firmware is unknown.</p>
+          <p class="hint">Fender's <a href="https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf" target="_blank" rel="noreferrer">Tone Master Pro Model Guide v1.1.100 / Rev. A, p. 39</a> describes Electric Flanger Filter mode as retaining harmonic flanging without frequency modulation; Rate changes the resulting tonality, and Color controls effect intensity. This project adds a static short-comb Filter mode at the existing picker row. Its Rate-to-delay mapping, positive-feedback interpretation of Color, 0–0.9 Color bounds and 35% default are project-authored; Depth and tempo division are inactive in Filter mode. This is not Fender DSP, control-range, or sound parity. The Global Mix control applies only in Flanger mode. Fractal's November 2026 Blocks Guide documents a shared ±50% Effects Mix offset, but not its combination equation; TabletFX uses an opt-in project percentage-point offset with clamping and claims no Fractal settings or sound parity.</p>
+        </details>
+      </section>
       <p class="hint">Fender's <a href="https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf" target="_blank" rel="noreferrer">Tone Master Pro Model Guide v1.1.100 / Rev. A, p. 40</a> lists Speed and Tap Division for Phaser 90; Tap Division selects a subdivision of the current tempo for effect speed. The separate Phaser model lists Rate, Depth, Resonance, Tap Division, Mode and Stages, with a graphic showing 4/8/10/12. Numeric bounds/defaults, DSP and latency are not published. This project adds a Free Hz / Tap Division selector with project-chosen subdivisions and 20–300 BPM (120 BPM default), while keeping the current 0.5 Hz free-rate and 4-stage defaults; 6 remains an additional project choice. Fender firmware notes through v1.8.87 (23 Nov 2026) do not mention Phaser; installed firmware is unknown. Controls and DSP are project-authored, with no Fender settings or sound parity claimed.</p>
       <div class="gain-controls" aria-label="Phaser controls">
         <p class="hint">The <a href="https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf" target="_blank" rel="noreferrer">HeadRush Prime User Guide v5.0.0 §4.4.2, printed p. 23</a> shows Rate, Stereo, and Sync on its Orange Phaser example; the <a href="https://www.headrushfx.com/products/prime/" target="_blank" rel="noreferrer">Prime product page</a> describes Orange Phaser as Phase 90-inspired. The screenshot’s 0.6 Hz is an example, not a published range/default, and the guide does not define Stereo’s behavior. TabletFX’s project Stereo switch selects opposite or linked L/R LFO phase; it defaults On to preserve the existing sound. This is a project control, not HeadRush parameter or algorithm parity. The current Prime v5.2.0 notes do not mention an Orange Phaser change; installed firmware is unknown.</p>
