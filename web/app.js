@@ -16179,6 +16179,12 @@ function* activeRigParameters(row) {
     yield { control: pedalCompressorSidechainSourceControl, key: "detector", kind: "choice" };
     return;
   }
+  if (row?.querySelector('input[data-effect="29"]')) {
+    for (const control of hallEditorControls) {
+      yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
+    }
+    return;
+  }
   if (row?.querySelector('input[data-effect="28"]')) {
     for (const control of roomEditorControls) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -16670,6 +16676,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 18) showSlicerPage(document.querySelector("#phaser-editor .editor-pages button"));
   if (effectIndex === 20) showSlicerPage(peqPages[0]);
   if (effectIndex === 28) showSlicerPage(document.querySelector("#room-editor .editor-pages button"));
+  if (effectIndex === 29) showSlicerPage(document.querySelector("#hall-editor .editor-pages button"));
   if (effectIndex === 22) {
     showSlicerPage(document.querySelector("#poly-pitch-editor .editor-pages button"));
     syncPolyPitchEditor();
@@ -27116,7 +27123,7 @@ fiveBandEqSolo.addEventListener("change", updateFiveBandEQ);
 updateFiveBandEQ();
 
 const roomEditorControls = document.querySelectorAll("#room-editor select, #room-editor input");
-function updateRoomReverb() {
+function updateRoomReverb(event) {
   const values = [
     Number(roomReverbSize.value),
     Number(roomReverbDecay.value),
@@ -27182,13 +27189,15 @@ function updateRoomReverb() {
     "The input controls the gate on the wet signal. Dry audio passes through.",
   ][values[7]];
   if (hint.textContent !== description) hint.textContent = description;
+  const changed = values.some((value, index) => value !== DEFAULT_PARAMETERS.roomReverb[index]);
   DEFAULT_PARAMETERS.roomReverb = values;
-  if (workletNode) {
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "room-reverb", value: values });
   }
 }
 
-function updateHallReverb() {
+const hallEditorControls = document.querySelectorAll("#hall-editor input");
+function updateHallReverb(event) {
   const values = [
     Number(hallReverbDecay.value),
     Number(hallReverbPreDelay.value),
@@ -27230,8 +27239,23 @@ function updateHallReverb() {
   hallReverbHighEqValue.value = `${values[17].toFixed(1)} dB`;
   hallReverbDispersionEnabledValue.value = values[18] ? "On" : "Off";
   hallReverbModulationDepthValue.value = `${values[19].toFixed(0)}%`;
+  hallReverbGlobalMixOffset.closest("label").hidden = !values[7];
+  for (const control of [hallReverbDuckingThreshold, hallReverbDuckingAmount,
+    hallReverbDuckingAttack, hallReverbDuckingRelease]) {
+    control.closest("label").hidden = !values[9];
+  }
+  for (const control of hallEditorControls) {
+    const field = activeRigExactValueControls.get(control);
+    if (field) syncActiveRigExactValueEditor(control, field);
+  }
+  document.getElementById("hall-global-status").value = values[7] ? "On" : "Off";
+  const wet = Math.round(values[4] * 100) + (values[7] ? values[8] : 0);
+  document.getElementById("hall-effective").value = Math.max(0, Math.min(100, wet)) + "% wet";
+  // Exact entry emits input and change. A duplicate configure call would
+  // restart the 20 ms parameter ramp on a later render quantum.
+  const changed = values.some((value, index) => value !== DEFAULT_PARAMETERS.hallReverb[index]);
   DEFAULT_PARAMETERS.hallReverb = values;
-  if (workletNode) {
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "hall-reverb", value: values });
   }
 }
@@ -79775,6 +79799,98 @@ async function verifyRigPeakTransition(review, applied, frequency, q, firstWeigh
   }
 }
 
+async function checkReverbDryMix(review, id, control, message, defaults) {
+  const { live, enter } = review;
+  const start = live ? Atomics.load(stats, 0) : null;
+  const applied = live ? waitForWorkletState(message, 0) : null;
+  let messages = 0;
+  const countEdit = event => { if (event.data?.type === message) messages++; };
+  if (live) review.node.port.addEventListener("message", countEdit);
+  enter(control, "0");
+  const expected = defaults.split(",").map((value, index) => index === 4 ? "0" : value).join();
+  let metrics;
+  if (live) {
+    const { offset } = await applied;
+    await waitForCapture(review.counts, offset + 48000);
+    await waitForCapture(review.inputCounts, offset + 48000);
+    review.node.port.removeEventListener("message", countEdit);
+    if (messages !== 1) throw new Error("Expected one reverb mix update, received " + messages);
+    for (const channel of [0, 1]) {
+      let wet = 0, error = 0;
+      for (let frame = -2048; frame < 4096; frame++) {
+        const i = offset + frame * 2 + channel;
+        const difference = Math.abs(review.samples[i] - review.dry[i]);
+        if (frame < 0) wet = Math.max(wet, difference);
+        if (frame >= 960) error = Math.max(error, difference);
+      }
+      if (!(wet > 1e-5 && error < 1e-6)) throw new Error("Reverb dry alignment " + channel + ": " + error);
+    }
+    const load = readLoadWindow(start);
+    metrics = { bytes: effectMemory[id], callbacks: load.count, frames: load.blockFrames,
+      rate: load.sampleRate, averagePercent: load.sums[id] / load.count, peakPercent: load.peaks[id] };
+  }
+  return { applied, expected, metrics };
+}
+
+async function runHallReverbRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="reverb"] input[data-effect="29"]');
+    const defaults = "3.2,32,9000,100,0.25,0,0,0,0,0,-36,12,5,250,72,100,0,0,0,0";
+    if (!box || box.checked || DEFAULT_PARAMETERS.hallReverb.join() !== defaults) throw new Error("Hall defaults changed.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="29"]').click();
+    if (!rigEditor.contains(hallReverbDecay) || document.activeElement !== hallReverbDecay) {
+      throw new Error("Missing inline Hall decay.");
+    }
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, field, params } = review;
+    const fields = [...rigEditor.querySelectorAll("#hall-editor input[type=range]")].map(field);
+    const page = name => {
+      rigEditor.querySelector('[aria-controls="hall-' + name + '"]').click();
+      if (rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+          fields.some(input => !input || (input.offsetWidth && (input.disabled || input.offsetHeight < 44)))) {
+        throw new Error("Hall page layout failed on " + name);
+      }
+    };
+    page("blend");
+    const { applied, expected, metrics } = await checkReverbDryMix(review, 29, hallReverbMix, "hall-edit", defaults);
+    enter(hallReverbMix, "35");
+    page("tone");
+    enter(hallReverbHighEq, "-2.5");
+    page("blend");
+    const blend = document.getElementById("hall-effective");
+    if (field(hallReverbGlobalMixOffset).offsetWidth || blend.textContent !== "35% wet") throw new Error("Inactive offset exposed.");
+    hallReverbGlobalMixEnabled.click();
+    enter(hallReverbGlobalMixOffset, "-50");
+    if (blend.textContent !== "0% wet") throw new Error("Wet mix not clamped.");
+    enter(hallReverbGlobalMixOffset, "15");
+    hallReverbGlobalMixEnabled.click();
+    if (blend.textContent !== "35% wet") throw new Error("Base mix lost.");
+    hallReverbGlobalMixEnabled.click();
+    hallReverbSpillover.click();
+    if (blend.textContent !== "50% wet") throw new Error("Offset not restored.");
+    page("duck");
+    const threshold = field(hallReverbDuckingThreshold);
+    if (threshold.offsetWidth) throw new Error("Inactive ducking exposed.");
+    hallReverbDuckingEnabled.click();
+    enter(hallReverbDuckingThreshold, "-42");
+    enter(hallReverbDuckingAmount, "8.5");
+    hallReverbDuckingEnabled.click();
+    hallReverbDuckingEnabled.click();
+    const target = "3.2,32,9000,100,0.35,0,1,1,15,1,-42,8.5,5,250,72,100,0,-2.5,0,0";
+    if (threshold.value !== "-42" || DEFAULT_PARAMETERS.hallReverb.join() !== target) throw new Error("Lost Hall edits.");
+    if (params.has("off")) hallReverbDuckingEnabled.click();
+    for (const name of ["main", "tone", "blend", "duck"]) if (params.has(name)) page(name);
+    await finishRigAudioReview(review, applied, expected, 29, fields);
+    if (live) testResult.textContent = JSON.stringify({ expected, offset: (await applied).offset, metrics });
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runRoomRigReview() {
   testResult.hidden = false;
   try {
@@ -79802,29 +79918,7 @@ async function runRoomRigReview() {
       roomReverbTailMode.dispatchEvent(new Event("change", { bubbles: true }));
       if (Boolean(field(roomReverbGateThreshold).offsetWidth) !== (value === 3)) throw new Error("Gate visibility.");
     };
-    const start = live ? Atomics.load(stats, 0) : null;
-    const applied = live ? waitForWorkletState("room-edit", 0) : null;
-    enter(roomReverbMix, "0");
-    const expected = defaults.replace("0.2,", "0,");
-    let metrics;
-    if (live) {
-      const { offset } = await applied;
-      await waitForCapture(review.counts, offset + 48000);
-      await waitForCapture(review.inputCounts, offset + 48000);
-      for (const channel of [0, 1]) {
-        let wet = 0, error = 0;
-        for (let frame = -2048; frame < 4096; frame++) {
-          const i = offset + frame * 2 + channel;
-          const difference = Math.abs(review.samples[i] - review.dry[i]);
-          if (frame < 0) wet = Math.max(wet, difference);
-          if (frame >= 960) error = Math.max(error, difference);
-        }
-        if (!(wet > 1e-5 && error < 1e-6)) throw new Error("Room dry alignment " + channel + ": " + error);
-      }
-      const load = readLoadWindow(start);
-      metrics = { bytes: effectMemory[28], callbacks: load.count, frames: load.blockFrames,
-        rate: load.sampleRate, averagePercent: load.sums[28] / load.count, peakPercent: load.peaks[28] };
-    }
+    const { applied, expected, metrics } = await checkReverbDryMix(review, 28, roomReverbMix, "room-edit", defaults);
     enter(roomReverbMix, "35");
     page("decay");
     enter(roomReverbDecay, "1.6");
@@ -83748,6 +83842,8 @@ if (selftestMode === "practice-position") {
   });
 } else if (selftestMode === "rig-high-gain") {
   void runHighGainRigReview();
+} else if (selftestMode === "rig-hall-reverb") {
+  void runHallReverbRigReview();
 } else if (selftestMode === "rig-room") {
   void runRoomRigReview();
 } else if (selftestMode === "rig-shelf-tilt") {
