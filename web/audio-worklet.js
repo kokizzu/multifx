@@ -6859,6 +6859,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       });
     } else if (message.type === "fractal-bias-trem" && this.ready) {
       this.configureFractalBiasTrem(message.value);
+      if (this.captureControl) this.port.postMessage({
+        type: "btrem-edit", value: message.value[1], settings: message.value, offset: this.captureOffset,
+      });
     } else if (message.type === "vibratone" && this.ready) {
       this.configureVibratone(message.value);
     } else if (message.type === "flanger" && this.ready) {

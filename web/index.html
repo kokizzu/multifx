@@ -2769,25 +2769,42 @@
           <p class="hint">The Fractal Blocks Guide names Optical Trem 1, Optical Trem 2, and Neon Trem and documents LFO, tempo, duty/shape, phase, trigger, ducking, mix, level, and balance controls. Fractal does not publish these numeric ranges/defaults or the DSP curves here. All values and DSP in this project are project-authored. Neon uses its own fixed LFO; editable LFO, Duty, and Shape controls are disabled for Neon. Bypass mode is a project wrapper choice.</p>
         </details>
       </div>
-      <div class="effect-parameter-group" aria-label="Bias Trem controls">
-        <h3>Bias Trem · project-authored Fractal Blocks Guide-inspired processing</h3>
-        <p class="hint">Fractal describes its Bias Trem qualitatively as an organic tube-bias tremolo and warns that it can add distortion. It does not publish this control set, numeric ranges/defaults, curve, or detector behavior here. TabletFX uses a project-authored LFO amplitude modulator with a bounded polarity-asymmetric soft curve; this is not Fractal DSP or settings parity. The LFO, detector, and all control bounds/defaults are project choices.</p>
-        <div class="gain-controls">
-          <label class="mix-control" for="fractal-bias-trem-rate-hz"><span>Rate · project range 0.05–20 Hz</span><output>4.50 Hz</output><input id="fractal-bias-trem-rate-hz" type="range" min="0.05" max="20" step="0.05" value="4.5"></label>
-          <label class="mix-control" for="fractal-bias-trem-depth"><span>Depth · project range 0–100%</span><output>35%</output><input id="fractal-bias-trem-depth" type="range" min="0" max="100" step="1" value="35"></label>
-          <label class="mix-control" for="fractal-bias-trem-waveform"><span>LFO waveform · project choices</span><output>Sine</output><select id="fractal-bias-trem-waveform"><option value="0" selected>Sine</option><option value="1">Triangle</option><option value="2">Square</option><option value="3">Saw Up</option><option value="4">Saw Down</option><option value="5">Sample &amp; Hold</option></select></label>
-          <label class="mix-control" for="fractal-bias-trem-tempo-sync"><span>Tempo sync · project control</span><output>Off</output><input id="fractal-bias-trem-tempo-sync" type="checkbox"></label>
-          <label class="mix-control" for="fractal-bias-trem-tempo-bpm"><span>Tempo · project range 30–300 BPM</span><output>120 BPM</output><input id="fractal-bias-trem-tempo-bpm" type="range" min="30" max="300" step="1" value="120"></label>
-          <label class="mix-control" for="fractal-bias-trem-beats-per-cycle"><span>Beats per cycle · project range 1/16–16</span><output>1 beat</output><input id="fractal-bias-trem-beats-per-cycle" type="range" min="0.0625" max="16" step="0.0625" value="1"></label>
-          <label class="mix-control" for="fractal-bias-trem-trigger-sync"><span>Trigger sync · project control</span><output>Off</output><input id="fractal-bias-trem-trigger-sync" type="checkbox"></label>
-          <label class="mix-control" for="fractal-bias-trem-trigger-threshold-db"><span>Trigger threshold · project range −80–0 dB</span><output>−36.0 dB</output><input id="fractal-bias-trem-trigger-threshold-db" type="range" min="-80" max="0" step="1" value="-36"></label>
-          <label class="mix-control" for="fractal-bias-trem-ducking"><span>Ducking · project range 0–100%</span><output>0%</output><input id="fractal-bias-trem-ducking" type="range" min="0" max="100" step="1" value="0"></label>
-          <label class="mix-control" for="fractal-bias-trem-drive"><span>Asymmetric drive · project range 0–100%</span><output>18%</output><input id="fractal-bias-trem-drive" type="range" min="0" max="100" step="1" value="18"></label>
-          <label class="mix-control" for="fractal-bias-trem-mix"><span>Mix · project range 0–100%</span><output>100%</output><input id="fractal-bias-trem-mix" type="range" min="0" max="100" step="1" value="100"></label>
-          <label class="mix-control" for="fractal-bias-trem-level-db"><span>Level · project range −24–+12 dB</span><output>0.0 dB</output><input id="fractal-bias-trem-level-db" type="range" min="-24" max="12" step="0.1" value="0"></label>
-          <label class="mix-control" for="fractal-bias-trem-balance"><span>Balance · project range −100–+100%</span><output>0%</output><input id="fractal-bias-trem-balance" type="range" min="-100" max="100" step="1" value="0"></label>
-          <label class="mix-control" for="fractal-bias-trem-bypass"><span>Bypass · project control</span><output>Off</output><input id="fractal-bias-trem-bypass" type="checkbox"></label>
+      <div id="btrem-editor" class="effect-parameter-group paged-editor" aria-label="Bias Trem controls">
+        <h3>Bias Trem</h3>
+        <p id="btrem-status" role="status"></p>
+        <div class="editor-pages">
+          <button type="button" aria-controls="btrem-tone" aria-pressed="true">Tone</button>
+          <button type="button" aria-controls="btrem-clock" aria-pressed="false">Time</button>
+          <button type="button" aria-controls="btrem-play" aria-pressed="false">Play</button>
+          <button type="button" aria-controls="btrem-mix" aria-pressed="false">Mix</button>
         </div>
+        <div id="btrem-tone" class="gain-controls">
+          <label class="mix-control" for="fractal-bias-trem-waveform"><span>LFO waveform</span><output>Sine</output><select id="fractal-bias-trem-waveform"><option value="0" selected>Sine</option><option value="1">Triangle</option><option value="2">Square</option><option value="3">Saw Up</option><option value="4">Saw Down</option><option value="5">Sample &amp; Hold</option></select></label>
+          <label class="mix-control" for="fractal-bias-trem-depth"><span>Depth</span><output>35%</output><input id="fractal-bias-trem-depth" type="range" min="0" max="100" step="1" value="35"></label>
+          <label class="mix-control" for="fractal-bias-trem-drive"><span>Asymmetric drive</span><output>18%</output><input id="fractal-bias-trem-drive" type="range" min="0" max="100" step="1" value="18"></label>
+          <p class="hint">Drive adds asymmetric distortion that changes with the pulse.</p>
+        </div>
+        <div id="btrem-clock" class="gain-controls" hidden>
+          <label class="mix-control" for="fractal-bias-trem-tempo-sync"><span>Tempo sync</span><output>Off</output><input id="fractal-bias-trem-tempo-sync" type="checkbox"></label>
+          <label class="mix-control" for="fractal-bias-trem-rate-hz"><span>Rate</span><output>4.50 Hz</output><input id="fractal-bias-trem-rate-hz" type="range" min="0.05" max="20" step="0.05" value="4.5"></label>
+          <label class="mix-control" for="fractal-bias-trem-tempo-bpm"><span>Tempo</span><output>120 BPM</output><input id="fractal-bias-trem-tempo-bpm" type="range" min="30" max="300" step="1" value="120"></label>
+          <label class="mix-control" for="fractal-bias-trem-beats-per-cycle"><span>Beats per cycle</span><output>1 beat</output><input id="fractal-bias-trem-beats-per-cycle" type="range" min="0.0625" max="16" step="0.0625" value="1"></label>
+        </div>
+        <div id="btrem-play" class="gain-controls" hidden>
+          <label class="mix-control" for="fractal-bias-trem-trigger-sync"><span>Trigger sync</span><output>Off</output><input id="fractal-bias-trem-trigger-sync" type="checkbox"></label>
+          <label class="mix-control" for="fractal-bias-trem-trigger-threshold-db"><span>Trigger threshold</span><output>−36.0 dB</output><input id="fractal-bias-trem-trigger-threshold-db" type="range" min="-80" max="0" step="1" value="-36"></label>
+          <label class="mix-control" for="fractal-bias-trem-ducking"><span>Ducking</span><output>0%</output><input id="fractal-bias-trem-ducking" type="range" min="0" max="100" step="1" value="0"></label>
+          <p class="hint">Trigger restarts the wave on rising peaks. Ducking reduces depth when you play louder.</p>
+        </div>
+        <div id="btrem-mix" class="gain-controls" hidden>
+          <label class="mix-control" for="fractal-bias-trem-mix"><span>Mix</span><output>100%</output><input id="fractal-bias-trem-mix" type="range" min="0" max="100" step="1" value="100"></label>
+          <label class="mix-control" for="fractal-bias-trem-level-db"><span>Level</span><output>0.0 dB</output><input id="fractal-bias-trem-level-db" type="range" min="-24" max="12" step="0.1" value="0"></label>
+          <label class="mix-control" for="fractal-bias-trem-balance"><span>Balance</span><output>0%</output><input id="fractal-bias-trem-balance" type="range" min="-100" max="100" step="1" value="0"></label>
+          <label class="mix-control" for="fractal-bias-trem-bypass"><span>Local bypass</span><output>Off</output><input id="fractal-bias-trem-bypass" type="checkbox"></label>
+        </div>
+        <details><summary>FM9 family reference</summary>
+          <p class="hint">Fractal describes its Bias Trem qualitatively as an organic tube-bias tremolo and warns that it can add distortion. It does not publish this control set, numeric ranges/defaults, curve, or detector behavior here. TabletFX uses a project-authored LFO amplitude modulator with a bounded polarity-asymmetric soft curve; this is not Fractal DSP or settings parity. The LFO, detector, and all control bounds/defaults are project choices.</p>
+        </details>
       </div>
       <div class="effect-parameter-group" aria-label="Vibratone controls">
         <h3>Vibratone · project-authored Tone Master Pro control roles</h3>

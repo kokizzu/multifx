@@ -704,7 +704,7 @@ test-optical-tremolo:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_optical_tremolo_tests --test-filter '^tabletfx_optical_tremolo_tests$$' --verbose
 
 test-fractal-bias-trem:
-	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_fractal_bias_trem_tests
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_fractal_bias_trem_tests --test-filter '^tabletfx_fractal_bias_trem_tests$$' --verbose
 
 web-test-fractal-bias-trem: web-build
 	$(PYTHON) scripts/web.py test-fractal-bias-trem

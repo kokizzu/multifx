@@ -16354,6 +16354,7 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="101"]') ? "#odiv-editor" :
     row?.querySelector('input[data-effect="102"]') ? "#dtake-editor" :
     row?.querySelector('input[data-effect="104"]') ? "#optrem-editor" :
+    row?.querySelector('input[data-effect="105"]') ? "#btrem-editor" :
     row?.querySelector('input[data-effect="103"]') ? "#eq5-editor" :
     row?.querySelector('input[data-effect="66"]') ? "#tentap-editor" :
     row?.querySelector('input[data-effect="67"]') ? "#autopan-editor" :
@@ -16811,6 +16812,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 101) showSlicerPage(document.querySelector("#odiv-editor .editor-pages button"));
   if (effectIndex === 102) showSlicerPage(document.querySelector("#dtake-editor .editor-pages button"));
   if (effectIndex === 104) showSlicerPage(document.querySelector("#optrem-editor .editor-pages button"));
+  if (effectIndex === 105) showSlicerPage(document.querySelector("#btrem-editor .editor-pages button"));
   if (effectIndex === 100) showSlicerPage(document.querySelector("#cir-editor .editor-pages button"));
   if (effectIndex === 66) showSlicerPage(document.querySelector("#tentap-editor .editor-pages button"));
   if (effectIndex === 68) showSlicerPage(document.querySelector("#mega-editor .editor-pages button"));
@@ -19245,7 +19247,7 @@ function updateOpticalTremoloOptions(event) {
   }
 }
 
-function updateFractalBiasTremOptions() {
+function updateFractalBiasTremOptions(event) {
   const values = [
     Number(fractalBiasTremControls[0].value),
     Number(fractalBiasTremControls[1].value) / 100,
@@ -19262,6 +19264,7 @@ function updateFractalBiasTremOptions() {
     Number(fractalBiasTremControls[12].value) / 100,
     Number(fractalBiasTremControls[13].checked),
   ];
+  const changed = values.some((v, i) => v !== DEFAULT_PARAMETERS.fractalBiasTrem[i]);
   DEFAULT_PARAMETERS.fractalBiasTrem = values;
   const waveforms = ["Sine", "Triangle", "Square", "Saw Up", "Saw Down", "Sample & Hold"];
   const labels = [
@@ -19277,7 +19280,23 @@ function updateFractalBiasTremOptions() {
     const output = control.parentElement.querySelector("output");
     if (output) output.value = labels[index];
   });
-  if (workletNode) {
+  const available = (index, enabled) => {
+    const control = fractalBiasTremControls[index];
+    control.disabled = !enabled;
+    control.parentElement.hidden = !enabled;
+    const exact = activeRigExactValueControls.get(control);
+    if (exact) exact.disabled = !enabled;
+  };
+  available(0, !values[3]);
+  available(4, values[3]);
+  available(5, values[3]);
+  available(7, values[6]);
+  const requested = values[3] ? values[4] / 60 / values[5] : values[0];
+  const hz = Math.min(20, Math.max(0.05, requested));
+  document.querySelector("#btrem-status").textContent = values[13]
+    ? "Bypassed · Turn off local bypass on Mix to hear Bias Trem"
+    : `${labels[2]} · ${hz.toFixed(2)} Hz${hz !== requested ? " (limited)" : ""} · ${labels[1]} depth · ${labels[9]} drive`;
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "fractal-bias-trem", value: values });
   }
 }
@@ -84171,6 +84190,92 @@ async function runOptremRigReview() {
   }
 }
 
+async function runBtremRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const c = fractalBiasTremControls;
+    const box = effectsList.querySelector('[data-category="modulation"] input[data-effect="105"]');
+    if (!box || box.checked || DEFAULT_PARAMETERS.fractalBiasTrem.join() !==
+        "4.5,0.35,0,0,120,1,0,-36,0,0.18,1,0,0,0") throw new Error("Bias defaults.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="105"]').click();
+    if (!rigEditor.contains(c[2]) || document.activeElement !== c[2]) throw new Error("Missing inline Bias Trem.");
+    const review = await startIsolatedRigReview(box);
+    const { live, params, enter, field, samples, dry } = review;
+    const fields = c.filter(control => control.type === "range").map(field);
+    const page = name => {
+      const button = rigEditor.querySelector('[aria-controls="btrem-' + name + '"]');
+      button.click();
+      if (button.offsetHeight < 44 || rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+          fields.some(f => f.offsetWidth && f.offsetHeight < 44)) throw new Error("Bias layout " + name);
+    };
+    const choose = (i, value) => {
+      c[i].value = String(value);
+      c[i].dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const visible = i => c[i].parentElement.offsetHeight && !c[i].disabled;
+    page("tone");
+    choose(2, 2);
+    enter(c[9], "75");
+    page("play");
+    if (visible(7)) throw new Error("Trigger off.");
+    c[6].click();
+    if (!visible(7)) throw new Error("Trigger threshold.");
+    c[6].click();
+    page("mix");
+    c[13].click();
+    const status = document.querySelector("#btrem-status");
+    if (!status.textContent.includes("Bypassed")) throw new Error("Local bypass missing.");
+    c[13].click();
+    page("clock");
+    if (!visible(0) || visible(4)) throw new Error("Free rate.");
+    c[3].click();
+    enter(c[5], "0.0625");
+    if (!status.textContent.includes("20.00 Hz")) throw new Error("Missing rate limit.");
+    enter(c[5], "0.5");
+    if (visible(0) || !visible(4) || !status.textContent.includes("4.00 Hz")) throw new Error("Tempo sync.");
+    page("tone");
+    const applied = live ? waitForWorkletState("btrem-edit", 0.8) : null;
+    enter(c[1], "80");
+    const expected = "4.5,0.8,2,1,120,0.5,0,-36,0,0.75,1,0,0,0";
+    if (DEFAULT_PARAMETERS.fractalBiasTrem.join() !== expected) throw new Error("Bias settings.");
+    const metrics = {};
+    await checkRigRepeats(review, applied, metrics, 105, expected);
+    if (live) {
+      const { offset } = await applied;
+      const intervals = [];
+      let error = 0, previous, edge;
+      for (let i = offset + 4096; i < offset + 96000; i += 2) {
+        if (Math.abs(dry[i]) < 1e-5) continue;
+        const high = samples[i] / dry[i] > 0.6;
+        for (const j of [i, i + 1]) {
+          // Bias drive changes with both LFO position and sample polarity.
+          const x = dry[j] * (high ? 1 : 0.2);
+          const drive = 0.75 * 0.24 * ((x >= 0) === high ? 1.45 : 0.55);
+          error = Math.max(error, Math.abs(samples[j] - x / (1 + drive * Math.abs(x))));
+        }
+        if (previous !== undefined && high !== previous) {
+          if (edge) intervals.push((i - edge) / 2);
+          edge = i;
+        }
+        previous = high;
+      }
+      if (!(error < 1e-6 && intervals.length >= 6 && intervals.every(n => Math.abs(n - 6000) <= 5))) {
+        throw new Error("Square gain or half-period " + error + " " + intervals);
+      }
+      Object.assign(metrics, { error, intervals, bytes: effectMemory[105], bypass: await checkRigLiveBypass(review, 105) });
+    } else if (params.has("clock")) page("clock");
+    else if (params.has("trigger")) { page("play"); c[6].click(); }
+    else if (params.has("mix")) { page("mix"); c[13].click(); }
+    await finishRigAudioReview(review, applied, expected, 105, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -90054,6 +90159,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-btrem") {
+  void runBtremRigReview();
 } else if (selftestMode === "rig-optrem") {
   void runOptremRigReview();
 } else if (selftestMode === "rig-eqfive") {
