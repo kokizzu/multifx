@@ -163,6 +163,8 @@
     "rig.change.status.finishFirst": "Pertahankan atau batalkan pratinjau saat ini sebelum mengubah efek lain.",
     "rig.change.status.failed": "Perubahan tidak diterapkan: {error}",
     "rig.advanced.tools": "Alat rig lanjutan · Suara keluaran dan tampilan pedal",
+    "rig.gate.title": "Noise gate",
+    "rig.gate.help": "Putar audio stereo untuk opsi L in / R key. Di mode ini, kanal kanan mengontrol gate kanal kiri yang dikirim ke kedua keluaran.",
     "rig.volume.title": "Pedal volume",
     "perform.open": "Mode panggung",
     "perform.title": "Mode panggung · edit terkunci",

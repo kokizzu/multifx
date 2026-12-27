@@ -2397,7 +2397,9 @@
         </label>
         </div>
       </section>
-      <div class="gain-controls">
+      <section class="effect-parameter-group" id="gate-editor" aria-labelledby="gate-title">
+        <h3 id="gate-title" data-locale-key="rig.gate.title">Noise gate</h3>
+        <div class="gain-controls">
         <label class="mix-control" for="noise-gate-threshold-db">
           <span>Gate threshold</span><output id="noise-gate-threshold-value" for="noise-gate-threshold-db">−60 dB</output>
           <input id="noise-gate-threshold-db" type="range" min="-100" max="0" step="1" value="-60">
@@ -2426,11 +2428,12 @@
           <span>Noise Gate detector</span>
           <select id="noise-gate-sidechain-source" aria-describedby="noise-gate-sidechain-note">
             <option value="0" selected>Block input (default)</option>
-            <option value="1">Synchronized stereo · L program / R detector</option>
+            <option value="1" disabled>Stereo · L in / R key</option>
           </select>
         </label>
-      </div>
-      <p id="noise-gate-sidechain-note" class="help-text">The synchronized stereo option is a project-authored route: Left is the mono program and Right is the detector, and the processed program is duplicated to stereo output. It requires one synchronized stereo source and does not reproduce Line 6’s hardware input selector.</p>
+        </div>
+        <p id="noise-gate-sidechain-note" class="hint" data-locale-key="rig.gate.help">Play stereo to enable L in / R key. In this mode the right channel gates the left, which feeds both outputs.</p>
+      </section>
       <div class="gain-controls" aria-label="Pre-pedal pitch stage">
         <label class="mix-control" for="pre-pedal-pitch-mode">
           <span>Pre-pedal pitch mode</span>

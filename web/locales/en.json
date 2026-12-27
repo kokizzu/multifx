@@ -163,6 +163,8 @@
     "rig.change.status.finishFirst": "Keep or cancel the current preview before changing another effect.",
     "rig.change.status.failed": "Change was not applied: {error}",
     "rig.advanced.tools": "Advanced rig tools · Output tone and pedal skins",
+    "rig.gate.title": "Noise gate",
+    "rig.gate.help": "Play stereo to enable L in / R key. In this mode the right channel gates the left, which feeds both outputs.",
     "rig.volume.title": "Volume pedal",
     "perform.open": "Perform",
     "perform.title": "Performance · edits locked",

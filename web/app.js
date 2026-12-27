@@ -2777,6 +2777,8 @@ const noiseGateHoldValue = document.querySelector("#noise-gate-hold-value");
 const noiseGateRelease = document.querySelector("#noise-gate-release-ms");
 const noiseGateReleaseValue = document.querySelector("#noise-gate-release-value");
 const noiseGateSidechainSourceControl = document.querySelector("#noise-gate-sidechain-source");
+const noiseGateRanges = [noiseGateThreshold, noiseGateAttenuation, noiseGateHysteresis,
+  noiseGateAttack, noiseGateHold, noiseGateRelease];
 const prePedalPitchMode = document.querySelector("#pre-pedal-pitch-mode");
 const prePedalPitchSemitones = document.querySelector("#pre-pedal-pitch-semitones");
 const prePedalPitchSemitonesValue = document.querySelector("#pre-pedal-pitch-semitones-value");
@@ -16153,6 +16155,11 @@ function* activeRigParameters(row) {
     yield { control: volumeMaximum, key: "toe" };
     return;
   }
+  if (row?.querySelector('input[data-effect="4"]')) {
+    for (const control of noiseGateRanges) yield { control, key: control.id };
+    yield { control: noiseGateSidechainSourceControl, key: "detector", kind: "choice" };
+    return;
+  }
   const descriptor = effectDescriptorsById.get(row?.dataset.effectDescriptor);
   if (!descriptor) return;
   for (const parameter of descriptor.parameters) {
@@ -16354,7 +16361,8 @@ activeRigEffects?.addEventListener("click", (event) => {
   for (let parent = focusTarget?.parentElement; parent; parent = parent.parentElement) {
     if (parent instanceof HTMLDetailsElement) parent.open = true;
   }
-  if (parameterControl === inputTrim || parameterControl === volumePosition) {
+  if (parameterControl === inputTrim || parameterControl === volumePosition ||
+      parameterControl === noiseGateThreshold) {
     // Cross the long catalog without animating past hundreds of unrelated blocks.
     parameterControl.closest(".effect-parameter-group").scrollIntoView({ behavior: "instant", block: "start" });
   } else {
@@ -22637,8 +22645,7 @@ for (const control of [prePedalPitchMode, prePedalPitchSemitones,
   control.addEventListener("change", updatePrePedalPitch);
 }
 
-for (const control of [noiseGateThreshold, noiseGateAttenuation, noiseGateHysteresis,
-  noiseGateAttack, noiseGateHold, noiseGateRelease]) {
+for (const control of noiseGateRanges) {
   control.addEventListener("input", updateNoiseGate);
   control.addEventListener("change", updateNoiseGate);
 }
@@ -78273,6 +78280,81 @@ function checkUnmappedRigFallback() {
   }
 }
 
+async function runRigGateReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const checkbox = effectsList.querySelector('input[data-effect="4"]');
+    if (checkbox.checked) throw new Error("Gate should start bypassed.");
+    checkbox.click();
+    activeRigEffects.querySelector('[data-focus-effect="4"]').click();
+    const inputs = [noiseGateThreshold, noiseGateAttenuation, noiseGateHysteresis,
+      noiseGateAttack, noiseGateHold, noiseGateRelease];
+    const fields = inputs.map(control => activeRigExactValueControls.get(control));
+    if (document.activeElement !== noiseGateThreshold || fields.some(field => !field || field.hidden)) {
+      throw new Error("Gate selection missed its six exact controls.");
+    }
+    const detector = noiseGateSidechainSourceControl;
+    if (inputs.map(input => input.value).join() !== "-60,-72,3,2,20,80" ||
+        detector.value !== "0" || !detector.options[1].disabled) throw new Error("Unexpected gate defaults.");
+    const live = new URLSearchParams(location.search).has("review");
+    const captureControl = new SharedArrayBuffer(8);
+    const counts = new Int32Array(captureControl);
+    const captureBuffer = new SharedArrayBuffer(48000 * 2 * 4 * 4);
+    if (live) {
+      const response = await fetch("/testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav");
+      if (!response.ok) throw new Error("Missing stereo DI.");
+      await loadFile(new File([await response.arrayBuffer()], "gate.wav"), { captureBuffer, captureControl });
+      await startPlayback({ beforeSourceScheduled: () => waitForBrowserSmokeCaptureReset(counts) });
+      await waitForCapture(counts, 48000);
+      if (detector.options[1].disabled) throw new Error("Stereo detector unavailable.");
+    }
+    const source = activeSource;
+    const node = workletNode;
+    const offset = Atomics.load(counts, 0);
+    noiseGateThreshold.value = "-74";
+    noiseGateThreshold.dispatchEvent(new Event("input", { bubbles: true }));
+    if (fields[0].value !== "-74") throw new Error("Slider did not sync.");
+    ["-68", "-110", "4.4", "5", "38", "121"].forEach((value, index) => {
+      fields[index].value = value;
+      fields[index].dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    if (DEFAULT_PARAMETERS.noiseGate.join() !== "-68,-96,4.5,5,40,120" ||
+        noiseGateHoldValue.value !== "40 ms") throw new Error("Incorrect gate settings.");
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const panel = noiseGateThreshold.closest(".effect-parameter-group");
+    if (panel.scrollWidth > panel.clientWidth + 1 || [...fields, detector].some(field => {
+      const rect = field.getBoundingClientRect();
+      const left = rect.left - visualViewport.offsetLeft;
+      return rect.height < 44 || left < 0 || left + rect.width > visualViewport.width ||
+        !(field.labels.length || field.getAttribute("aria-label"));
+    })) throw new Error("Gate editor clipped or unlabeled.");
+    if (live) {
+      await waitForCapture(counts, offset + 2048);
+      if (!source || activeSource !== source || workletNode !== node) throw new Error("Playback restarted.");
+      const samples = new Float32Array(captureBuffer);
+      for (let i = offset - 2048; i < offset + 2048; i += 256) {
+        let energy = 0;
+        for (let j = i; j < i + 256; j++) energy += samples[j] ** 2;
+        if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Invalid gate block.");
+      }
+      for (const value of ["1", "0"]) {
+        detector.value = value;
+        detector.dispatchEvent(new Event("change", { bubbles: true }));
+        if (DEFAULT_PARAMETERS.noiseGateSidechainSource !== Number(value)) throw new Error("Detector mismatch.");
+      }
+      stopButton.click();
+      activeRigEffects.querySelector('[data-bypass-effect="4"]').click();
+      if (fields.some(field => !field.hidden)) throw new Error("Bypass left fields visible.");
+    }
+    testResult.textContent = JSON.stringify({ gate: DEFAULT_PARAMETERS.noiseGate, offset });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runRigVolumeReview() {
   testResult.hidden = false;
   try {
@@ -79474,6 +79556,8 @@ if (selftestMode === "practice-position") {
   void runPracticePositionReview();
 } else if (selftestMode === "practice-loop") {
   void runPracticeLoopBrowserSelfTest();
+} else if (selftestMode === "rig-gate") {
+  void runRigGateReview();
 } else if (selftestMode === "rig-volume") {
   void runRigVolumeReview();
 } else if (selftestMode === "rig-trim") {
