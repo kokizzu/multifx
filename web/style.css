@@ -733,16 +733,23 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .graphic-selectors, .graphic-bank { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 :is(#guitar-graphic-editor, #bass-graphic-editor) .mix-control:has(select) { grid-template-columns: minmax(0, 1fr); }
 :is(#guitar-graphic-editor, #bass-graphic-editor) select { width: 100%; padding-inline: 5px; }
-:is(#guitar-graphic-editor, #bass-graphic-editor) summary { padding-block: 14px; cursor: pointer; }
+.eq5-actions { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+#eq5-flat { min-height: 44px; border: 1px solid #526174; border-radius: 8px; padding: 6px 12px; }
+#eq5-editor .graphic-bank { margin-bottom: 16px; }
+#eq5-editor .graphic-bank input[type="range"] { background: linear-gradient(#526174, #526174) center / 100% 1px no-repeat; }
+#eq5-editor .graphic-bank label:focus-within { color: #8fe6d2; background: #19312f; border-radius: 8px; }
+#eq5-flat:disabled { opacity: 1; color: #a9b5c4; background: transparent; }
+#eq5-editor .graphic-bank output { font-size: .72rem; }
+:is(#eq5-editor, #guitar-graphic-editor, #bass-graphic-editor) summary { padding-block: 14px; cursor: pointer; }
 .graphic-bank { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px 2px; margin-top: 12px; }
 .graphic-bank[data-layout="four"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .graphic-bank[data-layout="five"] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .graphic-bank[data-layout="ten"] { grid-template-columns: repeat(10, minmax(0, 1fr)); }
-:is(#guitar-graphic-editor, #bass-graphic-editor) .graphic-bank .mix-control { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 0; min-width: 0; }
-:is(#guitar-graphic-editor, #bass-graphic-editor) .graphic-bank :is([hidden], .has-exact-value output) { display: none; }
+:is(#eq5-editor, #guitar-graphic-editor, #bass-graphic-editor) .graphic-bank .mix-control { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 0; min-width: 0; }
+:is(#eq5-editor, #guitar-graphic-editor, #bass-graphic-editor) .graphic-bank :is([hidden], .has-exact-value output) { display: none; }
 #rig-editor .graphic-bank .mix-control.has-exact-value input[type="range"],
-:is(#guitar-graphic-editor, #bass-graphic-editor) .graphic-bank input[type="range"] { writing-mode: vertical-lr; direction: rtl; width: 44px; height: 128px; margin: 0; }
-:is(#guitar-graphic-editor, #bass-graphic-editor) .graphic-bank input.effect-exact-value { appearance: textfield; text-align: center; padding: 0; width: 100%; max-width: 70px; font-size: 15px; }
+:is(#eq5-editor, #guitar-graphic-editor, #bass-graphic-editor) .graphic-bank input[type="range"] { writing-mode: vertical-lr; direction: rtl; width: 44px; height: 128px; margin: 0; }
+:is(#eq5-editor, #guitar-graphic-editor, #bass-graphic-editor) .graphic-bank input.effect-exact-value { appearance: textfield; text-align: center; padding: 0; width: 100%; max-width: 70px; font-size: 15px; }
 .graphic-bank input::-webkit-inner-spin-button { display: none; }
 @container (max-width: 480px) {
   .graphic-bank[data-layout="ten"] { grid-template-columns: repeat(5, minmax(0, 1fr)); }

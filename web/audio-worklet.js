@@ -6843,6 +6843,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       });
     } else if (message.type === "eq5-graphic" && this.ready) {
       this.configureEQ5Graphic(message.value);
+      if (this.captureControl) this.port.postMessage({
+        type: "eqfive-edit", value: message.value[4], settings: message.value, offset: this.captureOffset,
+      });
     } else if (message.type === "xr1-global-eq" && this.ready) {
       this.configureXR1GlobalEQ(message.value);
     } else if (message.type === "xr1-global-output-eq" && this.ready) {

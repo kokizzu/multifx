@@ -2689,17 +2689,24 @@
           <p class="hint">The Line 6 Stadium catalogue lists a mono/stereo Double Take model. A Line 6 sound designer described the original Helix controls; numeric ranges, defaults and this project's delay-based DSP are independent choices. Slop modulates bounded short delays; this does not claim vendor algorithm or sound parity.</p>
         </details>
       </div>
-      <div class="effect-parameter-group" aria-label="EQ5 Graphic controls">
-        <h3>EQ5 Graphic · project-authored five-band EQ</h3>
-        <p class="hint">The Tone Master Pro Model Guide lists fixed bands at 80, 240, 750, 2,200, and 6,600 Hz, plus overall Gain. Fender does not publish gain ranges/defaults, bandwidth, or filter topology here. These ±12 dB controls and peaking-filter implementation are project-authored, with no Fender settings or sound parity claim.</p>
-        <div class="gain-controls">
-          <label class="mix-control" for="eq5-band-1-db"><span>80 Hz</span><output id="eq5-band-1-db-value" for="eq5-band-1-db">0.0 dB</output><input id="eq5-band-1-db" type="range" min="-12" max="12" step="0.5" value="0"></label>
-          <label class="mix-control" for="eq5-band-2-db"><span>240 Hz</span><output id="eq5-band-2-db-value" for="eq5-band-2-db">0.0 dB</output><input id="eq5-band-2-db" type="range" min="-12" max="12" step="0.5" value="0"></label>
-          <label class="mix-control" for="eq5-band-3-db"><span>750 Hz</span><output id="eq5-band-3-db-value" for="eq5-band-3-db">0.0 dB</output><input id="eq5-band-3-db" type="range" min="-12" max="12" step="0.5" value="0"></label>
-          <label class="mix-control" for="eq5-band-4-db"><span>2,200 Hz</span><output id="eq5-band-4-db-value" for="eq5-band-4-db">0.0 dB</output><input id="eq5-band-4-db" type="range" min="-12" max="12" step="0.5" value="0"></label>
-          <label class="mix-control" for="eq5-band-5-db"><span>6,600 Hz</span><output id="eq5-band-5-db-value" for="eq5-band-5-db">0.0 dB</output><input id="eq5-band-5-db" type="range" min="-12" max="12" step="0.5" value="0"></label>
-          <label class="mix-control" for="eq5-overall-gain-db"><span>Overall gain</span><output id="eq5-overall-gain-db-value" for="eq5-overall-gain-db">0.0 dB</output><input id="eq5-overall-gain-db" type="range" min="-12" max="12" step="0.5" value="0"></label>
+      <div id="eq5-editor" class="effect-parameter-group" aria-label="EQ5 Graphic controls">
+        <h3>EQ5 Graphic</h3>
+        <div class="eq5-actions">
+          <span>Band gain (dB)</span>
+          <button id="eq5-flat" class="button" type="button" disabled>Flat bands</button>
         </div>
+        <div class="graphic-bank" data-layout="five">
+          <label class="mix-control" for="eq5-band-1-db"><span>80</span><output id="eq5-band-1-db-value" for="eq5-band-1-db">0.0 dB</output><input id="eq5-band-1-db" aria-label="80 Hz gain (dB)" type="range" min="-12" max="12" step="0.5" value="0"></label>
+          <label class="mix-control" for="eq5-band-2-db"><span>240</span><output id="eq5-band-2-db-value" for="eq5-band-2-db">0.0 dB</output><input id="eq5-band-2-db" aria-label="240 Hz gain (dB)" type="range" min="-12" max="12" step="0.5" value="0"></label>
+          <label class="mix-control" for="eq5-band-3-db"><span>750</span><output id="eq5-band-3-db-value" for="eq5-band-3-db">0.0 dB</output><input id="eq5-band-3-db" aria-label="750 Hz gain (dB)" type="range" min="-12" max="12" step="0.5" value="0"></label>
+          <label class="mix-control" for="eq5-band-4-db"><span>2.2k</span><output id="eq5-band-4-db-value" for="eq5-band-4-db">0.0 dB</output><input id="eq5-band-4-db" aria-label="2200 Hz gain (dB)" type="range" min="-12" max="12" step="0.5" value="0"></label>
+          <label class="mix-control" for="eq5-band-5-db"><span>6.6k</span><output id="eq5-band-5-db-value" for="eq5-band-5-db">0.0 dB</output><input id="eq5-band-5-db" aria-label="6600 Hz gain (dB)" type="range" min="-12" max="12" step="0.5" value="0"></label>
+        </div>
+        <label class="mix-control" for="eq5-overall-gain-db"><span>Overall gain</span><output id="eq5-overall-gain-db-value" for="eq5-overall-gain-db">0.0 dB</output><input id="eq5-overall-gain-db" type="range" min="-12" max="12" step="0.5" value="0"></label>
+        <p class="hint">Select Flat bands to reset the five faders to 0 dB and keep overall gain.</p>
+        <details><summary>About EQ5 Graphic</summary>
+          <p class="hint">The Tone Master Pro Model Guide lists fixed bands at 80, 240, 750, 2,200, and 6,600 Hz, plus overall Gain. Fender does not publish gain ranges/defaults, bandwidth, or filter topology here. These ±12 dB controls and peaking-filter implementation are project-authored, with no Fender settings or sound parity claim.</p>
+        </details>
       </div>
       <div class="effect-parameter-group" aria-label="XR1-inspired Global EQ controls">
         <h3>Global EQ · project-authored XR1-inspired in-chain EQ</h3>

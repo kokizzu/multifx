@@ -16353,6 +16353,7 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="99"]') ? "#cpd-editor" :
     row?.querySelector('input[data-effect="101"]') ? "#odiv-editor" :
     row?.querySelector('input[data-effect="102"]') ? "#dtake-editor" :
+    row?.querySelector('input[data-effect="103"]') ? "#eq5-editor" :
     row?.querySelector('input[data-effect="66"]') ? "#tentap-editor" :
     row?.querySelector('input[data-effect="67"]') ? "#autopan-editor" :
     row?.querySelector('input[data-effect="68"]') ? "#mega-editor" :
@@ -18982,14 +18983,25 @@ function buildStadiumSevenBandPeqControls() {
   return controls;
 }
 
-function updateEQ5GraphicOptions() {
+const eq5Flat = document.getElementById("eq5-flat");
+eq5Flat.addEventListener("click", () => {
+  for (const control of eq5GraphicControls.slice(0, 5)) control.value = "0";
+  updateEQ5GraphicOptions();
+  eq5GraphicControls[0].focus({ preventScroll: true });
+});
+
+function updateEQ5GraphicOptions(event) {
   const values = eq5GraphicControls.map((control) => Number(control.value));
+  const changed = values.some((value, index) => value !== DEFAULT_PARAMETERS.eq5Graphic[index]);
+  eq5Flat.disabled = values.slice(0, 5).every(value => value === 0);
   DEFAULT_PARAMETERS.eq5Graphic = values;
   eq5GraphicControls.forEach((control, index) => {
     const output = control.parentElement.querySelector("output");
     if (output) output.value = `${values[index].toFixed(1)} dB`;
+    const field = activeRigExactValueControls.get(control);
+    if (field) syncActiveRigExactValueEditor(control, field);
   });
-  if (workletNode) {
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "eq5-graphic", value: values });
   }
 }
@@ -83996,6 +84008,65 @@ async function runDtakeRigReview() {
   }
 }
 
+async function runEqfiveRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const c = eq5GraphicControls;
+    const box = effectsList.querySelector('[data-category="eq"] input[data-effect="103"]');
+    if (!box || box.checked || DEFAULT_PARAMETERS.eq5Graphic.join() !== "0,0,0,0,0,0") throw new Error("EQ5 defaults.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="103"]').click();
+    if (!rigEditor.contains(c[0]) || document.activeElement !== c[0]) throw new Error("Missing inline EQ5 Graphic.");
+    const review = await startIsolatedRigReview(box);
+    const { live, field, enter, params, dry, samples } = review;
+    const fields = c.map(field);
+    const flat = rigEditor.querySelector("#eq5-flat");
+    if (flat.offsetHeight < 44 || !flat.disabled || rigEditor.scrollWidth > rigEditor.clientWidth + 1) throw new Error("EQ5 layout.");
+    [80,240,750,2200,6600].forEach((hz, i) => {
+      if (!fields[i].getAttribute("aria-label").includes(hz + " Hz") ||
+          fields[i].offsetWidth < 44 || fields[i].offsetHeight < 44 ||
+          c[i].offsetHeight <= c[i].offsetWidth) throw new Error("EQ5 fader " + hz);
+    });
+    c[2].value = "-10.5";
+    c[2].dispatchEvent(new Event("input", { bubbles: true }));
+    if (fields[2].value !== "-10.5" || flat.disabled) throw new Error("EQ5 slider did not update exact gain.");
+    enter(c[5], "-3");
+    const expected = "3,-2.5,5,-4,1.5,-3";
+    const metrics = {};
+    const applied = live ? waitForWorkletState("eqfive-edit", 1.5) : null;
+    expected.split(",").slice(0, 5).forEach((gain, i) => enter(c[i], gain));
+    if (flat.disabled || DEFAULT_PARAMETERS.eq5Graphic.join() !== expected) throw new Error("EQ5 curve.");
+    await checkRigRepeats(review, applied, metrics, 103, expected);
+    if (live || params.has("flat")) {
+      const reset = live ? waitForWorkletState("eqfive-edit", 0) : null;
+      flat.click();
+      if (!flat.disabled || fields.map(f => f.value).join() !== "0,0,0,0,0,-3") throw new Error("EQ5 reset changed trim.");
+      if (live) {
+        const { offset, settings } = await reset;
+        if (settings.join() !== "0,0,0,0,0,-3") throw new Error("EQ5 reset missed.");
+        await waitForCapture(review.counts, offset + 16384);
+        await waitForCapture(review.inputCounts, offset + 16384);
+        let error = 0;
+        for (let i = offset + 256; i < offset + 16384; i++) {
+          error = Math.max(error, Math.abs(samples[i] - dry[i] * 10 ** (-3 / 20)));
+        }
+        if (!(error < 1e-6)) throw new Error("Flat EQ5 gain " + error);
+        Object.assign(metrics, { error, bytes: effectMemory[103], bypass: await checkRigLiveBypass(review, 103) });
+      }
+    } else if (params.has("bounds")) {
+      enter(c[0], "-18");
+      enter(c[4], "18");
+      if (fields[0].value !== "-12" || fields[4].value !== "12") throw new Error("EQ5 limits.");
+    }
+    await finishRigAudioReview(review, applied, expected, 103, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -89879,6 +89950,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-eqfive") {
+  void runEqfiveRigReview();
 } else if (selftestMode === "rig-dtake") {
   void runDtakeRigReview();
 } else if (selftestMode === "rig-odiv") {

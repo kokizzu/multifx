@@ -9,6 +9,10 @@ test-auto-pan:
 test-chromatic-pitch-delay:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_chromatic_pitch_delay_tests --test-filter '^tabletfx_chromatic_pitch_delay_tests$$' --verbose
 
+.PHONY: test-eq5-graphic
+test-eq5-graphic:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_eq5_graphic_tests --test-filter '^tabletfx_eq5_graphic_tests$$' --verbose
+
 .PHONY: test-double-take
 test-double-take:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_double_take_tests --test-filter '^tabletfx_double_take_tests$$' --verbose
