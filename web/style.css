@@ -194,9 +194,9 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 :is(.rotary-pages, .slicer-pages, .chamber-pages, .formant-pages, .mbc-pages, .reverse-pages, .ducking-pages, .memory-pages, .studio-delay-pages, .hall-pages, .editor-pages) button { flex: 1; padding: 0 3px; font-size: .85rem; }
 :is(.rotary-pages, .slicer-pages, .chamber-pages, .formant-pages, .mbc-pages, .reverse-pages, .ducking-pages, .memory-pages, .studio-delay-pages, .hall-pages, .editor-pages) button[aria-pressed="true"] { background: #6ad7bd; color: #071c18; font-weight: 700; }
 :is(#slicer-editor, #step-filter-editor) { scroll-margin-top: 64px; }
-:is(#slicer-editor, #step-filter-editor, #tremolo-editor, #chorus-editor, #flanger-editor) [hidden] { display: none; }
-:is(#tremolo-editor, #chorus-editor, #flanger-editor) summary { padding: 12px 0; cursor: pointer; }
-:is(#tremolo-editor, #chorus-editor, #flanger-editor) .toggle-control:not([hidden]) { display: flex; align-items: center; gap: 8px; }
+:is(#slicer-editor, #step-filter-editor, #tremolo-editor, #chorus-editor, #flanger-editor, #phaser-editor) [hidden] { display: none; }
+:is(#tremolo-editor, #chorus-editor, #flanger-editor, #phaser-editor) summary { padding: 12px 0; cursor: pointer; }
+:is(#tremolo-editor, #chorus-editor, #flanger-editor, #phaser-editor) .toggle-control:not([hidden]) { display: flex; align-items: center; gap: 8px; }
 #flanger-editor .editor-pages button[hidden] { display: none; }
 :is(#slicer-editor, #step-filter-editor) .slicer-global-controls { grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: 6px 16px; }
 :is(#slicer-editor, #step-filter-editor) .mix-control { min-width: 0; white-space: normal; }

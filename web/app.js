@@ -16177,6 +16177,12 @@ function* activeRigParameters(row) {
     yield { control: pedalCompressorSidechainSourceControl, key: "detector", kind: "choice" };
     return;
   }
+  if (row?.querySelector('input[data-effect="18"]')) {
+    for (const control of phaserControls) {
+      yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
+    }
+    return;
+  }
   if (row?.querySelector('input[data-effect="17"]')) {
     for (const control of flangerControls) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -16612,6 +16618,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 15) showSlicerPage(document.querySelector("#tremolo-editor .editor-pages button"));
   if (effectIndex === 16) showSlicerPage(document.querySelector("#chorus-editor .editor-pages button"));
   if (effectIndex === 17) showSlicerPage(document.querySelector("#flanger-editor .editor-pages button"));
+  if (effectIndex === 18) showSlicerPage(document.querySelector("#phaser-editor .editor-pages button"));
   if (effectIndex === 43) showSlicerPage(document.querySelector(".formant-pages button"));
   if (effectIndex === 45) showSlicerPage(document.querySelector(".mbc-pages button"));
   if (effectIndex === 38) showSlicerPage(document.querySelector(".reverse-pages button"));
@@ -26305,12 +26312,23 @@ for (const control of flangerControls) {
   control.addEventListener("change", updateFlanger);
 }
 
+const phaserTiming = document.getElementById("phaser-timing-note");
+const phaserBlend = document.getElementById("phaser-effective-mix");
+const phaserControls = [phaserRate, phaserTapDivision, phaserTempoBpm, phaserStereo,
+  phaserMinimum, phaserMaximum, phaserFeedback, phaserStages, phaserMix,
+  phaserGlobalMixEnabled, phaserGlobalMixOffset];
+
 function updatePhaser() {
   let minimumHz = Number(phaserMinimum.value);
   let maximumHz = Number(phaserMaximum.value);
   if (minimumHz > maximumHz) [minimumHz, maximumHz] = [maximumHz, minimumHz];
   phaserMinimum.value = String(minimumHz);
   phaserMaximum.value = String(maximumHz);
+  // Crossing the endpoints also changes the control that did not fire the event.
+  for (const control of [phaserMinimum, phaserMaximum]) {
+    const field = activeRigExactValueControls.get(control);
+    if (field) syncActiveRigExactValueEditor(control, field);
+  }
   const tempoSync = phaserTapDivision.value !== "free";
   const division = tempoSync ? Number(phaserTapDivision.value) : 4;
   const tempoBpm = Number(phaserTempoBpm.value);
@@ -26340,12 +26358,21 @@ function updatePhaser() {
   phaserTempoBpmValue.value = `${tempoBpm.toFixed(0)} BPM`;
   phaserStereoValue.value = phaserStereo.checked ? "On" : "Off";
   phaserGlobalMixOffsetValue.value = `${Number(phaserGlobalMixOffset.value).toFixed(0)} pp`;
+  phaserRate.closest("label").hidden = tempoSync;
+  phaserTempoBpm.closest("label").hidden = !tempoSync;
+  phaserGlobalMixOffset.closest("label").hidden = !phaserGlobalMixEnabled.checked;
+  const spread = phaserStereo.checked ? "Left and right sweep in opposite directions." : "Both channels sweep together.";
+  phaserTiming.textContent = minimumHz === maximumHz
+    ? `Fixed at ${minimumHz} Hz. Separate the limits on Sweep to hear modulation.`
+    : (tempoSync ? `Synced rate · ${synchronizedRateHz.toFixed(2)} Hz. ` : "") + spread;
+  const wet = Math.round(Number(phaserMix.value) * 100) +
+    (phaserGlobalMixEnabled.checked ? Number(phaserGlobalMixOffset.value) : 0);
+  phaserBlend.textContent = `Effective wet mix · ${Math.min(100, Math.max(0, wet))}%`;
   if (workletNode) workletNode.port.postMessage({ type: "phaser", value: values });
 }
 
-for (const control of [phaserRate, phaserMinimum, phaserMaximum,
-  phaserFeedback, phaserStages, phaserMix, phaserTapDivision, phaserTempoBpm,
-  phaserStereo, phaserGlobalMixEnabled, phaserGlobalMixOffset]) {
+updatePhaser();
+for (const control of phaserControls) {
   control.addEventListener("input", updatePhaser);
   control.addEventListener("change", updatePhaser);
 }
@@ -45877,12 +45904,12 @@ async function runFenderPhaser90TapDivisionBrowserSmokeTest(reference, captureVi
       phaserStereo.checked = stereo;
       phaserStages.value = String(stages);
       updatePhaser();
-      workletNode.port.postMessage({ type: "reset" });
-      workletNode.port.postMessage({ type: "capture-reset" });
-      Atomics.store(captureView, 0, 0);
-      Atomics.store(captureView, 1, 0);
       playbackOffset = 0;
-      playButton.click();
+      playTask = startPlayback({
+        resetChain: false,
+        alignSourceStartOnQuantum: true,
+        beforeSourceScheduled: () => waitForBrowserSmokeCaptureReset(captureView),
+      });
       await Promise.race([
         playTask,
         new Promise((_, reject) => setTimeout(
@@ -75479,6 +75506,19 @@ async function runBrowserSelfTest() {
           document.title = "PASS · TabletFX 4 OSC Generator browser test";
           return;
         }
+        if (new URLSearchParams(location.search).get("selftest") === "fender-phaser-90-tap-division") {
+          testResult.textContent = "Checking Phaser tempo, stereo spread and stages with local guitar audio…";
+          const phaserTapDivision = await runFenderPhaser90TapDivisionBrowserSmokeTest(
+            reference, captureView, captureBuffer,
+          );
+          testResult.textContent = JSON.stringify({
+            result: "passed", sampleRate: audioContext.sampleRate,
+            channels: reference.channels, frames: reference.frames, phaserTapDivision,
+          });
+          testResult.dataset.status = "passed";
+          document.title = "PASS · TabletFX Phaser Tap Division browser test";
+          return;
+        }
         if (new URLSearchParams(location.search).get("selftest") === "fender-flanger-tap-division") {
           testResult.textContent = "Checking Flanger Tap Division tempo sync with local guitar audio…";
           const flangerTapDivisionSmoke = await runFenderFlangerTapDivisionBrowserSmokeTest(
@@ -79461,6 +79501,101 @@ async function runHighGainRigReview() {
   }
 }
 
+async function runPhaserRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="modulation"] input[data-effect="18"]');
+    if (!box || box.checked) throw new Error("Phaser must start bypassed.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="18"]').click();
+    const fields = [phaserRate, phaserTempoBpm, phaserMinimum, phaserMaximum, phaserFeedback,
+      phaserMix, phaserGlobalMixOffset].map(control => activeRigExactValueControls.get(control));
+    if (!rigEditor.contains(phaserRate) || document.activeElement !== phaserRate ||
+        fields.some(field => !field?.getAttribute("aria-label")) ||
+        fields.map(field => field.value).join() !== "0.5,120,250,1600,0.2,50,0" ||
+        fields[1].offsetWidth || fields[6].offsetWidth) throw new Error("Missing Phaser editor or wrong units.");
+    const review = await startIsolatedRigReview(box);
+    const { live, params, enter, counts, inputCounts, samples, dry } = review;
+    const choose = (control, value) => {
+      if (!control.offsetWidth || control.disabled) throw new Error("Unavailable " + control.id);
+      control.value = value;
+      control.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const page = id => {
+      rigEditor.querySelector('[aria-controls="phaser-' + id + '"]').click();
+      if (rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+          fields.some(field => field.offsetWidth && field.offsetHeight < 44)) throw new Error("Phaser layout failed.");
+    };
+    enter(phaserRate, "1.25");
+    choose(phaserTapDivision, "3");
+    enter(phaserTempoBpm, "135");
+    if (fields[0].offsetWidth || !phaserTiming.textContent.includes("1.50 Hz")) throw new Error("Dotted quarter sync failed.");
+    choose(phaserTapDivision, "free");
+    if (fields[0].value !== "1.25" || fields[1].offsetWidth) throw new Error("Free rate lost.");
+    choose(phaserTapDivision, "3");
+    phaserStereo.click();
+    page("sweep");
+    enter(phaserMinimum, "2200");
+    if (fields[2].value !== "1600" || fields[3].value !== "2200") throw new Error("Stale sweep limits.");
+    enter(phaserMaximum, "900");
+    if (fields[2].value !== "900" || fields[3].value !== "1600") throw new Error("Reversed sweep limits.");
+    enter(phaserMaximum, "900");
+    enter(phaserFeedback, "-0.25");
+    choose(phaserStages, "6");
+    page("blend");
+    enter(phaserMix, "40");
+    phaserGlobalMixEnabled.click();
+    const clean = live ? waitForWorkletState("phaser-edit", -45) : null;
+    enter(phaserGlobalMixOffset, "-45");
+    if (!phaserBlend.textContent.includes("0%")) throw new Error("Phaser mix floor failed.");
+    if (live) await waitForCapture(counts, (await clean).offset + 4096);
+    const applied = live ? waitForWorkletState("phaser-edit", 15) : null;
+    enter(phaserGlobalMixOffset, "15");
+    const expected = "1.25,900,900,-0.25,6,0.4,1,135,3,0,1,15";
+    if (DEFAULT_PARAMETERS.phaser.join() !== expected || !phaserBlend.textContent.includes("55%") ||
+        !phaserTiming.textContent.includes("Fixed at 900 Hz")) throw new Error("Phaser readouts diverged.");
+    if (live) {
+      const { offset } = await applied;
+      await waitForCapture(counts, offset + 4096);
+      await waitForCapture(inputCounts, offset + 4096);
+      // Equal sweep endpoints hold the coefficient fixed regardless of LFO phase.
+      const tangent = Math.tan(Math.PI * 900 / audioContext.sampleRate);
+      const coefficient = (tangent - 1) / (tangent + 1);
+      const ramp = Math.ceil(audioContext.sampleRate / 100);
+      for (const channel of [0, 1]) {
+        const history = new Float64Array(6);
+        let wet = 0, error = 0, change = 0;
+        for (let frame = -2048; frame < 2048; frame++) {
+          const i = offset + 2 * frame + channel;
+          wet = dry[i] - 0.25 * wet;
+          for (let stage = 0; stage < history.length; stage++) {
+            const out = coefficient * wet + history[stage];
+            history[stage] = wet - coefficient * out;
+            wet = out;
+          }
+          if (frame < -512) continue;
+          const mix = 0.55 * Math.max(0, Math.min(1, (frame + 1) / ramp));
+          const delta = mix * (wet - dry[i]);
+          change = Math.max(change, Math.abs(delta));
+          error = Math.max(error, Math.abs(samples[i] - dry[i] - delta));
+        }
+        if (!(error < 1e-5 && change > 1e-5)) throw new Error(`Phaser channel ${channel} error ${error}, change ${change}`);
+      }
+    } else if (params.has("fixed")) page("timing");
+    else {
+      page("sweep");
+      enter(phaserMinimum, "250");
+      if (!params.has("sweep")) page(params.has("blend") ? "blend" : "timing");
+      if (params.has("free")) choose(phaserTapDivision, "free");
+    }
+    await finishRigAudioReview(review, applied, expected, 18, fields);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runFlangerRigReview() {
   testResult.hidden = false;
   try {
@@ -80006,7 +80141,7 @@ async function runInlineRigReview() {
       if (!enabled) check(id).click();
       mapped++;
     }
-    if (mapped < 52) throw new Error("Missing mapped editor coverage.");
+    if (mapped < 53) throw new Error("Missing mapped editor coverage.");
     for (const id of [123, 126]) if (!check(id).checked) check(id).click();
     block(126).click();
     const dock = document.querySelector("#rig-editor");
@@ -82722,6 +82857,8 @@ if (selftestMode === "practice-position") {
   });
 } else if (selftestMode === "rig-high-gain") {
   void runHighGainRigReview();
+} else if (selftestMode === "rig-phaser") {
+  void runPhaserRigReview();
 } else if (selftestMode === "rig-flanger") {
   void runFlangerRigReview();
 } else if (selftestMode === "rig-chorus") {
