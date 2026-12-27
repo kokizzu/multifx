@@ -140,6 +140,10 @@ web-test-rig-vibrato: web-js-check
 web-test-rig-peq: web-js-check
 	$(PYTHON) scripts/web.py test-rig-peq
 
+.PHONY: web-test-rig-digital-delay
+web-test-rig-digital-delay: web-js-check
+	$(PYTHON) scripts/web.py test-rig-digital-delay
+
 .PHONY: web-test-rig-flanger
 web-test-rig-flanger: web-js-check
 	$(PYTHON) scripts/web.py test-rig-flanger

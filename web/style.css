@@ -454,6 +454,17 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 :is(.delay-editor, .hall-editor, .paged-editor) [hidden] { display: none; }
 .delay-editor .mix-control:has(select) { grid-template-columns: minmax(0, 1fr); }
 .delay-editor select { padding: 0 6px; }
+#digital-delay-editor [hidden] { display: none; }
+#digital-delay-editor .delay-head-option { min-height: 44px; }
+#digital-delay-editor .delay-head-option input { min-height: 18px; }
+#digital-duration, #digital-blend { color: #8fe2cb; align-self: center; }
+#digital-delay-editor .delay-pattern-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#delay-tape-head-controls label:first-child { grid-column: 1 / -1; }
+@media (min-width: 980px) {
+  #digital-delay-editor .gain-controls:not(.delay-pattern-controls) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
 :is(.delay-editor, .hall-editor, .paged-editor) summary { padding: 12px 0; cursor: pointer; }
 :is(.delay-editor, .hall-editor, .paged-editor) .slicer-global-controls { grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 6px; margin: 10px 0 0; }
 :is(.delay-editor, .hall-editor, .paged-editor) button { min-height: 44px; }

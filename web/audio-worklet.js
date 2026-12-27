@@ -6666,6 +6666,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.port.postMessage({
         type: "delay-trails-state", value: Boolean(delay.trailsOnBypass),
       });
+      if (this.captureControl) {
+        this.port.postMessage({ type: "digital-delay-edit", value: delay.mix,
+          settings: [delay.delayMs, delay.feedback, delay.mix], offset: this.captureOffset });
+      }
     } else if (message.type === "delay-repeat-filters" && this.ready) {
       const filters = message.value;
       this.module._tf_chain_set_delay_repeat_filters(

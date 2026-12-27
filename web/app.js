@@ -14463,6 +14463,7 @@ function setBrowserPresetDelayUi(delay) {
   );
   delayStereoWetWidthValue.value = `${delayStereoWetWidth.value}%`;
   delayPreset.value = "custom";
+  syncDigitalDelayEditor();
 }
 
 function setBrowserSceneDelayUi(delay) {
@@ -14491,6 +14492,7 @@ function setBrowserSceneDelayUi(delay) {
   );
   delayStereoWetWidthValue.value = `${delayStereoWetWidth.value}%`;
   delayPreset.value = "custom";
+  syncDigitalDelayEditor();
 }
 
 function setStudioCompressorUi(parameters, post = true) {
@@ -16177,6 +16179,12 @@ function* activeRigParameters(row) {
     yield { control: pedalCompressorSidechainSourceControl, key: "detector", kind: "choice" };
     return;
   }
+  if (row?.querySelector('input[data-effect="21"]')) {
+    for (const control of digitalDelayControls) {
+      yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
+    }
+    return;
+  }
   if (row?.querySelector('input[data-effect="20"]')) {
     for (const control of peqControls) yield { control, key: control.id };
     return;
@@ -16628,6 +16636,10 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 17) showSlicerPage(document.querySelector("#flanger-editor .editor-pages button"));
   if (effectIndex === 18) showSlicerPage(document.querySelector("#phaser-editor .editor-pages button"));
   if (effectIndex === 20) showSlicerPage(peqPages[0]);
+  if (effectIndex === 21) {
+    showSlicerPage(digitalDelayPanel.querySelector(".editor-pages button"));
+    syncDigitalDelayEditor();
+  }
   if (effectIndex === 43) showSlicerPage(document.querySelector(".formant-pages button"));
   if (effectIndex === 45) showSlicerPage(document.querySelector(".mbc-pages button"));
   if (effectIndex === 38) showSlicerPage(document.querySelector(".reverse-pages button"));
@@ -26449,12 +26461,48 @@ for (const control of vibratoControls) {
   control.addEventListener("change", updateVibrato);
 }
 
+const digitalDelayPanel = document.getElementById("digital-delay-editor");
+const digitalDelayControls = [...digitalDelayPanel.querySelectorAll("select, input")];
+
+function syncDigitalDelayEditor() {
+  const dual = delayRouting.value === "dual";
+  const standard = ["normal", "ping-pong"].includes(delayRouting.value);
+  const synced = delayMode.value === "tempo";
+  document.getElementById("digital-clock").hidden = !standard;
+  delayMode.disabled = !standard;
+  delayMs.disabled = !standard || synced;
+  delayDivision.disabled = delayBpm.disabled = !standard || !synced;
+  delayPreset.disabled = !standard;
+  delayFeedback.disabled = delayMix.disabled = dual;
+  for (const control of [delayPreset, delayMs, delayDivision, delayBpm, delayFeedback, delayMix]) {
+    control.closest("label").hidden = control.disabled;
+  }
+  delayRepeatLowCut.closest("label").hidden = delayRepeatHighCut.closest("label").hidden =
+    !delayRepeatFiltersEnabled.checked;
+  delayGlobalMixEnabled.closest("label").hidden = dual;
+  delayGlobalMixOffset.closest("label").hidden = dual || !delayGlobalMixEnabled.checked;
+  const duration = document.getElementById("digital-duration");
+  duration.hidden = !synced;
+  duration.textContent = Math.round(60000 * flangerDivisionBeats[Number(delayDivision.value)] /
+    Number(delayBpm.value)) + " ms";
+  const wet = Math.round(Number(delayMix.value) * 100) +
+    (delayGlobalMixEnabled.checked ? Number(delayGlobalMixOffset.value) : 0);
+  document.getElementById("digital-blend").textContent = dual
+    ? "Set feedback and wet mix for each line on Time."
+    : Math.max(0, Math.min(100, wet)) + "% wet";
+  for (const control of digitalDelayControls) {
+    const field = activeRigExactValueControls.get(control);
+    if (!field) continue;
+    field.disabled = control.disabled;
+    syncActiveRigExactValueEditor(control, field);
+  }
+}
+syncDigitalDelayEditor();
+
 function updateDelay(keepPreset = false) {
   if (!keepPreset) delayPreset.value = "custom";
   const tempoSync = delayMode.value === "tempo";
-  delayMs.disabled = tempoSync;
-  delayBpm.disabled = !tempoSync;
-  delayDivision.disabled = !tempoSync;
+  syncDigitalDelayEditor();
   const delayMsNumber = Number(delayMs.value);
   const bpm = Number(delayBpm.value);
   const division = Number(delayDivision.value);
@@ -26620,11 +26668,7 @@ function updateDelayRouting() {
   delayDualControls.hidden = !dual;
   delayMultiTapControls.hidden = !multiTap;
   delayTapeHeadControls.hidden = !tapeHeads;
-  for (const control of [delayPreset, delayMode, delayMs, delayBpm, delayDivision]) {
-    control.disabled = dual || multiTap || tapeHeads;
-  }
-  delayFeedback.disabled = dual;
-  delayMix.disabled = dual;
+  syncDigitalDelayEditor();
   if (!tapeHeads) updateDelayTapeHeads();
   if (dual) {
     updateDelayDual();
@@ -26637,7 +26681,10 @@ function updateDelayRouting() {
   }
 }
 
-delayRouting.addEventListener("change", updateDelayRouting);
+delayRouting.addEventListener("change", () => {
+  delayPreset.value = "custom";
+  updateDelayRouting();
+});
 function updateDelayTapeHeads() {
   const spacing = Number(delayTapeHeadSpacing.value);
   const selectedHeads = delayTapeHeadInputs.reduce(
@@ -79558,6 +79605,137 @@ async function runHighGainRigReview() {
   }
 }
 
+async function runDigitalDelayRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="delay"] input[data-effect="21"]');
+    if (!box || box.checked || DEFAULT_PARAMETERS.delay.join() !== "350,0.25,0.25") throw new Error("Delay defaults changed.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="21"]').click();
+    const panel = rigEditor.querySelector("#digital-delay-editor");
+    if (!panel || document.activeElement !== delayRouting) throw new Error("Missing inline Digital Delay.");
+    const fields = [...panel.querySelectorAll('input[type="range"]')].map(control => activeRigExactValueControls.get(control));
+    const page = id => {
+      panel.querySelector('[aria-controls="digital-' + id + '"]').click();
+      if (rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+          fields.some(field => field.offsetWidth && (field.disabled || field.offsetHeight < 44))) {
+        throw new Error("Delay layout failed on " + id);
+      }
+    };
+    const choose = (control, value) => {
+      if (!control.offsetWidth || control.disabled) throw new Error("Unavailable " + control.id);
+      control.value = value;
+      control.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const field = control => activeRigExactValueControls.get(control);
+    choose(delayPreset, "slapback");
+    page("time");
+    if (field(delayMs).value !== "110" || field(delayBpm).offsetWidth) throw new Error("Stale Slapback time.");
+    choose(delayMode, "tempo");
+    const clock = delayTapClock;
+    try {
+      let at = 10000;
+      delayTapClock = () => (at += 600);
+      delayTapTempoButton.click();
+      delayTapTempoButton.click();
+    } finally {
+      delayTapClock = clock;
+    }
+    choose(delayDivision, "6");
+    if (field(delayMs).offsetWidth || field(delayBpm).value !== "100" ||
+        !panel.textContent.includes("450 ms")) throw new Error("Dotted eighth timing failed.");
+    const params = new URLSearchParams(location.search);
+    if (!params.has("review") && params.has("sync")) {
+      return await finishRigAudioReview({ live: false }, null, DEFAULT_PARAMETERS.delayTempo.join(), 21, fields);
+    }
+    choose(delayMode, "free");
+    page("route");
+    choose(delayRouting, "normal");
+    const setBeforePlay = (control, value) => {
+      field(control).value = value;
+      field(control).dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    page("time");
+    setBeforePlay(delayMs, "20");
+    page("mix");
+    setBeforePlay(delayFeedback, "0");
+    setBeforePlay(delayMix, "0");
+    const review = await startIsolatedRigReview(box);
+    const { live, counts, inputCounts, samples, dry, enter } = review;
+    page("mix");
+    const applied = live ? waitForWorkletState("digital-delay-edit", 0.4) : null;
+    enter(delayMix, "40");
+    const expected = "20,0,0.4";
+    if (live) {
+      const { offset } = await applied;
+      await waitForCapture(counts, offset + 4096);
+      await waitForCapture(inputCounts, offset + 4096);
+      const lag = 2 * Math.round(audioContext.sampleRate * 0.02);
+      for (const channel of [0, 1]) {
+        let error = 0, change = 0;
+        for (let frame = -512; frame < 2048; frame++) {
+          const i = offset + 2 * frame + channel;
+          const mix = 0.4 * Math.max(0, Math.min(1, frame / Math.ceil(audioContext.sampleRate / 100)));
+          const delta = mix * (dry[i - lag] - dry[i]);
+          error = Math.max(error, Math.abs(samples[i] - dry[i] - delta));
+          change = Math.max(change, Math.abs(delta));
+        }
+        if (!(error < 1e-5 && change > 1e-5)) throw new Error(`Delay channel ${channel} error ${error}, change ${change}`);
+      }
+    }
+    delayGlobalMixEnabled.click();
+    enter(delayGlobalMixOffset, "15");
+    if (!panel.textContent.includes("55% wet")) throw new Error("Wrong effective mix.");
+    page("tone");
+    delayRepeatFiltersEnabled.click();
+    enter(delayRepeatHighCut, "7.2");
+    if (field(delayRepeatHighCut).value !== "7.2" || DEFAULT_PARAMETERS.delayRepeatFilters[2] !== 7200) {
+      throw new Error("High Cut must convert kHz to Hz.");
+    }
+    page("route");
+    choose(delayRouting, "dual");
+    delayTrailsOnBypass.click();
+    page("time");
+    if (!delayMs.disabled || field(delayMs).offsetWidth) throw new Error("Dual exposed shared delay time.");
+    page("line-b");
+    enter(delayDualBFeedback, "38");
+    if (DEFAULT_PARAMETERS.delayDual[4] !== 0.38) throw new Error("Dual feedback scaling failed.");
+    page("route");
+    choose(delayRouting, "multi-tap");
+    page("time");
+    page("tap-4");
+    enter(delayMultiTapInputs[3].pan, "-72");
+    if (DEFAULT_PARAMETERS.delayMultiTap[11] !== -0.72) throw new Error("Tap pan scaling failed.");
+    page("route");
+    choose(delayRouting, "ping-pong");
+    if (!delayBpm.disabled || delayMs.disabled) throw new Error("Free timing not restored.");
+    choose(delayPreset, "tape-heads");
+    page("time");
+    enter(delayTapeHeadSpacing, "125");
+    delayTapeHeadInputs[1].click();
+    if (DEFAULT_PARAMETERS.delayTapeHeads.join() !== "125,13") throw new Error("Head selection failed.");
+    if (params.has("tap")) {
+      page("route");
+      choose(delayRouting, "multi-tap");
+      page("time");
+      page("tap-4");
+    } else if (params.has("tone")) page("tone");
+    else if (params.has("mix")) page("mix");
+    else if (params.has("route")) page("route");
+    else if (params.has("dual")) {
+      page("route");
+      choose(delayRouting, "dual");
+      page("time");
+      page("line-b");
+    }
+    await finishRigAudioReview(review, applied, expected, 21, fields);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runPeqRigReview() {
   testResult.hidden = false;
   try {
@@ -83072,6 +83250,8 @@ if (selftestMode === "practice-position") {
   });
 } else if (selftestMode === "rig-high-gain") {
   void runHighGainRigReview();
+} else if (selftestMode === "rig-digital-delay") {
+  void runDigitalDelayRigReview();
 } else if (selftestMode === "rig-peq") {
   void runPeqRigReview();
 } else if (selftestMode === "rig-vibrato") {

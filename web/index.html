@@ -5454,175 +5454,216 @@
         </div>
         <p class="hint">Higher Q narrows the band. Set Gain to 0 dB to flatten that band.</p>
       </section>
-      <div class="gain-controls" aria-label="Digital delay controls">
-        <label class="mix-control" for="delay-routing">
-          <span>Echo routing</span>
-          <select id="delay-routing">
-            <option value="normal" selected>Normal</option>
-            <option value="ping-pong">Ping-pong stereo</option>
-            <option value="dual">Independent dual</option>
-            <option value="multi-tap">Multi-tap pattern</option>
-            <option value="tape-heads">Multi-head tape echo</option>
-          </select>
-        </label>
-        <label class="mix-control" for="delay-preset">
-          <span>Quick preset</span>
-          <select id="delay-preset">
-            <option value="custom" selected>Custom</option>
-            <option value="slapback">Slapback · 110 ms</option>
-            <option value="tape">Tape echo · 300 ms</option>
-            <option value="tape-heads">Multi-head tape · four heads</option>
-          </select>
-        </label>
-        <label class="mix-control" for="delay-character">
-          <span>Delay character</span>
-          <select id="delay-character">
-            <option value="digital" selected>Digital · clear repeats</option>
-            <option value="bbd-classic">BBD Classic · project-authored repeats</option>
-            <option value="bbd-mod">BBD Mod · gentler repeat compression</option>
-            <option value="tape">Tape echo · saturation + wow/flutter</option>
-          </select>
-        </label>
-        <label class="mix-control" for="delay-time-mode">
-          <span>Delay time mode</span>
-          <select id="delay-time-mode">
-            <option value="free" selected>Free time</option>
-            <option value="tempo">Tempo sync</option>
-          </select>
-        </label>
-        <label class="mix-control" for="delay-time-ms">
-          <span>Delay time · project range 1–16,000 ms</span><output id="delay-time-ms-value" for="delay-time-ms">350 ms</output>
-          <input id="delay-time-ms" type="range" min="1" max="16000" step="1" value="350">
-        </label>
-        <label class="mix-control" for="delay-tempo-bpm">
-          <span>Tempo</span><output id="delay-tempo-bpm-value" for="delay-tempo-bpm">120 BPM</output>
-          <input id="delay-tempo-bpm" type="range" min="20" max="300" step="1" value="120" disabled>
-        </label>
-        <div class="delay-tap-control" aria-label="Delay tap tempo">
-          <button class="button" id="delay-tap-tempo" type="button">Tap Tempo</button>
-          <output id="delay-tap-tempo-status" aria-live="polite">Tap twice to set tempo</output>
+      <section id="digital-delay-editor" class="effect-parameter-group paged-editor delay-editor" aria-label="Digital delay controls">
+        <h3>Digital Delay</h3>
+        <div class="editor-pages" role="group" aria-label="Delay pages">
+          <button class="button" type="button" aria-pressed="true" aria-controls="digital-route">Route</button>
+          <button class="button" type="button" aria-pressed="false" aria-controls="digital-time">Time</button>
+          <button class="button" type="button" aria-pressed="false" aria-controls="digital-tone">Tone</button>
+          <button class="button" type="button" aria-pressed="false" aria-controls="digital-mix">Mix</button>
         </div>
-        <label class="mix-control" for="delay-division">
-          <span>Note division</span>
-          <select id="delay-division" disabled>
-            <option value="0">Whole</option>
-            <option value="1">Dotted half</option>
-            <option value="2">Half</option>
-            <option value="3">Dotted quarter</option>
-            <option value="4" selected>Quarter</option>
-            <option value="5">Quarter triplet</option>
-            <option value="6">Dotted eighth</option>
-            <option value="7">Eighth</option>
-            <option value="8">Eighth triplet</option>
-            <option value="9">Dotted sixteenth</option>
-            <option value="10">Sixteenth</option>
-            <option value="11">Sixteenth triplet</option>
-            <option value="12">Thirty-second</option>
-            <option value="13">Sixty-fourth</option>
-          </select>
-        </label>
-        <label class="mix-control" for="delay-feedback">
-          <span>Feedback</span><output id="delay-feedback-value" for="delay-feedback">25%</output>
-          <input id="delay-feedback" type="range" min="0" max="0.95" step="0.01" value="0.25">
-        </label>
-        <label class="mix-control" for="delay-repeat-filters-enabled">
-          <span>Repeat Low/High Cut · project-authored</span>
-          <input id="delay-repeat-filters-enabled" type="checkbox">
-        </label>
-        <label class="mix-control" for="delay-repeat-low-cut-hz">
-          <span>Repeat Low Cut</span><output id="delay-repeat-low-cut-hz-value" for="delay-repeat-low-cut-hz">120 Hz</output>
-          <input id="delay-repeat-low-cut-hz" type="range" min="20" max="1000" step="10" value="120">
-        </label>
-        <label class="mix-control" for="delay-repeat-high-cut-hz">
-          <span>Repeat High Cut</span><output id="delay-repeat-high-cut-hz-value" for="delay-repeat-high-cut-hz">6 kHz</output>
-          <input id="delay-repeat-high-cut-hz" type="range" min="2000" max="20000" step="100" value="6000">
-        </label>
-        <label class="mix-control" for="delay-mix">
-          <span>Wet mix</span><output id="delay-mix-value" for="delay-mix">25%</output>
-          <input id="delay-mix" type="range" min="0" max="1" step="0.01" value="0.25">
-        </label>
-        <label class="mix-control" for="delay-stereo-wet-width-percent">
-          <span>Wet Stereo Width · project-authored</span><output id="delay-stereo-wet-width-value" for="delay-stereo-wet-width-percent">100%</output>
-          <input id="delay-stereo-wet-width-percent" type="range" min="0" max="200" step="1" value="100">
-        </label>
-        <label class="mix-control" for="delay-global-mix-enabled">
-          <span>Fractal Delay Global Mix · project opt-in</span>
-          <input id="delay-global-mix-enabled" type="checkbox">
-        </label>
-        <label class="mix-control" for="delay-global-mix-offset">
-          <span>Project global Effects Mix offset</span>
-          <output id="delay-global-mix-offset-value" for="delay-global-mix-offset">0 pp</output>
-          <input id="delay-global-mix-offset" type="range" min="-50" max="50" step="1" value="0">
-        </label>
-        <label class="mix-control" for="delay-trails-on-bypass">
-          <span>Trails on bypass</span>
-          <input id="delay-trails-on-bypass" type="checkbox">
-        </label>
-      </div>
-      <p class="hint">Repeat Low/High Cut is a project-authored first-order filter on the signal written back into the delay line; the direct dry signal is unchanged. Melofty MELOFTY app v1.9.2 notes mention High/Low Cut for Delay but do not identify the model, ranges, defaults, routing, or device firmware. This control does not claim Axom model or DSP parity.</p>
-      <p class="hint">Wet Stereo Width is a project-authored 0–200% mid/side width control applied to the Standard Delay wet signal only, with 100% as the unchanged default and a 10 ms ramp. Mono input is unchanged. XR1 firmware 1.1 adds a Width control for stereo delays but does not document its range, default, or signal position; this project control does not claim XR1 parity.</p>
-      <p class="hint">BBD Classic preserves the existing project coloration. BBD Mod applies a gentler project-authored saturation curve to the feedback path; this is a qualitative interpretation of HeadRush Prime v5.1’s Mode description and does not reproduce its DSP, bypass level matching, or feedback mapping. Both modes reuse the existing delay buffer and preserve the dry path. <a href="https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf" target="_blank" rel="noreferrer">HeadRush Prime v5.2.0 notes</a>.</p>
-      <div id="delay-tape-controls" class="gain-controls" hidden aria-label="Tape echo saturation and speed controls">
-        <label class="mix-control" for="delay-tape-saturation"><span>Tape saturation</span><output id="delay-tape-saturation-value" for="delay-tape-saturation">45%</output><input id="delay-tape-saturation" type="range" min="0" max="1" step="0.01" value="0.45"></label>
-        <label class="mix-control" for="delay-tape-wow-depth"><span>Wow depth</span><output id="delay-tape-wow-depth-value" for="delay-tape-wow-depth">0.35 ms</output><input id="delay-tape-wow-depth" type="range" min="0" max="5" step="0.01" value="0.35"></label>
-        <label class="mix-control" for="delay-tape-wow-rate"><span>Wow rate</span><output id="delay-tape-wow-rate-value" for="delay-tape-wow-rate">0.30 Hz</output><input id="delay-tape-wow-rate" type="range" min="0.05" max="2" step="0.01" value="0.30"></label>
-        <label class="mix-control" for="delay-tape-flutter-depth"><span>Flutter depth</span><output id="delay-tape-flutter-depth-value" for="delay-tape-flutter-depth">0.08 ms</output><input id="delay-tape-flutter-depth" type="range" min="0" max="1" step="0.01" value="0.08"></label>
-        <label class="mix-control" for="delay-tape-flutter-rate"><span>Flutter rate</span><output id="delay-tape-flutter-rate-value" for="delay-tape-flutter-rate">6.00 Hz</output><input id="delay-tape-flutter-rate" type="range" min="1" max="20" step="0.1" value="6"></label>
-      </div>
-      <div id="delay-dual-controls" class="gain-controls" hidden aria-label="Independent dual delay controls">
-        <label class="mix-control" for="delay-dual-a-ms">
-          <span>Delay A time</span><output id="delay-dual-a-ms-value" for="delay-dual-a-ms">350 ms</output>
-          <input id="delay-dual-a-ms" type="range" min="1" max="2000" step="1" value="350">
-        </label>
-        <label class="mix-control" for="delay-dual-a-feedback">
-          <span>Delay A feedback</span><output id="delay-dual-a-feedback-value" for="delay-dual-a-feedback">25%</output>
-          <input id="delay-dual-a-feedback" type="range" min="0" max="0.95" step="0.01" value="0.25">
-        </label>
-        <label class="mix-control" for="delay-dual-a-mix">
-          <span>Delay A wet</span><output id="delay-dual-a-mix-value" for="delay-dual-a-mix">25%</output>
-          <input id="delay-dual-a-mix" type="range" min="0" max="1" step="0.01" value="0.25">
-        </label>
-        <label class="mix-control" for="delay-dual-b-ms">
-          <span>Delay B time</span><output id="delay-dual-b-ms-value" for="delay-dual-b-ms">525 ms</output>
-          <input id="delay-dual-b-ms" type="range" min="1" max="2000" step="1" value="525">
-        </label>
-        <label class="mix-control" for="delay-dual-b-feedback">
-          <span>Delay B feedback</span><output id="delay-dual-b-feedback-value" for="delay-dual-b-feedback">25%</output>
-          <input id="delay-dual-b-feedback" type="range" min="0" max="0.95" step="0.01" value="0.25">
-        </label>
-        <label class="mix-control" for="delay-dual-b-mix">
-          <span>Delay B wet</span><output id="delay-dual-b-mix-value" for="delay-dual-b-mix">25%</output>
-          <input id="delay-dual-b-mix" type="range" min="0" max="1" step="0.01" value="0.25">
-        </label>
-      </div>
-      <div id="delay-multitap-controls" class="gain-controls delay-pattern-controls" hidden aria-label="Four-tap delay pattern controls">
-        <div class="delay-tap-heading">Tap 1</div>
-        <label class="mix-control" for="delay-tap-1-ms"><span>Time</span><output id="delay-tap-1-ms-value" for="delay-tap-1-ms">250 ms</output><input id="delay-tap-1-ms" type="range" min="1" max="2000" step="1" value="250"></label>
-        <label class="mix-control" for="delay-tap-1-level"><span>Level</span><output id="delay-tap-1-level-value" for="delay-tap-1-level">65%</output><input id="delay-tap-1-level" type="range" min="0" max="1" step="0.01" value="0.65"></label>
-        <label class="mix-control" for="delay-tap-1-pan"><span>Pan</span><output id="delay-tap-1-pan-value" for="delay-tap-1-pan">L 55%</output><input id="delay-tap-1-pan" type="range" min="-1" max="1" step="0.01" value="-0.55"></label>
-        <div class="delay-tap-heading">Tap 2</div>
-        <label class="mix-control" for="delay-tap-2-ms"><span>Time</span><output id="delay-tap-2-ms-value" for="delay-tap-2-ms">500 ms</output><input id="delay-tap-2-ms" type="range" min="1" max="2000" step="1" value="500"></label>
-        <label class="mix-control" for="delay-tap-2-level"><span>Level</span><output id="delay-tap-2-level-value" for="delay-tap-2-level">45%</output><input id="delay-tap-2-level" type="range" min="0" max="1" step="0.01" value="0.45"></label>
-        <label class="mix-control" for="delay-tap-2-pan"><span>Pan</span><output id="delay-tap-2-pan-value" for="delay-tap-2-pan">R 55%</output><input id="delay-tap-2-pan" type="range" min="-1" max="1" step="0.01" value="0.55"></label>
-        <div class="delay-tap-heading">Tap 3</div>
-        <label class="mix-control" for="delay-tap-3-ms"><span>Time</span><output id="delay-tap-3-ms-value" for="delay-tap-3-ms">750 ms</output><input id="delay-tap-3-ms" type="range" min="1" max="2000" step="1" value="750"></label>
-        <label class="mix-control" for="delay-tap-3-level"><span>Level</span><output id="delay-tap-3-level-value" for="delay-tap-3-level">30%</output><input id="delay-tap-3-level" type="range" min="0" max="1" step="0.01" value="0.3"></label>
-        <label class="mix-control" for="delay-tap-3-pan"><span>Pan</span><output id="delay-tap-3-pan-value" for="delay-tap-3-pan">L 25%</output><input id="delay-tap-3-pan" type="range" min="-1" max="1" step="0.01" value="-0.25"></label>
-        <div class="delay-tap-heading">Tap 4</div>
-        <label class="mix-control" for="delay-tap-4-ms"><span>Time</span><output id="delay-tap-4-ms-value" for="delay-tap-4-ms">1000 ms</output><input id="delay-tap-4-ms" type="range" min="1" max="2000" step="1" value="1000"></label>
-        <label class="mix-control" for="delay-tap-4-level"><span>Level</span><output id="delay-tap-4-level-value" for="delay-tap-4-level">20%</output><input id="delay-tap-4-level" type="range" min="0" max="1" step="0.01" value="0.2"></label>
-        <label class="mix-control" for="delay-tap-4-pan"><span>Pan</span><output id="delay-tap-4-pan-value" for="delay-tap-4-pan">R 25%</output><input id="delay-tap-4-pan" type="range" min="-1" max="1" step="0.01" value="0.25"></label>
-        <p class="hint delay-pan-note">Stereo input is summed for the echo taps, then each tap is placed with equal-power panning; dry stereo stays wide. Mono input stays centered.</p>
-      </div>
-      <div id="delay-tape-head-controls" class="gain-controls delay-pattern-controls" hidden aria-label="Multi-head tape echo controls">
-        <label class="mix-control" for="delay-tape-head-spacing"><span>Head spacing</span><output id="delay-tape-head-spacing-value" for="delay-tape-head-spacing">110 ms</output><input id="delay-tape-head-spacing" type="range" min="1" max="500" step="1" value="110"></label>
-        <div class="delay-tap-heading">Active playback heads</div>
-        <label class="delay-head-option"><input id="delay-tape-head-1" type="checkbox" checked> Head 1 · 1×</label>
-        <label class="delay-head-option"><input id="delay-tape-head-2" type="checkbox" checked> Head 2 · 2×</label>
-        <label class="delay-head-option"><input id="delay-tape-head-3" type="checkbox" checked> Head 3 · 3×</label>
-        <label class="delay-head-option"><input id="delay-tape-head-4" type="checkbox" checked> Head 4 · 4×</label>
-        <p class="hint delay-pan-note">The project-authored pattern spaces four playback heads at 1×–4× the base interval, with alternating stereo placement. Tape saturation and wow/flutter remain separate controls.</p>
-      </div>
+        <div id="digital-route" class="gain-controls">
+          <label class="mix-control" for="delay-routing">
+            <span>Echo routing</span>
+            <select id="delay-routing">
+              <option value="normal" selected>Normal</option>
+              <option value="ping-pong">Ping-pong stereo</option>
+              <option value="dual">Independent dual</option>
+              <option value="multi-tap">Multi-tap pattern</option>
+              <option value="tape-heads">Multi-head tape echo</option>
+            </select>
+          </label>
+          <label class="mix-control" for="delay-preset">
+            <span>Quick preset</span>
+            <select id="delay-preset">
+              <option value="custom" selected>Custom</option>
+              <option value="slapback">Slapback · 110 ms</option>
+              <option value="tape">Tape echo · 300 ms</option>
+              <option value="tape-heads">Four-head tape</option>
+            </select>
+          </label>
+          <label class="mix-control" for="delay-character">
+            <span>Delay character</span>
+            <select id="delay-character">
+              <option value="digital" selected>Digital · clear repeats</option>
+              <option value="bbd-classic">BBD Classic</option>
+              <option value="bbd-mod">BBD Mod</option>
+              <option value="tape">Tape echo</option>
+            </select>
+          </label>
+          <label class="slicer-sync" for="delay-trails-on-bypass">
+            <input id="delay-trails-on-bypass" type="checkbox">
+            <span>Trails on bypass</span>
+          </label>
+        </div>
+        <div id="digital-time" hidden>
+          <div id="digital-clock" class="gain-controls">
+            <label class="mix-control" for="delay-time-mode">
+              <span>Delay time mode</span>
+              <select id="delay-time-mode">
+                <option value="free" selected>Free time</option>
+                <option value="tempo">Tempo sync</option>
+              </select>
+            </label>
+            <label class="mix-control" for="delay-time-ms">
+              <span>Delay time</span><output id="delay-time-ms-value" for="delay-time-ms">350 ms</output>
+              <input id="delay-time-ms" type="range" min="1" max="16000" step="1" value="350">
+            </label>
+            <label class="mix-control" for="delay-tempo-bpm">
+              <span>Tempo</span><output id="delay-tempo-bpm-value" for="delay-tempo-bpm">120 BPM</output>
+              <input id="delay-tempo-bpm" type="range" min="20" max="300" step="1" value="120" disabled>
+            </label>
+            <label class="mix-control" for="delay-division">
+              <span>Note division</span>
+              <select id="delay-division" disabled>
+                <option value="0">Whole</option>
+                <option value="1">Dotted half</option>
+                <option value="2">Half</option>
+                <option value="3">Dotted quarter</option>
+                <option value="4" selected>Quarter</option>
+                <option value="5">Quarter triplet</option>
+                <option value="6">Dotted eighth</option>
+                <option value="7">Eighth</option>
+                <option value="8">Eighth triplet</option>
+                <option value="9">Dotted sixteenth</option>
+                <option value="10">Sixteenth</option>
+                <option value="11">Sixteenth triplet</option>
+                <option value="12">Thirty-second</option>
+                <option value="13">Sixty-fourth</option>
+              </select>
+            </label>
+            <div class="delay-tap-control" aria-label="Delay tap tempo">
+              <button class="button" id="delay-tap-tempo" type="button">Tap Tempo</button>
+              <output id="delay-tap-tempo-status" aria-live="polite">Tap twice to set tempo</output>
+            </div>
+            <output id="digital-duration" class="hint"></output>
+          </div>
+          <div id="delay-dual-controls" class="delay-lines" hidden aria-label="Independent dual delay controls">
+            <div class="editor-pages" role="group" aria-label="Independent lines">
+              <button class="button" type="button" aria-pressed="true" aria-controls="digital-line-a">Line A</button>
+              <button class="button" type="button" aria-pressed="false" aria-controls="digital-line-b">Line B</button>
+            </div>
+            <div id="digital-line-a" class="gain-controls">
+              <label class="mix-control" for="delay-dual-a-ms">
+                <span>Delay A time</span><output id="delay-dual-a-ms-value" for="delay-dual-a-ms">350 ms</output>
+                <input id="delay-dual-a-ms" type="range" min="1" max="2000" step="1" value="350">
+              </label>
+              <label class="mix-control" for="delay-dual-a-feedback">
+                <span>Delay A feedback</span><output id="delay-dual-a-feedback-value" for="delay-dual-a-feedback">25%</output>
+                <input id="delay-dual-a-feedback" data-exact-scale="100" type="range" min="0" max="0.95" step="0.01" value="0.25">
+              </label>
+              <label class="mix-control" for="delay-dual-a-mix">
+                <span>Delay A wet</span><output id="delay-dual-a-mix-value" for="delay-dual-a-mix">25%</output>
+                <input id="delay-dual-a-mix" data-exact-scale="100" type="range" min="0" max="1" step="0.01" value="0.25">
+              </label>
+            </div>
+            <div id="digital-line-b" class="gain-controls" hidden>
+              <label class="mix-control" for="delay-dual-b-ms">
+                <span>Delay B time</span><output id="delay-dual-b-ms-value" for="delay-dual-b-ms">525 ms</output>
+                <input id="delay-dual-b-ms" type="range" min="1" max="2000" step="1" value="525">
+              </label>
+              <label class="mix-control" for="delay-dual-b-feedback">
+                <span>Delay B feedback</span><output id="delay-dual-b-feedback-value" for="delay-dual-b-feedback">25%</output>
+                <input id="delay-dual-b-feedback" data-exact-scale="100" type="range" min="0" max="0.95" step="0.01" value="0.25">
+              </label>
+              <label class="mix-control" for="delay-dual-b-mix">
+                <span>Delay B wet</span><output id="delay-dual-b-mix-value" for="delay-dual-b-mix">25%</output>
+                <input id="delay-dual-b-mix" data-exact-scale="100" type="range" min="0" max="1" step="0.01" value="0.25">
+              </label>
+            </div>
+          </div>
+          <div id="delay-multitap-controls" class="delay-lines" hidden aria-label="Four-tap delay pattern controls">
+            <div class="editor-pages" role="group" aria-label="Echo taps">
+              <button class="button" type="button" aria-pressed="true" aria-controls="digital-tap-1">Tap 1</button>
+              <button class="button" type="button" aria-pressed="false" aria-controls="digital-tap-2">Tap 2</button>
+              <button class="button" type="button" aria-pressed="false" aria-controls="digital-tap-3">Tap 3</button>
+              <button class="button" type="button" aria-pressed="false" aria-controls="digital-tap-4">Tap 4</button>
+            </div>
+            <div id="digital-tap-1" class="gain-controls">
+              <label class="mix-control" for="delay-tap-1-ms"><span>Time</span><output id="delay-tap-1-ms-value" for="delay-tap-1-ms">250 ms</output><input id="delay-tap-1-ms" type="range" min="1" max="2000" step="1" value="250"></label>
+              <label class="mix-control" for="delay-tap-1-level"><span>Level</span><output id="delay-tap-1-level-value" for="delay-tap-1-level">65%</output><input id="delay-tap-1-level" data-exact-scale="100" type="range" min="0" max="1" step="0.01" value="0.65"></label>
+              <label class="mix-control" for="delay-tap-1-pan"><span>Pan (−L / +R)</span><output id="delay-tap-1-pan-value" for="delay-tap-1-pan">L 55%</output><input id="delay-tap-1-pan" data-exact-scale="100" type="range" min="-1" max="1" step="0.01" value="-0.55"></label>
+            </div>
+            <div id="digital-tap-2" class="gain-controls" hidden>
+              <label class="mix-control" for="delay-tap-2-ms"><span>Time</span><output id="delay-tap-2-ms-value" for="delay-tap-2-ms">500 ms</output><input id="delay-tap-2-ms" type="range" min="1" max="2000" step="1" value="500"></label>
+              <label class="mix-control" for="delay-tap-2-level"><span>Level</span><output id="delay-tap-2-level-value" for="delay-tap-2-level">45%</output><input id="delay-tap-2-level" data-exact-scale="100" type="range" min="0" max="1" step="0.01" value="0.45"></label>
+              <label class="mix-control" for="delay-tap-2-pan"><span>Pan (−L / +R)</span><output id="delay-tap-2-pan-value" for="delay-tap-2-pan">R 55%</output><input id="delay-tap-2-pan" data-exact-scale="100" type="range" min="-1" max="1" step="0.01" value="0.55"></label>
+            </div>
+            <div id="digital-tap-3" class="gain-controls" hidden>
+              <label class="mix-control" for="delay-tap-3-ms"><span>Time</span><output id="delay-tap-3-ms-value" for="delay-tap-3-ms">750 ms</output><input id="delay-tap-3-ms" type="range" min="1" max="2000" step="1" value="750"></label>
+              <label class="mix-control" for="delay-tap-3-level"><span>Level</span><output id="delay-tap-3-level-value" for="delay-tap-3-level">30%</output><input id="delay-tap-3-level" data-exact-scale="100" type="range" min="0" max="1" step="0.01" value="0.3"></label>
+              <label class="mix-control" for="delay-tap-3-pan"><span>Pan (−L / +R)</span><output id="delay-tap-3-pan-value" for="delay-tap-3-pan">L 25%</output><input id="delay-tap-3-pan" data-exact-scale="100" type="range" min="-1" max="1" step="0.01" value="-0.25"></label>
+            </div>
+            <div id="digital-tap-4" class="gain-controls" hidden>
+              <label class="mix-control" for="delay-tap-4-ms"><span>Time</span><output id="delay-tap-4-ms-value" for="delay-tap-4-ms">1000 ms</output><input id="delay-tap-4-ms" type="range" min="1" max="2000" step="1" value="1000"></label>
+              <label class="mix-control" for="delay-tap-4-level"><span>Level</span><output id="delay-tap-4-level-value" for="delay-tap-4-level">20%</output><input id="delay-tap-4-level" data-exact-scale="100" type="range" min="0" max="1" step="0.01" value="0.2"></label>
+              <label class="mix-control" for="delay-tap-4-pan"><span>Pan (−L / +R)</span><output id="delay-tap-4-pan-value" for="delay-tap-4-pan">R 25%</output><input id="delay-tap-4-pan" data-exact-scale="100" type="range" min="-1" max="1" step="0.01" value="0.25"></label>
+            </div>
+            <p class="hint delay-pan-note">Stereo input is summed for the echo taps, then each tap is placed with equal-power panning; dry stereo stays wide. Mono input stays centered.</p>
+          </div>
+          <div id="delay-tape-head-controls" class="gain-controls delay-pattern-controls" hidden aria-label="Multi-head tape echo controls">
+            <label class="mix-control" for="delay-tape-head-spacing"><span>Head spacing</span><output id="delay-tape-head-spacing-value" for="delay-tape-head-spacing">110 ms</output><input id="delay-tape-head-spacing" type="range" min="1" max="500" step="1" value="110"></label>
+            <div class="delay-tap-heading">Active playback heads</div>
+            <label class="delay-head-option"><input id="delay-tape-head-1" type="checkbox" checked> Head 1 · 1×</label>
+            <label class="delay-head-option"><input id="delay-tape-head-2" type="checkbox" checked> Head 2 · 2×</label>
+            <label class="delay-head-option"><input id="delay-tape-head-3" type="checkbox" checked> Head 3 · 3×</label>
+            <label class="delay-head-option"><input id="delay-tape-head-4" type="checkbox" checked> Head 4 · 4×</label>
+            <p class="hint delay-pan-note">The project-authored pattern spaces four playback heads at 1×–4× the base interval, with alternating stereo placement. Tape saturation and wow/flutter remain separate controls.</p>
+          </div>
+        </div>
+        <div id="digital-tone" hidden>
+          <div id="digital-cuts" class="gain-controls">
+            <label class="slicer-sync" for="delay-repeat-filters-enabled">
+              <input id="delay-repeat-filters-enabled" type="checkbox">
+              <span>Filter repeats</span>
+            </label>
+            <label class="mix-control" for="delay-repeat-low-cut-hz">
+              <span>Low Cut</span><output id="delay-repeat-low-cut-hz-value" for="delay-repeat-low-cut-hz">120 Hz</output>
+              <input id="delay-repeat-low-cut-hz" type="range" min="20" max="1000" step="10" value="120">
+            </label>
+            <label class="mix-control" for="delay-repeat-high-cut-hz">
+              <span>High Cut (kHz)</span><output id="delay-repeat-high-cut-hz-value" for="delay-repeat-high-cut-hz">6 kHz</output>
+              <input id="delay-repeat-high-cut-hz" data-exact-scale="0.001" type="range" min="2000" max="20000" step="100" value="6000">
+            </label>
+          </div>
+          <div id="delay-tape-controls" class="gain-controls" hidden aria-label="Tape echo saturation and speed controls">
+            <label class="mix-control" for="delay-tape-saturation"><span>Tape saturation</span><output id="delay-tape-saturation-value" for="delay-tape-saturation">45%</output><input id="delay-tape-saturation" data-exact-scale="100" type="range" min="0" max="1" step="0.01" value="0.45"></label>
+            <label class="mix-control" for="delay-tape-wow-depth"><span>Wow depth</span><output id="delay-tape-wow-depth-value" for="delay-tape-wow-depth">0.35 ms</output><input id="delay-tape-wow-depth" type="range" min="0" max="5" step="0.01" value="0.35"></label>
+            <label class="mix-control" for="delay-tape-wow-rate"><span>Wow rate</span><output id="delay-tape-wow-rate-value" for="delay-tape-wow-rate">0.30 Hz</output><input id="delay-tape-wow-rate" type="range" min="0.05" max="2" step="0.01" value="0.30"></label>
+            <label class="mix-control" for="delay-tape-flutter-depth"><span>Flutter depth</span><output id="delay-tape-flutter-depth-value" for="delay-tape-flutter-depth">0.08 ms</output><input id="delay-tape-flutter-depth" type="range" min="0" max="1" step="0.01" value="0.08"></label>
+            <label class="mix-control" for="delay-tape-flutter-rate"><span>Flutter rate</span><output id="delay-tape-flutter-rate-value" for="delay-tape-flutter-rate">6.00 Hz</output><input id="delay-tape-flutter-rate" type="range" min="1" max="20" step="0.1" value="6"></label>
+          </div>
+        </div>
+        <div id="digital-mix" class="gain-controls" hidden>
+          <label class="mix-control" for="delay-feedback">
+            <span>Feedback</span><output id="delay-feedback-value" for="delay-feedback">25%</output>
+            <input id="delay-feedback" data-exact-scale="100" type="range" min="0" max="0.95" step="0.01" value="0.25">
+          </label>
+          <label class="mix-control" for="delay-mix">
+            <span>Wet mix</span><output id="delay-mix-value" for="delay-mix">25%</output>
+            <input id="delay-mix" data-exact-scale="100" type="range" min="0" max="1" step="0.01" value="0.25">
+          </label>
+          <label class="mix-control" for="delay-stereo-wet-width-percent">
+            <span>Wet stereo width</span><output id="delay-stereo-wet-width-value" for="delay-stereo-wet-width-percent">100%</output>
+            <input id="delay-stereo-wet-width-percent" type="range" min="0" max="200" step="1" value="100">
+          </label>
+          <label class="slicer-sync" for="delay-global-mix-enabled">
+            <input id="delay-global-mix-enabled" type="checkbox">
+            <span>Global Mix</span>
+          </label>
+          <label class="mix-control" for="delay-global-mix-offset">
+            <span>Mix offset</span>
+            <output id="delay-global-mix-offset-value" for="delay-global-mix-offset">0 pp</output>
+            <input id="delay-global-mix-offset" type="range" min="-50" max="50" step="1" value="0">
+          </label>
+          <output class="hint" id="digital-blend"></output>
+        </div>
+        <details><summary>Delay controls and model notes</summary>
+          <p class="hint">Repeat Low/High Cut is a project-authored first-order filter on the signal written back into the delay line; the direct dry signal is unchanged. Melofty MELOFTY app v1.9.2 notes mention High/Low Cut for Delay but do not identify the model, ranges, defaults, routing, or device firmware. This control does not claim Axom model or DSP parity.</p>
+          <p class="hint">Wet Stereo Width is a project-authored 0–200% mid/side width control applied to the Standard Delay wet signal only, with 100% as the unchanged default and a 10 ms ramp. Mono input is unchanged. XR1 firmware 1.1 adds a Width control for stereo delays but does not document its range, default, or signal position; this project control does not claim XR1 parity.</p>
+          <p class="hint">BBD Classic preserves the existing project coloration. BBD Mod applies a gentler project-authored saturation curve to the feedback path; this is a qualitative interpretation of HeadRush Prime v5.1’s Mode description and does not reproduce its DSP, bypass level matching, or feedback mapping. Both modes reuse the existing delay buffer and preserve the dry path. <a href="https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf" target="_blank" rel="noreferrer">HeadRush Prime v5.2.0 notes</a>.</p>
+        </details>
+      </section>
       <p class="hint">Effect order is fixed for this test build. Gain changes ramp over 10 ms; processor state and memory are prepared before playback.</p>
     </section>
 
