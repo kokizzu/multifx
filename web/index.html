@@ -2635,18 +2635,32 @@
           <p class="hint">Optional HPF and LPF are project-authored first-order controls after the IR convolution. Their ranges, cutoff defaults, and slopes are not specified by XRecer; both filters start Off so the original Cabinet IR sound is preserved.</p>
         </details>
       </div>
-      <div class="effect-parameter-group" aria-label="Octave Divider controls">
-        <h3>Octave Divider · project-authored flip-flop style</h3>
-        <p class="hint">Fixed −1 and −2 octave square-wave divider voices. The Fractal guide recommends single notes, usually before distortion; the effect does not promise chord tracking or Fractal DSP/sound parity. Ranges and defaults here are project choices.</p>
-        <div class="gain-controls">
-          <label class="mix-control" for="octave-divider-input-gain"><span>Input gain</span><output id="octave-divider-input-gain-value" for="octave-divider-input-gain">1.00×</output><input id="octave-divider-input-gain" type="range" min="0" max="4" step="0.01" value="1"></label>
-          <label class="mix-control" for="octave-divider-voice1-level"><span>−1 octave level</span><output id="octave-divider-voice1-level-value" for="octave-divider-voice1-level">45%</output><input id="octave-divider-voice1-level" type="range" min="0" max="1" step="0.01" value="0.45"></label>
-          <label class="mix-control" for="octave-divider-voice1-pan"><span>−1 octave pan</span><output id="octave-divider-voice1-pan-value" for="octave-divider-voice1-pan">−25%</output><input id="octave-divider-voice1-pan" type="range" min="-1" max="1" step="0.01" value="-0.25"></label>
-          <label class="mix-control" for="octave-divider-voice2-level"><span>−2 octave level</span><output id="octave-divider-voice2-level-value" for="octave-divider-voice2-level">20%</output><input id="octave-divider-voice2-level" type="range" min="0" max="1" step="0.01" value="0.2"></label>
-          <label class="mix-control" for="octave-divider-voice2-pan"><span>−2 octave pan</span><output id="octave-divider-voice2-pan-value" for="octave-divider-voice2-pan">+25%</output><input id="octave-divider-voice2-pan" type="range" min="-1" max="1" step="0.01" value="0.25"></label>
-          <label class="mix-control" for="octave-divider-mix"><span>Mix</span><output id="octave-divider-mix-value" for="octave-divider-mix">65%</output><input id="octave-divider-mix" type="range" min="0" max="1" step="0.01" value="0.65"></label>
-          <label class="mix-control" for="octave-divider-output-level"><span>Output level</span><output id="octave-divider-output-level-value" for="octave-divider-output-level">100%</output><input id="octave-divider-output-level" type="range" min="0" max="2" step="0.01" value="1"></label>
+      <div id="odiv-editor" class="effect-parameter-group paged-editor" aria-label="Octave Divider controls">
+        <h3>Octave Divider</h3>
+        <p id="odiv-status" role="status"></p>
+        <div class="editor-pages">
+          <button type="button" aria-controls="odiv-mix" aria-pressed="true">Mix</button>
+          <button type="button" aria-controls="odiv-one" aria-pressed="false">−1 oct</button>
+          <button type="button" aria-controls="odiv-two" aria-pressed="false">−2 oct</button>
         </div>
+        <div id="odiv-mix" class="gain-controls">
+          <label class="mix-control" for="octave-divider-input-gain"><span>Input gain</span><output id="octave-divider-input-gain-value" for="octave-divider-input-gain">1.00×</output><input id="octave-divider-input-gain" type="range" min="0" max="4" step="0.01" value="1"></label>
+          <label class="mix-control" for="octave-divider-mix"><span>Mix</span><output id="octave-divider-mix-value" for="octave-divider-mix">65%</output><input id="octave-divider-mix" type="range" data-exact-scale="100" min="0" max="1" step="0.01" value="0.65"></label>
+          <label class="mix-control" for="octave-divider-output-level"><span>Output level</span><output id="octave-divider-output-level-value" for="octave-divider-output-level">100%</output><input id="octave-divider-output-level" type="range" data-exact-scale="100" min="0" max="2" step="0.01" value="1"></label>
+          <p class="hint">Input gain affects the dry signal too. Output level adjusts the final blend.</p>
+        </div>
+        <div id="odiv-one" class="gain-controls" hidden>
+          <label class="mix-control" for="octave-divider-voice1-level"><span>−1 octave level</span><output id="octave-divider-voice1-level-value" for="octave-divider-voice1-level">45%</output><input id="octave-divider-voice1-level" type="range" data-exact-scale="100" min="0" max="1" step="0.01" value="0.45"></label>
+          <label class="mix-control" for="octave-divider-voice1-pan"><span>−1 octave pan</span><output id="octave-divider-voice1-pan-value" for="octave-divider-voice1-pan">−25%</output><input id="octave-divider-voice1-pan" type="range" data-exact-scale="100" min="-1" max="1" step="0.01" value="-0.25"></label>
+        </div>
+        <div id="odiv-two" class="gain-controls" hidden>
+          <label class="mix-control" for="octave-divider-voice2-level"><span>−2 octave level</span><output id="octave-divider-voice2-level-value" for="octave-divider-voice2-level">20%</output><input id="octave-divider-voice2-level" type="range" data-exact-scale="100" min="0" max="1" step="0.01" value="0.2"></label>
+          <label class="mix-control" for="octave-divider-voice2-pan"><span>−2 octave pan</span><output id="octave-divider-voice2-pan-value" for="octave-divider-voice2-pan">+25%</output><input id="octave-divider-voice2-pan" type="range" data-exact-scale="100" min="-1" max="1" step="0.01" value="0.25"></label>
+        </div>
+        <p class="hint">Play single notes. Negative pan moves left, positive moves right.</p>
+        <details><summary>About Octave Divider</summary>
+          <p class="hint">Fixed −1 and −2 octave square-wave divider voices. The Fractal guide recommends single notes, usually before distortion; the effect does not promise chord tracking or Fractal DSP/sound parity. Ranges and defaults here are project choices.</p>
+        </details>
       </div>
       <div class="effect-parameter-group" aria-label="Double Take controls">
         <h3>Double Take · project-authored dynamic double</h3>

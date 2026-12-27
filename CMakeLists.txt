@@ -1461,6 +1461,10 @@ add_test(NAME tabletfx_prime_global_eq_tests COMMAND tabletfx_prime_global_eq_te
 
     add_executable(tabletfx_octave_divider_tests tests/test_octave_divider.cpp)
     target_link_libraries(tabletfx_octave_divider_tests PRIVATE tabletfx_core)
+    # Keep assert-based regression checks active in Release test builds.
+    target_compile_options(tabletfx_octave_divider_tests PRIVATE
+        $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-UNDEBUG>
+        $<$<CXX_COMPILER_ID:MSVC>:/UNDEBUG>)
     add_test(NAME tabletfx_octave_divider_tests COMMAND tabletfx_octave_divider_tests)
 
     add_executable(tabletfx_double_take_tests tests/test_double_take.cpp)

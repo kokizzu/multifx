@@ -16351,6 +16351,7 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="65"]') ? "#shuffle-editor" :
     row?.querySelector('input[data-effect="98"]') ? "#dlp-editor" :
     row?.querySelector('input[data-effect="99"]') ? "#cpd-editor" :
+    row?.querySelector('input[data-effect="101"]') ? "#odiv-editor" :
     row?.querySelector('input[data-effect="66"]') ? "#tentap-editor" :
     row?.querySelector('input[data-effect="67"]') ? "#autopan-editor" :
     row?.querySelector('input[data-effect="68"]') ? "#mega-editor" :
@@ -16804,6 +16805,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 65) showSlicerPage(document.querySelector("#shuffle-editor .editor-pages button"));
   if (effectIndex === 98) showSlicerPage(document.querySelector("#dlp-editor .editor-pages button"));
   if (effectIndex === 99) showSlicerPage(document.querySelector("#cpd-editor .editor-pages button"));
+  if (effectIndex === 101) showSlicerPage(document.querySelector("#odiv-editor .editor-pages button"));
   if (effectIndex === 100) showSlicerPage(document.querySelector("#cir-editor .editor-pages button"));
   if (effectIndex === 66) showSlicerPage(document.querySelector("#tentap-editor .editor-pages button"));
   if (effectIndex === 68) showSlicerPage(document.querySelector("#mega-editor .editor-pages button"));
@@ -18672,8 +18674,13 @@ function updateStepTremoloOptions(event) {
   }
 }
 
-function updateOctaveDividerOptions() {
+function updateOctaveDividerOptions(event) {
   const values = octaveDividerControls.map((control) => Number(control.value));
+  const changed = values.some((value, index) => value !== DEFAULT_PARAMETERS.octaveDivider[index]);
+  const position = pan => pan === 0 ? "Center" : (pan < 0 ? "L" : "R") + Math.round(Math.abs(pan) * 100);
+  const voice = (level, pan) => level === 0 ? "Muted" : Math.round(level * 100) + "% " + position(pan);
+  document.getElementById("odiv-status").textContent =
+    "−1 oct · " + voice(values[1], values[2]) + "   /   −2 oct · " + voice(values[3], values[4]);
   DEFAULT_PARAMETERS.octaveDivider = values;
   octaveDividerControls.forEach((control, index) => {
     const output = control.parentElement.querySelector("output");
@@ -18682,11 +18689,10 @@ function updateOctaveDividerOptions() {
     else if (index === 1 || index === 3 || index === 5) {
       output.value = `${Math.round(values[index] * 100)}%`;
     } else if (index === 2 || index === 4) {
-      const percent = Math.round(values[index] * 100);
-      output.value = `${percent > 0 ? "+" : ""}${percent}%`;
+      output.value = position(values[index]);
     } else output.value = `${Math.round(values[index] * 100)}%`;
   });
-  if (workletNode) {
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "octave-divider", value: values });
   }
 }
@@ -83817,6 +83823,75 @@ async function runCirRigReview() {
   }
 }
 
+async function runOdivRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const c = octaveDividerControls;
+    const defaults = "1,0.45,-0.25,0.2,0.25,0.65,1";
+    const box = effectsList.querySelector('[data-category="pitch"] input[data-effect="101"]');
+    if (!box || box.checked || DEFAULT_PARAMETERS.octaveDivider.join() !== defaults) throw new Error("Divider defaults.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="101"]').click();
+    if (!rigEditor.contains(c[0]) || document.activeElement !== c[0]) throw new Error("Missing inline Octave Divider.");
+    const review = await startIsolatedRigReview(box);
+    const { live, params, enter, field, samples, dry } = review;
+    const fields = c.map(field);
+    if (fields.map(f => f.value).join() !== "1,45,-25,20,25,65,100") throw new Error("Divider units.");
+    const page = name => {
+      const button = rigEditor.querySelector('[aria-controls="odiv-' + name + '"]');
+      button.click();
+      if (button.offsetHeight < 44 || rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+          fields.some(f => f.offsetWidth && f.offsetHeight < 44)) throw new Error("Divider layout " + name);
+    };
+    page("mix");
+    const { metrics } = await checkRigDryMix(review, 101, c[5], "odiv-edit", defaults, 5);
+    enter(c[0], "0.8");
+    enter(c[6], "75");
+    page("one");
+    enter(c[1], "40");
+    enter(c[2], "-100");
+    page("two");
+    enter(c[3], "20");
+    enter(c[4], "100");
+    page("mix");
+    const applied = live ? waitForWorkletState("odiv-edit", 0.5) : null;
+    enter(c[5], "50");
+    const expected = "0.8,0.4,-1,0.2,1,0.5,0.75";
+    if (DEFAULT_PARAMETERS.octaveDivider.join() !== expected ||
+        !document.querySelector("#odiv-status").textContent.includes("40% L100")) throw new Error("Divider routing.");
+    await checkRigRepeats(review, applied, metrics, 101, expected);
+    if (live) {
+      const { offset } = await applied;
+      const flips = [0, 0], previous = [0, 0];
+      let error = 0;
+      for (let i = offset + 4096; i < offset + 96000; i++) {
+        const channel = i % 2;
+        // Subtract dry input at 0.8 gain, 50% mix and 75% output.
+        const voice = samples[i] - dry[i] * 0.3;
+        error = Math.max(error, Math.abs(Math.abs(voice) - (channel ? 0.075 : 0.15)));
+        if (previous[channel] * voice < 0) flips[channel]++;
+        previous[channel] = voice;
+      }
+      if (!(error < 1e-6 && flips[1] > 10 && Math.abs(flips[0] - 2 * flips[1]) <= 1)) {
+        throw new Error("Divider gain or crossing count " + error + " " + flips);
+      }
+      Object.assign(metrics, { error, flips, bypass: await checkRigLiveBypass(review, 101) });
+    } else if (params.has("one")) page("one");
+    else if (params.has("two")) page("two");
+    else if (params.has("center")) {
+      page("two");
+      enter(c[4], "0");
+      enter(c[3], "0");
+    }
+    await finishRigAudioReview(review, applied, expected, 101, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -89700,6 +89775,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-odiv") {
+  void runOdivRigReview();
 } else if (selftestMode === "rig-cir") {
   void runCirRigReview();
 } else if (selftestMode === "rig-cpd") {
