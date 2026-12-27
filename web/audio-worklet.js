@@ -6170,6 +6170,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       }
     } else if (message.type === "plex-delay" && this.ready) {
       configurePlexDelay(this.module, this.chain, message.value);
+      if (this.captureControl) {
+        this.port.postMessage({ type: "plex-edit", value: message.value.mix,
+          settings: [JSON.stringify(message.value)], offset: this.captureOffset });
+      }
     } else if (message.type === "guitar-graphic-eq" && this.ready) {
       this.module._tf_chain_set_guitar_graphic_eq(this.chain, ...message.value);
       if (this.captureControl) {

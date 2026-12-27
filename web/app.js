@@ -8332,6 +8332,8 @@ const plexDelayLines = DEFAULT_PARAMETERS.plexDelay.lines.map((parameters, index
   line.querySelector("[data-plex-line-title]").textContent = `Delay line ${index + 1}`;
   for (const control of line.querySelectorAll("[data-plex-line-param]")) {
     const name = control.dataset.plexLineParam;
+    control.id = "plex-line-" + (index + 1) + "-" + name;
+    control.closest("label").htmlFor = control.id;
     const value = name === "level"
       ? parameters.level * 100
       : name === "pan" ? parameters.pan * 100 : parameters[name];
@@ -16331,7 +16333,8 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="72"]') ? "#md-editor" :
     row?.querySelector('input[data-effect="73"]') ? "#porta-editor" :
     row?.querySelector('input[data-effect="74"]') ? "#pseq-editor" :
-    row?.querySelector('input[data-effect="75"]') ? "#rhythm-editor" : null;
+    row?.querySelector('input[data-effect="75"]') ? "#rhythm-editor" :
+    row?.querySelector('input[data-effect="76"]') ? "#plex-editor" : null;
   if (pagedEditor) {
     for (const control of document.querySelector(pagedEditor).querySelectorAll("select, input[type=range]")) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -16755,6 +16758,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 72) showSlicerPage(multiDelayEditor.querySelector(".editor-pages button"));
   if (effectIndex === 74) showSlicerPage(document.querySelector("#pseq-editor .editor-pages button"));
   if (effectIndex === 75) showSlicerPage(document.querySelector("#rhythm-editor .editor-pages button"));
+  if (effectIndex === 76) showSlicerPage(document.querySelector("#plex-editor .editor-pages button"));
   if (effectIndex === 22) {
     showSlicerPage(document.querySelector("#poly-pitch-editor .editor-pages button"));
     syncPolyPitchEditor();
@@ -17432,6 +17436,65 @@ function updateRhythmTapDelayOptions(event) {
   }
 }
 
+let selectedPlexLine = 0;
+let plexPitchPage = false;
+const plexLinePages = document.getElementById("plex-line-pages");
+const plexLineTabs = [...plexLinePages.querySelectorAll("button")];
+plexLineTabs.forEach((button, index) => button.addEventListener("click", () => {
+  plexPitchPage = index === 1;
+  syncPlexEditor(DEFAULT_PARAMETERS.plexDelay);
+}));
+const plexLineButtons = plexDelayLines.map((line, i) => {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.addEventListener("click", () => {
+    selectedPlexLine = i;
+    syncPlexEditor(DEFAULT_PARAMETERS.plexDelay);
+  });
+  document.getElementById("plex-lines-grid").append(button);
+  return button;
+});
+
+function syncPlexEditor(p) {
+  // Eight mono lines plus the pre-delay share 1 MiB. Reserve the write frame.
+  const rate = audioContext?.sampleRate ?? 48000;
+  const limit = Math.min(2000, (Math.floor(262144 / 9) - 1) * 1000 / rate);
+  const beats = [4, 3, 2, 1.5, 1, 2/3, 0.75, 0.5, 1/3, 0.375, 0.25, 1/6];
+  selectedPlexLine = Math.min(selectedPlexLine, p.activeLines - 1);
+  let limited = p.preDelayMs > limit;
+  plexLineButtons.forEach((button, i) => {
+    plexDelayLines[i].hidden = i !== selectedPlexLine;
+    button.hidden = i >= p.activeLines;
+    if (button.hidden) return;
+    const line = p.lines[i];
+    const base = line.timeMode ? 60000 / p.tempoBpm * beats[line.division] : Math.min(line.timeMs, limit);
+    const requested = base * p.masterTime;
+    if (requested > limit || (!line.timeMode && line.timeMs > limit)) limited = true;
+    const ms = Math.round(Math.max(1, Math.min(limit, requested)));
+    const label = (i+1) + "\n" + ms + "ms";
+    if (button.textContent !== label) button.textContent = label;
+    button.setAttribute("aria-pressed", String(i === selectedPlexLine));
+    button.setAttribute("aria-label", "Line " + (i+1) + ", " + ms + " ms");
+  });
+  const wet = Math.max(0, Math.min(100, Math.round(p.mix * 100) +
+    (p.globalMixEnabled ? p.globalMixOffsetPercentagePoints : 0)));
+  document.getElementById("plex-status").textContent =
+    (p.killDry && !wet ? "Muted · Kill dry" : wet + "% wet") +
+    " · " + ["L+R", "Left", "Right"][p.inputSelect] + " · " + (p.bypassMode ? "Keep tail" : "THRU") +
+    (limited ? " · " + Math.round(limit) + " ms limit" : "");
+  plexLinePages.hidden = !p.pitchShiftEnabled;
+  if (!p.pitchShiftEnabled) plexPitchPage = false;
+  plexLineTabs.forEach((tab, i) => tab.setAttribute("aria-pressed", String(plexPitchPage === (i === 1))));
+  for (const c of [...plexDelayGlobalControls, ...plexDelayLineControls]) {
+    c.parentElement.hidden = c.disabled ||
+      (c.dataset.plexLineParam && c.dataset.plexLineParam.startsWith("pitch") !== plexPitchPage) ||
+      (c.dataset.plexGlobal === "globalMixOffsetPercentagePoints" && !p.globalMixEnabled) ||
+      (c.dataset.plexGlobal === "delayLfoRateHz" && p.delayLfoTempoSync);
+    const field = activeRigExactValueControls.get(c);
+    if (field) field.disabled = c.disabled;
+  }
+}
+
 function updatePlexDelayOptions() {
   const control = (name) => plexDelayGlobalControls.find(
     (item) => item.dataset.plexGlobal === name);
@@ -17447,7 +17510,7 @@ function updatePlexDelayOptions() {
   const pitchShiftMode = pitchMode === "shift";
   const pitchGranuleLengthMs = pitchMode === "detune"
     ? value("pitchGranuleLengthMs")
-    : DEFAULT_PARAMETERS.plexDelay.pitchGranuleLengthMs;
+    : Number(control("pitchGranuleLengthMs").defaultValue);
   control("pitchGranuleLengthMs").disabled = pitchMode !== "detune";
   const parameters = {
     pitchShiftEnabled,
@@ -17606,6 +17669,7 @@ function updatePlexDelayOptions() {
   control("masterDetune").disabled = !pitchShiftEnabled;
   control("pitchDirection").disabled = !pitchShiftMode;
   DEFAULT_PARAMETERS.plexDelay = parameters;
+  syncPlexEditor(parameters);
   if (workletNode) {
     workletNode.port.postMessage({ type: "plex-delay", value: parameters });
   }
@@ -19845,6 +19909,7 @@ async function getAudioContext() {
   updateHarmonicTremolo();
   syncTenTapTimes(DEFAULT_PARAMETERS.tenTapDelay);
   syncRhythmPattern(DEFAULT_PARAMETERS.rhythmTapDelay);
+  syncPlexEditor(DEFAULT_PARAMETERS.plexDelay);
   syncMegatapPattern(DEFAULT_PARAMETERS.megatapDelay);
   syncDeEsserRange(DEFAULT_PARAMETERS.deEsser);
   updatePeq();
@@ -21775,9 +21840,6 @@ updateRhythmTapDelayOptions();
 for (const control of [...plexDelayGlobalControls, ...plexDelayLineControls]) {
   control.addEventListener(control.tagName === "SELECT" ? "change" : "input",
     updatePlexDelayOptions);
-  if (control.tagName !== "SELECT") {
-    control.addEventListener("change", updatePlexDelayOptions);
-  }
 }
 updatePlexDelayOptions();
 for (const control of autoPanControls) {
@@ -81552,6 +81614,117 @@ async function runRhythmRigReview() {
   }
 }
 
+async function runPlexRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="delay"] input[data-effect="76"]');
+    const settings = () => DEFAULT_PARAMETERS.plexDelay;
+    const global = key => plexDelayGlobalControls.find(c => c.dataset.plexGlobal === key);
+    const line = (i, key) => plexDelayLines[i].querySelector('[data-plex-line-param="' + key + '"]');
+    if (!box || box.checked || settings().mix !== 0.25 || settings().activeLines !== 8 ||
+        settings().pitchMode !== "delay" || settings().bypassMode !== 1) throw new Error("Plex defaults.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="76"]').click();
+    if (!rigEditor.contains(global("pitchMode")) || document.activeElement !== global("pitchMode")) throw new Error("Missing inline Plex editor.");
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, field, params } = review;
+    const fields = [...plexDelayGlobalControls, ...plexDelayLineControls].filter(c => c.type === "range").map(field);
+    if (fields.length !== 74 || new Set(fields.map(f => f.id)).size !== fields.length) throw new Error("Plex exact fields.");
+    const status = document.getElementById("plex-status");
+    const tabs = rigEditor.querySelectorAll("#plex-lines-grid button");
+    const page = name => {
+      rigEditor.querySelector('[aria-controls="plex-page-' + name + '"]').click();
+      if (fields.some(f => f.offsetWidth && f.offsetHeight < 44) || rigEditor.scrollWidth > rigEditor.clientWidth + 1)
+        throw new Error("Plex layout " + name);
+    };
+    const choose = (c, value) => {
+      if (!c.offsetWidth || c.disabled) throw new Error("Unavailable " + c.id);
+      c.value = value;
+      c.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    page("mix");
+    const { metrics } = await checkRigDryMix(review, 76, global("mix"), "plex-edit", "0", 0);
+    global("killDry").click();
+    if (!status.textContent.includes("Muted")) throw new Error("Kill Dry at zero mix.");
+    global("killDry").click();
+    page("setup");
+    choose(global("pitchMode"), "detune");
+    enter(global("pitchGranuleLengthMs"), "8.125");
+    page("lines");
+    tabs[7].click();
+    plexLineTabs[1].click();
+    enter(line(7,"pitchDetuneCents"), "-23");
+    if (field(line(7,"pitchShiftSemitones")).offsetWidth) throw new Error("Detune exposed shift.");
+    page("setup");
+    choose(global("pitchMode"), "shift");
+    if (settings().pitchGranuleLengthMs !== 5.333) throw new Error("Shift inherited Detune length.");
+    page("lines");
+    enter(line(7,"pitchShiftSemitones"), "7");
+    plexLineTabs[0].click();
+    enter(line(7,"timeMs"), "1500");
+    if (!status.textContent.includes("limit")) throw new Error("Missing line limit.");
+    page("setup");
+    choose(global("pitchMode"), "detune");
+    if (settings().pitchGranuleLengthMs !== 8.125 || settings().lines[7].pitchShiftSemitones) throw new Error("Detune restore.");
+    choose(global("pitchMode"), "delay");
+    enter(global("activeLines"), "2");
+    choose(global("inputSelect"), "2");
+    page("lines");
+    if (plexLinePages.offsetWidth || tabs[2].offsetWidth || !field(line(1,"timeMs")).offsetWidth)
+      throw new Error("Inactive line or pitch page still visible.");
+    choose(line(1,"timeMode"), "1");
+    choose(line(1,"division"), "7");
+    if (field(line(1,"timeMs")).offsetWidth || !tabs[1].textContent.includes("250")) throw new Error("Tempo conversion.");
+    page("space");
+    enter(global("diffusion"), "55");
+    page("filter");
+    enter(global("lowCutHz"), "100");
+    page("motion");
+    global("filterLfoEnabled").click();
+    enter(global("filterLfoRateHz"), "1");
+    global("filterLfoEnabled").click();
+    global("delayLfoEnabled").click();
+    global("delayLfoTempoSync").click();
+    choose(global("delayLfoDivision"), "7");
+    if (field(global("delayLfoRateHz")).offsetWidth) throw new Error("Synced rate.");
+    page("dynamics");
+    global("envelopeEnabled").click();
+    enter(global("envelopeAttackMs"), "150");
+    global("envelopeEnabled").click();
+    page("output");
+    choose(global("bypassMode"), "0");
+    page("mix");
+    const applied = live ? waitForWorkletState("plex-edit", 0.5) : null;
+    enter(global("mix"), "50");
+    const p = settings();
+    if (p.inputSelect !== 2 || p.activeLines !== 2 || p.lines[1].division !== 7 || p.diffusion !== 0.55 ||
+        p.lines[7].pitchDetuneCents !== -23 || p.lines[7].pitchShiftSemitones !== 7) throw new Error("Plex state.");
+    const expected = JSON.stringify(p);
+    await checkDelayRigOutput(review, applied, metrics, 76, expected, 0.5);
+    if (!live) {
+      page("setup");
+      if (params.has("long") || params.has("timing")) {
+        enter(global("activeLines"), "8");
+        choose(global("pitchMode"), "shift");
+        page("lines");
+        tabs[7].click();
+        if (!params.has("timing")) plexLineTabs[1].click();
+      } else if (params.has("time")) page("lines");
+      else if (params.has("mix")) {
+        page("mix");
+        enter(global("mix"), "0");
+        global("killDry").click();
+      }
+    }
+    await finishRigAudioReview(review, applied, expected, 76, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -87429,6 +87602,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-plex") {
+  void runPlexRigReview();
 } else if (selftestMode === "rig-rhythm") {
   void runRhythmRigReview();
 } else if (selftestMode === "rig-pseq") {
