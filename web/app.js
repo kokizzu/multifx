@@ -2848,6 +2848,8 @@ const xr1WowMix = document.querySelector("#xr1-wow-mix-percent");
 const xr1WowMixValue = document.querySelector("#xr1-wow-mix-value");
 const xr1WowFlutterControls = [xr1WowRate, xr1WowDepth, xr1FlutterRate,
   xr1FlutterDepth, xr1WowMix];
+const limiterOutputPeak = document.getElementById("limiter-output-peak");
+const limiterOutputBar = document.getElementById("limiter-output-bar");
 const limiterCeiling = document.querySelector("#limiter-ceiling-db");
 const limiterCeilingValue = document.querySelector("#limiter-ceiling-value");
 const limiterRelease = document.querySelector("#limiter-release-ms");
@@ -16359,7 +16361,8 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="91"]') ? "#hold-editor" :
     row?.querySelector('input[data-effect="92"]') ? "#sfd-editor" :
     row?.querySelector('input[data-effect="93"]') ? "#vp-editor" :
-    row?.querySelector('input[data-effect="94"]') ? "#rig-output-editor" : null;
+    row?.querySelector('input[data-effect="94"]') ? "#rig-output-editor" :
+    row?.querySelector('input[data-effect="95"]') ? "#peak-editor" : null;
   if (pagedEditor) {
     for (const control of document.querySelector(pagedEditor).querySelectorAll("select, input[type=range]")) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -21420,6 +21423,10 @@ function renderLevelMeters(meters) {
   renderOneMeter(meters?.output, meters?.frames || 0,
     outputPeakBar, outputPeakValue, outputRmsValue, outputMeterStatus, outputMeterDiagnostics,
     outputCorrelationValue);
+  const outputDb = 20 * Math.log10(outputPeakBar.value);
+  limiterOutputBar.value = Math.max(0, 60 + outputDb);
+  limiterOutputBar.setAttribute("aria-valuetext", outputPeakValue.textContent);
+  limiterOutputPeak.textContent = outputPeakValue.textContent;
 }
 
 function renderLoadRows(load) {
@@ -23866,18 +23873,21 @@ for (const control of xr1WowFlutterControls) {
   control.addEventListener("change", updateXr1WowFlutter);
 }
 
-function updateLimiter() {
+function updateLimiter(event) {
   const values = [Number(limiterCeiling.value), Number(limiterRelease.value)];
+  const changed = values.some((value, index) => value !== DEFAULT_PARAMETERS.limiter[index]);
   DEFAULT_PARAMETERS.limiter = values;
   limiterCeilingValue.value = `${limiterCeiling.value} dBFS`;
+  limiterOutputBar.parentElement.style.setProperty("--ceiling", (60 + values[0]) / 60 * 100 + "%");
   limiterReleaseValue.value = `${limiterRelease.value} ms`;
-  if (workletNode) workletNode.port.postMessage({ type: "limiter", value: values });
+  if (workletNode && (changed || !event)) workletNode.port.postMessage({ type: "limiter", value: values });
 }
 
 for (const control of [limiterCeiling, limiterRelease]) {
   control.addEventListener("input", updateLimiter);
   control.addEventListener("change", updateLimiter);
 }
+updateLimiter();
 
 function updateWah() {
   const values = [
@@ -83234,6 +83244,69 @@ async function runOutgainRigReview() {
   }
 }
 
+async function runPeakRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="dynamics"] input[data-effect="95"]');
+    if (!box?.checked || DEFAULT_PARAMETERS.limiter.join() !== "-1,80") throw new Error("Limiter defaults.");
+    activeRigEffects.querySelector('[data-focus-effect="95"]').click();
+    if (!rigEditor.contains(limiterCeiling) || document.activeElement !== limiterCeiling)
+      throw new Error("Missing inline Peak limiter.");
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, field, params, dry, samples } = review;
+    const fields = [limiterCeiling, limiterRelease].map(field);
+    if (fields.some(f => !f || f.offsetHeight < 44) || rigEditor.scrollWidth > rigEditor.clientWidth + 1)
+      throw new Error("Limiter layout.");
+    enter(limiterRelease, "35");
+    const applied = live ? waitForWorkletState("peak-edit", -24) : null;
+    enter(limiterCeiling, "-28");
+    if (limiterCeilingValue.value !== "-24 dBFS" || limiterReleaseValue.value !== "35 ms")
+      throw new Error("Limiter bounds or units.");
+    const expected = "-24,35";
+    const metrics = {};
+    await checkRigRepeats(review, applied, metrics, 95, expected);
+    if (live) {
+      const { offset } = await applied;
+      const ceiling = 10 ** (-24 / 20);
+      const recovery = Math.exp(-1 / (0.035 * audioContext.sampleRate));
+      let gain = 1, error = 0, limited = 0, peak = 0;
+      for (let i = offset; i < offset + 96000; i += 2) {
+        const input = Math.max(Math.abs(dry[i]), Math.abs(dry[i+1]));
+        const target = input > ceiling ? ceiling / input : 1;
+        if (target < gain) limited++;
+        gain = Math.min(target, recovery * gain + (1 - recovery) * target);
+        for (const j of [i, i+1]) {
+          peak = Math.max(peak, Math.abs(samples[j]));
+          error = Math.max(error, Math.abs(samples[j] - dry[j] * gain));
+        }
+      }
+      if (!(limited > 0 && error < 1e-5 && Math.abs(peak - ceiling) < 1e-6))
+        throw new Error("Limiter attack or release " + [limited, error, peak]);
+      const meter = document.getElementById("limiter-output-peak");
+      const expectedBar = Math.max(0, 60 + 20 * Math.log10(outputPeakBar.value));
+      if (limiterOutputBar.value !== expectedBar || limiterOutputBar.parentElement.style.getPropertyValue("--ceiling") !== "60%" ||
+          !meter.offsetWidth || meter.textContent !== outputPeakValue.textContent || meter.textContent === "Peak —")
+        throw new Error("Missing live output peak.");
+      if (params.has("meter")) {
+        meter.dataset.ready = "true";
+        await waitForCapture(review.counts, offset + 192000);
+      }
+      Object.assign(metrics, { limited, error, peak, bytes: effectMemory[95], bypass: await checkRigLiveBypass(review, 95) });
+    } else {
+      if (!params.has("low")) enter(limiterCeiling, params.has("high") ? "3" : "-1");
+      enter(limiterRelease, params.has("slow") ? "1100" : params.has("high") ? "0" : "80");
+      if (limiterRelease.value !== (params.has("slow") ? "500" : params.has("high") ? "5" : "80"))
+        throw new Error("Release range.");
+    }
+    await finishRigAudioReview(review, applied, expected, 95, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -89117,6 +89190,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-peak") {
+  void runPeakRigReview();
 } else if (selftestMode === "rig-outgain") {
   void runOutgainRigReview();
 } else if (selftestMode === "rig-vp") {

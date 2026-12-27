@@ -2997,15 +2997,27 @@
           <label class="mix-control" for="xr1-wow-mix-percent"><span>Mix · project range 0–100%</span><output id="xr1-wow-mix-value" for="xr1-wow-mix-percent">25%</output><input id="xr1-wow-mix-percent" data-effect-descriptor="xr1-wow-flutter" data-effect-parameter="mix" data-effect-parameter-scale="100" type="range" min="0" max="100" step="1" value="25"></label>
         </div>
       </div>
-      <div class="gain-controls">
-        <label class="mix-control" for="limiter-ceiling-db">
-          <span>Peak ceiling</span><output id="limiter-ceiling-value" for="limiter-ceiling-db">−1 dBFS</output>
-          <input id="limiter-ceiling-db" type="range" min="-24" max="0" step="0.5" value="-1">
-        </label>
-        <label class="mix-control" for="limiter-release-ms">
-          <span>Limiter release</span><output id="limiter-release-value" for="limiter-release-ms">80 ms</output>
-          <input id="limiter-release-ms" type="range" min="5" max="500" step="5" value="80">
-        </label>
+      <div id="peak-editor" class="effect-parameter-group" aria-label="Peak limiter controls">
+        <h3>Peak limiter</h3>
+        <div class="meter-card">
+          <strong id="limiter-output-peak">Peak —</strong>
+          <div class="peak-scale">
+            <progress id="limiter-output-bar" max="60" value="0" aria-label="Output sample peak"></progress>
+            <div aria-hidden="true"><span>−60</span><span>−30</span><span>0 dBFS</span></div>
+          </div>
+          <span>Output · stereo linked · zero lookahead</span>
+        </div>
+        <div class="gain-controls">
+          <label class="mix-control" for="limiter-ceiling-db">
+            <span>Peak ceiling</span><output id="limiter-ceiling-value" for="limiter-ceiling-db">−1 dBFS</output>
+            <input id="limiter-ceiling-db" type="range" min="-24" max="0" step="0.5" value="-1">
+          </label>
+          <label class="mix-control" for="limiter-release-ms">
+            <span>Limiter release</span><output id="limiter-release-value" for="limiter-release-ms">80 ms</output>
+            <input id="limiter-release-ms" type="range" min="5" max="500" step="5" value="80">
+          </label>
+        </div>
+        <p class="hint">Limits sample peaks after Output level. Peaks between samples can exceed the ceiling. Bypass removes this protection.</p>
       </div>
       <div class="gain-controls">
         <label class="mix-control" for="wah-position">
