@@ -10418,6 +10418,9 @@ function bytesLabel(bytes) {
 
 function updateSessionRecorderButtons() {
   syncPhraseTransport();
+  cabinetIrFileInput.disabled = Boolean(activeSource);
+  document.querySelector("#cir-action").textContent =
+    activeSource ? "Stop playback to change IR" : "Open a Cabinet IR WAV";
   convolutionIrFileInput.disabled = Boolean(activeSource);
   document.querySelector("#convolution-action").textContent =
     activeSource ? "Stop audio to change IR" : "Open a reverb IR";
@@ -16154,6 +16157,11 @@ async function finishRigChangePreview(keep) {
 }
 
 function* activeRigParameters(row) {
+  if (row?.querySelector('input[data-effect="100"]')) {
+    yield { control: document.querySelector("#cir-editor .editor-pages button"), key: "file", kind: "choice" };
+    for (const control of [cabinetIrHpfHz, cabinetIrLpfHz]) yield { control, key: control.id };
+    return;
+  }
   // Input trim is global and stays outside the effect scene schema.
   if (row?.querySelector('input[data-effect="0"]')) {
     yield { control: inputTrim, key: "input_trim" };
@@ -16615,7 +16623,7 @@ function renderActiveRigExactValueEditors(row) {
     )}`);
     editor.title = editor.getAttribute("aria-label");
     editor.hidden = false;
-    if (control.closest("#sf-editor, #vp-editor, #sfd-editor, #pan-editor, #tzf-editor, #rotary-editor, #ring-editor, #slicer-editor, #step-filter-editor")) editor.disabled = control.disabled;
+    if (control.closest("#cir-editor, #sf-editor, #vp-editor, #sfd-editor, #pan-editor, #tzf-editor, #rotary-editor, #ring-editor, #slicer-editor, #step-filter-editor")) editor.disabled = control.disabled;
     label.classList.add("has-exact-value");
     syncActiveRigExactValueEditor(control, editor);
   }
@@ -16796,6 +16804,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 65) showSlicerPage(document.querySelector("#shuffle-editor .editor-pages button"));
   if (effectIndex === 98) showSlicerPage(document.querySelector("#dlp-editor .editor-pages button"));
   if (effectIndex === 99) showSlicerPage(document.querySelector("#cpd-editor .editor-pages button"));
+  if (effectIndex === 100) showSlicerPage(document.querySelector("#cir-editor .editor-pages button"));
   if (effectIndex === 66) showSlicerPage(document.querySelector("#tentap-editor .editor-pages button"));
   if (effectIndex === 68) showSlicerPage(document.querySelector("#mega-editor .editor-pages button"));
   if (effectIndex === 72) showSlicerPage(multiDelayEditor.querySelector(".editor-pages button"));
@@ -16842,6 +16851,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   const focusTarget = effectIndex === 60 ? document.querySelector('[data-looper-command="0"]') :
     effectIndex === 65 ? document.querySelector('[data-shuffling-looper-command="0"]') :
     effectIndex === 98 ? document.querySelector('[data-deluxe-looper-command="0"]') :
+    effectIndex === 100 && !cabinetIrFileInput.disabled ? cabinetIrFileInput :
     effectIndex === 67 ? autoPanTempoSync :
     effectIndex === 74 ? pitchSequenceRun :
     effectIndex === 75 ? rhythmTapRepeatCount :
@@ -20234,7 +20244,7 @@ function settleCabinetIRLoad(message) {
       const channelLabel = decodedCabinetIR.channels === 1 ? "mono" : "stereo";
       const normalizationGain = Number(message.normalizationGain) || 1;
       cabinetIrStatus.textContent =
-        `${decodedCabinetIR.fileName} · ${channelLabel} · ${decodedCabinetIR.sampleRate} Hz · ${decodedCabinetIR.frames} frames · ${normalizationGain.toFixed(3)}× normalization · ${decodedCabinetIR.fileSha256} · ${cabinetIRLatencyFrames}-frame added latency · local only`;
+        `${decodedCabinetIR.fileName} · ${channelLabel} · ${decodedCabinetIR.sampleRate} Hz · ${decodedCabinetIR.frames} frames · ${normalizationGain.toFixed(3)}× normalization · ${cabinetIRLatencyFrames}-frame added latency · local only`;
     }
     request.resolve(message);
   } else {
@@ -20650,6 +20660,10 @@ function updateCabinetIRFilters() {
   ];
   cabinetIrHpfHz.disabled = !cabinetIrHpfEnabled.checked;
   cabinetIrLpfHz.disabled = !cabinetIrLpfEnabled.checked;
+  for (const control of [cabinetIrHpfHz, cabinetIrLpfHz]) {
+    const field = activeRigExactValueControls.get(control);
+    if (field) field.disabled = control.disabled;
+  }
   cabinetIrHpfEnabledValue.value = cabinetIrHpfEnabled.checked ? "On" : "Off";
   cabinetIrHpfHzValue.value = `${parameters[1]} Hz`;
   cabinetIrLpfEnabledValue.value = cabinetIrLpfEnabled.checked ? "On" : "Off";
@@ -21104,6 +21118,7 @@ async function loadConvolutionIRFile(file) {
 
 async function loadCabinetIRFile(file, expectedSha256 = null) {
   if (!file) return;
+  if (activeSource) throw new Error("Stop playback before replacing the Cabinet IR.");
   const previous = {
     decoded: decodedCabinetIR,
     version: cabinetIRVersion,
@@ -21112,7 +21127,6 @@ async function loadCabinetIRFile(file, expectedSha256 = null) {
   };
   let candidate = null;
   try {
-    stopSource(true);
     if (file.size < 1 || file.size > 16 * 1024 * 1024) {
       throw new Error("Cabinet IR WAV must be non-empty and no larger than 16 MiB.");
     }
@@ -21127,12 +21141,14 @@ async function loadCabinetIRFile(file, expectedSha256 = null) {
     if (expectedSha256 !== null && fileSha256 !== expectedSha256) {
       throw new Error("The Cabinet IR bytes do not match the selected library SHA-256.");
     }
+    if (activeSource) throw new Error("Stop playback before replacing the Cabinet IR.");
     candidate = { ...ir, fileName: file.name, fileSha256 };
     decodedCabinetIR = candidate;
     cabinetIRVersion = previous.version + 1;
     cabinetIRUploadedVersion = -1;
     cabinetIrStatus.textContent =
-      `${file.name} · ${ir.channels === 1 ? "mono" : "stereo"} · ${ir.sampleRate} Hz · ${ir.frames} frames · SHA-256 ${fileSha256} · preparing locally`;
+      `${file.name} · ${ir.channels === 1 ? "mono" : "stereo"} · ${ir.sampleRate} Hz · ${ir.frames} frames · ${workletNode ? "Preparing locally" : "Ready for next playback"}`;
+    document.getElementById("cir-hash").value = fileSha256;
     if (workletNode) {
       await processorReady;
       await ensureCabinetIRLoaded();
@@ -21146,12 +21162,15 @@ async function loadCabinetIRFile(file, expectedSha256 = null) {
       cabinetIRVersion = previous.version;
       cabinetIRUploadedVersion = previous.uploadedVersion;
       cabinetIRLatencyFrames = previous.latencyFrames;
+      document.getElementById("cir-hash").value = previous.decoded?.fileSha256 ?? "No file";
       cabinetIrStatus.textContent = previous.decoded
         ? `${previous.decoded.fileName} · previous Cabinet IR remains active after the rejected replacement.`
         : "No Cabinet IR loaded; the rejected file did not change the processor.";
     }
     const message = error instanceof Error ? error.message : String(error);
-    if (!candidate) cabinetIrStatus.textContent = message;
+    if (!candidate) cabinetIrStatus.textContent = decodedCabinetIR
+      ? `Replacement rejected. ${decodedCabinetIR.fileName} remains loaded. ${message}`
+      : message;
     setAudioStatus(message, "error");
     throw error;
   }
@@ -21618,10 +21637,12 @@ convolutionIrFileInput.addEventListener("change", () => {
   convolutionImportTask.catch(() => {});
 });
 
+let cabinetImportTask;
 cabinetIrFileInput.addEventListener("change", () => {
   const file = cabinetIrFileInput.files?.[0] || null;
-  const task = loadCabinetIRFile(file);
-  task.catch(() => {});
+  cabinetIrFileInput.value = "";
+  cabinetImportTask = loadCabinetIRFile(file);
+  cabinetImportTask.catch(() => {});
 });
 
 window.addEventListener("multifx-cabinet-ir-library-load", async (event) => {
@@ -83720,6 +83741,82 @@ async function runCpdRigReview() {
   }
 }
 
+async function runCirRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="ir-loader"] input[data-effect="100"]');
+    if (!box || box.checked || DEFAULT_PARAMETERS.cabinetIrFilters.join() !== "0,80,0,12000") throw new Error("Cabinet defaults.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="100"]').click();
+    if (!rigEditor.contains(cabinetIrFileInput) || document.activeElement !== cabinetIrFileInput) throw new Error("Missing inline Cabinet IR file picker.");
+    const options = new URLSearchParams(location.search);
+    const select = async file => {
+      const transfer = new DataTransfer();
+      transfer.items.add(file);
+      cabinetIrFileInput.files = transfer.files;
+      cabinetIrFileInput.dispatchEvent(new Event("change", { bubbles: true }));
+      await cabinetImportTask;
+    };
+    const file = new File([makeThreeBandDriveCabinetIrTestFile(48000)], "Long-Cabinet-Impulse-Response-48kHz.wav", { type: "audio/wav" });
+    if (!options.has("empty")) {
+      await select(file);
+      const previous = decodedCabinetIR;
+      if (previous?.frames !== 512 || !cabinetIrStatus.textContent.includes(file.name)) throw new Error("IR identity missing.");
+      if (document.getElementById("cir-hash").value !== previous.fileSha256 ||
+          (!workletNode && !cabinetIrStatus.textContent.includes("Ready for next playback"))) throw new Error("IR staging status.");
+      if (options.has("review") || options.has("reject")) {
+        await select(new File(["bad"], "bad.wav")).then(() => { throw new Error("Bad WAV accepted."); }, () => {});
+        if (decodedCabinetIR !== previous || !cabinetIrStatus.textContent.includes(file.name) ||
+            !cabinetIrStatus.textContent.includes("rejected")) throw new Error("Previous IR unclear.");
+      }
+    }
+    const review = await startIsolatedRigReview(box);
+    const { live, field, enter, params } = review;
+    const fields = [cabinetIrHpfHz, cabinetIrLpfHz].map(field);
+    const page = name => {
+      const button = rigEditor.querySelector('[aria-controls="cir-' + name + '"]');
+      button.click();
+      if (button.offsetHeight < 44 || rigEditor.scrollWidth > rigEditor.clientWidth + 1) throw new Error("Cabinet layout " + name);
+    };
+    page("file");
+    if (live) {
+      const original = decodedCabinetIR;
+      if (!cabinetIrFileInput.disabled || cabinetIRUploadedVersion !== cabinetIRVersion || cabinetIRLatencyFrames !== 0) {
+        throw new Error("Live IR guard or upload.");
+      }
+      await loadCabinetIRFile(file).then(() => { throw new Error("Live reload accepted."); }, error => {
+        if (!error.message.includes("Stop playback")) throw error;
+      });
+      if (decodedCabinetIR !== original || activeSource !== review.source) throw new Error("Interrupted guitar.");
+    }
+    page("library");
+    if (!document.getElementById("cabinet-ir-library-select").offsetWidth) throw new Error("Saved IRs missing.");
+    page("filters");
+    if (fields.some(f => !f.disabled)) throw new Error("Inactive cutoffs editable.");
+    cabinetIrHpfEnabled.click();
+    cabinetIrLpfEnabled.click();
+    if (fields.some(f => f.offsetHeight < 44)) throw new Error("Small cutoff editor.");
+    enter(cabinetIrHpfHz, "180");
+    const applied = live ? waitForWorkletState("cir-edit", 6800) : null;
+    enter(cabinetIrLpfHz, "6800");
+    const expected = "1,180,1,6800";
+    if (DEFAULT_PARAMETERS.cabinetIrFilters.join() !== expected) throw new Error("Cutoff mismatch.");
+    const metrics = {};
+    await checkRigRepeats(review, applied, metrics, 100, expected);
+    if (live) {
+      metrics.bytes = effectMemory[100];
+      metrics.bypass = await checkRigLiveBypass(review, 100);
+    } else if (!params.has("filters")) page(params.has("library") ? "library" : "file");
+    await finishRigAudioReview(review, applied, expected, 100, fields, true);
+    if (cabinetIrFileInput.disabled) throw new Error("Picker unavailable after Stop.");
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -89603,6 +89700,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-cir") {
+  void runCirRigReview();
 } else if (selftestMode === "rig-cpd") {
   void runCpdRigReview();
 } else if (selftestMode === "rig-dlp") {

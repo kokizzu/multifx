@@ -6828,6 +6828,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.loadCabinetIR(message);
     } else if (message.type === "cabinet-ir-filters" && this.ready) {
       this.module._tf_chain_set_cabinet_ir_filters(this.chain, ...message.value);
+      if (this.captureControl) this.port.postMessage({
+        type: "cir-edit", value: message.value[3], settings: message.value, offset: this.captureOffset,
+      });
     } else if (message.type === "octave-divider" && this.ready) {
       this.module._tf_chain_set_octave_divider(this.chain, ...message.value);
     } else if (message.type === "double-take" && this.ready) {

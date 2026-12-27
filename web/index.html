@@ -2566,31 +2566,27 @@
           <p class="hint">Loads a supported local WAV, uncompressed AIFF/AIF, or Ogg Opus impulse response with 1–8 channels; the file stays in this browser. Ogg Opus is capped at 8 MiB before the full file is read; its duration and channel limits are checked before decoding. AIFF-C and chained/multiplexed Opus are unsupported. Lossy Opus can change an IR, so WAV/AIF is preferred for fidelity. Limit: 480,000 target-rate frames (10 s at 48 kHz). Native/offline Opus import is not available. Processing adds no fixed algorithmic latency. Mono IRs are duplicated to stereo; multichannel IRs use the first two stored channels for independent left/right convolution, without cross-channel convolution or surround downmix. Mapping-family-1 Opus follows its documented speaker order, so its first two channels are not necessarily a conventional left/right pair. High-pass, low-pass, wet level, and per-block Tails controls are project-authored features informed by the documented C-Verb controls; this does not emulate HeadRush DSP. With Tails on, bypass passes the dry chain and adds the stored convolution tail. Cross-rig spillover and rig switching are not implemented.</p>
         </details>
       </div>
-      <div class="effect-parameter-group" aria-label="Cabinet IR controls">
-        <h3>Cabinet IR · project-authored convolution</h3>
-        <p class="hint">Loads a local mono or stereo RIFF/WAVE file (PCM16/24/32 or IEEE Float32), 8–192 kHz, up to two seconds and 16 MiB. The file is identified by SHA-256, normalized over its 80 Hz–8 kHz response, and prepared before playback. A 128-frame direct head keeps the effect at zero added algorithmic latency; longer tails use the shared partitioned convolver.</p>
-        <label class="file-picker" for="cabinet-ir-file">
-          <span class="file-icon" aria-hidden="true">IR</span>
-          <span><strong>Open a Cabinet IR WAV</strong><small>Mono/stereo · PCM16/24/32 or Float32 · ≤2 s · local only</small></span>
-          <input id="cabinet-ir-file" type="file" accept=".wav,audio/wav">
-        </label>
-        <p id="cabinet-ir-status" class="hint" role="status">No Cabinet IR loaded; the enabled block passes audio through.</p>
-        <details class="cabinet-ir-library">
-          <summary>Browser-local Cabinet IR library</summary>
-          <p class="hint">Save up to 16 user IRs / 64 MiB in this browser’s IndexedDB. Entries use their file SHA-256 as the key; the app stores the uploaded WAV bytes, a safe file name, technical metadata, and your optional source/license note. No path is stored, so filesystem symlinks cannot escape the library. This library is separate from preset asset references and does not change bypass state.</p>
-          <label class="file-picker" for="cabinet-ir-library-file">
+      <div id="cir-editor" class="effect-parameter-group paged-editor" aria-label="Cabinet IR controls">
+        <h3>Cabinet IR</h3>
+        <div class="editor-pages">
+          <button type="button" aria-controls="cir-file" aria-pressed="true">WAV</button>
+          <button type="button" aria-controls="cir-filters" aria-pressed="false">Filters</button>
+          <button type="button" aria-controls="cir-library" aria-pressed="false">Library</button>
+        </div>
+        <div id="cir-file">
+          <label class="file-picker" for="cabinet-ir-file">
             <span class="file-icon" aria-hidden="true">IR</span>
-            <span><strong>Choose a WAV to save locally</strong><small>Import does not change the active sound</small></span>
-            <input id="cabinet-ir-library-file" type="file" accept=".wav,audio/wav">
+            <span><strong id="cir-action">Open a Cabinet IR WAV</strong><small>Mono/stereo · PCM16/24/32 or Float32 · ≤2 s · local only</small></span>
+            <input id="cabinet-ir-file" type="file" accept=".wav,audio/wav">
           </label>
-          <label class="control-row" for="cabinet-ir-library-provenance">
-            <span>Source / license note (optional)</span>
-            <input id="cabinet-ir-library-provenance" type="text" maxlength="512" autocomplete="off">
-          </label>
-          <div class="transport">
-            <button class="button" id="cabinet-ir-library-import" type="button" disabled>Save WAV to library</button>
-            <button class="button" id="cabinet-ir-library-refresh" type="button" disabled>Verify saved files</button>
-          </div>
+        </div>
+        <div id="cir-filters" class="gain-controls" hidden>
+          <label class="mix-control" for="cabinet-ir-hpf-enabled"><span>Enable HPF</span><output id="cabinet-ir-hpf-enabled-value" for="cabinet-ir-hpf-enabled">Off</output><input id="cabinet-ir-hpf-enabled" type="checkbox"></label>
+          <label class="mix-control" for="cabinet-ir-hpf-hz"><span>HPF cutoff</span><output id="cabinet-ir-hpf-hz-value" for="cabinet-ir-hpf-hz">80 Hz</output><input id="cabinet-ir-hpf-hz" type="range" min="20" max="2000" step="1" value="80" disabled></label>
+          <label class="mix-control" for="cabinet-ir-lpf-enabled"><span>Enable LPF</span><output id="cabinet-ir-lpf-enabled-value" for="cabinet-ir-lpf-enabled">Off</output><input id="cabinet-ir-lpf-enabled" type="checkbox"></label>
+          <label class="mix-control" for="cabinet-ir-lpf-hz"><span>LPF cutoff</span><output id="cabinet-ir-lpf-hz-value" for="cabinet-ir-lpf-hz">12000 Hz</output><input id="cabinet-ir-lpf-hz" type="range" min="1000" max="20000" step="1" value="12000" disabled></label>
+        </div>
+        <div id="cir-library" class="cabinet-ir-library" hidden>
           <label class="control-row" for="cabinet-ir-library-select">
             <span>Saved Cabinet IRs</span>
             <select id="cabinet-ir-library-select" disabled>
@@ -2601,26 +2597,43 @@
             <button class="button" id="cabinet-ir-library-load" type="button" disabled>Load selected IR</button>
             <button class="button" id="cabinet-ir-library-forget" type="button" disabled>Forget selected IR</button>
           </div>
-          <label class="control-row" for="cabinet-ir-library-lock">
-            <span>Lock the selected Cabinet IR against NAM recommendations</span>
-            <input id="cabinet-ir-library-lock" type="checkbox">
-          </label>
-          <label class="control-row" for="cabinet-ir-library-bypassed">
-            <span>Bypass Cabinet IR</span>
-            <input id="cabinet-ir-library-bypassed" type="checkbox" checked>
-          </label>
-          <p class="hint">Current loaded NAM SHA-256: <output id="cabinet-ir-library-model">No verified NAM model loaded</output></p>
-          <button class="button" id="cabinet-ir-library-recommendation-save" type="button" disabled>Recommend selected IR for this NAM model</button>
-          <p class="hint">Recommendations are local to this browser and match the full NAM file SHA-256. A lock preserves the selected IR across NAM changes. Bypass changes use the existing effect toggle and its sample-counted transition; no second audio graph or audio-device restart is created. Recommendations and lock/bypass preferences are not included in portable presets.</p>
           <p id="cabinet-ir-library-status" class="hint" role="status" aria-live="polite">Opening browser-local Cabinet IR storage.</p>
-        </details>
-        <p class="hint">Optional HPF and LPF are project-authored first-order controls after the IR convolution. Their ranges, cutoff defaults, and slopes are not specified by XRecer; both filters start Off so the original Cabinet IR sound is preserved.</p>
-        <div class="gain-controls">
-          <label class="mix-control" for="cabinet-ir-hpf-enabled"><span>Enable HPF</span><output id="cabinet-ir-hpf-enabled-value" for="cabinet-ir-hpf-enabled">Off</output><input id="cabinet-ir-hpf-enabled" type="checkbox"></label>
-          <label class="mix-control" for="cabinet-ir-hpf-hz"><span>HPF cutoff · project range</span><output id="cabinet-ir-hpf-hz-value" for="cabinet-ir-hpf-hz">80 Hz</output><input id="cabinet-ir-hpf-hz" type="range" min="20" max="2000" step="1" value="80" disabled></label>
-          <label class="mix-control" for="cabinet-ir-lpf-enabled"><span>Enable LPF</span><output id="cabinet-ir-lpf-enabled-value" for="cabinet-ir-lpf-enabled">Off</output><input id="cabinet-ir-lpf-enabled" type="checkbox"></label>
-          <label class="mix-control" for="cabinet-ir-lpf-hz"><span>LPF cutoff · project range</span><output id="cabinet-ir-lpf-hz-value" for="cabinet-ir-lpf-hz">12000 Hz</output><input id="cabinet-ir-lpf-hz" type="range" min="1000" max="20000" step="1" value="12000" disabled></label>
+          <details><summary>Save a WAV to this browser</summary>
+            <p class="hint">Save up to 16 user IRs / 64 MiB in this browser’s IndexedDB. Entries use their file SHA-256 as the key; the app stores the uploaded WAV bytes, a safe file name, technical metadata, and your optional source/license note. No path is stored, so filesystem symlinks cannot escape the library. This library is separate from preset asset references and does not change bypass state.</p>
+            <label class="file-picker" for="cabinet-ir-library-file">
+              <span class="file-icon" aria-hidden="true">IR</span>
+              <span><strong>Choose a WAV to save locally</strong><small>Import does not change the active sound</small></span>
+              <input id="cabinet-ir-library-file" type="file" accept=".wav,audio/wav">
+            </label>
+            <label class="control-row" for="cabinet-ir-library-provenance">
+              <span>Source / license note (optional)</span>
+              <input id="cabinet-ir-library-provenance" type="text" maxlength="512" autocomplete="off">
+            </label>
+            <div class="transport">
+              <button class="button" id="cabinet-ir-library-import" type="button" disabled>Save WAV to library</button>
+              <button class="button" id="cabinet-ir-library-refresh" type="button" disabled>Verify saved files</button>
+            </div>
+          </details>
+          <details><summary>NAM recommendations and bypass</summary>
+            <label class="control-row" for="cabinet-ir-library-lock">
+              <span>Lock the selected Cabinet IR against NAM recommendations</span>
+              <input id="cabinet-ir-library-lock" type="checkbox">
+            </label>
+            <label class="control-row" for="cabinet-ir-library-bypassed">
+              <span>Bypass Cabinet IR</span>
+              <input id="cabinet-ir-library-bypassed" type="checkbox" checked>
+            </label>
+            <p class="hint">Current loaded NAM SHA-256: <output id="cabinet-ir-library-model">No verified NAM model loaded</output></p>
+            <button class="button" id="cabinet-ir-library-recommendation-save" type="button" disabled>Recommend selected IR for this NAM model</button>
+            <p class="hint">Recommendations are local to this browser and match the full NAM file SHA-256. A lock preserves the selected IR across NAM changes. Bypass changes use the existing effect toggle and its sample-counted transition; no second audio graph or audio-device restart is created. Recommendations and lock/bypass preferences are not included in portable presets.</p>
+          </details>
         </div>
+        <p id="cabinet-ir-status" class="hint" role="status">No Cabinet IR loaded; the enabled block passes audio through.</p>
+        <details><summary>File details and format</summary>
+          <p class="hint">SHA-256 <output id="cir-hash">No file</output></p>
+          <p class="hint">Loads a local mono or stereo RIFF/WAVE file (PCM16/24/32 or IEEE Float32), 8–192 kHz, up to two seconds and 16 MiB. The file is identified by SHA-256, normalized over its 80 Hz–8 kHz response, and prepared before playback. A 128-frame direct head keeps the effect at zero added algorithmic latency; longer tails use the shared partitioned convolver.</p>
+          <p class="hint">Optional HPF and LPF are project-authored first-order controls after the IR convolution. Their ranges, cutoff defaults, and slopes are not specified by XRecer; both filters start Off so the original Cabinet IR sound is preserved.</p>
+        </details>
       </div>
       <div class="effect-parameter-group" aria-label="Octave Divider controls">
         <h3>Octave Divider · project-authored flip-flop style</h3>
