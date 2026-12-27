@@ -9052,6 +9052,7 @@ const delayGlobalMixOffsetValue = document.querySelector("#delay-global-mix-offs
 const delayTrailsOnBypass = document.querySelector("#delay-trails-on-bypass");
 const compressorSidechainSourceControl = document.querySelector("#compressor-sidechain-source");
 const pedalCompressorSidechainSourceControl = document.querySelector("#pedal-compressor-sidechain-source");
+const pedalCompRanges = [...document.querySelectorAll('#pedal-comp-editor input[type="range"]')];
 const opticalCompressorSidechainSourceControl = document.querySelector("#optical-compressor-sidechain-source");
 const fetCompressorSidechainSourceControl = document.querySelector("#fet-compressor-sidechain-source");
 const multibandCompressorSidechainSourceControl = document.querySelector("#multiband-compressor-sidechain-source");
@@ -16160,6 +16161,11 @@ function* activeRigParameters(row) {
     yield { control: noiseGateSidechainSourceControl, key: "detector", kind: "choice" };
     return;
   }
+  if (row?.querySelector('input[data-effect="5"]')) {
+    for (const control of pedalCompRanges) yield { control, key: control.id };
+    yield { control: pedalCompressorSidechainSourceControl, key: "detector", kind: "choice" };
+    return;
+  }
   const descriptor = effectDescriptorsById.get(row?.dataset.effectDescriptor);
   if (!descriptor) return;
   for (const parameter of descriptor.parameters) {
@@ -16362,7 +16368,7 @@ activeRigEffects?.addEventListener("click", (event) => {
     if (parent instanceof HTMLDetailsElement) parent.open = true;
   }
   if (parameterControl === inputTrim || parameterControl === volumePosition ||
-      parameterControl === noiseGateThreshold) {
+      parameterControl === noiseGateThreshold || parameterControl === pedalCompRanges[0]) {
     // Cross the long catalog without animating past hundreds of unrelated blocks.
     parameterControl.closest(".effect-parameter-group").scrollIntoView({ behavior: "instant", block: "start" });
   } else {
@@ -26248,6 +26254,16 @@ function updateCompressorSidechainSource() {
       value: selectedSource,
     });
   }
+}
+
+for (const [index, control] of pedalCompRanges.entries()) {
+  const output = control.closest("label").querySelector("output");
+  control.addEventListener("input", () => {
+    const level = index === 3;
+    output.value = control.value + (level ? " dB" : "%");
+    DEFAULT_PARAMETERS.pedalCompressor[index] = Number(control.value) / (level ? 1 : 100);
+    workletNode?.port.postMessage({ type: "pedal-compressor", value: DEFAULT_PARAMETERS.pedalCompressor });
+  });
 }
 
 function updatePedalCompressorSidechainSource() {
@@ -78280,6 +78296,82 @@ function checkUnmappedRigFallback() {
   }
 }
 
+async function runPedalCompressorReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const checkbox = effectsList.querySelector('input[data-effect="5"]');
+    if (checkbox.checked) throw new Error("Compressor should start bypassed.");
+    checkbox.click();
+    activeRigEffects.querySelector('[data-focus-effect="5"]').click();
+    const ranges = [...document.querySelectorAll('#pedal-comp-editor input[type="range"]')];
+    const fields = ranges.map(range => activeRigExactValueControls.get(range));
+    if (ranges.length !== 4 || document.activeElement !== ranges[0] ||
+        fields.some(field => !field || field.hidden || !field.getAttribute("aria-label"))) {
+      throw new Error("Pedal compressor did not open four exact controls.");
+    }
+    const detector = pedalCompressorSidechainSourceControl;
+    if (ranges.map(range => range.value).join() !== "45,45,25,0" ||
+        detector.value !== "0" || !detector.options[1].disabled) throw new Error("Unexpected defaults.");
+    const live = new URLSearchParams(location.search).has("review");
+    const captureControl = new SharedArrayBuffer(8);
+    const counts = new Int32Array(captureControl);
+    const captureBuffer = new SharedArrayBuffer(48000 * 2 * 4 * 4);
+    if (live) {
+      const response = await fetch("/testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav");
+      if (!response.ok) throw new Error("Missing stereo DI.");
+      await loadFile(new File([await response.arrayBuffer()], "compressor.wav"), { captureBuffer, captureControl });
+      await startPlayback({ beforeSourceScheduled: () => waitForBrowserSmokeCaptureReset(counts) });
+      await waitForCapture(counts, 48000);
+      if (detector.options[1].disabled) throw new Error("Stereo detector unavailable.");
+    }
+    const source = activeSource;
+    const node = workletNode;
+    const applied = live ? waitForWorkletState("pedal-compressor-applied", -2.5) : null;
+    ranges[0].value = "38";
+    ranges[0].dispatchEvent(new Event("input", { bubbles: true }));
+    if (fields[0].value !== "38") throw new Error("Slider sync failed.");
+    const enter = (index, value) => {
+      fields[index].value = value;
+      fields[index].dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    };
+    enter(2, "120");
+    if (fields[2].value !== "100") throw new Error("Attack limit failed.");
+    ["42", "60", "35", "-2.4"].forEach((value, i) => enter(i, value));
+    const expected = "0.42,0.6,0.35,-2.5";
+    if (DEFAULT_PARAMETERS.pedalCompressor.join() !== expected) throw new Error("Wrong normalized tuple.");
+    const panel = document.querySelector("#pedal-comp-editor");
+    const studio = document.querySelector("#studio-compressor-preset").closest(".effect-parameter-group");
+    if (matchMedia("(max-width: 620px)").matches && studio.scrollWidth > studio.clientWidth + 1) {
+      throw new Error("Adjacent compressor controls overflow the phone layout.");
+    }
+    if (panel.scrollWidth > panel.clientWidth + 1 || [...fields, detector].some(field =>
+        field.offsetHeight < 44)) throw new Error("Compressor layout failed.");
+    let offset = null;
+    if (live) {
+      const ack = await applied;
+      offset = ack.offset;
+      if (ack.settings.join() !== expected || offset < 2048 || offset % 256) throw new Error("WASM edit missed.");
+      await waitForCapture(counts, offset + 2048);
+      if (!source || activeSource !== source || workletNode !== node) throw new Error("Playback restarted.");
+      const samples = new Float32Array(captureBuffer);
+      for (let i = offset - 2048; i < offset + 2048; i += 256) {
+        let energy = 0;
+        for (let j = i; j < i + 256; j++) energy += samples[j] ** 2;
+        if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Invalid compressor block.");
+      }
+      stopButton.click();
+      activeRigEffects.querySelector('[data-bypass-effect="5"]').click();
+      if (fields.some(field => !field.hidden)) throw new Error("Bypass left fields visible.");
+    }
+    testResult.textContent = JSON.stringify({ expected, offset });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runRigGateReview() {
   testResult.hidden = false;
   try {
@@ -79556,6 +79648,8 @@ if (selftestMode === "practice-position") {
   void runPracticePositionReview();
 } else if (selftestMode === "practice-loop") {
   void runPracticeLoopBrowserSelfTest();
+} else if (selftestMode === "rig-pedal-comp") {
+  void runPedalCompressorReview();
 } else if (selftestMode === "rig-gate") {
   void runRigGateReview();
 } else if (selftestMode === "rig-volume") {

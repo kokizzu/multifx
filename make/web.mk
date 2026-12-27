@@ -44,6 +44,10 @@ test-ui-review-artifact:
 web-test-ui-workspace:
 	$(PYTHON) scripts/web.py test-ui-workspace
 
+.PHONY: web-test-rig-pedal-comp
+web-test-rig-pedal-comp: web-js-check
+	$(PYTHON) scripts/web.py test-rig-pedal-comp
+
 .PHONY: web-test-rig-gate
 web-test-rig-gate: web-js-check
 	$(PYTHON) scripts/web.py test-rig-gate

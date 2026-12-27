@@ -6191,6 +6191,12 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.module._tf_chain_set_sweep_delay(this.chain, ...message.value);
     } else if (message.type === "volume-pedal" && this.ready) {
       this.module._tf_chain_set_volume_pedal(this.chain, ...message.value);
+    } else if (message.type === "pedal-compressor" && this.ready) {
+      this.module._tf_chain_set_pedal_compressor(this.chain, ...message.value);
+      if (this.captureControl) {
+        this.port.postMessage({ type: "pedal-compressor-applied", value: message.value[3],
+          settings: message.value, offset: this.captureOffset });
+      }
     } else if (message.type === "noise-gate" && this.ready) {
       this.module._tf_chain_set_noise_gate(this.chain, ...message.value);
     } else if (message.type === "pre-pedal-pitch" && this.ready) {
