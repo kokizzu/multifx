@@ -9392,12 +9392,15 @@ const ashevillePattrnSmoothingValue = document.querySelector("#asheville-pattrn-
 const ashevillePattrnBandLevelsRoot = document.querySelector("#asheville-pattrn-band-levels");
 const ashevillePattrnBandLevels = Array.from({ length: 8 }, (_, index) => {
   const label = document.createElement("label");
-  label.className = "slicer-step";
+  label.className = "mix-control";
   const name = document.createElement("span");
   name.textContent = `Band ${index + 1}`;
   const output = document.createElement("output");
   const input = document.createElement("input");
   input.type = "range";
+  input.id = "ash-band-" + (index + 1);
+  input.dataset.exactScale = "100";
+  output.htmlFor.add(input.id);
   input.min = "0";
   input.max = "1";
   input.step = "0.01";
@@ -9405,8 +9408,8 @@ const ashevillePattrnBandLevels = Array.from({ length: 8 }, (_, index) => {
   output.textContent = `${Math.round(Number(input.value) * 100)}%`;
   input.setAttribute("aria-label", `Asheville Pattrn band ${index + 1} level`);
   label.append(name, output, input);
-  ashevillePattrnBandLevelsRoot.append(label);
-  return { input, output };
+  ashevillePattrnBandLevelsRoot.querySelector(index < 4 ? "#ash-first" : "#ash-last").append(label);
+  return { input, output, name };
 });
 const notchFilterFrequency = document.querySelector("#notch-filter-frequency-hz");
 const notchFilterFrequencyValue = document.querySelector("#notch-filter-frequency-hz-value");
@@ -16335,7 +16338,8 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="83"]') ? "#am-editor" :
     row?.querySelector('input[data-effect="84"]') ? "#tape-editor" :
     row?.querySelector('input[data-effect="85"]') ? "#ofuzz-editor" :
-    row?.querySelector('input[data-effect="86"]') ? "#xvr-editor" : null;
+    row?.querySelector('input[data-effect="86"]') ? "#xvr-editor" :
+    row?.querySelector('input[data-effect="87"]') ? "#ash-editor" : null;
   if (pagedEditor) {
     for (const control of document.querySelector(pagedEditor).querySelectorAll("select, input[type=range]")) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -16767,6 +16771,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 81) showSlicerPage(document.querySelector("#tzf-editor .editor-pages button"));
   if (effectIndex === 84) showSlicerPage(document.querySelector("#tape-editor .editor-pages button"));
   if (effectIndex === 86) showSlicerPage(document.querySelector("#xvr-editor .editor-pages button"));
+  if (effectIndex === 87) showSlicerPage(document.querySelector("#ash-editor .editor-pages button"));
   if (effectIndex === 22) {
     showSlicerPage(document.querySelector("#poly-pitch-editor .editor-pages button"));
     syncPolyPitchEditor();
@@ -28512,7 +28517,8 @@ function updateStepFilter() {
   }
 }
 
-function updateAshevillePattrn() {
+const ashCenters = [[110, 160, 240, 350, 525, 775, 1200, 1800], [200, 300, 450, 675, 1000, 1500, 2200, 3400]];
+function updateAshevillePattrn(event) {
   const bandLevels = ashevillePattrnBandLevels.map(({ input }) =>
     Number(input.value));
   const values = [
@@ -28534,11 +28540,22 @@ function updateAshevillePattrn() {
   ashevillePattrnQValue.value = values[14].toFixed(2);
   ashevillePattrnEnvelopeValue.value = `${Math.round(values[15] * 100)}%`;
   ashevillePattrnSmoothingValue.value = `${values[16].toFixed(0)} ms`;
-  ashevillePattrnBandLevels.forEach(({ output }, index) => {
+  const bank = values[0];
+  document.getElementById("ash-status").textContent =
+    (bank ? "MIDS" : "BASS") + " · Pattern " + (values[1] + 1) +
+    " · " + Number((125 / values[13]).toFixed(2)) + " ms per step" +
+    (values[12] === 1 && !bandLevels.some(Boolean) ? " · Silent, raise a band" : "");
+  ashevillePattrnBandLevels.forEach(({ input, output, name }, index) => {
+    const frequency = ashCenters[bank][index] + " Hz" + (!bank && !index ? " LP" : "");
+    name.textContent = (index + 1) + " · " + frequency;
+    input.setAttribute("aria-label", "Band " + (index + 1) + " at " + frequency);
+    const field = activeRigExactValueControls.get(input);
+    if (field) field.setAttribute("aria-label", name.textContent + " " + appLocaleCatalog.get("rig.active.exactValue"));
     output.value = `${Math.round(bandLevels[index] * 100)}%`;
   });
+  const changed = values.some((value, i) => value !== DEFAULT_PARAMETERS.ashevillePattrn[i]);
   DEFAULT_PARAMETERS.ashevillePattrn = values;
-  if (workletNode) {
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "asheville-pattrn", value: values });
   }
 }
@@ -29899,6 +29916,7 @@ for (const input of [ashevillePattrnDrive, ashevillePattrnOutput,
 for (const input of [ashevillePattrnBank, ashevillePattrnPattern]) {
   input.addEventListener("change", updateAshevillePattrn);
 }
+updateAshevillePattrn();
 for (const input of [notchFilterFrequency, notchFilterQ, notchFilterMix]) {
   input.addEventListener("input", updateNotchFilter);
   input.addEventListener("change", updateNotchFilter);
@@ -82674,6 +82692,94 @@ async function runXvrRigReview() {
   }
 }
 
+async function runAshRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="filter"] input[data-effect="87"]');
+    if (!box || box.checked || DEFAULT_PARAMETERS.ashevillePattrn.join() !== "0,0,1,1,1,1,1,1,1,1,0,0,0.5,0.75,3,0.5,10")
+      throw new Error("Asheville defaults.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="87"]').click();
+    if (!rigEditor.contains(ashevillePattrnBank) || document.activeElement !== ashevillePattrnBank)
+      throw new Error("Missing inline Asheville.");
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, field, params, dry, samples } = review;
+    const bands = ashevillePattrnBandLevels.map(b => b.input);
+    const fields = Array.from(rigEditor.querySelectorAll("#ash-editor input[type=range]"), field);
+    const hint = document.getElementById("ash-status");
+    const page = name => {
+      const button = rigEditor.querySelector('[aria-controls="ash-' + name + '"]');
+      button.click();
+      if (fields.length !== 15 || button.offsetHeight < 44 ||
+          fields.some(f => !f || (f.offsetWidth && f.offsetHeight < 44)) ||
+          rigEditor.scrollWidth > rigEditor.clientWidth + 1) throw new Error("Asheville layout " + name);
+      for (const panel of rigEditor.querySelectorAll("#ash-editor .gain-controls")) {
+        if (Boolean(panel.offsetWidth) !== (panel.id === "ash-" + name)) throw new Error("Asheville page visibility.");
+      }
+    };
+    const select = (control, value) => {
+      control.value = String(value);
+      control.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    page("first");
+    if (!bands[0].parentElement.textContent.includes("110 Hz LP")) throw new Error("Missing BASS low-pass.");
+    page("pattern");
+    select(ashevillePattrnBank, 1);
+    select(ashevillePattrnPattern, 5);
+    enter(ashevillePattrnRate, "1.25");
+    enter(ashevillePattrnEnvelope, "35");
+    if (!hint.textContent.includes("100 ms") || !bands[0].parentElement.textContent.includes("200 Hz") ||
+        !bands[7].parentElement.textContent.includes("3400 Hz")) throw new Error("Bank or step time.");
+    page("mix");
+    enter(ashevillePattrnDrive, "4");
+    enter(ashevillePattrnOutput, "-3");
+    enter(ashevillePattrnMix, "60");
+    enter(ashevillePattrnQ, "4.5");
+    const muted = live ? waitForWorkletState("ash-edit", 0) : null;
+    for (let i = 0; i < 8; i++) {
+      if (i % 4 === 0) page(i ? "last" : "first");
+      enter(bands[i], "0");
+    }
+    const metrics = {};
+    if (live) {
+      const { offset } = await muted;
+      await waitForCapture(review.counts, offset + 16384);
+      let error = 0;
+      for (let i = offset + 4096; i < offset + 16384; i++)
+        error = Math.max(error, Math.abs(samples[i] - dry[i] * 0.4 * 10 ** (-3/20)));
+      if (!(error < 1e-6)) throw new Error("Zero bands dry path " + error);
+      metrics.dryError = error;
+    }
+    const applied = live ? waitForWorkletState("ash-edit", 0.3) : null;
+    for (let i = 0; i < 8; i++) {
+      if (i % 4 === 0) page(i ? "last" : "first");
+      enter(bands[i], String(100 - 10 * i));
+    }
+    const expected = "1,5,1,0.9,0.8,0.7,0.6,0.5,0.4,0.3,4,-3,0.6,1.25,4.5,0.35,10";
+    if (DEFAULT_PARAMETERS.ashevillePattrn.join() !== expected) throw new Error("Band ordering.");
+    await checkRigRepeats(review, applied, metrics, 87, expected);
+    if (live) {
+      const { offset } = await applied;
+      let energy = 0;
+      for (let i = offset + 4096; i < offset + 96000; i++)
+        energy += (samples[i] - dry[i] * 0.4 * 10 ** (-3/20)) ** 2;
+      const rms = Math.sqrt(energy / (96000 - 4096));
+      if (!(rms > 1e-5 && Number.isFinite(rms))) throw new Error("Missing filter output.");
+      Object.assign(metrics, { rms, bytes: effectMemory[87], bypass: await checkRigLiveBypass(review, 87) });
+    } else if (params.has("bass")) {
+      page("pattern");
+      select(ashevillePattrnBank, 0);
+      page("first");
+    } else if (!params.has("last")) page(params.has("mix") ? "mix" : "pattern");
+    await finishRigAudioReview(review, applied, expected, 87, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -85809,10 +85915,14 @@ async function runInlineRigReview() {
     const original = texture.parentElement;
     const mix = synthTextureReverbControls[0];
     let mapped = 0;
+    const unmapped = [];
     for (const row of effectsList.querySelectorAll(".effect-row")) {
       const first = firstVisibleEffectParameterControl(row);
-      if (!first) continue;
       const id = row.querySelector("input[data-effect]").dataset.effect;
+      if (!first) {
+        unmapped.push(Number(id));
+        continue;
+      }
       const enabled = check(id).checked;
       const panel = first.closest(".effect-parameter-group");
       const parent = panel?.parentElement;
@@ -85832,8 +85942,10 @@ async function runInlineRigReview() {
       }
       if (!enabled) check(id).click();
       mapped++;
+      // Let Chrome answer automation requests during the catalog traversal.
+      if (mapped % 10 === 0) await new Promise(resolve => setTimeout(resolve, 0));
     }
-    if (mapped < 53) throw new Error("Missing mapped editor coverage.");
+    if (mapped < 107) throw new Error("Missing mapped editor coverage: " + mapped);
     for (const id of [123, 126]) if (!check(id).checked) check(id).click();
     block(126).click();
     const dock = document.querySelector("#rig-editor");
@@ -85870,7 +85982,7 @@ async function runInlineRigReview() {
     }
     await finishRigAudioReview(review, applied, expected, 126, [activeRigExactValueControls.get(mix)]);
     if (live && (!dock.hidden || texture.nextElementSibling !== neighbor)) throw new Error("Bypass left editor open.");
-    testResult.textContent = JSON.stringify({ mapped, ...JSON.parse(testResult.textContent) });
+    testResult.textContent = JSON.stringify({ mapped, unmapped, ...JSON.parse(testResult.textContent) });
   } catch (error) {
     testResult.dataset.status = "failed";
     testResult.textContent = error.message;
@@ -88551,6 +88663,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-ash") {
+  void runAshRigReview();
 } else if (selftestMode === "rig-xvr") {
   void runXvrRigReview();
 } else if (selftestMode === "rig-ofuzz") {

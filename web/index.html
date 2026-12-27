@@ -1287,21 +1287,36 @@
         <div id="step-filter-steps" class="slicer-step-grid" aria-label="16-step filter cutoff pattern" hidden></div>
         <p class="hint">Pattern values sweep logarithmically between the minimum and maximum cutoff. Choose low-pass, band-pass, high-pass, or notch response. This sequenced filter is distinct from the amplitude-gate Rhythmic Slicer, and uses project-authored controls rather than a manufacturer parameter match.</p>
       </div>
-      <div class="effect-parameter-group" aria-label="Asheville Pattrn controls">
-        <h3>Asheville Pattrn · project-authored filter bank</h3>
-        <div class="gain-controls">
+      <div id="ash-editor" class="effect-parameter-group paged-editor" aria-label="Asheville Pattrn controls">
+        <h3>Asheville Pattrn</h3>
+        <p id="ash-status" role="status"></p>
+        <div class="editor-pages">
+          <button type="button" aria-controls="ash-pattern" aria-pressed="true">Pattern</button>
+          <button type="button" aria-controls="ash-first" aria-pressed="false">1–4</button>
+          <button type="button" aria-controls="ash-last" aria-pressed="false">5–8</button>
+          <button type="button" aria-controls="ash-mix" aria-pressed="false">Mix</button>
+        </div>
+        <div id="ash-pattern" class="gain-controls">
           <label class="mix-control" for="asheville-pattrn-bank"><span>Frequency bank</span><select id="asheville-pattrn-bank"><option value="0" selected>BASS</option><option value="1">MIDS</option></select></label>
           <label class="mix-control" for="asheville-pattrn-pattern"><span>Project pattern</span><select id="asheville-pattrn-pattern"><option value="0" selected>Pattern 1</option><option value="1">Pattern 2</option><option value="2">Pattern 3</option><option value="3">Pattern 4</option><option value="4">Pattern 5</option><option value="5">Pattern 6</option><option value="6">Pattern 7</option><option value="7">Pattern 8</option></select></label>
-          <label class="mix-control" for="asheville-pattrn-drive-db"><span>Drive</span><output id="asheville-pattrn-drive-db-value" for="asheville-pattrn-drive-db">0.0 dB</output><input id="asheville-pattrn-drive-db" type="range" min="0" max="18" step="0.1" value="0"></label>
-          <label class="mix-control" for="asheville-pattrn-output-db"><span>Output</span><output id="asheville-pattrn-output-db-value" for="asheville-pattrn-output-db">0.0 dB</output><input id="asheville-pattrn-output-db" type="range" min="-24" max="12" step="0.1" value="0"></label>
-          <label class="mix-control" for="asheville-pattrn-mix"><span>Mix</span><output id="asheville-pattrn-mix-value" for="asheville-pattrn-mix">50%</output><input id="asheville-pattrn-mix" type="range" min="0" max="100" step="1" value="50"></label>
           <label class="mix-control" for="asheville-pattrn-rate-hz"><span>Pattern rate</span><output id="asheville-pattrn-rate-hz-value" for="asheville-pattrn-rate-hz">0.75 Hz</output><input id="asheville-pattrn-rate-hz" type="range" min="0.05" max="10" step="0.05" value="0.75"></label>
-          <label class="mix-control" for="asheville-pattrn-resonance-q"><span>Resonance Q</span><output id="asheville-pattrn-resonance-q-value" for="asheville-pattrn-resonance-q">3.00</output><input id="asheville-pattrn-resonance-q" type="range" min="0.5" max="12" step="0.01" value="3"></label>
-          <label class="mix-control" for="asheville-pattrn-envelope-shape"><span>Envelope shape</span><output id="asheville-pattrn-envelope-shape-value" for="asheville-pattrn-envelope-shape">50%</output><input id="asheville-pattrn-envelope-shape" type="range" min="0" max="1" step="0.01" value="0.5"></label>
-          <label class="mix-control" for="asheville-pattrn-smoothing-ms"><span>Parameter smoothing</span><output id="asheville-pattrn-smoothing-ms-value" for="asheville-pattrn-smoothing-ms">10 ms</output><input id="asheville-pattrn-smoothing-ms" type="range" min="0" max="1000" step="1" value="10"></label>
+          <label class="mix-control" for="asheville-pattrn-envelope-shape"><span>Envelope</span><output id="asheville-pattrn-envelope-shape-value" for="asheville-pattrn-envelope-shape">50%</output><input id="asheville-pattrn-envelope-shape" data-exact-scale="100" type="range" min="0" max="1" step="0.01" value="0.5"></label>
+          <label class="mix-control" for="asheville-pattrn-smoothing-ms"><span>Smoothing</span><output id="asheville-pattrn-smoothing-ms-value" for="asheville-pattrn-smoothing-ms">10 ms</output><input id="asheville-pattrn-smoothing-ms" type="range" min="0" max="1000" step="1" value="10"></label>
         </div>
-        <div id="asheville-pattrn-band-levels" class="slicer-step-grid" aria-label="Eight filter band levels"></div>
-        <p class="hint">The 8-step patterns and control ranges are project-authored. BASS band 1 is a 110 Hz low-pass; the other BASS bands and all MIDS bands are resonant band-pass filters. This project processor does not claim Line 6 or Moog DSP, parameter, pattern, or sound parity.</p>
+        <div id="asheville-pattrn-band-levels">
+          <div id="ash-first" class="gain-controls" aria-label="Bands 1 to 4" hidden></div>
+          <div id="ash-last" class="gain-controls" aria-label="Bands 5 to 8" hidden></div>
+        </div>
+        <div id="ash-mix" class="gain-controls" hidden>
+          <label class="mix-control" for="asheville-pattrn-drive-db"><span>Drive</span><output id="asheville-pattrn-drive-db-value" for="asheville-pattrn-drive-db">0.0 dB</output><input id="asheville-pattrn-drive-db" type="range" min="0" max="18" step="0.1" value="0"></label>
+          <label class="mix-control" for="asheville-pattrn-resonance-q"><span>Resonance Q</span><output id="asheville-pattrn-resonance-q-value" for="asheville-pattrn-resonance-q">3.00</output><input id="asheville-pattrn-resonance-q" type="range" min="0.5" max="12" step="0.01" value="3"></label>
+          <label class="mix-control" for="asheville-pattrn-mix"><span>Mix</span><output id="asheville-pattrn-mix-value" for="asheville-pattrn-mix">50%</output><input id="asheville-pattrn-mix" type="range" min="0" max="100" step="1" value="50"></label>
+          <label class="mix-control" for="asheville-pattrn-output-db"><span>Output</span><output id="asheville-pattrn-output-db-value" for="asheville-pattrn-output-db">0.0 dB</output><input id="asheville-pattrn-output-db" type="range" min="-24" max="12" step="0.1" value="0"></label>
+        </div>
+        <details><summary>Pattern timing and filter banks</summary>
+          <p>Rate counts full eight-step cycles per second. Changing the pattern restarts the sequence. Band levels carry over when switching banks. LP means low-pass.</p>
+          <p class="hint">The 8-step patterns and control ranges are project-authored. BASS band 1 is a 110 Hz low-pass; the other BASS bands and all MIDS bands are resonant band-pass filters. This project processor does not claim Line 6 or Moog DSP, parameter, pattern, or sound parity.</p>
+        </details>
       </div>
       <div class="effect-parameter-group" aria-label="Rock Box Dist project-authored controls">
         <h3>Rock Box Dist · project-authored</h3>
