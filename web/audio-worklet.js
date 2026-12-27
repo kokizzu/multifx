@@ -2036,11 +2036,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         : legacy.length === 22 ? [...legacy, 4] : legacy;
     const withLfo1Sync = normalized.length === 23
       ? [...normalized, 0] : normalized;
-    const pointer = this.module._malloc(withLfo1Sync.length * Float32Array.BYTES_PER_ELEMENT);
-    if (!pointer) return;
-    this.module.HEAPF32.set(withLfo1Sync, pointer >>> 2);
-    this.module._tf_chain_set_manual_thru_zero_flanger(this.chain, pointer);
-    this.module._free(pointer);
+    this.tzfBuffer ||= this.module._malloc(24 * Float32Array.BYTES_PER_ELEMENT);
+    if (!this.tzfBuffer) throw new Error("Could not allocate flanger settings.");
+    this.module.HEAPF32.set(withLfo1Sync, this.tzfBuffer >>> 2);
+    this.module._tf_chain_set_manual_thru_zero_flanger(this.chain, this.tzfBuffer);
   }
 
   configureOctobot(values) {
@@ -3570,6 +3569,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     if (message.type === "dispose") {
       this.active = false;
       this.disposed = true;
+      if (this.tzfBuffer) {
+        this.module._free(this.tzfBuffer);
+        this.tzfBuffer = 0;
+      }
       if (this.mercBuffer) {
         this.module._free(this.mercBuffer);
         this.mercBuffer = 0;
@@ -6688,6 +6691,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       }
     } else if (message.type === "manual-thru-zero-flanger" && this.ready) {
       this.configureManualThruZeroFlanger(message.value);
+      if (this.captureControl) {
+        this.port.postMessage({ type: "tzf-edit", value: message.value[2], settings: message.value, offset: this.captureOffset });
+      }
     } else if (message.type === "lfo1-rate" && this.ready) {
       const rateHz = Number(message.value);
       if (this.module._tf_chain_set_lfo1_rate_hz(this.chain, rateHz) !== 1) {

@@ -3422,57 +3422,57 @@
         </div>
         <p class="hint">The November 2026 Fractal Audio Blocks Guide documents XVR as a two-way stereo fourth-order Linkwitz–Reilly split, with Frequency at 40–800 Hz and a ×1/×10 multiplier (400 Hz–8 kHz at ×10), plus separate Lo/Hi left/right levels and pans and Mix-page Level, Balance, Bypass, and Bypass Mode. The guide publishes no frequency default. TabletFX’s base range is a separate project choice of 20–2,000 Hz (up to 20 kHz at ×10), with a 500 Hz project default; its controls, ranges, and DSP are project-authored, with no Fractal DSP/settings parity claim. The guide covers the FM9 family; checked firmware v12.0 (2026-07-07) names FM9 Original and FM9 Turbo, not Mark II Turbo. Exact Mark II Turbo applicability remains qualified. <a href="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" target="_blank" rel="noreferrer">Fractal Audio Blocks Guide · November 2026</a>.</p>
       </div>
-      <div class="gain-controls" aria-label="Manual Through-Zero Flanger project-authored controls">
+      <div id="tzf-editor" class="effect-parameter-group paged-editor" aria-label="Through-Zero Flanger">
+        <h3>Through-Zero Flanger</h3>
+        <p id="tzf-status" role="status"></p>
+        <div class="editor-pages">
+          <button type="button" aria-controls="tzf-time" aria-pressed="true">Time</button>
+          <button type="button" aria-controls="tzf-clock" aria-pressed="false">Clock</button>
+          <button type="button" aria-controls="tzf-sweep" aria-pressed="false">Sweep</button>
+          <button type="button" aria-controls="tzf-curve" aria-pressed="false">Curve</button>
+          <button type="button" aria-controls="tzf-mix" aria-pressed="false">Mix</button>
+        </div>
+        <div id="tzf-time" class="gain-controls">
+        <label class="mix-control" for="manual-tzf-mode">
+          <span>Mode</span><output id="manual-tzf-mode-value" for="manual-tzf-mode">Manual</output>
+          <select id="manual-tzf-mode"><option value="0">Off</option><option value="1">Auto</option><option value="2" selected>Manual</option></select>
+        </label>
+        <label class="mix-control" for="manual-tzf-manual">
+          <span>Manual position</span><output id="manual-tzf-manual-value" for="manual-tzf-manual">6.25</output>
+          <input id="manual-tzf-manual" type="range" min="0" max="10" step="0.01" value="6.25">
+        </label>
+        <label class="mix-control" for="manual-tzf-dry-delay-position">
+          <span>Dry Delay</span><output id="manual-tzf-dry-delay-position-value" for="manual-tzf-dry-delay-position">50%</output>
+          <input id="manual-tzf-dry-delay-position" data-exact-scale="100" type="range" min="0" max="1" step="0.01" value="0.5">
+        </label>
         <label class="mix-control" for="manual-tzf-minimum-time">
-          <span>Minimum time · project range 0.34–19.99 ms</span><output id="manual-tzf-minimum-time-value" for="manual-tzf-minimum-time">0.34 ms</output>
+          <span>Minimum time</span><output id="manual-tzf-minimum-time-value" for="manual-tzf-minimum-time">0.34 ms</output>
           <input id="manual-tzf-minimum-time" type="range" min="0.34" max="19.99" step="0.01" value="0.34">
         </label>
         <label class="mix-control" for="manual-tzf-maximum-time">
-          <span>Maximum time · project range 0.35–20 ms</span><output id="manual-tzf-maximum-time-value" for="manual-tzf-maximum-time">8.00 ms</output>
+          <span>Maximum time</span><output id="manual-tzf-maximum-time-value" for="manual-tzf-maximum-time">8.00 ms</output>
           <input id="manual-tzf-maximum-time" type="range" min="0.35" max="20" step="0.01" value="8">
         </label>
-        <label class="mix-control" for="manual-tzf-manual">
-          <span>Manual position · project range 0–10</span><output id="manual-tzf-manual-value" for="manual-tzf-manual">5.00</output>
-          <input id="manual-tzf-manual" type="range" min="0" max="10" step="0.01" value="5">
-        </label>
-        <label class="mix-control" for="manual-tzf-dry-delay-position">
-          <span>Dry Delay crossing position · project range 0–100%</span><output id="manual-tzf-dry-delay-position-value" for="manual-tzf-dry-delay-position">50%</output>
-          <input id="manual-tzf-dry-delay-position" type="range" min="0" max="1" step="0.01" value="0.5">
-        </label>
-        <label class="mix-control" for="manual-tzf-feedback">
-          <span>Feedback · project range −100…+100%</span><output id="manual-tzf-feedback-value" for="manual-tzf-feedback">0%</output>
-          <input id="manual-tzf-feedback" type="range" min="-100" max="100" step="1" value="0">
-        </label>
-        <label class="mix-control" for="manual-tzf-phase-reverse">
-          <span>Phase reverse · project control</span><output id="manual-tzf-phase-reverse-value" for="manual-tzf-phase-reverse">Both</output>
-          <select id="manual-tzf-phase-reverse"><option value="0">None</option><option value="1">Left</option><option value="2">Right</option><option value="3" selected>Both</option></select>
-        </label>
-        <label class="mix-control" for="manual-tzf-mix">
-          <span>Wet mix · project range 0–100%</span><output id="manual-tzf-mix-value" for="manual-tzf-mix">50%</output>
-          <input id="manual-tzf-mix" type="range" min="0" max="1" step="0.01" value="0.5">
-        </label>
-        <label class="mix-control" for="manual-tzf-smoothing">
-          <span>Control smoothing · project range 0–1000 ms</span><output id="manual-tzf-smoothing-value" for="manual-tzf-smoothing">10 ms</output>
-          <input id="manual-tzf-smoothing" type="range" min="0" max="1000" step="1" value="10">
-        </label>
-        <label class="mix-control" for="manual-tzf-mode">
-          <span>Through-zero mode · project mapping</span><output id="manual-tzf-mode-value" for="manual-tzf-mode">Manual</output>
-          <select id="manual-tzf-mode"><option value="0">Off</option><option value="1">Auto</option><option value="2" selected>Manual</option></select>
-        </label>
+        </div>
+        <div id="tzf-clock" class="gain-controls" hidden>
         <label class="mix-control" for="manual-tzf-lfo-rate">
-          <span>Free LFO Rate · project range 0.05–8 Hz</span><output id="manual-tzf-lfo-rate-value" for="manual-tzf-lfo-rate">0.25 Hz</output>
+          <span>Free rate</span><output id="manual-tzf-lfo-rate-value" for="manual-tzf-lfo-rate">0.25 Hz</output>
           <input id="manual-tzf-lfo-rate" type="range" min="0.05" max="8" step="0.01" value="0.25">
         </label>
+        <label class="mix-control" for="manual-tzf-lfo1-sync">
+          <span>Shared LFO1</span><output for="manual-tzf-lfo1-sync">Off</output>
+          <input id="manual-tzf-lfo1-sync" type="checkbox">
+        </label>
         <label class="mix-control" for="manual-tzf-tempo-sync">
-          <span>LFO Tempo Sync · project control · Auto/Off modes</span><output id="manual-tzf-tempo-sync-value" for="manual-tzf-tempo-sync">Off</output>
+          <span>Tempo Sync</span><output id="manual-tzf-tempo-sync-value" for="manual-tzf-tempo-sync">Off</output>
           <input id="manual-tzf-tempo-sync" type="checkbox">
         </label>
         <label class="mix-control" for="manual-tzf-tempo-bpm">
-          <span>Tempo · project range 20–300 BPM</span><output id="manual-tzf-tempo-bpm-value" for="manual-tzf-tempo-bpm">120 BPM</output>
+          <span>Tempo</span><output id="manual-tzf-tempo-bpm-value" for="manual-tzf-tempo-bpm">120 BPM</output>
           <input id="manual-tzf-tempo-bpm" type="range" min="20" max="300" step="1" value="120">
         </label>
         <label class="mix-control" for="manual-tzf-tap-division">
-          <span>Tap Division · project choices</span><output id="manual-tzf-tap-division-value" for="manual-tzf-tap-division">Quarter</output>
+          <span>Tap Division</span><output id="manual-tzf-tap-division-value" for="manual-tzf-tap-division">Quarter</output>
           <select id="manual-tzf-tap-division">
             <option value="0">Whole</option><option value="1">Dotted Half</option>
             <option value="2">Half</option><option value="3">Dotted Quarter</option>
@@ -3483,57 +3483,79 @@
             <option value="12">Thirty Second</option><option value="13">Sixty Fourth</option>
           </select>
         </label>
-        <label class="mix-control" for="manual-tzf-lfo1-sync">
-          <span>Shared chain LFO1 · Auto/Off modes</span><output for="manual-tzf-lfo1-sync">Off</output>
-          <input id="manual-tzf-lfo1-sync" type="checkbox">
-        </label>
-        <p class="hint">The November 2026 Fractal Audio Blocks Guide (Flanger p. 48) lists Manual Thru-Zero Flanger as a Flanger type and documents Tempo sync: at 120 BPM, quarter-note sync sets 2 Hz; “NONE” returns to manual Rate. It does not publish divisions or tempo bounds. TabletFX uses project-authored 20–300 BPM and 14 Tap Divisions, caps the synced LFO at 80 Hz, and defaults Sync Off with quarter-note selected. Rate conversion and Auto Depth scaling happen when controls change, outside the audio callback; sync adds no per-sample work, delay storage, or fixed latency. No Fractal DSP, parameter-range, or sound parity is claimed. <a href="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" target="_blank" rel="noreferrer">Fractal Audio Blocks Guide · November 2026</a>.</p>
+        </div>
+        <div id="tzf-sweep" class="gain-controls" hidden>
         <label class="mix-control" for="manual-tzf-lfo-depth">
-          <span>LFO Depth · project range 0–10</span><output id="manual-tzf-lfo-depth-value" for="manual-tzf-lfo-depth">5.0 / 10</output>
+          <span>LFO Depth</span><output id="manual-tzf-lfo-depth-value" for="manual-tzf-lfo-depth">5.0 / 10</output>
           <input id="manual-tzf-lfo-depth" type="range" min="0" max="10" step="0.1" value="5">
         </label>
         <label class="mix-control" for="manual-tzf-lfo-waveform">
-          <span>LFO waveform · project choices</span><output id="manual-tzf-lfo-waveform-value" for="manual-tzf-lfo-waveform">Sine</output>
+          <span>LFO waveform</span><output id="manual-tzf-lfo-waveform-value" for="manual-tzf-lfo-waveform">Sine</output>
           <select id="manual-tzf-lfo-waveform"><option value="0" selected>Sine</option><option value="1">Triangle</option><option value="2">Square</option></select>
         </label>
         <label class="mix-control" for="manual-tzf-lfo-phase">
-          <span>LFO L/R phase · project range 0–360°</span><output id="manual-tzf-lfo-phase-value" for="manual-tzf-lfo-phase">180°</output>
+          <span>LFO L/R phase</span><output id="manual-tzf-lfo-phase-value" for="manual-tzf-lfo-phase">180°</output>
           <input id="manual-tzf-lfo-phase" type="range" min="0" max="360" step="1" value="180">
         </label>
+        <label class="mix-control" for="manual-tzf-auto-depth">
+          <span>Auto Depth</span><output id="manual-tzf-auto-depth-value" for="manual-tzf-auto-depth">Off</output>
+          <select id="manual-tzf-auto-depth"><option value="0" selected>Off</option><option value="1">Low</option><option value="2">Med</option><option value="3">High</option></select>
+        </label>
+        <label class="mix-control" for="manual-tzf-lfo-quantize">
+          <span>LFO Quantize</span><output id="manual-tzf-lfo-quantize-value" for="manual-tzf-lfo-quantize">Off</output>
+          <select id="manual-tzf-lfo-quantize"><option value="0" selected>Off</option><option value="2">2 steps</option><option value="3">3 steps</option><option value="4">4 steps</option><option value="5">5 steps</option><option value="6">6 steps</option><option value="7">7 steps</option><option value="8">8 steps</option><option value="9">9 steps</option><option value="10">10 steps</option><option value="11">11 steps</option><option value="12">12 steps</option><option value="13">13 steps</option><option value="14">14 steps</option><option value="15">15 steps</option><option value="16">16 steps</option></select>
+        </label>
+        </div>
+        <div title="VCO Response · project curve mapping" id="tzf-curve" class="gain-controls" hidden>
         <label class="mix-control" for="manual-tzf-vco-response">
-          <span>VCO Response · project curve mapping</span><output id="manual-tzf-vco-response-value" for="manual-tzf-vco-response">Linear</output>
+          <span>VCO Response</span><output id="manual-tzf-vco-response-value" for="manual-tzf-vco-response">Linear</output>
           <select id="manual-tzf-vco-response"><option value="0" selected>Linear</option><option value="1">Exponential</option><option value="2">Square Law</option></select>
         </label>
         <label class="mix-control" for="manual-tzf-vco-exponent">
-          <span>Exponent · project range 0.25–4.0</span><output id="manual-tzf-vco-exponent-value" for="manual-tzf-vco-exponent">1.00</output>
+          <span>Exponent</span><output id="manual-tzf-vco-exponent-value" for="manual-tzf-vco-exponent">1.00</output>
           <input id="manual-tzf-vco-exponent" type="range" min="0.25" max="4" step="0.01" value="1">
         </label>
         <label class="mix-control" for="manual-tzf-lfo-high-cut">
-          <span>LFO High Cut · project range 1–50 Hz</span><output id="manual-tzf-lfo-high-cut-value" for="manual-tzf-lfo-high-cut">50 Hz</output>
+          <span>LFO High Cut</span><output id="manual-tzf-lfo-high-cut-value" for="manual-tzf-lfo-high-cut">50 Hz</output>
           <input id="manual-tzf-lfo-high-cut" type="range" min="1" max="50" step="0.1" value="50">
         </label>
         <label class="mix-control" for="manual-tzf-lfo-bypass-reset">
-          <span>LFO Bypass Reset · project start phase 0°</span><output id="manual-tzf-lfo-bypass-reset-value" for="manual-tzf-lfo-bypass-reset">Off</output>
+          <span>Bypass Reset</span><output id="manual-tzf-lfo-bypass-reset-value" for="manual-tzf-lfo-bypass-reset">Off</output>
           <input id="manual-tzf-lfo-bypass-reset" type="checkbox">
         </label>
-        <label class="mix-control" for="manual-tzf-auto-depth">
-          <span>Auto Depth · project profiles · Auto mode only</span><output id="manual-tzf-auto-depth-value" for="manual-tzf-auto-depth">Off</output>
-          <select id="manual-tzf-auto-depth"><option value="0" selected>Off</option><option value="1">Low</option><option value="2">Med</option><option value="3">High</option></select>
+        </div>
+        <div id="tzf-mix" class="gain-controls" hidden>
+        <label class="mix-control" for="manual-tzf-mix">
+          <span>Wet mix</span><output id="manual-tzf-mix-value" for="manual-tzf-mix">50%</output>
+          <input id="manual-tzf-mix" data-exact-scale="100" type="range" min="0" max="1" step="0.01" value="0.5">
+        </label>
+        <label class="mix-control" for="manual-tzf-feedback">
+          <span>Feedback</span><output id="manual-tzf-feedback-value" for="manual-tzf-feedback">0%</output>
+          <input id="manual-tzf-feedback" type="range" min="-100" max="100" step="1" value="0">
+        </label>
+        <label class="mix-control" for="manual-tzf-phase-reverse">
+          <span>Phase reverse</span><output id="manual-tzf-phase-reverse-value" for="manual-tzf-phase-reverse">Both</output>
+          <select id="manual-tzf-phase-reverse"><option value="0">None</option><option value="1">Left</option><option value="2">Right</option><option value="3" selected>Both</option></select>
         </label>
         <label class="mix-control" for="manual-tzf-bass-focus">
-          <span>Bass Focus · project amount · 0–100%</span><output id="manual-tzf-bass-focus-value" for="manual-tzf-bass-focus">0% · Off</output>
+          <span>Bass Focus</span><output id="manual-tzf-bass-focus-value" for="manual-tzf-bass-focus">0% · Off</output>
           <input id="manual-tzf-bass-focus" type="range" min="0" max="100" step="1" value="0">
         </label>
-        <label class="mix-control" for="manual-tzf-lfo-quantize">
-          <span>LFO Quantize · project phase bins · Auto mode only</span><output id="manual-tzf-lfo-quantize-value" for="manual-tzf-lfo-quantize">Off</output>
-          <select id="manual-tzf-lfo-quantize"><option value="0" selected>Off</option><option value="2">2 steps</option><option value="3">3 steps</option><option value="4">4 steps</option><option value="5">5 steps</option><option value="6">6 steps</option><option value="7">7 steps</option><option value="8">8 steps</option><option value="9">9 steps</option><option value="10">10 steps</option><option value="11">11 steps</option><option value="12">12 steps</option><option value="13">13 steps</option><option value="14">14 steps</option><option value="15">15 steps</option><option value="16">16 steps</option></select>
+        <label class="mix-control" for="manual-tzf-smoothing">
+          <span>Smoothing</span><output id="manual-tzf-smoothing-value" for="manual-tzf-smoothing">10 ms</output>
+          <input id="manual-tzf-smoothing" type="range" min="0" max="1000" step="1" value="10">
         </label>
+        </div>
+        <details><summary>How the sweep and crossing work</summary>
+        <p>Manual fixes the wet delay. Auto moves it across the delayed dry signal. Off keeps the sweep but uses direct dry audio. Use Bypass to remove the effect.</p>
+        <p class="hint">The November 2026 Fractal Audio Blocks Guide (Flanger p. 48) lists Manual Thru-Zero Flanger as a Flanger type and documents Tempo sync: at 120 BPM, quarter-note sync sets 2 Hz; “NONE” returns to manual Rate. It does not publish divisions or tempo bounds. TabletFX uses project-authored 20–300 BPM and 14 Tap Divisions, caps the synced LFO at 80 Hz, and defaults Sync Off with quarter-note selected. Rate conversion and Auto Depth scaling happen when controls change, outside the audio callback; sync adds no per-sample work, delay storage, or fixed latency. No Fractal DSP, parameter-range, or sound parity is claimed. <a href="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" target="_blank" rel="noreferrer">Fractal Audio Blocks Guide · November 2026</a>.</p>
         <p class="hint">Fractal's November 2026 Blocks Guide says Bass Focus reduces bass in the wet path and compensates the dry path, but does not publish a cutoff, bounds/default, curve, compensation law, or exact FM9 Mark II Turbo firmware applicability. This project-authored control uses 0–100% (default Off), a fixed nominal 120 Hz one-pole low-frequency split, and a bounded dry compensation gain: min(1, amount × Mix / max(1 − Mix, 0.25)). At 50% Mix this offsets the wet low-band cut for aligned paths; the dry boost is capped at +6 dB and becomes inaudible at 100% wet. Amount 0 preserves the original output expression exactly. This adds no delay storage or fixed latency and is not Fractal DSP/settings/sound parity.</p>
-        <p class="hint">The <a href="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" target="_blank" rel="noreferrer">Fractal Audio Blocks Guide (November 2026, Flanger pp. 48–50)</a> names Linear, Exponential, and Square Law VCO Response; Exponent applies to Exponential, and 1.0 yields a linear sweep. The guide says response changes sweep shape/dwell but does not publish the transfer curves or Exponent bounds/defaults. TabletFX uses project-authored mappings x, x^Exponent, and x² on normalized LFO sweep position; Linear is the default and Exponent 1.0 is neutral. The project also uses a one-pole LFO smoother below its project-authored 50 Hz bypass endpoint; Fractal publishes neither this minimum nor a default. These mappings, values, and bounds are project choices, not Fractal settings or sound parity. The same guide lists Off/Auto/Manual modes, Manual position 0–10 (a position between Minimum/Maximum Time, not milliseconds), Dry Delay, Phase Reverse, Minimum/Maximum Time extrema of 0.340–20 ms, and Feedback −100…+100%. Auto/Manual delay the dry path; Off keeps it immediate. The project’s 8 ms maximum permits up to 384 frames of path latency at 48 kHz; graph latency compensation is not implemented. Guide evidence covers the FM9 family; the current firmware page lists FM9 Original/Turbo, not Mark II Turbo separately, and installed firmware is unknown.</p>
+        <p class="hint">The <a href="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" target="_blank" rel="noreferrer">Fractal Audio Blocks Guide (November 2026, Flanger pp. 48–50)</a> names Linear, Exponential, and Square Law VCO Response; Exponent applies to Exponential, and 1.0 yields a linear sweep. The guide says response changes sweep shape/dwell but does not publish the transfer curves or Exponent bounds/defaults. TabletFX uses project-authored mappings x, x^Exponent, and x² on normalized LFO sweep position; Linear is the default and Exponent 1.0 is neutral. The project also uses a one-pole LFO smoother below its project-authored 50 Hz bypass endpoint; Fractal publishes neither this minimum nor a default. These mappings, values, and bounds are project choices, not Fractal settings or sound parity. The same guide lists Off/Auto/Manual modes, Manual position 0–10 (a position between Minimum/Maximum Time, not milliseconds), Dry Delay, Phase Reverse, Minimum/Maximum Time extrema of 0.340–20 ms, and Feedback −100…+100%. Auto/Manual delay the dry path; Off keeps it immediate. The default upper limit of 8 ms permits 384 frames of path latency at 48 kHz. Raising it to 20 ms permits 960 frames at 48 kHz. The graph does not compensate for this delay. Guide evidence covers the FM9 family; the current firmware page lists FM9 Original/Turbo, not Mark II Turbo separately, and installed firmware is unknown.</p>
         <p class="hint">The guide describes Bypass Reset Off as free-running while bypassed and On as resetting the LFO to a fixed point when enabled. It does not specify the exact reset phase; this project uses 0° and defaults the control Off. Firmware-model applicability and the exact phase remain unknown, so this is documented behavior coverage without a claim of setting or DSP parity.</p>
         <p class="hint">The same November 2026 Blocks Guide, Flanger p. 50, lists Auto Depth Off/Low/Med/High and says it scales Depth with Rate for a consistent sound at any Rate. It publishes no profile curve, bounds, or default, and the FM9 Mark II Turbo applicability is unverified. This project uses the same project-authored profiles as the generic Flanger, defaults Off, and enables the selector only in Auto mode. The scale is calculated when parameters change, with no per-sample work, added delay storage, or fixed latency; Fractal settings, DSP use, and sound parity are not claimed.</p>
         <p class="hint">The same guide says LFO Quantize turns a smooth LFO into flat stages similar to sample-and-hold, but does not publish a step-count range, default, or phase-bin mapping; exact FM9 Mark II Turbo applicability is unverified. This project-authored selector defaults Off and offers 2–16 phase bins only in Auto mode; one step is omitted because it normalizes to Off in the project DSP. No extra delay storage or fixed latency is added, and Fractal settings, DSP use, and sound parity are not claimed.</p>
         <p class="hint">Square uses a fixed project-authored 50% duty cycle. The November 2026 Fractal Blocks Guide warns sharp Square LFO transitions can click or pop without damping; lower this project LFO High Cut below its 50 Hz bypass setting to round the edges. Sine remains the default. No Fractal parameter or DSP parity is claimed.</p>
+        </details>
       </div>
       <section id="soft-drive-editor" class="effect-parameter-group paged-editor" aria-labelledby="soft-drive-title">
         <h3 id="soft-drive-title">Soft Drive</h3>

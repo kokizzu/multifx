@@ -973,7 +973,7 @@ const DEFAULT_PARAMETERS = {
   celestialReverb: [0.25, 3, 12, 7, 2, 9000, 0.5, 0],
   cloudReverb: [0.25, 0.5, 7, 0.8, 9000, 80, 0.3, 0.15, 0],
   mercatorDistortion: [0.45, 0.45, 0, 0, 0, 0, 0, 0],
-  manualThruZeroFlanger: [0.34, 8, 5, 0.5, 0, 3, 0.5, 10, 2, 0.25, 5, 0, 180, 0, 1, 50, 0, 0, 0, 0, 0, 120, 4, 0],
+  manualThruZeroFlanger: [0.34, 8, 6.25, 0.5, 0, 3, 0.5, 10, 2, 0.25, 5, 0, 180, 0, 1, 50, 0, 0, 0, 0, 0, 120, 4, 0],
   octobot: [0.65, 0.2, 0.25],
   amRingMod: [440, 0.5, 1, 0],
   tapeEcho: [0, 350, 120, 4, 0.35, 0.25, 0.25, 0.35, 0, 0.15, 0,
@@ -16329,7 +16329,8 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="77"]') ? "#celestial-editor" :
     row?.querySelector('input[data-effect="78"]') ? "#tri-editor" :
     row?.querySelector('input[data-effect="79"]') ? "#cloud-editor" :
-    row?.querySelector('input[data-effect="80"]') ? "#merc-editor" : null;
+    row?.querySelector('input[data-effect="80"]') ? "#merc-editor" :
+    row?.querySelector('input[data-effect="81"]') ? "#tzf-editor" : null;
   if (pagedEditor) {
     for (const control of document.querySelector(pagedEditor).querySelectorAll("select, input[type=range]")) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -16572,7 +16573,7 @@ function renderActiveRigExactValueEditors(row) {
     )}`);
     editor.title = editor.getAttribute("aria-label");
     editor.hidden = false;
-    if (control.closest("#rotary-editor, #ring-editor, #slicer-editor, #step-filter-editor")) editor.disabled = control.disabled;
+    if (control.closest("#tzf-editor, #rotary-editor, #ring-editor, #slicer-editor, #step-filter-editor")) editor.disabled = control.disabled;
     label.classList.add("has-exact-value");
     syncActiveRigExactValueEditor(control, editor);
   }
@@ -16758,6 +16759,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 78) showSlicerPage(document.querySelector("#tri-editor .editor-pages button"));
   if (effectIndex === 79) showSlicerPage(document.querySelector("#cloud-editor .editor-pages button"));
   if (effectIndex === 80) showSlicerPage(document.querySelector("#merc-editor .editor-pages button"));
+  if (effectIndex === 81) showSlicerPage(document.querySelector("#tzf-editor .editor-pages button"));
   if (effectIndex === 22) {
     showSlicerPage(document.querySelector("#poly-pitch-editor .editor-pages button"));
     syncPolyPitchEditor();
@@ -25445,6 +25447,7 @@ function updateManualThruZeroFlanger(event) {
     Number(manualThruZeroFlangerControls[22].value),
     Number(manualThruZeroFlangerControls[23].checked),
   ];
+  const changed = values.some((value, i) => value !== DEFAULT_PARAMETERS.manualThruZeroFlanger[i]);
   DEFAULT_PARAMETERS.manualThruZeroFlanger = values;
   const formats = [
     (value) => `${value.toFixed(2)} ms`,
@@ -25478,18 +25481,38 @@ function updateManualThruZeroFlanger(event) {
   manualThruZeroFlangerControls.forEach((control, index) => {
     control.parentElement.querySelector("output").value = formats[index](values[index]);
   });
-  manualThruZeroFlangerControls[2].disabled =
-    values[8] !== 2 && values[10] >= 10;
-  manualThruZeroFlangerControls[17].disabled = values[8] !== 1;
-  manualThruZeroFlangerControls[19].disabled = values[8] !== 1;
-  const tempoLfoActive = values[8] !== 2;
-  const tempoSync = values[20] >= 0.5;
-  manualThruZeroFlangerControls[20].disabled = !tempoLfoActive;
-  manualThruZeroFlangerControls[9].disabled = tempoSync && tempoLfoActive;
-  manualThruZeroFlangerControls[21].disabled = !tempoSync || !tempoLfoActive;
-  manualThruZeroFlangerControls[22].disabled = !tempoSync || !tempoLfoActive;
-  manualThruZeroFlangerControls[23].disabled = !tempoLfoActive;
-  if (workletNode) {
+  const manual = values[8] === 2;
+  const direct = values[8] === 0;
+  const disabled = new Set();
+  if (manual) for (const i of [9,10,11,12,13,14,15,16,20,23]) disabled.add(i);
+  if (direct) disabled.add(3);
+  if (values[8] !== 1) {
+    disabled.add(17);
+    disabled.add(19);
+  }
+  if (values[20] || values[23]) disabled.add(9);
+  if (manual || !values[20]) {
+    disabled.add(21);
+    disabled.add(22);
+  }
+  if (values[13] !== 1) disabled.add(14);
+  if (!manual && values[10] === 10 && !values[17]) disabled.add(2);
+  manualThruZeroFlangerControls.forEach((control, i) => {
+    control.disabled = disabled.has(i);
+    const field = activeRigExactValueControls.get(control);
+    if (field) {
+      field.disabled = control.disabled;
+      syncActiveRigExactValueEditor(control, field);
+    }
+  });
+  const delay = position => (minimumTime + (maximumTime - minimumTime) * position).toFixed(2) + " ms";
+  const nullPoint = manual && Math.abs(values[2] / 10 - values[3]) < 1e-6 &&
+    values[4] === 0 && values[5] === 3 && values[6] === 0.5;
+  document.getElementById("tzf-status").textContent = nullPoint
+    ? "Both channels cancel. Move Manual position or change Wet mix."
+    : (manual ? "Manual · Wet " + delay(values[2] / 10) : formats[8](values[8]) + " · LFO sweep") +
+      (direct ? " · Dry direct" : " · Dry " + delay(values[3]));
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "manual-thru-zero-flanger", value: values });
   }
 }
@@ -72773,115 +72796,11 @@ async function runBrowserSelfTest() {
      });
      updateTapeEcho();
     const originalManualTzfParameters = [...DEFAULT_PARAMETERS.manualThruZeroFlanger];
-     const manualTzfHints = document.querySelectorAll(
-       '.gain-controls[aria-label="Manual Through-Zero Flanger project-authored controls"] .hint',
-     );
-     const manualTzfTempoHint = manualTzfHints[0]?.textContent ?? "";
-     const manualTzfBassFocusHint = manualTzfHints[1]?.textContent ?? "";
-     const manualTzfHint = manualTzfHints[2]?.textContent ?? "";
-     const manualTzfBypassResetHint = document.querySelectorAll(
-       '.gain-controls[aria-label="Manual Through-Zero Flanger project-authored controls"] .hint',
-      )[3]?.textContent ?? "";
-      const manualTzfAutoDepthHint = document.querySelectorAll(
-        '.gain-controls[aria-label="Manual Through-Zero Flanger project-authored controls"] .hint',
-       )[4]?.textContent ?? "";
-       const manualTzfQuantizeHint = document.querySelectorAll(
-         '.gain-controls[aria-label="Manual Through-Zero Flanger project-authored controls"] .hint',
-       )[5]?.textContent ?? "";
-        if (manualThruZeroFlangerControls.length !== 24 ||
-          DEFAULT_PARAMETERS.manualThruZeroFlanger.length !== 24 ||
-          manualThruZeroFlangerControls[20].type !== "checkbox" ||
-          manualThruZeroFlangerControls[20].checked ||
-          !manualThruZeroFlangerControls[20].disabled ||
-          DEFAULT_PARAMETERS.manualThruZeroFlanger[20] !== 0 ||
-          manualThruZeroFlangerControls[21].min !== "20" ||
-          manualThruZeroFlangerControls[21].max !== "300" ||
-          manualThruZeroFlangerControls[21].value !== "120" ||
-          !manualThruZeroFlangerControls[21].disabled ||
-          DEFAULT_PARAMETERS.manualThruZeroFlanger[21] !== 120 ||
-          manualThruZeroFlangerControls[22].value !== "4" ||
-          manualThruZeroFlangerControls[22].options.length !== 14 ||
-          !manualThruZeroFlangerControls[22].disabled ||
-          DEFAULT_PARAMETERS.manualThruZeroFlanger[22] !== 4 ||
-          manualThruZeroFlangerControls[23].type !== "checkbox" ||
-          manualThruZeroFlangerControls[23].checked ||
-          !manualThruZeroFlangerControls[23].disabled ||
-          manualThruZeroFlangerControls[23].parentElement.querySelector("output").value !== "Off" ||
-          DEFAULT_PARAMETERS.manualThruZeroFlanger[23] !== 0 ||
-          !manualTzfTempoHint.includes("quarter-note sync sets 2 Hz") ||
-          !manualTzfTempoHint.includes("does not publish divisions or tempo bounds") ||
-          !manualTzfTempoHint.includes("caps the synced LFO at 80 Hz") ||
-          !manualTzfTempoHint.includes("outside the audio callback") ||
-          !manualTzfTempoHint.includes("No Fractal DSP, parameter-range, or sound parity") ||
-          manualThruZeroFlangerControls[18].type !== "range" ||
-          manualThruZeroFlangerControls[18].min !== "0" ||
-          manualThruZeroFlangerControls[18].max !== "100" ||
-          manualThruZeroFlangerControls[18].value !== "0" ||
-          DEFAULT_PARAMETERS.manualThruZeroFlanger[18] !== 0 ||
-           manualThruZeroFlangerControls[19].value !== "0" ||
-           manualThruZeroFlangerControls[19].options.length !== 16 ||
-           manualThruZeroFlangerControls[19].options[1].value !== "2" ||
-           manualThruZeroFlangerControls[19].options[15].value !== "16" ||
-           DEFAULT_PARAMETERS.manualThruZeroFlanger[19] !== 0 ||
-           !manualThruZeroFlangerControls[19].disabled ||
-           !manualTzfQuantizeHint.includes("phase-bin mapping") ||
-           !manualTzfQuantizeHint.includes("offers 2–16 phase bins") ||
-           !manualTzfQuantizeHint.includes("not claimed") ||
-          !manualTzfBassFocusHint.includes("fixed nominal 120 Hz") ||
-          !manualTzfBassFocusHint.includes("capped at +6 dB") ||
-          !manualTzfBassFocusHint.includes("not Fractal DSP/settings/sound parity") ||
-         manualThruZeroFlangerControls[16].type !== "checkbox" ||
-         manualThruZeroFlangerControls[16].checked ||
-         manualThruZeroFlangerControls[16].parentElement.querySelector("span").textContent !==
-           "LFO Bypass Reset · project start phase 0°" ||
-         DEFAULT_PARAMETERS.manualThruZeroFlanger[16] !== 0 ||
-          manualThruZeroFlangerControls[17].value !== "0" ||
-          manualThruZeroFlangerControls[17].options.length !== 4 ||
-          !manualThruZeroFlangerControls[17].disabled ||
-          DEFAULT_PARAMETERS.manualThruZeroFlanger[17] !== 0 ||
-        manualThruZeroFlangerControls[0].min !== "0.34" ||
-        Math.abs(Number(manualThruZeroFlangerControls[0].max) -
-          (Number(manualThruZeroFlangerControls[1].value) - 0.01)) > 0.0001 ||
-        manualThruZeroFlangerControls[1].max !== "20" ||
-        Math.abs(Number(manualThruZeroFlangerControls[1].min) -
-          (Number(manualThruZeroFlangerControls[0].value) + 0.01)) > 0.0001 ||
-        manualThruZeroFlangerControls[2].max !== "10" ||
-        manualThruZeroFlangerControls[4].min !== "-100" ||
-        manualThruZeroFlangerControls[4].max !== "100" ||
-        manualThruZeroFlangerControls[8].value !== "2" ||
-        manualThruZeroFlangerControls[9].min !== "0.05" ||
-        manualThruZeroFlangerControls[9].max !== "8" ||
-        manualThruZeroFlangerControls[10].min !== "0" ||
-        manualThruZeroFlangerControls[10].max !== "10" ||
-        manualThruZeroFlangerControls[11].value !== "0" ||
-        manualThruZeroFlangerControls[12].value !== "180" ||
-        manualThruZeroFlangerControls[13].value !== "0" ||
-        manualThruZeroFlangerControls[13].options.length !== 3 ||
-        manualThruZeroFlangerControls[14].min !== "0.25" ||
-        manualThruZeroFlangerControls[14].max !== "4" ||
-        manualThruZeroFlangerControls[14].value !== "1" ||
-        manualThruZeroFlangerControls[15].min !== "1" ||
-        manualThruZeroFlangerControls[15].max !== "50" ||
-        manualThruZeroFlangerControls[15].value !== "50" ||
-        manualTzfHint.includes("Fractal DSP") ||
-        !manualTzfHint.includes("project choices") ||
-        !manualTzfHint.includes("Square Law") ||
-        !manualTzfHint.includes("x^Exponent") ||
-        !manualTzfHint.includes("not milliseconds") ||
-         !manualTzfHint.includes("384 frames of path latency at 48 kHz") ||
-         !manualTzfBypassResetHint.includes("free-running while bypassed") ||
-         !manualTzfBypassResetHint.includes("fixed point when enabled") ||
-         !manualTzfBypassResetHint.includes("does not specify the exact reset phase") ||
-          !manualTzfBypassResetHint.includes("this project uses 0°") ||
-          !manualTzfAutoDepthHint.includes("Auto Depth Off/Low/Med/High") ||
-          !manualTzfAutoDepthHint.includes("same project-authored profiles") ||
-          !manualTzfAutoDepthHint.includes("not claimed")) {
-      throw new Error("Manual Through-Zero Flanger controls or source/latency qualifications are missing or incorrect.");
-    }
-    manualThruZeroFlangerControls[2].value = "6.25";
+    verifyTzfDefaults();
+    manualThruZeroFlangerControls[2].value = "6.5";
     manualThruZeroFlangerControls[2].dispatchEvent(new Event("input", { bubbles: true }));
-    if (DEFAULT_PARAMETERS.manualThruZeroFlanger[2] !== 6.25 ||
-        manualThruZeroFlangerControls[2].parentElement.querySelector("output").value !== "6.25") {
+    if (DEFAULT_PARAMETERS.manualThruZeroFlanger[2] !== 6.5 ||
+        manualThruZeroFlangerControls[2].parentElement.querySelector("output").value !== "6.50") {
       throw new Error("Manual Through-Zero Flanger controls must update their displayed and chain parameters.");
     }
     manualThruZeroFlangerControls[13].value = "1";
@@ -82139,6 +82058,192 @@ async function runMercRigReview() {
   }
 }
 
+function verifyTzfDefaults() {
+  const [manualTzfTempoHint, manualTzfBassFocusHint, manualTzfHint, manualTzfBypassResetHint,
+    manualTzfAutoDepthHint, manualTzfQuantizeHint] =
+    Array.from(document.querySelectorAll("#tzf-editor details .hint"), hint => hint.textContent);
+  if (manualThruZeroFlangerControls.length !== 24 ||
+    DEFAULT_PARAMETERS.manualThruZeroFlanger.length !== 24 ||
+    manualThruZeroFlangerControls[20].type !== "checkbox" ||
+    manualThruZeroFlangerControls[20].checked ||
+    !manualThruZeroFlangerControls[20].disabled ||
+    DEFAULT_PARAMETERS.manualThruZeroFlanger[20] !== 0 ||
+    manualThruZeroFlangerControls[21].min !== "20" ||
+    manualThruZeroFlangerControls[21].max !== "300" ||
+    manualThruZeroFlangerControls[21].value !== "120" ||
+    !manualThruZeroFlangerControls[21].disabled ||
+    DEFAULT_PARAMETERS.manualThruZeroFlanger[21] !== 120 ||
+    manualThruZeroFlangerControls[22].value !== "4" ||
+    manualThruZeroFlangerControls[22].options.length !== 14 ||
+    !manualThruZeroFlangerControls[22].disabled ||
+    DEFAULT_PARAMETERS.manualThruZeroFlanger[22] !== 4 ||
+    manualThruZeroFlangerControls[23].type !== "checkbox" ||
+    manualThruZeroFlangerControls[23].checked ||
+    !manualThruZeroFlangerControls[23].disabled ||
+    manualThruZeroFlangerControls[23].parentElement.querySelector("output").value !== "Off" ||
+    DEFAULT_PARAMETERS.manualThruZeroFlanger[23] !== 0 ||
+    !manualTzfTempoHint.includes("quarter-note sync sets 2 Hz") ||
+    !manualTzfTempoHint.includes("does not publish divisions or tempo bounds") ||
+    !manualTzfTempoHint.includes("caps the synced LFO at 80 Hz") ||
+    !manualTzfTempoHint.includes("outside the audio callback") ||
+    !manualTzfTempoHint.includes("No Fractal DSP, parameter-range, or sound parity") ||
+    manualThruZeroFlangerControls[18].type !== "range" ||
+    manualThruZeroFlangerControls[18].min !== "0" ||
+    manualThruZeroFlangerControls[18].max !== "100" ||
+    manualThruZeroFlangerControls[18].value !== "0" ||
+    DEFAULT_PARAMETERS.manualThruZeroFlanger[18] !== 0 ||
+     manualThruZeroFlangerControls[19].value !== "0" ||
+     manualThruZeroFlangerControls[19].options.length !== 16 ||
+     manualThruZeroFlangerControls[19].options[1].value !== "2" ||
+     manualThruZeroFlangerControls[19].options[15].value !== "16" ||
+     DEFAULT_PARAMETERS.manualThruZeroFlanger[19] !== 0 ||
+     !manualThruZeroFlangerControls[19].disabled ||
+     !manualTzfQuantizeHint.includes("phase-bin mapping") ||
+     !manualTzfQuantizeHint.includes("offers 2–16 phase bins") ||
+     !manualTzfQuantizeHint.includes("not claimed") ||
+    !manualTzfBassFocusHint.includes("fixed nominal 120 Hz") ||
+    !manualTzfBassFocusHint.includes("capped at +6 dB") ||
+    !manualTzfBassFocusHint.includes("not Fractal DSP/settings/sound parity") ||
+   manualThruZeroFlangerControls[16].type !== "checkbox" ||
+   manualThruZeroFlangerControls[16].checked ||
+   manualThruZeroFlangerControls[16].parentElement.querySelector("span").textContent !==
+     "Bypass Reset" ||
+   DEFAULT_PARAMETERS.manualThruZeroFlanger[16] !== 0 ||
+    manualThruZeroFlangerControls[17].value !== "0" ||
+    manualThruZeroFlangerControls[17].options.length !== 4 ||
+    !manualThruZeroFlangerControls[17].disabled ||
+    DEFAULT_PARAMETERS.manualThruZeroFlanger[17] !== 0 ||
+  manualThruZeroFlangerControls[0].min !== "0.34" ||
+  Math.abs(Number(manualThruZeroFlangerControls[0].max) -
+    (Number(manualThruZeroFlangerControls[1].value) - 0.01)) > 0.0001 ||
+  manualThruZeroFlangerControls[1].max !== "20" ||
+  Math.abs(Number(manualThruZeroFlangerControls[1].min) -
+    (Number(manualThruZeroFlangerControls[0].value) + 0.01)) > 0.0001 ||
+  manualThruZeroFlangerControls[2].max !== "10" ||
+  manualThruZeroFlangerControls[4].min !== "-100" ||
+  manualThruZeroFlangerControls[4].max !== "100" ||
+  manualThruZeroFlangerControls[8].value !== "2" ||
+  manualThruZeroFlangerControls[9].min !== "0.05" ||
+  manualThruZeroFlangerControls[9].max !== "8" ||
+  manualThruZeroFlangerControls[10].min !== "0" ||
+  manualThruZeroFlangerControls[10].max !== "10" ||
+  manualThruZeroFlangerControls[11].value !== "0" ||
+  manualThruZeroFlangerControls[12].value !== "180" ||
+  manualThruZeroFlangerControls[13].value !== "0" ||
+  manualThruZeroFlangerControls[13].options.length !== 3 ||
+  manualThruZeroFlangerControls[14].min !== "0.25" ||
+  manualThruZeroFlangerControls[14].max !== "4" ||
+  manualThruZeroFlangerControls[14].value !== "1" ||
+  manualThruZeroFlangerControls[15].min !== "1" ||
+  manualThruZeroFlangerControls[15].max !== "50" ||
+  manualThruZeroFlangerControls[15].value !== "50" ||
+  manualTzfHint.includes("Fractal DSP") ||
+  !manualTzfHint.includes("project choices") ||
+  !manualTzfHint.includes("Square Law") ||
+  !manualTzfHint.includes("x^Exponent") ||
+  !manualTzfHint.includes("not milliseconds") ||
+   !manualTzfHint.includes("960 frames at 48 kHz") ||
+   !manualTzfBypassResetHint.includes("free-running while bypassed") ||
+   !manualTzfBypassResetHint.includes("fixed point when enabled") ||
+   !manualTzfBypassResetHint.includes("does not specify the exact reset phase") ||
+    !manualTzfBypassResetHint.includes("this project uses 0°") ||
+    !manualTzfAutoDepthHint.includes("Auto Depth Off/Low/Med/High") ||
+    !manualTzfAutoDepthHint.includes("same project-authored profiles") ||
+    !manualTzfAutoDepthHint.includes("not claimed")) {
+    throw new Error("Manual Through-Zero Flanger controls or source/latency qualifications are missing or incorrect.");
+  }
+}
+
+async function runTzfRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    verifyTzfDefaults();
+    const box = effectsList.querySelector('[data-category="modulation"] input[data-effect="81"]');
+    const c = manualThruZeroFlangerControls;
+    if (!box || box.checked || c.length !== 24) throw new Error("Through-zero defaults.");
+    box.click();
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, field, params, dry, samples } = review;
+    const metrics = {};
+    if (live) {
+      let input = 0, output = 0;
+      for (let i = 24000; i < 48000; i++) {
+        input += dry[i] ** 2;
+        output += samples[i] ** 2;
+      }
+      metrics.defaultRatio = Math.sqrt(output / input);
+      if (!(input > 0 && metrics.defaultRatio > 0.05)) throw new Error("Default guitar cancelled, output/input RMS " + metrics.defaultRatio);
+    }
+    activeRigEffects.querySelector('[data-focus-effect="81"]').click();
+    if (!rigEditor.contains(c[8]) || document.activeElement !== c[8]) throw new Error("Missing inline mode.");
+    const fields = c.filter(control => control.type === "range").map(field);
+    const hint = document.getElementById("tzf-status");
+    const page = name => {
+      const button = rigEditor.querySelector('[aria-controls="tzf-' + name + '"]');
+      button.click();
+      if (button.offsetHeight < 44 || fields.some(f => !f || (f.offsetWidth && f.offsetHeight < 44)) ||
+          rigEditor.scrollWidth > rigEditor.clientWidth + 1) throw new Error("Flanger layout " + name);
+    };
+    const mode = value => {
+      c[8].value = value;
+      c[8].dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    page("time");
+    if (!field(c[9]).disabled || !hint.textContent.includes("4.17 ms")) throw new Error("Manual crossing.");
+    enter(c[2], "5");
+    if (!hint.textContent.includes("cancel")) throw new Error("Missing null warning.");
+    mode("0");
+    if (!field(c[3]).disabled || !hint.textContent.includes("direct")) throw new Error("Off still delays dry.");
+    mode("1");
+    page("clock");
+    c[20].click();
+    enter(c[21], "95");
+    if (!field(c[9]).disabled || c[17].disabled) throw new Error("Auto sync.");
+    c[23].click();
+    if (c[20].checked || !field(c[21]).disabled || !field(c[9]).disabled) throw new Error("Shared clock.");
+    c[23].click();
+    page("sweep");
+    enter(c[10], "7.5");
+    page("curve");
+    page("mix");
+    enter(c[6], "35");
+    page("time");
+    enter(c[0], "1");
+    enter(c[1], "9");
+    mode("2");
+    const applied = live ? waitForWorkletState("tzf-edit", 7.5) : null;
+    enter(c[2], "7.5");
+    const expected = "1,9,7.5,0.5,0,3,0.35,10,2,0.25,7.5,0,180,0,1,50,0,0,0,0,0,95,4,0";
+    await checkRigRepeats(review, applied, metrics, 81, expected);
+    if (live) {
+      const { offset } = await applied;
+      const ms = audioContext.sampleRate / 1000;
+      let error = 0;
+      for (let i = offset + 4096; i < offset + 96000; i++) {
+        const reference = 0.65 * dry[i - 10 * ms] - 0.35 * dry[i - 14 * ms];
+        error = Math.max(error, Math.abs(samples[i] - reference));
+      }
+      if (!(error < 0.00001)) throw new Error("Manual delay error " + error);
+      Object.assign(metrics, { error, bytes: effectMemory[81], bypass: await checkRigLiveBypass(review, 81) });
+    } else if (params.has("auto")) {
+      mode("1");
+      page("clock");
+      c[20].click();
+    } else if (params.has("null")) {
+      enter(c[2], "5");
+      page("mix");
+      enter(c[6], "50");
+      page("time");
+    } else if (params.has("mix")) page("mix");
+    await finishRigAudioReview(review, applied, expected, 81, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -88016,6 +88121,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-tzf") {
+  void runTzfRigReview();
 } else if (selftestMode === "rig-merc") {
   void runMercRigReview();
 } else if (selftestMode === "rig-cloud") {
