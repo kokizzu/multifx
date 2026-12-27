@@ -237,6 +237,10 @@ web-test-rig-convolution: web-js-check
 web-test-rig-five-eq: web-js-check
 	$(PYTHON) scripts/web.py test-rig-five-eq
 
+.PHONY: web-test-rig-phrase
+web-test-rig-phrase: web-js-check
+	$(PYTHON) scripts/web.py test-rig-phrase
+
 .PHONY: web-test-rig-flanger
 web-test-rig-flanger: web-js-check
 	$(PYTHON) scripts/web.py test-rig-flanger

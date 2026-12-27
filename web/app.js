@@ -10408,6 +10408,7 @@ function bytesLabel(bytes) {
 }
 
 function updateSessionRecorderButtons() {
+  syncPhraseTransport();
   convolutionIrFileInput.disabled = Boolean(activeSource);
   document.querySelector("#convolution-action").textContent =
     activeSource ? "Stop audio to change IR" : "Open a reverb IR";
@@ -16324,7 +16325,8 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="56"]') ? "#sustain-editor" :
     row?.querySelector('input[data-effect="57"]') ? "#shimmer-editor" :
     row?.querySelector('input[data-effect="58"]') ? "#convolution-editor" :
-    row?.querySelector('input[data-effect="59"]') ? "#five-eq-editor" : null;
+    row?.querySelector('input[data-effect="59"]') ? "#five-eq-editor" :
+    row?.querySelector('input[data-effect="60"]') ? "#phrase-editor" : null;
   if (pagedEditor) {
     for (const control of document.querySelector(pagedEditor).querySelectorAll("select, input[type=range]")) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -16741,6 +16743,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 57) showSlicerPage(document.querySelector("#shimmer-editor .editor-pages button"));
   if (effectIndex === 58) showSlicerPage(document.querySelector("#convolution-editor .editor-pages button"));
   if (effectIndex === 59) showSlicerPage(document.querySelector("#five-eq-editor .editor-pages button"));
+  if (effectIndex === 60) showSlicerPage(document.querySelector("#phrase-editor .editor-pages button"));
   if (effectIndex === 22) {
     showSlicerPage(document.querySelector("#poly-pitch-editor .editor-pages button"));
     syncPolyPitchEditor();
@@ -16764,7 +16767,8 @@ activeRigEffects?.addEventListener("click", (event) => {
     showSlicerPage(document.querySelector(panel + " .slicer-pages button"));
   }
   const parameterControl = firstVisibleEffectParameterControl(row);
-  const focusTarget = parameterControl ?? row.querySelector("input[data-effect]");
+  const focusTarget = effectIndex === 60 ? document.querySelector('[data-looper-command="0"]') :
+    parameterControl ?? row.querySelector("input[data-effect]");
   for (let parent = focusTarget?.parentElement; parent; parent = parent.parentElement) {
     if (parent instanceof HTMLDetailsElement) parent.open = true;
   }
@@ -16877,6 +16881,22 @@ function updateBlockMixControl() {
   blockMixPercentByEffect[index] = percent;
   blockMixPercentValue.value = `${percent}%`;
   workletNode?.port.postMessage({ type: "block-mix", index, value: percent });
+}
+
+function syncPhraseTransport() {
+  const state = lastLooperStatusMessage?.state ?? 0;
+  const guide = document.getElementById("phrase-guide");
+  looperStatus.hidden = !activeSource && Boolean(lastLooperStatusMessage?.state);
+  guide.textContent = !activeSource ? "Start processed audio before recording." :
+    state === 1 ? "Stop finishes the take. Then tap Play." :
+    state === 4 ? "Tap Finish replacement on Edit to keep the take." :
+    state === 2 || state === 3 ? "Stop ends the loop and keeps the source playing." :
+    lastLooperStatusMessage?.frames ? "Play repeats the take. Record replaces it." :
+    `Record up to ${(192000 / (audioContext?.sampleRate || 48000)).toFixed(1)} s at normal speed. Stop finishes the take.`;
+  for (const pad of document.querySelectorAll("#phrase-editor .phrase-pads button")) {
+    const current = [3, 0, 1, 2, 0][state] === Number(pad.dataset.looperCommand);
+    pad.classList.toggle("is-current", current && Boolean(activeSource));
+  }
 }
 
 function updateLooperOptions() {
@@ -20317,6 +20337,7 @@ async function setupProcessor(
         lastLooperStatusMessage?.doublePending === true &&
         message.doublePending === false;
       lastLooperStatusMessage = message;
+      syncPhraseTransport();
       if (message.speedChangePending || message.doublePending) {
         scheduleLooperSpeedStatusPoll();
       } else {
@@ -20598,11 +20619,18 @@ function renderPlaybackTime(seconds) {
 }
 
 let lastProgressPaint = -Infinity;
+let lastPhraseRefresh = -Infinity;
 function updateProgress(timestamp) {
   if (!audioContext || !decodedAudio || !activeSource) return;
   // Bound clock and accessibility-tree updates independently of display refresh.
   if (timestamp - lastProgressPaint >= 50) {
     lastProgressPaint = timestamp;
+    // Refresh automatic transitions (capacity, single play, quantized stops)
+    // only while the inline transport is visible and the source is running.
+    if (rigEditorHome?.id === 60 && timestamp - lastPhraseRefresh >= 250) {
+      lastPhraseRefresh = timestamp;
+      workletNode?.port.postMessage({ type: "looper-status-request", requestId: allocateLooperStatusRequestId() });
+    }
     renderPlaybackTime(currentPlaybackPosition());
   }
   progressTimer = requestAnimationFrame(updateProgress);
@@ -80230,6 +80258,120 @@ async function checkDelayRigOutput(review, applied, metrics, id, expected, mix) 
   }
 }
 
+async function runPhraseRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="loop"] input[data-effect="60"]');
+    if (!box || box.checked) throw new Error("Phrase Looper picker changed.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="60"]').click();
+    const button = id => rigEditor.querySelector(`[data-looper-command="${id}"]`);
+    if (!rigEditor.contains(looperStatus) || document.activeElement !== button(0)) throw new Error("Missing inline Record.");
+    if (looperPlaybackLevelDb.value !== "0" || looperCutKeepPercent.value !== "100" ||
+        looperAutoRecord.checked || looperQuantizeRecording.checked) throw new Error("Unsafe loop defaults.");
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, field, params, counts, inputCounts, samples, dry } = review;
+    const fields = [...rigEditor.querySelectorAll('#phrase-editor input[type="range"]')].map(field);
+    const page = name => {
+      rigEditor.querySelector('[aria-controls="phrase-' + name + '"]').click();
+      if (fields.length !== 8 || fields.some(input => !input || (input.offsetWidth && input.offsetHeight < 44)) ||
+          rigEditor.scrollWidth > rigEditor.clientWidth + 1 || [0, 1, 2, 3].some(id => button(id).offsetHeight < 44)) {
+        throw new Error("Loop layout " + name);
+      }
+    };
+    page("edit");
+    enter(looperCutKeepPercent, "100");
+    page("slots");
+    page("take");
+    enter(looperOverdubLevel, "75");
+    enter(looperQuantizeTempoBpm, "108");
+    page("speed");
+    looperHalfSpeed.click();
+    looperDoubleSpeed.click();
+    if (looperHalfSpeed.checked || !looperDoubleSpeed.checked) throw new Error("Speed conflict.");
+    looperDoubleSpeed.click();
+    page("mix");
+    enter(looperHighPassHz, "100");
+    enter(looperLowPassHz, "8200");
+    enter(looperPlaybackLevelDb, "-3");
+    if (looperPlaybackLevelDbValue.value !== "-3 dB") throw new Error("Loop level mismatch.");
+    const metrics = {};
+    if (live) {
+      const command = async (id, state) => {
+        const request = looperStatusRequestSequence + 1;
+        const reply = new Promise((resolve, reject) => {
+          const onMessage = ({ data }) => {
+            if (data?.type !== "looper-status" || data.requestId !== request) return;
+            clearTimeout(timeout);
+            review.node.port.removeEventListener("message", onMessage);
+            resolve(data);
+          };
+          const timeout = setTimeout(() => {
+            review.node.port.removeEventListener("message", onMessage);
+            reject(new Error("Missing loop reply " + id));
+          }, 3000);
+          review.node.port.addEventListener("message", onMessage);
+        });
+        button(id).click();
+        const status = await reply;
+        if (!status.accepted || status.state !== state || !button(id).classList.contains("is-current")) {
+          throw new Error(looperStatus.value);
+        }
+        return status;
+      };
+      const check = async (changed, length) => {
+        const end = Atomics.load(counts, 0) + length;
+        await waitForCapture(counts, end);
+        await waitForCapture(inputCounts, end);
+        let peak = 0;
+        for (let i = end - length; i < end; i += 256) {
+          let power = 0;
+          for (let j = i; j < i + 256; j++) {
+            power += samples[j] ** 2;
+            if (j >= end - 8192) peak = Math.max(peak, Math.abs(samples[j] - dry[j]));
+          }
+          if (!(power > 0 && Number.isFinite(power))) throw new Error("Silent or invalid loop block.");
+        }
+        if (changed ? !(peak > 1e-5) : !(peak < 1e-6)) throw new Error("Loop residual " + peak);
+        return peak;
+      };
+      await command(0, 1);
+      await check(false, 48000);
+      const take = await command(3, 0);
+      if (take.frames < 24000) throw new Error("Short recording.");
+      metrics.frames = take.frames;
+      metrics.bytes = take.effectMemoryBytes;
+      await command(1, 2);
+      const start = Atomics.load(stats, 0);
+      metrics.play = await check(true, 96000);
+      const load = readLoadWindow(start);
+      metrics.wet = { callbacks: load.count, averagePercent: load.sums[60] / load.count, peakPercent: load.peaks[60] };
+      await command(3, 0);
+      metrics.stop = await check(false, 16384);
+      page("speed");
+      button(8).click();
+      await waitForLooperStatus("Playing · ");
+      await check(true, 16384);
+      await waitForLooperStatus("Stopped · ");
+      if (!button(3).classList.contains("is-current")) throw new Error("One-shot status stale.");
+      await command(1, 2);
+      await check(true, 16384);
+      metrics.bypass = await checkRigLiveBypass(review, 60);
+      if (activeSource !== review.source || workletNode !== review.node) throw new Error("Source restarted.");
+      stopButton.click();
+      if (fields.some(input => !input.hidden)) throw new Error("Bypass left fields visible.");
+    } else {
+      for (const name of ["speed", "take", "edit", "slots"]) if (params.has(name)) page(name);
+    }
+    testResult.textContent = JSON.stringify(metrics);
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runFiveEqRigReview() {
   testResult.hidden = false;
   try {
@@ -85451,6 +85593,8 @@ if (selftestMode === "practice-position") {
   });
 } else if (selftestMode === "rig-high-gain") {
   void runHighGainRigReview();
+} else if (selftestMode === "rig-phrase") {
+  void runPhraseRigReview();
 } else if (selftestMode === "rig-five-eq") {
   void runFiveEqRigReview();
 } else if (selftestMode === "rig-convolution") {
