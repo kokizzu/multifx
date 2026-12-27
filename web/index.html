@@ -4347,25 +4347,57 @@
           <p class="hint">Optional note sequencing for the existing monophonic guitar-tracked oscillator. It does not add chord tracking or polyphonic input detection. These controls and defaults are project-authored.</p>
         </details>
       </div>
-      <div class="effect-parameter-group" aria-label="Note Generator controls">
-        <h3>Note Generator · free-running tone source</h3>
-        <p class="hint">This project-authored generator replaces the incoming audio and runs without a guitar, pitch tracking, or MIDI input. The note number is a static oscillator control. Oscillator count describes generated voices, not polyphonic tracking. Control ranges and defaults are TabletFX choices, not Line 6 or Fractal parameter specifications.</p>
-        <div class="gain-controls">
-          <label class="mix-control" for="note-generator-voice-count"><span>Oscillator voices</span><output id="note-generator-voice-count-value" for="note-generator-voice-count">3 oscillators</output><select id="note-generator-voice-count"><option value="1">1</option><option value="2">2</option><option value="3" selected>3</option></select></label>
-          <label class="mix-control" for="note-generator-voice-1-waveform"><span>Oscillator 1 · waveform</span><output id="note-generator-voice-1-waveform-value" for="note-generator-voice-1-waveform">Sine</output><select id="note-generator-voice-1-waveform"><option value="0" selected>Sine</option><option value="1">Triangle</option><option value="2">Sawtooth</option><option value="3">Square</option></select></label>
-          <label class="mix-control" for="note-generator-voice-1-note"><span>Oscillator 1 · MIDI note · 0–127</span><output id="note-generator-voice-1-note-value" for="note-generator-voice-1-note">MIDI 40</output><input id="note-generator-voice-1-note" type="range" min="0" max="127" step="1" value="40"></label>
-          <label class="mix-control" for="note-generator-voice-1-octave"><span>Oscillator 1 · octave · −2…+2</span><output id="note-generator-voice-1-octave-value" for="note-generator-voice-1-octave">0 octaves</output><input id="note-generator-voice-1-octave" type="range" min="-2" max="2" step="1" value="0"></label>
-          <label class="mix-control" for="note-generator-voice-1-level"><span>Oscillator 1 · level · 0–100%</span><output id="note-generator-voice-1-level-value" for="note-generator-voice-1-level">45%</output><input id="note-generator-voice-1-level" type="range" min="0" max="1" step="0.01" value="0.45"></label>
-          <label class="mix-control" for="note-generator-voice-2-waveform"><span>Oscillator 2 · waveform</span><output id="note-generator-voice-2-waveform-value" for="note-generator-voice-2-waveform">Triangle</output><select id="note-generator-voice-2-waveform"><option value="0">Sine</option><option value="1" selected>Triangle</option><option value="2">Sawtooth</option><option value="3">Square</option></select></label>
-          <label class="mix-control" for="note-generator-voice-2-note"><span>Oscillator 2 · MIDI note · 0–127</span><output id="note-generator-voice-2-note-value" for="note-generator-voice-2-note">MIDI 47</output><input id="note-generator-voice-2-note" type="range" min="0" max="127" step="1" value="47"></label>
-          <label class="mix-control" for="note-generator-voice-2-octave"><span>Oscillator 2 · octave · −2…+2</span><output id="note-generator-voice-2-octave-value" for="note-generator-voice-2-octave">+1 octave</output><input id="note-generator-voice-2-octave" type="range" min="-2" max="2" step="1" value="1"></label>
-          <label class="mix-control" for="note-generator-voice-2-level"><span>Oscillator 2 · level · 0–100%</span><output id="note-generator-voice-2-level-value" for="note-generator-voice-2-level">30%</output><input id="note-generator-voice-2-level" type="range" min="0" max="1" step="0.01" value="0.3"></label>
-          <label class="mix-control" for="note-generator-voice-3-waveform"><span>Oscillator 3 · waveform</span><output id="note-generator-voice-3-waveform-value" for="note-generator-voice-3-waveform">Sawtooth</output><select id="note-generator-voice-3-waveform"><option value="0">Sine</option><option value="1">Triangle</option><option value="2" selected>Sawtooth</option><option value="3">Square</option></select></label>
-          <label class="mix-control" for="note-generator-voice-3-note"><span>Oscillator 3 · MIDI note · 0–127</span><output id="note-generator-voice-3-note-value" for="note-generator-voice-3-note">MIDI 52</output><input id="note-generator-voice-3-note" type="range" min="0" max="127" step="1" value="52"></label>
-          <label class="mix-control" for="note-generator-voice-3-octave"><span>Oscillator 3 · octave · −2…+2</span><output id="note-generator-voice-3-octave-value" for="note-generator-voice-3-octave">0 octaves</output><input id="note-generator-voice-3-octave" type="range" min="-2" max="2" step="1" value="0"></label>
-          <label class="mix-control" for="note-generator-voice-3-level"><span>Oscillator 3 · level · 0–100%</span><output id="note-generator-voice-3-level-value" for="note-generator-voice-3-level">25%</output><input id="note-generator-voice-3-level" type="range" min="0" max="1" step="0.01" value="0.25"></label>
-          <label class="mix-control" for="note-generator-output-level"><span>Output level · 0–100%</span><output id="note-generator-output-level-value" for="note-generator-output-level">60%</output><input id="note-generator-output-level" type="range" min="0" max="1" step="0.01" value="0.6"></label>
+      <div class="effect-parameter-group paged-editor" id="note-editor" aria-label="Note Generator controls">
+        <h3>Note Generator · replaces input</h3>
+        <div class="editor-pages" role="group" aria-label="Generator controls">
+          <button type="button" aria-controls="note-mix" aria-pressed="true">Mix</button>
+          <button type="button" aria-controls="note-1" aria-pressed="false">Osc 1</button>
+          <button type="button" aria-controls="note-2" aria-pressed="false">Osc 2</button>
+          <button type="button" aria-controls="note-3" aria-pressed="false">Osc 3</button>
         </div>
+        <div id="note-mix">
+          <div class="gain-controls">
+          <label class="mix-control" for="note-generator-voice-count"><span>Oscillator voices</span><output id="note-generator-voice-count-value" for="note-generator-voice-count">3 oscillators</output><select id="note-generator-voice-count"><option value="1">1</option><option value="2">2</option><option value="3" selected>3</option></select></label>
+          <label class="mix-control" for="note-generator-output-level"><span>Output level</span><output id="note-generator-output-level-value" for="note-generator-output-level">60%</output><input id="note-generator-output-level" data-exact-scale="100" type="range" min="0" max="1" step="0.01" value="0.6"></label>
+          </div>
+          <p class="hint">Continuous tone during playback. Bypass to hear your input again.</p>
+          <div class="gain-controls">
+            <button type="button" id="note-open-1" aria-controls="note-1"></button>
+            <button type="button" id="note-open-2" aria-controls="note-2"></button>
+            <button type="button" id="note-open-3" aria-controls="note-3"></button>
+          </div>
+        </div>
+        <div id="note-1" hidden>
+          <p id="note-pitch-1"></p>
+          <div class="gain-controls">
+          <label class="mix-control" for="note-generator-voice-1-waveform"><span>Waveform</span><output id="note-generator-voice-1-waveform-value" for="note-generator-voice-1-waveform">Sine</output><select id="note-generator-voice-1-waveform"><option value="0" selected>Sine</option><option value="1">Triangle</option><option value="2">Sawtooth</option><option value="3">Square</option></select></label>
+          <label class="mix-control" for="note-generator-voice-1-note"><span>MIDI note</span><output id="note-generator-voice-1-note-value" for="note-generator-voice-1-note">MIDI 40</output><input id="note-generator-voice-1-note" type="range" min="0" max="127" step="1" value="40"></label>
+          <label class="mix-control" for="note-generator-voice-1-octave"><span>Octave</span><output id="note-generator-voice-1-octave-value" for="note-generator-voice-1-octave">0 octaves</output><input id="note-generator-voice-1-octave" type="range" min="-2" max="2" step="1" value="0"></label>
+          <label class="mix-control" for="note-generator-voice-1-level"><span>Level</span><output id="note-generator-voice-1-level-value" for="note-generator-voice-1-level">45%</output><input id="note-generator-voice-1-level" data-exact-scale="100" type="range" min="0" max="1" step="0.01" value="0.45"></label>
+          </div>
+        </div>
+        <div id="note-2" hidden>
+          <p id="note-pitch-2"></p>
+          <div class="gain-controls">
+          <label class="mix-control" for="note-generator-voice-2-waveform"><span>Waveform</span><output id="note-generator-voice-2-waveform-value" for="note-generator-voice-2-waveform">Triangle</output><select id="note-generator-voice-2-waveform"><option value="0">Sine</option><option value="1" selected>Triangle</option><option value="2">Sawtooth</option><option value="3">Square</option></select></label>
+          <label class="mix-control" for="note-generator-voice-2-note"><span>MIDI note</span><output id="note-generator-voice-2-note-value" for="note-generator-voice-2-note">MIDI 47</output><input id="note-generator-voice-2-note" type="range" min="0" max="127" step="1" value="47"></label>
+          <label class="mix-control" for="note-generator-voice-2-octave"><span>Octave</span><output id="note-generator-voice-2-octave-value" for="note-generator-voice-2-octave">+1 octave</output><input id="note-generator-voice-2-octave" type="range" min="-2" max="2" step="1" value="1"></label>
+          <label class="mix-control" for="note-generator-voice-2-level"><span>Level</span><output id="note-generator-voice-2-level-value" for="note-generator-voice-2-level">30%</output><input id="note-generator-voice-2-level" data-exact-scale="100" type="range" min="0" max="1" step="0.01" value="0.3"></label>
+          </div>
+        </div>
+        <div id="note-3" hidden>
+          <p id="note-pitch-3"></p>
+          <div class="gain-controls">
+          <label class="mix-control" for="note-generator-voice-3-waveform"><span>Waveform</span><output id="note-generator-voice-3-waveform-value" for="note-generator-voice-3-waveform">Sawtooth</output><select id="note-generator-voice-3-waveform"><option value="0">Sine</option><option value="1">Triangle</option><option value="2" selected>Sawtooth</option><option value="3">Square</option></select></label>
+          <label class="mix-control" for="note-generator-voice-3-note"><span>MIDI note</span><output id="note-generator-voice-3-note-value" for="note-generator-voice-3-note">MIDI 52</output><input id="note-generator-voice-3-note" type="range" min="0" max="127" step="1" value="52"></label>
+          <label class="mix-control" for="note-generator-voice-3-octave"><span>Octave</span><output id="note-generator-voice-3-octave-value" for="note-generator-voice-3-octave">0 octaves</output><input id="note-generator-voice-3-octave" type="range" min="-2" max="2" step="1" value="0"></label>
+          <label class="mix-control" for="note-generator-voice-3-level"><span>Level</span><output id="note-generator-voice-3-level-value" for="note-generator-voice-3-level">25%</output><input id="note-generator-voice-3-level" data-exact-scale="100" type="range" min="0" max="1" step="0.01" value="0.25"></label>
+          </div>
+        </div>
+        <p id="note-warning" role="status" hidden>Combined levels may clip. Reduce Output on Mix.</p>
+        <details><summary>How the generator works</summary>
+          <p class="hint">This project-authored generator replaces the incoming audio and runs without a guitar, pitch tracking, or MIDI input. The note number is a static oscillator control. Oscillator count describes generated voices, not polyphonic tracking. Control ranges and defaults are TabletFX choices, not Line 6 or Fractal parameter specifications.</p>
+        </details>
       </div>
       <div class="effect-parameter-group" aria-label="4 OSC Generator controls">
         <h3>Helix Stadium 4 OSC Generator · project-authored controls</h3>

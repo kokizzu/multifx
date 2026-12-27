@@ -713,7 +713,7 @@ test-vibratone:
 	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_vibratone_tests
 
 test-note-generator:
-	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_note_generator_tests
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_note_generator_tests --test-filter '^tabletfx_note_generator_tests$$'
 
 web-test-fender-vibratone: web-build
 	$(PYTHON) scripts/web.py test-fender-vibratone

@@ -2962,6 +2962,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     this.module.HEAPF32.set(values, pointer >>> 2);
     this.module._tf_chain_set_note_generator(this.chain, pointer, values.length);
     this.module._free(pointer);
+    return true;
   }
 
   configureFourOscGenerator(values) {
@@ -6536,7 +6537,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         type: "monosynth-edit", value: message.value[1], settings: message.value, offset: this.captureOffset,
       });
     } else if (message.type === "note-generator" && this.ready) {
-      this.configureNoteGenerator(message.value);
+      if (this.configureNoteGenerator(message.value) && this.captureControl) this.port.postMessage({
+        type: "note-edit", value: message.value[13], settings: message.value, offset: this.captureOffset,
+      });
     } else if (message.type === "four-osc-generator" && this.ready) {
       this.configureFourOscGenerator(message.value);
     } else if (message.type === "poly-detune" && this.ready) {

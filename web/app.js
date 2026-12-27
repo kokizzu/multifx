@@ -16313,10 +16313,11 @@ function* activeRigParameters(row) {
     }
     return;
   }
-  const sequenceEditor = row?.querySelector('input[data-effect="51"]') ? "#arp-editor" :
-    row?.querySelector('input[data-effect="52"]') ? "#mono-editor" : null;
-  if (sequenceEditor) {
-    for (const control of document.querySelector(sequenceEditor).querySelectorAll("select, input[type=range]")) {
+  const pagedEditor = row?.querySelector('input[data-effect="51"]') ? "#arp-editor" :
+    row?.querySelector('input[data-effect="52"]') ? "#mono-editor" :
+    row?.querySelector('input[data-effect="53"]') ? "#note-editor" : null;
+  if (pagedEditor) {
+    for (const control of document.querySelector(pagedEditor).querySelectorAll("select, input[type=range]")) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
     }
     return;
@@ -16725,6 +16726,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 50) showSlicerPage(document.querySelector("#diatonic-editor .editor-pages button"));
   if (effectIndex === 51) showSlicerPage(document.querySelector("#arp-editor .editor-pages button"));
   if (effectIndex === 52) showSlicerPage(document.querySelector("#mono-editor .editor-pages button"));
+  if (effectIndex === 53) showSlicerPage(document.querySelector("#note-editor .editor-pages button"));
   if (effectIndex === 22) {
     showSlicerPage(document.querySelector("#poly-pitch-editor .editor-pages button"));
     syncPolyPitchEditor();
@@ -25894,9 +25896,23 @@ for (const control of monoGuitarSynthControls) {
 }
 updateMonoGuitarSynth();
 
-function updateNoteGenerator() {
+const generatorTabs = document.querySelectorAll("#note-editor .editor-pages button");
+const generatorLinks = document.querySelectorAll("#note-mix button");
+generatorLinks.forEach((link, index) => link.addEventListener("click", () => {
+  const tab = generatorTabs[index + 1];
+  showSlicerPage(tab);
+  tab.focus();
+}));
+
+function updateNoteGenerator(event) {
   const values = noteGeneratorControls.map((control) => Number(control.value));
+  const changed = values.some((value, i) => value !== DEFAULT_PARAMETERS.noteGenerator[i]);
   DEFAULT_PARAMETERS.noteGenerator = values;
+  for (const control of noteGeneratorControls) {
+    const field = activeRigExactValueControls.get(control);
+    if (field) syncActiveRigExactValueEditor(control, field);
+  }
+  let total = 0;
   const waveformNames = ["Sine", "Triangle", "Sawtooth", "Square"];
   noteGeneratorControls[0].parentElement.querySelector("output").value =
     `${values[0]} oscillator${values[0] === 1 ? "" : "s"}`;
@@ -25906,6 +25922,20 @@ function updateNoteGenerator() {
     const note = noteGeneratorControls[offset + 1];
     const octave = noteGeneratorControls[offset + 2];
     const level = noteGeneratorControls[offset + 3];
+    const tab = generatorTabs[voice + 1];
+    const link = generatorLinks[voice];
+    tab.disabled = link.hidden = voice >= values[0];
+    if (tab.disabled && tab.getAttribute("aria-pressed") === "true") showSlicerPage(generatorTabs[0]);
+    if (!tab.disabled) total += values[offset + 3];
+    const pitch = values[offset + 1] + 12 * values[offset + 2];
+    const names = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
+    const name = names[(pitch % 12 + 12) % 12] + (Math.floor(pitch / 12) - 1);
+    const hz = 440 * 2 ** ((pitch - 69) / 12);
+    const limit = Math.min(20000, 0.45 * (audioContext?.sampleRate || 48000));
+    const label = hz > limit ? "Capped at " + limit + " Hz" : name + " · " + hz.toFixed(2) + " Hz";
+    document.getElementById("note-pitch-" + (voice + 1)).textContent = label;
+    link.textContent = "Osc " + (voice + 1) + " · " + waveformNames[values[offset]] + " · " +
+      (hz > limit ? "Capped" : name) + " · " + Math.round(values[offset + 3] * 100) + "%";
     waveform.parentElement.querySelector("output").value =
       waveformNames[values[offset]] || "Sine";
     note.parentElement.querySelector("output").value = `MIDI ${values[offset + 1]}`;
@@ -25919,7 +25949,8 @@ function updateNoteGenerator() {
   const outputLevel = noteGeneratorControls[13];
   outputLevel.parentElement.querySelector("output").value =
     `${Math.round(values[13] * 100)}%`;
-  if (workletNode) {
+  document.querySelector("#note-warning").hidden = total * values[13] <= 1 + 1e-9;
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "note-generator", value: values });
   }
 }
@@ -79818,7 +79849,7 @@ async function startRigAudioReview(captureInput = null) {
   return { params, enter, field, live, counts, samples, source, node };
 }
 
-async function finishRigAudioReview({ live, counts, samples, source, node }, applied, expected, id, fields) {
+async function finishRigAudioReview({ live, counts, samples, source, node }, applied, expected, id, fields, alreadyBypassed = false) {
   let offset = null;
   if (live) {
     const ack = await applied;
@@ -79832,7 +79863,7 @@ async function finishRigAudioReview({ live, counts, samples, source, node }, app
       if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Invalid rig block.");
     }
     stopButton.click();
-    activeRigEffects.querySelector(`[data-bypass-effect="${id}"]`).click();
+    if (!alreadyBypassed) activeRigEffects.querySelector(`[data-bypass-effect="${id}"]`).click();
     if (fields.some(input => !input.hidden)) throw new Error("Bypass left fields visible.");
   }
   testResult.textContent = JSON.stringify({ expected, offset });
@@ -80050,6 +80081,109 @@ async function checkRigRepeats(review, repeats, metrics, id, target, latencyFram
       }
       if (!Number.isFinite(difference) || difference < 1e-6) throw new Error("Missing repeats on channel " + channel);
     }
+  }
+}
+
+async function runNoteRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="synth"] input[data-effect="53"]');
+    const defaults = "3,0,40,0,0.45,1,47,1,0.3,2,52,0,0.25,0.6";
+    if (!box || box.checked || DEFAULT_PARAMETERS.noteGenerator.join() !== defaults) throw new Error("Generator defaults changed.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="53"]').click();
+    const c = noteGeneratorControls;
+    if (!rigEditor.contains(c[0]) || document.activeElement !== c[0]) throw new Error("Missing inline oscillator count.");
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, field, params, counts, samples, dry } = review;
+    const fields = c.filter(control => control.type === "range").map(field);
+    const tab = name => rigEditor.querySelector('[aria-controls="note-' + name + '"]');
+    const page = name => {
+      const button = tab(name);
+      if (button.offsetHeight < 44 || button.scrollWidth > button.clientWidth + 1 || button.disabled) throw new Error("Generator tab " + name);
+      button.click();
+      if (rigEditor.scrollWidth > rigEditor.clientWidth + 1 || fields.length !== 10 ||
+          fields.some(input => !input || (input.offsetWidth && input.offsetHeight < 44))) throw new Error("Generator layout " + name);
+    };
+    const choose = (index, value) => {
+      if (c[index].offsetHeight < 44) throw new Error("Missing selector " + index);
+      c[index].value = String(value);
+      c[index].dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    page("mix");
+    enter(c[13], "10");
+    generatorLinks[2].click();
+    if (document.activeElement !== tab("3") || !c[9].offsetWidth) throw new Error("Oscillator shortcut failed.");
+    page("3");
+    choose(9, 3);
+    enter(c[10], "127");
+    enter(c[11], "2");
+    if (!tab("3").textContent.includes("3") || !rigEditor.querySelector("#note-pitch-3").textContent.includes("20000")) throw new Error("Pitch cap missing.");
+    enter(c[10], "52");
+    enter(c[11], "0");
+    page("2");
+    enter(c[8], "40");
+    page("mix");
+    choose(0, 1);
+    if (!tab("2").disabled || !tab("3").disabled) throw new Error("Inactive voices editable.");
+    page("1");
+    enter(c[2], "57");
+    enter(c[3], "1");
+    enter(c[4], "50");
+    if (!rigEditor.querySelector("#note-pitch-1").textContent.includes("A4")) throw new Error("Transposed A4 missing.");
+    page("mix");
+    const applied = live ? waitForWorkletState("note-edit", 0.4) : null;
+    enter(c[13], "40");
+    const expected = "1,0,57,1,0.5,1,47,1,0.4,3,52,0,0.25,0.4";
+    const metrics = { bytes: effectMemory[53] };
+    await checkRigRepeats(review, applied, metrics, 53, expected);
+    if (live) {
+      const { offset } = await applied;
+      let crossings = 0, energy = 0;
+      for (let i = offset + 48000; i < offset + 96000; i += 2) {
+        if (samples[i] !== samples[i + 1]) throw new Error("Guitar leaked into generated tone.");
+        if (samples[i - 2] < 0 && samples[i] >= 0) crossings++;
+        energy += samples[i] ** 2;
+      }
+      const hz = crossings * audioContext.sampleRate / 24000;
+      const rms = Math.sqrt(energy / 24000);
+      if (!(Math.abs(hz - 440) <= 2 && Math.abs(rms - 0.2 * Math.SQRT1_2) < 0.001)) throw new Error("Tone mismatch " + hz + "/" + rms);
+      const before = Atomics.load(counts, 0);
+      activeRigEffects.querySelector('[data-bypass-effect="53"]').click();
+      const state = waitForWorkletState("enabled-state", null);
+      workletNode.port.postMessage({ type: "inspect-enabled" });
+      if ((await state).value[53]) throw new Error("Generator stayed on.");
+      const after = Atomics.load(counts, 0);
+      await waitForCapture(counts, after + 8192);
+      await waitForCapture(review.inputCounts, after + 8192);
+      let error = 0;
+      for (let i = before; i < after + 8192; i += 256) {
+        let power = 0;
+        for (let j = i; j < i + 256; j++) {
+          power += samples[j] ** 2;
+          if (j >= after + 2048) error = Math.max(error, Math.abs(samples[j] - dry[j]));
+        }
+        if (!(power > 0 && Number.isFinite(power))) throw new Error("Invalid bypass block.");
+      }
+      if (!(error < 1e-6)) throw new Error("Guitar did not return " + error);
+      Object.assign(metrics, { hz, rms, error });
+    } else if (params.has("voice")) page("1");
+    else if (params.has("all") || params.has("warning")) {
+      choose(0, 3);
+      if (!generatorLinks[1].textContent.includes("40%") || !generatorLinks[2].textContent.includes("Square")) {
+        throw new Error("Inactive oscillator settings lost.");
+      }
+      if (params.has("warning")) {
+        enter(c[13], "100");
+        if (document.querySelector("#note-warning").hidden) throw new Error("Missing summed level warning.");
+      }
+    }
+    await finishRigAudioReview(review, applied, expected, 53, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
   }
 }
 
@@ -84774,6 +84908,8 @@ if (selftestMode === "practice-position") {
   });
 } else if (selftestMode === "rig-high-gain") {
   void runHighGainRigReview();
+} else if (selftestMode === "rig-note") {
+  void runNoteRigReview();
 } else if (selftestMode === "rig-monosynth") {
   void runMonoSynthRigReview();
 } else if (selftestMode === "rig-arp") {

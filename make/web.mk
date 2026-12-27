@@ -209,6 +209,10 @@ web-test-rig-arp: web-js-check
 web-test-rig-monosynth: web-js-check
 	$(PYTHON) scripts/web.py test-rig-monosynth
 
+.PHONY: web-test-rig-note
+web-test-rig-note: web-js-check
+	$(PYTHON) scripts/web.py test-rig-note
+
 .PHONY: web-test-rig-flanger
 web-test-rig-flanger: web-js-check
 	$(PYTHON) scripts/web.py test-rig-flanger
