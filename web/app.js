@@ -16327,7 +16327,8 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="58"]') ? "#convolution-editor" :
     row?.querySelector('input[data-effect="59"]') ? "#five-eq-editor" :
     row?.querySelector('input[data-effect="60"]') ? "#phrase-editor" :
-    row?.querySelector('input[data-effect="61"]') ? "#enhancer-editor" : null;
+    row?.querySelector('input[data-effect="61"]') ? "#enhancer-editor" :
+    row?.querySelector('input[data-effect="62"]') ? "#resonant-delay-editor" : null;
   if (pagedEditor) {
     for (const control of document.querySelector(pagedEditor).querySelectorAll("select, input[type=range]")) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -26255,15 +26256,24 @@ for (const control of enhancerControls) {
 }
 updateEnhancer();
 
-function updateResonantDelay() {
+function updateResonantDelay(event) {
   const values = resonantDelayControls.map((control) => Number(control.value));
+  const changed = values.some((value, index) => value !== DEFAULT_PARAMETERS.resonantDelay[index]);
   DEFAULT_PARAMETERS.resonantDelay = values;
+  const [time, feedback, , , mix] = values;
+  const routing = !mix ? "Dry only · Raise Mix to hear the delay" :
+    !feedback ? `One filtered echo after ${time} ms` : `Filtered repeats every ${time} ms`;
+  document.getElementById("resonant-routing").textContent = routing + (mix === 1 ? " · No dry signal" : "");
+  for (const control of resonantDelayControls) {
+    const field = activeRigExactValueControls.get(control);
+    if (field) syncActiveRigExactValueEditor(control, field);
+  }
   resonantDelayControls[0].parentElement.querySelector("output").value = Math.round(values[0]) + " ms";
   resonantDelayControls[1].parentElement.querySelector("output").value = Math.round(values[1] * 100) + "%";
   resonantDelayControls[2].parentElement.querySelector("output").value = Math.round(values[2]) + " Hz";
   resonantDelayControls[3].parentElement.querySelector("output").value = values[3].toFixed(1) + " Q";
   resonantDelayControls[4].parentElement.querySelector("output").value = Math.round(values[4] * 100) + "%";
-  if (workletNode) {
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "resonant-delay", value: values });
   }
 }
@@ -80281,6 +80291,81 @@ async function checkDelayRigOutput(review, applied, metrics, id, expected, mix) 
   }
 }
 
+async function runResonantDelayRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="delay"] input[data-effect="62"]');
+    const defaults = "350,0.35,800,2,0.25";
+    if (!box || box.checked || DEFAULT_PARAMETERS.resonantDelay.join() !== defaults) throw new Error("Resonant defaults changed.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="62"]').click();
+    const c = resonantDelayControls;
+    if (!rigEditor.contains(c[0]) || document.activeElement !== c[0]) throw new Error("Missing inline resonant time.");
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, field, params, counts, inputCounts, samples, dry } = review;
+    const fields = c.map(field);
+    if (fields.some(input => !input || !input.offsetWidth || input.offsetHeight < 44) ||
+        rigEditor.scrollWidth > rigEditor.clientWidth + 1) throw new Error("Resonant layout.");
+    const { metrics } = await checkRigDryMix(review, 62, c[4], "resonant-delay-edit", defaults, 4);
+    const hint = document.getElementById("resonant-routing");
+    if (!hint.textContent.includes("Dry only")) throw new Error("Missing dry indication.");
+    enter(c[0], "125");
+    enter(c[1], "0");
+    enter(c[2], "1200");
+    enter(c[3], "3.5");
+    // Recover the prior wet signal from the recorded output. Check the
+    // delayed dry + feedback input against an independent band-pass.
+    const checkEcho = (offset, feedback, mix) => {
+      const omega = 2 * Math.PI * 1200 / metrics.rate;
+      const alpha = Math.sin(omega) / (2 * 3.5);
+      const delay = 2 * Math.round(metrics.rate * 0.125);
+      return [0, 1].map(channel => {
+        let y1 = 0, y2 = 0, peak = 0, error = 0;
+        const delayInput = i => dry[i] + feedback * (samples[i] - (1 - mix) * dry[i]) / mix;
+        for (let i = offset + 24000 + channel; i < offset + 48000; i += 2) {
+          const y = (alpha * (delayInput(i - delay) - delayInput(i - delay - 4)) +
+            2 * Math.cos(omega) * y1 - (1 - alpha) * y2) / (1 + alpha);
+          y2 = y1;
+          y1 = y;
+          if (i >= offset + 32000) {
+            peak = Math.max(peak, Math.abs(y));
+            error = Math.max(error, Math.abs(samples[i] - ((1 - mix) * dry[i] + mix * y)));
+          }
+        }
+        if (!(peak > 1e-5 && error < 1e-5)) throw new Error("Filtered echo mismatch " + error);
+        return error;
+      });
+    };
+    const single = live ? waitForWorkletState("resonant-delay-edit", 1) : null;
+    enter(c[4], "100");
+    if (!hint.textContent.includes("One filtered echo")) throw new Error("Missing single echo indication.");
+    if (live) {
+      const { offset, settings } = await single;
+      if (settings.join() !== "125,0,1200,3.5,1") throw new Error("Single echo settings missed.");
+      await waitForCapture(counts, offset + 48000);
+      await waitForCapture(inputCounts, offset + 48000);
+      metrics.singleError = checkEcho(offset, 0, 1);
+    }
+    enter(c[1], "45");
+    const applied = live ? waitForWorkletState("resonant-delay-edit", 0.65) : null;
+    enter(c[4], "65");
+    const expected = "125,0.45,1200,3.5,0.65";
+    if (!hint.textContent.includes("125 ms") || DEFAULT_PARAMETERS.resonantDelay.join() !== expected) throw new Error("Repeat settings missed.");
+    await checkDelayRigOutput(review, applied, metrics, 62, expected, 0.65);
+    if (live) metrics.repeatError = checkEcho((await applied).offset, 0.45, 0.65);
+    if (!live && params.has("single")) {
+      enter(c[1], "0");
+      enter(c[4], "100");
+    } else if (!live && params.has("dry")) enter(c[4], "0");
+    await finishRigAudioReview(review, applied, expected, 62, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runEnhancerRigReview() {
   testResult.hidden = false;
   try {
@@ -85714,6 +85799,8 @@ if (selftestMode === "practice-position") {
   });
 } else if (selftestMode === "rig-high-gain") {
   void runHighGainRigReview();
+} else if (selftestMode === "rig-resonant-delay") {
+  void runResonantDelayRigReview();
 } else if (selftestMode === "rig-enhancer") {
   void runEnhancerRigReview();
 } else if (selftestMode === "rig-phrase") {

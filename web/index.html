@@ -4488,16 +4488,19 @@
           <p class="hint">Fractal describes Modern as frequency-based widening that can convert mono to stereo, Classic as a 0–20 ms right-channel delay with phase, pan, and balance controls, and Stereoizer as high-order filtering. ADT Spread is a project-authored mono-safe doubler with crossover-centered lows, signed delay offset, optional wobble and diffusion. TabletFX uses independent project-authored DSP, bounds, and defaults; it does not claim Fractal sound or settings parity. When a mono file has the Enhancer enabled, the browser keeps the chain stereo so effect changes do not rebuild the AudioWorklet.</p>
         </details>
       </div>
-      <div class="effect-parameter-group" aria-label="Resonant Delay controls">
-        <h3>Resonant Delay · project-authored</h3>
-        <p class="hint">A resonant band-pass shapes the delayed signal before it feeds the next repeat. The immediate dry path is unchanged. Controls and ranges are project choices; no HeadRush algorithm or parameter parity is claimed.</p>
+      <div id="resonant-delay-editor" class="effect-parameter-group paged-editor" aria-label="Resonant Delay controls">
+        <h3>Resonant Delay</h3>
+        <p class="hint" id="resonant-routing" role="status"></p>
         <div class="gain-controls">
           <label class="mix-control" for="resonant-delay-time-ms"><span>Time</span><output id="resonant-delay-time-ms-value" for="resonant-delay-time-ms">350 ms</output><input id="resonant-delay-time-ms" type="range" min="1" max="2000" step="1" value="350"></label>
-          <label class="mix-control" for="resonant-delay-feedback"><span>Feedback</span><output id="resonant-delay-feedback-value" for="resonant-delay-feedback">35%</output><input id="resonant-delay-feedback" type="range" min="0" max="0.95" step="0.01" value="0.35"></label>
+          <label class="mix-control" for="resonant-delay-feedback"><span>Feedback</span><output id="resonant-delay-feedback-value" for="resonant-delay-feedback">35%</output><input id="resonant-delay-feedback" data-exact-scale="100" type="range" min="0" max="0.95" step="0.01" value="0.35"></label>
+          <label class="mix-control" for="resonant-delay-mix"><span>Mix</span><output id="resonant-delay-mix-value" for="resonant-delay-mix">25%</output><input id="resonant-delay-mix" data-exact-scale="100" type="range" min="0" max="1" step="0.01" value="0.25"></label>
           <label class="mix-control" for="resonant-delay-center-hz"><span>Resonant center</span><output id="resonant-delay-center-hz-value" for="resonant-delay-center-hz">800 Hz</output><input id="resonant-delay-center-hz" type="range" min="50" max="8000" step="1" value="800"></label>
           <label class="mix-control" for="resonant-delay-q"><span>Resonance Q</span><output id="resonant-delay-q-value" for="resonant-delay-q">2.0 Q</output><input id="resonant-delay-q" type="range" min="0.5" max="12" step="0.1" value="2"></label>
-          <label class="mix-control" for="resonant-delay-mix"><span>Mix</span><output id="resonant-delay-mix-value" for="resonant-delay-mix">25%</output><input id="resonant-delay-mix" type="range" min="0" max="1" step="0.01" value="0.25"></label>
         </div>
+        <details><summary>How the filter works</summary>
+          <p class="hint">The first echo passes through the band-pass filter. Feedback sends that filtered sound through the delay and filter again. Higher Q narrows the band. Mix blends the immediate input with the echoes. These project controls and ranges do not establish HeadRush algorithm or parameter parity.</p>
+        </details>
       </div>
       <div class="effect-parameter-group" aria-label="Auto-Swell Delay controls">
         <h3>Auto-Swell Delay · project-authored</h3>
