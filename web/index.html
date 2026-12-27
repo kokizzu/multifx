@@ -3063,24 +3063,28 @@
         </div>
         <p class="hint">Level adjusts the whole blend, including the dry signal at 0% Mix.</p>
       </section>
-      <div class="gain-controls" aria-label="Mid-focused overdrive controls">
-        <label class="mix-control" for="mid-overdrive-drive">
-          <span>Mid overdrive drive</span><output id="mid-overdrive-drive-value" for="mid-overdrive-drive">0.18</output>
-          <input id="mid-overdrive-drive" type="range" min="0" max="0.5" step="0.01" value="0.18">
-        </label>
-        <label class="mix-control" for="mid-overdrive-boost-db">
-          <span>Pre-clip mid boost</span><output id="mid-overdrive-boost-value" for="mid-overdrive-boost-db">6.0 dB</output>
-          <input id="mid-overdrive-boost-db" type="range" min="0" max="12" step="0.5" value="6">
-        </label>
-        <label class="mix-control" for="mid-overdrive-level-db">
-          <span>Mid overdrive level</span><output id="mid-overdrive-level-value" for="mid-overdrive-level-db">−4.0 dB</output>
-          <input id="mid-overdrive-level-db" type="range" min="-24" max="12" step="0.5" value="-4">
-        </label>
-        <label class="mix-control" for="mid-overdrive-mix">
-          <span>Mid overdrive mix</span><output id="mid-overdrive-mix-value" for="mid-overdrive-mix">40%</output>
-          <input id="mid-overdrive-mix" type="range" min="0" max="1" step="0.01" value="0.4">
-        </label>
-      </div>
+      <section id="mid-overdrive-editor" class="effect-parameter-group paged-editor" aria-labelledby="mid-overdrive-title">
+        <h3 id="mid-overdrive-title">Mid-focused Overdrive</h3>
+        <div class="gain-controls" aria-label="Mid-focused overdrive controls">
+          <label class="mix-control" for="mid-overdrive-drive">
+            <span>Drive</span><output id="mid-overdrive-drive-value" for="mid-overdrive-drive">0.18</output>
+            <input id="mid-overdrive-drive" type="range" min="0" max="0.5" step="0.01" value="0.18">
+          </label>
+          <label class="mix-control" for="mid-overdrive-boost-db">
+            <span>Mid boost</span><output id="mid-overdrive-boost-value" for="mid-overdrive-boost-db">6.0 dB</output>
+            <input id="mid-overdrive-boost-db" type="range" min="0" max="12" step="0.5" value="6">
+          </label>
+          <label class="mix-control" for="mid-overdrive-level-db">
+            <span>Level</span><output id="mid-overdrive-level-value" for="mid-overdrive-level-db">−4.0 dB</output>
+            <input id="mid-overdrive-level-db" type="range" min="-24" max="12" step="0.5" value="-4">
+          </label>
+          <label class="mix-control" for="mid-overdrive-mix">
+            <span>Mix</span><output id="mid-overdrive-mix-value" for="mid-overdrive-mix">40%</output>
+            <input id="mid-overdrive-mix" data-exact-scale="100" type="range" min="0" max="1" step="0.01" value="0.4">
+          </label>
+        </div>
+        <p class="hint">Mid boost emphasizes the 300–1,800 Hz band before clipping. Level adjusts the whole blend, even at 0% Mix.</p>
+      </section>
       <div class="gain-controls" aria-label="High-gain distortion controls">
         <label class="mix-control" for="high-gain-drive">
           <span>High-gain drive</span><output id="high-gain-drive-value" for="high-gain-drive">0.75</output>
