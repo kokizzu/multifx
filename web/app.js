@@ -16166,6 +16166,15 @@ function* activeRigParameters(row) {
     yield { control: pedalCompressorSidechainSourceControl, key: "detector", kind: "choice" };
     return;
   }
+  if (row?.querySelector('input[data-effect="32"]')) {
+    for (const control of [autoSwellThreshold, autoSwellAttack, autoSwellRelease, autoSwellHysteresis]) {
+      yield { control, key: control.id };
+    }
+    yield { control: autoSwellTaper, key: "taper", kind: "choice" };
+    yield { control: autoSwellVolume, key: autoSwellVolume.id };
+    yield { control: autoSwellSidechainSourceControl, key: "detector", kind: "choice" };
+    return;
+  }
   if (row?.querySelector('input[data-effect="24"]')) {
     for (const { input } of fetCompressorControls) yield { control: input, key: input.id };
     yield { control: fetCompressorSidechainSourceControl, key: "detector", kind: "choice" };
@@ -16393,7 +16402,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (parameterControl === inputTrim || parameterControl === volumePosition ||
       parameterControl === noiseGateThreshold || parameterControl === pedalCompRanges[0] ||
       parameterControl === studioCompressorPresetControl || parameterControl === opticalCompressorControls[0].input ||
-      parameterControl === fetCompressorControls[0].input) {
+      parameterControl === fetCompressorControls[0].input || parameterControl === autoSwellThreshold) {
     // Cross the long catalog without animating past hundreds of unrelated blocks.
     parameterControl.closest(".effect-parameter-group").scrollIntoView({ behavior: "instant", block: "start" });
   } else {
@@ -78456,6 +78465,78 @@ async function runSourceLevelReview() {
   }
 }
 
+async function runAutoSwellRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="dynamics"] input[data-effect="32"]');
+    if (!box || box.checked) throw new Error("Expected Auto Swell bypassed in Dynamics.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="32"]').click();
+    const panel = autoSwellThreshold.closest(".effect-parameter-group");
+    const ranges = [...panel.querySelectorAll('input[type="range"]')];
+    const fields = ranges.map(range => activeRigExactValueControls.get(range));
+    if (document.activeElement !== autoSwellThreshold || fields.length !== 5 ||
+        fields.some(field => !field || field.hidden || !field.getAttribute("aria-label"))) {
+      throw new Error("Auto Swell did not open five exact controls.");
+    }
+    const detector = autoSwellSidechainSourceControl;
+    const values = () => fields.map(field => field.value).join();
+    if (values() !== "-36,250,250,6,100" || autoSwellTaper.value !== "6" ||
+        detector.value !== "0" || !detector.options[1].disabled) throw new Error("Auto Swell defaults changed.");
+    const live = new URLSearchParams(location.search).has("review");
+    const counts = new Int32Array(new SharedArrayBuffer(8));
+    const samples = new Float32Array(new SharedArrayBuffer(48000 * 2 * 4 * 4));
+    if (live) {
+      const response = await fetch("/testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav");
+      if (!response.ok) throw new Error("Missing stereo DI.");
+      await loadFile(new File([await response.arrayBuffer()], "swell.wav"),
+        { captureBuffer: samples.buffer, captureControl: counts.buffer });
+      await startPlayback({ beforeSourceScheduled: () => waitForBrowserSmokeCaptureReset(counts) });
+      await waitForCapture(counts, 48000);
+      if (detector.options[1].disabled) throw new Error("Stereo detector unavailable.");
+    }
+    const source = activeSource;
+    const node = workletNode;
+    autoSwellThreshold.value = "-48";
+    autoSwellThreshold.dispatchEvent(new Event("input", { bubbles: true }));
+    autoSwellTaper.value = "2";
+    autoSwellTaper.dispatchEvent(new Event("change", { bubbles: true }));
+    const applied = live ? waitForWorkletState("swell-edit", 0.82) : null;
+    for (const [i, value] of [[1, "125"], [2, "375"], [3, "4.4"], [4, "82"]]) {
+      fields[i].focus({ preventScroll: true });
+      fields[i].value = value;
+      fields[i].dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    }
+    const expected = "-48,125,375,4.5,2,0.82";
+    if (values() !== "-48,125,375,4.5,82" || autoSwellVolumeValue.value !== "82%" ||
+        DEFAULT_PARAMETERS.autoSwell.join() !== expected) throw new Error("Auto Swell field sync failed.");
+    if (panel.scrollWidth > panel.clientWidth + 1 || [...ranges, ...fields, autoSwellTaper, detector]
+        .some(control => control.offsetHeight < 44)) throw new Error("Auto Swell controls clipped or too small.");
+    let offset = null;
+    if (live) {
+      const ack = await applied;
+      offset = ack.offset;
+      if (ack.settings.join() !== expected || offset < 2048 || offset % 256) throw new Error("WASM edit missed.");
+      await waitForCapture(counts, offset + 2048);
+      if (!source || activeSource !== source || workletNode !== node) throw new Error("Playback restarted.");
+      for (let i = offset - 2048; i < offset + 2048; i += 256) {
+        let energy = 0;
+        for (let j = i; j < i + 256; j++) energy += samples[j] ** 2;
+        if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Invalid Auto Swell block.");
+      }
+      stopButton.click();
+      activeRigEffects.querySelector('[data-bypass-effect="32"]').click();
+      if (fields.some(field => !field.hidden)) throw new Error("Bypass left fields visible.");
+    }
+    testResult.textContent = JSON.stringify({ expected, offset });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runCompressorRigReview(fet) {
   testResult.hidden = false;
   try {
@@ -79985,6 +80066,8 @@ if (selftestMode === "practice-position") {
   void runSourceStereoReview();
 } else if (selftestMode === "source-level") {
   void runSourceLevelReview();
+} else if (selftestMode === "rig-swell") {
+  void runAutoSwellRigReview();
 } else if (selftestMode === "rig-optical" || selftestMode === "rig-fet") {
   void runCompressorRigReview(selftestMode === "rig-fet");
 } else if (selftestMode === "rig-studio") {
