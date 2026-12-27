@@ -1678,9 +1678,6 @@ const deluxeLooperOverdubDecay = document.querySelector("#deluxe-looper-overdub-
 const deluxeLooperLowCut = document.querySelector("#deluxe-looper-low-cut-hz");
 const deluxeLooperHighCut = document.querySelector("#deluxe-looper-high-cut-hz");
 const fourBandResonatorControls = document.querySelector("#four-band-resonator-controls");
-const fractalThreeVoiceSynthControlsContainer = document.querySelector(
-  "#fractal-three-voice-synth-controls",
-);
 let fractalThreeVoiceSynthMixControl = null;
 let fractalThreeVoiceSynthGlobalMixEnabledControl = null;
 let fractalThreeVoiceSynthGlobalMixOffsetControl = null;
@@ -2309,7 +2306,7 @@ function buildFractalThreeVoiceSynthControls() {
   mixLabel.className = "mix-control";
   mixLabel.htmlFor = "fractal-three-voice-synth-mix";
   const mixTitle = document.createElement("span");
-  mixTitle.textContent = "Mix · project mapping";
+  mixTitle.textContent = "Mix";
   const mixOutput = document.createElement("output");
   mixOutput.id = "fractal-three-voice-synth-mix-value";
   mixOutput.htmlFor = "fractal-three-voice-synth-mix";
@@ -2320,26 +2317,27 @@ function buildFractalThreeVoiceSynthControls() {
   fractalThreeVoiceSynthMixControl.max = "1";
   fractalThreeVoiceSynthMixControl.step = "0.01";
   fractalThreeVoiceSynthMixControl.value = "0.5";
+  fractalThreeVoiceSynthMixControl.dataset.exactScale = "100";
   mixLabel.append(mixTitle, mixOutput, fractalThreeVoiceSynthMixControl);
-  fractalThreeVoiceSynthControlsContainer.append(mixLabel);
+  document.getElementById("tri-mix").append(mixLabel);
 
   const globalMixLabel = document.createElement("label");
   globalMixLabel.className = "mix-control";
   globalMixLabel.htmlFor = "fractal-three-voice-synth-global-mix-enabled";
   const globalMixTitle = document.createElement("span");
-  globalMixTitle.textContent = "Project Global Mix · opt-in";
+  globalMixTitle.textContent = "Use mix offset";
   fractalThreeVoiceSynthGlobalMixEnabledControl = document.createElement("input");
   fractalThreeVoiceSynthGlobalMixEnabledControl.id =
     "fractal-three-voice-synth-global-mix-enabled";
   fractalThreeVoiceSynthGlobalMixEnabledControl.type = "checkbox";
   globalMixLabel.append(globalMixTitle, fractalThreeVoiceSynthGlobalMixEnabledControl);
-  fractalThreeVoiceSynthControlsContainer.append(globalMixLabel);
+  document.getElementById("tri-mix").append(globalMixLabel);
 
   const globalMixOffsetLabel = document.createElement("label");
   globalMixOffsetLabel.className = "mix-control";
   globalMixOffsetLabel.htmlFor = "fractal-three-voice-synth-global-mix-offset";
   const globalMixOffsetTitle = document.createElement("span");
-  globalMixOffsetTitle.textContent = "Project Effects Mix offset";
+  globalMixOffsetTitle.textContent = "Mix offset";
   const globalMixOffsetOutput = document.createElement("output");
   globalMixOffsetOutput.id = "fractal-three-voice-synth-global-mix-offset-value";
   globalMixOffsetOutput.htmlFor = "fractal-three-voice-synth-global-mix-offset";
@@ -2355,13 +2353,13 @@ function buildFractalThreeVoiceSynthControls() {
     globalMixOffsetTitle, globalMixOffsetOutput,
     fractalThreeVoiceSynthGlobalMixOffsetControl,
   );
-  fractalThreeVoiceSynthControlsContainer.append(globalMixOffsetLabel);
+  document.getElementById("tri-mix").append(globalMixOffsetLabel);
 
   const balanceLabel = document.createElement("label");
   balanceLabel.className = "mix-control";
   balanceLabel.htmlFor = "fractal-three-voice-synth-balance";
   const balanceTitle = document.createElement("span");
-  balanceTitle.textContent = "Balance · project range";
+  balanceTitle.textContent = "Balance";
   const balanceOutput = document.createElement("output");
   balanceOutput.id = "fractal-three-voice-synth-balance-value";
   balanceOutput.htmlFor = "fractal-three-voice-synth-balance";
@@ -2375,13 +2373,13 @@ function buildFractalThreeVoiceSynthControls() {
   balanceLabel.append(
     balanceTitle, balanceOutput, fractalThreeVoiceSynthBalanceControl,
   );
-  fractalThreeVoiceSynthControlsContainer.append(balanceLabel);
+  document.getElementById("tri-output").append(balanceLabel);
 
   const bypassModeLabel = document.createElement("label");
   bypassModeLabel.className = "mix-control";
   bypassModeLabel.htmlFor = "fractal-three-voice-synth-bypass-mode";
   const bypassModeTitle = document.createElement("span");
-  bypassModeTitle.textContent = "Bypass Mode · project-authored subset";
+  bypassModeTitle.textContent = "Bypass Mode";
   fractalThreeVoiceSynthBypassModeControl = document.createElement("select");
   fractalThreeVoiceSynthBypassModeControl.id = "fractal-three-voice-synth-bypass-mode";
   fractalThreeVoiceSynthBypassModeControl.setAttribute(
@@ -2395,13 +2393,13 @@ function buildFractalThreeVoiceSynthControls() {
   }
   fractalThreeVoiceSynthBypassModeControl.value = "0";
   bypassModeLabel.append(bypassModeTitle, fractalThreeVoiceSynthBypassModeControl);
-  fractalThreeVoiceSynthControlsContainer.append(bypassModeLabel);
+  document.getElementById("tri-output").append(bypassModeLabel);
 
   const trackingLabel = document.createElement("label");
   trackingLabel.className = "mix-control";
   trackingLabel.htmlFor = "fractal-three-voice-synth-input-tracking";
   const trackingTitle = document.createElement("span");
-  trackingTitle.textContent = "Input tracking range · all voices";
+  trackingTitle.textContent = "Tracking range";
   const trackingOutput = document.createElement("output");
   trackingOutput.id = "fractal-three-voice-synth-input-tracking-value";
   trackingOutput.htmlFor = "fractal-three-voice-synth-input-tracking";
@@ -2416,13 +2414,13 @@ function buildFractalThreeVoiceSynthControls() {
   }
   trackingSelect.value = String(DEFAULT_PARAMETERS.fractalThreeVoiceSynth[33]);
   trackingLabel.append(trackingTitle, trackingOutput, trackingSelect);
-  fractalThreeVoiceSynthControlsContainer.append(trackingLabel);
+  document.getElementById("tri-mix").append(trackingLabel);
 
   const outputLevelLabel = document.createElement("label");
   outputLevelLabel.className = "mix-control";
   outputLevelLabel.htmlFor = "fractal-three-voice-synth-output-level-db";
   const outputLevelTitle = document.createElement("span");
-  outputLevelTitle.textContent = "Block output Level · project range";
+  outputLevelTitle.textContent = "Block output level";
   const outputLevelOutput = document.createElement("output");
   outputLevelOutput.id = "fractal-three-voice-synth-output-level-db-value";
   outputLevelOutput.htmlFor = "fractal-three-voice-synth-output-level-db";
@@ -2434,7 +2432,7 @@ function buildFractalThreeVoiceSynthControls() {
   outputLevelControl.step = "0.1";
   outputLevelControl.value = String(DEFAULT_PARAMETERS.fractalThreeVoiceSynth[34]);
   outputLevelLabel.append(outputLevelTitle, outputLevelOutput, outputLevelControl);
-  fractalThreeVoiceSynthControlsContainer.append(outputLevelLabel);
+  document.getElementById("tri-output").append(outputLevelLabel);
 
   const waveforms = [
     [0, "Sine"], [1, "Triangle"], [2, "Square"], [3, "Sawtooth"],
@@ -2446,24 +2444,18 @@ function buildFractalThreeVoiceSynthControls() {
   const voiceControls = [
     { label: "Waveform", choices: waveforms, format: "choice" },
     { label: "Tracking mode", choices: trackingModes, format: "choice" },
-    { label: "Frequency · project range", min: 20, max: 2000, step: 1, format: "hz" },
-    { label: "Shift · project range", min: -24, max: 24, step: 1, format: "semitones" },
-    { label: "Tune · guide documents ±50 cents", min: -50, max: 50, step: 1, format: "cents" },
-    { label: "Duty cycle · project range", min: 0.05, max: 0.95, step: 0.01, format: "percent" },
-    { label: "Pan · project range", min: -1, max: 1, step: 0.01, format: "pan" },
-    { label: "Filter frequency · project range", min: 20, max: 20000, step: 1, format: "hz" },
-    { label: "Filter Q · project range", min: 0.25, max: 12, step: 0.01, format: "q" },
-    { label: "Attack · project range", min: 0, max: 2000, step: 1, format: "ms" },
-    { label: "Level · project range", min: 0, max: 1, step: 0.01, format: "percent" },
+    { label: "Frequency", min: 20, max: 2000, step: 1, format: "hz" },
+    { label: "Shift", min: -24, max: 24, step: 1, format: "semitones" },
+    { label: "Tune", min: -50, max: 50, step: 1, format: "cents" },
+    { label: "Duty cycle", min: 0.05, max: 0.95, step: 0.01, format: "percent" },
+    { label: "Pan", min: -1, max: 1, step: 0.01, format: "pan" },
+    { label: "Filter frequency", min: 20, max: 20000, step: 1, format: "hz" },
+    { label: "Filter Q", min: 0.25, max: 12, step: 0.001, format: "q" },
+    { label: "Attack", min: 0, max: 2000, step: 1, format: "ms" },
+    { label: "Level", min: 0, max: 1, step: 0.01, format: "percent" },
   ];
   for (let voice = 0; voice < 3; voice += 1) {
-    const details = document.createElement("details");
-    details.className = "resonator-band-controls";
-    const summary = document.createElement("summary");
-    summary.textContent = `Voice ${voice + 1}`;
-    details.append(summary);
-    const group = document.createElement("div");
-    group.className = "gain-controls";
+    const pages = ["osc", "osc", "osc", "osc", "osc", "osc", "level", "tone", "tone", "tone", "level"];
     for (let parameter = 0; parameter < voiceControls.length; parameter += 1) {
       const specification = voiceControls[parameter];
       const index = voice * voiceControls.length + parameter;
@@ -2499,11 +2491,10 @@ function buildFractalThreeVoiceSynthControls() {
       }
       control.value = String(DEFAULT_PARAMETERS.fractalThreeVoiceSynth[index]);
       label.append(title, output, control);
-      group.append(label);
+      if ([5, 6, 10].includes(parameter)) control.dataset.exactScale = "100";
+      document.getElementById("tri-" + pages[parameter]).append(label);
       fractalThreeVoiceSynthControls.push(control);
     }
-    details.append(group);
-    fractalThreeVoiceSynthControlsContainer.append(details);
   }
   fractalThreeVoiceSynthControls.push(trackingSelect);
   fractalThreeVoiceSynthControls.push(outputLevelControl);
@@ -16335,7 +16326,8 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="74"]') ? "#pseq-editor" :
     row?.querySelector('input[data-effect="75"]') ? "#rhythm-editor" :
     row?.querySelector('input[data-effect="76"]') ? "#plex-editor" :
-    row?.querySelector('input[data-effect="77"]') ? "#celestial-editor" : null;
+    row?.querySelector('input[data-effect="77"]') ? "#celestial-editor" :
+    row?.querySelector('input[data-effect="78"]') ? "#tri-editor" : null;
   if (pagedEditor) {
     for (const control of document.querySelector(pagedEditor).querySelectorAll("select, input[type=range]")) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -16761,6 +16753,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 75) showSlicerPage(document.querySelector("#rhythm-editor .editor-pages button"));
   if (effectIndex === 76) showSlicerPage(document.querySelector("#plex-editor .editor-pages button"));
   if (effectIndex === 77) showSlicerPage(document.querySelector("#celestial-editor .editor-pages button"));
+  if (effectIndex === 78) showSlicerPage(document.querySelector("#tri-editor .editor-pages button"));
   if (effectIndex === 22) {
     showSlicerPage(document.querySelector("#poly-pitch-editor .editor-pages button"));
     syncPolyPitchEditor();
@@ -26536,7 +26529,50 @@ for (const control of pedalDetuneControls) {
 }
 updatePedalDetune();
 
-function updateFractalThreeVoiceSynth() {
+let selectedTriVoice = 0;
+const triVoices = document.getElementById("tri-voices");
+const triButtons = [...triVoices.querySelectorAll("button")];
+triButtons.forEach((button, index) => button.addEventListener("click", () => {
+  selectedTriVoice = index;
+  syncTriEditor(DEFAULT_PARAMETERS.fractalThreeVoiceSynth);
+}));
+
+function syncTriEditor(values) {
+  const voicePage = ["osc", "tone", "level"].some(name => !document.getElementById("tri-" + name).hidden);
+  triVoices.hidden = !voicePage;
+  const base = selectedTriVoice * 11;
+  const wave = values[base], tracking = values[base + 1];
+  const noise = wave === 5 || wave === 6;
+  triButtons.forEach((button, i) => {
+    button.setAttribute("aria-pressed", String(i === selectedTriVoice));
+    const waveform = fractalThreeVoiceSynthControls[i * 11].selectedOptions[0].textContent;
+    const title = "Voice " + (i+1) + "\n" + waveform;
+    if (button.textContent !== title) button.textContent = title;
+  });
+  for (let i = 0; i < 33; i++) {
+    const key = i % 11;
+    const hidden = i - key !== base || (wave === 7 && key !== 0) ||
+      (key === 2 && tracking >= 2) || (noise && key >= 2 && key <= 4) ||
+      (key === 5 && wave !== 1 && wave !== 2) || (key === 9 && tracking === 0);
+    fractalThreeVoiceSynthControls[i].parentElement.hidden = hidden;
+  }
+  fractalThreeVoiceSynthGlobalMixOffsetControl.parentElement.hidden = !values[36];
+  const mix = Math.max(0, Math.min(100, Math.round(values[35] * 100) + (values[36] ? values[37] : 0)));
+  const state = [Math.min(100, 200 - mix * 2) + "% dry", Math.min(100, mix * 2) + "% synth"];
+  if (values[39]) state.push("Mute on bypass");
+  if (voicePage && wave === 7) state.push("Voice " + (selectedTriVoice+1) + " off · enable in Osc");
+  else {
+    const active = [0, 11, 22].filter(i => values[i] !== 7 && values[i+10] > 0);
+    const fixed = active.filter(i => values[i+1] === 0);
+    if (!active.length) state.push(mix === 100 ? "Muted" : "No active voices");
+    else if (fixed.length) state.push("Free-running: " + fixed.map(i => "V" + (1 + i/11)).join(", "));
+    else if (voicePage && tracking === 1) state.push("Envelope only");
+    else state.push(values[33] ? "Bass" : "Guitar", "single note");
+  }
+  document.getElementById("tri-status").textContent = state.join(" · ");
+}
+
+function updateFractalThreeVoiceSynth(event) {
   const values = fractalThreeVoiceSynthControls.map((control) => Number(control.value));
   const mix = Number(fractalThreeVoiceSynthMixControl?.value ?? 0.5);
   const globalMixEnabled = Boolean(fractalThreeVoiceSynthGlobalMixEnabledControl?.checked);
@@ -26544,7 +26580,9 @@ function updateFractalThreeVoiceSynth() {
   const balance = Number(fractalThreeVoiceSynthBalanceControl?.value ?? 0);
   const bypassMode = Number(fractalThreeVoiceSynthBypassModeControl?.value ?? 0);
   values.push(mix, globalMixEnabled ? 1 : 0, globalMixOffset, balance, bypassMode);
+  const changed = values.some((value, i) => value !== DEFAULT_PARAMETERS.fractalThreeVoiceSynth[i]);
   DEFAULT_PARAMETERS.fractalThreeVoiceSynth = values;
+  syncTriEditor(values);
   const formatters = [
     (value, control) => control.selectedOptions[0]?.textContent || "Sine",
     (value, control) => control.selectedOptions[0]?.textContent || "Off",
@@ -26554,7 +26592,7 @@ function updateFractalThreeVoiceSynth() {
     (value) => `${Math.round(value * 100)}%`,
     (value) => value === 0 ? "Center" : `${Math.round(Math.abs(value) * 100)}% ${value < 0 ? "left" : "right"}`,
     (value) => `${Math.round(value)} Hz`,
-    (value) => value.toFixed(2),
+    (value) => value.toFixed(3),
     (value) => `${Math.round(value)} ms`,
     (value) => `${Math.round(value * 100)}%`,
   ];
@@ -26589,7 +26627,7 @@ function updateFractalThreeVoiceSynth() {
       ? "Center"
       : `${Math.abs(balance)}% ${balance < 0 ? "Left" : "Right"}`;
   }
-  if (workletNode) {
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({
       type: "fractal-three-voice-synth",
       value: values,
@@ -28311,6 +28349,7 @@ function showSlicerPage(selected) {
     button.setAttribute("aria-pressed", String(button === selected));
     document.getElementById(button.getAttribute("aria-controls")).hidden = button !== selected;
   }
+  if (selected.closest("#tri-editor")) syncTriEditor(DEFAULT_PARAMETERS.fractalThreeVoiceSynth);
 }
 for (const button of slicerPages) button.addEventListener("click", () => showSlicerPage(button));
 
@@ -81820,6 +81859,114 @@ async function runCelestialRigReview() {
   }
 }
 
+async function runTriRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="synth"] input[data-effect="78"]');
+    const settings = () => DEFAULT_PARAMETERS.fractalThreeVoiceSynth;
+    const defaults = settings().join();
+    if (!box || box.checked || settings().slice(33).join() !== "0,0,0.5,0,0,0,0") throw new Error("Synth defaults.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="78"]').click();
+    const c = fractalThreeVoiceSynthControls;
+    const mix = fractalThreeVoiceSynthMixControl;
+    if (!rigEditor.contains(mix) || document.activeElement !== mix) throw new Error("Missing inline synth mix.");
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, field, params } = review;
+    const fields = [...rigEditor.querySelectorAll('#tri-editor input[type="range"]')].map(field);
+    const status = document.getElementById("tri-status");
+    const page = name => {
+      rigEditor.querySelector('[aria-controls="tri-' + name + '"]').click();
+      if (fields.length !== 31 || fields.some(f => !f || (f.offsetWidth && f.offsetHeight < 44)) ||
+          rigEditor.scrollWidth > rigEditor.clientWidth + 1) throw new Error("Synth layout " + name);
+    };
+    const choose = (control, value) => {
+      if (!control.offsetWidth) throw new Error("Hidden " + control.id);
+      control.value = value;
+      control.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    page("mix");
+    if (field(mix).value !== "50" || !status.textContent.includes("100% dry · 100% synth")) throw new Error("Mix midpoint.");
+    const { metrics } = await checkRigDryMix(review, 78, mix, "tri-edit", defaults, 35);
+    choose(c[33], "1");
+    fractalThreeVoiceSynthGlobalMixEnabledControl.click();
+    enter(fractalThreeVoiceSynthGlobalMixOffsetControl, "20");
+    if (!status.textContent.includes("40% synth")) throw new Error("Global offset.");
+    fractalThreeVoiceSynthGlobalMixEnabledControl.click();
+    page("output");
+    choose(fractalThreeVoiceSynthBypassModeControl, "1");
+    if (!status.textContent.includes("Mute")) throw new Error("Mute warning.");
+    choose(fractalThreeVoiceSynthBypassModeControl, "0");
+    enter(c[34], "-2.5");
+    enter(fractalThreeVoiceSynthBalanceControl, "-12");
+    const voice = i => document.querySelectorAll("#tri-voices button")[i].click();
+    page("osc");
+    voice(2);
+    choose(c[22], "7");
+    if (c[23].offsetWidth || !status.textContent.includes("Voice 3 off")) throw new Error("Voice Off.");
+    choose(c[22], "2");
+    choose(c[23], "0");
+    if (!status.textContent.includes("Free-running")) throw new Error("Tracking Off warning.");
+    page("mix");
+    if (!status.textContent.includes("Free-running: V3")) throw new Error("Hidden continuous voice.");
+    page("osc");
+    enter(c[24], "330");
+    enter(c[27], "32");
+    choose(c[23], "1");
+    page("tone");
+    enter(c[29], "6500");
+    enter(c[30], "1.25");
+    enter(c[31], "14");
+    page("level");
+    enter(c[28], "60");
+    enter(c[32], "18");
+    page("osc");
+    voice(1);
+    choose(c[11], "0");
+    choose(c[12], "3");
+    if (field(c[13]).offsetWidth || field(c[16]).offsetWidth) throw new Error("Quantized sine controls.");
+    enter(c[14], "7");
+    enter(c[15], "-14");
+    voice(0);
+    if (field(c[8]).value !== "0.707") throw new Error("Filter Q rounded on load.");
+    page("mix");
+    const applied = live ? waitForWorkletState("tri-edit", 0.65) : null;
+    enter(mix, "65");
+    const expected = "3,2,440,0,0,0.5,0,12000,0.707,5,0.25,0,3,440,7,-14,0.5,-0.35,12000,0.707,10,0.2,2,1,330,-12,0,0.32,0.6,6500,1.25,14,0.18,1,-2.5,0.65,0,20,-12,0";
+    if (settings().join() !== expected) throw new Error("Synth state " + settings().join());
+    await checkRigRepeats(review, applied, metrics, 78, expected);
+    if (live) {
+      const { offset } = await applied;
+      metrics.synthRms = [0,1].map(ch => {
+        let energy = 0;
+        for (let i = offset + 48000 + ch; i < offset + 96000; i += 2) {
+          const dry = review.dry[i] * 0.7 * 10 ** (-2.5 / 20) * (ch ? 0.88 : 1);
+          energy += (review.samples[i] - dry) ** 2;
+        }
+        return Math.sqrt(energy / 24000);
+      });
+      if (!metrics.synthRms.every(v => Number.isFinite(v) && v > 1e-5)) throw new Error("Missing generated audio.");
+      for (let i = offset; i < offset + 96000; i += 256) {
+        let energy = 0;
+        for (let j = i; j < i + 256; j++) energy += review.samples[j] ** 2;
+        if (!Number.isFinite(energy) || energy <= 0) throw new Error("Invalid synth block.");
+      }
+      metrics.bypass = await checkRigLiveBypass(review, 78);
+    } else if (!params.has("mix")) {
+      page("osc");
+      voice(params.has("quant") ? 1 : 2);
+      if (params.has("tone")) page("tone");
+      if (params.has("off")) choose(c[22], "7");
+    }
+    await finishRigAudioReview(review, applied, expected, 78, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -87697,6 +87844,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-tri") {
+  void runTriRigReview();
 } else if (selftestMode === "rig-celestial") {
   void runCelestialRigReview();
 } else if (selftestMode === "rig-plex") {

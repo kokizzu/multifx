@@ -464,6 +464,19 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 #pseq-editor .mix-control:has(select) output { display: none; }
 #pseq-editor .mix-control:has(select) { grid-template-columns: auto minmax(0, 1fr); align-items: center; }
 #pseq-editor select { grid-column: 2; width: 100%; min-height: 44px; }
+#tri-status { color: #87e6ce; margin: 8px 0; }
+#tri-editor [hidden] { display: none; }
+#tri-editor .gain-controls { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+#tri-editor button { border-radius: 8px; border: 1px solid #41536a; min-height: 44px; padding: 0; white-space: pre-line; }
+#tri-editor button[aria-pressed=false] { background: #202b39; color: #e7edf4; }
+#tri-voices:not([hidden]) { display: flex; gap: 4px; margin-bottom: 8px; }
+#tri-voices button { flex: 1; font-size: .8rem; }
+#tri-voices button[aria-pressed=true] { background: #6ad7bd; color: #071c18; font-weight: 700; }
+#tri-editor .mix-control:has(select) { grid-template-columns: auto minmax(0, 1fr); align-items: center; }
+#tri-editor select { grid-column: 2; width: 100%; min-height: 44px; }
+#tri-editor .mix-control:has(select) output { display: none; }
+#tri-editor label:has(input[type=checkbox]) { display: flex; gap: 8px; min-height: 44px; align-items: center; }
+#tri-editor input[type=checkbox] { width: 24px; height: 24px; }
 #plex-status { color: #87e6ce; margin: 8px 0; }
 #plex-editor .editor-pages, #plex-lines-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
 #plex-editor button { border: 1px solid #41536a; border-radius: 8px; padding: 0; min-height: 44px; font-size: .8rem; white-space: pre-line; }

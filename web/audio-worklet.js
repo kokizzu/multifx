@@ -3060,13 +3060,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
          values.length !== 40)) {
       return;
     }
-    const pointer = this.module._malloc(values.length * Float32Array.BYTES_PER_ELEMENT);
-    if (!pointer) return;
-    this.module.HEAPF32.set(values, pointer >>> 2);
-    this.module._tf_chain_set_fractal_three_voice_synth(
-      this.chain, pointer, values.length,
-    );
-    this.module._free(pointer);
+    this.triBuffer ||= this.module._malloc(40 * Float32Array.BYTES_PER_ELEMENT);
+    if (!this.triBuffer) throw new Error("Could not allocate synth settings.");
+    this.module.HEAPF32.set(values, this.triBuffer >>> 2);
+    this.module._tf_chain_set_fractal_three_voice_synth(this.chain, this.triBuffer, values.length);
   }
 
   configureToneMasterSmallHall(values) {
@@ -3575,6 +3572,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     if (message.type === "dispose") {
       this.active = false;
       this.disposed = true;
+      if (this.triBuffer) {
+        this.module._free(this.triBuffer);
+        this.triBuffer = 0;
+      }
       if (this.celestialBuffer) {
         this.module._free(this.celestialBuffer);
         this.celestialBuffer = 0;
@@ -6631,6 +6632,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       }
     } else if (message.type === "fractal-three-voice-synth" && this.ready) {
       this.configureFractalThreeVoiceSynth(message.value);
+      if (this.captureControl) {
+        this.port.postMessage({ type: "tri-edit", value: message.value[35], settings: message.value, offset: this.captureOffset });
+      }
     } else if (message.type === "enhancer" && this.ready) {
       if (this.configureEnhancer(message.value) && this.captureControl) {
         this.port.postMessage({ type: "enhancer-edit", value: message.value[10], settings: message.value, offset: this.captureOffset });
