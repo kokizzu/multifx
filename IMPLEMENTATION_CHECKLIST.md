@@ -29,8 +29,8 @@ Project-wide completion remains open until documented high-priority gaps are eit
 
 ## Protect dirty preset copies on replacement — UI-14d2b
 
-- [ ] Before replacing the editor copy through direct file import, saved-library Open for review, or portable-share import, check whether it has unsaved edits. Offer an accessible confirm/discard choice only when dirty. Confirm may stage the incoming review copy but must leave active audio unchanged until explicit Apply; cancel must preserve the exact current copy, dirty indicator, library records, and active Worklet.
-- [ ] Cover clean and dirty states plus confirm/cancel on all three entry paths. Verify cancel never imports, clears dirty state, edits local records, clicks Apply, or replaces the Worklet; confirm stages the incoming copy but still does not Apply audio. Capture and inspect desktop/mobile review screenshots after a quiet-host gate. Source audit shows all three paths reach `importBrowserPresetFile()` → `stageBrowserPresetDocument()` without a dirty-copy guard.
+- [x] Check for edits after parsing and immediately before staging. Direct file import, saved-library Open and portable-share import ask before discarding edits. Dirty MIDI Program Change skips recall without a modal. Clean MIDI retains its existing recall behavior. The 12 Node cases in `make web-test-preset-replacement` cover the decision and staging callbacks, including changes during file reads and invalid input. This adds no processing to the audio callback.
+- [ ] Verify all four paths in the browser when permitted. Check clean and dirty copies, confirm and cancel for each interactive import, and skipped dirty MIDI recall. Verify cancel preserves the editor, dirty marker, history, records and Worklet. Confirm must only stage for review until explicit Apply. The stage-editor fixture includes a cancel/reopen check awaiting execution. Inspect fresh desktop/mobile screenshots after the quiet-host gate.
 
 ## Browser active-rig exact numeric entry — UI-14c4 (2026-12-26)
 

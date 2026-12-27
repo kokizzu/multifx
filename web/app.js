@@ -38,6 +38,7 @@ import {
   validateBrowserPresetControllerAssignments,
 } from "./preset_edit_snapshot.mjs";
 import { BROWSER_PRESET_EFFECT_INDEX } from "./preset_process_order.mjs";
+import { importPresetCopy } from "./preset_replacement.mjs";
 import { mountJamFretboard } from "./jam_fretboard.js";
 import {
   PRESET_DIAGNOSTIC_EVENT,
@@ -14382,15 +14383,26 @@ window.addEventListener("multifx-browser-preset-capture-request", (event) => {
   }
 });
 
-async function importBrowserPresetFile(file) {
+async function importBrowserPresetFile(file, request) {
   if (!file) return;
   if (file.size > MAX_BROWSER_PRESET_IMPORT_BYTES) {
     setBrowserPresetStatus("Preset file exceeds the 1 MiB import limit.");
     return;
   }
   try {
-    const documentValue = parseBrowserPresetDocument(await file.text());
-    stageBrowserPresetDocument(documentValue, "", true);
+    await importPresetCopy({
+      file,
+      parse: parseBrowserPresetDocument,
+      isDirty: browserPresetCopyHasChanges,
+      source: request?.source ?? "file",
+      confirmDiscard: () => window.confirm(appLocaleCatalog.get("preset.replace.confirm")),
+      cancel: key => {
+        const message = appLocaleCatalog.get(key);
+        setBrowserPresetStatus(message);
+        request?.cancel?.(message);
+      },
+      stage: preset => stageBrowserPresetDocument(preset, "", true),
+    });
   } catch (error) {
     setBrowserPresetStatus(error instanceof Error
       ? `Preset rejected; the active preset is unchanged: ${error.message}`
@@ -14772,8 +14784,8 @@ async function applyBrowserPresetSelection() {
   }
 }
 
-browserPresetFile.addEventListener("change", () => {
-  void importBrowserPresetFile(browserPresetFile.files?.[0]);
+browserPresetFile.addEventListener("change", event => {
+  void importBrowserPresetFile(browserPresetFile.files?.[0], event.detail);
   browserPresetFile.value = "";
 });
 browserPresetResetButton.addEventListener("click", () => {
@@ -76765,6 +76777,7 @@ async function runBrowserPresetDiagnosticSelfTest() {
 }
 
 async function runBrowserPresetStageEditorSelfTest() {
+  const originalConfirm = window.confirm;
   const result = document.querySelector("#browser-test-result");
   const originalFiles = Object.getOwnPropertyDescriptor(browserPresetFile, "files");
   const waitFor = async (predicate, description) => {
@@ -77335,13 +77348,26 @@ async function runBrowserPresetStageEditorSelfTest() {
       if (event.detail?.preset?.id === savedRecordId) reopenedRecordId = savedRecordId;
     };
     window.addEventListener("multifx-browser-preset-loaded", onPresetLoaded);
+    const beforeCancel = browserPresetDocument;
+    const beforeWorklet = workletNode;
+    let prompts = 0;
+    window.confirm = () => { prompts += 1; return false; };
+    libraryOpen.click();
+    await waitFor(() => document.querySelector("#preset-library-status")?.textContent ===
+      appLocaleCatalog.get("preset.replace.cancelled"), "cancelled library replacement");
+    if (prompts !== 1 || reopenedRecordId !== null || browserPresetDocument !== beforeCancel ||
+        !browserPresetCopyHasChanges() || workletNode !== beforeWorklet ||
+        librarySelect.options.length !== 2) {
+      throw new Error("Cancel must preserve the edited copy, library and active audio.");
+    }
+    window.confirm = () => { prompts += 1; return true; };
     libraryOpen.click();
     await waitFor(() => reopenedRecordId === savedRecordId ||
       document.querySelector("#preset-library-status")?.textContent
         .startsWith("Could not open the saved preset:"),
     "the saved-copy review reopen");
     window.removeEventListener("multifx-browser-preset-loaded", onPresetLoaded);
-    if (reopenedRecordId !== savedRecordId) {
+    if (reopenedRecordId !== savedRecordId || prompts !== 2 || workletNode !== beforeWorklet) {
       throw new Error(document.querySelector("#preset-library-status")?.textContent ||
         "The saved copy did not reopen through the app importer.");
     }
@@ -77931,6 +77957,7 @@ async function runBrowserPresetStageEditorSelfTest() {
     result.textContent = error instanceof Error ? error.stack || error.message : String(error);
     document.title = "FAIL · Preset stage editor";
   } finally {
+    window.confirm = originalConfirm;
     if (originalFiles === undefined) delete browserPresetFile.files;
     else Object.defineProperty(browserPresetFile, "files", originalFiles);
   }

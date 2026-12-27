@@ -8,10 +8,15 @@ web-check-preset-library-syntax:
 	$(NODE) --check --input-type=module < web/preset_process_order.mjs
 	$(NODE) --check --input-type=module < web/audio-worklet.js
 	$(NODE) --check --input-type=module < web/preset_library.js
+	$(NODE) --check --input-type=module < web/preset_share.js
 	$(NODE) --check --input-type=module < web/preset_library_test.js
 
+.PHONY: web-test-preset-replacement
+web-test-preset-replacement:
+	$(NODE) --test web/preset_replacement_test.mjs
+
 .PHONY: web-test-preset-edit-snapshot
-web-test-preset-edit-snapshot:
+web-test-preset-edit-snapshot: web-test-preset-replacement
 	$(NODE) --test web/preset_edit_snapshot_test.mjs
 
 .PHONY: web-test-preset-process-order

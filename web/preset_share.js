@@ -1000,12 +1000,20 @@ function initializePresetShare() {
           }
         };
         window.addEventListener(PRESET_LOADED_EVENT, onLoaded);
-        presetFile.dispatchEvent(new Event("change", { bubbles: true }));
+        presetFile.dispatchEvent(new CustomEvent("change", {
+          bubbles: true,
+          detail: {
+            source: "share",
+            cancel: message => finish(new DOMException(message, "AbortError")),
+          },
+        }));
       });
       loadedPreset = applied;
       invalidate("preset.share.status.importLoaded");
     } catch (error) {
-      if (error instanceof Error && error.message.includes(
+      if (error?.name === "AbortError") {
+        setStatus("preset.replace.cancelled");
+      } else if (error instanceof Error && error.message.includes(
         "This browser cannot pass the validated preset")) {
         setStatus("preset.share.status.browserCannotImport");
       } else if (error instanceof Error) {

@@ -1191,7 +1191,7 @@ function canonicalRecordSize(name, preset, namAssets = []) {
   return utf8Bytes(JSON.stringify(value));
 }
 
-function awaitPresetImporter(preset, fileInput, statusOutput) {
+function awaitPresetImporter(preset, fileInput, statusOutput, source = "library") {
   if (typeof DataTransfer !== "function" || typeof File !== "function") {
     return Promise.reject(new Error("This browser cannot reopen a local preset through the app importer."));
   }
@@ -1227,7 +1227,10 @@ function awaitPresetImporter(preset, fileInput, statusOutput) {
         { type: "application/json" },
       ));
       fileInput.files = transfer.files;
-      fileInput.dispatchEvent(new Event("change", { bubbles: true }));
+      fileInput.dispatchEvent(new CustomEvent("change", {
+        bubbles: true,
+        detail: { source, cancel: message => finish(new DOMException(message, "AbortError")) },
+      }));
     } catch (error) {
       finish(error instanceof Error ? error : new Error("Could not open the local preset."));
     }
@@ -1868,7 +1871,7 @@ export async function initializePresetLibrary() {
         : "Preset opened for review. Choose a scene and explicitly apply it to audio.";
     } catch (error) {
       status.textContent = error instanceof Error
-        ? `Could not open the saved preset: ${error.message}`
+        ? error.name === "AbortError" ? error.message : `Could not open the saved preset: ${error.message}`
         : "Could not open the saved preset.";
     } finally {
       openButton.disabled = !records.some((item) => item.id === presetSelect.value);
@@ -1901,7 +1904,7 @@ export async function initializePresetLibrary() {
           canonicalRecordSize(record.name, record.preset, record.namAssets ?? []) > MAX_PRESET_BYTES) {
         throw new Error("The selected library entry is incomplete.");
       }
-      await awaitPresetImporter(record.preset, fileInput, importStatus);
+      await awaitPresetImporter(record.preset, fileInput, importStatus, "midi");
       const sceneSelect = document.querySelector("#browser-preset-scene");
       if (sceneSelect) sceneSelect.value = "";
       const result = await awaitMidiPresetApply(record.id);
@@ -1910,7 +1913,7 @@ export async function initializePresetLibrary() {
         : `MIDI Program Change loaded ${record.name}; it will be active when playback starts.`;
     } catch (error) {
       status.textContent = error instanceof Error
-        ? `MIDI preset recall failed: ${error.message}`
+        ? error.name === "AbortError" ? error.message : `MIDI preset recall failed: ${error.message}`
         : "MIDI preset recall failed; audio state remains unchanged.";
     } finally {
       midiRecallInProgress = false;
