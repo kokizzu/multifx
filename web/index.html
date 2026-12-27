@@ -4957,9 +4957,9 @@
         <p class="hint">The November 2026 guide lists Global Mix as a per-block opt-in to the shared ±50% global Effects Mix, but does not publish the Megatap combination equation. TabletFX's optional project-only Mix offset defaults Off/0 pp and uses clamp(base Mix + offset, 0, 1); it is not linked to a shared global setting and does not claim Fractal behavior.</p>
         </details>
       </div>
-      <div class="effect-parameter-group" aria-label="De-Esser controls">
-        <h3>De-Esser · project-authored</h3>
-        <p class="hint">The <a href="https://www.headrushfx.com/products/prime/" target="_blank" rel="noreferrer">HeadRush Prime FX overview</a> lists De-Esser under Vocal FX and labels it a HeadRush Original. The linked v5.2 guide is current on the product page, but the available source text does not expose this model's parameter names or ranges. These controls and the split-band detector are project-authored and make no HeadRush DSP, setting, or sound-parity claim.</p>
+      <div id="deesser-editor" class="effect-parameter-group paged-editor" aria-label="De-Esser controls">
+        <h3>De-Esser</h3>
+        <p id="deesser-effective" role="status"></p>
         <div class="gain-controls">
           <label class="mix-control" for="de-esser-frequency-hz"><span>Detector frequency</span><output for="de-esser-frequency-hz">6500 Hz</output><input id="de-esser-frequency-hz" type="range" min="1500" max="12000" step="100" value="6500"></label>
           <label class="mix-control" for="de-esser-q"><span>Detector Q</span><output for="de-esser-q">1.50</output><input id="de-esser-q" type="range" min="0.5" max="8" step="0.1" value="1.5"></label>
@@ -4968,6 +4968,10 @@
           <label class="mix-control" for="de-esser-attack-ms"><span>Attack</span><output for="de-esser-attack-ms">2 ms</output><input id="de-esser-attack-ms" type="range" min="0" max="50" step="1" value="2"></label>
           <label class="mix-control" for="de-esser-release-ms"><span>Release</span><output for="de-esser-release-ms">80 ms</output><input id="de-esser-release-ms" type="range" min="5" max="500" step="5" value="80"></label>
         </div>
+        <details><summary>How to target harsh sounds</summary>
+          <p>Start near 6500 Hz. Raise Q for a narrower band. Lower the threshold until sharp consonants soften, then adjust the reduction cap. Each channel responds independently. The displayed levels describe the detector envelope, not a live meter.</p>
+        <p class="hint">The <a href="https://www.headrushfx.com/products/prime/" target="_blank" rel="noreferrer">HeadRush Prime FX overview</a> lists De-Esser under Vocal FX and labels it a HeadRush Original. The linked v5.2 guide is current on the product page, but the available source text does not expose this model's parameter names or ranges. These controls and the split-band detector are project-authored and make no HeadRush DSP, setting, or sound-parity claim.</p>
+        </details>
       </div>
       <div class="effect-parameter-group" aria-label="Dual-Engine Distortion controls">
         <h3>Dual-Engine Distortion · project-authored</h3>

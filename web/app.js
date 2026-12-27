@@ -16334,7 +16334,8 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="65"]') ? "#shuffle-editor" :
     row?.querySelector('input[data-effect="66"]') ? "#tentap-editor" :
     row?.querySelector('input[data-effect="67"]') ? "#autopan-editor" :
-    row?.querySelector('input[data-effect="68"]') ? "#mega-editor" : null;
+    row?.querySelector('input[data-effect="68"]') ? "#mega-editor" :
+    row?.querySelector('input[data-effect="69"]') ? "#deesser-editor" : null;
   if (pagedEditor) {
     for (const control of document.querySelector(pagedEditor).querySelectorAll("select, input[type=range]")) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -17825,13 +17826,28 @@ function updateMegatapDelayOptions(event) {
   }
 }
 
-function updateDeEsserOptions() {
+function syncDeEsserRange(values) {
+  const frequency = Math.min(values[0], 0.45 * (audioContext?.sampleRate ?? 48000));
+  const full = values[2] + 18;
+  document.getElementById("deesser-effective").textContent = values[3] === 0
+    ? "Dry · Raise maximum reduction to soften the selected band"
+    : frequency + " Hz" + (frequency < values[0] ? " limit" : "") + " · Reduction starts above " +
+      values[2] + " dBFS and reaches " + values[3] + " dB at " + (full > 0 ? "+" : "") + full + " dBFS";
+}
+
+function updateDeEsserOptions(event) {
   const values = [
     Number(deEsserFrequency.value), Number(deEsserQ.value),
     Number(deEsserThreshold.value), Number(deEsserReduction.value),
     Number(deEsserAttack.value), Number(deEsserRelease.value),
   ];
+  const changed = values.some((value, index) => value !== DEFAULT_PARAMETERS.deEsser[index]);
   DEFAULT_PARAMETERS.deEsser = values;
+  syncDeEsserRange(values);
+  for (const control of deEsserControls) {
+    const field = activeRigExactValueControls.get(control);
+    if (field) syncActiveRigExactValueEditor(control, field);
+  }
   const show = (control, text) => {
     const output = control.parentElement.querySelector("output");
     if (output) output.value = text;
@@ -17842,7 +17858,7 @@ function updateDeEsserOptions() {
   show(deEsserReduction, `${values[3]} dB`);
   show(deEsserAttack, `${values[4]} ms`);
   show(deEsserRelease, `${values[5]} ms`);
-  if (workletNode) {
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "de-esser", value: values });
   }
 }
@@ -19642,6 +19658,7 @@ async function getAudioContext() {
   updateHarmonicTremolo();
   syncTenTapTimes(DEFAULT_PARAMETERS.tenTapDelay);
   syncMegatapPattern(DEFAULT_PARAMETERS.megatapDelay);
+  syncDeEsserRange(DEFAULT_PARAMETERS.deEsser);
   updatePeq();
   updateFastHardGate();
   updateStereoHarmonicTremolo();
@@ -32800,7 +32817,9 @@ async function runFractalMegatapGlobalMixBrowserSmokeTest(
 }
 
 
-async function runDeEsserBrowserSmokeTest(reference, captureView, captureBuffer) {
+async function runDeEsserBrowserSmokeTest(reference, captureView, captureBuffer, inputBuffer = null) {
+  const plexBypass = document.getElementById("plex-delay-bypass-mode");
+  const previousBypass = plexBypass.value;
   const previousEffectState = enabledEffects();
   const previousControls = deEsserControls.map((control) => control.value);
   const voiceFixtureTest = new URLSearchParams(location.search).get("selftest") ===
@@ -32814,6 +32833,10 @@ async function runDeEsserBrowserSmokeTest(reference, captureView, captureBuffer)
     }
     await audioContext.resume();
     stopSource(false);
+    if (voiceFixtureTest) {
+      plexBypass.value = "0";
+      plexBypass.dispatchEvent(new Event("change", { bubbles: true }));
+    }
     [deEsserFrequency.value, deEsserQ.value, deEsserThreshold.value,
       deEsserReduction.value, deEsserAttack.value, deEsserRelease.value] =
       ["6500", "1.5", "-60", "18", "2", "80"];
@@ -32858,6 +32881,8 @@ async function runDeEsserBrowserSmokeTest(reference, captureView, captureBuffer)
       peak,
       activeSamples,
       enabledEffectIndex: 69,
+      band: voiceFixtureTest ? verifyDeEsserBand(new Float32Array(inputBuffer), actual,
+        0, captureSamples, audioContext.sampleRate, [6500, 1.5, -60, 18, 2, 80]) : undefined,
       category: "Vocal FX",
       fixture: voiceFixtureTest ? "local MIR-1K clean vocal" : "local guitar audio",
       capturedSamples: Atomics.load(captureView, 0),
@@ -32868,6 +32893,10 @@ async function runDeEsserBrowserSmokeTest(reference, captureView, captureBuffer)
     stopSource(false);
     if (workletNode) {
       workletNode.port.postMessage({ type: "active", value: false });
+      if (voiceFixtureTest) {
+        plexBypass.value = previousBypass;
+        plexBypass.dispatchEvent(new Event("change", { bubbles: true }));
+      }
       deEsserControls.forEach((control, index) => {
         control.value = previousControls[index];
       });
@@ -73092,12 +73121,12 @@ async function runBrowserSelfTest() {
     );
     const captureControl = new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT * 2);
     const captureView = new Int32Array(captureControl);
-    const sessionRecorderSelftest =
-      new URLSearchParams(location.search).get("selftest") === "tonegrid-session-recorder";
-    const captureInputBuffer = sessionRecorderSelftest
+    const captureTestInput =
+      ["tonegrid-session-recorder", "de-esser-voice"].includes(new URLSearchParams(location.search).get("selftest"));
+    const captureInputBuffer = captureTestInput
       ? new SharedArrayBuffer(browserCaptureSamples * Float32Array.BYTES_PER_ELEMENT)
       : null;
-    const captureInputControl = sessionRecorderSelftest
+    const captureInputControl = captureTestInput
       ? new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT * 2)
       : null;
     const captureInputView = captureInputControl
@@ -77566,7 +77595,7 @@ async function runBrowserSelfTest() {
           throw new Error("De-Esser must remain bypassed by default before the voice Play test.");
         }
         testResult.textContent = "Playing a local MIR-1K clean vocal excerpt through the De-Esser Vocal FX route…";
-        const smoke = await runDeEsserBrowserSmokeTest(reference, captureView, captureBuffer);
+        const smoke = await runDeEsserBrowserSmokeTest(reference, captureView, captureBuffer, captureInputBuffer);
         testResult.dataset.status = "passed";
         testResult.textContent = JSON.stringify({
           result: "passed",
@@ -80676,6 +80705,84 @@ async function runMegatapRigReview() {
       }
     }
     await finishRigAudioReview(review, applied, expected, 68, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
+function verifyDeEsserBand(dry, samples, start, end, rate, settings) {
+  const [hz, q, threshold, reduction, attack, release] = settings;
+  const omega = 2 * Math.PI * hz / rate;
+  const alpha = Math.sin(omega) / (2 * q);
+  const limit = 10 ** (threshold / 20);
+  const maxCut = 1 - 10 ** (-reduction / 20);
+  const smooth = ms => ms ? Math.exp(-1000 / (ms * rate)) : 0;
+  const up = smooth(attack), down = smooth(release);
+  let error = 0, removed = 0, active = 0;
+  for (const channel of [0, 1]) {
+    let x1 = 0, x2 = 0, y1 = 0, y2 = 0, env = 0;
+    for (let i = start + channel; i < end; i += 2) {
+      const x = dry[i];
+      const band = (alpha * (x - x2) + 2 * Math.cos(omega) * y1 - (1 - alpha) * y2) / (1 + alpha);
+      x2 = x1; x1 = x; y2 = y1; y1 = band;
+      const magnitude = Math.abs(band);
+      env += (1 - (magnitude > env ? up : down)) * (magnitude - env);
+      const amount = Math.max(0, Math.min(1, (env / limit - 1) / (10 ** 0.9 - 1)));
+      const cut = band * maxCut * amount;
+      error = Math.max(error, Math.abs(samples[i] - (x - cut)));
+      removed = Math.max(removed, Math.abs(cut));
+      if (Math.abs(cut) > 1e-5) active++;
+    }
+  }
+  if (!(error < 1e-5 && removed > 1e-4 && active > 100)) throw new Error("De-Esser band mismatch " + JSON.stringify({ error, removed, active }));
+  return { error, removed, active };
+}
+
+async function runDeEsserRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="vocal"] input[data-effect="69"]');
+    const defaults = "6500,1.5,-30,12,2,80";
+    if (!box || box.checked || DEFAULT_PARAMETERS.deEsser.join() !== defaults) throw new Error("De-Esser defaults.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="69"]').click();
+    if (!rigEditor.contains(deEsserFrequency) || document.activeElement !== deEsserFrequency) throw new Error("Missing inline detector.");
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, field, params, dry, samples } = review;
+    const fields = deEsserControls.map(field);
+    const hint = document.getElementById("deesser-effective");
+    enter(deEsserFrequency, "2400");
+    enter(deEsserQ, "0.8");
+    enter(deEsserThreshold, "-68");
+    enter(deEsserAttack, "0");
+    enter(deEsserRelease, "50");
+    if (live) await waitForCapture(review.counts, Atomics.load(review.counts, 0) + 8192);
+    const { metrics } = await checkRigDryMix(review, 69, deEsserReduction, "deesser-edit", "2400,0.8,-68,12,0,50", 3);
+    if (!hint.textContent.includes("Dry")) throw new Error("Missing dry indication.");
+    const applied = live ? waitForWorkletState("deesser-edit", 15.5) : null;
+    enter(deEsserReduction, "15.5");
+    const expected = "2400,0.8,-68,15.5,0,50";
+    if (!hint.textContent.includes("-50 dBFS") || DEFAULT_PARAMETERS.deEsser.join() !== expected) throw new Error("Reduction range mismatch.");
+    await checkRigRepeats(review, applied, metrics, 69, expected);
+    if (fields.some(input => !input.offsetWidth || input.offsetHeight < 44) ||
+        rigEditor.scrollWidth > rigEditor.clientWidth + 1) throw new Error("Detector layout.");
+    if (live) {
+      const { offset } = await applied;
+      metrics.band = verifyDeEsserBand(dry, samples, offset, offset + 96000, audioContext.sampleRate, DEFAULT_PARAMETERS.deEsser);
+      metrics.bypass = await checkRigLiveBypass(review, 69);
+    } else if (params.has("dry")) enter(deEsserReduction, "0");
+    else if (params.has("high")) {
+      enter(deEsserFrequency, "12000");
+      enter(deEsserQ, "8");
+      enter(deEsserThreshold, "-6");
+      if (!hint.textContent.includes("+12 dBFS")) throw new Error("Missing high threshold indication.");
+    } else if (params.has("default")) {
+      deEsserControls.forEach((control, index) => enter(control, defaults.split(",")[index]));
+    }
+    await finishRigAudioReview(review, applied, expected, 69, fields, true);
     if (live) testResult.textContent = JSON.stringify(metrics);
   } catch (error) {
     testResult.dataset.status = "failed";
@@ -86560,6 +86667,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-deesser") {
+  void runDeEsserRigReview();
 } else if (selftestMode === "rig-megatap") {
   void runMegatapRigReview();
 } else if (selftestMode === "rig-autopan") {
