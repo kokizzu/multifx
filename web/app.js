@@ -16313,6 +16313,12 @@ function* activeRigParameters(row) {
     }
     return;
   }
+  if (row?.querySelector('input[data-effect="51"]')) {
+    for (const control of document.querySelectorAll("#arp-editor select, #arp-editor input[type=range]")) {
+      yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
+    }
+    return;
+  }
   if (row?.querySelector('input[data-effect="50"]')) {
     for (const index of [2, 3, 1, 0, 4, 7, 5, 8, 6]) {
       const control = diatonicHarmonizerControls[index];
@@ -16715,6 +16721,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 42) showSlicerPage(document.querySelector("#sweep-editor .editor-pages button"));
   if (effectIndex === 49) showSlicerPage(document.querySelector("#fourband-editor .editor-pages button"));
   if (effectIndex === 50) showSlicerPage(document.querySelector("#diatonic-editor .editor-pages button"));
+  if (effectIndex === 51) showSlicerPage(document.querySelector("#arp-editor .editor-pages button"));
   if (effectIndex === 22) {
     showSlicerPage(document.querySelector("#poly-pitch-editor .editor-pages button"));
     syncPolyPitchEditor();
@@ -25713,16 +25720,36 @@ for (const control of diatonicCustomScaleNotes) {
 }
 updateDiatonicHarmonizer();
 
-function updatePitchArpeggiator() {
+function updatePitchArpeggiator(event) {
   const values = pitchArpeggiatorControls.map((control, index) =>
     index === 0 ? Number(control.checked) : Number(control.value));
+  const changed = values.some((value, i) => value !== DEFAULT_PARAMETERS.pitchArpeggiator[i]);
   DEFAULT_PARAMETERS.pitchArpeggiator = values;
+  for (const control of pitchArpeggiatorControls) {
+    const field = activeRigExactValueControls.get(control);
+    if (field) syncActiveRigExactValueEditor(control, field);
+  }
   const [run, mix, level, , , steps, repeats, division, tempo, stepMs,
     amplitudeShape, amplitudeAlpha, panShape, panAlpha] = values;
   const triggerThreshold = values[30];
-  pitchArpeggiatorControls[0].disabled = triggerThreshold > -90;
+  const auto = triggerThreshold > -90;
+  pitchArpeggiatorControls[0].disabled = auto;
+  pitchArpeggiatorControls[0].hidden = auto;
+  pitchArpeggiatorControls[8].parentElement.hidden = division === 0;
+  pitchArpeggiatorControls[9].parentElement.hidden = division !== 0;
+  pitchArpeggiatorControls[11].parentElement.hidden = amplitudeShape === 0;
+  pitchArpeggiatorControls[13].parentElement.hidden = panShape === 0;
+  const beats = [0, 4, 2, 3, 1, 1.5, 2/3, 0.5, 0.75, 1/3, 0.25, 0.375, 1/6, 0.125];
+  const ms = division ? 60000 * beats[division] / tempo : stepMs;
+  document.querySelector("#arp-duration").textContent =
+    Math.round(ms) + " ms per step · " + (steps * ms / 1000).toFixed(2) + " s per cycle";
+  const banks = document.querySelectorAll("#arp-steps .editor-pages button");
+  banks.forEach((button, index) => {
+    button.disabled = index * 4 >= steps;
+    if (button.disabled && button.getAttribute("aria-pressed") === "true") showSlicerPage(banks[Math.ceil(steps / 4) - 1]);
+  });
   pitchArpeggiatorControls[0].parentElement.querySelector("output").value =
-    run ? "On" : "Off";
+    auto ? "Auto" : run ? "On" : "Off";
   pitchArpeggiatorControls[1].parentElement.querySelector("output").value =
     `${Math.round(mix * 100)}%`;
   pitchArpeggiatorControls[2].parentElement.querySelector("output").value =
@@ -25746,13 +25773,14 @@ function updatePitchArpeggiator() {
   pitchArpeggiatorControls[13].parentElement.querySelector("output").value =
     `${Math.round(panAlpha * 100)}%`;
   for (let step = 0; step < 16; step += 1) {
+    pitchArpeggiatorControls[14 + step].parentElement.hidden = step >= steps;
     const shift = values[14 + step];
     pitchArpeggiatorControls[14 + step].parentElement.querySelector("output").value =
       `${shift > 0 ? "+" : ""}${Math.round(shift)} degrees`;
   }
   pitchArpeggiatorControls[30].parentElement.querySelector("output").value =
     triggerThreshold <= -90 ? "Manual Run" : `${Math.round(triggerThreshold)} dBFS`;
-  if (workletNode) {
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "pitch-arpeggiator", value: values });
   }
 }
@@ -79994,6 +80022,116 @@ async function checkRigRepeats(review, repeats, metrics, id, target, latencyFram
   }
 }
 
+async function runArpRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="pitch"] input[data-effect="51"]');
+    const defaults = "1,1,1,0,0,4,0,7,120,250,0,0,0,0,0,2,4,7,0,0,0,0,0,0,0,0,0,0,0,0,-90";
+    if (!box || box.checked || DEFAULT_PARAMETERS.pitchArpeggiator.join() !== defaults) throw new Error("Arpeggiator defaults changed.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="51"]').click();
+    const c = pitchArpeggiatorControls;
+    if (!rigEditor.contains(c[3]) || document.activeElement !== c[3]) throw new Error("Missing inline arpeggiator key.");
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, field, params } = review;
+    const fields = c.filter(control => control.type === "range").map(field);
+    const page = name => {
+      const tab = rigEditor.querySelector('[aria-controls="arp-' + name + '"]');
+      if (tab.offsetHeight < 44 || tab.scrollWidth > tab.clientWidth + 1 || tab.disabled) throw new Error("Invalid tab " + name);
+      tab.click();
+      if (rigEditor.scrollWidth > rigEditor.clientWidth + 1 || fields.length !== 25 ||
+          fields.some(input => !input || (input.offsetWidth && input.offsetHeight < 44))) throw new Error("Arpeggiator layout " + name);
+    };
+    const choose = (index, value) => {
+      if (c[index].offsetHeight < 44) throw new Error("Missing selector " + index);
+      c[index].value = String(value);
+      c[index].dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    page("voice");
+    const dryEdit = live ? waitForWorkletState("arp-edit", 0) : null;
+    enter(c[1], "0");
+    if (live) {
+      const { offset } = await dryEdit;
+      await waitForCapture(review.counts, offset + 24000);
+      await waitForCapture(review.inputCounts, offset + 24000);
+      // The single voice folds stereo to mono before equal-power center pan.
+      let error = 0, peak = 0;
+      for (let i = offset + 2048; i < offset + 24000; i += 2) {
+        const center = (review.dry[i - 512] + review.dry[i - 511]) * 0.5 * Math.SQRT1_2;
+        peak = Math.max(peak, Math.abs(center));
+        error = Math.max(error, Math.abs(review.samples[i] - center), Math.abs(review.samples[i + 1] - center));
+      }
+      if (!(peak > 1e-5 && error < 1e-6)) throw new Error("Center alignment " + error);
+    }
+    choose(3, 7);
+    choose(4, 2);
+    enter(c[2], "90");
+    page("time");
+    if (c[9].offsetWidth || !rigEditor.querySelector("#arp-duration").textContent.includes("250 ms")) throw new Error("Default timing.");
+    choose(7, 0);
+    enter(c[9], "175");
+    if (c[8].offsetWidth) throw new Error("Tempo active in free mode.");
+    choose(7, 7);
+    enter(c[8], "100");
+    enter(c[30], "-36");
+    if (!c[0].disabled || c[0].offsetWidth) throw new Error("Manual run still active.");
+    enter(c[30], "-90");
+    if (c[0].disabled || !c[0].checked || c[0].offsetHeight < 44) throw new Error("Run state lost.");
+    c[0].click();
+    if (DEFAULT_PARAMETERS.pitchArpeggiator[0]) throw new Error("Run did not stop.");
+    c[0].click();
+    page("steps");
+    enter(c[5], "16");
+    page("bank-3");
+    enter(c[29], "-24");
+    page("bank-0");
+    enter(c[14], "24");
+    enter(c[5], "4");
+    if (c[29].offsetWidth || !rigEditor.querySelector('[aria-controls="arp-bank-3"]').disabled) throw new Error("Inactive steps editable.");
+    enter(c[14], "3");
+    page("shape");
+    if (c[11].offsetWidth || c[13].offsetWidth) throw new Error("Inactive curves.");
+    choose(10, 3);
+    enter(c[11], "40");
+    choose(12, 3);
+    enter(c[13], "70");
+    page("voice");
+    const applied = live ? waitForWorkletState("arp-edit", 0.65) : null;
+    enter(c[1], "65");
+    const expected = "1,0.65,0.9,7,2,4,0,7,100,175,3,0.4,3,0.7,3,2,4,7,0,0,0,0,0,0,0,0,0,0,0,-24,-90";
+    const metrics = { bytes: effectMemory[51] };
+    await checkRigRepeats(review, applied, metrics, 51, expected, 256);
+    if (live) {
+      const { offset } = await applied;
+      let left = 0, right = 0;
+      for (let i = offset + 2048; i < offset + 96000; i += 2) {
+        const balance = Math.abs(review.samples[i]) - Math.abs(review.samples[i + 1]);
+        left = Math.max(left, balance);
+        right = Math.max(right, -balance);
+      }
+      if (!(left > 1e-5 && right > 1e-5)) throw new Error("Ping-pong did not cross center.");
+      Object.assign(metrics, { left, right, rate: audioContext.sampleRate });
+    }
+    if (params.has("steps")) {
+      page("steps");
+      enter(c[5], "16");
+      page("bank-3");
+    }
+    if (params.has("time")) {
+      page("time");
+      enter(c[30], "-36");
+    }
+    if (params.has("manual")) page("time");
+    if (params.has("shape")) page("shape");
+    await finishRigAudioReview(review, applied, expected, 51, fields);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runDiatonicRigReview() {
   testResult.hidden = false;
   try {
@@ -84512,6 +84650,8 @@ if (selftestMode === "practice-position") {
   });
 } else if (selftestMode === "rig-high-gain") {
   void runHighGainRigReview();
+} else if (selftestMode === "rig-arp") {
+  void runArpRigReview();
 } else if (selftestMode === "rig-diatonic") {
   void runDiatonicRigReview();
 } else if (selftestMode === "rig-fourband") {

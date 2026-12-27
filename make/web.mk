@@ -201,6 +201,10 @@ web-test-rig-fourband: web-js-check
 web-test-rig-diatonic: web-js-check
 	$(PYTHON) scripts/web.py test-rig-diatonic
 
+.PHONY: web-test-rig-arp
+web-test-rig-arp: web-js-check
+	$(PYTHON) scripts/web.py test-rig-arp
+
 .PHONY: web-test-rig-flanger
 web-test-rig-flanger: web-js-check
 	$(PYTHON) scripts/web.py test-rig-flanger

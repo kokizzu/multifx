@@ -1,6 +1,10 @@
 .PHONY: test-euclidean-delay web-test-euclidean-delay bench-euclidean-delay
 .PHONY: test-stereo-correlation-meter
 .PHONY: test-euclidean-delay web-test-euclidean-delay bench-euclidean-delay
+.PHONY: test-pitch-arpeggiator
+test-pitch-arpeggiator:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_pitch_arpeggiator_tests --test-filter '^tabletfx_pitch_arpeggiator_tests$$' --verbose
+
 .PHONY: test-filtered-delay
 test-filtered-delay:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_filtered_delay_tests --test-filter '^tabletfx_filtered_delay_tests$$' --verbose

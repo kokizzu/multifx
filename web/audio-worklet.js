@@ -2862,6 +2862,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     this.module.HEAPF32.set(values, pointer >>> 2);
     this.module._tf_chain_set_pitch_arpeggiator(this.chain, pointer, values.length);
     this.module._free(pointer);
+    return true;
   }
 
   configurePitchSequence(values) {
@@ -6526,7 +6527,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     } else if (message.type === "diatonic-custom-scale" && this.ready) {
       this.configureDiatonicCustomScale(message.value);
     } else if (message.type === "pitch-arpeggiator" && this.ready) {
-      this.configurePitchArpeggiator(message.value);
+      if (this.configurePitchArpeggiator(message.value) && this.captureControl) this.port.postMessage({
+        type: "arp-edit", value: message.value[1], settings: message.value, offset: this.captureOffset,
+      });
     } else if (message.type === "mono-guitar-synth" && this.ready) {
       this.configureMonoGuitarSynth(message.value);
     } else if (message.type === "note-generator" && this.ready) {
