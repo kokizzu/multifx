@@ -6087,6 +6087,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       message.value.slice(15, 25).forEach((level, index) => {
         this.module._tf_chain_set_ten_tap_delay_level(this.chain, index, level);
       });
+      if (this.captureControl) {
+        this.port.postMessage({ type: "tentap-edit", value: message.value[12], settings: message.value, offset: this.captureOffset });
+      }
     } else if (message.type === "auto-pan" && this.ready) {
       this.module._tf_chain_set_auto_pan(this.chain, ...message.value);
     } else if (message.type === "stereo-panner" && this.ready) {

@@ -16331,7 +16331,8 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="62"]') ? "#resonant-delay-editor" :
     row?.querySelector('input[data-effect="63"]') ? "#harmonic-editor" :
     row?.querySelector('input[data-effect="64"]') ? "#autoswell-editor" :
-    row?.querySelector('input[data-effect="65"]') ? "#shuffle-editor" : null;
+    row?.querySelector('input[data-effect="65"]') ? "#shuffle-editor" :
+    row?.querySelector('input[data-effect="66"]') ? "#tentap-editor" : null;
   if (pagedEditor) {
     for (const control of document.querySelector(pagedEditor).querySelectorAll("select, input[type=range]")) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -16750,6 +16751,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 59) showSlicerPage(document.querySelector("#five-eq-editor .editor-pages button"));
   if (effectIndex === 60) showSlicerPage(document.querySelector("#phrase-editor .editor-pages button"));
   if (effectIndex === 65) showSlicerPage(document.querySelector("#shuffle-editor .editor-pages button"));
+  if (effectIndex === 66) showSlicerPage(document.querySelector("#tentap-editor .editor-pages button"));
   if (effectIndex === 22) {
     showSlicerPage(document.querySelector("#poly-pitch-editor .editor-pages button"));
     syncPolyPitchEditor();
@@ -17218,7 +17220,36 @@ function updateShufflingLooperOptions(event) {
   }
 }
 
-function updateTenTapDelayOptions() {
+function tapDivisionMs(division, tempo, freeMs) {
+  const beats = [0, 4, 2, 3, 4 / 3, 1, 1.5, 2 / 3,
+    0.5, 0.75, 1 / 3, 0.25, 0.375, 1 / 6, 0.125, 1 / 12];
+  return division === 0 ? freeMs : (60000 / tempo) * beats[division];
+}
+
+function syncTenTapTimes(values) {
+  const rate = audioContext?.sampleRate ?? 48000;
+  // Stereo float buffer, 1 MiB including the extra write frame.
+  const limit = Math.min(2000, (131072 - 1) * 1000 / rate);
+  const requested = tapDivisionMs(values[3], values[2], values[1]);
+  const interval = Math.min(limit, requested);
+  const ms = value => Number(value.toFixed(2));
+  let limited = requested > limit;
+  tenTapDelayTapLevels.forEach((control, index) => {
+    const label = control.parentElement;
+    label.hidden = index >= values[0];
+    if (label.hidden) return;
+    const right = interval * (index + 1 + (index % 2 ? values[5] / 200 : 0));
+    const left = right * values[7] / 100;
+    if (Math.max(left, right) > limit) limited = true;
+    label.querySelector("small").textContent = "L/R " + ms(Math.min(left, limit)) + " / " + ms(Math.min(right, limit)) + " ms";
+  });
+  const wet = Math.min(100, Math.max(0, Math.round(values[12] * 100) + (values[25] ? values[26] : 0)));
+  document.getElementById("tentap-effective").textContent =
+    values[0] + (values[0] === 1 ? " tap" : " taps") + " · " + ms(interval) + " ms interval · " + wet + "% wet" +
+    (limited ? " · " + ms(limit) + " ms limit" : "");
+}
+
+function updateTenTapDelayOptions(event) {
   const values = [
     Number(tenTapDelayTapCount.value),
     Number(tenTapDelayTime.value),
@@ -17239,7 +17270,19 @@ function updateTenTapDelayOptions() {
     tenTapDelayGlobalMixEnabled.checked ? 1 : 0,
     Number(tenTapDelayGlobalMixOffset.value),
   ];
+  const changed = values.some((value, index) => value !== DEFAULT_PARAMETERS.tenTapDelay[index]);
   DEFAULT_PARAMETERS.tenTapDelay = values;
+  tenTapDelayTime.parentElement.hidden = Boolean(values[3]);
+  tenTapDelayTempo.parentElement.hidden = !values[3];
+  tenTapDelayGlobalMixOffset.parentElement.hidden = !values[25];
+  tenTapDelaySpread.parentElement.hidden = values[8] === 0;
+  tenTapDelayPanAlpha.parentElement.hidden = values[8] === 0;
+  document.getElementById("tentap-center").hidden = values[8] !== 0;
+  syncTenTapTimes(values);
+  for (const control of tenTapDelayControls) {
+    const field = activeRigExactValueControls.get(control);
+    if (field) syncActiveRigExactValueEditor(control, field);
+  }
   const output = (control, value) => {
     control.parentElement.querySelector("output").value = value;
   };
@@ -17259,7 +17302,7 @@ function updateTenTapDelayOptions() {
   tenTapDelayTapLevels.forEach((control, index) => {
     output(control, `${values[index + 15] > 0 ? "+" : ""}${values[index + 15]} dB`);
   });
-  if (workletNode) {
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "ten-tap-delay-options", value: values });
   }
 }
@@ -17510,11 +17553,7 @@ function updatePlexDelayOptions() {
 }
 
 function rhythmTapDivisionLengthMs() {
-  const beats = [0, 4, 2, 3, 4 / 3, 1, 1.5, 2 / 3,
-    0.5, 0.75, 1 / 3, 0.25, 0.375, 1 / 6, 0.125, 1 / 12];
-  const division = Number(rhythmTapQuantize.value);
-  if (division === 0) return 1;
-  return (60000 / Number(rhythmTapTempo.value)) * beats[division];
+  return tapDivisionMs(Number(rhythmTapQuantize.value), Number(rhythmTapTempo.value), 1);
 }
 
 function beginRhythmTapLearning() {
@@ -19519,6 +19558,7 @@ async function getAudioContext() {
   refreshEffectDescriptorParameterBounds(audioContext.sampleRate);
   updateEnhancer();
   updateHarmonicTremolo();
+  syncTenTapTimes(DEFAULT_PARAMETERS.tenTapDelay);
   updatePeq();
   updateFastHardGate();
   updateStereoHarmonicTremolo();
@@ -21435,6 +21475,7 @@ for (const control of tenTapDelayControls) {
   control.addEventListener("input", updateTenTapDelayOptions);
   control.addEventListener("change", updateTenTapDelayOptions);
 }
+updateTenTapDelayOptions();
 for (const control of rhythmTapControls) {
   control.addEventListener("input", updateRhythmTapDelayOptions);
   control.addEventListener("change", updateRhythmTapDelayOptions);
@@ -80345,6 +80386,109 @@ async function checkDelayRigOutput(review, applied, metrics, id, expected, mix) 
   }
 }
 
+async function runTenTapRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="delay"] input[data-effect="66"]');
+    const defaults = "4,220,120,0,30,0,50,100,1,100,0,20000,0.25,0,0,0,0,0,0,0,0,0,0,0,0,0,0";
+    if (!box || box.checked || DEFAULT_PARAMETERS.tenTapDelay.join() !== defaults) throw new Error("Ten-Tap defaults.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="66"]').click();
+    if (!rigEditor.contains(tenTapDelayDivision) || document.activeElement !== tenTapDelayDivision) throw new Error("Missing inline tap division.");
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, field, params, samples, dry } = review;
+    const fields = tenTapDelayControls.filter(c => c.type === "range").map(field);
+    const page = name => {
+      rigEditor.querySelector('[aria-controls="tentap-' + name + '"]').click();
+      if (fields.length !== 23 || fields.some(f => !f || (f.offsetWidth && f.offsetHeight < 44)) ||
+          rigEditor.scrollWidth > rigEditor.clientWidth + 1) throw new Error("Tap layout " + name);
+    };
+    const choose = (control, value) => {
+      control.value = value;
+      control.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const hint = document.getElementById("tentap-effective");
+    if (!field(tenTapDelayTime).offsetWidth || field(tenTapDelayTempo).offsetWidth) throw new Error("Free time layout.");
+    page("mix");
+    const { metrics } = await checkRigDryMix(review, 66, tenTapDelayMix, "tentap-edit", defaults, 12);
+    tenTapDelayGlobalMixEnabled.click();
+    enter(tenTapDelayGlobalMixOffset, "25");
+    if (!hint.textContent.includes("25% wet")) throw new Error("Global offset missing.");
+    tenTapDelayGlobalMixEnabled.click();
+    if (field(tenTapDelayGlobalMixOffset).offsetWidth || !hint.textContent.includes("0% wet")) throw new Error("Offset remained active.");
+    page("time");
+    enter(tenTapDelayTime, "170");
+    enter(tenTapDelayTapCount, "10");
+    choose(tenTapDelayDivision, "1");
+    enter(tenTapDelayTempo, "20");
+    if (field(tenTapDelayTime).offsetWidth || !hint.textContent.includes("2000 ms limit")) throw new Error("Delay limit missing.");
+    page("levels");
+    enter(tenTapDelayTapLevels[9], "-12");
+    enter(tenTapDelayTapLevels[1], "-6");
+    page("time");
+    enter(tenTapDelayTapCount, "2");
+    choose(tenTapDelayDivision, "11");
+    enter(tenTapDelayTempo, "120");
+    enter(tenTapDelayShuffle, "50");
+    enter(tenTapDelayDecay, "50");
+    page("pan");
+    choose(tenTapDelayPanShape, "0");
+    if (field(tenTapDelaySpread).offsetWidth || field(tenTapDelayPanAlpha).offsetWidth) throw new Error("Constant pan controls.");
+    enter(tenTapDelayRatio, "80");
+    page("levels");
+    if (field(tenTapDelayTapLevels[2]).offsetWidth || !tenTapDelayTapLevels[1].parentElement.textContent.includes("225 / 281.25")) {
+      throw new Error("Tap times or active levels incorrect.");
+    }
+    page("mix");
+    const applied = live ? waitForWorkletState("tentap-edit", 1) : null;
+    enter(tenTapDelayMix, "100");
+    const expected = "2,170,120,11,50,50,50,80,0,100,0,20000,1,0,0,0,-6,0,0,0,0,0,0,0,-12,0,25";
+    if (DEFAULT_PARAMETERS.tenTapDelay.join() !== expected) throw new Error("Tap settings.");
+    await checkRigRepeats(review, applied, metrics, 66, expected);
+    if (live) {
+      const { offset } = await applied;
+      const alpha = 1 - Math.exp(-2 * Math.PI * 20000 / 48000);
+      const second = 0.5 * 10 ** (-6 / 20);
+      metrics.errors = [[4800, 10800], [6000, 13500]].map(([first, next], channel) => {
+        let filtered = 0, error = 0, peak = 0;
+        for (let i = offset + 32000 + channel; i < offset + 96000; i += 2) {
+          const wet = (dry[i - 2 * first] + second * dry[i - 2 * next]) * Math.SQRT1_2;
+          filtered += alpha * (wet - filtered);
+          if (i < offset + 33000) continue;
+          peak = Math.max(peak, Math.abs(filtered));
+          error = Math.max(error, Math.abs(samples[i] - filtered));
+        }
+        if (!(error < 1e-6 && peak > 1e-4)) throw new Error("Stereo tap error " + channel + ": " + error);
+        return error;
+      });
+      metrics.bypass = await checkRigLiveBypass(review, 66);
+    } else {
+      page("time");
+      if (params.has("limit")) {
+        choose(tenTapDelayDivision, "1");
+        enter(tenTapDelayTempo, "20");
+      } else if (params.has("levels")) {
+        enter(tenTapDelayTapCount, "10");
+        page("levels");
+        if (field(tenTapDelayTapLevels[9]).value !== "-12") throw new Error("Tap 10 lost.");
+      } else if (params.has("pan")) page("pan");
+      else if (params.has("mix")) {
+        page("mix");
+        tenTapDelayGlobalMixEnabled.click();
+      } else if (params.has("free")) {
+        choose(tenTapDelayDivision, "0");
+        if (field(tenTapDelayTime).value !== "170") throw new Error("Manual interval lost.");
+      }
+    }
+    await finishRigAudioReview(review, applied, expected, 66, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runAutoSwellDelayRigReview() {
   testResult.hidden = false;
   try {
@@ -86119,6 +86263,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-tentap") {
+  void runTenTapRigReview();
 } else if (selftestMode === "rig-autoswell") {
   void runAutoSwellDelayRigReview();
 } else if (selftestMode === "rig-harmonic") {
