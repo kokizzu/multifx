@@ -5493,46 +5493,72 @@
           <p class="hint"><a href="https://line6.com/helix-stadium-models/" target="_blank" rel="noreferrer">Line 6's Stadium catalog</a> lists Poly Sustain as a mono Delay model and marks it polyphonic/DSP-intensive. The public Stadium manual does not publish static control ranges. Older Helix 3.0/3.10 notes describe Interval, Attack, Decay, FX Level, and Normal/Dry Kill/Mute All operation; those details are reference material, not a verified Stadium parameter table. This project captures an 80 ms time-domain loop and uses its existing polyphonic shifter. Mod Freq/Depth, RandDpth/RandSpeed, Auto EQ, exact Stadium ranges/defaults, and Line 6 DSP/sound parity are not implemented.</p>
         </details>
       </div>
-      <div class="effect-parameter-group" aria-label="Step Filter Delay controls">
-        <h3>Step Filter Delay · project-authored</h3>
-        <p class="hint"><a href="https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates" target="_blank" rel="noreferrer">Fender firmware v1.8.45 notes</a> add Step Filter Delay as an original Delay effect for unusual rhythms and textures. Fender publishes no model-specific controls, ranges, defaults, step count, filter topology, stereo behavior, or DSP. The controls, 16-step pattern, filtering, tempo behavior, and processing below are project-authored and do not claim Fender settings or sound parity.</p>
-        <div class="gain-controls">
+      <div class="effect-parameter-group paged-editor" id="sfd-editor" aria-label="Step Filter Delay controls">
+        <h3>Step Filter Delay</h3>
+        <p id="sfd-status" role="status"></p>
+        <div id="sfd-pattern" aria-hidden="true"></div>
+        <div class="editor-pages">
+          <button type="button" aria-controls="sfd-delay" aria-pressed="true">Delay</button>
+          <button type="button" aria-controls="sfd-clock" aria-pressed="false">Clock</button>
+          <button type="button" aria-controls="sfd-filter" aria-pressed="false">Filter</button>
+          <button type="button" aria-controls="sfd-shape" aria-pressed="false">Shape</button>
+          <button type="button" aria-controls="sfd-bank0" aria-pressed="false">1–4</button>
+          <button type="button" aria-controls="sfd-bank1" aria-pressed="false">5–8</button>
+          <button type="button" aria-controls="sfd-bank2" aria-pressed="false">9–12</button>
+          <button type="button" aria-controls="sfd-bank3" aria-pressed="false">13–16</button>
+        </div>
+        <div id="sfd-delay" class="gain-controls">
           <label class="mix-control" for="step-filter-delay-time-mode"><span>Delay timing</span><output for="step-filter-delay-time-mode">Free</output><select id="step-filter-delay-time-mode"><option value="0" selected>Free</option><option value="1">Tempo sync</option></select></label>
-          <label class="mix-control" for="step-filter-delay-time-ms"><span>Delay time</span><output for="step-filter-delay-time-ms">350 ms</output><input id="step-filter-delay-time-ms" type="range" min="1" max="2000" step="1" value="350"></label>
+          <label class="mix-control" for="step-filter-delay-time-ms"><span>Free time</span><output for="step-filter-delay-time-ms">350 ms</output><input id="step-filter-delay-time-ms" type="range" min="1" max="2000" step="1" value="350"></label>
           <label class="mix-control" for="step-filter-delay-division"><span>Delay division</span><output for="step-filter-delay-division">Quarter</output><select id="step-filter-delay-division"><option value="0">Whole</option><option value="1">Dotted half</option><option value="2">Half</option><option value="3">Dotted quarter</option><option value="4" selected>Quarter</option><option value="5">Quarter triplet</option><option value="6">Dotted eighth</option><option value="7">Eighth</option><option value="8">Eighth triplet</option><option value="9">Dotted sixteenth</option><option value="10">Sixteenth</option><option value="11">Sixteenth triplet</option><option value="12">Thirty-second</option><option value="13">Sixty-fourth</option></select></label>
+          <label class="mix-control" for="step-filter-delay-feedback"><span>Feedback</span><output for="step-filter-delay-feedback">35%</output><input id="step-filter-delay-feedback" type="range" min="0" max="95" step="1" value="35"></label>
+          <label class="mix-control" for="step-filter-delay-mix"><span>Wet mix</span><output for="step-filter-delay-mix">25%</output><input id="step-filter-delay-mix" type="range" min="0" max="100" step="1" value="25"></label>
+        </div>
+        <div id="sfd-clock" class="gain-controls" hidden>
           <label class="mix-control" for="step-filter-delay-step-mode"><span>Pattern timing</span><output for="step-filter-delay-step-mode">Tempo sync</output><select id="step-filter-delay-step-mode"><option value="0">Free rate</option><option value="1" selected>Tempo sync</option></select></label>
           <label class="mix-control" for="step-filter-delay-step-division"><span>Pattern division</span><output for="step-filter-delay-step-division">Sixteenth</output><select id="step-filter-delay-step-division"><option value="0">Whole</option><option value="1">Dotted half</option><option value="2">Half</option><option value="3">Dotted quarter</option><option value="4">Quarter</option><option value="5">Quarter triplet</option><option value="6">Dotted eighth</option><option value="7">Eighth</option><option value="8">Eighth triplet</option><option value="9">Dotted sixteenth</option><option value="10" selected>Sixteenth</option><option value="11">Sixteenth triplet</option><option value="12">Thirty-second</option><option value="13">Sixty-fourth</option></select></label>
           <label class="mix-control" for="step-filter-delay-tempo-bpm"><span>Tempo</span><output for="step-filter-delay-tempo-bpm">120 BPM</output><input id="step-filter-delay-tempo-bpm" type="range" min="30" max="300" step="1" value="120"></label>
-          <label class="mix-control" for="step-filter-delay-step-rate-hz"><span>Free pattern rate</span><output for="step-filter-delay-step-rate-hz">8.00 Hz</output><input id="step-filter-delay-step-rate-hz" type="range" min="0.05" max="60" step="0.05" value="8"></label>
-          <label class="mix-control" for="step-filter-delay-feedback"><span>Feedback</span><output for="step-filter-delay-feedback">35%</output><input id="step-filter-delay-feedback" type="range" min="0" max="95" step="1" value="35"></label>
-          <label class="mix-control" for="step-filter-delay-mix"><span>Wet mix</span><output for="step-filter-delay-mix">25%</output><input id="step-filter-delay-mix" type="range" min="0" max="100" step="1" value="25"></label>
+          <label class="mix-control" for="step-filter-delay-step-rate-hz"><span>Free rate</span><output for="step-filter-delay-step-rate-hz">8.00 Hz</output><input id="step-filter-delay-step-rate-hz" type="range" min="0.05" max="60" step="0.05" value="8"></label>
+        </div>
+        <div id="sfd-filter" class="gain-controls" hidden>
           <label class="mix-control" for="step-filter-delay-filter-mode"><span>Filter mode</span><output for="step-filter-delay-filter-mode">Low-pass</output><select id="step-filter-delay-filter-mode"><option value="0" selected>Low-pass</option><option value="1">Band-pass</option><option value="2">High-pass</option><option value="3">Notch</option></select></label>
-          <label class="mix-control" for="step-filter-delay-minimum-cutoff"><span>Minimum cutoff</span><output for="step-filter-delay-minimum-cutoff">120 Hz</output><input id="step-filter-delay-minimum-cutoff" type="range" min="20" max="18000" step="1" value="120"></label>
-          <label class="mix-control" for="step-filter-delay-maximum-cutoff"><span>Maximum cutoff</span><output for="step-filter-delay-maximum-cutoff">6,000 Hz</output><input id="step-filter-delay-maximum-cutoff" type="range" min="20" max="18000" step="1" value="6000"></label>
-          <label class="mix-control" for="step-filter-delay-resonance-q"><span>Resonance Q</span><output for="step-filter-delay-resonance-q">0.707</output><input id="step-filter-delay-resonance-q" type="range" min="0.5" max="12" step="0.01" value="0.707"></label>
+          <label class="mix-control" for="step-filter-delay-minimum-cutoff"><span>Low edge</span><output for="step-filter-delay-minimum-cutoff">120 Hz</output><input id="step-filter-delay-minimum-cutoff" type="range" min="20" max="18000" step="1" value="120"></label>
+          <label class="mix-control" for="step-filter-delay-maximum-cutoff"><span>High edge</span><output for="step-filter-delay-maximum-cutoff">6,000 Hz</output><input id="step-filter-delay-maximum-cutoff" type="range" min="20" max="18000" step="1" value="6000"></label>
+          <label class="mix-control" for="step-filter-delay-resonance-q"><span>Resonance Q</span><output for="step-filter-delay-resonance-q">0.707</output><input id="step-filter-delay-resonance-q" type="range" min="0.5" max="12" step="0.001" value="0.707"></label>
+        </div>
+        <div id="sfd-shape" class="gain-controls" hidden>
           <label class="mix-control" for="step-filter-delay-depth"><span>Pattern depth</span><output for="step-filter-delay-depth">100%</output><input id="step-filter-delay-depth" type="range" min="0" max="100" step="1" value="100"></label>
           <label class="mix-control" for="step-filter-delay-shape"><span>Step shape</span><output for="step-filter-delay-shape">15%</output><input id="step-filter-delay-shape" type="range" min="0" max="100" step="1" value="15"></label>
-          <label class="mix-control" for="step-filter-delay-smoothing"><span>Cutoff smoothing</span><output for="step-filter-delay-smoothing">4 ms</output><input id="step-filter-delay-smoothing" type="range" min="0" max="100" step="1" value="4"></label>
+          <label class="mix-control" for="step-filter-delay-smoothing"><span>Smoothing</span><output for="step-filter-delay-smoothing">4 ms</output><input id="step-filter-delay-smoothing" type="range" min="0" max="100" step="1" value="4"></label>
           <label class="mix-control" for="step-filter-delay-phase"><span>Pattern phase</span><output for="step-filter-delay-phase">0%</output><input id="step-filter-delay-phase" type="range" min="0" max="100" step="1" value="0"></label>
         </div>
-        <div class="gain-controls" aria-label="Step Filter Delay pattern steps">
+        <div id="sfd-bank0" class="gain-controls" hidden>
           <label class="mix-control" for="step-filter-delay-step-1"><span>Step 1</span><output for="step-filter-delay-step-1">0%</output><input id="step-filter-delay-step-1" data-step-filter-delay-step type="range" min="0" max="100" step="1" value="0"></label>
           <label class="mix-control" for="step-filter-delay-step-2"><span>Step 2</span><output for="step-filter-delay-step-2">72%</output><input id="step-filter-delay-step-2" data-step-filter-delay-step type="range" min="0" max="100" step="1" value="72"></label>
           <label class="mix-control" for="step-filter-delay-step-3"><span>Step 3</span><output for="step-filter-delay-step-3">18%</output><input id="step-filter-delay-step-3" data-step-filter-delay-step type="range" min="0" max="100" step="1" value="18"></label>
           <label class="mix-control" for="step-filter-delay-step-4"><span>Step 4</span><output for="step-filter-delay-step-4">88%</output><input id="step-filter-delay-step-4" data-step-filter-delay-step type="range" min="0" max="100" step="1" value="88"></label>
+        </div>
+        <div id="sfd-bank1" class="gain-controls" hidden>
           <label class="mix-control" for="step-filter-delay-step-5"><span>Step 5</span><output for="step-filter-delay-step-5">32%</output><input id="step-filter-delay-step-5" data-step-filter-delay-step type="range" min="0" max="100" step="1" value="32"></label>
           <label class="mix-control" for="step-filter-delay-step-6"><span>Step 6</span><output for="step-filter-delay-step-6">62%</output><input id="step-filter-delay-step-6" data-step-filter-delay-step type="range" min="0" max="100" step="1" value="62"></label>
           <label class="mix-control" for="step-filter-delay-step-7"><span>Step 7</span><output for="step-filter-delay-step-7">8%</output><input id="step-filter-delay-step-7" data-step-filter-delay-step type="range" min="0" max="100" step="1" value="8"></label>
           <label class="mix-control" for="step-filter-delay-step-8"><span>Step 8</span><output for="step-filter-delay-step-8">96%</output><input id="step-filter-delay-step-8" data-step-filter-delay-step type="range" min="0" max="100" step="1" value="96"></label>
+        </div>
+        <div id="sfd-bank2" class="gain-controls" hidden>
           <label class="mix-control" for="step-filter-delay-step-9"><span>Step 9</span><output for="step-filter-delay-step-9">24%</output><input id="step-filter-delay-step-9" data-step-filter-delay-step type="range" min="0" max="100" step="1" value="24"></label>
           <label class="mix-control" for="step-filter-delay-step-10"><span>Step 10</span><output for="step-filter-delay-step-10">78%</output><input id="step-filter-delay-step-10" data-step-filter-delay-step type="range" min="0" max="100" step="1" value="78"></label>
           <label class="mix-control" for="step-filter-delay-step-11"><span>Step 11</span><output for="step-filter-delay-step-11">12%</output><input id="step-filter-delay-step-11" data-step-filter-delay-step type="range" min="0" max="100" step="1" value="12"></label>
           <label class="mix-control" for="step-filter-delay-step-12"><span>Step 12</span><output for="step-filter-delay-step-12">90%</output><input id="step-filter-delay-step-12" data-step-filter-delay-step type="range" min="0" max="100" step="1" value="90"></label>
+        </div>
+        <div id="sfd-bank3" class="gain-controls" hidden>
           <label class="mix-control" for="step-filter-delay-step-13"><span>Step 13</span><output for="step-filter-delay-step-13">38%</output><input id="step-filter-delay-step-13" data-step-filter-delay-step type="range" min="0" max="100" step="1" value="38"></label>
           <label class="mix-control" for="step-filter-delay-step-14"><span>Step 14</span><output for="step-filter-delay-step-14">68%</output><input id="step-filter-delay-step-14" data-step-filter-delay-step type="range" min="0" max="100" step="1" value="68"></label>
           <label class="mix-control" for="step-filter-delay-step-15"><span>Step 15</span><output for="step-filter-delay-step-15">4%</output><input id="step-filter-delay-step-15" data-step-filter-delay-step type="range" min="0" max="100" step="1" value="4"></label>
           <label class="mix-control" for="step-filter-delay-step-16"><span>Step 16</span><output for="step-filter-delay-step-16">84%</output><input id="step-filter-delay-step-16" data-step-filter-delay-step type="range" min="0" max="100" step="1" value="84"></label>
         </div>
+        <details><summary>About this 16-step delay</summary>
+          <p class="hint"><a href="https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates" target="_blank" rel="noreferrer">Fender firmware v1.8.45 notes</a> add Step Filter Delay as an original Delay effect for unusual rhythms and textures. Fender publishes no model-specific controls, ranges, defaults, step count, filter topology, stereo behavior, or DSP. The controls, 16-step pattern, filtering, tempo behavior, and processing below are project-authored and do not claim Fender settings or sound parity.</p>
+        </details>
       </div>
       <div class="effect-parameter-group" aria-label="Volume/Pan controls">
         <h3>Volume/Pan · project-authored FM9-family controls</h3>

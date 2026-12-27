@@ -8521,6 +8521,11 @@ const stepFilterDelayShape = document.querySelector("#step-filter-delay-shape");
 const stepFilterDelaySmoothing = document.querySelector("#step-filter-delay-smoothing");
 const stepFilterDelayPhase = document.querySelector("#step-filter-delay-phase");
 const stepFilterDelaySteps = [...document.querySelectorAll("[data-step-filter-delay-step]")];
+const stepFilterDelayBars = stepFilterDelaySteps.map(() => {
+  const bar = document.createElement("span");
+  document.getElementById("sfd-pattern").append(bar);
+  return bar;
+});
 const stepFilterDelayControls = [
   stepFilterDelayTimeMode, stepFilterDelayTimeMs, stepFilterDelayDivision,
   stepFilterDelayStepMode, stepFilterDelayStepDivision, stepFilterDelayTempo,
@@ -16341,7 +16346,8 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="86"]') ? "#xvr-editor" :
     row?.querySelector('input[data-effect="87"]') ? "#ash-editor" :
     row?.querySelector('input[data-effect="90"]') ? "#pan-editor" :
-    row?.querySelector('input[data-effect="91"]') ? "#hold-editor" : null;
+    row?.querySelector('input[data-effect="91"]') ? "#hold-editor" :
+    row?.querySelector('input[data-effect="92"]') ? "#sfd-editor" : null;
   if (pagedEditor) {
     for (const control of document.querySelector(pagedEditor).querySelectorAll("select, input[type=range]")) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -16584,7 +16590,7 @@ function renderActiveRigExactValueEditors(row) {
     )}`);
     editor.title = editor.getAttribute("aria-label");
     editor.hidden = false;
-    if (control.closest("#pan-editor, #tzf-editor, #rotary-editor, #ring-editor, #slicer-editor, #step-filter-editor")) editor.disabled = control.disabled;
+    if (control.closest("#sfd-editor, #pan-editor, #tzf-editor, #rotary-editor, #ring-editor, #slicer-editor, #step-filter-editor")) editor.disabled = control.disabled;
     label.classList.add("has-exact-value");
     syncActiveRigExactValueEditor(control, editor);
   }
@@ -16776,6 +16782,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 87) showSlicerPage(document.querySelector("#ash-editor .editor-pages button"));
   if (effectIndex === 90) showSlicerPage(document.querySelector("#pan-editor .editor-pages button"));
   if (effectIndex === 91) showSlicerPage(document.querySelector("#hold-editor .editor-pages button"));
+  if (effectIndex === 92) showSlicerPage(document.querySelector("#sfd-editor .editor-pages button"));
   if (effectIndex === 22) {
     showSlicerPage(document.querySelector("#poly-pitch-editor .editor-pages button"));
     syncPolyPitchEditor();
@@ -18282,7 +18289,7 @@ function updatePolySustainOptions(event) {
   }
 }
 
-function updateStepFilterDelayOptions() {
+function updateStepFilterDelayOptions(event) {
   const values = [
     Number(stepFilterDelayTimeMs.value),
     Number(stepFilterDelayTimeMode.value),
@@ -18303,6 +18310,7 @@ function updateStepFilterDelayOptions() {
     Number(stepFilterDelayPhase.value) / 100,
     ...stepFilterDelaySteps.map((control) => Number(control.value) / 100),
   ];
+  const changed = values.some((value, index) => value !== DEFAULT_PARAMETERS.stepFilterDelay[index]);
   DEFAULT_PARAMETERS.stepFilterDelay = values;
   const show = (control, value) => {
     const output = control.parentElement.querySelector("output");
@@ -18333,9 +18341,28 @@ function updateStepFilterDelayOptions() {
   show(stepFilterDelaySmoothing, `${values[15]} ms`);
   show(stepFilterDelayPhase, `${Math.round(values[16] * 100)}%`);
   stepFilterDelaySteps.forEach((control, index) => {
-    show(control, `${Math.round(values[17 + index] * 100)}%`);
+    const height = Math.round(values[17 + index] * 100) + "%";
+    show(control, height);
+    stepFilterDelayBars[index].style.height = height;
   });
-  if (workletNode) {
+  for (const [control, disabled] of [
+    [stepFilterDelayTimeMs, values[1]], [stepFilterDelayDivision, !values[1]],
+    [stepFilterDelayStepRate, values[3]], [stepFilterDelayStepDivision, !values[3]],
+    [stepFilterDelayTempo, !values[1] && !values[3]],
+  ]) {
+    control.disabled = Boolean(disabled);
+    const field = activeRigExactValueControls.get(control);
+    if (field) field.disabled = control.disabled;
+  }
+  // Mirror StepFilterDelay::beats_per_division and the two independent clock limits.
+  const beats = [4, 3, 2, 1.5, 1, 2/3, 0.75, 0.5, 1/3, 0.375, 0.25, 1/6, 0.125, 0.0625];
+  const delay = values[1] ? 60000 * beats[values[2]] / values[4] : values[0];
+  const rate = values[3] ? values[4] / (60 * beats[values[5]]) : values[6];
+  const timing = Number(Math.min(2000, delay).toFixed(2)) + " ms · " + Number(Math.min(60, rate).toFixed(2)) + " Hz";
+  const warning = delay > 2000 || rate > 60 ? " · limited" : "";
+  document.getElementById("sfd-status").textContent = timing + warning +
+    (values[10] >= values[11] ? " · fixed cutoff at " + values[10] + " Hz" : "");
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "step-filter-delay", value: values });
   }
 }
@@ -82939,6 +82966,88 @@ async function runHoldRigReview() {
   }
 }
 
+async function runSfdRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="delay"] input[data-effect="92"]');
+    const c = stepFilterDelayControls;
+    const defaults = "350,0,4,1,120,10,8,0.35,0.25,0,120,6000,0.707,1,0.15,4,0,0,0.72,0.18,0.88,0.32,0.62,0.08,0.96,0.24,0.78,0.12,0.9,0.38,0.68,0.04,0.84";
+    if (!box || box.checked || DEFAULT_PARAMETERS.stepFilterDelay.join() !== defaults)
+      throw new Error("Step Filter Delay defaults " + DEFAULT_PARAMETERS.stepFilterDelay.join());
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="92"]').click();
+    if (!rigEditor.contains(c[0]) || document.activeElement !== c[0]) throw new Error("Missing inline Step Filter Delay.");
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, field, params } = review;
+    const fields = c.filter(control => control.type === "range").map(field);
+    const page = name => {
+      const button = rigEditor.querySelector('[aria-controls="sfd-' + name + '"]');
+      button.click();
+      if (button.offsetHeight < 44 || fields.some(f => !f || (f.offsetWidth && f.offsetHeight < 44)) ||
+          rigEditor.scrollWidth > rigEditor.clientWidth + 1) throw new Error("Step delay layout " + name);
+      for (const panel of rigEditor.querySelectorAll("#sfd-editor .gain-controls")) {
+        if (Boolean(panel.offsetWidth) !== (panel.id === "sfd-" + name)) throw new Error("Step delay page overlap.");
+      }
+    };
+    const select = (i, value) => {
+      if (c[i].disabled || !c[i].offsetWidth) throw new Error("Step delay selection " + i);
+      c[i].value = String(value);
+      c[i].dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const status = document.getElementById("sfd-status");
+    page("delay");
+    if (!c[2].disabled || !field(c[6]).disabled) throw new Error("Incorrect clock defaults.");
+    enter(c[1], "125");
+    select(0, 1);
+    select(2, 0);
+    page("clock");
+    select(3, 0);
+    enter(c[6], "5.5");
+    enter(c[5], "30");
+    if (!status.textContent.includes("2000 ms") || !field(c[1]).disabled) throw new Error("Delay limit.");
+    select(3, 1);
+    select(4, 13);
+    enter(c[5], "300");
+    if (!status.textContent.includes("60 Hz")) throw new Error("Rate limit.");
+    select(4, 10);
+    enter(c[5], "120");
+    page("filter");
+    select(9, 1);
+    enter(c[10], "300");
+    enter(c[11], "4800");
+    enter(c[12], "1.2");
+    page("shape");
+    enter(c[13], "85");
+    enter(c[14], "20");
+    enter(c[15], "8");
+    enter(c[16], "25");
+    for (let i = 0; i < 16; i++) {
+      if (!(i % 4)) page("bank" + i / 4);
+      enter(c[17 + i], String((i * 37) % 101));
+      if (stepFilterDelayBars[i].style.height !== ((i * 37) % 101) + "%") throw new Error("Stale step overview.");
+    }
+    page("delay");
+    select(2, 7);
+    enter(c[7], "22");
+    const applied = live ? waitForWorkletState("sfd-edit", 0.45) : null;
+    enter(c[8], "45");
+    const expected = "125,1,7,1,120,10,5.5,0.22,0.45,1,300,4800,1.2,0.85,0.2,8,0.25," +
+      Array.from({ length: 16 }, (_, i) => ((i * 37) % 101) / 100).join();
+    if (DEFAULT_PARAMETERS.stepFilterDelay.join() !== expected || !status.textContent.includes("250 ms · 8 Hz"))
+      throw new Error("Step delay settings " + status.textContent);
+    const metrics = {};
+    await checkDelayRigOutput(review, applied, metrics, 92, expected, 0.45);
+    if (live) metrics.bytes = effectMemory[92];
+    else page(params.has("steps") ? "bank3" : params.has("filter") ? "filter" : params.has("clock") ? "clock" : "delay");
+    await finishRigAudioReview(review, applied, expected, 92, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -88822,6 +88931,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-sfd") {
+  void runSfdRigReview();
 } else if (selftestMode === "rig-hold") {
   void runHoldRigReview();
 } else if (selftestMode === "rig-pan") {
