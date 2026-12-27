@@ -6450,6 +6450,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.module._tf_chain_set_chorus_lfo_phase(
         this.chain, Number(lfoPhaseDegrees),
       );
+      if (this.captureControl) {
+        this.port.postMessage({ type: "chorus-edit", value: [stereoWidth, globalMixOffset].join(),
+          settings: message.value, offset: this.captureOffset });
+      }
     } else if (message.type === "chorus-right-delay-width" && this.ready) {
       this.module._tf_chain_set_chorus_right_delay_width(
         this.chain, Number(message.value),

@@ -128,6 +128,10 @@ web-test-rig-small-hall: web-js-check
 web-test-rig-large-hall: web-js-check
 	$(PYTHON) scripts/web.py test-rig-large-hall
 
+.PHONY: web-test-rig-chorus
+web-test-rig-chorus: web-js-check
+	$(PYTHON) scripts/web.py test-rig-chorus
+
 .PHONY: web-test-rig-tremolo
 web-test-rig-tremolo: web-js-check
 	$(PYTHON) scripts/web.py test-rig-tremolo

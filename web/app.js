@@ -8834,6 +8834,8 @@ const primeBbdDelayControls = [
 const chorusRate = document.querySelector("#chorus-rate-hz");
 const chorusRateValue = document.querySelector("#chorus-rate-value");
 const chainLfo1Rate = document.querySelector("#chain-lfo1-rate-hz");
+const chorusSharedRate = document.getElementById("chorus-shared-rate");
+const chorusSharedValue = document.getElementById("chorus-shared-value");
 const chainLfo1RateValue = document.querySelector("#chain-lfo1-rate-value");
 const chorusTempoMode = document.querySelector("#chorus-tempo-mode");
 const chorusTempoBpm = document.querySelector("#chorus-tempo-bpm");
@@ -16175,6 +16177,15 @@ function* activeRigParameters(row) {
     yield { control: pedalCompressorSidechainSourceControl, key: "detector", kind: "choice" };
     return;
   }
+  if (row?.querySelector('input[data-effect="16"]')) {
+    for (const control of [chorusRate, chorusTempoMode, chorusTempoBpm, chorusSharedRate,
+      chorusMix, chorusGlobalMixEnabled,
+      chorusGlobalMixOffset, chorusMinimumDelay, chorusDelayRange, chorusNumberOfVoices, chorusLowCut,
+      chorusHighCut, chorusStereoWidth, chorusPhaseReverse, chorusLfoPhase, chorusRightDelayWidth]) {
+      yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
+    }
+    return;
+  }
   if (row?.querySelector('input[data-effect="15"]')) {
     for (const control of [tremoloRate, tremoloDepth, tremoloSync, tremoloBpm, tremoloDivision,
       tremoloWaveform, tremoloLfoClip, tremoloShape, tremoloDuty, tremoloDucking, tremoloStartPhase,
@@ -16593,6 +16604,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   updateEffectBrowser();
   renderActiveRigOverview();
   if (effectIndex === 15) showSlicerPage(document.querySelector("#tremolo-editor .editor-pages button"));
+  if (effectIndex === 16) showSlicerPage(document.querySelector("#chorus-editor .editor-pages button"));
   if (effectIndex === 43) showSlicerPage(document.querySelector(".formant-pages button"));
   if (effectIndex === 45) showSlicerPage(document.querySelector(".mbc-pages button"));
   if (effectIndex === 38) showSlicerPage(document.querySelector(".reverse-pages button"));
@@ -25145,6 +25157,23 @@ for (const control of [autoSwellDelayTime, autoSwellDelayFeedback,
 }
 updateAutoSwellDelay();
 
+const chorusTiming = document.getElementById("chorus-timing");
+const chorusBlend = document.getElementById("chorus-blend");
+function refreshChorusEditor() {
+  chorusRate.closest("label").hidden = chorusRate.disabled;
+  chorusTempoBpm.closest("label").hidden = chorusTempoBpm.disabled;
+  chorusSharedRate.closest("label").hidden = chorusTempoMode.value !== "lfo1";
+  const global = chorusGlobalMixEnabled.checked;
+  chorusGlobalMixOffset.closest("label").hidden = !global;
+  chorusTiming.textContent = chorusTempoMode.value === "lfo1"
+    ? "LFO1 changes affect all synced blocks in this chain."
+    : chorusTempoMode.value === "quarter" ? "Quarter note · " + chorusRateValue.value : "";
+  const offset = global ? Number(chorusGlobalMixOffset.value) : 0;
+  const wet = Math.round(Number(chorusMix.value) * 100) + offset;
+  chorusBlend.textContent = `Effective wet mix · ${Math.min(100, Math.max(0, wet))}%`;
+}
+refreshChorusEditor();
+
 function updateChorus() {
   const minimumDelayMs = Number(chorusMinimumDelay.value);
   const delayRangeMs = Number(chorusDelayRange.value);
@@ -25201,6 +25230,7 @@ function updateChorus() {
   chorusLfoPhaseValue.value = `${Math.round(lfoPhaseDegrees)}°`;
   chorusRightDelayWidth.value = String(rightDelayWidthPercent);
   chorusRightDelayWidthValue.value = `${Math.round(rightDelayWidthPercent)}%`;
+  refreshChorusEditor();
   if (workletNode) {
     workletNode.port.postMessage({
       type: "chorus",
@@ -25220,10 +25250,21 @@ function updateChainLfo1Rate() {
   chainLfo1Rate.value = String(rateHz);
   chainLfo1RateValue.value = `${rateHz.toFixed(2)} Hz`;
   DEFAULT_PARAMETERS.lfo1RateHz = rateHz;
+  chorusSharedRate.value = chainLfo1Rate.value;
+  chorusSharedValue.value = chainLfo1RateValue.value;
+  const exact = activeRigExactValueControls.get(chorusSharedRate);
+  if (exact) syncActiveRigExactValueEditor(chorusSharedRate, exact);
   if (workletNode) {
     workletNode.port.postMessage({ type: "lfo1-rate", value: rateHz });
   }
   if (chorusTempoMode.value === "lfo1") updateChorus();
+}
+
+for (const event of ["input", "change"]) {
+  chorusSharedRate.addEventListener(event, () => {
+    chainLfo1Rate.value = chorusSharedRate.value;
+    updateChainLfo1Rate();
+  });
 }
 
 for (const control of [chainLfo1Rate]) {
@@ -79393,6 +79434,105 @@ async function runHighGainRigReview() {
   }
 }
 
+async function runChorusRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="modulation"] input[data-effect="16"]');
+    if (!box || box.checked) throw new Error("Chorus must start bypassed.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="16"]').click();
+    const fields = [chorusRate, chorusTempoBpm, chorusMix, chorusGlobalMixOffset, chorusMinimumDelay,
+      chorusDelayRange, chorusNumberOfVoices, chorusLowCut, chorusHighCut, chorusStereoWidth,
+      chorusLfoPhase, chorusRightDelayWidth].map(control => activeRigExactValueControls.get(control));
+    if (!rigEditor.contains(chorusRate) || document.activeElement !== chorusRate ||
+        fields.some(field => !field?.getAttribute("aria-label")) ||
+        fields.map(field => field.value).join() !== "0.8,120,30,0,8,14,1,0,0,100,180,0" ||
+        fields[1].offsetWidth || fields[3].offsetWidth) throw new Error("Missing Chorus editor or wrong defaults.");
+    const review = await startIsolatedRigReview(box);
+    const { live, params, enter, counts, inputCounts, samples, dry } = review;
+    const choose = (control, value) => {
+      if (!control.offsetWidth || control.disabled) throw new Error("Unavailable " + control.id);
+      control.value = value;
+      control.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const page = id => {
+      rigEditor.querySelector('[aria-controls="chorus-' + id + '"]').click();
+      if (rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+          fields.some(field => field.offsetWidth && field.offsetHeight < 44)) throw new Error("Chorus layout failed.");
+    };
+    enter(chorusRate, "1.25");
+    choose(chorusTempoMode, "quarter");
+    enter(chorusTempoBpm, "150");
+    if (fields[0].offsetWidth || !chorusTiming.textContent.includes("2.50 Hz")) throw new Error("Quarter rate failed.");
+    choose(chorusTempoMode, "lfo1");
+    if (fields[0].offsetWidth || fields[1].offsetWidth || !chorusTiming.textContent.includes("LFO1")) throw new Error("Shared rate failed.");
+    const shared = document.getElementById("chorus-shared-rate");
+    if (!shared?.offsetWidth || !review.field(shared)?.offsetWidth) throw new Error("No inline shared rate.");
+    enter(shared, "1.37");
+    if (chainLfo1Rate.value !== "1.37" || DEFAULT_PARAMETERS.lfo1RateHz !== 1.37 ||
+        chorusRateValue.value !== "1.37 Hz · LFO1") throw new Error("Shared clock diverged.");
+    fields.push(review.field(shared));
+    choose(chorusTempoMode, "free");
+    if (fields[0].value !== "1.25") throw new Error("Free rate lost.");
+    choose(chorusTempoMode, "quarter");
+    enter(chorusMix, "35");
+    chorusGlobalMixEnabled.click();
+    enter(chorusGlobalMixOffset, "-45");
+    if (!chorusBlend.textContent.includes("0%")) throw new Error("Mix floor failed.");
+    page("delay");
+    enter(chorusMinimumDelay, "6");
+    enter(chorusDelayRange, "16");
+    enter(chorusNumberOfVoices, "3");
+    page("tone");
+    enter(chorusLowCut, "120");
+    enter(chorusHighCut, "8000");
+    enter(chorusLowCut, "0");
+    enter(chorusHighCut, "0");
+    page("stereo");
+    choose(chorusPhaseReverse, "2");
+    enter(chorusLfoPhase, "90");
+    enter(chorusRightDelayWidth, "25");
+    const mono = live ? waitForWorkletState("chorus-edit", "0,-0.45") : null;
+    enter(chorusStereoWidth, "0");
+    if (live) {
+      const start = (await mono).offset + 4096;
+      await waitForCapture(counts, start + 4096);
+      await waitForCapture(inputCounts, start + 4096);
+      for (let i = start; i < start + 4096; i += 2) {
+        const mid = (dry[i] + dry[i + 1]) / 2;
+        if (!(Math.abs(samples[i] - mid) < 1e-5 && samples[i] === samples[i + 1])) throw new Error("Post-mix mono fold failed.");
+      }
+    }
+    enter(chorusStereoWidth, "125");
+    page("rate");
+    const applied = live ? waitForWorkletState("chorus-edit", "1.25,0.15") : null;
+    enter(chorusGlobalMixOffset, "15");
+    const expected = "1.25,14,8,0.35,1,150,3,0,0,1.25,2,1,0.15,0,90";
+    if (!chorusBlend.textContent.includes("50%") || DEFAULT_PARAMETERS.chorusRightDelayWidthPercent !== 25) throw new Error("Effective mix or width failed.");
+    if (live) {
+      const start = (await applied).offset + 4096;
+      await waitForCapture(counts, start + 4096);
+      await waitForCapture(inputCounts, start + 4096);
+      for (const channel of [0, 1]) {
+        let difference = 0;
+        for (let i = start + channel; i < start + 4096; i += 2) {
+          const wideDry = dry[i] + 0.125 * (dry[i] - dry[i ^ 1]);
+          difference = Math.max(difference, Math.abs(samples[i] - wideDry));
+        }
+        if (!(difference > 1e-5)) throw new Error("Missing chorus wet signal.");
+      }
+    } else {
+      if (params.has("shared")) choose(chorusTempoMode, "lfo1");
+      for (const id of ["delay", "tone", "stereo"]) if (params.has(id)) page(id);
+    }
+    await finishRigAudioReview(review, applied, expected, 16, fields);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTremoloRigReview() {
   testResult.hidden = false;
   try {
@@ -79731,7 +79871,7 @@ async function runInlineRigReview() {
       if (!enabled) check(id).click();
       mapped++;
     }
-    if (mapped < 50) throw new Error("Missing mapped editor coverage.");
+    if (mapped < 51) throw new Error("Missing mapped editor coverage.");
     for (const id of [123, 126]) if (!check(id).checked) check(id).click();
     block(126).click();
     const dock = document.querySelector("#rig-editor");
@@ -82447,6 +82587,8 @@ if (selftestMode === "practice-position") {
   });
 } else if (selftestMode === "rig-high-gain") {
   void runHighGainRigReview();
+} else if (selftestMode === "rig-chorus") {
+  void runChorusRigReview();
 } else if (selftestMode === "rig-tremolo") {
   void runTremoloRigReview();
 } else if (selftestMode === "rig-soft-drive") {

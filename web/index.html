@@ -3805,76 +3805,111 @@
         </div>
         <p class="hint">One sample-aligned phase clock advances once per audio block and continues while routed effects are bypassed. Chorus and Manual Through-Zero Flanger can opt in separately. Rate is shared by this processing chain, defaults to 0.8 Hz, and is not stored per preset. Project-authored behavior; it does not claim Fractal DSP, waveform, or preset parity. Tempo sync remains a separate control.</p>
       </div>
-      <div class="gain-controls" aria-label="Chorus controls">
-        <label class="mix-control" for="chorus-rate-hz">
-          <span>Chorus rate</span><output id="chorus-rate-value" for="chorus-rate-hz">0.80 Hz</output>
-          <input id="chorus-rate-hz" type="range" min="0.05" max="8" step="0.05" value="0.8">
-        </label>
-        <label class="mix-control" for="chorus-tempo-mode">
-          <span>Rate mode</span>
-          <select id="chorus-tempo-mode"><option value="free" selected>Free Hz</option><option value="quarter">Quarter note sync</option><option value="lfo1">Shared LFO1</option></select>
-        </label>
-        <label class="mix-control" for="chorus-tempo-bpm">
-          <span>Tempo</span><output id="chorus-tempo-bpm-value" for="chorus-tempo-bpm">120 BPM</output>
-          <input id="chorus-tempo-bpm" type="range" min="20" max="300" step="1" value="120" disabled>
-        </label>
-        <label class="mix-control" for="chorus-minimum-delay-ms">
-          <span>Minimum Delay</span><output id="chorus-minimum-delay-value" for="chorus-minimum-delay-ms">8.0 ms</output>
-          <input id="chorus-minimum-delay-ms" type="range" min="0.1" max="50" step="0.1" value="8">
-        </label>
-        <label class="mix-control" for="chorus-delay-range-ms">
-          <span>Delay Range</span><output id="chorus-delay-range-value" for="chorus-delay-range-ms">14.0 ms</output>
-          <input id="chorus-delay-range-ms" type="range" min="1" max="40" step="0.1" value="14">
-        </label>
-        <label class="mix-control" for="chorus-mix">
-          <span>Chorus wet mix</span><output id="chorus-mix-value" for="chorus-mix">30%</output>
-          <input id="chorus-mix" type="range" min="0" max="1" step="0.01" value="0.3">
-        </label>
-        <label class="mix-control" for="chorus-global-mix-enabled">
-          <span>Global Mix opt-in · Chorus ID 16</span>
-          <input id="chorus-global-mix-enabled" type="checkbox">
-        </label>
-        <label class="mix-control" for="chorus-global-mix-offset">
-          <span>Project Global Effects Mix offset</span>
-          <output id="chorus-global-mix-offset-value" for="chorus-global-mix-offset">0 pp</output>
-          <input id="chorus-global-mix-offset" type="range" min="-50" max="50" step="1" value="0">
-        </label>
-        <label class="mix-control" for="chorus-number-of-voices">
-          <span>Number of voices · project-authored</span><output id="chorus-number-of-voices-value" for="chorus-number-of-voices">1</output>
-          <input id="chorus-number-of-voices" type="range" min="1" max="8" step="1" value="1">
-        </label>
-        <label class="mix-control" for="chorus-low-cut-hz">
-          <span>Low Cut · project range</span><output id="chorus-low-cut-value" for="chorus-low-cut-hz">Off</output>
-          <input id="chorus-low-cut-hz" type="range" min="0" max="1200" step="10" value="0">
-        </label>
-        <label class="mix-control" for="chorus-high-cut-hz">
-          <span>High Cut · project range</span><output id="chorus-high-cut-value" for="chorus-high-cut-hz">Off</output>
-          <input id="chorus-high-cut-hz" type="range" min="0" max="20000" step="100" value="0">
-        </label>
-        <label class="mix-control" for="chorus-stereo-width">
-          <span>Stereo Width · project range</span><output id="chorus-stereo-width-value" for="chorus-stereo-width">100%</output>
-          <input id="chorus-stereo-width" type="range" min="0" max="2" step="0.01" value="1">
-        </label>
-        <label class="mix-control" for="chorus-phase-reverse">
-          <span>Wet Phase Reverse · project mapping</span>
-          <select id="chorus-phase-reverse">
-            <option value="0" selected>None</option>
-            <option value="1">Left</option>
-            <option value="2">Right</option>
-            <option value="3">Both</option>
-          </select>
-        </label>
-        <label class="mix-control" for="chorus-lfo-phase-degrees">
-          <span>LFO Phase · project-authored stereo separation</span>
-          <output id="chorus-lfo-phase-value" for="chorus-lfo-phase-degrees">180°</output>
-          <input id="chorus-lfo-phase-degrees" type="range" min="0" max="180" step="1" value="180">
-        </label>
-        <label class="mix-control" for="chorus-right-delay-width-percent">
-          <span>Right Delay Width · project-authored</span><output id="chorus-right-delay-width-value" for="chorus-right-delay-width-percent">0%</output>
-          <input id="chorus-right-delay-width-percent" type="range" min="0" max="100" step="1" value="0">
-        </label>
-      </div>
-      <p class="hint">Project-authored controls: Minimum Delay 0.1–50 ms and Delay Range 1–40 ms (defaults 8/14 ms, preserving the previous 15±7 ms sweep); 1–8 voices defaults to 1, and higher counts average additional phase-spread delay voices. Quarter-note tempo uses BPM ÷ 60 Hz (120 BPM = 2 Hz); Free Hz restores the manual rate. Shared LFO1 routes Chorus to the chain-level 0.05–8 Hz phase clock. Low Cut (0–1,200 Hz) and High Cut (0–20 kHz) default Off; Stereo Width (0–200%) defaults to 100% and is ignored in mono. The Tone Master Pro guide names both cuts for Mono and Stereo Chorus and Width for Stereo Chorus, but publishes no ranges or defaults. Fractal's November 2026 Blocks Guide lists Phase Reverse choices for the left, right, or both effect channels, LFO Phase separation from 0° to 180°, and a Chorus Width control. This project-authored LFO Phase defaults to 180° to preserve opposite-phase stereo movement; intermediate values smoothly change the right-channel modulation without per-sample trigonometry or extra audio buffers. Right Delay Width defaults to 0% to preserve the current signal; it linearly moves the right-channel base delay toward 1 ms over 0–100%, while retaining LFO modulation. The source gives no default, interpolation law, or exact firmware applicability; the linear mapping is a project choice, not a settings or sound match. The project Phase Reverse applies the selected polarity to the wet signal before wet/dry mixing and defaults to None. The sum of Minimum Delay and Delay Range can reach 90 ms. Shared LFO1 is a project-authored chain feature, not a Fractal DSP or preset-parity claim. The project Global Effects Mix offset is an optional additive percentage-point adjustment (−50 to +50 pp, default 0) and affects Chorus only when the per-block opt-in is checked. Fractal documents an opt-in Global Mix offset but not its exact equation; this project interpretation is not a settings or sound match.</p>
+      <section id="chorus-editor" class="effect-parameter-group paged-editor" aria-labelledby="chorus-title">
+        <h3 id="chorus-title">Chorus</h3>
+        <div class="editor-pages" role="group" aria-label="Chorus parameters">
+          <button type="button" class="button" aria-controls="chorus-rate" aria-pressed="true">Rate</button>
+          <button type="button" class="button" aria-controls="chorus-delay" aria-pressed="false">Delay</button>
+          <button type="button" class="button" aria-controls="chorus-tone" aria-pressed="false">Tone</button>
+          <button type="button" class="button" aria-controls="chorus-stereo" aria-pressed="false">Stereo</button>
+        </div>
+        <div id="chorus-rate">
+          <div class="gain-controls">
+            <label class="mix-control" for="chorus-tempo-mode">
+              <span>Rate mode</span>
+              <select id="chorus-tempo-mode"><option value="free" selected>Free Hz</option><option value="quarter">Quarter note sync</option><option value="lfo1">Shared LFO1</option></select>
+            </label>
+            <label class="mix-control" for="chorus-rate-hz">
+              <span>Rate</span><output id="chorus-rate-value" for="chorus-rate-hz">0.80 Hz</output>
+              <input id="chorus-rate-hz" type="range" min="0.05" max="8" step="0.05" value="0.8">
+            </label>
+            <label class="mix-control" for="chorus-tempo-bpm">
+              <span>Tempo</span><output id="chorus-tempo-bpm-value" for="chorus-tempo-bpm">120 BPM</output>
+              <input id="chorus-tempo-bpm" type="range" min="20" max="300" step="1" value="120" disabled>
+            </label>
+            <label class="mix-control" for="chorus-shared-rate" hidden>
+              <span>Chain LFO1</span><output id="chorus-shared-value" for="chorus-shared-rate">0.80 Hz</output>
+              <input id="chorus-shared-rate" type="range" min="0.05" max="8" step="0.01" value="0.8">
+            </label>
+            <label class="mix-control" for="chorus-mix">
+              <span>Wet mix</span><output id="chorus-mix-value" for="chorus-mix">30%</output>
+              <input id="chorus-mix" data-exact-scale="100" type="range" min="0" max="1" step="0.01" value="0.3">
+            </label>
+            <label class="toggle-control" for="chorus-global-mix-enabled">
+              <span>Apply Global Mix</span>
+              <input id="chorus-global-mix-enabled" type="checkbox">
+            </label>
+            <label class="mix-control" for="chorus-global-mix-offset">
+              <span>Mix offset</span>
+              <output id="chorus-global-mix-offset-value" for="chorus-global-mix-offset">0 pp</output>
+              <input id="chorus-global-mix-offset" type="range" min="-50" max="50" step="1" value="0">
+            </label>
+          </div>
+          <p id="chorus-timing" class="hint"></p>
+          <p id="chorus-blend" class="hint" aria-live="polite"></p>
+        </div>
+        <div id="chorus-delay" hidden>
+          <div class="gain-controls">
+            <label class="mix-control" for="chorus-minimum-delay-ms">
+              <span>Minimum Delay</span><output id="chorus-minimum-delay-value" for="chorus-minimum-delay-ms">8.0 ms</output>
+              <input id="chorus-minimum-delay-ms" type="range" min="0.1" max="50" step="0.1" value="8">
+            </label>
+            <label class="mix-control" for="chorus-delay-range-ms">
+              <span>Delay Range</span><output id="chorus-delay-range-value" for="chorus-delay-range-ms">14.0 ms</output>
+              <input id="chorus-delay-range-ms" type="range" min="1" max="40" step="0.1" value="14">
+            </label>
+            <label class="mix-control" for="chorus-number-of-voices">
+              <span>Voices</span><output id="chorus-number-of-voices-value" for="chorus-number-of-voices">1</output>
+              <input id="chorus-number-of-voices" type="range" min="1" max="8" step="1" value="1">
+            </label>
+          </div>
+          <p class="hint">Delay Range sets the sweep above Minimum Delay. More voices spread the sweep across different phases.</p>
+        </div>
+        <div id="chorus-tone" hidden>
+          <div class="gain-controls">
+            <label class="mix-control" for="chorus-low-cut-hz">
+              <span>Low Cut</span><output id="chorus-low-cut-value" for="chorus-low-cut-hz">Off</output>
+              <input id="chorus-low-cut-hz" type="range" min="0" max="1200" step="10" value="0">
+            </label>
+            <label class="mix-control" for="chorus-high-cut-hz">
+              <span>High Cut</span><output id="chorus-high-cut-value" for="chorus-high-cut-hz">Off</output>
+              <input id="chorus-high-cut-hz" type="range" min="0" max="20000" step="100" value="0">
+            </label>
+          </div>
+          <p class="hint">Both cuts filter the combined signal, even at 0% wet. Set either to zero to turn it off.</p>
+        </div>
+        <div id="chorus-stereo" hidden>
+          <div class="gain-controls">
+            <label class="mix-control" for="chorus-stereo-width">
+              <span>Stereo Width</span><output id="chorus-stereo-width-value" for="chorus-stereo-width">100%</output>
+              <input id="chorus-stereo-width" data-exact-scale="100" type="range" min="0" max="2" step="0.01" value="1">
+            </label>
+            <label class="mix-control" for="chorus-phase-reverse">
+              <span>Wet Phase Reverse</span>
+              <select id="chorus-phase-reverse">
+                <option value="0" selected>None</option>
+                <option value="1">Left</option>
+                <option value="2">Right</option>
+                <option value="3">Both</option>
+              </select>
+            </label>
+            <label class="mix-control" for="chorus-lfo-phase-degrees">
+              <span>LFO Phase</span>
+              <output id="chorus-lfo-phase-value" for="chorus-lfo-phase-degrees">180°</output>
+              <input id="chorus-lfo-phase-degrees" type="range" min="0" max="180" step="1" value="180">
+            </label>
+            <label class="mix-control" for="chorus-right-delay-width-percent">
+              <span>Right Delay Width</span><output id="chorus-right-delay-width-value" for="chorus-right-delay-width-percent">0%</output>
+              <input id="chorus-right-delay-width-percent" type="range" min="0" max="100" step="1" value="0">
+            </label>
+          </div>
+          <p class="hint">Stereo Width affects the whole blend. 0% folds to mono. Right Delay Width moves the right base delay toward 1 ms.</p>
+        </div>
+        <details>
+          <summary>Control ranges and model references</summary>
+          <p class="hint">Project-authored controls: Minimum Delay 0.1–50 ms and Delay Range 1–40 ms (defaults 8/14 ms, preserving the previous 15±7 ms sweep); 1–8 voices defaults to 1, and higher counts average additional phase-spread delay voices. Quarter-note tempo uses BPM ÷ 60 Hz (120 BPM = 2 Hz); Free Hz restores the manual rate. Shared LFO1 routes Chorus to the chain-level 0.05–8 Hz phase clock. Low Cut (0–1,200 Hz) and High Cut (0–20 kHz) default Off; Stereo Width (0–200%) defaults to 100% and is ignored in mono. The Tone Master Pro guide names both cuts for Mono and Stereo Chorus and Width for Stereo Chorus, but publishes no ranges or defaults. Fractal's November 2026 Blocks Guide lists Phase Reverse choices for the left, right, or both effect channels, LFO Phase separation from 0° to 180°, and a Chorus Width control. This project-authored LFO Phase defaults to 180° to preserve opposite-phase stereo movement; intermediate values smoothly change the right-channel modulation without per-sample trigonometry or extra audio buffers. Right Delay Width defaults to 0% to preserve the current signal; it linearly moves the right-channel base delay toward 1 ms over 0–100%, while retaining LFO modulation. The source gives no default, interpolation law, or exact firmware applicability; the linear mapping is a project choice, not a settings or sound match. The project Phase Reverse applies the selected polarity to the wet signal before wet/dry mixing and defaults to None. The sum of Minimum Delay and Delay Range can reach 90 ms. Shared LFO1 is a project-authored chain feature, not a Fractal DSP or preset-parity claim. The project Global Effects Mix offset is an optional additive percentage-point adjustment (−50 to +50 pp, default 0) and affects Chorus only when the per-block opt-in is checked. Fractal documents an opt-in Global Mix offset but not its exact equation; this project interpretation is not a settings or sound match.</p>
+        </details>
+      </section>
       <div class="gain-controls" aria-label="Dimension Chorus controls">
         <h3>Dimension W control analogue · project-authored DSP</h3>
         <label class="mix-control" for="dimension-chorus-version">
