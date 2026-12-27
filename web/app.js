@@ -16172,6 +16172,12 @@ function* activeRigParameters(row) {
     yield { control: pedalCompressorSidechainSourceControl, key: "detector", kind: "choice" };
     return;
   }
+  if (row?.querySelector('input[data-effect="44"]')) {
+    for (const control of [harmonicResonatorRoot, harmonicResonatorDecay, harmonicResonatorBrightness, harmonicResonatorMix]) {
+      yield { control, key: control.id, kind: "range" };
+    }
+    return;
+  }
   if (row?.querySelector('input[data-effect="43"]')) {
     for (const control of document.querySelectorAll('#formant-editor input[type=range], #formant-editor select')) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -16469,6 +16475,7 @@ activeRigEffects?.addEventListener("click", (event) => {
     if (parent instanceof HTMLDetailsElement) parent.open = true;
   }
   if (effectIndex === 33 || effectIndex === 35 || effectIndex === 36 ||
+      parameterControl === harmonicResonatorRoot ||
       parameterControl === formantFilterMode ||
       parameterControl === dattorroReverbControls.mode || parameterControl === chamberReverbControls.mixPercent ||
       parameterControl === spectralReverbControls.decaySeconds || parameterControl === notchFilterFrequency ||
@@ -78973,6 +78980,85 @@ async function runSpectralRigReview() {
   }
 }
 
+async function runResonatorRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="resonator"] input[data-effect="44"]');
+    if (!box || box.checked) throw new Error("Expected Harmonic Resonator bypassed.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="44"]').click();
+    const panel = harmonicResonatorRoot.closest(".effect-parameter-group");
+    const ranges = [...panel.querySelectorAll('input[type="range"]')];
+    const fields = ranges.map(range => activeRigExactValueControls.get(range));
+    if (fields.length !== 4 || fields.some(field => !field || field.hidden || !field.getAttribute("aria-label"))) {
+      throw new Error("Harmonic Resonator missing exact fields.");
+    }
+    if (document.activeElement !== harmonicResonatorRoot ||
+        fields.map(field => field.value).join() !== "110,1.2,55,50" ||
+        DEFAULT_PARAMETERS.harmonicResonator.join() !== "110,1.2,0.55,0.5") throw new Error("Resonator defaults or focus changed.");
+    const field = control => activeRigExactValueControls.get(control);
+    const enter = (control, value) => {
+      const input = field(control);
+      if (input.disabled || !input.offsetWidth) throw new Error("Unavailable " + control.id);
+      input.value = value;
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    };
+    const params = new URLSearchParams(location.search);
+    const live = params.has("review");
+    const counts = new Int32Array(new SharedArrayBuffer(8));
+    const samples = new Float32Array(new SharedArrayBuffer(48000 * 2 * 4 * 4));
+    if (live) {
+      const response = await fetch("/testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav");
+      if (!response.ok) throw new Error("Missing stereo DI.");
+      await loadFile(new File([await response.arrayBuffer()], "resonator.wav"),
+        { captureBuffer: samples.buffer, captureControl: counts.buffer });
+      await startPlayback({ beforeSourceScheduled: () => waitForBrowserSmokeCaptureReset(counts) });
+      await waitForCapture(counts, 48000);
+    }
+    const source = activeSource;
+    const node = workletNode;
+    harmonicResonatorRoot.value = "820";
+    harmonicResonatorRoot.dispatchEvent(new Event("input", { bubbles: true }));
+    if (fields[0].value !== "820") throw new Error("Slider and field disagree.");
+    enter(harmonicResonatorRoot, "713");
+    enter(harmonicResonatorDecay, "6.25");
+    enter(harmonicResonatorBrightness, "64");
+    const applied = live ? waitForWorkletState("resonator-edit", 0.72) : null;
+    enter(harmonicResonatorMix, "72");
+    const expected = "713,6.25,0.64,0.72";
+    if (DEFAULT_PARAMETERS.harmonicResonator.join() !== expected ||
+        harmonicResonatorRootValue.value !== "713 Hz" || harmonicResonatorDecayValue.value !== "6.25 s" ||
+        harmonicResonatorBrightnessValue.value !== "64%" ||
+        harmonicResonatorMixValue.value !== "72%") throw new Error("Resonator units changed.");
+    if (panel.scrollWidth > panel.clientWidth + 1 || fields.some(input => input.offsetHeight < 44 ||
+        input.getBoundingClientRect().right > panel.getBoundingClientRect().right)) {
+      throw new Error("Resonator controls too small or clipped.");
+    }
+    let offset = null;
+    if (live) {
+      const ack = await applied;
+      offset = ack.offset;
+      if (ack.settings.join() !== expected || offset < 2048 || offset % 256) throw new Error("WASM edit missed.");
+      await waitForCapture(counts, offset + 2048);
+      if (!source || activeSource !== source || workletNode !== node) throw new Error("Playback restarted.");
+      for (let i = offset - 2048; i < offset + 2048; i += 256) {
+        let energy = 0;
+        for (let j = i; j < i + 256; j++) energy += samples[j] ** 2;
+        if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Invalid resonator block.");
+      }
+      stopButton.click();
+      activeRigEffects.querySelector('[data-bypass-effect="44"]').click();
+      if (fields.some(input => !input.hidden)) throw new Error("Bypass left fields visible.");
+    }
+    testResult.textContent = JSON.stringify({ expected, offset });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runNotchRigReview() {
   testResult.hidden = false;
   try {
@@ -81033,6 +81119,8 @@ if (selftestMode === "practice-position") {
   void runDattorroRigReview();
 } else if (selftestMode === "rig-spectral") {
   void runSpectralRigReview();
+} else if (selftestMode === "rig-resonator") {
+  void runResonatorRigReview();
 } else if (selftestMode === "rig-notch") {
   void runNotchRigReview();
 } else if (selftestMode === "rig-step-filter") {

@@ -6185,6 +6185,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       }
     } else if (message.type === "harmonic-resonator" && this.ready) {
       this.module._tf_chain_set_harmonic_resonator(this.chain, ...message.value);
+      if (this.captureControl) {
+        this.port.postMessage({ type: "resonator-edit", value: message.value[3],
+          settings: message.value, offset: this.captureOffset });
+      }
     } else if (message.type === "multiband-compressor" && this.ready) {
       this.configureMultiband(message.value);
     } else if (message.type === "bit-crusher" && this.ready) {

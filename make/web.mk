@@ -92,6 +92,10 @@ web-test-rig-dattorro: web-js-check
 web-test-rig-formant: web-js-check
 	$(PYTHON) scripts/web.py test-rig-formant
 
+.PHONY: web-test-rig-resonator
+web-test-rig-resonator: web-js-check
+	$(PYTHON) scripts/web.py test-rig-resonator
+
 .PHONY: web-test-rig-swell
 web-test-rig-swell: web-js-check
 	$(PYTHON) scripts/web.py test-rig-swell
