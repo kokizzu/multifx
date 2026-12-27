@@ -6492,6 +6492,11 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       );
     } else if (message.type === "dimension-chorus" && this.ready) {
       this.module._tf_chain_set_dimension_chorus(this.chain, ...message.value);
+      if (this.captureControl) {
+        this.port.postMessage({ type: "dimension-edit", value: message.value[2], settings: message.value, offset: this.captureOffset });
+        const mode = 10 * message.value[0] + message.value[1];
+        this.port.postMessage({ type: "dimension-mode", value: mode, settings: message.value, offset: this.captureOffset });
+      }
     } else if (message.type === "tone-master-pro-3d-chorus" && this.ready) {
       this.module._tf_chain_set_tone_master_pro_3d_chorus(
         this.chain, message.value,

@@ -455,7 +455,12 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .delay-editor .mix-control:has(select) { grid-template-columns: minmax(0, 1fr); }
 .delay-editor select { padding: 0 6px; }
 #poly-pitch-editor [hidden] { display: none; }
-:is(#room-editor, #hall-editor, #plate-editor, #spring-editor, #filtered-editor, #sweep-editor) .gain-controls { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+:is(#room-editor, #hall-editor, #plate-editor, #spring-editor, #filtered-editor, #sweep-editor, #dimension-editor) .gain-controls { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+#dimension-editor [role="group"] { display: grid; gap: 4px; margin-bottom: 10px; }
+#dimension-versions { grid-template-columns: repeat(2, 1fr); }
+#dimension-modes { grid-template-columns: repeat(5, 1fr); }
+#dimension-editor button { padding: 0 2px; font-size: .9rem; }
+#dimension-editor button[aria-pressed="true"] { background: #6ad7bd; color: #071c18; font-weight: 750; }
 #sweep-sync { align-self: center; }
 #sweep-speed { color: #87e6ce; }
 #filtered-duration:not([hidden]) { display: block; margin-top: 8px; color: #87e6ce; }

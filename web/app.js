@@ -16315,6 +16315,12 @@ function* activeRigParameters(row) {
     }
     return;
   }
+  if (row?.querySelector('input[data-effect="47"]')) {
+    yield { control: document.querySelector("#dimension-versions button"), key: "version", kind: "choice" };
+    yield { control: dimensionChorusMix, key: dimensionChorusMix.id };
+    yield { control: dimensionChorusLevel, key: dimensionChorusLevel.id };
+    return;
+  }
   if (row?.querySelector('input[data-effect="42"]')) {
     for (const control of document.querySelectorAll('#sweep-editor input[type="range"], #sweep-editor select')) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -25415,17 +25421,46 @@ for (const control of [chorusRate, chorusTempoMode, chorusTempoBpm,
   control.addEventListener("change", updateChorus);
 }
 
-function updateDimensionChorus() {
+function dimensionSwitches(select, group, prefix) {
+  return [...select.options].map(option => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "button";
+    button.textContent = prefix + option.text;
+    button.setAttribute("aria-pressed", String(option.selected));
+    button.addEventListener("click", () => {
+      if (option.selected) return;
+      select.value = option.value;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    group.append(button);
+    return { button, option };
+  });
+}
+const dimensionButtons = [
+  ...dimensionSwitches(dimensionChorusVersion, document.getElementById("dimension-versions"), "Version "),
+  ...dimensionSwitches(dimensionChorusMode, document.getElementById("dimension-modes"), ""),
+];
+
+function updateDimensionChorus(event) {
   const values = [
     Number(dimensionChorusVersion.value),
     Number(dimensionChorusMode.value),
     Number(dimensionChorusMix.value) / 100,
     Number(dimensionChorusLevel.value),
   ];
+  for (const { button, option } of dimensionButtons) {
+    button.setAttribute("aria-pressed", String(option.selected));
+  }
+  for (const control of [dimensionChorusMix, dimensionChorusLevel]) {
+    const field = activeRigExactValueControls.get(control);
+    if (field) syncActiveRigExactValueEditor(control, field);
+  }
+  const changed = values.some((value, index) => value !== DEFAULT_PARAMETERS.dimensionChorus[index]);
   DEFAULT_PARAMETERS.dimensionChorus = values;
   dimensionChorusMixValue.value = `${Math.round(Number(dimensionChorusMix.value))}%`;
   dimensionChorusLevelValue.value = `${Number(dimensionChorusLevel.value).toFixed(1)} dB`;
-  if (workletNode) {
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "dimension-chorus", value: values });
   }
 }
@@ -79893,6 +79928,65 @@ async function checkRigRepeats(review, repeats, metrics, id, target) {
   }
 }
 
+async function runDimensionRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="modulation"] input[data-effect="47"]');
+    const defaults = "0,0,0.5,0";
+    if (!box || box.checked || DEFAULT_PARAMETERS.dimensionChorus.join() !== defaults) throw new Error("Dimension defaults changed.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="47"]').click();
+    const versions = [...rigEditor.querySelectorAll("#dimension-versions button")];
+    const modes = [...rigEditor.querySelectorAll("#dimension-modes button")];
+    if (versions.length !== 2 || document.activeElement !== versions[0] ||
+        modes.map(button => button.textContent).join() !== "1,2,3,4,1+2,1+3,1+4,2+3,2+4,3+4") {
+      throw new Error("Missing inline Dimension switches.");
+    }
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, field, params } = review;
+    const fields = [dimensionChorusMix, dimensionChorusLevel].map(field);
+    if (rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+        [...versions, ...modes, ...fields].some(button => button.offsetWidth < 44 || button.offsetHeight < 44)) {
+      throw new Error("Dimension switch layout failed.");
+    }
+    const { applied, expected, metrics } = await checkRigDryMix(review, 47, dimensionChorusMix, "dimension-edit", defaults, 2);
+    enter(dimensionChorusMix, "65");
+    enter(dimensionChorusLevel, "-3");
+    const wet = live ? waitForWorkletState("dimension-mode", 10) : null;
+    versions[1].click();
+    if (versions[1].ariaPressed !== "true" || versions[0].ariaPressed !== "false") throw new Error("Version D missing.");
+    await checkRigRepeats(review, wet, metrics, 47, "1,0,0.65,-3");
+    for (const [index, mode] of modes.entries()) {
+      const ack = live && index ? waitForWorkletState("dimension-mode", 10 + index) : null;
+      mode.click();
+      if (modes.filter(button => button.ariaPressed === "true").length !== 1 ||
+          mode.ariaPressed !== "true" || dimensionChorusMode.value !== String(index)) throw new Error("Mode selection failed.");
+      if (ack) {
+        const { settings, offset } = await ack;
+        if (settings.join() !== [1, index, 0.65, -3].join()) throw new Error("Dimension mode missed.");
+        await waitForCapture(review.counts, offset + 4096);
+        for (let i = offset - 1024; i < offset + 4096; i += 256) {
+          for (const channel of [0, 1]) {
+            let energy = 0;
+            for (let j = i + channel; j < i + 256; j += 2) energy += review.samples[j] ** 2;
+            if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Interrupted Dimension mode " + index);
+          }
+        }
+      }
+    }
+    if (params.has("single")) {
+      versions[0].click();
+      modes[2].click();
+    }
+    await finishRigAudioReview(review, applied, expected, 47, fields);
+    if (live) testResult.textContent = JSON.stringify({ expected, metrics });
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runSweepRigReview() {
   testResult.hidden = false;
   try {
@@ -84131,6 +84225,8 @@ if (selftestMode === "practice-position") {
   });
 } else if (selftestMode === "rig-high-gain") {
   void runHighGainRigReview();
+} else if (selftestMode === "rig-dimension") {
+  void runDimensionRigReview();
 } else if (selftestMode === "rig-sweep") {
   void runSweepRigReview();
 } else if (selftestMode === "rig-filtered") {
