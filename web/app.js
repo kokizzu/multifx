@@ -9394,6 +9394,9 @@ const stepFilterSteps = Array.from({ length: 16 }, (_, index) => {
   input.step = "0.01";
   input.value = String(DEFAULT_PARAMETERS.stepFilter[index + 13]);
   output.textContent = `${Math.round(Number(input.value) * 100)}%`;
+  input.id = `step-filter-step-${index + 1}`;
+  input.dataset.exactScale = "100";
+  label.htmlFor = input.id;
   input.setAttribute("aria-label", `Step Filter step ${index + 1} cutoff position`);
   label.append(name, output, input);
   stepFilterStepsRoot.append(label);
@@ -16169,8 +16172,10 @@ function* activeRigParameters(row) {
     yield { control: pedalCompressorSidechainSourceControl, key: "detector", kind: "choice" };
     return;
   }
-  if (row?.querySelector('input[data-effect="35"]')) {
-    for (const control of document.querySelectorAll('#slicer-editor input:not(.effect-exact-value), #slicer-editor select')) {
+  const sequence = row?.querySelector('input[data-effect="35"], input[data-effect="36"]');
+  if (sequence) {
+    const panel = document.getElementById(sequence.dataset.effect === "35" ? "slicer-editor" : "step-filter-editor");
+    for (const control of panel.querySelectorAll('input[type=range], input[type=checkbox], select')) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
     }
     return;
@@ -16303,7 +16308,7 @@ function renderActiveRigExactValueEditors(row) {
       label.append(editor);
       activeRigExactValueControls.set(control, editor);
     }
-    const parameterLabel = control.closest("#rhythmic-slicer-steps") ? control.getAttribute("aria-label") :
+    const parameterLabel = control.closest(".slicer-step") ? control.getAttribute("aria-label") :
       label.querySelector("span")?.textContent.trim() ||
       parameter.key.replaceAll("_", " ");
     editor.setAttribute("aria-label", `${parameterLabel}: ${appLocaleCatalog.get(
@@ -16311,7 +16316,7 @@ function renderActiveRigExactValueEditors(row) {
     )}`);
     editor.title = editor.getAttribute("aria-label");
     editor.hidden = false;
-    if (control.closest("#rotary-editor, #ring-editor, #slicer-editor")) editor.disabled = control.disabled;
+    if (control.closest("#rotary-editor, #ring-editor, #slicer-editor, #step-filter-editor")) editor.disabled = control.disabled;
     label.classList.add("has-exact-value");
     syncActiveRigExactValueEditor(control, editor);
   }
@@ -16426,13 +16431,17 @@ activeRigEffects?.addEventListener("click", (event) => {
   effectSearch.value = "";
   updateEffectBrowser();
   renderActiveRigOverview();
-  if (effectIndex === 35) showSlicerPage(slicerPages[0]);
+  if (effectIndex === 35 || effectIndex === 36) {
+    const panel = effectIndex === 35 ? "#slicer-editor" : "#step-filter-editor";
+    showSlicerPage(document.querySelector(panel + " .slicer-pages button"));
+  }
   const parameterControl = firstVisibleEffectParameterControl(row);
   const focusTarget = parameterControl ?? row.querySelector("input[data-effect]");
   for (let parent = focusTarget?.parentElement; parent; parent = parent.parentElement) {
     if (parent instanceof HTMLDetailsElement) parent.open = true;
   }
-  if (effectIndex === 33 || effectIndex === 35 || parameterControl === ringModType || parameterControl === inputTrim || parameterControl === volumePosition ||
+  if (effectIndex === 33 || effectIndex === 35 || effectIndex === 36 ||
+      parameterControl === ringModType || parameterControl === inputTrim || parameterControl === volumePosition ||
       parameterControl === noiseGateThreshold || parameterControl === pedalCompRanges[0] ||
       parameterControl === studioCompressorPresetControl || parameterControl === opticalCompressorControls[0].input ||
       parameterControl === fetCompressorControls[0].input || parameterControl === autoSwellThreshold) {
@@ -26879,7 +26888,7 @@ function updateRingModulator() {
 
 const slicerPages = document.querySelectorAll(".slicer-pages button");
 function showSlicerPage(selected) {
-  for (const button of slicerPages) {
+  for (const button of selected.parentElement.querySelectorAll("button")) {
     button.setAttribute("aria-pressed", String(button === selected));
     document.getElementById(button.getAttribute("aria-controls")).hidden = button !== selected;
   }
@@ -26922,6 +26931,11 @@ function updateRhythmicSlicer() {
 }
 
 function updateStepFilter() {
+  for (const control of [stepFilterTempoBpm, stepFilterDivision, stepFilterRate]) {
+    control.disabled = control === stepFilterRate ? stepFilterTempoSync.checked : !stepFilterTempoSync.checked;
+    const field = activeRigExactValueControls.get(control);
+    if (field) field.disabled = control.disabled;
+  }
   const stepValues = stepFilterSteps.map(({ input }) => Number(input.value));
   const values = [
     stepFilterTempoSync.checked ? 1 : 0,
@@ -78530,6 +78544,104 @@ async function runSourceLevelReview() {
   }
 }
 
+async function runStepFilterRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="filter"] input[data-effect="36"]');
+    if (!box || box.checked) throw new Error("Expected Step Filter bypassed.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="36"]').click();
+    const panel = stepFilterTempoSync.closest(".effect-parameter-group");
+    const ranges = [...panel.querySelectorAll('input[type="range"]')];
+    const fields = ranges.map(range => activeRigExactValueControls.get(range));
+    if (fields.length !== 26 || fields.some(field => !field || field.hidden || !field.getAttribute("aria-label"))) {
+      throw new Error("Step Filter missing exact fields.");
+    }
+    if (document.activeElement !== stepFilterTempoSync ||
+        DEFAULT_PARAMETERS.stepFilter.join() !== "1,120,8,8,0,120,6000,0.71,1,0.15,4,1,0,0,0.72,0.18,0.88,0.32,0.62,0.08,0.96,0.24,0.78,0.12,0.9,0.38,0.68,0.04,0.84" ||
+        !fields[1].disabled) throw new Error("Step Filter defaults or focus changed.");
+    const field = control => activeRigExactValueControls.get(control);
+    const enter = (control, value) => {
+      const input = field(control);
+      if (input.disabled || !input.offsetWidth) throw new Error("Unavailable " + control.id);
+      input.value = value;
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    };
+    const params = new URLSearchParams(location.search);
+    const live = params.has("review");
+    const counts = new Int32Array(new SharedArrayBuffer(8));
+    const samples = new Float32Array(new SharedArrayBuffer(48000 * 2 * 4 * 4));
+    if (live) {
+      const response = await fetch("/testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav");
+      if (!response.ok) throw new Error("Missing stereo DI.");
+      await loadFile(new File([await response.arrayBuffer()], "filter.wav"),
+        { captureBuffer: samples.buffer, captureControl: counts.buffer });
+      await startPlayback({ beforeSourceScheduled: () => waitForBrowserSmokeCaptureReset(counts) });
+      await waitForCapture(counts, 48000);
+    }
+    const source = activeSource;
+    const node = workletNode;
+    stepFilterTempoSync.click();
+    if (!fields[0].disabled || !stepFilterDivision.disabled) throw new Error("Sync controls still active.");
+    enter(stepFilterRate, "7.25");
+    stepFilterTempoSync.click();
+    enter(stepFilterTempoBpm, "126");
+    stepFilterDivision.value = "5";
+    stepFilterDivision.dispatchEvent(new Event("change", { bubbles: true }));
+    enter(stepFilterPhase, "10");
+    const checkPage = group => {
+      if (group.hidden || panel.scrollWidth > panel.clientWidth + 1 ||
+          [...group.querySelectorAll("input[type=number]")].some(input =>
+            input.offsetHeight < 44 || input.getBoundingClientRect().right > panel.getBoundingClientRect().right)) {
+        throw new Error("Step Filter page clipped.");
+      }
+    };
+    checkPage(panel.querySelector(".slicer-global-controls"));
+    const [timing, filter, pattern] = panel.querySelectorAll("button");
+    filter.click();
+    checkPage(document.getElementById("step-filter-response"));
+    stepFilterMode.value = "1";
+    stepFilterMode.dispatchEvent(new Event("change", { bubbles: true }));
+    enter(stepFilterMinimumCutoff, "180");
+    enter(stepFilterMaximumCutoff, "4750");
+    enter(stepFilterResonance, "1.25");
+    enter(stepFilterDepth, "80");
+    enter(stepFilterShape, "24");
+    enter(stepFilterSmoothing, "6");
+    enter(stepFilterMix, "65");
+    pattern.click();
+    checkPage(stepFilterStepsRoot);
+    enter(stepFilterSteps[0].input, "85");
+    const applied = live ? waitForWorkletState("step-filter-edit", 0.63) : null;
+    enter(stepFilterSteps[15].input, "63");
+    const expected = "1,126,5,7.25,1,180,4750,1.25,0.8,0.24,6,0.65,0.1,0.85,0.72,0.18,0.88,0.32,0.62,0.08,0.96,0.24,0.78,0.12,0.9,0.38,0.68,0.04,0.63";
+    if (DEFAULT_PARAMETERS.stepFilter.join() !== expected) throw new Error("Step Filter units changed.");
+    if (!params.has("pattern")) (params.has("filter") ? filter : timing).click();
+    let offset = null;
+    if (live) {
+      const ack = await applied;
+      offset = ack.offset;
+      if (ack.settings.join() !== expected || offset < 2048 || offset % 256) throw new Error("WASM edit missed.");
+      await waitForCapture(counts, offset + 2048);
+      if (!source || activeSource !== source || workletNode !== node) throw new Error("Playback restarted.");
+      for (let i = offset - 2048; i < offset + 2048; i += 256) {
+        let energy = 0;
+        for (let j = i; j < i + 256; j++) energy += samples[j] ** 2;
+        if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Invalid filter block.");
+      }
+      stopButton.click();
+      activeRigEffects.querySelector('[data-bypass-effect="36"]').click();
+      if (fields.some(input => !input.hidden)) throw new Error("Bypass left fields visible.");
+    }
+    testResult.textContent = JSON.stringify({ expected, offset });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runSlicerRigReview() {
   testResult.hidden = false;
   try {
@@ -80405,6 +80517,8 @@ if (selftestMode === "practice-position") {
   void runSourceStereoReview();
 } else if (selftestMode === "source-level") {
   void runSourceLevelReview();
+} else if (selftestMode === "rig-step-filter") {
+  void runStepFilterRigReview();
 } else if (selftestMode === "rig-slicer") {
   void runSlicerRigReview();
 } else if (selftestMode === "rig-ring") {

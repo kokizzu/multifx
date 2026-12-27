@@ -68,6 +68,10 @@ web-test-rig-ring: web-js-check
 web-test-rig-slicer: web-js-check
 	$(PYTHON) scripts/web.py test-rig-slicer
 
+.PHONY: web-test-rig-step-filter
+web-test-rig-step-filter: web-js-check
+	$(PYTHON) scripts/web.py test-rig-step-filter
+
 .PHONY: web-test-rig-swell
 web-test-rig-swell: web-js-check
 	$(PYTHON) scripts/web.py test-rig-swell
