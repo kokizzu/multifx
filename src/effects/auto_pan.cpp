@@ -6,8 +6,7 @@
 namespace tabletfx {
 namespace {
 
-constexpr float kPi = 3.14159265358979323846F;
-constexpr float kTwoPi = 2.0F * kPi;
+constexpr double kTwoPi = 6.28318530717958647692;
 constexpr float kSqrtTwo = 1.41421356237309504880F;
 
 AutoPanWaveform sanitize_waveform(AutoPanWaveform waveform) noexcept {
@@ -214,8 +213,9 @@ void AutoPan::prepare_oscillator() noexcept {
                                     std::min(kMaximumRateHz,
                                              sample_rate_ * 0.25F));
     phase_increment_ = effective_rate_hz_ / sample_rate_;
-    const float radians = kTwoPi * phase_increment_;
+    const double radians = kTwoPi * effective_rate_hz_ / sample_rate_;
     sine_increment_ = std::sin(radians);
+    cosine_increment_ = std::cos(radians);
 }
 
 float AutoPan::waveform_value() const noexcept {
@@ -223,25 +223,27 @@ float AutoPan::waveform_value() const noexcept {
     case AutoPanWaveform::Square:
         return phase_ < 0.5F ? -1.0F : 1.0F;
     case AutoPanWaveform::Sine:
-        return sine_phase_;
+        return std::clamp(static_cast<float>(sine_phase_), -1.0F, 1.0F);
     case AutoPanWaveform::Triangle:
         return phase_ < 0.5F ? -1.0F + 4.0F * phase_
                              : 3.0F - 4.0F * phase_;
     }
-    return sine_phase_;
+    return std::clamp(static_cast<float>(sine_phase_), -1.0F, 1.0F);
 }
 
 void AutoPan::advance_oscillator() noexcept {
     phase_ += phase_increment_;
     if (phase_ >= 1.0F) phase_ -= 1.0F;
 
-    const float next_sine = sine_phase_ + sine_increment_ * cosine_phase_;
-    const float next_cosine = cosine_phase_ - sine_increment_ * sine_phase_;
+    // Rotate by a unit phasor. Dropping the cosine factor grows the
+    // oscillator between normalizations and invalidates the pan gains.
+    const double next_sine = cosine_increment_ * sine_phase_ + sine_increment_ * cosine_phase_;
+    const double next_cosine = cosine_increment_ * cosine_phase_ - sine_increment_ * sine_phase_;
     sine_phase_ = next_sine;
     cosine_phase_ = next_cosine;
     if (++normalization_counter_ == 4096U) {
-        const float magnitude = std::sqrt(sine_phase_ * sine_phase_ +
-                                          cosine_phase_ * cosine_phase_);
+        const double magnitude = std::sqrt(sine_phase_ * sine_phase_ +
+                                           cosine_phase_ * cosine_phase_);
         if (magnitude > 0.0F && std::isfinite(magnitude)) {
             sine_phase_ /= magnitude;
             cosine_phase_ /= magnitude;

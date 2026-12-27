@@ -110,6 +110,31 @@ void test_stereo_pan_shapes_and_depth_endpoints() {
             "zero depth should preserve the stereo input exactly");
 }
 
+void test_sine_power_across_normalization_boundaries() {
+    for (float sample_rate : {8000.0F, 48000.0F}) {
+        for (float rate : {4.0F, 20.0F}) {
+            tabletfx::AutoPanParameters p;
+            p.rate_hz = rate;
+            p.depth = 1.0F;
+            tabletfx::AutoPan pan(sample_rate, p);
+            std::array<float, 256> audio{};
+            for (int block = 0; block < 400; ++block) {
+                audio.fill(0.5F);
+                pan.process(audio, 2);
+                for (std::size_t i = 0; i < audio.size(); i += 2) {
+                    const float left = audio[i], right = audio[i + 1];
+                    require(near(left * left + right * right, 0.5F, 1.0e-6F),
+                            "full-depth sine pan changed dual-mono power");
+                    const double frame = block * 128.0 + static_cast<double>(i / 2);
+                    const double expected = std::sin(6.283185307179586 * rate * frame / sample_rate);
+                    require(std::abs(2.0 * (right * right - left * left) - expected) < 1.0e-5,
+                            "sine modulation drifted from the requested frequency or amplitude");
+                }
+            }
+        }
+    }
+}
+
 void test_mono_passthrough_and_finite_sanitization() {
     tabletfx::AutoPan panner;
     std::array<float, 5> mono{0.25F, -0.5F,
@@ -199,6 +224,7 @@ int main() {
     try {
         test_defaults_and_project_bounds();
         test_stereo_pan_shapes_and_depth_endpoints();
+        test_sine_power_across_normalization_boundaries();
         test_mono_passthrough_and_finite_sanitization();
         test_tempo_divisions_and_parameter_sanitization();
         test_depth_ramp_reset_and_no_process_allocations();

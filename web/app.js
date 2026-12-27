@@ -16332,7 +16332,8 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="63"]') ? "#harmonic-editor" :
     row?.querySelector('input[data-effect="64"]') ? "#autoswell-editor" :
     row?.querySelector('input[data-effect="65"]') ? "#shuffle-editor" :
-    row?.querySelector('input[data-effect="66"]') ? "#tentap-editor" : null;
+    row?.querySelector('input[data-effect="66"]') ? "#tentap-editor" :
+    row?.querySelector('input[data-effect="67"]') ? "#autopan-editor" : null;
   if (pagedEditor) {
     for (const control of document.querySelector(pagedEditor).querySelectorAll("select, input[type=range]")) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -16777,6 +16778,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   const parameterControl = firstVisibleEffectParameterControl(row);
   const focusTarget = effectIndex === 60 ? document.querySelector('[data-looper-command="0"]') :
     effectIndex === 65 ? document.querySelector('[data-shuffling-looper-command="0"]') :
+    effectIndex === 67 ? autoPanTempoSync :
     parameterControl ?? row.querySelector("input[data-effect]");
   for (let parent = focusTarget?.parentElement; parent; parent = parent.parentElement) {
     if (parent instanceof HTMLDetailsElement) parent.open = true;
@@ -17608,7 +17610,7 @@ function finishRhythmTapLearning() {
   }
 }
 
-function updateAutoPanOptions() {
+function updateAutoPanOptions(event) {
   const values = [
     Number(autoPanRate.value),
     Number(autoPanDepth.value) / 100,
@@ -17617,13 +17619,26 @@ function updateAutoPanOptions() {
     Number(autoPanTempo.value),
     Number(autoPanDivision.value),
   ];
+  const changed = values.some((value, index) => value !== DEFAULT_PARAMETERS.autoPan[index]);
   DEFAULT_PARAMETERS.autoPan = values;
   autoPanRate.parentElement.querySelector("output").value = `${values[0].toFixed(2)} Hz`;
   autoPanDepth.parentElement.querySelector("output").value = `${Math.round(values[1] * 100)}%`;
   autoPanTempo.parentElement.querySelector("output").value = `${values[4]} BPM`;
   autoPanTempo.disabled = values[3] === 0;
   autoPanDivision.disabled = values[3] === 0;
-  if (workletNode) {
+  autoPanRate.parentElement.hidden = Boolean(values[3]);
+  autoPanTempo.parentElement.hidden = !values[3];
+  autoPanDivision.parentElement.hidden = !values[3];
+  const requested = values[3] ? 1000 / tapDivisionMs(values[5], values[4], 0) : values[0];
+  const rate = Math.min(20, requested);
+  document.getElementById("autopan-effective").textContent =
+    Number(rate.toFixed(4)) + " Hz" + (requested > rate ? " limit" : "") +
+    " · " + Number((1000 / rate).toFixed(2)) + " ms per cycle" + (values[1] ? "" : " · Dry at zero depth");
+  for (const control of [autoPanRate, autoPanDepth, autoPanTempo]) {
+    const field = activeRigExactValueControls.get(control);
+    if (field) syncActiveRigExactValueEditor(control, field);
+  }
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "auto-pan", value: values });
   }
 }
@@ -21496,6 +21511,7 @@ for (const control of autoPanControls) {
   control.addEventListener("input", updateAutoPanOptions);
   control.addEventListener("change", updateAutoPanOptions);
 }
+updateAutoPanOptions();
 for (const control of stereoPannerControls) {
   control.addEventListener("input", updateStereoPannerOptions);
   control.addEventListener("change", updateStereoPannerOptions);
@@ -80386,6 +80402,84 @@ async function checkDelayRigOutput(review, applied, metrics, id, expected, mix) 
   }
 }
 
+async function runAutoPanRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="modulation"] input[data-effect="67"]');
+    const defaults = "0.5,0.75,1,0,120,5";
+    if (!box || box.checked || DEFAULT_PARAMETERS.autoPan.join() !== defaults) throw new Error("Auto-Pan defaults.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="67"]').click();
+    if (!rigEditor.contains(autoPanRate) || document.activeElement !== autoPanTempoSync) throw new Error("Missing inline pan sync.");
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, field, params, dry, samples } = review;
+    const fields = [autoPanRate, autoPanTempo, autoPanDepth].map(field);
+    const hint = document.getElementById("autopan-effective");
+    const choose = (control, value) => {
+      control.value = value;
+      control.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    if (!fields[0].offsetWidth || fields[1].offsetWidth || autoPanDivision.offsetWidth) throw new Error("Pan free controls.");
+    const { metrics } = await checkRigDryMix(review, 67, autoPanDepth, "autopan-edit", defaults, 1);
+    if (!hint.textContent.includes("Dry")) throw new Error("Zero depth unclear.");
+    enter(autoPanRate, "1.75");
+    autoPanTempoSync.click();
+    if (fields[0].offsetWidth || !fields[1].offsetWidth || !autoPanDivision.offsetWidth) throw new Error("Pan sync controls.");
+    enter(autoPanTempo, "300");
+    choose(autoPanDivision, "15");
+    if (!hint.textContent.includes("20 Hz limit")) throw new Error("Tempo limit missing.");
+    choose(autoPanDivision, "8");
+    enter(autoPanTempo, "120");
+    const applied = live ? waitForWorkletState("autopan-edit", 1) : null;
+    enter(autoPanDepth, "100");
+    const expected = "1.75,1,1,1,120,8";
+    if (!hint.textContent.includes("4 Hz") || !hint.textContent.includes("250 ms") ||
+        DEFAULT_PARAMETERS.autoPan.join() !== expected) throw new Error("Pan timing mismatch.");
+    await checkRigRepeats(review, applied, metrics, 67, expected);
+    if (live) {
+      const { offset } = await applied;
+      // Full depth on dual mono makes normalized channel power difference equal the LFO.
+      let powerError = 0, lo = 1, hi = -1, last = 0;
+      const crossings = [];
+      for (let i = offset + 2048; i < offset + 96000; i += 2) {
+        if (dry[i] !== dry[i + 1]) throw new Error("Expected dual mono.");
+        const left = samples[i] ** 2, right = samples[i + 1] ** 2;
+        const power = 2 * dry[i] ** 2;
+        powerError = Math.max(powerError, Math.abs(left + right - power));
+        if (power < 1e-10) continue;
+        const pan = (right - left) / power;
+        lo = Math.min(lo, pan);
+        hi = Math.max(hi, pan);
+        if (last < 0 && pan >= 0) crossings.push(i / 2);
+        last = pan;
+      }
+      const periods = crossings.slice(1).map((at, i) => at - crossings[i]);
+      if (!(powerError < 1e-6 && lo < -0.99 && hi > 0.99 && periods.length >= 2 &&
+          periods.every(n => Math.abs(n - 12000) <= 12))) {
+        throw new Error("Pan cycle " + periods + " power " + powerError + " load " + JSON.stringify(metrics));
+      }
+      Object.assign(metrics, { powerError, periods, lo, hi });
+      metrics.bypass = await checkRigLiveBypass(review, 67);
+    } else if (params.has("free")) {
+      autoPanTempoSync.click();
+      choose(autoPanWaveform, "2");
+      if (fields[0].value !== "1.75") throw new Error("Manual rate lost.");
+    } else if (params.has("limit")) {
+      enter(autoPanTempo, "300");
+      choose(autoPanDivision, "15");
+      choose(autoPanWaveform, "0");
+    } else if (params.has("dry")) enter(autoPanDepth, "0");
+    if (fields.some(input => input.offsetWidth && input.offsetHeight < 44) ||
+        autoPanTempoSync.parentElement.offsetHeight < 44 || rigEditor.scrollWidth > rigEditor.clientWidth + 1) throw new Error("Pan layout.");
+    await finishRigAudioReview(review, applied, expected, 67, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -86263,6 +86357,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-autopan") {
+  void runAutoPanRigReview();
 } else if (selftestMode === "rig-tentap") {
   void runTenTapRigReview();
 } else if (selftestMode === "rig-autoswell") {

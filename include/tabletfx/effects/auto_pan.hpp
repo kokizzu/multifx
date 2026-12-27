@@ -109,9 +109,10 @@ private:
     float effective_rate_hz_ = 0.5F;
     float phase_increment_ = 0.0F;
     float phase_ = 0.0F;
-    float sine_increment_ = 0.0F;
-    float sine_phase_ = 0.0F;
-    float cosine_phase_ = 1.0F;
+    double sine_increment_ = 0.0;
+    double cosine_increment_ = 1.0;
+    double sine_phase_ = 0.0;
+    double cosine_phase_ = 1.0;
     float current_depth_ = 0.75F;
     float target_depth_ = 0.75F;
     float depth_ramp_step_ = 0.0F;
