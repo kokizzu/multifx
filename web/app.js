@@ -16328,7 +16328,8 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="59"]') ? "#five-eq-editor" :
     row?.querySelector('input[data-effect="60"]') ? "#phrase-editor" :
     row?.querySelector('input[data-effect="61"]') ? "#enhancer-editor" :
-    row?.querySelector('input[data-effect="62"]') ? "#resonant-delay-editor" : null;
+    row?.querySelector('input[data-effect="62"]') ? "#resonant-delay-editor" :
+    row?.querySelector('input[data-effect="63"]') ? "#harmonic-editor" : null;
   if (pagedEditor) {
     for (const control of document.querySelector(pagedEditor).querySelectorAll("select, input[type=range]")) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -19497,6 +19498,7 @@ async function getAudioContext() {
   document.querySelector("#sample-rate").textContent = `${audioContext.sampleRate} Hz`;
   refreshEffectDescriptorParameterBounds(audioContext.sampleRate);
   updateEnhancer();
+  updateHarmonicTremolo();
   updatePeq();
   updateFastHardGate();
   updateStereoHarmonicTremolo();
@@ -25282,7 +25284,7 @@ for (const control of [tremoloStartPhase, tremoloStartPhaseOnEngage]) {
   control.addEventListener("change", updateTremolo);
 }
 
-function updateHarmonicTremolo() {
+function updateHarmonicTremolo(event) {
   const waveform = { sine: 0, triangle: 1, square: 2 }[harmonicTremoloWaveform.value] ?? 0;
   const values = [
     Number(harmonicTremoloRate.value),
@@ -25296,7 +25298,24 @@ function updateHarmonicTremolo() {
     Number(harmonicTremoloSmoothing.value),
     Number(harmonicTremoloMode.value),
   ];
+  const changed = values.some((value, index) => value !== DEFAULT_PARAMETERS.harmonicTremolo[index]);
   DEFAULT_PARAMETERS.harmonicTremolo = values;
+  harmonicTremoloRate.parentElement.hidden = Boolean(values[4]);
+  harmonicTremoloBpm.parentElement.hidden = !values[4];
+  harmonicTremoloDivision.parentElement.hidden = !values[4];
+  const requestedRate = values[4] ? values[5] / (60 * values[6]) : values[0];
+  const rate = Math.max(0.05, Math.min(20, requestedRate));
+  const requestedSplit = values[2] * (values[9] ? 1.25 : 1);
+  const split = Math.min(requestedSplit, 8000, (audioContext?.sampleRate ?? 48000) * 0.45);
+  document.getElementById("harmonic-effective").textContent = values[1] === 0
+    ? "Dry · Raise Depth to hear modulation"
+    : `${Number(rate.toFixed(4))} Hz${rate !== requestedRate ? " limit" : ""} · Split ${split} Hz` +
+      (split < requestedSplit ? " limit" : values[9] ? " (1.25×)" : "");
+  for (const control of [harmonicTremoloRate, harmonicTremoloDepth, harmonicTremoloCrossover,
+    harmonicTremoloBpm, harmonicTremoloSmoothing]) {
+    const field = activeRigExactValueControls.get(control);
+    if (field) syncActiveRigExactValueEditor(control, field);
+  }
   harmonicTremoloRate.parentElement.querySelector("output").value =
     `${Number(harmonicTremoloRate.value).toFixed(2)} Hz`;
   harmonicTremoloDepth.parentElement.querySelector("output").value =
@@ -25307,7 +25326,7 @@ function updateHarmonicTremolo() {
     `${harmonicTremoloBpm.value} BPM`;
   harmonicTremoloSmoothing.parentElement.querySelector("output").value =
     `${Number(harmonicTremoloSmoothing.value).toFixed(1)} ms`;
-  if (workletNode) {
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "harmonic-tremolo", value: values });
   }
 }
@@ -25319,6 +25338,7 @@ for (const control of [harmonicTremoloRate, harmonicTremoloDepth,
   control.addEventListener("input", updateHarmonicTremolo);
   control.addEventListener("change", updateHarmonicTremolo);
 }
+updateHarmonicTremolo();
 
 function updateAutoSwellDelay() {
   const feedback = Number(autoSwellDelayFeedback.value) / 100;
@@ -80291,6 +80311,86 @@ async function checkDelayRigOutput(review, applied, metrics, id, expected, mix) 
   }
 }
 
+async function runHarmonicRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="modulation"] input[data-effect="63"]');
+    const defaults = "3,0.65,700,0,0,120,1,1,10,0";
+    if (!box || box.checked || DEFAULT_PARAMETERS.harmonicTremolo.join() !== defaults) throw new Error("Harmonic defaults changed.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="63"]').click();
+    if (!rigEditor.contains(harmonicTremoloRate) || document.activeElement !== harmonicTremoloSync) throw new Error("Missing inline harmonic sync.");
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, field, params, samples, dry } = review;
+    const fields = [harmonicTremoloRate, harmonicTremoloDepth, harmonicTremoloCrossover,
+      harmonicTremoloBpm, harmonicTremoloSmoothing].map(field);
+    const choose = (control, value) => {
+      control.value = value;
+      control.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const hint = document.getElementById("harmonic-effective");
+    if (!fields[0].offsetWidth || fields[3].offsetWidth || harmonicTremoloDivision.offsetWidth) throw new Error("Free rate layout.");
+    const { metrics } = await checkRigDryMix(review, 63, harmonicTremoloDepth, "harmonic-edit", defaults, 1);
+    if (!hint.textContent.includes("Dry")) throw new Error("Zero depth not explained.");
+    enter(harmonicTremoloRate, "4.25");
+    choose(harmonicTremoloWaveform, "triangle");
+    choose(harmonicTremoloSync, "on");
+    if (fields[0].offsetWidth || !fields[3].offsetWidth || !harmonicTremoloDivision.offsetWidth) throw new Error("Sync layout.");
+    enter(harmonicTremoloBpm, "300");
+    choose(harmonicTremoloDivision, "0.0625");
+    choose(harmonicTremoloMode, "1");
+    enter(harmonicTremoloCrossover, "7000");
+    enter(harmonicTremoloDepth, "50");
+    if (!hint.textContent.includes("20 Hz") || !hint.textContent.includes("8000 Hz")) throw new Error("Upper limits missing.");
+    enter(harmonicTremoloBpm, "30");
+    choose(harmonicTremoloDivision, "16");
+    if (!hint.textContent.includes("0.05 Hz")) throw new Error("Lower limit missing.");
+    enter(harmonicTremoloBpm, "96");
+    choose(harmonicTremoloDivision, "0.5");
+    enter(harmonicTremoloCrossover, "950");
+    enter(harmonicTremoloSmoothing, "15");
+    const applied = live ? waitForWorkletState("harmonic-edit", 0.8) : null;
+    enter(harmonicTremoloDepth, "80");
+    const expected = "4.25,0.8,950,1,1,96,0.5,1,15,1";
+    if (!hint.textContent.includes("3.2 Hz") || !hint.textContent.includes("1187.5 Hz") ||
+        DEFAULT_PARAMETERS.harmonicTremolo.join() !== expected) throw new Error("Effective sync or split missing.");
+    await checkRigRepeats(review, applied, metrics, 63, expected);
+    if (live) {
+      // This DI has identical channels. Swapping the low/high gains makes
+      // their sum equal to (2 - depth) times the original signal.
+      const { offset } = await applied;
+      let error = 0, spread = 0;
+      for (let i = offset + 48000; i < offset + 96000; i += 2) {
+        if (dry[i] !== dry[i + 1]) throw new Error("Expected dual mono DI.");
+        error = Math.max(error, Math.abs(samples[i] + samples[i + 1] - 1.2 * dry[i]));
+        spread = Math.max(spread, Math.abs(samples[i] - samples[i + 1]));
+      }
+      if (!(error < 1e-6 && spread > 1e-5)) throw new Error("Band alternation " + error + " / " + spread);
+      metrics.sumError = error;
+      metrics.spread = spread;
+      choose(harmonicTremoloStereo, "off");
+      const end = Atomics.load(review.counts, 0) + 16384;
+      await waitForCapture(review.counts, end);
+      for (let i = end - 8192; i < end; i += 2) {
+        if (samples[i] !== samples[i + 1]) throw new Error("Alternation did not disengage.");
+      }
+      metrics.bypass = await checkRigLiveBypass(review, 63);
+    } else if (params.has("limit")) {
+      enter(harmonicTremoloBpm, "300");
+      choose(harmonicTremoloDivision, "0.0625");
+      enter(harmonicTremoloCrossover, "7000");
+    } else if (params.has("free")) choose(harmonicTremoloSync, "off");
+    if (fields.some(input => input.offsetWidth && input.offsetHeight < 44) ||
+        rigEditor.scrollWidth > rigEditor.clientWidth + 1) throw new Error("Harmonic editor layout.");
+    await finishRigAudioReview(review, applied, expected, 63, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runResonantDelayRigReview() {
   testResult.hidden = false;
   try {
@@ -85799,6 +85899,8 @@ if (selftestMode === "practice-position") {
   });
 } else if (selftestMode === "rig-high-gain") {
   void runHighGainRigReview();
+} else if (selftestMode === "rig-harmonic") {
+  void runHarmonicRigReview();
 } else if (selftestMode === "rig-resonant-delay") {
   void runResonantDelayRigReview();
 } else if (selftestMode === "rig-enhancer") {

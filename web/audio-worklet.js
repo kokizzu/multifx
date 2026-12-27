@@ -6446,6 +6446,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       }
     } else if (message.type === "harmonic-tremolo" && this.ready) {
       this.module._tf_chain_set_harmonic_tremolo(this.chain, ...message.value);
+      if (this.captureControl) {
+        this.port.postMessage({ type: "harmonic-edit", value: message.value[1], settings: message.value, offset: this.captureOffset });
+      }
     } else if (message.type === "stereo-harmonic-tremolo" && this.ready) {
       this.module._tf_chain_set_stereo_harmonic_tremolo(
         this.chain, ...message.value,
