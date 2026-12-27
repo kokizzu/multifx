@@ -104,6 +104,7 @@ test("audio, preset/share help, and target categories exist in both bounded loca
     "rig.advanced.tools",
     "scenes.manage", "scenes.scope", "scenes.last", "scenes.wait", "scenes.empty",
     "scenes.jump", "scenes.overwrite",
+    "mapping.title", "mapping.help", "mapping.switch", "mapping.saved", "mapping.failed", "mapping.reset",
     "perform.open", "perform.title", "perform.exit", "perform.release",
     "audio.source.title", "audio.source.fileHelp", "audio.source.stop",
     "audio.source.outputLevel", "audio.source.playHelp",

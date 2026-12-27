@@ -14987,13 +14987,69 @@ const sceneSwitches = document.querySelector("#scene-switches");
 let lastRecalledScene = null;
 let sceneRecallBusy = false;
 
+const switchMapKey = "tabletfx.scene-switches.v1";
+const switchFields = document.querySelector("#switch-fields");
+const defaultSwitchMap = () => Array.from({ length: EFFECT_SCENE_SLOT_COUNT }, (_, i) => i);
+function readSwitchMap() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(switchMapKey));
+    if (Array.isArray(saved) && saved.length === EFFECT_SCENE_SLOT_COUNT &&
+        defaultSwitchMap().every(slot => saved.includes(slot))) return saved;
+  } catch { /* Browser storage unavailable. */ }
+  return defaultSwitchMap();
+}
+let switchMap = readSwitchMap();
+function saveSwitchMap(next) {
+  const status = document.querySelector("#switch-editor output");
+  try {
+    localStorage.setItem(switchMapKey, JSON.stringify(next));
+    switchMap = next;
+    setLocalizedStatus(status, appLocaleCatalog, "mapping.saved");
+  } catch {
+    setLocalizedStatus(status, appLocaleCatalog, "mapping.failed");
+  }
+  renderSwitchFields();
+  renderSceneSwitches();
+}
+document.querySelector("#switch-editor button").addEventListener("click", () => saveSwitchMap(defaultSwitchMap()));
+function renderSwitchFields() {
+  switchMap.forEach((slot, index) => {
+    let label = switchFields.children[index];
+    if (!label) {
+      label = document.createElement("label");
+      const select = document.createElement("select");
+      select.addEventListener("change", () => {
+        const target = Number(select.value);
+        const other = switchMap.indexOf(target);
+        if (other < 0 || other === index) return;
+        const next = switchMap.slice();
+        next[other] = switchMap[index];
+        next[index] = target;
+        saveSwitchMap(next);
+      });
+      const display = document.createElement("span");
+      display.className = "switch-choice";
+      display.setAttribute("aria-hidden", "true");
+      label.append(document.createElement("span"), display, select);
+      switchFields.append(label);
+    }
+    label.firstChild.textContent = appLocaleCatalog.get("mapping.switch") + " " + (index + 1);
+    const field = label.lastChild;
+    field.replaceChildren(...effectSceneStorage.slots.map((scene, i) =>
+      new Option((i + 1) + " · " + (scene?.name || appLocaleCatalog.get("scenes.empty")), String(i))));
+    field.value = String(slot);
+    label.children[1].textContent = field.selectedOptions[0].textContent;
+  });
+}
+
 function renderSceneSwitches() {
-  effectSceneStorage.slots.forEach((scene, index) => {
+  switchMap.forEach((slot, index) => {
+    const scene = effectSceneStorage.slots[slot];
     let button = sceneSwitches.children[index];
     if (!button) {
       button = document.createElement("button");
       button.type = "button";
-      button.addEventListener("click", () => recallSceneSlot(index, true));
+      button.addEventListener("click", () => recallSceneSlot(switchMap[index], true));
       sceneSwitches.append(button);
     }
     const last = Boolean(scene && scene === lastRecalledScene);
@@ -15041,6 +15097,7 @@ function selectedEffectSceneIndex() {
 }
 
 function renderEffectSceneOptions() {
+  renderSwitchFields();
   renderSceneSwitches();
   const selectedIndex = selectedEffectSceneIndex();
   for (let index = 0; index < EFFECT_SCENE_SLOT_COUNT; index += 1) {
@@ -78100,6 +78157,60 @@ async function checkLiveSceneSwitch(button, perform = false) {
   }
 }
 
+async function runSceneMappingReview() {
+  testResult.hidden = false;
+  const previous = localStorage.getItem(switchMapKey);
+  try {
+    await processorReady;
+    const editor = document.querySelector("#switch-editor");
+    if (!editor) throw new Error("Missing scene switch assignments.");
+    switchMap = defaultSwitchMap();
+    const slots = emptyEffectSceneSlots();
+    ["Clean", "Verse", "Chorus", "Lead", "Ambient delay", "Clean with tremolo"].forEach((name, i) => {
+      slots[i] = captureCurrentEffectScene(name);
+    });
+    slots[3].enabled[9] = true;
+    effectSceneStorage = { slots, error: "" };
+    renderEffectSceneOptions();
+    editor.open = true;
+    effectSceneName.value = "Draft";
+    const selects = editor.querySelectorAll("select");
+    const buttons = sceneSwitches.children;
+    const assign = slot => {
+      selects[0].focus();
+      selects[0].value = String(slot);
+      selects[0].dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    assign(7);
+    if (!buttons[0].disabled || buttons[7].disabled) throw new Error("Empty assignment failed.");
+    editor.querySelector("button").click();
+    if (buttons[0].disabled || !buttons[7].disabled) throw new Error("Reset failed.");
+    assign(3);
+    if ([...selects].some(select => select.previousElementSibling.textContent !== select.selectedOptions[0].textContent ||
+        select.previousElementSibling.scrollWidth > select.previousElementSibling.clientWidth + 1)) {
+      throw new Error("Assigned label missing or clipped.");
+    }
+    if (selects.length !== 8 || selects[3].value !== "0" || document.activeElement !== selects[0] ||
+        !buttons[0].textContent.includes("Lead") || !buttons[3].textContent.includes("Clean") ||
+        readSwitchMap()[0] !== 3 || editor.scrollWidth > editor.clientWidth + 1 ||
+        [...selects].some(field => field.offsetHeight < 44)) throw new Error("Invalid switch layout or swap.");
+    buttons[0].click();
+    await Promise.resolve();
+    if (!enabledEffects()[9] || lastRecalledScene !== slots[3] || effectSceneName.value !== "Draft" ||
+        effectSceneSlot.value !== "0" || slots[0].name !== "Clean") throw new Error("Mapped recall changed editor.");
+    const live = new URLSearchParams(location.search).has("review")
+      ? await checkLiveSceneSwitch(buttons[3]) : null;
+    testResult.textContent = JSON.stringify({ mapping: true, live });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  } finally {
+    if (previous === null) localStorage.removeItem(switchMapKey);
+    else localStorage.setItem(switchMapKey, previous);
+  }
+}
+
 async function runScenePerformanceReview() {
   testResult.hidden = false;
   try {
@@ -79104,6 +79215,8 @@ async function runUIWorkspaceBrowserSelfTest() {
 const selftestMode = new URLSearchParams(location.search).get("selftest");
 if (selftestMode === "practice-loop") {
   void runPracticeLoopBrowserSelfTest();
+} else if (selftestMode === "scene-mapping") {
+  void runSceneMappingReview();
 } else if (selftestMode === "scene-performance") {
   void runScenePerformanceReview();
 } else if (selftestMode === "scene-switches") {

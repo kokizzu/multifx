@@ -360,6 +360,13 @@
         </dialog>
         <div id="scene-switches" role="group" aria-labelledby="effect-scene-title"></div>
         <output id="effect-scene-status" role="status" aria-live="polite">Slots are saved in this browser.</output>
+        <details id="switch-editor">
+          <summary data-locale-key="mapping.title">Assign switches</summary>
+          <p class="hint" data-locale-key="mapping.help">Choose a slot to swap two switches. Only this browser remembers the layout. Saved scenes stay in place.</p>
+          <div id="switch-fields" class="effect-scene-controls"></div>
+          <button type="button" class="button" data-locale-key="mapping.reset">Reset switch order</button>
+          <output role="status" aria-live="polite"></output>
+        </details>
         <details id="scene-editor">
           <summary data-locale-key="scenes.manage">Manage scenes</summary>
           <div class="effect-scene-controls">

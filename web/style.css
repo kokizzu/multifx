@@ -215,7 +215,19 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 #scene-switches button[aria-current=true] span { color: #8fe2cb; }
 #scene-switches button:focus-visible { outline: 2px solid white; outline-offset: 2px; }
 #effect-scene-status { display: block; margin: 12px 0; color: #8fe2cb; font-size: .85rem; overflow-wrap: anywhere; }
-#scene-editor summary { cursor: pointer; padding: 12px 0; }
+#scene-editor summary, #switch-editor summary { cursor: pointer; padding: 12px 0; min-height: 44px; }
+#switch-editor { scroll-margin-top: 72px; }
+#switch-fields { grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 14px 0; }
+#switch-fields label { grid-template-rows: auto 1fr; align-self: stretch; font-size: .86rem; }
+#switch-fields select, .switch-choice { grid-area: 2 / 1; min-height: 46px; }
+#switch-fields select { opacity: 0; height: 100%; cursor: pointer; }
+.switch-choice { display: flex; align-items: center; justify-content: space-between; gap: 6px; overflow-wrap: anywhere; padding: 8px; border: 1px solid #496279; border-radius: 8px; background: #111821; color: #e7edf4; }
+.switch-choice::after { content: "▾"; color: #8fe2cb; }
+#switch-fields label:focus-within .switch-choice { outline: 2px solid #8fe2cb; outline-offset: 2px; }
+#switch-editor output { display: block; margin-top: 8px; color: #8fe2cb; }
+@media (max-width: 900px) {
+  #switch-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 #scene-editor .effect-scene-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 #scene-editor .effect-scene-file-controls { grid-column: 1 / -1; flex-wrap: wrap; }
 @media (max-width: 700px) {
