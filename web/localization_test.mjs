@@ -59,6 +59,16 @@ test("processor menus and preset-library labels have Indonesian built-in transla
     "Menyimpan akan membuat entri lokal baru dan tidak pernah menimpa preset tersimpan. Buka preset tersimpan untuk ditinjau, lalu pilih Terapkan untuk mengubah audio.");
 });
 
+test("the single global output control is reachable before Play in the source panel", () => {
+  const html = readFileSync(new URL("./index.html", import.meta.url), "utf8");
+  const source = html.slice(html.indexOf('id="source-panel"'), html.indexOf('id="play-button"'));
+  assert.equal(html.split('id="output-gain-db"').length, 2);
+  assert.ok(source.includes('id="output-gain-db"'));
+  assert.ok(source.includes('aria-describedby="output-route-help"'));
+  assert.ok(source.includes('id="output-route-help"'));
+  assert.ok(html.indexOf('href="/web/nam_inspector.html"') > html.indexOf('id="nam-model-panel"'));
+});
+
 test("the production preset library separates save-copy from applying audio", () => {
   const html = readFileSync(new URL("./index.html", import.meta.url), "utf8");
   assert.match(html,
@@ -93,6 +103,7 @@ test("audio, preset/share help, and target categories exist in both bounded loca
     "rig.change.status.failed",
     "rig.advanced.tools",
     "audio.source.title", "audio.source.fileHelp", "audio.source.stop",
+    "audio.source.outputLevel", "audio.source.playHelp",
     "audio.status.ready", "preset.import.title", "preset.import.help.4",
     "preset.import.help.5", "preset.share.title", "preset.share.help.3",
     "preset.library.help.4", "preset.library.help.5", "preset.library.saveBoundary",

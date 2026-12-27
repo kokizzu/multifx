@@ -27,8 +27,6 @@
       <a href="#practice-loop-title">Practice loop</a>
     </nav>
 
-    <p class="hint"><a href="/web/nam_inspector.html">Inspect local NAM metadata</a> · isolated tool; no model playback.</p>
-
     <section class="panel source-panel" id="source-panel" aria-labelledby="source-title">
       <div class="section-heading">
         <div>
@@ -46,6 +44,12 @@
         <span id="file-name" data-locale-key="audio.source.noFile">No file selected</span>
         <span id="file-details">—</span>
       </div>
+      <label class="mix-control source-output" for="output-gain-db">
+        <span data-locale-key="audio.source.outputLevel">Output level</span>
+        <output id="output-gain-value" for="output-gain-db">0.0 dB</output>
+        <input id="output-gain-db" type="range" min="-24" max="12" step="0.5" value="0" aria-describedby="output-route-help">
+      </label>
+      <p id="output-route-help" class="hint" data-locale-key="audio.source.playHelp">Choose speakers or headphones in your system sound settings. Play sends the file through the enabled effects.</p>
       <div class="transport" aria-label="Playback controls" data-locale-aria-label="audio.source.playbackControls">
         <button id="play-button" class="button button-primary" type="button" disabled data-locale-key="audio.playProcessed">Play processed chain</button>
         <button id="stop-button" class="button" type="button" disabled data-locale-key="audio.source.stop">Stop</button>
@@ -53,7 +57,6 @@
         <button id="panic-mute" class="button button-danger" type="button" aria-pressed="false" data-locale-key="audio.source.panicMute">Panic mute</button>
       </div>
       <div class="progress-track" aria-label="Playback progress" data-locale-aria-label="audio.source.progress"><span id="progress-fill"></span></div>
-      <p class="hint" data-locale-key="audio.source.playHelp">Play sends the selected file through enabled processors to your browser’s audio output.</p>
       <section class="practice-loop-panel" aria-labelledby="practice-loop-title">
         <div class="section-heading">
           <div>
@@ -141,6 +144,7 @@
             <h3 data-locale-key="nam.title">NAM amplifier models</h3>
           </div>
         </div>
+        <p class="hint"><a href="/web/nam_inspector.html">Inspect local NAM metadata</a> · isolated tool; no model playback.</p>
         <div class="nam-slot-grid">
           <section class="nam-slot-card" id="nam-slot-1" data-nam-slot="0" role="group" aria-labelledby="nam-slot-1-title">
             <div class="section-heading">
@@ -2339,10 +2343,6 @@
         <label class="mix-control" for="input-gate-threshold-db">
           <span>Gate threshold · −80 to −20 dBFS</span><output id="input-gate-threshold-value" for="input-gate-threshold-db">−62.0 dBFS</output>
           <input id="input-gate-threshold-db" type="range" min="-80" max="-20" step="0.5" value="-62">
-        </label>
-        <label class="mix-control" for="output-gain-db">
-          <span>Output level</span><output id="output-gain-value" for="output-gain-db">0.0 dB</output>
-          <input id="output-gain-db" type="range" min="-24" max="12" step="0.5" value="0">
         </label>
       </div>
       </div>

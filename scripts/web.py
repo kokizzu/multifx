@@ -1037,6 +1037,18 @@ def wait_for_devtools_port(active_port: Path, process: subprocess.Popen,
     raise RuntimeError("Chrome did not publish a valid DevTools port")
 
 
+def close_review_browser(sock: socket.socket, process: subprocess.Popen, command_id: int) -> None:
+    """Let Chrome flush its profile before TemporaryDirectory removes it."""
+    try:
+        websocket_send(sock, 1, json.dumps({
+            "id": command_id, "method": "Browser.close",
+        }).encode("utf-8"))
+        process.wait(timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        # The caller's finally block still terminates an unresponsive child.
+        pass
+
+
 def run_chrome_page(chrome: str, profile: Path, url: str,
                     stderr_path: Path,
                     post_test_expression: str | None = None,
@@ -1270,6 +1282,7 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                         "Post-test browser verification failed: "
                         + json.dumps(post_test_report)
                     )
+            close_review_browser(sock, process, command_id + 1)
             sock.close()
             if not result:
                 raise RuntimeError("Chrome page did not expose its browser-test status")
@@ -1443,6 +1456,7 @@ def capture_ui_review(url: str, output: Path, width: int, height: int,
             if not isinstance(encoded, str):
                 raise RuntimeError("Chrome DevTools did not return PNG screenshot data.")
             output.write_bytes(base64.b64decode(encoded, validate=True))
+            close_review_browser(sock, process, command_id + 1)
         finally:
             if sock is not None:
                 sock.close()

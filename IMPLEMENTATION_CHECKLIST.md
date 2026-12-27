@@ -27,6 +27,14 @@ Project-wide completion remains open until documented high-priority gaps are eit
 - [x] Verify `make -s test-localization web-check-preset-library-syntax test-docs`, locale JSON parsing with `jq`, and `git diff --check`. The localization suite passes 17/17 and documentation validation passes 325 source requirements / 358 tracked rows. Commit `4284fe67bfb9303e846494504cf1fb4b49197c4c` is pushed and verified on upstream `main` at zero ahead/behind.
 - [ ] Continue the parent UI-14d browser acceptance: run the local-library save-preservation regression and inspect fresh desktop/mobile screenshots after a quiet-host check. A prior HeadlessChrome run timed out during initial CDP navigation before assertions; it was not retried during this checkpoint.
 
+## Local playback and output setup — UI-14a2
+
+- [x] Move the only global Output level slider beside Play. Keep −24 to +12 dB, 0.5 dB steps, 0 dB default and existing persistence. English and Indonesian guidance explains system output selection. No DSP or latency change.
+- [x] Verify local stereo Guitar-TECHS Play/Stop in `make web-test-active-rig-switch`. At −6 dB the displayed value and settings agreed, the Worklet stayed connected and the eight 128-frame blocks had minimum RMS 0.01682. This measures continuity only. The first run passed assertions but failed Chrome profile cleanup. Graceful browser shutdown fixed the observed race and the focused run exited successfully.
+- [x] Review idle Source at 390×844, 800×700 and 1365×650. Move the partially obscured NAM inspector link to the model panel, compact phone navigation and inspect fresh captures. Reviewed images were marked and removed.
+- [x] Reproduce a long filename hiding recording details on mobile. Wrap names and stack metadata. Review fresh loaded views at 390×844 and 320×750 with the stereo 48 kHz, 72.50 s recording. At 320 px, also fix clipped navigation and align transport buttons. The focused browser check guards against metadata overflow.
+- [ ] UI-14f still needs keyboard and playing-state visual review. Physical output selection and listening require device access.
+
 ## Protect dirty preset copies on replacement — UI-14d2b
 
 - [x] Check for edits after parsing and immediately before staging. Direct file import, saved-library Open and portable-share import ask before discarding edits. Dirty MIDI Program Change skips recall without a modal. Clean MIDI retains its existing recall behavior. The 12 Node cases in `make web-test-preset-replacement` cover the decision and staging callbacks, including changes during file reads and invalid input. This adds no processing to the audio callback.

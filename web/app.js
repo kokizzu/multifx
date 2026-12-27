@@ -78117,7 +78117,8 @@ async function runActiveRigSwitchBrowserSelfTest() {
       "/testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav",
     );
     if (!guitarResponse.ok) throw new Error("The local prerecorded Guitar-TECHS fixture was not served.");
-    const guitarFile = new File([await guitarResponse.arrayBuffer()], "guitar-techs-local.wav", {
+    const guitarFile = new File([await guitarResponse.arrayBuffer()],
+      "GuitarTECHS_DirectInput_BridgePickup_StereoPracticeRecording_Take01.wav", {
       type: "audio/wav",
     });
     const transfer = new DataTransfer();
@@ -78228,6 +78229,21 @@ async function runActiveRigSwitchBrowserSelfTest() {
       return minimumBlockRms;
     };
     const liveCheckbox = effectsList.querySelector('input[data-effect="9"]');
+    const originalLevel = outputGain.value;
+    if (!outputGain.closest("#source-panel") || !outputGain.getClientRects().length ||
+        !outputGain.labels[0]?.textContent.includes(appLocaleCatalog.get("audio.source.outputLevel"))) {
+      throw new Error("The playback panel must expose the labeled output level.");
+    }
+    const levelRms = await assertAudibleSwitch("Playback output level", () => {
+      outputGain.value = "-6";
+      outputGain.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    if (outputGainValue.value !== "-6.0 dB" || DEFAULT_PARAMETERS.outputGainDb !== -6) {
+      throw new Error("Output level and playback settings disagree.");
+    }
+    outputGain.value = originalLevel;
+    outputGain.dispatchEvent(new Event("input", { bubbles: true }));
+    checks.outputLevelDuringPlayback = true;
     const liveEnableRms = await assertAudibleSwitch("Active-rig enable", () => {
       if (!liveCheckbox) throw new Error("Clean Boost disappeared before live enable.");
       liveCheckbox.checked = true;
@@ -78246,10 +78262,14 @@ async function runActiveRigSwitchBrowserSelfTest() {
     stopButton.click();
     await waitFor(() => !activeSource, "Stop did not release the local Guitar-TECHS playback source.");
     checks.prerecordedGuitarPlayStop = true;
+    const metadata = document.querySelector(".file-meta");
+    if (metadata.scrollWidth > metadata.clientWidth + 1) {
+      throw new Error("The local guitar filename overflows its playback panel.");
+    }
     testResult.dataset.status = "passed";
     testResult.textContent = JSON.stringify({
       status: "passed", checks, minimumBlockRms: {
-        enable: liveEnableRms, bypass: liveBypassRms,
+        outputLevel: levelRms, enable: liveEnableRms, bypass: liveBypassRms,
       },
     }, null, 2);
     document.title = "PASS · Current rig bypass";
