@@ -102,6 +102,8 @@ const effectDescriptorControlSelector =
 async function runSweepDelayBrowserSmokeTestIsolated(reference, captureView, captureBuffer) {
   const previousEffectState = enabledEffects();
   const previousCategory = effectCategoryFilter.value;
+  const plexBypass = document.getElementById("plex-delay-bypass-mode");
+  const previousBypass = plexBypass.value;
   const controls = [sweepDelayFilterType, sweepDelayTime, sweepDelayFeedback,
     sweepDelayMix, sweepDelayStart, sweepDelayStop, sweepDelayResonance,
     sweepDelayRate, sweepDelayWaveform, sweepDelayRateMode, sweepDelayTempoBpm,
@@ -131,28 +133,10 @@ async function runSweepDelayBrowserSmokeTestIsolated(reference, captureView, cap
       box.checked = enabled;
       workletNode.port.postMessage({ type: "enable", index, value: enabled });
     });
-    const waitForWorkletBarrier = () => new Promise((resolve, reject) => {
-      const port = workletNode.port;
-      const token = "sweep-delay-browser-smoke";
-      const timeout = setTimeout(() => {
-        port.removeEventListener("message", onMessage);
-        reject(new Error("Timed out waiting for the Sweep Delay worklet barrier."));
-      }, 5000);
-      const onMessage = (event) => {
-        if (event.data?.type !== "test-barrier-ack" || event.data.token !== token) return;
-        clearTimeout(timeout);
-        port.removeEventListener("message", onMessage);
-        resolve();
-      };
-      port.addEventListener("message", onMessage);
-      port.postMessage({ type: "test-barrier", token });
-    });
-    await waitForWorkletBarrier();
-    workletNode.port.postMessage({ type: "reset" });
-    workletNode.port.postMessage({ type: "capture-reset" });
-    await waitForWorkletBarrier();
-    Atomics.store(captureView, 0, 0);
-    Atomics.store(captureView, 1, 0);
+    // Match the offline renderer's direct path. Plex Mute FX In attenuates even in bypass.
+    plexBypass.value = "0";
+    plexBypass.dispatchEvent(new Event("change", { bubbles: true }));
+    await waitForBrowserSmokeCaptureReset(captureView);
     playbackOffset = 0;
     playButton.click();
     await Promise.race([
@@ -207,6 +191,8 @@ async function runSweepDelayBrowserSmokeTestIsolated(reference, captureView, cap
     stopSource(false);
     controls.forEach((control, index) => { control.value = previousControls[index]; });
     updateSweepDelay();
+    plexBypass.value = previousBypass;
+    plexBypass.dispatchEvent(new Event("change", { bubbles: true }));
     [...document.querySelectorAll("[data-effect]")].forEach((box, index) => {
       const enabled = Boolean(previousEffectState[index]);
       box.checked = enabled;
@@ -16329,6 +16315,12 @@ function* activeRigParameters(row) {
     }
     return;
   }
+  if (row?.querySelector('input[data-effect="42"]')) {
+    for (const control of document.querySelectorAll('#sweep-editor input[type="range"], #sweep-editor select')) {
+      yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
+    }
+    return;
+  }
   if (row?.querySelector('input[data-effect="41"]')) {
     for (const control of document.querySelectorAll('#filtered-editor input[type="range"], #filtered-editor select')) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -16698,6 +16690,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 30) showSlicerPage(document.querySelector("#plate-editor .editor-pages button"));
   if (effectIndex === 31) showSlicerPage(document.querySelector("#spring-editor .editor-pages button"));
   if (effectIndex === 41) showSlicerPage(document.querySelector("#filtered-editor .editor-pages button"));
+  if (effectIndex === 42) showSlicerPage(document.querySelector("#sweep-editor .editor-pages button"));
   if (effectIndex === 22) {
     showSlicerPage(document.querySelector("#poly-pitch-editor .editor-pages button"));
     syncPolyPitchEditor();
@@ -28774,7 +28767,8 @@ function updateFilteredDelay(event) {
   if (workletNode && (changed || !event)) workletNode.port.postMessage({ type: "filtered-delay", value: values });
 }
 
-function updateSweepDelay() {
+const sweepEditorControls = document.querySelectorAll("#sweep-editor input, #sweep-editor select");
+function updateSweepDelay(event) {
   const rateMode = Number(sweepDelayRateMode.value);
   const tempoBpm = Number(sweepDelayTempoBpm.value);
   const division = Number(sweepDelayDivision.value);
@@ -28807,8 +28801,20 @@ function updateSweepDelay() {
     : `${values[6].toFixed(2)} Hz`;
   sweepDelayTempoBpmValue.value = `${tempoBpm.toFixed(0)} BPM`;
   sweepDelayPhaseValue.value = `${values[8].toFixed(0)}°`;
+  for (const control of sweepEditorControls) {
+    control.closest("label").hidden = control.disabled;
+    const field = activeRigExactValueControls.get(control);
+    if (field) {
+      field.disabled = control.disabled;
+      syncActiveRigExactValueEditor(control, field);
+    }
+  }
+  document.getElementById("sweep-sync").hidden = rateMode !== 1;
+  const hz = tempoBpm / 60 / flangerDivisionBeats[division];
+  document.getElementById("sweep-speed").value = Number(hz.toFixed(3)) + " Hz";
+  const changed = values.some((value, index) => value !== DEFAULT_PARAMETERS.sweepDelay[index]);
   DEFAULT_PARAMETERS.sweepDelay = values;
-  if (workletNode) workletNode.port.postMessage({ type: "sweep-delay", value: values });
+  if (workletNode && (changed || !event)) workletNode.port.postMessage({ type: "sweep-delay", value: values });
 }
 
 for (const controls of [studioCompressorControls, opticalCompressorControls,
@@ -29281,18 +29287,7 @@ for (const input of filteredEditorControls) {
   input.addEventListener("input", updateFilteredDelay);
   input.addEventListener("change", updateFilteredDelay);
 }
-sweepDelayWaveform.addEventListener("change", updateSweepDelay);
-sweepDelayFilterType.addEventListener("change", updateSweepDelay);
-for (const input of [sweepDelayRateMode, sweepDelayDivision]) {
-  input.addEventListener("change", updateSweepDelay);
-}
-for (const input of [sweepDelayTempoBpm]) {
-  input.addEventListener("input", updateSweepDelay);
-  input.addEventListener("change", updateSweepDelay);
-}
-for (const input of [sweepDelayTime, sweepDelayFeedback, sweepDelayMix,
-  sweepDelayStart, sweepDelayStop, sweepDelayResonance, sweepDelayRate,
-  sweepDelayPhase]) {
+for (const input of sweepEditorControls) {
   input.addEventListener("input", updateSweepDelay);
   input.addEventListener("change", updateSweepDelay);
 }
@@ -79879,6 +79874,91 @@ async function checkRigDryMix(review, id, control, message, defaults, mixIndex =
   return { applied, expected, metrics };
 }
 
+async function checkRigRepeats(review, repeats, metrics, id, target) {
+  if (review.live) {
+    const { settings, offset } = await repeats;
+    if (settings.join() !== target) throw new Error("WASM repeat filters missed.");
+    const start = Atomics.load(stats, 0);
+    await waitForCapture(review.counts, offset + 96000);
+    await waitForCapture(review.inputCounts, offset + 96000);
+    const load = readLoadWindow(start);
+    metrics.wet = { callbacks: load.count, averagePercent: load.sums[id] / load.count, peakPercent: load.peaks[id] };
+    for (const channel of [0, 1]) {
+      let difference = 0;
+      for (let i = offset + 48000 + channel; i < offset + 96000; i += 2) {
+        difference += (review.samples[i] - review.dry[i]) ** 2;
+      }
+      if (!Number.isFinite(difference) || difference < 1e-6) throw new Error("Missing repeats on channel " + channel);
+    }
+  }
+}
+
+async function runSweepRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="delay"] input[data-effect="42"]');
+    const defaults = "350,0.25,0.25,250,6000,1.2,0.5,0,90,1,0,120,4";
+    if (!box || box.checked || DEFAULT_PARAMETERS.sweepDelay.join() !== defaults) throw new Error("Sweep Delay defaults changed.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="42"]').click();
+    if (!rigEditor.contains(sweepDelayTime) || document.activeElement !== sweepDelayTime) {
+      throw new Error("Missing inline Sweep Delay timing.");
+    }
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, field, params } = review;
+    const fields = [...rigEditor.querySelectorAll("#sweep-editor input[type=range]")].map(field);
+    const page = name => rigEditor.querySelector('[aria-controls="sweep-' + name + '"]').click();
+    const choose = (control, value) => {
+      if (!control.offsetWidth || control.offsetHeight < 44 || control.disabled) throw new Error("Missing delay selector.");
+      control.value = value;
+      control.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const { applied, expected, metrics } = await checkRigDryMix(review, 42, sweepDelayMix, "sweep-edit", defaults, 2);
+    enter(sweepDelayTime, "420");
+    page("filter");
+    choose(sweepDelayFilterType, "2");
+    enter(sweepDelayStart, "4800");
+    enter(sweepDelayStop, "300");
+    enter(sweepDelayResonance, "2.5");
+    page("motion");
+    choose(sweepDelayWaveform, "1");
+    enter(sweepDelayPhase, "180");
+    enter(sweepDelayRate, "1.25");
+    choose(sweepDelayRateMode, "1");
+    const speed = document.getElementById("sweep-speed");
+    choose(sweepDelayDivision, "13");
+    enter(sweepDelayTempoBpm, "300");
+    if (speed.textContent !== "80 Hz" || field(sweepDelayRate).offsetWidth) throw new Error("Sweep sync capped at free rate.");
+    choose(sweepDelayRateMode, "0");
+    if (speed.offsetWidth || !field(sweepDelayRate).offsetWidth || field(sweepDelayRate).value !== "1.25" ||
+        field(sweepDelayTempoBpm).offsetWidth ||
+        sweepDelayDivision.offsetWidth) throw new Error("Lost free sweep.");
+    choose(sweepDelayRateMode, "1");
+    enter(sweepDelayTempoBpm, "100");
+    choose(sweepDelayDivision, "2");
+    if (speed.textContent !== "0.833 Hz") throw new Error("Incorrect half-note rate.");
+    page("time");
+    const repeats = live ? waitForWorkletState("sweep-edit", 0.35) : null;
+    enter(sweepDelayMix, "35");
+    const target = "420,0.25,0.35,4800,300,2.5,1.25,1,180,2,1,100,2";
+    if (fields.length !== 9 || DEFAULT_PARAMETERS.sweepDelay.join() !== target) throw new Error("Lost sweep edits.");
+    await checkRigRepeats(review, repeats, metrics, 42, target);
+    if (params.has("filter")) page("filter");
+    if (params.has("sync") || params.has("free")) page("motion");
+    if (params.has("free")) choose(sweepDelayRateMode, "0");
+    if (rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+        fields.some(input => !input || (input.offsetWidth && (input.disabled || input.offsetHeight < 44)))) {
+      throw new Error("Sweep layout failed.");
+    }
+    await finishRigAudioReview(review, applied, expected, 42, fields);
+    if (live) testResult.textContent = JSON.stringify({ expected, offset: (await applied).offset, metrics });
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runFilteredRigReview() {
   testResult.hidden = false;
   try {
@@ -79907,22 +79987,7 @@ async function runFilteredRigReview() {
     enter(filteredDelayFeedback, "42");
     const repeats = live ? waitForWorkletState("filtered-edit", 0.35) : null;
     enter(filteredDelayMix, "35");
-    if (live) {
-      const { settings, offset } = await repeats;
-      if (settings.join() !== "350,0.42,0.35,240,4500,0,120,4") throw new Error("WASM repeat filters missed.");
-      const start = Atomics.load(stats, 0);
-      await waitForCapture(review.counts, offset + 96000);
-      await waitForCapture(review.inputCounts, offset + 96000);
-      const load = readLoadWindow(start);
-      metrics.wet = { callbacks: load.count, averagePercent: load.sums[41] / load.count, peakPercent: load.peaks[41] };
-      for (const channel of [0, 1]) {
-        let difference = 0;
-        for (let i = offset + 48000 + channel; i < offset + 96000; i += 2) {
-          difference += (review.samples[i] - review.dry[i]) ** 2;
-        }
-        if (!Number.isFinite(difference) || difference < 1e-6) throw new Error("Missing repeats on channel " + channel);
-      }
-    }
+    await checkRigRepeats(review, repeats, metrics, 41, "350,0.42,0.35,240,4500,0,120,4");
     page("time");
     enter(filteredDelayTime, "417");
     choose(filteredDelayTimeMode, "1");
@@ -84066,6 +84131,8 @@ if (selftestMode === "practice-position") {
   });
 } else if (selftestMode === "rig-high-gain") {
   void runHighGainRigReview();
+} else if (selftestMode === "rig-sweep") {
+  void runSweepRigReview();
 } else if (selftestMode === "rig-filtered") {
   void runFilteredRigReview();
 } else if (selftestMode === "rig-spring") {

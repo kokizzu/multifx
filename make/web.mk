@@ -181,6 +181,10 @@ web-test-rig-spring: web-js-check
 web-test-rig-filtered: web-js-check
 	$(PYTHON) scripts/web.py test-rig-filtered
 
+.PHONY: web-test-rig-sweep
+web-test-rig-sweep: web-js-check
+	$(PYTHON) scripts/web.py test-rig-sweep
+
 .PHONY: web-test-rig-flanger
 web-test-rig-flanger: web-js-check
 	$(PYTHON) scripts/web.py test-rig-flanger

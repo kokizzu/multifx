@@ -455,7 +455,9 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .delay-editor .mix-control:has(select) { grid-template-columns: minmax(0, 1fr); }
 .delay-editor select { padding: 0 6px; }
 #poly-pitch-editor [hidden] { display: none; }
-:is(#room-editor, #hall-editor, #plate-editor, #spring-editor, #filtered-editor) .gain-controls { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+:is(#room-editor, #hall-editor, #plate-editor, #spring-editor, #filtered-editor, #sweep-editor) .gain-controls { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+#sweep-sync { align-self: center; }
+#sweep-speed { color: #87e6ce; }
 #filtered-duration:not([hidden]) { display: block; margin-top: 8px; color: #87e6ce; }
 :is(#room-editor, #spring-editor) .mix-control:has(select) { grid-template-columns: minmax(0, 1fr) auto; }
 :is(#room-editor, #spring-editor) select { padding-inline: 8px; }
