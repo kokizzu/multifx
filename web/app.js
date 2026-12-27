@@ -20674,8 +20674,21 @@ for (const control of [cabinetIrHpfHz, cabinetIrLpfHz]) {
 }
 updateCabinetIRFilters();
 
+function revealPlaybackControls() {
+  const view = window.visualViewport;
+  const bottom = view ? view.offsetTop + view.height : window.innerHeight;
+  const play = playButton.getBoundingClientRect();
+  // Leave the user's position alone if they moved away during worklet startup.
+  if (stopButton.disabled || play.top >= bottom || play.bottom <= (view?.offsetTop ?? 0)) return;
+  const missing = playbackClock.getBoundingClientRect().bottom - bottom;
+  if (missing <= 0) return;
+  const room = play.top - Math.max(document.querySelector(".workspace-nav").offsetHeight,
+    view?.offsetTop ?? 0) - 8;
+  if (room > 0) window.scrollBy({ top: Math.ceil(Math.min(missing + 16, room)), behavior: "instant" });
+}
+
 playButton.addEventListener("click", () => {
-  playTask = startPlayback();
+  playTask = startPlayback().then(revealPlaybackControls);
   playTask.catch((error) => setAudioStatus(error.message || String(error), "error"));
 });
 

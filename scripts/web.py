@@ -1328,6 +1328,22 @@ def source_keyboard_review(sock, stream, command_id: int) -> int:
         if actual != expected:
             raise RuntimeError(f"Expected focus on {expected}, got {actual}")
 
+    def check_transport(stage):
+        clipped = evaluate("""(() => {
+          const nav = document.querySelector('.workspace-nav').getBoundingClientRect();
+          const ids = ['output-gain-db', 'output-gain-value', 'play-button', 'stop-button',
+                       'rewind-button', 'panic-mute', 'playback-clock'];
+          const view = window.visualViewport;
+          return ids.filter(id => {
+            const rect = document.getElementById(id).getBoundingClientRect();
+            return !rect.height || rect.top < Math.max(nav.bottom, view.offsetTop) ||
+                   rect.bottom > view.offsetTop + view.height || rect.left < view.offsetLeft ||
+                   rect.right > view.offsetLeft + view.width;
+          });
+        })()""")
+        if not isinstance(clipped, list) or clipped:
+            raise RuntimeError(f"{stage} transport clipped: {clipped}")
+
     fixture = ROOT / "testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav"
     if not fixture.is_file():
         raise RuntimeError("Source keyboard review needs the local stereo Guitar-TECHS DI.")
@@ -1349,11 +1365,14 @@ def source_keyboard_review(sock, stream, command_id: int) -> int:
     position = "Number(document.querySelector('.progress-track').getAttribute('aria-valuenow'))"
     press("Enter", 13)
     wait_for(f"{position} > 0.5")
+    check_transport("Playing")
     press("Tab", 9)
     focus("stop-button")
+    check_transport("Stop focused")
     press("Enter", 13)
     wait_for("document.querySelector('#stop-button').disabled")
     focus("play-button")
+    check_transport("Stopped")
     stopped = evaluate(position)
     press("Enter", 13)
     wait_for("!document.querySelector('#stop-button').disabled")
@@ -1368,6 +1387,7 @@ def source_keyboard_review(sock, stream, command_id: int) -> int:
     wait_for("document.querySelector('#stop-button').disabled")
     focus("play-button")
     wait_for("document.activeElement.matches(':focus-visible')")
+    check_transport("After resume")
     print(f"Keyboard output -0.5 dB, stopped {stopped:.3f}s, resumed {resumed:.3f}s, stopped {evaluate(position):.3f}s")
     return command_id
 
