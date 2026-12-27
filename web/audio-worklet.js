@@ -3201,6 +3201,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     this.module.HEAPF32.set(values, pointer >>> 2);
     this.module._tf_chain_set_enhancer(this.chain, pointer, values.length);
     this.module._free(pointer);
+    return true;
   }
 
   configureResonantDelay(values) {
@@ -6578,7 +6579,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     } else if (message.type === "fractal-three-voice-synth" && this.ready) {
       this.configureFractalThreeVoiceSynth(message.value);
     } else if (message.type === "enhancer" && this.ready) {
-      this.configureEnhancer(message.value);
+      if (this.configureEnhancer(message.value) && this.captureControl) {
+        this.port.postMessage({ type: "enhancer-edit", value: message.value[10], settings: message.value, offset: this.captureOffset });
+      }
     } else if (message.type === "resonant-delay" && this.ready) {
       this.configureResonantDelay(message.value);
     } else if (message.type === "grain-delay" && this.ready) {

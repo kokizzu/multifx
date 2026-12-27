@@ -378,6 +378,10 @@ test-windows-three-band-drive:
 web-test-adt-spread: test-enhancer web-build
 	$(PYTHON) scripts/web.py test-enhancer-adt
 
+.PHONY: web-test-adt-spread-switch
+web-test-adt-spread-switch: test-enhancer web-build
+	$(PYTHON) scripts/web.py test-enhancer-adt-switch
+
 bench-adt-spread:
 	$(PYTHON) scripts/run_cmake.py bench-adt-spread
 

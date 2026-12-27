@@ -16326,7 +16326,8 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="57"]') ? "#shimmer-editor" :
     row?.querySelector('input[data-effect="58"]') ? "#convolution-editor" :
     row?.querySelector('input[data-effect="59"]') ? "#five-eq-editor" :
-    row?.querySelector('input[data-effect="60"]') ? "#phrase-editor" : null;
+    row?.querySelector('input[data-effect="60"]') ? "#phrase-editor" :
+    row?.querySelector('input[data-effect="61"]') ? "#enhancer-editor" : null;
   if (pagedEditor) {
     for (const control of document.querySelector(pagedEditor).querySelectorAll("select, input[type=range]")) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -19494,6 +19495,7 @@ async function getAudioContext() {
   };
   document.querySelector("#sample-rate").textContent = `${audioContext.sampleRate} Hz`;
   refreshEffectDescriptorParameterBounds(audioContext.sampleRate);
+  updateEnhancer();
   updatePeq();
   updateFastHardGate();
   updateStereoHarmonicTremolo();
@@ -26161,7 +26163,7 @@ for (const control of [
 }
 updateFractalThreeVoiceSynth();
 
-function updateEnhancer() {
+function updateEnhancer(event) {
   const defaults = [0, 1, 0.25, 120, 12000, 7, 0, 0, 1, 0, 1, 15, 25, 130, 1, 1, 1];
   const values = enhancerControls.map((control, index) => {
     const requested = Number(control.value);
@@ -26181,6 +26183,7 @@ function updateEnhancer() {
     if (control.value !== String(integral)) control.value = String(integral);
     return integral;
   });
+  const changed = values.some((value, index) => value !== DEFAULT_PARAMETERS.enhancer[index]);
   DEFAULT_PARAMETERS.enhancer = values;
   const modeNames = ["Modern", "Classic", "Stereoizer", "ADT Spread"];
   const phaseNames = ["None", "Left", "Right", "Both"];
@@ -26188,13 +26191,31 @@ function updateEnhancer() {
     enhancerControls[index].parentElement.querySelector("output").value =
       names[values[index]] || names[0];
   }
-  const adtMode = values[0] === 3;
-  for (let index = 1; index <= 9; index += 1) {
-    enhancerControls[index].parentElement.hidden = adtMode;
+  const mode = values[0];
+  for (let index = 1; index <= 9; index++) {
+    const visible = index <= 2 ? mode === 0 || mode === 2 : index <= 4 ? mode === 0 : mode === 1;
+    enhancerControls[index].parentElement.hidden = !visible;
   }
-  document.querySelector("#enhancer-adt-controls").hidden = !adtMode;
+  document.getElementById("enhancer-shape").hidden = mode === 3;
+  document.getElementById("enhancer-adt-controls").hidden = mode !== 3;
+  enhancerControls[12].parentElement.hidden = !values[14];
+  enhancerControls[13].parentElement.hidden = !values[15];
+  for (const control of enhancerControls) {
+    const field = activeRigExactValueControls.get(control);
+    if (field) syncActiveRigExactValueEditor(control, field);
+  }
+  const high = Math.min(values[4], (audioContext?.sampleRate ?? 48000) * 0.45);
+  const low = Math.min(values[3], high - 20);
+  const lag = values[11] < 0 ? "Left" : "Right";
+  document.getElementById("enhancer-routing").textContent = [
+    `Active band · ${low} Hz to ${high} Hz` + (low !== values[3] ? " · Low cut limited to keep 20 Hz separation" : ""),
+    "Right channel delay · Pan runs from left (0%) to right (100%)",
+    "Full-band width · Depth adds decorrelated sound",
+    values[11] === 0 ? "Centered · No offset" :
+      `${lag} side delayed · ${values[15] ? "Low band undelayed" : "Full band"}`,
+  ][mode];
   const labels = [
-    "", `${values[1].toFixed(2)}× width`, `${Math.round(values[2] * 100)}% depth`,
+    "", `${values[1].toFixed(2)}×`, `${Math.round(values[2] * 100)}%`,
     `${Math.round(values[3])} Hz`, `${Math.round(values[4])} Hz`,
     `${values[5].toFixed(1)} ms`, "", `${Math.round(values[7] * 100)}%`,
     `${Math.round(values[8] * 100)}%`, `${values[9].toFixed(2)}`,
@@ -26215,7 +26236,7 @@ function updateEnhancer() {
     enhancerControls[index].parentElement.querySelector("output").value =
       values[index] === 1 ? "On" : "Off";
   }
-  if (workletNode) {
+  if (workletNode && (changed || !event)) {
     const targetChannels = processorChannelCount(
       decodedAudio?.numberOfChannels || preparedChannels,
       enabledEffects(),
@@ -44954,6 +44975,7 @@ async function runAdtSpreadBrowserSmokeTest(reference, captureView, captureBuffe
       {
         effectIndex,
         effectName: "ADT Spread",
+        focusedEffectOnly: new URLSearchParams(location.search).has("switchOnly"),
         requireStereoOutput: true,
         minimumStereoDifferenceRms: 1e-6,
       },
@@ -62539,6 +62561,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         maxEnableStep: switchingOnStep,
         maxBypassStep: switchingOffStep,
         silentTransitionBlocks: 0,
+        stereoDifferenceRms,
         stateBytesBefore: focusedMemoryBefore.bytes,
         stateBytesAfter: focusedMemoryAfter.bytes,
         chainMemoryBytesBefore: focusedMemoryBefore.chainMemoryBytes,
@@ -80258,6 +80281,104 @@ async function checkDelayRigOutput(review, applied, metrics, id, expected, mix) 
   }
 }
 
+async function runEnhancerRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="stereo"] input[data-effect="61"]');
+    const defaults = "0,1,0.25,120,12000,7,0,0,1,0,1,15,25,130,1,1,1";
+    if (!box || box.checked || DEFAULT_PARAMETERS.enhancer.join() !== defaults) throw new Error("Enhancer defaults changed.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="61"]').click();
+    const c = enhancerControls;
+    if (!rigEditor.contains(c[0]) || document.activeElement !== c[0]) throw new Error("Missing inline Enhancer mode.");
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, field, params, samples, dry, counts, inputCounts } = review;
+    const fields = c.filter(control => control.type === "range").map(field);
+    const choose = (index, value) => {
+      c[index].value = String(value);
+      c[index].dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const mode = (value, visible) => {
+      choose(0, value);
+      if (c.some((control, index) => Boolean(control.offsetWidth) !== [0, 10, ...visible].includes(index)) ||
+          rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+          fields.some(input => !input || (input.offsetWidth && input.offsetHeight < 44))) throw new Error("Enhancer layout " + value);
+    };
+    mode(0, [1, 2, 3, 4]);
+    const { metrics } = await checkRigDryMix(review, 61, c[10], "enhancer-edit", defaults, 10);
+    enter(c[10], "70");
+    enter(c[1], "1.25");
+    enter(c[2], "40");
+    enter(c[3], "1500");
+    enter(c[4], "1000");
+    const hint = document.getElementById("enhancer-routing");
+    if (!hint.textContent.includes("980 Hz")) throw new Error("Effective band missing.");
+    enter(c[4], "9500");
+    if (!hint.textContent.includes("1500 Hz")) throw new Error("Requested band did not recover.");
+    const compare = async (name, changed) => {
+      if (!live) return;
+      const end = Atomics.load(counts, 0) + 24064;
+      await waitForCapture(counts, end);
+      await waitForCapture(inputCounts, end);
+      const peak = [0, 0];
+      for (let i = end - 24064; i < end; i += 256) {
+        let power = 0;
+        for (let j = i; j < i + 256; j++) {
+          power += samples[j] ** 2;
+          if (j >= end - 8192) peak[j % 2] = Math.max(peak[j % 2], Math.abs(samples[j] - dry[j]));
+        }
+        if (!(power > 0 && Number.isFinite(power))) throw new Error("Invalid " + name + " block.");
+      }
+      if (peak.some((p, i) => changed.includes(i) ? !(p > 1e-5) : !(p < 1e-6))) throw new Error(name + " routing " + peak);
+      metrics[name] = peak;
+    };
+    await compare("modern", [0, 1]);
+    mode(1, [5, 6, 7, 8, 9]);
+    enter(c[5], "9.5");
+    choose(6, 2);
+    enter(c[7], "15");
+    enter(c[8], "85");
+    enter(c[9], "-0.2");
+    await compare("classic", [0, 1]);
+    mode(2, [1, 2]);
+    await compare("stereoizer", [0, 1]);
+    mode(3, [11, 12, 13, 14, 15, 16]);
+    choose(14, 0);
+    choose(15, 0);
+    if (field(c[12]).offsetWidth || field(c[13]).offsetWidth) throw new Error("Inactive ADT controls.");
+    // The crossover filters both outputs. Isolate signed delay with it off.
+    await compare("right", [1]);
+    enter(c[11], "-12.5");
+    await compare("left", [0]);
+    choose(14, 1);
+    choose(15, 1);
+    enter(c[12], "35");
+    enter(c[13], "180");
+    const applied = live ? waitForWorkletState("enhancer-edit", 0.65) : null;
+    enter(c[10], "65");
+    const expected = "3,1.25,0.4,1500,9500,9.5,2,0.15,0.85,-0.2,0.65,-12.5,35,180,1,1,1";
+    if (DEFAULT_PARAMETERS.enhancer.join() !== expected || !hint.textContent.includes("Left")) throw new Error("ADT state mismatch.");
+    if (live) {
+      await applied;
+      const start = Atomics.load(stats, 0);
+      await compare("crossover", [0, 1]);
+      const load = readLoadWindow(start);
+      metrics.wet = { callbacks: load.count, averagePercent: load.sums[61] / load.count, peakPercent: load.peaks[61] };
+      metrics.bypass = await checkRigLiveBypass(review, 61);
+    } else if (params.has("modern")) {
+      choose(0, 0);
+      enter(c[4], "1000");
+    } else if (params.has("classic")) choose(0, 1);
+    else if (params.has("stereoizer")) choose(0, 2);
+    await finishRigAudioReview(review, applied, expected, 61, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runPhraseRigReview() {
   testResult.hidden = false;
   try {
@@ -85593,6 +85714,8 @@ if (selftestMode === "practice-position") {
   });
 } else if (selftestMode === "rig-high-gain") {
   void runHighGainRigReview();
+} else if (selftestMode === "rig-enhancer") {
+  void runEnhancerRigReview();
 } else if (selftestMode === "rig-phrase") {
   void runPhraseRigReview();
 } else if (selftestMode === "rig-five-eq") {

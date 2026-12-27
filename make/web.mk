@@ -241,6 +241,10 @@ web-test-rig-five-eq: web-js-check
 web-test-rig-phrase: web-js-check
 	$(PYTHON) scripts/web.py test-rig-phrase
 
+.PHONY: web-test-rig-enhancer
+web-test-rig-enhancer: web-js-check
+	$(PYTHON) scripts/web.py test-rig-enhancer
+
 .PHONY: web-test-rig-flanger
 web-test-rig-flanger: web-js-check
 	$(PYTHON) scripts/web.py test-rig-flanger
