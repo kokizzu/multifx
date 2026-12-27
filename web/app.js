@@ -78336,6 +78336,60 @@ function checkUnmappedRigFallback() {
   }
 }
 
+async function runSourceStereoReview() {
+  testResult.hidden = false;
+  try {
+    const context = await getAudioContext();
+    const response = await fetch("/testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav");
+    if (!response.ok) throw new Error("Missing Guitar-TECHS DI.");
+    const guitar = await context.decodeAudioData(await response.arrayBuffer());
+    const rate = context.sampleRate;
+    const passage = guitar.getChannelData(0).subarray(rate, 2 * rate);
+    // Repeat the same second on alternating sides to expose swaps or mono sums.
+    const stereo = new Float32Array(4 * rate);
+    for (let frame = 0; frame < rate; frame++) {
+      stereo[2 * frame] = passage[frame];
+      stereo[2 * (rate + frame) + 1] = passage[frame];
+    }
+    const files = new DataTransfer();
+    files.items.add(new File([encodePhraseLoopWav(stereo, rate, 2)], "left-then-right.wav", { type: "audio/wav" }));
+    fileInput.files = files.files;
+    fileInput.dispatchEvent(new Event("change", { bubbles: true }));
+    await loadTask;
+    if (decodedAudio.numberOfChannels !== 2 || decodedAudio.length !== 2 * rate || playButton.disabled) {
+      throw new Error("Expected two seconds of stereo guitar.");
+    }
+    const samples = new Float32Array(new SharedArrayBuffer(stereo.byteLength));
+    const counts = new Int32Array(new SharedArrayBuffer(8));
+    await setupProcessor({ captureBuffer: samples.buffer, captureControl: counts.buffer });
+    await waitForBrowserSmokeCaptureReset(counts);
+    playButton.click();
+    await playTask;
+    await waitForCapture(counts, Math.ceil(rate * 3.6));
+    stopButton.click();
+    // Stay clear of the channel transition and the end of playback.
+    const windows = [0, 1].map(side => {
+      const start = side * rate + Math.floor(rate / 4);
+      const length = Math.floor(rate / 2);
+      return [0, 1].map(channel => {
+        let energy = 0;
+        for (let i = start; i < start + length; i++) energy += samples[2 * i + channel] ** 2;
+        return Math.sqrt(energy / length);
+      });
+    });
+    const result = JSON.stringify({ rate, windows });
+    if (windows.some((rms, side) => !rms.every(Number.isFinite) ||
+        rms[side] < 1e-4 || rms[1 - side] > 1e-6)) {
+      throw new Error("Unexpected output channel routing " + result);
+    }
+    testResult.textContent = result;
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runSourceLevelReview() {
   testResult.hidden = false;
   try {
@@ -79915,6 +79969,8 @@ if (selftestMode === "practice-position") {
   void runPracticePositionReview();
 } else if (selftestMode === "practice-loop") {
   void runPracticeLoopBrowserSelfTest();
+} else if (selftestMode === "source-stereo") {
+  void runSourceStereoReview();
 } else if (selftestMode === "source-level") {
   void runSourceLevelReview();
 } else if (selftestMode === "rig-optical") {

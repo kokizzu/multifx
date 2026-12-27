@@ -35,6 +35,10 @@ UI_REVIEW_WAIT_SELECTOR ?=
 web-capture-ui-review:
 	$(PYTHON) scripts/web.py capture-ui-review --review-url "$(UI_REVIEW_URL)" --review-output "$(UI_REVIEW_OUTPUT)" --review-width "$(UI_REVIEW_WIDTH)" --review-height "$(UI_REVIEW_HEIGHT)" --review-mobile "$(UI_REVIEW_MOBILE)" --review-selector "$(UI_REVIEW_SELECTOR)" --review-dismiss-selector "$(UI_REVIEW_DISMISS_SELECTOR)" --review-wait-selector "$(UI_REVIEW_WAIT_SELECTOR)"
 
+.PHONY: web-test-source-stereo
+web-test-source-stereo: web-js-check
+	$(PYTHON) scripts/web.py test-source-stereo
+
 .PHONY: web-test-source-level
 web-test-source-level: web-js-check
 	$(PYTHON) scripts/web.py test-source-level
