@@ -1,6 +1,7 @@
 #pragma once
 
 #include "tabletfx/effect.hpp"
+#include "tabletfx/effects/live_eq.hpp"
 
 #include <array>
 #include <cstddef>
@@ -92,6 +93,21 @@ private:
     std::array<float, kMaximumBands> gains_db_{};
     std::array<Coefficients, kMaximumBands> coefficients_{};
     std::array<ChannelState, 2> states_{};
+};
+
+class LiveBassGraphicEQ final : public LiveEQ<BassGraphicEQ> {
+public:
+    using LiveEQ::LiveEQ;
+
+    void configure(BassGraphicEQLayout layout,
+                   const std::array<float, BassGraphicEQ::kMaximumBands>& gains) noexcept {
+        prepare_bank([&](BassGraphicEQ& bank) {
+            bank.set_layout(layout);
+            for (std::size_t i = 0; i < bank.band_count(); ++i) {
+                static_cast<void>(bank.set_band_gain_db(i, gains[i]));
+            }
+        });
+    }
 };
 
 } // namespace tabletfx

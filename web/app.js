@@ -16179,6 +16179,13 @@ function* activeRigParameters(row) {
     yield { control: pedalCompressorSidechainSourceControl, key: "detector", kind: "choice" };
     return;
   }
+  if (row?.querySelector('input[data-effect="26"]')) {
+    yield { control: bassGraphicLayout, key: bassGraphicLayout.id, kind: "choice" };
+    for (const { input } of bassGraphicBands) {
+      yield { control: input, key: input.id, kind: "range" };
+    }
+    return;
+  }
   if (row?.querySelector('input[data-effect="25"]')) {
     for (const control of [guitarGraphicVoiceControl, guitarGraphicLayout, guitarGraphicQMode,
       guitarGraphicOuterBandMode, guitarGraphicMasterQ, ...guitarGraphicBands.map(({ input }) => input)]) {
@@ -26936,10 +26943,23 @@ function updateGraphicEQ(layoutInput, bands, parameterKey, messageType, kind,
     input.disabled = index >= bandCenters.length;
     return Number(input.value);
   });
-  bands.forEach(({ output }, index) => {
-    output.value = index < bandCenters.length
-      ? `${bandCenters[index]} Hz · ${gains[index].toFixed(1)} dB`
-      : "—";
+  const bank = bands[0].input.closest(".graphic-bank");
+  bank.dataset.layout = layout;
+  bands.forEach(({ input, output }, index) => {
+    const label = input.parentElement;
+    label.hidden = input.disabled;
+    if (input.disabled) return;
+    const hz = bandCenters[index];
+    label.querySelector("span").textContent = hz >= 1000 ? (hz / 1000) + "k" : String(hz);
+    const name = hz + " Hz gain (dB)";
+    input.setAttribute("aria-label", name);
+    output.value = gains[index].toFixed(1);
+    const field = activeRigExactValueControls.get(input);
+    if (field) {
+      syncActiveRigExactValueEditor(input, field);
+      field.title = name + ": " + appLocaleCatalog.get("rig.active.exactValue");
+      field.setAttribute("aria-label", field.title);
+    }
   });
   const layoutCode = kind === "guitar" ? (layout === "five" ? 0
     : layout === "ten" ? 2 : 1)
@@ -26952,28 +26972,14 @@ function updateGraphicEQ(layoutInput, bands, parameterKey, messageType, kind,
     guitarGraphicMasterQValue.value = masterQ.toFixed(2);
     const masterField = activeRigExactValueControls.get(guitarGraphicMasterQ);
     if (masterField) syncActiveRigExactValueEditor(guitarGraphicMasterQ, masterField);
-    const bank = bands[0].input.closest(".graphic-bank");
-    bank.dataset.layout = layout;
-    bands.forEach(({ input, output }, index) => {
-      const label = input.parentElement;
-      label.hidden = input.disabled;
-      if (input.disabled) return;
-      const hz = bandCenters[index];
-      label.querySelector("span").textContent = hz >= 1000 ? (hz / 1000) + "k" : String(hz);
-      const name = hz + " Hz gain (dB)";
-      input.setAttribute("aria-label", name);
-      output.value = gains[index].toFixed(1);
-      const field = activeRigExactValueControls.get(input);
-      if (field) {
-        syncActiveRigExactValueEditor(input, field);
-        field.title = name + ": " + appLocaleCatalog.get("rig.active.exactValue");
-        field.setAttribute("aria-label", field.title);
-      }
-    });
     values = [...values, qMode, masterQ, outerBandMode];
   }
+  // Exact entry emits both input and change. Avoid queuing a second bass
+  // transition to an identical filter with an empty history.
+  const duplicateBassEdit = kind === "bass" &&
+    values.every((value, index) => value === DEFAULT_PARAMETERS[parameterKey][index]);
   DEFAULT_PARAMETERS[parameterKey] = values;
-  if (post && workletNode) {
+  if (post && workletNode && !duplicateBassEdit) {
     workletNode.port.postMessage({ type: messageType, value: values });
   }
 }
@@ -79720,6 +79726,62 @@ async function verifyRigPeakTransition(review, applied, frequency, q, firstWeigh
   }
 }
 
+async function runBassEqRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="eq"] input[data-effect="26"]');
+    if (!box || box.checked || DEFAULT_PARAMETERS.bassGraphicEQ.join() !== "1,0,0,0,0,0,0,0") {
+      throw new Error("Bass graphic EQ defaults changed.");
+    }
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="26"]').click();
+    if (!rigEditor.contains(bassGraphicLayout) || document.activeElement !== bassGraphicLayout) {
+      throw new Error("Missing inline bass layout.");
+    }
+    const fields = bassGraphicBands.map(({ input }) => activeRigExactValueControls.get(input));
+    const layout = value => {
+      bassGraphicLayout.value = value;
+      bassGraphicLayout.dispatchEvent(new Event("change", { bubbles: true }));
+      const centers = value === "four" ? BASS_EQ_FOUR_HZ : BASS_EQ_SEVEN_HZ;
+      const visible = fields.filter(input => input.offsetWidth);
+      if (visible.length !== centers.length || visible.some((input, i) =>
+          input.offsetWidth < 44 || input.offsetHeight < 44 || !input.getAttribute("aria-label").startsWith(centers[i] + " Hz")) ||
+          rigEditor.scrollWidth > rigEditor.clientWidth + 1) throw new Error("Invalid " + value + " band display.");
+    };
+    layout("four");
+    layout("seven");
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, params } = review;
+    const start = live ? Atomics.load(stats, 0) : null;
+    const applied = live ? waitForWorkletState("bass-eq-edit", -6) : null;
+    enter(bassGraphicBands[4].input, "-6");
+    if (live) await verifyRigPeakTransition(review, applied, 640, Math.SQRT2, 0);
+    const expected = "1,0,0,0,0,-6,0,0";
+    if (DEFAULT_PARAMETERS.bassGraphicEQ.join() !== expected) throw new Error("640 Hz edit missed.");
+    if (!live) {
+      layout("four");
+      enter(bassGraphicBands[1].input, "2.5");
+      layout("seven");
+      if (fields[4].value !== "-6" || fields[1].value !== "2.5") throw new Error("Lost band values.");
+      if (params.has("four")) layout("four");
+    }
+    let metrics;
+    if (live) {
+      await waitForCapture(review.counts, (await applied).offset + 48000);
+      const load = readLoadWindow(start);
+      if (!load || !effectMemory[26]) throw new Error("Missing bass EQ metrics.");
+      metrics = { bytes: effectMemory[26], callbacks: load.count, frames: load.blockFrames,
+        rate: load.sampleRate, averagePercent: load.sums[26] / load.count, peakPercent: load.peaks[26] };
+    }
+    await finishRigAudioReview(review, applied, expected, 26, fields);
+    if (live) testResult.textContent = JSON.stringify({ expected, offset: (await applied).offset, metrics });
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runGuitarEqRigReview() {
   testResult.hidden = false;
   try {
@@ -83465,6 +83527,8 @@ if (selftestMode === "practice-position") {
   });
 } else if (selftestMode === "rig-high-gain") {
   void runHighGainRigReview();
+} else if (selftestMode === "rig-bass-eq") {
+  void runBassEqRigReview();
 } else if (selftestMode === "rig-guitar-eq") {
   void runGuitarEqRigReview();
 } else if (selftestMode === "rig-poly-pitch") {

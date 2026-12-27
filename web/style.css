@@ -455,19 +455,20 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .delay-editor .mix-control:has(select) { grid-template-columns: minmax(0, 1fr); }
 .delay-editor select { padding: 0 6px; }
 #poly-pitch-editor [hidden] { display: none; }
-#guitar-graphic-editor { container-type: inline-size; }
+:is(#guitar-graphic-editor, #bass-graphic-editor) { container-type: inline-size; }
 .graphic-selectors, .graphic-bank { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-#guitar-graphic-editor .mix-control:has(select) { grid-template-columns: minmax(0, 1fr); }
-#guitar-graphic-editor select { width: 100%; padding-inline: 5px; }
-#guitar-graphic-editor summary { padding-block: 14px; cursor: pointer; }
+:is(#guitar-graphic-editor, #bass-graphic-editor) .mix-control:has(select) { grid-template-columns: minmax(0, 1fr); }
+:is(#guitar-graphic-editor, #bass-graphic-editor) select { width: 100%; padding-inline: 5px; }
+:is(#guitar-graphic-editor, #bass-graphic-editor) summary { padding-block: 14px; cursor: pointer; }
 .graphic-bank { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px 2px; margin-top: 12px; }
+.graphic-bank[data-layout="four"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .graphic-bank[data-layout="five"] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .graphic-bank[data-layout="ten"] { grid-template-columns: repeat(10, minmax(0, 1fr)); }
-#guitar-graphic-editor .graphic-bank .mix-control { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 0; min-width: 0; }
-#guitar-graphic-editor .graphic-bank :is([hidden], .has-exact-value output) { display: none; }
+:is(#guitar-graphic-editor, #bass-graphic-editor) .graphic-bank .mix-control { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 0; min-width: 0; }
+:is(#guitar-graphic-editor, #bass-graphic-editor) .graphic-bank :is([hidden], .has-exact-value output) { display: none; }
 #rig-editor .graphic-bank .mix-control.has-exact-value input[type="range"],
-#guitar-graphic-editor .graphic-bank input[type="range"] { writing-mode: vertical-lr; direction: rtl; width: 44px; height: 128px; margin: 0; }
-#guitar-graphic-editor .graphic-bank input.effect-exact-value { appearance: textfield; text-align: center; padding: 0; width: 100%; max-width: 70px; font-size: 15px; }
+:is(#guitar-graphic-editor, #bass-graphic-editor) .graphic-bank input[type="range"] { writing-mode: vertical-lr; direction: rtl; width: 44px; height: 128px; margin: 0; }
+:is(#guitar-graphic-editor, #bass-graphic-editor) .graphic-bank input.effect-exact-value { appearance: textfield; text-align: center; padding: 0; width: 100%; max-width: 70px; font-size: 15px; }
 .graphic-bank input::-webkit-inner-spin-button { display: none; }
 @container (max-width: 480px) {
   .graphic-bank[data-layout="ten"] { grid-template-columns: repeat(5, minmax(0, 1fr)); }

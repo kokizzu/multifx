@@ -1,6 +1,7 @@
 #pragma once
 
 #include "tabletfx/effect.hpp"
+#include "tabletfx/effects/live_eq.hpp"
 
 #include <algorithm>
 #include <array>
@@ -214,67 +215,16 @@ private:
     std::array<ChannelState, 2> states_{};
 };
 
-// Browser control messages are serialized between render blocks. Prepare an
-// idle bank there, never in process(). A third bank coalesces rapid edits.
-class LiveThreeBandEQ final : public Effect {
+class LiveThreeBandEQ final : public LiveEQ<ThreeBandParametricEQ> {
 public:
-    LiveThreeBandEQ(float rate, std::uint16_t channels)
-        : banks_{ThreeBandParametricEQ(rate, channels), ThreeBandParametricEQ(rate, channels),
-                 ThreeBandParametricEQ(rate, channels)}, channels_(channels) {}
-
-    [[nodiscard]] std::string_view id() const noexcept override { return banks_[0].id(); }
-    [[nodiscard]] std::size_t memory_bytes() const noexcept override { return sizeof(*this); }
+    using LiveEQ::LiveEQ;
 
     void configure(float f1, float g1, float q1, float f2, float g2, float q2,
                    float f3, float g3, float q3) noexcept {
-        const auto slot = !started_ ? current_ : (current_ + (fading_ ? 2 : 1)) % 3;
-        banks_[slot].configure(f1, g1, q1, f2, g2, q2, f3, g3, q3);
-        queued_ = fading_;
-        fading_ = started_;
+        prepare_bank([&](ThreeBandParametricEQ& bank) {
+            bank.configure(f1, g1, q1, f2, g2, q2, f3, g3, q3);
+        });
     }
-
-    void reset() noexcept override {
-        current_ = (current_ + (queued_ ? 2 : fading_ ? 1 : 0)) % 3;
-        banks_[current_].reset();
-        started_ = fading_ = queued_ = false;
-        position_ = 0;
-    }
-
-    void process(std::span<float> audio, std::uint16_t channels) noexcept override {
-        if (channels != channels_ || audio.empty() || audio.size() % channels != 0) return;
-        started_ = true;
-        while (fading_ && !audio.empty()) {
-            const auto frames = std::min({audio.size() / channels, kFrames - position_, std::size_t{128}});
-            auto block = audio.first(frames * channels);
-            std::array<float, 256> scratch;
-            auto wet = std::span<float>(scratch).first(block.size());
-            std::copy(block.begin(), block.end(), wet.begin());
-            banks_[current_].process(block, channels);
-            banks_[(current_ + 1) % 3].process(wet, channels);
-            for (std::size_t i = 0; i < frames; ++i) {
-                const float mix = static_cast<float>(position_++) / (kFrames - 1);
-                for (std::size_t ch = 0; ch < channels; ++ch) {
-                    const auto j = i * channels + ch;
-                    block[j] += mix * (wet[j] - block[j]);
-                }
-            }
-            audio = audio.subspan(block.size());
-            if (position_ == kFrames) {
-                current_ = (current_ + 1) % 3;
-                position_ = 0;
-                fading_ = queued_;
-                queued_ = false;
-            }
-        }
-        if (!audio.empty()) banks_[current_].process(audio, channels);
-    }
-
-private:
-    static constexpr std::size_t kFrames = 256;
-    std::array<ThreeBandParametricEQ, 3> banks_;
-    std::uint16_t channels_;
-    std::size_t current_ = 0, position_ = 0;
-    bool started_ = false, fading_ = false, queued_ = false;
 };
 
 } // namespace tabletfx

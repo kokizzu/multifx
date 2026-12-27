@@ -205,6 +205,43 @@ void test_irregular_blocks_and_reset() {
     }
 }
 
+void test_live_layout_edits() {
+    using Layout = tabletfx::BassGraphicEQLayout;
+    tabletfx::LiveBassGraphicEQ live(48000, 2);
+    tabletfx::BassGraphicEQ target(48000, 2, Layout::FourBand);
+    require(target.set_band_gain_db(1, -6), "target configuration failed");
+    auto dry = make_sine(48000, 250, 700, 2);
+    for (std::size_t i = 0; i < dry.size(); i += 2) dry[i + 1] = -0.5F * dry[i];
+    auto actual = dry;
+    auto wet = dry;
+    target.process(wet, 2);
+    live.process(std::span<float>(actual).first(64), 2);
+    actual = dry;
+    const auto before = allocation_count.load();
+    live.configure(Layout::FourBand, {0, -6, 0, 0, 12});
+    live.process(std::span<float>(actual).first(146), 2);
+    live.configure(Layout::FourBand, {6, 3});
+    live.configure(Layout::SevenBand, {});
+    live.process(std::span<float>(actual).subspan(146), 2);
+    const auto after = allocation_count.load();
+    require(before == after, "live bass EQ allocated during a transition");
+    for (std::size_t i = 0; i < actual.size(); ++i) {
+        const auto frame = i / 2;
+        const float mix = frame < 256 ? frame / 255.0F :
+                          frame < 512 ? (511 - frame) / 255.0F : 0;
+        require(std::abs(actual[i] - (dry[i] + mix * (wet[i] - dry[i]))) < 1e-6F,
+                "stereo layout change lost its fade or queued edit");
+    }
+    live.configure(Layout::SevenBand, {4, 3});
+    live.configure(Layout::FourBand, {0, -6});
+    live.reset();
+    actual = dry;
+    live.process(actual, 2);
+    require(actual == wet, "reset must select the most recent bass layout");
+    std::cout << "Live bass EQ bytes: " << live.memory_bytes()
+              << ", static: " << target.memory_bytes() << '\n';
+}
+
 void test_process_allocates_nothing() {
     tabletfx::BassGraphicEQ eq(48000.0F, 2,
                               tabletfx::BassGraphicEQLayout::SevenBand);
@@ -249,6 +286,7 @@ int main() {
         test_gain_bounds_and_nonfinite_controls();
         test_mono_stereo_and_nonfinite_recovery();
         test_irregular_blocks_and_reset();
+        test_live_layout_edits();
         test_process_allocates_nothing();
         std::cout << "All bass graphic EQ tests passed.\n";
         return 0;

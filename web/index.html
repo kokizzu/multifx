@@ -2228,10 +2228,10 @@
           <p id="guitar-eq-voice-note" class="hint">The eight project-authored comparison curves use the pinned seven-band gains at 100/200/400/800/1600/3200/6400 Hz. Selecting one uses Constant Q ≈1.414, Master Q 1, and peaking outer bands; manual edits switch to Custom. Flat preserves the existing defaults. These values do not claim ToneGrid DSP or sound parity.</p>
         </details>
       </div>
-      <div class="effect-parameter-group" aria-label="Bass graphic equalizer controls">
-        <h3>Bass graphic EQ</h3>
-        <div class="gain-controls">
-          <label class="mix-control" for="bass-eq-layout"><span>Band layout</span><select id="bass-eq-layout"><option value="four">4 bands</option><option value="seven" selected>7 bands</option></select></label>
+      <div id="bass-graphic-editor" class="effect-parameter-group" aria-label="Bass graphic equalizer controls">
+        <h3>Bass graphic EQ · gain (dB)</h3>
+        <label class="mix-control" for="bass-eq-layout"><span>Band layout</span><select id="bass-eq-layout"><option value="four">4 bands</option><option value="seven" selected>7 bands</option></select></label>
+        <div class="graphic-bank">
           <label class="mix-control" for="bass-eq-band-1"><span>Band 1</span><output id="bass-eq-band-1-value" for="bass-eq-band-1">40 Hz · 0.0 dB</output><input id="bass-eq-band-1" type="range" min="-12" max="12" step="0.5" value="0"></label>
           <label class="mix-control" for="bass-eq-band-2"><span>Band 2</span><output id="bass-eq-band-2-value" for="bass-eq-band-2">80 Hz · 0.0 dB</output><input id="bass-eq-band-2" type="range" min="-12" max="12" step="0.5" value="0"></label>
           <label class="mix-control" for="bass-eq-band-3"><span>Band 3</span><output id="bass-eq-band-3-value" for="bass-eq-band-3">160 Hz · 0.0 dB</output><input id="bass-eq-band-3" type="range" min="-12" max="12" step="0.5" value="0"></label>

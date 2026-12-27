@@ -302,6 +302,10 @@ test-clean-boost:
 test-guitar-graphic-eq:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_guitar_graphic_eq_tests --test-filter '^tabletfx_guitar_graphic_eq_tests$$' --verbose
 
+.PHONY: test-bass-graphic-eq
+test-bass-graphic-eq:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_bass_graphic_eq_tests --test-filter '^tabletfx_bass_graphic_eq_tests$$' --verbose
+
 web-test-guitar-graphic-eq: test-guitar-graphic-eq web-build
 	$(PYTHON) scripts/web.py test-guitar-graphic-eq
 

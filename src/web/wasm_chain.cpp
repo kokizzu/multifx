@@ -420,7 +420,7 @@ public:
         effects_.push_back({std::make_unique<tabletfx::GuitarGraphicEQ>(
                                 static_cast<float>(sample_rate), channels),
                             false});
-        effects_.push_back({std::make_unique<tabletfx::BassGraphicEQ>(
+        effects_.push_back({std::make_unique<tabletfx::LiveBassGraphicEQ>(
                                 static_cast<float>(sample_rate), channels),
                             false});
         effects_.push_back({std::make_unique<tabletfx::ShelfTiltEQ>(
@@ -7163,15 +7163,11 @@ public:
                                    float gain_2_db, float gain_3_db,
                                    float gain_4_db, float gain_5_db,
                                    float gain_6_db, float gain_7_db) noexcept {
-        auto* eq = static_cast<tabletfx::BassGraphicEQ*>(effects_[26].effect.get());
-        eq->set_layout(layout == 0U ? tabletfx::BassGraphicEQLayout::FourBand
-                                    : tabletfx::BassGraphicEQLayout::SevenBand);
-        const std::array<float, 7> gains{
-            gain_1_db, gain_2_db, gain_3_db, gain_4_db,
-            gain_5_db, gain_6_db, gain_7_db};
-        for (std::size_t band = 0; band < gains.size(); ++band) {
-            static_cast<void>(eq->set_band_gain_db(band, gains[band]));
-        }
+        auto* eq = static_cast<tabletfx::LiveBassGraphicEQ*>(effects_[26].effect.get());
+        eq->configure(layout == 0U ? tabletfx::BassGraphicEQLayout::FourBand
+                                   : tabletfx::BassGraphicEQLayout::SevenBand,
+                      {gain_1_db, gain_2_db, gain_3_db, gain_4_db,
+                       gain_5_db, gain_6_db, gain_7_db});
     }
 
     void configure_shelf_tilt_eq(std::uint32_t mode, float frequency_hz,

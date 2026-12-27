@@ -152,6 +152,10 @@ web-test-rig-poly-pitch: web-js-check
 web-test-rig-guitar-eq: web-js-check
 	$(PYTHON) scripts/web.py test-rig-guitar-eq
 
+.PHONY: web-test-rig-bass-eq
+web-test-rig-bass-eq: web-js-check
+	$(PYTHON) scripts/web.py test-rig-bass-eq
+
 .PHONY: web-test-rig-flanger
 web-test-rig-flanger: web-js-check
 	$(PYTHON) scripts/web.py test-rig-flanger
