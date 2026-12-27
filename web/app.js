@@ -16172,6 +16172,12 @@ function* activeRigParameters(row) {
     yield { control: pedalCompressorSidechainSourceControl, key: "detector", kind: "choice" };
     return;
   }
+  if (row?.querySelector('input[data-effect="155"]')) {
+    for (const [key, control] of Object.entries(spectralReverbControls)) {
+      yield { control, key, kind: control.type === "checkbox" ? "choice" : "range" };
+    }
+    return;
+  }
   if (row?.querySelector('input[data-effect="37"]')) {
     for (const control of [notchFilterFrequency, notchFilterQ, notchFilterMix]) {
       yield { control, key: control.id };
@@ -16447,7 +16453,7 @@ activeRigEffects?.addEventListener("click", (event) => {
     if (parent instanceof HTMLDetailsElement) parent.open = true;
   }
   if (effectIndex === 33 || effectIndex === 35 || effectIndex === 36 ||
-      parameterControl === notchFilterFrequency ||
+      parameterControl === spectralReverbControls.decaySeconds || parameterControl === notchFilterFrequency ||
       parameterControl === ringModType || parameterControl === inputTrim || parameterControl === volumePosition ||
       parameterControl === noiseGateThreshold || parameterControl === pedalCompRanges[0] ||
       parameterControl === studioCompressorPresetControl || parameterControl === opticalCompressorControls[0].input ||
@@ -78551,6 +78557,93 @@ async function runSourceLevelReview() {
   }
 }
 
+async function runSpectralRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="reverb"] input[data-effect="155"]');
+    if (!box || box.checked) throw new Error("Expected Spectral Reverb bypassed.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="155"]').click();
+    const panel = spectralReverbControls.decaySeconds.closest(".effect-parameter-group");
+    const ranges = [...panel.querySelectorAll('input[type="range"]')];
+    const fields = ranges.map(range => activeRigExactValueControls.get(range));
+    if (fields.length !== 5 || fields.some(field => !field || field.hidden || !field.getAttribute("aria-label"))) {
+      throw new Error("Spectral Reverb missing exact fields.");
+    }
+    if (document.activeElement !== spectralReverbControls.decaySeconds ||
+        fields.map(field => field.value).join() !== "4,8500,25,35,12" ||
+        DEFAULT_PARAMETERS.spectralReverb.join() !== "4,8500,0.25,0.35,12,1") throw new Error("Spectral defaults or focus changed.");
+    const field = control => activeRigExactValueControls.get(control);
+    const enter = (control, value) => {
+      const input = field(control);
+      if (input.disabled || !input.offsetWidth) throw new Error("Unavailable " + control.id);
+      input.value = value;
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    };
+    const params = new URLSearchParams(location.search);
+    const live = params.has("review");
+    const counts = new Int32Array(new SharedArrayBuffer(8));
+    const samples = new Float32Array(new SharedArrayBuffer(48000 * 2 * 4 * 4));
+    if (live) {
+      const response = await fetch("/testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav");
+      if (!response.ok) throw new Error("Missing stereo DI.");
+      await loadFile(new File([await response.arrayBuffer()], "spectral.wav"),
+        { captureBuffer: samples.buffer, captureControl: counts.buffer });
+      await startPlayback({ beforeSourceScheduled: () => waitForBrowserSmokeCaptureReset(counts) });
+      await waitForCapture(counts, 48000);
+    }
+    const source = activeSource;
+    const node = workletNode;
+    const { decaySeconds, toneHz, mixPercent, spectrumPercent, pitchSemitones, spillover } = spectralReverbControls;
+    decaySeconds.value = "3.5";
+    decaySeconds.dispatchEvent(new Event("input", { bubbles: true }));
+    if (fields[0].value !== "3.5") throw new Error("Decay slider and field disagree.");
+    enter(decaySeconds, "5.25");
+    enter(toneHz, "6940");
+    enter(mixPercent, "42");
+    enter(spectrumPercent, "68");
+    enter(pitchSemitones, "7.5");
+    const applied = live ? waitForWorkletState("spectral-edit", 0) : null;
+    spillover.click();
+    const expected = "5.25,6940,0.42,0.68,7.5,0";
+    const outputs = [...panel.querySelectorAll("output")].map(output => output.value);
+    if (DEFAULT_PARAMETERS.spectralReverb.join() !== expected ||
+        outputs.join() !== "5.25 s,6940 Hz,42%,68%,+7.5 st,Off") throw new Error("Spectral units changed.");
+    if (panel.scrollWidth > panel.clientWidth + 1 || fields.some(input => input.offsetHeight < 44 ||
+        input.getBoundingClientRect().right > panel.getBoundingClientRect().right)) {
+      throw new Error("Spectral controls too small or clipped.");
+    }
+    const notes = panel.querySelector("details");
+    notes.querySelector("summary").click();
+    if (!notes.open || panel.scrollWidth > panel.clientWidth + 1) throw new Error("Spectral notes clipped.");
+    if (!params.has("notes")) notes.querySelector("summary").click();
+    const chamber = document.getElementById("chamber-reverb-mix-percent").closest(".effect-parameter-group");
+    if (chamber.scrollWidth > chamber.clientWidth + 1) throw new Error("Chamber controls overflow.");
+    let offset = null;
+    if (live) {
+      const ack = await applied;
+      offset = ack.offset;
+      if (ack.settings.join() !== expected || offset < 2048 || offset % 256) throw new Error("WASM edit missed.");
+      await waitForCapture(counts, offset + 2048);
+      if (!source || activeSource !== source || workletNode !== node) throw new Error("Playback restarted.");
+      for (let i = offset - 2048; i < offset + 2048; i += 256) {
+        let energy = 0;
+        for (let j = i; j < i + 256; j++) energy += samples[j] ** 2;
+        if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Invalid reverb block.");
+      }
+      stopButton.click();
+      activeRigEffects.querySelector('[data-bypass-effect="155"]').click();
+      if (fields.some(input => !input.hidden)) throw new Error("Bypass left fields visible.");
+    }
+    testResult.textContent = JSON.stringify({ expected, offset });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runNotchRigReview() {
   testResult.hidden = false;
   try {
@@ -80603,6 +80696,8 @@ if (selftestMode === "practice-position") {
   void runSourceStereoReview();
 } else if (selftestMode === "source-level") {
   void runSourceLevelReview();
+} else if (selftestMode === "rig-spectral") {
+  void runSpectralRigReview();
 } else if (selftestMode === "rig-notch") {
   void runNotchRigReview();
 } else if (selftestMode === "rig-step-filter") {

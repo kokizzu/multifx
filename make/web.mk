@@ -76,6 +76,10 @@ web-test-rig-step-filter: web-js-check
 web-test-rig-notch: web-js-check
 	$(PYTHON) scripts/web.py test-rig-notch
 
+.PHONY: web-test-rig-spectral
+web-test-rig-spectral: web-js-check
+	$(PYTHON) scripts/web.py test-rig-spectral
+
 .PHONY: web-test-rig-swell
 web-test-rig-swell: web-js-check
 	$(PYTHON) scripts/web.py test-rig-swell

@@ -6484,6 +6484,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.configureToneMasterTubeBiasTremolo(message.value);
     } else if (message.type === "spectral-reverb" && this.ready) {
       this.module._tf_chain_set_spectral_reverb(this.chain, ...message.value);
+      if (this.captureControl) {
+        this.port.postMessage({ type: "spectral-edit", value: message.value[5],
+          settings: message.value, offset: this.captureOffset });
+      }
     } else if (message.type === "chamber-reverb" && this.ready) {
       this.module._tf_chain_set_chamber_reverb(this.chain, ...message.value);
     } else if (message.type === "greer-lightspeed" && this.ready) {

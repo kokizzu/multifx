@@ -1470,17 +1470,22 @@
         </div>
         <p class="hint">Set the frequency to cut. Raise Q to narrow the cut. Wet mix blends the filtered signal with the original. This notch stays fixed while Step Filter can move its notch. Controls, defaults and smoothing are project-authored.</p>
       </div>
-      <div class="effect-parameter-group" aria-label="Spectral Reverb project-authored controls">
-        <h3>Spectral Reverb · project-authored</h3>
+      <div class="effect-parameter-group" id="spectral-editor" aria-label="Spectral Reverb project-authored controls">
+        <h3>Spectral Reverb</h3>
         <div class="gain-controls">
-          <label class="mix-control" for="spectral-reverb-decay-seconds"><span>Decay · project range 0.2–12 s</span><output for="spectral-reverb-decay-seconds">4.00 s</output><input id="spectral-reverb-decay-seconds" type="range" min="0.2" max="12" step="0.05" value="4"></label>
-          <label class="mix-control" for="spectral-reverb-tone-hz"><span>Tone · wet low-pass, project range 500–20,000 Hz</span><output for="spectral-reverb-tone-hz">8500 Hz</output><input id="spectral-reverb-tone-hz" type="range" min="500" max="20000" step="10" value="8500"></label>
-          <label class="mix-control" for="spectral-reverb-mix-percent"><span>Mix · project range 0–100%</span><output for="spectral-reverb-mix-percent">25%</output><input id="spectral-reverb-mix-percent" type="range" min="0" max="100" step="1" value="25"></label>
-          <label class="mix-control" for="spectral-reverb-spectrum-percent"><span>Spectrum · pitched-reflection blend, project range 0–100%</span><output for="spectral-reverb-spectrum-percent">35%</output><input id="spectral-reverb-spectrum-percent" type="range" min="0" max="100" step="1" value="35"></label>
-          <label class="mix-control" for="spectral-reverb-pitch-semitones"><span>Pitch · project range +1 to +12 semitones</span><output for="spectral-reverb-pitch-semitones">+12.0 st</output><input id="spectral-reverb-pitch-semitones" type="range" min="1" max="12" step="0.1" value="12"></label>
+          <label class="mix-control" for="spectral-reverb-decay-seconds"><span>Decay</span><output for="spectral-reverb-decay-seconds">4.00 s</output><input id="spectral-reverb-decay-seconds" type="range" min="0.2" max="12" step="0.05" value="4"></label>
+          <label class="mix-control" for="spectral-reverb-tone-hz"><span>Tone</span><output for="spectral-reverb-tone-hz">8500 Hz</output><input id="spectral-reverb-tone-hz" type="range" min="500" max="20000" step="10" value="8500"></label>
+          <label class="mix-control" for="spectral-reverb-mix-percent"><span>Wet mix</span><output for="spectral-reverb-mix-percent">25%</output><input id="spectral-reverb-mix-percent" type="range" min="0" max="100" step="1" value="25"></label>
+          <label class="mix-control" for="spectral-reverb-spectrum-percent"><span>Spectrum</span><output for="spectral-reverb-spectrum-percent">35%</output><input id="spectral-reverb-spectrum-percent" type="range" min="0" max="100" step="1" value="35"></label>
+          <label class="mix-control" for="spectral-reverb-pitch-semitones"><span>Pitch</span><output for="spectral-reverb-pitch-semitones">+12.0 st</output><input id="spectral-reverb-pitch-semitones" type="range" min="1" max="12" step="0.1" value="12"></label>
           <label class="mix-control" for="spectral-reverb-spillover"><span>Tails on bypass</span><output for="spectral-reverb-spillover">On</output><input id="spectral-reverb-spillover" type="checkbox" checked></label>
         </div>
-        <p class="hint" data-spectral-reverb-note>Fender added Spectral Reverb in v1.8.45 and describes it as pitch-shifted and cavernous. Its firmware history currently lists v1.8.87 (23 Nov 2026); installed device firmware is unknown. The <a href="https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf" target="_blank" rel="noreferrer">Tone Master Pro Model Guide H</a> PDF is linked, but its Spectral Reverb control table could not be text-checked in this research pass. These project controls (Decay, Tone, Mix, Spectrum, Pitch, Spillover), ranges, defaults, dual-head transposer, and plate network are not claimed to match Fender. The dry path adds zero fixed latency.</p>
+        <p class="hint">Tone rolls off highs in the reverb. Spectrum blends in pitch-shifted reflections. Turn on tails to let the reverb fade after bypass.</p>
+        <details>
+          <summary>Ranges and model notes</summary>
+          <p class="hint">Decay 0.2–12 s · Tone 500–20,000 Hz · Wet mix and Spectrum 0–100% · Pitch +1 to +12 semitones</p>
+          <p class="hint" data-spectral-reverb-note>Fender added Spectral Reverb in v1.8.45 and describes it as pitch-shifted and cavernous. Its firmware history currently lists v1.8.87 (23 Nov 2026); installed device firmware is unknown. The <a href="https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf" target="_blank" rel="noreferrer">Tone Master Pro Model Guide H</a> PDF is linked, but its Spectral Reverb control table could not be text-checked in this research pass. These project controls (Decay, Tone, Mix, Spectrum, Pitch, Spillover), ranges, defaults, dual-head transposer, and plate network are not claimed to match Fender. The dry path adds zero fixed latency.</p>
+        </details>
       </div>
       <div class="effect-parameter-group" aria-label="Chamber Reverb project-authored controls">
         <h3>Chamber Reverb · project-authored</h3>
