@@ -5471,17 +5471,27 @@
         <p class="hint"><a href="https://kb.line6.com/helix-stadium-1-4-release-notes" target="_blank" rel="noreferrer">Line 6 Helix Stadium 1.4 release notes</a> identify PortaBox 424 as a Distortion effect and list Gain 1, Gain 2, Bass, Treble, and Level, without numeric ranges, defaults, or DSP topology. The ranges, values, 220 Hz/3 kHz tone shelves, two soft-clipped gain stages, and 10 ms smoothing are project choices, not Line 6 emulation or sound parity. No oversampling or alias-quality claim is made.</p>
         </details>
       </div>
-      <div class="effect-parameter-group" aria-label="Poly Sustain controls">
-        <h3>Poly Sustain · project-authored hold</h3>
-        <p class="hint"><a href="https://line6.com/helix-stadium-models/" target="_blank" rel="noreferrer">Line 6's Stadium catalog</a> lists Poly Sustain as a mono Delay model and marks it polyphonic/DSP-intensive. The public Stadium manual does not publish static control ranges. Older Helix 3.0/3.10 notes describe Interval, Attack, Decay, FX Level, and Normal/Dry Kill/Mute All operation; those details are reference material, not a verified Stadium parameter table. This project captures an 80 ms time-domain loop and uses its existing polyphonic shifter. Mod Freq/Depth, RandDpth/RandSpeed, Auto EQ, exact Stadium ranges/defaults, and Line 6 DSP/sound parity are not implemented.</p>
-        <div class="gain-controls">
-          <label class="mix-control" for="poly-sustain-interval"><span>Pitch interval</span><output for="poly-sustain-interval">0 semitones</output><input id="poly-sustain-interval" type="range" min="-12" max="12" step="1" value="0"></label>
+      <div class="effect-parameter-group paged-editor" id="hold-editor" aria-label="Poly Sustain controls">
+        <h3>Poly Sustain</h3>
+        <p id="hold-status" role="status"></p>
+        <div class="editor-pages">
+          <button type="button" aria-controls="hold-capture" aria-pressed="true">Capture</button>
+          <button type="button" aria-controls="hold-mix" aria-pressed="false">Mix</button>
+        </div>
+        <div id="hold-capture" class="gain-controls">
+          <label class="mix-control" for="poly-sustain-interval"><span>Pitch</span><output for="poly-sustain-interval">0 st</output><input id="poly-sustain-interval" type="range" min="-12" max="12" step="1" value="0"></label>
           <label class="mix-control" for="poly-sustain-attack-ms"><span>Attack</span><output for="poly-sustain-attack-ms">222 ms</output><input id="poly-sustain-attack-ms" type="range" min="0" max="2000" step="1" value="222"></label>
-          <label class="mix-control" for="poly-sustain-decay-ms"><span>Decay after bypass</span><output for="poly-sustain-decay-ms">2000 ms</output><input id="poly-sustain-decay-ms" type="range" min="0" max="10000" step="10" value="2000"></label>
+          <label class="mix-control" for="poly-sustain-decay-ms"><span>Decay</span><output for="poly-sustain-decay-ms">2000 ms</output><input id="poly-sustain-decay-ms" type="range" min="0" max="10000" step="10" value="2000"></label>
+        </div>
+        <div id="hold-mix" class="gain-controls" hidden>
+          <label class="mix-control" for="poly-sustain-operation"><span>Mode</span><output for="poly-sustain-operation">Normal</output><select id="poly-sustain-operation"><option value="0" selected>Normal · dry + hold</option><option value="1">Dry Kill · hold only</option><option value="2">Mute All</option></select></label>
           <label class="mix-control" for="poly-sustain-fx-level"><span>Held signal</span><output for="poly-sustain-fx-level">100%</output><input id="poly-sustain-fx-level" type="range" min="0" max="100" step="1" value="100"></label>
           <label class="mix-control" for="poly-sustain-level-db"><span>Output level</span><output for="poly-sustain-level-db">0.0 dB</output><input id="poly-sustain-level-db" type="range" min="-24" max="12" step="0.5" value="0"></label>
-          <label class="mix-control" for="poly-sustain-operation"><span>Active operation</span><output for="poly-sustain-operation">Normal</output><select id="poly-sustain-operation"><option value="0" selected>Normal · dry + hold</option><option value="1">Dry Kill · hold only</option><option value="2">Mute All</option></select></label>
         </div>
+        <p class="hint">Enable while playing to hold a chord. Bypass to release. Wait for decay to finish before capturing a new chord.</p>
+        <details><summary>About the 80 ms loop</summary>
+          <p class="hint"><a href="https://line6.com/helix-stadium-models/" target="_blank" rel="noreferrer">Line 6's Stadium catalog</a> lists Poly Sustain as a mono Delay model and marks it polyphonic/DSP-intensive. The public Stadium manual does not publish static control ranges. Older Helix 3.0/3.10 notes describe Interval, Attack, Decay, FX Level, and Normal/Dry Kill/Mute All operation; those details are reference material, not a verified Stadium parameter table. This project captures an 80 ms time-domain loop and uses its existing polyphonic shifter. Mod Freq/Depth, RandDpth/RandSpeed, Auto EQ, exact Stadium ranges/defaults, and Line 6 DSP/sound parity are not implemented.</p>
+        </details>
       </div>
       <div class="effect-parameter-group" aria-label="Step Filter Delay controls">
         <h3>Step Filter Delay · project-authored</h3>

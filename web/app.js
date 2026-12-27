@@ -16340,7 +16340,8 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="85"]') ? "#ofuzz-editor" :
     row?.querySelector('input[data-effect="86"]') ? "#xvr-editor" :
     row?.querySelector('input[data-effect="87"]') ? "#ash-editor" :
-    row?.querySelector('input[data-effect="90"]') ? "#pan-editor" : null;
+    row?.querySelector('input[data-effect="90"]') ? "#pan-editor" :
+    row?.querySelector('input[data-effect="91"]') ? "#hold-editor" : null;
   if (pagedEditor) {
     for (const control of document.querySelector(pagedEditor).querySelectorAll("select, input[type=range]")) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -16774,6 +16775,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 86) showSlicerPage(document.querySelector("#xvr-editor .editor-pages button"));
   if (effectIndex === 87) showSlicerPage(document.querySelector("#ash-editor .editor-pages button"));
   if (effectIndex === 90) showSlicerPage(document.querySelector("#pan-editor .editor-pages button"));
+  if (effectIndex === 91) showSlicerPage(document.querySelector("#hold-editor .editor-pages button"));
   if (effectIndex === 22) {
     showSlicerPage(document.querySelector("#poly-pitch-editor .editor-pages button"));
     syncPolyPitchEditor();
@@ -18251,7 +18253,7 @@ function updatePitchSequenceOptions(event) {
   }
 }
 
-function updatePolySustainOptions() {
+function updatePolySustainOptions(event) {
   const values = [
     Number(polySustainInterval.value),
     Number(polySustainAttack.value),
@@ -18260,19 +18262,22 @@ function updatePolySustainOptions() {
     Number(polySustainLevel.value),
     Number(polySustainOperation.value),
   ];
+  const changed = values.some((value, index) => value !== DEFAULT_PARAMETERS.polySustain[index]);
   DEFAULT_PARAMETERS.polySustain = values;
   const show = (control, value) => {
     const output = control.parentElement.querySelector("output");
     if (output) output.value = value;
   };
   const interval = values[0];
-  show(polySustainInterval, `${interval > 0 ? "+" : ""}${interval} semitones`);
+  show(polySustainInterval, `${interval > 0 ? "+" : ""}${interval} st`);
   show(polySustainAttack, `${values[1]} ms`);
   show(polySustainDecay, `${values[2]} ms`);
   show(polySustainFxLevel, `${Math.round(values[3] * 100)}%`);
   show(polySustainLevel, `${values[4].toFixed(1)} dB`);
   show(polySustainOperation, ["Normal", "Dry Kill", "Mute All"][values[5]] || "Normal");
-  if (workletNode) {
+  const mode = ["Play over hold", "Hold only", "All audio muted"][values[5]];
+  document.getElementById("hold-status").textContent = mode + " · " + values[2] + " ms decay";
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "poly-sustain", value: values });
   }
 }
@@ -82858,6 +82863,82 @@ async function runPanRigReview() {
   }
 }
 
+async function runHoldRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="delay"] input[data-effect="91"]');
+    const c = polySustainControls;
+    if (!box || box.checked || DEFAULT_PARAMETERS.polySustain.join() !== "0,222,2000,1,0,0")
+      throw new Error("Poly Sustain defaults.");
+    const focus = () => activeRigEffects.querySelector('[data-focus-effect="91"]').click();
+    box.click();
+    focus();
+    if (!rigEditor.contains(c[0]) || document.activeElement !== c[0]) throw new Error("Missing inline Poly Sustain.");
+    rigEditorBypass.click();
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, field, params, dry, samples, counts, inputCounts } = review;
+    if (box.checked) throw new Error("Hold did not release.");
+    box.click();
+    focus();
+    const fields = c.slice(0, 5).map(field);
+    const page = name => {
+      const button = rigEditor.querySelector('[aria-controls="hold-' + name + '"]');
+      button.click();
+      if (button.offsetHeight < 44 || fields.some(f => !f || (f.offsetWidth && f.offsetHeight < 44)) ||
+          rigEditor.scrollWidth > rigEditor.clientWidth + 1) throw new Error("Hold layout " + name);
+    };
+    page("capture");
+    enter(c[0], "7");
+    enter(c[1], "50");
+    enter(c[2], "400");
+    page("mix");
+    const mode = value => {
+      c[5].value = value;
+      c[5].dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    mode("1");
+    if (!document.getElementById("hold-status").textContent.includes("Hold only")) throw new Error("Missing dry kill warning.");
+    mode("0");
+    const muted = live ? waitForWorkletState("hold-edit", 0) : null;
+    enter(c[3], "0");
+    const residual = async (start, size) => {
+      await waitForCapture(counts, start + size);
+      await waitForCapture(inputCounts, start + size);
+      let power = 0;
+      for (let i = start; i < start + size; i++) power += (samples[i] - dry[i]) ** 2;
+      return Math.sqrt(power / size);
+    };
+    const metrics = {};
+    if (live) {
+      metrics.dryError = await residual((await muted).offset + 4096, 4096);
+      if (!(metrics.dryError < 1e-6)) throw new Error("Dry play-through " + metrics.dryError);
+    }
+    const applied = live ? waitForWorkletState("hold-edit", 0.65) : null;
+    enter(c[3], "65");
+    const expected = "7,50,400,0.65,0,0";
+    if (DEFAULT_PARAMETERS.polySustain.join() !== expected) throw new Error("Hold units.");
+    await checkRigRepeats(review, applied, metrics, 91, expected);
+    if (live) {
+      metrics.held = await residual((await applied).offset + 48000, 48000);
+      rigEditorBypass.click();
+      const release = Atomics.load(counts, 0);
+      metrics.tail = await residual(release + 2048, 4096);
+      metrics.released = await residual(release + 48000, 4096);
+      metrics.bytes = effectMemory[91];
+      if (box.checked || !(metrics.tail > 1e-6 && metrics.released < 1e-6))
+        throw new Error("Release " + JSON.stringify(metrics));
+    } else if (params.has("capture")) page("capture");
+    else if (params.has("solo")) mode("1");
+    else if (params.has("mute")) mode("2");
+    await finishRigAudioReview(review, applied, expected, 91, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -88741,6 +88822,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-hold") {
+  void runHoldRigReview();
 } else if (selftestMode === "rig-pan") {
   void runPanRigReview();
 } else if (selftestMode === "rig-ash") {
