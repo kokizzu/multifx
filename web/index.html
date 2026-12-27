@@ -1137,8 +1137,8 @@
         </div>
         <p class="hint" id="optical-compressor-sidechain-note">External right needs synchronized stereo. Right drives the RMS detector. Processed left feeds both outputs.</p>
       </div>
-      <div class="effect-parameter-group" aria-label="FET-style compressor controls">
-        <h3>FET-style compressor · project-authored</h3>
+      <div class="effect-parameter-group" id="fet-editor" aria-label="FET-style compressor controls">
+        <h3>FET-style compressor</h3>
         <div class="gain-controls">
           <label class="mix-control" for="fet-threshold-db"><span>Threshold</span><output id="fet-threshold-db-value" for="fet-threshold-db">−24.0 dB</output><input id="fet-threshold-db" type="range" min="-60" max="0" step="0.5" value="-24"></label>
           <label class="mix-control" for="fet-ratio"><span>Ratio</span><output id="fet-ratio-value" for="fet-ratio">8.0:1</output><input id="fet-ratio" type="range" min="1" max="20" step="0.1" value="8"></label>
@@ -1146,10 +1146,9 @@
           <label class="mix-control" for="fet-attack-ms"><span>Attack</span><output id="fet-attack-ms-value" for="fet-attack-ms">0.1 ms</output><input id="fet-attack-ms" type="range" min="0.1" max="200" step="0.1" value="0.1"></label>
           <label class="mix-control" for="fet-release-ms"><span>Release</span><output id="fet-release-ms-value" for="fet-release-ms">50 ms</output><input id="fet-release-ms" type="range" min="5" max="2000" step="1" value="50"></label>
           <label class="mix-control" for="fet-makeup-db"><span>Makeup gain</span><output id="fet-makeup-db-value" for="fet-makeup-db">0.0 dB</output><input id="fet-makeup-db" type="range" min="-12" max="18" step="0.5" value="0"></label>
+          <label class="mix-control" for="fet-compressor-sidechain-source"><span>Detector</span><select id="fet-compressor-sidechain-source" aria-describedby="fet-compressor-sidechain-note"><option value="0" selected>Block input</option><option value="1">External right</option></select></label>
         </div>
-        <label class="mix-control" for="fet-compressor-sidechain-source"><span>Detector source</span><select id="fet-compressor-sidechain-source" aria-describedby="fet-compressor-sidechain-note"><option value="0" selected>Block input (default)</option><option value="1">External synchronized stereo · L program / R detector</option></select></label>
-        <p class="hint">Fast peak detection with a soft knee and fixed release; this is not a particular FET circuit or product emulation. External Right replaces only the linked peak detector. It requires synchronized stereo input: Left is mono program, Right is the mono detector, and processed program is copied to stereo output. Mono input disables this route. It does not claim Line 6 hardware routing, settings, DSP, or sound parity.</p>
-        <span id="fet-compressor-sidechain-note" class="sr-only">Block Input is the default. External Right requires synchronized stereo input.</span>
+        <p class="hint" id="fet-compressor-sidechain-note">External right needs synchronized stereo. Right drives the peak detector. Processed left feeds both outputs.</p>
       </div>
       <div class="effect-parameter-group" aria-label="Auto Swell controls">
         <h3>Auto Swell · project-authored</h3>

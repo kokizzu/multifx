@@ -16166,6 +16166,11 @@ function* activeRigParameters(row) {
     yield { control: pedalCompressorSidechainSourceControl, key: "detector", kind: "choice" };
     return;
   }
+  if (row?.querySelector('input[data-effect="24"]')) {
+    for (const { input } of fetCompressorControls) yield { control: input, key: input.id };
+    yield { control: fetCompressorSidechainSourceControl, key: "detector", kind: "choice" };
+    return;
+  }
   if (row?.querySelector('input[data-effect="23"]')) {
     for (const { input } of opticalCompressorControls) yield { control: input, key: input.id };
     yield { control: opticalCompressorSidechainSourceControl, key: "detector", kind: "choice" };
@@ -16387,7 +16392,8 @@ activeRigEffects?.addEventListener("click", (event) => {
   }
   if (parameterControl === inputTrim || parameterControl === volumePosition ||
       parameterControl === noiseGateThreshold || parameterControl === pedalCompRanges[0] ||
-      parameterControl === studioCompressorPresetControl || parameterControl === opticalCompressorControls[0].input) {
+      parameterControl === studioCompressorPresetControl || parameterControl === opticalCompressorControls[0].input ||
+      parameterControl === fetCompressorControls[0].input) {
     // Cross the long catalog without animating past hundreds of unrelated blocks.
     parameterControl.closest(".effect-parameter-group").scrollIntoView({ behavior: "instant", block: "start" });
   } else {
@@ -78450,22 +78456,25 @@ async function runSourceLevelReview() {
   }
 }
 
-async function runOpticalReview() {
+async function runCompressorRigReview(fet) {
   testResult.hidden = false;
   try {
     await processorReady;
-    const checkbox = effectsList.querySelector('input[data-effect="23"]');
-    if (checkbox.checked) throw new Error("Optical should start bypassed.");
+    const id = fet ? 24 : 23;
+    const controls = fet ? fetCompressorControls : opticalCompressorControls;
+    const defaults = fet ? "-24,8,2,0.1,50,0" : "-24,3,6,10,80,600,10,0";
+    const checkbox = effectsList.querySelector(`input[data-effect="${id}"]`);
+    if (checkbox.checked) throw new Error("Compressor should start bypassed.");
     checkbox.click();
-    activeRigEffects.querySelector('[data-focus-effect="23"]').click();
-    const ranges = opticalCompressorControls.map(({ input }) => input);
+    activeRigEffects.querySelector(`[data-focus-effect="${id}"]`).click();
+    const ranges = controls.map(({ input }) => input);
     const fields = ranges.map(range => activeRigExactValueControls.get(range));
-    const detector = opticalCompressorSidechainSourceControl;
+    const detector = fet ? fetCompressorSidechainSourceControl : opticalCompressorSidechainSourceControl;
     if (document.activeElement !== ranges[0] || fields.some(field =>
-        !field || field.hidden || !field.getAttribute("aria-label"))) throw new Error("Missing Optical exact controls.");
+        !field || field.hidden || !field.getAttribute("aria-label"))) throw new Error("Missing Compressor exact controls.");
     const values = () => fields.map(field => field.value).join();
-    if (values() !== "-24,3,6,10,80,600,10,0" || detector.value !== "0" ||
-        !detector.options[1].disabled) throw new Error("Optical defaults changed.");
+    if (values() !== defaults || detector.value !== "0" ||
+        !detector.options[1].disabled) throw new Error("Compressor defaults changed.");
     const live = new URLSearchParams(location.search).has("review");
     const captureControl = new SharedArrayBuffer(8);
     const counts = new Int32Array(captureControl);
@@ -78473,7 +78482,7 @@ async function runOpticalReview() {
     if (live) {
       const response = await fetch("/testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav");
       if (!response.ok) throw new Error("Missing stereo DI.");
-      await loadFile(new File([await response.arrayBuffer()], "optical.wav"), { captureBuffer, captureControl });
+      await loadFile(new File([await response.arrayBuffer()], "compressor.wav"), { captureBuffer, captureControl });
       await startPlayback({ beforeSourceScheduled: () => waitForBrowserSmokeCaptureReset(counts) });
       await waitForCapture(counts, 48000);
       if (detector.options[1].disabled) throw new Error("Stereo detector unavailable.");
@@ -78483,18 +78492,21 @@ async function runOpticalReview() {
     ranges[0].value = "-29.5";
     ranges[0].dispatchEvent(new Event("input", { bubbles: true }));
     if (fields[0].value !== "-29.5") throw new Error("Threshold sync failed.");
-    const applied = live ? waitForWorkletState("optical-edit", 735) : null;
-    for (const [i, value] of [[3, "12.3"], [4, "95"], [5, "734"]]) {
+    const finalValue = fet ? -2.5 : 735;
+    const edits = fet ? [[3, "0.36"], [4, "73"], [5, "-2.4"]] : [[3, "12.3"], [4, "95"], [5, "734"]];
+    const applied = live ? waitForWorkletState(fet ? "fet-edit" : "optical-edit", finalValue) : null;
+    for (const [i, value] of edits) {
       fields[i].focus({ preventScroll: true });
       fields[i].value = value;
       fields[i].dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     }
-    const expected = "-29.5,3,6,12.3,95,735,10,0";
-    if (values() !== expected || DEFAULT_PARAMETERS.opticalCompressor.join() !== expected ||
-        ranges[5].value !== "735") throw new Error("Optical release sync failed.");
+    const settings = fet ? DEFAULT_PARAMETERS.fetCompressor : DEFAULT_PARAMETERS.opticalCompressor;
+    const expected = fet ? "-29.5,8,2,0.4,73,-2.5" : "-29.5,3,6,12.3,95,735,10,0";
+    if (values() !== expected || settings.join() !== expected ||
+        Number(ranges[5].value) !== finalValue) throw new Error("Compressor field sync failed.");
     const panel = ranges[0].closest(".effect-parameter-group");
     if (panel.scrollWidth > panel.clientWidth + 1 || [...ranges, ...fields, detector].some(field =>
-        field.offsetHeight < 44)) throw new Error("Optical layout failed.");
+        field.offsetHeight < 44)) throw new Error("Compressor layout failed.");
     let offset = null;
     if (live) {
       const ack = await applied;
@@ -78506,10 +78518,10 @@ async function runOpticalReview() {
       for (let i = offset - 2048; i < offset + 2048; i += 256) {
         let energy = 0;
         for (let j = i; j < i + 256; j++) energy += samples[j] ** 2;
-        if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Invalid Optical block.");
+        if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Invalid Compressor block.");
       }
       stopButton.click();
-      activeRigEffects.querySelector('[data-bypass-effect="23"]').click();
+      activeRigEffects.querySelector(`[data-bypass-effect="${id}"]`).click();
       if (fields.some(field => !field.hidden)) throw new Error("Bypass left fields visible.");
     }
     testResult.textContent = JSON.stringify({ expected, offset });
@@ -79973,8 +79985,8 @@ if (selftestMode === "practice-position") {
   void runSourceStereoReview();
 } else if (selftestMode === "source-level") {
   void runSourceLevelReview();
-} else if (selftestMode === "rig-optical") {
-  void runOpticalReview();
+} else if (selftestMode === "rig-optical" || selftestMode === "rig-fet") {
+  void runCompressorRigReview(selftestMode === "rig-fet");
 } else if (selftestMode === "rig-studio") {
   void runStudioReview();
 } else if (selftestMode === "rig-pedal-comp") {
