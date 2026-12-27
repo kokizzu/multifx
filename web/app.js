@@ -16172,6 +16172,12 @@ function* activeRigParameters(row) {
     yield { control: pedalCompressorSidechainSourceControl, key: "detector", kind: "choice" };
     return;
   }
+  if (row?.querySelector('input[data-effect="46"]')) {
+    for (const control of [bitCrusherBitDepth, bitCrusherRateDivisor, bitCrusherMix]) {
+      yield { control, key: control.id, kind: "range" };
+    }
+    return;
+  }
   if (row?.querySelector('input[data-effect="44"]')) {
     for (const control of [harmonicResonatorRoot, harmonicResonatorDecay, harmonicResonatorBrightness, harmonicResonatorMix]) {
       yield { control, key: control.id, kind: "range" };
@@ -16475,6 +16481,7 @@ activeRigEffects?.addEventListener("click", (event) => {
     if (parent instanceof HTMLDetailsElement) parent.open = true;
   }
   if (effectIndex === 33 || effectIndex === 35 || effectIndex === 36 ||
+      parameterControl === bitCrusherBitDepth ||
       parameterControl === harmonicResonatorRoot ||
       parameterControl === formantFilterMode ||
       parameterControl === dattorroReverbControls.mode || parameterControl === chamberReverbControls.mixPercent ||
@@ -78980,23 +78987,23 @@ async function runSpectralRigReview() {
   }
 }
 
-async function runResonatorRigReview() {
+async function runRangeRigReview({ id, category, name, first, defaults, displayed, slider, edits, expected, units, ackType }) {
   testResult.hidden = false;
   try {
     await processorReady;
-    const box = effectsList.querySelector('[data-category="resonator"] input[data-effect="44"]');
-    if (!box || box.checked) throw new Error("Expected Harmonic Resonator bypassed.");
+    const box = effectsList.querySelector(`[data-category="${category}"] input[data-effect="${id}"]`);
+    if (!box || box.checked) throw new Error("Expected Rig effect bypassed.");
     box.click();
-    activeRigEffects.querySelector('[data-focus-effect="44"]').click();
-    const panel = harmonicResonatorRoot.closest(".effect-parameter-group");
+    activeRigEffects.querySelector(`[data-focus-effect="${id}"]`).click();
+    const panel = first.closest(".effect-parameter-group");
     const ranges = [...panel.querySelectorAll('input[type="range"]')];
     const fields = ranges.map(range => activeRigExactValueControls.get(range));
-    if (fields.length !== 4 || fields.some(field => !field || field.hidden || !field.getAttribute("aria-label"))) {
-      throw new Error("Harmonic Resonator missing exact fields.");
+    if (fields.length !== edits.length || fields.some(field => !field || field.hidden || !field.getAttribute("aria-label"))) {
+      throw new Error("Rig effect missing exact fields.");
     }
-    if (document.activeElement !== harmonicResonatorRoot ||
-        fields.map(field => field.value).join() !== "110,1.2,55,50" ||
-        DEFAULT_PARAMETERS.harmonicResonator.join() !== "110,1.2,0.55,0.5") throw new Error("Resonator defaults or focus changed.");
+    if (document.activeElement !== first ||
+        fields.map(field => field.value).join() !== displayed ||
+        DEFAULT_PARAMETERS[name].join() !== defaults) throw new Error("Rig defaults or focus changed.");
     const field = control => activeRigExactValueControls.get(control);
     const enter = (control, value) => {
       const input = field(control);
@@ -79011,29 +79018,28 @@ async function runResonatorRigReview() {
     if (live) {
       const response = await fetch("/testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav");
       if (!response.ok) throw new Error("Missing stereo DI.");
-      await loadFile(new File([await response.arrayBuffer()], "resonator.wav"),
+      await loadFile(new File([await response.arrayBuffer()], `${name}.wav`),
         { captureBuffer: samples.buffer, captureControl: counts.buffer });
       await startPlayback({ beforeSourceScheduled: () => waitForBrowserSmokeCaptureReset(counts) });
       await waitForCapture(counts, 48000);
     }
     const source = activeSource;
     const node = workletNode;
-    harmonicResonatorRoot.value = "820";
-    harmonicResonatorRoot.dispatchEvent(new Event("input", { bubbles: true }));
-    if (fields[0].value !== "820") throw new Error("Slider and field disagree.");
-    enter(harmonicResonatorRoot, "713");
-    enter(harmonicResonatorDecay, "6.25");
-    enter(harmonicResonatorBrightness, "64");
-    const applied = live ? waitForWorkletState("resonator-edit", 0.72) : null;
-    enter(harmonicResonatorMix, "72");
-    const expected = "713,6.25,0.64,0.72";
-    if (DEFAULT_PARAMETERS.harmonicResonator.join() !== expected ||
-        harmonicResonatorRootValue.value !== "713 Hz" || harmonicResonatorDecayValue.value !== "6.25 s" ||
-        harmonicResonatorBrightnessValue.value !== "64%" ||
-        harmonicResonatorMixValue.value !== "72%") throw new Error("Resonator units changed.");
+    first.value = slider;
+    first.dispatchEvent(new Event("input", { bubbles: true }));
+    if (fields[0].value !== slider) throw new Error("Slider and field disagree.");
+    const applied = live ? waitForWorkletState(ackType, Number(edits.at(-1)) / 100) : null;
+    ranges.forEach((control, i) => enter(control, edits[i]));
+    if (DEFAULT_PARAMETERS[name].join() !== expected ||
+        ranges.some((control, i) => document.getElementById(control.id + "-value").value !== units[i])) {
+      throw new Error("Rig units changed.");
+    }
+    if (ranges.some(range => range.offsetWidth < range.closest("label").clientWidth * 0.5)) {
+      throw new Error("Slider too short for its row.");
+    }
     if (panel.scrollWidth > panel.clientWidth + 1 || fields.some(input => input.offsetHeight < 44 ||
         input.getBoundingClientRect().right > panel.getBoundingClientRect().right)) {
-      throw new Error("Resonator controls too small or clipped.");
+      throw new Error("Rig controls too small or clipped.");
     }
     let offset = null;
     if (live) {
@@ -79045,10 +79051,10 @@ async function runResonatorRigReview() {
       for (let i = offset - 2048; i < offset + 2048; i += 256) {
         let energy = 0;
         for (let j = i; j < i + 256; j++) energy += samples[j] ** 2;
-        if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Invalid resonator block.");
+        if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Invalid rig block.");
       }
       stopButton.click();
-      activeRigEffects.querySelector('[data-bypass-effect="44"]').click();
+      activeRigEffects.querySelector(`[data-bypass-effect="${id}"]`).click();
       if (fields.some(input => !input.hidden)) throw new Error("Bypass left fields visible.");
     }
     testResult.textContent = JSON.stringify({ expected, offset });
@@ -81120,7 +81126,19 @@ if (selftestMode === "practice-position") {
 } else if (selftestMode === "rig-spectral") {
   void runSpectralRigReview();
 } else if (selftestMode === "rig-resonator") {
-  void runResonatorRigReview();
+  void runRangeRigReview({
+    id: 44, category: "resonator", name: "harmonicResonator", first: harmonicResonatorRoot,
+    defaults: "110,1.2,0.55,0.5", displayed: "110,1.2,55,50", slider: "820",
+    edits: ["713", "6.25", "64", "72"], expected: "713,6.25,0.64,0.72",
+    units: ["713 Hz", "6.25 s", "64%", "72%"], ackType: "resonator-edit",
+  });
+} else if (selftestMode === "rig-crusher") {
+  void runRangeRigReview({
+    id: 46, category: "drive", name: "bitCrusher", first: bitCrusherBitDepth,
+    defaults: "16,1,1", displayed: "16,1,100", slider: "12",
+    edits: ["8", "4", "65"], expected: "8,4,0.65",
+    units: ["8 bits", "÷4", "65%"], ackType: "crusher-edit",
+  });
 } else if (selftestMode === "rig-notch") {
   void runNotchRigReview();
 } else if (selftestMode === "rig-step-filter") {

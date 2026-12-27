@@ -96,6 +96,10 @@ web-test-rig-formant: web-js-check
 web-test-rig-resonator: web-js-check
 	$(PYTHON) scripts/web.py test-rig-resonator
 
+.PHONY: web-test-rig-crusher
+web-test-rig-crusher: web-js-check
+	$(PYTHON) scripts/web.py test-rig-crusher
+
 .PHONY: web-test-rig-swell
 web-test-rig-swell: web-js-check
 	$(PYTHON) scripts/web.py test-rig-swell
