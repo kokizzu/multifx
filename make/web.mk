@@ -205,6 +205,10 @@ web-test-rig-diatonic: web-js-check
 web-test-rig-arp: web-js-check
 	$(PYTHON) scripts/web.py test-rig-arp
 
+.PHONY: web-test-rig-monosynth
+web-test-rig-monosynth: web-js-check
+	$(PYTHON) scripts/web.py test-rig-monosynth
+
 .PHONY: web-test-rig-flanger
 web-test-rig-flanger: web-js-check
 	$(PYTHON) scripts/web.py test-rig-flanger

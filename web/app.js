@@ -16313,8 +16313,10 @@ function* activeRigParameters(row) {
     }
     return;
   }
-  if (row?.querySelector('input[data-effect="51"]')) {
-    for (const control of document.querySelectorAll("#arp-editor select, #arp-editor input[type=range]")) {
+  const sequenceEditor = row?.querySelector('input[data-effect="51"]') ? "#arp-editor" :
+    row?.querySelector('input[data-effect="52"]') ? "#mono-editor" : null;
+  if (sequenceEditor) {
+    for (const control of document.querySelector(sequenceEditor).querySelectorAll("select, input[type=range]")) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
     }
     return;
@@ -16722,6 +16724,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 49) showSlicerPage(document.querySelector("#fourband-editor .editor-pages button"));
   if (effectIndex === 50) showSlicerPage(document.querySelector("#diatonic-editor .editor-pages button"));
   if (effectIndex === 51) showSlicerPage(document.querySelector("#arp-editor .editor-pages button"));
+  if (effectIndex === 52) showSlicerPage(document.querySelector("#mono-editor .editor-pages button"));
   if (effectIndex === 22) {
     showSlicerPage(document.querySelector("#poly-pitch-editor .editor-pages button"));
     syncPolyPitchEditor();
@@ -25720,6 +25723,18 @@ for (const control of diatonicCustomScaleNotes) {
 }
 updateDiatonicHarmonizer();
 
+function syncArpeggiatorPages(prefix, steps, division, tempo, stepMs) {
+  const beats = [0, 4, 2, 3, 1, 1.5, 2/3, 0.5, 0.75, 1/3, 0.25, 0.375, 1/6, 0.125];
+  const ms = division ? 60000 * beats[division] / tempo : stepMs;
+  document.querySelector("#" + prefix + "-duration").textContent =
+    Math.round(ms) + " ms per step · " + (steps * ms / 1000).toFixed(2) + " s per cycle";
+  const banks = document.querySelectorAll("#" + prefix + "-steps .editor-pages button");
+  banks.forEach((button, index) => {
+    button.disabled = index * 4 >= steps;
+    if (button.disabled && button.getAttribute("aria-pressed") === "true") showSlicerPage(banks[Math.ceil(steps / 4) - 1]);
+  });
+}
+
 function updatePitchArpeggiator(event) {
   const values = pitchArpeggiatorControls.map((control, index) =>
     index === 0 ? Number(control.checked) : Number(control.value));
@@ -25739,15 +25754,7 @@ function updatePitchArpeggiator(event) {
   pitchArpeggiatorControls[9].parentElement.hidden = division !== 0;
   pitchArpeggiatorControls[11].parentElement.hidden = amplitudeShape === 0;
   pitchArpeggiatorControls[13].parentElement.hidden = panShape === 0;
-  const beats = [0, 4, 2, 3, 1, 1.5, 2/3, 0.5, 0.75, 1/3, 0.25, 0.375, 1/6, 0.125];
-  const ms = division ? 60000 * beats[division] / tempo : stepMs;
-  document.querySelector("#arp-duration").textContent =
-    Math.round(ms) + " ms per step · " + (steps * ms / 1000).toFixed(2) + " s per cycle";
-  const banks = document.querySelectorAll("#arp-steps .editor-pages button");
-  banks.forEach((button, index) => {
-    button.disabled = index * 4 >= steps;
-    if (button.disabled && button.getAttribute("aria-pressed") === "true") showSlicerPage(banks[Math.ceil(steps / 4) - 1]);
-  });
+  syncArpeggiatorPages("arp", steps, division, tempo, stepMs);
   pitchArpeggiatorControls[0].parentElement.querySelector("output").value =
     auto ? "Auto" : run ? "On" : "Off";
   pitchArpeggiatorControls[1].parentElement.querySelector("output").value =
@@ -25794,7 +25801,21 @@ updatePitchArpeggiator();
 function updateMonoGuitarSynth(post = true) {
   const values = monoGuitarSynthControls.map((control) =>
     control.type === "checkbox" ? Number(control.checked) : Number(control.value));
+  const changed = values.some((value, i) => value !== DEFAULT_PARAMETERS.monoGuitarSynth[i]);
   DEFAULT_PARAMETERS.monoGuitarSynth = values;
+  const enabled = Boolean(values[7]);
+  const stepsTab = document.querySelector('[aria-controls="mono-steps"]');
+  stepsTab.disabled = !enabled;
+  if (!enabled && stepsTab.getAttribute("aria-pressed") === "true") {
+    showSlicerPage(document.querySelector('[aria-controls="mono-arp"]'));
+  }
+  document.querySelector("#mono-clock").hidden = !enabled;
+  syncArpeggiatorPages("mono", values[8], values[9], values[10], values[13]);
+  if (!enabled) document.querySelector("#mono-duration").textContent = "Turn on the arpeggiator to edit timing and steps.";
+  document.querySelector("#mono-wave-hint").textContent = values[0] === 4 ?
+    "PWM sweeps the pulse width from 30% to 70% at 0.5 Hz." : values[0] === 5 ?
+    "Organ layers harmonics of one tracked note. Play single notes." :
+    "Play single notes. Open Arp to sequence semitone shifts.";
   const waveformNames = [
     "Sine", "Triangle", "Saw", "Square", "PWM", "Additive organ",
   ];
@@ -25833,12 +25854,22 @@ function updateMonoGuitarSynth(post = true) {
     `${Math.round(values[13])} ms`;
   monoGuitarSynthControls[10].disabled = values[9] === 0;
   monoGuitarSynthControls[13].disabled = values[9] !== 0;
+  for (const control of monoGuitarSynthControls) {
+    const editor = activeRigExactValueControls.get(control);
+    if (editor) {
+      syncActiveRigExactValueEditor(control, editor);
+      editor.disabled = control.disabled;
+    }
+  }
+  monoGuitarSynthControls[10].parentElement.hidden = values[9] === 0;
+  monoGuitarSynthControls[13].parentElement.hidden = values[9] !== 0;
   for (let step = 0; step < 16; step += 1) {
+    monoGuitarSynthControls[14 + step].parentElement.hidden = step >= values[8];
     const semitones = Math.round(values[14 + step]);
     monoGuitarSynthControls[14 + step].parentElement.querySelector("output").value =
       `${semitones > 0 ? "+" : ""}${semitones} semitones`;
   }
-  if (post && workletNode) {
+  if (post && workletNode && (post === true || changed)) {
     workletNode.port.postMessage({ type: "mono-guitar-synth", value: values });
   }
 }
@@ -80022,6 +80053,99 @@ async function checkRigRepeats(review, repeats, metrics, id, target, latencyFram
   }
 }
 
+async function runMonoSynthRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="synth"] input[data-effect="52"]');
+    const defaults = "2,0.75,0.6,-54,8,180,8,0,4,7,120,80,5,250,0,4,7,12,0,0,0,0,0,0,0,0,0,0,0,0";
+    if (!box || box.checked || DEFAULT_PARAMETERS.monoGuitarSynth.join() !== defaults) throw new Error("Synth defaults changed.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="52"]').click();
+    const c = monoGuitarSynthControls;
+    if (!rigEditor.contains(c[0]) || document.activeElement !== c[0]) throw new Error("Missing inline synth waveform.");
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, field, params } = review;
+    const fields = c.filter(control => control.type === "range").map(field);
+    const tab = name => rigEditor.querySelector('[aria-controls="mono-' + name + '"]');
+    const page = name => {
+      const button = tab(name);
+      if (button.offsetHeight < 44 || button.scrollWidth > button.clientWidth + 1 || button.disabled) throw new Error("Invalid tab " + name);
+      button.click();
+      if (rigEditor.scrollWidth > rigEditor.clientWidth + 1 || fields.length !== 27) throw new Error("Synth overflow " + name);
+      for (const input of fields) {
+        if (!input || (input.offsetWidth && (input.disabled || input.offsetHeight < 44))) {
+          throw new Error("Synth field " + name + " " + input?.getAttribute("aria-label") + " " + input?.offsetHeight);
+        }
+      }
+    };
+    const choose = (index, value) => {
+      if (c[index].offsetHeight < 44) throw new Error("Missing selector " + index);
+      c[index].value = String(value);
+      c[index].dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    page("voice");
+    const { metrics } = await checkRigDryMix(review, 52, c[1], "monosynth-edit", defaults, 1);
+    choose(0, 4);
+    enter(c[2], "55");
+    page("track");
+    enter(c[3], "-65");
+    enter(c[4], "10");
+    enter(c[5], "200");
+    enter(c[6], "20");
+    page("arp");
+    if (c[7].offsetHeight < 44 || c[9].offsetWidth || !tab("steps").disabled) throw new Error("Inactive sequencer exposed.");
+    c[7].click();
+    choose(9, 0);
+    enter(c[13], "180");
+    if (c[10].offsetWidth || !rigEditor.querySelector("#mono-duration").textContent.includes("180 ms")) throw new Error("Free timing.");
+    choose(9, 7);
+    enter(c[10], "100");
+    enter(c[11], "70");
+    enter(c[12], "15");
+    page("steps");
+    enter(c[8], "16");
+    page("bank-3");
+    enter(c[29], "-24");
+    enter(c[8], "4");
+    if (!c[14].offsetWidth || c[29].offsetWidth || !tab("bank-3").disabled) throw new Error("Bank selection lost.");
+    enter(c[15], "3");
+    page("arp");
+    c[7].click();
+    c[7].click();
+    if (!rigEditor.querySelector("#mono-duration").textContent.includes("300 ms")) throw new Error("Synced timing.");
+    page("voice");
+    const applied = live ? waitForWorkletState("monosynth-edit", 0.65) : null;
+    enter(c[1], "65");
+    const expected = "4,0.65,0.55,-65,10,200,20,1,4,7,100,70,15,180,0,3,7,12,0,0,0,0,0,0,0,0,0,0,0,-24";
+    await checkRigRepeats(review, applied, metrics, 52, expected);
+    if (live) {
+      const { offset } = await applied;
+      let peak = 0, mismatch = 0;
+      for (let i = offset + 2048; i < offset + 96000; i += 2) {
+        const left = review.samples[i] - 0.35 * review.dry[i];
+        const right = review.samples[i + 1] - 0.35 * review.dry[i + 1];
+        peak = Math.max(peak, Math.abs(left));
+        mismatch = Math.max(mismatch, Math.abs(left - right));
+      }
+      if (!(peak > 1e-5 && mismatch < 1e-6)) throw new Error("Synth voice missing or split " + peak + "/" + mismatch);
+      Object.assign(metrics, { peak, mismatch });
+    }
+    if (params.has("steps")) {
+      page("steps");
+      enter(c[8], "16");
+      page("bank-3");
+    }
+    if (params.has("track")) page("track");
+    if (params.has("arp")) page("arp");
+    await finishRigAudioReview(review, applied, expected, 52, fields);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runArpRigReview() {
   testResult.hidden = false;
   try {
@@ -84650,6 +84774,8 @@ if (selftestMode === "practice-position") {
   });
 } else if (selftestMode === "rig-high-gain") {
   void runHighGainRigReview();
+} else if (selftestMode === "rig-monosynth") {
+  void runMonoSynthRigReview();
 } else if (selftestMode === "rig-arp") {
   void runArpRigReview();
 } else if (selftestMode === "rig-diatonic") {

@@ -455,15 +455,16 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .delay-editor .mix-control:has(select) { grid-template-columns: minmax(0, 1fr); }
 .delay-editor select { padding: 0 6px; }
 #poly-pitch-editor [hidden] { display: none; }
-:is(#room-editor, #hall-editor, #plate-editor, #spring-editor, #filtered-editor, #sweep-editor, #dimension-editor, #triple-editor, #fourband-editor, #diatonic-editor, #arp-editor) .gain-controls { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
-#arp-editor [hidden], #arp-editor .mix-control:has(select) output { display: none; }
-#arp-editor .mix-control:has(select) { grid-template-columns: minmax(0, 1fr); }
-#arp-editor .editor-pages button { min-width: 0; padding: 0; }
-#arp-editor .editor-pages button:disabled { opacity: .45; }
-#arp-steps .hint { margin-bottom: 10px; }
-#arp-time label:has(input[type="checkbox"]) { grid-template-columns: 1fr auto 44px; min-height: 44px; align-items: center; cursor: pointer; }
-#arp-time label:has(input:disabled) { grid-template-columns: 1fr auto; cursor: default; }
-#arp-time input[type="checkbox"] { grid-column: 3; grid-row: 1; }
+:is(#room-editor, #hall-editor, #plate-editor, #spring-editor, #filtered-editor, #sweep-editor, #dimension-editor, #triple-editor, #fourband-editor, #diatonic-editor, #arp-editor, #mono-editor) .gain-controls { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+:is(#arp-editor, #mono-editor) [hidden], :is(#arp-editor, #mono-editor) .mix-control:has(select) output { display: none; }
+:is(#arp-editor, #mono-editor) .mix-control:has(select) { grid-template-columns: minmax(0, 1fr); }
+:is(#arp-editor, #mono-editor) .editor-pages button { min-width: 0; padding: 0; }
+:is(#arp-editor, #mono-editor) .editor-pages button:disabled { opacity: .45; }
+:is(#arp-steps, #mono-steps) .hint { margin-bottom: 10px; }
+:is(#arp-time, #mono-arp) label:has(input[type="checkbox"]) { grid-template-columns: 1fr auto 44px; min-height: 44px; align-items: center; cursor: pointer; }
+:is(#arp-time, #mono-arp) label:has(input:disabled) { grid-template-columns: 1fr auto; cursor: default; }
+:is(#arp-time, #mono-arp) input[type="checkbox"] { grid-column: 3; grid-row: 1; width: 44px; }
+#mono-arp > label { max-width: 23rem; margin-bottom: 10px; }
 #diatonic-editor .mix-control:has(select) { grid-template-columns: minmax(0, 1fr); }
 #diatonic-editor [hidden] { display: none; }
 #diatonic-editor #diatonic-harmonizer-custom-scale-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }

@@ -2950,6 +2950,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     this.module.HEAPF32.set(values, pointer >>> 2);
     this.module._tf_chain_set_mono_guitar_synth(this.chain, pointer, values.length);
     this.module._free(pointer);
+    return true;
   }
 
   configureNoteGenerator(values) {
@@ -6531,7 +6532,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         type: "arp-edit", value: message.value[1], settings: message.value, offset: this.captureOffset,
       });
     } else if (message.type === "mono-guitar-synth" && this.ready) {
-      this.configureMonoGuitarSynth(message.value);
+      if (this.configureMonoGuitarSynth(message.value) && this.captureControl) this.port.postMessage({
+        type: "monosynth-edit", value: message.value[1], settings: message.value, offset: this.captureOffset,
+      });
     } else if (message.type === "note-generator" && this.ready) {
       this.configureNoteGenerator(message.value);
     } else if (message.type === "four-osc-generator" && this.ready) {
