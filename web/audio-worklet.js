@@ -2936,11 +2936,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     if (!this.module || !this.chain || !Array.isArray(values) || values.length !== 38) {
       return;
     }
-    const pointer = this.module._malloc(values.length * Float32Array.BYTES_PER_ELEMENT);
-    if (!pointer) return;
-    this.module.HEAPF32.set(values, pointer >> 2);
-    this.module._tf_chain_set_rhythm_tap_delay(this.chain, pointer, values.length);
-    this.module._free(pointer);
+    this.rhythmBuffer ||= this.module._malloc(38 * Float32Array.BYTES_PER_ELEMENT);
+    if (!this.rhythmBuffer) throw new Error("Could not allocate Rhythm Tap settings.");
+    this.module.HEAPF32.set(values, this.rhythmBuffer >>> 2);
+    this.module._tf_chain_set_rhythm_tap_delay(this.chain, this.rhythmBuffer, values.length);
   }
 
   configureMonoGuitarSynth(values) {
@@ -3577,6 +3576,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     if (message.type === "dispose") {
       this.active = false;
       this.disposed = true;
+      if (this.rhythmBuffer) {
+        this.module._free(this.rhythmBuffer);
+        this.rhythmBuffer = 0;
+      }
       if (this.pitchSequenceBuffer) {
         this.module._free(this.pitchSequenceBuffer);
         this.pitchSequenceBuffer = 0;
@@ -6162,6 +6165,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.configureStepTremolo(message.value);
     } else if (message.type === "rhythm-tap-delay" && this.ready) {
       this.configureRhythmTapDelay(message.value);
+      if (this.captureControl) {
+        this.port.postMessage({ type: "rhythm-edit", value: message.value[10], settings: message.value, offset: this.captureOffset });
+      }
     } else if (message.type === "plex-delay" && this.ready) {
       configurePlexDelay(this.module, this.chain, message.value);
     } else if (message.type === "guitar-graphic-eq" && this.ready) {

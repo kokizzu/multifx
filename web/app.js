@@ -16330,7 +16330,8 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="71"]') ? "#vibe-editor" :
     row?.querySelector('input[data-effect="72"]') ? "#md-editor" :
     row?.querySelector('input[data-effect="73"]') ? "#porta-editor" :
-    row?.querySelector('input[data-effect="74"]') ? "#pseq-editor" : null;
+    row?.querySelector('input[data-effect="74"]') ? "#pseq-editor" :
+    row?.querySelector('input[data-effect="75"]') ? "#rhythm-editor" : null;
   if (pagedEditor) {
     for (const control of document.querySelector(pagedEditor).querySelectorAll("select, input[type=range]")) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -16753,6 +16754,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 68) showSlicerPage(document.querySelector("#mega-editor .editor-pages button"));
   if (effectIndex === 72) showSlicerPage(multiDelayEditor.querySelector(".editor-pages button"));
   if (effectIndex === 74) showSlicerPage(document.querySelector("#pseq-editor .editor-pages button"));
+  if (effectIndex === 75) showSlicerPage(document.querySelector("#rhythm-editor .editor-pages button"));
   if (effectIndex === 22) {
     showSlicerPage(document.querySelector("#poly-pitch-editor .editor-pages button"));
     syncPolyPitchEditor();
@@ -16780,6 +16782,7 @@ activeRigEffects?.addEventListener("click", (event) => {
     effectIndex === 65 ? document.querySelector('[data-shuffling-looper-command="0"]') :
     effectIndex === 67 ? autoPanTempoSync :
     effectIndex === 74 ? pitchSequenceRun :
+    effectIndex === 75 ? rhythmTapRepeatCount :
     parameterControl ?? row.querySelector("input[data-effect]");
   for (let parent = focusTarget?.parentElement; parent; parent = parent.parentElement) {
     if (parent instanceof HTMLDetailsElement) parent.open = true;
@@ -17310,11 +17313,62 @@ function updateTenTapDelayOptions(event) {
   }
 }
 
-function updateRhythmTapDelayOptions() {
+let selectedRhythmTap = 0;
+const rhythmButtons = rhythmTapTimes.map((_, index) => {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.addEventListener("click", () => {
+    selectedRhythmTap = index;
+    syncRhythmPattern(DEFAULT_PARAMETERS.rhythmTapDelay);
+  });
+  document.getElementById("rhythm-grid").append(button);
+  return button;
+});
+
+function syncRhythmPattern(values) {
+  const limit = Math.min(20000, 131071000 / (audioContext?.sampleRate ?? 48000));
+  const unit = tapDivisionMs(values[2], values[1], 1);
+  selectedRhythmTap = Math.min(selectedRhythmTap, values[0] - 1);
+  let elapsed = 0;
+  rhythmButtons.forEach((button, i) => {
+    const selected = i === selectedRhythmTap;
+    rhythmTapTimes[i].parentElement.hidden = !selected;
+    rhythmTapLevels[i].parentElement.hidden = !selected;
+    button.hidden = i >= values[0];
+    if (button.hidden) return;
+    elapsed += unit * values[13 + i];
+    const ms = Math.round(Math.min(elapsed, limit));
+    button.setAttribute("aria-pressed", String(selected));
+    button.setAttribute("aria-label", "Tap " + (i+1) + " at " + ms + " ms");
+    const text = (i+1) + "\n" + ms + "ms";
+    if (button.textContent !== text) button.textContent = text;
+  });
+  const wet = Math.min(100, Math.max(0, Math.round(values[10] * 100) + (values[34] ? values[35] : 0)));
+  document.getElementById("rhythm-effective").textContent =
+    Math.round(Math.min(elapsed, limit)) + " ms" + (elapsed > limit ? " limit" : " pattern") + " · " + wet + "% wet" +
+    (values[37] ? " · Keep tail" : " · THRU");
+  rhythmTapTempo.parentElement.hidden = !values[2];
+  rhythmTapGlobalMixOffset.parentElement.hidden = !values[34];
+  for (const control of rhythmTapControls) {
+    const field = activeRigExactValueControls.get(control);
+    if (field) {
+      field.disabled = control.disabled;
+      syncActiveRigExactValueEditor(control, field);
+    }
+  }
+}
+
+function updateRhythmTapDelayOptions(event) {
   const quantize = Number(rhythmTapQuantize.value);
   const maximumTapValue = quantize === 0 ? 2000 : 16;
+  const old = DEFAULT_PARAMETERS.rhythmTapDelay;
+  // Convert user unit switches only. A preset already supplies values in its own units.
+  const convert = event?.target === rhythmTapQuantize && (old[2] === 0) !== (quantize === 0);
+  const factor = tapDivisionMs(old[2], old[1], 1) / rhythmTapDivisionLengthMs();
   for (const control of rhythmTapTimes) {
+    const previous = Number(control.value);
     control.max = String(maximumTapValue);
+    if (convert) control.value = String(Math.round(previous * factor));
     if (Number(control.value) > maximumTapValue) {
       control.value = String(maximumTapValue);
     }
@@ -17334,6 +17388,7 @@ function updateRhythmTapDelayOptions() {
     Number(rhythmTapBalance.value),
     Number(rhythmTapBypassMode.value),
   ];
+  const changed = values.some((value, index) => value !== old[index]);
   DEFAULT_PARAMETERS.rhythmTapDelay = values;
   const show = (control, text) => {
     const output = control.parentElement.querySelector("output");
@@ -17371,7 +17426,8 @@ function updateRhythmTapDelayOptions() {
     const value = Number(control.value);
     show(control, `${value > 0 ? "+" : ""}${value} dB`);
   }
-  if (workletNode) {
+  syncRhythmPattern(values);
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "rhythm-tap-delay", value: values });
   }
 }
@@ -19788,6 +19844,7 @@ async function getAudioContext() {
   updateEnhancer();
   updateHarmonicTremolo();
   syncTenTapTimes(DEFAULT_PARAMETERS.tenTapDelay);
+  syncRhythmPattern(DEFAULT_PARAMETERS.rhythmTapDelay);
   syncMegatapPattern(DEFAULT_PARAMETERS.megatapDelay);
   syncDeEsserRange(DEFAULT_PARAMETERS.deEsser);
   updatePeq();
@@ -81395,6 +81452,106 @@ async function runPitchGridRigReview() {
   }
 }
 
+async function runRhythmRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="delay"] input[data-effect="75"]');
+    const defaults = "4,120,0,25,0,50,1,100,0,20000,0.25,0,0," + Array(10).fill(220).concat(Array(15).fill(0)).join();
+    if (!box || box.checked || DEFAULT_PARAMETERS.rhythmTapDelay.join() !== defaults) throw new Error("Rhythm defaults.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="75"]').click();
+    if (!rigEditor.contains(rhythmTapRepeatCount) || document.activeElement !== rhythmTapRepeatCount) throw new Error("Missing inline rhythm editor.");
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, field, params, dry, samples } = review;
+    const fields = rhythmTapControls.filter(c => c.type === "range").map(field);
+    const hint = document.getElementById("rhythm-effective");
+    const taps = rigEditor.querySelectorAll("#rhythm-grid button");
+    const page = name => {
+      rigEditor.querySelector('[aria-controls="rhythm-' + name + '"]').click();
+      if (fields.length !== 33 || fields.some(f => !f || (f.offsetWidth && f.offsetHeight < 44)) ||
+          rigEditor.scrollWidth > rigEditor.clientWidth + 1) throw new Error("Rhythm layout " + name);
+    };
+    const choose = (control, value) => {
+      control.value = value;
+      control.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    if (taps.length !== 10 || !taps[4].hidden || !hint.textContent.includes("880 ms")) throw new Error("Default rhythm.");
+    page("mix");
+    const { metrics } = await checkRigDryMix(review, 75, rhythmTapMix, "rhythm-edit", defaults, 10);
+    rhythmTapGlobalMixEnabled.click();
+    enter(rhythmTapGlobalMixOffset, "25");
+    if (!hint.textContent.includes("25% wet")) throw new Error("Missing offset.");
+    rhythmTapGlobalMixEnabled.click();
+    page("learn");
+    rhythmTapLearnStart.click();
+    rhythmTapLearnTap.click();
+    await new Promise(resolve => setTimeout(resolve, 80));
+    rhythmTapLearnTap.click();
+    rhythmTapLearnDone.click();
+    if (field(rhythmTapRepeatCount).value !== "1" || Number(field(rhythmTapTimes[0]).value) < 60 ||
+        rhythmTapLearnStatus.value !== "Learned 1 repeat interval") throw new Error("Learn did not sync.");
+    page("taps");
+    enter(rhythmTapRepeatCount, "10");
+    taps[9].click();
+    enter(rhythmTapTimes[9], "1900");
+    enter(rhythmTapLevels[9], "-12");
+    if (!hint.textContent.includes("limit")) throw new Error("Missing buffer limit.");
+    enter(rhythmTapRepeatCount, "2");
+    page("time");
+    choose(rhythmTapQuantize, "11");
+    enter(rhythmTapTempo, "150");
+    enter(rhythmTapFeedback, "0");
+    page("tone");
+    choose(rhythmTapPanShape, "0");
+    page("taps");
+    taps[0].click();
+    enter(rhythmTapTimes[0], "1");
+    taps[1].click();
+    enter(rhythmTapTimes[1], "2");
+    enter(rhythmTapLevels[1], "-6");
+    if (field(rhythmTapTimes[1]).max !== "16" || !hint.textContent.includes("300 ms")) throw new Error("Quantized interval.");
+    page("mix");
+    const applied = live ? waitForWorkletState("rhythm-edit", 1) : null;
+    enter(rhythmTapMix, "100");
+    const expected = [2,150,11,0,0,50,0,100,0,20000,1,0,0,1,2,...Array(7).fill(2),15,0,-6,...Array(7).fill(0),-12,0,0,25,0,0].join();
+    if (DEFAULT_PARAMETERS.rhythmTapDelay.join() !== expected) throw new Error("Rhythm settings.");
+    await checkRigRepeats(review, applied, metrics, 75, expected);
+    if (live) {
+      const { offset } = await applied;
+      const alpha = 1 - Math.exp(-2 * Math.PI * 20000 / 48000);
+      metrics.errors = [0,1].map(channel => {
+        let filtered = 0, error = 0;
+        for (let i = offset + 32000 + channel; i < offset + 96000; i += 2) {
+          const wet = (dry[i - 9600] + 10 ** (-6 / 20) * dry[i - 28800]) * Math.SQRT1_2;
+          filtered += alpha * (wet - filtered);
+          if (i > offset + 33000) error = Math.max(error, Math.abs(samples[i] - filtered));
+        }
+        if (!(error < 1e-6)) throw new Error("Rhythm timing error " + error);
+        return error;
+      });
+      metrics.bypass = await checkRigLiveBypass(review, 75);
+    } else if (params.has("learn")) {
+      page("learn");
+      rhythmTapLearnStart.click();
+      rhythmTapLearnTap.click();
+    }
+    else if (params.has("time")) page("time");
+    else if (!params.has("mix")) {
+      page("taps");
+      enter(rhythmTapRepeatCount, "10");
+      taps[9].click();
+      if (field(rhythmTapLevels[9]).value !== "-12") throw new Error("Lost tap level.");
+      if ([...taps].some(t => t.scrollWidth > t.clientWidth)) throw new Error("Clipped arrival times.");
+    }
+    await finishRigAudioReview(review, applied, expected, 75, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -87272,6 +87429,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-rhythm") {
+  void runRhythmRigReview();
 } else if (selftestMode === "rig-pseq") {
   void runPitchGridRigReview();
 } else if (selftestMode === "rig-porta") {
