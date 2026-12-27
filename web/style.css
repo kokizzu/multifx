@@ -455,8 +455,8 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .delay-editor .mix-control:has(select) { grid-template-columns: minmax(0, 1fr); }
 .delay-editor select { padding: 0 6px; }
 #poly-pitch-editor [hidden] { display: none; }
-:is(#room-editor, #hall-editor, #plate-editor, #spring-editor, #filtered-editor, #sweep-editor, #dimension-editor, #triple-editor, #fourband-editor, #diatonic-editor, #arp-editor, #mono-editor, #note-editor, #grain-editor, #pitch-feedback-editor, #sustain-editor, #shimmer-editor, #convolution-editor, #five-eq-editor, :is(#phrase-editor, #shuffle-editor, #tentap-editor, #autopan-editor, #mega-editor), #enhancer-editor, #resonant-delay-editor, #harmonic-editor, #autoswell-editor, #shuffle-editor) .gain-controls { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
-#rhythm-effective, #tentap-effective, #autopan-effective, #mega-status, #deesser-effective, #dual-route, #vibe-effective, #md-status, #porta-status, #pseq-status { color: #87e6ce; margin: 8px 0; }
+:is(#room-editor, #hall-editor, #plate-editor, #spring-editor, #filtered-editor, #sweep-editor, #dimension-editor, #triple-editor, #fourband-editor, #diatonic-editor, #arp-editor, #mono-editor, #note-editor, #grain-editor, #pitch-feedback-editor, #sustain-editor, #shimmer-editor, #celestial-editor, #convolution-editor, #five-eq-editor, :is(#phrase-editor, #shuffle-editor, #tentap-editor, #autopan-editor, #mega-editor), #enhancer-editor, #resonant-delay-editor, #harmonic-editor, #autoswell-editor, #shuffle-editor) .gain-controls { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+#celestial-status, #rhythm-effective, #tentap-effective, #autopan-effective, #mega-status, #deesser-effective, #dual-route, #vibe-effective, #md-status, #porta-status, #pseq-status { color: #87e6ce; margin: 8px 0; }
 .pseq-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .pseq-heading h3 { margin: 0; }
 .pseq-heading .mix-control { width: auto; flex: none; grid-template-columns: auto auto 32px; align-items: center; min-height: 44px; }
@@ -526,8 +526,8 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 @media (max-width: 520px) {
   #mega-editor .editor-pages { display: grid; grid-template-columns: repeat(3, 1fr); }
 }
-:is(#rhythm-editor, #tentap-editor, #mega-editor, #md-editor) .editor-pages button { min-height: 44px; padding: 0; border: 1px solid #41536a; border-radius: 8px; }
-:is(#rhythm-editor, #tentap-editor, #mega-editor, #md-editor) .editor-pages button[aria-pressed="false"] { background: #202b39; color: #e7edf4; }
+:is(#celestial-editor, #rhythm-editor, #tentap-editor, #mega-editor, #md-editor) .editor-pages button { min-height: 44px; padding: 0; border: 1px solid #41536a; border-radius: 8px; }
+:is(#celestial-editor, #rhythm-editor, #tentap-editor, #mega-editor, #md-editor) .editor-pages button[aria-pressed="false"] { background: #202b39; color: #e7edf4; }
 :is(#rhythm-editor, #tentap-editor, #autopan-editor, #mega-editor) .mix-control:has(select) { grid-template-columns: minmax(0, 1fr); }
 :is(#rhythm-editor, #tentap-editor, #autopan-editor, #mega-editor) select { min-height: 44px; }
 :is(#rhythm-editor, #tentap-editor, #autopan-editor, #mega-editor) label:has(input[type="checkbox"]) { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
@@ -600,9 +600,9 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 #note-mix .hint { margin-bottom: 10px; }
 #note-warning { color: #ffce82; margin-top: 10px; }
 :is(#arp-steps, #mono-steps) .hint { margin-bottom: 10px; }
-:is(#arp-time, #mono-arp, #shimmer-mix, #convolution-mix) label:has(input[type="checkbox"]) { grid-template-columns: 1fr auto 44px; min-height: 44px; align-items: center; cursor: pointer; }
-:is(#arp-time, #mono-arp, #shimmer-mix, #convolution-mix) label:has(input:disabled) { grid-template-columns: 1fr auto; cursor: default; }
-:is(#arp-time, #mono-arp, #shimmer-mix, #convolution-mix) input[type="checkbox"] { grid-column: 3; grid-row: 1; width: 44px; }
+:is(#arp-time, #mono-arp, #shimmer-mix, #celestial-mix, #convolution-mix) label:has(input[type="checkbox"]) { grid-template-columns: 1fr auto 44px; min-height: 44px; align-items: center; cursor: pointer; }
+:is(#arp-time, #mono-arp, #shimmer-mix, #celestial-mix, #convolution-mix) label:has(input:disabled) { grid-template-columns: 1fr auto; cursor: default; }
+:is(#arp-time, #mono-arp, #shimmer-mix, #celestial-mix, #convolution-mix) input[type="checkbox"] { grid-column: 3; grid-row: 1; width: 44px; }
 #mono-arp > label { max-width: 23rem; margin-bottom: 10px; }
 #diatonic-editor .mix-control:has(select) { grid-template-columns: minmax(0, 1fr); }
 #diatonic-editor [hidden] { display: none; }

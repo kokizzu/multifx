@@ -16334,7 +16334,8 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="73"]') ? "#porta-editor" :
     row?.querySelector('input[data-effect="74"]') ? "#pseq-editor" :
     row?.querySelector('input[data-effect="75"]') ? "#rhythm-editor" :
-    row?.querySelector('input[data-effect="76"]') ? "#plex-editor" : null;
+    row?.querySelector('input[data-effect="76"]') ? "#plex-editor" :
+    row?.querySelector('input[data-effect="77"]') ? "#celestial-editor" : null;
   if (pagedEditor) {
     for (const control of document.querySelector(pagedEditor).querySelectorAll("select, input[type=range]")) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -16759,6 +16760,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 74) showSlicerPage(document.querySelector("#pseq-editor .editor-pages button"));
   if (effectIndex === 75) showSlicerPage(document.querySelector("#rhythm-editor .editor-pages button"));
   if (effectIndex === 76) showSlicerPage(document.querySelector("#plex-editor .editor-pages button"));
+  if (effectIndex === 77) showSlicerPage(document.querySelector("#celestial-editor .editor-pages button"));
   if (effectIndex === 22) {
     showSlicerPage(document.querySelector("#poly-pitch-editor .editor-pages button"));
     syncPolyPitchEditor();
@@ -26990,7 +26992,7 @@ shimmerReverbSpillover.addEventListener("input", updateShimmerReverb);
 shimmerReverbSpillover.addEventListener("change", updateShimmerReverb);
 updateShimmerReverb();
 
-function updateCelestialReverb() {
+function updateCelestialReverb(event) {
   const values = [
     Number(celestialReverbControls[0].value) / 100,
     Number(celestialReverbControls[1].value),
@@ -27001,7 +27003,18 @@ function updateCelestialReverb() {
     Number(celestialReverbControls[6].value) / 100,
     Number(celestialReverbControls[7].checked),
   ];
+  const changed = values.some((value, i) => value !== DEFAULT_PARAMETERS.celestialReverb[i]);
   DEFAULT_PARAMETERS.celestialReverb = values;
+  const scale = pitch => Math.min(1, Math.abs(pitch)) * 100;
+  const first = scale(values[2]), second = scale(values[3]);
+  const off = !first && !second;
+  celestialReverbControls[4].parentElement.hidden = off;
+  const wet = values[0] ? Math.round(values[0] * 100) + "% wet" : "Dry only";
+  const returns = off ? "Feedback off at unison" :
+    first < 100 || second < 100 ? "Feedback scale " + first + "% / " + second + "%" :
+    Math.round(100 * values[6]) + "% pitched blend";
+  document.getElementById("celestial-status").textContent =
+    wet + " · " + returns + (values[7] ? " · Keep tails" : " · Cut tails");
   const formats = [
     (value) => `${Math.round(value * 100)}%`,
     (value) => `${value.toFixed(2)} s`,
@@ -27015,7 +27028,7 @@ function updateCelestialReverb() {
   celestialReverbControls.forEach((control, index) => {
     control.parentElement.querySelector("output").value = formats[index](values[index]);
   });
-  if (workletNode) {
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "celestial-reverb", value: values });
   }
 }
@@ -81725,6 +81738,88 @@ async function runPlexRigReview() {
   }
 }
 
+async function runCelestialRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="reverb"] input[data-effect="77"]');
+    const defaults = "0.25,3,12,7,2,9000,0.5,0";
+    if (!box || box.checked || DEFAULT_PARAMETERS.celestialReverb.join() !== defaults) throw new Error("Celestial defaults changed.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="77"]').click();
+    const c = celestialReverbControls;
+    if (!rigEditor.contains(c[0]) || document.activeElement !== c[0]) throw new Error("Missing inline Celestial mix.");
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, field, params } = review;
+    const fields = c.slice(0, 7).map(field);
+    const status = document.getElementById("celestial-status");
+    const page = name => {
+      const button = rigEditor.querySelector('[aria-controls="celestial-' + name + '"]');
+      button.click();
+      if (button.offsetHeight < 44 || rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+          fields.some(input => !input || (input.offsetWidth && input.offsetHeight < 44))) throw new Error("Celestial layout " + name);
+    };
+    page("mix");
+    const { metrics } = await checkRigDryMix(review, 77, c[0], "celestial-edit", defaults, 0);
+    if (!status.textContent.includes("Dry only")) throw new Error("Zero Mix warning.");
+    enter(c[1], "4.35");
+    enter(c[5], "7300");
+    c[7].click();
+    page("pitch");
+    enter(c[2], "0");
+    enter(c[3], "0");
+    if (field(c[4]).offsetWidth || !status.textContent.includes("Feedback off")) throw new Error("Unison feedback.");
+    enter(c[2], "-0.5");
+    if (!field(c[4]).offsetWidth || !status.textContent.includes("50%")) throw new Error("Near-unison scale.");
+    enter(c[2], "-11.5");
+    enter(c[3], "7.5");
+    enter(c[4], "3.65");
+    enter(c[6], "0");
+    if (!field(c[4]).offsetWidth) throw new Error("Blend hid active feedback.");
+    enter(c[6], "60");
+    page("mix");
+    const applied = live ? waitForWorkletState("celestial-edit", 0.55) : null;
+    enter(c[0], "55");
+    const expected = "0.55,4.35,-11.5,7.5,3.65,7300,0.6,1";
+    if (DEFAULT_PARAMETERS.celestialReverb.join() !== expected) throw new Error("Celestial settings.");
+    await checkRigRepeats(review, applied, metrics, 77, expected);
+    if (live) {
+      const { offset } = await applied;
+      let minEnergy = Infinity;
+      for (let i = offset; i < offset + 96000; i += 256) {
+        let energy = 0;
+        for (let j = i; j < i + 256; j++) energy += review.samples[j] ** 2;
+        if (!Number.isFinite(energy) || energy <= 0) throw new Error("Invalid Celestial wet block.");
+        minEnergy = Math.min(minEnergy, energy);
+      }
+      metrics.minBlockRms = Math.sqrt(minEnergy / 256);
+      metrics.tailPeak = await checkRigLiveBypass(review, 77, true);
+      // Exercise the underlying spillover control after bypass closes the inline panel.
+      const cleared = waitForWorkletState("celestial-edit", 0.55);
+      c[7].click();
+      const { offset: start, settings } = await cleared;
+      if (settings[7] !== 0) throw new Error("Spillover stayed enabled.");
+      await waitForCapture(review.counts, start + 16384);
+      await waitForCapture(review.inputCounts, start + 16384);
+      let error = 0;
+      for (let i = start + 8192; i < start + 16384; i++) error = Math.max(error, Math.abs(review.dry[i] - review.samples[i]));
+      if (!(error < 1e-6)) throw new Error("Tail did not clear " + error);
+      metrics.clearedError = error;
+    } else if (!params.has("mix")) {
+      page("pitch");
+      if (params.has("unison") || params.has("half")) {
+        enter(c[2], params.has("half") ? "-0.5" : "0");
+        enter(c[3], "0");
+      }
+    }
+    await finishRigAudioReview(review, applied, expected, 77, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -87602,6 +87697,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-celestial") {
+  void runCelestialRigReview();
 } else if (selftestMode === "rig-plex") {
   void runPlexRigReview();
 } else if (selftestMode === "rig-rhythm") {
