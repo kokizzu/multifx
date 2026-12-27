@@ -1000,7 +1000,7 @@ def websocket_receive(sock: socket.socket, stream) -> dict | None:
 
 
 def cdp_call(sock: socket.socket, stream, command_id: int,
-             method: str, params: dict | None = None) -> dict:
+             method: str, params: dict | None = None, *, on_event=None) -> dict:
     message = {"id": command_id, "method": method}
     if params is not None:
         message["params"] = params
@@ -1008,6 +1008,8 @@ def cdp_call(sock: socket.socket, stream, command_id: int,
     while True:
         response = websocket_receive(sock, stream)
         if response is None or response.get("id") != command_id:
+            if on_event and response and "method" in response:
+                on_event(response)
             continue
         if "error" in response:
             raise RuntimeError(f"Chrome DevTools {method}: {response['error']}")
@@ -1297,11 +1299,44 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                     process.wait(timeout=5)
 
 
+class SourceReviewHandler(LocalWebHandler):
+    traffic: list[tuple[str, str, bool]] = []
+
+    def parse_request(self):
+        if not super().parse_request():
+            return False
+        body = self.headers.get("Content-Length", "0") != "0" or "Transfer-Encoding" in self.headers
+        self.traffic.append((self.command, self.path, body))
+        return True
+
+
 def source_keyboard_review(sock, stream, command_id: int) -> int:
     """Drive Chrome's real tab order and file input on the isolated project server."""
+    requests = []
+    origin = None
+    assets = {
+        "/web/audio-worklet.js", "/build/web/tabletfx_wasm.js",
+        "/web/session_recorder_ring.mjs", "/web/bass_rack_snapshot_ring.mjs",
+        "/web/preset_process_order.mjs", "/favicon.ico", "/web/style.css",
+    }
+
+    def check_request(event):
+        # Keep only known asset paths. Never log unexpected URLs or request data.
+        if event["method"] in {"Network.webSocketCreated", "Network.webTransportCreated"}:
+            raise RuntimeError("Unexpected network connection during local playback")
+        if event["method"] != "Network.requestWillBeSent":
+            return
+        request = event["params"]["request"]
+        url = urlsplit(request["url"])
+        if (request["method"] != "GET" or request.get("hasPostData") or
+                request.get("postData") or url.query or url.fragment or
+                url.path not in assets or request["url"] != origin + url.path):
+            raise RuntimeError("Unexpected network request during local playback")
+        requests.append(url.path)
+
     def call(method, params=None):
         nonlocal command_id
-        response = cdp_call(sock, stream, command_id, method, params)
+        response = cdp_call(sock, stream, command_id, method, params, on_event=check_request)
         command_id += 1
         return response["result"]
 
@@ -1354,6 +1389,17 @@ def source_keyboard_review(sock, stream, command_id: int) -> int:
     focus("audio-file")
     root = call("DOM.getDocument")["root"]["nodeId"]
     node = call("DOM.querySelector", {"nodeId": root, "selector": "#audio-file"})["nodeId"]
+    origin = evaluate("location.origin")
+    call("Network.enable", {"maxPostDataSize": 0})
+    # Worklet imports can be absent from page CDP events. Verify the listener
+    # with a bodyless same-origin probe, then independently check server traffic.
+    call("Runtime.evaluate", {"expression": "fetch('/web/style.css', {cache:'no-store'}).then(r=>r.ok)",
+                              "awaitPromise": True})
+    if "/web/style.css" not in requests:
+        raise RuntimeError("Missing playback network probe")
+    requests.clear()
+    assets.remove("/web/style.css")
+    first_request = len(SourceReviewHandler.traffic)
     call("DOM.setFileInputFiles", {"nodeId": node, "files": [str(fixture)]})
     wait_for("!document.querySelector('#play-button').disabled")
     press("Tab", 9)
@@ -1388,6 +1434,14 @@ def source_keyboard_review(sock, stream, command_id: int) -> int:
     focus("play-button")
     wait_for("document.activeElement.matches(':focus-visible')")
     check_transport("After resume")
+    call("Network.disable")
+    served = SourceReviewHandler.traffic[first_request:]
+    if any(method != "GET" or path not in assets or body for method, path, body in served):
+        raise RuntimeError("Unexpected local playback server traffic")
+    paths = [path for _, path, _ in served]
+    if "/web/audio-worklet.js" not in paths:
+        raise RuntimeError("Missing worklet request at the playback server")
+    print("Local playback GETs: page", sorted(requests), "server", sorted(paths))
     print(f"Keyboard output -0.5 dB, stopped {stopped:.3f}s, resumed {resumed:.3f}s, stopped {evaluate(position):.3f}s")
     return command_id
 
@@ -5233,7 +5287,7 @@ def main() -> None:
     elif action == "serve":
         serve_web()
     elif action == "test-source-keys":
-        with ThreadingHTTPServer(("127.0.0.1", 0), LocalWebHandler) as server:
+        with ThreadingHTTPServer(("127.0.0.1", 0), SourceReviewHandler) as server:
             thread = threading.Thread(target=server.serve_forever, daemon=True)
             thread.start()
             try:
