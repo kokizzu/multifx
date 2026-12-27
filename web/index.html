@@ -2199,15 +2199,13 @@
           </div></details>
         </div>
       </div>
-      <div class="effect-parameter-group" aria-label="Guitar graphic equalizer controls">
-        <h3>Guitar graphic EQ</h3>
-        <p class="hint">The November 2026 Fractal Blocks Guide documents 5/7/8/10-band types, Constant/Variable Q, Master Q, ±12 dB band gain, and shelving outer bands. This project uses its own frequency centers and Q mapping. Outer-band shelves are optional; the legacy all-peaking mode remains the default. In shelf mode, project Master Q and Variable Q shape the RBJ shelf slope. These are project choices, not Fractal settings or DSP/sound parity.</p>
-        <div class="gain-controls">
-          <label class="mix-control" for="guitar-eq-voice"><span>Project-authored source comparison voice</span><select id="guitar-eq-voice" aria-describedby="guitar-eq-voice-note"><option value="flat" selected>Flat · current defaults</option><option value="mid-push">Mid push</option><option value="tight-rhythm">Tight rhythm</option><option value="warm-lead">Warm lead</option><option value="scoop">Scoop</option><option value="bright-clean">Bright clean</option><option value="tame-bite">Tame bite</option><option value="hollowbody">Hollowbody</option><option value="custom">Custom · edited values</option></select></label>
+      <div id="guitar-graphic-editor" class="effect-parameter-group" aria-label="Guitar graphic equalizer controls">
+        <h3>Guitar graphic EQ · gain (dB)</h3>
+        <div class="graphic-selectors">
+          <label class="mix-control" for="guitar-eq-voice"><span>Voice</span><select id="guitar-eq-voice" aria-describedby="guitar-eq-voice-note"><option value="flat" selected>Flat</option><option value="mid-push">Mid push</option><option value="tight-rhythm">Tight rhythm</option><option value="warm-lead">Warm lead</option><option value="scoop">Scoop</option><option value="bright-clean">Bright clean</option><option value="tame-bite">Tame bite</option><option value="hollowbody">Hollowbody</option><option value="custom">Custom</option></select></label>
           <label class="mix-control" for="guitar-eq-layout"><span>Band layout</span><select id="guitar-eq-layout"><option value="five">5 bands</option><option value="seven" selected>7 bands</option><option value="ten">10 bands</option></select></label>
-          <label class="mix-control" for="guitar-eq-q-mode"><span>Bandwidth</span><select id="guitar-eq-q-mode"><option value="0" selected>Constant Q</option><option value="1">Variable Q</option></select></label>
-          <label class="mix-control" for="guitar-eq-outer-band-mode"><span>Outer bands</span><select id="guitar-eq-outer-band-mode"><option value="0" selected>Peaking · legacy</option><option value="1">Low/high shelves</option></select></label>
-          <label class="mix-control" for="guitar-eq-master-q"><span>Master Q</span><output id="guitar-eq-master-q-value" for="guitar-eq-master-q">1.00</output><input id="guitar-eq-master-q" type="range" min="0.25" max="4" step="0.05" value="1"></label>
+        </div>
+        <div class="graphic-bank">
           <label class="mix-control" for="guitar-eq-band-1"><span>Band 1</span><output id="guitar-eq-band-1-value" for="guitar-eq-band-1">100 Hz · 0.0 dB</output><input id="guitar-eq-band-1" type="range" min="-12" max="12" step="0.5" value="0"></label>
           <label class="mix-control" for="guitar-eq-band-2"><span>Band 2</span><output id="guitar-eq-band-2-value" for="guitar-eq-band-2">200 Hz · 0.0 dB</output><input id="guitar-eq-band-2" type="range" min="-12" max="12" step="0.5" value="0"></label>
           <label class="mix-control" for="guitar-eq-band-3"><span>Band 3</span><output id="guitar-eq-band-3-value" for="guitar-eq-band-3">400 Hz · 0.0 dB</output><input id="guitar-eq-band-3" type="range" min="-12" max="12" step="0.5" value="0"></label>
@@ -2219,7 +2217,16 @@
           <label class="mix-control" for="guitar-eq-band-9"><span>Band 9</span><output id="guitar-eq-band-9-value" for="guitar-eq-band-9">8000 Hz · 0.0 dB</output><input id="guitar-eq-band-9" type="range" min="-12" max="12" step="0.5" value="0"></label>
           <label class="mix-control" for="guitar-eq-band-10"><span>Band 10</span><output id="guitar-eq-band-10-value" for="guitar-eq-band-10">16000 Hz · 0.0 dB</output><input id="guitar-eq-band-10" type="range" min="-12" max="12" step="0.5" value="0"></label>
         </div>
-        <p id="guitar-eq-voice-note" class="hint">The eight project-authored comparison curves use the pinned seven-band gains at 100/200/400/800/1600/3200/6400 Hz. Selecting one uses Constant Q ≈1.414, Master Q 1, and peaking outer bands; manual edits switch to Custom. Flat preserves the existing defaults. These values do not claim ToneGrid DSP or sound parity.</p>
+        <details>
+          <summary>Bandwidth &amp; outer bands</summary>
+          <div class="gain-controls">
+            <label class="mix-control" for="guitar-eq-q-mode"><span>Bandwidth</span><select id="guitar-eq-q-mode"><option value="0" selected>Constant Q</option><option value="1">Variable Q</option></select></label>
+            <label class="mix-control" for="guitar-eq-outer-band-mode"><span>Outer bands</span><select id="guitar-eq-outer-band-mode"><option value="0" selected>Peaking · legacy</option><option value="1">Low/high shelves</option></select></label>
+            <label class="mix-control" for="guitar-eq-master-q"><span>Master Q</span><output id="guitar-eq-master-q-value" for="guitar-eq-master-q">1.00</output><input id="guitar-eq-master-q" type="range" min="0.25" max="4" step="0.05" value="1"></label>
+          </div>
+          <p class="hint">The November 2026 Fractal Blocks Guide documents 5/7/8/10-band types, Constant/Variable Q, Master Q, ±12 dB band gain, and shelving outer bands. This project uses its own frequency centers and Q mapping. Outer-band shelves are optional; the legacy all-peaking mode remains the default. In shelf mode, project Master Q and Variable Q shape the RBJ shelf slope. These are project choices, not Fractal settings or DSP/sound parity.</p>
+          <p id="guitar-eq-voice-note" class="hint">The eight project-authored comparison curves use the pinned seven-band gains at 100/200/400/800/1600/3200/6400 Hz. Selecting one uses Constant Q ≈1.414, Master Q 1, and peaking outer bands; manual edits switch to Custom. Flat preserves the existing defaults. These values do not claim ToneGrid DSP or sound parity.</p>
+        </details>
       </div>
       <div class="effect-parameter-group" aria-label="Bass graphic equalizer controls">
         <h3>Bass graphic EQ</h3>

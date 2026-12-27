@@ -14508,8 +14508,8 @@ function setStudioCompressorUi(parameters, post = true) {
 }
 
 function setGuitarGraphicEQUi(parameters, post = true) {
-  const layout = ["five", "seven", "ten"].indexOf(parameters.layout);
-  guitarGraphicLayout.value = String(layout < 0 ? 1 : layout);
+  guitarGraphicLayout.value = ["five", "seven", "ten"].includes(parameters.layout)
+    ? parameters.layout : "seven";
   guitarGraphicQMode.value = parameters.bandwidth_mode === "variable" ? "1" : "0";
   guitarGraphicOuterBandMode.value =
     parameters.outer_band_mode === "shelving" ? "1" : "0";
@@ -16179,6 +16179,13 @@ function* activeRigParameters(row) {
     yield { control: pedalCompressorSidechainSourceControl, key: "detector", kind: "choice" };
     return;
   }
+  if (row?.querySelector('input[data-effect="25"]')) {
+    for (const control of [guitarGraphicVoiceControl, guitarGraphicLayout, guitarGraphicQMode,
+      guitarGraphicOuterBandMode, guitarGraphicMasterQ, ...guitarGraphicBands.map(({ input }) => input)]) {
+      yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
+    }
+    return;
+  }
   if (row?.querySelector('input[data-effect="22"]')) {
     for (const control of polyPitchControls) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -16476,7 +16483,7 @@ function renderActiveRigExactValueEditors(row) {
       label.append(editor);
       activeRigExactValueControls.set(control, editor);
     }
-    const parameterLabel = control.closest(".slicer-step") ? control.getAttribute("aria-label") :
+    const parameterLabel = control.closest(".slicer-step, .graphic-bank") ? control.getAttribute("aria-label") :
       label.querySelector("span")?.textContent.trim() ||
       parameter.key.replaceAll("_", " ");
     editor.setAttribute("aria-label", `${parameterLabel}: ${appLocaleCatalog.get(
@@ -26943,6 +26950,26 @@ function updateGraphicEQ(layoutInput, bands, parameterKey, messageType, kind,
     const masterQ = Number(guitarGraphicMasterQ.value);
     const outerBandMode = Number(guitarGraphicOuterBandMode.value);
     guitarGraphicMasterQValue.value = masterQ.toFixed(2);
+    const masterField = activeRigExactValueControls.get(guitarGraphicMasterQ);
+    if (masterField) syncActiveRigExactValueEditor(guitarGraphicMasterQ, masterField);
+    const bank = bands[0].input.closest(".graphic-bank");
+    bank.dataset.layout = layout;
+    bands.forEach(({ input, output }, index) => {
+      const label = input.parentElement;
+      label.hidden = input.disabled;
+      if (input.disabled) return;
+      const hz = bandCenters[index];
+      label.querySelector("span").textContent = hz >= 1000 ? (hz / 1000) + "k" : String(hz);
+      const name = hz + " Hz gain (dB)";
+      input.setAttribute("aria-label", name);
+      output.value = gains[index].toFixed(1);
+      const field = activeRigExactValueControls.get(input);
+      if (field) {
+        syncActiveRigExactValueEditor(input, field);
+        field.title = name + ": " + appLocaleCatalog.get("rig.active.exactValue");
+        field.setAttribute("aria-label", field.title);
+      }
+    });
     values = [...values, qMode, masterQ, outerBandMode];
   }
   DEFAULT_PARAMETERS[parameterKey] = values;
@@ -79660,6 +79687,86 @@ async function runHighGainRigReview() {
   }
 }
 
+async function verifyRigPeakTransition(review, applied, frequency, q, firstWeight) {
+  const { counts, inputCounts, samples, dry } = review;
+  const { offset } = await applied;
+  await waitForCapture(counts, offset + 4096);
+  await waitForCapture(inputCounts, offset + 4096);
+  // Independent peaking-filter reference, including the transition from flat.
+  const omega = 2 * Math.PI * frequency / audioContext.sampleRate;
+  const alpha = Math.sin(omega) / (2 * q);
+  const gain = 10 ** (-6 / 40);
+  const a0 = 1 + alpha / gain;
+  const b0 = (1 + alpha * gain) / a0;
+  const b1 = -2 * Math.cos(omega) / a0;
+  const b2 = (1 - alpha * gain) / a0;
+  const a2 = (1 - alpha / gain) / a0;
+  for (const channel of [0, 1]) {
+    let z1 = 0, z2 = 0, error = 0, change = 0;
+    for (let frame = -512; frame < 2048; frame++) {
+      const i = offset + 2 * frame + channel;
+      const x = dry[i];
+      let delta = 0;
+      if (frame >= 0) {
+        const y = b0 * x + z1;
+        z1 = b1 * (x - y) + z2;
+        z2 = b2 * x - a2 * y;
+        delta = (y - x) * Math.min(1, (frame + firstWeight) / (255 + firstWeight));
+      }
+      error = Math.max(error, Math.abs(samples[i] - x - delta));
+      change = Math.max(change, Math.abs(delta));
+    }
+    if (!(error < 1e-5 && change > 1e-5)) throw new Error(`EQ channel ${channel} error ${error}, change ${change}`);
+  }
+}
+
+async function runGuitarEqRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="eq"] input[data-effect="25"]');
+    if (!box || box.checked || DEFAULT_PARAMETERS.guitarGraphicEQ.join() !== "1,0,0,0,0,0,0,0,0,0,0,0,1,0") {
+      throw new Error("Guitar graphic EQ defaults changed.");
+    }
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="25"]').click();
+    for (const layout of [2, 0, 1]) {
+      const saved = validateSavedGuitarGraphicEQSceneParameters(guitarGraphicEQSceneParameterObject(
+        [layout, -2, 0, 1, 2, -1, 0, 4, 3, 0, -3.5, 1, 1.5, 1]));
+      setGuitarGraphicEQUi(saved, false);
+      if (guitarGraphicLayout.value !== saved.layout ||
+          JSON.stringify(guitarGraphicEQSceneParameterObject()) !== JSON.stringify(saved)) {
+        throw new Error("Failed to restore " + saved.layout + " bands.");
+      }
+    }
+    const choose = (select, value) => {
+      select.value = value;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    choose(guitarGraphicVoiceControl, "flat");
+    const review = await startIsolatedRigReview(box);
+    const { live, field, enter, params } = review;
+    const fields = [guitarGraphicMasterQ, ...guitarGraphicBands.map(({ input }) => input)].map(field);
+    const applied = live ? waitForWorkletState("guitar-eq-edit", -6) : null;
+    enter(guitarGraphicBands[3].input, "-6");
+    if (live) await verifyRigPeakTransition(review, applied, 800, Math.SQRT2, 1);
+    const expected = "1,0,0,0,-6,0,0,0,0,0,0,0,1,0";
+    if (DEFAULT_PARAMETERS.guitarGraphicEQ.join() !== expected || guitarGraphicVoiceControl.value !== "custom") {
+      throw new Error("800 Hz edit missed.");
+    }
+    if (!live && params.has("ten")) choose(guitarGraphicLayout, "ten");
+    if (!live && params.has("five")) choose(guitarGraphicLayout, "five");
+    const visible = fields.slice(1).filter(input => input.offsetWidth);
+    if (visible.length !== [5, 7, 10][DEFAULT_PARAMETERS.guitarGraphicEQ[0]] ||
+        visible.some(input => input.offsetWidth < 44 || input.offsetHeight < 44) ||
+        rigEditor.scrollWidth > rigEditor.clientWidth + 1) throw new Error("Graphic EQ layout failed.");
+    await finishRigAudioReview(review, applied, expected, 25, fields);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runPolyPitchRigReview() {
   testResult.hidden = false;
   try {
@@ -79919,35 +80026,7 @@ async function runPeqRigReview() {
       getComputedStyle(tick).visibility !== "hidden").map(tick => tick.getBoundingClientRect());
     if (ticks.some((rect, i) => i && ticks[i - 1].right >= rect.left)) throw new Error("Overlapping EQ ticks.");
     if (live) {
-      const { offset } = await applied;
-      await waitForCapture(counts, offset + 4096);
-      await waitForCapture(inputCounts, offset + 4096);
-      // Independent peaking-filter reference, including the transition from flat.
-      const omega = 2 * Math.PI * 1200 / audioContext.sampleRate;
-      const alpha = Math.sin(omega) / 3;
-      const gain = 10 ** (-6 / 40);
-      const a0 = 1 + alpha / gain;
-      const b0 = (1 + alpha * gain) / a0;
-      const b1 = -2 * Math.cos(omega) / a0;
-      const b2 = (1 - alpha * gain) / a0;
-      const a2 = (1 - alpha / gain) / a0;
-      for (const channel of [0, 1]) {
-        let z1 = 0, z2 = 0, error = 0, change = 0;
-        for (let frame = -512; frame < 2048; frame++) {
-          const i = offset + 2 * frame + channel;
-          const x = dry[i];
-          let delta = 0;
-          if (frame >= 0) {
-            const y = b0 * x + z1;
-            z1 = b1 * (x - y) + z2;
-            z2 = b2 * x - a2 * y;
-            delta = (y - x) * Math.min(1, frame / 255);
-          }
-          error = Math.max(error, Math.abs(samples[i] - x - delta));
-          change = Math.max(change, Math.abs(delta));
-        }
-        if (!(error < 1e-5 && change > 1e-5)) throw new Error(`EQ channel ${channel} error ${error}, change ${change}`);
-      }
+      await verifyRigPeakTransition(review, applied, 1200, 1.5, 0);
     } else if (params.has("first")) selectBand(0);
     else if (params.has("third")) selectBand(2);
     await finishRigAudioReview(review, applied, expected, 20, fields);
@@ -83386,6 +83465,8 @@ if (selftestMode === "practice-position") {
   });
 } else if (selftestMode === "rig-high-gain") {
   void runHighGainRigReview();
+} else if (selftestMode === "rig-guitar-eq") {
+  void runGuitarEqRigReview();
 } else if (selftestMode === "rig-poly-pitch") {
   void runPolyPitchRigReview();
 } else if (selftestMode === "rig-digital-delay") {

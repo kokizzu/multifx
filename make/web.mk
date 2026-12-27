@@ -148,6 +148,10 @@ web-test-rig-digital-delay: web-js-check
 web-test-rig-poly-pitch: web-js-check
 	$(PYTHON) scripts/web.py test-rig-poly-pitch
 
+.PHONY: web-test-rig-guitar-eq
+web-test-rig-guitar-eq: web-js-check
+	$(PYTHON) scripts/web.py test-rig-guitar-eq
+
 .PHONY: web-test-rig-flanger
 web-test-rig-flanger: web-js-check
 	$(PYTHON) scripts/web.py test-rig-flanger
