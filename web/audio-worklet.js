@@ -2870,14 +2870,12 @@ class TabletFxProcessor extends AudioWorkletProcessor {
   }
 
   configurePitchSequence(values) {
-    if (!this.module || !this.chain || !Array.isArray(values) || values.length !== 44) {
-      return;
-    }
-    const pointer = this.module._malloc(values.length * Float32Array.BYTES_PER_ELEMENT);
-    if (!pointer) return;
-    this.module.HEAPF32.set(values, pointer >>> 2);
-    this.module._tf_chain_set_pitch_sequence(this.chain, pointer, values.length);
-    this.module._free(pointer);
+    if (!this.module || !this.chain || !Array.isArray(values) || values.length !== 44) return;
+    // Allocate once during chain setup. Slider edits reuse the same 176 bytes.
+    this.pitchSequenceBuffer ||= this.module._malloc(44 * Float32Array.BYTES_PER_ELEMENT);
+    if (!this.pitchSequenceBuffer) throw new Error("Could not allocate Pitch Sequence settings.");
+    this.module.HEAPF32.set(values, this.pitchSequenceBuffer >>> 2);
+    this.module._tf_chain_set_pitch_sequence(this.chain, this.pitchSequenceBuffer, values.length);
   }
 
   configurePolySustain(values) {
@@ -3579,6 +3577,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     if (message.type === "dispose") {
       this.active = false;
       this.disposed = true;
+      if (this.pitchSequenceBuffer) {
+        this.module._free(this.pitchSequenceBuffer);
+        this.pitchSequenceBuffer = 0;
+      }
       if (this.bassRackProducer) {
         this.bassRackProducer.dispose();
         this.bassRackProducer = null;
@@ -6144,6 +6146,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       }
     } else if (message.type === "pitch-sequence" && this.ready) {
       this.configurePitchSequence(message.value);
+      if (this.captureControl) {
+        this.port.postMessage({ type: "pseq-edit", value: message.value[33] + ":" + message.value[42],
+          settings: message.value, offset: this.captureOffset });
+      }
     } else if (message.type === "poly-sustain" && this.ready) {
       this.configurePolySustain(message.value);
     } else if (message.type === "step-filter-delay" && this.ready) {

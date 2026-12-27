@@ -5449,25 +5449,22 @@
           <label class="mix-control" for="step-tremolo-level-16"><span>Step 16 level</span><output for="step-tremolo-level-16">75%</output><input id="step-tremolo-level-16" data-step-tremolo-level type="range" min="0" max="100" step="1" value="75"></label>
         </div>
       </div>
-      <div class="effect-parameter-group" aria-label="Pitch Sequence controls">
-        <h3>Pitch Sequence · project-authored</h3>
-        <p class="hint"><a href="https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates" target="_blank" rel="noreferrer">Fender firmware v1.8.45 notes</a> describe pitch sequences, glides, glitch effects, and freeze-like sounds, but do not publish model-specific controls, ranges, defaults, or DSP. This project uses a polyphonic audio shifter and applies the same semitone shift to all notes; it does not detect notes or quantize them to a scale. Pitch/Glitch/Freeze step behavior, timing, ranges, and loop-freeze implementation are project-authored approximations, not Fender parity.</p>
-        <div class="gain-controls">
-          <label class="mix-control" for="pitch-sequence-run"><span>Run sequence</span><output for="pitch-sequence-run">Off</output><input id="pitch-sequence-run" type="checkbox"></label>
-          <label class="mix-control" for="pitch-sequence-steps"><span>Active steps</span><output for="pitch-sequence-steps">4</output><input id="pitch-sequence-steps" type="range" min="1" max="16" step="1" value="4"></label>
-          <label class="mix-control" for="pitch-sequence-time-mode"><span>Timing mode</span><output for="pitch-sequence-time-mode">Free</output><select id="pitch-sequence-time-mode"><option value="0" selected>Free</option><option value="1">Tempo sync</option></select></label>
-          <label class="mix-control" for="pitch-sequence-division"><span>Step division</span><output for="pitch-sequence-division">Quarter</output><select id="pitch-sequence-division"><option value="0">Whole</option><option value="1">Dotted half</option><option value="2">Half</option><option value="3">Dotted quarter</option><option value="4" selected>Quarter</option><option value="5">Quarter triplet</option><option value="6">Dotted eighth</option><option value="7">Eighth</option><option value="8">Eighth triplet</option><option value="9">Dotted sixteenth</option><option value="10">Sixteenth</option><option value="11">Sixteenth triplet</option></select></label>
-          <label class="mix-control" for="pitch-sequence-free-ms"><span>Free step time</span><output for="pitch-sequence-free-ms">250 ms</output><input id="pitch-sequence-free-ms" type="range" min="20" max="2000" step="1" value="250"></label>
-          <label class="mix-control" for="pitch-sequence-tempo"><span>Tempo</span><output for="pitch-sequence-tempo">120 BPM</output><input id="pitch-sequence-tempo" type="range" min="30" max="300" step="1" value="120"></label>
-          <label class="mix-control" for="pitch-sequence-glide-ms"><span>Glide</span><output for="pitch-sequence-glide-ms">15 ms</output><input id="pitch-sequence-glide-ms" type="range" min="0" max="250" step="1" value="15"></label>
-          <label class="mix-control" for="pitch-sequence-glitch-depth"><span>Glitch depth</span><output for="pitch-sequence-glitch-depth">±7 semitones</output><input id="pitch-sequence-glitch-depth" type="range" min="0" max="12" step="1" value="7"></label>
-          <label class="mix-control" for="pitch-sequence-glitch-interval-ms"><span>Glitch interval</span><output for="pitch-sequence-glitch-interval-ms">40 ms</output><input id="pitch-sequence-glitch-interval-ms" type="range" min="10" max="250" step="1" value="40"></label>
-          <label class="mix-control" for="pitch-sequence-freeze-window-ms"><span>Freeze window</span><output for="pitch-sequence-freeze-window-ms">80 ms</output><input id="pitch-sequence-freeze-window-ms" type="range" min="10" max="120" step="1" value="80"></label>
-          <label class="mix-control" for="pitch-sequence-mix"><span>Mix</span><output for="pitch-sequence-mix">100%</output><input id="pitch-sequence-mix" type="range" min="0" max="100" step="1" value="100"></label>
-          <label class="mix-control" for="pitch-sequence-level"><span>Level</span><output for="pitch-sequence-level">100%</output><input id="pitch-sequence-level" type="range" min="0" max="200" step="1" value="100"></label>
+      <div id="pseq-editor" class="effect-parameter-group paged-editor" aria-label="Pitch Sequence controls">
+        <div class="pseq-heading">
+          <h3>Pitch Sequence</h3>
+          <label class="mix-control" for="pitch-sequence-run"><span>Run</span><output for="pitch-sequence-run">Off</output><input id="pitch-sequence-run" type="checkbox" aria-label="Run sequence"></label>
         </div>
-        <details>
-          <summary>Per-step semitone shift and mode</summary>
+        <p id="pseq-status" role="status"></p>
+        <div class="editor-pages" role="group" aria-label="Pitch Sequence settings">
+          <button type="button" aria-controls="pseq-steps" aria-pressed="true">Steps</button>
+          <button type="button" aria-controls="pseq-time" aria-pressed="false">Timing</button>
+          <button type="button" aria-controls="pseq-mix" aria-pressed="false">Mix</button>
+        </div>
+        <div id="pseq-steps">
+          <div class="gain-controls">
+          <label class="mix-control" for="pitch-sequence-steps"><span>Active steps</span><output for="pitch-sequence-steps">4</output><input id="pitch-sequence-steps" type="range" min="1" max="16" step="1" value="4"></label>
+          </div>
+          <div id="pseq-grid" role="group" aria-label="Choose a step to edit"></div>
           <div class="gain-controls">
             <label class="mix-control" for="pitch-sequence-step-1-semitones"><span>Step 1 shift</span><output for="pitch-sequence-step-1-semitones">0 semitones</output><input id="pitch-sequence-step-1-semitones" type="range" min="-12" max="12" step="1" value="0"></label><label class="mix-control" for="pitch-sequence-step-1-mode"><span>Step 1 mode</span><output for="pitch-sequence-step-1-mode">Pitch</output><select id="pitch-sequence-step-1-mode"><option value="0" selected>Pitch</option><option value="1">Glitch</option><option value="2">Freeze</option></select></label>
             <label class="mix-control" for="pitch-sequence-step-2-semitones"><span>Step 2 shift</span><output for="pitch-sequence-step-2-semitones">+7 semitones</output><input id="pitch-sequence-step-2-semitones" type="range" min="-12" max="12" step="1" value="7"></label><label class="mix-control" for="pitch-sequence-step-2-mode"><span>Step 2 mode</span><output for="pitch-sequence-step-2-mode">Pitch</output><select id="pitch-sequence-step-2-mode"><option value="0" selected>Pitch</option><option value="1">Glitch</option><option value="2">Freeze</option></select></label>
@@ -5485,7 +5482,25 @@
             <label class="mix-control" for="pitch-sequence-step-14-semitones"><span>Step 14 shift</span><output for="pitch-sequence-step-14-semitones">0 semitones</output><input id="pitch-sequence-step-14-semitones" type="range" min="-12" max="12" step="1" value="0"></label><label class="mix-control" for="pitch-sequence-step-14-mode"><span>Step 14 mode</span><output for="pitch-sequence-step-14-mode">Pitch</output><select id="pitch-sequence-step-14-mode"><option value="0" selected>Pitch</option><option value="1">Glitch</option><option value="2">Freeze</option></select></label>
             <label class="mix-control" for="pitch-sequence-step-15-semitones"><span>Step 15 shift</span><output for="pitch-sequence-step-15-semitones">0 semitones</output><input id="pitch-sequence-step-15-semitones" type="range" min="-12" max="12" step="1" value="0"></label><label class="mix-control" for="pitch-sequence-step-15-mode"><span>Step 15 mode</span><output for="pitch-sequence-step-15-mode">Pitch</output><select id="pitch-sequence-step-15-mode"><option value="0" selected>Pitch</option><option value="1">Glitch</option><option value="2">Freeze</option></select></label>
             <label class="mix-control" for="pitch-sequence-step-16-semitones"><span>Step 16 shift</span><output for="pitch-sequence-step-16-semitones">0 semitones</output><input id="pitch-sequence-step-16-semitones" type="range" min="-12" max="12" step="1" value="0"></label><label class="mix-control" for="pitch-sequence-step-16-mode"><span>Step 16 mode</span><output for="pitch-sequence-step-16-mode">Pitch</output><select id="pitch-sequence-step-16-mode"><option value="0" selected>Pitch</option><option value="1">Glitch</option><option value="2">Freeze</option></select></label>
+          <label class="mix-control" for="pitch-sequence-glitch-depth"><span>Glitch depth</span><output for="pitch-sequence-glitch-depth">±7 semitones</output><input id="pitch-sequence-glitch-depth" type="range" min="0" max="12" step="1" value="7"></label>
+          <label class="mix-control" for="pitch-sequence-glitch-interval-ms"><span>Glitch interval</span><output for="pitch-sequence-glitch-interval-ms">40 ms</output><input id="pitch-sequence-glitch-interval-ms" type="range" min="10" max="250" step="1" value="40"></label>
+          <label class="mix-control" for="pitch-sequence-freeze-window-ms"><span>Freeze window</span><output for="pitch-sequence-freeze-window-ms">80 ms</output><input id="pitch-sequence-freeze-window-ms" type="range" min="10" max="120" step="1" value="80"></label>
           </div>
+        </div>
+        <div class="gain-controls" id="pseq-time" hidden>
+          <label class="mix-control" for="pitch-sequence-time-mode"><span>Timing mode</span><output for="pitch-sequence-time-mode">Free</output><select id="pitch-sequence-time-mode"><option value="0" selected>Free</option><option value="1">Tempo sync</option></select></label>
+          <label class="mix-control" for="pitch-sequence-division"><span>Step division</span><output for="pitch-sequence-division">Quarter</output><select id="pitch-sequence-division"><option value="0">Whole</option><option value="1">Dotted half</option><option value="2">Half</option><option value="3">Dotted quarter</option><option value="4" selected>Quarter</option><option value="5">Quarter triplet</option><option value="6">Dotted eighth</option><option value="7">Eighth</option><option value="8">Eighth triplet</option><option value="9">Dotted sixteenth</option><option value="10">Sixteenth</option><option value="11">Sixteenth triplet</option></select></label>
+          <label class="mix-control" for="pitch-sequence-free-ms"><span>Free step time</span><output for="pitch-sequence-free-ms">250 ms</output><input id="pitch-sequence-free-ms" type="range" min="20" max="2000" step="1" value="250"></label>
+          <label class="mix-control" for="pitch-sequence-tempo"><span>Tempo</span><output for="pitch-sequence-tempo">120 BPM</output><input id="pitch-sequence-tempo" type="range" min="30" max="300" step="1" value="120"></label>
+          <label class="mix-control" for="pitch-sequence-glide-ms"><span>Glide</span><output for="pitch-sequence-glide-ms">15 ms</output><input id="pitch-sequence-glide-ms" type="range" min="0" max="250" step="1" value="15"></label>
+        </div>
+        <div class="gain-controls" id="pseq-mix" hidden>
+          <label class="mix-control" for="pitch-sequence-mix"><span>Mix</span><output for="pitch-sequence-mix">100%</output><input id="pitch-sequence-mix" type="range" min="0" max="100" step="1" value="100"></label>
+          <label class="mix-control" for="pitch-sequence-level"><span>Level</span><output for="pitch-sequence-level">100%</output><input id="pitch-sequence-level" type="range" min="0" max="200" step="1" value="100"></label>
+        </div>
+        <details><summary>How the sequence works</summary>
+          <p>Tap a step to edit it. Shortening the pattern keeps the hidden steps. Glitch adds random offsets within the ±12 semitone limit. Freeze loops recent input, including the dry mix. Run off returns to unison through the processor. Use Bypass to remove its delay.</p>
+        <p class="hint"><a href="https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates" target="_blank" rel="noreferrer">Fender firmware v1.8.45 notes</a> describe pitch sequences, glides, glitch effects, and freeze-like sounds, but do not publish model-specific controls, ranges, defaults, or DSP. This project uses a polyphonic audio shifter and applies the same semitone shift to all notes; it does not detect notes or quantize them to a scale. Pitch/Glitch/Freeze step behavior, timing, ranges, and loop-freeze implementation are project-authored approximations, not Fender parity.</p>
         </details>
       </div>
       <div id="autopan-editor" class="effect-parameter-group paged-editor" aria-label="Auto-Pan controls">

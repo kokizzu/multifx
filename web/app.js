@@ -16329,7 +16329,8 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="70"]') ? "#dual-editor" :
     row?.querySelector('input[data-effect="71"]') ? "#vibe-editor" :
     row?.querySelector('input[data-effect="72"]') ? "#md-editor" :
-    row?.querySelector('input[data-effect="73"]') ? "#porta-editor" : null;
+    row?.querySelector('input[data-effect="73"]') ? "#porta-editor" :
+    row?.querySelector('input[data-effect="74"]') ? "#pseq-editor" : null;
   if (pagedEditor) {
     for (const control of document.querySelector(pagedEditor).querySelectorAll("select, input[type=range]")) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -16751,6 +16752,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 66) showSlicerPage(document.querySelector("#tentap-editor .editor-pages button"));
   if (effectIndex === 68) showSlicerPage(document.querySelector("#mega-editor .editor-pages button"));
   if (effectIndex === 72) showSlicerPage(multiDelayEditor.querySelector(".editor-pages button"));
+  if (effectIndex === 74) showSlicerPage(document.querySelector("#pseq-editor .editor-pages button"));
   if (effectIndex === 22) {
     showSlicerPage(document.querySelector("#poly-pitch-editor .editor-pages button"));
     syncPolyPitchEditor();
@@ -16777,6 +16779,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   const focusTarget = effectIndex === 60 ? document.querySelector('[data-looper-command="0"]') :
     effectIndex === 65 ? document.querySelector('[data-shuffling-looper-command="0"]') :
     effectIndex === 67 ? autoPanTempoSync :
+    effectIndex === 74 ? pitchSequenceRun :
     parameterControl ?? row.querySelector("input[data-effect]");
   for (let parent = focusTarget?.parentElement; parent; parent = parent.parentElement) {
     if (parent instanceof HTMLDetailsElement) parent.open = true;
@@ -18008,7 +18011,49 @@ function updatePortaPreampOptions(event) {
   }
 }
 
-function updatePitchSequenceOptions() {
+let selectedPitchStep = 0;
+const pitchStepButtons = pitchSequenceSteps.map((step, index) => {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.setAttribute("aria-controls", step.semitones.id + " " + step.mode.id);
+  button.addEventListener("click", () => {
+    selectedPitchStep = index;
+    syncPitchSequenceEditor(DEFAULT_PARAMETERS.pitchSequence);
+  });
+  document.getElementById("pseq-grid").append(button);
+  return button;
+});
+
+function syncPitchSequenceEditor(values) {
+  const count = values[32];
+  selectedPitchStep = Math.min(selectedPitchStep, count - 1);
+  const mode = values[16 + selectedPitchStep];
+  const ms = values[34] ? 60000 * flangerDivisionBeats[values[35]] / values[37] : values[36];
+  const state = !values[43] ? "Muted · Raise Level" : !values[33] ? "Run off · Unison" :
+    !values[42] ? "Mix 0% · No pitch shift" : "Run on";
+  document.getElementById("pseq-status").textContent = state + " · " + Number(ms.toFixed(2)) +
+    " ms/step · " + Number((ms * count).toFixed(2)) + " ms loop";
+  pitchSequenceFreeMs.closest("label").hidden = Boolean(values[34]);
+  pitchSequenceDivision.closest("label").hidden = pitchSequenceTempo.closest("label").hidden = !values[34];
+  pitchSequenceGlitchDepth.closest("label").hidden = pitchSequenceGlitchInterval.closest("label").hidden = mode !== 1;
+  pitchSequenceFreezeWindow.closest("label").hidden = mode !== 2;
+  pitchStepButtons.forEach((button, i) => {
+    const selected = i === selectedPitchStep;
+    const step = pitchSequenceSteps[i];
+    step.semitones.closest("label").hidden = step.mode.closest("label").hidden = !selected;
+    button.hidden = i >= count;
+    button.setAttribute("aria-pressed", String(selected));
+    const shift = (values[i] > 0 ? "+" : "") + values[i];
+    const type = ["Pitch", "Glitch", "Freeze"][values[16+i]];
+    const caption = (i+1) + " · " + shift + "\n" + type;
+    if (button.textContent !== caption) {
+      button.textContent = caption;
+      button.setAttribute("aria-label", "Step " + (i+1) + ", " + shift + " semitones, " + type);
+    }
+  });
+}
+
+function updatePitchSequenceOptions(event) {
   const values = [
     ...pitchSequenceSteps.map((step) => Number(step.semitones.value)),
     ...pitchSequenceSteps.map((step) => Number(step.mode.value)),
@@ -18020,7 +18065,13 @@ function updatePitchSequenceOptions() {
     Number(pitchSequenceFreezeWindow.value), Number(pitchSequenceMix.value) / 100,
     Number(pitchSequenceLevel.value) / 100,
   ];
+  const changed = values.some((value, i) => value !== DEFAULT_PARAMETERS.pitchSequence[i]);
   DEFAULT_PARAMETERS.pitchSequence = values;
+  syncPitchSequenceEditor(values);
+  for (const control of pitchSequenceControls) {
+    const field = activeRigExactValueControls.get(control);
+    if (field) syncActiveRigExactValueEditor(control, field);
+  }
   for (const [index, step] of pitchSequenceSteps.entries()) {
     const semitones = values[index];
     const semitonesOutput = step.semitones.parentElement.querySelector("output");
@@ -18051,7 +18102,7 @@ function updatePitchSequenceOptions() {
   show(pitchSequenceFreezeWindow, `${values[41]} ms`);
   show(pitchSequenceMix, `${Math.round(values[42] * 100)}%`);
   show(pitchSequenceLevel, `${Math.round(values[43] * 100)}%`);
-  if (workletNode) {
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "pitch-sequence", value: values });
   }
 }
@@ -81243,6 +81294,107 @@ async function runPortaRigReview() {
   }
 }
 
+async function runPitchGridRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="pitch"] input[data-effect="74"]');
+    const settings = () => DEFAULT_PARAMETERS.pitchSequence;
+    if (!box || box.checked || settings().slice(32).join() !== "4,0,0,4,250,120,15,7,40,80,1,1") throw new Error("Pitch Sequence defaults.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="74"]').click();
+    if (!rigEditor.contains(pitchSequenceRun) || document.activeElement !== pitchSequenceRun) throw new Error("Missing inline sequencer.");
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, field, params, dry, samples, counts } = review;
+    const fields = pitchSequenceControls.filter(c => c.type === "range").map(field);
+    const steps = rigEditor.querySelectorAll("#pseq-grid button");
+    const page = id => rigEditor.querySelector('[aria-controls="pseq-' + id + '"]').click();
+    const choose = (control, value) => {
+      if (!control.offsetWidth) throw new Error("Unavailable " + control.id);
+      control.value = value;
+      control.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const hint = document.getElementById("pseq-status");
+    if (steps.length !== 16 || !hint.textContent.includes("250 ms") || !hint.textContent.includes("Run off") ||
+        !steps[4].hidden || fields.some(f => !f)) throw new Error("Pitch grid defaults.");
+    page("steps");
+    enter(pitchSequenceStepsCount, "16");
+    steps[15].click();
+    enter(pitchSequenceSteps[15].semitones, "-12");
+    choose(pitchSequenceSteps[15].mode, "2");
+    enter(pitchSequenceFreezeWindow, "60");
+    enter(pitchSequenceStepsCount, "4");
+    if (!steps[15].hidden || !steps[3].matches('[aria-pressed="true"]')) throw new Error("Selection outside sequence.");
+    enter(pitchSequenceStepsCount, "16");
+    steps[15].click();
+    if (field(pitchSequenceSteps[15].semitones).value !== "-12" || !pitchSequenceFreezeWindow.offsetWidth) throw new Error("Step 16 was lost.");
+    enter(pitchSequenceStepsCount, "4");
+    steps[1].click();
+    choose(pitchSequenceSteps[1].mode, "1");
+    enter(pitchSequenceGlitchDepth, "3");
+    enter(pitchSequenceGlitchInterval, "25");
+    steps[2].click();
+    choose(pitchSequenceSteps[2].mode, "2");
+    if (pitchSequenceGlitchDepth.offsetWidth || !hint.textContent.includes("Run off")) throw new Error("Inactive glitch controls.");
+    page("time");
+    enter(pitchSequenceFreeMs, "175");
+    choose(pitchSequenceTimeMode, "1");
+    choose(pitchSequenceDivision, "7");
+    enter(pitchSequenceTempo, "150");
+    if (pitchSequenceFreeMs.offsetWidth || !hint.textContent.includes("200 ms") || !hint.textContent.includes("800 ms")) throw new Error("Wrong step timing.");
+    page("mix");
+    const metrics = { fields: fields.length };
+    let mixUpdates = 0;
+    const countMix = event => { if (event.data?.type === "pseq-edit" && event.data.value === "0:0") mixUpdates++; };
+    if (live) review.node.port.addEventListener("message", countMix);
+    const zero = live ? waitForWorkletState("pseq-edit", "0:0") : null;
+    enter(pitchSequenceMix, "0");
+    if (live) {
+      const { offset } = await zero;
+      await waitForCapture(counts, offset + 16384);
+      await waitForCapture(review.inputCounts, offset + 16384);
+      let error = 0, peak = 0;
+      for (let i = offset + 1024; i < offset + 16384; i++) {
+        error = Math.max(error, Math.abs(samples[i] - dry[i - 512]));
+        peak = Math.max(peak, Math.abs(samples[i]));
+      }
+      review.node.port.removeEventListener("message", countMix);
+      if (mixUpdates !== 1) throw new Error("Pitch Sequence Mix posted " + mixUpdates + " edits.");
+      if (!(error < 1e-6 && peak > 0.001)) throw new Error("Pitch alignment " + error);
+      Object.assign(metrics, { latencyFrames: 256, error, bytes: effectMemory[74], rate: audioContext.sampleRate });
+    }
+    enter(pitchSequenceMix, "75");
+    const applied = live ? waitForWorkletState("pseq-edit", "1:0.75") : null;
+    pitchSequenceRun.click();
+    const expected = settings().join();
+    if (settings().slice(16,20).join() !== "0,1,2,0" || settings().slice(32).join() !== "4,1,1,7,175,150,15,3,25,60,0.75,1") throw new Error("Pitch parameters.");
+    if (live) {
+      await checkRigRepeats(review, applied, metrics, 74, expected, 256);
+      const { offset } = await applied;
+      for (let i = offset; i < offset + 96000; i += 256) {
+        let energy = 0;
+        for (let j = i; j < i + 256; j++) energy += samples[j] ** 2;
+        if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Silent sequence block.");
+      }
+      metrics.bypass = await checkRigLiveBypass(review, 74);
+    } else if (params.has("time")) page("time");
+    else if (params.has("mute")) enter(pitchSequenceLevel, "0");
+    else {
+      page("steps");
+      if (params.has("long")) {
+        enter(pitchSequenceStepsCount, "16");
+        steps[15].click();
+      } else steps[1].click();
+    }
+    if (rigEditor.scrollWidth > rigEditor.clientWidth + 1) throw new Error("Sequence overflow.");
+    await finishRigAudioReview(review, applied, expected, 74, fields, true);
+    testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -87120,6 +87272,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-pseq") {
+  void runPitchGridRigReview();
 } else if (selftestMode === "rig-porta") {
   void runPortaRigReview();
 } else if (selftestMode === "rig-multidelay") {
