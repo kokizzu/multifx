@@ -3159,7 +3159,7 @@ def deformer_practice_browser_test() -> None:
 def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = False,
                  volume_pedal_only: bool = False,
                  guitar_graphic_eq_only: bool = False,
-                 tone_tilt_only: bool = False,
+                 tone_tilt_only: bool = False, tone_tilt_switch: bool = False,
                  enhancer_adt_only: bool = False,
                  five_band_eq_only: bool = False,
                  mercator_distortion_only: bool = False,
@@ -4162,6 +4162,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=enhancer-adt"
         elif tone_tilt_only:
             url = base_url + "/web/index.html?selftest=tone-tilt"
+            if tone_tilt_switch:
+                url += "&switchOnly=1"
         elif five_band_eq_only:
             url = base_url + "/web/index.html?selftest=five-band-eq"
         elif guitar_graphic_eq_only:
@@ -5127,7 +5129,7 @@ def main() -> None:
         "test-practice-loop", "test-ui-workspace", "test-active-rig-switch",
         "test-preset-navigation", "test-scene-switches", "test-scene-performance", "test-scene-mapping",
         "test-practice-position", "test-rig-trim", "test-rig-volume", "test-rig-gate", "test-rig-pedal-comp", "test-rig-studio", "test-rig-optical", "test-rig-fet",
-        "test-rig-swell", "test-rig-rotary", "test-rig-ring", "test-rig-slicer", "test-rig-step-filter", "test-rig-notch", "test-rig-spectral", "test-rig-chamber", "test-rig-dattorro", "test-rig-formant", "test-rig-resonator", "test-rig-crusher", "test-rig-mbc", "test-rig-reverse", "test-rig-ducking", "test-rig-modulated", "test-rig-memory", "test-rig-small-hall", "test-rig-large-hall", "test-rig-studio-delay", "test-rig-texture", "test-rig-inline", "test-rig-boost", "test-rig-overdrive", "test-rig-mid-overdrive", "test-rig-high-gain", "test-rig-round-fuzz", "test-rig-soft-drive", "test-rig-tremolo", "test-rig-chorus", "test-rig-flanger", "test-rig-phaser", "test-rig-vibrato", "test-rig-peq", "test-rig-digital-delay", "test-rig-poly-pitch", "test-rig-guitar-eq", "test-rig-bass-eq", "test-source-level", "test-source-stereo",
+        "test-rig-swell", "test-rig-rotary", "test-rig-ring", "test-rig-slicer", "test-rig-step-filter", "test-rig-notch", "test-rig-spectral", "test-rig-chamber", "test-rig-dattorro", "test-rig-formant", "test-rig-resonator", "test-rig-crusher", "test-rig-mbc", "test-rig-reverse", "test-rig-ducking", "test-rig-modulated", "test-rig-memory", "test-rig-small-hall", "test-rig-large-hall", "test-rig-studio-delay", "test-rig-texture", "test-rig-inline", "test-rig-boost", "test-rig-overdrive", "test-rig-mid-overdrive", "test-rig-high-gain", "test-rig-round-fuzz", "test-rig-soft-drive", "test-rig-tremolo", "test-rig-chorus", "test-rig-flanger", "test-rig-phaser", "test-rig-vibrato", "test-rig-peq", "test-rig-digital-delay", "test-rig-poly-pitch", "test-rig-guitar-eq", "test-rig-bass-eq", "test-rig-shelf-tilt", "test-source-level", "test-source-stereo",
         "serve-deformer", "test-deformer-practice",
         "test-guitar-graphic-eq",
         "test-jam-fretboard",
@@ -5149,7 +5151,7 @@ def main() -> None:
         "test-session-project-editor",
         "test-midi-controller",
         "test-learn-notebook",
-        "test-tone-tilt",
+        "test-tone-tilt", "test-tone-tilt-switch",
         "test-enhancer-adt",
         "test-five-band-eq",
         "test-volume-pan", "test-volume-pedal", "test-stereo-filter", "test-stereo-panner",
@@ -5326,7 +5328,7 @@ def main() -> None:
     elif action in ("test-active-rig-switch", "test-scene-switches", "test-scene-performance",
                     "test-scene-mapping", "test-practice-position", "test-rig-trim", "test-rig-volume",
                     "test-rig-gate", "test-rig-pedal-comp", "test-rig-studio", "test-rig-optical", "test-rig-fet",
-                    "test-rig-swell", "test-rig-rotary", "test-rig-ring", "test-rig-slicer", "test-rig-step-filter", "test-rig-notch", "test-rig-spectral", "test-rig-chamber", "test-rig-dattorro", "test-rig-formant", "test-rig-resonator", "test-rig-crusher", "test-rig-mbc", "test-rig-reverse", "test-rig-ducking", "test-rig-modulated", "test-rig-memory", "test-rig-small-hall", "test-rig-large-hall", "test-rig-studio-delay", "test-rig-texture", "test-rig-inline", "test-rig-boost", "test-rig-overdrive", "test-rig-mid-overdrive", "test-rig-high-gain", "test-rig-round-fuzz", "test-rig-soft-drive", "test-rig-tremolo", "test-rig-chorus", "test-rig-flanger", "test-rig-phaser", "test-rig-vibrato", "test-rig-peq", "test-rig-digital-delay", "test-rig-poly-pitch", "test-rig-guitar-eq", "test-rig-bass-eq", "test-source-level", "test-source-stereo"):
+                    "test-rig-swell", "test-rig-rotary", "test-rig-ring", "test-rig-slicer", "test-rig-step-filter", "test-rig-notch", "test-rig-spectral", "test-rig-chamber", "test-rig-dattorro", "test-rig-formant", "test-rig-resonator", "test-rig-crusher", "test-rig-mbc", "test-rig-reverse", "test-rig-ducking", "test-rig-modulated", "test-rig-memory", "test-rig-small-hall", "test-rig-large-hall", "test-rig-studio-delay", "test-rig-texture", "test-rig-inline", "test-rig-boost", "test-rig-overdrive", "test-rig-mid-overdrive", "test-rig-high-gain", "test-rig-round-fuzz", "test-rig-soft-drive", "test-rig-tremolo", "test-rig-chorus", "test-rig-flanger", "test-rig-phaser", "test-rig-vibrato", "test-rig-peq", "test-rig-digital-delay", "test-rig-poly-pitch", "test-rig-guitar-eq", "test-rig-bass-eq", "test-rig-shelf-tilt", "test-source-level", "test-source-stereo"):
         switch_browser_test(action.removeprefix("test-"))
     elif action == "test-preset-navigation":
         preset_navigation_browser_test()
@@ -5388,8 +5390,8 @@ def main() -> None:
         midi_controller_browser_test()
     elif action == "test-learn-notebook":
         learn_notebook_browser_test()
-    elif action == "test-tone-tilt":
-        browser_test(tone_tilt_only=True)
+    elif action in ("test-tone-tilt", "test-tone-tilt-switch"):
+        browser_test(tone_tilt_only=True, tone_tilt_switch=action == "test-tone-tilt-switch")
     elif action == "test-enhancer-adt":
         browser_test(enhancer_adt_only=True)
     elif action == "test-five-band-eq":

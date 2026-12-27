@@ -423,7 +423,7 @@ public:
         effects_.push_back({std::make_unique<tabletfx::LiveBassGraphicEQ>(
                                 static_cast<float>(sample_rate), channels),
                             false});
-        effects_.push_back({std::make_unique<tabletfx::ShelfTiltEQ>(
+        effects_.push_back({std::make_unique<tabletfx::LiveShelfTiltEQ>(
                                 static_cast<float>(sample_rate), channels),
                             false});
         effects_.push_back({std::make_unique<tabletfx::RoomReverb>(
@@ -7172,7 +7172,7 @@ public:
 
     void configure_shelf_tilt_eq(std::uint32_t mode, float frequency_hz,
                                  float gain_db) noexcept {
-        auto* eq = static_cast<tabletfx::ShelfTiltEQ*>(effects_[27].effect.get());
+        auto* eq = static_cast<tabletfx::LiveShelfTiltEQ*>(effects_[27].effect.get());
         eq->configure(static_cast<tabletfx::ShelfTiltMode>(mode), frequency_hz, gain_db);
     }
 

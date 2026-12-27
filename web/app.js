@@ -16179,6 +16179,13 @@ function* activeRigParameters(row) {
     yield { control: pedalCompressorSidechainSourceControl, key: "detector", kind: "choice" };
     return;
   }
+  if (row?.querySelector('input[data-effect="27"]')) {
+    yield { control: shelfTiltMode, key: shelfTiltMode.id, kind: "choice" };
+    for (const control of [shelfTiltFrequency, shelfTiltGain]) {
+      yield { control, key: control.id, kind: "range" };
+    }
+    return;
+  }
   if (row?.querySelector('input[data-effect="26"]')) {
     yield { control: bassGraphicLayout, key: bassGraphicLayout.id, kind: "choice" };
     for (const { input } of bassGraphicBands) {
@@ -27013,6 +27020,15 @@ function updateShelfTiltEQ(post = true) {
   const gainMinimum = toneTilt ? -6 : -12;
   const gainMaximum = toneTilt ? 6 : 12;
   shelfTiltFrequency.disabled = toneTilt;
+  shelfTiltFrequency.parentElement.hidden = toneTilt;
+  const direction = document.getElementById("shelf-direction");
+  const hint = [
+    "Positive gain boosts lows below the pivot.",
+    "Positive gain boosts highs above the pivot.",
+    "Positive gain boosts lows and cuts highs. Negative gain reverses the tilt.",
+    "Fixed 1 kHz pivot · ±6 dB. Positive gain boosts highs and cuts lows. Gain changes ramp over 20 ms.",
+  ][mode];
+  if (direction.textContent !== hint) direction.textContent = hint;
   shelfTiltGain.min = String(gainMinimum);
   shelfTiltGain.max = String(gainMaximum);
   const requestedGain = Number(shelfTiltGain.value);
@@ -27025,8 +27041,13 @@ function updateShelfTiltEQ(post = true) {
     : `${frequency.toFixed(0)} Hz`;
   shelfTiltGainValue.value = `${gain.toFixed(1)} dB`;
   const values = [mode, frequency, gain];
+  for (const control of [shelfTiltFrequency, shelfTiltGain]) {
+    const field = activeRigExactValueControls.get(control);
+    if (field) syncActiveRigExactValueEditor(control, field);
+  }
+  const changed = values.some((value, index) => value !== DEFAULT_PARAMETERS.shelfTiltEQ[index]);
   DEFAULT_PARAMETERS.shelfTiltEQ = values;
-  if (post && workletNode) {
+  if (post && workletNode && changed) {
     workletNode.port.postMessage({ type: "shelf-tilt-eq", value: values });
   }
 }
@@ -44137,7 +44158,8 @@ async function runToneTiltBrowserSmokeTest(reference, captureView, captureBuffer
 
     const switching = await runEffectSwitchContinuityBrowserSmokeTest(
       reference, captureView, captureBuffer,
-      { effectIndex, effectName: "Tone Tilt" },
+      { effectIndex, effectName: "Tone Tilt",
+        focusedEffectOnly: new URLSearchParams(location.search).has("switchOnly") },
     );
     return {
       category: "Equalizer",
@@ -79726,6 +79748,100 @@ async function verifyRigPeakTransition(review, applied, frequency, q, firstWeigh
   }
 }
 
+async function runShelfTiltRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="eq"] input[data-effect="27"]');
+    if (!box || box.checked || DEFAULT_PARAMETERS.shelfTiltEQ.join() !== "0,1000,0") {
+      throw new Error("Shelf EQ defaults changed.");
+    }
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="27"]').click();
+    if (!rigEditor.contains(shelfTiltMode) || document.activeElement !== shelfTiltMode) {
+      throw new Error("Missing inline shelf mode.");
+    }
+    const frequency = activeRigExactValueControls.get(shelfTiltFrequency);
+    const gain = activeRigExactValueControls.get(shelfTiltGain);
+    const mode = value => {
+      shelfTiltMode.value = String(value);
+      shelfTiltMode.dispatchEvent(new Event("change", { bubbles: true }));
+      if (Boolean(frequency.offsetWidth) !== (value !== 3) || gain.offsetHeight < 44 ||
+          rigEditor.scrollWidth > rigEditor.clientWidth + 1) throw new Error("Invalid shelf layout " + value);
+    };
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, params } = review;
+    const start = live ? Atomics.load(stats, 0) : null;
+    const applied = live ? waitForWorkletState("shelf-edit", 6) : null;
+    enter(shelfTiltGain, "6");
+    const expected = "0,1000,6";
+    if (DEFAULT_PARAMETERS.shelfTiltEQ.join() !== expected) throw new Error("Shelf edit missed.");
+    if (live) {
+      const { offset } = await applied;
+      await waitForCapture(review.counts, offset + 4096);
+      await waitForCapture(review.inputCounts, offset + 4096);
+      // Independent low shelf at 1 kHz, +6 dB, unit slope.
+      const a = 10 ** (6 / 40), w = 2 * Math.PI * 1000 / audioContext.sampleRate;
+      const c = Math.cos(w), beta = Math.sqrt(2 * a) * Math.sin(w);
+      const u = a + 1, v = a - 1, d = u + v * c + beta;
+      const b0 = a * (u - v * c + beta) / d, b1 = 2 * a * (v - u * c) / d;
+      const b2 = a * (u - v * c - beta) / d;
+      const a1 = -2 * (v + u * c) / d, a2 = (u + v * c - beta) / d;
+      for (const channel of [0, 1]) {
+        let z1 = 0, z2 = 0, error = 0, change = 0;
+        for (let frame = 0; frame < 2048; frame++) {
+          const i = offset + 2 * frame + channel, x = review.dry[i];
+          const y = b0 * x + z1;
+          z1 = b1 * x - a1 * y + z2;
+          z2 = b2 * x - a2 * y;
+          const delta = (y - x) * Math.min(1, frame / 255);
+          error = Math.max(error, Math.abs(review.samples[i] - x - delta));
+          change = Math.max(change, Math.abs(delta));
+        }
+        if (!(error < 1e-5 && change > 1e-5)) throw new Error("Shelf channel " + channel + " error " + error);
+      }
+    }
+    const switchMode = async value => {
+      const ack = live ? waitForWorkletState("shelf-mode", value) : null;
+      mode(value);
+      if (!live) return;
+      const { offset } = await ack;
+      await waitForCapture(review.counts, offset + 4096);
+      for (let i = offset; i < offset + 4096; i += 256) {
+        let energy = 0;
+        for (let j = i; j < i + 256; j++) energy += review.samples[j] ** 2;
+        if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Silent shelf mode " + value);
+      }
+    };
+    enter(shelfTiltFrequency, "2400");
+    await switchMode(1);
+    enter(shelfTiltGain, "9");
+    await switchMode(2);
+    if (gain.value !== "9" || frequency.value !== "2400") throw new Error("Lost shelf settings.");
+    await switchMode(3);
+    if (gain.min !== "-6" || gain.max !== "6" || gain.value !== "6" ||
+        DEFAULT_PARAMETERS.shelfTiltEQ.join() !== "3,1000,6") throw new Error("Wrong Tone Tilt bounds.");
+    enter(shelfTiltGain, "-3.5");
+    if (live) await waitForCapture(review.counts, Atomics.load(review.counts, 0) + 4096);
+    await switchMode(2);
+    if (frequency.value !== "2400" || gain.max !== "12") throw new Error("Adjustable pivot lost.");
+    if (params.has("tone")) mode(3);
+    if (params.has("high")) mode(1);
+    let metrics;
+    if (live) {
+      await waitForCapture(review.counts, (await applied).offset + 48000);
+      const load = readLoadWindow(start);
+      metrics = { bytes: effectMemory[27], callbacks: load.count, frames: load.blockFrames,
+        rate: load.sampleRate, averagePercent: load.sums[27] / load.count, peakPercent: load.peaks[27] };
+    }
+    await finishRigAudioReview(review, applied, expected, 27, [frequency, gain]);
+    if (live) testResult.textContent = JSON.stringify({ expected, offset: (await applied).offset, metrics });
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runBassEqRigReview() {
   testResult.hidden = false;
   try {
@@ -83527,6 +83643,8 @@ if (selftestMode === "practice-position") {
   });
 } else if (selftestMode === "rig-high-gain") {
   void runHighGainRigReview();
+} else if (selftestMode === "rig-shelf-tilt") {
+  void runShelfTiltRigReview();
 } else if (selftestMode === "rig-bass-eq") {
   void runBassEqRigReview();
 } else if (selftestMode === "rig-guitar-eq") {

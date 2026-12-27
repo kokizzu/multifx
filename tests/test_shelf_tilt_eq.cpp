@@ -311,6 +311,54 @@ void test_irregular_blocks_and_reset() {
     }
 }
 
+void test_live_shelf_modes() {
+    using Mode = tabletfx::ShelfTiltMode;
+    tabletfx::LiveShelfTiltEQ live(48000, 1);
+    tabletfx::ShelfTiltEQ high(48000, 1, Mode::HighShelf, 2400, 6);
+    auto dry = make_sine(48000, 3100, 768);
+    auto actual = dry;
+    auto wet = dry;
+    high.process(wet, 1);
+    live.process(std::span<float>(actual).first(64), 1);
+    actual = dry;
+    const auto before = allocation_count.load();
+    live.configure(Mode::HighShelf, 2400, 6);
+    live.process(std::span<float>(actual).first(73), 1);
+    live.configure(Mode::Tilt, 1200, 3);
+    live.configure(Mode::LowShelf, 500, 0);
+    live.process(std::span<float>(actual).subspan(73), 1);
+    const auto after = allocation_count.load();
+    require(before == after, "shelf mode change allocated");
+    for (std::size_t i = 0; i < actual.size(); ++i) {
+        const float mix = i < 256 ? i / 255.0F : i < 512 ? (511 - i) / 255.0F : 0;
+        require(std::abs(actual[i] - (dry[i] + mix * (wet[i] - dry[i]))) < 1e-6F,
+                "shelf mode change interrupted the current fade or lost the latest edit");
+    }
+
+    // Bypass during a pending switch must keep the last mode warm and dry.
+    live.configure(Mode::Tilt, 600, -4);
+    live.configure(Mode::ToneTilt, 1000, 3);
+    tabletfx::ShelfTiltEQ tone(48000, 1, Mode::ToneTilt, 1000, 3);
+    actual = wet = dry;
+    live.process_bypassed(actual, 1);
+    tone.process(wet, 1);
+    require(actual == dry, "bypass changed the dry input");
+    actual = wet = dry;
+    live.process(actual, 1);
+    tone.process(wet, 1);
+    require(actual == wet, "bypass lost warm Tone Tilt history");
+    live.configure(Mode::ToneTilt, 1000, -6);
+    tone.set_gain_db(-6);
+    for (int i = 0; i < 2; ++i) {
+        actual = wet = dry;
+        live.process(actual, 1);
+        tone.process(wet, 1);
+        require(actual == wet, "live wrapper changed the Tone Tilt gain ramp");
+    }
+    std::cout << "Live shelf EQ bytes: " << live.memory_bytes()
+              << ", static: " << tone.memory_bytes() << '\n';
+}
+
 void test_process_allocates_nothing() {
     tabletfx::ShelfTiltEQ eq(48000.0F, 2, tabletfx::ShelfTiltMode::Tilt,
                              300.0F, 4.0F);
@@ -360,6 +408,7 @@ int main() {
         test_bounds_modes_and_parameter_changes();
         test_stereo_isolation_and_nonfinite_recovery();
         test_irregular_blocks_and_reset();
+        test_live_shelf_modes();
         test_process_allocates_nothing();
         std::cout << "All shelf/tilt EQ tests passed.\n";
         return 0;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "tabletfx/effect.hpp"
+#include "tabletfx/effects/live_eq.hpp"
 
 #include <array>
 #include <cstdint>
@@ -119,6 +120,31 @@ private:
     float tone_tilt_low_output_scale_ = 0.0F;
     float tone_tilt_gain_step_ = 0.0F;
     std::uint32_t tone_tilt_ramp_remaining_ = 0;
+};
+
+class LiveShelfTiltEQ final : public LiveEQ<ShelfTiltEQ> {
+public:
+    using LiveEQ::LiveEQ;
+
+    void configure(ShelfTiltMode mode, float frequency, float gain) noexcept {
+        auto& target = latest_bank();
+        if (mode == ShelfTiltMode::ToneTilt && target.mode() == mode) {
+            // Keep the first-order integrator and its native 20 ms ramp.
+            target.set_gain_db(gain);
+            return;
+        }
+        if (target.mode() == mode && target.frequency_hz() == frequency &&
+            target.gain_db() == gain) return;
+        prepare_bank([&](ShelfTiltEQ& bank) {
+            bank.configure(mode, frequency, gain);
+            // A reused bank may already have these settings and stale history.
+            bank.reset();
+        });
+    }
+
+    void process_bypassed(std::span<float> audio, std::uint16_t channels) noexcept override {
+        settle_bypass(audio, channels);
+    }
 };
 
 } // namespace tabletfx

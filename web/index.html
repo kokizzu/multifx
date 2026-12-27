@@ -2241,14 +2241,14 @@
           <label class="mix-control" for="bass-eq-band-7"><span>Band 7</span><output id="bass-eq-band-7-value" for="bass-eq-band-7">5000 Hz · 0.0 dB</output><input id="bass-eq-band-7" type="range" min="-12" max="12" step="0.5" value="0"></label>
         </div>
       </div>
-      <div class="effect-parameter-group" aria-label="Shelf and tilt equalizer controls">
-        <h3>Shelf / tilt EQ · project-authored</h3>
-        <p class="hint">Tone Tilt is a fixed 1 kHz tilt with a ±6 dB range. Zero is neutral; gain edits ramp smoothly.</p>
+      <div id="shelf-editor" class="effect-parameter-group paged-editor" aria-label="Shelf and tilt equalizer controls">
+        <h3>Shelf / tilt EQ</h3>
         <div class="gain-controls">
-          <label class="mix-control" for="shelf-tilt-mode"><span>Mode</span><select id="shelf-tilt-mode"><option value="0">Low shelf</option><option value="1">High shelf</option><option value="2">Complementary tilt</option><option value="3">Tone Tilt</option></select></label>
+          <label class="mix-control" for="shelf-tilt-mode"><span>Mode</span><select id="shelf-tilt-mode" aria-describedby="shelf-direction"><option value="0">Low shelf</option><option value="1">High shelf</option><option value="2">Complementary tilt</option><option value="3">Tone Tilt</option></select></label>
           <label class="mix-control" for="shelf-tilt-frequency-hz"><span>Pivot frequency</span><output id="shelf-tilt-frequency-value" for="shelf-tilt-frequency-hz">1000 Hz</output><input id="shelf-tilt-frequency-hz" type="range" min="20" max="8000" step="10" value="1000"></label>
           <label class="mix-control" for="shelf-tilt-gain-db"><span>Gain</span><output id="shelf-tilt-gain-value" for="shelf-tilt-gain-db">0.0 dB</output><input id="shelf-tilt-gain-db" type="range" min="-12" max="12" step="0.5" value="0"></label>
         </div>
+        <p class="hint" id="shelf-direction" aria-live="polite"></p>
       </div>
       <div class="effect-parameter-group" aria-label="Room reverb controls">
         <h3>Room reverb · project-authored</h3>

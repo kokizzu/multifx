@@ -20,6 +20,17 @@ public:
     [[nodiscard]] std::size_t memory_bytes() const noexcept override { return sizeof(*this); }
 
 protected:
+    Filter& latest_bank() noexcept {
+        return banks_[(current_ + (queued_ ? 2 : fading_ ? 1 : 0)) % 3];
+    }
+
+    void settle_bypass(std::span<float> audio, std::uint16_t channels) noexcept {
+        if (channels != channels_ || audio.empty() || audio.size() % channels != 0) return;
+        if (fading_) reset();
+        started_ = false;
+        banks_[current_].process_bypassed(audio, channels);
+    }
+
     template<class Configure>
     void prepare_bank(Configure configure) noexcept {
         const auto slot = !started_ ? current_ : (current_ + (fading_ ? 2 : 1)) % 3;

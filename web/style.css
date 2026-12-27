@@ -455,6 +455,14 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .delay-editor .mix-control:has(select) { grid-template-columns: minmax(0, 1fr); }
 .delay-editor select { padding: 0 6px; }
 #poly-pitch-editor [hidden] { display: none; }
+#shelf-editor .mix-control:has(select) { grid-template-columns: minmax(0, 1fr); }
+#shelf-editor select { width: 100%; padding-inline: 6px; }
+#shelf-editor .gain-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#shelf-editor .mix-control:first-child,
+#shelf-editor .mix-control[hidden] + .mix-control { grid-column: 1 / -1; }
+@media (max-width: 800px) {
+  #shelf-editor .gain-controls { grid-template-columns: minmax(0, 1fr); }
+}
 :is(#guitar-graphic-editor, #bass-graphic-editor) { container-type: inline-size; }
 .graphic-selectors, .graphic-bank { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 :is(#guitar-graphic-editor, #bass-graphic-editor) .mix-control:has(select) { grid-template-columns: minmax(0, 1fr); }
