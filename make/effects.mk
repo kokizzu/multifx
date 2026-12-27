@@ -13,6 +13,10 @@ test-filtered-delay:
 test-grain-delay:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_grain_delay_tests --test-filter '^tabletfx_grain_delay_tests$$' --verbose
 
+.PHONY: test-pitch-feedback-delay
+test-pitch-feedback-delay:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_pitch_feedback_delay_tests --test-filter '^tabletfx_pitch_feedback_delay_tests$$' --verbose
+
 .PHONY: test-sweep-delay
 test-sweep-delay:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_sweep_delay_tests --test-filter '^tabletfx_sweep_delay_tests$$' --verbose

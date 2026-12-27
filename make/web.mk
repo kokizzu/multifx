@@ -217,6 +217,10 @@ web-test-rig-note: web-js-check
 web-test-rig-grain: web-js-check
 	$(PYTHON) scripts/web.py test-rig-grain
 
+.PHONY: web-test-rig-pitch-feedback
+web-test-rig-pitch-feedback: web-js-check
+	$(PYTHON) scripts/web.py test-rig-pitch-feedback
+
 .PHONY: web-test-rig-flanger
 web-test-rig-flanger: web-js-check
 	$(PYTHON) scripts/web.py test-rig-flanger

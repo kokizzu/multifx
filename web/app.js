@@ -16316,7 +16316,8 @@ function* activeRigParameters(row) {
   const pagedEditor = row?.querySelector('input[data-effect="51"]') ? "#arp-editor" :
     row?.querySelector('input[data-effect="52"]') ? "#mono-editor" :
     row?.querySelector('input[data-effect="53"]') ? "#note-editor" :
-    row?.querySelector('input[data-effect="54"]') ? "#grain-editor" : null;
+    row?.querySelector('input[data-effect="54"]') ? "#grain-editor" :
+    row?.querySelector('input[data-effect="55"]') ? "#pitch-feedback-editor" : null;
   if (pagedEditor) {
     for (const control of document.querySelector(pagedEditor).querySelectorAll("select, input[type=range]")) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -26249,9 +26250,30 @@ for (const control of grainDelayControls) {
 }
 updateGrainDelay();
 
-function updatePitchFeedbackDelay() {
+function updatePitchFeedbackDelay(event) {
   const values = pitchFeedbackDelayControls.map((control) => Number(control.value));
+  const changed = values.some((value, i) => value !== DEFAULT_PARAMETERS.pitchFeedbackDelay[i]);
   DEFAULT_PARAMETERS.pitchFeedbackDelay = values;
+  for (const control of pitchFeedbackDelayControls) {
+    const field = activeRigExactValueControls.get(control);
+    if (field) syncActiveRigExactValueEditor(control, field);
+  }
+  const [time, feedback, mix, pitch] = values;
+  const echoes = document.querySelector("#pitch-feedback-echoes");
+  echoes.hidden = mix === 0;
+  document.querySelector("#pitch-feedback-status").textContent = mix === 0
+    ? "Dry only. Raise Mix to hear the delay."
+    : feedback === 0 ? "One echo. Raise Feedback for more."
+      : "Pitch from input · gain relative to echo 1";
+  [...echoes.children].forEach((row, i) => {
+    row.hidden = i > 0 && feedback === 0;
+    const shift = pitch * (i + 1);
+    const gain = feedback ** i * 100;
+    row.children[1].textContent = (shift > 0 ? "+" : "") + shift + " st";
+    row.children[2].textContent = time * (i + 1) + " ms";
+    row.children[3].hidden = feedback === 0;
+    row.children[3].textContent = gain > 0 && gain < 0.1 ? "<0.1%" : Number(gain.toFixed(1)) + "%";
+  });
   pitchFeedbackDelayControls[0].parentElement.querySelector("output").value =
     `${Math.round(values[0])} ms`;
   pitchFeedbackDelayControls[1].parentElement.querySelector("output").value =
@@ -26261,7 +26283,7 @@ function updatePitchFeedbackDelay() {
   const pitchText = Number.isInteger(values[3]) ? String(values[3]) : values[3].toFixed(1);
   pitchFeedbackDelayControls[3].parentElement.querySelector("output").value =
     `${values[3] > 0 ? "+" : ""}${pitchText} semitones`;
-  if (workletNode) {
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "pitch-feedback-delay", value: values });
   }
 }
@@ -80125,6 +80147,75 @@ async function checkRigLiveBypass({ counts, inputCounts, samples, dry }, id) {
   return error;
 }
 
+async function checkDelayRigOutput(review, applied, metrics, id, expected, mix) {
+  await checkRigRepeats(review, applied, metrics, id, expected);
+  if (review.live) {
+    const { offset } = await applied;
+    metrics.wetRms = [0, 1].map(channel => {
+      let energy = 0;
+      for (let i = offset + 48000 + channel; i < offset + 96000; i += 2) {
+        energy += (review.samples[i] - (1 - mix) * review.dry[i]) ** 2;
+      }
+      return Math.sqrt(energy / 24000);
+    });
+    if (!metrics.wetRms.every(rms => rms > 1e-5 && Number.isFinite(rms))) throw new Error("Missing wet delay audio.");
+    metrics.bypassError = await checkRigLiveBypass(review, id);
+  }
+}
+
+async function runPitchFeedbackRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="delay"] input[data-effect="55"]');
+    const defaults = "350,0.35,0.25,7";
+    if (!box || box.checked || DEFAULT_PARAMETERS.pitchFeedbackDelay.join() !== defaults) throw new Error("Pitch feedback defaults changed.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="55"]').click();
+    const c = pitchFeedbackDelayControls;
+    if (!rigEditor.contains(c[0]) || document.activeElement !== c[0]) throw new Error("Missing inline pitch feedback time.");
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, field, params } = review;
+    const fields = c.map(field);
+    const echoes = [...rigEditor.querySelectorAll("#pitch-feedback-echoes li")];
+    const checkLayout = () => {
+      if (fields.length !== 4 || fields.some(input => !input || input.offsetHeight < 44 || input.disabled) ||
+          rigEditor.scrollWidth > rigEditor.clientWidth + 1 || echoes.length !== 3 ||
+          echoes.some(item => item.scrollWidth > item.clientWidth + 1)) throw new Error("Pitch feedback layout.");
+    };
+    checkLayout();
+    if (!echoes[2].textContent.includes("+21") || !echoes[2].textContent.includes("1050 ms")) throw new Error("Default repeat mismatch.");
+    const { metrics } = await checkRigDryMix(review, 55, c[2], "pitch-feedback-edit", defaults, 2);
+    if (echoes[0].offsetWidth || !rigEditor.querySelector("#pitch-feedback-status").textContent.includes("Dry")) throw new Error("Missing dry indicator.");
+    enter(c[0], "180");
+    enter(c[1], "0");
+    enter(c[3], "-4.5");
+    if (echoes[0].hidden || !echoes[1].hidden || !echoes[2].hidden || !echoes[0].lastElementChild.hidden) {
+      throw new Error("Single echo should omit relative gain and later echoes.");
+    }
+    enter(c[1], "50");
+    const applied = live ? waitForWorkletState("pitch-feedback-edit", 0.65) : null;
+    enter(c[2], "65");
+    const expected = "180,0.5,0.65,-4.5";
+    checkLayout();
+    if (echoes[2].hidden || !echoes[2].textContent.includes("-13.5") ||
+        !echoes[2].textContent.includes("540 ms") || !echoes[2].textContent.includes("25%")) throw new Error("Cumulative pitch or gain mismatch.");
+    await checkDelayRigOutput(review, applied, metrics, 55, expected, 0.65);
+    if (params.has("single")) enter(c[1], "0");
+    if (params.has("up")) {
+      enter(c[0], "6000");
+      enter(c[3], "12");
+    }
+    if (params.has("dry")) enter(c[2], "0");
+    if (!live) checkLayout();
+    await finishRigAudioReview(review, applied, expected, 55, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runGrainRigReview() {
   testResult.hidden = false;
   try {
@@ -80164,19 +80255,8 @@ async function runGrainRigReview() {
     const applied = live ? waitForWorkletState("grain-edit", 0.65) : null;
     enter(c[2], "65");
     const expected = "180,0.35,0.65,120,4,-7.5,30";
-    await checkRigRepeats(review, applied, metrics, 54, expected);
-    if (live) {
-      const { offset } = await applied;
-      metrics.wetRms = [0, 1].map(channel => {
-        let energy = 0;
-        for (let i = offset + 48000 + channel; i < offset + 96000; i += 2) {
-          energy += (review.samples[i] - 0.35 * review.dry[i]) ** 2;
-        }
-        return Math.sqrt(energy / 24000);
-      });
-      if (!metrics.wetRms.every(rms => rms > 1e-5 && Number.isFinite(rms))) throw new Error("Missing grain audio.");
-      metrics.bypassError = await checkRigLiveBypass(review, 54);
-    } else if (params.has("limit")) {
+    await checkDelayRigOutput(review, applied, metrics, 54, expected, 0.65);
+    if (params.has("limit")) {
       enter(c[0], "20");
       page("texture");
       enter(c[5], "24");
@@ -84996,6 +85076,8 @@ if (selftestMode === "practice-position") {
   });
 } else if (selftestMode === "rig-high-gain") {
   void runHighGainRigReview();
+} else if (selftestMode === "rig-pitch-feedback") {
+  void runPitchFeedbackRigReview();
 } else if (selftestMode === "rig-grain") {
   void runGrainRigReview();
 } else if (selftestMode === "rig-note") {
