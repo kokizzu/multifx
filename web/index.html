@@ -4973,19 +4973,23 @@
         <p class="hint">The <a href="https://www.headrushfx.com/products/prime/" target="_blank" rel="noreferrer">HeadRush Prime FX overview</a> lists De-Esser under Vocal FX and labels it a HeadRush Original. The linked v5.2 guide is current on the product page, but the available source text does not expose this model's parameter names or ranges. These controls and the split-band detector are project-authored and make no HeadRush DSP, setting, or sound-parity claim.</p>
         </details>
       </div>
-      <div class="effect-parameter-group" aria-label="Dual-Engine Distortion controls">
-        <h3>Dual-Engine Distortion · project-authored</h3>
-        <p class="hint"><a href="https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf" target="_blank" rel="noreferrer">Tone Master Pro Model Guide v1.1.100, p. 27</a> documents Pugilist Distortion with Gain/Tone A and B, Level, Blend, a Blend/Series mode, and Bass Boost. The guide does not publish numeric bounds, defaults, or DSP details; exact availability in current firmware is not verified. These normalized controls and the dual soft-clipping paths are project-authored and do not claim Fender parity.</p>
+      <div id="dual-editor" class="effect-parameter-group paged-editor" aria-label="Dual-Engine Distortion controls">
+        <h3>Dual-Engine Distortion</h3>
+        <p id="dual-route" role="status"></p>
         <div class="gain-controls">
           <label class="mix-control" for="dual-distortion-gain-a"><span>Gain A</span><output for="dual-distortion-gain-a">0.25</output><input id="dual-distortion-gain-a" type="range" min="0" max="1" step="0.01" value="0.25"></label>
           <label class="mix-control" for="dual-distortion-tone-a"><span>Tone A</span><output for="dual-distortion-tone-a">0.70</output><input id="dual-distortion-tone-a" type="range" min="0" max="1" step="0.01" value="0.7"></label>
           <label class="mix-control" for="dual-distortion-gain-b"><span>Gain B</span><output for="dual-distortion-gain-b">0.60</output><input id="dual-distortion-gain-b" type="range" min="0" max="1" step="0.01" value="0.6"></label>
           <label class="mix-control" for="dual-distortion-tone-b"><span>Tone B</span><output for="dual-distortion-tone-b">0.50</output><input id="dual-distortion-tone-b" type="range" min="0" max="1" step="0.01" value="0.5"></label>
-          <label class="mix-control" for="dual-distortion-blend"><span>Blend</span><output for="dual-distortion-blend">50% B</output><input id="dual-distortion-blend" type="range" min="0" max="1" step="0.01" value="0.5"></label>
           <label class="mix-control" for="dual-distortion-mode"><span>Mode</span><output for="dual-distortion-mode">Blend</output><select id="dual-distortion-mode"><option value="0">Blend</option><option value="1">Series</option></select></label>
+          <label class="mix-control" for="dual-distortion-blend"><span>Blend (% B)</span><output for="dual-distortion-blend">50% B</output><input id="dual-distortion-blend" type="range" data-exact-scale="100" min="0" max="1" step="0.01" value="0.5"></label>
           <label class="mix-control" for="dual-distortion-bass-boost"><span>Bass Boost</span><output for="dual-distortion-bass-boost">Off</output><input id="dual-distortion-bass-boost" type="checkbox"></label>
           <label class="mix-control" for="dual-distortion-level-db"><span>Level</span><output for="dual-distortion-level-db">0 dB</output><input id="dual-distortion-level-db" type="range" min="-24" max="12" step="0.5" value="0"></label>
         </div>
+        <details><summary>How the engines connect</summary>
+          <p>Blend mixes both engines in parallel. Series sends A into B and remembers the blend for later. Bass Boost lifts lows before clipping. Use Level to match bypass volume.</p>
+        <p class="hint"><a href="https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf" target="_blank" rel="noreferrer">Tone Master Pro Model Guide v1.1.100, p. 27</a> documents Pugilist Distortion with Gain/Tone A and B, Level, Blend, a Blend/Series mode, and Bass Boost. The guide does not publish numeric bounds, defaults, or DSP details; exact availability in current firmware is not verified. These normalized controls and the dual soft-clipping paths are project-authored and do not claim Fender parity.</p>
+        </details>
       </div>
       <div class="effect-parameter-group" aria-label="Vibe controls">
         <h3>Vibe · project-authored</h3>

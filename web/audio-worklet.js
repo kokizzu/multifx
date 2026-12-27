@@ -6109,6 +6109,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       }
     } else if (message.type === "dual-engine-distortion" && this.ready) {
       this.module._tf_chain_set_dual_engine_distortion(this.chain, ...message.value);
+      if (this.captureControl) {
+        this.port.postMessage({ type: "dual-edit", value: message.value[5], settings: message.value, offset: this.captureOffset });
+      }
     } else if (message.type === "vibe" && this.ready) {
       this.module._tf_chain_set_vibe(this.chain, ...message.value);
     } else if (message.type === "uni-verse-vibe" && this.ready) {

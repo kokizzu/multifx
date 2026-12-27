@@ -16335,7 +16335,8 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="66"]') ? "#tentap-editor" :
     row?.querySelector('input[data-effect="67"]') ? "#autopan-editor" :
     row?.querySelector('input[data-effect="68"]') ? "#mega-editor" :
-    row?.querySelector('input[data-effect="69"]') ? "#deesser-editor" : null;
+    row?.querySelector('input[data-effect="69"]') ? "#deesser-editor" :
+    row?.querySelector('input[data-effect="70"]') ? "#dual-editor" : null;
   if (pagedEditor) {
     for (const control of document.querySelector(pagedEditor).querySelectorAll("select, input[type=range]")) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -17863,7 +17864,7 @@ function updateDeEsserOptions(event) {
   }
 }
 
-function updateDualEngineDistortionOptions() {
+function updateDualEngineDistortionOptions(event) {
   const values = [
     Number(dualDistortionGainA.value), Number(dualDistortionToneA.value),
     Number(dualDistortionGainB.value), Number(dualDistortionToneB.value),
@@ -17871,7 +17872,18 @@ function updateDualEngineDistortionOptions() {
     dualDistortionBassBoost.checked ? 1 : 0,
     Number(dualDistortionLevel.value),
   ];
+  const changed = values.some((value, i) => value !== DEFAULT_PARAMETERS.dualEngineDistortion[i]);
   DEFAULT_PARAMETERS.dualEngineDistortion = values;
+  const b = Math.round(values[4] * 100);
+  dualDistortionBlend.closest("label").hidden = values[5] === 1;
+  document.getElementById("dual-route").textContent =
+    (values[6] ? "Bass Boost → " : "") +
+    (values[5] ? "Series · A → B" : b === 0 ? "A only" : b === 100 ? "B only" : "Parallel · " + (100 - b) + "% A + " + b + "% B") +
+    " → " + values[7] + " dB";
+  for (const control of dualDistortionControls) {
+    const field = activeRigExactValueControls.get(control);
+    if (field) syncActiveRigExactValueEditor(control, field);
+  }
   const show = (control, text) => {
     const output = control.parentElement.querySelector("output");
     if (output) output.value = text;
@@ -17884,7 +17896,7 @@ function updateDualEngineDistortionOptions() {
   show(dualDistortionMode, values[5] === 1 ? "Series" : "Blend");
   show(dualDistortionBassBoost, dualDistortionBassBoost.checked ? "On" : "Off");
   show(dualDistortionLevel, `${values[7]} dB`);
-  if (workletNode) {
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "dual-engine-distortion", value: values });
   }
 }
@@ -80790,6 +80802,91 @@ async function runDeEsserRigReview() {
   }
 }
 
+async function runDualRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="drive"] input[data-effect="70"]');
+    const settings = () => DEFAULT_PARAMETERS.dualEngineDistortion.join();
+    if (!box || box.checked || settings() !== "0.25,0.7,0.6,0.5,0.5,0,0,0") throw new Error("Dual drive defaults.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="70"]').click();
+    if (!rigEditor.contains(dualDistortionGainA) || document.activeElement !== dualDistortionGainA) throw new Error("Missing inline A/B editor.");
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, field, params, counts, dry, samples } = review;
+    const sliders = dualDistortionControls.filter(control => control.type === "range");
+    const fields = sliders.map(field);
+    const route = document.getElementById("dual-route");
+    const mode = value => {
+      dualDistortionMode.value = value;
+      dualDistortionMode.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    if (fields.map(input => input.value).join() !== "0.25,0.7,0.6,0.5,50,0" ||
+        fields.some(input => input.offsetHeight < 44) || !route.textContent.includes("50% A")) throw new Error("Wrong dual drive units.");
+    if (!params.has("default")) {
+      sliders.forEach((slider, i) => enter(slider, ["0.2", "0.4", "0.8", "0.6", "30", "-6"][i]));
+      dualDistortionBassBoost.click();
+    }
+    const metrics = {};
+    const verifyRoute = async (series, applied) => {
+      const expected = "0.2,0.4,0.8,0.6,0.3," + series + ",1,-6";
+      if (settings() !== expected || !route.textContent.includes(series ? "A → B" : "70% A") ||
+          Boolean(field(dualDistortionBlend).offsetWidth) === Boolean(series)) throw new Error("Incorrect routing or blend visibility.");
+      if (!live) return;
+      const { offset, settings: received } = await applied;
+      if (received.join() !== expected) throw new Error("Wrong drive settings.");
+      const start = Atomics.load(stats, 0);
+      await waitForCapture(counts, offset + 48000);
+      await waitForCapture(review.inputCounts, offset + 48000);
+      const load = readLoadWindow(start);
+      for (let i = offset - 2048; i < offset + 2048; i += 256) {
+        let power = 0;
+        for (let j = i; j < i + 256; j++) power += samples[j] ** 2;
+        if (!(power > 0 && Number.isFinite(power))) throw new Error("Silent or invalid route switch.");
+      }
+      const alpha = hz => -Math.expm1(-2 * Math.PI * hz / load.sampleRate);
+      const clip = x => Math.abs(x) >= 3 ? Math.sign(x) : x * (27 + x*x) / (27 + 9*x*x);
+      let error = 0, energy = 0;
+      for (const channel of [0, 1]) {
+        let low = 0, a = 0, b = 0;
+        for (let i = offset + channel; i < offset + 48000; i += 2) {
+          low += alpha(220) * (dry[i] - low);
+          const boosted = dry[i] + low * (10 ** 0.3 - 1);
+          a += alpha(5160) * (clip(boosted * 2.8) - a);
+          b += alpha(7440) * (clip((series ? a : boosted) * 8.2) - b);
+          if (i < offset + 4096) continue; // Allow parameter smoothing and filter history to settle.
+          const predicted = (series ? b : 0.7 * a + 0.3 * b) * 10 ** -0.3;
+          error = Math.max(error, Math.abs(samples[i] - predicted));
+          energy += samples[i] ** 2;
+        }
+      }
+      if (!(error < 1e-5 && energy > 1)) throw new Error("A/B mismatch " + JSON.stringify({ error, energy }));
+      metrics[series ? "series" : "blend"] = { error, callbacks: load.count, rate: load.sampleRate,
+        frames: load.blockFrames, bytes: effectMemory[70], averagePercent: load.sums[70] / load.count, peakPercent: load.peaks[70] };
+    };
+    if (!params.has("default")) {
+      const series = live ? waitForWorkletState("dual-edit", 1) : null;
+      mode("1");
+      await verifyRoute(1, series);
+      const blend = live ? waitForWorkletState("dual-edit", 0) : null;
+      mode("0");
+      await verifyRoute(0, blend);
+      if (field(dualDistortionBlend).value !== "30") throw new Error("Lost blend.");
+      if (live) {
+        metrics.bypass = await checkRigLiveBypass(review, 70);
+        await finishRigAudioReview(review, blend, "0.2,0.4,0.8,0.6,0.3,0,1,-6", 70, fields, true);
+      } else if (params.has("series")) mode("1");
+      else if (params.has("solo")) enter(dualDistortionBlend, "100");
+    }
+    if (rigEditor.scrollWidth > rigEditor.clientWidth + 1) throw new Error("Drive overflow.");
+    testResult.textContent = JSON.stringify(metrics);
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -86667,6 +86764,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-dual") {
+  void runDualRigReview();
 } else if (selftestMode === "rig-deesser") {
   void runDeEsserRigReview();
 } else if (selftestMode === "rig-megatap") {

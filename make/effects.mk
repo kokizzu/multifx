@@ -873,6 +873,10 @@ test-cabinet-ir-preset-attachment:
 bench-xr1-cabinet-ir-filters:
 	$(PYTHON) scripts/run_cmake.py bench-xr1-cabinet-ir-filters
 
+.PHONY: test-dual-distortion
+test-dual-distortion:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_pugilist_tests --test-filter '^tabletfx_pugilist_tests$$'
+
 .PHONY: test-muff-fuzz web-test-muff-fuzz
 test-muff-fuzz:
 	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_muff_fuzz_tests
