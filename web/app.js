@@ -16177,6 +16177,10 @@ function* activeRigParameters(row) {
     yield { control: pedalCompressorSidechainSourceControl, key: "detector", kind: "choice" };
     return;
   }
+  if (row?.querySelector('input[data-effect="20"]')) {
+    for (const control of peqControls) yield { control, key: control.id };
+    return;
+  }
   if (row?.querySelector('input[data-effect="19"]')) {
     for (const control of vibratoControls) yield { control, key: control.id };
     return;
@@ -16623,6 +16627,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 16) showSlicerPage(document.querySelector("#chorus-editor .editor-pages button"));
   if (effectIndex === 17) showSlicerPage(document.querySelector("#flanger-editor .editor-pages button"));
   if (effectIndex === 18) showSlicerPage(document.querySelector("#phaser-editor .editor-pages button"));
+  if (effectIndex === 20) showSlicerPage(peqPages[0]);
   if (effectIndex === 43) showSlicerPage(document.querySelector(".formant-pages button"));
   if (effectIndex === 45) showSlicerPage(document.querySelector(".mbc-pages button"));
   if (effectIndex === 38) showSlicerPage(document.querySelector(".reverse-pages button"));
@@ -19348,6 +19353,7 @@ async function getAudioContext() {
   };
   document.querySelector("#sample-rate").textContent = `${audioContext.sampleRate} Hz`;
   refreshEffectDescriptorParameterBounds(audioContext.sampleRate);
+  updatePeq();
   updateFastHardGate();
   updateStereoHarmonicTremolo();
   document.querySelector("#browser-version").textContent = navigator.userAgent;
@@ -26380,6 +26386,52 @@ for (const control of phaserControls) {
   control.addEventListener("input", updatePhaser);
   control.addEventListener("change", updatePhaser);
 }
+
+const peqControls = [...document.querySelectorAll('#peq-editor input[type="range"]')];
+const peqPages = document.querySelectorAll("#peq-editor .editor-pages button");
+
+function updatePeq() {
+  const rate = audioContext?.sampleRate ?? 48000;
+  const values = peqControls.map((control, index) => {
+    if (index % 3 === 0) {
+      control.max = String(Math.min(20000, Math.floor(rate * 0.45)));
+      const field = activeRigExactValueControls.get(control);
+      if (field) syncActiveRigExactValueEditor(control, field);
+    }
+    const value = Number(control.value);
+    control.parentElement.querySelector("output").value =
+      [value + " Hz", value.toFixed(1) + " dB", String(value)][index % 3];
+    return value;
+  });
+  if (workletNode && values.some((value, i) => value !== DEFAULT_PARAMETERS.eq[i])) {
+    workletNode.port.postMessage({ type: "peq", value: values });
+  }
+  DEFAULT_PARAMETERS.eq = values;
+  // Display the combined magnitude of the three peaking sections on a log axis.
+  const bands = Array.from(peqPages, (button, i) => {
+    const [frequency, db, q] = values.slice(3 * i, 3 * i + 3);
+    button.textContent = "Band " + (i + 1) + "\n" + db + " dB";
+    const omega = 2 * Math.PI * frequency / rate;
+    const alpha = Math.sin(omega) / (2 * q);
+    return { center: Math.cos(omega), alpha, gain: 10 ** (db / 20) };
+  });
+  const points = [];
+  for (let x = 0; x <= 600; x++) {
+    const omega = 2 * Math.PI * 20 * 1000 ** (x / 600) / rate;
+    if (omega >= Math.PI) break;
+    const cosine = Math.cos(omega), sine = Math.sin(omega);
+    let db = 0;
+    for (const { center, alpha, gain } of bands) {
+      const real = (cosine - center) ** 2;
+      const imag = (alpha * sine) ** 2;
+      db += 10 * Math.log10((real + imag * gain) / (real + imag / gain));
+    }
+    points.push(x + " " + (56 - db * 3).toFixed(2));
+  }
+  document.getElementById("peq-curve").setAttribute("d", "M" + points.join(" L"));
+}
+for (const control of peqControls) control.addEventListener("input", updatePeq);
+updatePeq();
 
 function updateVibrato() {
   const values = [Number(vibratoRate.value), Number(vibratoDepth.value),
@@ -79506,6 +79558,91 @@ async function runHighGainRigReview() {
   }
 }
 
+async function runPeqRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="eq"] input[data-effect="20"]');
+    if (!box || box.checked) throw new Error("EQ should start bypassed.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="20"]').click();
+    const panel = rigEditor.querySelector("#peq-editor");
+    if (!panel) throw new Error("Missing inline three-band EQ.");
+    const controls = [...panel.querySelectorAll("input[type=range]")];
+    const fields = controls.map(input => activeRigExactValueControls.get(input));
+    if (document.activeElement !== controls[0] || fields.map(field => field.value).join() !==
+        "120,0,0.707,800,0,0.707,5000,0,0.707") throw new Error("EQ defaults or focus changed.");
+    const review = await startIsolatedRigReview(box);
+    const { enter, live, counts, inputCounts, samples, dry, params } = review;
+    const selectBand = band => {
+      panel.querySelectorAll(".editor-pages button")[band].click();
+      if (fields.some((field, i) => Boolean(field.offsetWidth) !== (Math.floor(i / 3) === band) ||
+          (field.offsetWidth && field.offsetHeight < 44)) ||
+          rigEditor.scrollWidth > rigEditor.clientWidth + 1) throw new Error("EQ page layout failed.");
+    };
+    selectBand(0);
+    enter(controls[0], "160");
+    enter(controls[2], "1.2");
+    selectBand(2);
+    enter(controls[6], "6200");
+    enter(controls[8], "0.95");
+    selectBand(1);
+    enter(controls[3], "1200");
+    const ready = live ? waitForWorkletState("peq-edit", "160,0,1.2,1200,0,1.5,6200,0,0.95") : null;
+    enter(controls[5], "1.5");
+    if (live) await waitForCapture(counts, (await ready).offset + 4096);
+    const expected = "160,0,1.2,1200,-6,1.5,6200,0,0.95";
+    const applied = live ? waitForWorkletState("peq-edit", expected) : null;
+    enter(controls[4], "-6");
+    if (DEFAULT_PARAMETERS.eq.join() !== expected || !panel.textContent.includes("-6.0 dB")) {
+      throw new Error("Stale band gain.");
+    }
+    const curve = panel.querySelector("#peq-curve").getAttribute("d").split(" L");
+    const center = Math.round(200 * Math.log10(1200 / 20));
+    if (Math.abs(parseFloat(curve[center].split(" ")[1]) - 74) > 0.1 ||
+        curve.some(point => point.includes("NaN"))) throw new Error("EQ response missed the 6 dB cut.");
+    const ticks = [...panel.querySelectorAll(".peq-scale span")].filter(tick =>
+      getComputedStyle(tick).visibility !== "hidden").map(tick => tick.getBoundingClientRect());
+    if (ticks.some((rect, i) => i && ticks[i - 1].right >= rect.left)) throw new Error("Overlapping EQ ticks.");
+    if (live) {
+      const { offset } = await applied;
+      await waitForCapture(counts, offset + 4096);
+      await waitForCapture(inputCounts, offset + 4096);
+      // Independent peaking-filter reference, including the transition from flat.
+      const omega = 2 * Math.PI * 1200 / audioContext.sampleRate;
+      const alpha = Math.sin(omega) / 3;
+      const gain = 10 ** (-6 / 40);
+      const a0 = 1 + alpha / gain;
+      const b0 = (1 + alpha * gain) / a0;
+      const b1 = -2 * Math.cos(omega) / a0;
+      const b2 = (1 - alpha * gain) / a0;
+      const a2 = (1 - alpha / gain) / a0;
+      for (const channel of [0, 1]) {
+        let z1 = 0, z2 = 0, error = 0, change = 0;
+        for (let frame = -512; frame < 2048; frame++) {
+          const i = offset + 2 * frame + channel;
+          const x = dry[i];
+          let delta = 0;
+          if (frame >= 0) {
+            const y = b0 * x + z1;
+            z1 = b1 * (x - y) + z2;
+            z2 = b2 * x - a2 * y;
+            delta = (y - x) * Math.min(1, frame / 255);
+          }
+          error = Math.max(error, Math.abs(samples[i] - x - delta));
+          change = Math.max(change, Math.abs(delta));
+        }
+        if (!(error < 1e-5 && change > 1e-5)) throw new Error(`EQ channel ${channel} error ${error}, change ${change}`);
+      }
+    } else if (params.has("first")) selectBand(0);
+    else if (params.has("third")) selectBand(2);
+    await finishRigAudioReview(review, applied, expected, 20, fields);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runVibratoRigReview() {
   testResult.hidden = false;
   try {
@@ -82935,6 +83072,8 @@ if (selftestMode === "practice-position") {
   });
 } else if (selftestMode === "rig-high-gain") {
   void runHighGainRigReview();
+} else if (selftestMode === "rig-peq") {
+  void runPeqRigReview();
 } else if (selftestMode === "rig-vibrato") {
   void runVibratoRigReview();
 } else if (selftestMode === "rig-phaser") {

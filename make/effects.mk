@@ -348,6 +348,10 @@ web-test-adt-spread: test-enhancer web-build
 bench-adt-spread:
 	$(PYTHON) scripts/run_cmake.py bench-adt-spread
 
+.PHONY: test-three-band-eq
+test-three-band-eq:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_three_band_eq_tests --test-filter '^tabletfx_three_band_eq_tests$$' --verbose
+
 .PHONY: test-five-band-eq web-test-five-band-eq
 test-five-band-eq:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_five_band_eq_tests --test-filter '^tabletfx_five_band_eq_tests$$' --verbose

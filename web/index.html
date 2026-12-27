@@ -5398,6 +5398,62 @@
         </div>
         <p class="hint">Depth varies the wet delay around 2 ms. Set Wet mix to 0% for dry sound.</p>
       </section>
+      <section id="peq-editor" class="effect-parameter-group paged-editor" aria-labelledby="peq-title">
+        <h3 id="peq-title">Three-band parametric EQ</h3>
+        <svg preserveAspectRatio="none" viewBox="0 0 600 112" role="img" aria-label="Combined EQ response from 20 Hz to 20 kHz, ±18 dB">
+          <path d="M0 56H600 M140 0V112 M340 0V112 M540 0V112" stroke="#465263"/>
+          <path id="peq-curve" fill="none" stroke="#72d8c3" stroke-width="2" vector-effect="non-scaling-stroke"/>
+        </svg>
+        <div class="peq-scale" aria-hidden="true"><span>20 Hz</span><span>100</span><span>1k</span><span>10k</span><span>20k</span></div>
+        <div class="editor-pages" role="group" aria-label="Parametric bands">
+          <button type="button" class="button" aria-controls="peq-1" aria-pressed="true">Band 1</button>
+          <button type="button" class="button" aria-controls="peq-2" aria-pressed="false">Band 2</button>
+          <button type="button" class="button" aria-controls="peq-3" aria-pressed="false">Band 3</button>
+        </div>
+        <div id="peq-1" class="gain-controls">
+          <label class="mix-control" for="peq-1-frequency">
+            <span>Frequency</span><output for="peq-1-frequency">120 Hz</output>
+            <input id="peq-1-frequency" type="range" min="20" max="20000" step="1" value="120">
+          </label>
+          <label class="mix-control" for="peq-1-gain">
+            <span>Gain</span><output for="peq-1-gain">0 dB</output>
+            <input id="peq-1-gain" type="range" min="-18" max="18" step="0.1" value="0">
+          </label>
+          <label class="mix-control" for="peq-1-q">
+            <span>Q</span><output for="peq-1-q">0.707</output>
+            <input id="peq-1-q" type="range" min="0.25" max="10" step="0.001" value="0.707">
+          </label>
+        </div>
+        <div id="peq-2" class="gain-controls" hidden>
+          <label class="mix-control" for="peq-2-frequency">
+            <span>Frequency</span><output for="peq-2-frequency">800 Hz</output>
+            <input id="peq-2-frequency" type="range" min="20" max="20000" step="1" value="800">
+          </label>
+          <label class="mix-control" for="peq-2-gain">
+            <span>Gain</span><output for="peq-2-gain">0 dB</output>
+            <input id="peq-2-gain" type="range" min="-18" max="18" step="0.1" value="0">
+          </label>
+          <label class="mix-control" for="peq-2-q">
+            <span>Q</span><output for="peq-2-q">0.707</output>
+            <input id="peq-2-q" type="range" min="0.25" max="10" step="0.001" value="0.707">
+          </label>
+        </div>
+        <div id="peq-3" class="gain-controls" hidden>
+          <label class="mix-control" for="peq-3-frequency">
+            <span>Frequency</span><output for="peq-3-frequency">5000 Hz</output>
+            <input id="peq-3-frequency" type="range" min="20" max="20000" step="1" value="5000">
+          </label>
+          <label class="mix-control" for="peq-3-gain">
+            <span>Gain</span><output for="peq-3-gain">0 dB</output>
+            <input id="peq-3-gain" type="range" min="-18" max="18" step="0.1" value="0">
+          </label>
+          <label class="mix-control" for="peq-3-q">
+            <span>Q</span><output for="peq-3-q">0.707</output>
+            <input id="peq-3-q" type="range" min="0.25" max="10" step="0.001" value="0.707">
+          </label>
+        </div>
+        <p class="hint">Higher Q narrows the band. Set Gain to 0 dB to flatten that band.</p>
+      </section>
       <div class="gain-controls" aria-label="Digital delay controls">
         <label class="mix-control" for="delay-routing">
           <span>Echo routing</span>

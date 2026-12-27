@@ -136,6 +136,10 @@ web-test-rig-phaser: web-js-check
 web-test-rig-vibrato: web-js-check
 	$(PYTHON) scripts/web.py test-rig-vibrato
 
+.PHONY: web-test-rig-peq
+web-test-rig-peq: web-js-check
+	$(PYTHON) scripts/web.py test-rig-peq
+
 .PHONY: web-test-rig-flanger
 web-test-rig-flanger: web-js-check
 	$(PYTHON) scripts/web.py test-rig-flanger

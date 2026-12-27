@@ -400,7 +400,7 @@ public:
         effects_.push_back({std::make_unique<tabletfx::Vibrato>(
                                 static_cast<float>(sample_rate), channels),
                             false});
-        effects_.push_back({std::make_unique<tabletfx::ThreeBandParametricEQ>(
+        effects_.push_back({std::make_unique<tabletfx::LiveThreeBandEQ>(
                                 static_cast<float>(sample_rate), channels),
                             false});
         effects_.push_back({std::make_unique<tabletfx::Delay>(
@@ -1469,7 +1469,7 @@ public:
             }
             if (!spillover) effects_[index].effect->reset();
         }
-        if (index == 32U && effects_[index].enabled && !enabled) {
+        if ((index == 20U || index == 32U) && effects_[index].enabled && !enabled) {
             effects_[index].effect->reset();
         }
         if (index == 49U && effects_[index].enabled && !enabled) {
@@ -3530,7 +3530,7 @@ public:
 
     void configure_eq(float f1, float g1, float q1, float f2, float g2, float q2,
                       float f3, float g3, float q3) noexcept {
-        static_cast<tabletfx::ThreeBandParametricEQ*>(effects_[20].effect.get())
+        static_cast<tabletfx::LiveThreeBandEQ*>(effects_[20].effect.get())
             ->configure(f1, g1, q1, f2, g2, q2, f3, g3, q3);
     }
 

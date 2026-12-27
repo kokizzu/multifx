@@ -160,6 +160,38 @@ void test_reset_and_variable_blocks_are_deterministic() {
     }
 }
 
+void test_live_band_edits() {
+    tabletfx::LiveThreeBandEQ live(48000, 1);
+    tabletfx::ThreeBandParametricEQ target(48000, 1);
+    target.configure(120, 0, 0.707F, 800, -9, 1, 5000, 0, 0.707F);
+    auto dry = make_sine(48000, 800, 768);
+    auto actual = dry;
+    auto wet = dry;
+    target.process(wet, 1);
+    live.process(std::span<float>(actual).first(32), 1);
+    actual = dry;
+    const auto before = allocation_count.load();
+    live.configure(120, 0, 0.707F, 800, -9, 1, 5000, 0, 0.707F);
+    live.process(std::span<float>(actual).first(75), 1);
+    // A drag during the transition must finish the first fade and keep only the latest edit.
+    live.configure(120, 6, 1, 800, 3, 1, 5000, 6, 1);
+    live.configure(120, 0, 1, 800, 0, 1, 5000, 0, 1);
+    live.process(std::span<float>(actual).subspan(75), 1);
+    const auto after = allocation_count.load();
+    require(before == after, "live EQ allocated during edit");
+    for (std::size_t i = 0; i < actual.size(); ++i) {
+        const float mix = i < 256 ? i / 255.0F : i < 512 ? (511 - i) / 255.0F : 0;
+        require(std::abs(actual[i] - (dry[i] + mix * (wet[i] - dry[i]))) < 1e-6F,
+                "live EQ interrupted its fade or lost the latest edit");
+    }
+    live.configure(120, 0, 0.707F, 800, -9, 1, 5000, 0, 0.707F);
+    live.reset();
+    actual = dry;
+    live.process(actual, 1);
+    require(actual == wet, "reset must start with the most recent EQ settings");
+    std::cout << "Live EQ bytes: " << live.memory_bytes() << ", static: " << target.memory_bytes() << '\n';
+}
+
 void test_process_allocates_nothing() {
     tabletfx::ThreeBandParametricEQ eq;
     require(eq.memory_bytes() == sizeof(eq),
@@ -204,6 +236,7 @@ int main() {
         test_silence_nonfinite_input_and_parameter_bounds();
         test_stereo_state_is_independent();
         test_reset_and_variable_blocks_are_deterministic();
+        test_live_band_edits();
         test_process_allocates_nothing();
         std::cout << "ThreeBandEQ tests passed.\n";
         return 0;
