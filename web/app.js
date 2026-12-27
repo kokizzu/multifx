@@ -16178,8 +16178,10 @@ function* activeRigParameters(row) {
     }
     return;
   }
-  if (row?.querySelector('input[data-effect="119"]')) {
-    for (const control of toneMasterSmallHallControls) {
+  const hall = row?.querySelector('input[data-effect="119"], input[data-effect="120"]');
+  if (hall) {
+    const controls = hall.dataset.effect === "119" ? toneMasterSmallHallControls : toneMasterModulatedLargeHallControls;
+    for (const control of controls) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
     }
     return;
@@ -16511,6 +16513,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 39) showSlicerPage(document.querySelector(".ducking-pages button"));
   if (effectIndex === 118) showSlicerPage(document.querySelector(".memory-pages button"));
   if (effectIndex === 119) showSlicerPage(document.querySelector("#small-hall-editor .hall-pages button"));
+  if (effectIndex === 120) showSlicerPage(document.querySelector("#large-hall-editor .hall-pages button"));
   if (effectIndex === 156) showSlicerPage(document.querySelector(".chamber-pages button"));
   if (effectIndex === 35 || effectIndex === 36) {
     const panel = effectIndex === 35 ? "#slicer-editor" : "#step-filter-editor";
@@ -16523,6 +16526,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   }
   if (effectIndex === 33 || effectIndex === 35 || effectIndex === 36 ||
       parameterControl === duckingDelayTimeMode ||
+      parameterControl === toneMasterModulatedLargeHallControls[0] ||
       parameterControl === toneMasterSmallHallControls[0] ||
       parameterControl === fenderMemoryDelayTimeMode ||
       parameterControl === modulatedDelayTime ||
@@ -79127,49 +79131,44 @@ async function finishRigAudioReview({ live, counts, samples, source, node }, app
   testResult.dataset.status = "passed";
 }
 
-async function runSmallHallRigReview() {
+async function runHallRigReview({ id, name, controls, defaults, edits, expected, dwellText }) {
   testResult.hidden = false;
   try {
-    const box = effectsList.querySelector('[data-category="reverb"] input[data-effect="119"]');
-    const controls = toneMasterSmallHallControls;
-    if (!box || box.checked || DEFAULT_PARAMETERS.toneMasterSmallHall.join() !== "0.25,3.2,0,0.6,0.3,0.15,0,0,0") {
-      throw new Error("Small Hall defaults changed.");
+    const box = effectsList.querySelector(`[data-category="reverb"] input[data-effect="${id}"]`);
+    if (!box || box.checked || DEFAULT_PARAMETERS[name].join() !== defaults) {
+      throw new Error("Hall defaults changed.");
     }
     box.click();
-    activeRigEffects.querySelector('[data-focus-effect="119"]').click();
+    activeRigEffects.querySelector(`[data-focus-effect="${id}"]`).click();
     const panel = controls[0].closest(".effect-parameter-group");
-    const decay = document.getElementById("tone-master-small-hall-decay-value");
-    controls[1].value = "3.25";
+    const decay = controls[1].closest("label").querySelector("output");
+    const sliderValue = id === 119 ? "3.25" : "8.7";
+    controls[1].value = sliderValue;
     controls[1].dispatchEvent(new Event("input", { bubbles: true }));
-    if (decay.value !== "3.25 s") throw new Error("Decay step displayed as " + decay.value);
+    if (decay.value !== sliderValue + " s") throw new Error("Decay step displayed as " + decay.value);
     const fields = controls.slice(0, 8).map(control => activeRigExactValueControls.get(control));
     if (document.activeElement !== controls[0] || fields.some(field => !field || field.hidden || !field.getAttribute("aria-label"))) {
-      throw new Error("Small Hall focus or numeric fields missing.");
+      throw new Error("Hall focus or numeric fields missing.");
     }
-    if (fields[1].value !== "3.25") throw new Error("Decay field out of sync.");
+    if (fields[1].value !== sliderValue) throw new Error("Decay field out of sync.");
     const review = await startRigAudioReview();
     const { params, enter, live } = review;
-    enter(controls[1], "4.15");
-    enter(controls[2], "-2.5");
-    enter(controls[3], "74");
-    panel.querySelector('[aria-controls="small-hall-tone"]').click();
-    enter(controls[4], "0.47");
-    enter(controls[5], "28");
-    enter(controls[6], "-3.5");
-    enter(controls[7], "1.5");
+    for (let i = 1; i <= 3; i++) enter(controls[i], edits[i]);
+    if (controls[2].closest("label").querySelector("output").value !== dwellText) throw new Error("Wrong dwell units.");
+    panel.querySelector(".hall-pages button:last-child").click();
+    for (let i = 4; i <= 7; i++) enter(controls[i], edits[i]);
     controls[8].click();
-    panel.querySelector('[aria-controls="small-hall-room"]').click();
-    const applied = live ? waitForWorkletState("small-hall-edit", 0.41) : null;
-    enter(controls[0], "41");
-    const expected = "0.41,4.15,-2.5,0.74,0.47,0.28,-3.5,1.5,1";
-    if (DEFAULT_PARAMETERS.toneMasterSmallHall.join() !== expected || decay.value !== "4.15 s") {
-      throw new Error("Small Hall settings lost.");
+    panel.querySelector(".hall-pages button:first-child").click();
+    const applied = live ? waitForWorkletState(name + "-edit", Number(edits[0]) / 100) : null;
+    enter(controls[0], edits[0]);
+    if (DEFAULT_PARAMETERS[name].join() !== expected || decay.value !== edits[1] + " s") {
+      throw new Error("Hall settings lost.");
     }
-    if (params.has("tone")) panel.querySelector('[aria-controls="small-hall-tone"]').click();
+    if (params.has("tone")) panel.querySelector(".hall-pages button:last-child").click();
     if (panel.scrollWidth > panel.clientWidth + 1 || fields.some(field => field.offsetWidth && field.offsetHeight < 44)) {
-      throw new Error("Small Hall controls too small or clipped.");
+      throw new Error("Hall controls too small or clipped.");
     }
-    await finishRigAudioReview(review, applied, expected, 119, fields);
+    await finishRigAudioReview(review, applied, expected, id, fields);
   } catch (error) {
     testResult.dataset.status = "failed";
     testResult.textContent = error.message;
@@ -81697,7 +81696,17 @@ if (selftestMode === "practice-position") {
     units: ["713 Hz", "6.25 s", "64%", "72%"], ackType: "resonator-edit",
   });
 } else if (selftestMode === "rig-small-hall") {
-  void runSmallHallRigReview();
+  void runHallRigReview({
+    id: 119, name: "toneMasterSmallHall", controls: toneMasterSmallHallControls,
+    defaults: "0.25,3.2,0,0.6,0.3,0.15,0,0,0", edits: ["41", "4.15", "-2.5", "74", "0.47", "28", "-3.5", "1.5"],
+    expected: "0.41,4.15,-2.5,0.74,0.47,0.28,-3.5,1.5,1", dwellText: "-2.5 dB",
+  });
+} else if (selftestMode === "rig-large-hall") {
+  void runHallRigReview({
+    id: 120, name: "toneMasterModulatedLargeHall", controls: toneMasterModulatedLargeHallControls,
+    defaults: "0.28,6.5,1,0.74,0.23,0.2,-1.5,-0.5,0", edits: ["39", "9.6", "1.25", "81", "0.38", "34", "-4.5", "2.5"],
+    expected: "0.39,9.6,1.25,0.81,0.38,0.34,-4.5,2.5,1", dwellText: "1.25×",
+  });
 } else if (selftestMode === "rig-memory") {
   void runMemoryRigReview();
 } else if (selftestMode === "rig-modulated") {

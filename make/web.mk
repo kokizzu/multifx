@@ -124,6 +124,10 @@ web-test-rig-memory: web-js-check
 web-test-rig-small-hall: web-js-check
 	$(PYTHON) scripts/web.py test-rig-small-hall
 
+.PHONY: web-test-rig-large-hall
+web-test-rig-large-hall: web-js-check
+	$(PYTHON) scripts/web.py test-rig-large-hall
+
 .PHONY: web-test-rig-swell
 web-test-rig-swell: web-js-check
 	$(PYTHON) scripts/web.py test-rig-swell
