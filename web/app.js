@@ -16330,7 +16330,8 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="78"]') ? "#tri-editor" :
     row?.querySelector('input[data-effect="79"]') ? "#cloud-editor" :
     row?.querySelector('input[data-effect="80"]') ? "#merc-editor" :
-    row?.querySelector('input[data-effect="81"]') ? "#tzf-editor" : null;
+    row?.querySelector('input[data-effect="81"]') ? "#tzf-editor" :
+    row?.querySelector('input[data-effect="82"]') ? "#octo-editor" : null;
   if (pagedEditor) {
     for (const control of document.querySelector(pagedEditor).querySelectorAll("select, input[type=range]")) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -24634,13 +24635,18 @@ for (const control of mercatorDistortionControls) {
 }
 updateMercatorDistortion();
 
-function updateOctobot() {
+function updateOctobot(event) {
   const values = octobotControls.map((control) => Number(control.value));
+  const changed = values.some((value, i) => value !== DEFAULT_PARAMETERS.octobot[i]);
   DEFAULT_PARAMETERS.octobot = values;
+  const [direct, down, sizzle] = values;
+  document.getElementById("octo-status").textContent = !down && !sizzle
+    ? direct ? "Direct only · delayed 256 frames" : "Silent · raise a level or bypass Octobot"
+    : (direct ? "Dry and octave blend" : "Octaves only") + " · 256 frames";
   octobotControls.forEach((control, index) => {
     control.parentElement.querySelector("output").value = `${Math.round(values[index] * 100)}%`;
   });
-  if (workletNode) {
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "octobot", value: values });
   }
 }
@@ -72747,7 +72753,7 @@ async function runBrowserSelfTest() {
     updateMercatorDistortion();
      const originalOctobotParameters = [...DEFAULT_PARAMETERS.octobot];
      const octobotHint = document.querySelector(
-       '.gain-controls[aria-label="Octobot project-authored controls"] .hint',
+       "#octo-editor details .hint",
      ).textContent;
      if (octobotControls.length !== 3 ||
          octobotControls.some((control) => control.min !== "0" || control.max !== "1") ||
@@ -82244,6 +82250,78 @@ async function runTzfRigReview() {
   }
 }
 
+async function runOctoRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="drive"] input[data-effect="82"]');
+    const c = octobotControls;
+    if (!box || box.checked || DEFAULT_PARAMETERS.octobot.join() !== "0.65,0.2,0.25")
+      throw new Error("Octobot defaults.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="82"]').click();
+    if (!rigEditor.contains(c[0]) || document.activeElement !== c[0]) throw new Error("Missing inline Octobot.");
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, field, params, dry, samples } = review;
+    const fields = c.map(field);
+    const hint = document.getElementById("octo-status");
+    if (fields.some(f => !f || f.offsetHeight < 44 || f.max !== "100") ||
+        fields.map(f => f.value).join() !== "65,20,25" || rigEditor.scrollWidth > rigEditor.clientWidth + 1)
+      throw new Error("Octobot percent entry or layout.");
+    const metrics = {};
+    let edits = 0;
+    const count = event => { if (event.data?.type === "octo-edit") edits++; };
+    if (live) review.node.port.addEventListener("message", count);
+    enter(c[1], "0");
+    enter(c[2], "0");
+    const direct = live ? waitForWorkletState("octo-edit", 1) : null;
+    enter(c[0], "100");
+    if (!hint.textContent.includes("256") || !hint.textContent.includes("Direct only")) throw new Error("Direct latency.");
+    if (live) {
+      const { offset } = await direct;
+      await waitForCapture(review.counts, offset + 16384);
+      let error = 0, delta = 0;
+      for (let i = offset + 4096; i < offset + 16384; i++) {
+        error = Math.max(error, Math.abs(samples[i] - dry[i - 512]));
+        delta += (samples[i] - dry[i]) ** 2;
+      }
+      if (!(error < 1e-6 && delta > 0.01)) throw new Error("Direct alignment " + error);
+      metrics.directError = error;
+    }
+    enter(c[1], "42");
+    enter(c[2], "31");
+    const applied = live ? waitForWorkletState("octo-edit", 0.54) : null;
+    enter(c[0], "54");
+    const expected = "0.54,0.42,0.31";
+    if (DEFAULT_PARAMETERS.octobot.join() !== expected ||
+        c[1].parentElement.querySelector("output").value !== "42%") throw new Error("Octobot blend.");
+    await checkRigRepeats(review, applied, metrics, 82, expected, 256);
+    if (live) {
+      review.node.port.removeEventListener("message", count);
+      if (edits !== 6 || !(effectMemory[82] > 0)) throw new Error("Octobot messages " + edits);
+      const { offset } = await applied;
+      let peak = 0;
+      for (let i = offset + 4096; i < offset + 96000; i++) peak = Math.max(peak, Math.abs(samples[i]));
+      if (!(peak > 0.01 && peak < 1)) throw new Error("Guitar blend peak " + peak);
+      Object.assign(metrics, { edits, peak, bytes: effectMemory[82], bypass: await checkRigLiveBypass(review, 82) });
+    } else {
+      if (params.has("mute") || params.has("direct")) {
+        enter(c[1], "0");
+        enter(c[2], "0");
+        enter(c[0], "0");
+        if (!hint.textContent.includes("Silent")) throw new Error("Missing silent blend warning.");
+        if (params.has("direct")) enter(c[0], "100");
+      }
+      if (params.has("help")) rigEditor.querySelector("#octo-editor summary").click();
+    }
+    await finishRigAudioReview(review, applied, expected, 82, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -88121,6 +88199,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-octo") {
+  void runOctoRigReview();
 } else if (selftestMode === "rig-tzf") {
   void runTzfRigReview();
 } else if (selftestMode === "rig-merc") {

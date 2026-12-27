@@ -3335,21 +3335,28 @@
         <p class="hint">Project-authored three-stage soft clipping and active tone shaping. The controls borrow the documented stage ordering and names in Line 6 Helix Stadium 1.4 notes; the frequency response, bounds, defaults, clipping, and smoothing are independent project choices, not Line 6 settings or DSP parity.</p>
         </details>
       </div>
-      <div class="gain-controls" aria-label="Octobot project-authored controls">
-        <label class="mix-control" for="octobot-direct">
-          <span>Direct dry level · project range 0–100%</span><output id="octobot-direct-value" for="octobot-direct">65%</output>
-          <input id="octobot-direct" type="range" min="0" max="1" step="0.01" value="0.65">
-        </label>
-        <label class="mix-control" for="octobot-down">
-          <span>Down octave level · project range 0–100%</span><output id="octobot-down-value" for="octobot-down">20%</output>
-          <input id="octobot-down" type="range" min="0" max="1" step="0.01" value="0.2">
-        </label>
-        <label class="mix-control" for="octobot-sizzle">
-          <span>Sizzle octave-up fuzz level · project range 0–100%</span><output id="octobot-sizzle-value" for="octobot-sizzle">25%</output>
-          <input id="octobot-sizzle" type="range" min="0" max="1" step="0.01" value="0.25">
-        </label>
-        <p class="hint">Fender’s Tone Master Pro Model Guide v1.1.100 lists Direct, Down, and Sizzle as dry, octave-down, and octave-up-fuzz levels; it publishes no numeric ranges, defaults, or DSP topology. This project uses its own pitch shifter and fuzz shaping, so control roles are a reference only, not Fender sound or settings parity. The project pitch shifter reports 256 samples (5.333 ms at 48 kHz) of algorithmic latency plus host buffering.</p>
-      </div>
+      <section id="octo-editor" class="effect-parameter-group" aria-label="Octobot">
+        <h3>Octobot</h3>
+        <p id="octo-status" role="status"></p>
+        <div class="gain-controls" aria-label="Octobot project-authored controls">
+          <label class="mix-control" for="octobot-direct">
+            <span>Direct · dry</span><output id="octobot-direct-value" for="octobot-direct">65%</output>
+            <input id="octobot-direct" data-exact-scale="100" type="range" min="0" max="1" step="0.01" value="0.65">
+          </label>
+          <label class="mix-control" for="octobot-down">
+            <span>Down · −1 octave</span><output id="octobot-down-value" for="octobot-down">20%</output>
+            <input id="octobot-down" data-exact-scale="100" type="range" min="0" max="1" step="0.01" value="0.2">
+          </label>
+          <label class="mix-control" for="octobot-sizzle">
+            <span>Sizzle · +1 octave fuzz</span><output id="octobot-sizzle-value" for="octobot-sizzle">25%</output>
+            <input id="octobot-sizzle" data-exact-scale="100" type="range" min="0" max="1" step="0.01" value="0.25">
+          </label>
+        </div>
+        <details><summary>How the three levels mix</summary>
+          <p>Each level adds to the others. Lower the levels if the blend clips. Use Bypass for the undelayed input.</p>
+          <p class="hint">Fender’s Tone Master Pro Model Guide v1.1.100 lists Direct, Down, and Sizzle as dry, octave-down, and octave-up-fuzz levels; it publishes no numeric ranges, defaults, or DSP topology. This project uses its own pitch shifter and fuzz shaping, so control roles are a reference only, not Fender sound or settings parity. The project pitch shifter reports 256 samples (5.333 ms at 48 kHz) of algorithmic latency plus host buffering.</p>
+        </details>
+      </section>
       <div class="gain-controls" aria-label="AM Ring Mod project-authored controls">
         <label class="mix-control" for="am-ring-mod-rate">
           <span>Rate · project range 0.1–2,000 Hz</span><output id="am-ring-mod-rate-value" for="am-ring-mod-rate">440.0 Hz</output>

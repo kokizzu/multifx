@@ -2046,11 +2046,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     if (!this.module || !this.chain || !Array.isArray(values) || values.length !== 3) {
       return;
     }
-    const pointer = this.module._malloc(values.length * Float32Array.BYTES_PER_ELEMENT);
-    if (!pointer) return;
-    this.module.HEAPF32.set(values, pointer >>> 2);
-    this.module._tf_chain_set_octobot(this.chain, pointer);
-    this.module._free(pointer);
+    this.octoBuffer ||= this.module._malloc(3 * Float32Array.BYTES_PER_ELEMENT);
+    if (!this.octoBuffer) throw new Error("Could not allocate Octobot settings.");
+    this.module.HEAPF32.set(values, this.octoBuffer >>> 2);
+    this.module._tf_chain_set_octobot(this.chain, this.octoBuffer);
   }
 
   configureAmRingMod(values) {
@@ -3569,6 +3568,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     if (message.type === "dispose") {
       this.active = false;
       this.disposed = true;
+      if (this.octoBuffer) {
+        this.module._free(this.octoBuffer);
+        this.octoBuffer = 0;
+      }
       if (this.tzfBuffer) {
         this.module._free(this.tzfBuffer);
         this.tzfBuffer = 0;
@@ -6701,6 +6704,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       }
     } else if (message.type === "octobot" && this.ready) {
       this.configureOctobot(message.value);
+      if (this.captureControl) {
+        this.port.postMessage({ type: "octo-edit", value: message.value[0], settings: message.value, offset: this.captureOffset });
+      }
     } else if (message.type === "am-ring-mod" && this.ready) {
       this.configureAmRingMod(message.value);
     } else if (message.type === "tape-echo" && this.ready) {

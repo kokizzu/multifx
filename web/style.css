@@ -466,7 +466,8 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 #tzf-editor .editor-pages { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; }
 #tzf-editor .editor-pages button { font-size: 14px; }
 #tzf-editor select { min-height: 44px; }
-#tzf-status, #merc-status, #cloud-status, #celestial-status, #rhythm-effective, #tentap-effective, #autopan-effective, #mega-status, #deesser-effective, #dual-route, #vibe-effective, #md-status, #porta-status, #pseq-status { color: #87e6ce; margin: 8px 0; }
+#octo-editor .gain-controls { grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); }
+#octo-status, #tzf-status, #merc-status, #cloud-status, #celestial-status, #rhythm-effective, #tentap-effective, #autopan-effective, #mega-status, #deesser-effective, #dual-route, #vibe-effective, #md-status, #porta-status, #pseq-status { color: #87e6ce; margin: 8px 0; }
 .pseq-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .pseq-heading h3 { margin: 0; }
 .pseq-heading .mix-control { width: auto; flex: none; grid-template-columns: auto auto 32px; align-items: center; min-height: 44px; }
