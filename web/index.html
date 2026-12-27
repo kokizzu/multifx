@@ -1856,32 +1856,49 @@
           <p class="hint">Fender’s Tone Master Pro Model Guide v1.1.100 / Rev. A, printed p. 55, lists Level, Decay, Dwell, Diffuse, Rate, Depth, High Cut, Low Cut, and Spillover. Its High/Low Cut controls are shelf gains, not cutoff frequencies; it does not publish numeric ranges, defaults, shelf frequencies, or modulation topology. These ranges, defaults, fixed FDN delay lengths, and modulation design are project choices. The four-line FDN adds no algorithmic dry-path latency and claims no Fender DSP or sound parity. Firmware notes checked through v1.8.87 (2026-11-23) do not mention this model; installed firmware is unknown.</p>
         </details>
       </div>
-      <div class="effect-parameter-group" aria-label="Studio Pan Delay controls">
-        <h3>Studio Delay · project-authored</h3>
-        <div class="gain-controls">
-          <label class="mix-control" for="studio-pan-delay-time"><span>Delay Time</span><output id="studio-pan-delay-time-value" for="studio-pan-delay-time">350 ms</output><input id="studio-pan-delay-time" type="range" min="30" max="2000" step="1" value="350"></label>
-          <label class="mix-control" for="studio-pan-delay-feedback"><span>Feedback</span><output id="studio-pan-delay-feedback-value" for="studio-pan-delay-feedback">25%</output><input id="studio-pan-delay-feedback" type="range" min="0" max="0.9" step="0.01" value="0.25"></label>
-          <label class="mix-control" for="studio-pan-delay-mix"><span>Mix</span><output id="studio-pan-delay-mix-value" for="studio-pan-delay-mix">25%</output><input id="studio-pan-delay-mix" type="range" min="0" max="100" step="1" value="25"></label>
-          <label class="mix-control" for="studio-pan-delay-pan-rate"><span>Pan Rate</span><output id="studio-pan-delay-pan-rate-value" for="studio-pan-delay-pan-rate">0.50 Hz</output><input id="studio-pan-delay-pan-rate" type="range" min="0.05" max="20" step="0.01" value="0.5"></label>
-          <label class="mix-control" for="studio-pan-delay-pan-depth"><span>Pan Depth</span><output id="studio-pan-delay-pan-depth-value" for="studio-pan-delay-pan-depth">75%</output><input id="studio-pan-delay-pan-depth" type="range" min="0" max="100" step="1" value="75"></label>
+      <div id="studio-delay-editor" class="effect-parameter-group delay-editor" aria-label="Studio Pan Delay controls">
+        <h3>Studio Pan Delay · project-authored</h3>
+        <div class="studio-delay-pages" role="group" aria-label="Studio Pan Delay parameters">
+          <button class="button" type="button" aria-controls="studio-delay-time" aria-pressed="true">Time</button>
+          <button class="button" type="button" aria-controls="studio-delay-pan" aria-pressed="false">Pan / Mod</button>
+          <button class="button" type="button" aria-controls="studio-delay-repeats" aria-pressed="false">Repeats</button>
+        </div>
+        <div id="studio-delay-time">
+          <div class="gain-controls">
+            <label class="slicer-sync" for="studio-pan-delay-tempo-sync"><input id="studio-pan-delay-tempo-sync" type="checkbox"><span>Tempo Sync</span></label>
+            <output id="studio-delay-sync" aria-label="Synced delay time" hidden></output>
+            <label class="mix-control" for="studio-pan-delay-time"><span>Delay Time</span><output id="studio-pan-delay-time-value" for="studio-pan-delay-time">350 ms</output><input id="studio-pan-delay-time" type="range" min="30" max="2000" step="1" value="350"></label>
+            <label class="mix-control" for="studio-pan-delay-tempo-bpm"><span>Tempo</span><output id="studio-pan-delay-tempo-bpm-value" for="studio-pan-delay-tempo-bpm">120 BPM</output><input id="studio-pan-delay-tempo-bpm" type="number" min="20" max="300" step="1" value="120" disabled></label>
+            <label class="mix-control" for="studio-pan-delay-tap-division"><span>Tap Division</span><select id="studio-pan-delay-tap-division" disabled>
+              <option value="0">Whole</option><option value="1">Dotted Half</option><option value="2">Half</option><option value="3">Dotted Quarter</option>
+              <option value="4" selected>Quarter</option><option value="5">Quarter Triplet</option><option value="6">Dotted Eighth</option><option value="7">Eighth</option>
+              <option value="8">Eighth Triplet</option><option value="9">Dotted Sixteenth</option><option value="10">Sixteenth</option><option value="11">Sixteenth Triplet</option>
+              <option value="12">Dotted Thirty-second</option><option value="13">Thirty-second</option><option value="14">Dotted Sixty-fourth</option><option value="15">Sixty-fourth</option>
+            </select></label>
+            <label class="mix-control" for="studio-pan-delay-feedback"><span>Feedback</span><output id="studio-pan-delay-feedback-value" for="studio-pan-delay-feedback">25%</output><input id="studio-pan-delay-feedback" data-exact-scale="100" type="range" min="0" max="0.9" step="0.01" value="0.25"></label>
+            <label class="mix-control" for="studio-pan-delay-mix"><span>Mix</span><output id="studio-pan-delay-mix-value" for="studio-pan-delay-mix">25%</output><input id="studio-pan-delay-mix" type="range" min="0" max="100" step="1" value="25"></label>
+          </div>
+          <div class="studio-pan-delay-tap-control"><button class="button" id="studio-pan-delay-tap-tempo" type="button" aria-describedby="studio-pan-delay-tap-status">Tap Tempo</button><output id="studio-pan-delay-tap-status" aria-live="polite">Tap twice to set 20–300 BPM</output></div>
+        </div>
+        <div id="studio-delay-pan" class="gain-controls" hidden>
           <label class="mix-control" for="studio-pan-delay-pan-mode"><span>Pan Mode</span><select id="studio-pan-delay-pan-mode"><option value="0" selected>Sine</option><option value="1">Triangle</option><option value="2">Envelope</option></select></label>
-          <label class="mix-control" for="studio-pan-delay-mod-rate"><span>Mod Rate</span><output id="studio-pan-delay-mod-rate-value" for="studio-pan-delay-mod-rate">0.80 Hz</output><input id="studio-pan-delay-mod-rate" type="range" min="0.05" max="10" step="0.01" value="0.8"></label>
-          <label class="mix-control" for="studio-pan-delay-mod-depth"><span>Mod Depth</span><output id="studio-pan-delay-mod-depth-value" for="studio-pan-delay-mod-depth">0.00 ms</output><input id="studio-pan-delay-mod-depth" type="range" min="0" max="10" step="0.01" value="0"></label>
           <label class="mix-control" for="studio-pan-delay-mod-mode"><span>Mod Mode</span><select id="studio-pan-delay-mod-mode"><option value="0" selected>Sine</option><option value="1">Triangle</option><option value="2">Random</option><option value="3">Triggered</option></select></label>
-          <label class="mix-control" for="studio-pan-delay-spillover"><span>Spillover on bypass</span><input id="studio-pan-delay-spillover" type="checkbox"></label>
+          <label class="mix-control" for="studio-pan-delay-pan-rate"><span>Pan Rate</span><output id="studio-pan-delay-pan-rate-value" for="studio-pan-delay-pan-rate">0.50 Hz</output><input id="studio-pan-delay-pan-rate" type="range" min="0.05" max="20" step="0.01" value="0.5"></label>
+          <label class="mix-control" for="studio-pan-delay-mod-rate"><span>Mod Rate</span><output id="studio-pan-delay-mod-rate-value" for="studio-pan-delay-mod-rate">0.80 Hz</output><input id="studio-pan-delay-mod-rate" type="range" min="0.05" max="10" step="0.01" value="0.8"></label>
+          <label class="mix-control" for="studio-pan-delay-pan-depth"><span>Pan Depth</span><output id="studio-pan-delay-pan-depth-value" for="studio-pan-delay-pan-depth">75%</output><input id="studio-pan-delay-pan-depth" type="range" min="0" max="100" step="1" value="75"></label>
+          <label class="mix-control" for="studio-pan-delay-mod-depth"><span>Mod Depth</span><output id="studio-pan-delay-mod-depth-value" for="studio-pan-delay-mod-depth">0.00 ms</output><input id="studio-pan-delay-mod-depth" type="range" min="0" max="10" step="0.01" value="0"></label>
+        </div>
+        <div id="studio-delay-repeats" class="gain-controls" hidden>
           <label class="mix-control" for="studio-pan-delay-low-cut"><span>Repeat Low Cut</span><output id="studio-pan-delay-low-cut-value" for="studio-pan-delay-low-cut">Off</output><input id="studio-pan-delay-low-cut" type="range" min="0" max="20000" step="10" value="0"></label>
           <label class="mix-control" for="studio-pan-delay-high-cut"><span>Repeat High Cut</span><output id="studio-pan-delay-high-cut-value" for="studio-pan-delay-high-cut">Off</output><input id="studio-pan-delay-high-cut" type="range" min="0" max="20000" step="10" value="0"></label>
-          <label class="mix-control" for="studio-pan-delay-tempo-sync"><span>Tempo Sync</span><input id="studio-pan-delay-tempo-sync" type="checkbox"></label>
-          <label class="mix-control" for="studio-pan-delay-tempo-bpm"><span>Tempo</span><output id="studio-pan-delay-tempo-bpm-value" for="studio-pan-delay-tempo-bpm">120 BPM</output><input id="studio-pan-delay-tempo-bpm" type="number" min="20" max="300" step="1" value="120" disabled></label>
-          <label class="mix-control" for="studio-pan-delay-tap-division"><span>Tap Division</span><select id="studio-pan-delay-tap-division" disabled>
-            <option value="0">Whole</option><option value="1">Dotted Half</option><option value="2">Half</option><option value="3">Dotted Quarter</option>
-            <option value="4" selected>Quarter</option><option value="5">Quarter Triplet</option><option value="6">Dotted Eighth</option><option value="7">Eighth</option>
-            <option value="8">Eighth Triplet</option><option value="9">Dotted Sixteenth</option><option value="10">Sixteenth</option><option value="11">Sixteenth Triplet</option>
-            <option value="12">Dotted Thirty-second</option><option value="13">Thirty-second</option><option value="14">Dotted Sixty-fourth</option><option value="15">Sixty-fourth</option>
-          </select></label>
         </div>
-        <div class="studio-pan-delay-tap-control"><button class="button" id="studio-pan-delay-tap-tempo" type="button" aria-describedby="studio-pan-delay-tap-status">Tap Tempo</button><output id="studio-pan-delay-tap-status" aria-live="polite">Tap twice to set 20–300 BPM</output></div>
-        <p class="hint">Fender’s Tone Master Pro Model Guide v1.1.100 / Rev. A, printed p. 50, lists Studio Delay Mod Rate, Mod Depth, Mod Mode (Sine/Tri/Random/Triggered), Spillover, Tap Division, and repeat Low Cut/High Cut. Firmware v1.8.58 added a global Seamless Tap Tempo Delay option; current posted firmware is v1.8.87. This project’s Tap Tempo button uses a project-authored rolling median of up to four tapped intervals (20–300 BPM, 200–3,000 ms spacing); it is not a claim of Fender’s seamless behavior. Numeric modulation bounds/defaults, mode curves, tempo range/divisions, and filter response are not published. Project defaults are 0.8 Hz/0 ms (Sine), and Spillover Off. When enabled, bypass passes dry audio at unity while the stored repeats decay; new input is not added to the delay line. Tempo sync uses project choices of 20–300 BPM (default 120) and these 16 divisions (default Quarter). The 350 ms manual default stays available while sync is on and returns when sync is turned off. A newer Guide-H PDF appears in current downloads, but its revision and Studio Delay table remain unread. Off is the repeat-filter project default; its sliders use project-authored one-pole filters from 20 Hz to the sample-rate safety limit (0.45 × sample rate). These controls do not claim Fender DSP or sound parity.</p>
+        <div class="slicer-global-controls">
+          <label class="slicer-sync" for="studio-pan-delay-spillover"><input id="studio-pan-delay-spillover" type="checkbox"><span>Spillover on bypass</span></label>
+        </div>
+        <details>
+          <summary>Timing and model notes</summary>
+          <p class="hint">Fender’s Tone Master Pro Model Guide v1.1.100 / Rev. A, printed p. 50, lists Studio Delay Mod Rate, Mod Depth, Mod Mode (Sine/Tri/Random/Triggered), Spillover, Tap Division, and repeat Low Cut/High Cut. Firmware v1.8.58 added a global Seamless Tap Tempo Delay option; current posted firmware is v1.8.87. This project’s Tap Tempo button uses a project-authored rolling median of up to four tapped intervals (20–300 BPM, 200–3,000 ms spacing); it is not a claim of Fender’s seamless behavior. Numeric modulation bounds/defaults, mode curves, tempo range/divisions, and filter response are not published. Project defaults are 0.8 Hz/0 ms (Sine), and Spillover Off. When enabled, bypass passes dry audio at unity while the stored repeats decay; new input is not added to the delay line. Tempo sync uses project choices of 20–300 BPM (default 120) and these 16 divisions (default Quarter). The 350 ms manual default is saved while sync is on and returns when sync is turned off. A newer Guide-H PDF appears in current downloads, but its revision and Studio Delay table remain unread. Off is the repeat-filter project default; its sliders use project-authored one-pole filters from 20 Hz to the sample-rate safety limit (0.45 × sample rate). These controls do not claim Fender DSP or sound parity.</p>
+        </details>
       </div>
       <div class="effect-parameter-group" aria-label="Synth Texture Reverb controls">
         <h3>Synth Texture Reverb · project-authored</h3>

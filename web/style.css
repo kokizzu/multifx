@@ -190,9 +190,9 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 :is(#rotary-editor, #ring-editor, #notch-editor, #spectral-editor, #chamber-editor, #dattorro-editor, #formant-editor, #resonator-editor, #crusher-editor, #mbc-editor, .delay-editor, .hall-editor) :is(select, input) { min-height: 44px; font-size: 1rem; margin: 0; }
 :is(#rotary-editor, #ring-editor, #notch-editor, #spectral-editor, #chamber-editor, #dattorro-editor, #formant-editor, #resonator-editor, #crusher-editor, #mbc-editor, .delay-editor, .hall-editor) :is(select, input[type="range"]) { width: 100%; min-width: 0; }
 :is(#rotary-editor, #ring-editor, #notch-editor, #spectral-editor, #chamber-editor, #dattorro-editor, #formant-editor, #resonator-editor, #crusher-editor, #mbc-editor, .delay-editor, .hall-editor) .mix-control:has(:disabled) { color: #9daaba; }
-:is(.rotary-pages, .slicer-pages, .chamber-pages, .formant-pages, .mbc-pages, .reverse-pages, .ducking-pages, .memory-pages, .hall-pages) { display: flex; gap: 4px; margin-bottom: 12px; }
-:is(.rotary-pages, .slicer-pages, .chamber-pages, .formant-pages, .mbc-pages, .reverse-pages, .ducking-pages, .memory-pages, .hall-pages) button { flex: 1; padding: 0 3px; font-size: .85rem; }
-:is(.rotary-pages, .slicer-pages, .chamber-pages, .formant-pages, .mbc-pages, .reverse-pages, .ducking-pages, .memory-pages, .hall-pages) button[aria-pressed="true"] { background: #6ad7bd; color: #071c18; font-weight: 700; }
+:is(.rotary-pages, .slicer-pages, .chamber-pages, .formant-pages, .mbc-pages, .reverse-pages, .ducking-pages, .memory-pages, .studio-delay-pages, .hall-pages) { display: flex; gap: 4px; margin-bottom: 12px; }
+:is(.rotary-pages, .slicer-pages, .chamber-pages, .formant-pages, .mbc-pages, .reverse-pages, .ducking-pages, .memory-pages, .studio-delay-pages, .hall-pages) button { flex: 1; padding: 0 3px; font-size: .85rem; }
+:is(.rotary-pages, .slicer-pages, .chamber-pages, .formant-pages, .mbc-pages, .reverse-pages, .ducking-pages, .memory-pages, .studio-delay-pages, .hall-pages) button[aria-pressed="true"] { background: #6ad7bd; color: #071c18; font-weight: 700; }
 :is(#slicer-editor, #step-filter-editor) { scroll-margin-top: 64px; }
 :is(#slicer-editor, #step-filter-editor) [hidden] { display: none; }
 :is(#slicer-editor, #step-filter-editor) .slicer-global-controls { grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: 6px 16px; }
@@ -432,8 +432,10 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 :is(.delay-editor, .hall-editor) summary { padding: 12px 0; cursor: pointer; }
 :is(.delay-editor, .hall-editor) .slicer-global-controls { grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 6px; margin: 10px 0 0; }
 :is(.delay-editor, .hall-editor) button { min-height: 44px; }
-#reverse-sync-time, #ducking-sync-time, #ducking-depth-limit, #modulated-depth-limit, #memory-sync { align-self: center; color: #6ad7bd; font-weight: 700; }
+#reverse-sync-time, #ducking-sync-time, #ducking-depth-limit, #modulated-depth-limit, #memory-sync, #studio-delay-sync { align-self: center; color: #6ad7bd; font-weight: 700; }
 #memory-sync { text-wrap: balance; }
+#studio-delay-time input[type="number"]:not(.effect-exact-value) { width: 100%; min-width: 0; grid-column: 1 / -1; }
+#studio-delay-editor .slicer-sync { min-height: 44px; }
 #mbc-editor [hidden] { display: none; }
 #mbc-editor .mix-control:has(select) { grid-template-columns: minmax(0, 1fr); }
 #mbc-editor select { padding: 0 4px; }

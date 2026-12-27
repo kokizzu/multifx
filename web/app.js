@@ -16186,6 +16186,13 @@ function* activeRigParameters(row) {
     }
     return;
   }
+  if (row?.querySelector('input[data-effect="123"]')) {
+    for (const control of [...studioPanDelayControls, ...studioPanDelayModControls, studioPanDelayTempoSync,
+      studioPanDelayTempoBpm, studioPanDelayTapDivision, studioPanDelaySpillover]) {
+      yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
+    }
+    return;
+  }
   if (row?.querySelector('input[data-effect="118"]')) {
     for (const control of fenderMemoryDelayControls) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -16512,6 +16519,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 38) showSlicerPage(document.querySelector(".reverse-pages button"));
   if (effectIndex === 39) showSlicerPage(document.querySelector(".ducking-pages button"));
   if (effectIndex === 118) showSlicerPage(document.querySelector(".memory-pages button"));
+  if (effectIndex === 123) showSlicerPage(document.querySelector(".studio-delay-pages button"));
   if (effectIndex === 119) showSlicerPage(document.querySelector("#small-hall-editor .hall-pages button"));
   if (effectIndex === 120) showSlicerPage(document.querySelector("#large-hall-editor .hall-pages button"));
   if (effectIndex === 156) showSlicerPage(document.querySelector(".chamber-pages button"));
@@ -16528,6 +16536,7 @@ activeRigEffects?.addEventListener("click", (event) => {
       parameterControl === duckingDelayTimeMode ||
       parameterControl === toneMasterModulatedLargeHallControls[0] ||
       parameterControl === toneMasterSmallHallControls[0] ||
+      parameterControl === studioPanDelayControls[0] || parameterControl === studioPanDelayControls[1] ||
       parameterControl === fenderMemoryDelayTimeMode ||
       parameterControl === modulatedDelayTime ||
       parameterControl === reverseDelayTimeMode ||
@@ -26987,7 +26996,7 @@ function updateRingModulator() {
   }
 }
 
-const slicerPages = document.querySelectorAll(".slicer-pages button, .chamber-pages button, .formant-pages button, .mbc-pages button, .reverse-pages button, .ducking-pages button, .memory-pages button, .hall-pages button");
+const slicerPages = document.querySelectorAll(".slicer-pages button, .chamber-pages button, .formant-pages button, .mbc-pages button, .reverse-pages button, .ducking-pages button, .memory-pages button, .studio-delay-pages button, .hall-pages button");
 function showSlicerPage(selected) {
   for (const button of selected.parentElement.querySelectorAll("button")) {
     button.setAttribute("aria-pressed", String(button === selected));
@@ -27837,6 +27846,18 @@ function updateStudioPanDelay() {
   if (tempoOutput) tempoOutput.value = `${values[9]} BPM`;
   studioPanDelayTempoBpm.disabled = !tempoSync;
   studioPanDelayTapDivision.disabled = !tempoSync;
+  const manual = studioPanDelayControls[0];
+  manual.closest("label").hidden = tempoSync;
+  studioPanDelayTempoBpm.closest("label").hidden = !tempoSync;
+  studioPanDelayTapDivision.closest("label").hidden = !tempoSync;
+  const sync = document.querySelector("#studio-delay-sync");
+  sync.hidden = !tempoSync;
+  if (tempoSync) {
+    const beats = [4, 3, 2, 1.5, 1, 2 / 3, 0.75, 0.5, 1 / 3, 0.375, 0.25, 1 / 6, 0.1875, 0.125, 0.09375, 0.0625];
+    const requested = 60000 / values[9] * beats[values[10]];
+    const effective = Math.min(Number(manual.max), Math.max(Number(manual.min), requested));
+    sync.value = `${Number(effective.toFixed(2))} ms${requested !== effective ? " (limited)" : ""}`;
+  }
   DEFAULT_PARAMETERS.studioPanDelay = values;
   if (workletNode) {
     workletNode.port.postMessage({ type: "studio-pan-delay", value: values });
@@ -28799,6 +28820,7 @@ updateReverseDelayRun();
 updateDuckingDelay();
 updateModulatedDelay();
 updateFenderMemoryDelay();
+updateStudioPanDelay();
 updateFilteredDelay();
 updateSweepDelay();
 
@@ -28859,7 +28881,10 @@ for (const control of [delayMode, delayMs, delayDivision, delayFeedback, delayMi
   control.addEventListener("change", () => updateDelay());
 }
 for (const control of [projectTempoBpm, delayBpm, studioPanDelayTempoBpm]) {
-  control.addEventListener("input", () => applyProjectTempoBpm(control.value));
+  control.addEventListener("input", () => {
+    // Allow partial BPM entry. Clamp unfinished values only on commit.
+    if (control.value !== "" && control.validity.valid) applyProjectTempoBpm(control.value);
+  });
   control.addEventListener("change", () => applyProjectTempoBpm(control.value));
 }
 projectTempoTapButton.addEventListener("click", () => {
@@ -79175,6 +79200,84 @@ async function runHallRigReview({ id, name, controls, defaults, edits, expected,
   }
 }
 
+async function runStudioDelayRigReview() {
+  testResult.hidden = false;
+  try {
+    const box = effectsList.querySelector('[data-category="delay"] input[data-effect="123"]');
+    const controls = studioPanDelayControls;
+    const mod = studioPanDelayModControls;
+    if (!box || box.checked || DEFAULT_PARAMETERS.studioPanDelay.join() !== "350,0.25,0.25,0.5,0.75,0,0,0,0,120,4,0.8,0,0,0") {
+      throw new Error("Studio Pan Delay defaults changed.");
+    }
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="123"]').click();
+    const panel = controls[0].closest(".effect-parameter-group");
+    if (studioPanDelayTempoBpm.offsetWidth || studioPanDelayTapDivision.offsetWidth) throw new Error("Inactive tempo visible.");
+    const fields = [...controls, ...mod].filter(control => control.type === "range")
+      .map(control => activeRigExactValueControls.get(control));
+    if (fields.length !== 9 || fields.some(field => !field || field.hidden || !field.getAttribute("aria-label")) ||
+        document.activeElement !== controls[0] || fields[1].value !== "25" || fields[1].max !== "90") {
+      throw new Error("Studio delay focus, fields or feedback scale incorrect.");
+    }
+    const change = (control, value) => {
+      control.value = value;
+      control.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const page = name => panel.querySelector('[aria-controls="studio-delay-' + name + '"]').click();
+    const review = await startRigAudioReview();
+    const { params, enter, live } = review;
+    enter(controls[0], "480");
+    enter(controls[1], "37");
+    studioPanDelayTapButton.click();
+    recordStudioPanDelayTap(studioPanDelayTapTimes.at(-1) + 600);
+    const sync = document.getElementById("studio-delay-sync");
+    if (sync.value !== "600 ms" || controls[0].offsetWidth || delayBpm.value !== "100" ||
+        projectTempoBpm.value !== "100") throw new Error("Shared tap failed.");
+    change(studioPanDelayTapDivision, "0");
+    if (sync.value !== "2000 ms (limited)") throw new Error("Upper time limit missing.");
+    change(studioPanDelayTempoBpm, "300");
+    change(studioPanDelayTapDivision, "15");
+    if (sync.value !== "30 ms (limited)") throw new Error("Lower time limit missing.");
+    studioPanDelayTempoBpm.value = "";
+    for (const digit of "120") {
+      studioPanDelayTempoBpm.value += digit;
+      studioPanDelayTempoBpm.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    if (studioPanDelayTempoBpm.value !== "120" || delayBpm.value !== "120") throw new Error("BPM typing interrupted.");
+    change(studioPanDelayTapDivision, "6");
+    if (sync.value !== "375 ms") throw new Error("Dotted eighth mismatch.");
+    studioPanDelayTempoSync.click();
+    if (!controls[0].offsetWidth || controls[0].value !== "480" || !sync.hidden) throw new Error("Manual time lost.");
+    studioPanDelayTempoSync.click();
+    page("pan");
+    change(controls[5], "2");
+    enter(controls[3], "1.25");
+    enter(controls[4], "64");
+    change(mod[2], "3");
+    enter(mod[0], "0.72");
+    enter(mod[1], "3.45");
+    page("repeats");
+    enter(controls[6], "160");
+    enter(controls[7], "7200");
+    studioPanDelaySpillover.click();
+    page("time");
+    const applied = live ? waitForWorkletState("studio-delay-edit", 0.46) : null;
+    enter(controls[2], "46");
+    const expected = "480,0.37,0.46,1.25,0.64,2,160,7200,1,120,6,0.72,3.45,3,1";
+    if (DEFAULT_PARAMETERS.studioPanDelay.join() !== expected) throw new Error("Studio delay settings lost.");
+    if (params.has("manual")) studioPanDelayTempoSync.click();
+    if (params.has("pan")) page("pan");
+    if (params.has("repeats")) page("repeats");
+    if (panel.scrollWidth > panel.clientWidth + 1 || fields.some(input => input.offsetWidth && input.offsetHeight < 44)) {
+      throw new Error("Studio Delay controls too small or clipped.");
+    }
+    await finishRigAudioReview(review, applied, expected, 123, fields);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runMemoryRigReview() {
   testResult.hidden = false;
   try {
@@ -81707,6 +81810,8 @@ if (selftestMode === "practice-position") {
     defaults: "0.28,6.5,1,0.74,0.23,0.2,-1.5,-0.5,0", edits: ["39", "9.6", "1.25", "81", "0.38", "34", "-4.5", "2.5"],
     expected: "0.39,9.6,1.25,0.81,0.38,0.34,-4.5,2.5,1", dwellText: "1.25×",
   });
+} else if (selftestMode === "rig-studio-delay") {
+  void runStudioDelayRigReview();
 } else if (selftestMode === "rig-memory") {
   void runMemoryRigReview();
 } else if (selftestMode === "rig-modulated") {

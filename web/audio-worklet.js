@@ -6249,6 +6249,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.configureResonator(message.value);
     } else if (message.type === "studio-pan-delay" && this.ready) {
       this.configureStudioPanDelay(message.value);
+      if (this.captureControl) {
+        this.port.postMessage({ type: "studio-delay-edit", value: message.value[2],
+          settings: message.value, offset: this.captureOffset });
+      }
     } else if (message.type === "essex-vibe" && this.ready) {
       this.configureEssexVibe(message.value);
     } else if (message.type === "euclidean-delay" && this.ready) {
