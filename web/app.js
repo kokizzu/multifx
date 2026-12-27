@@ -16186,6 +16186,12 @@ function* activeRigParameters(row) {
     }
     return;
   }
+  if (row?.querySelector('input[data-effect="126"]')) {
+    for (const control of synthTextureReverbControls) {
+      yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
+    }
+    return;
+  }
   if (row?.querySelector('input[data-effect="123"]')) {
     for (const control of [...studioPanDelayControls, ...studioPanDelayModControls, studioPanDelayTempoSync,
       studioPanDelayTempoBpm, studioPanDelayTapDivision, studioPanDelaySpillover]) {
@@ -16520,6 +16526,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 39) showSlicerPage(document.querySelector(".ducking-pages button"));
   if (effectIndex === 118) showSlicerPage(document.querySelector(".memory-pages button"));
   if (effectIndex === 123) showSlicerPage(document.querySelector(".studio-delay-pages button"));
+  if (effectIndex === 126) showSlicerPage(document.querySelector("#texture-editor .editor-pages button"));
   if (effectIndex === 119) showSlicerPage(document.querySelector("#small-hall-editor .hall-pages button"));
   if (effectIndex === 120) showSlicerPage(document.querySelector("#large-hall-editor .hall-pages button"));
   if (effectIndex === 156) showSlicerPage(document.querySelector(".chamber-pages button"));
@@ -16533,6 +16540,7 @@ activeRigEffects?.addEventListener("click", (event) => {
     if (parent instanceof HTMLDetailsElement) parent.open = true;
   }
   if (effectIndex === 33 || effectIndex === 35 || effectIndex === 36 ||
+      parameterControl === synthTextureReverbControls[0] ||
       parameterControl === duckingDelayTimeMode ||
       parameterControl === toneMasterModulatedLargeHallControls[0] ||
       parameterControl === toneMasterSmallHallControls[0] ||
@@ -26996,7 +27004,7 @@ function updateRingModulator() {
   }
 }
 
-const slicerPages = document.querySelectorAll(".slicer-pages button, .chamber-pages button, .formant-pages button, .mbc-pages button, .reverse-pages button, .ducking-pages button, .memory-pages button, .studio-delay-pages button, .hall-pages button");
+const slicerPages = document.querySelectorAll(".slicer-pages button, .chamber-pages button, .formant-pages button, .mbc-pages button, .reverse-pages button, .ducking-pages button, .memory-pages button, .studio-delay-pages button, .hall-pages button, .editor-pages button");
 function showSlicerPage(selected) {
   for (const button of selected.parentElement.querySelectorAll("button")) {
     button.setAttribute("aria-pressed", String(button === selected));
@@ -28821,6 +28829,7 @@ updateDuckingDelay();
 updateModulatedDelay();
 updateFenderMemoryDelay();
 updateStudioPanDelay();
+updateSynthTextureReverb();
 updateFilteredDelay();
 updateSweepDelay();
 
@@ -74821,7 +74830,7 @@ async function runBrowserSelfTest() {
           stopSource(false);
           await waitForWorkletBarrier(false);
           workletNode.port.postMessage({ type: "reset" });
-          workletNode.port.postMessage({ type: "capture-reset" });
+          workletNode.port.postMessage({ type: "capture-reset", startOnInput: true, resetChainAtInput: true });
           await waitForWorkletBarrier(false);
           Atomics.store(captureView, 0, 0);
           Atomics.store(captureView, 1, 0);
@@ -74889,7 +74898,7 @@ async function runBrowserSelfTest() {
           const controlDifference = compare(activeCapture, variantCapture);
           const wetDifference = compare(
             activeCapture,
-            reference.samples.subarray(0, samplesToCapture),
+            disabledCapture,
           );
           const disabledAgain = await capture(false, activeParameters);
           const disabledMemoryBytes = await readEffectMemory();
@@ -74901,7 +74910,10 @@ async function runBrowserSelfTest() {
               !zeroMixCapture.every(Number.isFinite) ||
               !activeCapture.every(Number.isFinite) ||
               !variantCapture.every(Number.isFinite) ||
-              defaultMemoryBytes !== 0 || activeMemoryBytes <= 0 || disabledMemoryBytes !== 0 ||
+              !disabledAgain.every(Number.isFinite) ||
+              // The worklet prepares this buffer before playback and reuses it on bypass.
+              !Number.isSafeInteger(defaultMemoryBytes) || defaultMemoryBytes <= 0 ||
+              activeMemoryBytes !== defaultMemoryBytes || disabledMemoryBytes !== defaultMemoryBytes ||
               zeroMixIdentity.maxError > 5e-6 ||
               disabledAgainIdentity.maxError > 5e-6 || wetDifference.rmsError < 1e-4 ||
               controlDifference.rmsError < 1e-5 ||
@@ -79200,6 +79212,66 @@ async function runHallRigReview({ id, name, controls, defaults, edits, expected,
   }
 }
 
+async function runTextureRigReview() {
+  testResult.hidden = false;
+  try {
+    const box = effectsList.querySelector('[data-category="reverb"] input[data-effect="126"]');
+    const controls = synthTextureReverbControls;
+    if (!box || box.checked || DEFAULT_PARAMETERS.synthTextureReverb.join() !== "0.25,0.45,4.5,7200,0,240,0,0,20000,3,0,0,0,0,0") {
+      throw new Error("Synth Texture Reverb defaults changed.");
+    }
+    box.click();
+    const select = () => activeRigEffects.querySelector('[data-focus-effect="126"]').click();
+    select();
+    const panel = controls[0].closest(".effect-parameter-group");
+    const fields = controls.filter(control => control.type === "range").map(control => activeRigExactValueControls.get(control));
+    if (document.activeElement !== controls[0] || fields.length !== 13 ||
+        fields.some(field => !field || field.hidden || !field.getAttribute("aria-label"))) {
+      throw new Error("Texture rig focus or exact fields missing.");
+    }
+    const readout = index => controls[index].closest("label").querySelector("output").value;
+    const page = name => {
+      panel.querySelector('[aria-controls="texture-' + name + '"]').click();
+      if (panel.scrollWidth > panel.clientWidth + 1 || fields.some(field => field.offsetWidth && field.offsetHeight < 44)) {
+        throw new Error("Texture editor clipped or controls too small.");
+      }
+    };
+    const review = await startRigAudioReview();
+    const { params, enter, live } = review;
+    enter(controls[1], "67");
+    enter(controls[2], "6.3");
+    enter(controls[4], "-2.5");
+    page("voice");
+    controls[7].value = "1";
+    controls[7].dispatchEvent(new Event("change", { bubbles: true }));
+    enter(controls[8], "5800");
+    enter(controls[10], "-12");
+    enter(controls[11], "28");
+    if (readout(10) !== "-12 st") throw new Error("Oscillator interval lost.");
+    page("shape");
+    enter(controls[9], "45");
+    enter(controls[5], "610");
+    enter(controls[12], "31");
+    page("tone");
+    if (readout(13) !== "Off" || readout(14) !== "Off") throw new Error("Cut defaults missing.");
+    enter(controls[3], "6100");
+    enter(controls[13], "130");
+    enter(controls[14], "8100");
+    controls[6].click();
+    select();
+    if (document.activeElement !== controls[0] || !controls[0].offsetWidth) throw new Error("Mix focus not restored.");
+    const applied = live ? waitForWorkletState("texture-edit", 0.42) : null;
+    enter(controls[0], "42");
+    const expected = "0.42,0.67,6.3,6100,-2.5,610,1,1,5800,45,-12,0.28,0.31,130,8100";
+    if (DEFAULT_PARAMETERS.synthTextureReverb.join() !== expected) throw new Error("Texture settings lost.");
+    page(["voice", "shape", "tone"].find(name => params.has(name)) ?? "mix");
+    await finishRigAudioReview(review, applied, expected, 126, fields);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runStudioDelayRigReview() {
   testResult.hidden = false;
   try {
@@ -81810,6 +81882,8 @@ if (selftestMode === "practice-position") {
     defaults: "0.28,6.5,1,0.74,0.23,0.2,-1.5,-0.5,0", edits: ["39", "9.6", "1.25", "81", "0.38", "34", "-4.5", "2.5"],
     expected: "0.39,9.6,1.25,0.81,0.38,0.34,-4.5,2.5,1", dwellText: "1.25×",
   });
+} else if (selftestMode === "rig-texture") {
+  void runTextureRigReview();
 } else if (selftestMode === "rig-studio-delay") {
   void runStudioDelayRigReview();
 } else if (selftestMode === "rig-memory") {

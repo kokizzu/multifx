@@ -128,6 +128,10 @@ web-test-rig-small-hall: web-js-check
 web-test-rig-large-hall: web-js-check
 	$(PYTHON) scripts/web.py test-rig-large-hall
 
+.PHONY: web-test-rig-texture
+web-test-rig-texture: web-js-check
+	$(PYTHON) scripts/web.py test-rig-texture
+
 .PHONY: web-test-rig-studio-delay
 web-test-rig-studio-delay: web-js-check
 	$(PYTHON) scripts/web.py test-rig-studio-delay

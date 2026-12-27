@@ -1900,26 +1900,50 @@
           <p class="hint">Fender’s Tone Master Pro Model Guide v1.1.100 / Rev. A, printed p. 50, lists Studio Delay Mod Rate, Mod Depth, Mod Mode (Sine/Tri/Random/Triggered), Spillover, Tap Division, and repeat Low Cut/High Cut. Firmware v1.8.58 added a global Seamless Tap Tempo Delay option; current posted firmware is v1.8.87. This project’s Tap Tempo button uses a project-authored rolling median of up to four tapped intervals (20–300 BPM, 200–3,000 ms spacing); it is not a claim of Fender’s seamless behavior. Numeric modulation bounds/defaults, mode curves, tempo range/divisions, and filter response are not published. Project defaults are 0.8 Hz/0 ms (Sine), and Spillover Off. When enabled, bypass passes dry audio at unity while the stored repeats decay; new input is not added to the delay line. Tempo sync uses project choices of 20–300 BPM (default 120) and these 16 divisions (default Quarter). The 350 ms manual default is saved while sync is on and returns when sync is turned off. A newer Guide-H PDF appears in current downloads, but its revision and Studio Delay table remain unread. Off is the repeat-filter project default; its sliders use project-authored one-pole filters from 20 Hz to the sample-rate safety limit (0.45 × sample rate). These controls do not claim Fender DSP or sound parity.</p>
         </details>
       </div>
-      <div class="effect-parameter-group" aria-label="Synth Texture Reverb controls">
+      <div class="effect-parameter-group paged-editor" id="texture-editor" aria-label="Synth Texture Reverb controls">
         <h3>Synth Texture Reverb · project-authored</h3>
-        <p class="hint">Fender’s Tone Master Pro Model Guide H, printed p. 103, lists Decay, Synthesis, Mix, Waveform, Cutoff, Attack, Pitch, Modulation, Damping, Gate, High Cut, Low Cut, and Spillover for Cirrostratus Synthverb. The numeric ranges/defaults, waveform choices, modulation target/rate, pitch tracking, DSP, and sound remain unpublished. These project-authored controls only cover the documented roles; they do not claim Fender settings, algorithm, or sound parity. Envelope Release and Level are additional project controls.</p>
-        <div class="gain-controls">
-          <label class="mix-control"><span>Mix</span><output></output><input id="synth-texture-reverb-mix" type="range" min="0" max="100" step="1" value="25"></label>
-          <label class="mix-control"><span>Synthesis</span><output></output><input id="synth-texture-reverb-synthesis" type="range" min="0" max="100" step="1" value="45"></label>
-          <label class="mix-control"><span>Decay</span><output></output><input id="synth-texture-reverb-decay" type="range" min="0.2" max="12" step="0.1" value="4.5"></label>
-          <label class="mix-control"><span>Damping</span><output></output><input id="synth-texture-reverb-damping" type="range" min="500" max="18000" step="100" value="7200"></label>
-          <label class="mix-control"><span>Waveform · project choices</span><output></output><select id="synth-texture-reverb-waveform"><option value="0" selected>Sine</option><option value="1">Triangle</option><option value="2">Saw</option><option value="3">Square</option></select></label>
-          <label class="mix-control"><span>Synth Cutoff · project range</span><output></output><input id="synth-texture-reverb-cutoff" type="range" min="100" max="20000" step="100" value="20000"></label>
-          <label class="mix-control"><span>Attack · project range</span><output></output><input id="synth-texture-reverb-attack" type="range" min="0" max="2000" step="1" value="3"></label>
-          <label class="mix-control"><span>Pitch · fixed oscillator shift</span><output></output><input id="synth-texture-reverb-pitch" type="range" min="-24" max="24" step="1" value="0"></label>
-          <label class="mix-control"><span>Modulation Depth · fixed-rate project LFO</span><output></output><input id="synth-texture-reverb-modulation" type="range" min="0" max="100" step="1" value="0"></label>
-          <label class="mix-control"><span>Gate · project wet-tail control</span><output></output><input id="synth-texture-reverb-gate" type="range" min="0" max="100" step="1" value="0"></label>
-          <label class="mix-control"><span>Low Cut · 0 is Off</span><output></output><input id="synth-texture-reverb-low-cut" type="range" min="0" max="1000" step="10" value="0"></label>
-          <label class="mix-control"><span>High Cut · 0 is Off</span><output></output><input id="synth-texture-reverb-high-cut" type="range" min="0" max="20000" step="100" value="0"></label>
-          <label class="mix-control"><span>Level</span><output></output><input id="synth-texture-reverb-level" type="range" min="-24" max="12" step="0.5" value="0"></label>
-          <label class="mix-control"><span>Envelope Release</span><output></output><input id="synth-texture-reverb-release" type="range" min="20" max="2000" step="10" value="240"></label>
-          <label class="mix-control"><span>Tails on bypass</span><input id="synth-texture-reverb-spillover" type="checkbox"></label>
+        <div class="editor-pages" role="group" aria-label="Synth Texture Reverb parameters">
+          <button type="button" class="button" aria-controls="texture-mix" aria-pressed="true">Mix</button>
+          <button type="button" class="button" aria-controls="texture-voice" aria-pressed="false">Voice</button>
+          <button type="button" class="button" aria-controls="texture-shape" aria-pressed="false">Shape</button>
+          <button type="button" class="button" aria-controls="texture-tone" aria-pressed="false">Tone</button>
         </div>
+        <div id="texture-mix">
+          <div class="gain-controls">
+            <label class="mix-control"><span>Mix</span><output></output><input id="synth-texture-reverb-mix" type="range" min="0" max="100" step="1" value="25"></label>
+            <label class="mix-control"><span>Synthesis</span><output></output><input id="synth-texture-reverb-synthesis" type="range" min="0" max="100" step="1" value="45"></label>
+            <label class="mix-control"><span>Decay</span><output></output><input id="synth-texture-reverb-decay" type="range" min="0.2" max="12" step="0.1" value="4.5"></label>
+            <label class="mix-control"><span>Level</span><output></output><input id="synth-texture-reverb-level" type="range" min="-24" max="12" step="0.5" value="0"></label>
+          </div>
+        </div>
+        <div id="texture-voice" hidden>
+          <p class="hint">Pitch shifts fixed oscillators. It does not follow played notes. Modulation uses a fixed rate.</p>
+          <div class="gain-controls">
+            <label class="mix-control"><span>Waveform</span><select id="synth-texture-reverb-waveform"><option value="0" selected>Sine</option><option value="1">Triangle</option><option value="2">Saw</option><option value="3">Square</option></select></label>
+            <label class="mix-control"><span>Pitch</span><output></output><input id="synth-texture-reverb-pitch" type="range" min="-24" max="24" step="1" value="0"></label>
+            <label class="mix-control"><span>Synth Cutoff</span><output></output><input id="synth-texture-reverb-cutoff" type="range" min="100" max="20000" step="100" value="20000"></label>
+            <label class="mix-control"><span>Mod depth</span><output></output><input id="synth-texture-reverb-modulation" type="range" min="0" max="100" step="1" value="0"></label>
+          </div>
+        </div>
+        <div id="texture-shape" hidden>
+          <div class="gain-controls">
+            <label class="mix-control"><span>Attack</span><output></output><input id="synth-texture-reverb-attack" type="range" min="0" max="2000" step="1" value="3"></label>
+            <label class="mix-control"><span>Release</span><output></output><input id="synth-texture-reverb-release" type="range" min="20" max="2000" step="10" value="240"></label>
+            <label class="mix-control"><span>Tail gate</span><output></output><input id="synth-texture-reverb-gate" type="range" min="0" max="100" step="1" value="0"></label>
+          </div>
+        </div>
+        <div id="texture-tone" hidden>
+          <div class="gain-controls">
+            <label class="mix-control"><span>Damping</span><output></output><input id="synth-texture-reverb-damping" type="range" min="500" max="18000" step="100" value="7200"></label>
+            <label class="mix-control"><span>Low Cut · 0 is Off</span><output></output><input id="synth-texture-reverb-low-cut" type="range" min="0" max="1000" step="10" value="0"></label>
+            <label class="mix-control"><span>High Cut · 0 is Off</span><output></output><input id="synth-texture-reverb-high-cut" type="range" min="0" max="20000" step="100" value="0"></label>
+          </div>
+        </div>
+        <label class="slicer-sync" for="synth-texture-reverb-spillover"><input id="synth-texture-reverb-spillover" type="checkbox"> Tails on bypass</label>
+        <details>
+          <summary>Controls and model notes</summary>
+          <p class="hint">Fender’s Tone Master Pro Model Guide H, printed p. 103, lists Decay, Synthesis, Mix, Waveform, Cutoff, Attack, Pitch, Modulation, Damping, Gate, High Cut, Low Cut, and Spillover for Cirrostratus Synthverb. The numeric ranges/defaults, waveform choices, modulation target/rate, pitch tracking, DSP, and sound remain unpublished. These project-authored controls only cover the documented roles; they do not claim Fender settings, algorithm, or sound parity. Envelope Release and Level are additional project controls.</p>
+        </details>
       </div>
       <div class="effect-parameter-group" aria-label="Project-authored Drum Machine controls">
         <h3>Drum Machine · project-authored</h3>

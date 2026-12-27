@@ -6259,6 +6259,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.configureEuclideanDelay(message.value);
     } else if (message.type === "synth-texture-reverb" && this.ready) {
       this.configureSynthTextureReverb(message.value);
+      if (this.captureControl) {
+        this.port.postMessage({ type: "texture-edit", value: message.value[0],
+          settings: message.value, offset: this.captureOffset });
+      }
     } else if (message.type === "prime-drum-machine" && this.ready) {
       this.configurePrimeDrumMachine(message.value);
     } else if (message.type === "prime-drum-machine-control" && this.ready) {
