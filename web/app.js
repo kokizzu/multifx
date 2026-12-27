@@ -9953,14 +9953,15 @@ function currentPlaybackPosition() {
   const elapsed = activeSource && audioContext
     ? Math.max(0, audioContext.currentTime - playbackStartedAt)
     : 0;
-  let position = Math.max(0, Math.min(duration, playbackOffset + elapsed));
+  // Wrap the unbounded clock first. Clamping it to the file freezes later loops.
+  let position = Math.max(0, playbackOffset + elapsed);
   if (practiceLoopEnabled && hasValidPracticeLoop() &&
       position >= practiceLoopEndSeconds) {
     const loopLength = practiceLoopEndSeconds - practiceLoopStartSeconds;
     position = practiceLoopStartSeconds +
       ((position - practiceLoopStartSeconds) % loopLength);
   }
-  return position;
+  return Math.min(duration, position);
 }
 
 function updatePracticeLoopControls(statusKey = null) {
@@ -19044,6 +19045,7 @@ function stopSource(updateOffset) {
   if (activeSource && audioContext) {
     if (updateOffset && !activeMicrophoneStream) {
       playbackOffset = currentPlaybackPosition();
+      renderPlaybackTime(playbackOffset);
     }
     const source = activeSource;
     activeSource = null;
@@ -19939,6 +19941,7 @@ async function loadFile(file, testOptions = null) {
   if (sessionRecorder) await stopSessionRecording();
   stopSource(false);
   decodedAudio = null;
+  renderPlaybackTime(0);
   resetPracticeLoop();
   updateDeformerPracticeControls();
   playButton.disabled = true;
@@ -19960,6 +19963,7 @@ async function loadFile(file, testOptions = null) {
     }
     decodedAudio = audio;
     playbackOffset = 0;
+    renderPlaybackTime(0);
     fileDetails.textContent = `${audio.numberOfChannels} ch · ${audio.sampleRate} Hz · ${audio.duration.toFixed(2)} s`;
     updateFractalDiatonicHarmonizer();
     pendingProcessorOptions = testOptions;
@@ -20132,11 +20136,33 @@ async function loadCabinetIRFile(file, expectedSha256 = null) {
   }
 }
 
-function updateProgress() {
+const playbackClock = document.querySelector("#playback-clock");
+function renderPlaybackTime(seconds) {
+  const duration = decodedAudio?.duration || 0;
+  const track = progressFill.parentElement;
+  const looping = practiceLoopEnabled && hasValidPracticeLoop() && seconds >= practiceLoopStartSeconds;
+  const start = looping ? practiceLoopStartSeconds : 0;
+  const end = looping ? practiceLoopEndSeconds : duration;
+  const ratio = end > start ? (seconds - start) / (end - start) : 0;
+  progressFill.style.width = (100 * Math.min(1, Math.max(0, ratio))) + "%";
+  track.classList.toggle("loop-position", looping);
+  playbackClock.hidden = !duration;
+  const text = (looping ? "A–B · " : "") + seconds.toFixed(2) + " / " + duration.toFixed(2) + " s";
+  playbackClock.textContent = text;
+  track.setAttribute("aria-valuemin", String(start));
+  track.setAttribute("aria-valuemax", String(end || 1));
+  track.setAttribute("aria-valuenow", String(Math.min(end, Math.max(start, seconds))));
+  track.setAttribute("aria-valuetext", text);
+}
+
+let lastProgressPaint = -Infinity;
+function updateProgress(timestamp) {
   if (!audioContext || !decodedAudio || !activeSource) return;
-  const seconds = currentPlaybackPosition();
-  const ratio = decodedAudio.duration > 0 ? Math.max(0, Math.min(1, seconds / decodedAudio.duration)) : 0;
-  progressFill.style.width = `${ratio * 100}%`;
+  // Bound clock and accessibility-tree updates independently of display refresh.
+  if (timestamp - lastProgressPaint >= 50) {
+    lastProgressPaint = timestamp;
+    renderPlaybackTime(currentPlaybackPosition());
+  }
   progressTimer = requestAnimationFrame(updateProgress);
 }
 
@@ -20213,7 +20239,7 @@ async function startPlayback({
     updateNamControls();
     playbackOffset = 0;
     stopButton.disabled = true;
-    progressFill.style.width = "100%";
+    renderPlaybackTime(decodedAudio.duration);
     setAudioStatus("Playback finished", "ready");
   };
   const sourceStartAt = alignSourceStartOnQuantum
@@ -20226,6 +20252,7 @@ async function startPlayback({
   stopButton.disabled = false;
   updatePracticeLoopControls();
   setAudioStatus("Playing processed chain", "ready");
+  lastProgressPaint = -Infinity;
   if (progressTimer) cancelAnimationFrame(progressTimer);
   progressTimer = requestAnimationFrame(updateProgress);
 }
@@ -20631,6 +20658,7 @@ practiceLoopToggleButton.addEventListener("click", () => {
       (playbackOffset < practiceLoopStartSeconds || playbackOffset >= practiceLoopEndSeconds)) {
     playbackOffset = practiceLoopStartSeconds;
   }
+  renderPlaybackTime(playbackOffset);
   updatePracticeLoopControls();
 });
 
@@ -20754,7 +20782,7 @@ stopButton.addEventListener("click", () => {
 rewindButton.addEventListener("click", () => {
   stopSource(false);
   playbackOffset = 0;
-  progressFill.style.width = "0%";
+  renderPlaybackTime(0);
   if (decodedAudio) setAudioStatus("Rewound", "ready");
   updatePracticeLoopControls();
 });
@@ -69123,6 +69151,62 @@ async function runEuclideanDelayBrowserSmokeTest(
   }
 }
 
+async function runPracticePositionReview() {
+  testResult.hidden = false;
+  try {
+    const response = await fetch("/testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav");
+    if (!response.ok) throw new Error("Missing guitar fixture.");
+    const file = new File([await response.arrayBuffer()], "practice.wav");
+    await loadFile(file);
+    await startPlayback();
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    await wait(180);
+    practiceLoopMarkAButton.click();
+    await wait(540);
+    practiceLoopMarkBButton.click();
+    stopButton.click();
+    practiceLoopToggleButton.click();
+    await startPlayback();
+    if (!activeSource.loop || !hasValidPracticeLoop()) throw new Error("A–B loop inactive.");
+    // Advance only the display clock to exercise a long session with a short fixture.
+    const start = playbackStartedAt;
+    playbackStartedAt -= decodedAudio.duration + 1;
+    const first = currentPlaybackPosition();
+    await wait(150);
+    const second = currentPlaybackPosition();
+    playbackStartedAt = start;
+    if (first === second || second < practiceLoopStartSeconds || second >= practiceLoopEndSeconds) {
+      throw new Error("Loop position froze after the file duration.");
+    }
+    await wait(200);
+    const meter = document.querySelector(".progress-track");
+    if (meter.getAttribute("role") !== "progressbar" || !meter.getAttribute("aria-valuetext") ||
+        !Number(meter.getAttribute("aria-valuenow"))) throw new Error("Missing live playback position.");
+    const shown = Number(meter.getAttribute("aria-valuenow"));
+    const fraction = (shown - practiceLoopStartSeconds) / (practiceLoopEndSeconds - practiceLoopStartSeconds);
+    if (Math.abs(parseFloat(progressFill.style.width) / 100 - fraction) > .001 ||
+        !playbackClock.textContent.startsWith("A–B") || playbackClock.parentElement.scrollWidth > playbackClock.parentElement.clientWidth + 1) {
+      throw new Error("Loop progress not scaled to the phrase or clock clipped.");
+    }
+    if (new URLSearchParams(location.search).has("review")) {
+      stopButton.click();
+      if (Math.abs(Number(meter.getAttribute("aria-valuenow")) - playbackOffset) > .011) throw new Error("Stop position stale.");
+      practiceLoopToggleButton.click();
+      if (Number(meter.getAttribute("aria-valuemax")) !== decodedAudio.duration) throw new Error("File scale not restored.");
+      rewindButton.click();
+      if (Number(meter.getAttribute("aria-valuenow")) !== 0) throw new Error("Rewind position stale.");
+      await loadFile(file);
+      if (practiceLoopEnabled || progressFill.style.width !== "0%") throw new Error("File reset failed.");
+    }
+    testResult.textContent = JSON.stringify({ first, second });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    stopSource(false);
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runPracticeLoopBrowserSelfTest() {
   testResult.hidden = false;
   testResult.dataset.status = "running";
@@ -79213,7 +79297,9 @@ async function runUIWorkspaceBrowserSelfTest() {
 }
 
 const selftestMode = new URLSearchParams(location.search).get("selftest");
-if (selftestMode === "practice-loop") {
+if (selftestMode === "practice-position") {
+  void runPracticePositionReview();
+} else if (selftestMode === "practice-loop") {
   void runPracticeLoopBrowserSelfTest();
 } else if (selftestMode === "scene-mapping") {
   void runSceneMappingReview();

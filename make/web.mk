@@ -72,6 +72,10 @@ web-smoke-browser:
 	$(PYTHON) scripts/web.py test
 
 # Exercise A–B practice looping in the existing local-audio browser player.
+.PHONY: web-test-practice-position
+web-test-practice-position: web-js-check
+	$(PYTHON) scripts/web.py test-practice-position
+
 .PHONY: web-test-practice-loop web-smoke-practice-loop
 web-test-practice-loop: web-build
 	$(PYTHON) scripts/web.py test-practice-loop

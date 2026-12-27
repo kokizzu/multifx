@@ -1326,6 +1326,8 @@ def capture_ui_review(url: str, output: Path, width: int, height: int,
         command = [
             chrome, "--headless=new", "--no-first-run", "--no-default-browser-check",
             "--no-sandbox", "--disable-dev-shm-usage", "--hide-scrollbars",
+            *(["--mute-audio", "--autoplay-policy=no-user-gesture-required"]
+              if parsed.query == "selftest=practice-position" else []),
             "--remote-debugging-port=0",
             f"--user-data-dir={profile}", f"--window-size={width},{height}",
             "about:blank",
@@ -4957,6 +4959,7 @@ def main() -> None:
         "capture-ui-review",
         "test-practice-loop", "test-ui-workspace", "test-active-rig-switch",
         "test-preset-navigation", "test-scene-switches", "test-scene-performance", "test-scene-mapping",
+        "test-practice-position",
         "serve-deformer", "test-deformer-practice",
         "test-guitar-graphic-eq",
         "test-jam-fretboard",
@@ -5141,7 +5144,8 @@ def main() -> None:
         practice_loop_browser_test()
     elif action == "test-ui-workspace":
         ui_workspace_browser_test()
-    elif action in ("test-active-rig-switch", "test-scene-switches", "test-scene-performance", "test-scene-mapping"):
+    elif action in ("test-active-rig-switch", "test-scene-switches", "test-scene-performance",
+                    "test-scene-mapping", "test-practice-position"):
         switch_browser_test(action.removeprefix("test-"))
     elif action == "test-preset-navigation":
         preset_navigation_browser_test()

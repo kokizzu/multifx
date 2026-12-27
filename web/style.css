@@ -116,7 +116,9 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .project-tempo-control output { color: #8fe2cb; text-align: right; font-variant-numeric: tabular-nums; }
 .project-tempo-control input { grid-column: 1 / -1; width: min(220px, 56vw); }
 .project-tempo-control > output { max-width: 330px; color: #aeb9c6; font-size: 0.68rem; line-height: 1.35; }
-.progress-track { height: 4px; margin-top: 16px; overflow: hidden; border-radius: 8px; background: #2b3542; }
+.playback-position { display: flex; gap: 12px; align-items: center; margin-top: 16px; }
+#playback-clock { font-size: .9rem; font-variant-numeric: tabular-nums; color: #8fe2cb; }
+.progress-track { flex: 1; height: 6px; overflow: hidden; border-radius: 8px; background: #2b3542; }
 .progress-track span { display: block; width: 0; height: 100%; border-radius: inherit; background: #6ad7bd; transition: width 80ms linear; }
 .practice-loop-panel { margin-top: 18px; padding: 14px; border: 1px solid #293442; border-radius: 12px; background: #111821; }
 .advanced-audio-panel { margin-top: 12px; padding: 12px 14px; border: 1px solid #293442; border-radius: 12px; background: #141b24; }
@@ -126,6 +128,10 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .advanced-audio-panel .transport:first-of-type { margin-top: 0; }
 .advanced-audio-panel .hint { max-width: 100ch; }
 .deformer-details .deformer-practice-panel { margin-top: 0; padding: 4px 0 0; border: 0; background: transparent; }
+.progress-track.loop-position span { transition: none; }
+#practice-loop-status { max-width: 100%; color: #8fe2cb; }
+#practice-loop-toggle[aria-pressed=true] { opacity: 1; background: #173831; border-color: #6ad7bd; color: #8fe2cb; }
+#output-route-help { scroll-margin-top: 68px; }
 .practice-loop-panel .section-heading { margin-bottom: 0; }
 .practice-loop-panel h3 { margin: 0; color: #e7edf4; font-size: 0.94rem; }
 .practice-loop-panel .status { max-width: 58%; overflow-wrap: anywhere; text-align: right; font-variant-numeric: tabular-nums; }
@@ -475,7 +481,13 @@ code { padding: 2px 5px; border-radius: 5px; background: #222b38; color: #d7e2ee
 
 @media (max-width: 360px) {
   .workspace-nav a { padding-inline: 4px; font-size: .72rem; }
+}
+
+@media (max-width: 480px) {
   .source-panel > .transport { display: grid; grid-template-columns: 1fr 1fr; }
+  #practice-loop-status { text-align: left; }
+  .practice-loop-panel:has(#practice-loop-status) .section-heading { gap: 8px; }
+  .practice-loop-panel:has(#practice-loop-status) .button { width: 100%; }
   #play-button, #panic-mute { grid-column: 1 / -1; }
 }
 

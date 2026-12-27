@@ -56,7 +56,10 @@
         <button id="rewind-button" class="button" type="button" disabled data-locale-key="audio.source.rewind">Rewind</button>
         <button id="panic-mute" class="button button-danger" type="button" aria-pressed="false" data-locale-key="audio.source.panicMute">Panic mute</button>
       </div>
-      <div class="progress-track" aria-label="Playback progress" data-locale-aria-label="audio.source.progress"><span id="progress-fill"></span></div>
+      <div class="playback-position">
+        <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuenow="0" aria-label="Playback progress" data-locale-aria-label="audio.source.progress"><span id="progress-fill"></span></div>
+        <span id="playback-clock" aria-hidden="true" hidden></span>
+      </div>
       <section class="practice-loop-panel" aria-labelledby="practice-loop-title">
         <div class="section-heading">
           <div>
