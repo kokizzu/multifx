@@ -455,7 +455,7 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .delay-editor .mix-control:has(select) { grid-template-columns: minmax(0, 1fr); }
 .delay-editor select { padding: 0 6px; }
 #poly-pitch-editor [hidden] { display: none; }
-:is(#room-editor, #hall-editor, #plate-editor, #spring-editor, #filtered-editor, #sweep-editor, #dimension-editor, #triple-editor, #fourband-editor, #diatonic-editor, #arp-editor, #mono-editor, #note-editor, #grain-editor, #pitch-feedback-editor, #sustain-editor, #shimmer-editor, #convolution-editor, #five-eq-editor, #phrase-editor, #enhancer-editor, #resonant-delay-editor, #harmonic-editor, #autoswell-editor) .gain-controls { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+:is(#room-editor, #hall-editor, #plate-editor, #spring-editor, #filtered-editor, #sweep-editor, #dimension-editor, #triple-editor, #fourband-editor, #diatonic-editor, #arp-editor, #mono-editor, #note-editor, #grain-editor, #pitch-feedback-editor, #sustain-editor, #shimmer-editor, #convolution-editor, #five-eq-editor, :is(#phrase-editor, #shuffle-editor), #enhancer-editor, #resonant-delay-editor, #harmonic-editor, #autoswell-editor, #shuffle-editor) .gain-controls { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
 :is(#harmonic-editor, #autoswell-editor) .mix-control:has(select) { grid-template-columns: auto minmax(0, 1fr); align-items: center; }
 :is(#harmonic-editor, #autoswell-editor) select { grid-column: 2; grid-row: 1; padding-inline: 6px; }
 #harmonic-effective, #autoswell-effective { color: #87e6ce; margin: 8px 0; }
@@ -466,17 +466,20 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 #enhancer-editor select { grid-column: 2; grid-row: 1; padding-inline: 6px; }
 #enhancer-editor .mix-control:has(select) output { display: none; }
 #enhancer-routing { color: #87e6ce; margin: 8px 0; }
-#phrase-editor .phrase-pads { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 105px), 1fr)); gap: 6px; margin: 8px 0 14px; }
-#phrase-editor .button, #phrase-editor select { min-height: 44px; min-width: 0; white-space: normal; }
-#phrase-editor .phrase-pads button { min-height: 52px; padding: 6px; }
-#phrase-editor [data-looper-command="0"] { color: #ffaeae; border-color: #c96767; }
-#phrase-editor .phrase-pads .is-current { color: #071c18; background: #6ad7bd; }
-#phrase-editor .phrase-pads [data-looper-command="0"].is-current { background: #ffaeae; }
-#phrase-editor .editor-pages button { min-width: 44px; padding: 0; font-size: .79rem; }
+:is(#phrase-editor, #shuffle-editor) .phrase-pads { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 105px), 1fr)); gap: 6px; margin: 8px 0 14px; }
+:is(#phrase-editor, #shuffle-editor) .button, :is(#phrase-editor, #shuffle-editor) select { min-height: 44px; min-width: 0; white-space: normal; }
+:is(#phrase-editor, #shuffle-editor) .phrase-pads button { min-height: 52px; padding: 6px; }
+:is(#phrase-editor, #shuffle-editor) :is([data-looper-command="0"], [data-shuffling-looper-command="0"]) { color: #ffaeae; border-color: #c96767; }
+:is(#phrase-editor, #shuffle-editor) .phrase-pads .is-current { color: #071c18; background: #6ad7bd; }
+:is(#phrase-editor, #shuffle-editor) .phrase-pads :is([data-looper-command="0"], [data-shuffling-looper-command="0"]).is-current { background: #ffaeae; }
+:is(#phrase-editor, #shuffle-editor) .editor-pages button { min-width: 44px; padding: 0; font-size: .79rem; }
+#shuffle-editor .editor-pages button { min-height: 44px; border-radius: 8px; border: 1px solid #41536a; }
+#shuffle-editor .editor-pages button[aria-pressed="false"] { background: #202b39; color: #e7edf4; }
+#shuffle-editor summary { min-height: 44px; line-height: 1.5; cursor: pointer; }
 #phrase-editor label:has(input[type="checkbox"]) { display: flex; gap: 8px; align-items: center; cursor: pointer; }
 #phrase-editor input[type="checkbox"] { width: 24px; flex-shrink: 0; }
-#phrase-editor .mix-control:has(select) { grid-template-columns: minmax(0, 1fr); }
-#phrase-editor #looper-status { color: #87e6ce; font-size: 1rem; font-weight: 700; }
+:is(#phrase-editor, #shuffle-editor) .mix-control:has(select) { grid-template-columns: minmax(0, 1fr); }
+:is(#phrase-editor, #shuffle-editor) :is(#looper-status, #shuffling-looper-status) { color: #87e6ce; font-size: 1rem; font-weight: 700; }
 #phrase-guide { margin: 4px 0; }
 #phrase-editor #phrase-edit, #phrase-slots .transport { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 #phrase-editor #phrase-edit[hidden] { display: none; }

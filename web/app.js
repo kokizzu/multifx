@@ -16330,7 +16330,8 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="61"]') ? "#enhancer-editor" :
     row?.querySelector('input[data-effect="62"]') ? "#resonant-delay-editor" :
     row?.querySelector('input[data-effect="63"]') ? "#harmonic-editor" :
-    row?.querySelector('input[data-effect="64"]') ? "#autoswell-editor" : null;
+    row?.querySelector('input[data-effect="64"]') ? "#autoswell-editor" :
+    row?.querySelector('input[data-effect="65"]') ? "#shuffle-editor" : null;
   if (pagedEditor) {
     for (const control of document.querySelector(pagedEditor).querySelectorAll("select, input[type=range]")) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -16748,6 +16749,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 58) showSlicerPage(document.querySelector("#convolution-editor .editor-pages button"));
   if (effectIndex === 59) showSlicerPage(document.querySelector("#five-eq-editor .editor-pages button"));
   if (effectIndex === 60) showSlicerPage(document.querySelector("#phrase-editor .editor-pages button"));
+  if (effectIndex === 65) showSlicerPage(document.querySelector("#shuffle-editor .editor-pages button"));
   if (effectIndex === 22) {
     showSlicerPage(document.querySelector("#poly-pitch-editor .editor-pages button"));
     syncPolyPitchEditor();
@@ -16772,6 +16774,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   }
   const parameterControl = firstVisibleEffectParameterControl(row);
   const focusTarget = effectIndex === 60 ? document.querySelector('[data-looper-command="0"]') :
+    effectIndex === 65 ? document.querySelector('[data-shuffling-looper-command="0"]') :
     parameterControl ?? row.querySelector("input[data-effect]");
   for (let parent = focusTarget?.parentElement; parent; parent = parent.parentElement) {
     if (parent instanceof HTMLDetailsElement) parent.open = true;
@@ -17160,7 +17163,7 @@ function renderDeluxeLooperStatus(message) {
   scheduleDeluxeLooperStatusPoll(state);
 }
 
-function updateShufflingLooperOptions() {
+function updateShufflingLooperOptions(event) {
   const cutFrequency = (control) => {
     let hz = Number(control.value);
     if (hz > 0 && hz < 20) hz = 20;
@@ -17184,7 +17187,12 @@ function updateShufflingLooperOptions() {
     Number(shufflingLooperQuantize.value),
     Number(shufflingLooperTempoBpm.value),
   ];
+  const changed = values.some((value, index) => value !== DEFAULT_PARAMETERS.shufflingLooper[index]);
   DEFAULT_PARAMETERS.shufflingLooper = values;
+  for (const control of shufflingLooperControls) {
+    const field = activeRigExactValueControls.get(control);
+    if (field) syncActiveRigExactValueEditor(control, field);
+  }
   shufflingLooperSlices.parentElement.querySelector("output").value =
     `${values[0]} slices`;
   shufflingLooperSequenceLength.parentElement.querySelector("output").value =
@@ -17205,7 +17213,7 @@ function updateShufflingLooperOptions() {
     `${values[12] > 0 ? "+" : ""}${values[12]} semitones`;
   shufflingLooperTempoBpm.parentElement.querySelector("output").value =
     `${values[14]} BPM`;
-  if (workletNode) {
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "shuffling-looper-options", value: values });
   }
 }
@@ -19427,6 +19435,17 @@ function renderShufflingLooperStatus(message) {
   shufflingLooperStatus.dataset.state = String(message.state);
   shufflingLooperOneSwitchState = Number(message.state) || 0;
   shufflingLooperOneSwitchFrames = frames;
+  const current = [3, 0, 2, 0, 1][message.state];
+  for (const pad of document.querySelectorAll("#shuffle-editor .phrase-pads button")) {
+    pad.classList.toggle("is-current", Number(pad.dataset.shufflingLooperCommand) === current);
+  }
+  document.getElementById("shuffle-guide").textContent = [
+    frames ? "Play resumes the loop. Record replaces it. Clear erases it." : "Record a temporary loop. It won’t be saved in your preset.",
+    "Choose Finish + play to hear the slices.",
+    "Randomize reshuffles the steps. Record replaces the loop.",
+    "Recording starts on the next beat.",
+    "Recording ends on the next beat.",
+  ][message.state] || state;
   if (shufflingLooperOneSwitchState === 0) {
     shufflingLooperOneSwitchButton.textContent = frames > 0
       ? "Shuffling Looper · Play"
@@ -71253,7 +71272,7 @@ async function runBrowserSelfTest() {
      const taperValues = [...autoSwellDelayTaper.options]
        .map((option) => option.value).join(",");
      const autoSwellHint = document.querySelector(
-       '.effect-parameter-group[aria-label="Auto-Swell Delay controls"] .hint',
+       "#autoswell-reference",
      ).textContent;
      if (autoSwellDelayDefaults.join(",") !==
            "350,0.25,0.25,0,4,120,300,0.15,0.7,-36,1,0,0" ||
@@ -71332,7 +71351,7 @@ async function runBrowserSelfTest() {
         [shufflingLooperTempoBpm, "40", "300"],
       ];
       const shufflingLooperHint = document.querySelector(
-        '.effect-parameter-group[aria-label="Shuffling Looper controls"] .hint',
+        "#shuffle-reference",
       ).textContent;
       const shufflingLooperOneSwitchButton = document.querySelector(
         "#shuffling-looper-one-switch",
@@ -71350,7 +71369,7 @@ async function runBrowserSelfTest() {
           !shufflingLooperHint.includes("manual landing page identifies firmware v1.4.1 / Rev. E") ||
           !shufflingLooperHint.includes("looper subpage still displays a Rev D header") ||
           !shufflingLooperHint.includes("Numeric bounds/defaults") ||
-          !shufflingLooperHint.includes("one-switch profile below uses project-authored tap timings") ||
+          !shufflingLooperHint.includes("one-switch profile above uses project-authored tap timings") ||
           !shufflingLooperHint.includes("no Line 6 code, control, or sound parity") ||
           !shufflingLooperOneSwitchButton?.hasAttribute("aria-describedby") ||
           shufflingLooperOneSwitchButton.getAttribute("aria-describedby") !==
@@ -80660,6 +80679,124 @@ async function runEnhancerRigReview() {
   }
 }
 
+async function checkLoopAudio({ counts, inputCounts, samples, dry }, changed, length) {
+  const end = Atomics.load(counts, 0) + length;
+  await waitForCapture(counts, end);
+  await waitForCapture(inputCounts, end);
+  let peak = 0;
+  for (let i = end - length; i < end; i += 256) {
+    let power = 0;
+    for (let j = i; j < i + 256; j++) {
+      power += samples[j] ** 2;
+      if (j >= end - 8192) peak = Math.max(peak, Math.abs(samples[j] - dry[j]));
+    }
+    if (!(power > 0 && Number.isFinite(power))) throw new Error("Silent or invalid loop block.");
+  }
+  if (changed ? !(peak > 1e-5) : !(peak < 1e-6)) throw new Error("Loop residual " + peak);
+  return peak;
+}
+
+async function runShuffleRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="loop"] input[data-effect="65"]');
+    if (!box || box.checked || DEFAULT_PARAMETERS.shufflingLooper.join() !== "8,8,0.5,0,0,0,0,0,0.7,0,0,-12,12,0,120") {
+      throw new Error("Unexpected Shuffling Looper defaults.");
+    }
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="65"]').click();
+    const button = id => rigEditor.querySelector('[data-shuffling-looper-command="' + id + '"]');
+    if (!rigEditor.contains(shufflingLooperStatus) || document.activeElement !== button(0)) throw new Error("Missing shuffle Record.");
+    if (!rigEditor.querySelector("#shuffle-reference").textContent.includes("one-switch profile above uses project-authored tap timings") ||
+        !document.getElementById("autoswell-reference").textContent.includes("Model Guide v1.1.100")) throw new Error("Missing effect references.");
+    const review = await startIsolatedRigReview(box);
+    const { live, field, enter, params } = review;
+    const fields = shufflingLooperControls.filter(control => control.type === "range").map(field);
+    const page = name => {
+      rigEditor.querySelector('[aria-controls="shuffle-' + name + '"]').click();
+      if (fields.length !== 14 || fields.some(input => !input || (input.offsetWidth && input.offsetHeight < 44)) ||
+          rigEditor.scrollWidth > rigEditor.clientWidth + 1 || [0,1,2,3,4,5].some(id => button(id).offsetHeight < 44)) {
+        throw new Error("Shuffle layout " + name);
+      }
+    };
+    page("take");
+    enter(shufflingLooperTempoBpm, "108");
+    page("mix");
+    enter(shufflingLooperPlayback, "75");
+    enter(shufflingLooperLowCut, "5");
+    enter(shufflingLooperHighCut, "8500");
+    if (field(shufflingLooperLowCut).value !== "20") throw new Error("Cut clamp stale.");
+    page("pitch");
+    enter(shufflingLooperPitchProbability, "35");
+    enter(shufflingLooperInterval1, "-7");
+    enter(shufflingLooperInterval2, "5");
+    page("chance");
+    enter(shufflingLooperReverseProbability, "20");
+    enter(shufflingLooperRepeatProbability, "30");
+    enter(shufflingLooperSequenceDrift, "10");
+    page("slice");
+    enter(shufflingLooperSlices, "6");
+    enter(shufflingLooperSequenceLength, "12");
+    enter(shufflingLooperShuffle, "65");
+    enter(shufflingLooperSmoothing, "15");
+    if (DEFAULT_PARAMETERS.shufflingLooper.join() !== "6,12,0.65,0.35,0.2,0.3,0.15,0.1,0.75,20,8500,-7,5,0,108") throw new Error("Shuffle parameters.");
+    const metrics = {};
+    if (live) {
+      const command = async (id, state) => {
+        const status = new Promise((resolve, reject) => {
+          const receive = ({ data }) => {
+            if (data?.type !== "shuffling-looper-status" || data.accepted === undefined) return;
+            clearTimeout(timeout);
+            review.node.port.removeEventListener("message", receive);
+            resolve(data);
+          };
+          const timeout = setTimeout(() => {
+            review.node.port.removeEventListener("message", receive);
+            reject(new Error("Missing shuffle response " + id));
+          }, 3000);
+          review.node.port.addEventListener("message", receive);
+        });
+        button(id).click();
+        const reply = await status;
+        if (!reply.accepted || reply.state !== state || !button([3,0,2][state]).classList.contains("is-current")) {
+          throw new Error("Shuffle command " + id + ": " + shufflingLooperStatus.value);
+        }
+        return reply;
+      };
+      await command(0, 1);
+      metrics.monitor = await checkLoopAudio(review, false, 48000);
+      const take = await command(1, 2);
+      if (take.frames < 24000 || take.steps !== 12) throw new Error("Unexpected slice capture " + shufflingLooperStatus.value);
+      metrics.frames = take.frames;
+      metrics.bytes = take.effectMemoryBytes;
+      const start = Atomics.load(stats, 0);
+      metrics.play = await checkLoopAudio(review, true, 48000);
+      await command(4, 2);
+      metrics.randomized = await checkLoopAudio(review, true, 48000);
+      const load = readLoadWindow(start);
+      metrics.wet = { callbacks: load.count, averagePercent: load.sums[65] / load.count, peakPercent: load.peaks[65] };
+      await command(3, 0);
+      metrics.stop = await checkLoopAudio(review, false, 16384);
+      await command(2, 2);
+      await checkLoopAudio(review, true, 16384);
+      await command(3, 0);
+      if ((await command(5, 0)).frames !== 0) throw new Error("Shuffle clear failed.");
+      metrics.bypass = await checkRigLiveBypass(review, 65);
+      if (activeSource !== review.source || workletNode !== review.node) throw new Error("Shuffle restarted source.");
+      stopButton.click();
+      if (fields.some(input => !input.hidden)) throw new Error("Shuffle fields still visible.");
+    } else {
+      for (const name of ["chance", "pitch", "mix", "take"]) if (params.has(name)) page(name);
+    }
+    testResult.textContent = JSON.stringify(metrics);
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runPhraseRigReview() {
   testResult.hidden = false;
   try {
@@ -80722,22 +80859,7 @@ async function runPhraseRigReview() {
         }
         return status;
       };
-      const check = async (changed, length) => {
-        const end = Atomics.load(counts, 0) + length;
-        await waitForCapture(counts, end);
-        await waitForCapture(inputCounts, end);
-        let peak = 0;
-        for (let i = end - length; i < end; i += 256) {
-          let power = 0;
-          for (let j = i; j < i + 256; j++) {
-            power += samples[j] ** 2;
-            if (j >= end - 8192) peak = Math.max(peak, Math.abs(samples[j] - dry[j]));
-          }
-          if (!(power > 0 && Number.isFinite(power))) throw new Error("Silent or invalid loop block.");
-        }
-        if (changed ? !(peak > 1e-5) : !(peak < 1e-6)) throw new Error("Loop residual " + peak);
-        return peak;
-      };
+      const check = (changed, length) => checkLoopAudio(review, changed, length);
       await command(0, 1);
       await check(false, 48000);
       const take = await command(3, 0);
@@ -85995,6 +86117,8 @@ if (selftestMode === "practice-position") {
   });
 } else if (selftestMode === "rig-high-gain") {
   void runHighGainRigReview();
+} else if (selftestMode === "rig-shuffle") {
+  void runShuffleRigReview();
 } else if (selftestMode === "rig-autoswell") {
   void runAutoSwellDelayRigReview();
 } else if (selftestMode === "rig-harmonic") {
