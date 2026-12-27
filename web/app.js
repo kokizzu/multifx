@@ -8808,6 +8808,14 @@ const multiDelayControls = [
   multiDelayChorusMasterDepth, multiDelayBandpassMasterFrequency,
   multiDelayBandpassMasterQ, ...Object.values(multiDelayFilterLfoControls),
 ];
+// Repeated line and LFO controls need unique keys for exact-value fields.
+const multiDelayEditor = document.getElementById("md-editor");
+for (const control of multiDelayEditor.querySelectorAll("[data-control]")) {
+  const group = control.closest("[data-multi-delay-lfo], [data-multi-delay-line], details[id]");
+  const prefix = group.id || "md-lfo-" + group.dataset.multiDelayLfo;
+  control.id ||= prefix + "-" + control.dataset.control;
+  control.closest("label").htmlFor = control.id;
+}
 const primeBbdDelayMode = document.querySelector("#prime-bbd-delay-mode");
 const primeBbdDelayTimeMs = document.querySelector("#prime-bbd-delay-time-ms");
 const primeBbdDelayFeedback = document.querySelector("#prime-bbd-delay-feedback");
@@ -16337,7 +16345,8 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="68"]') ? "#mega-editor" :
     row?.querySelector('input[data-effect="69"]') ? "#deesser-editor" :
     row?.querySelector('input[data-effect="70"]') ? "#dual-editor" :
-    row?.querySelector('input[data-effect="71"]') ? "#vibe-editor" : null;
+    row?.querySelector('input[data-effect="71"]') ? "#vibe-editor" :
+    row?.querySelector('input[data-effect="72"]') ? "#md-editor" : null;
   if (pagedEditor) {
     for (const control of document.querySelector(pagedEditor).querySelectorAll("select, input[type=range]")) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -16758,6 +16767,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 65) showSlicerPage(document.querySelector("#shuffle-editor .editor-pages button"));
   if (effectIndex === 66) showSlicerPage(document.querySelector("#tentap-editor .editor-pages button"));
   if (effectIndex === 68) showSlicerPage(document.querySelector("#mega-editor .editor-pages button"));
+  if (effectIndex === 72) showSlicerPage(multiDelayEditor.querySelector(".editor-pages button"));
   if (effectIndex === 22) {
     showSlicerPage(document.querySelector("#poly-pitch-editor .editor-pages button"));
     syncPolyPitchEditor();
@@ -18981,7 +18991,57 @@ function updateVolumePanOptions() {
   }
 }
 
-function updateMultiDelayOptions() {
+function syncMultiDelayEditor(value, name, maximumMs) {
+  const series = value.topology === 1;
+  const scale = (value.topology >= 2 ? value.masterTime : 1) /
+    (value.topology === 5 ? value.motorSpeed : 1);
+  let total = 0, limited = false;
+  value.lines.forEach((line, i) => {
+    const requested = scale * (line.timeMode
+      ? 60000 * flangerDivisionBeats[line.division] / value.tempoBpm : line.timeMs);
+    const ms = Math.max(1, Math.min(maximumMs, requested));
+    limited ||= ms !== requested;
+    total = series ? total + ms : ms;
+    const button = multiDelayEditor.querySelector('[aria-controls="md-' + (i+1) + '"]');
+    button.dataset.ms = String(Number(total.toFixed(1)));
+    const caption = (i + 1) + "\n" + button.dataset.ms + " ms";
+    if (button.textContent !== caption) {
+      button.textContent = caption;
+      button.setAttribute("aria-label", "Line " + (i+1) + ", " + button.dataset.ms + " milliseconds");
+    }
+    const controls = multiDelayLineControls[i];
+    controls.division.disabled = !line.timeMode;
+    const advanced = controls.chorusRateHz.closest("details");
+    advanced.hidden = ![controls.chorusRateHz, controls.combTimeMs, controls.bandpassQ, controls.ringModMix].some(c => !c.disabled);
+  });
+  const mix = Math.max(0, Math.min(100, Math.round(100 * (value.mix +
+    (value.globalMixEnabled ? value.globalMixOffset : 0)))));
+  const muted = !mix || (value.topology !== 2 && value.lines.every(line => !line.level));
+  const state = muted ? (value.killDry || mix === 100 ? "Silent · Check Mix, Kill Dry and line levels" : "Dry only")
+    : mix + "% wet" + (value.killDry ? " · Kill Dry" : "");
+  document.getElementById("md-status").textContent = name + " · " + state +
+    (limited ? " · Time limit applied" : "") + (series ? " · Cumulative times" : "");
+  multiDelayEchoDriveDb.disabled = !value.echoDrive.enabled;
+  for (const control of multiDelayControls) {
+    const label = control.closest("label");
+    if (label.hidden !== control.disabled) label.hidden = control.disabled;
+    const field = activeRigExactValueControls.get(control);
+    if (field && (field.max !== control.max || field.min !== control.min || field.value !== control.value)) {
+      syncActiveRigExactValueEditor(control, field);
+    }
+  }
+}
+
+let pendingMultiDelaySlider = null;
+function updateMultiDelayOptions(event) {
+  // Range edits emit input and then change. Keep standalone change events working.
+  const previous = pendingMultiDelaySlider;
+  pendingMultiDelaySlider = null;
+  if (event?.type === "change" && previous?.control === event.target &&
+      previous.value === event.target.value) return;
+  if (event?.type === "input") {
+    pendingMultiDelaySlider = { control: event.target, value: event.target.value };
+  }
   const sampleRate = audioContext?.sampleRate || 48000;
   const topology = Number(multiDelayTopology.value);
   const maximumMasterFeedbackPercent = topology >= 3 ? 200 : 90;
@@ -19394,6 +19454,7 @@ function updateMultiDelayOptions() {
   });
   multiDelayTimeLimit.textContent =
     `Effective time ceiling at ${sampleRate} Hz: ${maximumDelayMs} ms (four fixed mono delay lines; 2,000 ms per line maximum).`;
+  syncMultiDelayEditor(value, topologyName, maximumDelayMs);
   if (workletNode) workletNode.port.postMessage({ type: "multi-delay", value });
 }
 
@@ -81007,6 +81068,115 @@ async function runVibeRigReview() {
   }
 }
 
+async function runMultiDelayRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="delay"] input[data-effect="72"]');
+    if (!box || box.checked || multiDelayMix.value !== "25" || multiDelayKillDryEnabled.checked) throw new Error("Multi-Delay defaults.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="72"]').click();
+    if (!rigEditor.contains(multiDelayTopology) || document.activeElement !== multiDelayTopology) throw new Error("Missing inline Multi-Delay.");
+    const review = await startIsolatedRigReview(box);
+    const { live, field, params, enter, samples, dry, counts } = review;
+    const page = name => rigEditor.querySelector('[aria-controls="md-' + name + '"]');
+    const choose = (control, value) => {
+      if (!control.offsetWidth) throw new Error("Missing " + control.id);
+      control.value = String(value);
+      control.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const fields = multiDelayControls.filter(c => c.type === "range").map(field);
+    if (fields.some(f => !f) || new Set(fields.map(f => f.id)).size !== fields.length) throw new Error("Nonunique delay editors.");
+    const hint = document.getElementById("md-status");
+    const first = multiDelayLineControls[0];
+    const times = () => [1,2,3,4].map(n => page(n).dataset.ms).join();
+    if (times() !== "250,375,500,750") throw new Error("Wrong defaults.");
+    choose(multiDelayTopology, 1);
+    if (times() !== "250,625,1125,1875" || !multiDelaySeriesFeedback.offsetWidth) throw new Error("Series time.");
+    choose(multiDelayTopology, 2);
+    page(1).click();
+    if (first.level.offsetWidth || first.feedback.offsetWidth || !first.timeMs.offsetWidth) throw new Error("Diffusor line.");
+    page("route").click();
+    for (const type of [3,4,5]) {
+      choose(multiDelayTopology, type);
+      if (!multiDelayDiffusorMasterTime.offsetWidth) throw new Error("Missing master.");
+    }
+    enter(multiDelayMotorSpeed, "0.8");
+    enter(multiDelayDiffusorMasterTime, "200");
+    if (times() !== "625,937.5,1250,1875") throw new Error("Tape time " + times());
+    page(4).click();
+    const last = multiDelayLineControls[3];
+    choose(last.timeMode, 1);
+    if (last.timeMs.offsetWidth || !last.division.offsetWidth || page(4).dataset.ms !== "2000" ||
+        !hint.textContent.includes("limit")) throw new Error("Tempo limit.");
+    choose(last.timeMode, 0);
+    page("route").click();
+    choose(multiDelayTopology, 0);
+    page("mix").click();
+    enter(multiDelayMix, "0");
+    multiDelayKillDryEnabled.click();
+    if (!hint.textContent.includes("Silent")) throw new Error("No Kill Dry warning.");
+    multiDelayKillDryEnabled.click();
+    page("tone").click();
+    enter(multiDelayLowCut, "0");
+    page("mod").click();
+    if (!multiDelayChorusMasterRate.offsetWidth) throw new Error("Missing chorus.");
+    for (const [i,line] of multiDelayLineControls.entries()) {
+      page(i+1).click();
+      enter(line.timeMs, String(50 * (i+1)));
+      enter(line.pan, i % 2 ? "100" : "0");
+      enter(line.level, i < 2 ? "100" : "0");
+    }
+    page("mix").click();
+    let updates = 0;
+    const count = event => { if (event.data?.type === "multi-edit" && event.data.value === 0.5) updates++; };
+    if (live) review.node.port.addEventListener("message", count);
+    const applied = live ? waitForWorkletState("multi-edit", 0.5) : null;
+    enter(multiDelayMix, "50");
+    const metrics = { fields: fields.length };
+    const expected = "0,0.5,50,100,150,200";
+    if (live) {
+      const { offset } = await applied;
+      await checkRigRepeats(review, applied, metrics, 72, expected);
+      review.node.port.removeEventListener("message", count);
+      if (updates !== 1) throw new Error("Multi-Delay updates per edit: " + updates);
+      const rate = audioContext.sampleRate;
+      const alpha = -Math.expm1(-2 * Math.PI * 20000 / rate);
+      let error = 0, energy = 0;
+      for (const channel of [0, 1]) {
+        let low = 0;
+        for (let i = offset + 2*Math.round(rate * 0.15); i < offset + 96000; i += 2) {
+          const j = i - 2*Math.round(rate * (channel ? 0.1 : 0.05));
+          low += alpha * ((dry[j] + dry[j+1]) / 2 - low);
+          if (i < offset + rate * 0.4) continue;
+          error = Math.max(error, Math.abs(samples[i+channel] - 0.5*(dry[i+channel] + low)));
+          energy += low*low;
+        }
+      }
+      if (!(error < 1e-5 && energy > 0.01)) throw new Error("Panned taps " + JSON.stringify({error, energy}));
+      Object.assign(metrics, { error, rate, bytes: effectMemory[72], bypass: await checkRigLiveBypass(review, 72) });
+    } else if (params.has("series")) {
+      page("route").click();
+      choose(multiDelayTopology, 1);
+    } else if (params.has("tape")) {
+      page("route").click();
+      choose(multiDelayTopology, 5);
+      page(4).click();
+      choose(last.timeMode, 1);
+    } else if (params.has("line")) page(1).click();
+    else {
+      enter(multiDelayMix, "0");
+      multiDelayKillDryEnabled.click();
+    }
+    if (rigEditor.scrollWidth > rigEditor.clientWidth + 1) throw new Error("Multi-Delay overflow.");
+    await finishRigAudioReview(review, applied, expected, 72, fields, true);
+    testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -86884,6 +87054,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-multidelay") {
+  void runMultiDelayRigReview();
 } else if (selftestMode === "rig-vibe") {
   void runVibeRigReview();
 } else if (selftestMode === "rig-dual") {

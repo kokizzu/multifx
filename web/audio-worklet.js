@@ -6122,6 +6122,11 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.configureUniVerseVibe(message.value);
     } else if (message.type === "multi-delay" && this.ready) {
       configureMultiDelay(this.module, this.chain, message.value);
+      if (this.captureControl) {
+        const { topology, mix, lines } = message.value;
+        this.port.postMessage({ type: "multi-edit", value: mix, offset: this.captureOffset,
+          settings: [topology, mix, ...lines.map(line => line.timeMs)] });
+      }
     } else if (message.type === "prime-bbd-delay" && this.ready) {
       configurePrimeBbdDelay(this.module, this.chain, message.value);
       if (typeof message.captureToken === "string") {
