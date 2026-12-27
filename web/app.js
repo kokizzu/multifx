@@ -16362,7 +16362,8 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="92"]') ? "#sfd-editor" :
     row?.querySelector('input[data-effect="93"]') ? "#vp-editor" :
     row?.querySelector('input[data-effect="94"]') ? "#rig-output-editor" :
-    row?.querySelector('input[data-effect="95"]') ? "#peak-editor" : null;
+    row?.querySelector('input[data-effect="95"]') ? "#peak-editor" :
+    row?.querySelector('input[data-effect="96"]') ? "#sf-editor" : null;
   if (pagedEditor) {
     for (const control of document.querySelector(pagedEditor).querySelectorAll("select, input[type=range]")) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -16605,7 +16606,7 @@ function renderActiveRigExactValueEditors(row) {
     )}`);
     editor.title = editor.getAttribute("aria-label");
     editor.hidden = false;
-    if (control.closest("#vp-editor, #sfd-editor, #pan-editor, #tzf-editor, #rotary-editor, #ring-editor, #slicer-editor, #step-filter-editor")) editor.disabled = control.disabled;
+    if (control.closest("#sf-editor, #vp-editor, #sfd-editor, #pan-editor, #tzf-editor, #rotary-editor, #ring-editor, #slicer-editor, #step-filter-editor")) editor.disabled = control.disabled;
     label.classList.add("has-exact-value");
     syncActiveRigExactValueEditor(control, editor);
   }
@@ -16802,6 +16803,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 91) showSlicerPage(document.querySelector("#hold-editor .editor-pages button"));
   if (effectIndex === 92) showSlicerPage(document.querySelector("#sfd-editor .editor-pages button"));
   if (effectIndex === 93) showSlicerPage(document.querySelector("#vp-editor .editor-pages button"));
+  if (effectIndex === 96) showSlicerPage(document.querySelector("#sf-editor .editor-pages button:not([hidden])"));
   if (effectIndex === 22) {
     showSlicerPage(document.querySelector("#poly-pitch-editor .editor-pages button"));
     syncPolyPitchEditor();
@@ -18386,7 +18388,7 @@ function updateStepFilterDelayOptions(event) {
   }
 }
 
-function updateStereoFilterOptions() {
+function updateStereoFilterOptions(event) {
   const filterType = Number(stereoFilterControls[0].value);
   const isFeedForwardComb = filterType === 9;
   const isFeedbackComb = filterType === 10;
@@ -18415,22 +18417,15 @@ function updateStereoFilterOptions() {
   const modFrequencyControl = stereoFilterControls[19];
   const frequencySpan = frequencyControl.parentElement.querySelector("span");
   const modFrequencySpan = modFrequencyControl.parentElement.querySelector("span");
-  stereoFilterControls[2].parentElement.hidden = hasEnvelopeSweep || isLadderFamily ||
-    isDelayAllpass || isAllpassCascade;
-  stereoFilterControls[3].parentElement.hidden = isLadderFamily || isDelayAllpass;
-  stereoFilterControls[4].parentElement.hidden = hasEnvelopeSweep || isLadderFamily ||
-    isDelayAllpass || isAllpassCascade;
-  stereoFilterControls[10].parentElement.hidden = hasEnvelopeSweep || isLadderFamily ||
-    isAllpassCascade;
-  stereoFilterControls[11].parentElement.hidden = hasEnvelopeSweep || isLadderFamily ||
-    (!isComb && !isDelayAllpass);
-  stereoFilterControls[12].parentElement.hidden =
-    !(isFeedbackComb || isDelayAllpass);
-  frequencyControl.parentElement.hidden = isDelayAllpass;
+  const noFrequency = isComb || isDelayAllpass || filterType === 0;
+  stereoFilterControls[2].parentElement.hidden = hasEnvelopeSweep || isLadderFamily || noFrequency || isAllpassCascade;
+  stereoFilterControls[3].parentElement.hidden = isLadderFamily || noFrequency;
+  stereoFilterControls[4].parentElement.hidden = ![4, 5, 6, 8, 12, 13, 14].includes(filterType);
+  delayTimeControl.parentElement.hidden = !isComb && !isDelayAllpass;
+  stereoFilterControls[11].parentElement.hidden = !isComb;
+  stereoFilterControls[12].parentElement.hidden = !isDelayAllpass;
+  frequencyControl.parentElement.hidden = noFrequency;
   stereoFilterControls[36].parentElement.hidden = !isAllpassCascade;
-  stereoFilterControls[7].parentElement.hidden = hasEnvelopeSweep;
-  stereoFilterControls[8].parentElement.hidden = hasEnvelopeSweep;
-  stereoFilterControls[9].parentElement.hidden = hasEnvelopeSweep;
   frequencyControl.min = hasEnvelopeSweep ? "100" : "20";
   frequencyControl.max = hasEnvelopeSweep ? "10000" : "20000";
   delayTimeControl.min = isComb ? "0" : "0.1";
@@ -18447,20 +18442,23 @@ function updateStereoFilterOptions() {
   modFrequencySpan.textContent = hasEnvelopeSweep ? "Stop frequency" : "Modulation frequency";
   stereoFilterControls[3].parentElement.querySelector("span").textContent =
     hasEnvelopeSweep ? "Resonance" : "Q";
-  const hasNoLfo = isComb || isDelayAllpass ||
+  const hasNoLfo = noFrequency ||
     isEnvelopeFilter || isTouchLadderFilter || isTouchWahFilter;
   const isAstableLfo = Number(stereoFilterControls[16].value) === 9;
   stereoFilterControls[15].parentElement.hidden = hasEnvelopeSweep || hasNoLfo;
   stereoFilterControls[16].parentElement.hidden = hasNoLfo;
   stereoFilterControls[17].parentElement.hidden = hasNoLfo;
   stereoFilterControls[18].parentElement.hidden = hasNoLfo || isAstableLfo;
-  stereoFilterControls[19].parentElement.hidden = hasNoLfo;
+  modFrequencyControl.parentElement.hidden = noFrequency;
   stereoFilterControls[20].parentElement.hidden = hasNoLfo;
   stereoFilterControls[21].parentElement.hidden = !hasEnvelopeSweep && !isLadderFamily;
   stereoFilterControls[22].parentElement.hidden = !hasEnvelopeSweep;
-  stereoFilterControls[23].parentElement.hidden = !isAutoWah && !isLadderFilter;
-  stereoFilterControls[24].parentElement.hidden = !isAutoWah && !isLadderFilter;
-  stereoFilterControls[25].parentElement.hidden = !isAutoWah && !isLadderFilter;
+  const synced = stereoFilterControls[23].checked;
+  stereoFilterControls[17].disabled = synced && !hasNoLfo;
+  for (const index of [23, 24, 25]) {
+    stereoFilterControls[index].parentElement.hidden = hasNoLfo;
+    stereoFilterControls[index].disabled = index !== 23 && !synced;
+  }
   stereoFilterControls[26].parentElement.hidden =
     !isEnvelopeFilter && !isTouchLadderFilter && !isTouchWahFilter;
   stereoFilterControls[27].parentElement.hidden =
@@ -18525,6 +18523,7 @@ function updateStereoFilterOptions() {
     Number(stereoFilterControls[37].value),
     Number(stereoFilterControls[38].value),
   ];
+  const changed = values.some((value, index) => value !== DEFAULT_PARAMETERS.stereoFilter[index]);
   DEFAULT_PARAMETERS.stereoFilter = values;
   const displays = [
     stereoFilterControls[0].selectedOptions[0]?.textContent ?? values[0],
@@ -18575,7 +18574,25 @@ function updateStereoFilterOptions() {
     const output = control.parentElement.querySelector("output");
     if (output) output.value = displays[index];
   });
-  if (workletNode) {
+  if (!event || [0, 16, 21, 23].some(i => stereoFilterControls[i] === event.target)) {
+    const pages = document.querySelectorAll("#sf-editor .editor-pages button");
+    for (const page of pages) {
+      const panel = document.getElementById(page.getAttribute("aria-controls"));
+      page.hidden = !panel.querySelector("label:not([hidden])");
+    }
+    if (!event || event.target === stereoFilterControls[0])
+      showSlicerPage([...pages].find(page => !page.hidden));
+    for (const control of stereoFilterControls) {
+      const field = activeRigExactValueControls.get(control);
+      if (!field) continue;
+      field.disabled = control.disabled;
+      syncActiveRigExactValueEditor(control, field);
+      const name = control.parentElement.querySelector("span").textContent;
+      field.title = name + ": " + appLocaleCatalog.get("rig.active.exactValue");
+      field.setAttribute("aria-label", field.title);
+    }
+  }
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "stereo-filter", value: values });
   }
 }
@@ -83307,6 +83324,101 @@ async function runPeakRigReview() {
   }
 }
 
+async function runSfRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="filter"] input[data-effect="96"]');
+    const c = stereoFilterControls;
+    const defaults = "1,1000,2,0.707,0,0,0,-100,100,0,5,0.5,0.5,0,0,0,0,0.5,50,4000,0,0,1,0,120,1,-36,5,80,0,0.25,0,0,4,50,0,1,0,0";
+    if (!box || box.checked || DEFAULT_PARAMETERS.stereoFilter.join() !== defaults) throw new Error("Filter defaults.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="96"]').click();
+    if (!rigEditor.contains(c[0]) || document.activeElement !== c[0]) throw new Error("Missing inline Stereo Filter.");
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, field, params, dry, samples } = review;
+    const fields = c.filter(control => control.type === "range").map(field);
+    const page = name => {
+      const button = rigEditor.querySelector('[aria-controls="sf-' + name + '"]');
+      button.click();
+      if (button.offsetHeight < 44 || fields.some(f => !f || (f.offsetWidth && f.offsetHeight < 44)) ||
+          rigEditor.scrollWidth > rigEditor.clientWidth + 1) throw new Error("Stereo filter layout " + name);
+    };
+    const select = (i, value) => {
+      if (!c[i].offsetWidth || c[i].disabled) throw new Error("Unavailable filter selector " + i);
+      c[i].value = String(value);
+      c[i].dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    for (const option of c[0].options) {
+      select(0, option.value);
+      for (const button of rigEditor.querySelectorAll("#sf-editor .editor-pages button:not([hidden])")) {
+        const id = button.getAttribute("aria-controls");
+        page(id.slice(3));
+        if (!document.getElementById(id).querySelector("label:not([hidden])")) throw new Error("Empty page " + id);
+      }
+    }
+    select(0, 15);
+    page("sync");
+    c[23].click();
+    if (!field(c[17]).disabled || field(c[24]).disabled) throw new Error("Sync clock.");
+    c[23].click();
+    select(0, 18);
+    select(21, 1);
+    page("ladder");
+    if (!field(c[32]).disabled) throw new Error("Band-pass bass compensation.");
+    enter(c[31], "35");
+    if (c[31].value !== "0.35") throw new Error("Ladder drive units.");
+    enter(c[31], "0");
+    page("filter");
+    select(0, 19);
+    select(21, 3);
+    if (field(c[19]).max !== "10000" || !field(c[19]).offsetWidth) throw new Error("Touch sweep endpoint.");
+    enter(c[19], "12000");
+    if (c[19].value !== "10000") throw new Error("Stop frequency limit.");
+    enter(c[19], "4000");
+    select(0, 10);
+    if (c[12].offsetWidth || c[1].offsetWidth || field(c[10]).min !== "0" || field(c[10]).max !== "40")
+      throw new Error("Comb controls.");
+    select(0, 9);
+    enter(c[10], "7");
+    const applied = live ? waitForWorkletState("sf-edit", 0.4) : null;
+    enter(c[11], "0.4");
+    const settings = defaults.split(",");
+    settings[0] = "9";
+    settings[10] = "7";
+    settings[11] = "0.4";
+    const expected = settings.join();
+    if (DEFAULT_PARAMETERS.stereoFilter.join() !== expected) throw new Error("Filter settings " + DEFAULT_PARAMETERS.stereoFilter);
+    const metrics = {};
+    await checkRigRepeats(review, applied, metrics, 96, expected);
+    if (live) {
+      const { offset } = await applied;
+      let error = 0;
+      for (let i = offset + 2048; i < offset + 96000; i++)
+        error = Math.max(error, Math.abs(samples[i] - dry[i] - 0.4 * dry[i - 672]));
+      if (!(error < 1e-6)) throw new Error("7 ms feedforward tap " + error);
+      Object.assign(metrics, { error, bytes: effectMemory[96], bypass: await checkRigLiveBypass(review, 96) });
+    } else if (params.has("touch")) {
+      select(0, 19);
+      select(21, 3);
+    } else if (params.has("ladder")) {
+      select(0, 18);
+      select(21, 1);
+      page("ladder");
+      enter(c[31], "35");
+    } else if (params.has("lfo")) {
+      select(0, 15);
+      page("lfo");
+      select(16, 9);
+    }
+    await finishRigAudioReview(review, applied, expected, 96, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -89190,6 +89302,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-sf") {
+  void runSfRigReview();
 } else if (selftestMode === "rig-peak") {
   void runPeakRigReview();
 } else if (selftestMode === "rig-outgain") {

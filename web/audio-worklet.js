@@ -6197,6 +6197,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       }
     } else if (message.type === "stereo-filter" && this.ready) {
       this.configureStereoFilter(message.value);
+      if (this.captureControl) {
+        this.port.postMessage({ type: "sf-edit", value: message.value[11], settings: message.value, offset: this.captureOffset });
+      }
     } else if (message.type === "step-tremolo" && this.ready) {
       this.configureStepTremolo(message.value);
     } else if (message.type === "rhythm-tap-delay" && this.ready) {
