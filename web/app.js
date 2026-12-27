@@ -16166,6 +16166,11 @@ function* activeRigParameters(row) {
     yield { control: pedalCompressorSidechainSourceControl, key: "detector", kind: "choice" };
     return;
   }
+  if (row?.querySelector('input[data-effect="23"]')) {
+    for (const { input } of opticalCompressorControls) yield { control: input, key: input.id };
+    yield { control: opticalCompressorSidechainSourceControl, key: "detector", kind: "choice" };
+    return;
+  }
   if (row?.querySelector('input[data-effect="6"]')) {
     yield { control: studioCompressorPresetControl, key: "voice", kind: "choice" };
     for (const { input } of studioCompressorControls) yield { control: input, key: input.id };
@@ -16382,7 +16387,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   }
   if (parameterControl === inputTrim || parameterControl === volumePosition ||
       parameterControl === noiseGateThreshold || parameterControl === pedalCompRanges[0] ||
-      parameterControl === studioCompressorPresetControl) {
+      parameterControl === studioCompressorPresetControl || parameterControl === opticalCompressorControls[0].input) {
     // Cross the long catalog without animating past hundreds of unrelated blocks.
     parameterControl.closest(".effect-parameter-group").scrollIntoView({ behavior: "instant", block: "start" });
   } else {
@@ -78316,6 +78321,76 @@ function checkUnmappedRigFallback() {
   }
 }
 
+async function runOpticalReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const checkbox = effectsList.querySelector('input[data-effect="23"]');
+    if (checkbox.checked) throw new Error("Optical should start bypassed.");
+    checkbox.click();
+    activeRigEffects.querySelector('[data-focus-effect="23"]').click();
+    const ranges = opticalCompressorControls.map(({ input }) => input);
+    const fields = ranges.map(range => activeRigExactValueControls.get(range));
+    const detector = opticalCompressorSidechainSourceControl;
+    if (document.activeElement !== ranges[0] || fields.some(field =>
+        !field || field.hidden || !field.getAttribute("aria-label"))) throw new Error("Missing Optical exact controls.");
+    const values = () => fields.map(field => field.value).join();
+    if (values() !== "-24,3,6,10,80,600,10,0" || detector.value !== "0" ||
+        !detector.options[1].disabled) throw new Error("Optical defaults changed.");
+    const live = new URLSearchParams(location.search).has("review");
+    const captureControl = new SharedArrayBuffer(8);
+    const counts = new Int32Array(captureControl);
+    const captureBuffer = new SharedArrayBuffer(48000 * 2 * 4 * 4);
+    if (live) {
+      const response = await fetch("/testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav");
+      if (!response.ok) throw new Error("Missing stereo DI.");
+      await loadFile(new File([await response.arrayBuffer()], "optical.wav"), { captureBuffer, captureControl });
+      await startPlayback({ beforeSourceScheduled: () => waitForBrowserSmokeCaptureReset(counts) });
+      await waitForCapture(counts, 48000);
+      if (detector.options[1].disabled) throw new Error("Stereo detector unavailable.");
+    }
+    const source = activeSource;
+    const node = workletNode;
+    ranges[0].value = "-29.5";
+    ranges[0].dispatchEvent(new Event("input", { bubbles: true }));
+    if (fields[0].value !== "-29.5") throw new Error("Threshold sync failed.");
+    const applied = live ? waitForWorkletState("optical-edit", 735) : null;
+    for (const [i, value] of [[3, "12.3"], [4, "95"], [5, "734"]]) {
+      fields[i].focus({ preventScroll: true });
+      fields[i].value = value;
+      fields[i].dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    }
+    const expected = "-29.5,3,6,12.3,95,735,10,0";
+    if (values() !== expected || DEFAULT_PARAMETERS.opticalCompressor.join() !== expected ||
+        ranges[5].value !== "735") throw new Error("Optical release sync failed.");
+    const panel = ranges[0].closest(".effect-parameter-group");
+    if (panel.scrollWidth > panel.clientWidth + 1 || [...ranges, ...fields, detector].some(field =>
+        field.offsetHeight < 44)) throw new Error("Optical layout failed.");
+    let offset = null;
+    if (live) {
+      const ack = await applied;
+      offset = ack.offset;
+      if (ack.settings.join() !== expected || offset < 2048 || offset % 256) throw new Error("WASM edit missed.");
+      await waitForCapture(counts, offset + 2048);
+      if (!source || activeSource !== source || workletNode !== node) throw new Error("Playback restarted.");
+      const samples = new Float32Array(captureBuffer);
+      for (let i = offset - 2048; i < offset + 2048; i += 256) {
+        let energy = 0;
+        for (let j = i; j < i + 256; j++) energy += samples[j] ** 2;
+        if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Invalid Optical block.");
+      }
+      stopButton.click();
+      activeRigEffects.querySelector('[data-bypass-effect="23"]').click();
+      if (fields.some(field => !field.hidden)) throw new Error("Bypass left fields visible.");
+    }
+    testResult.textContent = JSON.stringify({ expected, offset });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runStudioReview() {
   testResult.hidden = false;
   try {
@@ -79765,6 +79840,8 @@ if (selftestMode === "practice-position") {
   void runPracticePositionReview();
 } else if (selftestMode === "practice-loop") {
   void runPracticeLoopBrowserSelfTest();
+} else if (selftestMode === "rig-optical") {
+  void runOpticalReview();
 } else if (selftestMode === "rig-studio") {
   void runStudioReview();
 } else if (selftestMode === "rig-pedal-comp") {

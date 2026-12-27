@@ -1122,8 +1122,8 @@
         <p id="studio-compressor-preset-note" class="hint">Voices set a 6 dB knee. Edit any value for Custom.</p>
         <p id="compressor-sidechain-note" class="hint">Dry detects the original input. In stereo L in / R key, right controls compression of left. Both outputs play left.</p>
       </div>
-      <div class="effect-parameter-group" aria-label="Optical-style compressor controls">
-        <h3>Optical-style compressor · project-authored</h3>
+      <div class="effect-parameter-group" id="optical-editor" aria-label="Optical-style compressor controls">
+        <h3>Optical-style compressor</h3>
         <div class="gain-controls">
           <label class="mix-control" for="optical-threshold-db"><span>Threshold</span><output id="optical-threshold-db-value" for="optical-threshold-db">−24.0 dB</output><input id="optical-threshold-db" type="range" min="-60" max="0" step="0.5" value="-24"></label>
           <label class="mix-control" for="optical-ratio"><span>Ratio</span><output id="optical-ratio-value" for="optical-ratio">3.0:1</output><input id="optical-ratio" type="range" min="1" max="20" step="0.1" value="3"></label>
@@ -1133,10 +1133,9 @@
           <label class="mix-control" for="optical-program-release-ms"><span>Program release</span><output id="optical-program-release-ms-value" for="optical-program-release-ms">600 ms</output><input id="optical-program-release-ms" type="range" min="5" max="5000" step="5" value="600"></label>
           <label class="mix-control" for="optical-rms-window-ms"><span>RMS window</span><output id="optical-rms-window-ms-value" for="optical-rms-window-ms">10 ms</output><input id="optical-rms-window-ms" type="range" min="1" max="100" step="1" value="10"></label>
           <label class="mix-control" for="optical-makeup-db"><span>Makeup gain</span><output id="optical-makeup-db-value" for="optical-makeup-db">0.0 dB</output><input id="optical-makeup-db" type="range" min="-12" max="18" step="0.5" value="0"></label>
-          <label class="mix-control" for="optical-compressor-sidechain-source"><span>Detector source</span><select id="optical-compressor-sidechain-source" aria-describedby="optical-compressor-sidechain-note"><option value="0" selected>Block input (default)</option><option value="1">External synchronized stereo · L program / R detector</option></select></label>
+          <label class="mix-control" for="optical-compressor-sidechain-source"><span>Detector</span><select id="optical-compressor-sidechain-source" aria-describedby="optical-compressor-sidechain-note"><option value="0" selected>Block input</option><option value="1">External right</option></select></label>
         </div>
-        <p class="hint">The RMS detector and program-dependent release are this project’s DSP design; this is not a specific compressor emulation. External Right uses one synchronized stereo stream: Left is mono program, Right is the RMS detector, and processed program is copied to stereo output. It reuses shared detector scratch and adds no processing latency. It requires stereo input; mono input disables this route. It does not claim Line 6 hardware routing, settings, DSP, or sound parity.</p>
-        <span id="optical-compressor-sidechain-note" class="sr-only">Block Input is the default. External Right requires synchronized stereo input.</span>
+        <p class="hint" id="optical-compressor-sidechain-note">External right needs synchronized stereo. Right drives the RMS detector. Processed left feeds both outputs.</p>
       </div>
       <div class="effect-parameter-group" aria-label="FET-style compressor controls">
         <h3>FET-style compressor · project-authored</h3>

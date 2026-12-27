@@ -5595,6 +5595,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       }
     } else if (message.type === "optical-compressor" && this.ready) {
       this.module._tf_chain_set_optical_compressor(this.chain, ...message.value);
+      if (this.captureControl) {
+        this.port.postMessage({ type: "optical-edit", value: message.value[5],
+          settings: message.value, offset: this.captureOffset });
+      }
     } else if (message.type === "fet-compressor" && this.ready) {
       this.module._tf_chain_set_fet_compressor(this.chain, ...message.value);
     } else if (message.type === "five-band-eq" && this.ready) {

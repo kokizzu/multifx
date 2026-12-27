@@ -44,6 +44,10 @@ test-ui-review-artifact:
 web-test-ui-workspace:
 	$(PYTHON) scripts/web.py test-ui-workspace
 
+.PHONY: web-test-rig-optical
+web-test-rig-optical: web-js-check
+	$(PYTHON) scripts/web.py test-rig-optical
+
 .PHONY: web-test-rig-studio
 web-test-rig-studio: web-js-check
 	$(PYTHON) scripts/web.py test-rig-studio
