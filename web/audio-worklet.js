@@ -6227,6 +6227,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.module._tf_chain_set_fender_memory_delay(
         this.chain, ...message.value,
       );
+      if (this.captureControl) {
+        this.port.postMessage({ type: "memory-edit", value: message.value[2],
+          settings: message.value, offset: this.captureOffset });
+      }
     } else if (message.type === "tone-master-small-hall" && this.ready) {
       this.configureToneMasterSmallHall(message.value);
     } else if (message.type === "tone-master-modulated-large-hall" && this.ready) {

@@ -16178,6 +16178,12 @@ function* activeRigParameters(row) {
     }
     return;
   }
+  if (row?.querySelector('input[data-effect="118"]')) {
+    for (const control of fenderMemoryDelayControls) {
+      yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
+    }
+    return;
+  }
   if (row?.querySelector('input[data-effect="40"]')) {
     for (const control of document.querySelectorAll('#modulated-editor input[type="range"], #modulated-editor select')) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -16497,6 +16503,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 45) showSlicerPage(document.querySelector(".mbc-pages button"));
   if (effectIndex === 38) showSlicerPage(document.querySelector(".reverse-pages button"));
   if (effectIndex === 39) showSlicerPage(document.querySelector(".ducking-pages button"));
+  if (effectIndex === 118) showSlicerPage(document.querySelector(".memory-pages button"));
   if (effectIndex === 156) showSlicerPage(document.querySelector(".chamber-pages button"));
   if (effectIndex === 35 || effectIndex === 36) {
     const panel = effectIndex === 35 ? "#slicer-editor" : "#step-filter-editor";
@@ -16509,6 +16516,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   }
   if (effectIndex === 33 || effectIndex === 35 || effectIndex === 36 ||
       parameterControl === duckingDelayTimeMode ||
+      parameterControl === fenderMemoryDelayTimeMode ||
       parameterControl === modulatedDelayTime ||
       parameterControl === reverseDelayTimeMode ||
       parameterControl === multibandLowMid ||
@@ -26967,7 +26975,7 @@ function updateRingModulator() {
   }
 }
 
-const slicerPages = document.querySelectorAll(".slicer-pages button, .chamber-pages button, .formant-pages button, .mbc-pages button, .reverse-pages button, .ducking-pages button");
+const slicerPages = document.querySelectorAll(".slicer-pages button, .chamber-pages button, .formant-pages button, .mbc-pages button, .reverse-pages button, .ducking-pages button, .memory-pages button");
 function showSlicerPage(selected) {
   for (const button of selected.parentElement.querySelectorAll("button")) {
     button.setAttribute("aria-pressed", String(button === selected));
@@ -27640,6 +27648,18 @@ function updateFenderMemoryDelay() {
   fenderMemoryDelayTempo.disabled = timeMode !== 1;
   fenderMemoryDelayDivision.disabled = timeMode !== 1;
   fenderMemoryDelayRightDivision.disabled = !independentStereoTimes || timeMode !== 1;
+  for (const control of [fenderMemoryDelayTime, fenderMemoryDelayRightTime, fenderMemoryDelayTempo,
+    fenderMemoryDelayDivision, fenderMemoryDelayRightDivision]) {
+    control.closest("label").hidden = control.disabled;
+  }
+  const sync = document.querySelector("#memory-sync");
+  const formatTime = (ms, requested) => `${Number(ms.toFixed(2))} ms${ms < requested ? " (limited)" : ""}`;
+  sync.hidden = timeMode !== 1;
+  const left = formatTime(timeMs, requestedLeftTimeMs);
+  const channelTime = (side, value) => side + "\u00a0" + value.replaceAll(" ", "\u00a0");
+  sync.value = independentStereoTimes
+    ? channelTime("L", left) + " · " + channelTime("R", formatTime(rightTimeMs, requestedRightTimeMs))
+    : left;
   fenderMemoryDelayTimeValue.value = `${timeMs.toFixed(0)} ms${timeMs < requestedLeftTimeMs ? " · capped" : ""}`;
   fenderMemoryDelayRightTimeValue.value = `${rightTimeMs.toFixed(0)} ms${rightTimeMs < requestedRightTimeMs ? " · capped" : ""}`;
   fenderMemoryDelayTempoValue.value = `${tempoBpm.toFixed(0)} BPM`;
@@ -79099,6 +79119,76 @@ async function finishDelayReview({ live, counts, samples, source, node }, applie
   testResult.dataset.status = "passed";
 }
 
+async function runMemoryRigReview() {
+  testResult.hidden = false;
+  try {
+    const box = effectsList.querySelector('[data-category="delay"] input[data-effect="118"]');
+    if (!box || box.checked || DEFAULT_PARAMETERS.memoryDelay.join() !== "350,0.25,0.25,0.8,2,0,0,-24,0,0,0,0,350,0") {
+      throw new Error("Memory Delay defaults changed.");
+    }
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="118"]').click();
+    const panel = fenderMemoryDelayTimeMode.closest(".effect-parameter-group");
+    if (fenderMemoryDelayRightTime.offsetWidth || fenderMemoryDelayTempo.offsetWidth) throw new Error("Linked time shows inactive controls.");
+    if (document.activeElement !== fenderMemoryDelayTimeMode) throw new Error("Memory Delay focus missed.");
+    const fields = fenderMemoryDelayControls.filter(control => control.type === "range")
+      .map(control => activeRigExactValueControls.get(control));
+    if (fields.length !== 9 || fields.some(field => !field || field.hidden || !field.getAttribute("aria-label"))) {
+      throw new Error("Missing Memory Delay fields.");
+    }
+    const change = (control, value) => {
+      control.value = value;
+      control.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const page = name => panel.querySelector('[aria-controls="memory-' + name + '"]').click();
+    const review = await startDelayReview();
+    const { params, enter, live, field } = review;
+    enter(fenderMemoryDelayTime, "425");
+    fenderMemoryDelayIndependent.click();
+    enter(fenderMemoryDelayRightTime, "610");
+    change(fenderMemoryDelayTimeMode, "1");
+    enter(fenderMemoryDelayTempo, "40");
+    change(fenderMemoryDelayDivision, "1");
+    change(fenderMemoryDelayRightDivision, "3");
+    const sync = document.querySelector("#memory-sync");
+    if (fenderMemoryDelayTime.offsetWidth || sync.value.replaceAll("\u00a0", " ") !== "L 2000 ms (limited) · R 750 ms") throw new Error("Stereo cap mismatch.");
+    fenderMemoryDelayIndependent.click();
+    if (fenderMemoryDelayRightDivision.offsetWidth || DEFAULT_PARAMETERS.memoryDelay[12] !== 2000) throw new Error("Link failed.");
+    fenderMemoryDelayIndependent.click();
+    change(fenderMemoryDelayTimeMode, "0");
+    if (!sync.hidden || field(fenderMemoryDelayTime).value !== "425" || field(fenderMemoryDelayRightTime).value !== "610") {
+      throw new Error("Manual times lost.");
+    }
+    change(fenderMemoryDelayTimeMode, "1");
+    enter(fenderMemoryDelayTempo, "120");
+    if (sync.value.replaceAll("\u00a0", " ") !== "L 750 ms · R 250 ms") throw new Error("Tap divisions lost.");
+    page("tone");
+    change(fenderMemoryDelayMode, "1");
+    change(fenderMemoryDelayWaveform, "1");
+    enter(fenderMemoryDelayDepth, "6");
+    enter(fenderMemoryDelayRate, "1.25");
+    enter(fenderMemoryDelayGain, "-3.5");
+    enter(fenderMemoryDelayGrit, "15");
+    fenderMemoryDelaySpillover.click();
+    page("time");
+    enter(fenderMemoryDelayFeedback, "32");
+    const applied = live ? waitForWorkletState("memory-edit", 0.48) : null;
+    enter(fenderMemoryDelayMix, "48");
+    const expected = "750,0.32,0.48,1.25,6,1,0,-24,-3.5,15,1,1,250,1";
+    if (DEFAULT_PARAMETERS.memoryDelay.join() !== expected) throw new Error("Memory Delay edits lost.");
+    if (params.has("limit")) enter(fenderMemoryDelayTempo, "40");
+    if (params.has("manual")) change(fenderMemoryDelayTimeMode, "0");
+    if (params.has("tone")) page("tone");
+    if (panel.scrollWidth > panel.clientWidth + 1 || fields.some(input => input.offsetWidth && input.offsetHeight < 44)) {
+      throw new Error("Memory Delay controls too small or clipped.");
+    }
+    await finishDelayReview(review, applied, expected, 118, fields);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runModulatedRigReview() {
   testResult.hidden = false;
   try {
@@ -81549,6 +81639,8 @@ if (selftestMode === "practice-position") {
     edits: ["713", "6.25", "64", "72"], expected: "713,6.25,0.64,0.72",
     units: ["713 Hz", "6.25 s", "64%", "72%"], ackType: "resonator-edit",
   });
+} else if (selftestMode === "rig-memory") {
+  void runMemoryRigReview();
 } else if (selftestMode === "rig-modulated") {
   void runModulatedRigReview();
 } else if (selftestMode === "rig-ducking") {

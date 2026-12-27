@@ -116,6 +116,10 @@ web-test-rig-ducking: web-js-check
 web-test-rig-modulated: web-js-check
 	$(PYTHON) scripts/web.py test-rig-modulated
 
+.PHONY: web-test-rig-memory
+web-test-rig-memory: web-js-check
+	$(PYTHON) scripts/web.py test-rig-memory
+
 .PHONY: web-test-rig-swell
 web-test-rig-swell: web-js-check
 	$(PYTHON) scripts/web.py test-rig-swell
