@@ -2823,11 +2823,11 @@ def ui_workspace_browser_test() -> None:
         server_thread.join(timeout=5)
 
 
-def active_rig_switch_browser_test() -> None:
-    """Test direct active-rig bypass and focus recovery in the production UI."""
+def switch_browser_test(mode: str) -> None:
+    """Run one isolated switch fixture against the production UI."""
     chrome = shutil.which("google-chrome")
     if chrome is None:
-        raise SystemExit("Google Chrome is required for `make web-test-active-rig-switch`")
+        raise SystemExit(f"Google Chrome is required for web-test-{mode}")
 
     LocalWebHandler.request_paths = []
     server = ThreadingHTTPServer(("127.0.0.1", 0), LocalWebHandler)
@@ -2835,9 +2835,9 @@ def active_rig_switch_browser_test() -> None:
     server_thread = threading.Thread(target=server.serve_forever, daemon=True)
     server_thread.start()
     try:
-        with tempfile.TemporaryDirectory(prefix="multifx-active-rig-switch-test-") as temp_name:
+        with tempfile.TemporaryDirectory(prefix=f"multifx-{mode}-test-") as temp_name:
             temp_dir = Path(temp_name)
-            url = f"http://127.0.0.1:{server.server_port}/web/index.html?selftest=active-rig-switch&review=1"
+            url = f"http://127.0.0.1:{server.server_port}/web/index.html?selftest={mode}&review=1"
             result, chrome_log = run_chrome_page(
                 chrome,
                 temp_dir / "chrome-profile",
@@ -2850,8 +2850,8 @@ def active_rig_switch_browser_test() -> None:
                 print("Chrome stderr tail:")
                 print(chrome_log)
             if result.get("status") != "passed":
-                raise SystemExit("Direct current-rig bypass test failed.")
-            print("Direct current-rig bypass, catalog synchronization, and focus recovery passed.")
+                raise SystemExit(f"{mode} test failed.")
+            print(f"{mode} browser checks passed.")
     finally:
         server.shutdown()
         server.server_close()
@@ -4956,7 +4956,7 @@ def main() -> None:
         "bootstrap-toolchain", "verify-toolchain", "build", "serve", "test",
         "capture-ui-review",
         "test-practice-loop", "test-ui-workspace", "test-active-rig-switch",
-        "test-preset-navigation",
+        "test-preset-navigation", "test-scene-switches",
         "serve-deformer", "test-deformer-practice",
         "test-guitar-graphic-eq",
         "test-jam-fretboard",
@@ -5141,8 +5141,8 @@ def main() -> None:
         practice_loop_browser_test()
     elif action == "test-ui-workspace":
         ui_workspace_browser_test()
-    elif action == "test-active-rig-switch":
-        active_rig_switch_browser_test()
+    elif action in ("test-active-rig-switch", "test-scene-switches"):
+        switch_browser_test(action.removeprefix("test-"))
     elif action == "test-preset-navigation":
         preset_navigation_browser_test()
     elif action == "serve-deformer":

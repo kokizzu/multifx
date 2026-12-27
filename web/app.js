@@ -14983,6 +14983,56 @@ function readEffectSceneStorage() {
 }
 
 let effectSceneStorage = readEffectSceneStorage();
+const sceneSwitches = document.querySelector("#scene-switches");
+let lastRecalledScene = null;
+let sceneRecallBusy = false;
+
+function renderSceneSwitches() {
+  effectSceneStorage.slots.forEach((scene, index) => {
+    let button = sceneSwitches.children[index];
+    if (!button) {
+      button = document.createElement("button");
+      button.type = "button";
+      button.addEventListener("click", () => recallSceneSlot(index, true));
+      sceneSwitches.append(button);
+    }
+    const last = Boolean(scene && scene === lastRecalledScene);
+    const label = document.createElement("span");
+    label.textContent = String(index + 1).padStart(2, "0") +
+      (last ? " · " + appLocaleCatalog.get("scenes.last") : "");
+    button.replaceChildren(label, scene?.name || appLocaleCatalog.get("scenes.empty"));
+    button.disabled = !scene || Boolean(effectSceneStorage.error);
+    button.setAttribute("aria-current", String(last));
+  });
+}
+
+let recalledFromSwitch = false;
+async function recallSceneSlot(index, fromSwitch = false) {
+  const scene = effectSceneStorage.slots[index];
+  if (sceneRecallBusy || !scene || effectSceneStorage.error) return;
+  if (rigChangePreview || rigChangeBusy) {
+    setLocalizedStatus(effectSceneStatus, appLocaleCatalog, "scenes.wait");
+    return;
+  }
+  sceneRecallBusy = true;
+  sceneSwitches.setAttribute("aria-busy", "true");
+  try {
+    // Recall without changing the editor's save destination or draft name.
+    const loaded = await loadSelectedEffectScene(scene);
+    if (loaded && (loaded.applied || !loaded.result)) {
+      lastRecalledScene = scene;
+      recalledFromSwitch = fromSwitch;
+      renderSceneSwitches();
+      if (!loaded.applied) renderActiveRigOverview();
+    }
+  } catch (error) {
+    setLocalizedStatus(effectSceneStatus, appLocaleCatalog,
+      "scene.status.loadFailed", { error: String(error.message || error) });
+  } finally {
+    sceneRecallBusy = false;
+    sceneSwitches.removeAttribute("aria-busy");
+  }
+}
 
 function selectedEffectSceneIndex() {
   const index = Number(effectSceneSlot.value);
@@ -14991,11 +15041,12 @@ function selectedEffectSceneIndex() {
 }
 
 function renderEffectSceneOptions() {
+  renderSceneSwitches();
   const selectedIndex = selectedEffectSceneIndex();
   for (let index = 0; index < EFFECT_SCENE_SLOT_COUNT; index += 1) {
     const option = effectSceneSlot.options[index];
     const scene = effectSceneStorage.slots[index];
-    option.textContent = `${index + 1} · ${scene?.name || "Empty"}`;
+    option.textContent = `${index + 1} · ${scene?.name || appLocaleCatalog.get("scenes.empty")}`;
   }
   effectSceneSlot.value = String(selectedIndex);
   const selectedScene = effectSceneStorage.slots[selectedIndex];
@@ -21052,19 +21103,17 @@ for (const checkbox of document.querySelectorAll("[data-effect]")) {
 }
 
 renderEffectSceneOptions();
+window.addEventListener(LIVE_LOCALE_CHANGE_EVENT, renderSceneSwitches);
 effectSceneSlot.addEventListener("change", renderEffectSceneOptions);
-effectSceneSaveButton.addEventListener("click", saveSelectedEffectScene);
-effectSceneLoadButton.addEventListener("click", () => {
-  loadSelectedEffectScene().catch((error) => {
-    if (error instanceof Error) {
-      setLocalizedStatus(effectSceneStatus, appLocaleCatalog,
-        "scene.status.loadFailed", { error: error.message });
-    } else {
-      setLocalizedStatus(effectSceneStatus, appLocaleCatalog,
-        "scene.status.loadFailedGeneric");
-    }
-  });
+effectSceneSaveButton.addEventListener("click", () => {
+  if (sceneRecallBusy) return;
+  const index = selectedEffectSceneIndex();
+  const target = effectSceneStorage.slots[index];
+  if (recalledFromSwitch && target && target !== lastRecalledScene &&
+      !window.confirm(`${appLocaleCatalog.get("scenes.overwrite")}\n${index + 1} · ${target.name}`)) return;
+  saveSelectedEffectScene();
 });
+effectSceneLoadButton.addEventListener("click", () => recallSceneSlot(selectedEffectSceneIndex()));
 effectSceneExportButton.addEventListener("click", () => {
   try {
     downloadEffectSceneLibrary();
@@ -77964,6 +78013,102 @@ async function runBrowserPresetStageEditorSelfTest() {
 }
 
 
+async function checkLiveSceneSwitch(button) {
+  const response = await fetch("/testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav");
+  if (!response.ok) throw new Error("Missing stereo guitar fixture.");
+  const captureBuffer = new SharedArrayBuffer(48000 * 2 * 4 * 8);
+  const captureControl = new SharedArrayBuffer(8);
+  const control = new Int32Array(captureControl);
+  await loadFile(new File([await response.arrayBuffer()], "guitar.wav"), { captureBuffer, captureControl });
+  await startPlayback({ beforeSourceScheduled: () => waitForBrowserSmokeCaptureReset(control) });
+  try {
+    const node = workletNode;
+    const source = activeSource;
+    await waitForCapture(control, 48000);
+    const ack = waitForEffectSceneApplied(node, nextEffectSceneRequestId);
+    button.click();
+    const result = await ack;
+    const offset = result.captureSampleCount;
+    await waitForCapture(control, offset + 8 * 256);
+    if (!result.accepted || result.changedCount !== 1 || offset % 256 ||
+        !source || source !== activeSource || node !== workletNode ||
+        button.getAttribute("aria-current") !== "true" || enabledEffects()[9]) {
+      throw new Error("Scene switch missed its block boundary, state or playback continuity.");
+    }
+    const audio = new Float32Array(captureBuffer);
+    let minimumRms = Infinity;
+    for (let start = offset - 8 * 256; start < offset + 8 * 256; start += 256) {
+      let energy = 0;
+      for (let i = start; i < start + 256; i++) energy += audio[i] ** 2;
+      minimumRms = Math.min(minimumRms, Math.sqrt(energy / 256));
+    }
+    if (!(minimumRms > 1e-6) || !Number.isFinite(minimumRms)) throw new Error("Invalid or silent scene block.");
+    return { switchFrame: offset / 2, minimumRms };
+  } finally {
+    stopSource(false);
+  }
+}
+
+async function runSceneSwitchReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const slots = emptyEffectSceneSlots();
+    for (const [index, name] of ["Clean", "Verse", "Chorus", "Lead", "Ambient delay"].entries()) {
+      slots[index] = captureCurrentEffectScene(name);
+    }
+    slots[3].enabled[9] = true;
+    effectSceneStorage = { slots, error: "" };
+    renderEffectSceneOptions();
+    const buttons = document.querySelectorAll("#scene-switches button");
+    if (buttons.length !== 8 || !buttons[7].disabled || buttons[3].disabled) {
+      throw new Error("Expected eight scene switches with empty slots disabled.");
+    }
+    const editor = document.querySelector("#scene-editor");
+    if (editor.open || !buttons[0].getClientRects().length) throw new Error("Scene bank hidden or editor open.");
+    effectSceneName.value = "Draft";
+    buttons[3].focus();
+    buttons[3].click();
+    await Promise.resolve();
+    if (!enabledEffects()[9] || buttons[3].getAttribute("aria-current") !== "true" ||
+        !effectSceneStatus.value.includes("Lead") || document.activeElement !== buttons[3] ||
+        effectSceneName.value !== "Draft" || effectSceneSlot.value !== "0") {
+      throw new Error("Recall must switch the mask, retain focus and preserve the draft.");
+    }
+    buttons[7].click();
+    rigChangeBusy = true;
+    try { buttons[1].click(); } finally { rigChangeBusy = false; }
+    if (!enabledEffects()[9] || lastRecalledScene !== slots[3]) throw new Error("Blocked recall changed the rig.");
+    editor.open = true;
+    const confirmBefore = window.confirm;
+    let prompt = "";
+    try {
+      window.confirm = message => { prompt = message; return false; };
+      effectSceneSaveButton.click();
+    } finally {
+      window.confirm = confirmBefore;
+    }
+    if (!prompt.includes("1 · Clean") || effectSceneStorage.slots[0] !== slots[0] ||
+        effectSceneName.value !== "Draft") throw new Error("Wrong-slot overwrite was not guarded.");
+    effectSceneLoadButton.click();
+    await Promise.resolve();
+    if (enabledEffects()[9] || lastRecalledScene !== slots[0]) throw new Error("Editor load did not restore Clean.");
+    buttons[3].click();
+    await Promise.resolve();
+    if (sceneSwitches.scrollWidth > sceneSwitches.clientWidth + 1 ||
+        editor.scrollWidth > editor.clientWidth + 1 ||
+        [...buttons].some(button => button.offsetHeight < 44)) throw new Error("Scene layout overflow.");
+    editor.open = new URLSearchParams(location.search).has("editor");
+    const live = new URLSearchParams(location.search).has("review")
+      ? await checkLiveSceneSwitch(buttons[0]) : null;
+    testResult.textContent = JSON.stringify({ sceneSwitches: true, live });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runRigLayoutReview() {
   testResult.hidden = false;
   try {
@@ -78852,6 +78997,8 @@ async function runUIWorkspaceBrowserSelfTest() {
 const selftestMode = new URLSearchParams(location.search).get("selftest");
 if (selftestMode === "practice-loop") {
   void runPracticeLoopBrowserSelfTest();
+} else if (selftestMode === "scene-switches") {
+  void runSceneSwitchReview();
 } else if (selftestMode === "rig-layout") {
   void runRigLayoutReview();
 } else if (selftestMode === "active-rig-exact-values") {

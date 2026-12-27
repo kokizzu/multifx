@@ -27,6 +27,13 @@ Project-wide completion remains open until documented high-priority gaps are eit
 - [x] Verify `make -s test-localization web-check-preset-library-syntax test-docs`, locale JSON parsing with `jq`, and `git diff --check`. The localization suite passes 17/17 and documentation validation passes 325 source requirements / 358 tracked rows. Commit `4284fe67bfb9303e846494504cf1fb4b49197c4c` is pushed and verified on upstream `main` at zero ahead/behind.
 - [ ] Continue the parent UI-14d browser acceptance: run the local-library save-preservation regression and inspect fresh desktop/mobile screenshots after a quiet-host check. A prior HeadlessChrome run timed out during initial CDP navigation before assertions; it was not retried during this checkpoint.
 
+## Scene switches — UI-14e1
+
+- [x] Move the eight scene slots out of Advanced rig tools. The previous 800 px capture showed a hidden heading and clipped Import control. Use the Scene switches link in Current rig, then tap a named slot to recall it. Empty slots are disabled. Manage scenes selects the save/load destination separately. A switch recall preserves the draft name and prompts before saving over a different occupied slot.
+- [x] Review the local page with `?selftest=scene-switches`, adding `&editor=1` for management. Use `make web-capture-ui-review`, wait for `#browser-test-result[data-status=passed]` and capture `#effect-scene-title`. Reviewed 320×700 and 390×945 in two columns, 800×730 and 1365×600 in four. Inspected the open editor at 390 and 800 px. Marked and removed the images. The fixture checks recall, focus, draft preservation, overwrite cancellation, blocked switches, editor load and layout.
+- [x] `make web-test-scene-switches` passed with local stereo Guitar-TECHS DI. Lead to Clean switched one enabled block at frame 24,064, retaining source and Worklet. Minimum RMS across eight 128-frame blocks on each side was 0.01398. No new DSP stage, buffer or fixed latency. This focused check covers continuity in that window. Human listening, device timing and control-thread overhead remain unmeasured.
+- [ ] UI-14e: Add editable switch assignments and a locked performance view. The slot numbers currently determine the on-screen mappings. Verify physical switch input and indicator feedback with device access.
+
 ## Current rig visibility — UI-14c6
 
 - [x] Review the enabled chain and Bypass controls. At 390 px only one of five pairs was fully visible. At 800 px the fourth pair was clipped. Wrap whole pairs in order, allow names to wrap and give both controls at least 44 CSS pixels of height.

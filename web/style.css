@@ -184,6 +184,25 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .browser-preset-stage-number { color: #8fe2cb; font-size: 0.67rem; font-variant-numeric: tabular-nums; }
 .browser-preset-stage-order-help, .browser-preset-stage-order-empty { margin: 7px 0 0; color: #92a0b2; font-size: 0.7rem; line-height: 1.45; }
 .effect-scene-controls output { min-width: 0; padding: 0 4px 12px; color: #8fe2cb; font-size: 0.72rem; line-height: 1.4; }
+.rig-shortcuts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: .8rem; }
+.rig-shortcuts a { display: inline-flex; min-height: 44px; align-items: center; }
+#effect-scene-title { scroll-margin-top: 76px; }
+#scene-switches { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+#scene-switches button { min-height: 72px; padding: 9px 12px; border: 1px solid #496279; border-radius: 10px; background: #202d3b; color: #f4f7fa; text-align: left; font: inherit; font-weight: 650; overflow-wrap: anywhere; }
+#scene-switches button span { display: block; margin-bottom: 5px; font-size: .75rem; color: #acc7e2; }
+#scene-switches button:disabled { background: #121923; color: #94a1b2; border-color: #303e50; }
+#scene-switches button[aria-current=true] { background: #173831; border-color: #6ad7bd; }
+#scene-switches button[aria-current=true] span { color: #8fe2cb; }
+#scene-switches button:focus-visible { outline: 2px solid white; outline-offset: 2px; }
+#effect-scene-status { display: block; margin: 12px 0; color: #8fe2cb; font-size: .85rem; overflow-wrap: anywhere; }
+#scene-editor summary { cursor: pointer; padding: 12px 0; }
+#scene-editor .effect-scene-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#scene-editor .effect-scene-file-controls { grid-column: 1 / -1; flex-wrap: wrap; }
+@media (max-width: 700px) {
+  #scene-switches { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #scene-switches button { padding: 8px; font-size: .86rem; }
+  #scene-editor .effect-scene-controls { grid-template-columns: minmax(0, 1fr); }
+}
 .effect-scene-file-controls { display: flex; gap: 8px; }
 .effect-scene-file-controls .button { min-width: 110px; }
 .effect-count { align-self: end; padding: 0 2px 11px; color: #8fe2cb; font-size: 0.74rem; font-variant-numeric: tabular-nums; white-space: nowrap; }

@@ -313,7 +313,10 @@
             <h3 id="active-rig-title" data-locale-key="rig.active.title">Current rig</h3>
             <p data-locale-key="rig.active.description">Select a block to edit it. Bypass turns it off. Re-enable it in the catalog. Signal order is fixed.</p>
           </div>
-          <output id="active-rig-count" aria-live="polite">0 blocks enabled</output>
+          <div class="rig-shortcuts">
+            <output id="active-rig-count" aria-live="polite">0 blocks enabled</output>
+            <a href="#effect-scene-title" data-locale-key="scenes.jump">Scene switches</a>
+          </div>
         </div>
         <div id="active-rig-effects" class="active-rig-list" role="group" aria-label="Enabled effect blocks" data-locale-aria-label="rig.active.list"></div>
         <section class="rig-change-tool" aria-labelledby="rig-change-title">
@@ -342,6 +345,59 @@
           <output id="rig-change-status" role="status" aria-live="polite" data-locale-key="rig.change.status.ready">Choose an effect to add, or choose an active block to replace.</output>
         </section>
       </section>
+      <section class="effect-parameter-group scene-bank" aria-labelledby="effect-scene-title">
+        <h3 id="effect-scene-title" data-locale-key="scenes.title">Effect scenes · eight local slots</h3>
+        <div id="scene-switches" role="group" aria-labelledby="effect-scene-title"></div>
+        <output id="effect-scene-status" role="status" aria-live="polite">Slots are saved in this browser.</output>
+        <details id="scene-editor">
+          <summary data-locale-key="scenes.manage">Manage scenes</summary>
+          <div class="effect-scene-controls">
+            <label for="effect-scene-slot"><span data-locale-key="scenes.slot">Save / load slot</span>
+              <select id="effect-scene-slot" aria-describedby="effect-scene-note">
+                <option value="0">1 · Empty</option>
+                <option value="1">2 · Empty</option>
+                <option value="2">3 · Empty</option>
+                <option value="3">4 · Empty</option>
+                <option value="4">5 · Empty</option>
+                <option value="5">6 · Empty</option>
+                <option value="6">7 · Empty</option>
+                <option value="7">8 · Empty</option>
+              </select>
+            </label>
+            <label for="effect-scene-name"><span data-locale-key="scenes.name">Name</span>
+              <input id="effect-scene-name" type="text" maxlength="32" value="Scene 1" autocomplete="off">
+            </label>
+            <button id="effect-scene-save" class="button" type="button" data-locale-key="scenes.save">Save scene</button>
+            <button id="effect-scene-load" class="button button-primary" type="button" data-locale-key="scenes.load" disabled>Load scene</button>
+            <div class="effect-scene-file-controls">
+              <button id="effect-scene-export" class="button" type="button" data-locale-key="scenes.export">Export scenes</button>
+              <button id="effect-scene-import" class="button" type="button" data-locale-key="scenes.import">Import scenes</button>
+              <input id="effect-scene-import-file" type="file" accept="application/json,.json" hidden>
+            </div>
+          </div>
+          <details><summary data-locale-key="scenes.scope">What a scene stores</summary>
+          <p id="effect-scene-note" class="hint">Scenes store the enabled/bypassed mask plus supported parameters for Clean Boost, Grunt Boost, Dattorro Reverb, Envelope Wah, Studio Compressor, Guitar Graphic EQ, Tone Tilt, in-chain Standard Delay, the Multiband Compressor, and the separate post-chain output route. Schema v19 adds project-authored Standard Delay wet stereo width (0–200%, default 100%) and carries the complete 38-field MBC version-2 state; v16 added the three project-authored per-band harmonic choices, and v15 added the phase-aligned wet mix. Older scenes remain loadable with Clean modes, 100% delay wet width, and the defaults for settings not yet introduced. Export/import transfers this supported subset as local JSON; it is not a full graph preset. Global tempo, other effect parameters, routing, assets, and full presets are not stored. Import validates the whole file before replacing browser-local scene slots and does not change audio. Loading applies supported state in one audio-worklet message to the existing chain; effect changes use no-gap transitions, and continuous controls use their existing ramps or crossfades. Playback continues on the same chain without a second audio graph.</p>
+          </details>
+          <details class="scene-share-panel" id="scene-share">
+            <summary>Prepare a shareable scene file</summary>
+            <p class="hint">Creates a local, versioned package from saved scene slots. It contains the current effect-slot order and built-in parameter references so imports can reject a mismatched catalog; it has no external file dependencies. Scene titles containing paths, contact details, or credential-related text are replaced with generic titles. Review the full JSON before downloading. File import checks the dependency map, then uses the existing scene validator. This shares supported scenes, not a complete effect graph.</p>
+            <div class="diagnostics-actions">
+              <button class="button" id="scene-share-preview" type="button">Prepare preview</button>
+              <button class="button" id="scene-share-import-button" type="button">Import share file</button>
+              <input id="scene-share-import-file" type="file" accept="application/json,.json" hidden>
+            </div>
+            <label class="scene-share-review" for="scene-share-reviewed">
+              <input id="scene-share-reviewed" type="checkbox" disabled>
+              I reviewed the exact file contents above
+            </label>
+            <div class="diagnostics-actions">
+              <button class="button button-primary" id="scene-share-download" type="button" disabled>Download reviewed JSON</button>
+            </div>
+            <p id="scene-share-status" class="status" role="status" aria-live="polite">No share file prepared.</p>
+            <pre id="scene-share-preview-content" class="diagnostics-preview" tabindex="0" aria-label="Scene share file preview">Prepare a preview to see exactly what will be saved.</pre>
+          </details>
+        </details>
+      </section>
       <section class="effect-catalog-panel" aria-labelledby="effect-catalog-title">
         <div class="effect-catalog-heading">
           <div>
@@ -352,7 +408,7 @@
         <div id="effect-catalog"></div>
       </section>
       <details id="rig-advanced-settings" class="rig-advanced-settings">
-        <summary data-locale-key="rig.advanced.tools">Advanced rig tools · Scenes, output tone and pedal skins</summary>
+        <summary data-locale-key="rig.advanced.tools">Advanced rig tools · Output tone and pedal skins</summary>
       <details class="pedal-skin-panel" data-pedal-skin-ui>
         <summary data-locale-key="skins.title">Personalize effect-row skins</summary>
         <p class="hint" data-locale-key="skins.description">Choose a local PNG and assign it to a categorized processor row. Images stay in this browser and are never sent to the audio engine or uploaded.</p>
@@ -382,53 +438,6 @@
         </div>
         <p class="hint" data-locale-key="skins.limits">Bounds: 16 skins, 8 MiB total, PNG dimensions no larger than 512 × 512. This changes only the picker appearance; effect controls, presets, DSP, and switching stay unchanged.</p>
       </details>
-      <section class="effect-parameter-group" aria-labelledby="effect-scene-title">
-        <h3 id="effect-scene-title" data-locale-key="scenes.title">Effect scenes · eight local slots</h3>
-        <div class="effect-scene-controls">
-          <label for="effect-scene-slot"><span data-locale-key="scenes.slot">Scene slot</span>
-            <select id="effect-scene-slot" aria-describedby="effect-scene-note">
-              <option value="0">1 · Empty</option>
-              <option value="1">2 · Empty</option>
-              <option value="2">3 · Empty</option>
-              <option value="3">4 · Empty</option>
-              <option value="4">5 · Empty</option>
-              <option value="5">6 · Empty</option>
-              <option value="6">7 · Empty</option>
-              <option value="7">8 · Empty</option>
-            </select>
-          </label>
-          <label for="effect-scene-name"><span data-locale-key="scenes.name">Name</span>
-            <input id="effect-scene-name" type="text" maxlength="32" value="Scene 1" autocomplete="off">
-          </label>
-          <button id="effect-scene-save" class="button" type="button" data-locale-key="scenes.save">Save scene</button>
-          <button id="effect-scene-load" class="button button-primary" type="button" data-locale-key="scenes.load" disabled>Load scene</button>
-          <div class="effect-scene-file-controls">
-            <button id="effect-scene-export" class="button" type="button" data-locale-key="scenes.export">Export scenes</button>
-            <button id="effect-scene-import" class="button" type="button" data-locale-key="scenes.import">Import scenes</button>
-            <input id="effect-scene-import-file" type="file" accept="application/json,.json" hidden>
-          </div>
-          <output id="effect-scene-status" role="status" aria-live="polite">Slots are saved in this browser.</output>
-        </div>
-        <p id="effect-scene-note" class="hint">Scenes store the enabled/bypassed mask plus supported parameters for Clean Boost, Grunt Boost, Dattorro Reverb, Envelope Wah, Studio Compressor, Guitar Graphic EQ, Tone Tilt, in-chain Standard Delay, the Multiband Compressor, and the separate post-chain output route. Schema v19 adds project-authored Standard Delay wet stereo width (0–200%, default 100%) and carries the complete 38-field MBC version-2 state; v16 added the three project-authored per-band harmonic choices, and v15 added the phase-aligned wet mix. Older scenes remain loadable with Clean modes, 100% delay wet width, and the defaults for settings not yet introduced. Export/import transfers this supported subset as local JSON; it is not a full graph preset. Global tempo, other effect parameters, routing, assets, and full presets are not stored. Import validates the whole file before replacing browser-local scene slots and does not change audio. Loading applies supported state in one audio-worklet message to the existing chain; effect changes use no-gap transitions, and continuous controls use their existing ramps or crossfades. Playback continues on the same chain without a second audio graph.</p>
-        <details class="scene-share-panel" id="scene-share">
-          <summary>Prepare a shareable scene file</summary>
-          <p class="hint">Creates a local, versioned package from saved scene slots. It contains the current effect-slot order and built-in parameter references so imports can reject a mismatched catalog; it has no external file dependencies. Scene titles containing paths, contact details, or credential-related text are replaced with generic titles. Review the full JSON before downloading. File import checks the dependency map, then uses the existing scene validator. This shares supported scenes, not a complete effect graph.</p>
-          <div class="diagnostics-actions">
-            <button class="button" id="scene-share-preview" type="button">Prepare preview</button>
-            <button class="button" id="scene-share-import-button" type="button">Import share file</button>
-            <input id="scene-share-import-file" type="file" accept="application/json,.json" hidden>
-          </div>
-          <label class="scene-share-review" for="scene-share-reviewed">
-            <input id="scene-share-reviewed" type="checkbox" disabled>
-            I reviewed the exact file contents above
-          </label>
-          <div class="diagnostics-actions">
-            <button class="button button-primary" id="scene-share-download" type="button" disabled>Download reviewed JSON</button>
-          </div>
-          <p id="scene-share-status" class="status" role="status" aria-live="polite">No share file prepared.</p>
-          <pre id="scene-share-preview-content" class="diagnostics-preview" tabindex="0" aria-label="Scene share file preview">Prepare a preview to see exactly what will be saved.</pre>
-        </details>
-      </section>
       <section class="effect-parameter-group" aria-labelledby="output-dsp-title">
         <h3 id="output-dsp-title">Post-chain output effects · default off</h3>
         <p class="hint">This route sits after the pedal chain and before output gain, global EQ, and limiting. It does not add a pedal slot. Settings are prepared with the WASM chain, then changed through the same Float32 stream without endpoint format conversions.</p>
