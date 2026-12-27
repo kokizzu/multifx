@@ -2662,17 +2662,32 @@
           <p class="hint">Fixed −1 and −2 octave square-wave divider voices. The Fractal guide recommends single notes, usually before distortion; the effect does not promise chord tracking or Fractal DSP/sound parity. Ranges and defaults here are project choices.</p>
         </details>
       </div>
-      <div class="effect-parameter-group" aria-label="Double Take controls">
-        <h3>Double Take · project-authored dynamic double</h3>
-        <p class="hint">The Line 6 Stadium catalogue lists a mono/stereo Double Take model. A Line 6 sound designer described the original Helix controls; numeric ranges, defaults and this project's delay-based DSP are independent choices. Slop modulates bounded short delays; this does not claim vendor algorithm or sound parity.</p>
-        <div class="gain-controls">
-          <label class="mix-control" for="double-take-doubles"><span>Double voices</span><output>2 voices</output><select id="double-take-doubles"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option><option value="4">4</option></select></label>
-          <label class="mix-control" for="double-take-slop"><span>Slop</span><output>25%</output><input id="double-take-slop" type="range" min="0" max="1" step="0.01" value="0.25"></label>
-          <label class="mix-control" for="double-take-sensitivity"><span>Sensitivity</span><output>55%</output><input id="double-take-sensitivity" type="range" min="0" max="1" step="0.01" value="0.55"></label>
-          <label class="mix-control" for="double-take-dry-level"><span>Dry level</span><output>85%</output><input id="double-take-dry-level" type="range" min="0" max="1" step="0.01" value="0.85"></label>
-          <label class="mix-control" for="double-take-wet-level"><span>Wet level</span><output>15%</output><input id="double-take-wet-level" type="range" min="0" max="1" step="0.01" value="0.15"></label>
-          <label class="mix-control" for="double-take-source"><span>Stereo source</span><output>Mono</output><select id="double-take-source"><option value="0" selected>Mono</option><option value="1">True Stereo</option><option value="2">Left Only</option><option value="3">Right Only</option></select></label>
+      <div id="dtake-editor" class="effect-parameter-group paged-editor" aria-label="Double Take controls">
+        <h3>Double Take</h3>
+        <p id="dtake-status" role="status"><span id="dtake-routing"></span><span id="dtake-levels"></span></p>
+        <div class="editor-pages">
+          <button type="button" aria-controls="dtake-voices" aria-pressed="true">Voices</button>
+          <button type="button" aria-controls="dtake-feel" aria-pressed="false">Feel</button>
+          <button type="button" aria-controls="dtake-mix" aria-pressed="false">Levels</button>
         </div>
+        <div id="dtake-voices" class="gain-controls">
+          <label class="mix-control" for="double-take-doubles"><span>Double voices</span><output>2 voices</output><select id="double-take-doubles"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option><option value="4">4</option></select></label>
+          <label class="mix-control" for="double-take-source"><span>Source for doubles</span><output>Mono</output><select id="double-take-source"><option value="0" selected>Mono</option><option value="1">True Stereo</option><option value="2">Left Only</option><option value="3">Right Only</option></select></label>
+          <p class="hint" id="dtake-route"></p>
+        </div>
+        <div id="dtake-feel" class="gain-controls" hidden>
+          <label class="mix-control" for="double-take-slop"><span>Slop</span><output>25%</output><input id="double-take-slop" type="range" data-exact-scale="100" min="0" max="1" step="0.01" value="0.25"></label>
+          <label class="mix-control" for="double-take-sensitivity"><span>Sensitivity</span><output>55%</output><input id="double-take-sensitivity" type="range" data-exact-scale="100" min="0" max="1" step="0.01" value="0.55"></label>
+          <p class="hint" id="dtake-motion"></p>
+        </div>
+        <div id="dtake-mix" class="gain-controls" hidden>
+          <label class="mix-control" for="double-take-dry-level"><span>Dry level</span><output>85%</output><input id="double-take-dry-level" type="range" data-exact-scale="100" min="0" max="1" step="0.01" value="0.85"></label>
+          <label class="mix-control" for="double-take-wet-level"><span>Wet level</span><output>15%</output><input id="double-take-wet-level" type="range" data-exact-scale="100" min="0" max="1" step="0.01" value="0.15"></label>
+          <p class="hint">Dry and wet levels are independent. The dry signal keeps its original stereo channels.</p>
+        </div>
+        <details><summary>About Double Take</summary>
+          <p class="hint">The Line 6 Stadium catalogue lists a mono/stereo Double Take model. A Line 6 sound designer described the original Helix controls; numeric ranges, defaults and this project's delay-based DSP are independent choices. Slop modulates bounded short delays; this does not claim vendor algorithm or sound parity.</p>
+        </details>
       </div>
       <div class="effect-parameter-group" aria-label="EQ5 Graphic controls">
         <h3>EQ5 Graphic · project-authored five-band EQ</h3>

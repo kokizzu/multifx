@@ -16352,6 +16352,7 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="98"]') ? "#dlp-editor" :
     row?.querySelector('input[data-effect="99"]') ? "#cpd-editor" :
     row?.querySelector('input[data-effect="101"]') ? "#odiv-editor" :
+    row?.querySelector('input[data-effect="102"]') ? "#dtake-editor" :
     row?.querySelector('input[data-effect="66"]') ? "#tentap-editor" :
     row?.querySelector('input[data-effect="67"]') ? "#autopan-editor" :
     row?.querySelector('input[data-effect="68"]') ? "#mega-editor" :
@@ -16806,6 +16807,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 98) showSlicerPage(document.querySelector("#dlp-editor .editor-pages button"));
   if (effectIndex === 99) showSlicerPage(document.querySelector("#cpd-editor .editor-pages button"));
   if (effectIndex === 101) showSlicerPage(document.querySelector("#odiv-editor .editor-pages button"));
+  if (effectIndex === 102) showSlicerPage(document.querySelector("#dtake-editor .editor-pages button"));
   if (effectIndex === 100) showSlicerPage(document.querySelector("#cir-editor .editor-pages button"));
   if (effectIndex === 66) showSlicerPage(document.querySelector("#tentap-editor .editor-pages button"));
   if (effectIndex === 68) showSlicerPage(document.querySelector("#mega-editor .editor-pages button"));
@@ -18697,20 +18699,37 @@ function updateOctaveDividerOptions(event) {
   }
 }
 
-function updateDoubleTakeOptions() {
+function updateDoubleTakeOptions(event) {
   const values = doubleTakeControls.map((control) => Number(control.value));
+  const changed = values.some((value, index) => value !== DEFAULT_PARAMETERS.doubleTake[index]);
   DEFAULT_PARAMETERS.doubleTake = values;
   const output = (control, value) => {
     const node = control.parentElement.querySelector("output");
     if (node) node.value = value;
   };
-  output(doubleTakeControls[0], `${values[0]} voices`);
+  const [count, slop, , dry, wet, source] = values;
+  const voices = count === 1 ? "1 double" : count + " doubles";
+  const label = doubleTakeControls[5].selectedOptions[0].textContent;
+  output(doubleTakeControls[0], voices);
   output(doubleTakeControls[1], `${Math.round(values[1] * 100)}%`);
   output(doubleTakeControls[2], `${Math.round(values[2] * 100)}%`);
   output(doubleTakeControls[3], `${Math.round(values[3] * 100)}%`);
   output(doubleTakeControls[4], `${Math.round(values[4] * 100)}%`);
-  output(doubleTakeControls[5], ["Mono", "True Stereo", "Left Only", "Right Only"][values[5]] || "Mono");
-  if (workletNode) {
+  output(doubleTakeControls[5], label);
+  document.getElementById("dtake-routing").textContent = voices + " · " + label;
+  document.getElementById("dtake-levels").textContent = dry || wet
+    ? "Dry " + Math.round(dry * 100) + "% · Wet " + Math.round(wet * 100) + "%"
+    : "Muted";
+  const spread = count === 1 ? "centered" : "spread across the stereo field";
+  document.getElementById("dtake-route").textContent = source === 1
+    ? "Each channel feeds its own doubles. The left and right signals stay separate."
+    : ["The mono sum", "", "The left channel", "The right channel"][source] +
+      " feeds the doubles, " + spread + ".";
+  doubleTakeControls[2].parentElement.hidden = slop === 0;
+  document.getElementById("dtake-motion").textContent = slop === 0
+    ? "Fixed timing. Raise Slop to vary the delay and reveal Sensitivity."
+    : "Slop varies the delay as you play. Higher Sensitivity lets softer notes trigger movement.";
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "double-take", value: values });
   }
 }
@@ -83892,6 +83911,91 @@ async function runOdivRigReview() {
   }
 }
 
+async function runDtakeRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const c = doubleTakeControls;
+    const box = effectsList.querySelector('[data-category="modulation"] input[data-effect="102"]');
+    if (!box || box.checked || DEFAULT_PARAMETERS.doubleTake.join() !== "2,0.25,0.55,0.85,0.15,0") throw new Error("Double Take defaults.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="102"]').click();
+    if (!rigEditor.contains(c[0]) || document.activeElement !== c[0]) throw new Error("Missing inline Double Take.");
+    const review = await startIsolatedRigReview(box);
+    const { live, params, enter, field, samples, dry } = review;
+    const fields = c.slice(1, 5).map(field);
+    if (fields.map(f => f.value).join() !== "25,55,85,15") throw new Error("Double Take percentages.");
+    const page = name => {
+      const button = rigEditor.querySelector('[aria-controls="dtake-' + name + '"]');
+      button.click();
+      if (button.offsetHeight < 44 || rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+          fields.some(f => f.offsetWidth && f.offsetHeight < 44)) throw new Error("Double Take layout " + name);
+    };
+    const choose = (index, value) => {
+      c[index].value = String(value);
+      c[index].dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    page("feel");
+    enter(c[1], "0");
+    if (field(c[2]).offsetWidth) throw new Error("Inactive sensitivity.");
+    page("mix");
+    enter(c[3], "60");
+    enter(c[4], "30");
+    page("voices");
+    const metrics = {};
+    for (const count of [1, 2, 3, 4]) {
+      choose(0, count);
+      for (const source of [1, 2, 3, 0]) {
+        const changed = live ? waitForWorkletState("dtake-edit", source) : null;
+        choose(5, source);
+        if (!live) continue;
+        const { offset, settings } = await changed;
+        if (settings.join() !== [count,0,0.55,0.6,0.3,source].join()) throw new Error("Double Take settings.");
+        await waitForCapture(review.counts, offset + 8192);
+        await waitForCapture(review.inputCounts, offset + 8192);
+        const pans = [[], [0], [-0.65,0.65], [-0.82,0,0.82], [-0.9,-0.3,0.3,0.9]][count];
+        let error = 0;
+        // With Slop off, taps start at 7 ms and are spaced by 1.25 ms at 48 kHz.
+        for (let i = offset + 4096; i < offset + 8192; i += 2) {
+          for (const side of [0, 1]) {
+            let expected = dry[i + side] * 0.6;
+            pans.forEach((pan, voice) => {
+              const j = i - 2 * (336 + voice * 60);
+              const input = source === 0 ? (dry[j] + dry[j+1]) / 2 : dry[j + (source === 1 ? side : source - 2)];
+              const gain = source === 1 ? 1 : Math.cos((1 + (side ? -pan : pan)) * Math.PI / 4);
+              expected += input * gain * 0.3 / count;
+            });
+            error = Math.max(error, Math.abs(samples[i+side] - expected));
+          }
+        }
+        if (!(error < 1e-5)) throw new Error("Source " + source + " error " + error);
+        metrics[source] = Math.max(metrics[source] || 0, error);
+      }
+    }
+    page("feel");
+    enter(c[1], "65");
+    if (live) await waitForWorkletBarrier(review.node.port, "double-take-slop");
+    const applied = live ? waitForWorkletState("dtake-edit", 0) : null;
+    enter(c[2], "100");
+    const expected = "4,0.65,1,0.6,0.3,0";
+    await checkRigRepeats(review, applied, metrics, 102, expected);
+    if (live) {
+      metrics.bytes = effectMemory[102];
+      metrics.bypass = await checkRigLiveBypass(review, 102);
+    } else if (params.has("mix")) page("mix");
+    else if (params.has("fixed")) enter(c[1], "0");
+    else if (params.has("stereo")) {
+      page("voices");
+      choose(5, 1);
+    }
+    await finishRigAudioReview(review, applied, expected, 102, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -89775,6 +89879,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-dtake") {
+  void runDtakeRigReview();
 } else if (selftestMode === "rig-odiv") {
   void runOdivRigReview();
 } else if (selftestMode === "rig-cir") {

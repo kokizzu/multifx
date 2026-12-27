@@ -6838,6 +6838,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       });
     } else if (message.type === "double-take" && this.ready) {
       this.configureDoubleTake(message.value);
+      if (this.captureControl) this.port.postMessage({
+        type: "dtake-edit", value: message.value[5], settings: message.value, offset: this.captureOffset,
+      });
     } else if (message.type === "eq5-graphic" && this.ready) {
       this.configureEQ5Graphic(message.value);
     } else if (message.type === "xr1-global-eq" && this.ready) {
