@@ -221,6 +221,10 @@ web-test-rig-grain: web-js-check
 web-test-rig-pitch-feedback: web-js-check
 	$(PYTHON) scripts/web.py test-rig-pitch-feedback
 
+.PHONY: web-test-rig-sustain
+web-test-rig-sustain: web-js-check
+	$(PYTHON) scripts/web.py test-rig-sustain
+
 .PHONY: web-test-rig-flanger
 web-test-rig-flanger: web-js-check
 	$(PYTHON) scripts/web.py test-rig-flanger

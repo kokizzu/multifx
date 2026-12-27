@@ -16317,7 +16317,8 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="52"]') ? "#mono-editor" :
     row?.querySelector('input[data-effect="53"]') ? "#note-editor" :
     row?.querySelector('input[data-effect="54"]') ? "#grain-editor" :
-    row?.querySelector('input[data-effect="55"]') ? "#pitch-feedback-editor" : null;
+    row?.querySelector('input[data-effect="55"]') ? "#pitch-feedback-editor" :
+    row?.querySelector('input[data-effect="56"]') ? "#sustain-editor" : null;
   if (pagedEditor) {
     for (const control of document.querySelector(pagedEditor).querySelectorAll("select, input[type=range]")) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -16730,6 +16731,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 52) showSlicerPage(document.querySelector("#mono-editor .editor-pages button"));
   if (effectIndex === 53) showSlicerPage(document.querySelector("#note-editor .editor-pages button"));
   if (effectIndex === 54) showSlicerPage(document.querySelector("#grain-editor .editor-pages button"));
+  if (effectIndex === 56) showSlicerPage(document.querySelector("#sustain-editor .editor-pages button"));
   if (effectIndex === 22) {
     showSlicerPage(document.querySelector("#poly-pitch-editor .editor-pages button"));
     syncPolyPitchEditor();
@@ -26327,9 +26329,26 @@ for (const control of chromaticPitchDelayControls) {
 }
 updateChromaticPitchDelay();
 
-function updateFeedbackGenerator() {
+function updateFeedbackGenerator(event) {
   const values = feedbackGeneratorControls.map((control) => Number(control.value));
+  const changed = values.some((value, i) => value !== DEFAULT_PARAMETERS.feedbackGenerator[i]);
   DEFAULT_PARAMETERS.feedbackGenerator = values;
+  for (const control of feedbackGeneratorControls) {
+    const field = activeRigExactValueControls.get(control);
+    if (field) syncActiveRigExactValueEditor(control, field);
+  }
+  const [mode, gain, , , kill, dry] = values;
+  feedbackGeneratorControls[5].parentElement.hidden = Boolean(kill);
+  const interval = [-12, 0, 12, 19, 24, 28, 31, 35][mode];
+  document.querySelector("#sustain-pitch").textContent = interval === 0 ? "Matches the tracked note" :
+    (interval > 0 ? "+" : "") + interval + " semitones from the tracked note";
+  const status = document.querySelector("#sustain-status");
+  const noDry = kill || dry === 0;
+  status.classList.toggle("muted-path", Boolean(noDry && !gain));
+  status.textContent = noDry && !gain ? "Silent. Raise Generated level or restore the dry signal." :
+    noDry ? "Generated sustain only. Play one note to trigger it." :
+    !gain ? "Dry signal only. Raise Generated level to add sustain." :
+    "Dry guitar and generated sustain. Turn on Dry Kill to isolate the sustain.";
   const typeNames = [
     "Octave down", "Unison", "Octave up", "Octave + fifth",
     "Two octaves", "Two octaves + third", "Two octaves + fifth",
@@ -26349,7 +26368,7 @@ function updateFeedbackGenerator() {
     `${Math.round(values[5] * 100)}%`;
   feedbackGeneratorControls[6].parentElement.querySelector("output").value =
     `${Math.round(values[6])} dBFS`;
-  if (workletNode) {
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "feedback-generator", value: values });
   }
 }
@@ -80163,6 +80182,105 @@ async function checkDelayRigOutput(review, applied, metrics, id, expected, mix) 
   }
 }
 
+async function runSustainRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="dynamics"] input[data-effect="56"]');
+    const defaults = "1,0.35,15,600,0,1,-48";
+    if (!box || box.checked || DEFAULT_PARAMETERS.feedbackGenerator.join() !== defaults) throw new Error("Sustain defaults changed.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="56"]').click();
+    const c = feedbackGeneratorControls;
+    if (!rigEditor.contains(c[0]) || document.activeElement !== c[0]) throw new Error("Missing inline generated pitch.");
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, field, params } = review;
+    const fields = c.filter(control => control.type === "range").map(field);
+    const page = name => {
+      const tab = rigEditor.querySelector('[aria-controls="sustain-' + name + '"]');
+      if (tab.offsetHeight < 44 || tab.scrollWidth > tab.clientWidth + 1) throw new Error("Sustain tab " + name);
+      tab.click();
+      if (rigEditor.scrollWidth > rigEditor.clientWidth + 1 || fields.length !== 5 ||
+          fields.some(input => !input || (input.offsetWidth && input.offsetHeight < 44))) throw new Error("Sustain layout " + name);
+    };
+    const choose = (index, value) => {
+      if (c[index].offsetHeight < 44) throw new Error("Missing selector " + index);
+      c[index].value = String(value);
+      c[index].dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    page("voice");
+    const { metrics } = await checkRigDryMix(review, 56, c[1], "sustain-edit", defaults, 1);
+    enter(c[5], "80");
+    choose(4, 1);
+    const state = rigEditor.querySelector("#sustain-status");
+    if (field(c[5]).offsetWidth || c[5].offsetWidth || !state.textContent.includes("Silent")) throw new Error("Muted path unclear.");
+    choose(4, 0);
+    if (!field(c[5]).offsetWidth || field(c[5]).value !== "80") throw new Error("Dry level lost.");
+    page("tracking");
+    enter(c[2], "25");
+    enter(c[3], "750");
+    enter(c[6], "-65");
+    page("voice");
+    choose(0, 7);
+    if (!rigEditor.querySelector("#sustain-pitch").textContent.includes("+35")) throw new Error("Upper interval mismatch.");
+    choose(0, 2);
+    enter(c[1], "45");
+    const applied = live ? waitForWorkletState("sustain-edit", 0.65) : null;
+    enter(c[1], "65");
+    const expected = "2,0.65,25,750,0,0.8,-65";
+    await checkRigRepeats(review, applied, metrics, 56, expected);
+    if (live) {
+      const { offset } = await applied;
+      let peak = 0, mismatch = 0;
+      for (let i = offset + 48000; i < offset + 96000; i += 2) {
+        const left = review.samples[i] - 0.8 * review.dry[i];
+        const right = review.samples[i + 1] - 0.8 * review.dry[i + 1];
+        peak = Math.max(peak, Math.abs(left));
+        mismatch = Math.max(mismatch, Math.abs(left - right));
+      }
+      if (!(peak > 1e-5 && mismatch < 1e-6)) throw new Error("Generated sustain missing or split.");
+      const isolated = waitForWorkletState("sustain-edit", null);
+      choose(4, 1);
+      const ack = await isolated;
+      if (ack.settings[4] !== 1) throw new Error("Dry Kill missed.");
+      await waitForCapture(review.counts, ack.offset + 24000);
+      let energy = 0;
+      for (let i = ack.offset + 1024; i < ack.offset + 24000; i += 2) {
+        if (review.samples[i] !== review.samples[i + 1]) throw new Error("Dry Kill channel mismatch.");
+        energy += review.samples[i] ** 2;
+      }
+      if (!(energy > 1e-6 && Number.isFinite(energy))) throw new Error("Silent generated voice.");
+      const muted = waitForWorkletState("sustain-edit", 0);
+      enter(c[1], "0");
+      const silence = (await muted).offset;
+      await waitForCapture(review.counts, silence + 8192);
+      await waitForCapture(review.inputCounts, silence + 8192);
+      if (!review.dry.subarray(silence, silence + 8192).some(value => Math.abs(value) > 1e-5) ||
+          review.samples.subarray(silence, silence + 8192).some(value => value !== 0)) {
+        throw new Error("Dry Kill leaked guitar with generated level at zero.");
+      }
+      const restored = waitForWorkletState("sustain-edit", 0.65);
+      enter(c[1], "65");
+      const resumed = (await restored).offset;
+      await waitForCapture(review.counts, resumed + 8192);
+      if (!review.samples.subarray(resumed, resumed + 8192).some(value => Math.abs(value) > 1e-5)) {
+        throw new Error("Sustain did not resume after intentional mute.");
+      }
+      Object.assign(metrics, { peak, mismatch, bypassError: await checkRigLiveBypass(review, 56) });
+    } else if (params.has("tracking")) page("tracking");
+    else if (params.has("solo") || params.has("mute")) {
+      choose(0, 7);
+      choose(4, 1);
+      if (params.has("mute")) enter(c[1], "0");
+    }
+    await finishRigAudioReview(review, applied, expected, 56, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runPitchFeedbackRigReview() {
   testResult.hidden = false;
   try {
@@ -85076,6 +85194,8 @@ if (selftestMode === "practice-position") {
   });
 } else if (selftestMode === "rig-high-gain") {
   void runHighGainRigReview();
+} else if (selftestMode === "rig-sustain") {
+  void runSustainRigReview();
 } else if (selftestMode === "rig-pitch-feedback") {
   void runPitchFeedbackRigReview();
 } else if (selftestMode === "rig-grain") {

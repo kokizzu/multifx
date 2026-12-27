@@ -1958,6 +1958,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       return;
     }
     this.module._tf_chain_set_feedback_generator(this.chain, ...values);
+    return true;
   }
 
   configureFeedbacker(values) {
@@ -6587,7 +6588,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     } else if (message.type === "chromatic-pitch-delay" && this.ready) {
       this.configureChromaticPitchDelay(message.value);
     } else if (message.type === "feedback-generator" && this.ready) {
-      this.configureFeedbackGenerator(message.value);
+      if (this.configureFeedbackGenerator(message.value) && this.captureControl) this.port.postMessage({
+        type: "sustain-edit", value: message.value[1], settings: message.value, offset: this.captureOffset,
+      });
     } else if (message.type === "feedbacker" && this.ready) {
       this.configureFeedbacker(message.value);
     } else if (message.type === "feedbacker-retrigger" && this.ready) {
