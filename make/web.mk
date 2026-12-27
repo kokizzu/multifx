@@ -120,6 +120,10 @@ web-test-rig-modulated: web-js-check
 web-test-rig-memory: web-js-check
 	$(PYTHON) scripts/web.py test-rig-memory
 
+.PHONY: web-test-rig-small-hall
+web-test-rig-small-hall: web-js-check
+	$(PYTHON) scripts/web.py test-rig-small-hall
+
 .PHONY: web-test-rig-swell
 web-test-rig-swell: web-js-check
 	$(PYTHON) scripts/web.py test-rig-swell

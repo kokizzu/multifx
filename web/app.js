@@ -16178,6 +16178,12 @@ function* activeRigParameters(row) {
     }
     return;
   }
+  if (row?.querySelector('input[data-effect="119"]')) {
+    for (const control of toneMasterSmallHallControls) {
+      yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
+    }
+    return;
+  }
   if (row?.querySelector('input[data-effect="118"]')) {
     for (const control of fenderMemoryDelayControls) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -16504,6 +16510,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 38) showSlicerPage(document.querySelector(".reverse-pages button"));
   if (effectIndex === 39) showSlicerPage(document.querySelector(".ducking-pages button"));
   if (effectIndex === 118) showSlicerPage(document.querySelector(".memory-pages button"));
+  if (effectIndex === 119) showSlicerPage(document.querySelector("#small-hall-editor .hall-pages button"));
   if (effectIndex === 156) showSlicerPage(document.querySelector(".chamber-pages button"));
   if (effectIndex === 35 || effectIndex === 36) {
     const panel = effectIndex === 35 ? "#slicer-editor" : "#step-filter-editor";
@@ -16516,6 +16523,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   }
   if (effectIndex === 33 || effectIndex === 35 || effectIndex === 36 ||
       parameterControl === duckingDelayTimeMode ||
+      parameterControl === toneMasterSmallHallControls[0] ||
       parameterControl === fenderMemoryDelayTimeMode ||
       parameterControl === modulatedDelayTime ||
       parameterControl === reverseDelayTimeMode ||
@@ -26975,7 +26983,7 @@ function updateRingModulator() {
   }
 }
 
-const slicerPages = document.querySelectorAll(".slicer-pages button, .chamber-pages button, .formant-pages button, .mbc-pages button, .reverse-pages button, .ducking-pages button, .memory-pages button");
+const slicerPages = document.querySelectorAll(".slicer-pages button, .chamber-pages button, .formant-pages button, .mbc-pages button, .reverse-pages button, .ducking-pages button, .memory-pages button, .hall-pages button");
 function showSlicerPage(selected) {
   for (const button of selected.parentElement.querySelectorAll("button")) {
     button.setAttribute("aria-pressed", String(button === selected));
@@ -27705,7 +27713,7 @@ function updateToneMasterSmallHall() {
   ];
   const formats = [
     (value) => `${Math.round(value * 100)}%`,
-    (value) => `${value.toFixed(1)} s`,
+    (value) => `${Number(value.toFixed(2))} s`,
     (value) => `${value.toFixed(1)} dB`,
     (value) => `${Math.round(value * 100)}%`,
     (value) => `${value.toFixed(2)} Hz`,
@@ -79073,7 +79081,7 @@ async function runSpectralRigReview() {
   }
 }
 
-async function startDelayReview() {
+async function startRigAudioReview() {
   const field = control => activeRigExactValueControls.get(control);
   const enter = (control, value) => {
     const input = field(control);
@@ -79088,7 +79096,7 @@ async function startDelayReview() {
   if (live) {
     const response = await fetch("/testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav");
     if (!response.ok) throw new Error("Missing stereo DI.");
-    await loadFile(new File([await response.arrayBuffer()], "delay.wav"),
+    await loadFile(new File([await response.arrayBuffer()], "rig.wav"),
       { captureBuffer: samples.buffer, captureControl: counts.buffer });
     await startPlayback({ beforeSourceScheduled: () => waitForBrowserSmokeCaptureReset(counts) });
     await waitForCapture(counts, 48000);
@@ -79098,7 +79106,7 @@ async function startDelayReview() {
   return { params, enter, field, live, counts, samples, source, node };
 }
 
-async function finishDelayReview({ live, counts, samples, source, node }, applied, expected, id, fields) {
+async function finishRigAudioReview({ live, counts, samples, source, node }, applied, expected, id, fields) {
   let offset = null;
   if (live) {
     const ack = await applied;
@@ -79109,7 +79117,7 @@ async function finishDelayReview({ live, counts, samples, source, node }, applie
     for (let i = offset - 2048; i < offset + 2048; i += 256) {
       let energy = 0;
       for (let j = i; j < i + 256; j++) energy += samples[j] ** 2;
-      if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Invalid delay block.");
+      if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Invalid rig block.");
     }
     stopButton.click();
     activeRigEffects.querySelector(`[data-bypass-effect="${id}"]`).click();
@@ -79117,6 +79125,55 @@ async function finishDelayReview({ live, counts, samples, source, node }, applie
   }
   testResult.textContent = JSON.stringify({ expected, offset });
   testResult.dataset.status = "passed";
+}
+
+async function runSmallHallRigReview() {
+  testResult.hidden = false;
+  try {
+    const box = effectsList.querySelector('[data-category="reverb"] input[data-effect="119"]');
+    const controls = toneMasterSmallHallControls;
+    if (!box || box.checked || DEFAULT_PARAMETERS.toneMasterSmallHall.join() !== "0.25,3.2,0,0.6,0.3,0.15,0,0,0") {
+      throw new Error("Small Hall defaults changed.");
+    }
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="119"]').click();
+    const panel = controls[0].closest(".effect-parameter-group");
+    const decay = document.getElementById("tone-master-small-hall-decay-value");
+    controls[1].value = "3.25";
+    controls[1].dispatchEvent(new Event("input", { bubbles: true }));
+    if (decay.value !== "3.25 s") throw new Error("Decay step displayed as " + decay.value);
+    const fields = controls.slice(0, 8).map(control => activeRigExactValueControls.get(control));
+    if (document.activeElement !== controls[0] || fields.some(field => !field || field.hidden || !field.getAttribute("aria-label"))) {
+      throw new Error("Small Hall focus or numeric fields missing.");
+    }
+    if (fields[1].value !== "3.25") throw new Error("Decay field out of sync.");
+    const review = await startRigAudioReview();
+    const { params, enter, live } = review;
+    enter(controls[1], "4.15");
+    enter(controls[2], "-2.5");
+    enter(controls[3], "74");
+    panel.querySelector('[aria-controls="small-hall-tone"]').click();
+    enter(controls[4], "0.47");
+    enter(controls[5], "28");
+    enter(controls[6], "-3.5");
+    enter(controls[7], "1.5");
+    controls[8].click();
+    panel.querySelector('[aria-controls="small-hall-room"]').click();
+    const applied = live ? waitForWorkletState("small-hall-edit", 0.41) : null;
+    enter(controls[0], "41");
+    const expected = "0.41,4.15,-2.5,0.74,0.47,0.28,-3.5,1.5,1";
+    if (DEFAULT_PARAMETERS.toneMasterSmallHall.join() !== expected || decay.value !== "4.15 s") {
+      throw new Error("Small Hall settings lost.");
+    }
+    if (params.has("tone")) panel.querySelector('[aria-controls="small-hall-tone"]').click();
+    if (panel.scrollWidth > panel.clientWidth + 1 || fields.some(field => field.offsetWidth && field.offsetHeight < 44)) {
+      throw new Error("Small Hall controls too small or clipped.");
+    }
+    await finishRigAudioReview(review, applied, expected, 119, fields);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
 }
 
 async function runMemoryRigReview() {
@@ -79141,7 +79198,7 @@ async function runMemoryRigReview() {
       control.dispatchEvent(new Event("change", { bubbles: true }));
     };
     const page = name => panel.querySelector('[aria-controls="memory-' + name + '"]').click();
-    const review = await startDelayReview();
+    const review = await startRigAudioReview();
     const { params, enter, live, field } = review;
     enter(fenderMemoryDelayTime, "425");
     fenderMemoryDelayIndependent.click();
@@ -79182,7 +79239,7 @@ async function runMemoryRigReview() {
     if (panel.scrollWidth > panel.clientWidth + 1 || fields.some(input => input.offsetWidth && input.offsetHeight < 44)) {
       throw new Error("Memory Delay controls too small or clipped.");
     }
-    await finishDelayReview(review, applied, expected, 118, fields);
+    await finishRigAudioReview(review, applied, expected, 118, fields);
   } catch (error) {
     testResult.dataset.status = "failed";
     testResult.textContent = error.message;
@@ -79206,7 +79263,7 @@ async function runModulatedRigReview() {
     if (fields.length !== 7 || fields.some(field => !field || field.hidden || !field.getAttribute("aria-label"))) {
       throw new Error("Missing Modulated Delay numeric fields.");
     }
-    const review = await startDelayReview();
+    const review = await startRigAudioReview();
     const { params, enter, live } = review;
     const mode = value => {
       modulatedDelayWaveform.value = value;
@@ -79240,7 +79297,7 @@ async function runModulatedRigReview() {
         ranges.some(range => range.offsetWidth < range.closest("label").clientWidth / 2)) {
       throw new Error("Modulated Delay controls too short or clipped.");
     }
-    await finishDelayReview(review, applied, expected, 40, fields);
+    await finishRigAudioReview(review, applied, expected, 40, fields);
   } catch (error) {
     testResult.dataset.status = "failed";
     testResult.textContent = error.message;
@@ -79268,7 +79325,7 @@ async function runDuckingRigReview() {
       control.dispatchEvent(new Event("change", { bubbles: true }));
     };
     const page = name => panel.querySelector('[aria-controls="ducking-' + name + '"]').click();
-    const review = await startDelayReview();
+    const review = await startRigAudioReview();
     const { params, enter, live } = review;
     enter(duckingDelayTime, "430");
     change(duckingDelayTimeMode, "1");
@@ -79315,7 +79372,7 @@ async function runDuckingRigReview() {
     if (panel.scrollWidth > panel.clientWidth + 1 || fields.some(input => input.offsetWidth && input.offsetHeight < 44)) {
       throw new Error("Ducking controls too small or clipped.");
     }
-    await finishDelayReview(review, applied, expected, 39, fields);
+    await finishRigAudioReview(review, applied, expected, 39, fields);
   } catch (error) {
     testResult.dataset.status = "failed";
     testResult.textContent = error.message;
@@ -79349,7 +79406,7 @@ async function runReverseRigReview() {
     if (fields.length !== 8 || fields.some(input => !input || input.hidden || !input.getAttribute("aria-label"))) {
       throw new Error("Missing Reverse Delay fields.");
     }
-    const review = await startDelayReview();
+    const review = await startRigAudioReview();
     const { params, enter, field, live } = review;
     change(reverseDelayTimeMode, "0");
     if (reverseDelayTempo.offsetWidth || reverseDelayDivision.offsetWidth || !sync.hidden) throw new Error("Inactive sync controls visible.");
@@ -79392,7 +79449,7 @@ async function runReverseRigReview() {
     if (panel.scrollWidth > panel.clientWidth + 1 || fields.some(input => input.offsetWidth && input.offsetHeight < 44)) {
       throw new Error("Reverse Delay controls too small or clipped.");
     }
-    await finishDelayReview(review, applied, expected, 38, fields);
+    await finishRigAudioReview(review, applied, expected, 38, fields);
   } catch (error) {
     testResult.dataset.status = "failed";
     testResult.textContent = error.message;
@@ -81639,6 +81696,8 @@ if (selftestMode === "practice-position") {
     edits: ["713", "6.25", "64", "72"], expected: "713,6.25,0.64,0.72",
     units: ["713 Hz", "6.25 s", "64%", "72%"], ackType: "resonator-edit",
   });
+} else if (selftestMode === "rig-small-hall") {
+  void runSmallHallRigReview();
 } else if (selftestMode === "rig-memory") {
   void runMemoryRigReview();
 } else if (selftestMode === "rig-modulated") {

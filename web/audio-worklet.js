@@ -3077,6 +3077,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.chain, pointer, values.length,
     );
     this.module._free(pointer);
+    if (this.captureControl) {
+      this.port.postMessage({ type: "small-hall-edit", value: values[0],
+        settings: values, offset: this.captureOffset });
+    }
   }
 
   configureToneMasterModulatedLargeHall(values) {

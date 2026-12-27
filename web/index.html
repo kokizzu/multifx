@@ -1808,20 +1808,29 @@
           <p class="hint">Fender’s Tone Master Pro Model Guide v1.1.100 / Rev. A, printed p. 46, names Time, Tap Division, Feedback, Mix, Depth, Gain, Grit, Chorus/Vibrato Mode, and Spillover. The stereo version provides separate left/right times and tap divisions. The guide specifies Gain from −10 to +20 dB but does not publish the other numeric ranges/defaults or modulation rate/waveform. This project keeps timing linked by default; independent left/right times and tempo divisions are opt-in, within project-authored limits, with an immediate dry path. The current firmware page lists v1.8.87 (2026-11-23); its notes do not identify Memory Delay changes, and installed firmware is unknown. This is not Fender DSP or sound parity.</p>
         </details>
       </div>
-      <div class="effect-parameter-group" aria-label="Tone Master Pro Modulated Small Hall controls">
+      <div id="small-hall-editor" class="effect-parameter-group hall-editor" aria-label="Tone Master Pro Modulated Small Hall controls">
         <h3>Modulated Small Hall · project-authored Tone Master Pro control roles</h3>
-        <div class="gain-controls">
+        <div class="hall-pages" role="group" aria-label="Modulated Small Hall parameters">
+          <button type="button" class="button" aria-controls="small-hall-room" aria-pressed="true">Room</button>
+          <button type="button" class="button" aria-controls="small-hall-tone" aria-pressed="false">Tone</button>
+        </div>
+        <div id="small-hall-room" class="gain-controls">
           <label class="mix-control" for="tone-master-small-hall-level"><span>Level · reverb blend</span><output id="tone-master-small-hall-level-value" for="tone-master-small-hall-level">25%</output><input id="tone-master-small-hall-level" type="range" min="0" max="100" step="1" value="25"></label>
           <label class="mix-control" for="tone-master-small-hall-decay"><span>Decay</span><output id="tone-master-small-hall-decay-value" for="tone-master-small-hall-decay">3.2 s</output><input id="tone-master-small-hall-decay" type="range" min="0.25" max="10" step="0.05" value="3.2"></label>
           <label class="mix-control" for="tone-master-small-hall-dwell"><span>Dwell · input level</span><output id="tone-master-small-hall-dwell-value" for="tone-master-small-hall-dwell">0 dB</output><input id="tone-master-small-hall-dwell" type="range" min="-12" max="12" step="0.1" value="0"></label>
           <label class="mix-control" for="tone-master-small-hall-diffuse"><span>Diffuse</span><output id="tone-master-small-hall-diffuse-value" for="tone-master-small-hall-diffuse">60%</output><input id="tone-master-small-hall-diffuse" type="range" min="0" max="100" step="1" value="60"></label>
+        </div>
+        <div id="small-hall-tone" class="gain-controls" hidden>
           <label class="mix-control" for="tone-master-small-hall-rate"><span>Modulation rate</span><output id="tone-master-small-hall-rate-value" for="tone-master-small-hall-rate">0.30 Hz</output><input id="tone-master-small-hall-rate" type="range" min="0.05" max="6" step="0.01" value="0.3"></label>
           <label class="mix-control" for="tone-master-small-hall-depth"><span>Modulation depth</span><output id="tone-master-small-hall-depth-value" for="tone-master-small-hall-depth">15%</output><input id="tone-master-small-hall-depth" type="range" min="0" max="100" step="1" value="15"></label>
           <label class="mix-control" for="tone-master-small-hall-high-cut"><span>High Cut · shelf gain</span><output id="tone-master-small-hall-high-cut-value" for="tone-master-small-hall-high-cut">0 dB</output><input id="tone-master-small-hall-high-cut" type="range" min="-12" max="12" step="0.1" value="0"></label>
           <label class="mix-control" for="tone-master-small-hall-low-cut"><span>Low Cut · shelf gain</span><output id="tone-master-small-hall-low-cut-value" for="tone-master-small-hall-low-cut">0 dB</output><input id="tone-master-small-hall-low-cut" type="range" min="-12" max="12" step="0.1" value="0"></label>
         </div>
         <div class="slicer-global-controls"><label class="slicer-sync" for="tone-master-small-hall-spillover"><input id="tone-master-small-hall-spillover" type="checkbox"><span>Spillover on bypass</span></label></div>
-        <p class="hint">Fender’s Tone Master Pro Model Guide v1.1.100 / Rev. A, printed p. 55, lists Level, Decay, Dwell, Diffuse, Rate, Depth, High Cut, Low Cut, and a Spillover switch. It gives the High/Low Cut controls as post-reverb high-/low-shelf gain controls but publishes no numeric ranges, defaults, filter frequencies, or modulation topology. This project uses a Cloud Reverb-derived processor with its own ranges/defaults and fixed shelf frequencies; it adds no dry-path latency and claims no Fender DSP, settings, or sound parity. Firmware notes are checked through v1.8.87 (2026-11-23); they do not mention this model, and installed firmware is unknown.</p>
+        <details>
+          <summary>Modulation and model notes</summary>
+          <p class="hint">Fender’s Tone Master Pro Model Guide v1.1.100 / Rev. A, printed p. 55, lists Level, Decay, Dwell, Diffuse, Rate, Depth, High Cut, Low Cut, and a Spillover switch. It gives the High/Low Cut controls as post-reverb high-/low-shelf gain controls but publishes no numeric ranges, defaults, filter frequencies, or modulation topology. This project uses a Cloud Reverb-derived processor with its own ranges/defaults and fixed shelf frequencies; it adds no dry-path latency and claims no Fender DSP, settings, or sound parity. Firmware notes are checked through v1.8.87 (2026-11-23); they do not mention this model, and installed firmware is unknown.</p>
+        </details>
       </div>
       <div class="effect-parameter-group" aria-label="Tone Master Pro Modulated Large Hall controls">
         <h3>Modulated Large Hall · project-authored Tone Master Pro control roles</h3>
