@@ -60,6 +60,10 @@ web-test-ui-workspace:
 web-test-rig-rotary: web-js-check
 	$(PYTHON) scripts/web.py test-rig-rotary
 
+.PHONY: web-test-rig-ring
+web-test-rig-ring: web-js-check
+	$(PYTHON) scripts/web.py test-rig-ring
+
 .PHONY: web-test-rig-swell
 web-test-rig-swell: web-js-check
 	$(PYTHON) scripts/web.py test-rig-swell

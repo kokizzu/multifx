@@ -6153,6 +6153,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         Math.max(0, Math.min(1, Math.trunc(pitchTracking))),
         Math.max(0, Math.min(1, Math.trunc(trackingMode))),
       );
+      if (this.captureControl) {
+        this.port.postMessage({ type: "ring-edit", value: mix,
+          settings: ringModValues, offset: this.captureOffset });
+      }
       } else if (message.type === "rhythmic-slicer" && this.ready) {
         this.module._tf_chain_set_rhythmic_slicer(this.chain, ...message.value);
       } else if (message.type === "step-filter" && this.ready) {

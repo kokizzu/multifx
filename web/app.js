@@ -16166,6 +16166,13 @@ function* activeRigParameters(row) {
     yield { control: pedalCompressorSidechainSourceControl, key: "detector", kind: "choice" };
     return;
   }
+  if (row?.querySelector('input[data-effect="34"]')) {
+    for (const control of [ringModType, ringModPitchTracking, ringModTrackingMode,
+        ringModFrequency, ringModMultiplier, ringModHighCut, ringModMix]) {
+      yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
+    }
+    return;
+  }
   if (row?.querySelector('input[data-effect="33"]')) {
     for (const control of document.querySelectorAll('#rotary-editor input[type="range"], #rotary-editor select')) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -16294,7 +16301,7 @@ function renderActiveRigExactValueEditors(row) {
     )}`);
     editor.title = editor.getAttribute("aria-label");
     editor.hidden = false;
-    if (control.closest("#rotary-editor")) editor.disabled = control.disabled;
+    if (control.closest("#rotary-editor, #ring-editor")) editor.disabled = control.disabled;
     label.classList.add("has-exact-value");
     syncActiveRigExactValueEditor(control, editor);
   }
@@ -16414,7 +16421,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   for (let parent = focusTarget?.parentElement; parent; parent = parent.parentElement) {
     if (parent instanceof HTMLDetailsElement) parent.open = true;
   }
-  if (effectIndex === 33 || parameterControl === inputTrim || parameterControl === volumePosition ||
+  if (effectIndex === 33 || parameterControl === ringModType || parameterControl === inputTrim || parameterControl === volumePosition ||
       parameterControl === noiseGateThreshold || parameterControl === pedalCompRanges[0] ||
       parameterControl === studioCompressorPresetControl || parameterControl === opticalCompressorControls[0].input ||
       parameterControl === fetCompressorControls[0].input || parameterControl === autoSwellThreshold) {
@@ -26845,6 +26852,8 @@ function updateRingModulator() {
     Number(ringModTrackingMode.value),
   ];
   ringModFrequency.disabled = ringModPitchTracking.checked;
+  const frequencyField = activeRigExactValueControls.get(ringModFrequency);
+  if (frequencyField) frequencyField.disabled = ringModFrequency.disabled;
   ringModFrequencyValue.value = `${values[1].toFixed(0)} Hz`;
   ringModMultiplierValue.value = `${values[2].toFixed(2)}×`;
   ringModHighCutValue.value = `${values[3].toFixed(0)} Hz`;
@@ -78496,6 +78505,93 @@ async function runSourceLevelReview() {
   }
 }
 
+async function runRingRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="modulation"] input[data-effect="34"]');
+    if (!box || box.checked) throw new Error("Expected Ring Modulator bypassed.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="34"]').click();
+    const ranges = [ringModFrequency, ringModMultiplier, ringModHighCut, ringModMix];
+    const fields = ranges.map(range => activeRigExactValueControls.get(range));
+    if (fields.some(field => !field || field.hidden || !field.getAttribute("aria-label"))) {
+      throw new Error("Ring Modulator missing exact fields.");
+    }
+    if (document.activeElement !== ringModType || DEFAULT_PARAMETERS.ringModulator.join() !== "0,440,1,20000,1,0,0" ||
+        fields.map(field => field.value).join() !== "440,1,20000,100") throw new Error("Ring defaults or focus changed.");
+    const params = new URLSearchParams(location.search);
+    const live = params.has("review");
+    const counts = new Int32Array(new SharedArrayBuffer(8));
+    const samples = new Float32Array(new SharedArrayBuffer(48000 * 2 * 4 * 4));
+    if (live) {
+      const response = await fetch("/testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav");
+      if (!response.ok) throw new Error("Missing stereo DI.");
+      await loadFile(new File([await response.arrayBuffer()], "ring.wav"),
+        { captureBuffer: samples.buffer, captureControl: counts.buffer });
+      await startPlayback({ beforeSourceScheduled: () => waitForBrowserSmokeCaptureReset(counts) });
+      await waitForCapture(counts, 48000);
+    }
+    const source = activeSource;
+    const node = workletNode;
+    const field = control => activeRigExactValueControls.get(control);
+    const enter = (control, value) => {
+      const input = field(control);
+      if (input.disabled || !input.offsetWidth) throw new Error("Unavailable " + control.id);
+      input.value = value;
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    };
+    const choose = (control, value) => {
+      control.value = value;
+      control.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    choose(ringModType, "2");
+    enter(ringModFrequency, "713");
+    enter(ringModMultiplier, "1.25");
+    enter(ringModHighCut, "8200");
+    ringModPitchTracking.click();
+    if (!fields[0].disabled || !ringModFrequency.disabled) throw new Error("Static frequency still editable.");
+    ringModPitchTracking.click();
+    if (fields[0].disabled || fields[0].value !== "713") throw new Error("Lost static frequency.");
+    ringModPitchTracking.click();
+    choose(ringModTrackingMode, "1");
+    const applied = live ? waitForWorkletState("ring-edit", 0.64) : null;
+    enter(ringModMix, "64");
+    const expected = "2,713,1.25,8200,0.64,1,1";
+    if (DEFAULT_PARAMETERS.ringModulator.join() !== expected) throw new Error("Ring units changed.");
+    const panel = ringModType.closest(".effect-parameter-group");
+    const caption = ringModTrackingMode.parentElement.querySelector("span");
+    if (caption.scrollWidth > caption.clientWidth + 1 ||
+        ringModTrackingMode.getBoundingClientRect().top < caption.getBoundingClientRect().bottom) {
+      throw new Error("Tracking range label clipped.");
+    }
+    if (panel.scrollWidth > panel.clientWidth + 1 || fields.some(input => input.offsetHeight < 44)) {
+      throw new Error("Ring controls too small or overflowing.");
+    }
+    let offset = null;
+    if (live) {
+      const ack = await applied;
+      offset = ack.offset;
+      if (ack.settings.join() !== expected || offset < 2048 || offset % 256) throw new Error("WASM edit missed.");
+      await waitForCapture(counts, offset + 2048);
+      if (!source || activeSource !== source || workletNode !== node) throw new Error("Playback restarted.");
+      for (let i = offset - 2048; i < offset + 2048; i += 256) {
+        let energy = 0;
+        for (let j = i; j < i + 256; j++) energy += samples[j] ** 2;
+        if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Invalid ring block.");
+      }
+      stopButton.click();
+      activeRigEffects.querySelector('[data-bypass-effect="34"]').click();
+      if (fields.some(input => !input.hidden)) throw new Error("Bypass left fields visible.");
+    }
+    testResult.textContent = JSON.stringify({ expected, offset });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runRotaryRigReview() {
   testResult.hidden = false;
   try {
@@ -80192,6 +80288,8 @@ if (selftestMode === "practice-position") {
   void runSourceStereoReview();
 } else if (selftestMode === "source-level") {
   void runSourceLevelReview();
+} else if (selftestMode === "rig-ring") {
+  void runRingRigReview();
 } else if (selftestMode === "rig-rotary") {
   void runRotaryRigReview();
 } else if (selftestMode === "rig-swell") {

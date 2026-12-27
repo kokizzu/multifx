@@ -1203,12 +1203,12 @@
           <label class="mix-control" for="rotary-balance"><span>Balance</span><output id="rotary-balance-value" for="rotary-balance">0%</output><input id="rotary-balance" type="range" min="-100" max="100" step="1" value="0"></label>
         </div>
       </div>
-      <div class="effect-parameter-group" aria-label="Ring modulator controls">
-        <h3>Ring Modulator · project-authored mono tracking</h3>
+      <div class="effect-parameter-group" id="ring-editor" aria-label="Ring modulator controls">
+        <h3>Ring Modulator</h3>
         <div class="gain-controls">
           <label class="mix-control" for="ring-mod-type"><span>Type</span><select id="ring-mod-type"><option value="0" selected>Classic</option><option value="1">SSB Up</option><option value="2">SSB Down</option></select></label>
-          <label class="mix-control" for="ring-mod-pitch-tracking"><span>Track input pitch</span><output for="ring-mod-pitch-tracking">Off</output><input id="ring-mod-pitch-tracking" type="checkbox"></label>
-          <label class="mix-control" for="ring-mod-tracking-mode"><span>Project tracking range</span><select id="ring-mod-tracking-mode"><option value="0" selected>Guitar · 55–1,100 Hz</option><option value="1">Bass · 23.125–550 Hz</option></select></label>
+          <label class="mix-control" for="ring-mod-pitch-tracking"><span>Track pitch (mono)</span><output for="ring-mod-pitch-tracking">Off</output><input id="ring-mod-pitch-tracking" type="checkbox"></label>
+          <label class="mix-control" for="ring-mod-tracking-mode"><span>Tracking range</span><select id="ring-mod-tracking-mode"><option value="0" selected>Guitar · 55–1,100 Hz</option><option value="1">Bass · 23.125–550 Hz</option></select></label>
           <label class="mix-control" for="ring-mod-frequency-hz"><span>Frequency · static/fallback</span><output id="ring-mod-frequency-hz-value" for="ring-mod-frequency-hz">440 Hz</output><input id="ring-mod-frequency-hz" type="range" min="2" max="2000" step="1" value="440"></label>
           <label class="mix-control" for="ring-mod-multiplier"><span>Frequency multiplier</span><output id="ring-mod-multiplier-value" for="ring-mod-multiplier">1.00×</output><input id="ring-mod-multiplier" type="range" min="0.25" max="4" step="0.01" value="1"></label>
           <label class="mix-control" for="ring-mod-high-cut-hz"><span>High cut</span><output id="ring-mod-high-cut-hz-value" for="ring-mod-high-cut-hz">20000 Hz</output><input id="ring-mod-high-cut-hz" type="range" min="20" max="20000" step="10" value="20000"></label>
