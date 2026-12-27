@@ -4505,24 +4505,28 @@
           <p class="hint">The first echo passes through the band-pass filter. Feedback sends that filtered sound through the delay and filter again. Higher Q narrows the band. Mix blends the immediate input with the echoes. These project controls and ranges do not establish HeadRush algorithm or parameter parity.</p>
         </details>
       </div>
-      <div class="effect-parameter-group" aria-label="Auto-Swell Delay controls">
-        <h3>Auto-Swell Delay · project-authored</h3>
-        <p class="hint">Fender’s Tone Master Pro Model Guide v1.1.100 names Time, Feedback, Mix, Tap Division, Swell, Mod, Tone, Sense, Taper (slow/normal/fast), Dry, and Spillover. The guide does not establish this effect’s numeric ranges or full signal topology. The ranges, detector, taper curves, and DSP here are project-authored; Fender algorithm, parameter, and sound parity are not claimed. Spillover lets the project delay tail continue when its effect row is bypassed.</p>
+      <div id="autoswell-editor" class="effect-parameter-group paged-editor" aria-label="Auto-Swell Delay controls">
+        <h3>Auto-Swell Delay</h3>
+        <p class="hint" id="autoswell-effective" role="status"></p>
         <div class="gain-controls">
-          <label class="mix-control" for="auto-swell-delay-time-ms"><span>Time</span><output for="auto-swell-delay-time-ms">350 ms</output><input id="auto-swell-delay-time-ms" type="range" min="1" max="2000" step="1" value="350"></label>
-          <label class="mix-control" for="auto-swell-delay-feedback"><span>Feedback</span><output for="auto-swell-delay-feedback">25%</output><input id="auto-swell-delay-feedback" type="range" min="0" max="95" step="1" value="25"></label>
-          <label class="mix-control" for="auto-swell-delay-mix"><span>Mix</span><output for="auto-swell-delay-mix">25%</output><input id="auto-swell-delay-mix" type="range" min="0" max="100" step="1" value="25"></label>
           <label class="mix-control" for="auto-swell-delay-time-mode"><span>Time mode</span><select id="auto-swell-delay-time-mode"><option value="0" selected>Milliseconds</option><option value="1">Tempo sync</option></select></label>
+          <label class="mix-control" for="auto-swell-delay-time-ms"><span>Time</span><output for="auto-swell-delay-time-ms">350 ms</output><input id="auto-swell-delay-time-ms" type="range" min="1" max="2000" step="1" value="350"></label>
           <label class="mix-control" for="auto-swell-delay-tap-division"><span>Tap division</span><select id="auto-swell-delay-tap-division"><option value="0">Whole</option><option value="1">Dotted half</option><option value="2">Half</option><option value="3">Dotted quarter</option><option value="4" selected>Quarter</option><option value="5">Quarter triplet</option><option value="6">Dotted eighth</option><option value="7">Eighth</option><option value="8">Eighth triplet</option><option value="9">Dotted sixteenth</option><option value="10">Sixteenth</option><option value="11">Sixteenth triplet</option></select></label>
           <label class="mix-control" for="auto-swell-delay-tempo-bpm"><span>Tempo</span><output for="auto-swell-delay-tempo-bpm">120 BPM</output><input id="auto-swell-delay-tempo-bpm" type="range" min="20" max="300" step="1" value="120"></label>
+          <label class="mix-control" for="auto-swell-delay-feedback"><span>Feedback</span><output for="auto-swell-delay-feedback">25%</output><input id="auto-swell-delay-feedback" type="range" min="0" max="95" step="1" value="25"></label>
+          <label class="mix-control" for="auto-swell-delay-mix"><span>Mix</span><output for="auto-swell-delay-mix">25%</output><input id="auto-swell-delay-mix" type="range" min="0" max="100" step="1" value="25"></label>
           <label class="mix-control" for="auto-swell-delay-swell-ms"><span>Swell</span><output for="auto-swell-delay-swell-ms">300 ms</output><input id="auto-swell-delay-swell-ms" type="range" min="1" max="5000" step="1" value="300"></label>
-          <label class="mix-control" for="auto-swell-delay-mod"><span>Mod</span><output for="auto-swell-delay-mod">15%</output><input id="auto-swell-delay-mod" type="range" min="0" max="100" step="1" value="15"></label>
-          <label class="mix-control" for="auto-swell-delay-tone"><span>Tone</span><output for="auto-swell-delay-tone">70%</output><input id="auto-swell-delay-tone" type="range" min="0" max="100" step="1" value="70"></label>
           <label class="mix-control" for="auto-swell-delay-sense-db"><span>Sense</span><output for="auto-swell-delay-sense-db">−36 dB</output><input id="auto-swell-delay-sense-db" type="range" min="-72" max="0" step="1" value="-36"></label>
           <label class="mix-control" for="auto-swell-delay-taper"><span>Taper</span><select id="auto-swell-delay-taper"><option value="0">Slow</option><option value="1" selected>Normal</option><option value="2">Fast</option></select></label>
+          <label class="mix-control" for="auto-swell-delay-mod"><span>Mod</span><output for="auto-swell-delay-mod">15%</output><input id="auto-swell-delay-mod" type="range" min="0" max="100" step="1" value="15"></label>
+          <label class="mix-control" for="auto-swell-delay-tone"><span>Tone</span><output for="auto-swell-delay-tone">70%</output><input id="auto-swell-delay-tone" type="range" min="0" max="100" step="1" value="70"></label>
           <label><input id="auto-swell-delay-dry" type="checkbox"> Dry signal follows swell</label>
           <label><input id="auto-swell-delay-spillover" type="checkbox"> Spillover on bypass</label>
         </div>
+        <details><summary>How the swell works</summary>
+          <p>Play above Sense to open the swell. Lower Sense for quieter notes. The delay always receives the swell. Enable Dry signal follows swell to soften the original attack too.</p>
+        <p class="hint">Fender’s Tone Master Pro Model Guide v1.1.100 names Time, Feedback, Mix, Tap Division, Swell, Mod, Tone, Sense, Taper (slow/normal/fast), Dry, and Spillover. The guide does not establish this effect’s numeric ranges or full signal topology. The ranges, detector, taper curves, and DSP here are project-authored; Fender algorithm, parameter, and sound parity are not claimed. Spillover lets the project delay tail continue when its effect row is bypassed.</p>
+        </details>
       </div>
       <div id="phrase-editor" class="effect-parameter-group paged-editor" aria-label="Phrase Looper controls">
         <h3>Phrase Looper</h3>

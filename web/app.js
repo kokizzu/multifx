@@ -16329,7 +16329,8 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="60"]') ? "#phrase-editor" :
     row?.querySelector('input[data-effect="61"]') ? "#enhancer-editor" :
     row?.querySelector('input[data-effect="62"]') ? "#resonant-delay-editor" :
-    row?.querySelector('input[data-effect="63"]') ? "#harmonic-editor" : null;
+    row?.querySelector('input[data-effect="63"]') ? "#harmonic-editor" :
+    row?.querySelector('input[data-effect="64"]') ? "#autoswell-editor" : null;
   if (pagedEditor) {
     for (const control of document.querySelector(pagedEditor).querySelectorAll("select, input[type=range]")) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -25340,7 +25341,7 @@ for (const control of [harmonicTremoloRate, harmonicTremoloDepth,
 }
 updateHarmonicTremolo();
 
-function updateAutoSwellDelay() {
+function updateAutoSwellDelay(event) {
   const feedback = Number(autoSwellDelayFeedback.value) / 100;
   const mix = Number(autoSwellDelayMix.value) / 100;
   const mod = Number(autoSwellDelayMod.value) / 100;
@@ -25361,7 +25362,21 @@ function updateAutoSwellDelay() {
     autoSwellDelayDry.checked ? 1 : 0,
     autoSwellDelaySpillover.checked ? 1 : 0,
   ];
+  const changed = values.some((value, index) => value !== DEFAULT_PARAMETERS.autoSwellDelay[index]);
   DEFAULT_PARAMETERS.autoSwellDelay = values;
+  autoSwellDelayTime.parentElement.hidden = Boolean(values[3]);
+  autoSwellDelayTempo.parentElement.hidden = !values[3];
+  autoSwellDelayTapDivision.parentElement.hidden = !values[3];
+  const requested = values[3] ? 60000 * flangerDivisionBeats[values[4]] / values[5] : values[0];
+  const time = requested > 2000 ? "2000 ms (limited)" : Number(requested.toFixed(2)) + " ms";
+  const path = mix === 0 ? (values[11] ? "Swell only" : "Dry only") :
+    mix === 1 ? "Echoes only" : values[11] ? "Swell + echoes" : "Dry + echoes";
+  document.getElementById("autoswell-effective").textContent = time + " · " + path;
+  for (const control of [autoSwellDelayTime, autoSwellDelayTempo, autoSwellDelayFeedback,
+    autoSwellDelayMix, autoSwellDelaySwell, autoSwellDelayMod, autoSwellDelayTone, autoSwellDelaySense]) {
+    const field = activeRigExactValueControls.get(control);
+    if (field) syncActiveRigExactValueEditor(control, field);
+  }
   autoSwellDelayTime.parentElement.querySelector("output").value =
     `${autoSwellDelayTime.value} ms`;
   autoSwellDelayFeedback.parentElement.querySelector("output").value =
@@ -25378,7 +25393,7 @@ function updateAutoSwellDelay() {
     `${autoSwellDelayTone.value}%`;
   autoSwellDelaySense.parentElement.querySelector("output").value =
     `${sense < 0 ? "−" : ""}${Math.abs(sense)} dB`;
-  if (workletNode) {
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "auto-swell-delay", value: values });
   }
 }
@@ -80311,6 +80326,87 @@ async function checkDelayRigOutput(review, applied, metrics, id, expected, mix) 
   }
 }
 
+async function runAutoSwellDelayRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="delay"] input[data-effect="64"]');
+    const defaults = "350,0.25,0.25,0,4,120,300,0.15,0.7,-36,1,0,0";
+    if (!box || box.checked || DEFAULT_PARAMETERS.autoSwellDelay.join() !== defaults) throw new Error("Swell delay defaults.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="64"]').click();
+    if (!rigEditor.contains(autoSwellDelayTimeMode) || document.activeElement !== autoSwellDelayTimeMode) throw new Error("Missing inline delay mode.");
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, field, params, counts, dry, samples } = review;
+    const fields = [autoSwellDelayTime, autoSwellDelayFeedback, autoSwellDelayMix, autoSwellDelayTempo,
+      autoSwellDelaySwell, autoSwellDelayMod, autoSwellDelayTone, autoSwellDelaySense].map(field);
+    const choose = (control, value) => {
+      control.value = value;
+      control.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const hint = document.getElementById("autoswell-effective");
+    if (!fields[0].offsetWidth || fields[3].offsetWidth || autoSwellDelayTapDivision.offsetWidth) throw new Error("Free time layout.");
+    const { metrics } = await checkRigDryMix(review, 64, autoSwellDelayMix, "autoswell-edit", defaults, 2);
+    enter(autoSwellDelayTime, "280");
+    enter(autoSwellDelaySense, "0");
+    autoSwellDelayDry.click();
+    if (!hint.textContent.includes("Swell only")) throw new Error("Dry swell missing.");
+    if (live) {
+      const end = Atomics.load(counts, 0) + 48000;
+      await waitForCapture(counts, end);
+      let peak = 0, input = 0;
+      for (let i = end - 8192; i < end; i++) {
+        peak = Math.max(peak, Math.abs(samples[i]));
+        input = Math.max(input, Math.abs(dry[i]));
+      }
+      if (!(peak < 1e-6 && input > 1e-4)) throw new Error("Untriggered swell " + peak + "/" + input);
+      metrics.closedPeak = peak;
+      metrics.input = input;
+    }
+    autoSwellDelayDry.click();
+    choose(autoSwellDelayTimeMode, "1");
+    if (fields[0].offsetWidth || !fields[3].offsetWidth || !autoSwellDelayTapDivision.offsetWidth) throw new Error("Sync layout.");
+    enter(autoSwellDelayTempo, "20");
+    choose(autoSwellDelayTapDivision, "0");
+    if (!hint.textContent.includes("2000 ms (limited)")) throw new Error("Delay cap.");
+    enter(autoSwellDelayTempo, "150");
+    choose(autoSwellDelayTapDivision, "7");
+    enter(autoSwellDelayFeedback, "45");
+    enter(autoSwellDelaySwell, "120");
+    enter(autoSwellDelayMod, "22");
+    enter(autoSwellDelayTone, "80");
+    enter(autoSwellDelaySense, "-60");
+    choose(autoSwellDelayTaper, "2");
+    autoSwellDelaySpillover.click();
+    if (live) await waitForCapture(counts, Atomics.load(counts, 0) + 16384);
+    const applied = live ? waitForWorkletState("autoswell-edit", 0.65) : null;
+    enter(autoSwellDelayMix, "65");
+    const expected = "280,0.45,0.65,1,7,150,120,0.22,0.8,-60,2,0,1";
+    if (!hint.textContent.includes("200 ms") || DEFAULT_PARAMETERS.autoSwellDelay.join() !== expected) throw new Error("Delay settings.");
+    await checkRigRepeats(review, applied, metrics, 64, expected);
+    if (live) metrics.tail = await checkRigLiveBypass(review, 64, true);
+    else if (params.has("limit")) {
+      enter(autoSwellDelayTempo, "20");
+      choose(autoSwellDelayTapDivision, "0");
+    } else if (params.has("free")) {
+      choose(autoSwellDelayTimeMode, "0");
+      if (!hint.textContent.includes("280 ms")) throw new Error("Manual time lost.");
+    } else if (params.has("dry")) {
+      autoSwellDelayDry.click();
+      enter(autoSwellDelayMix, "0");
+    }
+    if (fields.some(input => input.offsetWidth && input.offsetHeight < 44) ||
+        rigEditor.scrollWidth > rigEditor.clientWidth + 1) throw new Error("Swell delay layout.");
+    if (!live && [autoSwellDelayDry, autoSwellDelaySpillover].some(control =>
+      control.offsetWidth < 22 || control.parentElement.offsetHeight < 44)) throw new Error("Small swell target.");
+    await finishRigAudioReview(review, applied, expected, 64, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runHarmonicRigReview() {
   testResult.hidden = false;
   try {
@@ -85899,6 +85995,8 @@ if (selftestMode === "practice-position") {
   });
 } else if (selftestMode === "rig-high-gain") {
   void runHighGainRigReview();
+} else if (selftestMode === "rig-autoswell") {
+  void runAutoSwellDelayRigReview();
 } else if (selftestMode === "rig-harmonic") {
   void runHarmonicRigReview();
 } else if (selftestMode === "rig-resonant-delay") {

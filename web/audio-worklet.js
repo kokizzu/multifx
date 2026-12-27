@@ -6479,6 +6479,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.module._tf_chain_set_barber_pole_phaser(this.chain, ...message.value);
     } else if (message.type === "auto-swell-delay" && this.ready) {
       this.module._tf_chain_set_auto_swell_delay(this.chain, ...message.value);
+      if (this.captureControl) {
+        this.port.postMessage({ type: "autoswell-edit", value: message.value[2], settings: message.value, offset: this.captureOffset });
+      }
     } else if (message.type === "chorus" && this.ready) {
       const [rateHz, centerDelayMs, modulationDepthMs, mix,
         tempoSync, tempoBpm, numberOfVoices, lowCutHz = 0,

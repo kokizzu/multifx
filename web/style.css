@@ -455,10 +455,12 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .delay-editor .mix-control:has(select) { grid-template-columns: minmax(0, 1fr); }
 .delay-editor select { padding: 0 6px; }
 #poly-pitch-editor [hidden] { display: none; }
-:is(#room-editor, #hall-editor, #plate-editor, #spring-editor, #filtered-editor, #sweep-editor, #dimension-editor, #triple-editor, #fourband-editor, #diatonic-editor, #arp-editor, #mono-editor, #note-editor, #grain-editor, #pitch-feedback-editor, #sustain-editor, #shimmer-editor, #convolution-editor, #five-eq-editor, #phrase-editor, #enhancer-editor, #resonant-delay-editor, #harmonic-editor) .gain-controls { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
-#harmonic-editor .mix-control:has(select) { grid-template-columns: auto minmax(0, 1fr); align-items: center; }
-#harmonic-editor select { grid-column: 2; grid-row: 1; padding-inline: 6px; }
-#harmonic-effective { color: #87e6ce; margin: 8px 0; }
+:is(#room-editor, #hall-editor, #plate-editor, #spring-editor, #filtered-editor, #sweep-editor, #dimension-editor, #triple-editor, #fourband-editor, #diatonic-editor, #arp-editor, #mono-editor, #note-editor, #grain-editor, #pitch-feedback-editor, #sustain-editor, #shimmer-editor, #convolution-editor, #five-eq-editor, #phrase-editor, #enhancer-editor, #resonant-delay-editor, #harmonic-editor, #autoswell-editor) .gain-controls { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+:is(#harmonic-editor, #autoswell-editor) .mix-control:has(select) { grid-template-columns: auto minmax(0, 1fr); align-items: center; }
+:is(#harmonic-editor, #autoswell-editor) select { grid-column: 2; grid-row: 1; padding-inline: 6px; }
+#harmonic-effective, #autoswell-effective { color: #87e6ce; margin: 8px 0; }
+#autoswell-editor label:has(input[type="checkbox"]) { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+#autoswell-editor input[type="checkbox"] { width: 24px; height: 24px; flex-shrink: 0; }
 #resonant-routing { color: #87e6ce; margin: 8px 0; }
 #enhancer-editor .mix-control:has(select) { grid-template-columns: auto minmax(0, 1fr); align-items: center; }
 #enhancer-editor select { grid-column: 2; grid-row: 1; padding-inline: 6px; }
