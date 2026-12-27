@@ -16175,6 +16175,12 @@ function* activeRigParameters(row) {
     yield { control: pedalCompressorSidechainSourceControl, key: "detector", kind: "choice" };
     return;
   }
+  if (row?.querySelector('input[data-effect="15"]')) {
+    for (const control of [tremoloRate, tremoloDepth, tremoloSync, tremoloBpm, tremoloDivision,
+      tremoloWaveform, tremoloLfoClip, tremoloShape, tremoloDuty, tremoloDucking, tremoloStartPhase,
+      tremoloStartPhaseOnEngage]) yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
+    return;
+  }
   if (row?.querySelector('input[data-effect="14"]')) {
     yield { control: softDrive, key: "drive" };
     return;
@@ -16586,6 +16592,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   effectSearch.value = "";
   updateEffectBrowser();
   renderActiveRigOverview();
+  if (effectIndex === 15) showSlicerPage(document.querySelector("#tremolo-editor .editor-pages button"));
   if (effectIndex === 43) showSlicerPage(document.querySelector(".formant-pages button"));
   if (effectIndex === 45) showSlicerPage(document.querySelector(".mbc-pages button"));
   if (effectIndex === 38) showSlicerPage(document.querySelector(".reverse-pages button"));
@@ -24985,7 +24992,21 @@ for (const lane of glooperLaneControls) {
 glooperPitchShift.addEventListener("input", updateGlooperParameters);
 glooperPitchShift.addEventListener("change", updateGlooperParameters);
 
+const tremoloTiming = document.getElementById("tremolo-effective-rate");
+function refreshTremoloTiming() {
+  const synced = tremoloSync.value === "on";
+  for (const control of [tremoloRate, tremoloBpm, tremoloDivision]) {
+    control.closest("label").hidden = control === tremoloRate ? synced : !synced;
+  }
+  const hz = synced ? Number(tremoloBpm.value) / (60 * Number(tremoloDivision.value)) : Number(tremoloRate.value);
+  tremoloTiming.textContent = synced
+    ? `Synced rate · ${Math.min(20, hz).toFixed(2)} Hz${hz > 20 ? " (limited to 20 Hz)" : ""}`
+    : "Switch to Tempo sync to set BPM and tap division.";
+}
+refreshTremoloTiming();
+
 function updateTremolo() {
+  refreshTremoloTiming();
   const waveform = { sine: 0, triangle: 1, square: 2 }[tremoloWaveform.value] ?? 0;
   const values = [
     Number(tremoloRate.value),
@@ -25013,6 +25034,8 @@ function updateTremolo() {
   const hideSquareDuty = waveform !== 2;
   tremoloDuty.disabled = hideSquareDuty;
   tremoloDuty.closest("label")?.toggleAttribute("hidden", hideSquareDuty);
+  // A square wave stays at ±1 after normalized LFO clipping.
+  tremoloLfoClip.closest("label").hidden = waveform === 2;
   const hideSquareShape = waveform === 2;
   tremoloShape.disabled = hideSquareShape;
   tremoloShape.closest("label")?.toggleAttribute("hidden", hideSquareShape);
@@ -46978,7 +47001,6 @@ async function runFenderTremoloLfoClipBrowserSmokeTest(reference, captureView, c
     tremoloDivision.value = "1";
 
     const memoryBytes = effectMemory[15];
-    let captureSequence = 0;
     const captureAt = async (
       clipPercent, enabled = true,
       shapePercent = Number(tremoloShape.value),
@@ -46996,15 +47018,12 @@ async function runFenderTremoloLfoClipBrowserSmokeTest(reference, captureView, c
       const effectBox = document.querySelector('[data-effect="15"]');
       effectBox.checked = enabled;
       workletNode.port.postMessage({ type: "enable", index: 15, value: enabled });
-      workletNode.port.postMessage({ type: "reset" });
-      workletNode.port.postMessage({ type: "capture-reset" });
-      await waitForWorkletBarrier(
-        workletNode.port, `fender-tremolo-clip-${++captureSequence}`,
-      );
-      Atomics.store(captureView, 0, 0);
-      Atomics.store(captureView, 1, 0);
       playbackOffset = 0;
-      playButton.click();
+      playTask = startPlayback({
+        resetChain: false,
+        alignSourceStartOnQuantum: true,
+        beforeSourceScheduled: () => waitForBrowserSmokeCaptureReset(captureView),
+      });
       await Promise.race([
         playTask,
         new Promise((_, reject) => setTimeout(
@@ -47146,7 +47165,6 @@ async function runFenderTremoloDutyCycleBrowserSmokeTest(reference, captureView,
     tremoloLfoClip.value = "0";
 
     const memoryBytes = effectMemory[15];
-    let captureSequence = 0;
     const captureAt = async (dutyPercent, enabled = true) => {
       await stopBrowserSmokePlaybackAndWait();
       tremoloDuty.value = String(dutyPercent);
@@ -47162,15 +47180,12 @@ async function runFenderTremoloDutyCycleBrowserSmokeTest(reference, captureView,
       const effectBox = document.querySelector('[data-effect="15"]');
       effectBox.checked = enabled;
       workletNode.port.postMessage({ type: "enable", index: 15, value: enabled });
-      workletNode.port.postMessage({ type: "reset" });
-      workletNode.port.postMessage({ type: "capture-reset" });
-      await waitForWorkletBarrier(
-        workletNode.port, `fender-tremolo-duty-cycle-${++captureSequence}`,
-      );
-      Atomics.store(captureView, 0, 0);
-      Atomics.store(captureView, 1, 0);
       playbackOffset = 0;
-      playButton.click();
+      playTask = startPlayback({
+        resetChain: false,
+        alignSourceStartOnQuantum: true,
+        beforeSourceScheduled: () => waitForBrowserSmokeCaptureReset(captureView),
+      });
       await Promise.race([
         playTask,
         new Promise((_, reject) => setTimeout(
@@ -79378,6 +79393,99 @@ async function runHighGainRigReview() {
   }
 }
 
+async function runTremoloRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="modulation"] input[data-effect="15"]');
+    if (!box || box.checked) throw new Error("Tremolo must start bypassed.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="15"]').click();
+    const fields = [tremoloRate, tremoloDepth, tremoloBpm, tremoloLfoClip, tremoloShape,
+      tremoloDuty, tremoloDucking, tremoloStartPhase].map(control => activeRigExactValueControls.get(control));
+    if (!rigEditor.contains(tremoloRate) || document.activeElement !== tremoloRate ||
+        fields.some(field => !field?.getAttribute("aria-label")) ||
+        fields.map(field => field.value).join() !== "5,50,120,0,50,50,0,0" ||
+        fields[2].offsetWidth || tremoloDivision.offsetWidth) throw new Error("Missing Tremolo timing editor or wrong defaults.");
+    const review = await startIsolatedRigReview(box);
+    const { live, params, enter, counts, inputCounts, samples, dry } = review;
+    const choose = (control, value) => {
+      if (!control.offsetWidth || control.disabled) throw new Error("Unavailable " + control.id);
+      control.value = value;
+      control.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const page = id => {
+      rigEditor.querySelector('[aria-controls="tremolo-' + id + '"]').click();
+      if (rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+          fields.some(field => field.offsetWidth && field.offsetHeight < 44)) throw new Error("Tremolo layout failed.");
+    };
+    enter(tremoloRate, "4.25");
+    choose(tremoloSync, "on");
+    enter(tremoloBpm, "300");
+    choose(tremoloDivision, "0.166667");
+    if (fields[0].offsetWidth || !tremoloTiming.textContent.includes("20.00 Hz")) throw new Error("Synced rate limit failed.");
+    enter(tremoloBpm, "150");
+    choose(tremoloDivision, "0.25");
+    choose(tremoloSync, "off");
+    if (fields[0].value !== "4.25" || fields[2].offsetWidth) throw new Error("Lost free rate.");
+    choose(tremoloSync, "on");
+    if (!tremoloTiming.textContent.includes("10.00 Hz")) throw new Error("Wrong tap rate.");
+    page("wave");
+    choose(tremoloWaveform, "triangle");
+    enter(tremoloShape, "65");
+    enter(tremoloLfoClip, "15");
+    choose(tremoloWaveform, "square");
+    if (fields[3].offsetWidth || fields[4].offsetWidth || !fields[5].offsetWidth) throw new Error("Square duty visibility failed.");
+    choose(tremoloWaveform, "sine");
+    if (!fields[3].offsetWidth || fields[3].value !== "15" || fields[4].value !== "65" ||
+        fields[5].offsetWidth) throw new Error("Lost LFO clip or shape.");
+    choose(tremoloWaveform, "square");
+    enter(tremoloDuty, "40");
+    page("response");
+    enter(tremoloDucking, "30");
+    enter(tremoloStartPhase, "90");
+    tremoloStartPhaseOnEngage.click();
+    enter(tremoloDucking, "0");
+    page("timing");
+    const applied = live ? waitForWorkletState("tremolo-edit", 0.6) : null;
+    enter(tremoloDepth, "60");
+    const expected = "4.25,0.6,2,1,150,0.25,15,40,0,90,1,65";
+    if (DEFAULT_PARAMETERS.tremolo.join() !== expected) throw new Error("Tremolo settings diverged.");
+    if (live) {
+      const start = (await applied).offset + 4096;
+      const period = Math.round(audioContext.sampleRate / 10);
+      const end = start + 6 * period;
+      await waitForCapture(counts, end);
+      await waitForCapture(inputCounts, end);
+      // Three complete cycles, regardless of the running oscillator's initial phase.
+      for (const channel of [0, 1]) {
+        let high = 0, low = 0, edges = 0, last;
+        for (let i = start + channel; i < end; i += 2) {
+          if (Math.abs(dry[i]) < 1e-6) continue;
+          const gain = samples[i] / dry[i];
+          const on = Math.abs(gain - 1) < 1e-5;
+          if (on) high++;
+          else if (Math.abs(gain - 0.4) < 1e-5) low++;
+          else throw new Error("Unexpected Tremolo gain " + gain);
+          if (last !== undefined && on !== last) edges++;
+          last = on;
+        }
+        if (high + low < 2.9 * period || Math.abs(high / (high + low) - 0.4) > 0.01 ||
+            edges < 5 || edges > 7) throw new Error(`Tremolo pulse mismatch ${high}/${low}, ${edges} edges`);
+      }
+    } else if (params.has("sine")) {
+      page("wave");
+      choose(tremoloWaveform, "sine");
+    } else if (params.has("wave")) page("wave");
+    else if (params.has("response")) page("response");
+    else if (params.has("free")) choose(tremoloSync, "off");
+    await finishRigAudioReview(review, applied, expected, 15, fields);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runSoftDriveRigReview() {
   testResult.hidden = false;
   try {
@@ -79623,7 +79731,7 @@ async function runInlineRigReview() {
       if (!enabled) check(id).click();
       mapped++;
     }
-    if (mapped < 49) throw new Error("Missing mapped editor coverage.");
+    if (mapped < 50) throw new Error("Missing mapped editor coverage.");
     for (const id of [123, 126]) if (!check(id).checked) check(id).click();
     block(126).click();
     const dock = document.querySelector("#rig-editor");
@@ -82339,6 +82447,8 @@ if (selftestMode === "practice-position") {
   });
 } else if (selftestMode === "rig-high-gain") {
   void runHighGainRigReview();
+} else if (selftestMode === "rig-tremolo") {
+  void runTremoloRigReview();
 } else if (selftestMode === "rig-soft-drive") {
   void runSoftDriveRigReview();
 } else if (selftestMode === "rig-round-fuzz") {
