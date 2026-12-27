@@ -16331,7 +16331,8 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="79"]') ? "#cloud-editor" :
     row?.querySelector('input[data-effect="80"]') ? "#merc-editor" :
     row?.querySelector('input[data-effect="81"]') ? "#tzf-editor" :
-    row?.querySelector('input[data-effect="82"]') ? "#octo-editor" : null;
+    row?.querySelector('input[data-effect="82"]') ? "#octo-editor" :
+    row?.querySelector('input[data-effect="83"]') ? "#am-editor" : null;
   if (pagedEditor) {
     for (const control of document.querySelector(pagedEditor).querySelectorAll("select, input[type=range]")) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -24657,16 +24658,22 @@ for (const control of octobotControls) {
 }
 updateOctobot();
 
-function updateAmRingMod() {
+function updateAmRingMod(event) {
   const values = amRingModControls.map((control) => Number(control.value));
+  const changed = values.some((value, i) => value !== DEFAULT_PARAMETERS.amRingMod[i]);
   DEFAULT_PARAMETERS.amRingMod = values;
+  const amount = values[1] * values[2];
+  const peakGain = (1 + amount) * 10 ** (values[3] / 20);
+  document.getElementById("am-status").textContent = amount
+    ? "Effective depth " + Number((amount * 100).toFixed(2)) + "% · Peak gain " + peakGain.toFixed(2) + "×"
+    : "No modulation · Level still applies (" + values[3].toFixed(1) + " dB)";
   amRingModControls.forEach((control, index) => {
     const output = control.parentElement.querySelector("output");
     output.value = index === 0 ? `${values[index].toFixed(1)} Hz`
       : index === 3 ? `${values[index].toFixed(1)} dB`
       : `${Math.round(values[index] * 100)}%`;
   });
-  if (workletNode) {
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "am-ring-mod", value: values });
   }
 }
@@ -82322,6 +82329,82 @@ async function runOctoRigReview() {
   }
 }
 
+async function runAmRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="modulation"] input[data-effect="83"]');
+    const c = amRingModControls;
+    if (!box || box.checked || DEFAULT_PARAMETERS.amRingMod.join() !== "440,0.5,1,0")
+      throw new Error("AM defaults.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="83"]').click();
+    if (!rigEditor.contains(c[0]) || document.activeElement !== c[0]) throw new Error("Missing inline AM Ring Mod.");
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, field, params, dry, samples } = review;
+    const fields = c.map(field);
+    const status = document.getElementById("am-status");
+    if (fields.some(f => !f || f.offsetHeight < 44) || fields.map(f => f.value).join() !== "440,50,100,0" ||
+        rigEditor.scrollWidth > rigEditor.clientWidth + 1) throw new Error("AM entry units or layout.");
+    let edits = 0;
+    const count = event => { if (event.data?.type === "am-edit") edits++; };
+    if (live) review.node.port.addEventListener("message", count);
+    enter(c[0], "1000");
+    enter(c[1], "80");
+    enter(c[2], "75");
+    const applied = live ? waitForWorkletState("am-edit", -6) : null;
+    enter(c[3], "-6");
+    const expected = "1000,0.8,0.75,-6";
+    if (DEFAULT_PARAMETERS.amRingMod.join() !== expected || !status.textContent.includes("60%") ||
+        !status.textContent.includes("0.80×")) throw new Error("AM effective depth or peak gain.");
+    const metrics = {};
+    await checkRigRepeats(review, applied, metrics, 83, expected);
+    if (live) {
+      review.node.port.removeEventListener("message", count);
+      const { offset } = await applied;
+      // Opposite phases average to the carrier gain regardless of starting phase.
+      const half = audioContext.sampleRate / 2000;
+      const gain = 10 ** (-6/20);
+      let squared = 0, error = 0, pairs = 0, depth = 0;
+      for (let i = offset + 4096; i < offset + 96000; i++) {
+        const j = i - half * 2;
+        if (Math.abs(dry[i]) < 0.01 || Math.abs(dry[j]) < 0.01) continue;
+        const ratio = samples[i] / dry[i];
+        const residual = (ratio + samples[j] / dry[j]) / 2 - gain;
+        squared += residual ** 2;
+        error = Math.max(error, Math.abs(residual));
+        depth = Math.max(depth, Math.abs(ratio / gain - 1));
+        pairs++;
+      }
+      // A half-cycle pair can straddle the float oscillator's 4096-frame normalization.
+      const rms = Math.sqrt(squared / pairs);
+      if (edits !== 4 || pairs < 1000 || !(rms < 0.000002 && error < 0.00005 && depth > 0.598 && depth < 0.601))
+        throw new Error("AM carrier check " + [edits, pairs, rms, error, depth]);
+      const dryEdit = waitForWorkletState("am-edit", -3);
+      enter(c[2], "0");
+      enter(c[3], "-3");
+      const dryStart = (await dryEdit).offset;
+      await waitForCapture(review.counts, dryStart + 8192);
+      let levelError = 0;
+      for (let i = dryStart + 512; i < dryStart + 8192; i++)
+        levelError = Math.max(levelError, Math.abs(samples[i] - dry[i] * 10 ** (-3 / 20)));
+      if (!(levelError < 1e-6)) throw new Error("Zero Mix Level error " + levelError);
+      Object.assign(metrics, { edits, pairs, rms, error, depth, levelError, bytes: effectMemory[83], bypass: await checkRigLiveBypass(review, 83) });
+    } else if (params.has("dry")) {
+      enter(c[2], "0");
+      if (!status.textContent.includes("Level")) throw new Error("Missing Level warning.");
+    } else if (params.has("slow")) {
+      enter(c[0], "0.1");
+      if (field(c[0]).value !== "0.1") throw new Error("Slow rate.");
+    } else if (params.has("help")) rigEditor.querySelector("#am-editor summary").click();
+    await finishRigAudioReview(review, applied, expected, 83, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -88199,6 +88282,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-am") {
+  void runAmRigReview();
 } else if (selftestMode === "rig-octo") {
   void runOctoRigReview();
 } else if (selftestMode === "rig-tzf") {

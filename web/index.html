@@ -3357,25 +3357,32 @@
           <p class="hint">Fender’s Tone Master Pro Model Guide v1.1.100 lists Direct, Down, and Sizzle as dry, octave-down, and octave-up-fuzz levels; it publishes no numeric ranges, defaults, or DSP topology. This project uses its own pitch shifter and fuzz shaping, so control roles are a reference only, not Fender sound or settings parity. The project pitch shifter reports 256 samples (5.333 ms at 48 kHz) of algorithmic latency plus host buffering.</p>
         </details>
       </section>
-      <div class="gain-controls" aria-label="AM Ring Mod project-authored controls">
-        <label class="mix-control" for="am-ring-mod-rate">
-          <span>Rate · project range 0.1–2,000 Hz</span><output id="am-ring-mod-rate-value" for="am-ring-mod-rate">440.0 Hz</output>
-          <input id="am-ring-mod-rate" type="range" min="0.1" max="2000" step="0.1" value="440">
-        </label>
-        <label class="mix-control" for="am-ring-mod-depth">
-          <span>Depth · project range 0–100%</span><output id="am-ring-mod-depth-value" for="am-ring-mod-depth">50%</output>
-          <input id="am-ring-mod-depth" type="range" min="0" max="1" step="0.01" value="0.5">
-        </label>
-        <label class="mix-control" for="am-ring-mod-mix">
-          <span>Mix · project range 0–100%</span><output id="am-ring-mod-mix-value" for="am-ring-mod-mix">100%</output>
-          <input id="am-ring-mod-mix" type="range" min="0" max="1" step="0.01" value="1">
-        </label>
-        <label class="mix-control" for="am-ring-mod-level-db">
-          <span>Level · project range −24–+12 dB</span><output id="am-ring-mod-level-db-value" for="am-ring-mod-level-db">0.0 dB</output>
-          <input id="am-ring-mod-level-db" type="range" min="-24" max="12" step="0.1" value="0">
-        </label>
-        <p class="hint">This project-authored AM Ring Mod uses a cosine envelope that retains the input carrier and adds sidebands. Line 6 lists its separate Stadium AM Ring Mod model, but does not publish model-specific settings or DSP; these controls and values are project choices, not Line 6 parity.</p>
-      </div>
+      <section id="am-editor" class="effect-parameter-group" aria-label="AM Ring Mod">
+        <h3>AM Ring Mod</h3>
+        <p id="am-status" role="status"></p>
+        <div class="gain-controls" aria-label="AM Ring Mod project-authored controls">
+          <label class="mix-control" for="am-ring-mod-rate">
+            <span>Rate</span><output id="am-ring-mod-rate-value" for="am-ring-mod-rate">440.0 Hz</output>
+            <input id="am-ring-mod-rate" type="range" min="0.1" max="2000" step="0.1" value="440">
+          </label>
+          <label class="mix-control" for="am-ring-mod-depth">
+            <span>Depth</span><output id="am-ring-mod-depth-value" for="am-ring-mod-depth">50%</output>
+            <input id="am-ring-mod-depth" data-exact-scale="100" type="range" min="0" max="1" step="0.01" value="0.5">
+          </label>
+          <label class="mix-control" for="am-ring-mod-mix">
+            <span>Mix</span><output id="am-ring-mod-mix-value" for="am-ring-mod-mix">100%</output>
+            <input id="am-ring-mod-mix" data-exact-scale="100" type="range" min="0" max="1" step="0.01" value="1">
+          </label>
+          <label class="mix-control" for="am-ring-mod-level-db">
+            <span>Level</span><output id="am-ring-mod-level-db-value" for="am-ring-mod-level-db">0.0 dB</output>
+            <input id="am-ring-mod-level-db" type="range" min="-24" max="12" step="0.1" value="0">
+          </label>
+        </div>
+        <details><summary>How Depth and Mix interact</summary>
+          <p>Depth × Mix sets the modulation amount. Level scales the whole blend. Peak gain is the maximum multiplier on the input, before any later effects.</p>
+          <p class="hint">This project-authored AM Ring Mod uses a cosine envelope that retains the input carrier and adds sidebands. Line 6 lists its separate Stadium AM Ring Mod model, but does not publish model-specific settings or DSP; these controls and values are project choices, not Line 6 parity.</p>
+        </details>
+      </section>
       <div class="effect-parameter-group" aria-label="Tape Echo project-authored controls">
         <h3>Tape Echo · project-authored</h3>
         <div class="gain-controls">

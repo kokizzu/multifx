@@ -6709,6 +6709,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       }
     } else if (message.type === "am-ring-mod" && this.ready) {
       this.configureAmRingMod(message.value);
+      if (this.captureControl) {
+        this.port.postMessage({ type: "am-edit", value: message.value[3], settings: message.value, offset: this.captureOffset });
+      }
     } else if (message.type === "tape-echo" && this.ready) {
       this.configureTapeEcho(message.value);
     } else if (message.type === "octave-fuzz" && this.ready) {
