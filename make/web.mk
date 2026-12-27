@@ -56,6 +56,10 @@ test-ui-review-artifact:
 web-test-ui-workspace:
 	$(PYTHON) scripts/web.py test-ui-workspace
 
+.PHONY: web-test-rig-rotary
+web-test-rig-rotary: web-js-check
+	$(PYTHON) scripts/web.py test-rig-rotary
+
 .PHONY: web-test-rig-swell
 web-test-rig-swell: web-js-check
 	$(PYTHON) scripts/web.py test-rig-swell

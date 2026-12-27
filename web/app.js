@@ -16166,6 +16166,12 @@ function* activeRigParameters(row) {
     yield { control: pedalCompressorSidechainSourceControl, key: "detector", kind: "choice" };
     return;
   }
+  if (row?.querySelector('input[data-effect="33"]')) {
+    for (const control of document.querySelectorAll('#rotary-editor input[type="range"], #rotary-editor select')) {
+      yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
+    }
+    return;
+  }
   if (row?.querySelector('input[data-effect="32"]')) {
     for (const control of [autoSwellThreshold, autoSwellAttack, autoSwellRelease, autoSwellHysteresis]) {
       yield { control, key: control.id };
@@ -16210,6 +16216,13 @@ function firstVisibleEffectParameterControl(row) {
 }
 
 function syncActiveRigExactValueEditor(control, editor) {
+  if (control.dataset.exactScale) {
+    const scale = Number(control.dataset.exactScale);
+    for (const key of ["min", "max", "step", "value"]) {
+      editor[key] = String(Number((Number(control[key]) * scale).toFixed(6)));
+    }
+    return;
+  }
   if (control.id === "studio-compressor-mix") {
     editor.min = "0";
     editor.max = "100";
@@ -16224,7 +16237,8 @@ function syncActiveRigExactValueEditor(control, editor) {
 }
 
 function commitActiveRigExactValue(control, editor) {
-  const requested = Number(editor.value) / (control.id === "studio-compressor-mix" ? 100 : 1);
+  const scale = control.id === "studio-compressor-mix" ? 100 : Number(control.dataset.exactScale || 1);
+  const requested = Number(editor.value) / scale;
   const minimum = Number(control.min);
   const maximum = Number(control.max);
   const step = Number(control.step);
@@ -16280,6 +16294,7 @@ function renderActiveRigExactValueEditors(row) {
     )}`);
     editor.title = editor.getAttribute("aria-label");
     editor.hidden = false;
+    if (control.closest("#rotary-editor")) editor.disabled = control.disabled;
     label.classList.add("has-exact-value");
     syncActiveRigExactValueEditor(control, editor);
   }
@@ -16399,7 +16414,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   for (let parent = focusTarget?.parentElement; parent; parent = parent.parentElement) {
     if (parent instanceof HTMLDetailsElement) parent.open = true;
   }
-  if (parameterControl === inputTrim || parameterControl === volumePosition ||
+  if (effectIndex === 33 || parameterControl === inputTrim || parameterControl === volumePosition ||
       parameterControl === noiseGateThreshold || parameterControl === pedalCompRanges[0] ||
       parameterControl === studioCompressorPresetControl || parameterControl === opticalCompressorControls[0].input ||
       parameterControl === fetCompressorControls[0].input || parameterControl === autoSwellThreshold) {
@@ -26751,7 +26766,23 @@ autoSwellSidechainSourceControl.addEventListener(
   "change", updateAutoSwellSidechainSource,
 );
 
+const rotaryPages = document.querySelectorAll("[data-rotary-page]");
+for (const button of rotaryPages) {
+  button.addEventListener("click", () => {
+    for (const page of rotaryPages) {
+      page.setAttribute("aria-pressed", String(page === button));
+      document.getElementById(page.getAttribute("aria-controls")).hidden = page !== button;
+    }
+  });
+}
+
 function updateRotarySpeaker() {
+  const synced = rotaryTempoSync.value === "on";
+  for (const control of [rotaryRate, rotaryTempoBpm, rotaryBeatsPerRotation]) {
+    control.disabled = control === rotaryRate ? synced : !synced;
+    const field = activeRigExactValueControls.get(control);
+    if (field) field.disabled = control.disabled;
+  }
   const values = [
     Number(rotaryRate.value),
     rotaryTempoSync.value === "on" ? 1 : 0,
@@ -78465,6 +78496,101 @@ async function runSourceLevelReview() {
   }
 }
 
+async function runRotaryRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="modulation"] input[data-effect="33"]');
+    if (!box || box.checked) throw new Error("Expected Rotary Speaker bypassed.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="33"]').click();
+    const panel = rotaryRate.closest(".effect-parameter-group");
+    const ranges = [...panel.querySelectorAll('input[type="range"]')];
+    const fields = ranges.map(range => activeRigExactValueControls.get(range));
+    if (fields.length !== 20 || fields.some(field => !field || field.hidden || !field.getAttribute("aria-label"))) {
+      throw new Error("Rotary Speaker did not open 20 exact controls.");
+    }
+    const field = control => activeRigExactValueControls.get(control);
+    const pages = [...panel.querySelectorAll("[data-rotary-page]")];
+    if (pages.length !== 4 || document.activeElement !== rotaryTempoSync ||
+        rotarySpeed.value !== "slow" || field(rotaryRate).value !== "6" ||
+        field(rotaryHighDepth).value !== "75" || field(rotaryStereoSpread).value !== "1" ||
+        !field(rotaryTempoBpm).disabled) throw new Error("Rotary defaults changed.");
+    const params = new URLSearchParams(location.search);
+    const live = params.has("review");
+    const counts = new Int32Array(new SharedArrayBuffer(8));
+    const samples = new Float32Array(new SharedArrayBuffer(48000 * 2 * 4 * 4));
+    if (live) {
+      const response = await fetch("/testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav");
+      if (!response.ok) throw new Error("Missing stereo DI.");
+      await loadFile(new File([await response.arrayBuffer()], "rotary.wav"),
+        { captureBuffer: samples.buffer, captureControl: counts.buffer });
+      await startPlayback({ beforeSourceScheduled: () => waitForBrowserSmokeCaptureReset(counts) });
+      await waitForCapture(counts, 48000);
+    }
+    const source = activeSource;
+    const node = workletNode;
+    const show = index => {
+      pages[index].click();
+      const visible = [...panel.querySelectorAll(".gain-controls:not([hidden])")];
+      if (visible.length !== 1 || visible[0].id !== pages[index].getAttribute("aria-controls") ||
+          pages[index].getAttribute("aria-pressed") !== "true" || panel.scrollWidth > panel.clientWidth + 1 ||
+          [...visible[0].querySelectorAll("input, select")].some(el => el.offsetHeight < 44)) {
+        throw new Error("Invalid rotary page " + index);
+      }
+    };
+    const enter = (control, value) => {
+      const input = field(control);
+      if (input.disabled || !input.offsetWidth) throw new Error("Unavailable " + control.id);
+      input.value = value;
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    };
+    const choose = (control, value) => {
+      control.value = value;
+      control.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    show(0);
+    choose(rotaryTempoSync, "on");
+    if (!field(rotaryRate).disabled) throw new Error("Free rate still active.");
+    enter(rotaryTempoBpm, "132");
+    enter(rotaryBeatsPerRotation, "0.74");
+    choose(rotarySpeed, "fast");
+    show(1);
+    enter(rotaryHighDepth, "61");
+    show(2);
+    enter(rotaryMicDistance, "45");
+    enter(rotaryStereoSpread, "-0.75");
+    show(3);
+    enter(rotaryDrive, "18");
+    const applied = live ? waitForWorkletState("rotary-edit", 0.72) : null;
+    enter(rotaryMix, "72");
+    const expected = "6,1,132,0.75,1,0.12,0.18,0.61,1,0.55,0.5,0.72,800,450,0,0,0.45,-0.75,0.72,1,0,0,0";
+    if (DEFAULT_PARAMETERS.rotarySpeaker.join() !== expected) throw new Error("Rotary units or values changed.");
+    show(Number(params.get("page") || 0));
+    let offset = null;
+    if (live) {
+      const ack = await applied;
+      offset = ack.offset;
+      if (ack.settings.join() !== expected || offset < 2048 || offset % 256) throw new Error("WASM edit missed.");
+      await waitForCapture(counts, offset + 2048);
+      if (!source || activeSource !== source || workletNode !== node) throw new Error("Playback restarted.");
+      for (let i = offset - 2048; i < offset + 2048; i += 256) {
+        let energy = 0;
+        for (let j = i; j < i + 256; j++) energy += samples[j] ** 2;
+        if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Invalid rotary block.");
+      }
+      stopButton.click();
+      activeRigEffects.querySelector('[data-bypass-effect="33"]').click();
+      if (fields.some(input => !input.hidden)) throw new Error("Bypass left fields visible.");
+    }
+    testResult.textContent = JSON.stringify({ expected, offset });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runAutoSwellRigReview() {
   testResult.hidden = false;
   try {
@@ -80066,6 +80192,8 @@ if (selftestMode === "practice-position") {
   void runSourceStereoReview();
 } else if (selftestMode === "source-level") {
   void runSourceLevelReview();
+} else if (selftestMode === "rig-rotary") {
+  void runRotaryRigReview();
 } else if (selftestMode === "rig-swell") {
   void runAutoSwellRigReview();
 } else if (selftestMode === "rig-optical" || selftestMode === "rig-fet") {

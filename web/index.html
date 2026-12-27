@@ -1163,34 +1163,45 @@
         </div>
         <p class="hint" id="auto-swell-sidechain-note">External right needs synchronized stereo. Right triggers the swell. Processed left feeds both outputs.</p>
       </div>
-      <div class="effect-parameter-group" aria-label="Rotary speaker controls">
-        <h3>Rotary speaker · project-authored</h3>
-        <div class="gain-controls">
-          <label class="mix-control" for="rotary-rate-hz"><span>Free rate</span><output id="rotary-rate-hz-value" for="rotary-rate-hz">6.00 Hz</output><input id="rotary-rate-hz" type="range" min="0.1" max="10" step="0.01" value="6"></label>
+      <div class="effect-parameter-group" id="rotary-editor" aria-label="Rotary speaker controls">
+        <h3>Rotary Speaker</h3>
+        <div class="rotary-pages" role="group" aria-label="Rotary speaker parameters">
+          <button type="button" class="button" data-rotary-page aria-controls="rotary-speed-page" aria-pressed="true">Speed</button>
+          <button type="button" class="button" data-rotary-page aria-controls="rotary-rotors-page" aria-pressed="false">Rotors</button>
+          <button type="button" class="button" data-rotary-page aria-controls="rotary-mics-page" aria-pressed="false">Mics</button>
+          <button type="button" class="button" data-rotary-page aria-controls="rotary-output-page" aria-pressed="false">Output</button>
+        </div>
+        <div class="gain-controls" id="rotary-speed-page">
           <label class="mix-control" for="rotary-tempo-sync"><span>Tempo mode</span><select id="rotary-tempo-sync"><option value="off" selected>Free rate</option><option value="on">Tempo sync</option></select></label>
+          <label class="mix-control" for="rotary-rate-hz"><span>Free rate</span><output id="rotary-rate-hz-value" for="rotary-rate-hz">6.00 Hz</output><input id="rotary-rate-hz" type="range" min="0.1" max="10" step="0.01" value="6"></label>
           <label class="mix-control" for="rotary-tempo-bpm"><span>Tempo</span><output id="rotary-tempo-bpm-value" for="rotary-tempo-bpm">120 BPM</output><input id="rotary-tempo-bpm" type="range" min="20" max="300" step="1" value="120"></label>
           <label class="mix-control" for="rotary-beats-per-rotation"><span>Beats per rotation</span><output id="rotary-beats-per-rotation-value" for="rotary-beats-per-rotation">1.000 beats</output><input id="rotary-beats-per-rotation" type="range" min="0.125" max="8" step="0.125" value="1"></label>
           <label class="mix-control" for="rotary-speed"><span>Rotor speed</span><select id="rotary-speed"><option value="slow" selected>Slow</option><option value="fast">Fast</option></select></label>
           <label class="mix-control" for="rotary-slow-speed-multiplier"><span>Slow speed multiplier</span><output id="rotary-slow-speed-multiplier-value" for="rotary-slow-speed-multiplier">0.120×</output><input id="rotary-slow-speed-multiplier" type="range" min="0.02" max="0.5" step="0.005" value="0.12"></label>
-          <label class="mix-control" for="rotary-drive"><span>Drive</span><output id="rotary-drive-value" for="rotary-drive">0%</output><input id="rotary-drive" type="range" min="0" max="1" step="0.01" value="0"></label>
-          <label class="mix-control" for="rotary-tone-db"><span data-locale-key="effect.parameter.tone">Tone</span><output id="rotary-tone-db-value" for="rotary-tone-db">0.0 dB</output><input id="rotary-tone-db" type="range" min="-12" max="12" step="0.1" value="0"></label>
-          <label class="mix-control" for="rotary-high-depth"><span>High rotor depth</span><output id="rotary-high-depth-value" for="rotary-high-depth">75%</output><input id="rotary-high-depth" type="range" min="0" max="1" step="0.01" value="0.75"></label>
-          <label class="mix-control" for="rotary-high-level"><span>High rotor level</span><output id="rotary-high-level-value" for="rotary-high-level">100%</output><input id="rotary-high-level" type="range" min="0" max="2" step="0.01" value="1"></label>
-          <label class="mix-control" for="rotary-low-depth"><span>Low rotor depth</span><output id="rotary-low-depth-value" for="rotary-low-depth">55%</output><input id="rotary-low-depth" type="range" min="0" max="1" step="0.01" value="0.55"></label>
-          <label class="mix-control" for="rotary-rotor-length"><span>Rotor length</span><output id="rotary-rotor-length-value" for="rotary-rotor-length">50%</output><input id="rotary-rotor-length" type="range" min="0" max="1" step="0.01" value="0.5"></label>
+        </div>
+        <div class="gain-controls" id="rotary-rotors-page" hidden>
+          <label class="mix-control" for="rotary-high-depth"><span>High rotor depth</span><output id="rotary-high-depth-value" for="rotary-high-depth">75%</output><input id="rotary-high-depth" type="range" data-exact-scale="100" min="0" max="1" step="0.01" value="0.75"></label>
+          <label class="mix-control" for="rotary-high-level"><span>High rotor level</span><output id="rotary-high-level-value" for="rotary-high-level">100%</output><input id="rotary-high-level" type="range" data-exact-scale="100" min="0" max="2" step="0.01" value="1"></label>
+          <label class="mix-control" for="rotary-low-depth"><span>Low rotor depth</span><output id="rotary-low-depth-value" for="rotary-low-depth">55%</output><input id="rotary-low-depth" type="range" data-exact-scale="100" min="0" max="1" step="0.01" value="0.55"></label>
+          <label class="mix-control" for="rotary-rotor-length"><span>Rotor length</span><output id="rotary-rotor-length-value" for="rotary-rotor-length">50%</output><input id="rotary-rotor-length" type="range" data-exact-scale="100" min="0" max="1" step="0.01" value="0.5"></label>
           <label class="mix-control" for="rotary-low-rate-multiplier"><span>Low rotor rate multiplier</span><output id="rotary-low-rate-multiplier-value" for="rotary-low-rate-multiplier">0.72×</output><input id="rotary-low-rate-multiplier" type="range" min="0" max="1" step="0.01" value="0.72"></label>
           <label class="mix-control" for="rotary-low-time-constant-ms"><span>Low rotor time constant</span><output id="rotary-low-time-constant-ms-value" for="rotary-low-time-constant-ms">800 ms</output><input id="rotary-low-time-constant-ms" type="range" min="10" max="5000" step="10" value="800"></label>
           <label class="mix-control" for="rotary-high-time-constant-ms"><span>High rotor time constant</span><output id="rotary-high-time-constant-ms-value" for="rotary-high-time-constant-ms">450 ms</output><input id="rotary-high-time-constant-ms" type="range" min="10" max="5000" step="10" value="450"></label>
-          <label class="mix-control" for="rotary-low-mic-spacing"><span>LF mic spacing</span><output id="rotary-low-mic-spacing-value" for="rotary-low-mic-spacing">0%</output><input id="rotary-low-mic-spacing" type="range" min="0" max="1" step="0.01" value="0"></label>
-          <label class="mix-control" for="rotary-high-mic-spacing"><span>HF mic spacing</span><output id="rotary-high-mic-spacing-value" for="rotary-high-mic-spacing">0%</output><input id="rotary-high-mic-spacing" type="range" min="0" max="1" step="0.01" value="0"></label>
-          <label class="mix-control" for="rotary-mic-distance"><span>Mic distance</span><output id="rotary-mic-distance-value" for="rotary-mic-distance">25%</output><input id="rotary-mic-distance" type="range" min="0" max="1" step="0.01" value="0.25"></label>
-          <label class="mix-control" for="rotary-stereo-spread"><span>Stereo spread</span><output id="rotary-stereo-spread-value" for="rotary-stereo-spread">1.00×</output><input id="rotary-stereo-spread" type="range" min="-200" max="200" step="1" value="100"></label>
+        </div>
+        <div class="gain-controls" id="rotary-mics-page" hidden>
+          <label class="mix-control" for="rotary-low-mic-spacing"><span>LF mic spacing</span><output id="rotary-low-mic-spacing-value" for="rotary-low-mic-spacing">0%</output><input id="rotary-low-mic-spacing" type="range" data-exact-scale="100" min="0" max="1" step="0.01" value="0"></label>
+          <label class="mix-control" for="rotary-high-mic-spacing"><span>HF mic spacing</span><output id="rotary-high-mic-spacing-value" for="rotary-high-mic-spacing">0%</output><input id="rotary-high-mic-spacing" type="range" data-exact-scale="100" min="0" max="1" step="0.01" value="0"></label>
+          <label class="mix-control" for="rotary-mic-distance"><span>Mic distance</span><output id="rotary-mic-distance-value" for="rotary-mic-distance">25%</output><input id="rotary-mic-distance" type="range" data-exact-scale="100" min="0" max="1" step="0.01" value="0.25"></label>
+          <label class="mix-control" for="rotary-stereo-spread"><span>Stereo spread</span><output id="rotary-stereo-spread-value" for="rotary-stereo-spread">1.00×</output><input id="rotary-stereo-spread" type="range" data-exact-scale="0.01" min="-200" max="200" step="1" value="100"></label>
+          <label class="mix-control" for="rotary-input-select"><span>Input select</span><select id="rotary-input-select"><option value="0" selected>Stereo</option><option value="1">Left</option><option value="2">Right</option><option value="3">Sum</option></select></label>
+        </div>
+        <div class="gain-controls" id="rotary-output-page" hidden>
+          <label class="mix-control" for="rotary-drive"><span>Drive</span><output id="rotary-drive-value" for="rotary-drive">0%</output><input id="rotary-drive" type="range" data-exact-scale="100" min="0" max="1" step="0.01" value="0"></label>
+          <label class="mix-control" for="rotary-tone-db"><span data-locale-key="effect.parameter.tone">Tone</span><output id="rotary-tone-db-value" for="rotary-tone-db">0.0 dB</output><input id="rotary-tone-db" type="range" min="-12" max="12" step="0.1" value="0"></label>
           <label class="mix-control" for="rotary-mix"><span>Mix</span><output id="rotary-mix-value" for="rotary-mix">100%</output><input id="rotary-mix" type="range" min="0" max="100" step="1" value="100"></label>
           <label class="mix-control" for="rotary-level"><span>Level</span><output id="rotary-level-value" for="rotary-level">100%</output><input id="rotary-level" type="range" min="0" max="200" step="1" value="100"></label>
           <label class="mix-control" for="rotary-balance"><span>Balance</span><output id="rotary-balance-value" for="rotary-balance">0%</output><input id="rotary-balance" type="range" min="-100" max="100" step="1" value="0"></label>
-          <label class="mix-control" for="rotary-input-select"><span>Input select</span><select id="rotary-input-select"><option value="0" selected>Stereo</option><option value="1">Left</option><option value="2">Right</option><option value="3">Sum</option></select></label>
         </div>
-        <p class="hint">Controls expose this project's rotary-speaker model. Tempo mode selects the BPM/beat rate or free-rate control. Stereo spread is a signed scale; bypass uses the effect row checkbox.</p>
       </div>
       <div class="effect-parameter-group" aria-label="Ring modulator controls">
         <h3>Ring Modulator · project-authored mono tracking</h3>

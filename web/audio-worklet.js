@@ -6132,6 +6132,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       }
     } else if (message.type === "rotary-speaker" && this.ready) {
       this.module._tf_chain_set_rotary_speaker(this.chain, ...message.value);
+      if (this.captureControl) {
+        this.port.postMessage({ type: "rotary-edit", value: message.value[18],
+          settings: message.value, offset: this.captureOffset });
+      }
     } else if (message.type === "ring-modulator" && this.ready) {
       const values = Array.from(message.value);
       const ringModValues = values.length === 4
