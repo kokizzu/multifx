@@ -16172,6 +16172,12 @@ function* activeRigParameters(row) {
     yield { control: pedalCompressorSidechainSourceControl, key: "detector", kind: "choice" };
     return;
   }
+  if (row?.querySelector('input[data-effect="39"]')) {
+    for (const control of document.querySelectorAll('#ducking-editor input[type="range"], #ducking-editor select, #ducking-delay-spillover')) {
+      yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
+    }
+    return;
+  }
   if (row?.querySelector('input[data-effect="38"]')) {
     for (const control of document.querySelectorAll("#reverse-editor input:not(.effect-exact-value), #reverse-editor select")) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -16484,6 +16490,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 43) showSlicerPage(document.querySelector(".formant-pages button"));
   if (effectIndex === 45) showSlicerPage(document.querySelector(".mbc-pages button"));
   if (effectIndex === 38) showSlicerPage(document.querySelector(".reverse-pages button"));
+  if (effectIndex === 39) showSlicerPage(document.querySelector(".ducking-pages button"));
   if (effectIndex === 156) showSlicerPage(document.querySelector(".chamber-pages button"));
   if (effectIndex === 35 || effectIndex === 36) {
     const panel = effectIndex === 35 ? "#slicer-editor" : "#step-filter-editor";
@@ -16495,6 +16502,7 @@ activeRigEffects?.addEventListener("click", (event) => {
     if (parent instanceof HTMLDetailsElement) parent.open = true;
   }
   if (effectIndex === 33 || effectIndex === 35 || effectIndex === 36 ||
+      parameterControl === duckingDelayTimeMode ||
       parameterControl === reverseDelayTimeMode ||
       parameterControl === multibandLowMid ||
       parameterControl === bitCrusherBitDepth ||
@@ -26952,7 +26960,7 @@ function updateRingModulator() {
   }
 }
 
-const slicerPages = document.querySelectorAll(".slicer-pages button, .chamber-pages button, .formant-pages button, .mbc-pages button, .reverse-pages button");
+const slicerPages = document.querySelectorAll(".slicer-pages button, .chamber-pages button, .formant-pages button, .mbc-pages button, .reverse-pages button, .ducking-pages button");
 function showSlicerPage(selected) {
   for (const button of selected.parentElement.querySelectorAll("button")) {
     button.setAttribute("aria-pressed", String(button === selected));
@@ -27544,6 +27552,22 @@ function updateDuckingDelay() {
     modulationMode,
   ];
   duckingDelayTime.disabled = timeMode === 1;
+  duckingDelayTime.closest("label").hidden = timeMode === 1;
+  duckingDelayTempo.closest("label").hidden = timeMode === 0;
+  duckingDelayTapDivision.closest("label").hidden = timeMode === 0;
+  const beats = [4, 3, 2, 1.5, 1, 2 / 3, 0.75, 0.5, 1 / 3, 0.375, 0.25, 1 / 6, 0.125, 0.0625];
+  const requested = timeMode === 1 ? 60000 * beats[tapDivision] / tempoBpm : values[0];
+  const maximum = Number(duckingDelayTime.max);
+  const minimum = Number(duckingDelayTime.min);
+  const effective = Math.max(minimum, Math.min(maximum, requested));
+  const time = document.querySelector("#ducking-sync-time");
+  time.hidden = timeMode === 0;
+  time.value = `${Number(effective.toFixed(2))} ms${effective !== requested ? " (limited)" : ""}`;
+  // Match DuckingDelay::set_parameters without changing the requested depth.
+  const depth = Math.min(modDepthMs, effective - minimum, maximum - effective);
+  const limit = document.querySelector("#ducking-depth-limit");
+  limit.hidden = depth >= modDepthMs;
+  limit.value = limit.hidden ? "" : `Mod depth limited to ${Number(depth.toFixed(2))} ms at this delay time.`;
   duckingDelayTimeValue.value = `${values[0].toFixed(0)} ms${timeMode === 1 ? " · saved" : ""}`;
   duckingDelayTempoValue.value = `${tempoBpm.toFixed(0)} BPM`;
   duckingDelayFeedbackValue.value = `${Math.round(values[1] * 100)}%`;
@@ -79016,6 +79040,127 @@ async function runSpectralRigReview() {
   }
 }
 
+async function startDelayReview() {
+  const field = control => activeRigExactValueControls.get(control);
+  const enter = (control, value) => {
+    const input = field(control);
+    if (input.disabled || !input.offsetWidth) throw new Error("Unavailable " + control.id);
+    input.value = value;
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  };
+  const params = new URLSearchParams(location.search);
+  const live = params.has("review");
+  const counts = new Int32Array(new SharedArrayBuffer(8));
+  const samples = new Float32Array(new SharedArrayBuffer(48000 * 2 * 4 * 4));
+  if (live) {
+    const response = await fetch("/testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav");
+    if (!response.ok) throw new Error("Missing stereo DI.");
+    await loadFile(new File([await response.arrayBuffer()], "delay.wav"),
+      { captureBuffer: samples.buffer, captureControl: counts.buffer });
+    await startPlayback({ beforeSourceScheduled: () => waitForBrowserSmokeCaptureReset(counts) });
+    await waitForCapture(counts, 48000);
+  }
+  const source = activeSource;
+  const node = workletNode;
+  return { params, enter, field, live, counts, samples, source, node };
+}
+
+async function finishDelayReview({ live, counts, samples, source, node }, applied, expected, id, fields) {
+  let offset = null;
+  if (live) {
+    const ack = await applied;
+    offset = ack.offset;
+    if (ack.settings.join() !== expected || offset < 2048 || offset % 256) throw new Error("WASM edit missed.");
+    await waitForCapture(counts, offset + 2048);
+    if (!source || activeSource !== source || workletNode !== node) throw new Error("Playback restarted.");
+    for (let i = offset - 2048; i < offset + 2048; i += 256) {
+      let energy = 0;
+      for (let j = i; j < i + 256; j++) energy += samples[j] ** 2;
+      if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Invalid delay block.");
+    }
+    stopButton.click();
+    activeRigEffects.querySelector(`[data-bypass-effect="${id}"]`).click();
+    if (fields.some(input => !input.hidden)) throw new Error("Bypass left fields visible.");
+  }
+  testResult.textContent = JSON.stringify({ expected, offset });
+  testResult.dataset.status = "passed";
+}
+
+async function runDuckingRigReview() {
+  testResult.hidden = false;
+  try {
+    const box = effectsList.querySelector('[data-category="delay"] input[data-effect="39"]');
+    if (!box || box.checked || DEFAULT_PARAMETERS.duckingDelay.join() !== "350,0.25,0.25,-30,12,250,0,0,120,4,0,0,0.8,0,0") {
+      throw new Error("Ducking Delay defaults changed.");
+    }
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="39"]').click();
+    const panel = duckingDelayTimeMode.closest(".effect-parameter-group");
+    if (duckingDelayTempo.offsetWidth || duckingDelayTapDivision.offsetWidth) throw new Error("Inactive tempo controls visible.");
+    if (document.activeElement !== duckingDelayTimeMode) throw new Error("Time mode not focused.");
+    const fields = [...panel.querySelectorAll('input[type="range"]')].map(control => activeRigExactValueControls.get(control));
+    if (fields.length !== 11 || fields.some(input => !input || input.hidden || !input.getAttribute("aria-label"))) {
+      throw new Error("Missing Ducking Delay fields.");
+    }
+    const change = (control, value) => {
+      control.value = value;
+      control.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const page = name => panel.querySelector('[aria-controls="ducking-' + name + '"]').click();
+    const review = await startDelayReview();
+    const { params, enter, live } = review;
+    enter(duckingDelayTime, "430");
+    change(duckingDelayTimeMode, "1");
+    const sync = document.querySelector("#ducking-sync-time");
+    if (!duckingDelayTime.disabled || duckingDelayTime.offsetWidth) throw new Error("Manual time available in sync.");
+    enter(duckingDelayTempo, "20");
+    change(duckingDelayTapDivision, "0");
+    if (sync.value !== "2000 ms (limited)") throw new Error("Missing time cap.");
+    enter(duckingDelayTempo, "300");
+    change(duckingDelayTapDivision, "13");
+    if (sync.value !== "12.5 ms") throw new Error("64th note mismatch.");
+    page("repeats");
+    enter(duckingDelayModDepth, "18");
+    const depth = document.querySelector("#ducking-depth-limit");
+    if (depth.hidden || !depth.value.includes("11.5 ms")) throw new Error("Missing depth limit.");
+    enter(duckingDelayModRate, "1.25");
+    change(duckingDelayModMode, "2");
+    enter(duckingDelayLowCut, "150");
+    enter(duckingDelayHighCut, "7000");
+    page("time");
+    change(duckingDelayTimeMode, "0");
+    if (duckingDelayTime.value !== "430" || !depth.hidden || !sync.hidden) throw new Error("Manual time not restored.");
+    change(duckingDelayTimeMode, "1");
+    enter(duckingDelayTempo, "120");
+    change(duckingDelayTapDivision, "12");
+    if (sync.value !== "62.5 ms" || !depth.hidden || duckingDelayModDepth.value !== "18") throw new Error("Depth lost.");
+    page("ducker");
+    enter(duckingDelayThreshold, "-36");
+    enter(duckingDelayAttenuation, "16");
+    enter(duckingDelayRelease, "375");
+    duckingDelaySpillover.click();
+    page("time");
+    const applied = live ? waitForWorkletState("ducking-edit", 0.57) : null;
+    enter(duckingDelayMix, "57");
+    const expected = "430,0.25,0.57,-36,16,375,1,1,120,12,150,7000,1.25,18,2";
+    if (DEFAULT_PARAMETERS.duckingDelay.join() !== expected) throw new Error("Ducker settings lost.");
+    if (params.has("manual")) change(duckingDelayTimeMode, "0");
+    if (params.has("repeats")) {
+      enter(duckingDelayTempo, "300");
+      change(duckingDelayTapDivision, "13");
+      page("repeats");
+    }
+    if (params.has("ducker")) page("ducker");
+    if (panel.scrollWidth > panel.clientWidth + 1 || fields.some(input => input.offsetWidth && input.offsetHeight < 44)) {
+      throw new Error("Ducking controls too small or clipped.");
+    }
+    await finishDelayReview(review, applied, expected, 39, fields);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runReverseRigReview() {
   testResult.hidden = false;
   try {
@@ -79043,29 +79188,8 @@ async function runReverseRigReview() {
     if (fields.length !== 8 || fields.some(input => !input || input.hidden || !input.getAttribute("aria-label"))) {
       throw new Error("Missing Reverse Delay fields.");
     }
-    const field = control => activeRigExactValueControls.get(control);
-    const enter = (control, value) => {
-      const input = field(control);
-      if (input.disabled || !input.offsetWidth) throw new Error("Unavailable " + control.id);
-      input.value = value;
-      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-    };
-    const params = new URLSearchParams(location.search);
-    const live = params.has("review");
-    const counts = new Int32Array(new SharedArrayBuffer(8));
-    const samples = new Float32Array(new SharedArrayBuffer(48000 * 2 * 4 * 4));
-    if (live) {
-      const response = await fetch("/testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav");
-      if (!response.ok) throw new Error("Missing stereo DI.");
-      await loadFile(new File([await response.arrayBuffer()], "reverse.wav"),
-        { captureBuffer: samples.buffer, captureControl: counts.buffer });
-      await startPlayback({ beforeSourceScheduled: () => waitForBrowserSmokeCaptureReset(counts) });
-      await waitForCapture(counts, 48000);
-    }
-    const source = activeSource;
-    const node = workletNode;
-
-
+    const review = await startDelayReview();
+    const { params, enter, field, live } = review;
     change(reverseDelayTimeMode, "0");
     if (reverseDelayTempo.offsetWidth || reverseDelayDivision.offsetWidth || !sync.hidden) throw new Error("Inactive sync controls visible.");
     enter(reverseDelayTime, "12");
@@ -79107,24 +79231,7 @@ async function runReverseRigReview() {
     if (panel.scrollWidth > panel.clientWidth + 1 || fields.some(input => input.offsetWidth && input.offsetHeight < 44)) {
       throw new Error("Reverse Delay controls too small or clipped.");
     }
-    let offset = null;
-    if (live) {
-      const ack = await applied;
-      offset = ack.offset;
-      if (ack.settings.join() !== expected || offset < 2048 || offset % 256) throw new Error("WASM edit missed.");
-      await waitForCapture(counts, offset + 2048);
-      if (!source || activeSource !== source || workletNode !== node) throw new Error("Playback restarted.");
-      for (let i = offset - 2048; i < offset + 2048; i += 256) {
-        let energy = 0;
-        for (let j = i; j < i + 256; j++) energy += samples[j] ** 2;
-        if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Invalid Reverse Delay block.");
-      }
-      stopButton.click();
-      activeRigEffects.querySelector(`[data-bypass-effect="38"]`).click();
-      if (fields.some(input => !input.hidden)) throw new Error("Bypass left fields visible.");
-    }
-    testResult.textContent = JSON.stringify({ expected, offset });
-    testResult.dataset.status = "passed";
+    await finishDelayReview(review, applied, expected, 38, fields);
   } catch (error) {
     testResult.dataset.status = "failed";
     testResult.textContent = error.message;
@@ -81371,6 +81478,8 @@ if (selftestMode === "practice-position") {
     edits: ["713", "6.25", "64", "72"], expected: "713,6.25,0.64,0.72",
     units: ["713 Hz", "6.25 s", "64%", "72%"], ackType: "resonator-edit",
   });
+} else if (selftestMode === "rig-ducking") {
+  void runDuckingRigReview();
 } else if (selftestMode === "rig-reverse") {
   void runReverseRigReview();
 } else if (selftestMode === "rig-mbc") {

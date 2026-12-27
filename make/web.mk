@@ -108,6 +108,10 @@ web-test-rig-mbc: web-js-check
 web-test-rig-reverse: web-js-check
 	$(PYTHON) scripts/web.py test-rig-reverse
 
+.PHONY: web-test-rig-ducking
+web-test-rig-ducking: web-js-check
+	$(PYTHON) scripts/web.py test-rig-ducking
+
 .PHONY: web-test-rig-swell
 web-test-rig-swell: web-js-check
 	$(PYTHON) scripts/web.py test-rig-swell
