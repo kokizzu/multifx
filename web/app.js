@@ -16173,6 +16173,11 @@ function* activeRigParameters(row) {
     yield { control: pedalCompressorSidechainSourceControl, key: "detector", kind: "choice" };
     return;
   }
+  if (row?.querySelector('input[data-effect="9"]')) {
+    yield { control: cleanBoost, key: "gain_db" };
+    yield { control: cleanBoostVoiceControl, key: "comparison", kind: "choice" };
+    return;
+  }
   if (row?.querySelector('input[data-effect="39"]')) {
     for (const control of document.querySelectorAll('#ducking-editor input[type="range"], #ducking-editor select, #ducking-delay-spillover')) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -23824,6 +23829,8 @@ function setCleanBoostUi(value) {
   DEFAULT_PARAMETERS.cleanBoostDb = value;
   cleanBoost.value = String(value);
   cleanBoostValue.value = `${value.toFixed(1)} dB`;
+  const field = activeRigExactValueControls.get(cleanBoost);
+  if (field) syncActiveRigExactValueEditor(cleanBoost, field);
   if (cleanBoostCustomVoiceOption) {
     cleanBoostCustomVoiceOption.textContent = `Custom · ${value.toFixed(1)} dB`;
   }
@@ -23837,6 +23844,12 @@ cleanBoost.addEventListener("input", () => {
   const value = Number(cleanBoost.value);
   setCleanBoostUi(value);
   if (workletNode) workletNode.port.postMessage({ type: "clean-boost", value });
+});
+
+document.getElementById("boost-unity").addEventListener("click", () => {
+  cleanBoost.value = "0";
+  cleanBoost.dispatchEvent(new Event("input", { bubbles: true }));
+  cleanBoost.dispatchEvent(new Event("change", { bubbles: true }));
 });
 
 cleanBoostVoiceControl.addEventListener("change", () => {
@@ -79150,7 +79163,7 @@ async function runSpectralRigReview() {
   }
 }
 
-async function startRigAudioReview() {
+async function startRigAudioReview(captureInput = null) {
   const field = control => activeRigExactValueControls.get(control);
   const enter = (control, value) => {
     const input = field(control);
@@ -79166,7 +79179,7 @@ async function startRigAudioReview() {
     const response = await fetch("/testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav");
     if (!response.ok) throw new Error("Missing stereo DI.");
     await loadFile(new File([await response.arrayBuffer()], "rig.wav"),
-      { captureBuffer: samples.buffer, captureControl: counts.buffer });
+      { captureBuffer: samples.buffer, captureControl: counts.buffer, ...captureInput });
     await startPlayback({ beforeSourceScheduled: () => waitForBrowserSmokeCaptureReset(counts) });
     await waitForCapture(counts, 48000);
   }
@@ -79240,6 +79253,89 @@ async function runHallRigReview({ id, name, controls, defaults, edits, expected,
   }
 }
 
+async function runBoostRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="drive"] input[data-effect="9"]');
+    if (!box || box.checked || DEFAULT_PARAMETERS.cleanBoostDb !== 0) throw new Error("Unexpected boost default.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="9"]').click();
+    const field = activeRigExactValueControls.get(cleanBoost);
+    if (!rigEditor.contains(cleanBoost) || document.activeElement !== cleanBoost || !field?.offsetWidth ||
+        field.min !== "0" || field.max !== "24" || field.step !== "0.5" || !field.getAttribute("aria-label")) {
+      throw new Error("Missing inline Clean Boost gain editor.");
+    }
+    const verify = value => {
+      const choice = CLEAN_BOOST_COMPARISON_GAINS_DB.includes(value) ? String(value) : "custom";
+      if (DEFAULT_PARAMETERS.cleanBoostDb !== value || Number(cleanBoost.value) !== value ||
+          cleanBoostValue.value !== value.toFixed(1) + " dB" || field.value !== String(value) ||
+          cleanBoostVoiceControl.value !== choice) throw new Error("Boost controls diverged at " + value);
+    };
+    verify(0);
+    for (const db of [1, 2, 3, 4, 6, 8, 10, 12]) {
+      cleanBoostVoiceControl.value = String(db);
+      cleanBoostVoiceControl.dispatchEvent(new Event("change", { bubbles: true }));
+      verify(db);
+    }
+    const scene = captureCurrentEffectScene("Boost review");
+    const unity = document.getElementById("boost-unity");
+    unity.click();
+    verify(0);
+    await loadSelectedEffectScene(scene);
+    verify(12);
+    unity.click();
+    // Isolate the boost for a sample-aligned gain check, including both stereo channels.
+    for (const control of effectsList.querySelectorAll("input[data-effect]:checked")) {
+      if (control !== box) control.click();
+    }
+    // MUTE FX IN at Plex's default 25% mix scales dry even when bypassed.
+    const plexBypass = document.getElementById("plex-delay-bypass-mode");
+    plexBypass.value = "0";
+    plexBypass.dispatchEvent(new Event("change", { bubbles: true }));
+    const dry = new Float32Array(new SharedArrayBuffer(48000 * 2 * 4 * 4));
+    const inputCounts = new Int32Array(new SharedArrayBuffer(8));
+    const review = await startRigAudioReview({
+      captureInputBuffer: dry.buffer, captureInputControl: inputCounts.buffer,
+    });
+    const { params, live, enter } = review;
+    const applied = live ? waitForWorkletState("boost-edit", 5.5) : null;
+    enter(cleanBoost, "5.4");
+    verify(5.5);
+    if (live) {
+      const { offset } = await applied;
+      await waitForCapture(review.counts, offset + 4096);
+      await waitForCapture(inputCounts, offset + 4096);
+      for (const channel of [0, 1]) {
+        // At 48 kHz the 10 ms gain ramp finishes inside the first 1024 frames.
+        for (const [start, db] of [[offset - 2048, 0], [offset + 2048, 5.5]]) {
+          let peak = 0;
+          let error = 0;
+          const gain = 10 ** (db / 20);
+          for (let i = start + channel; i < start + 2048; i += 2) {
+            peak = Math.max(peak, Math.abs(dry[i]));
+            error = Math.max(error, Math.abs(review.samples[i] - dry[i] * gain));
+          }
+          if (!(peak > 1e-6 && error < 1e-5)) throw new Error(`Channel ${channel} at ${db} dB: peak ${peak}, error ${error}`);
+        }
+      }
+    }
+    if (!live && params.has("bank")) {
+      cleanBoostVoiceControl.value = "6";
+      cleanBoostVoiceControl.dispatchEvent(new Event("change", { bubbles: true }));
+      verify(6);
+    }
+    if (rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+        [unity, cleanBoost, field, cleanBoostVoiceControl].some(control => control.offsetHeight < 44)) {
+      throw new Error("Boost controls clipped or too small.");
+    }
+    await finishRigAudioReview(review, applied, String(DEFAULT_PARAMETERS.cleanBoostDb), 9, [field]);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runInlineRigReview() {
   testResult.hidden = false;
   try {
@@ -79276,7 +79372,7 @@ async function runInlineRigReview() {
       if (!enabled) check(id).click();
       mapped++;
     }
-    if (mapped < 43) throw new Error("Missing mapped editor coverage.");
+    if (mapped < 44) throw new Error("Missing mapped editor coverage.");
     for (const id of [123, 126]) if (!check(id).checked) check(id).click();
     block(126).click();
     const dock = document.querySelector("#rig-editor");
@@ -81990,6 +82086,8 @@ if (selftestMode === "practice-position") {
     defaults: "0.28,6.5,1,0.74,0.23,0.2,-1.5,-0.5,0", edits: ["39", "9.6", "1.25", "81", "0.38", "34", "-4.5", "2.5"],
     expected: "0.39,9.6,1.25,0.81,0.38,0.34,-4.5,2.5,1", dwellText: "1.25×",
   });
+} else if (selftestMode === "rig-boost") {
+  void runBoostRigReview();
 } else if (selftestMode === "rig-inline") {
   void runInlineRigReview();
 } else if (selftestMode === "rig-texture") {

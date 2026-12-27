@@ -3015,27 +3015,36 @@
         </label>
         <p class="effect-default">The Touch control’s sweep uses the documented 100 Hz–10 kHz span; project-authored detector and response settings remain adjustable above.</p>
       </div>
-      <div class="gain-controls">
-        <label class="mix-control" for="clean-boost-db">
-          <span>Clean boost</span><output id="clean-boost-value" for="clean-boost-db">0.0 dB</output>
-          <input id="clean-boost-db" data-multifx-midi-expression-target="clean-boost.gain_db" data-multifx-midi-expression-label-en="Clean Boost gain · 0–24 dB" data-multifx-midi-expression-label-id="Gain Clean Boost · 0–24 dB" data-multifx-midi-expression-category="Drive &amp; fuzz" type="range" min="0" max="24" step="0.5" value="0">
-        </label>
-        <label class="mix-control" for="clean-boost-voice">
-          <span>Gain comparison</span>
-          <select id="clean-boost-voice" aria-label="Clean Boost comparison gain">
-            <option value="custom" selected>Custom · 0.0 dB</option>
-            <option value="1">+1 dB</option>
-            <option value="2">+2 dB</option>
-            <option value="3">+3 dB</option>
-            <option value="4">+4 dB</option>
-            <option value="6">+6 dB</option>
-            <option value="8">+8 dB</option>
-            <option value="10">+10 dB</option>
-            <option value="12">+12 dB</option>
-          </select>
-        </label>
-      </div>
-      <p class="effect-default">The pinned ToneGrid comparison values are +1, +2, +3, +4, +6, +8, +10, and +12 dB. Its source recommends +1 dB; Multifx keeps the neutral 0 dB default and the continuous 0–24 dB control.</p>
+      <section id="boost-editor" class="effect-parameter-group paged-editor" aria-labelledby="boost-title">
+        <h3 id="boost-title">Clean Boost</h3>
+        <div class="gain-controls">
+          <label class="mix-control" for="clean-boost-db">
+            <span>Gain</span><output id="clean-boost-value" for="clean-boost-db">0.0 dB</output>
+            <input id="clean-boost-db" data-multifx-midi-expression-target="clean-boost.gain_db" data-multifx-midi-expression-label-en="Clean Boost gain · 0–24 dB" data-multifx-midi-expression-label-id="Gain Clean Boost · 0–24 dB" data-multifx-midi-expression-category="Drive &amp; fuzz" type="range" min="0" max="24" step="0.5" value="0">
+          </label>
+          <label class="mix-control" for="clean-boost-voice">
+            <span>Gain comparison</span>
+            <select id="clean-boost-voice" aria-label="Clean Boost comparison gain">
+              <option value="custom" selected>Custom · 0.0 dB</option>
+              <option value="1">+1 dB</option>
+              <option value="2">+2 dB</option>
+              <option value="3">+3 dB</option>
+              <option value="4">+4 dB</option>
+              <option value="6">+6 dB</option>
+              <option value="8">+8 dB</option>
+              <option value="10">+10 dB</option>
+              <option value="12">+12 dB</option>
+            </select>
+          </label>
+        </div>
+        <div class="slicer-global-controls">
+          <button class="button" id="boost-unity" type="button">Reset to 0 dB</button>
+        </div>
+        <details>
+          <summary>Gain comparison notes</summary>
+          <p class="hint">ToneGrid recommends +1 dB. Multifx starts at unity (0 dB). The comparison choices and manual gain control set the same boost, from 0 to 24 dB in 0.5 dB steps.</p>
+        </details>
+      </section>
       <div class="gain-controls" aria-label="Transparent overdrive controls">
         <label class="mix-control" for="overdrive-drive">
           <span>Overdrive drive</span><output id="overdrive-drive-value" for="overdrive-drive">0.15</output>
