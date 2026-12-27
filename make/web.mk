@@ -177,6 +177,10 @@ web-test-rig-plate: web-js-check
 web-test-rig-spring: web-js-check
 	$(PYTHON) scripts/web.py test-rig-spring
 
+.PHONY: web-test-rig-filtered
+web-test-rig-filtered: web-js-check
+	$(PYTHON) scripts/web.py test-rig-filtered
+
 .PHONY: web-test-rig-flanger
 web-test-rig-flanger: web-js-check
 	$(PYTHON) scripts/web.py test-rig-flanger

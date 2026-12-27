@@ -65,15 +65,17 @@ void test_filtered_delay_time_and_immediate_dry_mix() {
             "Filtered Delay identity or memory accounting is incorrect");
 }
 
-void test_filtered_delay_tempo_sync_short_divisions() {
+void test_filtered_delay_tempo_sync_divisions() {
     struct DivisionCase {
         tabletfx::DelayDivision division;
         std::size_t expected_frames;
         const char* name;
+        float bpm = 120.0F;
     };
     constexpr DivisionCase cases[]{
         {tabletfx::DelayDivision::thirty_second, 3000, "1/32"},
         {tabletfx::DelayDivision::sixty_fourth, 1500, "1/64"},
+        {tabletfx::DelayDivision::whole, 96000, "whole at 20 BPM (limited)", 20.0F},
     };
 
     for (const auto& item : cases) {
@@ -82,7 +84,7 @@ void test_filtered_delay_tempo_sync_short_divisions() {
         parameters.feedback = 0.0F;
         parameters.mix = 1.0F;
         parameters.time_mode = tabletfx::DelayTimeMode::tempo_sync;
-        parameters.tempo_bpm = 120.0F;
+        parameters.tempo_bpm = item.bpm;
         parameters.division = item.division;
         tabletfx::FilteredDelay delay(48000.0F, 1, 2000.0F, parameters);
         std::vector<float> impulse(item.expected_frames + 64);
@@ -102,7 +104,7 @@ void test_filtered_delay_tempo_sync_short_divisions() {
         require(configured.time_ms == 7.0F &&
                     configured.time_mode == tabletfx::DelayTimeMode::tempo_sync &&
                     configured.division == item.division &&
-                    configured.tempo_bpm == 120.0F,
+                    configured.tempo_bpm == item.bpm,
                 "tempo mode must retain its separate millisecond time and sync controls");
     }
 }
@@ -160,7 +162,7 @@ void test_controls_are_bounded_and_reset_clears_state() {
 int main() {
     try {
         test_filtered_delay_time_and_immediate_dry_mix();
-        test_filtered_delay_tempo_sync_short_divisions();
+        test_filtered_delay_tempo_sync_divisions();
         test_low_and_high_cuts_attenuate_the_selected_repeat_band();
         test_controls_are_bounded_and_reset_clears_state();
         std::cout << "Filtered Delay tests passed\n";

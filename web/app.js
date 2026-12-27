@@ -16329,6 +16329,12 @@ function* activeRigParameters(row) {
     }
     return;
   }
+  if (row?.querySelector('input[data-effect="41"]')) {
+    for (const control of document.querySelectorAll('#filtered-editor input[type="range"], #filtered-editor select')) {
+      yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
+    }
+    return;
+  }
   if (row?.querySelector('input[data-effect="40"]')) {
     for (const control of document.querySelectorAll('#modulated-editor input[type="range"], #modulated-editor select')) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -16691,6 +16697,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 29) showSlicerPage(document.querySelector("#hall-editor .editor-pages button"));
   if (effectIndex === 30) showSlicerPage(document.querySelector("#plate-editor .editor-pages button"));
   if (effectIndex === 31) showSlicerPage(document.querySelector("#spring-editor .editor-pages button"));
+  if (effectIndex === 41) showSlicerPage(document.querySelector("#filtered-editor .editor-pages button"));
   if (effectIndex === 22) {
     showSlicerPage(document.querySelector("#poly-pitch-editor .editor-pages button"));
     syncPolyPitchEditor();
@@ -28724,7 +28731,8 @@ function updateResonator() {
   }
 }
 
-function updateFilteredDelay() {
+const filteredEditorControls = document.querySelectorAll("#filtered-editor input, #filtered-editor select");
+function updateFilteredDelay(event) {
   const timeMode = Number(filteredDelayTimeMode.value);
   const tempoBpm = Number(filteredDelayTempoBpm.value);
   const division = Number(filteredDelayDivision.value);
@@ -28749,8 +28757,21 @@ function updateFilteredDelay() {
   filteredDelayMixValue.value = `${Math.round(values[2] * 100)}%`;
   filteredDelayLowCutValue.value = `${values[3].toFixed(0)} Hz`;
   filteredDelayHighCutValue.value = `${values[4].toFixed(0)} Hz`;
+  for (const control of filteredEditorControls) {
+    control.closest("label").hidden = control.disabled;
+    const field = activeRigExactValueControls.get(control);
+    if (field) {
+      field.disabled = control.disabled;
+      syncActiveRigExactValueEditor(control, field);
+    }
+  }
+  const duration = document.getElementById("filtered-duration");
+  duration.hidden = timeMode !== 1;
+  const requested = 60000 * flangerDivisionBeats[division] / tempoBpm;
+  duration.textContent = requested > 2000 ? "2000 ms (limited)" : Number(requested.toFixed(2)) + " ms";
+  const changed = values.some((value, index) => value !== DEFAULT_PARAMETERS.filteredDelay[index]);
   DEFAULT_PARAMETERS.filteredDelay = values;
-  if (workletNode) workletNode.port.postMessage({ type: "filtered-delay", value: values });
+  if (workletNode && (changed || !event)) workletNode.port.postMessage({ type: "filtered-delay", value: values });
 }
 
 function updateSweepDelay() {
@@ -29256,13 +29277,7 @@ for (const control of resonatorControls) {
   control.addEventListener("input", updateResonator);
   control.addEventListener("change", updateResonator);
 }
-for (const input of [filteredDelayTime, filteredDelayFeedback, filteredDelayMix,
-  filteredDelayLowCut, filteredDelayHighCut]) {
-  input.addEventListener("input", updateFilteredDelay);
-  input.addEventListener("change", updateFilteredDelay);
-}
-for (const input of [filteredDelayTimeMode, filteredDelayTempoBpm,
-  filteredDelayDivision]) {
+for (const input of filteredEditorControls) {
   input.addEventListener("input", updateFilteredDelay);
   input.addEventListener("change", updateFilteredDelay);
 }
@@ -79831,7 +79846,7 @@ async function verifyRigPeakTransition(review, applied, frequency, q, firstWeigh
   }
 }
 
-async function checkReverbDryMix(review, id, control, message, defaults, mixIndex = 4) {
+async function checkRigDryMix(review, id, control, message, defaults, mixIndex = 4) {
   const { live, enter } = review;
   const start = live ? Atomics.load(stats, 0) : null;
   const applied = live ? waitForWorkletState(message, 0) : null;
@@ -79846,7 +79861,7 @@ async function checkReverbDryMix(review, id, control, message, defaults, mixInde
     await waitForCapture(review.counts, offset + 48000);
     await waitForCapture(review.inputCounts, offset + 48000);
     review.node.port.removeEventListener("message", countEdit);
-    if (messages !== 1) throw new Error("Expected one reverb mix update, received " + messages);
+    if (messages !== 1) throw new Error("Expected one mix update, received " + messages);
     for (const channel of [0, 1]) {
       let wet = 0, error = 0;
       for (let frame = -2048; frame < 4096; frame++) {
@@ -79855,13 +79870,91 @@ async function checkReverbDryMix(review, id, control, message, defaults, mixInde
         if (frame < 0) wet = Math.max(wet, difference);
         if (frame >= 960) error = Math.max(error, difference);
       }
-      if (!(wet > 1e-5 && error < 1e-6)) throw new Error("Reverb dry alignment " + channel + ": " + error);
+      if (!(wet > 1e-5 && error < 1e-6)) throw new Error("Rig dry alignment " + channel + ": " + error);
     }
     const load = readLoadWindow(start);
     metrics = { bytes: effectMemory[id], callbacks: load.count, frames: load.blockFrames,
       rate: load.sampleRate, averagePercent: load.sums[id] / load.count, peakPercent: load.peaks[id] };
   }
   return { applied, expected, metrics };
+}
+
+async function runFilteredRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="delay"] input[data-effect="41"]');
+    const defaults = "350,0.25,0.25,120,6000,0,120,4";
+    if (!box || box.checked || DEFAULT_PARAMETERS.filteredDelay.join() !== defaults) throw new Error("Filtered Delay defaults changed.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="41"]').click();
+    if (!rigEditor.contains(filteredDelayTimeMode) || document.activeElement !== filteredDelayTimeMode) {
+      throw new Error("Missing inline Filtered Delay timing.");
+    }
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, field, params } = review;
+    const fields = [...rigEditor.querySelectorAll("#filtered-editor input[type=range]")].map(field);
+    const page = name => rigEditor.querySelector('[aria-controls="filtered-' + name + '"]').click();
+    const choose = (control, value) => {
+      if (!control.offsetWidth || control.offsetHeight < 44 || control.disabled) throw new Error("Missing delay selector.");
+      control.value = value;
+      control.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    page("repeats");
+    const { applied, expected, metrics } = await checkRigDryMix(review, 41, filteredDelayMix, "filtered-edit", defaults, 2);
+    enter(filteredDelayLowCut, "240");
+    enter(filteredDelayHighCut, "4500");
+    enter(filteredDelayFeedback, "42");
+    const repeats = live ? waitForWorkletState("filtered-edit", 0.35) : null;
+    enter(filteredDelayMix, "35");
+    if (live) {
+      const { settings, offset } = await repeats;
+      if (settings.join() !== "350,0.42,0.35,240,4500,0,120,4") throw new Error("WASM repeat filters missed.");
+      const start = Atomics.load(stats, 0);
+      await waitForCapture(review.counts, offset + 96000);
+      await waitForCapture(review.inputCounts, offset + 96000);
+      const load = readLoadWindow(start);
+      metrics.wet = { callbacks: load.count, averagePercent: load.sums[41] / load.count, peakPercent: load.peaks[41] };
+      for (const channel of [0, 1]) {
+        let difference = 0;
+        for (let i = offset + 48000 + channel; i < offset + 96000; i += 2) {
+          difference += (review.samples[i] - review.dry[i]) ** 2;
+        }
+        if (!Number.isFinite(difference) || difference < 1e-6) throw new Error("Missing repeats on channel " + channel);
+      }
+    }
+    page("time");
+    enter(filteredDelayTime, "417");
+    choose(filteredDelayTimeMode, "1");
+    const duration = document.getElementById("filtered-duration");
+    choose(filteredDelayDivision, "13");
+    if (duration.textContent !== "31.25 ms" || field(filteredDelayTime).offsetWidth) throw new Error("1/64 timing mismatch.");
+    enter(filteredDelayTempoBpm, "20");
+    choose(filteredDelayDivision, "0");
+    if (duration.textContent !== "2000 ms (limited)") throw new Error("Long division limit missing.");
+    choose(filteredDelayTimeMode, "0");
+    if (!duration.hidden || field(filteredDelayTime).value !== "417" || field(filteredDelayTempoBpm).offsetWidth ||
+        filteredDelayDivision.offsetWidth) throw new Error("Free time was lost.");
+    choose(filteredDelayTimeMode, "1");
+    if (fields.length !== 6 || DEFAULT_PARAMETERS.filteredDelay.join() !== "417,0.42,0.35,240,4500,1,20,0") {
+      throw new Error("Lost repeat settings.");
+    }
+    if (params.has("free")) choose(filteredDelayTimeMode, "0");
+    if (params.has("short")) {
+      enter(filteredDelayTempoBpm, "120");
+      choose(filteredDelayDivision, "13");
+    }
+    if (params.has("repeats")) page("repeats");
+    if (rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+        fields.some(input => !input || (input.offsetWidth && (input.disabled || input.offsetHeight < 44)))) {
+      throw new Error("Filtered Delay layout failed.");
+    }
+    await finishRigAudioReview(review, applied, expected, 41, fields);
+    if (live) testResult.textContent = JSON.stringify({ expected, offset: (await applied).offset, metrics });
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
 }
 
 async function runSpringRigReview() {
@@ -79887,7 +79980,7 @@ async function runSpringRigReview() {
       }
     };
     page("blend");
-    const { applied, expected, metrics } = await checkReverbDryMix(review, 31, springReverbMix, "spring-edit", defaults);
+    const { applied, expected, metrics } = await checkRigDryMix(review, 31, springReverbMix, "spring-edit", defaults);
     enter(springReverbMix, "35");
     springReverbSpillover.click();
     page("main");
@@ -79943,7 +80036,7 @@ async function runPlateRigReview() {
       }
     };
     page("blend");
-    const { applied, expected, metrics } = await checkReverbDryMix(review, 30, plateReverbMix, "plate-edit", defaults, 5);
+    const { applied, expected, metrics } = await checkRigDryMix(review, 30, plateReverbMix, "plate-edit", defaults, 5);
     enter(plateReverbMix, "35");
     plateReverbSpillover.click();
     page("tone");
@@ -79986,7 +80079,7 @@ async function runHallReverbRigReview() {
       }
     };
     page("blend");
-    const { applied, expected, metrics } = await checkReverbDryMix(review, 29, hallReverbMix, "hall-edit", defaults);
+    const { applied, expected, metrics } = await checkRigDryMix(review, 29, hallReverbMix, "hall-edit", defaults);
     enter(hallReverbMix, "35");
     page("tone");
     enter(hallReverbHighEq, "-2.5");
@@ -80049,7 +80142,7 @@ async function runRoomRigReview() {
       roomReverbTailMode.dispatchEvent(new Event("change", { bubbles: true }));
       if (Boolean(field(roomReverbGateThreshold).offsetWidth) !== (value === 3)) throw new Error("Gate visibility.");
     };
-    const { applied, expected, metrics } = await checkReverbDryMix(review, 28, roomReverbMix, "room-edit", defaults);
+    const { applied, expected, metrics } = await checkRigDryMix(review, 28, roomReverbMix, "room-edit", defaults);
     enter(roomReverbMix, "35");
     page("decay");
     enter(roomReverbDecay, "1.6");
@@ -83973,6 +84066,8 @@ if (selftestMode === "practice-position") {
   });
 } else if (selftestMode === "rig-high-gain") {
   void runHighGainRigReview();
+} else if (selftestMode === "rig-filtered") {
+  void runFilteredRigReview();
 } else if (selftestMode === "rig-spring") {
   void runSpringRigReview();
 } else if (selftestMode === "rig-plate") {

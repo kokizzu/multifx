@@ -1,6 +1,10 @@
 .PHONY: test-euclidean-delay web-test-euclidean-delay bench-euclidean-delay
 .PHONY: test-stereo-correlation-meter
 .PHONY: test-euclidean-delay web-test-euclidean-delay bench-euclidean-delay
+.PHONY: test-filtered-delay
+test-filtered-delay:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_filtered_delay_tests --test-filter '^tabletfx_filtered_delay_tests$$' --verbose
+
 .PHONY: web-test-studio-pan-delay
 web-test-studio-pan-delay: web-build
 	$(PYTHON) scripts/web.py test-studio-pan-delay
