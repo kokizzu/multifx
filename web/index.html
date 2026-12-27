@@ -3085,32 +3085,36 @@
         </div>
         <p class="hint">Mid boost emphasizes the 300–1,800 Hz band before clipping. Level adjusts the whole blend, even at 0% Mix.</p>
       </section>
-      <div class="gain-controls" aria-label="High-gain distortion controls">
-        <label class="mix-control" for="high-gain-drive">
-          <span>High-gain drive</span><output id="high-gain-drive-value" for="high-gain-drive">0.75</output>
-          <input id="high-gain-drive" type="range" min="0" max="1" step="0.01" value="0.75">
-        </label>
-        <label class="mix-control" for="high-gain-pre-low-cut-hz">
-          <span>Pre low cut</span><output id="high-gain-pre-low-cut-value" for="high-gain-pre-low-cut-hz">100 Hz</output>
-          <input id="high-gain-pre-low-cut-hz" type="range" min="20" max="1000" step="1" value="100">
-        </label>
-        <label class="mix-control" for="high-gain-pre-high-cut-hz">
-          <span>Pre high cut</span><output id="high-gain-pre-high-cut-value" for="high-gain-pre-high-cut-hz">9000 Hz</output>
-          <input id="high-gain-pre-high-cut-hz" type="range" min="1000" max="18000" step="50" value="9000">
-        </label>
-        <label class="mix-control" for="high-gain-post-tone-hz">
-          <span>Post tone</span><output id="high-gain-post-tone-value" for="high-gain-post-tone-hz">5200 Hz</output>
-          <input id="high-gain-post-tone-hz" type="range" min="500" max="18000" step="50" value="5200">
-        </label>
-        <label class="mix-control" for="high-gain-level-db">
-          <span>High-gain level</span><output id="high-gain-level-value" for="high-gain-level-db">−9.0 dB</output>
-          <input id="high-gain-level-db" type="range" min="-24" max="12" step="0.5" value="-9">
-        </label>
-        <label class="mix-control" for="high-gain-mix">
-          <span>High-gain mix</span><output id="high-gain-mix-value" for="high-gain-mix">100%</output>
-          <input id="high-gain-mix" type="range" min="0" max="1" step="0.01" value="1">
-        </label>
-      </div>
+      <section id="high-gain-editor" class="effect-parameter-group paged-editor" aria-labelledby="high-gain-title">
+        <h3 id="high-gain-title">High-gain Distortion</h3>
+        <div class="gain-controls" aria-label="High-gain distortion controls">
+          <label class="mix-control" for="high-gain-drive">
+            <span>Drive</span><output id="high-gain-drive-value" for="high-gain-drive">0.75</output>
+            <input id="high-gain-drive" type="range" min="0" max="1" step="0.01" value="0.75">
+          </label>
+          <label class="mix-control" for="high-gain-pre-low-cut-hz">
+            <span>Pre low cut</span><output id="high-gain-pre-low-cut-value" for="high-gain-pre-low-cut-hz">100 Hz</output>
+            <input id="high-gain-pre-low-cut-hz" type="range" min="20" max="1000" step="1" value="100">
+          </label>
+          <label class="mix-control" for="high-gain-pre-high-cut-hz">
+            <span>Pre high cut</span><output id="high-gain-pre-high-cut-value" for="high-gain-pre-high-cut-hz">9000 Hz</output>
+            <input id="high-gain-pre-high-cut-hz" type="range" min="1000" max="18000" step="50" value="9000">
+          </label>
+          <label class="mix-control" for="high-gain-post-tone-hz">
+            <span>Post tone</span><output id="high-gain-post-tone-value" for="high-gain-post-tone-hz">5200 Hz</output>
+            <input id="high-gain-post-tone-hz" type="range" min="500" max="18000" step="50" value="5200">
+          </label>
+          <label class="mix-control" for="high-gain-level-db">
+            <span>Level</span><output id="high-gain-level-value" for="high-gain-level-db">−9.0 dB</output>
+            <input id="high-gain-level-db" type="range" min="-24" max="12" step="0.5" value="-9">
+          </label>
+          <label class="mix-control" for="high-gain-mix">
+            <span>Mix</span><output id="high-gain-mix-value" for="high-gain-mix">100%</output>
+            <input id="high-gain-mix" data-exact-scale="100" type="range" min="0" max="1" step="0.01" value="1">
+          </label>
+        </div>
+        <p class="hint">Pre cuts shape the input before clipping. High cut stays at least 1.5× low cut. Post tone softens the highs after clipping. Level applies even at 0% Mix.</p>
+      </section>
       <div class="gain-controls" aria-label="Three-Stage Distortion project-authored controls">
         <label class="mix-control" for="mercator-drive">
           <span>Stage 1–2 Drive</span><output id="mercator-drive-value" for="mercator-drive">0.45</output>

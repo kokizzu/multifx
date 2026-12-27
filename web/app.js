@@ -16173,6 +16173,11 @@ function* activeRigParameters(row) {
     yield { control: pedalCompressorSidechainSourceControl, key: "detector", kind: "choice" };
     return;
   }
+  if (row?.querySelector('input[data-effect="12"]')) {
+    for (const control of [highGainDrive, highGainPreLowCut, highGainPreHighCut,
+      highGainPostTone, highGainLevel, highGainMix]) yield { control, key: control.id };
+    return;
+  }
   if (row?.querySelector('input[data-effect="10"], input[data-effect="11"]')) {
     const controls = row.querySelector('input[data-effect="11"]')
       ? [midOverdriveDrive, midOverdriveBoost, midOverdriveLevel, midOverdriveMix]
@@ -23899,6 +23904,14 @@ for (const control of [midOverdriveDrive, midOverdriveBoost,
 }
 
 function updateHighGainDistortion() {
+  // Round up to the next slider step so DSP never silently raises the high cut.
+  const step = Number(highGainPreHighCut.step);
+  const minimum = step * Math.ceil(1.5 * Number(highGainPreLowCut.value) / step);
+  if (Number(highGainPreHighCut.value) < minimum) {
+    highGainPreHighCut.value = String(minimum);
+    const field = activeRigExactValueControls.get(highGainPreHighCut);
+    if (field) syncActiveRigExactValueEditor(highGainPreHighCut, field);
+  }
   const values = [Number(highGainDrive.value), Number(highGainPreLowCut.value),
     Number(highGainPreHighCut.value), Number(highGainPostTone.value),
     Number(highGainLevel.value), Number(highGainMix.value)];
@@ -79276,6 +79289,75 @@ async function startIsolatedRigReview(box) {
   return { ...review, dry, inputCounts };
 }
 
+async function runHighGainRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="drive"] input[data-effect="12"]');
+    const settings = () => DEFAULT_PARAMETERS.highGainDistortion.join();
+    if (!box || box.checked || settings() !== "0.75,100,9000,5200,-9,1") throw new Error("High-gain defaults changed.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="12"]').click();
+    const controls = [highGainDrive, highGainPreLowCut, highGainPreHighCut, highGainPostTone, highGainLevel, highGainMix];
+    const fields = controls.map(control => activeRigExactValueControls.get(control));
+    if (!rigEditor.contains(highGainDrive) || document.activeElement !== highGainDrive ||
+        fields.some(field => !field?.offsetWidth || !field.getAttribute("aria-label")) ||
+        fields.map(field => field.value).join() !== "0.75,100,9000,5200,-9,100") throw new Error("Missing high-gain editor or wrong units.");
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, params, counts, inputCounts, dry, samples } = review;
+    enter(highGainPreHighCut, "1000");
+    enter(highGainPreLowCut, "1000");
+    if (fields[2].value !== "1500" || highGainPreHighCutValue.value !== "1500 Hz") throw new Error("Cut spacing differs from DSP.");
+    enter(highGainDrive, "0.6");
+    enter(highGainPreLowCut, "250");
+    enter(highGainPreHighCut, "6500");
+    enter(highGainPostTone, "4100");
+    enter(highGainLevel, "-7.5");
+    const muted = live ? waitForWorkletState("high-gain-edit", 0) : null;
+    enter(highGainMix, "0");
+    if (settings() !== "0.6,250,6500,4100,-7.5,0") throw new Error("High-gain dry settings failed.");
+    if (live) await waitForCapture(counts, (await muted).offset + 4096);
+    const applied = live ? waitForWorkletState("high-gain-edit", 0.62) : null;
+    enter(highGainMix, "62");
+    if (highGainMixValue.value !== "62%" || settings() !== "0.6,250,6500,4100,-7.5,0.62") throw new Error("High-gain mix failed.");
+    if (live) {
+      const { offset } = await applied;
+      await waitForCapture(counts, offset + 4096);
+      await waitForCapture(inputCounts, offset + 4096);
+      const ramp = Math.ceil(audioContext.sampleRate * 0.01);
+      const decay = hz => Math.exp(-2 * Math.PI * hz / audioContext.sampleRate);
+      const hp = decay(250), lp = 1 - decay(6500), tone = 1 - decay(4100);
+      for (const channel of [0, 1]) {
+        let error = 0, wetChange = 0;
+        let high = 0, pre = 0, post = 0;
+        // Warm the three filters before measuring dry, ramp and settled samples.
+        for (let frame = -2047; frame < 2048; frame++) {
+          const i = offset + 2 * frame + channel;
+          high = hp * (high + dry[i] - dry[i - 2]);
+          pre += lp * (high - pre);
+          const x = pre * (1 + 47 * 0.6);
+          const clip = Math.abs(x) >= 3 ? Math.sign(x) : x * (27 + x*x) / (27 + 9*x*x);
+          post += tone * (clip - post);
+          if (frame < -512) continue;
+          const mix = 0.62 * Math.max(0, Math.min(1, (frame + 1) / ramp));
+          const delta = (post - dry[i]) * mix;
+          const expected = (dry[i] + delta) * 10 ** (-7.5 / 20);
+          wetChange = Math.max(wetChange, Math.abs(delta));
+          error = Math.max(error, Math.abs(samples[i] - expected));
+        }
+        if (!(wetChange > 1e-5 && error < 1e-5)) throw new Error(`High-gain channel ${channel} error ${error}, change ${wetChange}`);
+      }
+    }
+    if (!live && params.has("dry")) enter(highGainMix, "0");
+    if (rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+        [...controls, ...fields].some(input => input.offsetHeight < 44)) throw new Error("High-gain layout failed.");
+    await finishRigAudioReview(review, applied, settings(), 12, fields);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runOverdriveRigReview(mid = false) {
   testResult.hidden = false;
   try {
@@ -79459,7 +79541,7 @@ async function runInlineRigReview() {
       if (!enabled) check(id).click();
       mapped++;
     }
-    if (mapped < 46) throw new Error("Missing mapped editor coverage.");
+    if (mapped < 47) throw new Error("Missing mapped editor coverage.");
     for (const id of [123, 126]) if (!check(id).checked) check(id).click();
     block(126).click();
     const dock = document.querySelector("#rig-editor");
@@ -82173,6 +82255,8 @@ if (selftestMode === "practice-position") {
     defaults: "0.28,6.5,1,0.74,0.23,0.2,-1.5,-0.5,0", edits: ["39", "9.6", "1.25", "81", "0.38", "34", "-4.5", "2.5"],
     expected: "0.39,9.6,1.25,0.81,0.38,0.34,-4.5,2.5,1", dwellText: "1.25×",
   });
+} else if (selftestMode === "rig-high-gain") {
+  void runHighGainRigReview();
 } else if (selftestMode === "rig-mid-overdrive") {
   void runOverdriveRigReview(true);
 } else if (selftestMode === "rig-overdrive") {
