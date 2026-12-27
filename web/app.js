@@ -16328,7 +16328,8 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="76"]') ? "#plex-editor" :
     row?.querySelector('input[data-effect="77"]') ? "#celestial-editor" :
     row?.querySelector('input[data-effect="78"]') ? "#tri-editor" :
-    row?.querySelector('input[data-effect="79"]') ? "#cloud-editor" : null;
+    row?.querySelector('input[data-effect="79"]') ? "#cloud-editor" :
+    row?.querySelector('input[data-effect="80"]') ? "#merc-editor" : null;
   if (pagedEditor) {
     for (const control of document.querySelector(pagedEditor).querySelectorAll("select, input[type=range]")) {
       yield { control, key: control.id, kind: control.type === "range" ? "range" : "choice" };
@@ -16756,6 +16757,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 77) showSlicerPage(document.querySelector("#celestial-editor .editor-pages button"));
   if (effectIndex === 78) showSlicerPage(document.querySelector("#tri-editor .editor-pages button"));
   if (effectIndex === 79) showSlicerPage(document.querySelector("#cloud-editor .editor-pages button"));
+  if (effectIndex === 80) showSlicerPage(document.querySelector("#merc-editor .editor-pages button"));
   if (effectIndex === 22) {
     showSlicerPage(document.querySelector("#poly-pitch-editor .editor-pages button"));
     syncPolyPitchEditor();
@@ -24588,7 +24590,7 @@ for (const control of [highGainDrive, highGainPreLowCut, highGainPreHighCut,
   control.addEventListener("change", updateHighGainDistortion);
 }
 
-function updateMercatorDistortion() {
+function updateMercatorDistortion(event) {
   const values = [
     Number(mercatorDistortionControls[0].value),
     Number(mercatorDistortionControls[1].value),
@@ -24599,7 +24601,13 @@ function updateMercatorDistortion() {
     Number(mercatorDistortionControls[6].checked),
     Number(mercatorDistortionControls[7].value),
   ];
+  const changed = values.some((value, i) => value !== DEFAULT_PARAMETERS.mercatorDistortion[i]);
   DEFAULT_PARAMETERS.mercatorDistortion = values;
+  const gain = drive => (1 + 6 * drive).toFixed(2) + "×";
+  document.getElementById("merc-status").textContent =
+    "Interstage gains " + gain(values[0]) + " → " + gain(values[1]) +
+    " · Level " + values[7].toFixed(1) + " dB" +
+    (!values[0] && !values[1] ? " · Clipping still active" : "");
   const formats = [
     (value) => value.toFixed(2),
     (value) => value.toFixed(2),
@@ -24613,7 +24621,7 @@ function updateMercatorDistortion() {
   mercatorDistortionControls.forEach((control, index) => {
     control.parentElement.querySelector("output").value = formats[index](values[index]);
   });
-  if (workletNode) {
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "mercator-distortion", value: values });
   }
 }
@@ -82042,6 +82050,95 @@ async function runCloudRigReview() {
   }
 }
 
+async function runMercRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="drive"] input[data-effect="80"]');
+    const c = mercatorDistortionControls;
+    if (!box || box.checked || DEFAULT_PARAMETERS.mercatorDistortion.join() !== "0.45,0.45,0,0,0,0,0,0")
+      throw new Error("Three-stage defaults.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="80"]').click();
+    if (!rigEditor.contains(c[0]) || document.activeElement !== c[0]) throw new Error("Missing inline three-stage drive.");
+    const review = await startIsolatedRigReview(box);
+    const { live, enter, field, params, dry, samples } = review;
+    const fields = c.filter(control => control.type === "range").map(field);
+    const hint = document.getElementById("merc-status");
+    const page = name => {
+      const button = rigEditor.querySelector('[aria-controls="merc-' + name + '"]');
+      button.click();
+      if (button.offsetHeight < 44 || fields.length !== 6 || fields.some(f => !f || (f.offsetWidth && f.offsetHeight < 44)) ||
+          rigEditor.scrollWidth > rigEditor.clientWidth + 1) throw new Error("Three-stage layout " + name);
+    };
+    page("drive");
+    if (!hint.textContent.includes("3.70×") || field(c[0]).value !== "0.45") throw new Error("Drive units.");
+    if (matchMedia("(min-width: 760px)").matches && [0,1].some(i => {
+      const drive = c[i].parentElement.getBoundingClientRect();
+      const bright = c[i+5].getBoundingClientRect();
+      return bright.left < drive.right || bright.bottom <= drive.top || bright.top >= drive.bottom;
+    })) throw new Error("Bright switch separated from drive.");
+    let edits = 0;
+    const count = event => { if (event.data?.type === "merc-edit") edits++; };
+    if (live) review.node.port.addEventListener("message", count);
+    enter(c[0], "0.82");
+    c[5].click();
+    enter(c[1], "0.57");
+    c[6].click();
+    page("eq");
+    enter(c[2], "3.5");
+    enter(c[3], "-2.2");
+    enter(c[4], "1.8");
+    const applied = live ? waitForWorkletState("merc-edit", -7.5) : null;
+    enter(c[7], "-7.5");
+    const expected = "0.82,0.57,3.5,-2.2,1.8,1,1,-7.5";
+    if (DEFAULT_PARAMETERS.mercatorDistortion.join() !== expected ||
+        !hint.textContent.includes("5.92×") || !hint.textContent.includes("4.42×")) throw new Error("Interstage gains.");
+    const metrics = {};
+    await checkRigRepeats(review, applied, metrics, 80, expected);
+    if (live) {
+      review.node.port.removeEventListener("message", count);
+      if (edits !== 8 || !(effectMemory[80] > 0)) throw new Error("Three-stage messages " + edits);
+      const { offset } = await applied;
+      const rate = audioContext.sampleRate;
+      const alpha = hz => -Math.expm1(-2 * Math.PI * hz / rate);
+      const clip = x => Math.abs(x) >= 3 ? Math.sign(x) : x * (27 + x*x) / (27 + 9*x*x);
+      const bright = 10 ** (6/20) - 1;
+      let error = 0, peak = 0;
+      for (const ch of [0, 1]) {
+        let one = 0, two = 0, bass = 0, high = 0;
+        for (let i = offset + ch; i < offset + 96000; i += 2) {
+          const a = clip(1.5 * dry[i]);
+          one += alpha(1600) * (a - one);
+          const b = clip((a + bright * (a - one)) * 5.92);
+          two += alpha(1600) * (b - two);
+          const d = clip((b + bright * (b - two)) * 4.42);
+          bass += alpha(180) * (d - bass);
+          high += alpha(1800) * (d - high);
+          if (i < offset + 4096) continue;
+          const eq = bass * 10 ** (3.5/20) + (high - bass) * 10 ** (-2.2/20) + (d - high) * 10 ** (1.8/20);
+          error = Math.max(error, Math.abs(samples[i] - eq * 10 ** (-7.5/20)));
+          peak = Math.max(peak, Math.abs(samples[i]));
+        }
+      }
+      if (!(error < 1e-5 && peak > 0.01)) throw new Error("Three-stage reference " + error);
+      Object.assign(metrics, { edits, error, peak, rate, bytes: effectMemory[80], bypass: await checkRigLiveBypass(review, 80) });
+    } else if (!params.has("eq")) {
+      page("drive");
+      if (params.has("zero")) {
+        enter(c[0], "0");
+        enter(c[1], "0");
+        if (!hint.textContent.includes("1.00×")) throw new Error("Minimum drive gain.");
+      }
+    }
+    await finishRigAudioReview(review, applied, expected, 80, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -87919,6 +88016,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-merc") {
+  void runMercRigReview();
 } else if (selftestMode === "rig-cloud") {
   void runCloudRigReview();
 } else if (selftestMode === "rig-tri") {
