@@ -146,7 +146,99 @@ export const NUMERIC_KEYS = Object.freeze({
 
 // Insertion order is the control and WASM setter order.
 const fiveBandShapes = [[0, 1, 3, 5, 6], [0, 1, 5, 6], [0, 5], [0, 2, 5, 7], [0, 2, 4, 5, 7]];
+// Store the editor units so hidden topology pages also survive recall.
+function multiDelaySchema() {
+  const controls = {
+    topology: { ...numeric(0, 5, 0), step: 1 },
+    tempo: { ...numeric(20, 300, 120), step: 1 },
+    series_feedback: { ...numeric(-90, 90, 0), step: 1 },
+    series_send: { ...numeric(0, 3, 3), step: 1 },
+    series_return: { ...numeric(0, 3, 0), step: 1 },
+    diffusor_master_time: { ...numeric(10, 200, 100), step: 1 },
+    diffusor_master_feedback: { ...numeric(0, 200, 50), step: 1 },
+    diffusor_frequency_left: { ...numeric(100, 10000, 1000), step: 10 },
+    diffusor_frequency_right: { ...numeric(100, 10000, 1000), step: 10 },
+    diffusor_q_left: { ...numeric(0, 8, 0), step: 0.1 },
+    diffusor_q_right: { ...numeric(0, 8, 0), step: 0.1 },
+    diffusor_master_frequency: { ...numeric(0.25, 4, 1), step: 0.01 },
+    diffusor_master_q: { ...numeric(0, 2, 1), step: 0.01 },
+    diffusor_stereo_spread: { ...numeric(-100, 100, 0), step: 1 },
+    diff_lfo_waveform: { ...numeric(0, 9, 0), step: 1 },
+    diff_lfo_phase_degrees: { ...numeric(0, 180, 90), step: 1 },
+    diff_lfo_rate_mode: { ...numeric(0, 1, 0), step: 1 },
+    diff_lfo_rate_hz: { ...numeric(0.05, 10, 0.5), step: 0.01 },
+    diff_lfo_division: { ...numeric(0, 13, 4), step: 1 },
+    diff_lfo_depth_octaves: { ...numeric(0, 1, 0), step: 0.01 },
+    diffusor_swell_enabled: { ...numeric(0, 1, 0), step: 1 },
+    diffusor_swell_threshold: { ...numeric(-100, 0, -70), step: 1 },
+    diffusor_swell_attack: { ...numeric(1, 5000, 400), step: 1 },
+    diffusor_swell_release: { ...numeric(1, 5000, 15), step: 1 },
+    motor_speed: { ...numeric(0.8, 1.2, 1), step: 0.001 },
+    mix: { ...numeric(0, 100, 25), step: 1 },
+    level: { ...numeric(-24, 12, 0), step: 0.5 },
+    kill_dry_enabled: { ...numeric(0, 1, 0), step: 1 },
+    global_mix_enabled: { ...numeric(0, 1, 0), step: 1 },
+    global_mix_offset: { ...numeric(-50, 50, 0), step: 1 },
+    input_select: { ...numeric(0, 2, 2), step: 1 },
+    input_gain: { ...numeric(-24, 24, 0), step: 0.5 },
+    echo_drive_enabled: { ...numeric(0, 1, 0), step: 1 },
+    echo_drive_db: { ...numeric(0, 24, 6), step: 0.5 },
+    ducker_threshold: { ...numeric(-90, 0, -30), step: 1 },
+    ducker_attenuation: { ...numeric(0, 36, 0), step: 1 },
+    ducker_release: { ...numeric(1, 5000, 250), step: 1 },
+    low_cut: { ...numeric(0, 20000, 20), step: 10 },
+    low_cut_slope: { ...numeric(6, 36, 6), step: 6 },
+    high_cut: { ...numeric(20, 20000, 20000), step: 10 },
+    high_cut_slope: { ...numeric(6, 36, 6), step: 6 },
+    bandpass_master_frequency: { ...numeric(0.25, 4, 1), step: 0.01 },
+    bandpass_master_q: { ...numeric(0, 2, 0), step: 0.01 },
+    band_lfo_waveform: { ...numeric(0, 9, 0), step: 1 },
+    band_lfo_phase_degrees: { ...numeric(0, 180, 90), step: 1 },
+    band_lfo_rate_mode: { ...numeric(0, 1, 0), step: 1 },
+    band_lfo_rate_hz: { ...numeric(0.05, 10, 0.5), step: 0.01 },
+    band_lfo_division: { ...numeric(0, 13, 4), step: 1 },
+    band_lfo_depth_octaves: { ...numeric(0, 1, 0), step: 0.01 },
+    chorus_master_rate: { ...numeric(0.25, 4, 1), step: 0.01 },
+    chorus_master_depth: { ...numeric(0, 2, 1), step: 0.01 },
+    ring_mod_master_frequency: { ...numeric(0.25, 4, 1), step: 0.01 },
+    ring_mod_master_mix: { ...numeric(0, 100, 0), step: 1 },
+    comb_type: { ...numeric(0, 1, 0), step: 1 },
+    comb_master_time: { ...numeric(0.25, 4, 1), step: 0.01 },
+    comb_master_depth: { ...numeric(0, 100, 0), step: 1 },
+  };
+  const append = (prefix, group) => {
+    for (const [key, spec] of Object.entries(group)) controls[prefix + key] = spec;
+  };
+  for (let i = 1; i <= 2; i++) append(`lfo${i}_`, {
+    waveform: { ...numeric(0, 9, 0), step: 1 },
+    phase_degrees: { ...numeric(0, 180, 90), step: 1 },
+    rate_mode: { ...numeric(0, 1, 0), step: 1 },
+    rate_hz: { ...numeric(0.05, 20, 0.5), step: 0.01 },
+    division: { ...numeric(0, 13, 4), step: 1 },
+    depth_ms: { ...numeric(0, 20, 0), step: 0.1 },
+  });
+  for (let i = 1; i <= 4; i++) append(`line${i}_`, {
+    time_mode: { ...numeric(0, 1, 0), step: 1 },
+    time_ms: { ...numeric(1, 2000, [250, 375, 500, 750][i - 1]), step: 1 },
+    division: { ...numeric(0, 11, [4, 3, 2, 0][i - 1]), step: 1 },
+    feedback: { ...numeric(-45, 45, 0), step: 1 },
+    cross_feedback: { ...numeric(-45, 45, 0), step: 1 },
+    level: { ...numeric(-200, 200, 100), step: 1 },
+    pan: { ...numeric(0, 100, [10, 35, 65, 90][i - 1]), step: 1 },
+    ring_mod_frequency_hz: { ...numeric(20, 20000, 440), step: 1 },
+    ring_mod_mix: { ...numeric(0, 100, 0), step: 1 },
+    bandpass_frequency_hz: { ...numeric(100, 10000, 1000), step: 10 },
+    bandpass_q: { ...numeric(0.5, 8, 1), step: 0.1 },
+    chorus_rate_hz: { ...numeric(0.05, 10, 0.5), step: 0.05 },
+    chorus_depth_ms: { ...numeric(0, 5, 0), step: 0.1 },
+    comb_time_ms: { ...numeric(0.25, 5, 2), step: 0.05 },
+    comb_feedback: { ...numeric(-100, 100, 50), step: 1 },
+  });
+  return controls;
+}
+
 export const NUMERIC_SCHEMAS = Object.freeze({
+  "multi-delay": multiDelaySchema(),
   "vibe": {
     rate_hz: { ...numeric(0.1, 10, 1.5), step: 0.1 },
     depth: { ...numeric(0, 1, 0.7), step: 0.01 },
@@ -849,12 +941,14 @@ export function validNumericStage(id, values) {
   if (!Object.hasOwn(NUMERIC_SCHEMAS, id) || !values ||
       typeof values !== "object" || Array.isArray(values)) return false;
   const schema = NUMERIC_SCHEMAS[id];
-  if (["phaser", "tremolo", "wah", "vibe", "dual-engine-distortion", "de-esser", "megatap-delay", "auto-pan", "ten-tap-delay", "shuffling-looper", "auto-swell-delay", "harmonic-tremolo", "resonant-delay", "enhancer", "phrase-looper", "convolution-reverb", "shimmer-reverb", "feedback-generator", "pitch-feedback-delay", "grain-delay", "note-generator", "pitch-arpeggiator", "diatonic-harmonizer", "four-band-resonator", "triple-double-chorus", "dimension-chorus", "formant-filter", "sweep-delay", "filtered-delay", "modulated-delay", "ducking-delay", "reverse-delay", "step-filter", "rhythmic-slicer", "ring-mod", "rotary-speaker", "harmonic-resonator", "bit-crusher", "notch-filter", "five-band-parametric-eq", "bass-graphic-eq", "high-pass", "low-pass", "auto-swell", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor"].includes(id)) {
+  if (["phaser", "tremolo", "wah", "vibe", "multi-delay", "dual-engine-distortion", "de-esser", "megatap-delay", "auto-pan", "ten-tap-delay", "shuffling-looper", "auto-swell-delay", "harmonic-tremolo", "resonant-delay", "enhancer", "phrase-looper", "convolution-reverb", "shimmer-reverb", "feedback-generator", "pitch-feedback-delay", "grain-delay", "note-generator", "pitch-arpeggiator", "diatonic-harmonizer", "four-band-resonator", "triple-double-chorus", "dimension-chorus", "formant-filter", "sweep-delay", "filtered-delay", "modulated-delay", "ducking-delay", "reverse-delay", "step-filter", "rhythmic-slicer", "ring-mod", "rotary-speaker", "harmonic-resonator", "bit-crusher", "notch-filter", "five-band-parametric-eq", "bass-graphic-eq", "high-pass", "low-pass", "auto-swell", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor"].includes(id)) {
     for (const [key, spec] of Object.entries(schema)) {
       if (!Number.isFinite(values[key])) return false;
       const ticks = (values[key] - spec.minimum) / spec.step;
       if (Math.abs(ticks - Math.round(ticks)) >= 1e-6) return false;
     }
+    if (id === "multi-delay" && values.topology < 3 &&
+        values.diffusor_master_feedback > 90) return false;
     if (id === "diatonic-harmonizer") {
       let previous = -1;
       for (let i = 1; i <= 8; i++) {

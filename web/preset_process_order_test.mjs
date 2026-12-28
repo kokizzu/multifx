@@ -6,6 +6,25 @@ import {
   canApplyPresetProcessOrder, numericStageControls,
 } from "./preset_process_order.mjs";
 
+test("Multi-Delay keeps four lines and checks master feedback after merging scenes", () => {
+  const id = "multi-delay";
+  const schema = NUMERIC_SCHEMAS[id];
+  const base = Object.fromEntries(Object.entries(schema).map(([k, v]) => [k, v.defaultValue]));
+  assert.equal(Object.keys(base).length, 128);
+  assert.deepEqual([1, 2, 3, 4].map(i => base[`line${i}_time_ms`]), [250, 375, 500, 750]);
+  const stage = { effect_id: id, effect_version: 1,
+    parameters: Object.entries(base).map(([id, value]) => ({ id, value })) };
+  for (let topology = 0; topology < 6; topology++) {
+    const apply = () => checkNumericStage(stage, [{ id: "topology", value: topology },
+      { id: "diffusor_master_feedback", value: 200 }]);
+    if (topology < 3) assert.throws(apply);
+    else apply();
+  }
+  for (const edit of [{ low_cut_slope: 7 }, { line4_time_ms: 1999.5 },
+    { motor_speed: 1.0005 }, { band_lfo_division: 14 }, { diffusor_swell_enabled: 2 }])
+    assert.equal(validNumericStage(id, { ...base, ...edit }), false);
+});
+
 test("Vibe retains the free rate, local clock and hidden stage and spread values", () => {
   const id = "vibe";
   assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 71);

@@ -23,6 +23,12 @@ inline constexpr std::size_t kMaxControllers = 64U;
 inline constexpr std::size_t kMaxScenes = 16U;
 inline constexpr std::size_t kMaxOverridesPerScene = kMaxStages;
 inline constexpr std::size_t kMaxParametersPerOverride = 64U;
+// Four fully editable lines, time LFOs and topology-specific controls.
+inline constexpr std::size_t kMultiDelayParameters = 128U;
+constexpr std::size_t parameter_limit(std::string_view effect_id,
+                                      std::size_t ordinary_limit = kMaxParametersPerStage) {
+    return effect_id == "multi-delay" ? kMultiDelayParameters : ordinary_limit;
+}
 inline constexpr std::size_t kMaxTotalParameterValues = 4096U;
 
 enum class ChannelLayout : std::uint8_t {

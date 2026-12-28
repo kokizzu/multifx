@@ -1654,6 +1654,121 @@ void test_three_band_drive_v2_custom_ir_persistence_and_validation() {
            "ThreeBandDrive v1 cannot silently retain v2 cabinet FIR state");
 }
 
+void test_multi_delay_document() {
+    auto document = minimal_document();
+    auto& stage = document.stages.front();
+    stage.effect_id = "multi-delay";
+    stage.parameters.clear();
+    const auto number = [&](std::string id, double value) {
+        stage.parameters.push_back({std::move(id), ParameterType::number, value});
+    };
+    number("topology", 0);
+    number("tempo", 120);
+    number("series_feedback", 0);
+    number("series_send", 3);
+    number("series_return", 0);
+    number("diffusor_master_time", 100);
+    number("diffusor_master_feedback", 50);
+    number("diffusor_frequency_left", 1000);
+    number("diffusor_frequency_right", 1000);
+    number("diffusor_q_left", 0);
+    number("diffusor_q_right", 0);
+    number("diffusor_master_frequency", 1);
+    number("diffusor_master_q", 1);
+    number("diffusor_stereo_spread", 0);
+    number("diff_lfo_waveform", 0);
+    number("diff_lfo_phase_degrees", 90);
+    number("diff_lfo_rate_mode", 0);
+    number("diff_lfo_rate_hz", 0.5);
+    number("diff_lfo_division", 4);
+    number("diff_lfo_depth_octaves", 0);
+    number("diffusor_swell_enabled", 0);
+    number("diffusor_swell_threshold", -70);
+    number("diffusor_swell_attack", 400);
+    number("diffusor_swell_release", 15);
+    number("motor_speed", 1);
+    number("mix", 25);
+    number("level", 0);
+    number("kill_dry_enabled", 0);
+    number("global_mix_enabled", 0);
+    number("global_mix_offset", 0);
+    number("input_select", 2);
+    number("input_gain", 0);
+    number("echo_drive_enabled", 0);
+    number("echo_drive_db", 6);
+    number("ducker_threshold", -30);
+    number("ducker_attenuation", 0);
+    number("ducker_release", 250);
+    number("low_cut", 20);
+    number("low_cut_slope", 6);
+    number("high_cut", 20000);
+    number("high_cut_slope", 6);
+    number("bandpass_master_frequency", 1);
+    number("bandpass_master_q", 0);
+    number("band_lfo_waveform", 0);
+    number("band_lfo_phase_degrees", 90);
+    number("band_lfo_rate_mode", 0);
+    number("band_lfo_rate_hz", 0.5);
+    number("band_lfo_division", 4);
+    number("band_lfo_depth_octaves", 0);
+    number("lfo1_waveform", 0);
+    number("lfo1_phase_degrees", 90);
+    number("lfo1_rate_mode", 0);
+    number("lfo1_rate_hz", 0.5);
+    number("lfo1_division", 4);
+    number("lfo1_depth_ms", 0);
+    number("chorus_master_rate", 1);
+    number("chorus_master_depth", 1);
+    number("ring_mod_master_frequency", 1);
+    number("ring_mod_master_mix", 0);
+    number("comb_type", 0);
+    number("comb_master_time", 1);
+    number("comb_master_depth", 0);
+    number("line1_time_mode", 0);
+    number("line1_time_ms", 250);
+    number("line1_division", 4);
+    number("line1_feedback", 0);
+    number("line1_cross_feedback", 0);
+    number("line1_level", 100);
+    number("line1_pan", 10);
+    number("line1_ring_mod_frequency_hz", 440);
+    number("line1_ring_mod_mix", 0);
+    number("line1_bandpass_frequency_hz", 1000);
+    number("line1_bandpass_q", 1);
+    number("line1_chorus_rate_hz", 0.5);
+    number("line1_chorus_depth_ms", 0);
+    number("line1_comb_time_ms", 2);
+    number("line1_comb_feedback", 50);
+    const auto first = stage.parameters;
+    for (const auto& p : first) {
+        if (p.id.starts_with("lfo1_")) number("lfo2_" + p.id.substr(5), std::get<double>(p.value));
+        if (p.id.starts_with("line1_")) {
+            for (int i = 2; i <= 4; ++i)
+                number("line" + std::to_string(i) + p.id.substr(5), std::get<double>(p.value));
+        }
+    }
+    std::string json, error;
+    PresetDocument decoded;
+    document.scenes = {Scene{"scene.tape", "Tape", {
+        SceneOverride{stage.id, true, stage.parameters}}}};
+    auto& params = document.scenes.front().overrides.front().parameters;
+    params.front().value = 5.0;
+    for (auto& p : params)
+        if (p.id == "diffusor_master_feedback") p.value = 200.0;
+    expect(stage.parameters.size() == 128 && serialize(document, json, error) &&
+           parse(json, decoded, error) && document == decoded,
+           "Multi-Delay preserves 128 base and scene controls");
+    params.front().value = 0.0;
+    expect(!validate(document, error), "Parallel rejects Tape master feedback");
+    params = {{"line4_time_ms", ParameterType::number, 2000.0}};
+    expect(validate(document, error), "Multi-Delay accepts partial line edits");
+    params.front().value = 1999.5;
+    expect(!validate(document, error), "Multi-Delay rejects fractional tap milliseconds");
+    document.scenes.clear();
+    stage.parameters.pop_back();
+    expect(!validate(document, error), "Multi-Delay requires all dormant controls");
+}
+
 void test_stage_and_collection_bounds() {
     auto document = minimal_document();
     document.stages.clear();
@@ -2336,6 +2451,7 @@ int main() {
     test_v3_migration_defaults_output_reverb_off();
     test_v2_migration_defaults_output_dsp_off();
     test_legacy_v1_migration();
+    test_multi_delay_document();
     test_stage_and_collection_bounds();
     test_delay_stereo_wet_width_requires_stage_version_two();
     test_asset_path_hash_and_provenance();

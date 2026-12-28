@@ -434,7 +434,7 @@ bool parse_stage(const Json& object, Stage& stage) {
     stage.cabinet_fir_sample_rate_hz =
         static_cast<std::uint32_t>(cabinet_fir_sample_rate_hz);
     if (!parse_parameters(object.at("parameters"), stage.parameters,
-                          kMaxParametersPerStage)) {
+                          parameter_limit(stage.effect_id))) {
         return false;
     }
     if (!has_three_band_drive_v2_coefficients) return true;
@@ -757,7 +757,8 @@ bool parse_scene_override(const Json& object, SceneOverride& override_value) {
         override_value.enabled = object.at("enabled").get<bool>();
     }
     if (!parse_parameters(object.at("parameters"), override_value.parameters,
-                          kMaxParametersPerOverride)) {
+                          // Resolve the effect-specific bound during validation.
+                          kMultiDelayParameters)) {
         return false;
     }
     return override_value.enabled.has_value() || !override_value.parameters.empty();
@@ -1237,7 +1238,7 @@ bool is_numeric_stage(std::string_view id) {
            id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive" ||
            id == "three-band-parametric-eq" || id == "am-ring-mod" ||
            id == "auto-swell" ||
-           id == "vibe" ||
+           id == "multi-delay" || id == "vibe" ||
            id == "dual-engine-distortion" ||
            id == "de-esser" ||
            id == "megatap-delay" ||
@@ -1304,6 +1305,99 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
         }
         return false;
     };
+    if (id == "multi-delay") {
+        // Editor units, including integer percentages. Keep inactive pages.
+        if (count != kMultiDelayParameters ||
+                !control("topology", 0, 5, 1) ||
+                !control("tempo", 20, 300, 1) ||
+                !control("series_feedback", -90, 90, 1) ||
+                !control("series_send", 0, 3, 1) ||
+                !control("series_return", 0, 3, 1) ||
+                !control("diffusor_master_time", 10, 200, 1) ||
+                !control("diffusor_master_feedback", 0, 200, 1) ||
+                !control("diffusor_frequency_left", 100, 10000, 10) ||
+                !control("diffusor_frequency_right", 100, 10000, 10) ||
+                !control("diffusor_q_left", 0, 8, 0.1) ||
+                !control("diffusor_q_right", 0, 8, 0.1) ||
+                !control("diffusor_master_frequency", 0.25, 4, 0.01) ||
+                !control("diffusor_master_q", 0, 2, 0.01) ||
+                !control("diffusor_stereo_spread", -100, 100, 1) ||
+                !control("diff_lfo_waveform", 0, 9, 1) ||
+                !control("diff_lfo_phase_degrees", 0, 180, 1) ||
+                !control("diff_lfo_rate_mode", 0, 1, 1) ||
+                !control("diff_lfo_rate_hz", 0.05, 10, 0.01) ||
+                !control("diff_lfo_division", 0, 13, 1) ||
+                !control("diff_lfo_depth_octaves", 0, 1, 0.01) ||
+                !control("diffusor_swell_enabled", 0, 1, 1) ||
+                !control("diffusor_swell_threshold", -100, 0, 1) ||
+                !control("diffusor_swell_attack", 1, 5000, 1) ||
+                !control("diffusor_swell_release", 1, 5000, 1) ||
+                !control("motor_speed", 0.8, 1.2, 0.001) ||
+                !control("mix", 0, 100, 1) ||
+                !control("level", -24, 12, 0.5) ||
+                !control("kill_dry_enabled", 0, 1, 1) ||
+                !control("global_mix_enabled", 0, 1, 1) ||
+                !control("global_mix_offset", -50, 50, 1) ||
+                !control("input_select", 0, 2, 1) ||
+                !control("input_gain", -24, 24, 0.5) ||
+                !control("echo_drive_enabled", 0, 1, 1) ||
+                !control("echo_drive_db", 0, 24, 0.5) ||
+                !control("ducker_threshold", -90, 0, 1) ||
+                !control("ducker_attenuation", 0, 36, 1) ||
+                !control("ducker_release", 1, 5000, 1) ||
+                !control("low_cut", 0, 20000, 10) ||
+                !control("low_cut_slope", 6, 36, 6) ||
+                !control("high_cut", 20, 20000, 10) ||
+                !control("high_cut_slope", 6, 36, 6) ||
+                !control("bandpass_master_frequency", 0.25, 4, 0.01) ||
+                !control("bandpass_master_q", 0, 2, 0.01) ||
+                !control("band_lfo_waveform", 0, 9, 1) ||
+                !control("band_lfo_phase_degrees", 0, 180, 1) ||
+                !control("band_lfo_rate_mode", 0, 1, 1) ||
+                !control("band_lfo_rate_hz", 0.05, 10, 0.01) ||
+                !control("band_lfo_division", 0, 13, 1) ||
+                !control("band_lfo_depth_octaves", 0, 1, 0.01) ||
+                !control("chorus_master_rate", 0.25, 4, 0.01) ||
+                !control("chorus_master_depth", 0, 2, 0.01) ||
+                !control("ring_mod_master_frequency", 0.25, 4, 0.01) ||
+                !control("ring_mod_master_mix", 0, 100, 1) ||
+                !control("comb_type", 0, 1, 1) ||
+                !control("comb_master_time", 0.25, 4, 0.01) ||
+                !control("comb_master_depth", 0, 100, 1))
+            return fail(error, "invalid Multi-Delay controls");
+        if (in_range("topology", 0, 2) && !in_range("diffusor_master_feedback", 0, 90))
+            return fail(error, "Multi-Delay master feedback exceeds routing limit");
+        for (int i = 1; i <= 2; ++i) {
+            const auto lfo = "lfo" + std::to_string(i);
+            if (!control(lfo + "_waveform", 0, 9, 1) ||
+                !control(lfo + "_phase_degrees", 0, 180, 1) ||
+                !control(lfo + "_rate_mode", 0, 1, 1) ||
+                !control(lfo + "_rate_hz", 0.05, 20, 0.01) ||
+                !control(lfo + "_division", 0, 13, 1) ||
+                !control(lfo + "_depth_ms", 0, 20, 0.1))
+                return fail(error, "invalid Multi-Delay time LFO");
+        }
+        for (int i = 1; i <= 4; ++i) {
+            const auto line = "line" + std::to_string(i);
+            if (!control(line + "_time_mode", 0, 1, 1) ||
+                !control(line + "_time_ms", 1, 2000, 1) ||
+                !control(line + "_division", 0, 11, 1) ||
+                !control(line + "_feedback", -45, 45, 1) ||
+                !control(line + "_cross_feedback", -45, 45, 1) ||
+                !control(line + "_level", -200, 200, 1) ||
+                !control(line + "_pan", 0, 100, 1) ||
+                !control(line + "_ring_mod_frequency_hz", 20, 20000, 1) ||
+                !control(line + "_ring_mod_mix", 0, 100, 1) ||
+                !control(line + "_bandpass_frequency_hz", 100, 10000, 10) ||
+                !control(line + "_bandpass_q", 0.5, 8, 0.1) ||
+                !control(line + "_chorus_rate_hz", 0.05, 10, 0.05) ||
+                !control(line + "_chorus_depth_ms", 0, 5, 0.1) ||
+                !control(line + "_comb_time_ms", 0.25, 5, 0.05) ||
+                !control(line + "_comb_feedback", -100, 100, 1))
+                return fail(error, "invalid Multi-Delay line");
+        }
+        return true;
+    }
     if (id == "vibe") {
         if (count != 9U ||
             !control("rate_hz", 0.1, 10, 0.1) ||
@@ -2652,7 +2746,7 @@ bool validate(const PresetDocument& document, std::string& error) {
         if (!stage_by_id.emplace(stage.id, &stage).second) {
             return fail(error, "duplicate stage ID");
         }
-        if (!validate_parameters(stage.parameters, kMaxParametersPerStage,
+        if (!validate_parameters(stage.parameters, parameter_limit(stage.effect_id),
                                  total_parameters, error)) {
             return false;
         }
@@ -2848,7 +2942,7 @@ bool validate(const PresetDocument& document, std::string& error) {
                 return fail(error, "empty scene stage overrides are not allowed");
             }
             if (!validate_parameters(override_value.parameters,
-                                     kMaxParametersPerOverride,
+                                     parameter_limit(stage->effect_id, kMaxParametersPerOverride),
                                      total_parameters, error)) {
                 return false;
             }
