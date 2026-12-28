@@ -14824,6 +14824,10 @@ function commitBrowserPresetState(state) {
     });
     update(false);
   }
+  if (numeric.deEsser) {
+    deEsserControls.forEach((control, i) => { control.value = String(numeric.deEsser[i]); });
+    updateDeEsserOptions(false);
+  }
   if (numeric.megatapDelay) {
     const p = numeric.megatapDelay;
     // Raise the slider limit before restoring a feedback tap beyond the old count.
@@ -19671,7 +19675,8 @@ function syncDeEsserRange(values) {
   document.getElementById("deesser-effective").textContent = values[3] === 0
     ? "Dry · Raise maximum reduction to soften the selected band"
     : frequency + " Hz" + (frequency < values[0] ? " limit" : "") + " · Reduction starts above " +
-      values[2] + " dBFS and reaches " + values[3] + " dB at " + (full > 0 ? "+" : "") + full + " dBFS";
+      values[2] + " dBFS and reaches " + values[3] + " dB at " + (full > 0 ? "+" : "") + full + " dBFS" +
+      (full > 0 ? " (above full scale). Lower the threshold to −18 dBFS or less for full reduction by 0 dBFS." : "");
 }
 
 function updateDeEsserOptions(event) {
@@ -19697,7 +19702,7 @@ function updateDeEsserOptions(event) {
   show(deEsserReduction, `${values[3]} dB`);
   show(deEsserAttack, `${values[4]} ms`);
   show(deEsserRelease, `${values[5]} ms`);
-  if (workletNode && (changed || !event)) {
+  if (event !== false && workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "de-esser", value: values });
   }
 }
@@ -83779,16 +83784,48 @@ async function runDeEsserRigReview() {
     await checkRigRepeats(review, applied, metrics, 69, expected);
     if (fields.some(input => !input.offsetWidth || input.offsetHeight < 44) ||
         rigEditor.scrollWidth > rigEditor.clientWidth + 1) throw new Error("Detector layout.");
-    if (live) {
-      const { offset } = await applied;
-      metrics.band = verifyDeEsserBand(dry, samples, offset, offset + 96000, audioContext.sampleRate, DEFAULT_PARAMETERS.deEsser);
-      metrics.bypass = await checkRigLiveBypass(review, 69);
-    } else if (params.has("dry")) enter(deEsserReduction, "0");
-    else if (params.has("high")) {
+    rigSave.open = true;
+    const ids = updateRigSave();
+    rigSave.open = false;
+    if (ids.join() !== "69") throw new Error("Missing De-Esser in Save rig.");
+    const preset = captureRigPreset("Detector", ids);
+    preset.scenes.push({ id: "scene.dry", name: "Dry", overrides: [{
+      stage_id: preset.stages[0].id, enabled: true,
+      parameters: [{ id: "max_reduction_db", type: "number", value: 0 }],
+    }] });
+    enter(deEsserFrequency, "6500");
+    enter(deEsserQ, "1.5");
+    enter(deEsserThreshold, "-30");
+    enter(deEsserAttack, "2");
+    enter(deEsserRelease, "80");
+    stageBrowserPresetDocument(parseBrowserPresetDocument(JSON.stringify(preset)), "", true);
+    browserPresetScene.value = "scene.dry";
+    const clean = await applyBrowserPresetSelection();
+    if (!clean?.accepted || !hint.textContent.startsWith("Dry") ||
+        DEFAULT_PARAMETERS.deEsser.join() !== "2400,0.8,-68,0,0,50")
+      throw new Error("Dry De-Esser scene failed: " + browserPresetStatus.textContent);
+    if (live) metrics.dryScene = await checkLoopAudio(review, false, 16384);
+    if (live || !params.has("dry")) {
+      browserPresetScene.value = "";
+      const restored = await applyBrowserPresetSelection();
+      if (!restored?.accepted || DEFAULT_PARAMETERS.deEsser.join() !== expected ||
+          !hint.textContent.includes("-50 dBFS") || fields[3].value !== "15.5")
+        throw new Error("De-Esser recall failed: " + browserPresetStatus.textContent);
+      if (live) {
+        const offset = restored.captureSampleCount;
+        await checkFilterRecallAudio(review, offset);
+        await waitForCapture(review.counts, offset + 96000);
+        await waitForCapture(review.inputCounts, offset + 96000);
+        metrics.band = verifyDeEsserBand(dry, samples, offset, offset + 96000, audioContext.sampleRate, DEFAULT_PARAMETERS.deEsser);
+        metrics.bypass = await checkRigLiveBypass(review, 69);
+      }
+    }
+    if (!live && params.has("high")) {
       enter(deEsserFrequency, "12000");
       enter(deEsserQ, "8");
       enter(deEsserThreshold, "-6");
-      if (!hint.textContent.includes("+12 dBFS")) throw new Error("Missing high threshold indication.");
+      if (!hint.textContent.includes("+12 dBFS") || !hint.textContent.includes("above full scale"))
+        throw new Error("Missing high threshold indication.");
     } else if (params.has("default")) {
       deEsserControls.forEach((control, index) => enter(control, defaults.split(",")[index]));
     }

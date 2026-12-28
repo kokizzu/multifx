@@ -474,7 +474,14 @@ function extendedRig() {
       global_mix_enabled: 1, global_mix_offset: 0.15,
     }).map(([id, value]) => ({ id, type: "number", value })),
   };
-  rig.stages = [swell, shuffle, tenTap, pan, mega];
+  const deEsser = {
+    id: "stage.deesser", effect_id: "de-esser", effect_version: 1, enabled: true,
+    parameters: Object.entries({
+      detector_frequency_hz: 2400, detector_q: 0.8, threshold_dbfs: -68,
+      max_reduction_db: 15.5, attack_ms: 0, release_ms: 50,
+    }).map(([id, value]) => ({ id, type: "number", value })),
+  };
+  rig.stages = [swell, shuffle, tenTap, pan, mega, deEsser];
   rig.scenes[0].overrides = [
     { stage_id: swell.id, enabled: true, parameters: [{ id: "dry", type: "number", value: 1 }] },
     { stage_id: tenTap.id, enabled: true, parameters: [{ id: "tap_count", type: "number", value: 10 }] },
@@ -483,6 +490,7 @@ function extendedRig() {
     { stage_id: mega.id, enabled: true, parameters: [
       { id: "tap_count", type: "number", value: 64 }, { id: "feedback_tap", type: "number", value: 64 },
     ] },
+    { stage_id: deEsser.id, enabled: true, parameters: [{ id: "max_reduction_db", type: "number", value: 0 }] },
   ];
   return rig;
 }
@@ -914,6 +922,8 @@ async function run() {
     const extended = parsePortablePresetShare(buildPortablePresetShare(extendedRig()).text);
     assert(extended.stages[1].parameters.find(p => p.id === "interval1_semitones").value === -7 &&
       extended.scenes[0].overrides[2].parameters[0].value === 0, "Lost shuffle pitch or muted scene");
+    assert(extended.stages[5].parameters.find(p => p.id === "max_reduction_db").value === 15.5 &&
+      extended.scenes[0].overrides[5].parameters[0].value === 0, "Lost De-Esser reduction or dry scene");
     assert(extended.stages[4].parameters.find(p => p.id === "global_mix_offset").value === 0.15 &&
       extended.scenes[0].overrides[4].parameters[1].value === 64, "Lost Megatap mix or feedback routing");
     assert(extended.stages[3].parameters.find(p => p.id === "rate_hz").value === 1.75 &&

@@ -19889,6 +19889,7 @@
       "preset_pedal_wah": "UI-14d42 verified five Pedal wah values, native scene override and Linux sharing. 34 types in 18 slots. Continue extending coverage.",
       "preset_bass_graphic_eq": "UI-14d43 verified four- and seven-band Bass graphic EQ scenes, hidden gains and Linux sharing. 35 types in 18 slots. Continue extending coverage.",
       "preset_five_band_eq": "UI-14d44 verified five-band parametric EQ settings, disabled-band solo, native scenes and Linux interchange. 36 types in 18 slots. Continue extending coverage.",
+      "preset_de_esser": "UI-14d79 verified six controls, dry scene, restored band reduction and above-full-scale guidance. 71 types in 18 slots.",
       "preset_megatap_delay": "UI-14d78 verified 29 controls, feedback tap 64 recall, local mix offset and restored two-tap stereo feedback. 70 types in 18 slots.",
       "preset_auto_pan": "UI-14d77 verified six controls, free and synced recall, stereo power and 4 Hz cycle timing. 69 types in 18 slots.",
       "preset_ten_tap_delay": "UI-14d76 verified 27 controls, dormant tap levels, free and synced scenes, stereo repeats and offset. 68 types in 18 slots.",

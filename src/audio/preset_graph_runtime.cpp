@@ -4,6 +4,7 @@
 #include "tabletfx/effects.hpp"
 #include "tabletfx/effects/shuffling_looper.hpp"
 #include "tabletfx/effects/ten_tap_delay.hpp"
+#include "tabletfx/effects/de_esser.hpp"
 #include "tabletfx/effects/megatap_delay.hpp"
 #include "tabletfx/effects/auto_pan.hpp"
 #include "tabletfx/effects/auto_swell_delay.hpp"
@@ -1437,6 +1438,16 @@ struct PresetGraphRuntime::Impl final {
                     !parameter_value(stage, "level_db", 0, -24, 12, am.level_db, error))
                     return nullptr;
                 effect = std::make_unique<effects::AmRingMod>(sample_rate_hz, channels, am);
+            } else if (stage.effect_id == "de-esser") {
+                effects::DeEsserParameters p;
+                if (!parameter_value(stage, "detector_frequency_hz", 6500, 1500, 12000, p.detector_frequency_hz, error) ||
+                    !parameter_value(stage, "detector_q", 1.5, 0.5, 8, p.detector_q, error) ||
+                    !parameter_value(stage, "threshold_dbfs", -30, -72, -6, p.threshold_dbfs, error) ||
+                    !parameter_value(stage, "max_reduction_db", 12, 0, 18, p.max_reduction_db, error) ||
+                    !parameter_value(stage, "attack_ms", 2, 0, 50, p.attack_ms, error) ||
+                    !parameter_value(stage, "release_ms", 80, 5, 500, p.release_ms, error))
+                    return nullptr;
+                effect = std::make_unique<effects::DeEsser>(sample_rate_hz, channels, p);
             } else if (stage.effect_id == "megatap-delay") {
                 MegatapDelayParameters p;
                 float taps, amplitude, pan, feedback_tap, input_select, envelope, global;

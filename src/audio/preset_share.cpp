@@ -22,7 +22,7 @@ using Json = nlohmann::json;
 constexpr std::size_t kMaxShareBytes = 1024U * 1024U;
 constexpr std::size_t kMaxJsonDepth = 32U;
 // Filters precede the pitch tap. Remaining blocks stay in their DSP pass.
-constexpr std::array<std::string_view, 63U> kPipelineEffects{
+constexpr std::array<std::string_view, 64U> kPipelineEffects{
     "harmonic-resonator",
     "bit-crusher",
     "notch-filter",
@@ -30,7 +30,7 @@ constexpr std::array<std::string_view, 63U> kPipelineEffects{
     "high-pass", "low-pass",
     "note-generator", "grain-delay", "pitch-feedback-delay", "feedback-generator", "shimmer-reverb",
     "convolution-reverb", "phrase-looper", "enhancer", "resonant-delay", "harmonic-tremolo",
-    "auto-swell-delay", "shuffling-looper", "ten-tap-delay", "auto-pan", "megatap-delay",
+    "auto-swell-delay", "shuffling-looper", "ten-tap-delay", "auto-pan", "megatap-delay", "de-esser",
     "pitch-arpeggiator",
     "diatonic-harmonizer",
     "four-band-resonator",

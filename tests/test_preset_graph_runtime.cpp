@@ -8,6 +8,7 @@
 #include "tabletfx/effects/multiband_compressor.hpp"
 #include "tabletfx/effects.hpp"
 #include "tabletfx/effects/ten_tap_delay.hpp"
+#include "tabletfx/effects/de_esser.hpp"
 #include "tabletfx/effects/megatap_delay.hpp"
 #include "tabletfx/effects/auto_pan.hpp"
 #include "tabletfx/effects/auto_swell_delay.hpp"
@@ -561,6 +562,14 @@ void test_drive_presets() {
         number("cutoff_hz", 317), tabletfx::HighPassFilter(48000, 2, 317));
     check_drive_preset(stage("stage.drive", "low-pass", false, {number("cutoff_hz", 12000)}),
         number("cutoff_hz", 1357), tabletfx::LowPassFilter(48000, 2, 1357));
+    const auto de_esser = stage("stage.drive", "de-esser", false, {
+        number("detector_frequency_hz", 2400), number("detector_q", 0.8),
+        number("threshold_dbfs", -68), number("max_reduction_db", 0),
+        number("attack_ms", 0), number("release_ms", 50),
+    });
+    check_drive_preset(de_esser, number("max_reduction_db", 15.5),
+                       tabletfx::effects::DeEsser(48000, 2, {2400, 0.8F, -68, 15.5F, 0, 50}));
+
     const auto mega = stage("stage.drive", "megatap-delay", false, {
         number("delay_time_ms", 200), number("tap_count", 2), number("time_alpha", 1),
         number("time_randomize_percent", 0), number("amplitude_shape", 0), number("amplitude_alpha", 1),

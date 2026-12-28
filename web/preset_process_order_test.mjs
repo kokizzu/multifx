@@ -6,6 +6,18 @@ import {
   canApplyPresetProcessOrder, numericStageControls,
 } from "./preset_process_order.mjs";
 
+test("De-Esser retains fractional Q and reduction and accepts a dry scene", () => {
+  const id = "de-esser";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 69);
+  const defaults = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS[id]).map(([k, v]) => [k, v.defaultValue]));
+  assert.deepEqual(numericStageControls({ [id]: defaults }).deEsser, [6500, 1.5, -30, 12, 2, 80]);
+  assert.ok(validNumericStage(id, { ...defaults, detector_q: 0.8, max_reduction_db: 15.5 }));
+  assert.ok(validNumericStage(id, { ...defaults, attack_ms: 0, max_reduction_db: 0 }));
+  for (const edit of [{ detector_frequency_hz: 2450 }, { detector_q: 1.55 }, { threshold_dbfs: -5 },
+      { max_reduction_db: 15.25 }, { attack_ms: -1 }, { release_ms: 51 }])
+    assert.ok(!validNumericStage(id, { ...defaults, ...edit }));
+});
+
 test("Megatap Delay validates feedback routing and fractional Global Mix", () => {
   const id = "megatap-delay";
   assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 68);

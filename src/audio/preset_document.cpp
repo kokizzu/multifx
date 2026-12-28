@@ -1237,6 +1237,7 @@ bool is_numeric_stage(std::string_view id) {
            id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive" ||
            id == "three-band-parametric-eq" || id == "am-ring-mod" ||
            id == "auto-swell" ||
+           id == "de-esser" ||
            id == "megatap-delay" ||
            id == "auto-pan" ||
            id == "ten-tap-delay" ||
@@ -1301,6 +1302,17 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
         }
         return false;
     };
+    if (id == "de-esser") {
+        if (count != 6U ||
+            !control("detector_frequency_hz", 1500, 12000, 100) ||
+            !control("detector_q", 0.5, 8, 0.1) ||
+            !control("threshold_dbfs", -72, -6, 1) ||
+            !control("max_reduction_db", 0, 18, 0.5) ||
+            !control("attack_ms", 0, 50, 1) ||
+            !control("release_ms", 5, 500, 5))
+            return fail(error, "invalid de-esser settings");
+        return true;
+    }
     if (id == "megatap-delay") {
         if (count != 29U ||
             !control("delay_time_ms", 1, 4000, 1) ||

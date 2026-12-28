@@ -4165,6 +4165,10 @@ browser/native comparisons; and `make windows-cross-build` compiled all 87
 MinGW targets. Listening and physical device checks remain manual. No Line 6 or
 Z.Vex algorithm, settings, or sound parity is claimed.
 
+## De-Esser preset recall (UI-14d79)
+
+Chrome at 48 kHz and 128 frames reported 96 bytes and 0.10% mean, 37.5% peak wet load over 377 callbacks. On prerecorded guitar, the zero-reduction scene and bypass matched dry in the measured windows. Restoring 2400 Hz, Q 0.8, −68 dBFS threshold, 15.5 dB cap and 0/50 ms attack/release matched a separate split-band calculation within 2.46 × 10⁻⁸ over 96,000 interleaved samples. Peak removed amplitude was 0.0244. The native preset graph matched the standalone processor. This test does not measure device latency or establish vocal intelligibility.
+
 ## Megatap Delay preset recall (UI-14d78)
 
 The extended Chrome test filled its four-second buffer at 384,000 samples. A seven-second test capture now covers both recalls, randomized 64-tap playback and bypass. At 48 kHz and 128 frames, the block reported 1,027,816 bytes. The dense run averaged 1.30% with a 37.5% peak over 376 callbacks. The two-tap window read zero at timer resolution. After restoring the 125 and 225 ms repeats, maximum stereo reference error was 2.73 × 10⁻⁸. Both switch windows had finite nonzero blocks and bypass matched dry. Native graphs size delay storage to span plus predelay and matched full-capacity processing for two and 64 taps. This short test excludes device latency.
