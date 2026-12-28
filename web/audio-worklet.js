@@ -6410,10 +6410,16 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       }
     } else if (message.type === "prime-drum-machine" && this.ready) {
       this.configurePrimeDrumMachine(message.value);
+      if (this.captureControl) this.port.postMessage({
+        type: "drm-edit", value: message.value[1], settings: message.value, offset: this.captureOffset,
+      });
     } else if (message.type === "prime-drum-machine-control" && this.ready) {
       this.module._tf_chain_prime_drum_machine_control(
         this.chain, Number(message.control), Number(message.value),
       );
+      if (this.captureControl) this.port.postMessage({
+        type: "drm-command", value: message.control, offset: this.captureOffset,
+      });
     } else if (message.type === "filtered-delay" && this.ready) {
       this.module._tf_chain_set_filtered_delay(this.chain, ...message.value);
       if (this.captureControl) this.port.postMessage({ type: "filtered-edit", value: message.value[2], settings: message.value, offset: this.captureOffset });

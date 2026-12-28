@@ -16377,6 +16377,7 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="122"]') ? "#frs-editor" :
     row?.querySelector('input[data-effect="124"]') ? "#ess-editor" :
     row?.querySelector('input[data-effect="125"]') ? "#euc-editor" :
+    row?.querySelector('input[data-effect="127"]') ? "#drm-editor" :
     row?.querySelector('input[data-effect="121"]') ? "#prm-editor" :
     row?.querySelector('input[data-effect="110"]') ? "#heel-editor" :
     row?.querySelector('input[data-effect="103"]') ? "#eq5-editor" :
@@ -16850,6 +16851,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 122) showSlicerPage(document.querySelector("#frs-editor .editor-pages button"));
   if (effectIndex === 124) showSlicerPage(document.querySelector("#ess-editor .editor-pages button"));
   if (effectIndex === 125) showSlicerPage(document.querySelector("#euc-editor .editor-pages button"));
+  if (effectIndex === 127) showSlicerPage(document.querySelector("#drm-editor .editor-pages button"));
   if (effectIndex === 100) showSlicerPage(document.querySelector("#cir-editor .editor-pages button"));
   if (effectIndex === 66) showSlicerPage(document.querySelector("#tentap-editor .editor-pages button"));
   if (effectIndex === 68) showSlicerPage(document.querySelector("#mega-editor .editor-pages button"));
@@ -30007,7 +30009,7 @@ function updateSynthTextureReverb() {
   }
 }
 
-function updatePrimeDrumMachine() {
+function updatePrimeDrumMachine(event) {
   const selectedStyle = Math.max(0, Math.min(3,
     Math.round(Number(primeDrumMachineControls[15].value)),
   ));
@@ -30076,8 +30078,12 @@ function updatePrimeDrumMachine() {
     const output = control.parentElement.querySelector("output");
     if (output && formats[index]) output.value = formats[index](values[index]);
   });
+  const tempo = primeDrumMachineControls[0];
+  const editor = activeRigExactValueControls.get(tempo);
+  if (editor) syncActiveRigExactValueEditor(tempo, editor);
+  const changed = values.some((value, i) => value !== DEFAULT_PARAMETERS.primeDrumMachine[i]);
   DEFAULT_PARAMETERS.primeDrumMachine = values;
-  if (workletNode) {
+  if (workletNode && (!event || changed)) {
     workletNode.port.postMessage({ type: "prime-drum-machine", value: values });
   }
 }
@@ -30101,10 +30107,12 @@ function sendPrimeDrumMachineCommand(control, value = 1) {
   });
   if (control === 0) {
     primeDrumMachineStatus.value = value
-      ? "Pattern armed; press Play to hear the processed output."
+      ? (activeSource ? "Pattern started." : "Pattern armed. Press Play to hear it.")
       : "Stopped; the short drum tail will decay.";
   } else if (control === 5) {
-    primeDrumMachineStatus.value = "One-bar Count-In armed; press Play to hear the project click and pattern.";
+    primeDrumMachineStatus.value = activeSource ? "One-bar Count-In armed." : "One-bar Count-In armed. Press Play to hear it.";
+  } else if (control === 4) {
+    primeDrumMachineStatus.value = "Fill requested.";
   } else if (control === 1) {
     primeDrumMachineStatus.value = value
       ? "Drum Machine output muted while held; pattern playback continues."
@@ -75873,8 +75881,13 @@ async function runBrowserSelfTest() {
             !primeDrumMachineControls[20].checked ||
             primeDrumMachineControls[21].checked ||
             primeDrumMachineControls[22].value !== "100" ||
-            effectMemory[127] !== 0) {
+            !Number.isFinite(effectMemory[127]) || effectMemory[127] < 40000) {
           throw new Error("Drum Machine category, accent/Auto Tempo/Fill/Next Pattern defaults, or disabled memory state is invalid.");
+        }
+        // The worklet prepares ID 127 before audio starts to avoid allocating on enable.
+        const preparedDrumBytes = effectMemory[127];
+        if (preparedDrumBytes > 65536) {
+          throw new Error("Unexpected prepared Drum Machine size " + preparedDrumBytes);
         }
         effectCategoryFilter.value = "loop";
         effectSearch.value = "drum machine";
@@ -76190,7 +76203,7 @@ async function runBrowserSelfTest() {
           const activeMemory = await readMemory();
           const stoppedIdentity = rmsDifference(dry, stopped);
           const activeDifference = rmsDifference(dry, active);
-          if (stoppedIdentity > 1e-7 || activeDifference < 1e-5 || activeMemory < 40000) {
+          if (stoppedIdentity > 1e-7 || activeDifference < 1e-5 || activeMemory !== preparedDrumBytes) {
             throw new Error(`Drum Machine behavior failed: stopped identity ${stoppedIdentity}, active RMS difference ${activeDifference}, memory ${activeMemory} B.`);
           }
           const mutedHold = await capture(
@@ -76589,7 +76602,7 @@ async function runBrowserSelfTest() {
             browser: navigator.userAgent,
             sampleRate: audioContext.sampleRate,
             picker: { index: 127, category: "Loop & performance", defaultDisabled: true },
-            projectDefaults: DEFAULT_PARAMETERS.primeDrumMachine,
+            projectDefaults: previousParameters,
             stoppedIdentityRms: stoppedIdentity,
             activePatternRmsDifference: activeDifference,
             projectAutoTempoPopBpm: 100,
@@ -76622,7 +76635,7 @@ async function runBrowserSelfTest() {
             countInButton: primeDrumMachineCountInStart.textContent.trim(),
             countInFirstBarRmsDifference: countInFirstBar,
             patternAfterCountInRmsDifference: patternAfterCountIn,
-            disabledMemoryBytes: effectMemory[127],
+            disabledMemoryBytes: preparedDrumBytes,
             activeMemoryBytes: activeMemory,
             fixedLatencyFrames: 0,
             localFixture: "stereo prerecorded Guitar-TECHS DI",
@@ -85769,6 +85782,80 @@ async function runEucRigReview() {
   }
 }
 
+async function runDrmRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const c = primeDrumMachineControls;
+    const box = effectsList.querySelector('[data-category="loop"] input[data-effect="127"]');
+    if (!box || box.checked || DEFAULT_PARAMETERS.primeDrumMachine.join() !== "120,0.25,1,0.65,0,0.75,0.65,0.35,0.3,0,0.5,0,0.12,0,1,0,0,0,4,4,1,0,1,2,15,0,0")
+      throw new Error("Drum Machine defaults");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="127"]').click();
+    if (!rigEditor.contains(c[0]) || document.activeElement !== c[0]) throw new Error("Missing inline Drum Machine");
+    const review = await startIsolatedRigReview(box);
+    const { live, field, enter, params, counts, inputCounts, samples, dry } = review;
+    const fields = c.filter(control => control.type === "range").map(field);
+    const page = name => rigEditor.querySelector('[aria-controls="drm-' + name + '"]').click();
+    const choose = (control, value) => {
+      if (!control.offsetHeight) throw new Error("Unavailable " + control.id);
+      control.value = value;
+      control.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    c[16].click();
+    choose(c[15], "2");
+    if (field(c[0]).value !== "110") throw new Error("Auto tempo did not refresh BPM");
+    enter(c[0], "160");
+    page("fills");
+    c[17].click();
+    enter(c[18], "2");
+    choose(primeDrumMachineFillMode, "0");
+    primeDrumMachineEnabledFills[1].click();
+    page("kit");
+    enter(c[5], "60");
+    page("tone");
+    enter(c[12], "20");
+    page("accent");
+    enter(c[22], "75");
+    page("play");
+    choose(primeDrumMachineNextPatternMode, "1");
+    page("beat");
+    primeDrumMachineStart.click();
+    const applied = live ? waitForWorkletState("drm-edit", 0.4) : null;
+    enter(c[1], "40");
+    const expected = "160,0.4,1,0.65,0,0.6,0.65,0.35,0.3,0,0.5,0,0.2,0,1,2,1,1,2,4,1,0,0.75,0,13,0,1";
+    if (DEFAULT_PARAMETERS.primeDrumMachine.join() !== expected) throw new Error("Drum settings");
+    const metrics = {};
+    await checkRigRepeats(review, applied, metrics, 127, expected);
+    if (live) {
+      const fill = waitForWorkletState("drm-command", 4);
+      primeDrumMachineFill.click();
+      await fill;
+      if (!primeDrumMachineStatus.value.includes("Fill")) throw new Error("Missing fill feedback");
+      const stopped = waitForWorkletState("drm-command", 0);
+      primeDrumMachineStop.click();
+      const { offset } = await stopped;
+      await waitForCapture(counts, offset + 96000);
+      await waitForCapture(inputCounts, offset + 96000);
+      let residual = 0;
+      for (let i = offset + 90000; i < offset + 96000; i++)
+        residual = Math.max(residual, Math.abs(samples[i] - dry[i]));
+      if (!(residual < 0.001) || !primeDrumMachineStatus.value.includes("Stopped"))
+        throw new Error("Drum stop residual " + residual);
+      Object.assign(metrics, { residual, bytes: effectMemory[127], bypass: await checkRigLiveBypass(review, 127) });
+    } else {
+      primeDrumMachineStop.click();
+      page(["fills", "play", "tone", "accent", "kit"].find(key => params.has(key)) || "beat");
+    }
+    if (rigEditor.scrollWidth > rigEditor.clientWidth + 1) throw new Error("Drum overflow");
+    await finishRigAudioReview(review, applied, expected, 127, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -91652,6 +91739,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-drm") {
+  void runDrmRigReview();
 } else if (selftestMode === "rig-euc") {
   void runEucRigReview();
 } else if (selftestMode === "rig-ess") {
