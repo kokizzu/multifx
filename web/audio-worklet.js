@@ -3795,10 +3795,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       }
     } else if (message.type === "move-block" && this.ready) {
       const { from, to, requestId } = message;
-      const next = moveRigBlock(this.rigOrder, from, to);
+      const next = moveRigBlock(this.rigOrder, from, to, this.enabled);
       const response = { type: "move-block-result", requestId, accepted: false,
         captureSampleCount: this.captureOffset, transitionFrames: 0 };
-      if (this.rigMove || !next || !this.enabled[from] || !this.enabled[to] ||
+      if (this.rigMove || !next || !next.every((id, i) => id === message.next?.[i]) ||
           !this.rigOrder.every((id, i) => id === message.previous?.[i])) {
         this.port.postMessage(response);
         return;

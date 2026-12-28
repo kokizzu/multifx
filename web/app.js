@@ -37,7 +37,7 @@ import {
   upsertBrowserPresetControllerAssignment,
   validateBrowserPresetControllerAssignments,
 } from "./preset_edit_snapshot.mjs";
-import { activeRigSignalOrder, moveRigBlock, BROWSER_PRESET_EFFECT_INDEX } from "./preset_process_order.mjs";
+import { activeRigSignalOrder, canMoveRigBlock, moveRigBlock, BROWSER_PRESET_EFFECT_INDEX } from "./preset_process_order.mjs";
 import { importPresetCopy } from "./preset_replacement.mjs";
 import { mountJamFretboard } from "./jam_fretboard.js";
 import {
@@ -16952,7 +16952,7 @@ function updateMoveActions(enabledRows) {
   const position = ids.indexOf(from);
   let available = false;
   for (const [button, to] of [[rigEarlier, ids[position - 1]], [rigLater, ids[position + 1]]]) {
-    const allowed = position >= 0 && moveRigBlock(rigSignalOrder, from, to);
+    const allowed = position >= 0 && canMoveRigBlock(from, to);
     button.disabled = !allowed || rigChangeBusy || rigChangePreview !== null;
     button.dataset.to = allowed ? String(to) : "";
     if (allowed) available = true;
@@ -16962,12 +16962,10 @@ function updateMoveActions(enabledRows) {
     { position: position + 1, count: ids.length });
 }
 
-async function moveSelectedBlock(button) {
-  if (rigChangeBusy || rigChangePreview || button.disabled) return;
-  const from = activeRigSelectedEffectIndex;
-  const to = Number(button.dataset.to);
+async function moveSelectedBlock(from, to, button = null) {
+  if (rigChangeBusy || rigChangePreview || button?.disabled) return;
   const previous = rigSignalOrder;
-  const next = moveRigBlock(previous, from, to);
+  const next = moveRigBlock(previous, from, to, enabledEffects());
   if (!next) return;
   const node = workletNode;
   const disabled = new Map(rigChangeEffectRows().map(item => [item.index, item.checkbox.disabled]));
@@ -16976,7 +16974,7 @@ async function moveSelectedBlock(button) {
   renderActiveRigOverview();
   let result;
   try {
-    result = await requestRigChange(node, "move-block", { from, to, previous });
+    result = await requestRigChange(node, "move-block", { from, to, previous, next });
     if (result.accepted && workletNode === node && previous === rigSignalOrder) rigSignalOrder = next;
   } catch {
     result = { accepted: false };
@@ -16986,10 +16984,12 @@ async function moveSelectedBlock(button) {
     renderActiveRigOverview();
   }
   if (rigSignalOrder !== next) {
-    setLocalizedStatus(rigPosition, appLocaleCatalog, "rig.move.failed", {});
+    setRigChangeStatus("rig.move.failed", {}, "error");
     return { accepted: false };
   }
-  if (activeRigSelectedEffectIndex === from) {
+  if (!button) {
+    focusRigAction(activeRigEffects.querySelector('[data-focus-effect="' + from + '"]'));
+  } else if (activeRigSelectedEffectIndex === from) {
     const other = button === rigEarlier ? rigLater : rigEarlier;
     (button.disabled ? other : button).focus({ preventScroll: true });
   }
@@ -16997,10 +16997,88 @@ async function moveSelectedBlock(button) {
 }
 
 for (const button of [rigEarlier, rigLater]) {
-  button.addEventListener("click", () => { rigChangeTask = moveSelectedBlock(button); });
+  button.addEventListener("click", () => {
+    rigChangeTask = moveSelectedBlock(activeRigSelectedEffectIndex, Number(button.dataset.to), button);
+  });
 }
 
+let rigDrag = null;
+
+function clearRigDrag() {
+  if (!rigDrag) return;
+  const { source, target, pointerId, scrollFrame } = rigDrag;
+  if (scrollFrame) cancelAnimationFrame(scrollFrame);
+  rigDrag = null;
+  source.classList.remove("drag-source");
+  target?.classList.remove("drag-target", "drop-before", "drop-after");
+  if (activeRigEffects.hasPointerCapture(pointerId)) activeRigEffects.releasePointerCapture(pointerId);
+}
+
+function scrollRigDrag() {
+  const drag = rigDrag;
+  if (!drag) return;
+  drag.scrollFrame = 0;
+  const bounds = activeRigEffects.getBoundingClientRect();
+  const top = document.querySelector(".workspace-nav").getBoundingClientRect().bottom;
+  const dy = drag.y < top + 40 ? Math.max(-12, Math.min(0, bounds.top - top)) :
+    drag.y > innerHeight - 40 ? Math.min(12, Math.max(0, bounds.bottom - innerHeight)) : 0;
+  if (!dy) return;
+  const before = scrollY;
+  window.scrollBy({ top: dy, behavior: "instant" });
+  if (before === scrollY) return;
+  highlightRigDrop(drag);
+  drag.scrollFrame = requestAnimationFrame(scrollRigDrag);
+}
+
+function updateRigDrop(event) {
+  const drag = rigDrag;
+  if (!drag || event.pointerId !== drag.pointerId) return;
+  drag.x = event.clientX;
+  drag.y = event.clientY;
+  highlightRigDrop(drag);
+  if (!drag.scrollFrame) drag.scrollFrame = requestAnimationFrame(scrollRigDrag);
+}
+
+function highlightRigDrop(drag) {
+  const target = document.elementFromPoint(drag.x, drag.y)?.closest("[data-focus-effect]");
+  drag.target?.classList.remove("drag-target", "drop-before", "drop-after");
+  drag.target = null;
+  if (!activeRigEffects.contains(target) || !canMoveRigBlock(drag.from, Number(target.dataset.focusEffect))) return;
+  drag.target = target;
+  const before = rigSignalOrder.indexOf(drag.from) > rigSignalOrder.indexOf(Number(target.dataset.focusEffect));
+  target.classList.add("drag-target", before ? "drop-before" : "drop-after");
+}
+
+activeRigEffects.addEventListener("pointerdown", event => {
+  const grip = event.target.closest(".rig-grip");
+  if (!grip || !event.isPrimary || event.button !== 0 || rigDrag || rigChangeBusy || rigChangePreview) return;
+  const source = grip.closest("[data-focus-effect]");
+  activeRigEffects.setPointerCapture(event.pointerId);
+  rigDrag = { source, from: Number(source.dataset.focusEffect), pointerId: event.pointerId };
+  source.classList.add("drag-source");
+});
+activeRigEffects.addEventListener("pointermove", updateRigDrop);
+activeRigEffects.addEventListener("pointerup", event => {
+  if (!rigDrag || event.pointerId !== rigDrag.pointerId) return;
+  updateRigDrop(event);
+  const { from, target } = rigDrag;
+  clearRigDrag();
+  if (target) rigChangeTask = moveSelectedBlock(from, Number(target.dataset.focusEffect));
+});
+for (const type of ["pointercancel", "lostpointercapture"]) {
+  activeRigEffects.addEventListener(type, event => {
+    if (event.pointerId === rigDrag?.pointerId) clearRigDrag();
+  });
+}
+window.addEventListener("keydown", event => {
+  if (event.key === "Escape" && rigDrag) {
+    event.preventDefault();
+    clearRigDrag();
+  }
+});
+
 function renderActiveRigOverview() {
+  clearRigDrag();
   if (!activeRigCount || !activeRigEffects) return;
   outputGain.disabled = !outputLevelBlock.checked;
   document.getElementById("output-bypass-note").hidden = outputLevelBlock.checked;
@@ -17035,7 +17113,8 @@ function renderActiveRigOverview() {
     updateRigChangeControls([]);
     return;
   }
-  for (const row of enabledRows) {
+  const enabledIds = enabledRows.map(row => Number(row.querySelector("input[data-effect]").dataset.effect));
+  for (const [position, row] of enabledRows.entries()) {
     const checkbox = row.querySelector("input[data-effect]");
     const name = row.querySelector(".effect-name")?.textContent.trim() || "Effect block";
     const category = row.querySelector(".effect-category-tag")?.textContent.trim() || "Effect";
@@ -17054,6 +17133,11 @@ function renderActiveRigOverview() {
     )}: ${name} (${category})`);
     const number = document.createElement("span");
     number.className = "active-rig-block-number";
+    if (!rigChangeBusy && !rigChangePreview && !checkbox.disabled &&
+        (canMoveRigBlock(effectIndex, enabledIds[position - 1]) ||
+         canMoveRigBlock(effectIndex, enabledIds[position + 1]))) {
+      number.classList.add("rig-grip");
+    }
     number.textContent = String(Number(checkbox.dataset.effect) + 1).padStart(2, "0");
     const label = document.createElement("span");
     label.className = "active-rig-block-name";
@@ -88230,6 +88314,83 @@ async function runMoveRigReview() {
   }
 }
 
+async function runDragRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    for (const id of [9, 10]) effectsList.querySelector('input[data-effect="' + id + '"]').click();
+    const review = await startRigAudioReview();
+    const order = () => [...activeRigEffects.querySelectorAll("[data-focus-effect]")].map(b => b.dataset.focusEffect).join();
+    const grip = activeRigEffects.querySelector('[data-focus-effect="10"] .rig-grip');
+    if (!grip || grip.offsetWidth < 44 || grip.offsetHeight < 44 ||
+        activeRigEffects.querySelector('[data-focus-effect="94"] .rig-grip'))
+      throw new Error("Missing drag handle or unlocked output");
+    const results = [];
+    if (review.live) {
+      for (const [gesture, target, expected] of [
+        ["blocked", 94, "0,1,6,9,10,94,95"],
+        ["cancel", 6, "0,1,6,9,10,94,95"],
+        ["mouse", 6, "0,1,10,6,9,94,95"],
+        ["touch", 9, "0,1,6,9,10,94,95"],
+      ]) {
+        activeRigEffects.scrollIntoView({ block: "center", behavior: "instant" });
+        const previous = rigChangeTask;
+        testResult.dataset.status = "drag-" + gesture;
+        const deadline = performance.now() + 3000;
+        while (testResult.dataset.status !== "released" && performance.now() < deadline)
+          await new Promise(resolve => setTimeout(resolve, 15));
+        if (testResult.dataset.status !== "released") throw new Error("Missing gesture " + gesture);
+        const moved = gesture === "mouse" || gesture === "touch";
+        if (moved !== (previous !== rigChangeTask)) throw new Error("Unexpected drag result " + gesture);
+        if (moved) {
+          const ack = await rigChangeTask;
+          if (!ack?.accepted || ack.transitionFrames !== 512 || activeSource !== review.source ||
+              workletNode !== review.node || document.activeElement.dataset.focusEffect !== "10")
+            throw new Error("Drag lost playback or focus " + gesture);
+          const offset = ack.captureSampleCount;
+          await waitForCapture(review.counts, offset + 2048);
+          let minimum = Infinity;
+          for (let i = offset - 1024; i < offset + 2048; i += 256) {
+            let energy = 0;
+            for (let j = i; j < i + 256; j++) energy += review.samples[j] ** 2;
+            minimum = Math.min(minimum, Math.sqrt(energy / 256));
+          }
+          if (!(minimum > 1e-6 && Number.isFinite(minimum))) throw new Error("Silent drag transition");
+          results.push({ gesture, target, minimum });
+        }
+        if (order() !== expected || activeRigEffects.querySelector(".drag-source, .drag-target") ||
+            !rigEditor.hidden) throw new Error("Wrong strip after " + gesture + " " + order());
+      }
+      stopButton.click();
+      for (let id = 11; id <= 25; id++) {
+        effectsList.querySelector('input[data-effect="' + id + '"]').click();
+      }
+      document.getElementById("active-rig-title").scrollIntoView({ block: "start", behavior: "instant" });
+      const before = order();
+      testResult.dataset.status = "drag-edge";
+      const deadline = performance.now() + 3000;
+      while (testResult.dataset.status !== "released" && performance.now() < deadline)
+        await new Promise(resolve => setTimeout(resolve, 15));
+      if (testResult.dataset.status !== "released" || rigDrag || order() !== before)
+        throw new Error("Edge scroll or cancel failed");
+      results.push({ edgeCancelled: true });
+    } else if (review.params.has("marker")) {
+      const source = grip.closest("button");
+      const target = activeRigEffects.querySelector('[data-focus-effect="6"]');
+      document.getElementById("active-rig-title").scrollIntoView({ block: "start", behavior: "instant" });
+      const rect = target.getBoundingClientRect();
+      source.classList.add("drag-source");
+      highlightRigDrop({ from: 10, x: rect.left + 20, y: rect.top + 20 });
+      if (!target.classList.contains("drop-before")) throw new Error("Missing insertion marker");
+    }
+    testResult.textContent = JSON.stringify(results);
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -93222,8 +93383,8 @@ async function runRigLayoutReview() {
     checkLayout();
     activeRigEffects.querySelector('[data-bypass-effect="167"]').click();
     if (pick.checked || ids().join() !== initial.join() ||
-        document.activeElement?.dataset.focusEffect !== initial.at(-1)) {
-      throw new Error("Bypass did not restore the rig and focus its previous block.");
+        document.activeElement?.dataset.focusEffect !== "94") {
+      throw new Error("Bypass did not restore the rig and focus Output level.");
     }
     checkLayout();
     testResult.dataset.status = "passed";
@@ -94112,6 +94273,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-drag") {
+  void runDragRigReview();
 } else if (selftestMode === "rig-move") {
   void runMoveRigReview();
 } else if (selftestMode === "rig-order") {

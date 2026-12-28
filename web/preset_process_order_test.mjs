@@ -23,17 +23,27 @@ test("active rig shows every catalog block once in applied signal order", () => 
 
 test("session moves preserve both passes, fixed routing, and bypassed slots", () => {
   const base = activeRigSignalOrder([9, 6]);
-  const moved = moveRigBlock(moveRigBlock(base, 9, 6), 96, 167);
+  const enabled = base.map((_, i) => [6, 9, 96, 167].includes(i));
+  const moved = moveRigBlock(moveRigBlock(base, 9, 6, enabled), 96, 167, enabled);
   const result = rigProcessOrder(moved);
   assert.deepEqual([...result.pipelineOrder], [...buildPresetProcessOrder([]).pipelineOrder]);
   assert.equal(result.extraOrder[0], 167);
   assert.equal(result.extraOrder.at(-1), 96);
   assert.equal(base[7], 9);
   for (const [a, b] of [[0, 1], [3, 4], [3, 5], [6, 96], [93, 94], [95, 96], [108, 167]]) {
-    assert.equal(moveRigBlock(base, a, b), null);
+    assert.equal(moveRigBlock(base, a, b, base.map(() => true)), null);
     assert.equal(rigProcessOrder(base.map(x => x === a ? b : x === b ? a : x)), null);
   }
   assert.equal(rigProcessOrder(base.map(x => x === 9 ? 6 : x)), null);
+});
+
+test("drag inserts across active neighbors without displacing bypassed slots", () => {
+  const base = activeRigSignalOrder([]);
+  const enabled = base.map((_, i) => [6, 9, 10, 12].includes(i));
+  const earlier = moveRigBlock(base, 12, 6, enabled);
+  assert.deepEqual(earlier.slice(7, 14), [12, 7, 8, 6, 9, 11, 10]);
+  assert.deepEqual(moveRigBlock(earlier, 12, 10, enabled), base);
+  assert.equal(moveRigBlock(base, 6, 7, enabled), null);
 });
 
 test("moves only supported stage slots within their processing pass", () => {

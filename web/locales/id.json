@@ -126,7 +126,7 @@
     "processor.searchPlaceholder": "mis. chorus, kompresor",
     "processor.browseNote": "Jelajahi berdasarkan jenis efek atau nama. Filter mempertahankan urutan rantai sinyal dan pengaturan saat ini.",
     "rig.active.title": "Rig saat ini",
-    "rig.active.description": "Blok mengikuti urutan sinyal yang diterapkan. Angka menunjukkan ID katalog. Pilih blok untuk mengedit atau melakukan bypass.",
+    "rig.active.description": "Blok mengikuti urutan sinyal yang diterapkan. Seret nomor bertitik untuk memindahkan blok selama sesi ini, atau pilih namanya untuk membuka kontrol.",
     "rig.active.enabled.one": "blok aktif",
     "rig.active.enabled.many": "blok aktif",
     "rig.active.empty": "Belum ada blok aktif. Pilih kategori di bawah untuk membentuk suara.",

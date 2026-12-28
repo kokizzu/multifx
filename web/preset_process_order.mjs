@@ -102,13 +102,24 @@ function moveGroup(id) {
   return 0;
 }
 
-export function moveRigBlock(order, from, to) {
-  if (from === to || !moveGroup(from) || moveGroup(from) !== moveGroup(to)) return null;
+export function canMoveRigBlock(from, to) {
+  return from !== to && moveGroup(from) !== 0 && moveGroup(from) === moveGroup(to);
+}
+
+export function moveRigBlock(order, from, to, enabled) {
+  if (!canMoveRigBlock(from, to) || !enabled[from] || !enabled[to]) return null;
   const a = order.indexOf(from);
   const b = order.indexOf(to);
   if (a < 0 || b < 0) return null;
+  // Rotate only active slots. Bypassed blocks keep their original positions.
   const next = order.slice();
-  next[a] = to;
+  const step = Math.sign(b - a);
+  let slot = a;
+  for (let i = a + step; i !== b + step; i += step) {
+    if (!enabled[order[i]]) continue;
+    next[slot] = order[i];
+    slot = i;
+  }
   next[b] = from;
   return next;
 }

@@ -126,7 +126,7 @@
     "processor.searchPlaceholder": "e.g. chorus, compressor",
     "processor.browseNote": "Browse by effect type or name. Filtering keeps the current signal-chain order and settings.",
     "rig.active.title": "Current rig",
-    "rig.active.description": "Blocks follow the applied signal order. Numbers are catalog IDs. Select a block to edit or bypass it.",
+    "rig.active.description": "Blocks follow the applied signal order. Drag a dotted number to move a block for this session, or select its name for controls.",
     "rig.active.enabled.one": "block enabled",
     "rig.active.enabled.many": "blocks enabled",
     "rig.active.empty": "No blocks enabled. Choose a category below to build the sound.",
