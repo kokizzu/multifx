@@ -6150,6 +6150,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       }
     } else if (message.type === "uni-verse-vibe" && this.ready) {
       this.configureUniVerseVibe(message.value);
+      if (this.captureControl) this.port.postMessage({
+        type: "uvibe-edit", value: message.value[1], settings: message.value, offset: this.captureOffset,
+      });
     } else if (message.type === "multi-delay" && this.ready) {
       configureMultiDelay(this.module, this.chain, message.value);
       if (this.captureControl) {

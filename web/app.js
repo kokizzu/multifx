@@ -16356,6 +16356,7 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="104"]') ? "#optrem-editor" :
     row?.querySelector('input[data-effect="105"]') ? "#btrem-editor" :
     row?.querySelector('input[data-effect="106"]') ? "#vibra-editor" :
+    row?.querySelector('input[data-effect="107"]') ? "#uvibe-editor" :
     row?.querySelector('input[data-effect="103"]') ? "#eq5-editor" :
     row?.querySelector('input[data-effect="66"]') ? "#tentap-editor" :
     row?.querySelector('input[data-effect="67"]') ? "#autopan-editor" :
@@ -16815,6 +16816,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 104) showSlicerPage(document.querySelector("#optrem-editor .editor-pages button"));
   if (effectIndex === 105) showSlicerPage(document.querySelector("#btrem-editor .editor-pages button"));
   if (effectIndex === 106) showSlicerPage(document.querySelector("#vibra-editor .editor-pages button"));
+  if (effectIndex === 107) showSlicerPage(document.querySelector("#uvibe-editor .editor-pages button"));
   if (effectIndex === 100) showSlicerPage(document.querySelector("#cir-editor .editor-pages button"));
   if (effectIndex === 66) showSlicerPage(document.querySelector("#tentap-editor .editor-pages button"));
   if (effectIndex === 68) showSlicerPage(document.querySelector("#mega-editor .editor-pages button"));
@@ -18166,7 +18168,7 @@ function updateVibeOptions(event) {
   if (workletNode && (changed || !event)) workletNode.port.postMessage({ type: "vibe", value: values });
 }
 
-function updateUniVerseVibeOptions() {
+function updateUniVerseVibeOptions(event) {
   const rateMode = Number(uniVerseVibeRateMode.value);
   const noteDivision = Number(uniVerseVibeRateDivision.value);
   const tempoBpm = Number(uniVerseVibeTempoBpm.value);
@@ -18183,6 +18185,7 @@ function updateUniVerseVibeOptions() {
     Number(uniVerseVibeToneMode.value),
     Number(uniVerseVibeModulationMode.value),
   ];
+  const changed = values.some((v, i) => v !== DEFAULT_PARAMETERS.uniVerseVibe[i]);
   DEFAULT_PARAMETERS.uniVerseVibe = values;
   const show = (control, text) => {
     const output = control.parentElement.querySelector("output");
@@ -18202,7 +18205,20 @@ function updateUniVerseVibeOptions() {
   uniVerseVibeSpeed.disabled = rateMode === 1;
   uniVerseVibeRateDivision.disabled = rateMode !== 1;
   uniVerseVibeTempoBpm.disabled = rateMode !== 1;
-  if (workletNode) {
+  for (const control of [uniVerseVibeSpeed, uniVerseVibeRateDivision, uniVerseVibeTempoBpm]) {
+    control.parentElement.hidden = control.disabled;
+    const exact = activeRigExactValueControls.get(control);
+    if (exact) exact.disabled = control.disabled;
+  }
+  document.querySelector("#uvibe-clock").hidden = rateMode !== 1;
+  const clock = rateMode ? uniVerseVibeRateDivision.selectedOptions[0].text + " · " + tempoBpm + " BPM" : "Free";
+  document.querySelector("#uvibe-status").textContent =
+    `${uniVerseVibeToneMode.selectedOptions[0].text} ${uniVerseVibeModulationMode.selectedOptions[0].text} · ${clock} · ${effectiveRateHz.toFixed(2)} Hz`;
+  document.querySelector("#uvibe-route").textContent = (values[7]
+    ? "Wet only. Intensity sets the sweep depth."
+    : "Intensity sets both sweep depth and the amount of wet signal blended with your guitar.") +
+    (values[6] ? " Vintage softens the highs." : "");
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "uni-verse-vibe", value: values });
   }
 }
@@ -84373,6 +84389,85 @@ async function runVibraRigReview() {
   }
 }
 
+async function runUvibeRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const c = uniVerseVibeControls;
+    const box = effectsList.querySelector('[data-category="modulation"] input[data-effect="107"]');
+    if (!box || box.checked || DEFAULT_PARAMETERS.uniVerseVibe.join() !==
+        "1.5,0.65,1,0,4,120,0,0") throw new Error("Uni-Verse Vibe defaults.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="107"]').click();
+    if (!rigEditor.contains(c[7]) || document.activeElement !== c[7]) throw new Error("Missing inline Uni-Verse Vibe.");
+    const review = await startIsolatedRigReview(box);
+    const { live, params, enter, field, samples, dry } = review;
+    const fields = c.filter(control => control.type === "range").map(field);
+    const page = name => {
+      const button = rigEditor.querySelector('[aria-controls="uvibe-' + name + '"]');
+      button.click();
+      if (button.offsetHeight < 44 || rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+          fields.some(f => f.offsetWidth && f.offsetHeight < 44)) throw new Error("Uni-Verse Vibe layout " + name);
+    };
+    const choose = (i, value) => {
+      c[i].value = String(value);
+      c[i].dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const visible = i => c[i].parentElement.offsetHeight && !c[i].disabled;
+    page("time");
+    if (!visible(0) || visible(4) || visible(5)) throw new Error("Free controls.");
+    enter(c[0], "2.4");
+    choose(3, 1);
+    if (visible(0) || !visible(4) || !visible(5)) throw new Error("Tempo controls.");
+    enter(c[5], "90");
+    const status = document.querySelector("#uvibe-status");
+    const rates = [0.375, 0.5, 0.75, 1, 1.5, 2.25, 2, 3, 4.5, 4, 6, 9];
+    rates.forEach((hz, index) => {
+      choose(4, index);
+      if (!status.textContent.includes(hz.toFixed(2) + " Hz")) throw new Error("Division " + index);
+    });
+    choose(4, 7);
+    choose(3, 0);
+    if (field(c[0]).value !== "2.4") throw new Error("Lost free rate.");
+    choose(3, 1);
+    page("sound");
+    const metrics = {};
+    const flat = live ? waitForWorkletState("uvibe-edit", 0) : null;
+    enter(c[1], "0");
+    if (live) {
+      const { offset } = await flat;
+      await waitForCapture(review.counts, offset + 16384);
+      await waitForCapture(review.inputCounts, offset + 16384);
+      let error = 0;
+      for (let i = offset + 8192; i < offset + 16384; i++) {
+        error = Math.max(error, Math.abs(samples[i] - dry[i]));
+      }
+      if (!(error < 1e-6)) throw new Error("Modern Chorus dry residual " + error);
+      metrics.dryError = error;
+    }
+    choose(7, 1);
+    if (!document.querySelector("#uvibe-route").textContent.includes("Wet only")) throw new Error("Vibrato routing.");
+    choose(6, 1);
+    enter(c[2], "0.85");
+    const applied = live ? waitForWorkletState("uvibe-edit", 0.82) : null;
+    enter(c[1], "82");
+    const expected = "2.4,0.82,0.85,1,7,90,1,1";
+    if (DEFAULT_PARAMETERS.uniVerseVibe.join() !== expected) throw new Error("Vibe settings.");
+    await checkRigRepeats(review, applied, metrics, 107, expected);
+    if (live) {
+      metrics.bytes = effectMemory[107];
+      metrics.bypass = await checkRigLiveBypass(review, 107);
+    } else if (params.has("free")) { page("time"); choose(3, 0); }
+    else if (params.has("tempo")) page("time");
+    else if (params.has("chorus")) { choose(7, 0); choose(6, 0); }
+    await finishRigAudioReview(review, applied, expected, 107, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -90256,6 +90351,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-uvibe") {
+  void runUvibeRigReview();
 } else if (selftestMode === "rig-vibra") {
   void runVibraRigReview();
 } else if (selftestMode === "rig-btrem") {
