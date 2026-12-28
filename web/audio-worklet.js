@@ -2998,13 +2998,19 @@ class TabletFxProcessor extends AudioWorkletProcessor {
   }
 
   configureMonoGuitarSynth(values) {
-    if (!this.module || !this.chain || !Array.isArray(values) || values.length !== 30) {
-      return;
+    if (!this.module || !this.chain || !Array.isArray(values) ||
+        (values.length !== 30 && values.length !== 44)) {
+      return false;
     }
-    const pointer = this.module._malloc(values.length * Float32Array.BYTES_PER_ELEMENT);
-    if (!pointer) return;
-    this.module.HEAPF32.set(values, pointer >>> 2);
-    this.module._tf_chain_set_mono_guitar_synth(this.chain, pointer, values.length);
+    const normalized = values.length === 44 ? values : [
+      ...values, 0, 1, 1, 2, 3, 4, 1, 0.75, 0.5, 0.25, 0, 0, 0, 0,
+    ];
+    const pointer = this.module._malloc(normalized.length * Float32Array.BYTES_PER_ELEMENT);
+    if (!pointer) return false;
+    this.module.HEAPF32.set(normalized, pointer >>> 2);
+    this.module._tf_chain_set_mono_guitar_synth(
+      this.chain, pointer, normalized.length,
+    );
     this.module._free(pointer);
     return true;
   }

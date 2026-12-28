@@ -93941,7 +93941,7 @@ async function runMonoSynthRigReview() {
   try {
     await processorReady;
     const box = effectsList.querySelector('[data-category="synth"] input[data-effect="52"]');
-    const defaults = "2,0.75,0.6,-54,8,180,8,0,4,7,120,80,5,250,0,4,7,12,0,0,0,0,0,0,0,0,0,0,0,0";
+    const defaults = "2,0.75,0.6,-54,8,180,8,0,4,7,120,80,5,250,0,4,7,12,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,2,3,4,1,0.75,0.5,0.25,0,0,0,0";
     if (!box || box.checked || DEFAULT_PARAMETERS.monoGuitarSynth.join() !== defaults) throw new Error("Synth defaults changed.");
     await checkSynthVoices();
     box.click();
@@ -93956,7 +93956,7 @@ async function runMonoSynthRigReview() {
       const button = tab(name);
       if (button.offsetHeight < 44 || button.scrollWidth > button.clientWidth + 1 || button.disabled) throw new Error("Invalid tab " + name);
       button.click();
-      if (rigEditor.scrollWidth > rigEditor.clientWidth + 1 || fields.length !== 27) throw new Error("Synth overflow " + name);
+      if (rigEditor.scrollWidth > rigEditor.clientWidth + 1 || fields.length !== 40) throw new Error("Synth overflow " + name);
       for (const input of fields) {
         if (!input || (input.offsetWidth && (input.disabled || input.offsetHeight < 44))) {
           throw new Error("Synth field " + name + " " + input?.getAttribute("aria-label") + " " + input?.offsetHeight);
@@ -94008,10 +94008,39 @@ async function runMonoSynthRigReview() {
       const state = resolveBrowserPresetState(restored, "", enabledEffects());
       if (state.stageParameters["mono-guitar-synth"].waveform !== token) throw new Error("Lost " + token);
     }
+    choose(0, 9);
+    const fmPanel = document.querySelector("#mono-guitar-synth-fm-controls");
+    const fmControlNames = ["operator routing", "fm index", "operator 1 ratio", "operator 2 ratio",
+      "operator 3 ratio", "operator 4 ratio", "operator 1 level", "operator 2 level",
+      "operator 3 level", "operator 4 level", "operator 1 feedback", "operator 2 feedback",
+      "operator 3 feedback", "operator 4 feedback"];
+    fmPanel.open = true;
+    if (fmPanel.hidden || fmPanel.offsetHeight < 44 ||
+        rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+        c.slice(30, 44).some((control, index) =>
+          control.offsetHeight < 44 ||
+          control.parentElement.querySelector("span").textContent.trim().toLowerCase() !== fmControlNames[index])) {
+      throw new Error("Four-op FM controls are hidden, cramped, or mislabeled.");
+    }
+    choose(30, "routing-12");
+    enter(c[31], "1.5");
+    enter(c[35], "3.5");
+    enter(c[39], "0.65");
+    enter(c[43], "0.4");
+    const fmSaved = share.buildPortablePresetShare(captureRigPreset("Four-op FM test", [52]));
+    const fmRestored = share.parsePortablePresetShare(fmSaved.text);
+    const fmState = resolveBrowserPresetState(fmRestored, "", enabledEffects());
+    const fmParameters = fmState.stageParameters["mono-guitar-synth"];
+    if (fmParameters.waveform !== "fm-four-operator" ||
+        fmParameters.fm_algorithm !== "routing-12" ||
+        fmParameters.fm_index !== 1.5 || fmParameters.fm_op4_ratio !== 3.5 ||
+        fmParameters.fm_op4_level !== 0.65 || fmParameters.fm_op4_feedback !== 0.4) {
+      throw new Error("Four-op FM Save rig did not preserve v3 controls.");
+    }
     choose(0, voice);
     const applied = live ? waitForWorkletState("monosynth-edit", 0.65) : null;
     enter(c[1], "65");
-    const expected = voice + ",0.65,0.55,-65,10,200,20,1,4,7,100,70,15,180,0,3,7,12,0,0,0,0,0,0,0,0,0,0,0,-24";
+    const expected = voice + ",0.65,0.55,-65,10,200,20,1,4,7,100,70,15,180,0,3,7,12,0,0,0,0,0,0,0,0,0,0,0,-24,11,1.5,1,2,3,3.5,1,0.75,0.5,0.65,0,0,0,0.4";
     await checkRigRepeats(review, applied, metrics, 52, expected);
     if (live) {
       const { offset } = await applied;

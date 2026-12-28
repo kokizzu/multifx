@@ -1052,6 +1052,33 @@ def close_review_browser(sock: socket.socket, process: subprocess.Popen, command
         pass
 
 
+def write_review_screenshot(output: Path, encoded: str, width: int, height: int) -> int:
+    """Validate a browser screenshot in a sibling temp file, then publish it atomically."""
+    data = base64.b64decode(encoded, validate=True)
+    temporary_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="wb", dir=output.parent, prefix=f".{output.name}.",
+            suffix=".tmp", delete=False,
+        ) as temporary:
+            temporary.write(data)
+            temporary_path = Path(temporary.name)
+        header = temporary_path.read_bytes()[:24]
+        if len(header) != 24 or header[:8] != b"\x89PNG\r\n\x1a\n" or header[12:16] != b"IHDR":
+            raise RuntimeError(f"Chrome output is not a valid PNG screenshot: {output}")
+        image_width, image_height = struct.unpack(">II", header[16:24])
+        if (image_width, image_height) != (width, height):
+            raise RuntimeError(
+                f"Screenshot is {image_width}x{image_height}, expected {width}x{height}: {output}"
+            )
+        os.replace(temporary_path, output)
+        temporary_path = None
+        return len(data)
+    finally:
+        if temporary_path is not None and temporary_path.exists():
+            temporary_path.unlink()
+
+
 def run_chrome_page(chrome: str, profile: Path, url: str,
                     stderr_path: Path,
                     post_test_expression: str | None = None,
@@ -1062,13 +1089,21 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                     fake_media_devices: bool = True,
                     fake_audio_capture_path: Path | None = None,
                     audio_file_path: Path | None = None,
-                    audio_file_selector: str = "#audio-file") -> tuple[dict, str]:
+                    audio_file_selector: str = "#audio-file",
+                    review_output: Path | None = None,
+                    review_width: int = 1365,
+                    review_height: int = 900,
+                    review_mobile: bool = False,
+                    review_selector: str = "",
+                    review_prepare_expression: str = "") -> tuple[dict, str]:
     command = [
         chrome, "--headless=new", "--no-first-run", "--no-default-browser-check",
         "--no-sandbox", "--disable-dev-shm-usage", "--autoplay-policy=no-user-gesture-required",
         "--mute-audio",
         "--disable-features=AudioServiceOutOfProcess", "--remote-debugging-port=0",
-        "--user-data-dir=" + str(profile), "about:blank",
+        "--user-data-dir=" + str(profile),
+        *([f"--window-size={review_width},{review_height}"] if review_output else []),
+        "about:blank",
     ]
     if fake_media_devices:
         command.insert(-2, "--use-fake-device-for-media-stream")
@@ -1118,6 +1153,15 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
             command_id += 1
             cdp_call(sock, stream, command_id, "Page.enable")
             command_id += 1
+            if review_output is not None:
+                cdp_call(sock, stream, command_id,
+                         "Emulation.setDeviceMetricsOverride", {
+                             "width": review_width,
+                             "height": review_height,
+                             "deviceScaleFactor": 1,
+                             "mobile": review_mobile,
+                         })
+                command_id += 1
             # A busy local renderer can take longer to navigate than to connect.
             previous_timeout = sock.gettimeout()
             sock.settimeout(min(15, timeout_seconds))
@@ -1351,6 +1395,57 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                         "Post-test browser verification failed: "
                         + json.dumps(post_test_report)
                     )
+            if review_output is not None and result.get("status") == "passed":
+                if review_prepare_expression:
+                    prepared = cdp_call(sock, stream, command_id, "Runtime.evaluate", {
+                        "expression": review_prepare_expression,
+                        "returnByValue": True,
+                        "awaitPromise": True,
+                        "userGesture": True,
+                    })
+                    command_id += 1
+                    remote = prepared.get("result", {}).get("result", {})
+                    if (prepared.get("result", {}).get("exceptionDetails") or
+                            not remote.get("value")):
+                        raise RuntimeError("UI review preparation did not open the tested editor.")
+                if review_selector:
+                    scrolled = cdp_call(sock, stream, command_id, "Runtime.evaluate", {
+                        "expression": (
+                            "(()=>{const target=document.querySelector(" +
+                            json.dumps(review_selector) +
+                            ");if(!target)return false;target.scrollIntoView({block:'start'});"
+                            "const nav=document.querySelector('.workspace-nav');"
+                            "window.scrollBy(0,-Math.ceil((nav?.getBoundingClientRect().height||0)+64));"
+                            "return true})()"
+                        ),
+                        "returnByValue": True,
+                    })
+                    command_id += 1
+                    if not scrolled.get("result", {}).get("result", {}).get("value"):
+                        raise RuntimeError(
+                            f"UI review selector did not match the tested page: {review_selector}"
+                        )
+                    cdp_call(sock, stream, command_id, "Runtime.evaluate", {
+                        "expression": "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))",
+                        "returnByValue": True,
+                        "awaitPromise": True,
+                    })
+                    command_id += 1
+                screenshot = cdp_call(sock, stream, command_id,
+                                      "Page.captureScreenshot", {
+                                          "format": "png",
+                                          "fromSurface": True,
+                                          "captureBeyondViewport": False,
+                                      })
+                encoded = screenshot.get("result", {}).get("data")
+                if not isinstance(encoded, str):
+                    raise RuntimeError("Chrome did not return browser review screenshot data.")
+                screenshot_bytes = write_review_screenshot(
+                    review_output, encoded, review_width, review_height,
+                )
+                print(f"UI review screenshot captured: {review_output} "
+                      f"({review_width}x{review_height}, {screenshot_bytes} bytes)",
+                      flush=True)
             close_review_browser(sock, process, command_id + 1)
             sock.close()
             if not result:
@@ -3157,11 +3252,42 @@ def drive_rig_drag(sock, stream, command_id: int, status: str) -> int:
     return command_id
 
 
-def switch_browser_test(mode: str) -> None:
+def switch_browser_test(mode: str, review_output: Path | None = None,
+                        review_width: int = 1365, review_height: int = 900,
+                        review_mobile: bool = False, review_selector: str = "") -> None:
     """Run one isolated switch fixture against the production UI."""
     chrome = shutil.which("google-chrome")
     if chrome is None:
         raise SystemExit(f"Google Chrome is required for web-test-{mode}")
+
+    if review_output is not None:
+        valid_width = 320 <= review_width < 800 if review_mobile else 800 <= review_width <= 2560
+        if not (valid_width and 600 <= review_height <= 1800):
+            viewport = "320–799" if review_mobile else "800–2560"
+            raise SystemExit(
+                f"UI review viewport width must be {viewport}px and height 600–1800px."
+            )
+        review_output = review_output.expanduser().resolve()
+        if review_output.is_relative_to(ROOT):
+            raise SystemExit("UI review screenshots must stay outside the repository.")
+        if review_output.exists():
+            raise SystemExit(f"Refusing to overwrite existing review artifact: {review_output}")
+        if not review_output.parent.is_dir():
+            raise SystemExit(f"UI review output directory is missing: {review_output.parent}")
+
+    review_prepare_expression = ""
+    if review_output is not None and mode == "rig-monosynth":
+        review_prepare_expression = (
+            "(()=>{const box=document.querySelector('.effect-row input[data-effect=\\\"52\\\"]');"
+            "if(!box)return false;if(!box.checked)box.click();"
+            "const block=document.querySelector('[data-focus-effect=\\\"52\\\"]');"
+            "if(!block)return false;block.click();"
+            "const waveform=document.querySelector('#mono-guitar-synth-waveform');"
+            "if(!waveform)return false;waveform.value='9';"
+            "waveform.dispatchEvent(new Event('change',{bubbles:true}));"
+            "const panel=document.querySelector('#mono-guitar-synth-fm-controls');"
+            "if(!panel||panel.hidden)return false;panel.open=true;return true})()"
+        )
 
     LocalWebHandler.request_paths = []
     server = ThreadingHTTPServer(("127.0.0.1", 0), LocalWebHandler)
@@ -3176,7 +3302,14 @@ def switch_browser_test(mode: str) -> None:
                 url += "&slotReview=1"
             if mode == "rig-monosynth":
                 voice = os.environ.get("SYNTH_VOICE", "fm-keys")
-                choices = {"pwm": 4, "organ": 5, "fm-keys": 6, "fm-bass": 7, "fm-bell": 8}
+                choices = {
+                    "pwm": 4,
+                    "organ": 5,
+                    "fm-keys": 6,
+                    "fm-bass": 7,
+                    "fm-bell": 8,
+                    "fm-four-operator": 9,
+                }
                 url += f"&fm={choices[voice]}"
             result, chrome_log = run_chrome_page(
                 chrome,
@@ -3185,6 +3318,12 @@ def switch_browser_test(mode: str) -> None:
                 temp_dir / "chrome-stderr.log",
                 timeout_seconds=20,
                 drive_keyboard_waits=mode in {"rig-order", "rig-capture", "rig-saved"},
+                review_output=review_output,
+                review_width=review_width,
+                review_height=review_height,
+                review_mobile=review_mobile,
+                review_selector=review_selector,
+                review_prepare_expression=review_prepare_expression,
             )
             print(json.dumps(result, indent=2))
             if chrome_log:
@@ -5367,6 +5506,7 @@ def main() -> None:
     parser.add_argument("--review-selector", default="")
     parser.add_argument("--review-dismiss-selector", default="")
     parser.add_argument("--review-wait-selector", default="")
+    parser.add_argument("--capture-test-review", action="store_true")
     parser.add_argument("action", choices=(
         "bootstrap-toolchain", "verify-toolchain", "build", "serve", "test",
         "capture-ui-review", "test-source-keys",
@@ -5574,7 +5714,14 @@ def main() -> None:
                     "test-scene-mapping", "test-practice-position", "test-rig-trim", "test-rig-volume",
                     "test-rig-gate", "test-rig-pedal-comp", "test-rig-studio", "test-rig-optical", "test-rig-fet",
                     "test-rig-swell", "test-rig-rotary", "test-rig-ring", "test-rig-slicer", "test-rig-step-filter", "test-rig-notch", "test-rig-spectral", "test-rig-chamber", "test-rig-dattorro", "test-rig-formant", "test-rig-resonator", "test-rig-crusher", "test-rig-mbc", "test-rig-reverse", "test-rig-ducking", "test-rig-modulated", "test-rig-memory", "test-rig-small-hall", "test-rig-large-hall", "test-rig-studio-delay", "test-rig-texture", "test-rig-inline", "test-rig-catalog", "test-rig-load", "test-rig-tuner", "test-rig-boost", "test-rig-treble", "test-rig-mice", "test-rig-overdrive", "test-rig-mid-overdrive", "test-rig-high-gain", "test-rig-round-fuzz", "test-rig-soft-drive", "test-rig-tremolo", "test-rig-chorus", "test-rig-flanger", "test-rig-phaser", "test-rig-vibrato", "test-rig-peq", "test-rig-digital-delay", "test-rig-poly-pitch", "test-rig-guitar-eq", "test-rig-bass-eq", "test-rig-shelf-tilt", "test-rig-room", "test-rig-hall-reverb", "test-rig-plate", "test-rig-spring", "test-rig-filtered", "test-rig-sweep", "test-rig-dimension", "test-rig-triple", "test-rig-fourband", "test-rig-diatonic", "test-rig-arp", "test-rig-monosynth", "test-rig-note", "test-rig-grain", "test-rig-pitch-feedback", "test-rig-sustain", "test-rig-shimmer", "test-rig-convolution", "test-rig-five-eq", "test-rig-phrase", "test-rig-enhancer", "test-rig-resonant-delay", "test-rig-harmonic", "test-rig-autoswell", "test-rig-shuffle", "test-rig-tentap", "test-rig-autopan", "test-rig-megatap", "test-rig-deesser", "test-rig-dual", "test-rig-vibe", "test-rig-multidelay", "test-rig-porta", "test-rig-pseq", "test-rig-rhythm", "test-rig-plex", "test-rig-celestial", "test-rig-tri", "test-rig-cloud", "test-rig-merc", "test-rig-tzf", "test-rig-octo", "test-rig-am", "test-rig-tape", "test-rig-ofuzz", "test-rig-xvr", "test-rig-ash", "test-rig-pan", "test-rig-hold", "test-rig-sfd", "test-rig-vp", "test-rig-outgain", "test-rig-peak", "test-rig-sf", "test-rig-strem", "test-rig-dlp", "test-rig-cpd", "test-rig-cir", "test-rig-odiv", "test-rig-dtake", "test-rig-eqfive", "test-rig-optrem", "test-rig-btrem", "test-rig-vibra", "test-rig-uvibe", "test-rig-osc4", "test-rig-pdet", "test-rig-heel", "test-rig-mutant", "test-rig-fchr", "test-rig-xeq", "test-rig-speq", "test-rig-fdh", "test-rig-c3d", "test-rig-fsd", "test-rig-prm", "test-rig-frs", "test-rig-ess", "test-rig-euc", "test-rig-drm", "test-rig-flr", "test-rig-tsf", "test-rig-tlp", "test-rig-ldr", "test-rig-rat", "test-rig-nlr", "test-rig-hsp", "test-rig-dbl", "test-rig-cex", "test-rig-ccx", "test-rig-tes", "test-rig-acs", "test-rig-pbx", "test-rig-elv", "test-rig-rrv", "test-rig-bpp", "test-rig-csh", "test-rig-pbd", "test-rig-fbk", "test-rig-shv", "test-rig-tsd", "test-rig-tbt", "test-rig-mbd", "test-rig-bas", "test-rig-cuts", "test-rig-wah", "test-rig-replace", "test-rig-order", "test-rig-copy-order", "test-rig-export", "test-rig-recovery", "test-rig-saved", "test-rig-drive-preset", "test-rig-capture-fir", "test-rig-capture", "test-rig-scene-share", "test-rig-scene-drives", "test-rig-move", "test-rig-drag", "test-rig-scene-order", "test-source-level", "test-source-stereo"):
-        switch_browser_test(action.removeprefix("test-"))
+        switch_browser_test(
+            action.removeprefix("test-"),
+            review_output=args.review_output if args.capture_test_review else None,
+            review_width=args.review_width,
+            review_height=args.review_height,
+            review_mobile=args.review_mobile == "true",
+            review_selector=args.review_selector,
+        )
     elif action == "test-preset-navigation":
         preset_navigation_browser_test()
     elif action == "serve-deformer":

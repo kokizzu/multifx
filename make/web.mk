@@ -205,9 +205,13 @@ web-test-rig-diatonic: web-js-check
 web-test-rig-arp: web-js-check
 	$(PYTHON) scripts/web.py test-rig-arp
 
-.PHONY: web-test-rig-monosynth
+.PHONY: web-test-rig-monosynth web-test-rig-monosynth-review
 web-test-rig-monosynth: web-js-check
 	$(PYTHON) scripts/web.py test-rig-monosynth
+
+# Run the tested Mono Guitar Synth UI state and capture its selected editor viewport.
+web-test-rig-monosynth-review: web-js-check
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI_REVIEW_OUTPUT)" --review-width "$(UI_REVIEW_WIDTH)" --review-height "$(UI_REVIEW_HEIGHT)" --review-mobile "$(UI_REVIEW_MOBILE)" --review-selector "$(UI_REVIEW_SELECTOR)" test-rig-monosynth
 
 .PHONY: web-test-rig-note
 web-test-rig-note: web-js-check
