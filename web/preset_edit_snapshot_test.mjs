@@ -257,6 +257,16 @@ test("rejects a changed parameter that the source schema cannot store", () => {
   assert.equal(source.stages[0].parameters[0].value, 0.4);
 });
 
+test("removing a NAM stage preserves the convolution response until its block is removed", () => {
+  const source = fixture();
+  source.stages.unshift({ id: "stage.ir", effect_id: "convolution-reverb", parameters: [] });
+  const ir = { id: "asset.convolution", kind: "impulse_response" };
+  source.assets.push(ir);
+  const kept = removeBrowserPresetStage(source, "stage-nam-1");
+  assert.deepEqual(kept.assets, [ir]);
+  assert.deepEqual(removeBrowserPresetStage(kept, "stage.ir").assets, []);
+});
+
 test("removes a selected stable-ID stage and only its scene and asset references", () => {
   const source = fixture();
   const original = structuredClone(source);

@@ -1237,6 +1237,7 @@ bool is_numeric_stage(std::string_view id) {
            id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive" ||
            id == "three-band-parametric-eq" || id == "am-ring-mod" ||
            id == "auto-swell" ||
+           id == "convolution-reverb" ||
            id == "shimmer-reverb" ||
            id == "feedback-generator" ||
            id == "pitch-feedback-delay" ||
@@ -1291,6 +1292,13 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
         }
         return false;
     };
+    if (id == "convolution-reverb") {
+        if (count != 5U || !control("mix", 0, 1, 0.01) || !control("level_db", -24, 12, 0.5) ||
+            !control("high_pass_hz", 0, 10000, 1) || !control("low_pass_hz", 0, 20000, 10) ||
+            !control("tails", 0, 1, 1))
+            return fail(error, "invalid convolution reverb controls");
+        return true;
+    }
     if (id == "shimmer-reverb") {
         if (count != 10U ||
             !control("decay_seconds", 0.2, 12, 0.05) ||

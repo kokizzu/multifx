@@ -137,6 +137,39 @@ RenderStats render_blocks(PresetGraphRuntime& runtime,
     return result;
 }
 
+void test_convolution_asset_and_scene() {
+    TemporaryDirectory temporary;
+    const auto path = temporary.path() / "convolution.wav";
+    tabletfx::AudioBuffer ir{48000U, 1U, std::vector<float>(144000U, 0.0F)};
+    ir.interleaved[0] = 0.5F;
+    tabletfx::write_wav_float32(path, ir);
+    auto document = cabinet_preset(tabletfx::nam::sha256_hex(file_bytes(path)), "convolution.wav");
+    document.assets.front().id = "asset.convolution";
+    auto& stage = document.stages.front();
+    stage.effect_id = "convolution-reverb";
+    stage.parameters = {
+        {"mix", ParameterType::number, 1.0}, {"level_db", ParameterType::number, 0.0},
+        {"high_pass_hz", ParameterType::number, 0.0}, {"low_pass_hz", ParameterType::number, 0.0},
+        {"tails", ParameterType::number, 1.0},
+    };
+    document.scenes.front().overrides.front().parameters = {{"mix", ParameterType::number, 0.5}};
+    PresetGraphRuntime runtime;
+    std::string error;
+    require(runtime.configure(48000, 2, 128, error) &&
+            runtime.load_initial(document, {}, temporary.path(), error), "load three-second convolution IR");
+    const auto dry = render_blocks(runtime, 8);
+    require(runtime.request(document, "scene.cabinet", GraphTailPolicy::cut(), temporary.path(), error),
+            "select convolution mix scene");
+    const auto transition = render_blocks(runtime, 8);
+    const auto wet = render_blocks(runtime, 8);
+    require(transition.callbacks_ok && transition.allocations == 0 && wet.allocations == 0 &&
+            std::abs(wet.rms - 0.75 * dry.rms) < 1e-5 && runtime.reclaim_retired(),
+            "scene blends the hashed response without callback allocation");
+    document.assets.front().sha256 = std::string(64, '0');
+    require(!runtime.request(document, {}, GraphTailPolicy::cut(), temporary.path(), error) &&
+            runtime.active_scene_id() == "scene.cabinet", "wrong IR must leave active scene intact");
+}
+
 void test_cabinet_ir_asset_load_and_gapless_scene_switch() {
     TemporaryDirectory temporary;
     const auto library_directory = temporary.path() / "library";
@@ -331,6 +364,7 @@ void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); 
 
 int main() {
     try {
+        test_convolution_asset_and_scene();
         test_cabinet_ir_asset_load_and_gapless_scene_switch();
         test_cabinet_ir_changed_missing_and_symlink_assets_fail_closed();
     } catch (const std::exception& error) {

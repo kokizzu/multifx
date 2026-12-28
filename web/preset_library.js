@@ -65,11 +65,11 @@ function hasExactKeys(value, keys) {
     keys.every((key) => Object.prototype.hasOwnProperty.call(value, key));
 }
 
-function validPresetNamAsset(asset) {
+function validPresetAsset(asset, kind) {
   return hasExactKeys(asset, ["id", "kind", "path", "sha256", "provenance"]) &&
     typeof asset.id === "string" &&
     /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/u.test(asset.id) &&
-    asset.kind === "nam_model" &&
+    asset.kind === kind &&
     typeof asset.path === "string" && asset.path.length > 0 &&
     asset.path.length <= 240 && /^[A-Za-z0-9._/-]+$/u.test(asset.path) &&
     !asset.path.startsWith("/") && !asset.path.includes("//") &&
@@ -89,15 +89,21 @@ function presetNamBindings(preset) {
   const namStages = Array.isArray(preset.stages)
     ? preset.stages.filter((stage) => stage?.effect_id === "nam-amp")
     : [];
-  if (namStages.length > 2 || preset.assets.length > 2) {
+  const ir = preset.assets.filter(a => a?.kind === "impulse_response");
+  if (ir.length && (ir.length !== 1 || ir[0].id !== "asset.convolution" ||
+      !preset.stages?.some(stage => stage.effect_id === "convolution-reverb") ||
+      !validPresetAsset(ir[0], "impulse_response"))) return false;
+  const models = preset.assets.filter(a => a?.kind !== "impulse_response");
+  if (namStages.length > 2 || models.length > 2) {
     return false;
   }
-  if (namStages.length === 0) return preset.assets.length === 0 ? [] : false;
-  if (preset.assets.length === 0) return false;
+  if (namStages.length === 0) return models.length === 0 ? [] : false;
+  if (models.length === 0) return false;
 
   const assetsById = new Map();
-  for (const asset of preset.assets) {
-    if (!validPresetNamAsset(asset) || assetsById.has(asset.id)) return false;
+  for (const asset of models) {
+    if (ir.length && asset?.id === ir[0].id) return false;
+    if (!validPresetAsset(asset, "nam_model") || assetsById.has(asset.id)) return false;
     assetsById.set(asset.id, asset);
   }
   const bindings = [];

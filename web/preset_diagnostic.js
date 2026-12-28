@@ -753,10 +753,10 @@ function validateNamSceneParameters(parameters, label, schemaVersion = 7) {
   return [];
 }
 
-function validateNamAsset(asset) {
+function validatePresetAsset(asset, kind) {
   requireExactKeys(asset, ["id", "kind", "path", "sha256", "provenance"], "NAM asset");
   if (typeof asset.id !== "string" || !ID_PATTERN.test(asset.id) ||
-      asset.kind !== "nam_model" || typeof asset.path !== "string" ||
+      asset.kind !== kind || typeof asset.path !== "string" ||
       asset.path.length < 1 || asset.path.length > 240 ||
       !/^[A-Za-z0-9._/-]+$/.test(asset.path) || asset.path.startsWith("/") ||
       asset.path.includes("//") || asset.path.split("/").some((part) =>
@@ -1057,7 +1057,7 @@ export function buildBrowserPresetDiagnosticSummary(documentValue) {
   if (documentValue.format !== "multifx.preset" ||
       ![2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].includes(documentValue.schema_version) ||
       !Array.isArray(documentValue.stages) || !Array.isArray(documentValue.scenes) ||
-      !Array.isArray(documentValue.assets) || documentValue.assets.length > MAX_NAM_ASSETS ||
+      !Array.isArray(documentValue.assets) || documentValue.assets.length > MAX_NAM_ASSETS + 1 ||
       !Array.isArray(documentValue.controllers)) {
     throw new Error("Only validated browser-supported native v2-v12 presets can be summarized.");
   }
@@ -1083,7 +1083,14 @@ export function buildBrowserPresetDiagnosticSummary(documentValue) {
   }
   const assetsById = new Map();
   for (const asset of documentValue.assets) {
-    const validated = validateNamAsset(asset);
+    if (asset?.kind === "impulse_response") {
+      validatePresetAsset(asset, "impulse_response");
+      if (asset.id !== "asset.convolution" || !documentValue.stages.some(s => s.effect_id === "convolution-reverb") ||
+          documentValue.assets.filter(a => a?.id === asset.id).length !== 1)
+        throw new Error("Invalid convolution response binding.");
+      continue;
+    }
+    const validated = validatePresetAsset(asset, "nam_model");
     if (assetsById.has(validated.id)) {
       throw new Error("NAM asset IDs must be unique.");
     }

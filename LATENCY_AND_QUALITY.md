@@ -4165,6 +4165,10 @@ browser/native comparisons; and `make windows-cross-build` compiled all 87
 MinGW targets. Listening and physical device checks remain manual. No Line 6 or
 Z.Vex algorithm, settings, or sound parity is claimed.
 
+## Convolution Reverb preset recall (UI-14d69)
+
+Chrome WASM at 48 kHz stereo with 128-frame callbacks used 420,564 reported bytes for a 250 ms mono WAV with taps at 0 and 200 ms. The first 193 callbacks averaged 3.50% of the block budget. Wet playback averaged 3.29% over 376 callbacks. Both peaked at 37.5%. This fixture adds zero algorithmic frames and does not measure the 10 s maximum or device round-trip latency. Bypass with tails reached a residual peak of 0.00514 and decayed within 250 ms. Clearing while stopped restored dry playback. The native 3 s WAV scene test verified allocation-free processing and rejected a mismatched digest without replacing the scene.
+
 ## Shimmer Reverb preset recall (UI-14d68)
 
 At 48 kHz stereo and 128 frames Chrome reported 645,196 bytes. Mix zero initially played the default wet signal on startup. With the worklet initialization fix the same DI capture passed within 1e-6 of dry. Control writes reuse the WASM input buffer between blocks. The dry-mix window averaged 25% over 192 callbacks with a 112.5% peak. With 65% mix, 60% shimmer and +7.5 semitones, 376 callbacks averaged 22.34% and peaked at 75%. Coarse browser timing warrants a quiet-host check (UI-14d68b). The peak difference from dry after bypass was 0.00198 with tails enabled. This checks block bypass only. Preset replacement follows the host transition policy.

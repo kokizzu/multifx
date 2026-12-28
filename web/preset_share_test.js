@@ -533,7 +533,13 @@ function delayRig() {
       pitch_semitones: 7.5, shimmer_intensity: 0.6, mix: 0.65, level_db: -3, spillover: 1,
     }).map(([id, value]) => ({ id, type: "number", value })),
   };
-  rig.stages = [filtered, sweep, formant, dimension, triple, resonator, harmony, arp, tone, grain, pitchDelay, sustain, shimmer];
+  const convolution = {
+    id: "stage.convolution", effect_id: "convolution-reverb", effect_version: 1, enabled: false,
+    parameters: Object.entries({
+      mix: 0.65, level_db: -3, high_pass_hz: 120, low_pass_hz: 8400, tails: 1,
+    }).map(([id, value]) => ({ id, type: "number", value })),
+  };
+  rig.stages = [filtered, sweep, formant, dimension, triple, resonator, harmony, arp, tone, grain, pitchDelay, sustain, shimmer, convolution];
   rig.scenes[0].overrides = [
     { stage_id: filtered.id, enabled: true, parameters: [{ id: "high_cut_hz", type: "number", value: 3200 }] },
     { stage_id: sweep.id, enabled: true, parameters: [{ id: "sweep_rate_mode", type: "number", value: 0 }] },
@@ -548,6 +554,7 @@ function delayRig() {
     { stage_id: pitchDelay.id, enabled: true, parameters: [{ id: "time_ms", type: "number", value: 40 }] },
     { stage_id: sustain.id, enabled: true, parameters: [{ id: "dry_kill", type: "number", value: 0 }] },
     { stage_id: shimmer.id, enabled: true, parameters: [{ id: "shimmer_intensity", type: "number", value: 0 }] },
+    { stage_id: convolution.id, enabled: true, parameters: [{ id: "tails", type: "number", value: 0 }] },
   ];
   return rig;
 }

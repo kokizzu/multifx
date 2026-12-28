@@ -148,7 +148,7 @@ export function insertBrowserPresetNamStage(documentValue, { stageId, asset }) {
   for (let index = 0; index < documentValue.stages.length; index += 1) {
     if (documentValue.stages[index]?.effect_id === "nam-amp") namIndices.push(index);
   }
-  if (namIndices.length >= 2 || documentValue.assets.length >= 2) {
+  if (namIndices.length >= 2 || documentValue.assets.filter(a => a.kind === "nam_model").length >= 2) {
     throw new Error("Browser presets cannot contain more than two NAM stages.");
   }
   if (namIndices.length > 0 && namIndices[0] < documentValue.stages.length - namIndices.length) {
@@ -329,6 +329,8 @@ export function removeBrowserPresetStage(documentValue, stageId) {
       }
     }
   }
+  if (result.stages.some(stage => stage.effect_id === "convolution-reverb") &&
+      result.assets.some(a => a.kind === "impulse_response")) referencedAssetIds.add("asset.convolution");
   result.assets = result.assets.filter((asset) => referencedAssetIds.has(asset?.id));
   return result;
 }

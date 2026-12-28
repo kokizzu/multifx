@@ -6,6 +6,16 @@ import {
   canApplyPresetProcessOrder, numericStageControls,
 } from "./preset_process_order.mjs";
 
+test("Convolution Reverb retains both disabled filters, wet level and tails", () => {
+  const id = "convolution-reverb";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 58);
+  const defaults = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS[id]).map(([k, v]) => [k, v.defaultValue]));
+  assert.deepEqual(numericStageControls({ [id]: defaults }).convolutionReverb, [0.25, 0, 0, 0, 0]);
+  for (const edit of [{ mix: 0.125 }, { level_db: 0.25 }, { high_pass_hz: 10001 },
+      { low_pass_hz: 8401 }, { tails: 0.5 }])
+    assert.ok(!validNumericStage(id, { ...defaults, ...edit }));
+});
+
 test("Shimmer Reverb retains inactive pitch, return filtering and bypass tails", () => {
   const id = "shimmer-reverb";
   assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 57);

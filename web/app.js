@@ -1260,6 +1260,7 @@ updateNamNormalizationControlLabels();
 window.addEventListener(LIVE_LOCALE_CHANGE_EVENT, updateNamNormalizationControlLabels);
 const convolutionIrFileInput = document.querySelector("#convolution-ir-file");
 const convolutionIrStatus = document.querySelector("#convolution-ir-status");
+const convolutionClear = document.getElementById("convolution-clear");
 const cabinetIrFileInput = document.querySelector("#cabinet-ir-file");
 const cabinetIrStatus = document.querySelector("#cabinet-ir-status");
 const cabinetIrHpfEnabled = document.querySelector("#cabinet-ir-hpf-enabled");
@@ -10596,6 +10597,7 @@ function updateSessionRecorderButtons() {
   document.querySelector("#cir-action").textContent =
     activeSource ? "Stop playback to change IR" : "Open a Cabinet IR WAV";
   convolutionIrFileInput.disabled = Boolean(activeSource);
+  convolutionClear.disabled = Boolean(activeSource);
   document.querySelector("#convolution-action").textContent =
     activeSource ? "Stop audio to change IR" : "Open a reverb IR";
   const microphoneAvailable = window.isSecureContext &&
@@ -12692,7 +12694,8 @@ function browserPresetNamParameterValues(parameters, label,
 }
 
 function browserPresetNamAssets(assets) {
-  if (!Array.isArray(assets) || assets.length > 2) {
+  if (!Array.isArray(assets) || assets.filter(a => a?.kind !== "impulse_response").length > 2 ||
+      assets.filter(a => a?.kind === "impulse_response").length > 1) {
     throw new Error("Browser preset import supports at most two exact-hash NAM model references.");
   }
   const result = new Map();
@@ -12701,7 +12704,9 @@ function browserPresetNamAssets(assets) {
       "id", "kind", "path", "sha256", "provenance",
     ]);
     validateBrowserPresetId(asset.id, `Preset asset ${index + 1} ID`);
-    if (result.has(asset.id) || asset.kind !== "nam_model" ||
+    const convolution = asset.kind === "impulse_response" && asset.id === "asset.convolution";
+    if (result.has(asset.id) || (!convolution && asset.kind !== "nam_model") ||
+        (convolution && assets.some(other => other !== asset && other?.id === asset.id)) ||
         typeof asset.path !== "string" || asset.path.length < 1 ||
         asset.path.length > 240 || !/^[A-Za-z0-9._/-]+$/.test(asset.path) ||
         asset.path.startsWith("/") || asset.path.includes("//") ||
@@ -12710,7 +12715,7 @@ function browserPresetNamAssets(assets) {
           /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i.test(part)) ||
         typeof asset.sha256 !== "string" ||
         !/^[0-9a-f]{64}$/.test(asset.sha256)) {
-      throw new Error("Browser preset assets must be safe, exact-hash NAM model references.");
+      throw new Error("Browser preset assets require safe paths and exact NAM or convolution IR fingerprints.");
     }
     assertBrowserPresetObject(asset.provenance, `Preset asset '${asset.id}' provenance`, [
       "origin", "license", "attribution",
@@ -12722,7 +12727,7 @@ function browserPresetNamAssets(assets) {
         throw new Error(`Preset asset '${asset.id}' provenance '${key}' is invalid.`);
       }
     }
-    result.set(asset.id, asset);
+    if (!convolution) result.set(asset.id, asset);
   }
   return result;
 }
@@ -13289,6 +13294,8 @@ function parseBrowserPresetDocument(documentText) {
     effectIds.add(stage.effect_id);
   }
   validateBrowserPresetControllerAssignments(documentValue);
+  if (documentValue.assets.some(a => a.kind === "impulse_response") && !effectIds.has("convolution-reverb"))
+    throw new Error("Convolution IR requires a Convolution Reverb stage.");
   if (namAssetsById.size !== referencedNamAssetIds.size ||
       [...namAssetsById.keys()].some((assetId) =>
         !referencedNamAssetIds.has(assetId))) {
@@ -14815,6 +14822,14 @@ function commitBrowserPresetState(state) {
     });
     update(false);
   }
+  if (numeric.convolutionReverb) {
+    convolutionReverbControls.forEach((control, i) => {
+      const value = numeric.convolutionReverb[i];
+      control.value = String(i === 0 ? Math.round(value * 100) : value);
+    });
+    convolutionReverbTails.checked = Boolean(numeric.convolutionReverb[4]);
+    updateConvolutionReverb(false);
+  }
   if (numeric.shimmerReverb) {
     shimmerReverbControls.forEach((control, i) => {
       const value = numeric.shimmerReverb[i];
@@ -15189,6 +15204,17 @@ async function applyBrowserPresetSelection() {
       ? `Preset not applied: ${error.message}`
       : "Preset not applied.");
     return null;
+  }
+  if (state.stageParameters["convolution-reverb"]) {
+    const ir = applyingPresetDocument.assets.find(a => a.kind === "impulse_response");
+    if (ir ? ir.sha256 !== decodedConvolutionIR?.fileSha256 ||
+             (workletNode && convolutionIRUploadedVersion !== convolutionIRVersion)
+           : decodedConvolutionIR !== null) {
+      setBrowserPresetStatus(ir
+        ? "Preset not applied. Stop and select the matching Convolution Reverb IR (SHA-256 " + ir.sha256 + ")."
+        : "Preset not applied. Stop playback and choose Clear IR in Convolution Reverb first.");
+      return null;
+    }
   }
   if (preparedChannels !== 2 && Object.keys(NUMERIC_SCHEMAS).some(
     id => state.stageParameters[id]?.external_right === 1)) {
@@ -17721,6 +17747,8 @@ const rigOmissions = new Set();
 function captureRigPreset(name, indices) {
   const enabled = enabledEffects();
   const { parametersByEffect, outputDsp } = browserPresetEditableSnapshot(true);
+  if (indices.includes(58) && decodedConvolutionIR && !decodedConvolutionIR.fileSha256)
+    throw new Error("Saving a local IR requires SHA-256 support. Use localhost or HTTPS.");
   const stages = indices.map(index => {
     const effect = rigPresetIds.get(index);
     const values = { ...parametersByEffect[effect] };
@@ -17750,7 +17778,11 @@ function captureRigPreset(name, indices) {
     routing: { mode: "serial", input_layout: "stereo", output_layout: "stereo" },
     tempo: { bpm: Number(projectTempoBpm.value), sync: false },
     quality: { profile: "balanced", oversampling: 1 },
-    stages, output_dsp: outputDsp, assets: [], scenes: [], controllers: [],
+    stages, output_dsp: outputDsp, assets: indices.includes(58) && decodedConvolutionIR ? [{
+      id: "asset.convolution", kind: "impulse_response", path: "convolution.wav",
+      sha256: decodedConvolutionIR.fileSha256,
+      provenance: { origin: "Local impulse response", license: "Not supplied", attribution: "Not supplied" },
+    }] : [], scenes: [], controllers: [],
   }));
 }
 
@@ -17816,6 +17848,7 @@ function updateRigSave() {
       "rig.capture.fir", { taps: fir.coefficients.length, rate: fir.sampleRateHz });
     if (!rigSaveFir.checked) excluded.push("Three-Band Drive · IR");
   }
+  document.getElementById("rig-save-ir-note").hidden = !included.includes(58) || !decodedConvolutionIR;
   const signature = JSON.stringify([candidates.map(id => [id, enabled[id]]), excluded]);
   if (signature !== rigSaveSignature) {
     rigSaveSignature = signature;
@@ -22662,6 +22695,9 @@ async function loadConvolutionIRFile(file) {
     }
     const context = await getAudioContext();
     const bytes = await file.arrayBuffer();
+    const fileSha256 = globalThis.crypto?.subtle
+      ? Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)),
+          value => value.toString(16).padStart(2, "0")).join("") : null;
     const signature = new DataView(bytes);
     const container = signature.byteLength >= 12
       ? signature.getUint32(0, false)
@@ -22730,7 +22766,10 @@ async function loadConvolutionIRFile(file) {
     if (targetFrames > MAX_CONVOLUTION_IR_FRAMES) {
       throw new Error(`Convolution IR is ${targetFrames} target-rate frames; this project accepts at most ${MAX_CONVOLUTION_IR_FRAMES}.`);
     }
-    decodedConvolutionIR = { audio, sourceChannels, fileName: file.name };
+    if (activeSource) throw new Error("Stop playback before changing the convolution IR.");
+    decodedConvolutionIR = { audio, sourceChannels, fileName: file.name, fileSha256 };
+    convolutionClear.hidden = false;
+    updateRigSave();
     convolutionIRVersion += 1;
     convolutionIRUploadedVersion = -1;
     const duration = audio.length / audio.sampleRate;
@@ -23271,6 +23310,18 @@ namSlotControls.forEach((controls, slotIndex) => {
 });
 updateNamControls();
 updateNamModelStatus();
+
+convolutionClear.addEventListener("click", () => {
+  if (activeSource || !decodedConvolutionIR || pendingConvolutionIRLoads.size) return;
+  workletNode?.port.postMessage({ type: "clear-convolution-ir" });
+  decodedConvolutionIR = null;
+  convolutionIRVersion++;
+  convolutionIRUploadedVersion = -1;
+  convolutionIrFileInput.value = "";
+  convolutionClear.hidden = true;
+  convolutionIrStatus.textContent = "No IR loaded. Audio passes through unchanged.";
+  updateRigSave();
+});
 
 let convolutionImportTask;
 convolutionIrFileInput.addEventListener("change", () => {
@@ -29486,7 +29537,7 @@ function updateConvolutionReverb(event) {
     values[3] === 0 ? "Off" : `${Math.round(values[3])} Hz`;
   convolutionReverbTails.parentElement.querySelector("output").value =
     convolutionReverbTails.checked ? "On" : "Off";
-  if (workletNode && (changed || !event)) {
+  if (event !== false && workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "convolution-reverb", value: values });
   }
 }
@@ -82989,7 +83040,7 @@ async function startRigAudioReview(captureInput = null, prepareAudio = null) {
   return { params, enter, field, live, counts, samples, source, node };
 }
 
-async function finishRigAudioReview({ live, counts, samples, source, node }, applied, expected, id, fields, alreadyBypassed = false) {
+async function finishRigAudioReview({ live, counts, samples, source, node }, applied, expected, id, fields, alreadyBypassed = false, afterStop = null) {
   let offset = null;
   if (live) {
     const ack = await applied;
@@ -83005,6 +83056,7 @@ async function finishRigAudioReview({ live, counts, samples, source, node }, app
     stopButton.click();
     if (!alreadyBypassed) activeRigEffects.querySelector(`[data-bypass-effect="${id}"]`).click();
     if (fields.some(input => !input.hidden)) throw new Error("Bypass left fields visible.");
+    if (afterStop) await afterStop();
   }
   testResult.textContent = JSON.stringify({ expected, offset });
   testResult.dataset.status = "passed";
@@ -92132,6 +92184,47 @@ async function runConvolutionRigReview() {
     const expected = "0.65,-3,120,8400,1";
     await checkRigRepeats(review, applied, metrics, 58, expected);
     if (live) {
+      rigSave.open = true;
+      rigSaveName.value = "Chamber recall";
+      if (updateRigSave().join() !== "58" || rigSaveButton.disabled ||
+          document.getElementById("rig-save-ir-note").hidden) throw new Error("Missing convolution capture.");
+      rigSaveButton.click();
+      for (let n = 0; n < 300 && savingRig; n++) await new Promise(resolve => setTimeout(resolve, 10));
+      const id = document.getElementById("preset-library-select").value;
+      if (!id) throw new Error(rigSaveStatus.textContent);
+      rigSave.open = false;
+      document.getElementById("preset-library-open").click();
+      for (let n = 0; n < 300 && browserPresetDocument?.id !== id; n++)
+        await new Promise(resolve => setTimeout(resolve, 10));
+      if (browserPresetDocument?.id !== id || browserPresetDocument.assets[0]?.sha256 !== decodedConvolutionIR.fileSha256 ||
+          JSON.stringify(browserPresetDocument).includes(decodedConvolutionIR.fileName))
+        throw new Error("Convolution fingerprint or filename privacy failed.");
+      const preset = browserPresetDocument;
+      const share = await import("./preset_share.js");
+      let rejected = false;
+      try { share.buildPortablePresetShare(preset); }
+      catch (error) { rejected = error.message.includes("external assets"); }
+      if (!rejected) throw new Error("IR-backed rig must stay local.");
+      const diagnostic = await import("./preset_diagnostic.js");
+      if (JSON.stringify(diagnostic.buildBrowserPresetDiagnosticSummary(preset)).includes(decodedConvolutionIR.fileSha256))
+        throw new Error("IR fingerprint leaked into diagnostics.");
+      const wrong = structuredClone(preset);
+      wrong.assets[0].sha256 = "0".repeat(64);
+      stageBrowserPresetDocument(wrong, "", true);
+      if (await applyBrowserPresetSelection() || !browserPresetStatus.textContent.includes("matching Convolution"))
+        throw new Error("Wrong response accepted.");
+      convolutionReverbTails.click();
+      const dry = waitForWorkletState("convolution-edit", 0);
+      enter(c[0], "0");
+      await dry;
+      stageBrowserPresetDocument(preset, "", true);
+      const result = await applyBrowserPresetSelection();
+      const start = result?.captureSampleCount;
+      if (!result?.accepted || !Number.isInteger(start) || start < 2048 || start % 256 ||
+          DEFAULT_PARAMETERS.convolutionReverb.join() !== expected || !convolutionReverbTails.checked)
+        throw new Error("Convolution recall failed. " + browserPresetStatus.textContent);
+      await checkFilterRecallAudio(review, start);
+      await waitForCapture(review.counts, start + 24000);
       metrics.tailPeak = await checkRigLiveBypass(review, 58, true);
       const end = Atomics.load(review.counts, 0) + 24000;
       await waitForCapture(review.counts, end);
@@ -92140,8 +92233,32 @@ async function runConvolutionRigReview() {
         if (!(Math.abs(review.samples[i] - review.dry[i]) < 1e-6)) throw new Error("IR tail failed to clear.");
       }
     } else if (params.has("filters")) page("filters");
-    await finishRigAudioReview(review, applied, expected, 58, fields, true);
-    if (convolutionIrFileInput.disabled) throw new Error("Picker unavailable after stop.");
+    await finishRigAudioReview(review, applied, expected, 58, fields, true, async () => {
+      if (convolutionIrFileInput.disabled) throw new Error("Picker unavailable after stop.");
+      const loaded = browserPresetDocument;
+      const empty = structuredClone(loaded);
+      empty.assets = [];
+      stageBrowserPresetDocument(empty, "", true);
+      if (await applyBrowserPresetSelection() || !browserPresetStatus.textContent.includes("Clear IR"))
+        throw new Error("An IR-free preset reused the previous response.");
+      if (convolutionClear.disabled || convolutionClear.hidden) throw new Error("Cannot clear a stopped IR.");
+      convolutionClear.click();
+      stageBrowserPresetDocument(loaded, "", true);
+      if (await applyBrowserPresetSelection()) throw new Error("Missing IR was accepted.");
+      stageBrowserPresetDocument(empty, "", true);
+      if (!(await applyBrowserPresetSelection())?.accepted || !convolutionClear.hidden)
+        throw new Error("IR-free recall failed after Clear IR.");
+      await startPlayback({ beforeSourceScheduled: () => waitForBrowserSmokeCaptureReset(review.counts) });
+      try {
+        await waitForCapture(review.counts, 48000);
+        await waitForCapture(review.inputCounts, 48000);
+        for (let i = 8192; i < 48000; ++i)
+          if (Math.abs(review.samples[i] - review.dry[i]) > 1e-6) throw new Error("Cleared IR leaked into playback.");
+      } finally {
+        stopButton.click();
+      }
+      metrics.cleared = true;
+    });
     if (live) testResult.textContent = JSON.stringify(metrics);
   } catch (error) {
     testResult.dataset.status = "failed";

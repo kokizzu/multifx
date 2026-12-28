@@ -4562,6 +4562,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           this.enabled[tremoloIndex] = requested[tremoloIndex];
           changedCount++;
         }
+        if (numeric.convolutionReverb) this.module._tf_chain_set_convolution_reverb(this.chain, ...numeric.convolutionReverb);
         if (numeric.shimmerReverb) this.configureShimmerReverb(numeric.shimmerReverb);
         if (numeric.feedbackGenerator) this.configureFeedbackGenerator(numeric.feedbackGenerator);
         if (numeric.pitchFeedbackDelay) this.configurePitchFeedbackDelay(numeric.pitchFeedbackDelay);
@@ -7118,6 +7119,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       if (this.captureControl) {
         this.port.postMessage({ type: "convolution-edit", value: message.value[0], settings: message.value, offset: this.captureOffset });
       }
+    } else if (message.type === "clear-convolution-ir" && this.ready) {
+      this.module._tf_chain_clear_convolution_reverb_ir(this.chain);
     } else if (message.type === "convolution-ir" && this.ready) {
       this.loadConvolutionIR(message);
     } else if (message.type === "cabinet-ir" && this.ready) {

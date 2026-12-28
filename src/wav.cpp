@@ -374,7 +374,7 @@ AudioBuffer read_wav(const std::filesystem::path& path) {
     return audio;
 }
 
-AudioBuffer decode_cabinet_ir_wav(std::span<const std::byte> bytes) {
+static AudioBuffer decode_ir_wav(std::span<const std::byte> bytes, bool convolution) {
     if (bytes.size() < 44U || bytes.size() > kMaximumCabinetIrWavBytes) {
         throw std::runtime_error("Cabinet IR WAV must be 44 bytes–16 MiB");
     }
@@ -443,7 +443,7 @@ AudioBuffer decode_cabinet_ir_wav(std::span<const std::byte> bytes) {
         (bits_per_sample == 16U || bits_per_sample == 24U ||
          bits_per_sample == 32U);
     const bool float32 = format == 3U && bits_per_sample == 32U;
-    if (!have_format || !have_data || (channels != 1U && channels != 2U) ||
+    if (!have_format || !have_data || channels == 0U || channels > (convolution ? 8U : 2U) ||
         sample_rate < 8000U || sample_rate > 192000U || (!pcm && !float32)) {
         throw std::runtime_error("Cabinet IR WAV format is unsupported");
     }
@@ -457,8 +457,8 @@ AudioBuffer decode_cabinet_ir_wav(std::span<const std::byte> bytes) {
     }
     const std::size_t source_frames = sample_data_bytes / block_align;
     if (source_frames == 0U ||
-        source_frames > static_cast<std::uint64_t>(sample_rate) * 2U) {
-        throw std::runtime_error("Cabinet IR WAV duration exceeds two seconds");
+        source_frames > static_cast<std::uint64_t>(sample_rate) * (convolution ? 10U : 2U)) {
+        throw std::runtime_error(convolution ? "Convolution IR WAV exceeds ten seconds" : "Cabinet IR WAV duration exceeds two seconds");
     }
 
     AudioBuffer audio{sample_rate, channels, {}};
@@ -490,6 +490,14 @@ AudioBuffer decode_cabinet_ir_wav(std::span<const std::byte> bytes) {
         audio.interleaved[index] = sample;
     }
     return audio;
+}
+
+AudioBuffer decode_cabinet_ir_wav(std::span<const std::byte> bytes) {
+    return decode_ir_wav(bytes, false);
+}
+
+AudioBuffer decode_convolution_ir_wav(std::span<const std::byte> bytes) {
+    return decode_ir_wav(bytes, true);
 }
 
 AudioBuffer read_convolution_ir(const std::filesystem::path& path) {

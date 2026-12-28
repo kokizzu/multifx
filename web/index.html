@@ -371,6 +371,7 @@
             <p id="rig-save-included"></p>
           </details>
           <a id="rig-drive-scene" href="#scene-editor" data-locale-key="scenes.driveLink" hidden>Keep these drive settings in a local scene</a>
+          <p id="rig-save-ir-note" class="hint" hidden>Save rig stores the IR fingerprint only. Select the same file again before applying. Portable shares exclude external files.</p>
           <label hidden><input type="checkbox" id="rig-save-fir"> <span id="rig-save-fir-label"></span></label>
           <div id="rig-save-warning" hidden>
             <strong data-locale-key="rig.capture.excluded">Left out of this preset</strong>
@@ -2923,10 +2924,11 @@
           <span><strong id="convolution-action">Open a reverb IR</strong><small>WAV · uncompressed AIFF/AIF · Ogg Opus · 1–8 channels · first two stored channels used · local only</small></span>
           <input id="convolution-ir-file" type="file" accept=".wav,.aif,.aiff,.opus,.ogg,audio/wav,audio/aiff,audio/x-aiff,audio/ogg">
         </label>
+        <button type="button" id="convolution-clear" class="button" hidden>Clear IR</button>
         <p id="convolution-ir-status" class="hint" role="status">No IR loaded; the enabled block passes audio through.</p>
         <div class="editor-pages" role="group" aria-label="Convolution settings">
-          <button type="button" aria-controls="convolution-mix" aria-pressed="true">Mix</button>
-          <button type="button" aria-controls="convolution-filters" aria-pressed="false">Filters</button>
+          <button type="button" class="button" aria-controls="convolution-mix" aria-pressed="true">Mix</button>
+          <button type="button" class="button" aria-controls="convolution-filters" aria-pressed="false">Filters</button>
         </div>
         <div class="gain-controls" id="convolution-mix">
           <label class="mix-control" for="convolution-reverb-mix"><span>Mix</span><output id="convolution-reverb-mix-value" for="convolution-reverb-mix">25%</output><input id="convolution-reverb-mix" type="range" min="0" max="100" step="1" value="25"></label>

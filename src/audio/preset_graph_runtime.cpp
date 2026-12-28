@@ -2,6 +2,7 @@
 
 #include "tabletfx/audio/input_calibration_profile.hpp"
 #include "tabletfx/effects.hpp"
+#include "tabletfx/effects/convolution_reverb.hpp"
 #include "tabletfx/effects/shimmer_reverb.hpp"
 #include "tabletfx/effects/feedback_generator.hpp"
 #include "tabletfx/effects/pitch_feedback_delay.hpp"
@@ -1425,6 +1426,36 @@ struct PresetGraphRuntime::Impl final {
                     !parameter_value(stage, "level_db", 0, -24, 12, am.level_db, error))
                     return nullptr;
                 effect = std::make_unique<effects::AmRingMod>(sample_rate_hz, channels, am);
+            } else if (stage.effect_id == "convolution-reverb") {
+                ConvolutionReverbParameters p;
+                float tails;
+                if (!parameter_value(stage, "mix", 0.25, 0, 1, p.mix, error) ||
+                    !parameter_value(stage, "level_db", 0, -24, 12, p.level_db, error) ||
+                    !parameter_value(stage, "high_pass_hz", 0, 0, 10000, p.high_pass_hz, error) ||
+                    !parameter_value(stage, "low_pass_hz", 0, 0, 20000, p.low_pass_hz, error) ||
+                    !parameter_value(stage, "tails", 0, 0, 1, tails, error))
+                    return nullptr;
+                p.tails = tails != 0;
+                auto reverb = std::make_unique<ConvolutionReverb>(sample_rate_hz, channels, p);
+                const auto ir = std::find_if(document.assets.begin(), document.assets.end(),
+                    [](const auto& asset) { return asset.id == "asset.convolution"; });
+                if (ir != document.assets.end()) {
+                    std::filesystem::path path;
+                    std::string bytes;
+                    if (ir->kind != preset::AssetKind::impulse_response ||
+                        !resolve_cabinet_asset_path(asset_root, *ir, path, error) ||
+                        !read_bounded_cabinet_asset(path, bytes, error) ||
+                        tabletfx::nam::sha256_hex(bytes) != ir->sha256) {
+                        error = "Convolution IR is missing, unsafe or does not match the preset";
+                        return nullptr;
+                    }
+                    const auto decoded = decode_convolution_ir_wav(std::as_bytes(std::span(bytes)));
+                    if (!reverb->load_impulse_response(decoded.interleaved, decoded.channels, decoded.sample_rate)) {
+                        error = "Convolution IR could not be prepared at this sample rate";
+                        return nullptr;
+                    }
+                }
+                effect = std::move(reverb);
             } else if (stage.effect_id == "shimmer-reverb") {
                 ShimmerReverbParameters p;
                 float spillover;

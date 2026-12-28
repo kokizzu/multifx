@@ -25,6 +25,8 @@ struct AudioBuffer {
 inline constexpr std::size_t kMaximumCabinetIrWavBytes = 16U * 1024U * 1024U;
 [[nodiscard]] AudioBuffer decode_cabinet_ir_wav(
     std::span<const std::byte> bytes);
+// Decode the exact hashed preset WAV, allowing ten seconds and up to eight channels.
+[[nodiscard]] AudioBuffer decode_convolution_ir_wav(std::span<const std::byte> bytes);
 // Read a native/offline convolution IR from WAV or uncompressed AIFF/AIF.
 // AIFF input is bounded to ten seconds and at most eight source channels; only
 // its first one or two channels are decoded for the convolver. Ogg Opus import

@@ -366,7 +366,7 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .browser-preset-inverted-label input[type="checkbox"] { width: auto; min-width: 18px; min-height: 18px; padding: 0; }
 .effect-scene-controls label { display: grid; gap: 6px; min-width: 0; color: #aab7c7; font-size: 0.72rem; font-weight: 650; }
 .effect-scene-controls select, .effect-scene-controls input { box-sizing: border-box; width: 100%; min-width: 0; min-height: 42px; padding: 8px 10px; border: 1px solid #344354; border-radius: 8px; background: #111821; color: #e7edf4; font: inherit; }
-.browser-preset-editor-controls > #browser-preset-status { grid-column: 1 / -1; padding: 0 4px; }
+.browser-preset-editor-controls > #browser-preset-status { grid-column: 1 / -1; overflow-wrap: anywhere; padding: 0 4px; }
 .browser-preset-editor-controls > .browser-preset-edit-state { grid-column: 1 / -1; padding: 0 4px; color: #92a0b2; }
 .browser-preset-editor-controls > .browser-preset-edit-state[data-dirty="true"] { color: #f1c57b; }
 .browser-preset-editor-controls > #browser-preset-reset { scroll-margin-top: 96px; }
@@ -1056,6 +1056,9 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 #five-eq-status { margin: 6px 0 10px; color: #87e6ce; }
 :is(#cir-editor, #convolution-editor) .file-picker { min-height: 44px; padding: 8px; gap: 8px; }
 :is(#cir-editor, #convolution-editor) .file-picker:has(:disabled) { cursor: default; border-style: solid; }
+#convolution-editor .file-icon { flex-shrink: 0; }
+#convolution-clear { margin-top: 8px; }
+#convolution-ir-status.hint { margin: 8px 0 12px; }
 #convolution-ir-status, #cir-editor { overflow-wrap: anywhere; }
 #cir-editor .editor-pages { margin-bottom: 10px; }
 #cir-library :is(select, input[type=text], button) { width: 100%; min-height: 44px; white-space: normal; }

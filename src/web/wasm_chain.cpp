@@ -6975,6 +6975,10 @@ public:
             ->configure(parameters);
     }
 
+    void clear_convolution_reverb_ir() noexcept {
+        static_cast<tabletfx::ConvolutionReverb*>(effects_[58].effect.get())->clear_impulse_response();
+    }
+
     [[nodiscard]] bool load_convolution_reverb_ir(
         const float* samples, std::uint32_t frames,
         std::uint32_t ir_channels, std::uint32_t ir_sample_rate) noexcept {
@@ -11994,6 +11998,10 @@ TABLETFX_WASM_EXPORT void tf_chain_set_convolution_reverb(
         as_chain(opaque)->configure_convolution_reverb(
             mix, level_db, high_pass_hz, low_pass_hz, tails);
     }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_clear_convolution_reverb_ir(void* opaque) noexcept {
+    if (opaque) as_chain(opaque)->clear_convolution_reverb_ir();
 }
 
 TABLETFX_WASM_EXPORT std::uint32_t tf_chain_load_convolution_reverb_ir(
