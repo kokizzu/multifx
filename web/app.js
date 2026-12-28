@@ -3774,20 +3774,12 @@ function updateCrystalEchoes() {
   show(c.delay2, `${values[5].toFixed(0)} ms`);
   show(c.splice1, `${values[6].toFixed(1)} ms`);
   show(c.splice2, `${values[7].toFixed(1)} ms`);
-  show(c.delayBeats1, `${values[8].toFixed(3)} beats`);
-  show(c.delayBeats2, `${values[9].toFixed(3)} beats`);
-  show(c.spliceBeats1, `${values[10].toFixed(3)} beats`);
-  show(c.spliceBeats2, `${values[11].toFixed(3)} beats`);
   show(c.feedback1, `${(values[12] * 100).toFixed(0)}%`);
   show(c.feedback2, `${(values[13] * 100).toFixed(0)}%`);
   show(c.level1, `${(values[14] * 100).toFixed(0)}%`);
   show(c.level2, `${(values[15] * 100).toFixed(0)}%`);
   show(c.pan1, `${(values[16] * 100).toFixed(0)}%`);
   show(c.pan2, `${(values[17] * 100).toFixed(0)}%`);
-  show(c.delaySync1, values[18] ? "On" : "Off");
-  show(c.delaySync2, values[19] ? "On" : "Off");
-  show(c.spliceSync1, values[20] ? "On" : "Off");
-  show(c.spliceSync2, values[21] ? "On" : "Off");
   show(c.tempo, `${values[22].toFixed(0)} BPM`);
   show(c.crossfade, `${values[23].toFixed(1)} ms`);
   show(c.diffusion, `${(values[24] * 100).toFixed(0)}%`);
@@ -3796,10 +3788,27 @@ function updateCrystalEchoes() {
   show(c.outputLevel, `${(values[27] * 100).toFixed(0)}%`);
   show(c.feedbackMode, ["Dual", "Both", "Ping-Pong"][values[28]]);
   show(c.direction, values[29] ? "Reverse" : "Forward");
-  c.delay1.disabled = c.delaySync1.checked;
-  c.delay2.disabled = c.delaySync2.checked;
-  c.splice1.disabled = c.spliceSync1.checked;
-  c.splice2.disabled = c.spliceSync2.checked;
+  document.querySelector("#cex-status").textContent =
+    [c.feedbackMode.selectedOptions[0].textContent, c.direction.selectedOptions[0].textContent,
+      c.tempo.value + "\u00a0BPM"].join(" · ");
+  for (const voice of [1, 2]) {
+    for (const kind of ["delay", "splice"]) {
+      const sync = c[kind + "Sync" + voice];
+      const manual = c[kind + voice];
+      const beats = c[kind + "Beats" + voice];
+      for (const control of [manual, beats]) {
+        control.disabled = control === manual ? sync.checked : !sync.checked;
+        control.closest("label").hidden = control.disabled;
+        const field = activeRigExactValueControls.get(control);
+        if (field) field.disabled = control.disabled;
+      }
+      const ms = 60000 * Number(beats.value) / values[22];
+      const limit = Number(manual.max);
+      const duration = ms > limit ? limit + " ms cap" : Number(ms.toFixed(2)) + " ms";
+      show(sync, sync.checked ? duration : "Off");
+      show(beats, beats.value + (beats.value === "1" ? " beat" : " beats"));
+    }
+  }
   workletNode?.port.postMessage({ type: "crystal-echoes", value: values });
 }
 for (const control of Object.values(crystalEchoesControls)) {
@@ -4808,9 +4817,12 @@ async function runCrystalEchoesBrowserSmokeTest(reference, captureView, captureB
       type: "enable", index: Number(box.dataset.effect), value: enabled,
     });
   }
+  let sequence = 0;
   const capture = async () => {
+    await stopBrowserSmokePlaybackAndWait();
     workletNode.port.postMessage({ type: "reset" });
-    workletNode.port.postMessage({ type: "capture-reset" });
+    workletNode.port.postMessage({ type: "capture-reset", startOnInput: true, resetChainAtInput: true });
+    await waitForWorkletBarrier(workletNode.port, `crystal-echoes-${++sequence}`);
     Atomics.store(captureView, 0, 0);
     Atomics.store(captureView, 1, 0);
     playbackOffset = 0;
@@ -4822,7 +4834,7 @@ async function runCrystalEchoesBrowserSmokeTest(reference, captureView, captureB
       )),
     ]);
     await waitForCapture(captureView, reference.samples.length);
-    stopSource(false);
+    await stopBrowserSmokePlaybackAndWait();
     return new Float32Array(captureBuffer).slice();
   };
   updateCrystalEchoes();
@@ -4855,6 +4867,8 @@ async function runCrystalEchoesBrowserSmokeTest(reference, captureView, captureB
   if (reference.frames <= tailStartFrame) {
     throw new Error("Crystal Echoes fixture must include post-input silence for its delayed-tail check.");
   }
+  if (measure(dry, dry, tailStartFrame, reference.frames).peak > 1e-6)
+    throw new Error("Crystal Echoes dry signal overlaps the tail window.");
   const wetTail = measure(wet, dry, tailStartFrame, reference.frames);
   if (wetSignal.differenceRms < 1e-5 || wetSignal.peak < 1e-5 ||
       wetTail.differenceRms < 1e-6) {
@@ -16436,6 +16450,7 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="135"]') ? "#nlr-editor" :
     row?.querySelector('input[data-effect="136"]') ? "#hsp-editor" :
     row?.querySelector('input[data-effect="137"]') ? "#dbl-editor" :
+    row?.querySelector('input[data-effect="138"]') ? "#cex-editor" :
     row?.querySelector('input[data-effect="121"]') ? "#prm-editor" :
     row?.querySelector('input[data-effect="110"]') ? "#heel-editor" :
     row?.querySelector('input[data-effect="103"]') ? "#eq5-editor" :
@@ -16712,7 +16727,7 @@ function renderActiveRigExactValueEditors(row) {
     )}`);
     editor.title = editor.getAttribute("aria-label");
     editor.hidden = false;
-    if (control.closest("#dbl-editor, #hsp-editor, #cir-editor, #sf-editor, #vp-editor, #sfd-editor, #pan-editor, #tzf-editor, #rotary-editor, #ring-editor, #slicer-editor, #step-filter-editor")) editor.disabled = control.disabled;
+    if (control.closest("#cex-editor, #dbl-editor, #hsp-editor, #cir-editor, #sf-editor, #vp-editor, #sfd-editor, #pan-editor, #tzf-editor, #rotary-editor, #ring-editor, #slicer-editor, #step-filter-editor")) editor.disabled = control.disabled;
     label.classList.add("has-exact-value");
     syncActiveRigExactValueEditor(control, editor);
   }
@@ -16914,6 +16929,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 135) showSlicerPage(document.querySelector("#nlr-editor .editor-pages button"));
   if (effectIndex === 136) showSlicerPage(document.querySelector("#hsp-editor .editor-pages button"));
   if (effectIndex === 137) showSlicerPage(document.querySelector("#dbl-editor .editor-pages button"));
+  if (effectIndex === 138) showSlicerPage(document.querySelector("#cex-editor .editor-pages button"));
   if (effectIndex === 131) showSlicerPage(document.querySelector("#tlp-editor .editor-pages button"));
   if (effectIndex === 127) showSlicerPage(document.querySelector("#drm-editor .editor-pages button"));
   if (effectIndex === 100) showSlicerPage(document.querySelector("#cir-editor .editor-pages button"));
@@ -86534,6 +86550,84 @@ async function runDblRigReview() {
   }
 }
 
+async function runCexRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const c = crystalEchoesControls;
+    const box = effectsList.querySelector('[data-category="pitch"] input[data-effect="138"]');
+    if (!box || box.checked || DEFAULT_PARAMETERS.crystalEchoes.join() !== "12,7,0,0,350,525,80,80,1,1.5,0.5,0.5,0.28,0.24,0.55,0.55,-0.65,0.65,0,0,0,0,120,20,0,8,0.3,1,0,0")
+      throw new Error("Crystal Echoes defaults");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="138"]').click();
+    if (!rigEditor.contains(c.shift1) || document.activeElement !== c.shift1)
+      throw new Error("Missing inline Crystal Echoes");
+    const review = await startIsolatedRigReview(box);
+    const { live, field, enter, params } = review;
+    const fields = Object.values(c).filter(control => control.type === "range").map(field);
+    const page = name => {
+      const id = "cex-" + name;
+      rigEditor.querySelector('[aria-controls="' + id + '"]').click();
+      const panel = document.getElementById(id);
+      if (panel.hidden || rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+          [...panel.querySelectorAll("input, select")].some(input => !input.closest("label").hidden && input.offsetHeight < 44))
+        throw new Error("Crystal layout " + name);
+    };
+    const choose = (control, value) => {
+      control.value = value;
+      control.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    page("pitch");
+    enter(c.shift1, "-5"); enter(c.shift2, "12");
+    enter(c.detune1, "-4.5"); enter(c.detune2, "6");
+    page("delay");
+    enter(c.delay1, "240"); enter(c.delay2, "375");
+    c.delaySync1.click();
+    if (!field(c.delay1).disabled || !field(c.delayBeats1).offsetHeight ||
+        field(c.delayBeats2).offsetHeight) throw new Error("Delay sync fields");
+    enter(c.delayBeats1, "8");
+    if (!document.querySelector("#cex-delay").textContent.includes("2000 ms cap"))
+      throw new Error("Delay cap");
+    c.delaySync1.click();
+    if (field(c.delay1).value !== "240") throw new Error("Lost manual delay");
+    c.delaySync1.click(); enter(c.delayBeats1, "0.5");
+    page("splice");
+    enter(c.splice1, "1"); c.spliceSync2.click(); enter(c.spliceBeats2, "2");
+    if (field(c.splice1).value !== "5" || field(c.spliceBeats2).value !== "1" ||
+        !document.querySelector("#cex-splice").textContent.includes("120 ms cap"))
+      throw new Error("Splice limits");
+    enter(c.splice1, "60");
+    page("loop");
+    enter(c.feedback1, "90"); enter(c.feedback2, "35");
+    choose(c.feedbackMode, "1"); choose(c.feedbackMode, "2"); choose(c.direction, "1");
+    page("stereo");
+    enter(c.level1, "150"); enter(c.level2, "65"); enter(c.pan1, "-80"); enter(c.pan2, "80");
+    page("texture");
+    enter(c.crossfade, "15"); enter(c.diffusion, "30"); enter(c.diffusionTime, "12");
+    page("out");
+    enter(c.tempo, "150"); enter(c.outputLevel, "90");
+    const applied = live ? waitForWorkletState("cex-edit", 0.45) : null;
+    enter(c.mix, "45");
+    const expected = "-5,12,-4.5,6,240,375,60,80,0.5,1.5,0.5,1,0.85,0.35,1,0.65,-0.8,0.8,1,0,0,1,150,15,0.3,12,0.45,0.9,2,1";
+    if (DEFAULT_PARAMETERS.crystalEchoes.join() !== expected ||
+        !document.querySelector("#cex-delay").textContent.includes("200 ms"))
+      throw new Error("Crystal Echoes mapping or tempo");
+    const metrics = {};
+    await checkRigRepeats(review, applied, metrics, 138, expected);
+    if (live) Object.assign(metrics, { bytes: effectMemory[138], bypass: await checkRigLiveBypass(review, 138) });
+    else if (params.has("fine")) {
+      page("splice"); enter(c.spliceBeats2, "0.015625");
+      if (field(c.spliceBeats2).value !== "0.015625") throw new Error("Splice resolution");
+    } else for (const name of ["pitch", "delay", "splice", "loop", "stereo", "texture"])
+      if (params.has(name)) page(name);
+    await finishRigAudioReview(review, applied, expected, 138, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -92417,6 +92511,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-cex") {
+  void runCexRigReview();
 } else if (selftestMode === "rig-dbl") {
   void runDblRigReview();
 } else if (selftestMode === "rig-hsp") {

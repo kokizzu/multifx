@@ -4268,41 +4268,66 @@
         <p class="hint">Helix/HX 3.70/3.71 documents Dynamic Bloom controls named Decay, Damping, Mot Rate, Rise Time, Mix, Low Freq/Low Gain, Low/High Cut, Ducking, Level, and Trails. Its published ranges are Decay 0.1–45 s or Infinity, Rise Time Short/Medium/Long (Medium default), and Mix endpoints; ducking applies to feedback. Helix Stadium’s model catalogue lists Dynamic Bloom as a Mono/Stereo Line 6 Original first appearing in firmware 1.0, but publishes no Stadium parameter table. These controls use project-authored numeric ranges/defaults and a project-authored feedback network; no Stadium settings, DSP topology, or sound parity is claimed. Line 6 does not publish current Stadium control applicability for this model. <a href="https://line6.com/support/page/kb/effects-controllers/helix/helixhx-370371-release-notes-r1052/">Helix/HX 3.70/3.71 release notes</a> · <a href="https://line6.com/helix-stadium-models/">Helix Stadium model catalogue</a>.</p>
         </details>
       </div>
-      <div class="effect-parameter-group" aria-label="Crystal Echoes controls">
-        <h3>Crystal Echoes · project-authored Fractal-inspired pitch delay</h3>
-        <p class="hint">The Fractal Blocks Guide (page 84) describes two crystal-shifter voices, per-voice detune/shift, splice time and tempo, feedback, delay, level and pan; DUAL, BOTH and PING-PONG feedback routing; reverse granules played in their recorded order; diffusion and crossfade. It documents Shift ±24 semitones, Detune ±50 cents, and Delay 0–2,000 ms. It gives no Crystal-specific numeric bounds/defaults for the other controls. All ranges/defaults below are project-authored. BOTH normalizes the summed feedback input by averaging the two voices (a project choice). No Fractal DSP/settings or polyphonic tracking are claimed. <a href="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=84">Fractal Audio Blocks Guide · Crystal Echoes</a>.</p>
-        <div class="gain-controls">
-          <label class="mix-control" for="crystal-echoes-shift-1"><span>Voice 1 Shift · guide ±24 semitones</span><output for="crystal-echoes-shift-1">12.0 st</output><input id="crystal-echoes-shift-1" type="range" min="-24" max="24" step="0.1" value="12"></label>
-          <label class="mix-control" for="crystal-echoes-shift-2"><span>Voice 2 Shift · guide ±24 semitones</span><output for="crystal-echoes-shift-2">7.0 st</output><input id="crystal-echoes-shift-2" type="range" min="-24" max="24" step="0.1" value="7"></label>
-          <label class="mix-control" for="crystal-echoes-detune-1"><span>Voice 1 Detune · guide ±50 cents, without LFO</span><output for="crystal-echoes-detune-1">0.0 cents</output><input id="crystal-echoes-detune-1" type="range" min="-50" max="50" step="0.1" value="0"></label>
-          <label class="mix-control" for="crystal-echoes-detune-2"><span>Voice 2 Detune · guide ±50 cents, without LFO</span><output for="crystal-echoes-detune-2">0.0 cents</output><input id="crystal-echoes-detune-2" type="range" min="-50" max="50" step="0.1" value="0"></label>
-          <label class="mix-control" for="crystal-echoes-delay-1-ms"><span>Voice 1 Delay · guide 0–2,000 ms</span><output for="crystal-echoes-delay-1-ms">350 ms</output><input id="crystal-echoes-delay-1-ms" type="range" min="0" max="2000" step="1" value="350"></label>
-          <label class="mix-control" for="crystal-echoes-delay-2-ms"><span>Voice 2 Delay · guide 0–2,000 ms</span><output for="crystal-echoes-delay-2-ms">525 ms</output><input id="crystal-echoes-delay-2-ms" type="range" min="0" max="2000" step="1" value="525"></label>
-          <label class="mix-control" for="crystal-echoes-splice-1-ms"><span>Voice 1 Splice · project range 1–120 ms</span><output for="crystal-echoes-splice-1-ms">80.0 ms</output><input id="crystal-echoes-splice-1-ms" type="range" min="1" max="120" step="0.1" value="80"></label>
-          <label class="mix-control" for="crystal-echoes-splice-2-ms"><span>Voice 2 Splice · project range 1–120 ms</span><output for="crystal-echoes-splice-2-ms">80.0 ms</output><input id="crystal-echoes-splice-2-ms" type="range" min="1" max="120" step="0.1" value="80"></label>
-          <label class="slicer-sync" for="crystal-echoes-delay-sync-1"><input id="crystal-echoes-delay-sync-1" type="checkbox"><span>Voice 1 Delay tempo sync</span></label>
-          <label class="slicer-sync" for="crystal-echoes-delay-sync-2"><input id="crystal-echoes-delay-sync-2" type="checkbox"><span>Voice 2 Delay tempo sync</span></label>
-          <label class="mix-control" for="crystal-echoes-delay-1-beats"><span>Voice 1 Delay division · project beats</span><output for="crystal-echoes-delay-1-beats">1.000 beats</output><input id="crystal-echoes-delay-1-beats" type="range" min="0.0625" max="16" step="0.0625" value="1"></label>
-          <label class="mix-control" for="crystal-echoes-delay-2-beats"><span>Voice 2 Delay division · project beats</span><output for="crystal-echoes-delay-2-beats">1.500 beats</output><input id="crystal-echoes-delay-2-beats" type="range" min="0.0625" max="16" step="0.0625" value="1.5"></label>
-          <label class="slicer-sync" for="crystal-echoes-splice-sync-1"><input id="crystal-echoes-splice-sync-1" type="checkbox"><span>Voice 1 Splice tempo sync</span></label>
-          <label class="slicer-sync" for="crystal-echoes-splice-sync-2"><input id="crystal-echoes-splice-sync-2" type="checkbox"><span>Voice 2 Splice tempo sync</span></label>
-          <label class="mix-control" for="crystal-echoes-splice-1-beats"><span>Voice 1 Splice division · project beats</span><output for="crystal-echoes-splice-1-beats">0.500 beats</output><input id="crystal-echoes-splice-1-beats" type="range" min="0.0625" max="16" step="0.0625" value="0.5"></label>
-          <label class="mix-control" for="crystal-echoes-splice-2-beats"><span>Voice 2 Splice division · project beats</span><output for="crystal-echoes-splice-2-beats">0.500 beats</output><input id="crystal-echoes-splice-2-beats" type="range" min="0.0625" max="16" step="0.0625" value="0.5"></label>
-          <label class="mix-control" for="crystal-echoes-feedback-1"><span>Voice 1 Feedback · project range 0–90%</span><output for="crystal-echoes-feedback-1">28%</output><input id="crystal-echoes-feedback-1" type="range" min="0" max="90" step="1" value="28"></label>
-          <label class="mix-control" for="crystal-echoes-feedback-2"><span>Voice 2 Feedback · project range 0–90%</span><output for="crystal-echoes-feedback-2">24%</output><input id="crystal-echoes-feedback-2" type="range" min="0" max="90" step="1" value="24"></label>
-          <label class="mix-control" for="crystal-echoes-level-1"><span>Voice 1 Level · project range 0–150%</span><output for="crystal-echoes-level-1">55%</output><input id="crystal-echoes-level-1" type="range" min="0" max="150" step="1" value="55"></label>
-          <label class="mix-control" for="crystal-echoes-level-2"><span>Voice 2 Level · project range 0–150%</span><output for="crystal-echoes-level-2">55%</output><input id="crystal-echoes-level-2" type="range" min="0" max="150" step="1" value="55"></label>
-          <label class="mix-control" for="crystal-echoes-pan-1"><span>Voice 1 Pan · project range −100…+100%</span><output for="crystal-echoes-pan-1">−65%</output><input id="crystal-echoes-pan-1" type="range" min="-100" max="100" step="1" value="-65"></label>
-          <label class="mix-control" for="crystal-echoes-pan-2"><span>Voice 2 Pan · project range −100…+100%</span><output for="crystal-echoes-pan-2">65%</output><input id="crystal-echoes-pan-2" type="range" min="-100" max="100" step="1" value="65"></label>
-          <label class="mix-control" for="crystal-echoes-tempo"><span>Tempo · project range 30–300 BPM</span><output for="crystal-echoes-tempo">120 BPM</output><input id="crystal-echoes-tempo" type="range" min="30" max="300" step="1" value="120"></label>
-          <label class="mix-control" for="crystal-echoes-crossfade"><span>Crossfade Time · project range 1–60 ms</span><output for="crystal-echoes-crossfade">20.0 ms</output><input id="crystal-echoes-crossfade" type="range" min="1" max="60" step="0.1" value="20"></label>
-          <label class="mix-control" for="crystal-echoes-diffusion"><span>Diffusion · project range 0–100%</span><output for="crystal-echoes-diffusion">0%</output><input id="crystal-echoes-diffusion" type="range" min="0" max="100" step="1" value="0"></label>
-          <label class="mix-control" for="crystal-echoes-diffusion-time"><span>Diffusion Time · project range 1–20 ms</span><output for="crystal-echoes-diffusion-time">8.0 ms</output><input id="crystal-echoes-diffusion-time" type="range" min="1" max="20" step="0.1" value="8"></label>
-          <label class="mix-control" for="crystal-echoes-mix"><span>Mix · project range 0–100%</span><output for="crystal-echoes-mix">30%</output><input id="crystal-echoes-mix" type="range" min="0" max="100" step="1" value="30"></label>
-          <label class="mix-control" for="crystal-echoes-output-level"><span>Output Level · project range 0–200%</span><output for="crystal-echoes-output-level">100%</output><input id="crystal-echoes-output-level" type="range" min="0" max="200" step="1" value="100"></label>
-          <label class="mix-control" for="crystal-echoes-feedback-mode"><span>Feedback Type · guide choices</span><select id="crystal-echoes-feedback-mode"><option value="0" selected>Dual</option><option value="1">Both · normalized project mix</option><option value="2">Ping-Pong</option></select></label>
-          <label class="mix-control" for="crystal-echoes-direction"><span>Direction · guide forward/reverse</span><select id="crystal-echoes-direction"><option value="0" selected>Forward</option><option value="1">Reverse</option></select></label>
+      <div id="cex-editor" class="effect-parameter-group paged-editor" aria-label="Crystal Echoes controls">
+        <h3>Crystal Echoes</h3>
+        <p id="cex-status" role="status">Dual · Forward · 120 BPM</p>
+        <div class="editor-pages" role="group" aria-label="Crystal Echoes parameters">
+          <button type="button" aria-pressed="true" aria-controls="cex-pitch">Pitch</button>
+          <button type="button" aria-pressed="false" aria-controls="cex-delay">Delay</button>
+          <button type="button" aria-pressed="false" aria-controls="cex-splice">Splice</button>
+          <button type="button" aria-pressed="false" aria-controls="cex-loop">Loop</button>
+          <button type="button" aria-pressed="false" aria-controls="cex-stereo">Stereo</button>
+          <button type="button" aria-pressed="false" aria-controls="cex-texture">Texture</button>
+          <button type="button" aria-pressed="false" aria-controls="cex-out">Tempo / Out</button>
         </div>
+        <div id="cex-pitch" class="gain-controls">
+          <label class="mix-control" for="crystal-echoes-shift-1"><span>V1 Shift</span><output for="crystal-echoes-shift-1">12.0 st</output><input id="crystal-echoes-shift-1" type="range" min="-24" max="24" step="0.1" value="12"></label>
+          <label class="mix-control" for="crystal-echoes-shift-2"><span>V2 Shift</span><output for="crystal-echoes-shift-2">7.0 st</output><input id="crystal-echoes-shift-2" type="range" min="-24" max="24" step="0.1" value="7"></label>
+          <label class="mix-control" for="crystal-echoes-detune-1"><span>V1 Detune</span><output for="crystal-echoes-detune-1">0.0 cents</output><input id="crystal-echoes-detune-1" type="range" min="-50" max="50" step="0.1" value="0"></label>
+          <label class="mix-control" for="crystal-echoes-detune-2"><span>V2 Detune</span><output for="crystal-echoes-detune-2">0.0 cents</output><input id="crystal-echoes-detune-2" type="range" min="-50" max="50" step="0.1" value="0"></label>
+        </div>
+        <div id="cex-delay" class="gain-controls" hidden>
+          <label class="mix-control" for="crystal-echoes-delay-sync-1"><span>V1 sync</span><output for="crystal-echoes-delay-sync-1">Off</output><input id="crystal-echoes-delay-sync-1" type="checkbox"></label>
+          <label class="mix-control" for="crystal-echoes-delay-1-ms"><span>V1 Delay</span><output for="crystal-echoes-delay-1-ms">350 ms</output><input id="crystal-echoes-delay-1-ms" type="range" min="0" max="2000" step="1" value="350"></label>
+          <label class="mix-control" hidden for="crystal-echoes-delay-1-beats"><span>V1 Delay</span><output for="crystal-echoes-delay-1-beats">1.000 beats</output><input id="crystal-echoes-delay-1-beats" type="range" disabled min="0.0625" max="16" step="0.0625" value="1"></label>
+          <label class="mix-control" for="crystal-echoes-delay-sync-2"><span>V2 sync</span><output for="crystal-echoes-delay-sync-2">Off</output><input id="crystal-echoes-delay-sync-2" type="checkbox"></label>
+          <label class="mix-control" for="crystal-echoes-delay-2-ms"><span>V2 Delay</span><output for="crystal-echoes-delay-2-ms">525 ms</output><input id="crystal-echoes-delay-2-ms" type="range" min="0" max="2000" step="1" value="525"></label>
+          <label class="mix-control" hidden for="crystal-echoes-delay-2-beats"><span>V2 Delay</span><output for="crystal-echoes-delay-2-beats">1.500 beats</output><input id="crystal-echoes-delay-2-beats" type="range" disabled min="0.0625" max="16" step="0.0625" value="1.5"></label>
+        </div>
+        <div id="cex-splice" class="gain-controls" hidden>
+          <label class="mix-control" for="crystal-echoes-splice-sync-1"><span>V1 sync</span><output for="crystal-echoes-splice-sync-1">Off</output><input id="crystal-echoes-splice-sync-1" type="checkbox"></label>
+          <label class="mix-control" for="crystal-echoes-splice-1-ms"><span>V1 Splice</span><output for="crystal-echoes-splice-1-ms">80.0 ms</output><input id="crystal-echoes-splice-1-ms" type="range" min="5" max="120" step="0.1" value="80"></label>
+          <label class="mix-control" hidden for="crystal-echoes-splice-1-beats"><span>V1 Splice</span><output for="crystal-echoes-splice-1-beats">0.500 beats</output><input id="crystal-echoes-splice-1-beats" type="range" disabled min="0.015625" max="1" step="0.015625" value="0.5"></label>
+          <label class="mix-control" for="crystal-echoes-splice-sync-2"><span>V2 sync</span><output for="crystal-echoes-splice-sync-2">Off</output><input id="crystal-echoes-splice-sync-2" type="checkbox"></label>
+          <label class="mix-control" for="crystal-echoes-splice-2-ms"><span>V2 Splice</span><output for="crystal-echoes-splice-2-ms">80.0 ms</output><input id="crystal-echoes-splice-2-ms" type="range" min="5" max="120" step="0.1" value="80"></label>
+          <label class="mix-control" hidden for="crystal-echoes-splice-2-beats"><span>V2 Splice</span><output for="crystal-echoes-splice-2-beats">0.500 beats</output><input id="crystal-echoes-splice-2-beats" type="range" disabled min="0.015625" max="1" step="0.015625" value="0.5"></label>
+        </div>
+        <div id="cex-loop" class="gain-controls" hidden>
+          <label class="mix-control" for="crystal-echoes-feedback-mode"><span>Feedback Type</span><select id="crystal-echoes-feedback-mode"><option value="0" selected>Dual</option><option value="1">Both</option><option value="2">Ping-Pong</option></select></label>
+          <label class="mix-control" for="crystal-echoes-direction"><span>Direction</span><select id="crystal-echoes-direction"><option value="0" selected>Forward</option><option value="1">Reverse</option></select></label>
+          <label class="mix-control" for="crystal-echoes-feedback-1"><span>V1 Feedback</span><output for="crystal-echoes-feedback-1">28%</output><input id="crystal-echoes-feedback-1" type="range" min="0" max="85" step="1" value="28"></label>
+          <label class="mix-control" for="crystal-echoes-feedback-2"><span>V2 Feedback</span><output for="crystal-echoes-feedback-2">24%</output><input id="crystal-echoes-feedback-2" type="range" min="0" max="85" step="1" value="24"></label>
+        </div>
+        <div id="cex-stereo" class="gain-controls" hidden>
+          <label class="mix-control" for="crystal-echoes-level-1"><span>V1 Level</span><output for="crystal-echoes-level-1">55%</output><input id="crystal-echoes-level-1" type="range" min="0" max="100" step="1" value="55"></label>
+          <label class="mix-control" for="crystal-echoes-level-2"><span>V2 Level</span><output for="crystal-echoes-level-2">55%</output><input id="crystal-echoes-level-2" type="range" min="0" max="100" step="1" value="55"></label>
+          <label class="mix-control" for="crystal-echoes-pan-1"><span>V1 Pan</span><output for="crystal-echoes-pan-1">−65%</output><input id="crystal-echoes-pan-1" type="range" min="-100" max="100" step="1" value="-65"></label>
+          <label class="mix-control" for="crystal-echoes-pan-2"><span>V2 Pan</span><output for="crystal-echoes-pan-2">65%</output><input id="crystal-echoes-pan-2" type="range" min="-100" max="100" step="1" value="65"></label>
+        </div>
+        <div id="cex-texture" class="gain-controls" hidden>
+          <label class="mix-control" for="crystal-echoes-crossfade"><span>Crossfade Time</span><output for="crystal-echoes-crossfade">20.0 ms</output><input id="crystal-echoes-crossfade" type="range" min="1" max="60" step="0.1" value="20"></label>
+          <label class="mix-control" for="crystal-echoes-diffusion"><span>Diffusion</span><output for="crystal-echoes-diffusion">0%</output><input id="crystal-echoes-diffusion" type="range" min="0" max="100" step="1" value="0"></label>
+          <label class="mix-control" for="crystal-echoes-diffusion-time"><span>Diffusion Time</span><output for="crystal-echoes-diffusion-time">8.0 ms</output><input id="crystal-echoes-diffusion-time" type="range" min="1" max="20" step="0.1" value="8"></label>
+        </div>
+        <div id="cex-out" class="gain-controls" hidden>
+          <label class="mix-control" for="crystal-echoes-tempo"><span>Tempo</span><output for="crystal-echoes-tempo">120 BPM</output><input id="crystal-echoes-tempo" type="range" min="30" max="300" step="1" value="120"></label>
+          <label class="mix-control" for="crystal-echoes-mix"><span>Mix</span><output for="crystal-echoes-mix">30%</output><input id="crystal-echoes-mix" type="range" min="0" max="100" step="1" value="30"></label>
+          <label class="mix-control" for="crystal-echoes-output-level"><span>Output Level</span><output for="crystal-echoes-output-level">100%</output><input id="crystal-echoes-output-level" type="range" min="0" max="200" step="1" value="100"></label>
+        </div>
+        <details><summary>Timing and feedback notes</summary>
+          <p class="hint">V1 and V2 keep their manual times when synced. Delay tops out at 2,000 ms and splice at 120 ms. Each splice crossfade uses 5–50% of its duration.</p>
+        <p class="hint">The Fractal Blocks Guide (page 84) describes two crystal-shifter voices, per-voice detune/shift, splice time and tempo, feedback, delay, level and pan; DUAL, BOTH and PING-PONG feedback routing; reverse granules played in their recorded order; diffusion and crossfade. It documents Shift ±24 semitones, Detune ±50 cents, and Delay 0–2,000 ms. It gives no Crystal-specific numeric bounds/defaults for the other controls. Other ranges and defaults here are project-authored. BOTH normalizes the summed feedback input by averaging the two voices (a project choice). No Fractal DSP/settings or polyphonic tracking are claimed. <a href="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=84">Fractal Audio Blocks Guide · Crystal Echoes</a>.</p>
+        </details>
       </div>
       <div class="effect-parameter-group" aria-label="Crisscross Delay controls">
         <h3>Crisscross Delay · project-authored Line 6-inspired</h3>
