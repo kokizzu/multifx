@@ -19881,6 +19881,7 @@
       "standalone_controls": "UI-14f9 supersedes the visible panel issue in UI-14b. All 168 blocks opened inline without expanding standalone controls. Tuner and pitch have separate access and collapsed warnings. Physical touch and screen reader verification remain open.",
       "source_tuner": "UI-14f10 moved tuner and pitch controls to Source. Verified mute and independent panic mute recovery with guitar and unchanged playback objects. Device and screen reader checks remain open.",
       "tuner_meter": "UI-14f11 verified note display during guitar playback and scale position with controlled readings. This does not establish tracking accuracy.",
+      "catalog_navigation": "UI-14b4 verified filter placement, keyboard focus, return to rig and responsive result rows. Physical controls remain separate.",
       "remaining": ["Unsupported effects require explicit omission. Host controls, NAM, assignments and scenes remain outside current-rig capture."]
     },
     {

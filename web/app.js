@@ -23531,6 +23531,17 @@ catalogReset.addEventListener("click", () => {
 });
 effectCategoryFilter.addEventListener("change", updateEffectBrowser);
 effectSearch.addEventListener("input", updateEffectBrowser);
+effectSearch.addEventListener("keydown", event => {
+  if (event.key !== "Enter" || event.isComposing || event.defaultPrevented) return;
+  event.preventDefault();
+  const first = effectsList.querySelector(".effect-row:not([hidden]) input[data-effect]:enabled");
+  if (first) focusRigAction(first);
+});
+effectsList.addEventListener("keydown", event => {
+  if (event.key !== "Escape" || event.defaultPrevented || !event.target.matches("input[data-effect]")) return;
+  event.preventDefault();
+  focusRigAction(effectSearch);
+});
 updateEffectBrowser();
 renderActiveRigOverview();
 populatePhaseInvertTargets();
@@ -94109,6 +94120,10 @@ async function runCatalogPresetReview() {
     prePedalPitchMode.dispatchEvent(new Event("change", { bubbles: true }));
     if (!muted.hidden || !shifted.hidden) throw new Error("Stale tuner or pitch warning");
     const initial = visible();
+    for (const { row, index } of rigChangeEffectRows()) {
+      if (row.scrollWidth > row.clientWidth + 1 || row.querySelector(".effect-name").offsetWidth < 130)
+        throw new Error("Cramped catalog row " + index);
+    }
     const snapshot = () => JSON.stringify([rigSignalOrder, enabledEffects(), DEFAULT_PARAMETERS]);
     const before = snapshot();
     if (!filter || filter.checked || !reset) throw new Error("No opt-in preset support filter");
@@ -94129,6 +94144,23 @@ async function runCatalogPresetReview() {
     effectCategoryFilter.dispatchEvent(new Event("change", { bubbles: true }));
     search("treble booster");
     if (visible().join() !== "161") throw new Error("Category and preset search did not intersect");
+    effectSearch.focus();
+    effectSearch.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    if (document.activeElement.dataset.effect !== "161") throw new Error("Enter missed the matching effect");
+    document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    if (document.activeElement !== effectSearch || effectSearch.value !== "treble booster")
+      throw new Error("Escape lost the catalog query");
+    const catalog = filter.closest("section");
+    const back = catalog.querySelector('a[href="#active-rig-title"]');
+    if (!catalog.contains(effectSearch) || !catalog.contains(effectCategoryFilter) || !back ||
+        [effectSearch, effectCategoryFilter, back].some(control => control.offsetHeight < 44))
+      throw new Error("Search, category and rig return must be reachable at the results");
+    back.click();
+    await new Promise(resolve => requestAnimationFrame(resolve));
+    if (document.activeElement.id !== "active-rig-title" || visible().join() !== "161")
+      throw new Error("Returning to rig lost focus or matching blocks");
+    document.querySelector(".catalog-jump").click();
+    await new Promise(resolve => requestAnimationFrame(resolve));
     search("tremolo");
     if (visible().length || effectsEmpty.hidden || !reset.offsetWidth) throw new Error("Empty search recovery missing");
     reset.click();
@@ -94136,7 +94168,18 @@ async function runCatalogPresetReview() {
         visible().join() !== initial.join() || !effectsEmpty.hidden || document.activeElement !== filter)
       throw new Error("Catalog reset or focus failed");
     filter.click();
-    if (new URLSearchParams(location.search).has("empty")) search("tremolo");
+    const review = new URLSearchParams(location.search);
+    if (review.has("empty")) {
+      search("tremolo");
+      effectSearch.focus();
+      effectSearch.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      if (document.activeElement !== effectSearch) throw new Error("Empty search stole focus");
+    }
+    if (review.has("match")) {
+      search("treble booster");
+      effectSearch.focus();
+      effectSearch.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    }
     const panel = filter.closest("section");
     if (snapshot() !== before || panel.scrollWidth > panel.clientWidth + 1 ||
         filter.closest("label").offsetHeight < 44 || reset.offsetHeight < 44)

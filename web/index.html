@@ -331,48 +331,18 @@
           data-locale-title="processor.modulationTapTitle"
           data-locale-key="processor.modulationTap" disabled>TAP · reset modulation</button>
       </div>
-      <div class="effect-browser-controls" aria-label="Browse effect blocks" data-locale-aria-label="processor.browse">
-        <label for="effect-category-filter"><span data-locale-key="processor.category">Category</span>
-          <select id="effect-category-filter" aria-controls="effects-list">
-            <option value="all" data-locale-key="processor.category.all">All categories</option>
-            <option value="utility" data-locale-key="processor.category.utility">Utility</option>
-            <option value="amp" data-locale-key="processor.category.amp">Amp / preamp</option>
-            <option value="dynamics" data-locale-key="processor.category.dynamics">Dynamics</option>
-            <option value="vocal" data-locale-key="processor.category.vocal">Vocal FX</option>
-            <option value="filter" data-locale-key="processor.category.filter">Filters &amp; wah</option>
-            <option value="drive" data-locale-key="processor.category.drive">Drive &amp; fuzz</option>
-            <option value="modulation" data-locale-key="processor.category.modulation">Modulation</option>
-            <option value="stereo" data-locale-key="processor.category.stereo">Stereo &amp; image</option>
-            <option value="crossover" data-locale-key="processor.category.crossover">Crossover</option>
-            <option value="eq" data-locale-key="processor.category.eq">Equalizer</option>
-            <option value="delay" data-locale-key="processor.category.delay">Delay</option>
-            <option value="pitch" data-locale-key="processor.category.pitch">Pitch</option>
-            <option value="synth" data-locale-key="processor.category.synth">Synth</option>
-            <option value="instrument-simulation" data-locale-key="processor.category.instrumentSimulation">Instrument simulation</option>
-            <option value="loop" data-locale-key="processor.category.loop">Loop &amp; performance</option>
-            <option value="resonator" data-locale-key="processor.category.resonator">Resonator</option>
-            <option value="reverb" data-locale-key="processor.category.reverb">Reverb</option>
-            <option value="special" data-locale-key="processor.category.special">Special</option>
-            <option value="ir-loader" data-locale-key="processor.category.irLoader">IR Loader</option>
-          </select>
-        </label>
-        <label for="effect-search"><span data-locale-key="processor.search">Search processors</span>
-          <input id="effect-search" type="search" placeholder="e.g. chorus, compressor" data-locale-placeholder="processor.searchPlaceholder" autocomplete="off" aria-controls="effects-list">
-        </label>
-        <a class="catalog-jump" href="#effect-catalog-title">
-          <span id="catalog-jump-label" data-locale-key="rig.catalog.jump">View results</span>
-          <output id="effect-count" class="effect-count" aria-live="off"></output>
-        </a>
-      </div>
-      <p id="effects-browse-note" class="effects-browse-note" data-locale-key="processor.browseNote">Browse by effect type or name. Filtering keeps the current signal-chain order and settings.</p>
       <section class="active-rig-overview" aria-labelledby="active-rig-title">
         <div class="active-rig-heading">
           <div>
-            <h3 id="active-rig-title" data-locale-key="rig.active.title">Current rig</h3>
+            <h3 id="active-rig-title" tabindex="-1" data-locale-key="rig.active.title">Current rig</h3>
             <p data-locale-key="rig.active.description">Numbers show signal order. Select to edit or drag the dots to move. Use ← → ↑ ↓ to browse, Home / End to jump, Esc to return.</p>
           </div>
           <div class="rig-shortcuts">
             <output id="active-rig-count" aria-live="polite">0 blocks enabled</output>
+            <a class="catalog-jump" href="#effect-catalog-title">
+              <span id="catalog-jump-label" data-locale-key="rig.catalog.jump">Browse effects</span>
+              <output id="effect-count" class="effect-count" aria-live="off"></output>
+            </a>
             <a href="#effect-scene-title" data-locale-key="scenes.jump">Scene switches</a>
           </div>
         </div>
@@ -546,7 +516,38 @@
             <h3 id="effect-catalog-title" tabindex="-1" data-locale-key="rig.catalog.title">Effect catalog</h3>
             <p data-locale-key="rig.catalog.description">Turn a block on at its built-in position; clear its checkbox to bypass it. This catalog does not reorder the chain.</p>
           </div>
+          <a class="catalog-back" href="#active-rig-title" data-locale-key="rig.active.back">Back to rig</a>
         </div>
+        <div class="effect-browser-controls" aria-label="Browse effect blocks" data-locale-aria-label="processor.browse">
+          <label for="effect-category-filter"><span data-locale-key="processor.category">Category</span>
+            <select id="effect-category-filter" aria-controls="effects-list">
+              <option value="all" data-locale-key="processor.category.all">All categories</option>
+              <option value="utility" data-locale-key="processor.category.utility">Utility</option>
+              <option value="amp" data-locale-key="processor.category.amp">Amp / preamp</option>
+              <option value="dynamics" data-locale-key="processor.category.dynamics">Dynamics</option>
+              <option value="vocal" data-locale-key="processor.category.vocal">Vocal FX</option>
+              <option value="filter" data-locale-key="processor.category.filter">Filters &amp; wah</option>
+              <option value="drive" data-locale-key="processor.category.drive">Drive &amp; fuzz</option>
+              <option value="modulation" data-locale-key="processor.category.modulation">Modulation</option>
+              <option value="stereo" data-locale-key="processor.category.stereo">Stereo &amp; image</option>
+              <option value="crossover" data-locale-key="processor.category.crossover">Crossover</option>
+              <option value="eq" data-locale-key="processor.category.eq">Equalizer</option>
+              <option value="delay" data-locale-key="processor.category.delay">Delay</option>
+              <option value="pitch" data-locale-key="processor.category.pitch">Pitch</option>
+              <option value="synth" data-locale-key="processor.category.synth">Synth</option>
+              <option value="instrument-simulation" data-locale-key="processor.category.instrumentSimulation">Instrument simulation</option>
+              <option value="loop" data-locale-key="processor.category.loop">Loop &amp; performance</option>
+              <option value="resonator" data-locale-key="processor.category.resonator">Resonator</option>
+              <option value="reverb" data-locale-key="processor.category.reverb">Reverb</option>
+              <option value="special" data-locale-key="processor.category.special">Special</option>
+              <option value="ir-loader" data-locale-key="processor.category.irLoader">IR Loader</option>
+            </select>
+          </label>
+          <label for="effect-search"><span data-locale-key="processor.search">Search processors</span>
+            <input id="effect-search" type="search" placeholder="e.g. chorus, compressor" data-locale-placeholder="processor.searchPlaceholder" autocomplete="off" aria-controls="effects-list">
+          </label>
+        </div>
+        <p id="effects-browse-note" class="effects-browse-note" data-locale-key="processor.browseNote">Enter focuses the first available match. Esc returns to search.</p>
         <div class="catalog-filters">
           <label><input id="catalog-preset-only" type="checkbox" aria-controls="effects-list" aria-describedby="catalog-preset-note">
             <span data-locale-key="rig.catalog.presetOnly">Only blocks supported by Save rig</span>
