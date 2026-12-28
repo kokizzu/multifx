@@ -491,7 +491,15 @@ function instrumentShare() {
       global_mix_offset_pp: 15,
     }).map(([id, value]) => ({ id, type: "number", value })),
   };
-  rig.stages = [synth, tilt, delay, eq, am, vibrato, chorus, flanger, phaser, treble, mice, pickBurstStage, threeBandFirStage, bassAttackSoftenerStage];
+  const tremolo = {
+    id: "stage.tremolo", effect_id: "tremolo", effect_version: 1, enabled: true,
+    parameters: Object.entries({
+      rate_hz: 4.25, depth: 0.6, waveform: 2, tempo_sync: 1, tempo_bpm: 150, division_index: 1,
+      lfo_clip_percent: 15, duty_cycle_percent: 40, ducking_amount: 0.3, start_phase_degrees: 90,
+      start_phase_on_engage: 1, shape_percent: 65,
+    }).map(([id, value]) => ({ id, type: "number", value })),
+  };
+  rig.stages = [synth, tilt, delay, eq, am, vibrato, chorus, flanger, phaser, tremolo, treble, mice, pickBurstStage, threeBandFirStage, bassAttackSoftenerStage];
   rig.scenes[0].overrides = [
     { stage_id: synth.id, enabled: true,
       parameters: [{ id: "arpeggiator_enabled", type: "boolean", value: false },
@@ -499,6 +507,7 @@ function instrumentShare() {
     { stage_id: chorus.id, enabled: true, parameters: [{ id: "rate_mode", type: "number", value: 1 }] },
     { stage_id: flanger.id, enabled: true, parameters: [{ id: "mode", type: "number", value: 0 }] },
     { stage_id: phaser.id, enabled: true, parameters: [{ id: "tap_division", type: "number", value: 3 }] },
+    { stage_id: tremolo.id, enabled: true, parameters: [{ id: "division_index", type: "number", value: 0 }] },
     { stage_id: pickBurstStage.id, enabled: true, parameters: [] },
     { ...threeBandFirScene, enabled: true },
     { stage_id: vibrato.id, enabled: true, parameters: [{ id: "depth_ms", type: "number", value: 0 }] },
@@ -541,6 +550,8 @@ async function run() {
       rig => rig.scenes[0].overrides[1].parameters[0].value = 3,
       rig => rig.stages[7].parameters[2].value = 0.5,
       rig => rig.scenes[0].overrides[2].parameters[0].value = 0.5,
+      rig => rig.stages[9].parameters[2].value = 2.5,
+      rig => rig.scenes[0].overrides[4].parameters[0].value = 11,
       rig => rig.stages[8].parameters[7].value = 7,
       rig => rig.scenes[0].overrides[3].parameters[0].value = 14,
       rig => rig.stages.find(s => s.effect_id === "mice-distortion").parameters[0].value = -0.01,

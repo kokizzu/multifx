@@ -1032,7 +1032,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.workIndex = module._tf_chain_work_buffer(this.chain) >>> 2;
       this.outputIndex = module._tf_chain_output_buffer(this.chain) >>> 2;
       for (let i = 0; i < EFFECTS.length; i += 1) {
-        module._tf_chain_set_enabled(this.chain, i, this.enabled[i] ? 1 : 0);
+        // Tremolo reads Start Phase on the rising enable edge.
+        if (i !== BROWSER_PRESET_EFFECT_INDEX.tremolo)
+          module._tf_chain_set_enabled(this.chain, i, this.enabled[i] ? 1 : 0);
         if (!module._tf_chain_set_block_mix_percent(
           this.chain, i, this.blockMixPercentages[i],
         )) {
@@ -1321,6 +1323,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         Number(tremolo[9] ?? 0), Number(tremolo[10] ?? 0),
         Number(tremolo[11] ?? 50),
       );
+      const tremoloIndex = BROWSER_PRESET_EFFECT_INDEX.tremolo;
+      module._tf_chain_set_enabled(this.chain, tremoloIndex, this.enabled[tremoloIndex] ? 1 : 0);
       const harmonicTremolo = parameters.harmonicTremolo ||
         [3, 0.65, 700, 0, 0, 120, 1, 1, 10, 0];
       module._tf_chain_set_harmonic_tremolo(this.chain, ...harmonicTremolo);
@@ -3806,6 +3810,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     } else if (message.type === "apply-versioned-preset" && this.ready) {
       const requested = message.enabled;
       const stageParameters = message.stageParameters;
+      const tremoloIndex = BROWSER_PRESET_EFFECT_INDEX.tremolo;
       const hasOutputDsp = Object.prototype.hasOwnProperty.call(
         message, "outputDsp",
       );
@@ -4320,6 +4325,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       if (accepted) {
         for (let index = 0; index < EFFECTS.length; index += 1) {
           if (this.enabled[index] === requested[index]) continue;
+          // Defer the fixed, preallocated Tremolo stage until its new phase is loaded.
+          if (index === tremoloIndex) continue;
           if (this.module._tf_chain_set_enabled(
             this.chain, index, requested[index] ? 1 : 0,
           ) !== 1) {
@@ -4558,6 +4565,12 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       }
       if (accepted) {
         const numeric = numericStageControls(stageParameters);
+        if (numeric.tremolo) this.module._tf_chain_set_tremolo(this.chain, ...numeric.tremolo);
+        if (this.enabled[tremoloIndex] !== requested[tremoloIndex]) {
+          this.module._tf_chain_set_enabled(this.chain, tremoloIndex, Number(requested[tremoloIndex]));
+          this.enabled[tremoloIndex] = requested[tremoloIndex];
+          changedCount++;
+        }
         if (numeric.phaser) {
           const [rate, division, bpm, stereo, low, high, feedback, stages, mix, global, offset] = numeric.phaser;
           this.module._tf_chain_set_phaser(this.chain, rate, low, high, feedback, stages, mix,

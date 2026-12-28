@@ -1236,7 +1236,7 @@ bool is_numeric_stage(std::string_view id) {
     return id == "transparent-overdrive" || id == "mid-focused-overdrive" ||
            id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive" ||
            id == "three-band-parametric-eq" || id == "am-ring-mod" ||
-           id == "phaser" || id == "flanger" || id == "chorus" || id == "vibrato" ||
+           id == "tremolo" || id == "phaser" || id == "flanger" || id == "chorus" || id == "vibrato" ||
            id == "mice-distortion" || id == "treble-booster";
 }
 
@@ -1253,17 +1253,34 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
     const auto count = stage.parameters.size();
     const auto& id = stage.effect_id;
     if (stage.effect_version != 1U) return fail(error, "unsupported numeric stage version");
+    // Reject values that would be rounded by the browser on recall.
+    const auto control = [&](std::string_view key, double low, double high, double step) {
+        if (!in_range(key, low, high)) return false;
+        for (const auto& p : stage.parameters) {
+            if (p.id != key) continue;
+            const double ticks = (std::get<double>(p.value) - low) / step;
+            return std::abs(ticks - std::round(ticks)) < 1e-6;
+        }
+        return false;
+    };
+    if (id == "tremolo") {
+        if (count != 12U ||
+            !control("rate_hz", 0.05, 20, 0.05) ||
+            !control("depth", 0, 1, 0.01) ||
+            !control("waveform", 0, 2, 1) ||
+            !control("tempo_sync", 0, 1, 1) ||
+            !control("tempo_bpm", 30, 300, 1) ||
+            !control("division_index", 0, 10, 1) ||
+            !control("lfo_clip_percent", 0, 100, 1) ||
+            !control("duty_cycle_percent", 5, 95, 1) ||
+            !control("ducking_amount", 0, 1, 0.01) ||
+            !control("start_phase_degrees", 0, 360, 1) ||
+            !control("start_phase_on_engage", 0, 1, 1) ||
+            !control("shape_percent", 0, 100, 1))
+            return fail(error, "invalid Tremolo settings");
+        return true;
+    }
     if (id == "phaser") {
-        // Reject values that would be rounded by the browser on recall.
-        const auto control = [&](std::string_view key, double low, double high, double step) {
-            if (!in_range(key, low, high)) return false;
-            for (const auto& p : stage.parameters) {
-                if (p.id != key) continue;
-                const double ticks = (std::get<double>(p.value) - low) / step;
-                return std::abs(ticks - std::round(ticks)) < 1e-6;
-            }
-            return false;
-        };
         if (count != 11U ||
             !control("rate_hz", 0.05, 8, 0.05) ||
             !control("tap_division", -1, 13, 1) ||

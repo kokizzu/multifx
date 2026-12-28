@@ -18,6 +18,7 @@
 #include "tabletfx/effects/chorus.hpp"
 #include "tabletfx/effects/flanger.hpp"
 #include "tabletfx/effects/phaser.hpp"
+#include "tabletfx/effects/tremolo.hpp"
 #include "tabletfx/effects/vibrato.hpp"
 #include "tabletfx/effects/am_ring_mod.hpp"
 #include "tabletfx/effects/three_band_eq.hpp"
@@ -1151,6 +1152,32 @@ struct PresetGraphRuntime::Impl final {
                                      0.0, 1.0, parameters.mix, error)) return nullptr;
                 effect = std::make_unique<tabletfx::RoundFuzz>(
                     sample_rate_hz, parameters);
+            } else if (stage.effect_id == "tremolo") {
+                TremoloParameters pulse;
+                float waveform, sync, division, restart;
+                if (!parameter_value(stage, "rate_hz", 5, 0.05, 20, pulse.rate_hz, error) ||
+                    !parameter_value(stage, "depth", 0.5, 0, 1, pulse.depth, error) ||
+                    !parameter_value(stage, "waveform", 0, 0, 2, waveform, error) ||
+                    !parameter_value(stage, "tempo_sync", 0, 0, 1, sync, error) ||
+                    !parameter_value(stage, "tempo_bpm", 120, 30, 300, pulse.tempo_bpm, error) ||
+                    !parameter_value(stage, "division_index", 7, 0, 10, division, error) ||
+                    !parameter_value(stage, "lfo_clip_percent", 0, 0, 100, pulse.lfo_clip_percent, error) ||
+                    !parameter_value(stage, "duty_cycle_percent", 50, 5, 95, pulse.duty_cycle_percent, error) ||
+                    !parameter_value(stage, "ducking_amount", 0, 0, 1, pulse.ducking_amount, error) ||
+                    !parameter_value(stage, "start_phase_degrees", 0, 0, 360, pulse.start_phase_degrees, error) ||
+                    !parameter_value(stage, "start_phase_on_engage", 0, 0, 1, restart, error) ||
+                    !parameter_value(stage, "shape_percent", 50, 0, 100, pulse.shape_percent, error))
+                    return nullptr;
+                // Match the browser division values, including its rounded triplets.
+                constexpr float beats[] = {0.166667F, 0.25F, 0.333333F, 0.375F, 0.5F,
+                                           0.666667F, 0.75F, 1, 1.5F, 2, 4};
+                pulse.beats_per_cycle = beats[static_cast<std::size_t>(division)];
+                pulse.waveform = static_cast<TremoloWaveform>(waveform);
+                pulse.tempo_sync = sync != 0;
+                pulse.start_phase_on_engage = restart != 0;
+                auto tremolo = std::make_unique<Tremolo>(sample_rate_hz, pulse);
+                if (stage.enabled) tremolo->engage();
+                effect = std::move(tremolo);
             } else if (stage.effect_id == "phaser") {
                 PhaserParameters phase;
                 float division, stereo, stages, global;

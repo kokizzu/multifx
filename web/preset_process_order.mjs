@@ -9,6 +9,7 @@ export const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
   "high-gain-distortion": 12,
   "round-fuzz": 13,
   "soft-drive": 14,
+  tremolo: 15,
   chorus: 16,
   flanger: 17,
   phaser: 18,
@@ -43,6 +44,7 @@ export const NUMERIC_KEYS = Object.freeze({
   "am-ring-mod": "amRingMod",
   "mice-distortion": "miceDistortion",
   "treble-booster": "trebleBooster",
+  tremolo: "tremolo",
   chorus: "chorus",
   flanger: "flanger",
   phaser: "phaser",
@@ -52,6 +54,20 @@ export const NUMERIC_KEYS = Object.freeze({
 
 // Insertion order is the control and WASM setter order.
 export const NUMERIC_SCHEMAS = Object.freeze({
+  tremolo: {
+    rate_hz: { ...numeric(0.05, 20, 5), step: 0.05 },
+    depth: { ...numeric(0, 1, 0.5), step: 0.01 },
+    waveform: { ...numeric(0, 2, 0), step: 1 },
+    tempo_sync: { ...numeric(0, 1, 0), step: 1 },
+    tempo_bpm: { ...numeric(30, 300, 120), step: 1 },
+    division_index: { ...numeric(0, 10, 7), step: 1 },
+    lfo_clip_percent: { ...numeric(0, 100, 0), step: 1 },
+    duty_cycle_percent: { ...numeric(5, 95, 50), step: 1 },
+    ducking_amount: { ...numeric(0, 1, 0), step: 0.01 },
+    start_phase_degrees: { ...numeric(0, 360, 0), step: 1 },
+    start_phase_on_engage: { ...numeric(0, 1, 0), step: 1 },
+    shape_percent: { ...numeric(0, 100, 50), step: 1 },
+  },
   phaser: {
     rate_hz: { ...numeric(0.05, 8, 0.5), step: 0.05 },
     tap_division: { ...numeric(-1, 13, -1), step: 1 },
@@ -154,13 +170,13 @@ export function validNumericStage(id, values) {
   if (!Object.hasOwn(NUMERIC_SCHEMAS, id) || !values ||
       typeof values !== "object" || Array.isArray(values)) return false;
   const schema = NUMERIC_SCHEMAS[id];
-  if (id === "phaser") {
+  if (id === "phaser" || id === "tremolo") {
     for (const [key, spec] of Object.entries(schema)) {
       if (!Number.isFinite(values[key])) return false;
       const ticks = (values[key] - spec.minimum) / spec.step;
       if (Math.abs(ticks - Math.round(ticks)) >= 1e-6) return false;
     }
-    if (values.minimum_hz > values.maximum_hz) return false;
+    if (id === "phaser" && values.minimum_hz > values.maximum_hz) return false;
   }
   if (id === "flanger" && (![values.mode, values.feedback_polarity, values.tap_division,
       values.global_mix_enabled, values.auto_depth, values.lfo_waveform,
@@ -182,10 +198,16 @@ export function checkNumericStage(stage, overrides = []) {
     throw new Error("Invalid numeric preset settings for " + stage.effect_id);
 }
 
+// Stable preset order, from sixteenth triplet to whole note.
+export const TREMOLO_BEATS = Object.freeze([
+  0.166667, 0.25, 0.333333, 0.375, 0.5, 0.666667, 0.75, 1, 1.5, 2, 4,
+]);
+
 export function numericStageControls(parameters) {
   const controls = {};
   for (const [id, key] of Object.entries(NUMERIC_KEYS)) {
     if (parameters[id]) controls[key] = Object.keys(NUMERIC_SCHEMAS[id]).map(k => parameters[id][k]);
+    if (id === "tremolo" && parameters[id]) controls[key][5] = TREMOLO_BEATS[parameters[id].division_index];
   }
   return controls;
 }

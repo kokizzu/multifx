@@ -15,6 +15,7 @@
 #include "tabletfx/effects/chorus.hpp"
 #include "tabletfx/effects/flanger.hpp"
 #include "tabletfx/effects/phaser.hpp"
+#include "tabletfx/effects/tremolo.hpp"
 #include "tabletfx/effects/vibrato.hpp"
 #include "tabletfx/effects/am_ring_mod.hpp"
 #include "tabletfx/effects/three_band_eq.hpp"
@@ -326,6 +327,30 @@ void check_drive_preset(Stage base, Parameter edit, Drive reference) {
 }
 
 void test_drive_presets() {
+    tabletfx::TremoloParameters pulse;
+    pulse.rate_hz = 4.25F;
+    pulse.depth = 0.6F;
+    pulse.waveform = tabletfx::TremoloWaveform::Square;
+    pulse.tempo_sync = true;
+    pulse.tempo_bpm = 150;
+    pulse.beats_per_cycle = 0.25F;
+    pulse.lfo_clip_percent = 15;
+    pulse.duty_cycle_percent = 40;
+    pulse.ducking_amount = 0.3F;
+    pulse.start_phase_degrees = 180;
+    pulse.start_phase_on_engage = true;
+    pulse.shape_percent = 65;
+    tabletfx::Tremolo engaged(48000.0F, pulse);
+    engaged.engage();
+    check_drive_preset(stage("stage.drive", "tremolo", false, {
+        number("rate_hz", 4.25), number("depth", 0.6),
+        number("waveform", 0), number("tempo_sync", 1),
+        number("tempo_bpm", 150), number("division_index", 1),
+        number("lfo_clip_percent", 15), number("duty_cycle_percent", 40),
+        number("ducking_amount", 0.3), number("start_phase_degrees", 180),
+        number("start_phase_on_engage", 1), number("shape_percent", 65)}),
+        number("waveform", 2), engaged);
+
     tabletfx::PhaserParameters phase;
     phase.rate_hz = 1.25F;
     phase.tempo_sync = true;

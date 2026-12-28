@@ -4165,6 +4165,10 @@ browser/native comparisons; and `make windows-cross-build` compiled all 87
 MinGW targets. Listening and physical device checks remain manual. No Line 6 or
 Z.Vex algorithm, settings, or sound parity is claimed.
 
+## Tremolo preset recall
+
+Chrome stereo DI playback continued through bypass and recall, each with 40 nonzero 128-frame blocks. The old enable order used 270° instead of the incoming 90° and failed at 12% of the first cycle. Both channels now match dry bypass and the expected 10 Hz square pulse away from transitions within 1e-5. Native scene entry matched a separately engaged processor without callback allocations. The existing square 50% duty profile measured 0.028% p95 at 48 kHz and 128 B state with zero fixed latency. That benchmark excludes switching and differs from the 40% duty recall test.
+
 ## Phaser preset recall
 
 The Chrome stereo guitar test checked 40 nonzero 128-frame blocks around each of two recalls, with no source or worklet restart. After 2,048 frames, the fixed 900 Hz preset matched a six-stage all-pass reference within 1e-5 on both channels at −0.25 feedback and 55% effective mix. Native free and synced scenes matched the standalone processor without callback allocations. Recall reuses the existing Phaser with zero fixed delay. The earlier default stereo benchmark measured 0.141% p95 at 48 kHz and 296 B native state, excluding switching.

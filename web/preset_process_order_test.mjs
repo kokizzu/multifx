@@ -9,6 +9,14 @@ import {
 test("presets fit eighteen stages and reject out-of-range numeric controls", () => {
   const effects = Object.values(BROWSER_PRESET_EFFECT_INDEX);
   assert.equal(BROWSER_PRESET_EFFECT_INDEX["three-band-parametric-eq"], 20);
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX.tremolo, 15);
+  const tremolo = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS.tremolo).map(([k, s]) => [k, s.defaultValue]));
+  assert.deepEqual(Object.values(tremolo), [5, 0.5, 0, 0, 120, 7, 0, 50, 0, 0, 0, 50]);
+  for (const edit of [{ waveform: 0.5 }, { tempo_sync: 0.5 }, { division_index: 0.4 },
+    { start_phase_on_engage: 0.01 }, { depth: 0.123 }, { duty_cycle_percent: 4 }])
+    assert.ok(!validNumericStage("tremolo", { ...tremolo, ...edit }));
+  for (let division_index = 0; division_index <= 10; division_index++)
+    assert.ok(validNumericStage("tremolo", { ...tremolo, division_index }));
   assert.equal(BROWSER_PRESET_EFFECT_INDEX.phaser, 18);
   const phaser = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS.phaser).map(([k, s]) => [k, s.defaultValue]));
   assert.deepEqual(Object.values(phaser), [0.5, -1, 120, 1, 250, 1600, 0.2, 4, 0.5, 0, 0]);

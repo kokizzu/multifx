@@ -1,4 +1,4 @@
-import { PRESET_STAGE_LIMIT, NUMERIC_SCHEMAS, NUMERIC_KEYS, DRIVE_KEYS, checkNumericStage, numericStageControls } from "./preset_process_order.mjs";
+import { PRESET_STAGE_LIMIT, NUMERIC_SCHEMAS, NUMERIC_KEYS, DRIVE_KEYS, checkNumericStage, numericStageControls, TREMOLO_BEATS } from "./preset_process_order.mjs";
 import { decodeAiff, decodePcmWave, decodeCabinetIrWave } from "./wav_decoder.js";
 import { validDriveScene } from "./scene_drives.mjs";
 import { connectSceneShare } from "./scene_share.js";
@@ -791,7 +791,7 @@ const DEFAULT_PARAMETERS = {
   limiter: [-1, 80],
   wah: [0.5, 350, 2200, 4, 0],
   envelopeWah: [0.5, 350, 2200, 4, 0, 5, 80, 5, 0, 1, 0],
-  tremolo: [5, 0.5, 0, 0, 120, 1, 0, 50, 0, 0, 0],
+  tremolo: [5, 0.5, 0, 0, 120, 1, 0, 50, 0, 0, 0, 50],
   harmonicTremolo: [3, 0.65, 700, 0, 0, 120, 1, 1, 10, 0],
   stereoHarmonicTremolo: [3, 0.55, 800, 0.7, 0.65, 10],
   ratchet: [0.125, 0.5, 1, 0],
@@ -13682,7 +13682,9 @@ function browserPresetEditableSnapshot(includeLiveControllers = false) {
         : key === "flanger" ? flangerPresetControls()
         : key === "chorus" ? chorusPresetControls()
         : key === "drive" ? [DEFAULT_PARAMETERS.drive] : DEFAULT_PARAMETERS[key];
-      return [id, Object.fromEntries(Object.keys(NUMERIC_SCHEMAS[id]).map((k, i) => [k, values[i]]))];
+      const settings = Object.fromEntries(Object.keys(NUMERIC_SCHEMAS[id]).map((k, i) => [k, values[i]]));
+      if (id === "tremolo") settings.division_index = TREMOLO_BEATS.indexOf(values[5]);
+      return [id, settings];
     })),
     delay: scene.parameters[STANDARD_DELAY_SCENE_EFFECT_ID],
     [GRUNT_BOOST_SCENE_EFFECT_ID]: scene.parameters[GRUNT_BOOST_SCENE_EFFECT_ID],
@@ -14804,6 +14806,7 @@ function commitBrowserPresetState(state) {
   if (numeric.chorus) restoreChorusPreset(numeric.chorus);
   if (numeric.flanger) restoreFlangerPreset(numeric.flanger);
   if (numeric.phaser) restorePhaserPreset(numeric.phaser);
+  if (numeric.tremolo) restoreTremoloPreset(numeric.tremolo);
   if (numeric.amRingMod) {
     amRingModControls.forEach((control, i) => {
       control.value = String(numeric.amRingMod[i]);
@@ -27596,7 +27599,21 @@ function refreshTremoloTiming() {
 }
 refreshTremoloTiming();
 
-function updateTremolo() {
+function restoreTremoloPreset(values) {
+  [tremoloRate, tremoloDepth, tremoloWaveform, tremoloSync, tremoloBpm, tremoloDivision,
+    tremoloLfoClip, tremoloDuty, tremoloDucking, tremoloStartPhase, tremoloStartPhaseOnEngage,
+    tremoloShape].forEach((control, i) => {
+    if (control === tremoloWaveform) control.value = ["sine", "triangle", "square"][values[i]];
+    else if (control === tremoloSync) control.value = values[i] ? "on" : "off";
+    else if (control === tremoloStartPhaseOnEngage) control.checked = !!values[i];
+    else control.value = String(values[i] * (control === tremoloDucking ? 100 : 1));
+    const field = activeRigExactValueControls.get(control);
+    if (field) syncActiveRigExactValueEditor(control, field);
+  });
+  updateTremolo(false);
+}
+
+function updateTremolo(post = true) {
   refreshTremoloTiming();
   const waveform = { sine: 0, triangle: 1, square: 2 }[tremoloWaveform.value] ?? 0;
   const values = [
@@ -27630,7 +27647,7 @@ function updateTremolo() {
   const hideSquareShape = waveform === 2;
   tremoloShape.disabled = hideSquareShape;
   tremoloShape.closest("label")?.toggleAttribute("hidden", hideSquareShape);
-  if (workletNode) workletNode.port.postMessage({ type: "tremolo", value: values });
+  if (post && workletNode) workletNode.port.postMessage({ type: "tremolo", value: values });
 }
 
 for (const control of [tremoloRate, tremoloDepth, tremoloWaveform,
@@ -90421,25 +90438,29 @@ async function runCaptureRigReview() {
     rigEarlier.click();
     await rigChangeTask;
     document.getElementById("rig-editor-close").click();
-    toggle(15);
+    const omitted = [23, 24, 32, 34, 35, 36].find(index => !rigPresetIds.has(index));
+    if (omitted === undefined) throw new Error("Select an unsupported block for the omission check");
+    const omittedName = effectsList.querySelector('[data-effect="' + omitted + '"]')
+      .closest(".effect-row").querySelector(".effect-name").textContent.split(" · ")[0].trim();
+    toggle(omitted);
     const opened = new Promise(resolve => panel.addEventListener("toggle", resolve, { once: true }));
     panel.querySelector("summary").click();
     await opened;
     name.value = "Boost first";
-    if (!save.disabled || !panel.textContent.toLowerCase().includes("tremolo"))
+    if (!save.disabled || !panel.textContent.includes(omittedName))
       throw new Error("Missing omitted block warning " + panel.textContent.slice(-260));
     check.click();
-    toggle(15);
-    toggle(15);
+    toggle(omitted);
+    toggle(omitted);
     if (check.checked || !save.disabled) throw new Error("Stale partial save approval");
     check.click();
     const bypass = id => activeRigEffects.querySelector('[data-bypass-effect="' + id + '"]').click();
     const enable = id => rigBypassedList.querySelector('[data-resume-block="' + id + '"]').click();
-    bypass(15);
+    bypass(omitted);
     if (check.checked || !save.disabled ||
-        !document.getElementById("rig-save-excluded").textContent.includes("Tremolo (Bypassed)"))
+        !document.getElementById("rig-save-excluded").textContent.includes(omittedName + " (Bypassed)"))
       throw new Error("Unsupported bypass was silently dropped");
-    enable(15);
+    enable(omitted);
     check.click();
     bypass(9);
     if (check.checked || !save.disabled) throw new Error("Bypass retained stale approval");
@@ -90512,13 +90533,13 @@ async function runCaptureRigReview() {
         const preset = parseBrowserPresetDocument(JSON.stringify(record.preset));
         const state = resolveBrowserPresetState(preset, "", enabledEffects());
         if (preset.name !== name.value || state.stageOrder.join() !== "9,6" ||
-            state.stageParameters["clean-boost"].gain_db !== 8 || state.enabled[15])
+            state.stageParameters["clean-boost"].gain_db !== 8 || state.enabled[omitted])
           throw new Error("Saved rig lost order, gain or exclusion");
       } finally {
         db.close();
       }
       await stopBrowserSmokePlaybackAndWait();
-      toggle(15);
+      toggle(omitted);
       if (!check.parentElement.hidden || save.disabled) throw new Error("Obsolete omission notice");
       const all = Object.values(BROWSER_PRESET_EFFECT_INDEX);
       for (const stages of [all.slice(0, PRESET_STAGE_LIMIT), all.slice(-PRESET_STAGE_LIMIT)]) {
@@ -94046,6 +94067,11 @@ async function runTremoloRigReview() {
     enter(tremoloDepth, "60");
     const expected = "4.25,0.6,2,1,150,0.25,15,40,0,90,1,65";
     if (DEFAULT_PARAMETERS.tremolo.join() !== expected) throw new Error("Tremolo settings diverged.");
+    rigSave.open = true;
+    const ids = updateRigSave();
+    if (ids.join() !== "15") throw new Error("Tremolo missing from Save rig");
+    const pulse = captureRigPreset("Square pulse", ids);
+    rigSave.open = false;
     if (live) {
       const start = (await applied).offset + 4096;
       const period = Math.round(audioContext.sampleRate / 10);
@@ -94068,7 +94094,54 @@ async function runTremoloRigReview() {
         if (high + low < 2.9 * period || Math.abs(high / (high + low) - 0.4) > 0.01 ||
             edges < 5 || edges > 7) throw new Error(`Tremolo pulse mismatch ${high}/${low}, ${edges} edges`);
       }
-    } else if (params.has("sine")) {
+    }
+    choose(tremoloSync, "off");
+    page("wave");
+    choose(tremoloWaveform, "triangle");
+    page("response");
+    enter(tremoloStartPhase, "270");
+    enter(tremoloDucking, "30");
+    page("timing");
+    const bypassed = captureRigPreset("Bypassed triangle", ids);
+    bypassed.stages[0].enabled = false;
+    const recall = async preset => {
+      stageBrowserPresetDocument(preset, "", true);
+      const ack = await applyBrowserPresetSelection();
+      if (!ack?.accepted) throw new Error("Tremolo recall rejected");
+      if (!live) return;
+      const offset = ack.captureSampleCount;
+      if (!Number.isInteger(offset) || offset < 2048 || offset % 256) throw new Error("Missing Tremolo recall boundary");
+      await waitForCapture(counts, offset + 8192);
+      await waitForCapture(inputCounts, offset + 8192);
+      for (let i = offset - 2048; i < offset + 8192; i += 256) {
+        let energy = 0;
+        for (let j = i; j < i + 256; j++) energy += samples[j] ** 2;
+        if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Gap across Tremolo recall");
+      }
+      return offset;
+    };
+    const dryStart = await recall(bypassed);
+    if (box.checked || tremoloSync.value !== "off" || tremoloDucking.value !== "30")
+      throw new Error("Bypassed Tremolo recall failed");
+    const start = await recall(pulse);
+    if (!box.checked || DEFAULT_PARAMETERS.tremolo.join() !== expected ||
+        !tremoloTiming.textContent.includes("10.00 Hz")) throw new Error("Square pulse recall failed");
+    if (live) {
+      for (let i = dryStart + 4096; i < dryStart + 8192; i++)
+        if (!(Math.abs(samples[i] - dry[i]) < 1e-5)) throw new Error("Tremolo bypass mismatch");
+      // 90 degrees starts 25% into a 40% pulse. Stay clear of the fade and the edge.
+      const period = audioContext.sampleRate / 10;
+      for (let i = 0; i < 8192; i++) {
+        const progress = Math.floor(i / 2) / period;
+        if (progress < 0.12 || Math.abs(progress - 0.15) < 0.002 ||
+            Math.abs(progress - 0.75) < 0.002) continue;
+        const gain = progress < 0.15 || progress >= 0.75 ? 1 : 0.4;
+        if (!(Math.abs(samples[start + i] - dry[start + i] * gain) < 1e-5))
+          throw new Error("Tremolo used the wrong start phase at " + progress);
+      }
+    }
+    activeRigEffects.querySelector('[data-focus-effect="15"]').click();
+    if (params.has("sine")) {
       page("wave");
       choose(tremoloWaveform, "sine");
     } else if (params.has("wave")) page("wave");
@@ -94568,7 +94641,7 @@ async function runCatalogPresetReview() {
       throw new Error("Returning to rig lost focus or matching blocks");
     document.querySelector(".catalog-jump").click();
     await new Promise(resolve => requestAnimationFrame(resolve));
-    search("tremolo");
+    search("no such effect");
     if (visible().length || effectsEmpty.hidden || !reset.offsetWidth) throw new Error("Empty search recovery missing");
     reset.click();
     if (filter.checked || effectSearch.value || effectCategoryFilter.value !== "all" ||
@@ -94577,7 +94650,7 @@ async function runCatalogPresetReview() {
     filter.click();
     const review = new URLSearchParams(location.search);
     if (review.has("empty")) {
-      search("tremolo");
+      search("no such effect");
       effectSearch.focus();
       effectSearch.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
       if (document.activeElement !== effectSearch) throw new Error("Empty search stole focus");
