@@ -16363,6 +16363,7 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="107"]') ? "#uvibe-editor" :
     row?.querySelector('input[data-effect="108"]') ? "#osc4-editor" :
     row?.querySelector('input[data-effect="109"]') ? "#pdet-editor" :
+    row?.querySelector('input[data-effect="110"]') ? "#heel-editor" :
     row?.querySelector('input[data-effect="103"]') ? "#eq5-editor" :
     row?.querySelector('input[data-effect="66"]') ? "#tentap-editor" :
     row?.querySelector('input[data-effect="67"]') ? "#autopan-editor" :
@@ -26904,9 +26905,20 @@ for (const control of polyDetuneControls) {
 }
 updatePolyDetune();
 
-function updatePedalDetune() {
+const heelPositions = document.querySelectorAll("[data-heel-position]");
+for (const button of heelPositions) {
+  button.addEventListener("click", () => {
+    const position = pedalDetuneControls[1];
+    position.value = String(Number(button.dataset.heelPosition) / 100);
+    position.dispatchEvent(new Event("input", { bubbles: true }));
+    position.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+}
+
+function updatePedalDetune(event) {
   const values = pedalDetuneControls.map((control) => Number(control.value));
   values[0] = values[0] >= 0.5 ? 1 : 0;
+  const changed = values.some((v, i) => v !== DEFAULT_PARAMETERS.pedalDetune[i]);
   DEFAULT_PARAMETERS.pedalDetune = values;
   const formatters = [
     (value) => value === 1 ? "Deep" : "Shallow",
@@ -26915,7 +26927,14 @@ function updatePedalDetune() {
   pedalDetuneControls.forEach((control, index) => {
     control.parentElement.querySelector("output").value = formatters[index](values[index]);
   });
-  if (workletNode) {
+  const wet = Math.round(values[1] * 100);
+  for (const button of heelPositions) {
+    button.setAttribute("aria-pressed", String(Number(button.dataset.heelPosition) === wet));
+  }
+  const depth = values[0] ? "Deep · 1.40 ms" : "Shallow · 0.35 ms";
+  document.querySelector("#heel-depth").textContent = depth + " depth";
+  document.querySelector("#heel-blend").textContent = `${100 - wet}% dry / ${wet}% wet`;
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "pedal-detune", value: values });
   }
 }
@@ -84677,6 +84696,74 @@ async function runPdetRigReview() {
   }
 }
 
+async function runHeelRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const [mode, position] = pedalDetuneControls;
+    const box = effectsList.querySelector('[data-category="pitch"] input[data-effect="110"]');
+    if (!box || box.checked || DEFAULT_PARAMETERS.pedalDetune.join() !== "0,0.5") throw new Error("Pedal Detune defaults.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="110"]').click();
+    if (!rigEditor.contains(mode) || document.activeElement !== mode) throw new Error("Missing inline Pedal Detune.");
+    const review = await startIsolatedRigReview(box);
+    const { live, params, enter, field } = review;
+    const exact = field(position);
+    const status = rigEditor.querySelector("#heel-status");
+    const buttons = [...rigEditor.querySelectorAll("[data-heel-position]")];
+    const check = percent => {
+      if (exact.value !== String(percent) || Number(position.value) !== percent / 100 ||
+          buttons.length !== 3 || buttons.some((button, i) => button.offsetHeight < 44 ||
+            button.getAttribute("aria-pressed") !== String(i * 50 === percent)) ||
+          !status.textContent.includes(percent + "% wet") || rigEditor.scrollWidth > rigEditor.clientWidth + 1) {
+        throw new Error("Position mismatch " + percent);
+      }
+    };
+    check(50);
+    const { metrics } = await checkRigDryMix(review, 110, position, "heel-edit", "0,0.5", 1);
+    check(0);
+    enter(position, "37");
+    check(37);
+    buttons[1].click();
+    check(50);
+    mode.value = "1";
+    mode.dispatchEvent(new Event("change", { bubbles: true }));
+    if (!status.textContent.includes("Deep") || !status.textContent.includes("1.40 ms")) throw new Error("Depth display.");
+    const applied = live ? waitForWorkletState("heel-edit", 1) : null;
+    buttons[2].click();
+    check(100);
+    const expected = "1,1";
+    if (DEFAULT_PARAMETERS.pedalDetune.join() !== expected) throw new Error("Toe settings.");
+    await checkRigRepeats(review, applied, metrics, 110, expected);
+    const heel = live ? waitForWorkletState("heel-edit", 0) : null;
+    buttons[0].click();
+    check(0);
+    if (live) {
+      const { offset } = await heel;
+      await waitForCapture(review.counts, offset + 8192);
+      await waitForCapture(review.inputCounts, offset + 8192);
+      let error = 0;
+      for (let i = offset + 2048; i < offset + 8192; i++) {
+        error = Math.max(error, Math.abs(review.samples[i] - review.dry[i]));
+      }
+      if (error !== 0) throw new Error("Heel return " + error);
+      buttons[1].click();
+      await waitForCapture(review.counts, offset + 16384);
+      Object.assign(metrics, { error, bypass: await checkRigLiveBypass(review, 110) });
+    } else if (params.has("toe")) buttons[2].click();
+    else if (params.has("mid")) {
+      mode.value = "0";
+      mode.dispatchEvent(new Event("change", { bubbles: true }));
+      buttons[1].click();
+    } else if (params.has("custom")) enter(position, "37");
+    await finishRigAudioReview(review, applied, expected, 110, [exact], true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -90560,6 +90647,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-heel") {
+  void runHeelRigReview();
 } else if (selftestMode === "rig-pdet") {
   void runPdetRigReview();
 } else if (selftestMode === "rig-osc4") {

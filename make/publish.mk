@@ -582,7 +582,7 @@ inspect-web-effect-path:
 .PHONY: test-convolution-reverb
 .PHONY: test-fender-pedal-detune web-test-fender-pedal-detune
 test-fender-pedal-detune:
-	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_pedal_detune_tests
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_pedal_detune_tests --test-filter '^tabletfx_pedal_detune_tests$$' --verbose
 
 web-test-fender-pedal-detune: web-build
 	$(PYTHON) scripts/web.py test-fender-pedal-detune

@@ -97,6 +97,14 @@ void test_position_blend_and_modes() {
     const auto shallow = render_mode(tabletfx::PedalDetuneMode::Shallow);
     const auto deep = render_mode(tabletfx::PedalDetuneMode::Deep);
     const auto muted = render_mode(tabletfx::PedalDetuneMode::Deep, 0.0F);
+    for (const float position : {0.37F, 0.5F}) {
+        const auto blend = render_mode(tabletfx::PedalDetuneMode::Deep, position);
+        for (std::size_t i = 0; i < blend.size(); ++i) {
+            const float expected = (1.0F - position) * muted[i] + position * deep[i];
+            require(std::abs(blend[i] - expected) < 1.0e-6F,
+                    "POSITION did not match the displayed dry/wet blend");
+        }
+    }
     require(squared_difference(shallow, muted, 128U) > 0.01,
             "full POSITION did not blend in the Shallow detuned signal");
     require(squared_difference(deep, muted, 128U) > 0.01,

@@ -4712,13 +4712,22 @@
           <p class="hint">The Stadium catalogue lists Poly Detune as a mono effect first appearing in Stadium 1.0, but its current manual does not provide a parameter table or numeric defaults. This project implementation is a short modulated-delay widener: it processes the whole waveform without note tracking, and is not a static pitch shifter or Line 6 DSP/sound match. All settings below are project choices.</p>
         </details>
       </div>
-      <div class="effect-parameter-group" aria-label="Pedal Detune controls">
-        <h3>Fender Tone Master Pro Pedal Detune · project-authored interpretation</h3>
-        <p class="hint">The Tone Master Pro <a href="https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf" target="_blank" rel="noreferrer">Model Guide v1.1.100 / Rev. A, p. 68</a> documents a SHALLOW/DEEP mode switch and POSITION blend, but no numeric values or DSP topology. Here POSITION blends the dry sound with the existing modulated micro-delay core; Shallow/Deep map to project-authored 0.35/1.4 ms modulation depths. It does not track notes, and is not Fender DSP or sound parity. Dry audio is immediate; the wet path uses about 5 ms of micro-delay.</p>
+      <div id="heel-editor" class="effect-parameter-group paged-editor" aria-label="Pedal Detune controls">
+        <h3>Pedal Detune</h3>
+        <p id="heel-status" role="status"><span id="heel-depth"></span> <span id="heel-blend"></span></p>
         <div class="gain-controls">
           <label class="mix-control" for="pedal-detune-mode"><span>Mode</span><output id="pedal-detune-mode-value" for="pedal-detune-mode">Shallow</output><select id="pedal-detune-mode"><option value="0" selected>Shallow</option><option value="1">Deep</option></select></label>
-          <label class="mix-control" for="pedal-detune-position"><span>POSITION</span><output id="pedal-detune-position-value" for="pedal-detune-position">50%</output><input id="pedal-detune-position" type="range" min="0" max="1" step="0.01" value="0.5"></label>
+          <label class="mix-control" for="pedal-detune-position"><span>Position</span><output id="pedal-detune-position-value" for="pedal-detune-position">50%</output><input id="pedal-detune-position" data-exact-scale="100" type="range" min="0" max="1" step="0.01" value="0.5"></label>
         </div>
+        <div class="heel-positions" role="group" aria-label="Pedal position shortcuts">
+          <button type="button" data-heel-position="0">Heel</button>
+          <button type="button" data-heel-position="50">Half</button>
+          <button type="button" data-heel-position="100">Toe</button>
+        </div>
+        <p class="hint">Heel passes your guitar through. Toe plays only the detuned signal. Deep increases the delay sweep.</p>
+        <details><summary>Tone Master Pro reference</summary>
+          <p class="hint">The Tone Master Pro <a href="https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf" target="_blank" rel="noreferrer">Model Guide v1.1.100 / Rev. A, p. 68</a> documents a SHALLOW/DEEP mode switch and POSITION blend, but no numeric values or DSP topology. Here POSITION blends the dry sound with the existing modulated micro-delay core; Shallow/Deep map to project-authored 0.35/1.4 ms modulation depths. It does not track notes, and is not Fender DSP or sound parity. Dry audio is immediate; the wet path uses about 5 ms of micro-delay.</p>
+        </details>
       </div>
       <div id="tri-editor" class="effect-parameter-group paged-editor" aria-label="Three-Voice Tracked Synth controls">
         <h3>Three-Voice Tracked Synth</h3>
