@@ -374,6 +374,10 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 #rig-editor { margin-top: 12px; scroll-margin-top: 64px; border-top: 1px solid #315448; }
 .rig-editor-actions { display: flex; justify-content: space-between; gap: 6px; padding: 8px 0; }
 .rig-editor-actions button { min-height: 44px; }
+@media (max-width: 480px) {
+  .rig-editor-actions { flex-wrap: wrap; }
+  .rig-editor-actions button { flex: 1 0 auto; padding: 0 6px; }
+}
 #rig-editor > .effect-parameter-group { margin: 0; padding: 8px 0 0; border: none; }
 #rig-editor > .effect-parameter-group h3 { color: #8fe2cb; }
 #rig-editor .mix-control { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
@@ -385,7 +389,7 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .rig-change-tool p { margin: 5px 0 0; color: #92a0b2; font-size: 0.7rem; line-height: 1.45; }
 .rig-change-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
 .rig-change-controls label { display: grid; gap: 6px; min-width: 0; color: #aab7c7; font-size: 0.71rem; font-weight: 650; }
-.rig-change-controls select { box-sizing: border-box; width: 100%; min-width: 0; min-height: 40px; padding: 8px 10px; border: 1px solid #344354; border-radius: 8px; background: #111821; color: #e7edf4; font: inherit; }
+.rig-change-controls select { box-sizing: border-box; width: 100%; min-width: 0; min-height: 44px; padding: 8px 10px; border: 1px solid #344354; border-radius: 8px; background: #111821; color: #e7edf4; font: inherit; }
 .rig-change-controls select:focus-visible, .rig-change-actions .button:focus-visible { outline: 2px solid #6ad7bd; outline-offset: 2px; }
 .rig-change-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .rig-change-status { min-height: 1.2em; color: #9daabc; font-size: 0.7rem; line-height: 1.45; }

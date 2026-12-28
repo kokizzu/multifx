@@ -1347,6 +1347,7 @@ const effectsEmpty = document.querySelector("#effects-empty");
 if (effectCatalog && effectsEmpty) effectCatalog.append(effectsEmpty);
 const rigChangeSource = document.querySelector("#rig-change-source");
 const rigChangeTarget = document.querySelector("#rig-change-target");
+const rigEditorReplace = document.getElementById("rig-editor-replace");
 const rigChangePreviewButton = document.querySelector("#rig-change-preview");
 const rigChangeKeepButton = document.querySelector("#rig-change-keep");
 const rigChangeCancelButton = document.querySelector("#rig-change-cancel");
@@ -16128,6 +16129,7 @@ function updateRigChangeControls(enabledRows) {
   rigChangeSource.disabled = rigChangeBusy || rigChangePreview !== null ||
     enabledRows.length === 0;
   rigChangeTarget.disabled = rigChangeBusy || rigChangePreview !== null;
+  rigEditorReplace.disabled = rigChangeTarget.disabled;
   rigChangePreviewButton.disabled = rigChangeBusy || rigChangePreview !== null ||
     targetIndex === null || !validSource || candidateAlreadyEnabled ||
     targetIndex === sourceIndex;
@@ -16917,6 +16919,17 @@ rigEditor.addEventListener("keydown", event => {
     returnToRig();
   }
 });
+function focusRigAction(target) {
+  target?.focus({ preventScroll: true });
+  target?.scrollIntoView({ block: "center", behavior: "instant" });
+}
+rigEditorReplace.addEventListener("click", () => {
+  if (activeRigSelectedEffectIndex === null || rigChangeBusy || rigChangePreview) return;
+  rigChangeSource.value = String(activeRigSelectedEffectIndex);
+  rigChangeTarget.value = "";
+  rigChangeSource.dispatchEvent(new Event("change", { bubbles: true }));
+  focusRigAction(rigChangeTarget);
+});
 rigEditorBypass.addEventListener("click", () => {
   activeRigEffects.querySelector(`[data-bypass-effect="${activeRigSelectedEffectIndex}"]`)?.click();
 });
@@ -17172,22 +17185,41 @@ activeRigEffects?.addEventListener("click", (event) => {
   }
   focusTarget?.focus({ preventScroll: true });
 });
-rigChangeSource?.addEventListener("change", () => {
+function updateRigChangeSelection() {
   updateRigChangeControls(rigChangeEffectRows()
     .filter((item) => item.checkbox.checked).map((item) => item.row));
-});
-rigChangeTarget?.addEventListener("change", () => {
-  updateRigChangeControls(rigChangeEffectRows()
-    .filter((item) => item.checkbox.checked).map((item) => item.row));
-});
+  const source = rigChangeSource.selectedOptions[0]?.textContent;
+  if (!rigChangePreviewButton.disabled) {
+    setRigChangeStatus("rig.change.status.audition", { target: rigChangeTarget.selectedOptions[0].textContent });
+  } else if (rigChangeSource.value) {
+    setRigChangeStatus("rig.change.status.chooseReplacement", { source });
+  } else {
+    setRigChangeStatus("rig.change.status.ready");
+  }
+}
+rigChangeSource?.addEventListener("change", updateRigChangeSelection);
+rigChangeTarget?.addEventListener("change", updateRigChangeSelection);
 rigChangePreviewButton?.addEventListener("click", () => {
-  rigChangeTask = previewSelectedRigChange();
+  rigChangeTask = previewSelectedRigChange().then(response => {
+    focusRigAction(response?.accepted ? rigChangeKeepButton : rigChangeTarget);
+    return response;
+  });
 });
+async function finishRigChangeAndFocus(keep) {
+  const preview = rigChangePreview;
+  const response = await finishRigChangePreview(keep);
+  if (response?.accepted) {
+    const index = keep ? preview.targetIndex : preview.sourceIndex;
+    focusRigAction(index === null ? rigChangeTarget :
+      activeRigEffects.querySelector('[data-focus-effect="' + index + '"]'));
+  }
+  return response;
+}
 rigChangeKeepButton?.addEventListener("click", () => {
-  rigChangeTask = finishRigChangePreview(true);
+  rigChangeTask = finishRigChangeAndFocus(true);
 });
 rigChangeCancelButton?.addEventListener("click", () => {
-  rigChangeTask = finishRigChangePreview(false);
+  rigChangeTask = finishRigChangeAndFocus(false);
 });
 window.addEventListener(LIVE_LOCALE_CHANGE_EVENT, () => {
   setRigChangeStatus(rigChangeStatusKey, rigChangeStatusValues,
@@ -87915,6 +87947,71 @@ async function runWahRigReview() {
   }
 }
 
+async function runReplaceRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('input[data-effect="6"]');
+    if (!box.checked) box.click();
+    const review = await startIsolatedRigReview(box);
+    const metrics = {};
+    for (const keep of [false, true]) {
+      activeRigEffects.querySelector('[data-focus-effect="6"]').click();
+      const replace = document.getElementById("rig-editor-replace");
+      if (!replace || !replace.offsetWidth || rigEditor.scrollWidth > rigEditor.clientWidth + 1)
+        throw new Error("Selected block has no usable Replace action");
+      if (!review.live && review.params.has("actions")) break;
+      rigChangeTarget.value = "9";
+      replace.click();
+      if (rigChangeSource.value !== "6" || rigChangeTarget.value ||
+          document.activeElement !== rigChangeTarget || !rigChangePreviewButton.disabled ||
+          !box.checked || rigChangeTarget.querySelector('option[value="6"]'))
+        throw new Error("Replace did not prepare an empty categorized chooser for the selected block");
+      rigChangeTarget.value = "10";
+      rigChangeTarget.dispatchEvent(new Event("change", { bubbles: true }));
+      if (!rigChangeTarget.selectedOptions[0]?.closest("optgroup") ||
+          !rigChangeStatus.textContent.includes(rigChangeTarget.selectedOptions[0].textContent))
+        throw new Error("Missing category or preview guidance");
+      if (!review.live && review.params.has("picker")) break;
+      const before = Atomics.load(review.counts, 0);
+      rigChangePreviewButton.click();
+      const ack = await rigChangeTask;
+      if (!ack?.accepted || box.checked || document.activeElement !== rigChangeKeepButton ||
+          rigChangeSource.value !== "6" || !rigChangeTarget.disabled || !replace.disabled)
+        throw new Error("Preview lost its source or focus");
+      if (!review.live && review.params.has("preview")) break;
+      (keep ? rigChangeKeepButton : rigChangeCancelButton).click();
+      const result = await rigChangeTask;
+      const id = keep ? 10 : 6;
+      if (!result?.accepted || box.checked === keep || document.activeElement !==
+          activeRigEffects.querySelector('[data-focus-effect="' + id + '"]'))
+        throw new Error("Focus did not return to block " + id);
+      if (review.live) {
+        if (ack.changedCount !== 2 || (!keep && result.changedCount !== 2))
+          throw new Error("Expected paired transitions");
+        const end = Math.max(ack.captureSampleCount, result.captureSampleCount || 0) + 2048;
+        await waitForCapture(review.counts, end);
+        if (activeSource !== review.source || workletNode !== review.node || end <= before)
+          throw new Error("Playback interrupted");
+        let minimum = Infinity;
+        for (let i = before; i + 256 <= end; i += 256) {
+          let energy = 0;
+          for (let j = i; j < i + 256; j++) energy += review.samples[j] ** 2;
+          minimum = Math.min(minimum, Math.sqrt(energy / 256));
+        }
+        if (!Number.isFinite(minimum) || minimum < 1e-6) throw new Error("Silent replacement block");
+        metrics[id] = { minimum, frames: ack.transitionFrames };
+      }
+    }
+    if (review.live) stopButton.click();
+    testResult.textContent = JSON.stringify(metrics);
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -93797,6 +93894,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-replace") {
+  void runReplaceRigReview();
 } else if (selftestMode === "rig-wah") {
   void runWahRigReview();
 } else if (selftestMode === "rig-cuts") {
