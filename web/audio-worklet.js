@@ -6493,6 +6493,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     } else if (message.type === "glooper-parameters" && this.ready) {
       const values = message.value;
       this.module._tf_chain_set_glooper(this.chain, ...values);
+      if (this.captureControl) this.port.postMessage({
+        type: "tlp-edit", value: values[12], settings: values, offset: this.captureOffset,
+      });
       if (message.requestId !== undefined) {
         this.port.postMessage({
           type: "glooper-parameters-applied",

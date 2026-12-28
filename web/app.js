@@ -16377,6 +16377,7 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="122"]') ? "#frs-editor" :
     row?.querySelector('input[data-effect="124"]') ? "#ess-editor" :
     row?.querySelector('input[data-effect="125"]') ? "#euc-editor" :
+    row?.querySelector('input[data-effect="131"]') ? "#tlp-editor" :
     row?.querySelector('input[data-effect="127"]') ? "#drm-editor" :
     row?.querySelector('input[data-effect="129"]') ? "#flr-editor" :
     row?.querySelector('input[data-effect="130"]') ? "#tsf-editor" :
@@ -16854,6 +16855,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 122) showSlicerPage(document.querySelector("#frs-editor .editor-pages button"));
   if (effectIndex === 124) showSlicerPage(document.querySelector("#ess-editor .editor-pages button"));
   if (effectIndex === 125) showSlicerPage(document.querySelector("#euc-editor .editor-pages button"));
+  if (effectIndex === 131) showSlicerPage(document.querySelector("#tlp-editor .editor-pages button"));
   if (effectIndex === 127) showSlicerPage(document.querySelector("#drm-editor .editor-pages button"));
   if (effectIndex === 100) showSlicerPage(document.querySelector("#cir-editor .editor-pages button"));
   if (effectIndex === 66) showSlicerPage(document.querySelector("#tentap-editor .editor-pages button"));
@@ -21011,6 +21013,10 @@ async function setupProcessor(
   updateGateExpanderSidechainSource();
   workletNode.port.onmessage = (event) => {
     const message = event.data;
+    if (message?.type === "glooper-command-result") {
+      showGlooperCommandResult(message);
+      return;
+    }
     if (message?.type === "ready") {
       chainMemoryBytes = message.memoryBytes;
       wasmMemoryBytes = message.wasmMemoryBytes;
@@ -26075,13 +26081,14 @@ for (const control of ladderFilterControls) {
 }
 updateLadderFilter();
 
-function updateGlooperParameters(requestId = undefined) {
+function updateGlooperParameters(requestId = undefined, fromEditor = false) {
   const values = glooperLaneControls.flatMap((lane) => [
     Number(lane.rate.value), Number(lane.level.value), Number(lane.reverse.checked),
     Number(lane.frozen.checked), Number(lane.overdub.checked),
   ]);
   values.push(...glooperLaneControls.map((lane) => Number(lane.time.value)));
   values.push(Number(glooperPitchShift.value));
+  const changed = values.some((v, i) => v !== DEFAULT_PARAMETERS.glooper[i]);
   DEFAULT_PARAMETERS.glooper = values;
   const pitchShift = Number(glooperPitchShift.value);
   glooperPitchShiftValue.value = `${pitchShift > 0 ? "+" : ""}${pitchShift} st`;
@@ -26089,12 +26096,11 @@ function updateGlooperParameters(requestId = undefined) {
     lane.rateValue.value = `${Number(lane.rate.value).toFixed(2)}×`;
     lane.levelValue.value = `${Math.round(Number(lane.level.value) * 100)}%`;
     lane.timeValue.value = `${Number(lane.time.value).toFixed(2)} s`;
-    lane.status.value = lane.frozen.checked
-      ? "Frozen · playback continues"
-      : "Parameters updated";
-    lane.status.dataset.state = lane.frozen.checked ? "frozen" : "ready";
   });
-  if (workletNode) {
+  document.querySelector("#tlp-pitch-note").textContent = pitchShift
+    ? "Pitch adds 128 frames to both loops. Live guitar stays direct."
+    : "No pitch shift. Speed changes pitch and duration.";
+  if (workletNode && (changed || !fromEditor)) {
     workletNode.port.postMessage({
       type: "glooper-parameters", value: values, requestId,
     });
@@ -26102,34 +26108,58 @@ function updateGlooperParameters(requestId = undefined) {
 }
 
 const glooperCommandNumbers = { record: 0, finish: 1, play: 2, stop: 3, clear: 4 };
+function showGlooperCommandResult({ lane: index, command, accepted }) {
+  const lane = glooperLaneControls[index];
+  const name = Object.keys(glooperCommandNumbers).find(key => glooperCommandNumbers[key] === command);
+  if (!lane || !name) return;
+  if (accepted && name === "clear") {
+    lane.frozen.checked = false;
+    lane.overdub.checked = false;
+    updateGlooperParameters();
+  }
+  lane.status.dataset.state = accepted ? name : "rejected";
+  lane.status.value = accepted ? {
+    record: "Record started · Auto-play at limit",
+    finish: "Loop playing",
+    play: "Loop restarted",
+    stop: "Stopped",
+    clear: "Cleared · ready to record",
+  }[name] : {
+    record: lane.frozen.checked ? "Unfreeze to record" : "Recording already started",
+    finish: "No recording to finish",
+    play: "Record a loop first",
+    clear: "Lane already empty",
+  }[name] || "Command unavailable";
+}
+function editGlooperParameters() {
+  updateGlooperParameters(undefined, true);
+}
+
 for (const button of document.querySelectorAll("[data-glooper-command]")) {
   button.addEventListener("click", () => {
     const laneIndex = Number(button.dataset.glooperLane);
     const lane = glooperLaneControls[laneIndex];
     const command = glooperCommandNumbers[button.dataset.glooperCommand];
-    if (!lane || command === undefined || !workletNode) return;
+    if (!lane || command === undefined) return;
+    if (!workletNode) {
+      lane.status.value = "Load local audio first";
+      return;
+    }
     workletNode.port.postMessage({
       type: "glooper-command", lane: laneIndex, command,
     });
-    const status = {
-      record: "Recording · press Finish / play to start loop",
-      finish: "Finish / play requested",
-      play: "Playback requested",
-      stop: "Stopped · loop retained",
-      clear: "Cleared · ready to record",
-    }[button.dataset.glooperCommand];
-    lane.status.value = status;
-    lane.status.dataset.state = button.dataset.glooperCommand;
   });
 }
 for (const lane of glooperLaneControls) {
+  lane.level.dataset.exactScale = "100";
   for (const control of [lane.rate, lane.level, lane.time, lane.reverse, lane.frozen, lane.overdub]) {
-    control.addEventListener("input", updateGlooperParameters);
-    control.addEventListener("change", updateGlooperParameters);
+    control.addEventListener("input", editGlooperParameters);
+    control.addEventListener("change", editGlooperParameters);
   }
 }
-glooperPitchShift.addEventListener("input", updateGlooperParameters);
-glooperPitchShift.addEventListener("change", updateGlooperParameters);
+glooperPitchShift.addEventListener("input", editGlooperParameters);
+glooperPitchShift.addEventListener("change", editGlooperParameters);
+updateGlooperParameters();
 
 const tremoloTiming = document.getElementById("tremolo-effective-rate");
 function refreshTremoloTiming() {
@@ -85989,6 +86019,81 @@ async function runTsfRigReview() {
   }
 }
 
+async function runTlpRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="loop"] input[data-effect="131"]');
+    const [a, b] = glooperLaneControls;
+    if (!box || box.checked || DEFAULT_PARAMETERS.glooper.join() !== "1,0.5,0,0,0,1,0.5,0,0,0,2,2,0")
+      throw new Error("Looper defaults");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="131"]').click();
+    if (!rigEditor.contains(a.rate) || document.activeElement !== a.rate) throw new Error("Missing inline looper");
+    const review = await startIsolatedRigReview(box);
+    const { live, field, enter, params, counts } = review;
+    const fields = [a.rate, a.level, a.time, b.rate, b.level, b.time, glooperPitchShift].map(field);
+    const page = lane => rigEditor.querySelector('[aria-controls="tlp-' + lane + '"]').click();
+    const command = async (lane, name, accepted = true) => {
+      const button = rigEditor.querySelector(`[data-glooper-lane="${lane}"][data-glooper-command="${name}"]`);
+      if (button.offsetHeight < 44) throw new Error("Hidden command " + name);
+      const pending = live ? waitForWorkletState("glooper-command-result", null) : null;
+      button.click();
+      if (live) {
+        const result = await pending;
+        if (result.lane !== lane || result.command !== glooperCommandNumbers[name] ||
+            result.accepted !== accepted || glooperLaneControls[lane].status.dataset.state !== (accepted ? name : "rejected"))
+          throw new Error("Wrong lane response " + lane + name);
+      }
+    };
+    enter(a.rate, "0.5");
+    enter(a.level, "65");
+    enter(a.time, "1.5");
+    if (live) {
+      await command(0, "play", false);
+      await command(0, "record");
+      await waitForCapture(counts, Atomics.load(counts, 0) + 24000);
+      await command(0, "finish");
+    }
+    page(1);
+    enter(b.rate, "2");
+    enter(b.level, "40");
+    enter(b.time, "1");
+    b.reverse.click();
+    if (live) {
+      if (a.status.dataset.state !== "finish") throw new Error("Lost first lane status");
+      await command(1, "record");
+      await waitForCapture(counts, Atomics.load(counts, 0) + 24000);
+      await command(1, "finish");
+    }
+    b.frozen.click();
+    const applied = live ? waitForWorkletState("tlp-edit", 7) : null;
+    enter(glooperPitchShift, "7");
+    const expected = "0.5,0.65,0,0,0,2,0.4,1,1,0,1.5,1,7";
+    if (DEFAULT_PARAMETERS.glooper.join() !== expected) throw new Error("Lane settings");
+    const metrics = {};
+    await checkRigRepeats(review, applied, metrics, 131, expected);
+    if (live) {
+      await command(1, "record", false);
+      await command(1, "clear");
+      if (b.frozen.checked || a.status.dataset.state !== "finish") throw new Error("Clear leaked across lanes");
+      page(0);
+      await command(0, "stop");
+      await command(0, "play");
+      await command(0, "clear");
+      Object.assign(metrics, { bytes: effectMemory[131], bypass: await checkRigLiveBypass(review, 131) });
+    } else if (params.has("first")) page(0);
+    else if (params.has("flat")) enter(glooperPitchShift, "0");
+    else if (params.has("empty")) await command(1, "play");
+    if (rigEditor.scrollWidth > rigEditor.clientWidth + 1) throw new Error("Looper overflow");
+    await finishRigAudioReview(review, applied, expected, 131, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -91872,6 +91977,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-tlp") {
+  void runTlpRigReview();
 } else if (selftestMode === "rig-tsf") {
   void runTsfRigReview();
 } else if (selftestMode === "rig-flr") {

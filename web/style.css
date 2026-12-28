@@ -634,29 +634,36 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 }
 #drm-editor input[type="checkbox"] { height: 44px; }
 #prime-drum-machine-status { display: block; }
-#tsf-status, #flr-status, #prime-drum-machine-status, #euc-status, #ess-status, #prm-status, #c3d-status { color: #87e6ce; font-weight: 700; margin: 12px 0; }
-#tsf-status, #flr-status, #prime-drum-machine-status, #euc-status, #ess-status, #prm-status { text-wrap: balance; }
+#tlp-editor output[aria-live] { display: block; margin: 10px 0; }
+#tlp-editor .tlp-transport { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-bottom: 10px; }
+#tlp-editor .tlp-transport button { min-height: 44px; border: 1px solid #41536a; border-radius: 8px; background: #202b39; color: #e7edf4; padding: 3px; }
+#tlp-editor .tlp-transport [data-glooper-command="record"] { color: #ffaca8; font-weight: bold; }
+#tlp-editor .tlp-transport [data-glooper-command="finish"] { grid-column: span 2; }
+#tlp-editor .tlp-transport [data-glooper-command="clear"] { color: #ffce94; }
+#tlp-editor > .gain-controls { margin-top: 12px; }
+#tlp-editor output[aria-live], #tsf-status, #flr-status, #prime-drum-machine-status, #euc-status, #ess-status, #prm-status, #c3d-status { color: #87e6ce; font-weight: 700; margin: 12px 0; }
+#tlp-editor output[aria-live], #tsf-status, #flr-status, #prime-drum-machine-status, #euc-status, #ess-status, #prm-status { text-wrap: balance; }
 #tsf-editor summary, #flr-editor summary, #prm-editor summary, #c3d-editor summary { min-height: 44px; cursor: pointer; }
 #fsd-editor .editor-pages { display: grid; grid-template-columns: 1fr 1.5fr 1fr 1fr; gap: 4px; }
 #fsd-status { white-space: pre-line; line-height: 1.5; }
 :is(#frs-editor, #fdh-editor) .editor-pages { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
 #fdh-editor h4 { margin: 4px 0; grid-column: 1 / -1; }
-:is(#flr-editor, #drm-editor, #euc-editor, #fsd-editor, #fdh-editor) input[type="checkbox"] { width: 44px; }
+:is(#flr-editor, #drm-editor, #tlp-editor, #euc-editor, #fsd-editor, #fdh-editor) input[type="checkbox"] { width: 44px; }
 :is(#fsd-editor, #fdh-editor) .hint { grid-column: 1 / -1; }
 :is(#fsd-editor, #frs-editor, #fdh-editor, #speq-editor, #xeq-editor, #fchr-editor) .editor-pages button { padding: 2px; font-size: 13px; }
-:is(#flr-editor, #drm-editor, #euc-editor, #fsd-editor, #fdh-editor, #speq-editor, #xeq-editor, #fchr-editor) .mix-control:has(input[type="checkbox"]):not([hidden]) {
+:is(#flr-editor, #drm-editor, #tlp-editor, #euc-editor, #fsd-editor, #fdh-editor, #speq-editor, #xeq-editor, #fchr-editor) .mix-control:has(input[type="checkbox"]):not([hidden]) {
   display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer;
 }
-:is(#flr-editor, #drm-editor, #euc-editor, #fsd-editor, #fdh-editor, #speq-editor, #xeq-editor, #fchr-editor) input[type="checkbox"] { order: -1; margin: 0; }
+:is(#flr-editor, #drm-editor, #tlp-editor, #euc-editor, #fsd-editor, #fdh-editor, #speq-editor, #xeq-editor, #fchr-editor) input[type="checkbox"] { order: -1; margin: 0; }
 #fchr-editor h4 { margin: 4px 0; grid-column: 1 / -1; }
 :is(#speq-editor, #xeq-editor) fieldset { min-width: 0; padding: 0; border: 0; margin: 10px 0; }
 :is(#speq-editor, #xeq-editor) legend { font-weight: bold; }
 :is(#speq-editor, #xeq-editor) .editor-pages span { display: block; font-size: 12px; }
 :is(#speq-editor, #xeq-editor) input[type="checkbox"] { width: 44px; }
 #stadium-seven-band-peq-reset, #xr1-global-eq-reset { min-height: 44px; }
-:is(#fsd-editor, #frs-editor, #fdh-editor, #speq-editor, #xeq-editor, #fchr-editor, #mutant-editor, #pdet-editor, #osc4-editor, #drm-editor, #euc-editor, #drm-editor, #ess-editor, #uvibe-editor, #vibra-editor, #btrem-editor, #optrem-editor, #dtake-editor, #odiv-editor, #cir-editor, #cpd-editor, #dlp-editor, #shuffle-editor) .editor-pages button { min-height: 44px; border-radius: 8px; border: 1px solid #41536a; }
-:is(#fsd-editor, #frs-editor, #fdh-editor, #speq-editor, #xeq-editor, #fchr-editor, #mutant-editor, #pdet-editor, #osc4-editor, #drm-editor, #euc-editor, #drm-editor, #ess-editor, #uvibe-editor, #vibra-editor, #btrem-editor, #optrem-editor, #dtake-editor, #odiv-editor, #cir-editor, #cpd-editor, #dlp-editor, #shuffle-editor) .editor-pages button[aria-pressed="false"] { background: #202b39; color: #e7edf4; }
-:is(#heel-editor, #fsd-editor, #frs-editor, #fdh-editor, #speq-editor, #xeq-editor, #fchr-editor, #mutant-editor, #pdet-editor, #osc4-editor, #drm-editor, #euc-editor, #drm-editor, #ess-editor, #uvibe-editor, #vibra-editor, #btrem-editor, #optrem-editor, #dtake-editor, #odiv-editor, #cir-editor, #cpd-editor, #dlp-editor, #shuffle-editor) summary { min-height: 44px; line-height: 1.5; cursor: pointer; }
+:is(#fsd-editor, #frs-editor, #fdh-editor, #speq-editor, #xeq-editor, #fchr-editor, #mutant-editor, #pdet-editor, #osc4-editor, #drm-editor, #tlp-editor, #euc-editor, #drm-editor, #ess-editor, #uvibe-editor, #vibra-editor, #btrem-editor, #optrem-editor, #dtake-editor, #odiv-editor, #cir-editor, #cpd-editor, #dlp-editor, #shuffle-editor) .editor-pages button { min-height: 44px; border-radius: 8px; border: 1px solid #41536a; }
+:is(#fsd-editor, #frs-editor, #fdh-editor, #speq-editor, #xeq-editor, #fchr-editor, #mutant-editor, #pdet-editor, #osc4-editor, #drm-editor, #tlp-editor, #euc-editor, #drm-editor, #ess-editor, #uvibe-editor, #vibra-editor, #btrem-editor, #optrem-editor, #dtake-editor, #odiv-editor, #cir-editor, #cpd-editor, #dlp-editor, #shuffle-editor) .editor-pages button[aria-pressed="false"] { background: #202b39; color: #e7edf4; }
+:is(#heel-editor, #fsd-editor, #frs-editor, #fdh-editor, #speq-editor, #xeq-editor, #fchr-editor, #mutant-editor, #pdet-editor, #osc4-editor, #drm-editor, #tlp-editor, #euc-editor, #drm-editor, #ess-editor, #uvibe-editor, #vibra-editor, #btrem-editor, #optrem-editor, #dtake-editor, #odiv-editor, #cir-editor, #cpd-editor, #dlp-editor, #shuffle-editor) summary { min-height: 44px; line-height: 1.5; cursor: pointer; }
 #heel-status, #fsd-status, #frs-status, #fdh-status, #speq-status, #xeq-status, #fchr-status, #mutant-status, #pdet-status, #osc4-status, #uvibe-status, #vibra-status, #btrem-status, #optrem-status, #dtake-status, #odiv-status, #cpd-status { color: #87e6ce; font-weight: 700; margin: 8px 0; text-wrap: balance; }
 #heel-status { display: flex; flex-wrap: wrap; gap: 2px 16px; }
 .heel-positions { display: flex; gap: 6px; margin-top: 8px; }
@@ -674,8 +681,8 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 :is(#heel-editor, #frs-editor, #fdh-editor, #speq-editor, #xeq-editor, #fchr-editor, #mutant-editor, #pdet-editor, #osc4-editor, #drm-editor, #ess-editor, #uvibe-editor, #vibra-editor, #btrem-editor, #optrem-editor, #dtake-editor, #cpd-editor) .mix-control:has(select) { grid-template-columns: minmax(0, 1fr); }
 :is(#heel-editor, #frs-editor, #fdh-editor, #speq-editor, #xeq-editor, #fchr-editor, #mutant-editor, #pdet-editor, #osc4-editor, #drm-editor, #ess-editor, #uvibe-editor, #vibra-editor, #btrem-editor, #optrem-editor, #dtake-editor, #cpd-editor) .mix-control:has(select) output { display: none; }
 #cpd-editor .slicer-sync { min-height: 44px; }
-:is(#optrem-editor, #mutant-editor, #pdet-editor, #osc4-editor, #euc-editor, #ess-editor, #uvibe-editor, #vibra-editor, #btrem-editor) .editor-pages { display: flex; flex-wrap: wrap; gap: 4px; }
-:is(#optrem-editor, #mutant-editor, #pdet-editor, #osc4-editor, #euc-editor, #ess-editor, #uvibe-editor, #vibra-editor, #btrem-editor) .editor-pages button { flex: 1; min-width: 44px; padding: 4px; }
+:is(#optrem-editor, #mutant-editor, #pdet-editor, #osc4-editor, #tlp-editor, #euc-editor, #ess-editor, #uvibe-editor, #vibra-editor, #btrem-editor) .editor-pages { display: flex; flex-wrap: wrap; gap: 4px; }
+:is(#optrem-editor, #mutant-editor, #pdet-editor, #osc4-editor, #tlp-editor, #euc-editor, #ess-editor, #uvibe-editor, #vibra-editor, #btrem-editor) .editor-pages button { flex: 1; min-width: 44px; padding: 4px; }
 :is(#optrem-editor, #vibra-editor, #btrem-editor) input[type="checkbox"] { min-width: 44px; min-height: 44px; }
 #dtake-editor .editor-pages, #odiv-editor .editor-pages, #cir-editor .editor-pages, #cpd-editor .editor-pages, #dlp-editor .editor-pages { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
 #dlp-editor .phrase-pads { grid-template-columns: repeat(4, minmax(0, 1fr)); }

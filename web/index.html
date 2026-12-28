@@ -3952,62 +3952,78 @@
           <p class="hint">Two-Stage Fuzz is a project-authored processor, not a Tone Master Pro model or a circuit/sound match. Its bounds and defaults are project choices. Tone 0–1 maps approximately 350 Hz–12 kHz (sample-rate limited); Mids 0–1 maps −9…+9 dB. Clean signal Blend direction: 0% = fuzz only, 100% = clean only. This direction is not the Big Horn Blend knob mapping.</p>
         </details>
       </div>
-      <p class="hint">Two-Lane Glooper-Inspired Looper is a project-authored design. Fender's Tone Master Pro firmware v1.4.71 announcement says Glooper can use multiple loops at different speeds, adjust, pitch-shift, freeze, and reverse; Fender does not publish its lane count, controls, numeric ranges, defaults, loop limits, algorithm, or DSP. This implementation chooses two independent lanes, up to two seconds per lane, playback rate 0.25–4×, and a shared ±12-semitone shift on the summed loop return. Zero semitones preserves the immediate loop path. Active pitch shift adds 128 samples (2.67 ms at 48 kHz) to the wet loop return; the live dry guitar remains immediate. Playback rate still changes pitch and duration. These are project choices, not Fender settings or parity claims.</p>
-      <label class="mix-control" for="glooper-pitch-semitones">
-        <span>Shared loop pitch · −12–+12 semitones</span><output id="glooper-pitch-semitones-value" for="glooper-pitch-semitones">0 st</output>
-        <input id="glooper-pitch-semitones" type="range" min="-12" max="12" step="1" value="0">
-      </label>
-      <div class="gain-controls" aria-label="Glooper-inspired lane 1 controls">
-        <h3>Loop lane 1 · project-authored</h3>
-        <label class="mix-control" for="glooper-lane-0-rate">
-          <span>Playback rate · 0.25–4×</span><output id="glooper-lane-0-rate-value" for="glooper-lane-0-rate">1.00×</output>
-          <input id="glooper-lane-0-rate" data-glooper-control="rate" data-glooper-lane="0" type="range" min="0.25" max="4" step="0.05" value="1">
-        </label>
-        <label class="mix-control" for="glooper-lane-0-level">
-          <span>Playback level · 0–100%</span><output id="glooper-lane-0-level-value" for="glooper-lane-0-level">50%</output>
-          <input id="glooper-lane-0-level" data-glooper-control="level" data-glooper-lane="0" type="range" min="0" max="1" step="0.01" value="0.5">
-        </label>
-        <label class="mix-control" for="glooper-lane-0-time">
-          <span>Capture time limit · 0.25–2.00 s</span><output id="glooper-lane-0-time-value" for="glooper-lane-0-time">2.00 s</output>
-          <input id="glooper-lane-0-time" data-glooper-control="time" data-glooper-lane="0" type="range" min="0.25" max="2" step="0.05" value="2">
-        </label>
-        <label class="mix-control" for="glooper-lane-0-reverse"><span>Reverse playback</span><input id="glooper-lane-0-reverse" data-glooper-control="reverse" data-glooper-lane="0" type="checkbox"></label>
-        <label class="mix-control" for="glooper-lane-0-frozen"><span>Freeze loop</span><input id="glooper-lane-0-frozen" data-glooper-control="frozen" data-glooper-lane="0" type="checkbox"></label>
-        <label class="mix-control" for="glooper-lane-0-overdub"><span>Overdub incoming audio</span><input id="glooper-lane-0-overdub" data-glooper-control="overdub" data-glooper-lane="0" type="checkbox"></label>
-        <div class="gain-controls" aria-label="Loop lane 1 transport">
-          <button type="button" data-glooper-command="record" data-glooper-lane="0">Record</button>
-          <button type="button" data-glooper-command="finish" data-glooper-lane="0">Finish / play</button>
-          <button type="button" data-glooper-command="play" data-glooper-lane="0">Restart playback</button>
-          <button type="button" data-glooper-command="stop" data-glooper-lane="0">Stop</button>
-          <button type="button" data-glooper-command="clear" data-glooper-lane="0">Clear</button>
+      <div id="tlp-editor" class="effect-parameter-group paged-editor" aria-label="Two-Lane Looper controls">
+        <h3>Two-Lane Looper</h3>
+        <div class="editor-pages">
+          <button type="button" aria-pressed="true" aria-controls="tlp-0">Lane 1</button>
+          <button type="button" aria-pressed="false" aria-controls="tlp-1">Lane 2</button>
         </div>
-        <output id="glooper-lane-0-status" aria-live="polite">Empty · ready</output>
-      </div>
-      <div class="gain-controls" aria-label="Glooper-inspired lane 2 controls">
-        <h3>Loop lane 2 · project-authored</h3>
-        <label class="mix-control" for="glooper-lane-1-rate">
-          <span>Playback rate · 0.25–4×</span><output id="glooper-lane-1-rate-value" for="glooper-lane-1-rate">1.00×</output>
-          <input id="glooper-lane-1-rate" data-glooper-control="rate" data-glooper-lane="1" type="range" min="0.25" max="4" step="0.05" value="1">
-        </label>
-        <label class="mix-control" for="glooper-lane-1-level">
-          <span>Playback level · 0–100%</span><output id="glooper-lane-1-level-value" for="glooper-lane-1-level">50%</output>
-          <input id="glooper-lane-1-level" data-glooper-control="level" data-glooper-lane="1" type="range" min="0" max="1" step="0.01" value="0.5">
-        </label>
-        <label class="mix-control" for="glooper-lane-1-time">
-          <span>Capture time limit · 0.25–2.00 s</span><output id="glooper-lane-1-time-value" for="glooper-lane-1-time">2.00 s</output>
-          <input id="glooper-lane-1-time" data-glooper-control="time" data-glooper-lane="1" type="range" min="0.25" max="2" step="0.05" value="2">
-        </label>
-        <label class="mix-control" for="glooper-lane-1-reverse"><span>Reverse playback</span><input id="glooper-lane-1-reverse" data-glooper-control="reverse" data-glooper-lane="1" type="checkbox"></label>
-        <label class="mix-control" for="glooper-lane-1-frozen"><span>Freeze loop</span><input id="glooper-lane-1-frozen" data-glooper-control="frozen" data-glooper-lane="1" type="checkbox"></label>
-        <label class="mix-control" for="glooper-lane-1-overdub"><span>Overdub incoming audio</span><input id="glooper-lane-1-overdub" data-glooper-control="overdub" data-glooper-lane="1" type="checkbox"></label>
-        <div class="gain-controls" aria-label="Loop lane 2 transport">
-          <button type="button" data-glooper-command="record" data-glooper-lane="1">Record</button>
-          <button type="button" data-glooper-command="finish" data-glooper-lane="1">Finish / play</button>
-          <button type="button" data-glooper-command="play" data-glooper-lane="1">Restart playback</button>
-          <button type="button" data-glooper-command="stop" data-glooper-lane="1">Stop</button>
-          <button type="button" data-glooper-command="clear" data-glooper-lane="1">Clear</button>
+        <div id="tlp-0">
+          <output id="glooper-lane-0-status" aria-live="polite">Empty · ready</output>
+          <div class="tlp-transport" aria-label="Loop lane 1 transport">
+            <button type="button" data-glooper-command="record" data-glooper-lane="0">Record</button>
+            <button type="button" data-glooper-command="finish" data-glooper-lane="0">Finish / play</button>
+            <button type="button" data-glooper-command="play" data-glooper-lane="0">Restart</button>
+            <button type="button" data-glooper-command="stop" data-glooper-lane="0">Stop</button>
+            <button type="button" data-glooper-command="clear" data-glooper-lane="0">Clear</button>
+          </div>
+        <div class="gain-controls" aria-label="Glooper-inspired lane 1 controls">
+          <label class="mix-control" for="glooper-lane-0-rate">
+            <span>Playback rate</span><output id="glooper-lane-0-rate-value" for="glooper-lane-0-rate">1.00×</output>
+            <input id="glooper-lane-0-rate" data-glooper-control="rate" data-glooper-lane="0" type="range" min="0.25" max="4" step="0.05" value="1">
+          </label>
+          <label class="mix-control" for="glooper-lane-0-level">
+            <span>Playback level</span><output id="glooper-lane-0-level-value" for="glooper-lane-0-level">50%</output>
+            <input id="glooper-lane-0-level" data-glooper-control="level" data-glooper-lane="0" type="range" min="0" max="1" step="0.01" value="0.5">
+          </label>
+          <label class="mix-control" for="glooper-lane-0-time">
+            <span>Record limit</span><output id="glooper-lane-0-time-value" for="glooper-lane-0-time">2.00 s</output>
+            <input id="glooper-lane-0-time" data-glooper-control="time" data-glooper-lane="0" type="range" min="0.25" max="2" step="0.05" value="2">
+          </label>
+          <label class="mix-control" for="glooper-lane-0-reverse"><span>Reverse playback</span><input id="glooper-lane-0-reverse" data-glooper-control="reverse" data-glooper-lane="0" type="checkbox"></label>
+          <label class="mix-control" for="glooper-lane-0-frozen"><span>Freeze loop</span><input id="glooper-lane-0-frozen" data-glooper-control="frozen" data-glooper-lane="0" type="checkbox"></label>
+          <label class="mix-control" for="glooper-lane-0-overdub"><span>Overdub</span><input id="glooper-lane-0-overdub" data-glooper-control="overdub" data-glooper-lane="0" type="checkbox"></label>
+          </div>
         </div>
-        <output id="glooper-lane-1-status" aria-live="polite">Empty · ready</output>
+        <div id="tlp-1" hidden>
+          <output id="glooper-lane-1-status" aria-live="polite">Empty · ready</output>
+          <div class="tlp-transport" aria-label="Loop lane 2 transport">
+            <button type="button" data-glooper-command="record" data-glooper-lane="1">Record</button>
+            <button type="button" data-glooper-command="finish" data-glooper-lane="1">Finish / play</button>
+            <button type="button" data-glooper-command="play" data-glooper-lane="1">Restart</button>
+            <button type="button" data-glooper-command="stop" data-glooper-lane="1">Stop</button>
+            <button type="button" data-glooper-command="clear" data-glooper-lane="1">Clear</button>
+          </div>
+        <div class="gain-controls" aria-label="Glooper-inspired lane 2 controls">
+          <label class="mix-control" for="glooper-lane-1-rate">
+            <span>Playback rate</span><output id="glooper-lane-1-rate-value" for="glooper-lane-1-rate">1.00×</output>
+            <input id="glooper-lane-1-rate" data-glooper-control="rate" data-glooper-lane="1" type="range" min="0.25" max="4" step="0.05" value="1">
+          </label>
+          <label class="mix-control" for="glooper-lane-1-level">
+            <span>Playback level</span><output id="glooper-lane-1-level-value" for="glooper-lane-1-level">50%</output>
+            <input id="glooper-lane-1-level" data-glooper-control="level" data-glooper-lane="1" type="range" min="0" max="1" step="0.01" value="0.5">
+          </label>
+          <label class="mix-control" for="glooper-lane-1-time">
+            <span>Record limit</span><output id="glooper-lane-1-time-value" for="glooper-lane-1-time">2.00 s</output>
+            <input id="glooper-lane-1-time" data-glooper-control="time" data-glooper-lane="1" type="range" min="0.25" max="2" step="0.05" value="2">
+          </label>
+          <label class="mix-control" for="glooper-lane-1-reverse"><span>Reverse playback</span><input id="glooper-lane-1-reverse" data-glooper-control="reverse" data-glooper-lane="1" type="checkbox"></label>
+          <label class="mix-control" for="glooper-lane-1-frozen"><span>Freeze loop</span><input id="glooper-lane-1-frozen" data-glooper-control="frozen" data-glooper-lane="1" type="checkbox"></label>
+          <label class="mix-control" for="glooper-lane-1-overdub"><span>Overdub</span><input id="glooper-lane-1-overdub" data-glooper-control="overdub" data-glooper-lane="1" type="checkbox"></label>
+          </div>
+        </div>
+        <div class="gain-controls">
+          <label class="mix-control" for="glooper-pitch-semitones">
+            <span>Both lanes · Pitch</span><output id="glooper-pitch-semitones-value" for="glooper-pitch-semitones">0 st</output>
+            <input id="glooper-pitch-semitones" type="range" min="-12" max="12" step="1" value="0">
+          </label>
+        </div>
+        <p class="hint" id="tlp-pitch-note"></p>
+        <details>
+          <summary>Recording and pitch</summary>
+          <p>Record replaces the selected lane. Finish early or let the loop play at its limit. Freeze protects against recording and overdubbing. Clear erases the selected loop.</p>
+          <p class="hint">Two-Lane Glooper-Inspired Looper is a project-authored design. Fender's Tone Master Pro firmware v1.4.71 announcement says Glooper can use multiple loops at different speeds, adjust, pitch-shift, freeze, and reverse; Fender does not publish its lane count, controls, numeric ranges, defaults, loop limits, algorithm, or DSP. This implementation chooses two independent lanes, up to two seconds per lane, playback rate 0.25–4×, and a shared ±12-semitone shift on the summed loop return. Zero semitones preserves the immediate loop path. Active pitch shift adds 128 samples (2.67 ms at 48 kHz) to the wet loop return; the live dry guitar remains immediate. Playback rate still changes pitch and duration. These are project choices, not Fender settings or parity claims.</p>
+        </details>
       </div>
       <div class="gain-controls tuner-controls" aria-label="Chromatic tuner">
         <label class="mix-control" for="tuner-reference-hz">
