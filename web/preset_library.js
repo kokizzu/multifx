@@ -2011,10 +2011,31 @@ export async function initializePresetLibrary() {
     }
   });
 
-  deleteButton.addEventListener("click", async () => {
+  const deleteDialog = document.getElementById("preset-delete-dialog");
+  const modelWarning = document.getElementById("preset-delete-model");
+  let pendingDelete = null;
+  document.getElementById("preset-delete-cancel").addEventListener("click", () => deleteDialog.close());
+  deleteButton.addEventListener("click", () => {
     const record = records.find((item) => item.id === presetSelect.value);
     if (!record) {
       status.textContent = "Choose a saved preset first.";
+      return;
+    }
+    pendingDelete = record;
+    document.getElementById("preset-delete-name").textContent = record.name;
+    modelWarning.hidden = !record.namAssets?.length;
+    deleteDialog.setAttribute("aria-describedby", "preset-delete-name preset-delete-body" +
+      (modelWarning.hidden ? "" : " preset-delete-model"));
+    deleteDialog.showModal();
+  });
+
+  document.getElementById("preset-delete-confirm").addEventListener("click", async () => {
+    if (!deleteDialog.open) return;
+    deleteDialog.close();
+    const record = pendingDelete;
+    pendingDelete = null;
+    if (!record || !records.includes(record) || presetSelect.value !== record.id) {
+      presetSelect.focus();
       return;
     }
     deleteButton.disabled = true;
@@ -2023,10 +2044,13 @@ export async function initializePresetLibrary() {
       window.dispatchEvent(new CustomEvent("multifx-browser-preset-deleted", { detail: record.id }));
       await renderRecords();
       status.textContent = "Preset removed from this browser; active audio is unchanged.";
+      if (document.activeElement === document.body)
+        (presetSelect.disabled ? nameInput : presetSelect).focus();
     } catch (error) {
       status.textContent = error instanceof Error
         ? error.message
         : "Could not delete this browser-local preset.";
+      deleteButton.disabled = !records.some(item => item.id === presetSelect.value);
     }
   });
 

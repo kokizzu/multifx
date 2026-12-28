@@ -701,7 +701,17 @@ async function runFirstLoad() {
   "Both stageId references should remain valid when two NAM stages share one preset asset ID.");
   select.value = sharedAssetIdRecord.id;
   select.dispatchEvent(new Event("change", { bubbles: true }));
-  document.querySelector("#preset-library-delete").click();
+  const deleteSaved = document.querySelector("#preset-library-delete");
+  deleteSaved.click();
+  assert(!document.getElementById("preset-delete-model").hidden &&
+    document.getElementById("preset-delete-dialog").getAttribute("aria-describedby").includes("preset-delete-model"),
+  "The confirmation must disclose attached model removal.");
+  document.getElementById("preset-delete-cancel").click();
+  assert(select.value === sharedAssetIdRecord.id &&
+    await readLibraryEntry("presets", sharedAssetIdRecord.id) && await countLibraryEntries("nam_assets") === 2,
+  "Cancel must keep the selected preset and all models.");
+  deleteSaved.click();
+  document.getElementById("preset-delete-confirm").click();
   await waitFor(() => select.options.length === 4,
     "The shared-asset preset should delete as one record without disturbing its deduplicated bytes.");
   assert(await countLibraryEntries("nam_assets") === 2,
@@ -916,12 +926,14 @@ async function runAfterReload() {
   select.value = assignedTwoStageId;
   select.dispatchEvent(new Event("change", { bubbles: true }));
   remove.click();
+  document.getElementById("preset-delete-confirm").click();
   await waitFor(() => select.options.length === 4 && !Array.from(select.options).some((option) =>
     option.value === assignedTwoStageId),
   "The assigned copy should be independently removable without changing its source.");
   select.value = savedState.twoStageRecordId;
   select.dispatchEvent(new Event("change", { bubbles: true }));
   remove.click();
+  document.getElementById("preset-delete-confirm").click();
   await waitFor(() => select.options.length === 3 && !Array.from(select.options).some((option) =>
     option.value === savedState.twoStageRecordId),
   "Removing the two-stage source should restore the prior preset count.");
@@ -1170,6 +1182,7 @@ async function runAfterReload() {
   select.value = savedState.recordId;
   select.dispatchEvent(new Event("change", { bubbles: true }));
   remove.click();
+  document.getElementById("preset-delete-confirm").click();
   await waitFor(() => select.options.length === 16,
     "Deleting one selected local entry should remove only that record.");
   assert(await readLibraryEntry("nam_assets", savedState.namSha256) !== null &&
@@ -1178,6 +1191,7 @@ async function runAfterReload() {
   select.value = sharedNamRecordId;
   select.dispatchEvent(new Event("change", { bubbles: true }));
   remove.click();
+  document.getElementById("preset-delete-confirm").click();
   await waitFor(() => select.options.length === 15,
     "Deleting the second shared reference should remove just that additional preset.");
   assert(await readLibraryEntry("nam_assets", savedState.namSha256) === null &&
@@ -1307,6 +1321,7 @@ async function runAfterReload() {
   select.value = packSharedRecordId;
   select.dispatchEvent(new Event("change", { bubbles: true }));
   remove.click();
+  document.getElementById("preset-delete-confirm").click();
   await waitFor(() => select.value === "" && select.options.length === 15,
     "Deleting the final preset reference should remove the now-unreferenced packed model.");
   assert(await readLibraryEntry("nam_assets", savedState.namPackHashes[0]) === null &&
@@ -1315,6 +1330,7 @@ async function runAfterReload() {
   select.value = assignmentModelRecordId;
   select.dispatchEvent(new Event("change", { bubbles: true }));
   remove.click();
+  document.getElementById("preset-delete-confirm").click();
   await waitFor(() => select.value === "" && select.options.length === 14,
     "Deleting the model's original preset should leave the assigned copy intact.");
   assert(await readLibraryEntry("nam_assets", assignmentModelHash) === null &&
@@ -1323,6 +1339,7 @@ async function runAfterReload() {
   select.value = assignedRecordId;
   select.dispatchEvent(new Event("change", { bubbles: true }));
   remove.click();
+  document.getElementById("preset-delete-confirm").click();
   await waitFor(() => select.value === "" && select.options.length === 13,
     "Deleting the assignment copy should remove its preset and leave the original entries alone.");
   assert(await readLibraryEntry("nam_assets", secondPackHash) === null &&
@@ -1510,6 +1527,7 @@ async function runAfterReload() {
   select.value = addedNamRecordId;
   select.dispatchEvent(new Event("change", { bubbles: true }));
   remove.click();
+  document.getElementById("preset-delete-confirm").click();
   await waitFor(() => select.value === "" &&
     !Array.from(select.options).some((option) => option.value === addedNamRecordId),
   "Deleting the inserted-stage copy should remove only that copy.");
@@ -1521,6 +1539,7 @@ async function runAfterReload() {
   select.value = existingNamRecordId;
   select.dispatchEvent(new Event("change", { bubbles: true }));
   remove.click();
+  document.getElementById("preset-delete-confirm").click();
   await waitFor(() => select.value === "" &&
     !Array.from(select.options).some((option) => option.value === existingNamRecordId),
   "The one-stage NAM copy should remove after the two-stage copy is deleted.");
@@ -1530,6 +1549,7 @@ async function runAfterReload() {
   select.value = namStageSourceId;
   select.dispatchEvent(new Event("change", { bubbles: true }));
   remove.click();
+  document.getElementById("preset-delete-confirm").click();
   await waitFor(() => select.value === "" &&
     !Array.from(select.options).some((option) => option.value === namStageSourceId),
   "The temporary source preset should clean up after its copy test.");
@@ -1661,6 +1681,7 @@ async function verifyEditedPresetCopyLifecycle(savedState, select, open, remove,
       JSON.stringify(sourceRecord.preset.assets[0].provenance),
   "Reopening after reload should retain the base edit, active-scene override, and exact-hash provenance.");
   remove.click();
+  document.getElementById("preset-delete-confirm").click();
   await waitFor(() => !Array.from(select.options).some((option) =>
     option.value === savedState.editedCopyId),
   "The isolated edited-copy test record should clean up after verifying reload.");

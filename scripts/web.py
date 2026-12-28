@@ -3119,7 +3119,7 @@ def switch_browser_test(mode: str) -> None:
                 url,
                 temp_dir / "chrome-stderr.log",
                 timeout_seconds=20,
-                drive_keyboard_waits=mode in {"rig-order", "rig-capture"},
+                drive_keyboard_waits=mode in {"rig-order", "rig-capture", "rig-saved"},
             )
             print(json.dumps(result, indent=2))
             if chrome_log:

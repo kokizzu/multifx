@@ -21,7 +21,17 @@
       </label>
       <button id="preset-library-open" type="button" disabled>Open for review</button>
       <button id="preset-library-restore-nam" type="button" disabled>Restore attached NAM model</button>
-      <button id="preset-library-delete" type="button" disabled>Delete saved preset</button>
+      <button id="preset-library-delete" type="button" aria-haspopup="dialog" disabled>Delete saved preset</button>
+          <dialog id="preset-delete-dialog" aria-labelledby="preset-delete-title" aria-describedby="preset-delete-name preset-delete-body">
+            <h3 id="preset-delete-title" data-locale-key="preset.deleteTitle">Delete saved preset?</h3>
+            <bdi id="preset-delete-name"></bdi>
+            <p id="preset-delete-body" data-locale-key="preset.deleteBody">This permanently removes the local copy. Current audio stays unchanged.</p>
+            <p id="preset-delete-model" data-locale-key="preset.deleteModel" hidden>Attached NAM files used only by this preset will also be removed.</p>
+            <div>
+              <button class="button" type="button" id="preset-delete-cancel" data-locale-key="scenes.restore.cancel" autofocus>Cancel</button>
+              <button class="button button-danger" type="button" id="preset-delete-confirm" data-locale-key="preset.deleteConfirm">Delete preset</button>
+            </div>
+          </dialog>
       <input id="preset-library-nam-pack-files" type="file" accept=".nam,application/json" multiple>
       <button id="preset-library-import-nam-pack" type="button" disabled>Import selected NAM pack</button>
       <select id="preset-library-nam-pack-select" disabled></select>

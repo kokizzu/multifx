@@ -42299,6 +42299,7 @@ async function runThreeBandDriveBrowserSmokeTest(
       }
       librarySelect.value = savedAuthoringCopyId;
       libraryDelete.click();
+      document.getElementById("preset-delete-confirm").click();
       const deletedFirDeadline = performance.now() + 10000;
       while ([...librarySelect.options].some((option) =>
         option.value === savedAuthoringCopyId) && performance.now() < deletedFirDeadline) {
@@ -89703,9 +89704,41 @@ async function runSavedRigReview() {
       browserPresetUndoButton.click();
       if (browserPresetEditState.dataset.localeKey !== "preset.reset.saved" || draft())
         throw new Error("Undo forgot save");
-      window.dispatchEvent(new CustomEvent("multifx-browser-preset-deleted", { detail: records.value }));
+      const remove = document.getElementById("preset-library-delete");
+      const dialog = document.getElementById("preset-delete-dialog");
+      const savedId = records.value;
+      remove.focus();
+      remove.click();
+      if (!dialog?.open || !dialog.textContent.includes("Boost 11") ||
+          document.activeElement.id !== "preset-delete-cancel")
+        throw new Error("Missing named confirmation with Cancel focused");
+      testResult.dataset.status = "waiting-for-escape";
+      const deadline = performance.now() + 1800;
+      while (dialog.open && performance.now() < deadline)
+        await new Promise(resolve => setTimeout(resolve, 15));
+      if (dialog.open || document.activeElement !== remove || records.value !== savedId ||
+          records.options.length !== 4 || draft()) throw new Error("Escape lost the selected copy");
+      remove.click();
+      document.getElementById("preset-delete-confirm").click();
+      const end = performance.now() + 3000;
+      while (records.options.length === 4 && performance.now() < end)
+        await new Promise(resolve => setTimeout(resolve, 15));
+      if (document.activeElement !== records || records.options.length !== 3 ||
+          [...records.options].some(o => o.value === savedId) || Number(cleanBoost.value) !== 11)
+        throw new Error("Delete lost library focus, removed the wrong copy or changed gain");
       if (browserPresetEditState.dataset.dirty !== "true" || !draft() || !feedback.hidden)
         throw new Error("Removed record still credited as saved");
+    } else if (new URLSearchParams(location.search).has("confirm")) {
+      await saveCopy("Concert lead · " + "A".repeat(60));
+      document.getElementById("preset-library-delete").click();
+      const dialog = document.getElementById("preset-delete-dialog");
+      const bounds = dialog.getBoundingClientRect();
+      if (!dialog.open || dialog.scrollWidth > dialog.clientWidth + 1 ||
+          dialog.scrollHeight > dialog.clientHeight + 1 ||
+          bounds.left < visualViewport.offsetLeft || bounds.top < visualViewport.offsetTop ||
+          bounds.right > visualViewport.offsetLeft + visualViewport.width + 1 ||
+          bounds.bottom > visualViewport.offsetTop + visualViewport.height + 1)
+        throw new Error("Clipped delete confirmation");
     }
     testResult.textContent = JSON.stringify({ saved: records.options.length - 1 });
     testResult.dataset.status = "passed";

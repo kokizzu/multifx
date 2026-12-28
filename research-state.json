@@ -19869,6 +19869,7 @@
       "portable_fir": "UI-14d22 Chrome → Linux CLI → Chrome preserved the embedded four-tap Three-Band Drive v2 filter and its scene enable. Separate 512-tap native and Chrome tests passed. The portable preview discloses taps and rate even when bypassed. Windows cross-build only.",
       "portable_delay": "UI-14d23 verified stored Delay v2 stereo wet width through Chrome capture, diagnostics and offline Linux sharing. 137% base, 0% scene. UI-14c52b remains separate.",
       "rig_save_keys": "UI-14f8 verified keyboard submission, required name and exclusion consent during playback in Chrome. Error reviewed at 320x700, 800x600 and 1280x620. Screen-reader speech remains unverified.",
+      "preset_delete": "UI-14d24 verified named modal, Escape, cancel, recovery and shared NAM retention with isolated Chrome libraries. Visual bounds checked at 320x680, 800x600 and 1280x620. Applies to individual saved presets only.",
       "remaining": ["Unsupported effects require explicit omission. Host controls, NAM, assignments and scenes remain outside current-rig capture."]
     },
     {
