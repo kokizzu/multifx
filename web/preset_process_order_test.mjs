@@ -3,8 +3,23 @@ import test from "node:test";
 import {
   activeRigSignalOrder, moveRigBlock, rigProcessOrder,
   buildPresetProcessOrder, BROWSER_PRESET_EFFECT_INDEX, PRESET_STAGE_LIMIT, validNumericStage, NUMERIC_SCHEMAS, checkNumericStage,
-  canApplyPresetProcessOrder,
+  canApplyPresetProcessOrder, numericStageControls,
 } from "./preset_process_order.mjs";
+
+test("Formant Filter keeps independent morph sources, bypass and normalized expression", () => {
+  const id = "formant-filter";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 43);
+  assert.equal(numericStageControls({ [id]: { bypass_mode: 1 } }).formantFilter[15], 1);
+  assert.equal(numericStageControls({}).formantFilter[15], 0);
+  const defaults = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS[id]).map(([k, v]) => [k, v.defaultValue]));
+  assert.deepEqual(Object.values(defaults), [0, 4, 1, 0, 0, 0, 1, 4, 0, 0, 0, 0, 0.5, 0, 100, 0, 0]);
+  for (const control_source of [0, 1, 2])
+    assert.ok(validNumericStage(id, { ...defaults, control_source, three_vowel_morph: 1, bypass_mode: 1,
+      control_lfo_min_percent: 86, control_lfo_max_percent: 12, control_expression_position: 0.72 }));
+  for (const edit of [{ vowel_position: 4.01 }, { end_vowel: 10 }, { middle_vowel: 1.2 }, { control_source: 3 },
+      { bypass_mode: 2 }, { control_expression_position: 72 }, { control_lfo_rate_hz: 8.05 }, { balance_percent: -101 }])
+    assert.ok(!validNumericStage(id, { ...defaults, ...edit }));
+});
 
 test("Sweep Delay allows descending motion and retains free rate during sync", () => {
   const id = "sweep-delay";

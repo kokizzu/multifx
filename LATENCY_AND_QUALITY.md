@@ -4165,6 +4165,10 @@ browser/native comparisons; and `make windows-cross-build` compiled all 87
 MinGW targets. Listening and physical device checks remain manual. No Line 6 or
 Z.Vex algorithm, settings, or sound parity is claimed.
 
+## Formant Filter preset recall
+
+Chrome at 48 kHz stereo and 128 frames reported 676 B. Its timer could not resolve the wet cost over 368 callbacks. Earlier isolated Linux p95 was 0.0968% for Manual and 0.0975% for Expression. All 40 blocks around expression recall were finite and nonzero with the same source and worklet. Thru bypass error was zero. Mute intentionally silenced the bypassed stage. A subsequent rig without Formant Filter initially inherited Mute. Resetting absent Formant settings to defaults restored dry audio within 0.000001. Native scenes matched the standalone processor for Manual, LFO and software expression without callback allocations. Parameter smoothing takes 10 ms without adding a fixed audio delay.
+
 ## Sweep Delay preset recall
 
 Chrome at 48 kHz stereo and 128 frames reported 768,292 B and a coarse 0.30% wet average over 376 callbacks (37.5% peak). Earlier isolated Linux p95 was 0.4046% of the callback budget. Dry audio stays immediate. Recall restored a 420 ms echo, 35% mix and a descending high-pass sweep at half notes, 100 BPM. All 40 blocks around recall were finite and nonzero with the same source and worklet. Wet RMS was 0.00144 left and 0.00094 right. Bypass error was zero. Native scenes matched the standalone processor at 1.25 Hz free and 80 Hz synced without callback allocations. The native graph rejects either endpoint above 45% of sample rate.

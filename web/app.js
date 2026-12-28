@@ -1018,7 +1018,7 @@ const DEFAULT_PARAMETERS = {
     0.24, 0.78, 0.12, 0.9, 0.38, 0.68, 0.04, 0.84],
   ashevillePattrn: [0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0.5, 0.75, 3, 0.5, 10],
   notchFilter: [1000, 4, 1],
-  formantFilter: [0, 4, 1, 0, 0, 0, 1, 4, 0, 0, 0, 0, 0.5, 0, 100, 0],
+  formantFilter: [0, 4, 1, 0, 0, 0, 1, 4, 0, 0, 0, 0, 0.5, 0, 100, 0, 0],
   harmonicResonator: [110, 1.2, 0.55, 0.5],
   bitCrusher: [16, 1, 1],
   multibandCompressor: [250, 2500, 1, 0,
@@ -14809,6 +14809,14 @@ function commitBrowserPresetState(state) {
       if (field) syncActiveRigExactValueEditor(control, field);
     });
     update(false);
+  }
+  if (numeric.formantFilter) {
+    formantPresetControls.forEach((control, i) => {
+      control.value = String(numeric.formantFilter[i] * (i === 2 || i === 16 ? 100 : 1));
+      const field = activeRigExactValueControls.get(control);
+      if (field) syncActiveRigExactValueEditor(control, field);
+    });
+    updateFormantFilter(false);
   }
   if (numeric.sweepDelay) {
     [sweepDelayTime, sweepDelayFeedback, sweepDelayMix, sweepDelayStart, sweepDelayStop,
@@ -30865,7 +30873,13 @@ function updateNotchFilter(post = true) {
   }
 }
 
-function updateFormantFilter() {
+const formantPresetControls = [formantFilterVowel, formantFilterQ, formantFilterMix, formantFilterLevel,
+  formantFilterMode, formantFilterStartVowel, formantFilterMiddleVowel, formantFilterEndVowel,
+  formantFilterControl, formantFilterBalance, formantFilterControlSource, formantFilterControlLfoWaveform,
+  formantFilterControlLfoRate, formantFilterControlLfoMin, formantFilterControlLfoMax,
+  formantFilterBypassMode, formantFilterExpressionPosition];
+
+function updateFormantFilter(event = null) {
   const morphMode = Number(formantFilterMode.value);
   const controlSourceMode = Number(formantFilterControlSource.value);
   const bypassMode = Number(formantFilterBypassMode.value);
@@ -30921,7 +30935,7 @@ function updateFormantFilter() {
   formantFilterLevelValue.value = `${values[3].toFixed(1)} dB`;
   formantFilterBalanceValue.value = `${Math.round(values[9])}%`;
   DEFAULT_PARAMETERS.formantFilter = values;
-  if (workletNode) {
+  if (event !== false && workletNode) {
     workletNode.port.postMessage({ type: "formant-filter", value: values });
   }
 }
@@ -82621,27 +82635,8 @@ async function runFormantRigReview() {
         document.activeElement !== formantFilterMode || !formantFilterMorphControls.hidden) {
       throw new Error("Formant fields or initial focus missing.");
     }
-    const field = control => activeRigExactValueControls.get(control);
-    const enter = (control, value) => {
-      const input = field(control);
-      if (input.disabled || !input.offsetWidth) throw new Error("Unavailable " + control.id);
-      input.value = value;
-      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-    };
-    const params = new URLSearchParams(location.search);
-    const live = params.has("review");
-    const counts = new Int32Array(new SharedArrayBuffer(8));
-    const samples = new Float32Array(new SharedArrayBuffer(48000 * 2 * 4 * 4));
-    if (live) {
-      const response = await fetch("/testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav");
-      if (!response.ok) throw new Error("Missing stereo DI.");
-      await loadFile(new File([await response.arrayBuffer()], "formant.wav"),
-        { captureBuffer: samples.buffer, captureControl: counts.buffer });
-      await startPlayback({ beforeSourceScheduled: () => waitForBrowserSmokeCaptureReset(counts) });
-      await waitForCapture(counts, 48000);
-    }
-    const source = activeSource;
-    const node = workletNode;
+    const review = await startIsolatedRigReview(box);
+    const { field, enter, params, live } = review;
     const choose = (control, value) => {
       if (!control.offsetWidth) throw new Error("Hidden " + control.id);
       control.value = value;
@@ -82688,24 +82683,55 @@ async function runFormantRigReview() {
       if (params.has("sweep")) choose(formantFilterMode, "0");
       check();
     }
-    let offset = null;
+    const metrics = { bytes: effectMemory[43] };
+    await checkRigRepeats(review, applied, metrics, 43, expected);
     if (live) {
-      const ack = await applied;
-      offset = ack.offset;
-      if (ack.settings.join() !== expected || offset < 2048 || offset % 256) throw new Error("WASM edit missed.");
-      await waitForCapture(counts, offset + 2048);
-      if (!source || activeSource !== source || workletNode !== node) throw new Error("Playback restarted.");
-      for (let i = offset - 2048; i < offset + 2048; i += 256) {
-        let energy = 0;
-        for (let j = i; j < i + 256; j++) energy += samples[j] ** 2;
-        if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Invalid formant block.");
+      rigSave.open = true;
+      const ids = updateRigSave();
+      rigSave.open = false;
+      if (ids.join() !== "43") throw new Error("Formant Filter missing from Save rig");
+      const preset = captureRigPreset("Expression vowels", ids);
+      const thru = captureRigPreset("No formant", [3]);
+      const recall = async doc => {
+        stageBrowserPresetDocument(doc, "", true);
+        const result = await applyBrowserPresetSelection();
+        const start = result?.captureSampleCount;
+        if (!result?.accepted || !Number.isInteger(start) || start < 2048 || start % 256)
+          throw new Error("Failed recall of " + doc.name);
+        return start;
+      };
+      enter(formantFilterMix, "0");
+      pages[0].click();
+      enter(formantFilterExpressionPosition, "0");
+      choose(formantFilterControlSource, "0");
+      choose(formantFilterMode, "0");
+      const start = await recall(preset);
+      if (DEFAULT_PARAMETERS.formantFilter.join() !== expected || formantFilterMorphControls.hidden ||
+          formantFilterControlExpressionControls.hidden || field(formantFilterExpressionPosition).value !== "72" ||
+          !formantFilterControlLfoControls.hidden || field(formantFilterControlLfoRate).value !== "1.25")
+        throw new Error("Lost expression position or inactive LFO");
+      await checkFilterRecallAudio(review, start);
+      metrics.bypass = await checkRigLiveBypass(review, 43);
+      const mute = structuredClone(preset);
+      mute.name = "Muted formant";
+      mute.stages[0].enabled = false;
+      mute.stages[0].parameters.find(p => p.id === "bypass_mode").value = 1;
+      const silent = await recall(mute);
+      await waitForCapture(review.counts, silent + 8192);
+      if (!review.samples.subarray(silent + 4096, silent + 8192).every(v => v === 0))
+        throw new Error("Mute bypass did not silence formant");
+      const restored = await recall(thru);
+      await waitForCapture(review.counts, restored + 8192);
+      await waitForCapture(review.inputCounts, restored + 8192);
+      let power = 0;
+      for (let i = restored + 4096; i < restored + 8192; ++i) {
+        power += review.samples[i] ** 2;
+        if (Math.abs(review.samples[i] - review.dry[i]) > 1e-6) throw new Error("Absent formant changed dry audio");
       }
-      stopButton.click();
-      activeRigEffects.querySelector('[data-bypass-effect="43"]').click();
-      if (fields.some(input => !input.hidden)) throw new Error("Bypass left fields visible.");
+      if (!(power > 0)) throw new Error("Mute persisted without formant");
     }
-    testResult.textContent = JSON.stringify({ expected, offset });
-    testResult.dataset.status = "passed";
+    await finishRigAudioReview(review, applied, expected, 43, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
   } catch (error) {
     testResult.dataset.status = "failed";
     testResult.textContent = error.message;

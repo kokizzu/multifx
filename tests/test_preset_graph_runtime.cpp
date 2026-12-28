@@ -7,6 +7,7 @@
 #include "tabletfx/effects/grunt_boost.hpp"
 #include "tabletfx/effects/multiband_compressor.hpp"
 #include "tabletfx/effects.hpp"
+#include "tabletfx/effects/formant_filter.hpp"
 #include "tabletfx/effects/high_gain_distortion.hpp"
 #include "tabletfx/effects/mid_overdrive.hpp"
 #include "tabletfx/effects/overdrive.hpp"
@@ -442,6 +443,29 @@ void test_drive_presets() {
         number("cutoff_hz", 317), tabletfx::HighPassFilter(48000, 2, 317));
     check_drive_preset(stage("stage.drive", "low-pass", false, {number("cutoff_hz", 12000)}),
         number("cutoff_hz", 1357), tabletfx::LowPassFilter(48000, 2, 1357));
+    auto formant = stage("stage.drive", "formant-filter", false, {
+        number("vowel_position", 1.5), number("resonance_q", 5.5), number("mix", 0.78),
+        number("level_db", -2), number("three_vowel_morph", 1), number("start_vowel", 0),
+        number("middle_vowel", 2), number("end_vowel", 7), number("control_percent", 65),
+        number("balance_percent", -25), number("control_source", 0), number("control_lfo_waveform", 1),
+        number("control_lfo_rate_hz", 1.25), number("control_lfo_min_percent", 12),
+        number("control_lfo_max_percent", 86), number("bypass_mode", 0), number("control_expression_position", 0.72)});
+    for (unsigned source : {0U, 1U, 2U}) {
+        check_drive_preset(formant, number("control_source", source),
+            tabletfx::FormantFilter(48000, {1.5F, 5.5F, 0.78F, -2, true, tabletfx::FormantVowel::aaa,
+                tabletfx::FormantVowel::iii, tabletfx::FormantVowel::aww, 65, -25, source == 1,
+                tabletfx::FormantControlLfoWaveform::triangle, 1.25F, 12, 86, source == 2, 0.72F}));
+    }
+    {
+        PresetGraphRuntime muted;
+        std::string reason;
+        formant.parameters[15] = number("bypass_mode", 1);
+        std::array<float, 256> input{}, output{};
+        input.fill(0.25F);
+        require(muted.configure(48000, 2, 128, reason) &&
+                muted.load_initial(document("preset.mute", {formant}), {}, reason) &&
+                muted.process(input, output) && output == std::array<float, 256>{}, "Formant mute bypass");
+    }
     auto sweep = stage("stage.drive", "sweep-delay", false, {
         number("time_ms", 5), number("feedback", 0.25), number("mix", 0.35),
         number("start_hz", 4800), number("stop_hz", 300), number("resonance_q", 2.5),

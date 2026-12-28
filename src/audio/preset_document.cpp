@@ -1237,6 +1237,7 @@ bool is_numeric_stage(std::string_view id) {
            id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive" ||
            id == "three-band-parametric-eq" || id == "am-ring-mod" ||
            id == "auto-swell" ||
+           id == "formant-filter" ||
            id == "sweep-delay" ||
            id == "filtered-delay" ||
            id == "modulated-delay" ||
@@ -1280,6 +1281,28 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
         }
         return false;
     };
+    if (id == "formant-filter") {
+        if (count != 17U ||
+            !control("vowel_position", 0, 4, 0.01) ||
+            !control("resonance_q", 0.5, 12, 0.01) ||
+            !control("mix", 0, 1, 0.01) ||
+            !control("level_db", -24, 12, 0.1) ||
+            !control("three_vowel_morph", 0, 1, 1) ||
+            !control("start_vowel", 0, 9, 1) ||
+            !control("middle_vowel", 0, 9, 1) ||
+            !control("end_vowel", 0, 9, 1) ||
+            !control("control_percent", 0, 100, 1) ||
+            !control("balance_percent", -100, 100, 1) ||
+            !control("control_source", 0, 2, 1) ||
+            !control("control_lfo_waveform", 0, 2, 1) ||
+            !control("control_lfo_rate_hz", 0.05, 8, 0.05) ||
+            !control("control_lfo_min_percent", 0, 100, 1) ||
+            !control("control_lfo_max_percent", 0, 100, 1) ||
+            !control("bypass_mode", 0, 1, 1) ||
+            !control("control_expression_position", 0, 1, 0.01))
+            return fail(error, "invalid formant filter controls");
+        return true;
+    }
     if (id == "sweep-delay") {
         if (count != 13U ||
             !control("time_ms", 1, 2000, 1) ||

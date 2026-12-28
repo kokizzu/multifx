@@ -442,10 +442,19 @@ function delayRig() {
       sweep_rate_mode: 1, sweep_tempo_bpm: 100, sweep_tempo_division: 2,
     }).map(([id, value]) => ({ id, type: "number", value })),
   };
-  rig.stages = [filtered, sweep];
+  const formant = {
+    id: "stage.formant", effect_id: "formant-filter", effect_version: 1, enabled: true,
+    parameters: Object.entries({ vowel_position: 1.5, resonance_q: 5.5, mix: 0.78, level_db: -2,
+      three_vowel_morph: 1, start_vowel: 0, middle_vowel: 2, end_vowel: 7, control_percent: 65,
+      balance_percent: -25, control_source: 2, control_lfo_waveform: 1, control_lfo_rate_hz: 1.25,
+      control_lfo_min_percent: 12, control_lfo_max_percent: 86, bypass_mode: 0, control_expression_position: 0.72,
+    }).map(([id, value]) => ({ id, type: "number", value })),
+  };
+  rig.stages = [filtered, sweep, formant];
   rig.scenes[0].overrides = [
     { stage_id: filtered.id, enabled: true, parameters: [{ id: "high_cut_hz", type: "number", value: 3200 }] },
     { stage_id: sweep.id, enabled: true, parameters: [{ id: "sweep_rate_mode", type: "number", value: 0 }] },
+    { stage_id: formant.id, enabled: true, parameters: [{ id: "control_source", type: "number", value: 1 }] },
   ];
   return rig;
 }
@@ -714,6 +723,8 @@ async function run() {
       delays.stages[1].parameters.find(p => p.id === "stop_hz").value === 300 &&
       delays.stages[1].parameters.find(p => p.id === "rate_hz").value === 1.25 &&
       delays.scenes[0].overrides[1].parameters[0].value === 0, "Lost descending sweep or free rate");
+    assert(delays.stages[2].parameters.find(p => p.id === "control_expression_position").value === 0.72 &&
+      delays.scenes[0].overrides[2].parameters[0].value === 1, "Lost expression or LFO scene");
     const dynamics = dynamicsRig();
     const gateShare = parsePortablePresetShare(buildPortablePresetShare(dynamics).text);
     assert(gateShare.stages[0].effect_id === "low-pass" &&

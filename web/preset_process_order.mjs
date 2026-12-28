@@ -26,6 +26,7 @@ export const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
   "fet-compressor": 24,
   "guitar-graphic-eq": 25,
   "bass-graphic-eq": 26,
+  "formant-filter": 43,
   "sweep-delay": 42,
   "filtered-delay": 41,
   "modulated-delay": 40,
@@ -68,6 +69,7 @@ export const NUMERIC_KEYS = Object.freeze({
   "treble-booster": "trebleBooster",
   wah: "wah",
   "bass-graphic-eq": "bassGraphicEQ",
+  "formant-filter": "formantFilter",
   "sweep-delay": "sweepDelay",
   "filtered-delay": "filteredDelay",
   "modulated-delay": "modulatedDelay",
@@ -99,6 +101,25 @@ export const NUMERIC_KEYS = Object.freeze({
 // Insertion order is the control and WASM setter order.
 const fiveBandShapes = [[0, 1, 3, 5, 6], [0, 1, 5, 6], [0, 5], [0, 2, 5, 7], [0, 2, 4, 5, 7]];
 export const NUMERIC_SCHEMAS = Object.freeze({
+  "formant-filter": {
+    vowel_position: { ...numeric(0, 4, 0), step: 0.01 },
+    resonance_q: { ...numeric(0.5, 12, 4), step: 0.01 },
+    mix: { ...numeric(0, 1, 1), step: 0.01 },
+    level_db: { ...numeric(-24, 12, 0), step: 0.1 },
+    three_vowel_morph: { ...numeric(0, 1, 0), step: 1 },
+    start_vowel: { ...numeric(0, 9, 0), step: 1 },
+    middle_vowel: { ...numeric(0, 9, 1), step: 1 },
+    end_vowel: { ...numeric(0, 9, 4), step: 1 },
+    control_percent: { ...numeric(0, 100, 0), step: 1 },
+    balance_percent: { ...numeric(-100, 100, 0), step: 1 },
+    control_source: { ...numeric(0, 2, 0), step: 1 },
+    control_lfo_waveform: { ...numeric(0, 2, 0), step: 1 },
+    control_lfo_rate_hz: { ...numeric(0.05, 8, 0.5), step: 0.05 },
+    control_lfo_min_percent: { ...numeric(0, 100, 0), step: 1 },
+    control_lfo_max_percent: { ...numeric(0, 100, 100), step: 1 },
+    bypass_mode: { ...numeric(0, 1, 0), step: 1 },
+    control_expression_position: { ...numeric(0, 1, 0), step: 0.01 },
+  },
   "sweep-delay": {
     time_ms: { ...numeric(1, 2000, 350), step: 1 },
     feedback: { ...numeric(0, 0.95, 0.25), step: 0.01 },
@@ -437,7 +458,7 @@ export function validNumericStage(id, values) {
   if (!Object.hasOwn(NUMERIC_SCHEMAS, id) || !values ||
       typeof values !== "object" || Array.isArray(values)) return false;
   const schema = NUMERIC_SCHEMAS[id];
-  if (["phaser", "tremolo", "wah", "sweep-delay", "filtered-delay", "modulated-delay", "ducking-delay", "reverse-delay", "step-filter", "rhythmic-slicer", "ring-mod", "rotary-speaker", "harmonic-resonator", "bit-crusher", "notch-filter", "five-band-parametric-eq", "bass-graphic-eq", "high-pass", "low-pass", "auto-swell", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor"].includes(id)) {
+  if (["phaser", "tremolo", "wah", "formant-filter", "sweep-delay", "filtered-delay", "modulated-delay", "ducking-delay", "reverse-delay", "step-filter", "rhythmic-slicer", "ring-mod", "rotary-speaker", "harmonic-resonator", "bit-crusher", "notch-filter", "five-band-parametric-eq", "bass-graphic-eq", "high-pass", "low-pass", "auto-swell", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor"].includes(id)) {
     for (const [key, spec] of Object.entries(schema)) {
       if (!Number.isFinite(values[key])) return false;
       const ticks = (values[key] - spec.minimum) / spec.step;
@@ -479,8 +500,12 @@ export const TREMOLO_BEATS = Object.freeze([
   0.166667, 0.25, 0.333333, 0.375, 0.5, 0.666667, 0.75, 1, 1.5, 2, 4,
 ]);
 
+// A bypassed Formant Filter still processes Mute. A rig without this stage
+// must restore Thru in both the editor and the worklet.
+const formantDefaults = Object.freeze(Object.values(NUMERIC_SCHEMAS["formant-filter"]).map(p => p.defaultValue));
+
 export function numericStageControls(parameters) {
-  const controls = {};
+  const controls = { formantFilter: formantDefaults };
   for (const [id, key] of Object.entries(NUMERIC_KEYS)) {
     if (parameters[id]) controls[key] = Object.keys(NUMERIC_SCHEMAS[id]).map(k => parameters[id][k]);
     if (id === "tremolo" && parameters[id]) controls[key][5] = TREMOLO_BEATS[parameters[id].division_index];

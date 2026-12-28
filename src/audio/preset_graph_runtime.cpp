@@ -2,6 +2,7 @@
 
 #include "tabletfx/audio/input_calibration_profile.hpp"
 #include "tabletfx/effects.hpp"
+#include "tabletfx/effects/formant_filter.hpp"
 #include "tabletfx/effects/filters.hpp"
 #include "tabletfx/effects/five_band_eq.hpp"
 #include "tabletfx/effects/auto_swell.hpp"
@@ -1414,6 +1415,37 @@ struct PresetGraphRuntime::Impl final {
                     !parameter_value(stage, "level_db", 0, -24, 12, am.level_db, error))
                     return nullptr;
                 effect = std::make_unique<effects::AmRingMod>(sample_rate_hz, channels, am);
+            } else if (stage.effect_id == "formant-filter") {
+                FormantFilterParameters p;
+                float three_vowel_morph, start_vowel, middle_vowel, end_vowel;
+                float control_source, control_lfo_waveform, bypass_mode;
+                if (!parameter_value(stage, "vowel_position", 0, 0, 4, p.vowel_position, error) ||
+                    !parameter_value(stage, "resonance_q", 4, 0.5, 12, p.resonance_q, error) ||
+                    !parameter_value(stage, "mix", 1, 0, 1, p.mix, error) ||
+                    !parameter_value(stage, "level_db", 0, -24, 12, p.level_db, error) ||
+                    !parameter_value(stage, "three_vowel_morph", 0, 0, 1, three_vowel_morph, error) ||
+                    !parameter_value(stage, "start_vowel", 0, 0, 9, start_vowel, error) ||
+                    !parameter_value(stage, "middle_vowel", 1, 0, 9, middle_vowel, error) ||
+                    !parameter_value(stage, "end_vowel", 4, 0, 9, end_vowel, error) ||
+                    !parameter_value(stage, "control_percent", 0, 0, 100, p.control_percent, error) ||
+                    !parameter_value(stage, "balance_percent", 0, -100, 100, p.balance_percent, error) ||
+                    !parameter_value(stage, "control_source", 0, 0, 2, control_source, error) ||
+                    !parameter_value(stage, "control_lfo_waveform", 0, 0, 2, control_lfo_waveform, error) ||
+                    !parameter_value(stage, "control_lfo_rate_hz", 0.5, 0.05, 8, p.control_lfo_rate_hz, error) ||
+                    !parameter_value(stage, "control_lfo_min_percent", 0, 0, 100, p.control_lfo_min_percent, error) ||
+                    !parameter_value(stage, "control_lfo_max_percent", 100, 0, 100, p.control_lfo_max_percent, error) ||
+                    !parameter_value(stage, "bypass_mode", 0, 0, 1, bypass_mode, error) ||
+                    !parameter_value(stage, "control_expression_position", 0, 0, 1, p.control_expression_position, error))
+                    return nullptr;
+                p.three_vowel_morph = three_vowel_morph != 0;
+                p.control_lfo_enabled = control_source == 1;
+                p.control_expression_enabled = control_source == 2;
+                p.start_vowel = static_cast<FormantVowel>(static_cast<unsigned>(start_vowel));
+                p.middle_vowel = static_cast<FormantVowel>(static_cast<unsigned>(middle_vowel));
+                p.end_vowel = static_cast<FormantVowel>(static_cast<unsigned>(end_vowel));
+                p.control_lfo_waveform = static_cast<FormantControlLfoWaveform>(static_cast<unsigned>(control_lfo_waveform));
+                p.bypass_mode = static_cast<FormantBypassMode>(static_cast<unsigned>(bypass_mode));
+                effect = std::make_unique<FormantFilter>(sample_rate_hz, p);
             } else if (stage.effect_id == "sweep-delay") {
                 SweepDelayParameters p;
                 float waveform, filter_type, sweep_rate_mode, sweep_tempo_division;
