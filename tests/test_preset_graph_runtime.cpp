@@ -7,6 +7,7 @@
 #include "tabletfx/effects/grunt_boost.hpp"
 #include "tabletfx/effects/multiband_compressor.hpp"
 #include "tabletfx/effects.hpp"
+#include "tabletfx/effects/auto_swell_delay.hpp"
 #include "tabletfx/effects/harmonic_tremolo.hpp"
 #include "tabletfx/effects/resonant_delay.hpp"
 #include "tabletfx/effects/enhancer.hpp"
@@ -505,6 +506,21 @@ void test_drive_presets() {
         number("cutoff_hz", 317), tabletfx::HighPassFilter(48000, 2, 317));
     check_drive_preset(stage("stage.drive", "low-pass", false, {number("cutoff_hz", 12000)}),
         number("cutoff_hz", 1357), tabletfx::LowPassFilter(48000, 2, 1357));
+    const auto swell_delay = stage("stage.drive", "auto-swell-delay", false, {
+        number("time_ms", 280), number("feedback", 0.45), number("mix", 0.65),
+        number("time_mode", 1), number("tap_division", 7), number("tempo_bpm", 150),
+        number("swell_ms", 120), number("mod", 0.22), number("tone", 0.8),
+        number("sense_db", -60), number("taper", 2), number("dry", 0), number("spillover", 1),
+    });
+    for (const bool sync : {false, true}) {
+        tabletfx::AutoSwellDelayParameters p{280, 0.45F, 0.65F,
+            sync ? tabletfx::DelayTimeMode::tempo_sync : tabletfx::DelayTimeMode::milliseconds,
+            tabletfx::DelayDivision::eighth, 150, 120, 0.22F, 0.8F, -60,
+            tabletfx::AutoSwellDelayTaper::fast, false, true};
+        check_drive_preset(swell_delay, number("time_mode", sync ? 1 : 0),
+                           tabletfx::AutoSwellDelay(48000, 2, 2000, p), 0, 250);
+    }
+
     const auto harmonic = stage("stage.drive", "harmonic-tremolo", false, {
         number("rate_hz", 4.25), number("depth", 0.8), number("crossover_hz", 950),
         number("waveform", 1), number("tempo_sync", 1), number("tempo_bpm", 96),

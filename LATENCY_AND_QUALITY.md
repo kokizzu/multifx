@@ -4165,6 +4165,10 @@ browser/native comparisons; and `make windows-cross-build` compiled all 87
 MinGW targets. Listening and physical device checks remain manual. No Line 6 or
 Z.Vex algorithm, settings, or sound parity is claimed.
 
+## Auto-Swell Delay preset recall (UI-14d74)
+
+Chrome at 48 kHz and 128 frames reported 770,016 bytes and 0.30% mean, 37.5% peak wet callback time over 376 callbacks. The closed swell peaked at zero against 0.0149 input. Live recall returned from the 280 ms manual swell scene to 200 ms synced dry plus echoes without stopping playback. Bypass spillover peaked at 0.0642. Native stereo graph output matched the standalone effect for both timings. These short browser measurements do not establish device latency or sustained CPU headroom.
+
 ## Harmonic Tremolo preset recall (UI-14d73)
 
 Chrome WASM at 48 kHz stereo and 128 frames reported 112 bytes and 0.098% mean over 384 wet callbacks. The 37.5% peak is one coarse timer tick. On dual-mono guitar the free-rate scene with band swapping off produced identical channels. Restoring the synced 80% depth triangle produced a peak channel difference of 0.07445. The channel sum stayed within 1e−6 of 1.2× dry. Both recall windows kept the worklet and source with no silent blocks. Bypass had zero peak error. Native comparisons against free and synced reference processors covered 256-frame handoffs with no callback allocations. Smoothing changes the modulation ramp without delaying the dry signal.

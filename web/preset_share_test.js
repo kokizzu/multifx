@@ -427,6 +427,22 @@ threeBandFirScene.parameters.push({
   id: "custom_cabinet_ir_enabled", type: "boolean", value: true,
 });
 
+function extendedRig() {
+  const rig = clone(presetV12);
+  const swell = {
+    id: "stage.swell", effect_id: "auto-swell-delay", effect_version: 1, enabled: true,
+    parameters: Object.entries({
+      time_ms: 280, feedback: 0.45, mix: 0.65, time_mode: 1, tap_division: 7, tempo_bpm: 150,
+      swell_ms: 120, mod: 0.22, tone: 0.8, sense_db: -60, taper: 2, dry: 0, spillover: 1,
+    }).map(([id, value]) => ({ id, type: "number", value })),
+  };
+  rig.stages = [swell];
+  rig.scenes[0].overrides = [
+    { stage_id: swell.id, enabled: true, parameters: [{ id: "dry", type: "number", value: 1 }] },
+  ];
+  return rig;
+}
+
 function delayRig() {
   const rig = clone(presetV12);
   const filtered = {
@@ -835,11 +851,12 @@ function instrumentShare() {
 
 async function run() {
   const mode = location.search;
-  if (mode === "?export" || mode === "?export-dynamics" || mode === "?export-delays" || mode === "?import") {
+  if (mode === "?export" || mode === "?export-dynamics" || mode === "?export-delays" || mode === "?export-extended" || mode === "?import") {
     try {
       const text = mode === "?export" ? instrumentShare()
         : mode === "?export-dynamics" ? buildPortablePresetShare(dynamicsRig()).text
         : mode === "?export-delays" ? buildPortablePresetShare(delayRig()).text
+        : mode === "?export-extended" ? buildPortablePresetShare(extendedRig()).text
         : decodeURIComponent(location.hash.slice(1));
       result.textContent = mode === "?import" ? JSON.stringify(parsePortablePresetShare(text)) : text;
       result.dataset.status = "passed";
@@ -850,6 +867,9 @@ async function run() {
     return;
   }
   try {
+    const extended = parsePortablePresetShare(buildPortablePresetShare(extendedRig()).text);
+    assert(extended.stages[0].parameters.find(p => p.id === "tap_division").value === 7 &&
+      extended.scenes[0].overrides[0].parameters[0].value === 1, "Lost swell timing or dry scene");
     const delays = parsePortablePresetShare(buildPortablePresetShare(delayRig()).text);
     assert(delays.stages[0].parameters.find(p => p.id === "time_ms").value === 417 &&
       delays.stages[0].parameters.find(p => p.id === "division").value === 13 &&

@@ -6,6 +6,18 @@ import {
   canApplyPresetProcessOrder, numericStageControls,
 } from "./preset_process_order.mjs";
 
+test("Auto-Swell Delay preserves manual time and dry routing in tempo sync", () => {
+  const id = "auto-swell-delay";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 64);
+  const defaults = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS[id]).map(([k, v]) => [k, v.defaultValue]));
+  assert.deepEqual(numericStageControls({ [id]: defaults }).autoSwellDelay,
+    [350, 0.25, 0.25, 0, 4, 120, 300, 0.15, 0.7, -36, 1, 0, 0]);
+  assert.ok(validNumericStage(id, { ...defaults, time_mode: 1, tap_division: 11, dry: 1, mix: 0 }));
+  for (const edit of [{ tap_division: 12 }, { time_mode: 2 }, { dry: 0.5 }, { feedback: 0.96 },
+      { swell_ms: 5001 }, { sense_db: -72.5 }, { taper: 3 }, { spillover: 2 }])
+    assert.ok(!validNumericStage(id, { ...defaults, ...edit }));
+});
+
 test("Harmonic Tremolo keeps free rate and all nine synced divisions", () => {
   const id = "harmonic-tremolo";
   assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 63);

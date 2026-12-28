@@ -2,6 +2,7 @@
 
 #include "tabletfx/audio/input_calibration_profile.hpp"
 #include "tabletfx/effects.hpp"
+#include "tabletfx/effects/auto_swell_delay.hpp"
 #include "tabletfx/effects/harmonic_tremolo.hpp"
 #include "tabletfx/effects/resonant_delay.hpp"
 #include "tabletfx/effects/enhancer.hpp"
@@ -1431,6 +1432,35 @@ struct PresetGraphRuntime::Impl final {
                     !parameter_value(stage, "level_db", 0, -24, 12, am.level_db, error))
                     return nullptr;
                 effect = std::make_unique<effects::AmRingMod>(sample_rate_hz, channels, am);
+            } else if (stage.effect_id == "auto-swell-delay") {
+                AutoSwellDelayParameters p;
+                float mode, division, taper, dry, spillover;
+                if (!parameter_value(stage, "time_ms", 350, 1, 2000, p.time_ms, error) ||
+                    !parameter_value(stage, "feedback", 0.25, 0, 0.95, p.feedback, error) ||
+                    !parameter_value(stage, "mix", 0.25, 0, 1, p.mix, error) ||
+                    !parameter_value(stage, "time_mode", 0, 0, 1, mode, error) ||
+                    !parameter_value(stage, "tap_division", 4, 0, 11, division, error) ||
+                    !parameter_value(stage, "tempo_bpm", 120, 20, 300, p.tempo_bpm, error) ||
+                    !parameter_value(stage, "swell_ms", 300, 1, 5000, p.swell_ms, error) ||
+                    !parameter_value(stage, "mod", 0.15, 0, 1, p.mod, error) ||
+                    !parameter_value(stage, "tone", 0.7, 0, 1, p.tone, error) ||
+                    !parameter_value(stage, "sense_db", -36, -72, 0, p.sense_db, error) ||
+                    !parameter_value(stage, "taper", 1, 0, 2, taper, error) ||
+                    !parameter_value(stage, "dry", 0, 0, 1, dry, error) ||
+                    !parameter_value(stage, "spillover", 0, 0, 1, spillover, error))
+                    return nullptr;
+                p.time_mode = mode == 0 ? DelayTimeMode::milliseconds : DelayTimeMode::tempo_sync;
+                p.tap_division = static_cast<DelayDivision>(static_cast<unsigned>(division));
+                p.taper = static_cast<AutoSwellDelayTaper>(static_cast<unsigned>(taper));
+                p.dry = dry != 0;
+                p.spillover = spillover != 0;
+                const float capacity = p.time_mode == DelayTimeMode::milliseconds ? p.time_ms : 2000.0F;
+                auto delay = std::make_unique<AutoSwellDelay>(sample_rate_hz, channels, capacity, p);
+                if (stage.enabled && p.mix > 0) {
+                    graph->enabled_delay_tail_lead_frames += static_cast<std::size_t>(
+                        std::ceil(static_cast<double>(sample_rate_hz) * (delay->effective_time_ms() + 2) / 1000.0));
+                }
+                effect = std::move(delay);
             } else if (stage.effect_id == "harmonic-tremolo") {
                 HarmonicTremoloParameters p;
                 float waveform, sync, division, stereo, mode;

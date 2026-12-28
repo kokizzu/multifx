@@ -14824,6 +14824,17 @@ function commitBrowserPresetState(state) {
     });
     update(false);
   }
+  if (numeric.autoSwellDelay) {
+    const p = numeric.autoSwellDelay;
+    [autoSwellDelayTime, autoSwellDelayFeedback, autoSwellDelayMix, autoSwellDelayTimeMode,
+      autoSwellDelayTapDivision, autoSwellDelayTempo, autoSwellDelaySwell, autoSwellDelayMod,
+      autoSwellDelayTone, autoSwellDelaySense, autoSwellDelayTaper].forEach((control, i) => {
+        control.value = String([1, 2, 7, 8].includes(i) ? Math.round(p[i] * 100) : p[i]);
+      });
+    autoSwellDelayDry.checked = Boolean(p[11]);
+    autoSwellDelaySpillover.checked = Boolean(p[12]);
+    updateAutoSwellDelay(false);
+  }
   if (numeric.harmonicTremolo) {
     const p = numeric.harmonicTremolo;
     harmonicTremoloRate.value = String(p[0]);
@@ -28121,7 +28132,7 @@ function updateAutoSwellDelay(event) {
     `${autoSwellDelayTone.value}%`;
   autoSwellDelaySense.parentElement.querySelector("output").value =
     `${sense < 0 ? "−" : ""}${Math.abs(sense)} dB`;
-  if (workletNode && (changed || !event)) {
+  if (event !== false && workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "auto-swell-delay", value: values });
   }
 }
@@ -91586,8 +91597,37 @@ async function runAutoSwellDelayRigReview() {
     const expected = "280,0.45,0.65,1,7,150,120,0.22,0.8,-60,2,0,1";
     if (!hint.textContent.includes("200 ms") || DEFAULT_PARAMETERS.autoSwellDelay.join() !== expected) throw new Error("Delay settings.");
     await checkRigRepeats(review, applied, metrics, 64, expected);
-    if (live) metrics.tail = await checkRigLiveBypass(review, 64, true);
-    else if (params.has("limit")) {
+    if (live) {
+      rigSave.open = true;
+      const ids = updateRigSave();
+      rigSave.open = false;
+      if (ids.join() !== "64") throw new Error("Missing Auto-Swell Delay in Save rig.");
+      const preset = captureRigPreset("Swell", ids);
+      preset.scenes.push({ id: "scene.manual", name: "Manual", overrides: [{
+        stage_id: preset.stages[0].id, enabled: true,
+        parameters: [{ id: "time_mode", type: "number", value: 0 }, { id: "dry", type: "number", value: 1 }],
+      }] });
+      autoSwellDelaySpillover.click();
+      enter(autoSwellDelayTempo, "120");
+      enter(autoSwellDelaySense, "-30");
+      const muted = waitForWorkletState("autoswell-edit", 0);
+      enter(autoSwellDelayMix, "0");
+      await muted;
+      stageBrowserPresetDocument(parseBrowserPresetDocument(JSON.stringify(preset)), "", true);
+      for (const scene of ["scene.manual", ""]) {
+        browserPresetScene.value = scene;
+        const result = await applyBrowserPresetSelection();
+        const settings = scene ? "280,0.45,0.65,0,7,150,120,0.22,0.8,-60,2,1,1" : expected;
+        if (!result?.accepted || !Number.isInteger(result.captureSampleCount) ||
+            Boolean(fields[0].offsetWidth) !== Boolean(scene) || Boolean(fields[3].offsetWidth) === Boolean(scene) ||
+            hint.textContent !== (scene ? "280 ms · Swell + echoes" : "200 ms · Dry + echoes") ||
+            DEFAULT_PARAMETERS.autoSwellDelay.join() !== settings)
+          throw new Error("Swell recall failed: " + browserPresetStatus.textContent);
+        await checkFilterRecallAudio(review, result.captureSampleCount);
+        await waitForCapture(counts, result.captureSampleCount + 48000);
+      }
+      metrics.tail = await checkRigLiveBypass(review, 64, true);
+    } else if (params.has("limit")) {
       enter(autoSwellDelayTempo, "20");
       choose(autoSwellDelayTapDivision, "0");
     } else if (params.has("free")) {
@@ -91596,6 +91636,14 @@ async function runAutoSwellDelayRigReview() {
     } else if (params.has("dry")) {
       autoSwellDelayDry.click();
       enter(autoSwellDelayMix, "0");
+    }
+    if (!live) {
+      const saved = captureRigPreset("Swell preview", [64]);
+      const settings = DEFAULT_PARAMETERS.autoSwellDelay.join();
+      autoSwellDelaySpillover.click();
+      stageBrowserPresetDocument(saved, "", true);
+      if (!(await applyBrowserPresetSelection())?.accepted ||
+          DEFAULT_PARAMETERS.autoSwellDelay.join() !== settings) throw new Error("Stopped swell recall failed.");
     }
     if (fields.some(input => input.offsetWidth && input.offsetHeight < 44) ||
         rigEditor.scrollWidth > rigEditor.clientWidth + 1) throw new Error("Swell delay layout.");

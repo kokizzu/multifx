@@ -1237,6 +1237,7 @@ bool is_numeric_stage(std::string_view id) {
            id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive" ||
            id == "three-band-parametric-eq" || id == "am-ring-mod" ||
            id == "auto-swell" ||
+           id == "auto-swell-delay" ||
            id == "harmonic-tremolo" ||
            id == "resonant-delay" ||
            id == "enhancer" ||
@@ -1296,6 +1297,24 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
         }
         return false;
     };
+    if (id == "auto-swell-delay") {
+        if (count != 13U ||
+            !control("time_ms", 1, 2000, 1) ||
+            !control("feedback", 0, 0.95, 0.01) ||
+            !control("mix", 0, 1, 0.01) ||
+            !control("time_mode", 0, 1, 1) ||
+            !control("tap_division", 0, 11, 1) ||
+            !control("tempo_bpm", 20, 300, 1) ||
+            !control("swell_ms", 1, 5000, 1) ||
+            !control("mod", 0, 1, 0.01) ||
+            !control("tone", 0, 1, 0.01) ||
+            !control("sense_db", -72, 0, 1) ||
+            !control("taper", 0, 2, 1) ||
+            !control("dry", 0, 1, 1) ||
+            !control("spillover", 0, 1, 1))
+            return fail(error, "invalid auto-swell delay settings");
+        return true;
+    }
     if (id == "harmonic-tremolo") {
         if (count != 10U ||
             !control("rate_hz", 0.05, 20, 0.01) ||
