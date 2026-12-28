@@ -14824,6 +14824,25 @@ function commitBrowserPresetState(state) {
     });
     update(false);
   }
+  if (numeric.megatapDelay) {
+    const p = numeric.megatapDelay;
+    // Raise the slider limit before restoring a feedback tap beyond the old count.
+    megatapDelayFeedbackTap.max = String(p[1]);
+    megatapDelayControls.slice(0, 19).forEach((control, i) => {
+      control.value = String(i === 11 || i === 15 ? Math.round(p[i] * 100) : p[i]);
+    });
+    megatapDelayEnvelopeThreshold.value = String(p[19]);
+    megatapDelayEnvelopeAttack.value = String(p[20]);
+    megatapDelayEnvelopeRelease.value = String(p[21]);
+    megatapDelayInputGain.value = String(p[22]);
+    megatapDelayMix.value = String(Math.round(p[23] * 100));
+    megatapDelayLevel.value = String(p[24]);
+    megatapDelayInputSelect.value = String(p[25]);
+    megatapDelayEnvelopeEnabled.checked = Boolean(p[26]);
+    megatapDelayGlobalMixEnabled.checked = Boolean(p[27]);
+    megatapDelayGlobalMixOffset.value = String(Math.round(p[28] * 100));
+    updateMegatapDelayOptions(false);
+  }
   if (numeric.autoPan) {
     const [rate, depth, waveform, sync, tempo, division] = numeric.autoPan;
     autoPanRate.value = String(rate);
@@ -19641,7 +19660,7 @@ function updateMegatapDelayOptions(event) {
   const globalMixOffsetSign = globalMixOffsetPoints > 0 ? "+" : "";
   megatapDelayGlobalMixOffsetValue.textContent =
     `${globalMixOffsetSign}${globalMixOffsetPoints.toFixed(0)} pp`;
-  if (workletNode && (changed || !event)) {
+  if (event !== false && workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "megatap-delay", value: values });
   }
 }
@@ -83137,7 +83156,8 @@ async function startRigAudioReview(captureInput = null, prepareAudio = null) {
   const params = new URLSearchParams(location.search);
   const live = params.has("review");
   const counts = new Int32Array(new SharedArrayBuffer(8));
-  const samples = new Float32Array(new SharedArrayBuffer(48000 * 2 * 4 * 4));
+  const samples = new Float32Array(new SharedArrayBuffer(
+    captureInput?.captureInputBuffer?.byteLength ?? 48000 * 2 * 4 * 4));
   if (live) {
     const response = await fetch("/testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav");
     if (!response.ok) throw new Error("Missing stereo DI.");
@@ -83218,7 +83238,7 @@ async function runHallRigReview({ id, name, controls, defaults, edits, expected,
   }
 }
 
-async function startIsolatedRigReview(box, prepareAudio = null) {
+async function startIsolatedRigReview(box, prepareAudio = null, captureSeconds = 4) {
   for (const control of effectsList.querySelectorAll("input[data-effect]:checked")) {
     if (control !== box) control.click();
   }
@@ -83226,7 +83246,7 @@ async function startIsolatedRigReview(box, prepareAudio = null) {
   const plexBypass = document.getElementById("plex-delay-bypass-mode");
   plexBypass.value = "0";
   plexBypass.dispatchEvent(new Event("change", { bubbles: true }));
-  const dry = new Float32Array(new SharedArrayBuffer(48000 * 2 * 4 * 4));
+  const dry = new Float32Array(new SharedArrayBuffer(48000 * 2 * 4 * captureSeconds));
   const inputCounts = new Int32Array(new SharedArrayBuffer(8));
   const review = await startRigAudioReview({
     captureInputBuffer: dry.buffer, captureInputControl: inputCounts.buffer,
@@ -83548,7 +83568,8 @@ async function runMegatapRigReview() {
     box.click();
     activeRigEffects.querySelector('[data-focus-effect="68"]').click();
     if (!rigEditor.contains(megatapDelayTime) || document.activeElement !== megatapDelayTime) throw new Error("Missing inline Megatap time.");
-    const review = await startIsolatedRigReview(box);
+    // Keep the initial edit, both recalls, dense playback and bypass in one capture.
+    const review = await startIsolatedRigReview(box, null, 7);
     const { live, enter, field, params, samples, dry } = review;
     const fields = megatapDelayControls.filter(c => c.type === "range").map(field);
     const hint = document.getElementById("mega-status");
@@ -83596,8 +83617,37 @@ async function runMegatapRigReview() {
     const expected = "200,2,1,0,0,1,0,1,100,0,25,0.35,1,0,20000,0,8,0.5,0,-70,125,15,0,1,0,0,0,0,0.15";
     if (DEFAULT_PARAMETERS.megatapDelay.join() !== expected) throw new Error("Megatap parameters.");
     await checkRigRepeats(review, applied, metrics, 68, expected);
+    rigSave.open = true;
+    const ids = updateRigSave();
+    rigSave.open = false;
+    if (ids.join() !== "68") throw new Error("Missing Megatap in Save rig.");
+    const preset = captureRigPreset("Megatap", ids);
+    preset.scenes.push({ id: "scene.dense", name: "Dense", overrides: [{
+      stage_id: preset.stages[0].id, enabled: true,
+      parameters: Object.entries({ tap_count: 64, feedback_tap: 64, mix: 0.1,
+        global_mix_enabled: 1, diffusion_mix: 0.4, envelope_enabled: 1 })
+        .map(([id, value]) => ({ id, type: "number", value })),
+    }] });
+    stageBrowserPresetDocument(parseBrowserPresetDocument(JSON.stringify(preset)), "", true);
+    browserPresetScene.value = "scene.dense";
+    const expanded = await applyBrowserPresetSelection();
+    page("time");
+    if (!expanded?.accepted || field(megatapDelayFeedbackTap).max !== "64" ||
+        field(megatapDelayFeedbackTap).value !== "64" || !hint.textContent.includes("25% wet") ||
+        DEFAULT_PARAMETERS.megatapDelay.join() !==
+          "200,64,1,0,0,1,0,1,100,0,25,0.35,64,0,20000,0.4,8,0.5,0,-70,125,15,0,0.1,0,0,1,1,0.15")
+      throw new Error("Dense Megatap recall failed: " + browserPresetStatus.textContent);
+    if (live) await checkFilterRecallAudio(review, expanded.captureSampleCount);
+    browserPresetScene.value = "";
+    const restored = await applyBrowserPresetSelection();
+    if (!restored?.accepted || field(megatapDelayFeedbackTap).max !== "2" ||
+        DEFAULT_PARAMETERS.megatapDelay.join() !== expected || !hint.textContent.includes("225 ms"))
+      throw new Error("Two-tap recall failed: " + browserPresetStatus.textContent);
     if (live) {
-      const { offset } = await applied;
+      const offset = restored.captureSampleCount;
+      await checkFilterRecallAudio(review, offset);
+      await waitForCapture(review.counts, offset + 96000);
+      await waitForCapture(review.inputCounts, offset + 96000);
       // Tap one is centered. Tap two is hard right. Recover the feedback
       // source from the isolated first tap and verify both filtered echoes.
       const alpha = 1 - Math.exp(-2 * Math.PI * 20000 / 48000);

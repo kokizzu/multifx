@@ -8,6 +8,7 @@
 #include "tabletfx/effects/multiband_compressor.hpp"
 #include "tabletfx/effects.hpp"
 #include "tabletfx/effects/ten_tap_delay.hpp"
+#include "tabletfx/effects/megatap_delay.hpp"
 #include "tabletfx/effects/auto_pan.hpp"
 #include "tabletfx/effects/auto_swell_delay.hpp"
 #include "tabletfx/effects/harmonic_tremolo.hpp"
@@ -560,6 +561,30 @@ void test_drive_presets() {
         number("cutoff_hz", 317), tabletfx::HighPassFilter(48000, 2, 317));
     check_drive_preset(stage("stage.drive", "low-pass", false, {number("cutoff_hz", 12000)}),
         number("cutoff_hz", 1357), tabletfx::LowPassFilter(48000, 2, 1357));
+    const auto mega = stage("stage.drive", "megatap-delay", false, {
+        number("delay_time_ms", 200), number("tap_count", 2), number("time_alpha", 1),
+        number("time_randomize_percent", 0), number("amplitude_shape", 0), number("amplitude_alpha", 1),
+        number("amplitude_randomize_percent", 0), number("pan_shape", 1), number("pan_alpha_percent", 100),
+        number("stereo_spread_percent", -35), number("predelay_ms", 25), number("feedback", 0.35),
+        number("feedback_tap", 1), number("low_cut_hz", 0), number("high_cut_hz", 20000),
+        number("diffusion_mix", 0.4), number("diffusion_time_ms", 8), number("diffusion_lfo_rate_hz", 0.5),
+        number("diffusion_lfo_depth_ms", 0.1), number("envelope_threshold_db", -70),
+        number("envelope_attack_ms", 125), number("envelope_release_ms", 15), number("input_gain_db", 1.5),
+        number("mix", 0.35), number("level_db", -0.5), number("input_select", 1),
+        number("envelope_enabled", 1), number("global_mix_enabled", 1), number("global_mix_offset", 0.15),
+    });
+    auto invalid_mega = document("preset.mega", {mega});
+    invalid_mega.stages[0].parameters[12] = number("feedback_tap", 3);
+    std::string mega_json, mega_error;
+    require(!serialize(invalid_mega, mega_json, mega_error), "Reject unavailable feedback tap");
+    for (const int taps : {2, 64}) {
+        tabletfx::MegatapDelayParameters p{200, static_cast<std::uint8_t>(taps), 1, 0,
+            tabletfx::MegatapAmplitudeShape::constant, 1, 0, tabletfx::MegatapPanShape::increasing,
+            100, -35, 25, 0.35F, 1, 0, 20000, 0.4F, 8, 0.5F, 0.1F, -70, 125, 15, 1.5F,
+            0.35F, true, 0.15F, -0.5F, tabletfx::MegatapInputSelect::left, true};
+        check_drive_preset(mega, number("tap_count", taps), tabletfx::MegatapDelay(48000, 5000, p), 0, 240);
+    }
+
     const auto pan = stage("stage.drive", "auto-pan", false, {
         number("rate_hz", 1.75), number("depth", 0.85), number("waveform", 2),
         number("tempo_sync", 0), number("tempo_bpm", 120), number("division", 8),

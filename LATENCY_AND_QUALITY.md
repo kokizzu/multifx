@@ -4165,6 +4165,10 @@ browser/native comparisons; and `make windows-cross-build` compiled all 87
 MinGW targets. Listening and physical device checks remain manual. No Line 6 or
 Z.Vex algorithm, settings, or sound parity is claimed.
 
+## Megatap Delay preset recall (UI-14d78)
+
+The extended Chrome test filled its four-second buffer at 384,000 samples. A seven-second test capture now covers both recalls, randomized 64-tap playback and bypass. At 48 kHz and 128 frames, the block reported 1,027,816 bytes. The dense run averaged 1.30% with a 37.5% peak over 376 callbacks. The two-tap window read zero at timer resolution. After restoring the 125 and 225 ms repeats, maximum stereo reference error was 2.73 × 10⁻⁸. Both switch windows had finite nonzero blocks and bypass matched dry. Native graphs size delay storage to span plus predelay and matched full-capacity processing for two and 64 taps. This short test excludes device latency.
+
 ## Auto-Pan preset recall (UI-14d77)
 
 Chrome at 48 kHz and 128 frames reported 104 bytes, 0.20% mean and 37.5% peak wet load over 380 callbacks. The free 1.75 Hz triangle scene and synced sine preset both switched with nonzero, finite blocks in the capture windows. At 120 BPM with eighths selected, three measured periods each lasted 12,000 frames. Maximum stereo power error on dual mono was 2.13 × 10⁻⁸. Bypass matched dry. Native graph audio matched standalone processing in both modes. The short run does not measure hardware latency.

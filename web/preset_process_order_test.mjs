@@ -6,6 +6,18 @@ import {
   canApplyPresetProcessOrder, numericStageControls,
 } from "./preset_process_order.mjs";
 
+test("Megatap Delay validates feedback routing and fractional Global Mix", () => {
+  const id = "megatap-delay";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 68);
+  const defaults = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS[id]).map(([k, v]) => [k, v.defaultValue]));
+  assert.deepEqual(numericStageControls({ [id]: defaults }).megatapDelay,
+    [1000, 16, 1, 0, 2, 1, 0, 1, 100, 0, 0, 0, 16, 20, 20000, 0, 10, 0.5, 0, -70, 400, 15, 0, 0.25, 0, 0, 0, 0, 0]);
+  assert.ok(validNumericStage(id, { ...defaults, tap_count: 64, feedback_tap: 64, global_mix_offset: -0.15 }));
+  for (const edit of [{ tap_count: 15 }, { feedback_tap: 17 }, { time_alpha: 0.24 }, { feedback: 0.96 },
+      { global_mix_offset: 15 }, { input_select: 3 }, { envelope_enabled: 2 }, { level_db: 0.25 }])
+    assert.ok(!validNumericStage(id, { ...defaults, ...edit }));
+});
+
 test("Auto-Pan keeps the free rate and a valid sync division independently", () => {
   const id = "auto-pan";
   assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 67);

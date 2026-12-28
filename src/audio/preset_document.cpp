@@ -1237,6 +1237,7 @@ bool is_numeric_stage(std::string_view id) {
            id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive" ||
            id == "three-band-parametric-eq" || id == "am-ring-mod" ||
            id == "auto-swell" ||
+           id == "megatap-delay" ||
            id == "auto-pan" ||
            id == "ten-tap-delay" ||
            id == "shuffling-looper" ||
@@ -1300,6 +1301,44 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
         }
         return false;
     };
+    if (id == "megatap-delay") {
+        if (count != 29U ||
+            !control("delay_time_ms", 1, 4000, 1) ||
+            !control("tap_count", 1, 64, 1) ||
+            !control("time_alpha", 0.25, 4, 0.01) ||
+            !control("time_randomize_percent", 0, 100, 1) ||
+            !control("amplitude_shape", 0, 4, 1) ||
+            !control("amplitude_alpha", 0.25, 4, 0.01) ||
+            !control("amplitude_randomize_percent", 0, 100, 1) ||
+            !control("pan_shape", 0, 3, 1) ||
+            !control("pan_alpha_percent", 0, 100, 1) ||
+            !control("stereo_spread_percent", -100, 100, 1) ||
+            !control("predelay_ms", 0, 1000, 1) ||
+            !control("feedback", 0, 0.95, 0.01) ||
+            !control("feedback_tap", 1, 64, 1) ||
+            !control("low_cut_hz", 0, 12000, 10) ||
+            !control("high_cut_hz", 20, 20000, 10) ||
+            !control("diffusion_mix", 0, 1, 0.01) ||
+            !control("diffusion_time_ms", 0.1, 10, 0.1) ||
+            !control("diffusion_lfo_rate_hz", 0.05, 5, 0.05) ||
+            !control("diffusion_lfo_depth_ms", 0, 2, 0.01) ||
+            !control("envelope_threshold_db", -90, 0, 1) ||
+            !control("envelope_attack_ms", 1, 5000, 1) ||
+            !control("envelope_release_ms", 1, 5000, 1) ||
+            !control("input_gain_db", -24, 24, 0.5) ||
+            !control("mix", 0, 1, 0.01) ||
+            !control("level_db", -24, 12, 0.5) ||
+            !control("input_select", 0, 2, 1) ||
+            !control("envelope_enabled", 0, 1, 1) ||
+            !control("global_mix_enabled", 0, 1, 1) ||
+            !control("global_mix_offset", -0.5, 0.5, 0.01))
+            return fail(error, "invalid megatap delay settings");
+        for (const auto& p : stage.parameters) {
+            if (p.id == "tap_count" && !in_range("feedback_tap", 1, std::get<double>(p.value)))
+                return fail(error, "megatap feedback tap exceeds tap count");
+        }
+        return true;
+    }
     if (id == "auto-pan") {
         if (count != 6U ||
             !control("rate_hz", 0.05, 20, 0.05) ||

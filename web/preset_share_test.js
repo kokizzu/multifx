@@ -461,12 +461,28 @@ function extendedRig() {
       rate_hz: 1.75, depth: 0.85, waveform: 2, tempo_sync: 1, tempo_bpm: 120, division: 8,
     }).map(([id, value]) => ({ id, type: "number", value })),
   };
-  rig.stages = [swell, shuffle, tenTap, pan];
+  const mega = {
+    id: "stage.mega", effect_id: "megatap-delay", effect_version: 1, enabled: true,
+    parameters: Object.entries({
+      delay_time_ms: 200, tap_count: 2, time_alpha: 1, time_randomize_percent: 0,
+      amplitude_shape: 0, amplitude_alpha: 1, amplitude_randomize_percent: 0,
+      pan_shape: 1, pan_alpha_percent: 100, stereo_spread_percent: -35, predelay_ms: 25,
+      feedback: 0.35, feedback_tap: 1, low_cut_hz: 0, high_cut_hz: 20000, diffusion_mix: 0.4,
+      diffusion_time_ms: 8, diffusion_lfo_rate_hz: 0.5, diffusion_lfo_depth_ms: 0.1,
+      envelope_threshold_db: -70, envelope_attack_ms: 125, envelope_release_ms: 15,
+      input_gain_db: 1.5, mix: 0.35, level_db: -0.5, input_select: 1, envelope_enabled: 1,
+      global_mix_enabled: 1, global_mix_offset: 0.15,
+    }).map(([id, value]) => ({ id, type: "number", value })),
+  };
+  rig.stages = [swell, shuffle, tenTap, pan, mega];
   rig.scenes[0].overrides = [
     { stage_id: swell.id, enabled: true, parameters: [{ id: "dry", type: "number", value: 1 }] },
     { stage_id: tenTap.id, enabled: true, parameters: [{ id: "tap_count", type: "number", value: 10 }] },
     { stage_id: shuffle.id, enabled: true, parameters: [{ id: "playback", type: "number", value: 0 }] },
     { stage_id: pan.id, enabled: true, parameters: [{ id: "tempo_sync", type: "number", value: 0 }] },
+    { stage_id: mega.id, enabled: true, parameters: [
+      { id: "tap_count", type: "number", value: 64 }, { id: "feedback_tap", type: "number", value: 64 },
+    ] },
   ];
   return rig;
 }
@@ -898,6 +914,8 @@ async function run() {
     const extended = parsePortablePresetShare(buildPortablePresetShare(extendedRig()).text);
     assert(extended.stages[1].parameters.find(p => p.id === "interval1_semitones").value === -7 &&
       extended.scenes[0].overrides[2].parameters[0].value === 0, "Lost shuffle pitch or muted scene");
+    assert(extended.stages[4].parameters.find(p => p.id === "global_mix_offset").value === 0.15 &&
+      extended.scenes[0].overrides[4].parameters[1].value === 64, "Lost Megatap mix or feedback routing");
     assert(extended.stages[3].parameters.find(p => p.id === "rate_hz").value === 1.75 &&
       extended.scenes[0].overrides[3].parameters[0].value === 0, "Lost free pan rate or sync scene");
     assert(extended.stages[2].parameters.find(p => p.id === "tap_10_db").value === -12 &&

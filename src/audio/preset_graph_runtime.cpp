@@ -4,6 +4,7 @@
 #include "tabletfx/effects.hpp"
 #include "tabletfx/effects/shuffling_looper.hpp"
 #include "tabletfx/effects/ten_tap_delay.hpp"
+#include "tabletfx/effects/megatap_delay.hpp"
 #include "tabletfx/effects/auto_pan.hpp"
 #include "tabletfx/effects/auto_swell_delay.hpp"
 #include "tabletfx/effects/harmonic_tremolo.hpp"
@@ -1436,6 +1437,50 @@ struct PresetGraphRuntime::Impl final {
                     !parameter_value(stage, "level_db", 0, -24, 12, am.level_db, error))
                     return nullptr;
                 effect = std::make_unique<effects::AmRingMod>(sample_rate_hz, channels, am);
+            } else if (stage.effect_id == "megatap-delay") {
+                MegatapDelayParameters p;
+                float taps, amplitude, pan, feedback_tap, input_select, envelope, global;
+                if (!parameter_value(stage, "delay_time_ms", 1000, 1, 4000, p.delay_time_ms, error) ||
+                    !parameter_value(stage, "tap_count", 16, 1, 64, taps, error) ||
+                    !parameter_value(stage, "time_alpha", 1, 0.25, 4, p.time_alpha, error) ||
+                    !parameter_value(stage, "time_randomize_percent", 0, 0, 100, p.time_randomize_percent, error) ||
+                    !parameter_value(stage, "amplitude_shape", 2, 0, 4, amplitude, error) ||
+                    !parameter_value(stage, "amplitude_alpha", 1, 0.25, 4, p.amplitude_alpha, error) ||
+                    !parameter_value(stage, "amplitude_randomize_percent", 0, 0, 100, p.amplitude_randomize_percent, error) ||
+                    !parameter_value(stage, "pan_shape", 1, 0, 3, pan, error) ||
+                    !parameter_value(stage, "pan_alpha_percent", 100, 0, 100, p.pan_alpha_percent, error) ||
+                    !parameter_value(stage, "stereo_spread_percent", 0, -100, 100, p.stereo_spread_percent, error) ||
+                    !parameter_value(stage, "predelay_ms", 0, 0, 1000, p.predelay_ms, error) ||
+                    !parameter_value(stage, "feedback", 0, 0, 0.95, p.feedback, error) ||
+                    !parameter_value(stage, "feedback_tap", 16, 1, 64, feedback_tap, error) ||
+                    !parameter_value(stage, "low_cut_hz", 20, 0, 12000, p.low_cut_hz, error) ||
+                    !parameter_value(stage, "high_cut_hz", 20000, 20, 20000, p.high_cut_hz, error) ||
+                    !parameter_value(stage, "diffusion_mix", 0, 0, 1, p.diffusion_mix, error) ||
+                    !parameter_value(stage, "diffusion_time_ms", 10, 0.1, 10, p.diffusion_time_ms, error) ||
+                    !parameter_value(stage, "diffusion_lfo_rate_hz", 0.5, 0.05, 5, p.diffusion_lfo_rate_hz, error) ||
+                    !parameter_value(stage, "diffusion_lfo_depth_ms", 0, 0, 2, p.diffusion_lfo_depth_ms, error) ||
+                    !parameter_value(stage, "envelope_threshold_db", -70, -90, 0, p.envelope_threshold_db, error) ||
+                    !parameter_value(stage, "envelope_attack_ms", 400, 1, 5000, p.envelope_attack_ms, error) ||
+                    !parameter_value(stage, "envelope_release_ms", 15, 1, 5000, p.envelope_release_ms, error) ||
+                    !parameter_value(stage, "input_gain_db", 0, -24, 24, p.input_gain_db, error) ||
+                    !parameter_value(stage, "mix", 0.25, 0, 1, p.mix, error) ||
+                    !parameter_value(stage, "level_db", 0, -24, 12, p.level_db, error) ||
+                    !parameter_value(stage, "input_select", 0, 0, 2, input_select, error) ||
+                    !parameter_value(stage, "envelope_enabled", 0, 0, 1, envelope, error) ||
+                    !parameter_value(stage, "global_mix_enabled", 0, 0, 1, global, error) ||
+                    !parameter_value(stage, "global_mix_offset", 0, -0.5, 0.5, p.global_mix_offset, error))
+                    return nullptr;
+                p.tap_count = static_cast<std::uint8_t>(taps);
+                p.amplitude_shape = static_cast<MegatapAmplitudeShape>(static_cast<unsigned>(amplitude));
+                p.pan_shape = static_cast<MegatapPanShape>(static_cast<unsigned>(pan));
+                p.feedback_tap = static_cast<std::uint8_t>(feedback_tap);
+                p.input_select = static_cast<MegatapInputSelect>(static_cast<unsigned>(input_select));
+                p.envelope_enabled = envelope != 0;
+                p.global_mix_enabled = global != 0;
+                auto delay = std::make_unique<MegatapDelay>(sample_rate_hz, p.delay_time_ms + p.predelay_ms, p);
+                if (stage.enabled && p.mix + (p.global_mix_enabled ? p.global_mix_offset : 0.0F) > 0)
+                    graph->enabled_delay_tail_lead_frames += delay->tap_delay_samples(p.tap_count - 1U);
+                effect = std::move(delay);
             } else if (stage.effect_id == "auto-pan") {
                 AutoPanParameters p;
                 float waveform, sync, division;

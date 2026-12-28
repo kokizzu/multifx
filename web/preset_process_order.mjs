@@ -26,6 +26,7 @@ export const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
   "fet-compressor": 24,
   "guitar-graphic-eq": 25,
   "bass-graphic-eq": 26,
+  "megatap-delay": 68,
   "auto-pan": 67,
   "ten-tap-delay": 66,
   "shuffling-looper": 65,
@@ -88,6 +89,7 @@ export const NUMERIC_KEYS = Object.freeze({
   "treble-booster": "trebleBooster",
   wah: "wah",
   "bass-graphic-eq": "bassGraphicEQ",
+  "megatap-delay": "megatapDelay",
   "auto-pan": "autoPan",
   "ten-tap-delay": "tenTapDelay",
   "shuffling-looper": "shufflingLooper",
@@ -139,6 +141,37 @@ export const NUMERIC_KEYS = Object.freeze({
 // Insertion order is the control and WASM setter order.
 const fiveBandShapes = [[0, 1, 3, 5, 6], [0, 1, 5, 6], [0, 5], [0, 2, 5, 7], [0, 2, 4, 5, 7]];
 export const NUMERIC_SCHEMAS = Object.freeze({
+  "megatap-delay": {
+    delay_time_ms: { ...numeric(1, 4000, 1000), step: 1 },
+    tap_count: { ...numeric(1, 64, 16), step: 1 },
+    time_alpha: { ...numeric(0.25, 4, 1), step: 0.01 },
+    time_randomize_percent: { ...numeric(0, 100, 0), step: 1 },
+    amplitude_shape: { ...numeric(0, 4, 2), step: 1 },
+    amplitude_alpha: { ...numeric(0.25, 4, 1), step: 0.01 },
+    amplitude_randomize_percent: { ...numeric(0, 100, 0), step: 1 },
+    pan_shape: { ...numeric(0, 3, 1), step: 1 },
+    pan_alpha_percent: { ...numeric(0, 100, 100), step: 1 },
+    stereo_spread_percent: { ...numeric(-100, 100, 0), step: 1 },
+    predelay_ms: { ...numeric(0, 1000, 0), step: 1 },
+    feedback: { ...numeric(0, 0.95, 0), step: 0.01 },
+    feedback_tap: { ...numeric(1, 64, 16), step: 1 },
+    low_cut_hz: { ...numeric(0, 12000, 20), step: 10 },
+    high_cut_hz: { ...numeric(20, 20000, 20000), step: 10 },
+    diffusion_mix: { ...numeric(0, 1, 0), step: 0.01 },
+    diffusion_time_ms: { ...numeric(0.1, 10, 10), step: 0.1 },
+    diffusion_lfo_rate_hz: { ...numeric(0.05, 5, 0.5), step: 0.05 },
+    diffusion_lfo_depth_ms: { ...numeric(0, 2, 0), step: 0.01 },
+    envelope_threshold_db: { ...numeric(-90, 0, -70), step: 1 },
+    envelope_attack_ms: { ...numeric(1, 5000, 400), step: 1 },
+    envelope_release_ms: { ...numeric(1, 5000, 15), step: 1 },
+    input_gain_db: { ...numeric(-24, 24, 0), step: 0.5 },
+    mix: { ...numeric(0, 1, 0.25), step: 0.01 },
+    level_db: { ...numeric(-24, 12, 0), step: 0.5 },
+    input_select: { ...numeric(0, 2, 0), step: 1 },
+    envelope_enabled: { ...numeric(0, 1, 0), step: 1 },
+    global_mix_enabled: { ...numeric(0, 1, 0), step: 1 },
+    global_mix_offset: { ...numeric(-0.5, 0.5, 0), step: 0.01 },
+  },
   "auto-pan": {
     rate_hz: { ...numeric(0.05, 20, 0.5), step: 0.05 },
     depth: { ...numeric(0, 1, 0.75), step: 0.01 },
@@ -781,7 +814,7 @@ export function validNumericStage(id, values) {
   if (!Object.hasOwn(NUMERIC_SCHEMAS, id) || !values ||
       typeof values !== "object" || Array.isArray(values)) return false;
   const schema = NUMERIC_SCHEMAS[id];
-  if (["phaser", "tremolo", "wah", "auto-pan", "ten-tap-delay", "shuffling-looper", "auto-swell-delay", "harmonic-tremolo", "resonant-delay", "enhancer", "phrase-looper", "convolution-reverb", "shimmer-reverb", "feedback-generator", "pitch-feedback-delay", "grain-delay", "note-generator", "pitch-arpeggiator", "diatonic-harmonizer", "four-band-resonator", "triple-double-chorus", "dimension-chorus", "formant-filter", "sweep-delay", "filtered-delay", "modulated-delay", "ducking-delay", "reverse-delay", "step-filter", "rhythmic-slicer", "ring-mod", "rotary-speaker", "harmonic-resonator", "bit-crusher", "notch-filter", "five-band-parametric-eq", "bass-graphic-eq", "high-pass", "low-pass", "auto-swell", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor"].includes(id)) {
+  if (["phaser", "tremolo", "wah", "megatap-delay", "auto-pan", "ten-tap-delay", "shuffling-looper", "auto-swell-delay", "harmonic-tremolo", "resonant-delay", "enhancer", "phrase-looper", "convolution-reverb", "shimmer-reverb", "feedback-generator", "pitch-feedback-delay", "grain-delay", "note-generator", "pitch-arpeggiator", "diatonic-harmonizer", "four-band-resonator", "triple-double-chorus", "dimension-chorus", "formant-filter", "sweep-delay", "filtered-delay", "modulated-delay", "ducking-delay", "reverse-delay", "step-filter", "rhythmic-slicer", "ring-mod", "rotary-speaker", "harmonic-resonator", "bit-crusher", "notch-filter", "five-band-parametric-eq", "bass-graphic-eq", "high-pass", "low-pass", "auto-swell", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor"].includes(id)) {
     for (const [key, spec] of Object.entries(schema)) {
       if (!Number.isFinite(values[key])) return false;
       const ticks = (values[key] - spec.minimum) / spec.step;
@@ -797,6 +830,7 @@ export function validNumericStage(id, values) {
     }
     if (id === "shuffling-looper" &&
         [values.low_cut_hz, values.high_cut_hz].some(hz => hz > 0 && hz < 20)) return false;
+    if (id === "megatap-delay" && values.feedback_tap > values.tap_count) return false;
     if (id === "ducking-delay" && values.low_cut_hz === 10) return false;
     if (id === "reverse-delay") {
       const beats = [4, 3, 2, 1.5, 1, 2 / 3, 0.75, 0.5, 1 / 3, 0.375, 0.25, 1 / 6];
