@@ -1237,6 +1237,7 @@ bool is_numeric_stage(std::string_view id) {
            id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive" ||
            id == "three-band-parametric-eq" || id == "am-ring-mod" ||
            id == "auto-swell" ||
+           id == "vibe" ||
            id == "dual-engine-distortion" ||
            id == "de-esser" ||
            id == "megatap-delay" ||
@@ -1303,6 +1304,20 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
         }
         return false;
     };
+    if (id == "vibe") {
+        if (count != 9U ||
+            !control("rate_hz", 0.1, 10, 0.1) ||
+            !control("depth", 0, 1, 0.01) ||
+            !control("trem", 0, 1, 0.01) ||
+            !control("stages", 1, 2, 1) ||
+            !control("spread", 0, 1, 0.01) ||
+            !control("level", 0, 2, 0.01) ||
+            !control("rate_mode", 0, 1, 1) ||
+            !control("note_division", 0, 11, 1) ||
+            !control("tempo_bpm", 20, 300, 1))
+            return fail(error, "invalid vibe settings");
+        return true;
+    }
     if (id == "dual-engine-distortion") {
         if (count != 8U ||
             !control("gain_a", 0, 1, 0.01) ||

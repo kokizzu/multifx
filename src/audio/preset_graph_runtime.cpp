@@ -4,6 +4,7 @@
 #include "tabletfx/effects.hpp"
 #include "tabletfx/effects/shuffling_looper.hpp"
 #include "tabletfx/effects/ten_tap_delay.hpp"
+#include "tabletfx/effects/vibe.hpp"
 #include "tabletfx/effects/pugilist.hpp"
 #include "tabletfx/effects/de_esser.hpp"
 #include "tabletfx/effects/megatap_delay.hpp"
@@ -1439,6 +1440,23 @@ struct PresetGraphRuntime::Impl final {
                     !parameter_value(stage, "level_db", 0, -24, 12, am.level_db, error))
                     return nullptr;
                 effect = std::make_unique<effects::AmRingMod>(sample_rate_hz, channels, am);
+            } else if (stage.effect_id == "vibe") {
+                VibeParameters p;
+                float stage_count, mode, division;
+                if (!parameter_value(stage, "rate_hz", 1.5, 0.1, 10, p.rate_hz, error) ||
+                    !parameter_value(stage, "depth", 0.7, 0, 1, p.depth, error) ||
+                    !parameter_value(stage, "trem", 0.2, 0, 1, p.trem, error) ||
+                    !parameter_value(stage, "stages", 2, 1, 2, stage_count, error) ||
+                    !parameter_value(stage, "spread", 0.5, 0, 1, p.spread, error) ||
+                    !parameter_value(stage, "level", 1, 0, 2, p.level, error) ||
+                    !parameter_value(stage, "rate_mode", 0, 0, 1, mode, error) ||
+                    !parameter_value(stage, "note_division", 4, 0, 11, division, error) ||
+                    !parameter_value(stage, "tempo_bpm", 120, 20, 300, p.tempo_bpm, error))
+                    return nullptr;
+                p.stages = static_cast<std::uint8_t>(stage_count);
+                p.rate_mode = mode == 0 ? VibeRateMode::Free : VibeRateMode::TempoNote;
+                p.note_division = static_cast<VibeNoteDivision>(static_cast<unsigned>(division));
+                effect = std::make_unique<Vibe>(sample_rate_hz, channels, p);
             } else if (stage.effect_id == "dual-engine-distortion") {
                 DualEngineDistortionParameters p;
                 float mode, boost;

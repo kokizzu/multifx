@@ -14824,6 +14824,13 @@ function commitBrowserPresetState(state) {
     });
     update(false);
   }
+  if (numeric.vibe) {
+    vibeControls.forEach((control, i) => {
+      const value = numeric.vibe[i];
+      control.value = String([1, 2, 4].includes(i) ? Math.round(value * 100) : value);
+    });
+    updateVibeOptions(false);
+  }
   if (numeric.dualEngineDistortion) {
     dualDistortionControls.forEach((control, i) => {
       const value = numeric.dualEngineDistortion[i];
@@ -19801,7 +19808,7 @@ function updateVibeOptions(event) {
   vibeRate.disabled = rateMode === 1;
   vibeRateDivision.disabled = rateMode !== 1;
   vibeTempoBpm.disabled = rateMode !== 1;
-  if (workletNode && (changed || !event)) workletNode.port.postMessage({ type: "vibe", value: values });
+  if (event !== false && workletNode && (changed || !event)) workletNode.port.postMessage({ type: "vibe", value: values });
 }
 
 function updateUniVerseVibeOptions(event) {
@@ -83975,11 +83982,13 @@ async function runVibeRigReview() {
     if (!status.textContent.includes("1.50 Hz") || field(vibeTempoBpm).offsetWidth ||
         !field(vibeRate).offsetWidth) throw new Error("Free rate layout.");
     const metrics = {};
-    const verifyRate = async (applied, hz, expected) => {
+    const verifyRate = async (applied, hz, expected, recalled = false) => {
       if (!status.textContent.includes(hz.toFixed(2) + " Hz") || settings() !== expected) throw new Error("Vibe units " + settings());
       if (!live) return;
-      const { offset, settings: received } = await applied;
-      if (received.join() !== expected) throw new Error("Vibe rate edit missed.");
+      const result = await applied;
+      const offset = recalled ? result.captureSampleCount : result.offset;
+      if (!Number.isInteger(offset) || (!recalled && result.settings.join() !== expected))
+        throw new Error("Vibe rate edit missed.");
       const start = Atomics.load(stats, 0);
       await waitForCapture(counts, offset + 52800);
       await waitForCapture(review.inputCounts, offset + 52800);
@@ -84018,7 +84027,7 @@ async function runVibeRigReview() {
       }
       const relative = Math.sqrt(error / power);
       if (!(valid > frames / 2 && relative < 0.001)) throw new Error("Stereo Trem mismatch " + JSON.stringify({ hz, relative, valid }));
-      metrics[hz] = { relative, bytes: effectMemory[71], callbacks: load.count, rate: load.sampleRate,
+      metrics[recalled ? "recall_" + hz : hz] = { relative, bytes: effectMemory[71], callbacks: load.count, rate: load.sampleRate,
         frames: load.blockFrames, averagePercent: load.sums[71] / load.count, peakPercent: load.peaks[71] };
     };
     if (!params.has("default")) {
@@ -84040,11 +84049,37 @@ async function runVibeRigReview() {
       choose(vibeRateMode, "0");
       const expected = "4,0,0.8,1,1,0.9,0,7,180";
       await verifyRate(free, 4, expected);
+      rigSave.open = true;
+      const ids = updateRigSave();
+      rigSave.open = false;
+      if (ids.join() !== "71") throw new Error("Missing Vibe in Save rig.");
+      const preset = captureRigPreset("Vibe", ids);
+      preset.scenes.push({ id: "scene.tempo", name: "Eighths", overrides: [{
+        stage_id: preset.stages[0].id, enabled: true,
+        parameters: [{ id: "rate_mode", type: "number", value: 1 }],
+      }] });
+      enter(vibeRate, "1.5");
+      enter(vibeSpread, "50");
+      enter(vibeDepth, "70");
+      choose(vibeStages, "2");
+      choose(vibeRateMode, "1");
+      choose(vibeRateDivision, "4");
+      enter(vibeTempoBpm, "120");
+      stageBrowserPresetDocument(parseBrowserPresetDocument(JSON.stringify(preset)), "", true);
+      for (const scene of ["scene.tempo", ""]) {
+        browserPresetScene.value = scene;
+        const result = await applyBrowserPresetSelection();
+        if (!result?.accepted || vibeStages.offsetWidth || vibeStages.value !== "1" ||
+            Boolean(field(vibeTempoBpm).offsetWidth) !== Boolean(scene) ||
+            Boolean(field(vibeRate).offsetWidth) === Boolean(scene) || field(vibeSpread).value !== "100")
+          throw new Error("Vibe recall failed: " + browserPresetStatus.textContent);
+        await verifyRate(result, scene ? 6 : 4, scene ? "4,0,0.8,1,1,0.9,1,7,180" : expected, true);
+        if (!live && params.has("tempo")) break;
+      }
       if (live) {
         metrics.bypass = await checkRigLiveBypass(review, 71);
         await finishRigAudioReview(review, free, expected, 71, fields, true);
       } else if (params.has("tempo")) {
-        choose(vibeRateMode, "1");
         enter(vibeDepth, "65");
         if (field(vibeTempoBpm).value !== "180" || !vibeStages.offsetWidth || vibeStages.value !== "1") throw new Error("Lost tempo or stage.");
       } else if (params.has("dry")) enter(vibeTrem, "0");

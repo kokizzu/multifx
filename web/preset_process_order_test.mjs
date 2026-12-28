@@ -6,6 +6,19 @@ import {
   canApplyPresetProcessOrder, numericStageControls,
 } from "./preset_process_order.mjs";
 
+test("Vibe retains the free rate, local clock and hidden stage and spread values", () => {
+  const id = "vibe";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 71);
+  const defaults = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS[id]).map(([k, v]) => [k, v.defaultValue]));
+  assert.deepEqual(numericStageControls({ [id]: defaults }).vibe, [1.5, 0.7, 0.2, 2, 0.5, 1, 0, 4, 120]);
+  const saved = { ...defaults, depth: 0, trem: 0, stages: 1, rate_mode: 1, note_division: 7, tempo_bpm: 180 };
+  assert.ok(validNumericStage(id, saved));
+  assert.deepEqual(numericStageControls({ [id]: saved }).vibe, [1.5, 0, 0, 1, 0.5, 1, 1, 7, 180]);
+  for (const edit of [{ rate_hz: 1.55 }, { stages: 3 }, { rate_mode: 2 }, { note_division: 12 },
+      { level: 2.01 }, { tempo_bpm: 19 }, { spread: 50 }])
+    assert.ok(!validNumericStage(id, { ...defaults, ...edit }));
+});
+
 test("Dual-Engine Distortion keeps the parallel blend in series mode", () => {
   const id = "dual-engine-distortion";
   assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 70);

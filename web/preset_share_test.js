@@ -488,7 +488,14 @@ function extendedRig() {
       blend: 0.3, mode: 0, bass_boost: 1, level_db: -6.5,
     }).map(([id, value]) => ({ id, type: "number", value })),
   };
-  rig.stages = [swell, shuffle, tenTap, pan, mega, deEsser, dual];
+  const vibe = {
+    id: "stage.vibe", effect_id: "vibe", effect_version: 1, enabled: true,
+    parameters: Object.entries({
+      rate_hz: 4, depth: 0.65, trem: 0.8, stages: 1, spread: 1, level: 0.9,
+      rate_mode: 0, note_division: 7, tempo_bpm: 180,
+    }).map(([id, value]) => ({ id, type: "number", value })),
+  };
+  rig.stages = [swell, shuffle, tenTap, pan, mega, deEsser, dual, vibe];
   rig.scenes[0].overrides = [
     { stage_id: swell.id, enabled: true, parameters: [{ id: "dry", type: "number", value: 1 }] },
     { stage_id: tenTap.id, enabled: true, parameters: [{ id: "tap_count", type: "number", value: 10 }] },
@@ -499,6 +506,7 @@ function extendedRig() {
     ] },
     { stage_id: deEsser.id, enabled: true, parameters: [{ id: "max_reduction_db", type: "number", value: 0 }] },
     { stage_id: dual.id, enabled: true, parameters: [{ id: "mode", type: "number", value: 1 }] },
+    { stage_id: vibe.id, enabled: true, parameters: [{ id: "rate_mode", type: "number", value: 1 }] },
   ];
   return rig;
 }
@@ -930,6 +938,8 @@ async function run() {
     const extended = parsePortablePresetShare(buildPortablePresetShare(extendedRig()).text);
     assert(extended.stages[1].parameters.find(p => p.id === "interval1_semitones").value === -7 &&
       extended.scenes[0].overrides[2].parameters[0].value === 0, "Lost shuffle pitch or muted scene");
+    assert(extended.stages[7].parameters.find(p => p.id === "tempo_bpm").value === 180 &&
+      extended.scenes[0].overrides[7].parameters[0].value === 1, "Lost Vibe tempo or sync scene");
     assert(extended.stages[6].parameters.find(p => p.id === "blend").value === 0.3 &&
       extended.scenes[0].overrides[6].parameters[0].value === 1, "Lost parallel blend or series scene");
     assert(extended.stages[5].parameters.find(p => p.id === "max_reduction_db").value === 15.5 &&

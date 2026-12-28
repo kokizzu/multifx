@@ -4165,6 +4165,10 @@ browser/native comparisons; and `make windows-cross-build` compiled all 87
 MinGW targets. Listening and physical device checks remain manual. No Line 6 or
 Z.Vex algorithm, settings, or sound parity is claimed.
 
+## Vibe preset recall (UI-14d81)
+
+Chrome at 48 kHz and 128 frames reported 224 bytes. After recall, 4 Hz tremolo averaged 0.19% over 200 callbacks with a 37.5% peak. The 6 Hz window read zero at timer resolution. With Depth zero, Trem 80%, Spread 180° and Level 0.9, relative stereo errors were below 8.37 × 10⁻⁶ at 4 Hz and 3.68 × 10⁻⁶ at 6 Hz. Both transition windows contained finite nonzero blocks and bypass matched dry. Native graphs matched standalone processing with 65% phase depth in both modes. Device latency remains unmeasured.
+
 ## Dual-Engine Distortion preset recall (UI-14d80)
 
 At 48 kHz and 128 frames, Chrome reported 160 bytes and 0.20% mean, 37.5% peak DSP time over 192 callbacks per manual route. The shorter recall windows registered zero at timer resolution. With Bass Boost and −6 dB output, maximum errors against the settled reference were 4.70 × 10⁻⁷ for Series and 1.25 × 10⁻⁷ for the 70/30 blend. Both recall windows had finite nonzero blocks. Bypass matched dry. Native graph output matched the standalone processor in both modes. Device latency remains unmeasured.

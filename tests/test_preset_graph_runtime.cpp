@@ -8,6 +8,7 @@
 #include "tabletfx/effects/multiband_compressor.hpp"
 #include "tabletfx/effects.hpp"
 #include "tabletfx/effects/ten_tap_delay.hpp"
+#include "tabletfx/effects/vibe.hpp"
 #include "tabletfx/effects/pugilist.hpp"
 #include "tabletfx/effects/de_esser.hpp"
 #include "tabletfx/effects/megatap_delay.hpp"
@@ -563,6 +564,19 @@ void test_drive_presets() {
         number("cutoff_hz", 317), tabletfx::HighPassFilter(48000, 2, 317));
     check_drive_preset(stage("stage.drive", "low-pass", false, {number("cutoff_hz", 12000)}),
         number("cutoff_hz", 1357), tabletfx::LowPassFilter(48000, 2, 1357));
+    const auto vibe = stage("stage.drive", "vibe", false, {
+        number("rate_hz", 4), number("depth", 0.65), number("trem", 0.8), number("stages", 1),
+        number("spread", 1), number("level", 0.9), number("rate_mode", 0),
+        number("note_division", 7), number("tempo_bpm", 180),
+    });
+    for (const bool sync : {false, true}) {
+        using Rate = tabletfx::VibeRateMode;
+        tabletfx::VibeParameters p{4, 0.65F, 0.8F, 1, 1, 0.9F,
+            sync ? Rate::TempoNote : Rate::Free, tabletfx::VibeNoteDivision::Eighth, 180};
+        check_drive_preset(vibe, number("rate_mode", sync ? 1 : 0),
+                           tabletfx::Vibe(48000, 2, p), 0, 120);
+    }
+
     const auto dual = stage("stage.drive", "dual-engine-distortion", false, {
         number("gain_a", 0.2), number("tone_a", 0.4), number("gain_b", 0.8), number("tone_b", 0.6),
         number("blend", 0.3), number("mode", 0), number("bass_boost", 1), number("level_db", -6.5),
