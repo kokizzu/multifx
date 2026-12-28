@@ -19870,6 +19870,7 @@
       "portable_delay": "UI-14d23 verified stored Delay v2 stereo wet width through Chrome capture, diagnostics and offline Linux sharing. 137% base, 0% scene. UI-14c52b remains separate.",
       "rig_save_keys": "UI-14f8 verified keyboard submission, required name and exclusion consent during playback in Chrome. Error reviewed at 320x700, 800x600 and 1280x620. Screen-reader speech remains unverified.",
       "preset_delete": "UI-14d24 verified named modal, Escape, cancel, recovery and shared NAM retention with isolated Chrome libraries. Visual bounds checked at 320x680, 800x600 and 1280x620. Applies to individual saved presets only.",
+      "nam_pack_delete": "UI-14d25 verified Chrome model removal preview, cancellation, changed manifest rejection, retained preset and pack references, IndexedDB cleanup and selector focus. Phone, tablet and desktop reviewed with synthetic models.",
       "remaining": ["Unsupported effects require explicit omission. Host controls, NAM, assignments and scenes remain outside current-rig capture."]
     },
     {

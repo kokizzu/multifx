@@ -1311,7 +1311,43 @@ async function runAfterReload() {
 
   packSelect.value = savedState.namPackId;
   packSelect.dispatchEvent(new Event("change", { bubbles: true }));
-  deletePack.click();
+  const dialog = document.getElementById("pack-delete-dialog");
+  const previewPack = async () => {
+    deletePack.focus();
+    deletePack.click();
+    await waitFor(() => dialog?.open || !packSelect.value, "Missing pack review");
+    assert(dialog?.open && document.activeElement.id === "pack-delete-cancel",
+      "Pack removal must review the selected models with Cancel focused.");
+  };
+  await previewPack();
+  assert(savedState.namPackHashes.every(hash =>
+    dialog.querySelector("#pack-kept").textContent.includes(hash.slice(0, 12))) &&
+    dialog.textContent.includes("Assigned local NAM preset") && !dialog.querySelector("#pack-removed").childElementCount,
+  "The preview should identify both retained models and the referring preset.");
+  document.getElementById("pack-delete-cancel").click();
+  assert(document.activeElement === deletePack && await countLibraryEntries("nam_packs") === 1,
+    "Cancel lost pack focus or removed a pack.");
+  await previewPack();
+  const originalPack = await readLibraryEntry("nam_packs", savedState.namPackId);
+  const replacePack = async pack => {
+    const db = await openLibraryDatabase();
+    try {
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction("nam_packs", "readwrite");
+        tx.objectStore("nam_packs").put(pack);
+        tx.oncomplete = resolve;
+        tx.onabort = () => reject(tx.error);
+      });
+    } finally { db.close(); }
+  };
+  await replacePack({ ...originalPack, assets: originalPack.assets.slice(0, 1) });
+  document.getElementById("pack-delete-confirm").click();
+  await waitFor(() => status.textContent.includes("Model references changed"),
+    "A stale confirmation should not remove a changed pack.");
+  assert(await countLibraryEntries("nam_packs") === 1, "Stale confirmation removed a pack.");
+  await replacePack(originalPack);
+  await previewPack();
+  document.getElementById("pack-delete-confirm").click();
   await waitFor(() => status.textContent.includes("NAM pack removed from this browser"),
     "A selected pack should be removed as one library operation.");
   assert(await countLibraryEntries("nam_packs") === 0 &&
@@ -1360,6 +1396,24 @@ async function runAfterReload() {
   assert(addStagePackId && [existingNamHash, addStageHash].every((hash) =>
     Array.from(modelSelect.options).some((option) => option.value === hash)),
   "The local model selector should expose both newly verified insertion models.");
+  const disposable = createValidNamFile(212, "private-pack-only.nam");
+  const disposableHash = await sha256(await disposable.arrayBuffer());
+  chooseFiles(addStagePackInput, [existingNamFile, disposable]);
+  addStagePackButton.click();
+  await waitFor(() => packSelect.value && packSelect.value !== addStagePackId,
+    "Missing overlapping pack.");
+  await previewPack();
+  assert(dialog.querySelector("#pack-removed").textContent.includes(disposableHash.slice(0, 12)) &&
+    dialog.querySelector("#pack-kept").textContent.includes(existingNamHash.slice(0, 12)),
+  "The shared hash should be kept while the unique hash is removed.");
+  document.getElementById("pack-delete-confirm").click();
+  await waitFor(() => status.textContent.includes("NAM pack removed from this browser"),
+    "Mixed pack was not removed.");
+  assert(document.activeElement === packSelect &&
+    await readLibraryEntry("nam_assets", disposableHash) === null &&
+    await readLibraryEntry("nam_asset_index", disposableHash) === null &&
+    await readLibraryEntry("nam_assets", existingNamHash) !== null,
+  "Pack removal should focus the selector and prune only the unshared model and index.");
 
   const namStageSource = nativeV11MbcProfilePreset(71);
   namStageSource.name = "NAM stage insertion source";
@@ -1495,7 +1549,8 @@ async function runAfterReload() {
 
   packSelect.value = addStagePackId;
   packSelect.dispatchEvent(new Event("change", { bubbles: true }));
-  deletePack.click();
+  await previewPack();
+  document.getElementById("pack-delete-confirm").click();
   await waitFor(() => status.textContent.includes("NAM pack removed from this browser"),
     "Deleting the source pack should keep model bytes while the preset copy references them.");
   assert(await readLibraryEntry("nam_assets", existingNamHash) !== null &&

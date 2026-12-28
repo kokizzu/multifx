@@ -89728,6 +89728,33 @@ async function runSavedRigReview() {
         throw new Error("Delete lost library focus, removed the wrong copy or changed gain");
       if (browserPresetEditState.dataset.dirty !== "true" || !draft() || !feedback.hidden)
         throw new Error("Removed record still credited as saved");
+    } else if (new URLSearchParams(location.search).has("pack")) {
+      const input = document.getElementById("preset-library-nam-pack-files");
+      const packs = document.getElementById("preset-library-nam-pack-select");
+      const importPack = async seeds => {
+        const transfer = new DataTransfer();
+        for (const seed of seeds) transfer.items.add(new File([JSON.stringify({
+          version: "0.7.0", architecture: "Linear", config: {}, weights: [seed], sample_rate: 48000,
+        })], seed + ".nam", { type: "application/json" }));
+        input.files = transfer.files;
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+        document.getElementById("preset-library-import-nam-pack").click();
+        const end = performance.now() + 4000;
+        while (input.disabled && performance.now() < end) await new Promise(r => setTimeout(r, 15));
+        if (!packs.value || input.files.length) throw new Error("Missing review pack");
+      };
+      await importPack([1]);
+      await importPack([1, 2, 3]);
+      document.getElementById("preset-library-delete-nam-pack").click();
+      const dialog = document.getElementById("pack-delete-dialog");
+      const end = performance.now() + 2000;
+      while (!dialog.open && performance.now() < end) await new Promise(r => setTimeout(r, 15));
+      const rect = dialog.getBoundingClientRect();
+      if (!dialog.open || rect.left < 0 || rect.right > visualViewport.width ||
+          rect.top < 0 || rect.bottom > visualViewport.height ||
+          document.getElementById("pack-kept").childElementCount !== 1 ||
+          document.getElementById("pack-removed").childElementCount !== 2)
+        throw new Error("Incorrect or clipped pack preview");
     } else if (new URLSearchParams(location.search).has("confirm")) {
       await saveCopy("Concert lead · " + "A".repeat(60));
       document.getElementById("preset-library-delete").click();

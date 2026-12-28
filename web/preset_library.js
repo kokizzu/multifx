@@ -1069,11 +1069,14 @@ function listNamAssetIndex(database) {
   });
 }
 
-function deleteNamPack(database, id) {
+// Preview and commit use the same reference rules. Recheck within the write
+// transaction so another tab cannot turn a retained model into a deletion.
+function reviewNamPackRemoval(database, id, approved = null) {
   return new Promise((resolve, reject) => {
+    let plan;
     const transaction = database.transaction(
       [STORE_NAME, NAM_ASSET_STORE_NAME, NAM_ASSET_INDEX_STORE_NAME, NAM_PACK_STORE_NAME],
-      "readwrite",
+      approved ? "readwrite" : "readonly",
     );
     const presetStore = transaction.objectStore(STORE_NAME);
     const assetStore = transaction.objectStore(NAM_ASSET_STORE_NAME);
@@ -1105,12 +1108,25 @@ function deleteNamPack(database, id) {
         pack.id !== id);
       const otherPackHashes = new Set(remainingPacks.flatMap((pack) =>
         pack.assets.map((asset) => asset.sha256)));
-      const presetHashes = new Set(presets.flatMap((record) =>
-        mappedNamAssets(record).map((reference) => reference.sha256)));
-      for (const asset of selectedPack.assets) {
-        if (otherPackHashes.has(asset.sha256) || presetHashes.has(asset.sha256)) continue;
-        assetStore.delete(asset.sha256);
-        indexStore.delete(asset.sha256);
+      const bindings = presets.map(record => ({ name: record.name, assets: mappedNamAssets(record) }));
+      plan = {
+        id, importedAt: selectedPack.importedAt,
+        models: selectedPack.assets.map(({ sha256 }) => ({
+          sha256,
+          otherPack: otherPackHashes.has(sha256),
+          presets: bindings.filter(binding => binding.assets.some(ref => ref.sha256 === sha256))
+            .map(binding => binding.name),
+        })),
+      };
+      if (!approved) return;
+      if (JSON.stringify(approved) !== JSON.stringify(plan)) {
+        fail(new Error("Model references changed. Review the pack again before removing it."));
+        return;
+      }
+      for (const model of plan.models) {
+        if (model.otherPack || model.presets.length) continue;
+        assetStore.delete(model.sha256);
+        indexStore.delete(model.sha256);
       }
       packStore.delete(id);
     };
@@ -1132,7 +1148,7 @@ function deleteNamPack(database, id) {
     for (const request of [packRequest, allPacksRequest, presetsRequest]) {
       request.onerror = () => fail(request.error ?? new Error("Could not inspect NAM pack references."));
     }
-    transaction.oncomplete = () => resolve();
+    transaction.oncomplete = () => resolve(plan);
     transaction.onerror = () => reject(
       failure ?? transaction.error ?? new Error("Could not delete the local NAM pack."),
     );
@@ -1605,15 +1621,55 @@ export async function initializePresetLibrary() {
       pack.id === namPackSelect.value);
   });
 
+  const packDialog = document.getElementById("pack-delete-dialog");
+  let packPlan = null;
+  document.getElementById("pack-delete-cancel").addEventListener("click", () => packDialog.close());
   deleteNamPackButton.addEventListener("click", async () => {
     if (!namPacks.some((pack) => pack.id === namPackSelect.value)) {
       status.textContent = "Choose an imported NAM pack first.";
       return;
     }
+    const id = namPackSelect.value;
+    if (packDialog.open) return;
+    try {
+      const plan = await reviewNamPackRemoval(database, id);
+      if (id !== namPackSelect.value || packDialog.open) return;
+      const kept = document.getElementById("pack-kept");
+      const removed = document.getElementById("pack-removed");
+      kept.replaceChildren();
+      removed.replaceChildren();
+      document.getElementById("pack-delete-name").textContent = namPackSelect.selectedOptions[0].textContent;
+      for (const model of plan.models) {
+        const item = document.createElement("li");
+        item.textContent = "NAM " + model.sha256.slice(0, 12);
+        for (const name of model.presets) {
+          const label = document.createElement("bdi");
+          label.textContent = name;
+          item.append(label);
+        }
+        (model.otherPack || model.presets.length ? kept : removed).append(item);
+      }
+      kept.parentElement.hidden = !kept.childElementCount;
+      removed.parentElement.hidden = !removed.childElementCount;
+      packPlan = plan;
+      packDialog.showModal();
+    } catch (error) {
+      status.textContent = error.message;
+    }
+  });
+
+  document.getElementById("pack-delete-confirm").addEventListener("click", async () => {
+    if (!packDialog.open) return;
+    packDialog.close();
+    const plan = packPlan;
+    packPlan = null;
+    if (!plan || namPackSelect.value !== plan.id) return;
     deleteNamPackButton.disabled = true;
     try {
-      await deleteNamPack(database, namPackSelect.value);
+      await reviewNamPackRemoval(database, plan.id, plan);
       await renderNamLibrary();
+      if (document.activeElement === document.body)
+        (namPackSelect.disabled ? namPackFileInput : namPackSelect).focus();
       status.textContent = "NAM pack removed from this browser; models still referenced by another pack or saved preset were kept.";
     } catch (error) {
       status.textContent = error instanceof Error

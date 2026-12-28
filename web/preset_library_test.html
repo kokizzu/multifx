@@ -35,7 +35,20 @@
       <input id="preset-library-nam-pack-files" type="file" accept=".nam,application/json" multiple>
       <button id="preset-library-import-nam-pack" type="button" disabled>Import selected NAM pack</button>
       <select id="preset-library-nam-pack-select" disabled></select>
-      <button id="preset-library-delete-nam-pack" type="button" disabled>Remove selected NAM pack</button>
+      <button id="preset-library-delete-nam-pack" type="button" aria-haspopup="dialog" disabled>Remove selected NAM pack</button>
+          <dialog id="pack-delete-dialog" aria-labelledby="pack-delete-title" aria-describedby="pack-delete-name pack-delete-help">
+            <h3 id="pack-delete-title" data-locale-key="preset.packTitle">Remove NAM pack?</h3>
+            <strong id="pack-delete-name"></strong>
+            <p id="pack-delete-help" data-locale-key="preset.packHelp">Only models used by another pack or saved preset stay in this browser.</p>
+            <div class="pack-impact" tabindex="0" role="group" aria-labelledby="pack-delete-name">
+              <div><strong data-locale-key="preset.packRemove">Remove permanently</strong><ul id="pack-removed"></ul></div>
+              <div><strong data-locale-key="preset.packKeep">Keep in library</strong><ul id="pack-kept"></ul></div>
+            </div>
+            <div class="pack-actions">
+              <button class="button" type="button" id="pack-delete-cancel" data-locale-key="scenes.restore.cancel" autofocus>Cancel</button>
+              <button class="button button-danger" type="button" id="pack-delete-confirm" data-locale-key="preset.packConfirm">Remove pack</button>
+            </div>
+          </dialog>
       <select id="preset-library-nam-model-select" disabled></select>
       <button id="preset-library-load-nam-model" type="button" disabled>Load selected NAM model</button>
       <label for="preset-library-assign-nam-stage">Target NAM stage
