@@ -436,11 +436,12 @@ function instrumentShare() {
     parameters: [{ id: "gain_db", type: "number", value: -3 }],
   };
   const rig = clone(presetV12);
-  rig.stages = [synth, tilt, pickBurstStage, bassAttackSoftenerStage];
+  rig.stages = [synth, tilt, pickBurstStage, threeBandFirStage, bassAttackSoftenerStage];
   rig.scenes[0].overrides = [
     { stage_id: synth.id, enabled: true,
       parameters: [{ id: "arpeggiator_enabled", type: "boolean", value: false }] },
     { stage_id: pickBurstStage.id, enabled: true, parameters: [] },
+    { ...threeBandFirScene, enabled: true },
   ];
   return buildPortablePresetShare(rig).text;
 }
@@ -1357,6 +1358,20 @@ async function run() {
     assert(previewButton && review && download && preview && status &&
       review.disabled && download.disabled,
     "Share controls should be mounted and unavailable before a validated preset.");
+
+    window.dispatchEvent(new CustomEvent("multifx-browser-preset-loaded", {
+      detail: { preset: presetThreeBandFirV2 },
+    }));
+    previewButton.click();
+    const cabinetPreview = preview.textContent;
+    assert(status.textContent.includes("4 taps at 48000 Hz") &&
+      !review.checked && !review.disabled && download.disabled,
+    "The preview must disclose a bypassed cabinet before review.");
+    window.dispatchEvent(new CustomEvent("multifx-locale-change", { detail: { locale: "id" } }));
+    assert(status.textContent.includes("4 tap pada 48000 Hz") &&
+      preview.textContent === cabinetPreview && !review.checked && download.disabled,
+    "Cabinet details must survive locale changes without accepting the preview.");
+    window.dispatchEvent(new CustomEvent("multifx-locale-change", { detail: { locale: "en" } }));
 
     window.dispatchEvent(new CustomEvent("multifx-browser-preset-loaded", {
       detail: { preset: presetV3 },

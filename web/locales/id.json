@@ -359,6 +359,7 @@
     "preset.share.status.noPreset": "Muat preset yang didukung sebelum menyiapkan file berbagi.",
     "preset.share.status.prepareFailed": "File berbagi preset tidak dapat disiapkan: {error}",
     "preset.share.status.previewReady": "Pratinjau siap. Nama dan ID privat telah diganti; tinjau JSON sebelum mengunduh.",
+    "preset.share.status.previewFir": "Data FIR kabinet ikut dibagikan ({taps} tap pada {rate} Hz), meski efek dinonaktifkan. Periksa JSON sebelum berbagi.",
     "preset.share.status.downloaded": "Preset yang ditinjau diunduh secara lokal. File tidak dikirim.",
     "preset.share.status.edited": "Preset berubah. Buat pratinjau baru dan periksa sebelum mengunduh.",
     "preset.share.status.reviewCurrent": "Tinjau pratinjau saat ini sebelum mengunduh.",

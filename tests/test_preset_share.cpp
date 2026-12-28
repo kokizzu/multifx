@@ -277,8 +277,14 @@ void test_unsupported_graph_features_are_rejected() {
         AssetProvenance{"local test", "test license", "test attribution"}});
     expect(!tabletfx::audio::preset_share::serialize(asset_backed, text, error),
            "external model assets are rejected rather than embedded or referenced");
+}
 
+void test_cabinet_fir_share() {
+    std::string text, error;
     auto custom_fir = shareable_document();
+    custom_fir.scenes.front().overrides.front().enabled = true;
+    custom_fir.scenes.front().overrides.front().parameters = {
+        {"custom_cabinet_ir_enabled", ParameterType::boolean, true}};
     custom_fir.stages.front().effect_id = "three-band-drive";
     custom_fir.stages.front().effect_version = 2U;
     custom_fir.stages.front().parameters = {
@@ -308,8 +314,34 @@ void test_unsupported_graph_features_are_rejected() {
         Parameter{"custom_cabinet_ir_enabled", ParameterType::boolean, false}};
     custom_fir.stages.front().cabinet_fir_coefficients = {0.75F, 0.125F};
     custom_fir.stages.front().cabinet_fir_sample_rate_hz = 48000U;
+    expect(validate(custom_fir, error), "The FIR fixture is a valid native preset");
+    auto& stage = custom_fir.stages.front();
+    stage.cabinet_fir_coefficients.resize(512U);
+    stage.cabinet_fir_coefficients.back() = -0.0625F;
+    PresetDocument imported;
+    expect(tabletfx::audio::preset_share::serialize(custom_fir, text, error) &&
+           tabletfx::audio::preset_share::parse(text, imported, error) &&
+           imported.stages.size() == 1U && imported.stages.front().effect_version == 2U &&
+           imported.stages.front().cabinet_fir_coefficients == stage.cabinet_fir_coefficients &&
+           imported.stages.front().cabinet_fir_sample_rate_hz == 48000U &&
+           imported.stages.front().parameters == stage.parameters &&
+           imported.scenes.size() == 1U && imported.scenes.front().overrides.size() == 1U &&
+           imported.scenes.front().overrides.front().parameters ==
+               custom_fir.scenes.front().overrides.front().parameters,
+           "FIR taps, rate and independent scene enable survive sharing");
+    stage.cabinet_fir_coefficients.push_back(0.0F);
     expect(!tabletfx::audio::preset_share::serialize(custom_fir, text, error),
-           "native ThreeBandDrive v2 FIR presets are rejected by browser sharing rather than stripped");
+           "Reject 513 taps");
+    stage.cabinet_fir_coefficients = {16.1F};
+    expect(!tabletfx::audio::preset_share::serialize(custom_fir, text, error),
+           "Reject out-of-range taps");
+    stage.cabinet_fir_coefficients = {1.0F};
+    stage.cabinet_fir_sample_rate_hz = 0U;
+    expect(!tabletfx::audio::preset_share::serialize(custom_fir, text, error),
+           "Reject missing rate");
+    stage.cabinet_fir_coefficients.clear();
+    expect(!tabletfx::audio::preset_share::serialize(custom_fir, text, error),
+           "Reject scene enabling an empty FIR");
 }
 
 void test_file_import_export_and_source_protection() {
@@ -357,6 +389,7 @@ int main() {
     test_v2_browser_share_is_accepted();
     test_invalid_share_is_rejected_without_mutating_output();
     test_unsupported_graph_features_are_rejected();
+    test_cabinet_fir_share();
     test_file_import_export_and_source_protection();
     if (failures != 0) {
         std::cerr << failures << " preset-share checks failed\n";

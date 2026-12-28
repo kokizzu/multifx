@@ -96,7 +96,7 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 #scene-incoming button { min-height: 44px; }
 #scene-share-status, #scene-incoming :focus { scroll-margin-top: 64px; }
 #scene-share .diagnostics-preview { max-height: clamp(9rem, 26vh, 18rem); }
-#scene-share .scene-share-review { min-height: 44px; align-items: center; cursor: pointer; }
+:is(#scene-share, #browser-preset-share) .scene-share-review { min-height: 44px; align-items: center; cursor: pointer; }
 #scene-share .diagnostics-actions { margin-top: 6px; }
 #scene-share .status { min-height: 0; margin: 8px 0; overflow-wrap: anywhere; }
 @media (max-width: 540px) {

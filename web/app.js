@@ -89903,6 +89903,19 @@ async function runRigFirCaptureReview() {
       const restored = resolveBrowserPresetState(exported, "", enabledEffects()).threeBandDriveCabinetIR;
       if (JSON.stringify(restored) !== JSON.stringify(fir) || share.text.includes(file.name))
         throw new Error("Portable cabinet data mismatch");
+      stageBrowserPresetDocument(preset, "", true);
+      document.getElementById("rig-advanced-settings").open = true;
+      document.getElementById("browser-preset-share").open = true;
+      document.getElementById("preset-share-preview-button").click();
+      const status = document.getElementById("preset-share-status").textContent;
+      if (!document.getElementById("preset-share-status").offsetHeight ||
+          !status.includes("512") || !status.includes(String(rate)) ||
+          !document.getElementById("preset-share-download").disabled ||
+          document.getElementById("preset-share-review").checked)
+        throw new Error("Cabinet preview must disclose taps and rate before review: " + status);
+      const reviewLabel = document.getElementById("preset-share-review").closest("label");
+      if (reviewLabel.offsetHeight < 44 || reviewLabel.scrollWidth > reviewLabel.clientWidth + 1)
+        throw new Error("Cabinet review target is too small or overflows");
     } finally {
       db.close();
     }

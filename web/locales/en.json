@@ -359,6 +359,7 @@
     "preset.share.status.noPreset": "Load a supported preset before preparing a share file.",
     "preset.share.status.prepareFailed": "Could not prepare preset share file: {error}",
     "preset.share.status.previewReady": "Preview ready. Private names and IDs were replaced; review the exact JSON before download.",
+    "preset.share.status.previewFir": "Includes cabinet FIR data ({taps} taps at {rate} Hz), even when bypassed. Review the JSON before sharing.",
     "preset.share.status.downloaded": "Downloaded the reviewed preset file locally. It was not sent.",
     "preset.share.status.edited": "Preset changed. Prepare a new preview and review it before downloading.",
     "preset.share.status.reviewCurrent": "Review the current preview before downloading.",

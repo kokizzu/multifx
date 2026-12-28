@@ -892,19 +892,19 @@ function initializePresetShare() {
     invalidate("preset.share.status.selectionChanged");
   }, { capture: true });
 
-  const currentShareText = () => {
+  const currentShare = () => {
     if (!loadedPreset) throw new Error("Load a supported preset before preparing a share file.");
     const detail = { presetId: loadedPreset.id, captured: false, error: "" };
     window.dispatchEvent(new CustomEvent("multifx-browser-preset-capture-request", { detail }));
     if (detail.error) throw new Error(detail.error);
     if (!detail.captured && document.getElementById("browser-preset-edit-state"))
       throw new Error("The current preset copy is unavailable.");
-    return buildPortablePresetShare(detail.captured ? detail.preset : loadedPreset).text;
+    return buildPortablePresetShare(detail.captured ? detail.preset : loadedPreset);
   };
 
   previewButton.addEventListener("click", () => {
     try {
-      const text = currentShareText();
+      const { text, document: share } = currentShare();
       preview.removeAttribute("data-locale-key");
       delete preview.dataset.localeMessageKey;
       delete preview.dataset.localeMessageValues;
@@ -914,7 +914,15 @@ function initializePresetShare() {
       review.checked = false;
       review.disabled = false;
       download.disabled = true;
-      setStatus("preset.share.status.previewReady");
+      const cabinet = share.preset.stages.find(stage => stage.cabinet_fir_coefficients?.length);
+      if (cabinet) {
+        setStatus("preset.share.status.previewFir", {
+          taps: cabinet.cabinet_fir_coefficients.length,
+          rate: cabinet.cabinet_fir_sample_rate_hz,
+        });
+      } else {
+        setStatus("preset.share.status.previewReady");
+      }
     } catch (error) {
       if (!loadedPreset) invalidate("preset.share.status.noPreset");
       else if (error instanceof Error) {
@@ -936,7 +944,7 @@ function initializePresetShare() {
     }
     // Recheck the sanitized bytes even for edits made outside this panel.
     try {
-      if (currentShareText() !== reviewedText) {
+      if (currentShare().text !== reviewedText) {
         invalidate("preset.share.status.edited");
         return;
       }
