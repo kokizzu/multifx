@@ -19870,6 +19870,7 @@
     {
       "name": "Adjacent block navigation — UI-14c164",
       "signal_flow": "UI-14c167 verified family captions and responsive serial order in Chrome at 320, 800, 960 and 1280 px. The rig-drag flow=1 fixture includes two instrument simulations. No parallel routing claim.",
+      "row_navigation": "UI-14c168 verified vertical focus through a 17-block serial rig at one through four columns, including a short last row, and real Up/Down input after preset reorder.",
       "boundaries": "UI-14c165 keeps position visible for immovable and solo blocks. Chrome web-test-rig-move verified Input Trim, Peak limiter and isolated Clean Boost. Reviewed first or last at 320x690, 800x650 and 1280x650.",
       "date": "2026-12-28",
       "category": "flagship browser UI flow review",

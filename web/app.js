@@ -17642,7 +17642,7 @@ function renderActiveRigOverview() {
     button.className = "active-rig-block";
     button.type = "button";
     button.dataset.focusEffect = checkbox.dataset.effect;
-    button.setAttribute("aria-keyshortcuts", "ArrowLeft ArrowRight Home End");
+    button.setAttribute("aria-keyshortcuts", "ArrowLeft ArrowRight ArrowUp ArrowDown Home End");
     const effectIndex = Number(checkbox.dataset.effect);
     const selected = effectIndex === activeRigSelectedEffectIndex;
     const hasMappedControls = firstVisibleEffectParameterControl(row) !== null;
@@ -17705,6 +17705,19 @@ activeRigEffects.addEventListener("keydown", event => {
   switch (event.key) {
     case "ArrowLeft": next = Math.max(0, index - 1); break;
     case "ArrowRight": next = Math.min(blocks.length - 1, index + 1); break;
+    case "ArrowUp":
+    case "ArrowDown": {
+      // Read the rendered grid on demand so resizing needs no cached column count.
+      const columns = blocks.findIndex(item => item.parentElement.offsetTop !== blocks[0].parentElement.offsetTop);
+      next = index;
+      if (columns > 0) {
+        const rowStart = index - index % columns;
+        if (event.key === "ArrowUp" && rowStart > 0) next -= columns;
+        if (event.key === "ArrowDown" && rowStart + columns < blocks.length)
+          next = Math.min(index + columns, blocks.length - 1);
+      }
+      break;
+    }
     case "Home": next = 0; break;
     case "End": next = blocks.length - 1; break;
     default: return;
@@ -89019,6 +89032,11 @@ async function runOrderRigReview() {
     await step("rig-left", "ArrowLeft", () => document.activeElement === block(9));
     await step("rig-end", "End", () => document.activeElement === block(95));
     await step("rig-home", "Home", () => document.activeElement === block(108));
+    const firstTop = block(108).getBoundingClientRect().top;
+    const below = [...activeRigEffects.querySelectorAll("[data-focus-effect]")].find(
+      item => item.getBoundingClientRect().top > firstTop);
+    await step("rig-down", "ArrowDown", () => document.activeElement === below);
+    await step("rig-up", "ArrowUp", () => document.activeElement === block(108));
     if (activeRigSelectedEffectIndex !== null) throw new Error("Navigation selected a block");
     const modified = new KeyboardEvent("keydown", { key: "ArrowRight", ctrlKey: true,
       bubbles: true, cancelable: true });
@@ -95280,6 +95298,33 @@ async function runRigLayoutReview() {
       throw new Error("Bypass did not restore the rig and focus Output level.");
     }
     checkLayout();
+    if (new URLSearchParams(location.search).has("rows")) {
+      for (const id of [9, 15, 21, 28, 52, 141, 166, 45, 10, 11, 12, 13])
+        effectsList.querySelector('input[data-effect="' + id + '"]').click();
+      checkLayout();
+      const original = ids().join();
+      const blocks = [...activeRigEffects.querySelectorAll("[data-focus-effect]")];
+      const columns = blocks.filter(item =>
+        item.getBoundingClientRect().top === blocks[0].getBoundingClientRect().top).length;
+      const last = blocks.length - 1;
+      const move = (key, target) => {
+        const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+        document.activeElement.dispatchEvent(event);
+        const rect = blocks[target].getBoundingClientRect();
+        if (!event.defaultPrevented || document.activeElement !== blocks[target] ||
+            rect.top < document.querySelector(".workspace-nav").getBoundingClientRect().bottom ||
+            rect.bottom > innerHeight || ids().join() !== original || activeRigSelectedEffectIndex !== null)
+          throw new Error("Long rig focus or order failed at " + target + " via " + key);
+      };
+      move("Home", 0);
+      move("ArrowUp", 0);
+      for (let i = columns; i < blocks.length; i += columns) move("ArrowDown", i);
+      const lastRow = last - last % columns;
+      move("ArrowDown", lastRow);
+      move("ArrowUp", lastRow - columns);
+      for (let i = lastRow - columns + 1; i < lastRow; ++i) move("ArrowRight", i);
+      move("ArrowDown", last);
+    }
     testResult.dataset.status = "passed";
     testResult.textContent = "Rig layout, selection and bypass passed.";
   } catch (error) {

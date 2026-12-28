@@ -144,7 +144,7 @@
     "rig.capture.error": "Could not save rig. {error}",
     "rig.capture.invalid": "Enter a preset name.",
     "rig.capture.wait": "Saving…",
-    "rig.active.description": "Numbers show signal order. Select to edit or drag the dots to move. Use ← → to browse, Home / End to jump, Esc to return.",
+    "rig.active.description": "Numbers show signal order. Select to edit or drag the dots to move. Use ← → ↑ ↓ to browse, Home / End to jump, Esc to return.",
     "rig.active.enabled.one": "block enabled",
     "rig.active.enabled.many": "blocks enabled",
     "rig.active.empty": "No blocks enabled. Choose a category below to build the sound.",
