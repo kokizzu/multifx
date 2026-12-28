@@ -16368,6 +16368,7 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="112"]') ? "#fchr-editor" :
     row?.querySelector('input[data-effect="113"]') ? "#xeq-editor" :
     row?.querySelector('input[data-effect="114"]') ? "#speq-editor" :
+    row?.querySelector('input[data-effect="115"]') ? "#fdh-editor" :
     row?.querySelector('input[data-effect="110"]') ? "#heel-editor" :
     row?.querySelector('input[data-effect="103"]') ? "#eq5-editor" :
     row?.querySelector('input[data-effect="66"]') ? "#tentap-editor" :
@@ -16835,6 +16836,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 112) showSlicerPage(document.querySelector("#fchr-editor .editor-pages button"));
   if (effectIndex === 113) showSlicerPage(document.querySelector("#xeq-editor .editor-pages button"));
   if (effectIndex === 114) showSlicerPage(document.querySelector("#speq-editor .editor-pages button"));
+  if (effectIndex === 115) showSlicerPage(document.querySelector("#fdh-editor .editor-pages button"));
   if (effectIndex === 100) showSlicerPage(document.querySelector("#cir-editor .editor-pages button"));
   if (effectIndex === 66) showSlicerPage(document.querySelector("#tentap-editor .editor-pages button"));
   if (effectIndex === 68) showSlicerPage(document.querySelector("#mega-editor .editor-pages button"));
@@ -24561,7 +24563,8 @@ for (let voice = 0; voice < fractalDiatonicVoiceDefaults.length; voice += 1) {
   const group = document.createElement("div");
   group.className = "gain-controls fractal-chromatic-voice";
   group.setAttribute("aria-label", `Diatonic Harmony voice ${voice + 1}`);
-  group.hidden = voice >= 2;
+  group.id = "fdh-v" + (voice + 1);
+  group.hidden = true;
   const heading = document.createElement("h4");
   heading.textContent = `Voice ${voice + 1}`;
   group.append(heading);
@@ -24636,10 +24639,18 @@ function updateFractalDiatonicHarmonizer() {
   }
   const voiceCount = Number(fractalDiatonicGlobalControls[0].value);
   const scale = Number(fractalDiatonicGlobalControls[2].value);
-  fractalDiatonicHarmonizerControlsContainer.querySelectorAll(".gain-controls").forEach(
-    (group, index) => { group.hidden = index >= voiceCount; },
-  );
+  const tabs = document.querySelector("#fdh-editor .editor-pages");
+  for (const tab of tabs.querySelectorAll("button")) {
+    const page = tab.getAttribute("aria-controls");
+    tab.hidden = (page === "fdh-notes" && scale !== 13) ||
+      (voiceCount === 2 && ["fdh-v3", "fdh-v4"].includes(page));
+    if (tab.hidden && tab.getAttribute("aria-pressed") === "true") showSlicerPage(tabs.firstElementChild);
+  }
   fractalDiatonicCustomScaleGroup.hidden = scale !== 13;
+  for (const control of fractalDiatonicCustomScaleNotes) {
+    const exact = activeRigExactValueControls.get(control);
+    if (exact) syncActiveRigExactValueEditor(control, exact);
+  }
   const values = {
     voiceCount,
     key: Number(fractalDiatonicGlobalControls[1].value),
@@ -24664,6 +24675,13 @@ function updateFractalDiatonicHarmonizer() {
       };
     }),
   };
+  const root = externalGuide ? "Right guide" : values.learn ? "Learn" :
+    fractalDiatonicGlobalControls[1].selectedOptions[0].textContent;
+  const scaleName = fractalDiatonicGlobalControls[2].selectedOptions[0].textContent.split(" / ")[0];
+  const audible = values.voices.slice(0, voiceCount).filter(voice => voice.level > 0).length;
+  document.querySelector("#fdh-status").textContent =
+    `${root} · ${scaleName} · ${audible}/${voiceCount} voices up`;
+  fractalDiatonicGlobalControls[5].parentElement.hidden = externalGuide;
   DEFAULT_PARAMETERS.fractalDiatonicHarmonizer = values;
   fractalDiatonicGlobalControls[3].parentElement.querySelector("output").value =
     `${Math.round(values.mix * 100)}% harmony`;
@@ -54710,6 +54728,11 @@ async function runFractalDiatonicHarmonizerBrowserSmokeTest(reference, captureVi
     const effectIndex = 115;
     const row = document.querySelector(`[data-effect="${effectIndex}"]`)?.closest(".effect-row");
     const checkbox = row?.querySelector("[data-effect]");
+    // The worklet prepares ID 115 at startup to avoid first-use allocation.
+    const preparedBytes = effectMemory[effectIndex];
+    const state = waitForWorkletState("enabled-state", null);
+    workletNode.port.postMessage({ type: "inspect-enabled" });
+    if ((await state).value[effectIndex]) throw new Error("Diatonic starts enabled");
     const defaults = DEFAULT_PARAMETERS.fractalDiatonicHarmonizer;
     if (row?.dataset.category !== "pitch" ||
         row.querySelector(".effect-category-tag")?.textContent.trim() !== "Pitch" ||
@@ -54719,7 +54742,7 @@ async function runFractalDiatonicHarmonizerBrowserSmokeTest(reference, captureVi
         defaults.pitchQuantize !== "smooth" ||
         fractalDiatonicHarmonizerControls.length !== 24 ||
         fractalDiatonicCustomScaleNotes.length !== 8 ||
-        effectMemory.length !== EFFECT_NAMES.length || effectMemory[effectIndex] !== 0 ||
+        effectMemory.length !== EFFECT_NAMES.length || !(preparedBytes > 500_000 && preparedBytes < 2_500_000) ||
         defaults.voiceCount !== 2 || defaults.voices[0].harmonySteps !== 2 ||
         defaults.voices[1].harmonySteps !== 4 || defaults.voices[2].level !== 0 ||
         defaults.voices[3].level !== 0) {
@@ -54750,22 +54773,22 @@ async function runFractalDiatonicHarmonizerBrowserSmokeTest(reference, captureVi
       workletNode.port.postMessage({ type: "enable", index, value: enabled });
     });
     const capture = async () => {
-      workletNode.port.postMessage({ type: "reset" });
-      workletNode.port.postMessage({ type: "capture-reset" });
-      Atomics.store(captureView, 0, 0);
-      Atomics.store(captureView, 1, 0);
+      await waitForBrowserSmokeCaptureReset(captureView);
       playbackOffset = 0;
+      const previousTask = playTask;
       playButton.click();
+      if (playTask === previousTask) throw new Error("Diatonic Play did not start.");
+      await playTask;
       await waitForCapture(captureView, reference.samples.length);
-      stopSource(false);
+      await stopBrowserSmokePlaybackAndWait();
       return new Float32Array(captureBuffer).slice(0, reference.samples.length);
     };
 
     checkbox.click();
     if (!checkbox.checked) throw new Error("Diatonic Harmony picker row did not enable from its click handler.");
     const dual = await capture();
-    if (!(effectMemory[effectIndex] > 500_000 && effectMemory[effectIndex] < 2_500_000)) {
-      throw new Error(`Diatonic Harmony memory was not reported in its expected fixed-delay-off range: ${effectMemory[effectIndex]} bytes.`);
+    if (effectMemory[effectIndex] !== preparedBytes) {
+      throw new Error(`Diatonic memory changed from ${preparedBytes} to ${effectMemory[effectIndex]} bytes.`);
     }
 
     fractalDiatonicPitchQuantize.value = "stepped";
@@ -54882,7 +54905,7 @@ async function runFractalDiatonicHarmonizerBrowserSmokeTest(reference, captureVi
       effectIndex,
       dualVoices: defaults.voiceCount,
       quadVoices: finalConfig.voiceCount,
-      playCaptures: 4,
+      playCaptures: 5,
       effectMemoryBytes: effectMemory[effectIndex],
       guitarDifferenceRms,
       voiceAndScaleDifferenceRms: settingsDifferenceRms,
@@ -85162,6 +85185,81 @@ async function runSpeqRigReview() {
   }
 }
 
+async function runFdhRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const g = fractalDiatonicGlobalControls;
+    const c = fractalDiatonicHarmonizerControls;
+    const notes = fractalDiatonicCustomScaleNotes;
+    const box = effectsList.querySelector('[data-category="pitch"] input[data-effect="115"]');
+    const expected = structuredClone(DEFAULT_PARAMETERS.fractalDiatonicHarmonizer);
+    if (!box || box.checked || expected.voiceCount !== 2 || expected.scale || expected.key ||
+        expected.mix !== 0.5 || expected.pitchQuantize !== "smooth" ||
+        expected.voices.map(v => v.harmonySteps).join() !== "2,4,0,0") throw new Error("Diatonic defaults");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="115"]').click();
+    if (!rigEditor.contains(g[0]) || document.activeElement !== g[0]) throw new Error("Missing Diatonic inline focus");
+    const button = name => rigEditor.querySelector('[aria-controls="fdh-' + name + '"]');
+    const page = name => {
+      button(name).click();
+      if (button(name).offsetHeight < 44 || rigEditor.scrollWidth > rigEditor.clientWidth + 1)
+        throw new Error("Diatonic page " + name);
+    };
+    const choose = (control, value) => {
+      control.value = String(value);
+      control.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    if (button("v3").offsetWidth || button("v4").offsetWidth || button("notes").offsetWidth)
+      throw new Error("Inactive pages");
+    page("guide");
+    choose(fractalDiatonicGuideSource, "external-right");
+    if (!g[5].disabled || !DEFAULT_PARAMETERS.fractalDiatonicHarmonizer.learn ||
+        !document.querySelector("#fdh-status").textContent.includes("Right")) throw new Error("Guide Learn");
+    choose(fractalDiatonicGuideSource, "program");
+    if (g[5].disabled || g[5].checked) throw new Error("Learn restore");
+    page("setup");
+    choose(g[0], 4);
+    choose(g[1], 9);
+    choose(g[2], 13);
+    page("notes");
+    choose(fractalDiatonicCustomScaleCount, 5);
+    if (!notes[4].offsetWidth || notes[5].offsetWidth) throw new Error("Custom scale size");
+    const review = await startIsolatedRigReview(box);
+    const { live, params, field, enter } = review;
+    const fields = [g[3], g[4], ...c, ...notes].map(field);
+    enter(notes[1], "3");
+    enter(notes[2], "6");
+    if (field(notes[3]).value !== "7" || field(notes[4]).min !== "8") throw new Error("Stale ascending bounds");
+    enter(notes[4], "10");
+    page("v3");
+    enter(c[12], "-2");
+    enter(c[14], "25");
+    page("mix");
+    choose(fractalDiatonicPitchQuantize, "stepped");
+    enter(g[4], "30");
+    const applied = live ? waitForWorkletState("fdh-edit", 0.45) : null;
+    enter(g[3], "45");
+    Object.assign(expected, { voiceCount: 4, key: 9, scale: 13, customScaleCount: 5,
+      pitchQuantize: "stepped", mix: 0.45, glideMs: 30 });
+    expected.customScaleNotes.splice(0, 5, 0, 3, 6, 7, 10);
+    Object.assign(expected.voices[2], { harmonySteps: -2, level: 0.25 });
+    const target = JSON.stringify(expected);
+    if (JSON.stringify(DEFAULT_PARAMETERS.fractalDiatonicHarmonizer) !== target) throw new Error("Harmony isolation");
+    const metrics = {};
+    await checkRigRepeats(review, applied, metrics, 115, target, 256);
+    if (live) Object.assign(metrics, { bytes: effectMemory[115], bypass: await checkRigLiveBypass(review, 115) });
+    else if (params.has("notes")) page("notes");
+    else if (params.has("voice")) page("v3");
+    else if (params.has("guide")) { page("guide"); choose(fractalDiatonicGuideSource, "external-right"); }
+    await finishRigAudioReview(review, applied, target, 115, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -91045,6 +91143,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-fdh") {
+  void runFdhRigReview();
 } else if (selftestMode === "rig-speq") {
   void runSpeqRigReview();
 } else if (selftestMode === "rig-xeq") {

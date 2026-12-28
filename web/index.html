@@ -1098,34 +1098,53 @@
             <p class="hint">The November 2026 Blocks Guide defines bypass modes generally. The FM9 Owner’s Manual names THRU and MUTE FX IN as possible Pitch approaches depending on type/settings, but does not publish the exhaustive Pitch menu. This project implements these two named behaviors only: THRU is the default exact shunt; MUTE FX IN stops new pitch input while the dry/mix path and existing tails continue. This is not Fractal menu, DSP, or sound parity.</p>
         </details>
       </div>
-      <div class="effect-parameter-group" aria-label="Fractal Diatonic harmonizer controls">
-        <h3>Diatonic Harmony · project-authored</h3>
-        <p class="hint">The November 2026 Fractal Audio Blocks Guide (printed p. 77 / PDF p. 78) defines Diatonic Pitch Quantize as Smooth (harmony follows bends/vibrato) or Stepped (snaps the harmony to the nearest note). This project defaults to Smooth to preserve its existing behavior. Stepped counter-shifts the detected fractional semitone offset on generated non-unison voices; direct input and unison voices are unchanged. It reuses this project’s monophonic tracker and adds no detector, buffer, or fixed latency. This is project-authored role coverage, not Fractal DSP or control-law parity. The Guide names FM9, but current downloads describe its recommended guide as covering Axe-Fx III/FM3 and firmware v12.0 for FM9 Original/Turbo; exact Mark II Turbo applicability and installed firmware are unconfirmed. Fractal’s Harmony values name the destination scale degree (1 = unison); these project controls use signed scale-step offsets (0 = unison). All local bounds and defaults are project choices.</p>
-        <div class="gain-controls">
+      <div id="fdh-editor" class="effect-parameter-group paged-editor" aria-label="Fractal Diatonic harmonizer controls">
+        <h3>Diatonic Harmony</h3>
+        <p id="fdh-status" role="status"></p>
+        <div class="editor-pages">
+          <button type="button" aria-controls="fdh-setup" aria-pressed="true">Setup</button>
+          <button type="button" aria-controls="fdh-mix" aria-pressed="false">Mix</button>
+          <button type="button" aria-controls="fdh-guide" aria-pressed="false">Guide</button>
+          <button type="button" aria-controls="fdh-notes" aria-pressed="false">Notes</button>
+          <button type="button" aria-controls="fdh-v1" aria-pressed="false">V1</button>
+          <button type="button" aria-controls="fdh-v2" aria-pressed="false">V2</button>
+          <button type="button" aria-controls="fdh-v3" aria-pressed="false">V3</button>
+          <button type="button" aria-controls="fdh-v4" aria-pressed="false">V4</button>
+        </div>
+        <div id="fdh-setup" class="gain-controls">
           <label class="mix-control" for="fractal-diatonic-voice-count"><span>Active voices</span><select id="fractal-diatonic-voice-count"><option value="2" selected>2 · Dual</option><option value="4">4 · Quad</option></select></label>
-          <label class="mix-control" for="fractal-diatonic-pitch-quantize"><span>Pitch Quantize · project-authored mapping</span><select id="fractal-diatonic-pitch-quantize"><option value="smooth" selected>Smooth · follow bends/vibrato</option><option value="stepped">Stepped · hold the selected harmony note</option></select></label>
           <label class="mix-control" for="fractal-diatonic-key"><span>Key</span><select id="fractal-diatonic-key"><option value="0" selected>C</option><option value="1">C♯ / D♭</option><option value="2">D</option><option value="3">D♯ / E♭</option><option value="4">E</option><option value="5">F</option><option value="6">F♯ / G♭</option><option value="7">G</option><option value="8">G♯ / A♭</option><option value="9">A</option><option value="10">A♯ / B♭</option><option value="11">B</option></select></label>
           <label class="mix-control" for="fractal-diatonic-scale"><span>Scale</span><select id="fractal-diatonic-scale"><option value="0" selected>Major / Ionian</option><option value="1">Natural minor / Aeolian</option><option value="2">Dorian</option><option value="3">Phrygian</option><option value="4">Lydian</option><option value="5">Mixolydian</option><option value="6">Locrian</option><option value="7">Harmonic minor</option><option value="8">Melodic minor</option><option value="9">Major pentatonic</option><option value="10">Minor pentatonic</option><option value="11">Blues</option><option value="12">Chromatic</option><option value="13">Custom</option></select></label>
+        </div>
+        <div id="fdh-mix" class="gain-controls" hidden>
+          <label class="mix-control" for="fractal-diatonic-pitch-quantize"><span>Pitch Quantize</span><select id="fractal-diatonic-pitch-quantize"><option value="smooth" selected>Smooth · follow bends</option><option value="stepped">Stepped · snap to notes</option></select></label>
           <label class="mix-control" for="fractal-diatonic-mix"><span>Harmony mix</span><output id="fractal-diatonic-mix-value" for="fractal-diatonic-mix">50%</output><input id="fractal-diatonic-mix" type="range" min="0" max="100" step="1" value="50"></label>
           <label class="mix-control" for="fractal-diatonic-glide-ms"><span>Glide time</span><output id="fractal-diatonic-glide-ms-value" for="fractal-diatonic-glide-ms">0 ms</output><input id="fractal-diatonic-glide-ms" type="range" min="0" max="500" step="1" value="0"></label>
-          <label class="mix-control" for="fractal-diatonic-learn"><span>Learn key from current note source</span><input id="fractal-diatonic-learn" type="checkbox"></label>
-          <label class="mix-control" for="fractal-diatonic-guide-source"><span>Key-note source</span><select id="fractal-diatonic-guide-source"><option value="program" selected>Program input</option><option value="external-right">External guitar root · right channel</option></select></label>
         </div>
+        <div id="fdh-guide" class="gain-controls" hidden>
+          <label class="mix-control" for="fractal-diatonic-guide-source"><span>Key-note source</span><select id="fractal-diatonic-guide-source"><option value="program" selected>Program input</option><option value="external-right">Right · guitar root</option></select></label>
+          <label class="mix-control" for="fractal-diatonic-learn"><span>Learn key from current note source</span><input id="fractal-diatonic-learn" type="checkbox"></label>
+        <p id="fractal-diatonic-guide-status" class="hint">Program-only route: Learn follows the harmonizer input. To use a separate guitar root guide, choose synchronized stereo with vocalist/program on the left and a clean monophonic guitar root on the right.</p>
+        </div>
+        <div id="fdh-notes" hidden>
         <div id="fractal-diatonic-custom-scale-controls" class="gain-controls" hidden>
           <label class="mix-control" for="fractal-diatonic-custom-count"><span>Custom scale notes</span><select id="fractal-diatonic-custom-count"><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7" selected>7</option><option value="8">8</option></select></label>
-          <label class="mix-control"><span>Custom note offsets (semitones from tonic)</span><span>Ascending order, at least one semitone apart</span></label>
-          <label class="mix-control" data-fractal-diatonic-custom-note-wrap="0"><span>Note 1</span><input type="range" min="0" max="11" step="1" value="0" data-fractal-diatonic-custom-note="0"></label>
-          <label class="mix-control" data-fractal-diatonic-custom-note-wrap="1"><span>Note 2</span><input type="range" min="1" max="11" step="1" value="2" data-fractal-diatonic-custom-note="1"></label>
-          <label class="mix-control" data-fractal-diatonic-custom-note-wrap="2"><span>Note 3</span><input type="range" min="2" max="11" step="1" value="4" data-fractal-diatonic-custom-note="2"></label>
-          <label class="mix-control" data-fractal-diatonic-custom-note-wrap="3"><span>Note 4</span><input type="range" min="3" max="11" step="1" value="5" data-fractal-diatonic-custom-note="3"></label>
-          <label class="mix-control" data-fractal-diatonic-custom-note-wrap="4"><span>Note 5</span><input type="range" min="4" max="11" step="1" value="7" data-fractal-diatonic-custom-note="4"></label>
-          <label class="mix-control" data-fractal-diatonic-custom-note-wrap="5"><span>Note 6</span><input type="range" min="5" max="11" step="1" value="9" data-fractal-diatonic-custom-note="5"></label>
-          <label class="mix-control" data-fractal-diatonic-custom-note-wrap="6"><span>Note 7</span><input type="range" min="6" max="11" step="1" value="11" data-fractal-diatonic-custom-note="6"></label>
-          <label class="mix-control" data-fractal-diatonic-custom-note-wrap="7"><span>Note 8</span><input type="range" min="7" max="11" step="1" value="0" data-fractal-diatonic-custom-note="7"></label>
+          <p class="hint">Semitones above the key, in ascending order. Moving a note up can raise later notes.</p>
+          <label class="mix-control" data-fractal-diatonic-custom-note-wrap="0"><span>Note 1</span><input id="fdh-note-0" type="range" min="0" max="11" step="1" value="0" data-fractal-diatonic-custom-note="0"></label>
+          <label class="mix-control" data-fractal-diatonic-custom-note-wrap="1"><span>Note 2</span><input id="fdh-note-1" type="range" min="1" max="11" step="1" value="2" data-fractal-diatonic-custom-note="1"></label>
+          <label class="mix-control" data-fractal-diatonic-custom-note-wrap="2"><span>Note 3</span><input id="fdh-note-2" type="range" min="2" max="11" step="1" value="4" data-fractal-diatonic-custom-note="2"></label>
+          <label class="mix-control" data-fractal-diatonic-custom-note-wrap="3"><span>Note 4</span><input id="fdh-note-3" type="range" min="3" max="11" step="1" value="5" data-fractal-diatonic-custom-note="3"></label>
+          <label class="mix-control" data-fractal-diatonic-custom-note-wrap="4"><span>Note 5</span><input id="fdh-note-4" type="range" min="4" max="11" step="1" value="7" data-fractal-diatonic-custom-note="4"></label>
+          <label class="mix-control" data-fractal-diatonic-custom-note-wrap="5"><span>Note 6</span><input id="fdh-note-5" type="range" min="5" max="11" step="1" value="9" data-fractal-diatonic-custom-note="5"></label>
+          <label class="mix-control" data-fractal-diatonic-custom-note-wrap="6"><span>Note 7</span><input id="fdh-note-6" type="range" min="6" max="11" step="1" value="11" data-fractal-diatonic-custom-note="6"></label>
+          <label class="mix-control" data-fractal-diatonic-custom-note-wrap="7"><span>Note 8</span><input id="fdh-note-7" type="range" min="7" max="11" step="1" value="0" data-fractal-diatonic-custom-note="7"></label>
         </div>
-        <div id="fractal-diatonic-voice-controls" class="fractal-voice-controls"></div>
-        <p id="fractal-diatonic-guide-status" class="hint">Program-only route: Learn follows the harmonizer input. To use a separate guitar root guide, choose synchronized stereo with vocalist/program on the left and a clean monophonic guitar root on the right.</p>
+        </div>
+        <div id="fractal-diatonic-voice-controls"></div>
         <p class="hint">The note tracker adds control-response time before pitch shifting; the audio path itself uses the existing 256-sample shifter latency. Measurements are reported separately. Zero delay and feedback are the default; per-voice delay rings allocate only when selected.</p>
+        <details><summary>Pitch tracking and quantization</summary>
+        <p class="hint">The November 2026 Fractal Audio Blocks Guide (printed p. 77 / PDF p. 78) defines Diatonic Pitch Quantize as Smooth (harmony follows bends/vibrato) or Stepped (snaps the harmony to the nearest note). This project defaults to Smooth to preserve its existing behavior. Stepped counter-shifts the detected fractional semitone offset on generated non-unison voices; direct input and unison voices are unchanged. It reuses this project’s monophonic tracker and adds no detector, buffer, or fixed latency. This is project-authored role coverage, not Fractal DSP or control-law parity. The Guide names FM9, but current downloads describe its recommended guide as covering Axe-Fx III/FM3 and firmware v12.0 for FM9 Original/Turbo; exact Mark II Turbo applicability and installed firmware are unconfirmed. Fractal’s Harmony values name the destination scale degree (1 = unison); these project controls use signed scale-step offsets (0 = unison). All local bounds and defaults are project choices.</p>
+        </details>
       </div>
       <div class="effect-parameter-group" aria-label="Fractal Custom Shifter controls">
         <h3>Custom Shifter · project-authored</h3>
