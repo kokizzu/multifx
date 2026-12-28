@@ -14810,6 +14810,7 @@ function commitBrowserPresetState(state) {
     });
     update(false);
   }
+  if (numeric.duckingDelay) restoreDuckingDelay(numeric.duckingDelay);
   if (numeric.reverseDelay) restoreReverseDelay(numeric.reverseDelay);
   if (numeric.stepFilter) {
     restoreStepFilter(numeric.stepFilter);
@@ -31300,7 +31301,29 @@ function restartReverseDelay() {
   if (workletNode) workletNode.port.postMessage({ type: "reverse-delay-restart" });
 }
 
-function updateDuckingDelay() {
+function restoreDuckingDelay(values) {
+  const controls = [duckingDelayTime, duckingDelayFeedback, duckingDelayMix, duckingDelayThreshold,
+    duckingDelayAttenuation, duckingDelayRelease, duckingDelaySpillover, duckingDelayTimeMode,
+    duckingDelayTempo, duckingDelayTapDivision, duckingDelayLowCut, duckingDelayHighCut,
+    duckingDelayModRate, duckingDelayModDepth, duckingDelayModMode];
+  controls.forEach((control, i) => {
+    if (control === duckingDelaySpillover) control.checked = Boolean(values[i]);
+    else control.value = String(values[i] * (i === 1 || i === 2 ? 100 : 1));
+  });
+  updateDuckingDelay(false);
+  for (const control of controls) {
+    const field = activeRigExactValueControls.get(control);
+    if (field) syncActiveRigExactValueEditor(control, field);
+  }
+}
+
+function updateDuckingDelay(event = null) {
+  // The DSP accepts Off or at least 20 Hz. Allow single-step travel both ways.
+  if (duckingDelayLowCut.value === "10") {
+    duckingDelayLowCut.value = DEFAULT_PARAMETERS.duckingDelay?.[10] > 0 ? "0" : "20";
+    const field = activeRigExactValueControls.get(duckingDelayLowCut);
+    if (field) syncActiveRigExactValueEditor(duckingDelayLowCut, field);
+  }
   const timeMode = Number(duckingDelayTimeMode.value);
   const tempoBpm = Number(duckingDelayTempo.value);
   const tapDivision = Number(duckingDelayTapDivision.value);
@@ -31355,7 +31378,7 @@ function updateDuckingDelay() {
   duckingDelayModRateValue.value = `${modRateHz.toFixed(2)} Hz`;
   duckingDelayModDepthValue.value = `${modDepthMs.toFixed(1)} ms`;
   DEFAULT_PARAMETERS.duckingDelay = values;
-  if (workletNode) workletNode.port.postMessage({ type: "ducking-delay", value: values });
+  if (event !== false && workletNode) workletNode.port.postMessage({ type: "ducking-delay", value: values });
 }
 
 function updateModulatedDelay() {
@@ -95325,6 +95348,7 @@ async function runModulatedRigReview() {
 async function runDuckingRigReview() {
   testResult.hidden = false;
   try {
+    await processorReady;
     const box = effectsList.querySelector('[data-category="delay"] input[data-effect="39"]');
     if (!box || box.checked || DEFAULT_PARAMETERS.duckingDelay.join() !== "350,0.25,0.25,-30,12,250,0,0,120,4,0,0,0.8,0,0") {
       throw new Error("Ducking Delay defaults changed.");
@@ -95343,7 +95367,7 @@ async function runDuckingRigReview() {
       control.dispatchEvent(new Event("change", { bubbles: true }));
     };
     const page = name => panel.querySelector('[aria-controls="ducking-' + name + '"]').click();
-    const review = await startRigAudioReview();
+    const review = await startIsolatedRigReview(box);
     const { params, enter, live } = review;
     enter(duckingDelayTime, "430");
     change(duckingDelayTimeMode, "1");
@@ -95361,6 +95385,10 @@ async function runDuckingRigReview() {
     if (depth.hidden || !depth.value.includes("11.5 ms")) throw new Error("Missing depth limit.");
     enter(duckingDelayModRate, "1.25");
     change(duckingDelayModMode, "2");
+    enter(duckingDelayLowCut, "10");
+    if (review.field(duckingDelayLowCut).value !== "20") throw new Error("Repeat low cut below DSP minimum");
+    enter(duckingDelayLowCut, "10");
+    if (review.field(duckingDelayLowCut).value !== "0") throw new Error("Cannot turn repeat low cut off");
     enter(duckingDelayLowCut, "150");
     enter(duckingDelayHighCut, "7000");
     page("time");
@@ -95380,7 +95408,44 @@ async function runDuckingRigReview() {
     enter(duckingDelayMix, "57");
     const expected = "430,0.25,0.57,-36,16,375,1,1,120,12,150,7000,1.25,18,2";
     if (DEFAULT_PARAMETERS.duckingDelay.join() !== expected) throw new Error("Ducker settings lost.");
-    if (params.has("manual")) change(duckingDelayTimeMode, "0");
+    const metrics = { bytes: effectMemory[39] };
+    await checkRigRepeats(review, applied, metrics, 39, expected);
+    if (live) {
+      rigSave.open = true;
+      const ids = updateRigSave();
+      rigSave.open = false;
+      if (ids.join() !== "39") throw new Error("Ducking Delay missing from Save rig");
+      const preset = captureRigPreset("Ducked repeats", ids);
+      change(duckingDelayTimeMode, "0");
+      enter(duckingDelayTime, "12");
+      enter(duckingDelayMix, "0");
+      page("ducker");
+      enter(duckingDelayThreshold, "-12");
+      enter(duckingDelayAttenuation, "0");
+      duckingDelaySpillover.click();
+      page("repeats");
+      enter(duckingDelayModDepth, "0");
+      change(duckingDelayModMode, "0");
+      stageBrowserPresetDocument(preset, "", true);
+      const result = await applyBrowserPresetSelection();
+      const start = result?.captureSampleCount;
+      if (!result?.accepted || !Number.isInteger(start) || start < 2048 || start % 256 ||
+          DEFAULT_PARAMETERS.duckingDelay.join() !== expected || !duckingDelayTime.disabled ||
+          review.field(duckingDelayTime).value !== "430" || sync.hidden || sync.value !== "62.5 ms" ||
+          review.field(duckingDelayThreshold).value !== "-36" || !depth.hidden)
+        throw new Error("Ducker, modulation or timing lost on recall");
+      await checkFilterRecallAudio(review, start);
+      await waitForCapture(review.counts, start + 32768);
+      await waitForCapture(review.inputCounts, start + 32768);
+      metrics.wetRms = [0, 1].map(channel => {
+        let energy = 0;
+        for (let i = start + 16384 + channel; i < start + 32768; i += 2)
+          energy += (review.samples[i] - 0.43 * review.dry[i]) ** 2;
+        return Math.sqrt(energy / 8192);
+      });
+      if (!metrics.wetRms.every(v => Number.isFinite(v) && v > 1e-5)) throw new Error("Missing ducked repeats");
+      metrics.tail = await checkRigLiveBypass(review, 39, true);
+    } else if (params.has("manual")) change(duckingDelayTimeMode, "0");
     if (params.has("repeats")) {
       enter(duckingDelayTempo, "300");
       change(duckingDelayTapDivision, "13");
@@ -95390,7 +95455,8 @@ async function runDuckingRigReview() {
     if (panel.scrollWidth > panel.clientWidth + 1 || fields.some(input => input.offsetWidth && input.offsetHeight < 44)) {
       throw new Error("Ducking controls too small or clipped.");
     }
-    await finishRigAudioReview(review, applied, expected, 39, fields);
+    await finishRigAudioReview(review, applied, expected, 39, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
   } catch (error) {
     testResult.dataset.status = "failed";
     testResult.textContent = error.message;

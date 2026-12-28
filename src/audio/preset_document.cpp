@@ -1237,6 +1237,7 @@ bool is_numeric_stage(std::string_view id) {
            id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive" ||
            id == "three-band-parametric-eq" || id == "am-ring-mod" ||
            id == "auto-swell" ||
+           id == "ducking-delay" ||
            id == "reverse-delay" ||
            id == "step-filter" ||
            id == "rhythmic-slicer" ||
@@ -1276,6 +1277,27 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
         }
         return false;
     };
+    if (id == "ducking-delay") {
+        if (count != 15U ||
+            !control("time_ms", 1, 2000, 1) ||
+            !control("feedback", 0, 0.95, 0.01) ||
+            !control("mix", 0, 1, 0.01) ||
+            !control("threshold_db", -72, 0, 1) ||
+            !control("attenuation_db", 0, 60, 1) ||
+            !control("release_ms", 1, 2000, 1) ||
+            !control("spillover", 0, 1, 1) ||
+            !control("time_mode", 0, 1, 1) ||
+            !control("tempo_bpm", 20, 300, 1) ||
+            !control("tap_division", 0, 13, 1) ||
+            !control("low_cut_hz", 0, 1000, 10) ||
+            !control("high_cut_hz", 0, 20000, 100) ||
+            !control("mod_rate_hz", 0.05, 10, 0.05) ||
+            !control("mod_depth_ms", 0, 50, 0.1) ||
+            !control("modulation_mode", 0, 3, 1) ||
+            in_range("low_cut_hz", 10, 10))
+            return fail(error, "invalid ducking delay controls");
+        return true;
+    }
     if (id == "reverse-delay") {
         if (count != 12U ||
             !control("time_ms", 1, 2000, 1) ||

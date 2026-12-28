@@ -460,6 +460,13 @@ function dynamicsRig() {
     }).map(([key, value]) => ({ id: `band_${i + 1}_${key}`, type: "number", value }))),
   };
   five.parameters.push({ id: "solo_band", type: "number", value: 0 });
+  const duck = {
+    id: "stage.duck", effect_id: "ducking-delay", effect_version: 1, enabled: true,
+    parameters: Object.entries({ time_ms: 430, feedback: 0.25, mix: 0.57, threshold_db: -36,
+      attenuation_db: 16, release_ms: 375, spillover: 1, time_mode: 1, tempo_bpm: 300, tap_division: 13,
+      low_cut_hz: 150, high_cut_hz: 7000, mod_rate_hz: 1.25, mod_depth_ms: 18, modulation_mode: 2,
+    }).map(([id, value]) => ({ id, type: "number", value })),
+  };
   const reverse = {
     id: "stage.reverse", effect_id: "reverse-delay", effect_version: 1, enabled: true,
     parameters: Object.entries({ time_ms: 425, feedback: 0.42, mix: 0.61, crossfade_ms: 18,
@@ -521,7 +528,7 @@ function dynamicsRig() {
     parameters: Object.entries({ frequency_hz: 713, q: 6.25, mix: 0.72 })
       .map(([id, value]) => ({ id, type: "number", value })),
   };
-  rig.stages = [cut("low-pass", 1357), cut("high-pass", 317), gate, clone(presetV3.stages[0]), wah, bass, five, notch, crusher, bank, swell, rotary, ring, slicer, stepFilter, reverse];
+  rig.stages = [cut("low-pass", 1357), cut("high-pass", 317), gate, clone(presetV3.stages[0]), wah, bass, five, notch, crusher, bank, swell, rotary, ring, slicer, stepFilter, reverse, duck];
   rig.scenes[0].overrides = [{ stage_id: gate.id, enabled: true,
     parameters: [{ id: "external_right", type: "number", value: 1 }] },
     { stage_id: wah.id, enabled: true, parameters: [{ id: "position", type: "number", value: 0.21 }] },
@@ -535,7 +542,8 @@ function dynamicsRig() {
     { stage_id: ring.id, enabled: true, parameters: [{ id: "pitch_tracking", type: "number", value: 1 }] },
     { stage_id: slicer.id, enabled: true, parameters: [{ id: "step_16", type: "number", value: 0.63 }] },
     { stage_id: stepFilter.id, enabled: true, parameters: [{ id: "step_16", type: "number", value: 0.72 }] },
-    { stage_id: reverse.id, enabled: true, parameters: [{ id: "run", type: "number", value: 1 }] }];
+    { stage_id: reverse.id, enabled: true, parameters: [{ id: "run", type: "number", value: 1 }] },
+    { stage_id: duck.id, enabled: true, parameters: [{ id: "threshold_db", type: "number", value: -48 }] }];
   return rig;
 }
 
@@ -704,6 +712,8 @@ async function run() {
       gateShare.scenes[0].overrides[11].parameters[0].value === 0.72, "Lost filter Q or final step");
     assert(gateShare.stages[15].parameters.find(p => p.id === "run").value === 0 &&
       gateShare.scenes[0].overrides[12].parameters[0].value === 1, "Lost reverse playback state");
+    assert(gateShare.stages[16].parameters.find(p => p.id === "mod_depth_ms").value === 18 &&
+      gateShare.scenes[0].overrides[13].parameters[0].value === -48, "Lost ducking depth or threshold");
     [dynamics.stages[2], dynamics.stages[3]] = [dynamics.stages[3], dynamics.stages[2]];
     let invalidOrder = false;
     try { buildPortablePresetShare(dynamics); } catch { invalidOrder = true; }

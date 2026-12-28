@@ -6,6 +6,18 @@ import {
   canApplyPresetProcessOrder,
 } from "./preset_process_order.mjs";
 
+test("Ducking Delay retains requested modulation depth and validates detector and filter limits", () => {
+  const id = "ducking-delay";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 39);
+  const defaults = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS[id]).map(([k, v]) => [k, v.defaultValue]));
+  assert.deepEqual(Object.values(defaults), [350, 0.25, 0.25, -30, 12, 250, 0, 0, 120, 4, 0, 0, 0.8, 0, 0]);
+  assert.ok(validNumericStage(id, { ...defaults, time_mode: 1, tempo_bpm: 300, tap_division: 13,
+    mod_depth_ms: 18, modulation_mode: 3, threshold_db: -72, release_ms: 1 }));
+  for (const edit of [{ threshold_db: -73 }, { attenuation_db: 61 }, { release_ms: 0 }, { low_cut_hz: 10 },
+      { high_cut_hz: 501 }, { modulation_mode: 4 }, { mod_rate_hz: 1.24 }, { tap_division: 14 }, { spillover: 0.5 }])
+    assert.ok(!validNumericStage(id, { ...defaults, ...edit }));
+});
+
 test("Reverse Delay validates sync and manual crossfades, run and spillover", () => {
   const id = "reverse-delay";
   assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 38);

@@ -6,6 +6,7 @@
 #include "tabletfx/effects/five_band_eq.hpp"
 #include "tabletfx/effects/auto_swell.hpp"
 #include "tabletfx/effects/bit_crusher.hpp"
+#include "tabletfx/effects/ducking_delay.hpp"
 #include "tabletfx/effects/reverse_delay.hpp"
 #include "tabletfx/effects/step_filter.hpp"
 #include "tabletfx/effects/rhythmic_slicer.hpp"
@@ -1412,6 +1413,34 @@ struct PresetGraphRuntime::Impl final {
                     !parameter_value(stage, "level_db", 0, -24, 12, am.level_db, error))
                     return nullptr;
                 effect = std::make_unique<effects::AmRingMod>(sample_rate_hz, channels, am);
+            } else if (stage.effect_id == "ducking-delay") {
+                DuckingDelayParameters p;
+                float time_mode, tap_division, spillover, modulation_mode;
+                if (!parameter_value(stage, "time_ms", 350, 1, 2000, p.time_ms, error) ||
+                    !parameter_value(stage, "feedback", 0.25, 0, 0.95, p.feedback, error) ||
+                    !parameter_value(stage, "mix", 0.25, 0, 1, p.mix, error) ||
+                    !parameter_value(stage, "threshold_db", -30, -72, 0, p.threshold_db, error) ||
+                    !parameter_value(stage, "attenuation_db", 12, 0, 60, p.attenuation_db, error) ||
+                    !parameter_value(stage, "release_ms", 250, 1, 2000, p.release_ms, error) ||
+                    !parameter_value(stage, "spillover", 0, 0, 1, spillover, error) ||
+                    !parameter_value(stage, "time_mode", 0, 0, 1, time_mode, error) ||
+                    !parameter_value(stage, "tempo_bpm", 120, 20, 300, p.tempo_bpm, error) ||
+                    !parameter_value(stage, "tap_division", 4, 0, 13, tap_division, error) ||
+                    !parameter_value(stage, "low_cut_hz", 0, 0, 1000, p.low_cut_hz, error) ||
+                    !parameter_value(stage, "high_cut_hz", 0, 0, 20000, p.high_cut_hz, error) ||
+                    !parameter_value(stage, "mod_rate_hz", 0.8, 0.05, 10, p.mod_rate_hz, error) ||
+                    !parameter_value(stage, "mod_depth_ms", 0, 0, 50, p.mod_depth_ms, error) ||
+                    !parameter_value(stage, "modulation_mode", 0, 0, 3, modulation_mode, error))
+                    return nullptr;
+                if (p.high_cut_hz > sample_rate_hz * 0.45F) {
+                    error = "Ducking Delay high cut exceeds the supported range at this sample rate";
+                    return nullptr;
+                }
+                p.time_mode = static_cast<DuckingDelayTimeMode>(static_cast<unsigned>(time_mode));
+                p.tap_division = static_cast<DuckingDelayTapDivision>(static_cast<unsigned>(tap_division));
+                p.modulation_mode = static_cast<DuckingDelayModulationMode>(static_cast<unsigned>(modulation_mode));
+                p.spillover = spillover != 0;
+                effect = std::make_unique<DuckingDelay>(sample_rate_hz, channels, 2000.0F, p);
             } else if (stage.effect_id == "reverse-delay") {
                 ReverseDelayParameters p;
                 float time_mode, division, spillover, run;

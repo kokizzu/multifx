@@ -21,6 +21,7 @@
 #include "tabletfx/effects/five_band_eq.hpp"
 #include "tabletfx/effects/auto_swell.hpp"
 #include "tabletfx/effects/bit_crusher.hpp"
+#include "tabletfx/effects/ducking_delay.hpp"
 #include "tabletfx/effects/reverse_delay.hpp"
 #include "tabletfx/effects/step_filter.hpp"
 #include "tabletfx/effects/rhythmic_slicer.hpp"
@@ -440,6 +441,21 @@ void test_drive_presets() {
         number("cutoff_hz", 317), tabletfx::HighPassFilter(48000, 2, 317));
     check_drive_preset(stage("stage.drive", "low-pass", false, {number("cutoff_hz", 12000)}),
         number("cutoff_hz", 1357), tabletfx::LowPassFilter(48000, 2, 1357));
+    auto duck = stage("stage.drive", "ducking-delay", false, {
+        number("time_ms", 430), number("feedback", 0.25), number("mix", 0.57),
+        number("threshold_db", -36), number("attenuation_db", 0), number("release_ms", 375),
+        number("spillover", 1), number("time_mode", 1), number("tempo_bpm", 300),
+        number("tap_division", 13), number("low_cut_hz", 150), number("high_cut_hz", 7000),
+        number("mod_rate_hz", 1.25), number("mod_depth_ms", 18), number("modulation_mode", 3)});
+    for (float attenuation : {0.0F, 16.0F}) {
+        check_drive_preset(duck, number("attenuation_db", attenuation),
+            tabletfx::DuckingDelay(48000, 2, 2000, {430, 0.25F, 0.57F, -36, attenuation, 375, true,
+                tabletfx::DuckingDelayTimeMode::tempo_sync, 300, tabletfx::DuckingDelayTapDivision::sixty_fourth,
+                150, 7000, 1.25F, 18, tabletfx::DuckingDelayModulationMode::triggered_ramp}));
+    }
+    duck.parameters[10] = number("low_cut_hz", 10);
+    std::string duck_error;
+    require(!validate(document("preset.duck", {duck}), duck_error), "Reject inaudible filter setting");
     auto reverse = stage("stage.drive", "reverse-delay", false, {
         number("time_ms", 5), number("feedback", 0.25), number("mix", 0.35),
         number("crossfade_ms", 1), number("time_mode", 0), number("division", 6),
