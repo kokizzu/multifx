@@ -4,40 +4,70 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "227388d01379fea935193a6a9d8d42d30706ac41",
+  "previous_checkpoint_commit": "7d71e4e3cf201b3d4c383194e60b9372fcae454b",
   "latest_audit": {
-    "name": "Flagship browser Plex Matrix Delay preset and scene recall — UI-14d86",
+    "name": "Flagship browser Poly Pitch preset and scene recall — UI-14d87",
     "date": "2026-12-29",
     "category": "flagship browser preset and scene review",
     "source_revision": {
-      "implementation": "kokizzu/multifx commit 7d71e4e3cf201b3d4c383194e60b9372fcae454b",
-      "format": "Native preset schema v12; Plex Matrix Delay effect ID 76; all eight lines retained.",
-      "runtime": "HeadlessChrome 151, local prerecorded Guitar-TECHS stereo DI, 48 kHz, 128-frame callbacks."
+      "implementation": "kokizzu/multifx commit a0d4507b8daf6c7e33b39694c4e3605e5ea5c431",
+      "format": "Native preset schema v13; Poly Pitch effect ID 22, effect v1, ten saved numeric controls.",
+      "runtime": "HeadlessChrome 151, local prerecorded stereo Guitar-TECHS DI, 48 kHz, 128-frame callbacks."
     },
-    "feature": "Persist and restore the complete 104-value Plex Matrix Delay state, including inactive line controls, in browser capture, native graph construction, scene overrides, and portable preset share. Keep the base preset exact after scene recall.",
+    "feature": "Persist all ten Poly Pitch controls across Static, Pedal Shifter, and Drop Tune presets and scenes in browser, native graph, and portable sharing. Preserve the remembered Global Mix checkbox while forcing effective Global Mix off in Drop Tune.",
     "verification": {
-      "browser_audio": "make -s web-test-rig-plex passes with wet stereo output, identity bypass, 104 saved controls, nine scene override controls, exact base restoration, continuous source/Worklet identity, and no silent transition blocks. The short browser sample reports 1,312,392 B stage state; mix-zero average/peak is 0.586%/37.5%, and wet average/peak is 0.299%/37.5% of callback budget. These are noisy browser observations, not target-device DSP estimates.",
-      "native_and_share": "The verified implementation run passed test-preset-document, test-preset-share, test-preset-graph-runtime, web-test-preset-share, web-test-preset-process-order, and test-linux-browser-preset-share.",
-      "windows": "windows-cross-build passed; Windows coverage is compile-only.",
-      "visual_review": "The Presets navigation and import/edit section passed at 320x780, 800x650, and 1280x650. The collapsed advanced tools open before a measured post-layout scroll; the heading clears sticky navigation and controls do not clip.",
-      "repository_checks": "make -s web-js-check web-test-preset-navigation, make -s test-docs research-verify, jq empty research-state.json, and git diff --check pass.",
-      "publication": "Commit 7d71e4e3cf201b3d4c383194e60b9372fcae454b is published on main and verified at zero ahead/behind."
+      "native": "make -s test-preset-document test-preset-graph-runtime test-preset-share passes 1/1 each; native scene recall is finite, audible, and allocation-free.",
+      "browser": "Preset/library/edit/process-order/diagnostic and web-test-rig-poly-pitch suites pass with local stereo Guitar-TECHS DI. All three modes recall, static controls survive Drop Tune, and the same source/Worklet continues with no silent transition blocks. Linux browser/native sharing preserves the schema-v13 Poly Pitch scene.",
+      "resources": "Isolated browser/WASM reports 491,620 B. Across 67 callbacks at 48 kHz stereo / 128 frames, HeadlessChrome measured 16.2313% average and 37.5% peak callback budget. This noisy host sample is not a target-device estimate. Existing shifter buffering remains 256 samples / 5.333 ms; this work adds no DSP stage.",
+      "windows": "make -s test-windows-nam-library-host builds all 150 MinGW targets and passes the Windows preset-host CLI under Wine, including Poly Pitch Save As and sharing. make -s test-windows-preset-share also passes under Wine. No physical WASAPI endpoint was tested.",
+      "visual_review": "Normal selected-block flow reviewed at 320x780, 800x650, and 1280x800 without horizontal overflow. Screenshots were marked -revied and removed; none is tracked.",
+      "repository_checks": "make -s web-js-check, test-docs, research-verify, jq empty research-state.json, and git diff --check pass.",
+      "publication": "Implementation commit a0d4507b8daf6c7e33b39694c4e3605e5ea5c431 is published on main and verified at zero ahead/behind."
     },
     "remaining": [
       "Human listening, physical processor comparison, installed firmware, and sustained target-device timing remain manual.",
-      "Other Save rig effects and the UI-14 parent flows remain open; continue from the next unchecked effect in catalogue order."
+      "The next catalogue-order Save rig preset/scene flows and the UI-14d parent remain open.",
+      "Physical Windows WASAPI, Linux JACK/PipeWire, and Android device integration are not established by browser, MinGW, or Wine checks."
     ],
-    "qualification": "Plex Matrix Delay is an existing project-authored processor. This checkpoint adds preset and scene persistence, not a new algorithm or Fractal preset/DSP/sound parity.",
-    "implementation_commit": "7d71e4e3cf201b3d4c383194e60b9372fcae454b",
-    "status": "All 104 Plex controls, dormant line 8 settings, nine-value scene recall, base restore, local stereo-guitar Play, and the 320/800/1280 px preset flow are automated-tested and visually reviewed. Native and portable preset paths pass; Windows is compile-verified. The change adds no DSP, processor state, or fixed latency. Manual listening and hardware/device checks remain open."
+    "qualification": "This persistence checkpoint adds no pitch algorithm and claims no vendor DSP, control, sound, or target-device parity.",
+    "implementation_commit": "a0d4507b8daf6c7e33b39694c4e3605e5ea5c431",
+    "status": "Schema-v13 Poly Pitch preset and scene support passes native, browser/WASM, Linux portable share, and Windows MinGW/Wine host/share checks. The normal selected-block flow was reviewed at 320x780, 800x650, and 1280x800. The change adds no processor or latency; human listening and physical/target-device checks remain open."
   },
   "continuation_cursor": {
     "task": "Flagship UI and flow fidelity",
     "next_device": "Browser/WASM flow review first; graphical Linux/Windows only after browser acceptance, then Android app UI",
-    "next_feature": "UI-14d87: continue Save rig review with the next unsupported effect in catalogue order; preserve the UI-14d parent until its remaining preset and scene flows are checked. Then continue UI-14e scene/switch performance and UI-14f responsive/accessibility reviews. Browser acceptance precedes graphical Linux/Windows and Android UI. Keep physical-device listening/timing and the quiet-host SYN-05/PitchEngine gates separate; do not retry the rejected request. Preserve the independent research, expression-volume, footswitch-display, and effect capability queues.",
+    "next_feature": "User-added ASD.4OP-inspired FM guitar synth: inspect the exact upstream revision and GPL-3.0-or-later license; extend the existing monophonic Mono Guitar Synth with an independently designed configurable four-operator mode, preserving its current defaults and modes. Do not copy its engine, presets, or UI assets. Then resume UI-14d88 Save rig review, keep UI-14d open, and preserve the separate research, expression-volume, footswitch-display, and gated quiet-host/device queues.",
     "qualification": "The crosswalk records manufacturer interaction patterns and source/version limits; it does not claim TabletFX already matches any flagship UI or prove installed hardware firmware. UI-14a, UI-14b1–b3, and UI-14c1–c5 have desktop evidence only; UI-14f1/f2 add one selected-effect tablet-width sample at 800x900 and one mobile-emulated sample at 390x844, and UI-14f3 adds focused accessible-name and Enter-commit evidence for that selected block. Other phone-width flows, complete keyboard-only use/focus, contrast, touch-size, screen-reader, and remaining browser-flow checks remain open. The broad `web-test-ui-workspace` attempt timed out before assertions while host load was 30.77/20.63/17.67 with active FFmpeg/gopls work; it was not retried. UI-14c1 selects and edits an existing fixed audio block. UI-14c2 changes only a loaded preset copy, cannot cross processing-pass boundaries, and does not reorder active-rig blocks. UI-14c3a resets only the staged loaded copy; UI-14c3b adds bounded undo/redo for that copy, with at most 12 entries and 4 MiB serialized UTF-8 payload; JavaScript heap overhead and browser control-path CPU are unmeasured. UI-14c4 is limited to visible descriptor-backed continuous/range parameters on the selected active-rig block; native choice controls and legacy/non-descriptor controls do not gain numeric fields. UI-14c5 adds a browser-only Bypass control through the existing effect enable message; the focused local-guitar test sees no silent 128-frame block, while browser control-path CPU and UI memory remain unmeasured. Apply remains separate, and no DSP, callback work, or fixed latency changed. Browser callback percentages and state bytes are project measurements on this browser/host, not vendor DSP percentages or target-device guarantees. SYN-05/PitchEngine gates remain unrun, and no failed request was retried. Android callback capture commit a3c045dec27cbd06455b24c5647240d527a6886c and Linux/JACK capture commit 9880afd84d74311b3ffd3ba28e372b73e6759921 remain published; Android app/device integration, physical JACK/PipeWire and Windows endpoints, full tone-graph restore, human listening, hardware comparison, exact FM9 Mark II Turbo applicability, installed firmware, and sustained target-device timing remain open."
   },
   "completed_checkpoints": [
+    {
+      "name": "Flagship browser Poly Pitch preset and scene recall — UI-14d87",
+      "date": "2026-12-29",
+      "category": "flagship browser preset and scene review",
+      "source_revision": {
+        "implementation": "kokizzu/multifx commit a0d4507b8daf6c7e33b39694c4e3605e5ea5c431",
+        "format": "Native preset schema v13; Poly Pitch effect ID 22, effect v1, ten saved numeric controls.",
+        "runtime": "HeadlessChrome 151, local prerecorded stereo Guitar-TECHS DI, 48 kHz, 128-frame callbacks."
+      },
+      "feature": "Persist all ten Poly Pitch controls across Static, Pedal Shifter, and Drop Tune presets and scenes in browser, native graph, and portable sharing. Preserve the remembered Global Mix checkbox while forcing effective Global Mix off in Drop Tune.",
+      "verification": {
+        "native": "make -s test-preset-document test-preset-graph-runtime test-preset-share passes 1/1 each; native scene recall is finite, audible, and allocation-free.",
+        "browser": "Preset/library/edit/process-order/diagnostic and web-test-rig-poly-pitch suites pass with local stereo Guitar-TECHS DI. All three modes recall, static controls survive Drop Tune, and the same source/Worklet continues with no silent transition blocks. Linux browser/native sharing preserves the schema-v13 Poly Pitch scene.",
+        "resources": "Isolated browser/WASM reports 491,620 B. Across 67 callbacks at 48 kHz stereo / 128 frames, HeadlessChrome measured 16.2313% average and 37.5% peak callback budget. This noisy host sample is not a target-device estimate. Existing shifter buffering remains 256 samples / 5.333 ms; this work adds no DSP stage.",
+        "windows": "make -s test-windows-nam-library-host builds all 150 MinGW targets and passes the Windows preset-host CLI under Wine, including Poly Pitch Save As and sharing. make -s test-windows-preset-share also passes under Wine. No physical WASAPI endpoint was tested.",
+        "visual_review": "Normal selected-block flow reviewed at 320x780, 800x650, and 1280x800 without horizontal overflow. Screenshots were marked -revied and removed; none is tracked.",
+        "repository_checks": "make -s web-js-check, test-docs, research-verify, jq empty research-state.json, and git diff --check pass.",
+        "publication": "Implementation commit a0d4507b8daf6c7e33b39694c4e3605e5ea5c431 is published on main and verified at zero ahead/behind."
+      },
+      "remaining": [
+        "Human listening, physical processor comparison, installed firmware, and sustained target-device timing remain manual.",
+        "The next catalogue-order Save rig preset/scene flows and the UI-14d parent remain open.",
+        "Physical Windows WASAPI, Linux JACK/PipeWire, and Android device integration are not established by browser, MinGW, or Wine checks."
+      ],
+      "qualification": "This persistence checkpoint adds no pitch algorithm and claims no vendor DSP, control, sound, or target-device parity.",
+      "implementation_commit": "a0d4507b8daf6c7e33b39694c4e3605e5ea5c431",
+      "status": "Schema-v13 Poly Pitch preset and scene support passes native, browser/WASM, Linux portable share, and Windows MinGW/Wine host/share checks. The normal selected-block flow was reviewed at 320x780, 800x650, and 1280x800. The change adds no processor or latency; human listening and physical/target-device checks remain open."
+    },
     {
       "name": "Flagship browser Plex Matrix Delay preset and scene recall — UI-14d86",
       "date": "2026-12-29",
@@ -19568,16 +19598,16 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "Browser effect-switch continuity and scene schema regression revalidation",
-    "date": "2026-12-25",
-    "category": "browser effect-switch regression and scene schema compatibility",
-    "status": "The cached browser continuity suite and schema migration/export path pass and are published; only physical listening and device timing remain for this checkpoint."
-  },
-  "current_checkpoint": {
     "name": "Flagship browser Plex Matrix Delay preset and scene recall — UI-14d86",
     "date": "2026-12-29",
     "category": "Browser Plex Matrix Delay preset and scene recall",
     "status": "All 104 Plex controls, dormant line 8 settings, nine-value scene recall, base restore, local stereo-guitar Play, and the 320/800/1280 px preset flow are automated-tested and visually reviewed. Native and portable preset paths pass; Windows is compile-verified. The change adds no DSP, processor state, or fixed latency. Manual listening and hardware/device checks remain open."
+  },
+  "current_checkpoint": {
+    "name": "Flagship browser Poly Pitch preset and scene recall — UI-14d87",
+    "date": "2026-12-29",
+    "category": "flagship browser preset and scene review",
+    "status": "Schema-v13 Poly Pitch preset and scene support passes native, browser/WASM, Linux portable share, and Windows MinGW/Wine host/share checks. The normal selected-block flow was reviewed at 320x780, 800x650, and 1280x800. The change adds no processor or latency; human listening and physical/target-device checks remain open."
   },
   "next_research": [
     {
@@ -19882,6 +19912,13 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "Flagship browser Poly Pitch preset and scene recall — UI-14d87",
+      "date": "2026-12-29",
+      "category": "flagship browser preset and scene review",
+      "implementation_commit": "a0d4507b8daf6c7e33b39694c4e3605e5ea5c431",
+      "status": "Schema-v13 Poly Pitch preset and scene support passes native, browser/WASM, Linux portable share, and Windows MinGW/Wine host/share checks. The normal selected-block flow was reviewed at 320x780, 800x650, and 1280x800. The change adds no processor or latency; human listening and physical/target-device checks remain open."
+    },
     {
       "name": "Flagship browser Plex Matrix Delay preset and scene recall — UI-14d86",
       "date": "2026-12-29",
