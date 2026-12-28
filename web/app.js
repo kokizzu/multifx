@@ -15140,6 +15140,14 @@ function commitBrowserPresetState(state) {
     shimmerReverbSpillover.checked = Boolean(numeric.shimmerReverb[9]);
     updateShimmerReverb(false);
   }
+  if (numeric.celestialReverb) {
+    celestialReverbControls.forEach((control, i) => {
+      const value = numeric.celestialReverb[i];
+      if (control.type === "checkbox") control.checked = Boolean(value);
+      else control.value = String([0, 6].includes(i) ? Math.round(value * 100) : value);
+    });
+    updateCelestialReverb(false);
+  }
   if (numeric.feedbackGenerator) {
     feedbackGeneratorControls.forEach((control, i) => { control.value = String(numeric.feedbackGenerator[i]); });
     updateFeedbackGenerator(false);
@@ -85151,8 +85159,132 @@ async function runCelestialRigReview() {
         enter(c[3], "0");
       }
     }
-    await finishRigAudioReview(review, applied, expected, 77, fields, true);
-    if (live) testResult.textContent = JSON.stringify(metrics);
+    await finishRigAudioReview(review, applied, expected, 77, fields, true, null, false);
+    const saveValues = [0.55, 4.35, -11.5, 7.5, 3.65, 7300, 0.6, 1];
+    celestialReverbControls.forEach((control, index) => {
+      if (control.type === "checkbox") control.checked = Boolean(saveValues[index]);
+      else control.value = String([0, 6].includes(index)
+        ? Math.round(saveValues[index] * 100) : saveValues[index]);
+    });
+    updateCelestialReverb(false);
+    if (DEFAULT_PARAMETERS.celestialReverb.join() !== expected)
+      throw new Error("The Celestial Save fixture did not restore all custom settings.");
+    if (!enabledEffects()[77]) {
+      const resumeReverb = rigBypassedList.querySelector('[data-resume-block="77"]');
+      if (!resumeReverb) throw new Error("The bypassed Celestial Reverb could not be restored for Save current rig.");
+      resumeReverb.click();
+    }
+    activeRigEffects.querySelector('[data-focus-effect="77"]').click();
+    const savePanel = document.getElementById("rig-save");
+    if (!savePanel.open) savePanel.querySelector("summary").click();
+    const savedIndices = updateRigSave();
+    const saveName = document.getElementById("rig-save-name");
+    const saveButton = document.getElementById("rig-save-button");
+    const saveStatus = document.getElementById("rig-save-status");
+    const waitForLocalCopy = async (condition, label) => {
+      const deadline = performance.now() + 5000;
+      while (!condition() && performance.now() < deadline)
+        await new Promise(resolve => setTimeout(resolve, 10));
+      if (!condition()) throw new Error("Timed out waiting for " + label + ".");
+    };
+    if (!savedIndices.includes(77) || !saveName || !saveButton || !saveStatus ||
+        saveButton.disabled || browserPresetDocument) {
+      throw new Error("The enabled Celestial Reverb was not available in Save current rig.");
+    }
+    saveName.value = "Celestial pitch returns local copy";
+    saveName.dispatchEvent(new Event("input", { bubbles: true }));
+    saveButton.click();
+    await waitForLocalCopy(() => !savingRig &&
+      saveStatus.dataset.localeMessageKey === "rig.capture.saved",
+    "the locally saved Celestial Reverb copy");
+    const savedId = document.getElementById("preset-library-select").value;
+    const read = request => new Promise((resolve, reject) => {
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const db = await read(indexedDB.open("multifx-browser-preset-library"));
+    let localPreset;
+    try {
+      const record = await read(db.transaction("presets").objectStore("presets").get(savedId));
+      localPreset = parseBrowserPresetDocument(JSON.stringify(record?.preset));
+    } finally {
+      db.close();
+    }
+    const localStage = localPreset.stages.find(stage => stage.effect_id === "celestial-reverb");
+    const localValues = Object.fromEntries(localStage?.parameters.map(parameter =>
+      [parameter.id, parameter.value]) || []);
+    if (!savedId || localPreset.schema_version !== 13 || localStage?.effect_version !== 1 ||
+        localStage.parameters.length !== 8 || localValues.mix !== 0.55 ||
+        localValues.decay_seconds !== 4.35 || localValues.pitch_1_semitones !== -11.5 ||
+        localValues.pitch_2_semitones !== 7.5 || localValues.pitch_decay_seconds !== 3.65 ||
+        localValues.high_cut_hz !== 7300 || localValues.blend !== 0.6 ||
+        localValues.spillover !== 1) {
+      throw new Error("IndexedDB Save current rig did not preserve all eight Celestial Reverb values: " +
+        JSON.stringify({ savedId, schema: localPreset.schema_version,
+          stageVersion: localStage?.effect_version, parameterCount: localStage?.parameters.length,
+          localValues, expected }));
+    }
+
+    const defaultsBeforeOpen = [0.25, 3, 12, 7, 2, 9000, 0.5, 0];
+    celestialReverbControls.forEach((control, index) => {
+      if (control.type === "checkbox") control.checked = Boolean(defaultsBeforeOpen[index]);
+      else control.value = String([0, 6].includes(index)
+        ? Math.round(defaultsBeforeOpen[index] * 100) : defaultsBeforeOpen[index]);
+    });
+    updateCelestialReverb(false);
+    const beforeOpen = [...DEFAULT_PARAMETERS.celestialReverb];
+    const sourceBeforeOpen = activeSource;
+    const workletBeforeOpen = workletNode;
+    if (!presetWorkspaceLink) throw new Error("The visible Presets workspace link is missing.");
+    presetWorkspaceLink.click();
+    await waitForLocalCopy(() => presetToolsDisclosure?.open === true &&
+      document.getElementById("preset-library-title")?.getClientRects().length > 0,
+    "the visible Presets workspace and local library");
+    document.getElementById("preset-library-open").click();
+    await waitForLocalCopy(() => browserPresetDocument?.id === savedId &&
+      document.getElementById("preset-library-status")?.textContent
+        .startsWith("Preset opened for review."),
+    "the Celestial Reverb copy opened for review");
+    const reopenedState = resolveBrowserPresetState(browserPresetDocument, "", enabledEffects());
+    if (reopenedState.stageParameters["celestial-reverb"].pitch_1_semitones !== -11.5 ||
+        DEFAULT_PARAMETERS.celestialReverb.join() !== beforeOpen.join() ||
+        celestialReverbControls[0].value !== "25" || workletNode !== workletBeforeOpen ||
+        activeSource !== sourceBeforeOpen || browserPresetApplyButton.disabled) {
+      throw new Error("Open for review must preserve live Celestial settings until explicit Apply.");
+    }
+    browserPresetApplyButton.click();
+    await waitForLocalCopy(() => browserPresetStatus.value.includes("256-frame effect fades"),
+      "the explicit Celestial Reverb preset Apply");
+    const reapplied = "0.55,4.35,-11.5,7.5,3.65,7300,0.6,1";
+    const restoredControls = celestialReverbControls.map((control, index) =>
+      control.type === "checkbox" ? Number(control.checked) : Number(control.value) /
+        ([0, 6].includes(index) ? 100 : 1));
+    if (workletNode !== workletBeforeOpen || activeSource !== sourceBeforeOpen ||
+        DEFAULT_PARAMETERS.celestialReverb.join() !== reapplied ||
+        restoredControls.join() !== reapplied) {
+      throw new Error("Explicit Apply must restore all Celestial values in the existing Worklet.");
+    }
+    await startPlayback({
+      beforeSourceScheduled: () => waitForBrowserSmokeCaptureReset(review.counts),
+    });
+    await waitForCapture(review.counts, 48000);
+    if (!workletNode || !activeSource)
+      throw new Error("Play after Celestial Apply did not create an active local audio path.");
+    let postApplyPeak = 0;
+    for (let index = 0; index < 48000 * 2; index += 1) {
+      const sample = review.samples[index];
+      if (!Number.isFinite(sample)) throw new Error("Post-Apply Play emitted a non-finite sample.");
+      postApplyPeak = Math.max(postApplyPeak, Math.abs(sample));
+    }
+    if (!(postApplyPeak > 1e-5)) throw new Error("Post-Apply Play emitted silent output.");
+    stopButton.click();
+    testResult.textContent = JSON.stringify({
+      ...(live ? metrics : {}), postApplyPeak,
+      localPresetVersion: 1, localParameterCount: 8,
+      localCopyOpenedForReview: true, explicitApplyRequired: true,
+      localCopyExplicitlyApplied: true, postApplyLocalPlayAudible: true,
+    });
+    testResult.dataset.status = "passed";
   } catch (error) {
     testResult.dataset.status = "failed";
     testResult.textContent = error.message;

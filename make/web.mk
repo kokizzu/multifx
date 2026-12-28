@@ -593,6 +593,11 @@ web-test-rig-tri: web-js-check
 web-test-rig-celestial: web-js-check
 	$(PYTHON) scripts/web.py test-rig-celestial
 
+# Run the Celestial Save/Open/Apply flow and capture its reviewed Presets view.
+.PHONY: web-test-rig-celestial-review
+web-test-rig-celestial-review: web-js-check
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI_REVIEW_OUTPUT)" --review-width "$(UI_REVIEW_WIDTH)" --review-height "$(UI_REVIEW_HEIGHT)" --review-mobile "$(UI_REVIEW_MOBILE)" --review-selector "$(UI_REVIEW_SELECTOR)" test-rig-celestial
+
 .PHONY: web-test-rig-plex
 web-test-rig-plex: web-js-check
 	$(PYTHON) scripts/web.py test-rig-plex

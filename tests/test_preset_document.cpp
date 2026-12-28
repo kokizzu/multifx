@@ -11,6 +11,7 @@
 #include <limits>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -1523,6 +1524,55 @@ void test_poly_pitch_stage_schema_round_trip_and_validation() {
            "Drop Tune preserves the hidden Global Mix toggle for exit recall");
 }
 
+void test_celestial_reverb_stage_schema_round_trip_and_validation() {
+    auto document = minimal_document();
+    Stage reverb;
+    reverb.id = "stage.celestial";
+    reverb.effect_id = "celestial-reverb";
+    reverb.enabled = true;
+    reverb.parameters = {
+        Parameter{"mix", ParameterType::number, 0.55},
+        Parameter{"decay_seconds", ParameterType::number, 4.35},
+        Parameter{"pitch_1_semitones", ParameterType::number, -11.5},
+        Parameter{"pitch_2_semitones", ParameterType::number, 7.5},
+        Parameter{"pitch_decay_seconds", ParameterType::number, 3.65},
+        Parameter{"high_cut_hz", ParameterType::number, 7300.0},
+        Parameter{"blend", ParameterType::number, 0.6},
+        Parameter{"spillover", ParameterType::number, 1.0},
+    };
+    document.stages = {reverb};
+    document.scenes.push_back(Scene{
+        "scene.celestial", "Pitch returns",
+        {SceneOverride{"stage.celestial", false,
+            {Parameter{"pitch_1_semitones", ParameterType::number, 0.0},
+             Parameter{"pitch_2_semitones", ParameterType::number, 0.0},
+             Parameter{"spillover", ParameterType::number, 0.0}}}}});
+
+    std::string json;
+    std::string error;
+    PresetDocument decoded;
+    expect(validate(document, error),
+           "Celestial Reverb accepts all pitch, decay and spillover controls");
+    expect(serialize(document, json, error) && parse(json, decoded, error) &&
+               decoded == document,
+           "Celestial Reverb settings and scene overrides round-trip");
+
+    constexpr std::array<std::pair<std::size_t, double>, 8U> invalid_values{{
+        {0U, 1.01}, {1U, 4.36}, {2U, 12.5}, {3U, -12.5},
+        {4U, 12.05}, {5U, 7350.0}, {6U, -0.01}, {7U, 0.5},
+    }};
+    for (const auto& [index, value] : invalid_values) {
+        auto invalid = document;
+        invalid.stages.front().parameters[index].value = value;
+        expect(!validate(invalid, error),
+               "Celestial Reverb rejects an out-of-range or off-step control");
+    }
+    auto missing = document;
+    missing.stages.front().parameters.pop_back();
+    expect(!validate(missing, error),
+           "Celestial Reverb rejects an incomplete saved state");
+}
+
 using tabletfx::audio::preset::fixtures::pick_burst_stage;
 
 void test_pick_burst_stage_schema_round_trip_and_validation() {
@@ -2551,6 +2601,7 @@ int main() {
     test_mono_guitar_synth_stage_schema_round_trip_and_validation();
     test_bass_attack_softener_stage_schema_round_trip_and_validation();
     test_poly_pitch_stage_schema_round_trip_and_validation();
+    test_celestial_reverb_stage_schema_round_trip_and_validation();
     test_pick_burst_stage_schema_round_trip_and_validation();
     test_three_band_drive_stage_schema_round_trip_and_validation();
     test_three_band_drive_v2_custom_ir_persistence_and_validation();

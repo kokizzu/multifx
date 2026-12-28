@@ -1282,6 +1282,7 @@ bool is_numeric_stage(std::string_view id) {
            id == "phrase-looper" ||
            id == "convolution-reverb" ||
            id == "shimmer-reverb" ||
+           id == "celestial-reverb" ||
            id == "feedback-generator" ||
            id == "pitch-feedback-delay" ||
            id == "grain-delay" ||
@@ -1811,6 +1812,19 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
             !control("level_db", -24, 12, 0.5) ||
             !control("spillover", 0, 1, 1))
             return fail(error, "invalid shimmer reverb controls");
+        return true;
+    }
+    if (id == "celestial-reverb") {
+        if (count != 8U ||
+            !control("mix", 0, 1, 0.01) ||
+            !control("decay_seconds", 0.2, 12, 0.05) ||
+            !control("pitch_1_semitones", -12, 12, 0.5) ||
+            !control("pitch_2_semitones", -12, 12, 0.5) ||
+            !control("pitch_decay_seconds", 0.2, 12, 0.05) ||
+            !control("high_cut_hz", 200, 20000, 100) ||
+            !control("blend", 0, 1, 0.01) ||
+            !control("spillover", 0, 1, 1))
+            return fail(error, "invalid Celestial reverb controls");
         return true;
     }
     if (id == "feedback-generator") {

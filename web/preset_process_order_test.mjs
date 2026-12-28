@@ -334,6 +334,31 @@ test("Shimmer Reverb retains inactive pitch, return filtering and bypass tails",
     assert.ok(!validNumericStage(id, { ...values, ...edit }));
 });
 
+test("Celestial Reverb keeps all pitch-return and spillover controls in rig order", () => {
+  const id = "celestial-reverb";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 77);
+  const defaults = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS[id])
+    .map(([key, spec]) => [key, spec.defaultValue]));
+  assert.deepEqual(numericStageControls({ [id]: defaults }).celestialReverb,
+    [0.25, 3, 12, 7, 2, 9000, 0.5, 0]);
+  assert.equal(validNumericStage(id, defaults), true);
+  const saved = { ...defaults, mix: 0.55, decay_seconds: 4.35,
+    pitch_1_semitones: -11.5, pitch_2_semitones: 7.5,
+    pitch_decay_seconds: 3.65, high_cut_hz: 7300, blend: 0.6, spillover: 1 };
+  assert.equal(validNumericStage(id, saved), true);
+  assert.deepEqual(numericStageControls({ [id]: saved }).celestialReverb,
+    [0.55, 4.35, -11.5, 7.5, 3.65, 7300, 0.6, 1]);
+  const stage = { effect_id: id, effect_version: 1,
+    parameters: Object.entries(defaults).map(([key, value]) => ({ id: key, value })) };
+  checkNumericStage(stage, Object.entries(saved).map(([key, value]) => ({ id: key, value })));
+  for (const edit of [{ mix: 1.01 }, { decay_seconds: 4.36 },
+    { pitch_1_semitones: 12.5 }, { pitch_2_semitones: -12.5 },
+    { pitch_decay_seconds: 12.05 }, { high_cut_hz: 7350 },
+    { blend: -0.01 }, { spillover: 0.5 }]) {
+    assert.equal(validNumericStage(id, { ...defaults, ...edit }), false);
+  }
+});
+
 test("Feedback Generator keeps the hidden dry level and requires discrete interval and kill settings", () => {
   const id = "feedback-generator";
   assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 56);

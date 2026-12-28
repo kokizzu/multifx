@@ -1133,6 +1133,26 @@ void test_drive_presets() {
                            tabletfx::ShimmerReverb(48000, 2, p), 0, 160);
     }
 
+    const auto celestial = stage("stage.drive", "celestial-reverb", false, {
+        number("mix", 0.55), number("decay_seconds", 4.35),
+        number("pitch_1_semitones", -11.5), number("pitch_2_semitones", 7.5),
+        number("pitch_decay_seconds", 3.65), number("high_cut_hz", 7300),
+        number("blend", 0.6), number("spillover", 1),
+    });
+    for (const double pitch : {0.0, -8.5}) {
+        tabletfx::CelestialReverbParameters p;
+        p.mix = 0.55F;
+        p.decay_seconds = 4.35F;
+        p.pitch_1_semitones = static_cast<float>(pitch);
+        p.pitch_2_semitones = 7.5F;
+        p.pitch_decay_seconds = 3.65F;
+        p.high_cut_hz = 7300.0F;
+        p.blend = 0.6F;
+        p.spillover = true;
+        check_drive_preset(celestial, number("pitch_1_semitones", pitch),
+                           tabletfx::CelestialReverb(48000, 2, p), 0, 160);
+    }
+
     const auto sustain = stage("stage.drive", "feedback-generator", false, {
         number("interval_type", 2), number("feedback_gain", 0.65), number("attack_ms", 25),
         number("release_ms", 750), number("dry_kill", 1), number("dry_level", 0.8),

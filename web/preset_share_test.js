@@ -2260,6 +2260,42 @@ async function run() {
       polyPitchImported.scenes[0].overrides[0].parameters[0].value === -12,
     "Schema-v13 portable share must retain Poly Pitch Drop Tune and scene settings.");
 
+    const celestialPreset = clone(presetV3);
+    celestialPreset.schema_version = 13;
+    celestialPreset.output_dsp = clone(outputDspV6);
+    celestialPreset.stages = [{
+      id: "private-celestial-stage",
+      effect_id: "celestial-reverb",
+      effect_version: 1,
+      enabled: true,
+      parameters: Object.entries({
+        mix: 0.55, decay_seconds: 4.35, pitch_1_semitones: -11.5,
+        pitch_2_semitones: 7.5, pitch_decay_seconds: 3.65,
+        high_cut_hz: 7300, blend: 0.6, spillover: 1,
+      }).map(([id, value]) => ({ id, type: "number", value })),
+    }];
+    celestialPreset.scenes = [{
+      id: "private-celestial-scene",
+      name: "Unison bypass",
+      overrides: [{
+        stage_id: "private-celestial-stage",
+        enabled: false,
+        parameters: [
+          { id: "pitch_1_semitones", type: "number", value: 0 },
+          { id: "pitch_2_semitones", type: "number", value: 0 },
+          { id: "spillover", type: "number", value: 0 },
+        ],
+      }],
+    }];
+    const celestialShare = buildPortablePresetShare(celestialPreset);
+    const celestialImported = parsePortablePresetShare(celestialShare.text);
+    assert(celestialImported.stages[0].effect_id === "celestial-reverb" &&
+      celestialImported.stages[0].parameters.length === 8 &&
+      celestialImported.stages[0].parameters.find((parameter) =>
+        parameter.id === "pitch_1_semitones").value === -11.5 &&
+      celestialImported.scenes[0].overrides[0].parameters.length === 3,
+    "Celestial preset share must retain all feedback controls and dormant scene values.");
+
     result.textContent = JSON.stringify({
       status: "passed",
       schema_versions: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13],

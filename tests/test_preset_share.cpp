@@ -163,6 +163,19 @@ void test_overdrive_share() {
         {"drive", ParameterType::number, 4.0});
 }
 
+void test_celestial_reverb_share() {
+    check_drive_share("celestial-reverb", {
+        {"mix", ParameterType::number, 0.55},
+        {"decay_seconds", ParameterType::number, 4.35},
+        {"pitch_1_semitones", ParameterType::number, -11.5},
+        {"pitch_2_semitones", ParameterType::number, 7.5},
+        {"pitch_decay_seconds", ParameterType::number, 3.65},
+        {"high_cut_hz", ParameterType::number, 7300.0},
+        {"blend", ParameterType::number, 0.6},
+        {"spillover", ParameterType::number, 1.0}},
+        {"pitch_1_semitones", ParameterType::number, 0.0});
+}
+
 void test_v2_browser_share_is_accepted() {
     constexpr std::string_view text = R"json({
       "format":"multifx.preset-share",
@@ -428,6 +441,7 @@ void test_file_import_export_and_source_protection() {
 int main() {
     test_round_trip_sanitizes_private_names_and_ids();
     test_overdrive_share();
+    test_celestial_reverb_share();
     test_browser_instrument_share();
     test_v2_browser_share_is_accepted();
     test_invalid_share_is_rejected_without_mutating_output();

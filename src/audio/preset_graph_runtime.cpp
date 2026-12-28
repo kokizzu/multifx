@@ -2281,6 +2281,24 @@ struct PresetGraphRuntime::Impl final {
                     return nullptr;
                 p.spillover = spillover != 0;
                 effect = std::make_unique<ShimmerReverb>(sample_rate_hz, channels, p);
+            } else if (stage.effect_id == "celestial-reverb") {
+                CelestialReverbParameters p;
+                float spillover;
+                if (!parameter_value(stage, "mix", 0.25, 0, 1, p.mix, error) ||
+                    !parameter_value(stage, "decay_seconds", 3, 0.2, 12, p.decay_seconds, error) ||
+                    !parameter_value(stage, "pitch_1_semitones", 12, -12, 12,
+                                     p.pitch_1_semitones, error) ||
+                    !parameter_value(stage, "pitch_2_semitones", 7, -12, 12,
+                                     p.pitch_2_semitones, error) ||
+                    !parameter_value(stage, "pitch_decay_seconds", 2, 0.2, 12,
+                                     p.pitch_decay_seconds, error) ||
+                    !parameter_value(stage, "high_cut_hz", 9000, 200, 20000,
+                                     p.high_cut_hz, error) ||
+                    !parameter_value(stage, "blend", 0.5, 0, 1, p.blend, error) ||
+                    !parameter_value(stage, "spillover", 0, 0, 1, spillover, error))
+                    return nullptr;
+                p.spillover = spillover != 0;
+                effect = std::make_unique<CelestialReverb>(sample_rate_hz, channels, p);
             } else if (stage.effect_id == "feedback-generator") {
                 effects::FeedbackGeneratorParameters p;
                 float interval_type, dry_kill;
