@@ -6,6 +6,17 @@ import {
   canApplyPresetProcessOrder, numericStageControls,
 } from "./preset_process_order.mjs";
 
+test("Phrase Looper recalls settings without arming recording or storing transport", () => {
+  const id = "phrase-looper";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 60);
+  const defaults = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS[id]).map(([k, v]) => [k, v.defaultValue]));
+  assert.deepEqual(numericStageControls({ [id]: defaults }).phraseLooper,
+    [0, 0, 1, 0, 0, 0, 0, -36, 0, 120, 0, 0, 0]);
+  for (const edit of [{ speed: 1.5 }, { auto_record: 1 }, { high_pass_hz: 99 },
+      { tempo_bpm: 301 }, { subdivision: 5 }, { playback_db: -0.05 }])
+    assert.ok(!validNumericStage(id, { ...defaults, ...edit }));
+});
+
 test("Convolution Reverb retains both disabled filters, wet level and tails", () => {
   const id = "convolution-reverb";
   assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 58);

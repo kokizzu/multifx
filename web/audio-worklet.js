@@ -4230,6 +4230,13 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       let changedCount = 0;
       let rollbackSucceeded = true;
       let namChanged = false;
+      if (accepted && (this.enabled[60] || stageParameters?.["phrase-looper"]) &&
+          (this.pendingLooperLayerImport || this.pendingLooperSlotImport ||
+           this.module._tf_chain_looper_state(this.chain) !== 0 ||
+           this.module._tf_chain_looper_double_pending(this.chain))) {
+        accepted = false;
+        failedField = "phraseTransport";
+      }
       if (accepted && hasStageOrder && requestedProcessOrder === null) {
         accepted = false;
         failedField = "stageOrder";
@@ -4561,6 +4568,15 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           this.module._tf_chain_set_enabled(this.chain, tremoloIndex, Number(requested[tremoloIndex]));
           this.enabled[tremoloIndex] = requested[tremoloIndex];
           changedCount++;
+        }
+        if (numeric.phraseLooper) {
+          const p = numeric.phraseLooper;
+          // Stopped can still have a quantized record start queued. Cancel
+          // that command before changing the grid or enabling the stage.
+          this.module._tf_chain_looper_command(this.chain, 3);
+          this.module._tf_chain_set_looper_options(this.chain, p[0], Number(p[1] === 1),
+            Number(p[1] === 2), p[2], 10 ** (p[3] / 20), p[4], p[5], p[6], 0,
+            p[7], p[8], p[9], p[10], globalThis.sampleRate, p[11], p[12]);
         }
         if (numeric.convolutionReverb) this.module._tf_chain_set_convolution_reverb(this.chain, ...numeric.convolutionReverb);
         if (numeric.shimmerReverb) this.configureShimmerReverb(numeric.shimmerReverb);

@@ -2,6 +2,7 @@
 
 #include "tabletfx/audio/input_calibration_profile.hpp"
 #include "tabletfx/effects.hpp"
+#include "tabletfx/effects/looper.hpp"
 #include "tabletfx/effects/convolution_reverb.hpp"
 #include "tabletfx/effects/shimmer_reverb.hpp"
 #include "tabletfx/effects/feedback_generator.hpp"
@@ -752,6 +753,7 @@ struct PresetGraphRuntime::Impl final {
         std::size_t enabled_delay_tail_lead_frames = 0U;
         std::size_t enabled_reverb_tail_lead_frames = 0U;
         std::size_t enabled_spread_tail_lead_frames = 0U;
+        Looper* phrase = nullptr; // Non-owning, backed by effects when enabled.
         std::array<std::unique_ptr<Effect>, preset::kMaxStages> effects{};
         std::vector<preset::Stage> resolved_stages;
         std::vector<preset::AssetRef> asset_refs;
@@ -1426,6 +1428,42 @@ struct PresetGraphRuntime::Impl final {
                     !parameter_value(stage, "level_db", 0, -24, 12, am.level_db, error))
                     return nullptr;
                 effect = std::make_unique<effects::AmRingMod>(sample_rate_hz, channels, am);
+            } else if (stage.effect_id == "phrase-looper") {
+                float reverse, speed, overdub, doubler, playback, high, low, threshold;
+                float quantize, bpm, subdivision, sync, changes;
+                if (!parameter_value(stage, "reverse", 0, 0, 1, reverse, error) ||
+                    !parameter_value(stage, "speed", 0, 0, 2, speed, error) ||
+                    !parameter_value(stage, "overdub", 1, 0, 1, overdub, error) ||
+                    !parameter_value(stage, "doubler_db", 0, -50, 0, doubler, error) ||
+                    !parameter_value(stage, "playback_db", 0, -50, 0, playback, error) ||
+                    !parameter_value(stage, "high_pass_hz", 0, 0, 20000, high, error) ||
+                    !parameter_value(stage, "low_pass_hz", 0, 0, 20000, low, error) ||
+                    !parameter_value(stage, "threshold_db", -36, -90, 0, threshold, error) ||
+                    !parameter_value(stage, "quantize", 0, 0, 1, quantize, error) ||
+                    !parameter_value(stage, "tempo_bpm", 120, 40, 300, bpm, error) ||
+                    !parameter_value(stage, "subdivision", 0, 0, 4, subdivision, error) ||
+                    !parameter_value(stage, "speed_sync", 0, 0, 1, sync, error) ||
+                    !parameter_value(stage, "quantize_speed", 0, 0, 1, changes, error))
+                    return nullptr;
+                auto loop = std::make_unique<Looper>(channels);
+                loop->set_quantization_sample_rate(sample_rate_hz);
+                loop->set_quantization_bpm(bpm);
+                loop->set_quantization_subdivision(static_cast<effects::LoopBeatSubdivision>(
+                    static_cast<unsigned>(subdivision)));
+                loop->set_quantization_enabled(quantize != 0);
+                loop->set_speed_change_tempo_sync_enabled(sync != 0);
+                loop->set_speed_change_quantization_enabled(changes != 0);
+                loop->set_reverse(reverse != 0);
+                loop->set_playback_speed(speed == 1 ? LooperSpeed::Half :
+                                         speed == 2 ? LooperSpeed::Double : LooperSpeed::Normal);
+                loop->set_overdub_level(overdub);
+                loop->set_doubler_level_db(doubler);
+                loop->set_playback_level_db(playback);
+                loop->set_low_cut_hz(high);
+                loop->set_high_cut_hz(low);
+                loop->set_auto_record_threshold_db(threshold);
+                if (stage.enabled) graph->phrase = loop.get();
+                effect = std::move(loop);
             } else if (stage.effect_id == "convolution-reverb") {
                 ConvolutionReverbParameters p;
                 float tails;
@@ -2925,6 +2963,20 @@ bool PresetGraphRuntime::request(
         error = std::string("could not prepare replacement preset graph: ") + exception.what();
         return false;
     }
+}
+
+bool PresetGraphRuntime::phrase_transport(PhraseCommand command) noexcept {
+    if (!impl_ || impl_->switcher.state() != RealtimeEffectGraphSwitcher::State::Idle)
+        return false;
+    auto* graph = static_cast<Impl::Graph*>(impl_->switcher.current_graph());
+    if (!graph || !graph->phrase) return false;
+    switch (command) {
+    case PhraseCommand::Record: return graph->phrase->record();
+    case PhraseCommand::Stop: graph->phrase->stop(); return true;
+    case PhraseCommand::Play: return graph->phrase->play();
+    case PhraseCommand::Overdub: return graph->phrase->overdub();
+    }
+    return false;
 }
 
 bool PresetGraphRuntime::process(std::span<const float> input,

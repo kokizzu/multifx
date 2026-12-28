@@ -393,6 +393,53 @@ void check_external_right(Stage block, Compressor reference) {
         require(output.back() < 0.009F, "Key compresses quiet left input");
 }
 
+void test_phrase_preset() {
+    using Command = PresetGraphRuntime::PhraseCommand;
+    auto preset = document("preset.loop", {stage("stage.loop", "phrase-looper", true, {
+        number("reverse", 0), number("speed", 0), number("overdub", 0.75),
+        number("doubler_db", -5), number("playback_db", 0), number("high_pass_hz", 0),
+        number("low_pass_hz", 0), number("threshold_db", -36), number("quantize", 0),
+        number("tempo_bpm", 108), number("subdivision", 2), number("speed_sync", 0),
+        number("quantize_speed", 0),
+    })});
+    Scene quiet;
+    quiet.id = "scene.quiet";
+    quiet.name = "Quiet";
+    quiet.overrides.push_back(SceneOverride{"stage.loop", true, {number("playback_db", -20)}});
+    preset.scenes.push_back(quiet);
+    auto duplicate = preset;
+    duplicate.stages.push_back(preset.stages.front());
+    duplicate.stages.back().id = "stage.second";
+    std::string json, reason;
+    require(!serialize(duplicate, json, reason), "Single phrase transport per graph");
+    PresetGraphRuntime runtime;
+    std::string error;
+    require(runtime.configure(48000, 2, 128, error) &&
+            runtime.load_initial(preset, {}, error), "Load phrase preset");
+    std::array<float, 256> input{}, output{};
+    for (const float level : {1.0F, 0.1F}) {
+        if (level < 1) {
+            require(runtime.request(preset, quiet.id, GraphTailPolicy::cut(), error) &&
+                    !runtime.phrase_transport(Command::Record), "Guard transport during handoff");
+            for (int i = 0; i < 4; ++i) require(runtime.process(input, output), "Switch loop");
+            require(runtime.reclaim_retired(), "Release old loop");
+        }
+        input.fill(0.25F);
+        const auto before = allocation_count.load();
+        count_allocations.store(true);
+        bool ok = !runtime.phrase_transport(Command::Play) &&
+            runtime.phrase_transport(Command::Record) && runtime.process(input, output) &&
+            input == output && runtime.phrase_transport(Command::Stop) &&
+            runtime.phrase_transport(Command::Play);
+        input.fill(0);
+        ok = ok && runtime.process(input, output);
+        count_allocations.store(false);
+        require(ok && before == allocation_count.load(), "Allocation-free loop transport");
+        require(std::abs(output.back() - 0.25F * level) < 1e-5F, "Loop scene level");
+    }
+}
+
+
 void test_drive_presets() {
     {
         auto bank = stage("stage.drive", "harmonic-resonator", true, {
@@ -4779,6 +4826,7 @@ int main() {
         test_three_band_drive_preset_stage_round_trip_and_gapless_switch();
         test_three_band_drive_custom_fir_loads_from_preset_and_scene();
         test_bass_attack_softener_saved_scene_switch_is_gapless();
+        test_phrase_preset();
         test_drive_presets();
         test_pick_burst_saved_scene_switch_is_gapless();
         test_mono_guitar_synth_preset_scene_round_trip_and_gapless_switch();

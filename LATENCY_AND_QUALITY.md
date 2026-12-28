@@ -4165,6 +4165,10 @@ browser/native comparisons; and `make windows-cross-build` compiled all 87
 MinGW targets. Listening and physical device checks remain manual. No Line 6 or
 Z.Vex algorithm, settings, or sound parity is claimed.
 
+## Phrase Looper preset recall (UI-14d70)
+
+At 48 kHz stereo with 128-frame callbacks, Chrome reported 3,072,248 bytes and 0.195% average over 384 playback callbacks (37.5% coarse peak). The stopped 25,600-frame take survived settings recall and a separate local slot round trip of 204,844 WAV bytes. Replay differed from dry by 0.04454 peak. Stop and bypass both returned sample-aligned dry audio with zero peak error. No new audio buffer or algorithmic delay was added to browser playback. The native graph prepares a separate loop per graph before switching. Record, Stop, Play and processing passed the allocation counter at unity and −20 dB. Quantized commands can still wait for a beat.
+
 ## Convolution Reverb preset recall (UI-14d69)
 
 Chrome WASM at 48 kHz stereo with 128-frame callbacks used 420,564 reported bytes for a 250 ms mono WAV with taps at 0 and 200 ms. The first 193 callbacks averaged 3.50% of the block budget. Wet playback averaged 3.29% over 376 callbacks. Both peaked at 37.5%. This fixture adds zero algorithmic frames and does not measure the 10 s maximum or device round-trip latency. Bypass with tails reached a residual peak of 0.00514 and decayed within 250 ms. Clearing while stopped restored dry playback. The native 3 s WAV scene test verified allocation-free processing and rejected a mismatched digest without replacing the scene.

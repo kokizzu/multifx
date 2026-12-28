@@ -13691,6 +13691,7 @@ function browserPresetEditableSnapshot(includeLiveControllers = false) {
         : key === "lowPass" ? [DEFAULT_PARAMETERS.filters[1]]
         : key === "diatonicHarmonizer" ? [...DEFAULT_PARAMETERS.diatonicHarmonizer, ...DEFAULT_PARAMETERS.diatonicHarmonizerCustomScale]
         : key === "reverseDelay" ? [...DEFAULT_PARAMETERS.reverseDelay, Number(DEFAULT_PARAMETERS.reverseDelayRun)]
+        : key === "phraseLooper" ? phrasePresetControls()
         : key === "phaser" ? phaserPresetControls()
         : key === "flanger" ? flangerPresetControls()
         : key === "chorus" ? chorusPresetControls()
@@ -14822,6 +14823,25 @@ function commitBrowserPresetState(state) {
     });
     update(false);
   }
+  if (numeric.phraseLooper) {
+    const p = numeric.phraseLooper;
+    looperReverse.checked = Boolean(p[0]);
+    looperHalfSpeed.checked = p[1] === 1;
+    looperDoubleSpeed.checked = p[1] === 2;
+    looperOverdubLevel.value = String(Math.round(p[2] * 100));
+    looperDoublerLevelDb.value = String(p[3]);
+    looperPlaybackLevelDb.value = String(p[4]);
+    looperHighPassHz.value = String(p[5]);
+    looperLowPassHz.value = String(p[6]);
+    looperAutoRecord.checked = false;
+    looperAutoRecordThreshold.value = String(p[7]);
+    looperQuantizeRecording.checked = Boolean(p[8]);
+    looperQuantizeTempoBpm.value = String(p[9]);
+    looperQuantizeSubdivision.value = String(p[10]);
+    looperSpeedTempoSync.checked = Boolean(p[11]);
+    looperQuantizeSpeedChanges.checked = Boolean(p[12]);
+    updateLooperOptions(false);
+  }
   if (numeric.convolutionReverb) {
     convolutionReverbControls.forEach((control, i) => {
       const value = numeric.convolutionReverb[i];
@@ -15305,6 +15325,10 @@ async function applyBrowserPresetSelection() {
     });
     const result = await appliedPromise;
     if (!result.accepted) {
+      if (result.failedField === "phraseTransport") {
+        setBrowserPresetStatus("Stop Phrase Looper and finish any slot transfer before applying a preset.");
+        return result;
+      }
       if (result.failedField === "stageOrder") {
         setBrowserPresetStatus(
           "Preset not applied; stop playback to change the pedal order, then apply again.",
@@ -17848,6 +17872,7 @@ function updateRigSave() {
       "rig.capture.fir", { taps: fir.coefficients.length, rate: fir.sampleRateHz });
     if (!rigSaveFir.checked) excluded.push("Three-Band Drive · IR");
   }
+  document.getElementById("rig-save-phrase-note").hidden = !included.includes(60);
   document.getElementById("rig-save-ir-note").hidden = !included.includes(58) || !decodedConvolutionIR;
   const signature = JSON.stringify([candidates.map(id => [id, enabled[id]]), excluded]);
   if (signature !== rigSaveSignature) {
@@ -18497,7 +18522,16 @@ function syncPhraseTransport() {
   }
 }
 
-function updateLooperOptions() {
+function phrasePresetControls() {
+  return [Number(looperReverse.checked), looperHalfSpeed.checked ? 1 : looperDoubleSpeed.checked ? 2 : 0,
+    Number(looperOverdubLevel.value) / 100, Number(looperDoublerLevelDb.value),
+    Number(looperPlaybackLevelDb.value), Number(looperHighPassHz.value), Number(looperLowPassHz.value),
+    Number(looperAutoRecordThreshold.value), Number(looperQuantizeRecording.checked),
+    Number(looperQuantizeTempoBpm.value), Number(looperQuantizeSubdivision.value),
+    Number(looperSpeedTempoSync.checked), Number(looperQuantizeSpeedChanges.checked)];
+}
+
+function updateLooperOptions(post = true) {
   looperOverdubLevelValue.value = `${looperOverdubLevel.value}%`;
   looperDoublerLevelDbValue.value = `${Number(looperDoublerLevelDb.value)} dB`;
   looperPlaybackLevelDbValue.value = `${Number(looperPlaybackLevelDb.value).toFixed(1).replace(/\.0$/, "")} dB`;
@@ -18516,7 +18550,7 @@ function updateLooperOptions() {
   const quantizationTempoBpm = Number(looperQuantizeTempoBpm.value);
   looperQuantizeTempoBpm.parentElement.querySelector("output").value =
     `${quantizationTempoBpm} BPM`;
-  if (workletNode) {
+  if (post !== false && workletNode) {
     workletNode.port.postMessage({
       type: "looper-options",
       reverse: looperReverse.checked,
@@ -22936,7 +22970,11 @@ async function startPlayback({
   } else if (playbackOffset >= decodedAudio.duration) {
     playbackOffset = 0;
   }
-  if (resetChain) workletNode.port.postMessage({ type: "reset" });
+  if (resetChain) {
+    workletNode.port.postMessage({ type: "reset" });
+    // Full reset clears playback direction and speed along with the take.
+    updateLooperOptions();
+  }
   await activateWorkletForPlayback();
   if (typeof beforeSourceScheduled === "function") {
     await beforeSourceScheduled();
@@ -91982,10 +92020,28 @@ async function runPhraseRigReview() {
         return status;
       };
       const check = (changed, length) => checkLoopAudio(review, changed, length);
+      rigSave.open = true;
+      if (updateRigSave().join() !== "60" || document.getElementById("rig-save-phrase-note").hidden)
+        throw new Error("Missing loop capture warning.");
+      rigSave.open = false;
+      const preset = captureRigPreset("Practice loop", [60]);
+      const expected = phrasePresetControls().join();
+      if (preset.assets.length || preset.stages[0].parameters.length !== 13)
+        throw new Error("Loop capture must contain only settings.");
+      stageBrowserPresetDocument(preset, "", true);
       await command(0, 1);
+      if ((await applyBrowserPresetSelection())?.failedField !== "phraseTransport")
+        throw new Error("Preset did not protect recording: " + browserPresetStatus.textContent);
       await check(false, 48000);
       const take = await command(3, 0);
       if (take.frames < 24000) throw new Error("Short recording.");
+      enter(looperPlaybackLevelDb, "-40");
+      looperAutoRecordThreshold.value = "0";
+      looperAutoRecord.click();
+      if (!(await applyBrowserPresetSelection())?.accepted || looperAutoRecord.checked ||
+          phrasePresetControls().join() !== expected || looperPlaybackLevelDbValue.value !== "-3 dB")
+        throw new Error("Loop recall failed: " + browserPresetStatus.textContent);
+      metrics.recalled = phrasePresetControls();
       metrics.frames = take.frames;
       metrics.bytes = take.effectMemoryBytes;
       if (params.has("slotReview")) {
@@ -92050,6 +92106,12 @@ async function runPhraseRigReview() {
       if (fields.some(input => !input.hidden)) throw new Error("Bypass left fields visible.");
     } else {
       for (const name of ["speed", "take", "edit", "slots"]) if (params.has(name)) page(name);
+      if (params.has("save")) {
+        rigSave.open = true;
+        rigSaveName.value = "Practice loop";
+        if (updateRigSave().join() !== "60" || rigSaveButton.disabled)
+          throw new Error("Phrase Looper not available to Save rig.");
+      }
     }
     testResult.textContent = JSON.stringify(metrics);
     testResult.dataset.status = "passed";

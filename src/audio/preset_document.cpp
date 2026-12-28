@@ -1237,6 +1237,7 @@ bool is_numeric_stage(std::string_view id) {
            id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive" ||
            id == "three-band-parametric-eq" || id == "am-ring-mod" ||
            id == "auto-swell" ||
+           id == "phrase-looper" ||
            id == "convolution-reverb" ||
            id == "shimmer-reverb" ||
            id == "feedback-generator" ||
@@ -1292,6 +1293,24 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
         }
         return false;
     };
+    if (id == "phrase-looper") {
+        if (count != 13U ||
+            !control("reverse", 0, 1, 1) ||
+            !control("speed", 0, 2, 1) ||
+            !control("overdub", 0, 1, 0.01) ||
+            !control("doubler_db", -50, 0, 1) ||
+            !control("playback_db", -50, 0, 0.1) ||
+            !control("high_pass_hz", 0, 20000, 100) ||
+            !control("low_pass_hz", 0, 20000, 100) ||
+            !control("threshold_db", -90, 0, 1) ||
+            !control("quantize", 0, 1, 1) ||
+            !control("tempo_bpm", 40, 300, 1) ||
+            !control("subdivision", 0, 4, 1) ||
+            !control("speed_sync", 0, 1, 1) ||
+            !control("quantize_speed", 0, 1, 1))
+            return fail(error, "invalid phrase looper settings");
+        return true;
+    }
     if (id == "convolution-reverb") {
         if (count != 5U || !control("mix", 0, 1, 0.01) || !control("level_db", -24, 12, 0.5) ||
             !control("high_pass_hz", 0, 10000, 1) || !control("low_pass_hz", 0, 20000, 10) ||
@@ -2407,7 +2426,12 @@ bool validate(const PresetDocument& document, std::string& error) {
     std::unordered_map<std::string, const Stage*> stage_by_id;
     stage_by_id.reserve(document.stages.size());
     std::size_t total_parameters = 0U;
+    bool has_phrase_looper = false;
     for (const auto& stage : document.stages) {
+        if (stage.effect_id == "phrase-looper") {
+            if (has_phrase_looper) return fail(error, "only one phrase looper per preset");
+            has_phrase_looper = true;
+        }
         if (!valid_identifier(stage.id) || !valid_identifier(stage.effect_id) ||
             stage.effect_version == 0U) {
             return fail(error, "stage ID, effect ID, or effect version is invalid");

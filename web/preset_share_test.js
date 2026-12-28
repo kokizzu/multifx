@@ -539,7 +539,15 @@ function delayRig() {
       mix: 0.65, level_db: -3, high_pass_hz: 120, low_pass_hz: 8400, tails: 1,
     }).map(([id, value]) => ({ id, type: "number", value })),
   };
-  rig.stages = [filtered, sweep, formant, dimension, triple, resonator, harmony, arp, tone, grain, pitchDelay, sustain, shimmer, convolution];
+  const phrase = {
+    id: "stage.phrase", effect_id: "phrase-looper", effect_version: 1, enabled: true,
+    parameters: Object.entries({
+      reverse: 1, speed: 1, overdub: 0.75, doubler_db: -5, playback_db: -3,
+      high_pass_hz: 100, low_pass_hz: 8200, threshold_db: -38, quantize: 1,
+      tempo_bpm: 108, subdivision: 2, speed_sync: 1, quantize_speed: 1,
+    }).map(([id, value]) => ({ id, type: "number", value })),
+  };
+  rig.stages = [filtered, sweep, formant, dimension, triple, resonator, harmony, arp, tone, grain, pitchDelay, sustain, shimmer, convolution, phrase];
   rig.scenes[0].overrides = [
     { stage_id: filtered.id, enabled: true, parameters: [{ id: "high_cut_hz", type: "number", value: 3200 }] },
     { stage_id: sweep.id, enabled: true, parameters: [{ id: "sweep_rate_mode", type: "number", value: 0 }] },
@@ -555,6 +563,7 @@ function delayRig() {
     { stage_id: sustain.id, enabled: true, parameters: [{ id: "dry_kill", type: "number", value: 0 }] },
     { stage_id: shimmer.id, enabled: true, parameters: [{ id: "shimmer_intensity", type: "number", value: 0 }] },
     { stage_id: convolution.id, enabled: true, parameters: [{ id: "tails", type: "number", value: 0 }] },
+    { stage_id: phrase.id, enabled: true, parameters: [{ id: "speed", type: "number", value: 2 }] },
   ];
   return rig;
 }
