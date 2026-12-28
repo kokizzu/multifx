@@ -1250,6 +1250,13 @@ bool test_live_host_option_parser() {
                         tabletfx::effects::MonoGuitarSynthWaveform::AdditiveOrgan,
                 "select Mono Guitar Synth additive organ from Windows host CLI")) return false;
 
+    constexpr std::array<std::string_view, 4U> fm_args{
+        "--effect", "mono-guitar-synth", "--mono-guitar-synth-waveform", "fm-keys"};
+    if (!expect(parse_wasapi_live_host_options(fm_args, options, error) &&
+                options.mono_guitar_synth.waveform ==
+                    tabletfx::effects::MonoGuitarSynthWaveform::FmKeys,
+                "select FM Keys from Windows host CLI")) return false;
+
     constexpr std::array<std::string_view, 4U> invalid_synth_waveform_args{
         "--effect", "mono-guitar-synth",
         "--mono-guitar-synth-waveform", "noise"};

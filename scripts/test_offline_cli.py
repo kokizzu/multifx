@@ -2509,6 +2509,18 @@ def check_mono_guitar_synth(executable: Path) -> None:
         if organ_difference <= 1.0e-2:
             raise AssertionError("Mono Guitar Synth additive organ did not produce a distinct render")
 
+        voices = [organ_samples]
+        for waveform in ("fm-keys", "fm-bass", "fm-bell"):
+            destination = organ_output.with_name(waveform + ".wav")
+            options = list(organ_result.args)
+            options[3] = str(destination)
+            options[options.index("organ")] = waveform
+            subprocess.run(options, capture_output=True, text=True, check=True)
+            samples = struct.unpack(f"<{frame_count}f", destination.read_bytes()[44:])
+            if not all(map(math.isfinite, samples)) or max(map(abs, samples)) < 0.01 or samples in voices:
+                raise AssertionError(f"Invalid or duplicate {waveform} render")
+            voices.append(samples)
+
         arpeggiated = subprocess.run(
             [str(executable), "render", str(source), str(arpeggiated_output),
              "--mono-guitar-synth", "--mono-guitar-synth-waveform", "sine",

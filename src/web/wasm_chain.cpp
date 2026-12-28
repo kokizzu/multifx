@@ -5720,8 +5720,9 @@ public:
                 std::clamp(value, 0.0F, static_cast<float>(maximum)) + 0.5F);
         };
         tabletfx::effects::MonoGuitarSynthConfig config;
-        config.waveform = static_cast<tabletfx::effects::MonoGuitarSynthWaveform>(
-            selector(values[0], 4U));
+        using Waveform = tabletfx::effects::MonoGuitarSynthWaveform;
+        config.waveform = static_cast<Waveform>(
+            selector(values[0], static_cast<std::uint32_t>(Waveform::FmBell)));
         config.mix = values[1];
         config.level = values[2];
         config.gate_threshold_db = values[3];

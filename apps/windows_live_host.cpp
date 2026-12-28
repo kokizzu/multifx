@@ -88,7 +88,7 @@ void print_usage(const char* executable) {
                  " [--pick-burst-level-db -24..12]"
                  " [--rhythm-tap-input-gain-db -24..12]"
                  " [--rhythm-tap-balance-percent -100..100]"
-                 " [--mono-guitar-synth-waveform sine|triangle|saw|pulse|square|pwm|organ]"
+                 " [--mono-guitar-synth-waveform sine|triangle|saw|pulse|square|pwm|organ|fm-keys|fm-bass|fm-bell]"
                  " [--mono-guitar-synth-arpeggiator on|off]"
                  " [--fractal-three-voice-synth-tracking-mode guitar|bass]"
                  " [--fractal-three-voice-synth-output-level-db -24..12]"
@@ -1197,6 +1197,9 @@ int main(int argc, char** argv) {
                 case Waveform::Square: return "square";
                 case Waveform::PulseWidthModulated: return "pwm";
                 case Waveform::AdditiveOrgan: return "organ";
+                case Waveform::FmKeys: return "fm-keys";
+                case Waveform::FmBass: return "fm-bass";
+                case Waveform::FmBell: return "fm-bell";
             }
             return "saw";
         }();

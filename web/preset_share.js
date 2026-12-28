@@ -42,7 +42,7 @@ const MONO_GUITAR_SYNTH_PARAMETER_SCHEMA = Object.freeze({
 const MONO_GUITAR_SYNTH_V2_PARAMETER_SCHEMA = Object.freeze({
   ...MONO_GUITAR_SYNTH_PARAMETER_SCHEMA,
   waveform: { type: "choice", choices: [
-    ...MONO_GUITAR_SYNTH_PARAMETER_SCHEMA.waveform.choices, "organ",
+    ...MONO_GUITAR_SYNTH_PARAMETER_SCHEMA.waveform.choices, "organ", "fm-keys", "fm-bass", "fm-bell",
   ] },
 });
 const BASS_ATTACK_SOFTENER_PARAMETER_SCHEMA = Object.freeze({

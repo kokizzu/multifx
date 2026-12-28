@@ -70,6 +70,36 @@ float organ_sine_lookup(float phase) noexcept {
     return first + (kOrganSineTable[next] - first) * fraction;
 }
 
+// Four phase-locked sine operators. Modulation depth is in turns and
+// follows picking level. Fade sidebands before very high arp transpositions.
+float fm_voice(MonoGuitarSynthWaveform mode, float phase, float increment,
+               float level) noexcept {
+    const float depth = std::clamp(0.35F + 3.0F * level, 0.35F, 1.0F) *
+                        std::clamp((0.06F - increment) * 30.0F, 0.0F, 1.0F);
+    const auto op = [](float turns) {
+        const float fraction = turns - std::floor(turns);
+        return organ_sine_lookup(fraction < 1.0F ? fraction : 0.0F);
+    };
+    if (depth == 0.0F) return op(phase);
+    if (mode == MonoGuitarSynthWaveform::FmBass) {
+        // 4 → 3 → 2 → 1
+        const float d = op(phase * 3.0F);
+        const float c = op(phase * 2.0F + depth * 0.09F * d);
+        const float b = op(phase + depth * 0.13F * c);
+        return op(phase + depth * 0.21F * b);
+    }
+    if (mode == MonoGuitarSynthWaveform::FmBell) {
+        // Three parallel modulators drive one carrier.
+        const float mod = 0.09F * op(phase * 2.0F) + 0.11F * op(phase * 5.0F) +
+                          0.065F * op(phase * 7.0F);
+        return op(phase + depth * mod);
+    }
+    // Two pairs, with the bright pair receding as the note decays.
+    const float a = op(phase + depth * 0.16F * op(phase * 2.0F));
+    const float b = op(phase * 2.0F + depth * 0.11F * op(phase * 3.0F));
+    return a + 0.32F * depth * (b - a);
+}
+
 bool same_config(const MonoGuitarSynthConfig& left,
                  const MonoGuitarSynthConfig& right) noexcept {
     return left.waveform == right.waveform && left.mix == right.mix &&
@@ -128,7 +158,7 @@ float MonoGuitarSynth::bounded(float value, float fallback,
 bool MonoGuitarSynth::valid_waveform(
     MonoGuitarSynthWaveform waveform) noexcept {
     return static_cast<unsigned>(waveform) <=
-           static_cast<unsigned>(MonoGuitarSynthWaveform::AdditiveOrgan);
+           static_cast<unsigned>(MonoGuitarSynthWaveform::FmBell);
 }
 
 bool MonoGuitarSynth::valid_division(
@@ -345,6 +375,11 @@ float MonoGuitarSynth::oscillator_sample() noexcept {
             }
             break;
         }
+        case MonoGuitarSynthWaveform::FmKeys:
+        case MonoGuitarSynthWaveform::FmBass:
+        case MonoGuitarSynthWaveform::FmBell:
+            sample = fm_voice(config_.waveform, phase, increment, input_level_);
+            break;
         case MonoGuitarSynthWaveform::AdditiveOrgan: {
             for (std::size_t partial = 0U;
                  partial < kOrganPartialNumbers.size(); ++partial) {

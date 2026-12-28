@@ -11312,7 +11312,7 @@ const PICK_BURST_PARAMETER_IDS = [
   "threshold_db", "decay_ms", "power", "tone_hz", "mix", "level_db",
 ];
 const MONO_GUITAR_SYNTH_WAVEFORM_NAMES = [
-  "sine", "triangle", "sawtooth", "square", "pwm", "organ",
+  "sine", "triangle", "sawtooth", "square", "pwm", "organ", "fm-keys", "fm-bass", "fm-bell",
 ];
 const MONO_GUITAR_SYNTH_V1_WAVEFORM_NAMES =
   MONO_GUITAR_SYNTH_WAVEFORM_NAMES.slice(0, 5);
@@ -28062,9 +28062,14 @@ function updateMonoGuitarSynth(post = true) {
   document.querySelector("#mono-wave-hint").textContent = values[0] === 4 ?
     "PWM sweeps the pulse width from 30% to 70% at 0.5 Hz." : values[0] === 5 ?
     "Organ layers harmonics of one tracked note. Play single notes." :
+    values[0] >= 6 ? [
+      "FM Keys · Two pairs (2 → 1 and 4 → 3). Pick harder for more tine attack.",
+      "FM Bass · A single stack (4 → 3 → 2 → 1). Play low single notes.",
+      "FM Bell · Three modulators (2, 3, 4 → 1). Let each note ring.",
+    ][values[0] - 6] :
     "Play single notes. Open Arp to sequence semitone shifts.";
   const waveformNames = [
-    "Sine", "Triangle", "Saw", "Square", "PWM", "Additive organ",
+    "Sine", "Triangle", "Saw", "Square", "PWM", "Additive organ", "FM Keys", "FM Bass", "FM Bell",
   ];
   const divisionNames = [
     "Free", "Whole", "Half", "Dotted half", "Quarter", "Dotted quarter",
@@ -91481,6 +91486,47 @@ async function runNoteRigReview() {
   }
 }
 
+async function checkSynthVoices() {
+  const wasm = await (await import("/build/web/tabletfx_wasm.js")).default();
+  const render = waveform => {
+    const chain = wasm._tf_chain_create(48000, 2, 128);
+    const params = wasm._malloc(DEFAULT_PARAMETERS.monoGuitarSynth.length * Float32Array.BYTES_PER_ELEMENT);
+    try {
+      if (!chain || !params) throw new Error("Synth probe allocation failed");
+      const values = [...DEFAULT_PARAMETERS.monoGuitarSynth];
+      values[0] = waveform;
+      values[1] = 1;
+      wasm.HEAPF32.set(values, params >>> 2);
+      wasm._tf_chain_set_mono_guitar_synth(chain, params, values.length);
+      wasm._tf_chain_set_enabled(chain, 52, 1);
+      const input = wasm._tf_chain_input_buffer(chain) >>> 2;
+      const work = wasm._tf_chain_work_buffer(chain) >>> 2;
+      const signal = new Float32Array(8192);
+      for (let offset = 0; offset < signal.length; offset += 128) {
+        for (let i = 0; i < 128; ++i) {
+          const sample = 0.25 * Math.sin(2 * Math.PI * 220 * (offset + i) / 48000);
+          wasm.HEAPF32[input + 2*i] = wasm.HEAPF32[input + 2*i + 1] = sample;
+        }
+        wasm._tf_chain_begin(chain, 128);
+        wasm._tf_chain_process_effect(chain, 52);
+        for (let i = 0; i < 128; ++i) signal[offset + i] = wasm.HEAPF32[work + 2*i];
+      }
+      return signal.slice(4096);
+    } finally {
+      wasm._free(params);
+      wasm._tf_chain_destroy(chain);
+    }
+  };
+  const outputs = [];
+  for (const id of [4, 5, 6, 7, 8]) {
+    const samples = render(id);
+    if (!samples.every(Number.isFinite) || Math.max(...samples) < 0.01 ||
+        outputs.some(previous => !samples.some((v, i) => Math.abs(v - previous[i]) > 0.01)))
+      throw new Error("Silent or duplicate WASM synth waveform " + id);
+    outputs.push(samples);
+  }
+}
+
 async function runMonoSynthRigReview() {
   testResult.hidden = false;
   try {
@@ -91488,6 +91534,7 @@ async function runMonoSynthRigReview() {
     const box = effectsList.querySelector('[data-category="synth"] input[data-effect="52"]');
     const defaults = "2,0.75,0.6,-54,8,180,8,0,4,7,120,80,5,250,0,4,7,12,0,0,0,0,0,0,0,0,0,0,0,0";
     if (!box || box.checked || DEFAULT_PARAMETERS.monoGuitarSynth.join() !== defaults) throw new Error("Synth defaults changed.");
+    await checkSynthVoices();
     box.click();
     activeRigEffects.querySelector('[data-focus-effect="52"]').click();
     const c = monoGuitarSynthControls;
@@ -91543,9 +91590,19 @@ async function runMonoSynthRigReview() {
     c[7].click();
     if (!rigEditor.querySelector("#mono-duration").textContent.includes("300 ms")) throw new Error("Synced timing.");
     page("voice");
+    const voice = Number(params.get("fm") || 6);
+    const share = await import("./preset_share.js");
+    for (const [index, token] of ["fm-keys", "fm-bass", "fm-bell"].entries()) {
+      choose(0, index + 6);
+      const saved = share.buildPortablePresetShare(captureRigPreset("FM test", [52]));
+      const restored = share.parsePortablePresetShare(saved.text);
+      const state = resolveBrowserPresetState(restored, "", enabledEffects());
+      if (state.stageParameters["mono-guitar-synth"].waveform !== token) throw new Error("Lost " + token);
+    }
+    choose(0, voice);
     const applied = live ? waitForWorkletState("monosynth-edit", 0.65) : null;
     enter(c[1], "65");
-    const expected = "4,0.65,0.55,-65,10,200,20,1,4,7,100,70,15,180,0,3,7,12,0,0,0,0,0,0,0,0,0,0,0,-24";
+    const expected = voice + ",0.65,0.55,-65,10,200,20,1,4,7,100,70,15,180,0,3,7,12,0,0,0,0,0,0,0,0,0,0,0,-24";
     await checkRigRepeats(review, applied, metrics, 52, expected);
     if (live) {
       const { offset } = await applied;

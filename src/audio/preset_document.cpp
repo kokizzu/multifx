@@ -1125,8 +1125,8 @@ bool validate_mono_guitar_synth_stage(const Stage& stage,
     }
     constexpr std::array<std::string_view, 5U> v1_waveforms{
         "sine", "triangle", "sawtooth", "square", "pwm"};
-    constexpr std::array<std::string_view, 6U> v2_waveforms{
-        "sine", "triangle", "sawtooth", "square", "pwm", "organ"};
+    constexpr std::array<std::string_view, 9U> v2_waveforms{
+        "sine", "triangle", "sawtooth", "square", "pwm", "organ", "fm-keys", "fm-bass", "fm-bell"};
     const auto waveforms = stage.effect_version == 2U
         ? std::span<const std::string_view>(v2_waveforms)
         : std::span<const std::string_view>(v1_waveforms);

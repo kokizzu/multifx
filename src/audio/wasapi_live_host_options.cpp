@@ -4041,9 +4041,15 @@ bool parse_wasapi_live_host_options(
                     Waveform::PulseWidthModulated;
             } else if (waveform == "organ") {
                 parsed.mono_guitar_synth.waveform = Waveform::AdditiveOrgan;
+            } else if (waveform == "fm-keys") {
+                parsed.mono_guitar_synth.waveform = Waveform::FmKeys;
+            } else if (waveform == "fm-bass") {
+                parsed.mono_guitar_synth.waveform = Waveform::FmBass;
+            } else if (waveform == "fm-bell") {
+                parsed.mono_guitar_synth.waveform = Waveform::FmBell;
             } else {
                 error = "--mono-guitar-synth-waveform must be sine, triangle, "
-                        "saw, pulse, square, pwm, or organ";
+                        "saw, pulse, square, pwm, organ, fm-keys, fm-bass, or fm-bell";
                 return false;
             }
             synth_waveform_option_seen = true;

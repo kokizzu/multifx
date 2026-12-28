@@ -442,7 +442,8 @@ function instrumentShare() {
   rig.stages = [synth, tilt, delay, pickBurstStage, threeBandFirStage, bassAttackSoftenerStage];
   rig.scenes[0].overrides = [
     { stage_id: synth.id, enabled: true,
-      parameters: [{ id: "arpeggiator_enabled", type: "boolean", value: false }] },
+      parameters: [{ id: "arpeggiator_enabled", type: "boolean", value: false },
+        { id: "waveform", type: "choice", value: "fm-bell" }] },
     { stage_id: pickBurstStage.id, enabled: true, parameters: [] },
     { ...threeBandFirScene, enabled: true },
     { stage_id: delay.id, enabled: true,
@@ -467,6 +468,8 @@ async function run() {
   try {
     const widthRig = parsePortablePresetShare(instrumentShare());
     const report = sanitizeBrowserPresetDiagnosticSummary(buildBrowserPresetDiagnosticSummary(widthRig));
+    assert(report.scenes[0].overrides[0].parameters.find(p => p.id === "waveform")?.value === "fm-bell",
+      "FM waveform lost in diagnostics");
     assert(report.stages[2].parameters.at(-1).value === 1.37 &&
       report.scenes[0].overrides.at(-1).parameters[0].value === 0, "Delay width lost");
     for (const mutate of [

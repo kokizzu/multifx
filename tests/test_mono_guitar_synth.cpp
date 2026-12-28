@@ -230,6 +230,39 @@ void test_pwm_waveform_modulates_pulse_width_without_changing_tuning() {
         kInputFrequency) < 3.0F);
 }
 
+void test_four_operator_voices() {
+    std::array<float, 16384> input{}, previous{};
+    fill_sine(input, 220.0F, 0.25F);
+    auto config = clean_synth_config();
+    const auto bytes = oscillator_test.memory_bytes();
+    for (const auto voice : {MonoGuitarSynthWaveform::FmKeys,
+                             MonoGuitarSynthWaveform::FmBass,
+                             MonoGuitarSynthWaveform::FmBell}) {
+        config.waveform = voice;
+        oscillator_test.configure(config);
+        oscillator_test.reset();
+        auto audio = input;
+        allocation_count.store(0U, std::memory_order_relaxed);
+        oscillator_test.process(audio, 1U);
+        assert(allocation_count.load(std::memory_order_relaxed) == 0U);
+        require_finite(audio);
+        const auto steady = std::span<const float>(audio).subspan(8192);
+        const auto stats = wave_stats(steady);
+        assert(stats.peak <= 0.81F && stats.rms > 0.1F);
+        assert(estimate_harmonic_amplitude(steady, kSampleRate, 220.0F) > 0.12F);
+        assert(oscillator_test.memory_bytes() == bytes);
+        assert(audio != previous);
+        previous = audio;
+        config.waveform = MonoGuitarSynthWaveform::Sine;
+        oscillator_test.configure(config);
+        std::array<float, 256> transition{};
+        fill_sine(transition, 220.0F, 0.25F, static_cast<float>(input.size()));
+        oscillator_test.process(transition, 1U);
+        assert(std::abs(transition.front() - audio.back()) < 0.05F);
+    }
+    std::printf("Tracked FM state: %zu bytes\n", bytes);
+}
+
 void test_organ_partial_mode_and_nyquist_bounds() {
     constexpr std::size_t kFrames = 48000U;
     constexpr std::size_t kAnalysisStart = 24000U;
@@ -686,6 +719,7 @@ void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); 
 int main() {
     test_oscillator_waveforms_and_tuning();
     test_pwm_waveform_modulates_pulse_width_without_changing_tuning();
+    test_four_operator_voices();
     test_organ_partial_mode_and_nyquist_bounds();
     test_envelope_gate_attack_and_release();
     test_silence_noise_and_finite_recovery();

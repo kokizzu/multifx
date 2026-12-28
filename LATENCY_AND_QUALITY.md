@@ -1,5 +1,28 @@
 # Latency, quality, and DSP-load protocol
 
+## Mono Guitar Synth four-operator voices (2026-12-28)
+
+`make web-test-rig-monosynth SYNTH_VOICE=fm-keys` selects the voice for a
+Chrome AudioWorklet run with the same recorded input, Mix 65%, level 55%
+and arpeggiator at 100 BPM. Wet windows at 48 kHz stereo / 128 frames
+showed these shares of the 2.67 ms callback budget.
+
+| SYNTH_VOICE | Callbacks | Mean | Peak |
+|---|---:|---:|---:|
+| pwm | 384 | 2.64% | 37.5% |
+| fm-bass | 368 | 3.36% | 37.5% |
+| fm-bell | 368 | 3.16% | 37.5% |
+| fm-keys | 376 | 3.89% | 37.5% |
+
+The four sine lookups and phase routing trade extra arithmetic for timbre.
+These short, timer-quantized samples vary (an earlier Keys run averaged
+3.19%). Use the live meter for the current device. All four reported
+1,022,516 WASM state bytes. Native state stayed at 1,027,288 bytes with
+zero process allocations in the voice test. The existing 1,024-sample
+pitch analysis spans 21.33 ms at 48 kHz. FM adds no buffer. The 256-frame
+parameter blend takes 5.33 ms and introduces no extra signal delay.
+These figures exclude hardware round-trip latency and sustained-load certification.
+
 ## Pick Burst — project-authored Zoom Bomber role neighbor (2026-12-25)
 
 Pick Burst is a project-authored, disabled-by-default Special effect at stable

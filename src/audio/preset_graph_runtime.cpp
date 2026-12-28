@@ -86,8 +86,8 @@ constexpr std::array<std::string_view, 2U> kGuitarGraphicEQOuterBandModes{
     "peaking", "shelving"};
 constexpr std::array<std::string_view, 5U> kMonoGuitarSynthV1Waveforms{
     "sine", "triangle", "sawtooth", "square", "pwm"};
-constexpr std::array<std::string_view, 6U> kMonoGuitarSynthV2Waveforms{
-    "sine", "triangle", "sawtooth", "square", "pwm", "organ"};
+constexpr std::array<std::string_view, 9U> kMonoGuitarSynthV2Waveforms{
+    "sine", "triangle", "sawtooth", "square", "pwm", "organ", "fm-keys", "fm-bass", "fm-bell"};
 constexpr std::array<std::string_view, 14U> kMonoGuitarSynthDivisions{
     "free", "whole", "half", "dotted-half", "quarter",
     "dotted-quarter", "quarter-triplet", "eighth", "dotted-eighth",

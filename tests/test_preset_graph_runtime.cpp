@@ -564,6 +564,14 @@ void test_mono_guitar_synth_preset_scene_round_trip_and_gapless_switch() {
                 organ_runtime.configure(48000.0F, 2U, 128U, error) &&
                 organ_runtime.load_initial(organ_preset, "scene.organ-v2", error),
             "versioned organ preset and scene load in the native graph");
+    for (const auto* voice : {"fm-keys", "fm-bass", "fm-bell"}) {
+        organ_preset.scenes.front().overrides.front().parameters.front().value =
+            std::string(voice);
+        PresetGraphRuntime fm;
+        require(fm.configure(48000.0F, 2U, 128U, error) &&
+                fm.load_initial(organ_preset, "scene.organ-v2", error),
+                "four-operator FM voice loads in a native synth scene");
+    }
 }
 
 void test_clean_boost_controller_assignment_loads() {

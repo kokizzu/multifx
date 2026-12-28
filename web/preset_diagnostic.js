@@ -428,10 +428,10 @@ function copyParameter(effectId, parameter, schemaVersion, stageVersion = 1) {
   if (parameter.type === "choice" && typeof parameter.value === "string" &&
       parameter.value.length <= 64 && ID_PATTERN.test(parameter.value)) {
     const allowed = CHOICE_VALUES[parameter.id];
-    const v2OrganChoice = effectId === "mono-guitar-synth" &&
+    const v2Waveform = effectId === "mono-guitar-synth" &&
       parameter.id === "waveform" && stageVersion === 2 &&
-      parameter.value === "organ";
-    if (!allowed || (!allowed.has(parameter.value) && !v2OrganChoice)) {
+      ["organ", "fm-keys", "fm-bass", "fm-bell"].includes(parameter.value);
+    if (!allowed || (!allowed.has(parameter.value) && !v2Waveform)) {
       throw new Error("Preset contains an unsupported diagnostic choice.");
     }
     return { id: parameter.id, type: "choice", value: parameter.value };

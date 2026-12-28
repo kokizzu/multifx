@@ -18,6 +18,9 @@ enum class MonoGuitarSynthWaveform : std::uint8_t {
     PulseWidthModulated,
     // Fixed project-authored partials; not a vendor organ engine.
     AdditiveOrgan,
+    FmKeys,
+    FmBass,
+    FmBell,
 };
 
 enum class MonoGuitarSynthDivision : std::uint8_t {

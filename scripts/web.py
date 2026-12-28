@@ -3106,6 +3106,10 @@ def switch_browser_test(mode: str) -> None:
         with tempfile.TemporaryDirectory(prefix=f"multifx-{mode}-test-") as temp_name:
             temp_dir = Path(temp_name)
             url = f"http://127.0.0.1:{server.server_port}/web/index.html?selftest={mode}&review=1"
+            if mode == "rig-monosynth":
+                voice = os.environ.get("SYNTH_VOICE", "fm-keys")
+                choices = {"pwm": 4, "organ": 5, "fm-keys": 6, "fm-bass": 7, "fm-bell": 8}
+                url += f"&fm={choices[voice]}"
             result, chrome_log = run_chrome_page(
                 chrome,
                 temp_dir / "chrome-profile",
