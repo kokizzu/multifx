@@ -3733,6 +3733,12 @@ const reverseReverbControls = {
   lowCut: document.querySelector("#reverse-reverb-low-cut"),
   spillover: document.querySelector("#reverse-reverb-spillover"),
 };
+function showReverseReverbBand(rate) {
+  const c = reverseReverbControls;
+  const high = Math.min(Number(c.highCut.value), 18000, rate * 0.45);
+  const low = Math.min(Number(c.lowCut.value), 2000, high * 0.8);
+  document.querySelector("#rrv-band").textContent = Math.round(low) + "–" + Math.round(high) + " Hz";
+}
 function updateReverseReverb() {
   const c = reverseReverbControls;
   const values = [
@@ -3757,6 +3763,10 @@ function updateReverseReverb() {
   show(c.highCut, `${Math.round(values[8])} Hz`);
   show(c.lowCut, `${Math.round(values[9])} Hz`);
   show(c.spillover, c.spillover.checked ? "On" : "Off");
+  showReverseReverbBand(audioContext?.sampleRate || 48000);
+  const blend = values[0] === 0 ? "Dry only" : c.mix.value + "% wet";
+  document.querySelector("#rrv-status").textContent =
+    blend + " · " + c.response.value + " voices" + (c.spillover.checked ? " · Tails on" : " · Tails off");
   workletNode?.port.postMessage({ type: "reverse-reverb", value: values });
 }
 for (const control of Object.values(reverseReverbControls)) {
@@ -16511,6 +16521,7 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="141"]') ? "#acs-editor" :
     row?.querySelector('input[data-effect="142"]') ? "#pbx-editor" :
     row?.querySelector('input[data-effect="143"]') ? "#elv-editor" :
+    row?.querySelector('input[data-effect="144"]') ? "#rrv-editor" :
     row?.querySelector('input[data-effect="121"]') ? "#prm-editor" :
     row?.querySelector('input[data-effect="110"]') ? "#heel-editor" :
     row?.querySelector('input[data-effect="103"]') ? "#eq5-editor" :
@@ -16995,6 +17006,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 141) showSlicerPage(document.querySelector("#acs-editor .editor-pages button"));
   if (effectIndex === 142) showSlicerPage(document.querySelector("#pbx-editor .editor-pages button"));
   if (effectIndex === 143) showSlicerPage(document.querySelector("#elv-editor .editor-pages button"));
+  if (effectIndex === 144) showSlicerPage(document.querySelector("#rrv-editor .editor-pages button"));
   if (effectIndex === 131) showSlicerPage(document.querySelector("#tlp-editor .editor-pages button"));
   if (effectIndex === 127) showSlicerPage(document.querySelector("#drm-editor .editor-pages button"));
   if (effectIndex === 100) showSlicerPage(document.querySelector("#cir-editor .editor-pages button"));
@@ -20389,6 +20401,7 @@ async function getAudioContext() {
   document.querySelector("#sample-rate").textContent = `${audioContext.sampleRate} Hz`;
   refreshEffectDescriptorParameterBounds(audioContext.sampleRate);
   setLadderBounds(audioContext.sampleRate);
+  showReverseReverbBand(audioContext.sampleRate);
   updateLadderFilter();
   updateFourOscReadout(DEFAULT_PARAMETERS.fourOscGenerator);
   updateEnhancer();
@@ -87014,6 +87027,66 @@ async function runElvRigReview() {
   }
 }
 
+async function runRrvRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const c = reverseReverbControls;
+    const box = effectsList.querySelector('[data-category="reverb"] input[data-effect="144"]');
+    if (!box || box.checked || DEFAULT_PARAMETERS.reverseReverb.join() !== "0.28,0.55,0.62,0,0.38,4,0.35,0.18,11500,80,0")
+      throw new Error("Reverse Reverb defaults");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="144"]').click();
+    if (!rigEditor.contains(c.mix) || document.activeElement !== c.mix)
+      throw new Error("Missing inline Reverse Reverb");
+    const review = await startIsolatedRigReview(box);
+    const { live, field, enter, params } = review;
+    const fields = Object.values(c).filter(control => control.type === "range").map(field);
+    const page = name => {
+      const id = "rrv-" + name;
+      rigEditor.querySelector('[aria-controls="' + id + '"]').click();
+      const panel = document.getElementById(id);
+      if (panel.hidden || rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+          [...panel.querySelectorAll("input, select")].some(input => (input.type === "checkbox" ? input.parentElement : input).offsetHeight < 44))
+        throw new Error("Reverse layout " + name);
+    };
+    page("space");
+    const { metrics = {} } = await checkRigDryMix(review, 144, c.mix, "rrv-edit", DEFAULT_PARAMETERS.reverseReverb.join(), 0);
+    if (!document.querySelector("#rrv-status").textContent.includes("Dry only")) throw new Error("Reverse dry state");
+    enter(c.size, "0.32"); enter(c.diffuse, "84"); enter(c.response, "6");
+    page("pitch");
+    enter(c.pitch, "-700"); enter(c.pitchDecay, "55");
+    page("motion");
+    enter(c.modRate, "1.75"); enter(c.modDepth, "42");
+    page("filter");
+    const band = document.querySelector("#rrv-band");
+    enter(c.lowCut, "2000"); enter(c.highCut, "500");
+    if (band.textContent !== "400–500 Hz") throw new Error("Low cut limit");
+    enter(c.highCut, "20000");
+    if (band.textContent !== "2000–18000 Hz") throw new Error("High cut limit");
+    enter(c.highCut, "8300"); enter(c.lowCut, "120");
+    c.spillover.click();
+    page("space");
+    const applied = live ? waitForWorkletState("rrv-edit", 0.65) : null;
+    enter(c.mix, "65");
+    const expected = "0.65,0.32,0.84,-700,0.55,6,1.75,0.42,8300,120,1";
+    if (DEFAULT_PARAMETERS.reverseReverb.join() !== expected ||
+        document.querySelector("#rrv-status").textContent !== "65% wet · 6 voices · Tails on")
+      throw new Error("Reverse Reverb mapping");
+    await checkRigRepeats(review, applied, metrics, 144, expected);
+    if (live) metrics.tail = await checkRigLiveBypass(review, 144, true);
+    else if (params.has("filter")) {
+      page("filter"); enter(c.lowCut, "2000"); enter(c.highCut, "500");
+    } else if (params.has("pitch")) { page("pitch"); enter(c.pitch, "-1200"); }
+    else if (params.has("motion")) page("motion");
+    await finishRigAudioReview(review, applied, expected, 144, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -92897,6 +92970,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-rrv") {
+  void runRrvRigReview();
 } else if (selftestMode === "rig-elv") {
   void runElvRigReview();
 } else if (selftestMode === "rig-pbx") {

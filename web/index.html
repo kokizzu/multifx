@@ -4488,22 +4488,40 @@
           <p class="hint">The HeadRush Prime v5.0 guide shows these controls with example values. This version uses the TabletFX Hall engine, with project defaults and ranges of 0.5–12 s decay, 0–120 ms pre-delay and 0–100% tone and mix.</p>
         </details>
       </div>
-      <div class="effect-parameter-group" aria-label="Reverse Reverb controls">
-        <h3>Reverse Reverb · project-authored Fender control-role coverage</h3>
-        <p class="hint">Fender’s Tone Master Pro Model Guide names Mix, Size, Diffuse, Pitch, Pitch Decay, Response, Mod Rate/Depth, High/Low Cut, and Spillover. Fender’s firmware history dates Reverse Nebula Reverb to v1.3.74 (2024-06-03); the latest checked release is v1.8.87 (2026-11-23). The sources do not publish numeric ranges/defaults or DSP topology. Every range, default, grain/feedback design, and value here is project-authored; this is not Fender DSP or sound parity. <a href="https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf" target="_blank" rel="noreferrer">Tone Master Pro Model Guide</a> · <a href="https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates" target="_blank" rel="noreferrer">Firmware history</a>.</p>
-        <div class="gain-controls">
-          <label class="mix-control" for="reverse-reverb-mix"><span>Mix · project range 0–100%</span><output for="reverse-reverb-mix">28%</output><input id="reverse-reverb-mix" type="range" min="0" max="100" step="1" value="28"></label>
-          <label class="mix-control" for="reverse-reverb-size"><span>Size · project range 0.12–1.50 s</span><output for="reverse-reverb-size">0.55 s</output><input id="reverse-reverb-size" type="range" min="0.12" max="1.5" step="0.01" value="0.55"></label>
-          <label class="mix-control" for="reverse-reverb-diffuse"><span>Diffuse · project range 0–100%</span><output for="reverse-reverb-diffuse">62%</output><input id="reverse-reverb-diffuse" type="range" min="0" max="100" step="1" value="62"></label>
-          <label class="mix-control" for="reverse-reverb-pitch"><span>Pitch · project range ±1200 cents</span><output for="reverse-reverb-pitch">0 cents</output><input id="reverse-reverb-pitch" type="range" min="-1200" max="1200" step="1" value="0"></label>
-          <label class="mix-control" for="reverse-reverb-pitch-decay"><span>Pitch Decay · project range 0–95%</span><output for="reverse-reverb-pitch-decay">38%</output><input id="reverse-reverb-pitch-decay" type="range" min="0" max="95" step="1" value="38"></label>
-          <label class="mix-control" for="reverse-reverb-response"><span>Response · project range 2–8 voices</span><output for="reverse-reverb-response">4 voices</output><input id="reverse-reverb-response" type="range" min="2" max="8" step="1" value="4"></label>
-          <label class="mix-control" for="reverse-reverb-mod-rate"><span>Mod Rate · project range 0.05–8 Hz</span><output for="reverse-reverb-mod-rate">0.35 Hz</output><input id="reverse-reverb-mod-rate" type="range" min="0.05" max="8" step="0.01" value="0.35"></label>
-          <label class="mix-control" for="reverse-reverb-mod-depth"><span>Mod Depth · project range 0–100%</span><output for="reverse-reverb-mod-depth">18%</output><input id="reverse-reverb-mod-depth" type="range" min="0" max="100" step="1" value="18"></label>
-          <label class="mix-control" for="reverse-reverb-high-cut"><span>High Cut · project range 500–20,000 Hz (Nyquist-limited)</span><output for="reverse-reverb-high-cut">11,500 Hz</output><input id="reverse-reverb-high-cut" type="range" min="500" max="20000" step="10" value="11500"></label>
-          <label class="mix-control" for="reverse-reverb-low-cut"><span>Low Cut · project range 20–2,000 Hz</span><output for="reverse-reverb-low-cut">80 Hz</output><input id="reverse-reverb-low-cut" type="range" min="20" max="2000" step="1" value="80"></label>
-          <label class="mix-control" for="reverse-reverb-spillover"><span>Tails on bypass</span><output for="reverse-reverb-spillover">Off</output><input id="reverse-reverb-spillover" type="checkbox"></label>
+      <div id="rrv-editor" class="effect-parameter-group paged-editor" aria-label="Reverse Reverb controls">
+        <h3>Reverse Reverb</h3>
+        <p id="rrv-status" role="status">28% wet · 4 voices · Tails off</p>
+        <div class="editor-pages" role="group" aria-label="Reverse Reverb parameters">
+          <button type="button" aria-pressed="true" aria-controls="rrv-space">Space</button>
+          <button type="button" aria-pressed="false" aria-controls="rrv-pitch">Pitch</button>
+          <button type="button" aria-pressed="false" aria-controls="rrv-motion">Motion</button>
+          <button type="button" aria-pressed="false" aria-controls="rrv-filter">Filters &amp; tails</button>
         </div>
+        <div id="rrv-space" class="gain-controls">
+          <label class="mix-control" for="reverse-reverb-mix"><span>Mix</span><output for="reverse-reverb-mix">28%</output><input id="reverse-reverb-mix" type="range" min="0" max="100" step="1" value="28"></label>
+          <label class="mix-control" for="reverse-reverb-size"><span>Size</span><output for="reverse-reverb-size">0.55 s</output><input id="reverse-reverb-size" type="range" min="0.12" max="1.5" step="0.01" value="0.55"></label>
+          <label class="mix-control" for="reverse-reverb-diffuse"><span>Diffuse</span><output for="reverse-reverb-diffuse">62%</output><input id="reverse-reverb-diffuse" type="range" min="0" max="100" step="1" value="62"></label>
+          <label class="mix-control" for="reverse-reverb-response"><span>Response</span><output for="reverse-reverb-response">4 voices</output><input id="reverse-reverb-response" type="range" min="2" max="8" step="1" value="4"></label>
+        </div>
+        <div id="rrv-pitch" class="gain-controls" hidden>
+          <label class="mix-control" for="reverse-reverb-pitch"><span>Pitch</span><output for="reverse-reverb-pitch">0 cents</output><input id="reverse-reverb-pitch" type="range" min="-1200" max="1200" step="1" value="0"></label>
+          <label class="mix-control" for="reverse-reverb-pitch-decay"><span>Pitch Decay</span><output for="reverse-reverb-pitch-decay">38%</output><input id="reverse-reverb-pitch-decay" type="range" min="0" max="95" step="1" value="38"></label>
+          <p class="hint">Pitch shifts the reverse sound. Pitch Decay controls how much signal feeds back.</p>
+        </div>
+        <div id="rrv-motion" class="gain-controls" hidden>
+          <label class="mix-control" for="reverse-reverb-mod-rate"><span>Mod Rate</span><output for="reverse-reverb-mod-rate">0.35 Hz</output><input id="reverse-reverb-mod-rate" type="range" min="0.05" max="8" step="0.01" value="0.35"></label>
+          <label class="mix-control" for="reverse-reverb-mod-depth"><span>Mod Depth</span><output for="reverse-reverb-mod-depth">18%</output><input id="reverse-reverb-mod-depth" type="range" min="0" max="100" step="1" value="18"></label>
+          <p class="hint">Mod Rate sets the speed of movement. Raise Mod Depth for a wider sweep.</p>
+        </div>
+        <div id="rrv-filter" class="gain-controls" hidden>
+          <label class="mix-control" for="reverse-reverb-low-cut"><span>Low Cut</span><output for="reverse-reverb-low-cut">80 Hz</output><input id="reverse-reverb-low-cut" type="range" min="20" max="2000" step="1" value="80"></label>
+          <label class="mix-control" for="reverse-reverb-high-cut"><span>High Cut</span><output for="reverse-reverb-high-cut">11,500 Hz</output><input id="reverse-reverb-high-cut" type="range" min="500" max="20000" step="10" value="11500"></label>
+          <label class="mix-control" for="reverse-reverb-spillover"><span>Tails on bypass</span><output for="reverse-reverb-spillover">Off</output><input id="reverse-reverb-spillover" type="checkbox"></label>
+          <p class="hint">Effective band <strong id="rrv-band">80–11500 Hz</strong>. High Cut is capped at 18 kHz or 45% of the sample rate, whichever is lower. Low Cut cannot exceed 80% of High Cut.</p>
+        </div>
+        <details><summary>Ranges and model notes</summary>
+          <p class="hint">Fender’s Tone Master Pro Model Guide names Mix, Size, Diffuse, Pitch, Pitch Decay, Response, Mod Rate/Depth, High/Low Cut, and Spillover. Fender’s firmware history dates Reverse Nebula Reverb to v1.3.74 (2024-06-03); the latest checked release is v1.8.87 (2026-11-23). The sources do not publish numeric ranges/defaults or DSP topology. Every range, default, grain/feedback design, and value here is project-authored; this is not Fender DSP or sound parity. <a href="https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf" target="_blank" rel="noreferrer">Tone Master Pro Model Guide</a> · <a href="https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates" target="_blank" rel="noreferrer">Firmware history</a>.</p>
+        </details>
       </div>
       <div class="effect-parameter-group" aria-label="Barber Pole Phaser controls">
         <h3>Barber Pole Phaser · project-authored Fractal-inspired sweep</h3>
