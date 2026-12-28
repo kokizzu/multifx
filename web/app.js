@@ -13682,6 +13682,7 @@ function browserPresetEditableSnapshot(includeLiveControllers = false) {
         ? [...DEFAULT_PARAMETERS.fiveBandEq, ...DEFAULT_PARAMETERS.fiveBandEqBandEnabled.map(Number)]
         : key === "highPass" ? [DEFAULT_PARAMETERS.filters[0]]
         : key === "lowPass" ? [DEFAULT_PARAMETERS.filters[1]]
+        : key === "reverseDelay" ? [...DEFAULT_PARAMETERS.reverseDelay, Number(DEFAULT_PARAMETERS.reverseDelayRun)]
         : key === "phaser" ? phaserPresetControls()
         : key === "flanger" ? flangerPresetControls()
         : key === "chorus" ? chorusPresetControls()
@@ -14809,6 +14810,7 @@ function commitBrowserPresetState(state) {
     });
     update(false);
   }
+  if (numeric.reverseDelay) restoreReverseDelay(numeric.reverseDelay);
   if (numeric.stepFilter) {
     restoreStepFilter(numeric.stepFilter);
     updateStepFilter(false);
@@ -31219,7 +31221,23 @@ multibandProfileSelect?.addEventListener("change", () => {
   }
 });
 
-function updateReverseDelay() {
+function restoreReverseDelay(values) {
+  const controls = [reverseDelayTime, reverseDelayFeedback, reverseDelayMix, reverseDelayCrossfade,
+    reverseDelayTimeMode, reverseDelayDivision, reverseDelayTempo, reverseDelayLowCut, reverseDelayHighCut,
+    reverseDelayForwardLevel, reverseDelaySpillover, reverseDelayRun];
+  // A shorter previous snippet may have reduced the range before recall.
+  reverseDelayCrossfade.max = "50";
+  controls.forEach((control, i) => {
+    if (control.type === "checkbox") control.checked = Boolean(values[i]);
+    else control.value = String(values[i] * ([1, 2, 9].includes(i) ? 100 : 1));
+    const field = activeRigExactValueControls.get(control);
+    if (field) syncActiveRigExactValueEditor(control, field);
+  });
+  DEFAULT_PARAMETERS.reverseDelayRun = reverseDelayRun.checked;
+  updateReverseDelay(false);
+}
+
+function updateReverseDelay(event = null) {
   const timeMs = Number(reverseDelayTime.value);
   const timeMode = Number(reverseDelayTimeMode.value);
   const division = Number(reverseDelayDivision.value);
@@ -31266,7 +31284,7 @@ function updateReverseDelay() {
     const field = activeRigExactValueControls.get(control);
     if (field) syncActiveRigExactValueEditor(control, field);
   }
-  if (workletNode) {
+  if (event !== false && workletNode) {
     workletNode.port.postMessage({ type: "reverse-delay", value: values });
   }
 }
@@ -95382,6 +95400,7 @@ async function runDuckingRigReview() {
 async function runReverseRigReview() {
   testResult.hidden = false;
   try {
+    await processorReady;
     const box = effectsList.querySelector('[data-category="delay"] input[data-effect="38"]');
     if (!box || box.checked || DEFAULT_PARAMETERS.reverseDelay.join() !== "350,0.25,0.35,10,0,4,120,0,0,0,0" ||
         !reverseDelayRun.checked) throw new Error("Reverse Delay defaults changed.");
@@ -95406,7 +95425,7 @@ async function runReverseRigReview() {
     if (fields.length !== 8 || fields.some(input => !input || input.hidden || !input.getAttribute("aria-label"))) {
       throw new Error("Missing Reverse Delay fields.");
     }
-    const review = await startRigAudioReview();
+    const review = await startIsolatedRigReview(box);
     const { params, enter, field, live } = review;
     change(reverseDelayTimeMode, "0");
     if (reverseDelayTempo.offsetWidth || reverseDelayDivision.offsetWidth || !sync.hidden) throw new Error("Inactive sync controls visible.");
@@ -95440,7 +95459,40 @@ async function runReverseRigReview() {
     if (DEFAULT_PARAMETERS.reverseDelay.join() !== expected || !DEFAULT_PARAMETERS.reverseDelayRun) {
       throw new Error("Reverse settings changed across pages.");
     }
-    if (!params.has("output")) panel.querySelector('[aria-controls="reverse-time"]').click();
+    const metrics = { bytes: effectMemory[38] };
+    await checkRigRepeats(review, applied, metrics, 38, expected);
+    if (live) {
+      rigSave.open = true;
+      const ids = updateRigSave();
+      rigSave.open = false;
+      if (ids.join() !== "38") throw new Error("Reverse Delay missing from Save rig");
+      const preset = captureRigPreset("Reverse dotted eighth", ids);
+      reverseDelayRun.click();
+      reverseDelaySpillover.click();
+      enter(reverseDelayMix, "0");
+      panel.querySelector('[aria-controls="reverse-time"]').click();
+      change(reverseDelayTimeMode, "0");
+      enter(reverseDelayTime, "12");
+      if (field(reverseDelayCrossfade).max !== "6") throw new Error("Expected short snippet");
+      stageBrowserPresetDocument(preset, "", true);
+      const result = await applyBrowserPresetSelection();
+      const start = result?.captureSampleCount;
+      if (!result?.accepted || !Number.isInteger(start) || start < 2048 || start % 256 ||
+          DEFAULT_PARAMETERS.reverseDelay.join() !== expected || !reverseDelayRun.checked ||
+          !reverseDelaySpillover.checked || field(reverseDelayCrossfade).value !== "18" ||
+          sync.hidden || sync.value !== "450 ms") throw new Error("Reverse timing or Run lost on recall");
+      await checkFilterRecallAudio(review, start);
+      await waitForCapture(review.counts, start + 72000);
+      await waitForCapture(review.inputCounts, start + 72000);
+      metrics.wetRms = [0, 1].map(channel => {
+        let energy = 0;
+        for (let i = start + 48000 + channel; i < start + 72000; i += 2)
+          energy += (review.samples[i] - 0.39 * review.dry[i]) ** 2;
+        return Math.sqrt(energy / 12000);
+      });
+      if (!metrics.wetRms.every(v => Number.isFinite(v) && v > 1e-5)) throw new Error("Silent reverse tap");
+      metrics.tail = await checkRigLiveBypass(review, 38, true);
+    } else if (!params.has("output")) panel.querySelector('[aria-controls="reverse-time"]').click();
     if (params.has("manual")) change(reverseDelayTimeMode, "0");
     if (params.has("limit")) {
       change(reverseDelayDivision, "0");
@@ -95449,7 +95501,8 @@ async function runReverseRigReview() {
     if (panel.scrollWidth > panel.clientWidth + 1 || fields.some(input => input.offsetWidth && input.offsetHeight < 44)) {
       throw new Error("Reverse Delay controls too small or clipped.");
     }
-    await finishRigAudioReview(review, applied, expected, 38, fields);
+    await finishRigAudioReview(review, applied, expected, 38, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
   } catch (error) {
     testResult.dataset.status = "failed";
     testResult.textContent = error.message;

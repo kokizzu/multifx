@@ -6,6 +6,7 @@
 #include "tabletfx/effects/five_band_eq.hpp"
 #include "tabletfx/effects/auto_swell.hpp"
 #include "tabletfx/effects/bit_crusher.hpp"
+#include "tabletfx/effects/reverse_delay.hpp"
 #include "tabletfx/effects/step_filter.hpp"
 #include "tabletfx/effects/rhythmic_slicer.hpp"
 #include "tabletfx/effects/ring_modulator.hpp"
@@ -1411,6 +1412,32 @@ struct PresetGraphRuntime::Impl final {
                     !parameter_value(stage, "level_db", 0, -24, 12, am.level_db, error))
                     return nullptr;
                 effect = std::make_unique<effects::AmRingMod>(sample_rate_hz, channels, am);
+            } else if (stage.effect_id == "reverse-delay") {
+                ReverseDelayParameters p;
+                float time_mode, division, spillover, run;
+                if (!parameter_value(stage, "time_ms", 350, 1, 2000, p.time_ms, error) ||
+                    !parameter_value(stage, "feedback", 0.25, 0, 0.95, p.feedback, error) ||
+                    !parameter_value(stage, "mix", 0.35, 0, 1, p.mix, error) ||
+                    !parameter_value(stage, "crossfade_ms", 10, 0, 50, p.crossfade_ms, error) ||
+                    !parameter_value(stage, "time_mode", 0, 0, 1, time_mode, error) ||
+                    !parameter_value(stage, "division", 4, 0, 11, division, error) ||
+                    !parameter_value(stage, "tempo_bpm", 120, 20, 300, p.tempo_bpm, error) ||
+                    !parameter_value(stage, "low_cut_hz", 0, 0, 1000, p.low_cut_hz, error) ||
+                    !parameter_value(stage, "high_cut_hz", 0, 0, 20000, p.high_cut_hz, error) ||
+                    !parameter_value(stage, "forward_level", 0, 0, 1, p.forward_level, error) ||
+                    !parameter_value(stage, "spillover", 0, 0, 1, spillover, error) ||
+                    !parameter_value(stage, "run", 1, 0, 1, run, error))
+                    return nullptr;
+                if (p.high_cut_hz > sample_rate_hz * 0.45F) {
+                    error = "Reverse Delay high cut exceeds the supported range at this sample rate";
+                    return nullptr;
+                }
+                p.time_mode = static_cast<DelayTimeMode>(static_cast<unsigned>(time_mode));
+                p.division = static_cast<DelayDivision>(static_cast<unsigned>(division));
+                p.spillover = spillover != 0;
+                auto reverse = std::make_unique<ReverseDelay>(sample_rate_hz, channels, 2000.0F, p);
+                reverse->set_running(run != 0);
+                effect = std::move(reverse);
             } else if (stage.effect_id == "step-filter") {
                 StepFilterParameters p;
                 float sync, division, mode;

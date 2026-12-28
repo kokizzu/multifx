@@ -460,6 +460,12 @@ function dynamicsRig() {
     }).map(([key, value]) => ({ id: `band_${i + 1}_${key}`, type: "number", value }))),
   };
   five.parameters.push({ id: "solo_band", type: "number", value: 0 });
+  const reverse = {
+    id: "stage.reverse", effect_id: "reverse-delay", effect_version: 1, enabled: true,
+    parameters: Object.entries({ time_ms: 425, feedback: 0.42, mix: 0.61, crossfade_ms: 18,
+      time_mode: 1, division: 6, tempo_bpm: 100, low_cut_hz: 180, high_cut_hz: 6200,
+      forward_level: 0.22, spillover: 1, run: 0 }).map(([id, value]) => ({ id, type: "number", value })),
+  };
   const stepFilter = {
     id: "stage.filter", effect_id: "step-filter", effect_version: 1, enabled: true,
     parameters: Object.entries({ tempo_sync: 1, tempo_bpm: 126, division: 5, rate_hz: 7.25,
@@ -515,7 +521,7 @@ function dynamicsRig() {
     parameters: Object.entries({ frequency_hz: 713, q: 6.25, mix: 0.72 })
       .map(([id, value]) => ({ id, type: "number", value })),
   };
-  rig.stages = [cut("low-pass", 1357), cut("high-pass", 317), gate, clone(presetV3.stages[0]), wah, bass, five, notch, crusher, bank, swell, rotary, ring, slicer, stepFilter];
+  rig.stages = [cut("low-pass", 1357), cut("high-pass", 317), gate, clone(presetV3.stages[0]), wah, bass, five, notch, crusher, bank, swell, rotary, ring, slicer, stepFilter, reverse];
   rig.scenes[0].overrides = [{ stage_id: gate.id, enabled: true,
     parameters: [{ id: "external_right", type: "number", value: 1 }] },
     { stage_id: wah.id, enabled: true, parameters: [{ id: "position", type: "number", value: 0.21 }] },
@@ -528,7 +534,8 @@ function dynamicsRig() {
     { stage_id: rotary.id, enabled: true, parameters: [{ id: "speed", type: "number", value: 1 }] },
     { stage_id: ring.id, enabled: true, parameters: [{ id: "pitch_tracking", type: "number", value: 1 }] },
     { stage_id: slicer.id, enabled: true, parameters: [{ id: "step_16", type: "number", value: 0.63 }] },
-    { stage_id: stepFilter.id, enabled: true, parameters: [{ id: "step_16", type: "number", value: 0.72 }] }];
+    { stage_id: stepFilter.id, enabled: true, parameters: [{ id: "step_16", type: "number", value: 0.72 }] },
+    { stage_id: reverse.id, enabled: true, parameters: [{ id: "run", type: "number", value: 1 }] }];
   return rig;
 }
 
@@ -695,6 +702,8 @@ async function run() {
     assert(gateShare.stages[14].parameters.find(p => p.id === "resonance_q").value === 0.707 &&
       gateShare.stages[14].parameters.find(p => p.id === "step_16").value === 1 &&
       gateShare.scenes[0].overrides[11].parameters[0].value === 0.72, "Lost filter Q or final step");
+    assert(gateShare.stages[15].parameters.find(p => p.id === "run").value === 0 &&
+      gateShare.scenes[0].overrides[12].parameters[0].value === 1, "Lost reverse playback state");
     [dynamics.stages[2], dynamics.stages[3]] = [dynamics.stages[3], dynamics.stages[2]];
     let invalidOrder = false;
     try { buildPortablePresetShare(dynamics); } catch { invalidOrder = true; }

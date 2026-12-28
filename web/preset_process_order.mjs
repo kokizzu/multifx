@@ -26,6 +26,7 @@ export const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
   "fet-compressor": 24,
   "guitar-graphic-eq": 25,
   "bass-graphic-eq": 26,
+  "reverse-delay": 38,
   "step-filter": 36,
   "rhythmic-slicer": 35,
   "ring-mod": 34,
@@ -63,6 +64,7 @@ export const NUMERIC_KEYS = Object.freeze({
   "treble-booster": "trebleBooster",
   wah: "wah",
   "bass-graphic-eq": "bassGraphicEQ",
+  "reverse-delay": "reverseDelay",
   "step-filter": "stepFilter",
   "rhythmic-slicer": "rhythmicSlicer",
   "ring-mod": "ringModulator",
@@ -89,6 +91,20 @@ export const NUMERIC_KEYS = Object.freeze({
 // Insertion order is the control and WASM setter order.
 const fiveBandShapes = [[0, 1, 3, 5, 6], [0, 1, 5, 6], [0, 5], [0, 2, 5, 7], [0, 2, 4, 5, 7]];
 export const NUMERIC_SCHEMAS = Object.freeze({
+  "reverse-delay": {
+    time_ms: { ...numeric(1, 2000, 350), step: 1 },
+    feedback: { ...numeric(0, 0.95, 0.25), step: 0.01 },
+    mix: { ...numeric(0, 1, 0.35), step: 0.01 },
+    crossfade_ms: { ...numeric(0, 50, 10), step: 0.1 },
+    time_mode: { ...numeric(0, 1, 0), step: 1 },
+    division: { ...numeric(0, 11, 4), step: 1 },
+    tempo_bpm: { ...numeric(20, 300, 120), step: 1 },
+    low_cut_hz: { ...numeric(0, 1000, 0), step: 1 },
+    high_cut_hz: { ...numeric(0, 20000, 0), step: 10 },
+    forward_level: { ...numeric(0, 1, 0), step: 0.01 },
+    spillover: { ...numeric(0, 1, 0), step: 1 },
+    run: { ...numeric(0, 1, 1), step: 1 },
+  },
   "step-filter": {
     tempo_sync: { ...numeric(0, 1, 1), step: 1 },
     tempo_bpm: { ...numeric(30, 300, 120), step: 1 },
@@ -361,11 +377,16 @@ export function validNumericStage(id, values) {
   if (!Object.hasOwn(NUMERIC_SCHEMAS, id) || !values ||
       typeof values !== "object" || Array.isArray(values)) return false;
   const schema = NUMERIC_SCHEMAS[id];
-  if (["phaser", "tremolo", "wah", "step-filter", "rhythmic-slicer", "ring-mod", "rotary-speaker", "harmonic-resonator", "bit-crusher", "notch-filter", "five-band-parametric-eq", "bass-graphic-eq", "high-pass", "low-pass", "auto-swell", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor"].includes(id)) {
+  if (["phaser", "tremolo", "wah", "reverse-delay", "step-filter", "rhythmic-slicer", "ring-mod", "rotary-speaker", "harmonic-resonator", "bit-crusher", "notch-filter", "five-band-parametric-eq", "bass-graphic-eq", "high-pass", "low-pass", "auto-swell", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor"].includes(id)) {
     for (const [key, spec] of Object.entries(schema)) {
       if (!Number.isFinite(values[key])) return false;
       const ticks = (values[key] - spec.minimum) / spec.step;
       if (Math.abs(ticks - Math.round(ticks)) >= 1e-6) return false;
+    }
+    if (id === "reverse-delay") {
+      const beats = [4, 3, 2, 1.5, 1, 2 / 3, 0.75, 0.5, 1 / 3, 0.375, 0.25, 1 / 6];
+      const ms = values.time_mode ? 60000 * beats[values.division] / values.tempo_bpm : values.time_ms;
+      if (values.crossfade_ms * 2 > ms) return false;
     }
     if (id === "step-filter" && values.minimum_cutoff_hz > values.maximum_cutoff_hz) return false;
     if (id === "phaser" && values.minimum_hz > values.maximum_hz) return false;

@@ -1237,6 +1237,7 @@ bool is_numeric_stage(std::string_view id) {
            id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive" ||
            id == "three-band-parametric-eq" || id == "am-ring-mod" ||
            id == "auto-swell" ||
+           id == "reverse-delay" ||
            id == "step-filter" ||
            id == "rhythmic-slicer" ||
            id == "ring-mod" ||
@@ -1275,6 +1276,31 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
         }
         return false;
     };
+    if (id == "reverse-delay") {
+        if (count != 12U ||
+            !control("time_ms", 1, 2000, 1) ||
+            !control("feedback", 0, 0.95, 0.01) ||
+            !control("mix", 0, 1, 0.01) ||
+            !control("crossfade_ms", 0, 50, 0.1) ||
+            !control("time_mode", 0, 1, 1) ||
+            !control("division", 0, 11, 1) ||
+            !control("tempo_bpm", 20, 300, 1) ||
+            !control("low_cut_hz", 0, 1000, 1) ||
+            !control("high_cut_hz", 0, 20000, 10) ||
+            !control("forward_level", 0, 1, 0.01) ||
+            !control("spillover", 0, 1, 1) ||
+            !control("run", 0, 1, 1))
+            return fail(error, "invalid reverse delay controls");
+        const auto value = [&](std::string_view key) {
+            for (const auto& p : stage.parameters)
+                if (p.id == key) return std::get<double>(p.value);
+            return 0.0;
+        };
+        constexpr double beats[]{4, 3, 2, 1.5, 1, 2.0/3, 0.75, 0.5, 1.0/3, 0.375, 0.25, 1.0/6};
+        const double ms = value("time_mode") == 0 ? value("time_ms")
+            : 60000 * beats[static_cast<unsigned>(value("division"))] / value("tempo_bpm");
+        return value("crossfade_ms") * 2 <= ms || fail(error, "reverse crossfade exceeds half the delay");
+    }
     if (id == "step-filter") {
         if (count != 29U || !control("tempo_sync", 0, 1, 1) ||
             !control("tempo_bpm", 30, 300, 1) || !control("division", 0, 12, 1) ||

@@ -21,6 +21,7 @@
 #include "tabletfx/effects/five_band_eq.hpp"
 #include "tabletfx/effects/auto_swell.hpp"
 #include "tabletfx/effects/bit_crusher.hpp"
+#include "tabletfx/effects/reverse_delay.hpp"
 #include "tabletfx/effects/step_filter.hpp"
 #include "tabletfx/effects/rhythmic_slicer.hpp"
 #include "tabletfx/effects/ring_modulator.hpp"
@@ -439,6 +440,21 @@ void test_drive_presets() {
         number("cutoff_hz", 317), tabletfx::HighPassFilter(48000, 2, 317));
     check_drive_preset(stage("stage.drive", "low-pass", false, {number("cutoff_hz", 12000)}),
         number("cutoff_hz", 1357), tabletfx::LowPassFilter(48000, 2, 1357));
+    auto reverse = stage("stage.drive", "reverse-delay", false, {
+        number("time_ms", 5), number("feedback", 0.25), number("mix", 0.35),
+        number("crossfade_ms", 1), number("time_mode", 0), number("division", 6),
+        number("tempo_bpm", 100), number("low_cut_hz", 180), number("high_cut_hz", 6200),
+        number("forward_level", 0.22), number("spillover", 1), number("run", 0)});
+    for (int run : {0, 1}) {
+        tabletfx::ReverseDelay reference(48000, 2, 2000, {5, 0.25F, 0.35F, 1,
+            tabletfx::DelayTimeMode::milliseconds, tabletfx::DelayDivision::dotted_eighth,
+            100, 180, 6200, 0.22F, true});
+        reference.set_running(run != 0);
+        check_drive_preset(reverse, number("run", run), std::move(reference));
+    }
+    reverse.parameters[3] = number("crossfade_ms", 2.6);
+    std::string reverse_error;
+    require(!validate(document("preset.reverse", {reverse}), reverse_error), "Reject long crossfade");
     auto step_filter = stage("stage.drive", "step-filter", false, {
         number("tempo_sync", 1), number("tempo_bpm", 120), number("division", 8),
         number("rate_hz", 8), number("mode", 1), number("minimum_cutoff_hz", 180),

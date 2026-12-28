@@ -6,6 +6,17 @@ import {
   canApplyPresetProcessOrder,
 } from "./preset_process_order.mjs";
 
+test("Reverse Delay validates sync and manual crossfades, run and spillover", () => {
+  const id = "reverse-delay";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 38);
+  const defaults = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS[id]).map(([k, v]) => [k, v.defaultValue]));
+  assert.deepEqual(Object.values(defaults), [350, 0.25, 0.35, 10, 0, 4, 120, 0, 0, 0, 0, 1]);
+  assert.ok(validNumericStage(id, { ...defaults, time_ms: 1, time_mode: 1, run: 0, spillover: 1 }));
+  for (const edit of [{ time_ms: 19 }, { time_mode: 1, tempo_bpm: 300, division: 11, crossfade_ms: 16.7 },
+      { feedback: 0.96 }, { division: 12 }, { high_cut_hz: 501 }, { run: 0.5 }, { spillover: undefined }])
+    assert.ok(!validNumericStage(id, { ...defaults, ...edit }));
+});
+
 test("Step Filter preserves exact Q, cutoff order and sixteen independent steps", () => {
   const id = "step-filter";
   assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 36);

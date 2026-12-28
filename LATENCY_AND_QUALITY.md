@@ -4165,6 +4165,10 @@ browser/native comparisons; and `make windows-cross-build` compiled all 87
 MinGW targets. Listening and physical device checks remain manual. No Line 6 or
 Z.Vex algorithm, settings, or sound parity is claimed.
 
+## Reverse Delay preset recall
+
+Chrome at 48 kHz stereo and 128 frames reported 1,536,216 B and a coarse 0.10% average over 376 callbacks (37.5% peak). The earlier isolated Linux p95 was 0.1710% of the callback budget. The dry path is immediate. The wet tap waits one snippet. At 100 BPM the dotted eighth restored 450 ms and an 18 ms crossfade after a 12 ms manual time had limited the control to 6 ms. All 40 blocks around recall were finite and nonzero with the same source and worklet. Both channels had wet RMS 0.00795 after the first snippet. Bypass retained a tail (peak difference from dry 0.0355). Native scene tests compared Run on and off against the standalone processor with no callback allocations. These checks do not establish tail continuity across preset changes.
+
 ## Step Filter preset recall
 
 Chrome at 48 kHz stereo with 128-frame blocks reported 1,192 B of state. Its timer could not resolve processor cost over 376 callbacks. The earlier isolated Linux measurement was 0.1414% of the callback budget at p95. Bypass error was zero. Recall from dry to 65% band-pass mix at 180–4,750 Hz preserved the source and worklet with 40 finite nonzero blocks around the switch. Native graph tests verified the final step against the standalone processor with no callback allocations and rejected a cutoff above 40% of the sample rate. The filter adds no fixed buffering delay.
