@@ -166,6 +166,8 @@
     "rig.active.bypassed": "Bypassed",
     "rig.active.allOff": "All blocks bypassed. Enable a block below to hear it again.",
     "rig.active.resume": "Enable",
+    "rig.active.remove": "Remove",
+    "rig.active.undoRemoval": "Undo removal",
     "rig.active.bypassLabel": "Bypass this effect",
     "rig.active.exactValue": "Exact value",
     "rig.catalog.title": "Effect catalog",

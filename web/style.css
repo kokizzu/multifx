@@ -465,10 +465,13 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 #rig-save-included span { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
 #rig-bypassed { margin-top: 12px; }
 #rig-bypassed h4 { margin: 0 0 6px; font-size: .8rem; color: #b6c4d5; }
-#rig-bypassed-list { display: flex; flex-wrap: wrap; gap: 6px; }
+#rig-bypassed-list:not([hidden]) { display: flex; flex-wrap: wrap; gap: 6px; }
 #rig-bypassed-list button { min-height: 44px; max-width: 100%; padding: 7px 10px; border: 1px dashed #8396aa; border-radius: 9px; color: #e1ebf8; background: #1b2330; font: inherit; font-size: .82rem; cursor: pointer; overflow-wrap: anywhere; text-align: left; }
 #rig-bypassed-list button:focus-visible { outline: 2px solid #ffdc87; outline-offset: 2px; }
 #rig-bypassed-list button:disabled { opacity: .65; cursor: default; }
+#rig-bypassed-list .bypass-actions { display: flex; gap: 4px; min-width: 0; max-width: 100%; }
+#rig-bypassed-list [data-remove-block] { flex: none; border-style: solid; background: transparent; }
+#rig-undo-removal { margin-top: 6px; min-height: 44px; white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
 #rig-editor { margin-top: 12px; scroll-margin-top: 64px; border-top: 1px solid #315448; }
 .rig-editor-actions { display: flex; justify-content: space-between; gap: 6px; padding: 8px 0; }
 .rig-editor-actions button { min-height: 44px; }

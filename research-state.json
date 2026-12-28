@@ -19863,6 +19863,7 @@
         "visual_review": "320x690, 800x650, 1280x690 showed distinct actions for two bypassed blocks. Enabled count excluded both."
       },
       "follow_up": "UI-14d18 saves supported bypassed rig blocks. Chrome rig-drive-preset measured maximum error below 7e-8 across two 4096-sample settled windows before and after re-enabling Soft Drive. rig-capture and rig-capture-fir passed.",
+      "removal": "UI-14d19 adds reversible removal from the current rig. Chrome active-rig-switch saw no extra DSP command and minimum RMS 0.01998 over eight 128-frame DI blocks. rig-capture restored an identical two-block preset after two undos. rig-scene-order cleared removal history. rig-drive-preset passed.",
       "remaining": ["Unsupported effects require explicit omission. Host controls, NAM, assignments and scenes remain outside current-rig capture."]
     },
     {

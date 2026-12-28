@@ -1284,6 +1284,13 @@ const rigBypassed = document.getElementById("rig-bypassed");
 const rigBypassedList = document.getElementById("rig-bypassed-list");
 // Only direct rig bypasses belong here. A disabled catalog entry need never have been in this rig.
 const bypassedRigBlocks = new Set();
+const removedRigBlocks = new Set();
+const undoRemoval = document.getElementById("rig-undo-removal");
+
+function clearRigBypasses() {
+  bypassedRigBlocks.clear();
+  removedRigBlocks.clear();
+}
 let activeRigSelectedEffectIndex = null;
 if (effectCatalog && effectsList) effectCatalog.append(effectsList);
 const effectSceneSlot = document.querySelector("#effect-scene-slot");
@@ -14756,7 +14763,7 @@ function setToneTiltUi(gainDb, post = false) {
 }
 
 function commitBrowserPresetState(state) {
-  bypassedRigBlocks.clear();
+  clearRigBypasses();
   for (const index of state.stageOrder) {
     if (!state.enabled[index]) bypassedRigBlocks.add(index);
   }
@@ -15815,7 +15822,7 @@ async function loadSelectedEffectScene(sceneOverride = null) {
         savedPickBurstParameters ?? pickBurstSceneParameterObject(),
       ), false,
     );
-    bypassedRigBlocks.clear();
+    clearRigBypasses();
     restoreDriveSceneUi(scene.drives);
     if (scene.rigOrder) rigSignalOrder = scene.rigOrder.slice();
     setLocalizedStatus(effectSceneStatus, appLocaleCatalog,
@@ -15888,7 +15895,7 @@ async function loadSelectedEffectScene(sceneOverride = null) {
     }
     return { scene, applied: false, result };
   }
-  bypassedRigBlocks.clear();
+  clearRigBypasses();
   restoreDriveSceneUi(scene.drives);
   if (scene.rigOrder) rigSignalOrder = scene.rigOrder.slice();
   if (scene.cleanBoostDb !== undefined) setCleanBoostUi(scene.cleanBoostDb);
@@ -17494,9 +17501,32 @@ rigSaveButton.addEventListener("click", async () => {
   }
 });
 
+// Removing a bypassed block changes only the next capture. Keep DSP and saved copies intact.
+undoRemoval.addEventListener("click", () => {
+  const id = [...removedRigBlocks].at(-1);
+  if (id === undefined || rigChangeBusy || rigChangePreview || sceneRecallBusy ||
+      savingRig || enabledEffects()[id]) return;
+  removedRigBlocks.delete(id);
+  bypassedRigBlocks.add(id);
+  renderActiveRigOverview();
+  focusRigAction(rigBypassedList.querySelector('[data-resume-block="' + id + '"]'));
+});
+
 function renderBypassedRigBlocks(rows) {
-  if (!bypassedRigBlocks.size && rigBypassed.hidden) return;
-  const focused = document.activeElement?.dataset.resumeBlock;
+  if (!bypassedRigBlocks.size && !removedRigBlocks.size && rigBypassed.hidden) return;
+  const focused = document.activeElement?.dataset;
+  const busy = rigChangeBusy || !!rigChangePreview;
+  for (const id of removedRigBlocks) {
+    if (!busy && rows.get(id)?.querySelector("input[data-effect]")?.checked)
+      removedRigBlocks.delete(id);
+  }
+  const last = [...removedRigBlocks].at(-1);
+  undoRemoval.hidden = last === undefined;
+  undoRemoval.disabled = busy;
+  if (!undoRemoval.hidden) {
+    const name = rows.get(last).querySelector(".effect-name").textContent.split(" · ")[0].trim();
+    undoRemoval.textContent = appLocaleCatalog.get("rig.active.undoRemoval") + " · " + name;
+  }
   rigBypassedList.replaceChildren();
   for (const id of rigSignalOrder) {
     if (!bypassedRigBlocks.has(id)) continue;
@@ -17518,11 +17548,29 @@ function renderBypassedRigBlocks(rows) {
       checkbox.click();
       focusRigAction(activeRigEffects.querySelector('[data-focus-effect="' + id + '"]'));
     });
-    rigBypassedList.append(button);
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.dataset.removeBlock = String(id);
+    remove.disabled = button.disabled;
+    remove.textContent = appLocaleCatalog.get("rig.active.remove");
+    remove.setAttribute("aria-label", remove.textContent + " · " + name);
+    remove.addEventListener("click", () => {
+      if (checkbox.disabled || checkbox.checked || rigChangeBusy || rigChangePreview ||
+          sceneRecallBusy || savingRig || !bypassedRigBlocks.delete(id)) return;
+      removedRigBlocks.add(id);
+      renderActiveRigOverview();
+      focusRigAction(undoRemoval);
+    });
+    const pair = document.createElement("div");
+    pair.className = "bypass-actions";
+    pair.append(button, remove);
+    rigBypassedList.append(pair);
+    if (focused?.resumeBlock === String(id)) button.focus({ preventScroll: true });
+    if (focused?.removeBlock === String(id)) remove.focus({ preventScroll: true });
   }
-  rigBypassed.hidden = !rigBypassedList.childElementCount;
-  if (focused) rigBypassedList.querySelector('[data-resume-block="' + focused + '"]')
-    ?.focus({ preventScroll: true });
+  rigBypassedList.hidden = !rigBypassedList.childElementCount;
+  rigBypassed.querySelector("h4").hidden = rigBypassedList.hidden;
+  rigBypassed.hidden = rigBypassedList.hidden && undoRemoval.hidden;
 }
 
 function renderActiveRigOverview() {
@@ -17559,7 +17607,7 @@ function renderActiveRigOverview() {
   if (!enabledRows.length) {
     const empty = document.createElement("p");
     empty.className = "active-rig-empty";
-    empty.textContent = appLocaleCatalog.get(rigBypassed.hidden ? "rig.active.empty" : "rig.active.allOff");
+    empty.textContent = appLocaleCatalog.get(bypassedRigBlocks.size ? "rig.active.allOff" : "rig.active.empty");
     activeRigEffects.append(empty);
     updateRigChangeControls([]);
     return;
@@ -89078,6 +89126,8 @@ async function runMoveRigReview() {
       activeRigEffects.querySelector('[data-bypass-effect="6"]').click();
       if (rigBypassed.hidden || rigBypassedList.scrollWidth > rigBypassedList.clientWidth + 1)
         throw new Error("Bypassed actions clipped");
+      if (review.params.has("removed"))
+        rigBypassedList.querySelector('[data-remove-block="9"]').click();
     }
     if (!review.live && review.params.has("boundary"))
       checkBoundary(review.params.get("boundary") === "first" ? 0 : 95,
@@ -89236,6 +89286,8 @@ async function runSceneOrderRigReview() {
     spare.click();
     activeRigEffects.querySelector('[data-bypass-effect="10"]').click();
     if (rigBypassed.hidden) throw new Error("Missing pending bypass");
+    rigBypassedList.querySelector('[data-remove-block="10"]').click();
+    if (undoRemoval.hidden) throw new Error("Missing undo before scene recall");
     await recall();
     if (!rigBypassed.hidden) throw new Error("Scene inherited a bypass shortcut");
     if (order() !== "0,1,9,6,94,95") throw new Error("Recall failed " + order());
@@ -89837,6 +89889,19 @@ async function runCaptureRigReview() {
         off.stages.some(stage => stage.enabled) ||
         off.stages[0].parameters.find(p => p.id === "gain_db")?.value !== 8)
       throw new Error("All-bypassed rig lost order, gain or bypass");
+    rigBypassedList.querySelector('[data-remove-block="9"]').click();
+    if (updateRigSave().join() !== "6" || enabledEffects()[9])
+      throw new Error("Removed boost remained in the save preview");
+    const withoutBoost = captureRigPreset("Compressor only", updateRigSave());
+    if (withoutBoost.stages.length !== 1 || withoutBoost.stages[0].effect_id !== "compressor")
+      throw new Error("Removed block was saved");
+    rigBypassedList.querySelector('[data-remove-block="6"]').click();
+    if (updateRigSave().length || !save.disabled) throw new Error("Saved empty rig");
+    undoRemoval.click();
+    if (updateRigSave().join() !== "6") throw new Error("Undo did not restore last removal first");
+    undoRemoval.click();
+    if (JSON.stringify(off) !== JSON.stringify(captureRigPreset("Standby", updateRigSave())))
+      throw new Error("Undo lost order, parameters or bypass state");
     enable(6);
     enable(9);
     check.click();
@@ -95270,6 +95335,20 @@ async function runActiveRigSwitchBrowserSelfTest() {
       throw new Error("Direct bypass did not update the catalog switch, recover focus, and send the normal live disable message.");
     }
     checks.directBypassUsesExistingLiveDisablePath = true;
+    const removeAndUndo = () => {
+      const remove = rigBypassedList.querySelector('[data-remove-block="9"]');
+      if (!remove || remove.offsetHeight < 44 || !remove.getAttribute("aria-label")?.includes("Clean"))
+        throw new Error("Missing accessible removal for bypassed Clean Boost");
+      remove.click();
+      const undo = document.getElementById("rig-undo-removal");
+      if (resume(9) || checkbox.checked || document.activeElement !== undo || !undo.offsetHeight)
+        throw new Error("Removal lost focus or enabled the block");
+      undo.click();
+      if (!resume(9) || checkbox.checked || document.activeElement !== resume(9) || undo.offsetHeight)
+        throw new Error("Undo did not restore the bypassed block");
+    };
+    removeAndUndo();
+    if (messages.length !== 1) throw new Error("Removal sent a DSP command");
     checkbox.click();
     const restoredStage = activeRigEffects.querySelector('[data-focus-effect="9"]');
     const restoredBypass = activeRigEffects.querySelector('[data-bypass-effect="9"]');
@@ -95469,6 +95548,7 @@ async function runActiveRigSwitchBrowserSelfTest() {
     });
     checks.localGuitarEnableNoSilentBlock = true;
     checks.localGuitarBypassNoSilentBlock = true;
+    const removalRms = await assertAudibleSwitch("Remove and undo", removeAndUndo);
     const resumedRms = await assertAudibleSwitch("Return bypassed block", () => resume(9).click());
     if (!checkbox.checked || resume(9) || document.activeElement.dataset.focusEffect !== "9")
       throw new Error("Live return did not restore Clean Boost");
@@ -95483,7 +95563,8 @@ async function runActiveRigSwitchBrowserSelfTest() {
     testResult.dataset.status = "passed";
     testResult.textContent = JSON.stringify({
       status: "passed", checks, minimumBlockRms: {
-        outputLevel: levelRms, enable: liveEnableRms, bypass: liveBypassRms, resume: resumedRms,
+        outputLevel: levelRms, enable: liveEnableRms, bypass: liveBypassRms,
+        removal: removalRms, resume: resumedRms,
       },
     }, null, 2);
     document.title = "PASS · Current rig bypass";

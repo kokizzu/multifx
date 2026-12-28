@@ -166,6 +166,8 @@
     "rig.active.bypassed": "Dilewati",
     "rig.active.allOff": "Semua blok dilewati. Aktifkan blok di bawah untuk mendengarnya lagi.",
     "rig.active.resume": "Aktifkan",
+    "rig.active.remove": "Hapus",
+    "rig.active.undoRemoval": "Urungkan penghapusan",
     "rig.active.bypassLabel": "Lakukan bypass efek ini",
     "rig.active.exactValue": "Nilai tepat",
     "rig.catalog.title": "Katalog efek",
