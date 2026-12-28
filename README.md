@@ -289,11 +289,21 @@ a sharper attack on hard picks, **FM Bass** for low single-note lines or
 sets the gate and envelope. Arp sequences semitone offsets. Start with
 one clean note at a time. The block still starts disabled with Saw selected.
 
-[asd.4op](https://github.com/asd-303/asd.4op) inspired the operator routing.
-These are independent, fixed phase-modulation patches driven by guitar pitch
-and level. They cover three routings and share one note envelope. The full
-instrument editor, feedback matrix, polyphony and patch import are outside
-this implementation. Native offline and Windows hosts accept
+The pinned [asd.4op source at
+8f3c7685bc32448a1cac9dcce8ea8880fd32ba60](https://github.com/asd-303/asd.4op/tree/8f3c7685bc32448a1cac9dcce8ea8880fd32ba60)
+is a standalone four-operator keyboard/MIDI instrument, not a guitar-audio
+effect. Its README describes twelve operator routings, per-operator feedback,
+drawn harmonics, per-operator envelopes, filters and LFO, and pitch envelopes.
+The source is licensed GPL-3.0-or-later ([license at the pinned
+revision](https://github.com/asd-303/asd.4op/blob/8f3c7685bc32448a1cac9dcce8ea8880fd32ba60/LICENSE)).
+Multifx uses it as a feature reference only; no source, presets, or UI assets
+are copied. Multifx's existing FM Keys, FM Bass and FM Bell are independent,
+fixed phase-modulation patches driven by guitar pitch and level. They cover
+three routings and share one note envelope. The existing tracker is monophonic:
+it can miss or octave-misread chords, distorted input, noisy attacks, and fast
+note changes. It does not inherit the standalone instrument's keyboard/MIDI
+expression, polyphony, feedback matrix, or patch compatibility. Native offline
+and Windows hosts accept
 `--mono-guitar-synth-waveform fm-keys`, `fm-bass` or `fm-bell` with the synth
 enabled. These extend the v2 waveform choices. Update older readers before
 sharing FM presets. Existing choices keep their numbers and v1 stays unchanged.
