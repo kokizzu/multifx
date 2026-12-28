@@ -16216,6 +16216,7 @@ const RIG_CHANGE_CATEGORY_LOCALE_KEYS = Object.freeze({
   filter: "processor.category.filter",
   drive: "processor.category.drive",
   mod: "processor.category.modulation",
+  modulation: "processor.category.modulation",
   stereo: "processor.category.stereo",
   crossover: "processor.category.crossover",
   eq: "processor.category.eq",
@@ -17631,9 +17632,12 @@ function renderActiveRigOverview() {
   for (const [position, row] of enabledRows.entries()) {
     const checkbox = row.querySelector("input[data-effect]");
     const name = row.querySelector(".effect-name")?.textContent.trim() || "Effect block";
-    const category = row.querySelector(".effect-category-tag")?.textContent.trim() || "Effect";
+    const categoryKey = RIG_CHANGE_CATEGORY_LOCALE_KEYS[row.dataset.category];
+    const category = categoryKey ? appLocaleCatalog.get(categoryKey) :
+      row.querySelector(".effect-category-tag")?.textContent.trim() || "Effect";
     const slot = document.createElement("div");
     slot.className = "active-rig-slot";
+    slot.dataset.family = row.dataset.category;
     const button = document.createElement("button");
     button.className = "active-rig-block";
     button.type = "button";
@@ -17658,8 +17662,14 @@ function renderActiveRigOverview() {
     number.textContent = String(position + 1).padStart(2, "0");
     const label = document.createElement("span");
     label.className = "active-rig-block-name";
-    label.textContent = name.replace(/ · project-authored(?: controls)?$/u, "");
-    button.append(number, label);
+    label.textContent = name.split(" · ")[0].trim();
+    const family = document.createElement("span");
+    family.className = "rig-family";
+    family.textContent = category;
+    const caption = document.createElement("span");
+    caption.className = "rig-caption";
+    caption.append(family, label);
+    button.append(number, caption);
     const bypass = document.createElement("button");
     bypass.className = "active-rig-bypass";
     bypass.type = "button";
@@ -88926,6 +88936,20 @@ function checkDisplayedSignalOrder() {
   buttons.forEach((button, index) => {
     const slot = String(index + 1).padStart(2, "0");
     const catalog = String(Number(button.dataset.focusEffect) + 1).padStart(2, "0");
+    const family = button.querySelector(".rig-family");
+    const tile = button.closest(".active-rig-slot");
+    const next = buttons[index + 1];
+    const direction = getComputedStyle(tile, "::after").content;
+    const here = button.getBoundingClientRect();
+    const there = next?.getBoundingClientRect();
+    const arrow = there?.top > here.top ? (there.left === here.left ? "↓" : "↵") : "→";
+    if (!family?.offsetHeight || !button.title.includes(family.textContent) ||
+        button.querySelector(".active-rig-block-name").textContent.includes(" · ") ||
+        activeRigEffects.scrollWidth > activeRigEffects.clientWidth + 1 || button.offsetHeight < 44 ||
+        tile.querySelector("[data-bypass-effect]").offsetHeight < 44 ||
+        (next ? !direction.includes(arrow)
+          : direction !== "none"))
+      throw new Error("Missing family or wrong signal direction at " + slot + " " + direction);
     if (button.querySelector(".active-rig-block-number").textContent !== slot ||
         !button.getAttribute("aria-label").includes(`${index + 1}/${buttons.length}`) ||
         !button.title.includes("#" + catalog) || button.scrollWidth > button.clientWidth + 1)
@@ -89224,6 +89248,11 @@ async function runDragRigReview() {
       source.classList.add("drag-source");
       highlightRigDrop({ from: 10, x: rect.left + 20, y: rect.top + 20 });
       if (!target.classList.contains("drop-before")) throw new Error("Missing insertion marker");
+    }
+    if (review.params.has("flow")) {
+      for (const id of [15, 21, 28, 52, 141, 166])
+        effectsList.querySelector('[data-effect="' + id + '"]').click();
+      checkDisplayedSignalOrder();
     }
     testResult.textContent = JSON.stringify(results);
     testResult.dataset.status = "passed";
@@ -95230,8 +95259,9 @@ async function runRigLayoutReview() {
     const checkLayout = () => {
       const slots = [...activeRigEffects.querySelectorAll(".active-rig-slot")];
       if (!slots.length || activeRigEffects.scrollWidth > activeRigEffects.clientWidth + 1 ||
-          slots.some(slot => slot.scrollWidth > slot.clientWidth + 1 ||
-            [...slot.querySelectorAll("button")].some(button => button.offsetHeight < 44))) {
+          slots.some(slot => slot.lastElementChild.getBoundingClientRect().right > slot.getBoundingClientRect().right + 1 ||
+            [...slot.querySelectorAll("button")].some(button =>
+              button.offsetHeight < 44 || button.scrollWidth > button.clientWidth + 1))) {
         throw new Error("Rig blocks or bypass targets require horizontal scrolling or are too small.");
       }
     };
