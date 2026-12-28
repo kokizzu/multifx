@@ -4558,6 +4558,16 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       }
       if (accepted) {
         const numeric = numericStageControls(stageParameters);
+        if (numeric.chorus) {
+          const [rate, minimum, range, mix, clock, bpm, voices, low, high, width,
+            reverse, global, offset, phase, right, shared] = numeric.chorus;
+          if (clock === 2) this.module._tf_chain_set_lfo1_rate_hz(this.chain, shared);
+          this.module._tf_chain_set_chorus_min_range(this.chain, rate, minimum, range, mix,
+            Number(clock === 1), bpm, voices, low, high, width, reverse, global, offset);
+          this.module._tf_chain_set_chorus_lfo1_sync(this.chain, Number(clock === 2));
+          this.module._tf_chain_set_chorus_lfo_phase(this.chain, phase);
+          this.module._tf_chain_set_chorus_right_delay_width(this.chain, right);
+        }
         if (numeric.vibrato) this.module._tf_chain_set_vibrato(this.chain, ...numeric.vibrato);
         if (numeric.eq) this.module._tf_chain_set_eq(this.chain, ...numeric.eq);
         if (numeric.amRingMod) this.configureAmRingMod(numeric.amRingMod);

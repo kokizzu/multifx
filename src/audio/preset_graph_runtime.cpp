@@ -15,6 +15,7 @@
 #include "tabletfx/effects/overdrive.hpp"
 #include "tabletfx/effects/round_fuzz.hpp"
 #include "tabletfx/effects/treble_booster.hpp"
+#include "tabletfx/effects/chorus.hpp"
 #include "tabletfx/effects/vibrato.hpp"
 #include "tabletfx/effects/am_ring_mod.hpp"
 #include "tabletfx/effects/three_band_eq.hpp"
@@ -1148,6 +1149,33 @@ struct PresetGraphRuntime::Impl final {
                                      0.0, 1.0, parameters.mix, error)) return nullptr;
                 effect = std::make_unique<tabletfx::RoundFuzz>(
                     sample_rate_hz, parameters);
+            } else if (stage.effect_id == "chorus") {
+                ChorusParameters chorus;
+                float mode, voices, reverse, global, shared_rate;
+                if (!parameter_value(stage, "rate_hz", 0.8, 0.05, 8, chorus.rate_hz, error) ||
+                    !parameter_value(stage, "minimum_delay_ms", 8, 0.1, 50, chorus.minimum_delay_ms, error) ||
+                    !parameter_value(stage, "delay_range_ms", 14, 1, 40, chorus.delay_range_ms, error) ||
+                    !parameter_value(stage, "mix", 0.3, 0, 1, chorus.mix, error) ||
+                    !parameter_value(stage, "rate_mode", 0, 0, 2, mode, error) ||
+                    !parameter_value(stage, "tempo_bpm", 120, 20, 300, chorus.tempo_bpm, error) ||
+                    !parameter_value(stage, "voices", 1, 1, 8, voices, error) ||
+                    !parameter_value(stage, "low_cut_hz", 0, 0, 1200, chorus.low_cut_hz, error) ||
+                    !parameter_value(stage, "high_cut_hz", 0, 0, 20000, chorus.high_cut_hz, error) ||
+                    !parameter_value(stage, "stereo_width", 1, 0, 2, chorus.stereo_width, error) ||
+                    !parameter_value(stage, "phase_reverse", 0, 0, 3, reverse, error) ||
+                    !parameter_value(stage, "global_mix_enabled", 0, 0, 1, global, error) ||
+                    !parameter_value(stage, "global_mix_offset", 0, -0.5, 0.5, chorus.global_mix_offset, error) ||
+                    !parameter_value(stage, "lfo_phase_degrees", 180, 0, 180, chorus.lfo_phase_degrees, error) ||
+                    !parameter_value(stage, "right_delay_width_percent", 0, 0, 100, chorus.right_delay_width_percent, error) ||
+                    !parameter_value(stage, "lfo1_rate_hz", 0.8, 0.05, 8, shared_rate, error))
+                    return nullptr;
+                chorus.tempo_sync = mode == 1;
+                // Portable graphs have no shared phase source. Keep its captured frequency.
+                if (mode == 2) chorus.rate_hz = shared_rate;
+                chorus.number_of_voices = static_cast<std::uint8_t>(voices);
+                chorus.phase_reverse = static_cast<ChorusPhaseReverse>(reverse);
+                chorus.global_mix_enabled = global != 0;
+                effect = std::make_unique<Chorus>(sample_rate_hz, channels, chorus);
             } else if (stage.effect_id == "vibrato") {
                 VibratoParameters vibrato;
                 if (!parameter_value(stage, "rate_hz", 5, 0.1, 10, vibrato.rate_hz, error) ||

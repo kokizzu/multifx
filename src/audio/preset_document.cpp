@@ -1236,7 +1236,7 @@ bool is_numeric_stage(std::string_view id) {
     return id == "transparent-overdrive" || id == "mid-focused-overdrive" ||
            id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive" ||
            id == "three-band-parametric-eq" || id == "am-ring-mod" ||
-           id == "vibrato" || id == "mice-distortion" || id == "treble-booster";
+           id == "chorus" || id == "vibrato" || id == "mice-distortion" || id == "treble-booster";
 }
 
 bool validate_numeric_stage(const Stage& stage, std::string& error) {
@@ -1252,6 +1252,34 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
     const auto count = stage.parameters.size();
     const auto& id = stage.effect_id;
     if (stage.effect_version != 1U) return fail(error, "unsupported numeric stage version");
+    if (id == "chorus") {
+        if (count != 16U ||
+            !in_range("rate_hz", 0.05, 8) ||
+            !in_range("minimum_delay_ms", 0.1, 50) ||
+            !in_range("delay_range_ms", 1, 40) ||
+            !in_range("mix", 0, 1) ||
+            !in_range("rate_mode", 0, 2) ||
+            !in_range("tempo_bpm", 20, 300) ||
+            !in_range("voices", 1, 8) ||
+            !in_range("low_cut_hz", 0, 1200) ||
+            !in_range("high_cut_hz", 0, 20000) ||
+            !in_range("stereo_width", 0, 2) ||
+            !in_range("phase_reverse", 0, 3) ||
+            !in_range("global_mix_enabled", 0, 1) ||
+            !in_range("global_mix_offset", -0.5, 0.5) ||
+            !in_range("lfo_phase_degrees", 0, 180) ||
+            !in_range("right_delay_width_percent", 0, 100) ||
+            !in_range("lfo1_rate_hz", 0.05, 8))
+            return fail(error, "invalid Chorus settings");
+        for (const auto& p : stage.parameters) {
+            if (p.id == "rate_mode" || p.id == "voices" || p.id == "phase_reverse" ||
+                p.id == "global_mix_enabled") {
+                const double value = std::get<double>(p.value);
+                if (std::floor(value) != value) return fail(error, "invalid Chorus choice");
+            }
+        }
+        return true;
+    }
     if (id == "vibrato") {
         if (count != 3U || !in_range("rate_hz", 0.1, 10) ||
             !in_range("depth_ms", 0, 1.5) || !in_range("mix", 0, 1))

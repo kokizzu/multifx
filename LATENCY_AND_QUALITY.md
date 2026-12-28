@@ -4165,6 +4165,10 @@ browser/native comparisons; and `make windows-cross-build` compiled all 87
 MinGW targets. Listening and physical device checks remain manual. No Line 6 or
 Z.Vex algorithm, settings, or sound parity is claimed.
 
+## Chorus preset recall
+
+The Chrome stereo DI test switched from 125% width and 50% effective wet mix to a dry mono fold. All 40 surrounding 128-frame blocks had finite, nonzero energy. Both channels matched the input average within 1e-5 after 2,048 frames. Playback kept the same source and worklet. Native scene switching matched the standalone three-voice effect after the fade without callback allocations. Recall reuses the existing delay lines and adds no processing stage. The earlier single-voice benchmark measured 0.076% p95 at 48 kHz stereo and 12,472 B of native state. That figure excludes switch overhead.
+
 ## Vibrato preset recall
 
 At 48 kHz, recalling zero depth from 0.42 ms at 6.2 Hz and 65% wet retained the 96-frame center delay. After the 480-frame smoothing interval, the browser output matched the expected dry/delayed blend within 2.2e−8 on stereo Guitar-TECHS DI. All 18 inspected 128-frame blocks around recall had finite, nonzero energy. The same player and worklet stayed active. WASM reported 1,664 B of effect state. This is a focused transition check, with device timing still open.

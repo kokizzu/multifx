@@ -12,6 +12,7 @@
 #include "tabletfx/effects/overdrive.hpp"
 #include "tabletfx/effects/round_fuzz.hpp"
 #include "tabletfx/effects/treble_booster.hpp"
+#include "tabletfx/effects/chorus.hpp"
 #include "tabletfx/effects/vibrato.hpp"
 #include "tabletfx/effects/am_ring_mod.hpp"
 #include "tabletfx/effects/three_band_eq.hpp"
@@ -323,6 +324,30 @@ void check_drive_preset(Stage base, Parameter edit, Drive reference) {
 }
 
 void test_drive_presets() {
+    tabletfx::ChorusParameters chorus;
+    chorus.rate_hz = 1.37F;
+    chorus.minimum_delay_ms = 6;
+    chorus.delay_range_ms = 16;
+    chorus.mix = 0.35F;
+    chorus.number_of_voices = 3;
+    chorus.low_cut_hz = 120;
+    chorus.high_cut_hz = 8000;
+    chorus.stereo_width = 1.25F;
+    chorus.phase_reverse = tabletfx::ChorusPhaseReverse::Right;
+    chorus.global_mix_enabled = true;
+    chorus.global_mix_offset = 0.15F;
+    chorus.lfo_phase_degrees = 90;
+    chorus.right_delay_width_percent = 25;
+    check_drive_preset(stage("stage.drive", "chorus", false, {
+        number("rate_hz", 1.25), number("minimum_delay_ms", 6),
+        number("delay_range_ms", 16), number("mix", 0.35),
+        number("rate_mode", 0), number("tempo_bpm", 150),
+        number("voices", 3), number("low_cut_hz", 120),
+        number("high_cut_hz", 8000), number("stereo_width", 1.25),
+        number("phase_reverse", 2), number("global_mix_enabled", 1),
+        number("global_mix_offset", 0.15), number("lfo_phase_degrees", 90),
+        number("right_delay_width_percent", 25), number("lfo1_rate_hz", 1.37)}),
+        number("rate_mode", 2), tabletfx::Chorus(48000.0F, 2U, chorus));
     check_drive_preset(stage("stage.drive", "vibrato", false, {
         number("rate_hz", 6.2), number("depth_ms", 0.42), number("mix", 1)}),
         number("mix", 0.65), tabletfx::Vibrato(48000.0F, 2U, {6.2F, 0.42F, 0.65F}));

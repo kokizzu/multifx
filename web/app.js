@@ -13678,7 +13678,8 @@ function browserPresetEditableSnapshot(includeLiveControllers = false) {
     compressor: scene.parameters[STUDIO_COMPRESSOR_SCENE_EFFECT_ID],
     "clean-boost": { gain_db: scene.cleanBoostDb },
     ...Object.fromEntries(Object.entries(NUMERIC_KEYS).map(([id, key]) => {
-      const values = key === "drive" ? [DEFAULT_PARAMETERS.drive] : DEFAULT_PARAMETERS[key];
+      const values = key === "chorus" ? chorusPresetControls()
+        : key === "drive" ? [DEFAULT_PARAMETERS.drive] : DEFAULT_PARAMETERS[key];
       return [id, Object.fromEntries(Object.keys(NUMERIC_SCHEMAS[id]).map((k, i) => [k, values[i]]))];
     })),
     delay: scene.parameters[STANDARD_DELAY_SCENE_EFFECT_ID],
@@ -14798,6 +14799,7 @@ function commitBrowserPresetState(state) {
     });
     update(false);
   }
+  if (numeric.chorus) restoreChorusPreset(numeric.chorus);
   if (numeric.amRingMod) {
     amRingModControls.forEach((control, i) => {
       control.value = String(numeric.amRingMod[i]);
@@ -27779,7 +27781,37 @@ function refreshChorusEditor() {
 }
 refreshChorusEditor();
 
-function updateChorus() {
+// Same control order as NUMERIC_SCHEMAS.chorus. Keep the editor's minimum
+// and range directly instead of reconstructing them from center and depth.
+function chorusPresetFields() {
+  return [chorusRate, chorusMinimumDelay, chorusDelayRange, chorusMix, chorusTempoMode,
+    chorusTempoBpm, chorusNumberOfVoices, chorusLowCut, chorusHighCut, chorusStereoWidth,
+    chorusPhaseReverse, chorusGlobalMixEnabled, chorusGlobalMixOffset, chorusLfoPhase,
+    chorusRightDelayWidth, chainLfo1Rate];
+}
+
+function chorusPresetControls() {
+  return chorusPresetFields().map(control => {
+    if (control === chorusTempoMode) return control.selectedIndex;
+    if (control === chorusGlobalMixEnabled) return Number(control.checked);
+    return Number(control.value) / (control === chorusGlobalMixOffset ? 100 : 1);
+  });
+}
+
+function restoreChorusPreset(values) {
+  chorusPresetFields().forEach((control, i) => {
+    if (control === chorusTempoMode) control.selectedIndex = values[i];
+    else if (control === chorusGlobalMixEnabled) control.checked = !!values[i];
+    else if (control === chainLfo1Rate && chorusTempoMode.value !== "lfo1") return;
+    else control.value = String(values[i] * (control === chorusGlobalMixOffset ? 100 : 1));
+    const field = activeRigExactValueControls.get(control);
+    if (field) syncActiveRigExactValueEditor(control, field);
+  });
+  if (chorusTempoMode.value === "lfo1") updateChainLfo1Rate(false);
+  else updateChorus(false);
+}
+
+function updateChorus(post = true) {
   const minimumDelayMs = Number(chorusMinimumDelay.value);
   const delayRangeMs = Number(chorusDelayRange.value);
   const centerDelayMs = minimumDelayMs + delayRangeMs * 0.5;
@@ -27836,7 +27868,7 @@ function updateChorus() {
   chorusRightDelayWidth.value = String(rightDelayWidthPercent);
   chorusRightDelayWidthValue.value = `${Math.round(rightDelayWidthPercent)}%`;
   refreshChorusEditor();
-  if (workletNode) {
+  if (post && workletNode) {
     workletNode.port.postMessage({
       type: "chorus",
       value: [...values, ...toneValues, globalMixEnabled ? 1 : 0,
@@ -27849,7 +27881,7 @@ function updateChorus() {
   }
 }
 
-function updateChainLfo1Rate() {
+function updateChainLfo1Rate(post = true) {
   const rateHz = Math.min(8, Math.max(0.05, Number(chainLfo1Rate.value)));
   if (!Number.isFinite(rateHz)) return;
   chainLfo1Rate.value = String(rateHz);
@@ -27859,10 +27891,10 @@ function updateChainLfo1Rate() {
   chorusSharedValue.value = chainLfo1RateValue.value;
   const exact = activeRigExactValueControls.get(chorusSharedRate);
   if (exact) syncActiveRigExactValueEditor(chorusSharedRate, exact);
-  if (workletNode) {
+  if (post && workletNode) {
     workletNode.port.postMessage({ type: "lfo1-rate", value: rateHz });
   }
-  if (chorusTempoMode.value === "lfo1") updateChorus();
+  if (chorusTempoMode.value === "lfo1") updateChorus(post);
 }
 
 for (const event of ["input", "change"]) {
@@ -93742,6 +93774,11 @@ async function runChorusRigReview() {
     enter(chorusRightDelayWidth, "25");
     const mono = live ? waitForWorkletState("chorus-edit", "0,-0.45") : null;
     enter(chorusStereoWidth, "0");
+    rigSave.open = true;
+    const ids = updateRigSave();
+    if (ids.join() !== "16") throw new Error("Chorus missing from Save rig");
+    const folded = captureRigPreset("Folded Chorus", ids);
+    rigSave.open = false;
     if (live) {
       const start = (await mono).offset + 4096;
       await waitForCapture(counts, start + 4096);
@@ -93769,6 +93806,36 @@ async function runChorusRigReview() {
         }
         if (!(difference > 1e-5)) throw new Error("Missing chorus wet signal.");
       }
+      choose(chorusTempoMode, "lfo1");
+      const linked = captureRigPreset("Linked Chorus", ids);
+      enter(shared, "2.41");
+      stageBrowserPresetDocument(folded, "", true);
+      const ack = await applyBrowserPresetSelection();
+      if (!ack?.accepted || chorusPresetControls().join() !==
+          "1.25,6,16,0.35,1,150,3,0,0,0,2,1,-0.45,90,25,2.41" ||
+          !chorusTiming.textContent.includes("2.50 Hz") || !chorusBlend.textContent.includes("0%"))
+        throw new Error("Quarter recall changed shared rate or lost Chorus settings");
+      const offset = ack.captureSampleCount;
+      if (!Number.isInteger(offset) || offset < 2048 || offset % 256)
+        throw new Error("Missing Chorus recall boundary");
+      await waitForCapture(counts, offset + 8192);
+      await waitForCapture(inputCounts, offset + 8192);
+      for (let i = offset - 2048; i < offset + 8192; i += 256) {
+        let energy = 0;
+        for (let j = i; j < i + 256; j += 2) {
+          energy += samples[j] ** 2 + samples[j + 1] ** 2;
+          if (j >= offset + 4096 && (samples[j] !== samples[j + 1] ||
+              Math.abs(samples[j] - (dry[j] + dry[j + 1]) / 2) > 1e-5))
+            throw new Error("Chorus preset mono fold failed");
+        }
+        if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Gap across Chorus recall");
+      }
+      stageBrowserPresetDocument(linked, "", true);
+      const restored = await applyBrowserPresetSelection();
+      if (!restored?.accepted || chorusTempoMode.value !== "lfo1" ||
+          chainLfo1Rate.value !== "1.37" || shared.value !== "1.37" ||
+          chorusRateValue.value !== "1.37 Hz · LFO1" || fields[9].value !== "125")
+        throw new Error("Shared Chorus recall lost clock or stereo width");
     } else {
       if (params.has("shared")) choose(chorusTempoMode, "lfo1");
       for (const id of ["delay", "tone", "stereo"]) if (params.has(id)) page(id);

@@ -9,6 +9,7 @@ export const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
   "high-gain-distortion": 12,
   "round-fuzz": 13,
   "soft-drive": 14,
+  chorus: 16,
   vibrato: 19,
   "three-band-parametric-eq": 20,
   delay: 21,
@@ -40,12 +41,31 @@ export const NUMERIC_KEYS = Object.freeze({
   "am-ring-mod": "amRingMod",
   "mice-distortion": "miceDistortion",
   "treble-booster": "trebleBooster",
+  chorus: "chorus",
   vibrato: "vibrato",
   "three-band-parametric-eq": "eq",
 });
 
 // Insertion order is the control and WASM setter order.
 export const NUMERIC_SCHEMAS = Object.freeze({
+  chorus: {
+    rate_hz: { ...numeric(0.05, 8, 0.8), step: 0.05 },
+    minimum_delay_ms: { ...numeric(0.1, 50, 8), step: 0.1 },
+    delay_range_ms: { ...numeric(1, 40, 14), step: 0.1 },
+    mix: { ...numeric(0, 1, 0.3), step: 0.01 },
+    rate_mode: { ...numeric(0, 2, 0), step: 1 },
+    tempo_bpm: { ...numeric(20, 300, 120), step: 1 },
+    voices: { ...numeric(1, 8, 1), step: 1 },
+    low_cut_hz: { ...numeric(0, 1200, 0), step: 10 },
+    high_cut_hz: { ...numeric(0, 20000, 0), step: 100 },
+    stereo_width: { ...numeric(0, 2, 1), step: 0.01 },
+    phase_reverse: { ...numeric(0, 3, 0), step: 1 },
+    global_mix_enabled: { ...numeric(0, 1, 0), step: 1 },
+    global_mix_offset: { ...numeric(-0.5, 0.5, 0), step: 0.01 },
+    lfo_phase_degrees: { ...numeric(0, 180, 180), step: 1 },
+    right_delay_width_percent: { ...numeric(0, 100, 0), step: 1 },
+    lfo1_rate_hz: { ...numeric(0.05, 8, 0.8), step: 0.01 },
+  },
   vibrato: {
     rate_hz: { ...numeric(0.1, 10, 5), step: 0.1 },
     depth_ms: { ...numeric(0, 1.5, 0.35), step: 0.01 },
@@ -98,6 +118,8 @@ export function validNumericStage(id, values) {
   if (!Object.hasOwn(NUMERIC_SCHEMAS, id) || !values ||
       typeof values !== "object" || Array.isArray(values)) return false;
   const schema = NUMERIC_SCHEMAS[id];
+  if (id === "chorus" && ![values.rate_mode, values.voices, values.phase_reverse,
+      values.global_mix_enabled].every(Number.isInteger)) return false;
   return Object.keys(values).length === Object.keys(schema).length &&
     Object.entries(values).every(([key, value]) => Object.hasOwn(schema, key) &&
       Number.isFinite(value) && value >= schema[key].minimum && value <= schema[key].maximum) &&

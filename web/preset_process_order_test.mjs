@@ -9,6 +9,12 @@ import {
 test("presets fit eighteen stages and reject out-of-range numeric controls", () => {
   const effects = Object.values(BROWSER_PRESET_EFFECT_INDEX);
   assert.equal(BROWSER_PRESET_EFFECT_INDEX["three-band-parametric-eq"], 20);
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX.chorus, 16);
+  const chorus = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS.chorus).map(([k, s]) => [k, s.defaultValue]));
+  assert.deepEqual(Object.values(chorus), [0.8, 8, 14, 0.3, 0, 120, 1, 0, 0, 1, 0, 0, 0, 180, 0, 0.8]);
+  for (const rate_mode of [0, 1, 2]) assert.ok(validNumericStage("chorus", { ...chorus, rate_mode }));
+  for (const key of ["voices", "phase_reverse", "global_mix_enabled", "rate_mode"])
+    assert.ok(!validNumericStage("chorus", { ...chorus, [key]: chorus[key] + 0.5 }));
   assert.equal(BROWSER_PRESET_EFFECT_INDEX.vibrato, 19);
   assert.deepEqual(Object.values(NUMERIC_SCHEMAS.vibrato).map(s => s.defaultValue), [5, 0.35, 1]);
   assert.equal(BROWSER_PRESET_EFFECT_INDEX["mice-distortion"], 151);
