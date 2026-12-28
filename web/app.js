@@ -22737,12 +22737,10 @@ function readLatestTuner() {
 }
 
 function renderTunerReading(reading) {
-  if (!reading || reading.generation === 0) {
-    tunerReadingOutput.textContent = "Play guitar audio to detect a note.";
-    return;
-  }
-  if (!reading.valid) {
-    tunerReadingOutput.textContent = "No stable note detected.";
+  if (!reading?.generation || !reading.valid || !Number.isFinite(reading.cents) ||
+      !Number.isInteger(reading.midiNote) || !Number.isFinite(reading.frequencyHz)) {
+    tunerReadingOutput.style.removeProperty("--position");
+    tunerReadingOutput.textContent = reading?.generation ? "No stable note detected." : "Play guitar audio to detect a note.";
     return;
   }
   const names = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
@@ -22751,7 +22749,15 @@ function renderTunerReading(reading) {
   const cents = Number(reading.cents);
   const direction = Math.abs(cents) < 5 ? "in tune" : cents > 0 ? "sharp" : "flat";
   const signedCents = `${cents > 0 ? "+" : ""}${cents.toFixed(1)} cents`;
-  tunerReadingOutput.textContent = `${note} · ${signedCents} (${direction}) · ${Number(reading.frequencyHz).toFixed(1)} Hz`;
+  let label = tunerReadingOutput.querySelector("strong");
+  if (!label) {
+    label = document.createElement("strong");
+    tunerReadingOutput.replaceChildren(label, document.createElement("span"), document.createElement("small"));
+  }
+  label.textContent = note;
+  label.nextElementSibling.textContent = ` ${signedCents} (${direction})`;
+  tunerReadingOutput.lastElementChild.textContent = ` ${reading.frequencyHz.toFixed(1)} Hz`;
+  tunerReadingOutput.style.setProperty("--position", Math.max(0, Math.min(100, 50 + cents)) + "%");
 }
 
 function readMetersAtSequence(sequence) {
@@ -94013,6 +94019,15 @@ async function runTunerAccessReview() {
     };
     if (live && !(await peak() > 1e-5)) throw new Error("Missing guitar before mute");
     summary.click();
+    let guitarNote = null;
+    if (live) {
+      const deadline = performance.now() + 2500;
+      while (!guitarNote && performance.now() < deadline) {
+        await new Promise(resolve => setTimeout(resolve, 40));
+        guitarNote = tunerReadingOutput.querySelector("strong")?.textContent;
+      }
+      if (!guitarNote) throw new Error("No detected guitar note on the live tuner scale");
+    }
     tunerMuteOutput.focus();
     tunerMuteOutput.click();
     tunerMuteOutput.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
@@ -94034,7 +94049,22 @@ async function runTunerAccessReview() {
         throw new Error("Playback restarted or remained silent");
     }
     if (live) stopButton.click();
-    testResult.textContent = JSON.stringify({ live, muted: tunerMuteOutput.checked });
+    summary.click();
+    const display = tunerReadingOutput;
+    const show = cents => renderTunerReading({ generation: 1, valid: true, midiNote: 69,
+      cents, frequencyHz: 440 * 2 ** (cents / 1200) });
+    for (const [cents, direction] of [[-50, "flat"], [-5, "flat"], [0, "in tune"], [5, "sharp"], [50, "sharp"]]) {
+      show(cents);
+      if (display.querySelector("strong")?.textContent !== "A4" ||
+          !display.textContent.includes(direction) || display.style.getPropertyValue("--position") !== (50 + cents) + "%" ||
+          display.scrollWidth > display.clientWidth + 1)
+        throw new Error("Tuner scale or note incorrect at " + cents);
+    }
+    renderTunerReading({ generation: 2, valid: false });
+    if (display.querySelector("strong") || display.style.getPropertyValue("--position"))
+      throw new Error("Unstable input retained tuner needle");
+    if (!live) show(params.has("flat") ? -23 : params.has("sharp") ? 18 : 0);
+    testResult.textContent = JSON.stringify({ live, guitarNote, muted: tunerMuteOutput.checked });
     testResult.dataset.status = "passed";
   } catch (error) {
     testResult.dataset.status = "failed";
