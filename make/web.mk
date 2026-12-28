@@ -249,6 +249,10 @@ web-test-rig-enhancer: web-js-check
 web-test-rig-resonant-delay: web-js-check
 	$(PYTHON) scripts/web.py test-rig-resonant-delay
 
+.PHONY: web-test-rig-xeq
+web-test-rig-xeq: web-js-check
+	$(PYTHON) scripts/web.py test-rig-xeq
+
 .PHONY: web-test-rig-fchr
 web-test-rig-fchr: web-js-check
 	$(PYTHON) scripts/web.py test-rig-fchr

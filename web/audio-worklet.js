@@ -6865,6 +6865,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       });
     } else if (message.type === "xr1-global-eq" && this.ready) {
       this.configureXR1GlobalEQ(message.value);
+      if (this.captureControl) this.port.postMessage({ type: "xeq-edit", value: message.value[14],
+        settings: message.value, offset: this.captureOffset });
     } else if (message.type === "xr1-global-output-eq" && this.ready) {
       this.configureXR1GlobalOutputEQ(message.value);
     } else if (message.type === "stadium-seven-band-peq" && this.ready) {

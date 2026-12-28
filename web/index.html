@@ -2733,14 +2733,24 @@
           <p class="hint">The Tone Master Pro Model Guide lists fixed bands at 80, 240, 750, 2,200, and 6,600 Hz, plus overall Gain. Fender does not publish gain ranges/defaults, bandwidth, or filter topology here. These ±12 dB controls and peaking-filter implementation are project-authored, with no Fender settings or sound parity claim.</p>
         </details>
       </div>
-      <div class="effect-parameter-group" aria-label="XR1-inspired Global EQ controls">
-        <h3>Global EQ · project-authored XR1-inspired in-chain EQ</h3>
-        <p class="hint">The XR1 User Manual V1.1.0 (November 2026) documents per-band Assign, Type (Peak/HP/LP/Hi-Shelf/Lo-Shelf), Gain, Freq, Q, and Bypass, plus master Bypass and Reset. It does not publish numeric ranges/defaults, filter topology, or bus-routing details. These project-selected controls use ±12 dB, 20–20,000 Hz (capped at 0.45 × sample rate), Q 0.25–10, and Stereo/Left/Right assignments. This processor occupies one project signal-chain slot; it does not apply across presets or reproduce XR1 output-bus or dry-DI routing. Dry DI is outside its scope.</p>
+      <div id="xeq-editor" class="effect-parameter-group paged-editor" aria-label="XR1-inspired Global EQ controls">
+        <h3>Global EQ · in this chain only</h3>
+        <p id="xeq-status" role="status"></p>
+        <div class="editor-pages" aria-label="EQ bands">
+          <button type="button" aria-controls="xeq-1" aria-pressed="true">B1<span></span></button>
+          <button type="button" aria-controls="xeq-2" aria-pressed="false">B2<span></span></button>
+          <button type="button" aria-controls="xeq-3" aria-pressed="false">B3<span></span></button>
+          <button type="button" aria-controls="xeq-4" aria-pressed="false">B4<span></span></button>
+          <button type="button" aria-controls="xeq-5" aria-pressed="false">B5<span></span></button>
+        </div>
+        <div id="xr1-global-eq-bands"></div>
         <div class="gain-controls">
           <label class="mix-control" for="xr1-global-eq-master-bypass"><span>Master bypass</span><input id="xr1-global-eq-master-bypass" type="checkbox"></label>
-          <button id="xr1-global-eq-reset" type="button">Reset to project defaults</button>
+          <button class="button" id="xr1-global-eq-reset" type="button">Reset all five bands</button>
         </div>
-        <div id="xr1-global-eq-bands" class="gain-controls"></div>
+        <details><summary>How this differs from output EQ</summary>
+        <p class="hint">The XR1 User Manual V1.1.0 (November 2026) documents per-band Assign, Type (Peak/HP/LP/Hi-Shelf/Lo-Shelf), Gain, Freq, Q, and Bypass, plus master Bypass and Reset. It does not publish numeric ranges/defaults, filter topology, or bus-routing details. These project-selected controls use ±12 dB, 20–20,000 Hz (capped at 0.45 × sample rate), Q 0.25–10, and Stereo/Left/Right assignments. This processor occupies one project signal-chain slot; it does not apply across presets or reproduce XR1 output-bus or dry-DI routing. Dry DI is outside its scope.</p>
+        </details>
       </div>
       <div class="effect-parameter-group" aria-label="7-Band Parametric EQ controls">
         <h3>7-Band Parametric EQ · Helix Stadium role reference</h3>

@@ -16366,6 +16366,7 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="109"]') ? "#pdet-editor" :
     row?.querySelector('input[data-effect="111"]') ? "#mutant-editor" :
     row?.querySelector('input[data-effect="112"]') ? "#fchr-editor" :
+    row?.querySelector('input[data-effect="113"]') ? "#xeq-editor" :
     row?.querySelector('input[data-effect="110"]') ? "#heel-editor" :
     row?.querySelector('input[data-effect="103"]') ? "#eq5-editor" :
     row?.querySelector('input[data-effect="66"]') ? "#tentap-editor" :
@@ -16831,6 +16832,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 109) showSlicerPage(document.querySelector("#pdet-editor .editor-pages button"));
   if (effectIndex === 111) showSlicerPage(document.querySelector("#mutant-editor .editor-pages button"));
   if (effectIndex === 112) showSlicerPage(document.querySelector("#fchr-editor .editor-pages button"));
+  if (effectIndex === 113) showSlicerPage(document.querySelector("#xeq-editor .editor-pages button"));
   if (effectIndex === 100) showSlicerPage(document.querySelector("#cir-editor .editor-pages button"));
   if (effectIndex === 66) showSlicerPage(document.querySelector("#tentap-editor .editor-pages button"));
   if (effectIndex === 68) showSlicerPage(document.querySelector("#mega-editor .editor-pages button"));
@@ -18807,7 +18809,7 @@ function buildXR1GlobalEQControls() {
     text.textContent = title;
     const output = document.createElement("output");
     const input = document.createElement("input");
-    input.type = dataName === "gain" ? "range" : "number";
+    input.type = "range";
     input.min = String(min);
     input.max = String(max);
     input.step = String(step);
@@ -18836,28 +18838,35 @@ function buildXR1GlobalEQControls() {
     fieldset.className = "xr1-global-eq-band";
     const legend = document.createElement("legend");
     legend.textContent = `Band ${band + 1}`;
+    fieldset.id = "xeq-" + (band + 1);
+    fieldset.hidden = band !== 0;
     fieldset.append(legend);
     const controlsRow = document.createElement("div");
     controlsRow.className = "gain-controls";
     const assign = selectControl(
-      "Assign · project L/R", assignmentOptions, parameterValues[offset], "assign",
+      "Assign", assignmentOptions, parameterValues[offset], "assign",
     );
     const type = selectControl(
       "Type", typeOptions, parameterValues[offset + 1], "type",
     );
     controlsRow.append(assign.parentElement, type.parentElement);
     const gain = numberControl(
-      "Gain · project ±12 dB", -12, 12, 0.1, parameterValues[offset + 2], "dB", "gain",
+      "Gain", -12, 12, 0.1, parameterValues[offset + 2], "dB", "gain",
     );
     const frequency = numberControl(
-      "Frequency · project 20–20,000 Hz", 20, 20000, 1,
+      "Frequency", 20, 20000, 1,
       parameterValues[offset + 3], "Hz", "frequency",
     );
     const q = numberControl(
-      "Q · project 0.25–10", 0.25, 10, 0.01,
+      "Q", 0.25, 10, 0.001,
       parameterValues[offset + 4], "Q", "q",
     );
     const bypass = bypassControl(parameterValues[offset + 5]);
+    for (const item of [gain, frequency, q]) {
+      item.input.id = fieldset.id + "-" + item.input.dataset.xr1Control;
+      item.input.parentElement.htmlFor = item.input.id;
+      item.output.setAttribute("for", item.input.id);
+    }
     controlsRow.append(gain.input.parentElement, frequency.input.parentElement,
                        q.input.parentElement, bypass.parentElement);
     fieldset.append(controlsRow);
@@ -19042,9 +19051,9 @@ function updateEQ5GraphicOptions(event) {
   }
 }
 
-function updateXR1GlobalEQOptions() {
+function updateXR1GlobalEQOptions(event) {
   const values = [];
-  for (const controls of xr1GlobalEQControls) {
+  for (const [index, controls] of xr1GlobalEQControls.entries()) {
     const bandValues = [
       Number(controls.assign.value),
       Number(controls.type.value),
@@ -19056,11 +19065,27 @@ function updateXR1GlobalEQOptions() {
     values.push(...bandValues);
     controls.gain.output.textContent = `${bandValues[2].toFixed(1)} dB`;
     controls.frequency.output.textContent = `${bandValues[3].toFixed(0)} Hz`;
-    controls.q.output.textContent = `${bandValues[4].toFixed(2)} Q`;
+    controls.q.output.textContent = bandValues[4].toFixed(3);
+    const pass = bandValues[1] === 1 || bandValues[1] === 2;
+    controls.gain.input.parentElement.hidden = pass;
+    const button = document.querySelector('[aria-controls="xeq-' + (index + 1) + '"]');
+    const hz = bandValues[3];
+    button.querySelector("span").textContent = controls.bypass.checked ? "Off" :
+      hz >= 1000 ? Number((hz / 1000).toFixed(1)) + "k" : String(hz);
+    button.setAttribute("aria-label", `Band ${index + 1}, ${hz} Hz, ${controls.bypass.checked ? "bypassed" : controls.type.selectedOptions[0].textContent}`);
+    for (const { input } of [controls.gain, controls.frequency, controls.q]) {
+      const field = activeRigExactValueControls.get(input);
+      if (field) syncActiveRigExactValueEditor(input, field);
+    }
   }
   values.push(Number(xr1GlobalEQMasterBypass?.checked));
+  const count = xr1GlobalEQControls.filter(b => !b.bypass.checked && (
+    ["1", "2"].includes(b.type.value) || Number(b.gain.input.value) !== 0)).length;
+  document.querySelector("#xeq-status").textContent = values[30] ? "Bypassed · all bands" :
+    count ? `${count} of 5 shaping the sound` : "Flat · no filtering";
+  const changed = values.some((value, i) => value !== DEFAULT_PARAMETERS.xr1GlobalEq[i]);
   DEFAULT_PARAMETERS.xr1GlobalEq = values;
-  if (workletNode) {
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "xr1-global-eq", value: values });
   }
 }
@@ -84957,6 +84982,84 @@ async function runFchrRigReview() {
   }
 }
 
+async function runXeqRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const bands = xr1GlobalEQControls;
+    const box = effectsList.querySelector('[data-category="eq"] input[data-effect="113"]');
+    const defaults = [80, 250, 750, 2200, 6600].flatMap(hz => [0, 0, 0, hz, 0.707, 0]).concat(0);
+    const output = DEFAULT_PARAMETERS.xr1GlobalOutputEq.join();
+    if (!box || box.checked || DEFAULT_PARAMETERS.xr1GlobalEq.join() !== defaults.join())
+      throw new Error("XR1 defaults");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="113"]').click();
+    if (!rigEditor.contains(bands[0].assign) || document.activeElement !== bands[0].assign)
+      throw new Error("Missing inline XR1 band focus");
+    const select = (control, value) => {
+      control.value = String(value);
+      control.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const page = n => {
+      const button = rigEditor.querySelector('[aria-controls="xeq-' + n + '"]');
+      button.click();
+      if (button.offsetHeight < 44 || !bands[n - 1].assign.offsetWidth ||
+          rigEditor.scrollWidth > rigEditor.clientWidth + 1) throw new Error("Band layout " + n);
+    };
+    for (let i = 1; i <= 5; i++) {
+      page(i);
+      const band = bands[i - 1];
+      select(band.type, i - 1);
+      if (Boolean(band.gain.input.offsetWidth) !== ![2, 3].includes(i)) throw new Error("Gain visibility");
+      band.bypass.click();
+      if (DEFAULT_PARAMETERS.xr1GlobalEq[i * 6 - 1] !== 1) throw new Error("Band bypass");
+    }
+    xr1GlobalEQMasterBypass.click();
+    if (!document.querySelector("#xeq-status").textContent.includes("Bypassed")) throw new Error("Master status");
+    xr1GlobalEQResetButton.click();
+    if (DEFAULT_PARAMETERS.xr1GlobalEq.join() !== defaults.join() ||
+        DEFAULT_PARAMETERS.xr1GlobalOutputEq.join() !== output) throw new Error("Reset scope");
+    page(3);
+    const review = await startIsolatedRigReview(box);
+    const { live, params, field, enter } = review;
+    const fields = bands.flatMap(band => [band.gain, band.frequency, band.q].map(item => field(item.input)));
+    const b = bands[2];
+    select(b.assign, 1);
+    enter(b.frequency.input, "880");
+    enter(b.q.input, "1.125");
+    const left = live ? waitForWorkletState("xeq-edit", 9) : null;
+    enter(b.gain.input, "9");
+    const metrics = {};
+    if (live) {
+      const { offset } = await left;
+      await waitForCapture(review.counts, offset + 16384);
+      await waitForCapture(review.inputCounts, offset + 16384);
+      let energy = 0;
+      for (let i = offset + 4096; i < offset + 16384; i += 2) {
+        if (review.samples[i + 1] !== review.dry[i + 1]) throw new Error("Right channel changed");
+        energy += (review.samples[i] - review.dry[i]) ** 2;
+      }
+      if (!(energy > 1e-6)) throw new Error("Missing left EQ");
+      metrics.leftRms = Math.sqrt(energy / 6144);
+    }
+    select(b.assign, 0);
+    const applied = live ? waitForWorkletState("xeq-edit", 6) : null;
+    enter(b.gain.input, "6");
+    defaults.splice(14, 3, 6, 880, 1.125);
+    if (DEFAULT_PARAMETERS.xr1GlobalEq.join() !== defaults.join()) throw new Error("Band isolation");
+    await checkRigRepeats(review, applied, metrics, 113, defaults.join());
+    if (live) Object.assign(metrics, { bytes: effectMemory[113], bypass: await checkRigLiveBypass(review, 113) });
+    else if (params.has("hp")) { select(b.type, 1); select(b.assign, 1); }
+    else if (params.has("master")) xr1GlobalEQMasterBypass.click();
+    else if (params.has("reset")) xr1GlobalEQResetButton.click();
+    await finishRigAudioReview(review, applied, defaults.join(), 113, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -90840,6 +90943,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-xeq") {
+  void runXeqRigReview();
 } else if (selftestMode === "rig-fchr") {
   void runFchrRigReview();
 } else if (selftestMode === "rig-mutant") {
