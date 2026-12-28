@@ -19862,7 +19862,8 @@
         "automated": "Chrome active-rig-switch, rig-order and rig-scene-order passed. Minimum 128-frame RMS after return was 0.01589 across eight stereo DI blocks. Same source and Worklet. Restored Clean Boost at +12 dB before Studio Compressor.",
         "visual_review": "320x690, 800x650, 1280x690 showed distinct actions for two bypassed blocks. Enabled count excluded both."
       },
-      "remaining": ["Save current rig still excludes bypassed stages"]
+      "follow_up": "UI-14d18 saves supported bypassed rig blocks. Chrome rig-drive-preset measured maximum error below 7e-8 across two 4096-sample settled windows before and after re-enabling Soft Drive. rig-capture and rig-capture-fir passed.",
+      "remaining": ["Unsupported effects require explicit omission. Host controls, NAM, assignments and scenes remain outside current-rig capture."]
     },
     {
       "name": "Adjacent block navigation — UI-14c164",

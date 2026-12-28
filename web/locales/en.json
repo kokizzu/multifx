@@ -134,7 +134,7 @@
     "rig.capture.extras": "Delay repeat filters and global mix",
     "rig.capture.accept": "Save without these items",
     "rig.capture.save": "Save new rig preset",
-    "rig.capture.help": "Includes enabled supported stages and output DSP. Host controls, bypassed blocks, NAM, delay sync, scenes and assignments stay out. Your loaded copy stays open.",
+    "rig.capture.help": "Saves supported blocks, including bypassed ones, and output DSP. Host controls, NAM, delay sync, scenes and assignments stay out. Your loaded copy stays open.",
     "rig.capture.fir": "Include staged Three-Band Drive cabinet IR ({taps} taps, {rate} Hz). Preset exports will contain the IR data.",
     "rig.capture.empty": "Enable a supported effect first.",
     "rig.capture.busy": "Finish the current edit before saving.",

@@ -14757,6 +14757,9 @@ function setToneTiltUi(gainDb, post = false) {
 
 function commitBrowserPresetState(state) {
   bypassedRigBlocks.clear();
+  for (const index of state.stageOrder) {
+    if (!state.enabled[index]) bypassedRigBlocks.add(index);
+  }
   browserPresetAppliedStageOrder = state.stageOrder.slice();
   rigSignalOrder = activeRigSignalOrder(browserPresetAppliedStageOrder);
   const boxes = [...document.querySelectorAll("[data-effect]")];
@@ -17354,6 +17357,7 @@ let savingRig = false;
 let rigSaveSignature = "";
 
 function captureRigPreset(name, indices) {
+  const enabled = enabledEffects();
   const { parametersByEffect, outputDsp } = browserPresetEditableSnapshot(true);
   const stages = indices.map(index => {
     const effect = rigPresetIds.get(index);
@@ -17368,7 +17372,7 @@ function captureRigPreset(name, indices) {
     if (fir) values.custom_cabinet_ir_enabled = threeBandDriveCabinetIREnabled;
     else if (effect === THREE_BAND_DRIVE_SCENE_EFFECT_ID) delete values.custom_cabinet_ir_enabled;
     return {
-      id: "stage." + effect, effect_id: effect, enabled: true,
+      id: "stage." + effect, effect_id: effect, enabled: enabled[index],
       effect_version: fir || ["mono-guitar-synth", "multiband-compressor", "delay"].includes(effect) ? 2 : 1,
       ...(fir ? {
         cabinet_fir_coefficients: Array.from(fir.coefficients),
@@ -17391,11 +17395,15 @@ function captureRigPreset(name, indices) {
 function updateRigSave() {
   if (!rigSave.open) return [];
   const enabled = enabledEffects();
-  const active = rigSignalOrder.filter(id => enabled[id] && !BROWSER_PRESET_HOST_CONTROL_INDICES.has(id));
-  const included = active.filter(id => rigPresetIds.has(id));
-  const title = id => effectsList.querySelector('[data-effect="' + id + '"]')
-    .closest(".effect-row").querySelector(".effect-name").textContent.split(" · ")[0].trim();
-  const excluded = active.filter(id => !rigPresetIds.has(id)).map(title);
+  const candidates = rigSignalOrder.filter(id => (enabled[id] || bypassedRigBlocks.has(id)) &&
+    !BROWSER_PRESET_HOST_CONTROL_INDICES.has(id));
+  const included = candidates.filter(id => rigPresetIds.has(id));
+  const title = id => {
+    const name = effectsList.querySelector('[data-effect="' + id + '"]')
+      .closest(".effect-row").querySelector(".effect-name").textContent.split(" · ")[0].trim();
+    return enabled[id] ? name : name + " (" + appLocaleCatalog.get("rig.active.bypassed") + ")";
+  };
+  const excluded = candidates.filter(id => !rigPresetIds.has(id)).map(title);
   namSlotStates.forEach((slot, i) => {
     if (slot.desiredEnabled) excluded.push("NAM " + (i + 1));
   });
@@ -17417,18 +17425,25 @@ function updateRigSave() {
       "rig.capture.fir", { taps: fir.coefficients.length, rate: fir.sampleRateHz });
     if (!rigSaveFir.checked) excluded.push("Three-Band Drive · IR");
   }
-  const signature = JSON.stringify([active, excluded]);
+  const signature = JSON.stringify([candidates.map(id => [id, enabled[id]]), excluded]);
   if (signature !== rigSaveSignature) {
     rigSaveSignature = signature;
     rigSaveAccept.checked = false;
     setUnlocalizedStatus(rigSaveStatus, "");
   }
-  document.getElementById("rig-save-included").textContent = included.length
-    ? included.map(title).join(" → ") : appLocaleCatalog.get("rig.capture.empty");
+  const summary = document.getElementById("rig-save-included");
+  summary.replaceChildren();
+  if (!included.length) summary.textContent = appLocaleCatalog.get("rig.capture.empty");
+  for (const id of included) {
+    if (summary.childElementCount) summary.append(" → ");
+    const stage = document.createElement("span");
+    stage.textContent = title(id);
+    summary.append(stage);
+  }
   document.getElementById("rig-save-excluded").textContent = excluded.join(", ");
   document.getElementById("rig-save-warning").hidden = !excluded.length;
   document.getElementById("rig-drive-scene").hidden =
-    !included.some(id => Object.hasOwn(DRIVE_KEYS, rigPresetIds.get(id)));
+    !included.some(id => enabled[id] && Object.hasOwn(DRIVE_KEYS, rigPresetIds.get(id)));
   rigSaveAccept.parentElement.hidden = !excluded.length || !included.length;
   const busy = rigChangeBusy || Boolean(rigChangePreview) || sceneRecallBusy;
   if (busy) setLocalizedStatus(rigSaveStatus, appLocaleCatalog, "rig.capture.busy");
@@ -89598,6 +89613,11 @@ async function runDrivePresetReview() {
     if (updateRigSave().join() !== "10,11,12,13,14" || rigSaveButton.disabled ||
         !document.getElementById("rig-save-warning").hidden)
       throw new Error("Incomplete drive capture");
+    activeRigEffects.querySelector('[data-bypass-effect="14"]').click();
+    const resumeSoftDrive = () => rigBypassedList.querySelector('[data-resume-block="14"]');
+    if (updateRigSave().join() !== "10,11,12,13,14" || rigSaveButton.disabled ||
+        !document.getElementById("rig-save-included").textContent.includes("Soft drive (Bypassed)"))
+      throw new Error("Save dropped the bypassed Soft Drive");
     document.getElementById("rig-save-name").value = "Five drives";
     rigSaveButton.click();
     for (let n = 0; n < 300 && savingRig; n++)
@@ -89622,6 +89642,9 @@ async function runDrivePresetReview() {
       throw new Error("Drive missing from diagnostic summary");
     const { buildPortablePresetShare, parsePortablePresetShare } = await import("./preset_share.js");
     const portable = parsePortablePresetShare(buildPortablePresetShare(preset).text);
+    if (portable.stages[4].enabled !== false || preset.stages[4].enabled !== false)
+      throw new Error("Bypass lost in storage or portable share");
+    resumeSoftDrive().click();
     const withScene = structuredClone(preset);
     withScene.scenes.push({ id: "lead", name: "Lead", overrides: [{
       stage_id: preset.stages[0].id, enabled: true,
@@ -89658,9 +89681,11 @@ async function runDrivePresetReview() {
       throw new Error("Drive preset recall failed " + browserPresetStatus.textContent);
     for (const [control, value] of settings)
       if (Number(control.value) !== value) throw new Error("Lost drive setting " + control.id);
+    if (!resumeSoftDrive() || enabledEffects()[14] || updateRigSave().join() !== "10,11,12,13,14")
+      throw new Error("Recall did not restore the bypassed stage");
     let error = 0;
-    if (review.live) {
-      const offset = result.captureSampleCount;
+    const verifyOutput = async (offset, softEnabled) => {
+      if (!review.live) return;
       await waitForCapture(review.counts, offset + 8192);
       await waitForCapture(review.inputCounts, offset + 8192);
       let peak = 0;
@@ -89669,13 +89694,19 @@ async function runDrivePresetReview() {
         const x = dry * 4;
         const clip = Math.abs(x) >= 3 ? Math.sign(x) : x * (27 + x*x) / (27 + 9*x*x);
         const trimmed = (dry + (clip - dry) * 0.62) * 10 ** (-13.5 / 20);
-        const expected = Math.tanh(trimmed * 5.5) / Math.tanh(5.5);
+        const expected = softEnabled ? Math.tanh(trimmed * 5.5) / Math.tanh(5.5) : trimmed;
         error = Math.max(error, Math.abs(review.samples[i] - expected));
         peak = Math.max(peak, Math.abs(expected));
       }
       if (!(error < 1e-5 && peak > 1e-4) || review.node !== workletNode || review.source !== activeSource)
         throw new Error("Drive preset audio mismatch " + error);
-    }
+    };
+    await verifyOutput(result.captureSampleCount, false);
+    resumeSoftDrive().click();
+    await verifyOutput(Atomics.load(review.counts, 0), true);
+    if (resumeSoftDrive() || !enabledEffects()[14] || DEFAULT_PARAMETERS.drive !== 5.5)
+      throw new Error("Re-enabled drive lost its preset control");
+    if (!review.live) activeRigEffects.querySelector('[data-bypass-effect="14"]').click();
     edit(overdriveMix, 0.48);
     if (rigSaveStatus.dataset.localeMessageKey === "rig.capture.saved")
       throw new Error("Saved confirmation outlasted mix edit");
@@ -89789,6 +89820,25 @@ async function runCaptureRigReview() {
     toggle(15);
     toggle(15);
     if (check.checked || !save.disabled) throw new Error("Stale partial save approval");
+    check.click();
+    const bypass = id => activeRigEffects.querySelector('[data-bypass-effect="' + id + '"]').click();
+    const enable = id => rigBypassedList.querySelector('[data-resume-block="' + id + '"]').click();
+    bypass(15);
+    if (check.checked || !save.disabled ||
+        !document.getElementById("rig-save-excluded").textContent.includes("Tremolo (Bypassed)"))
+      throw new Error("Unsupported bypass was silently dropped");
+    enable(15);
+    check.click();
+    bypass(9);
+    if (check.checked || !save.disabled) throw new Error("Bypass retained stale approval");
+    bypass(6);
+    const off = captureRigPreset("Standby", updateRigSave());
+    if (off.stages.map(stage => stage.effect_id).join() !== "clean-boost,compressor" ||
+        off.stages.some(stage => stage.enabled) ||
+        off.stages[0].parameters.find(p => p.id === "gain_db")?.value !== 8)
+      throw new Error("All-bypassed rig lost order, gain or bypass");
+    enable(6);
+    enable(9);
     check.click();
     const review = await startRigAudioReview();
     if (review.live) {

@@ -462,6 +462,7 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 }
 .active-rig-block-name { min-width: 0; overflow-wrap: anywhere; font-size: 0.8rem; font-weight: 680; }
 .active-rig-empty { margin: 0; color: #8999ac; font-size: 0.74rem; }
+#rig-save-included span { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
 #rig-bypassed { margin-top: 12px; }
 #rig-bypassed h4 { margin: 0 0 6px; font-size: .8rem; color: #b6c4d5; }
 #rig-bypassed-list { display: flex; flex-wrap: wrap; gap: 6px; }
