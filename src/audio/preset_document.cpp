@@ -1237,6 +1237,7 @@ bool is_numeric_stage(std::string_view id) {
            id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive" ||
            id == "three-band-parametric-eq" || id == "am-ring-mod" ||
            id == "auto-swell" ||
+           id == "note-generator" ||
            id == "pitch-arpeggiator" ||
            id == "diatonic-harmonizer" ||
            id == "four-band-resonator" ||
@@ -1286,6 +1287,20 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
         }
         return false;
     };
+    if (id == "note-generator") {
+        if (count != 14U || !control("voice_count", 1, 3, 1) ||
+            !control("output_level", 0, 1, 0.01))
+            return fail(error, "invalid note generator controls");
+        for (unsigned i = 1; i <= 3; ++i) {
+            const auto prefix = "voice_" + std::to_string(i) + "_";
+            if (!control(prefix + "waveform", 0, 3, 1) ||
+                !control(prefix + "note_number", 0, 127, 1) ||
+                !control(prefix + "octave", -2, 2, 1) ||
+                !control(prefix + "level", 0, 1, 0.01))
+                return fail(error, "invalid note generator oscillator");
+        }
+        return true;
+    }
     if (id == "pitch-arpeggiator") {
         if (count != 31U ||
             !control("run", 0, 1, 1) ||

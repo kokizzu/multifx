@@ -2962,14 +2962,11 @@ class TabletFxProcessor extends AudioWorkletProcessor {
   }
 
   configureNoteGenerator(values) {
-    if (!this.module || !this.chain || !Array.isArray(values) || values.length !== 14) {
-      return;
-    }
-    const pointer = this.module._malloc(values.length * Float32Array.BYTES_PER_ELEMENT);
-    if (!pointer) return;
-    this.module.HEAPF32.set(values, pointer >>> 2);
-    this.module._tf_chain_set_note_generator(this.chain, pointer, values.length);
-    this.module._free(pointer);
+    if (!this.module || !this.chain || !this.inputIndex || !Array.isArray(values) || values.length !== 14)
+      return false;
+    // The setter copies before the next render refills the input buffer.
+    this.module.HEAPF32.set(values, this.inputIndex);
+    this.module._tf_chain_set_note_generator(this.chain, this.inputIndex * 4, values.length);
     return true;
   }
 
@@ -4567,6 +4564,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           this.enabled[tremoloIndex] = requested[tremoloIndex];
           changedCount++;
         }
+        if (numeric.noteGenerator) this.configureNoteGenerator(numeric.noteGenerator);
         if (numeric.pitchArpeggiator) this.configurePitchArpeggiator(numeric.pitchArpeggiator);
         if (numeric.diatonicHarmonizer) {
           this.configureDiatonicCustomScale(numeric.diatonicHarmonizerCustomScale);

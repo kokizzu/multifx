@@ -7,6 +7,7 @@
 #include "tabletfx/effects/grunt_boost.hpp"
 #include "tabletfx/effects/multiband_compressor.hpp"
 #include "tabletfx/effects.hpp"
+#include "tabletfx/effects/note_generator.hpp"
 #include "tabletfx/effects/pitch_arpeggiator.hpp"
 #include "tabletfx/effects/diatonic_harmonizer.hpp"
 #include "tabletfx/effects/four_band_resonator.hpp"
@@ -449,6 +450,24 @@ void test_drive_presets() {
         number("cutoff_hz", 317), tabletfx::HighPassFilter(48000, 2, 317));
     check_drive_preset(stage("stage.drive", "low-pass", false, {number("cutoff_hz", 12000)}),
         number("cutoff_hz", 1357), tabletfx::LowPassFilter(48000, 2, 1357));
+    const auto generator = stage("stage.drive", "note-generator", false, {
+        number("voice_count", 2), number("output_level", 0.4),
+        number("voice_1_waveform", 0), number("voice_1_note_number", 57),
+        number("voice_1_octave", 1), number("voice_1_level", 0.5),
+        number("voice_2_waveform", 1), number("voice_2_note_number", 47),
+        number("voice_2_octave", 1), number("voice_2_level", 0.4),
+        number("voice_3_waveform", 3), number("voice_3_note_number", 52),
+        number("voice_3_octave", 0), number("voice_3_level", 0.25)});
+    for (unsigned voices : {1U, 3U}) {
+        tabletfx::effects::NoteGeneratorParameters p;
+        p.voice_count = static_cast<std::uint8_t>(voices);
+        p.output_level = 0.4F;
+        using Wave = tabletfx::effects::NoteGeneratorWaveform;
+        p.voices[0] = {Wave::Sine, 57, 1, 0.5F};
+        p.voices[1] = {Wave::Triangle, 47, 1, 0.4F};
+        p.voices[2] = {Wave::Square, 52, 0, 0.25F};
+        check_drive_preset(generator, number("voice_count", voices), tabletfx::effects::NoteGenerator(48000, p));
+    }
     auto arp_stage = stage("stage.drive", "pitch-arpeggiator", false, {
         number("run", 1), number("mix", 0.65), number("output_level", 0.9),
         number("key", 7), number("scale", 2), number("steps", 4), number("repeats", 0),

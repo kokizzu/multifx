@@ -26,6 +26,7 @@ export const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
   "fet-compressor": 24,
   "guitar-graphic-eq": 25,
   "bass-graphic-eq": 26,
+  "note-generator": 53,
   "pitch-arpeggiator": 51,
   "diatonic-harmonizer": 50,
   "four-band-resonator": 49,
@@ -74,6 +75,7 @@ export const NUMERIC_KEYS = Object.freeze({
   "treble-booster": "trebleBooster",
   wah: "wah",
   "bass-graphic-eq": "bassGraphicEQ",
+  "note-generator": "noteGenerator",
   "pitch-arpeggiator": "pitchArpeggiator",
   "diatonic-harmonizer": "diatonicHarmonizer",
   "four-band-resonator": "fourBandResonator",
@@ -111,6 +113,22 @@ export const NUMERIC_KEYS = Object.freeze({
 // Insertion order is the control and WASM setter order.
 const fiveBandShapes = [[0, 1, 3, 5, 6], [0, 1, 5, 6], [0, 5], [0, 2, 5, 7], [0, 2, 4, 5, 7]];
 export const NUMERIC_SCHEMAS = Object.freeze({
+  "note-generator": {
+    voice_count: { ...numeric(1, 3, 3), step: 1 },
+    voice_1_waveform: { ...numeric(0, 3, 0), step: 1 },
+    voice_1_note_number: { ...numeric(0, 127, 40), step: 1 },
+    voice_1_octave: { ...numeric(-2, 2, 0), step: 1 },
+    voice_1_level: { ...numeric(0, 1, 0.45), step: 0.01 },
+    voice_2_waveform: { ...numeric(0, 3, 1), step: 1 },
+    voice_2_note_number: { ...numeric(0, 127, 47), step: 1 },
+    voice_2_octave: { ...numeric(-2, 2, 1), step: 1 },
+    voice_2_level: { ...numeric(0, 1, 0.3), step: 0.01 },
+    voice_3_waveform: { ...numeric(0, 3, 2), step: 1 },
+    voice_3_note_number: { ...numeric(0, 127, 52), step: 1 },
+    voice_3_octave: { ...numeric(-2, 2, 0), step: 1 },
+    voice_3_level: { ...numeric(0, 1, 0.25), step: 0.01 },
+    output_level: { ...numeric(0, 1, 0.6), step: 0.01 },
+  },
   "pitch-arpeggiator": {
     run: { ...numeric(0, 1, 1), step: 1 },
     mix: { ...numeric(0, 1, 1), step: 0.01 },
@@ -580,7 +598,7 @@ export function validNumericStage(id, values) {
   if (!Object.hasOwn(NUMERIC_SCHEMAS, id) || !values ||
       typeof values !== "object" || Array.isArray(values)) return false;
   const schema = NUMERIC_SCHEMAS[id];
-  if (["phaser", "tremolo", "wah", "pitch-arpeggiator", "diatonic-harmonizer", "four-band-resonator", "triple-double-chorus", "dimension-chorus", "formant-filter", "sweep-delay", "filtered-delay", "modulated-delay", "ducking-delay", "reverse-delay", "step-filter", "rhythmic-slicer", "ring-mod", "rotary-speaker", "harmonic-resonator", "bit-crusher", "notch-filter", "five-band-parametric-eq", "bass-graphic-eq", "high-pass", "low-pass", "auto-swell", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor"].includes(id)) {
+  if (["phaser", "tremolo", "wah", "note-generator", "pitch-arpeggiator", "diatonic-harmonizer", "four-band-resonator", "triple-double-chorus", "dimension-chorus", "formant-filter", "sweep-delay", "filtered-delay", "modulated-delay", "ducking-delay", "reverse-delay", "step-filter", "rhythmic-slicer", "ring-mod", "rotary-speaker", "harmonic-resonator", "bit-crusher", "notch-filter", "five-band-parametric-eq", "bass-graphic-eq", "high-pass", "low-pass", "auto-swell", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor"].includes(id)) {
     for (const [key, spec] of Object.entries(schema)) {
       if (!Number.isFinite(values[key])) return false;
       const ticks = (values[key] - spec.minimum) / spec.step;

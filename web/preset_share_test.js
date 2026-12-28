@@ -498,7 +498,16 @@ function delayRig() {
       step_9: 0, step_10: 0, step_11: 0, step_12: 0, step_13: 0, step_14: 0, step_15: 0, step_16: -24,
     }).map(([id, value]) => ({ id, type: "number", value })),
   };
-  rig.stages = [filtered, sweep, formant, dimension, triple, resonator, harmony, arp];
+  const tone = {
+    id: "stage.tone", effect_id: "note-generator", effect_version: 1, enabled: false,
+    parameters: Object.entries({
+      voice_count: 1, output_level: 0.4,
+      voice_1_waveform: 0, voice_1_note_number: 57, voice_1_octave: 1, voice_1_level: 0.5,
+      voice_2_waveform: 1, voice_2_note_number: 47, voice_2_octave: 1, voice_2_level: 0.4,
+      voice_3_waveform: 3, voice_3_note_number: 52, voice_3_octave: 0, voice_3_level: 0.25,
+    }).map(([id, value]) => ({ id, type: "number", value })),
+  };
+  rig.stages = [filtered, sweep, formant, dimension, triple, resonator, harmony, arp, tone];
   rig.scenes[0].overrides = [
     { stage_id: filtered.id, enabled: true, parameters: [{ id: "high_cut_hz", type: "number", value: 3200 }] },
     { stage_id: sweep.id, enabled: true, parameters: [{ id: "sweep_rate_mode", type: "number", value: 0 }] },
@@ -508,6 +517,7 @@ function delayRig() {
     { stage_id: resonator.id, enabled: true, parameters: [{ id: "mode", type: "number", value: 1 }] },
     { stage_id: harmony.id, enabled: true, parameters: [{ id: "note_6", type: "number", value: 11 }] },
     { stage_id: arp.id, enabled: true, parameters: [{ id: "steps", type: "number", value: 16 }] },
+    { stage_id: tone.id, enabled: true, parameters: [{ id: "voice_count", type: "number", value: 3 }] },
   ];
   return rig;
 }
@@ -788,6 +798,9 @@ async function run() {
       delays.scenes[0].overrides[6].parameters[0].value === 11, "Lost harmony custom note or scene");
     assert(delays.stages[7].parameters.find(p => p.id === "step_16").value === -24 &&
       delays.scenes[0].overrides[7].parameters[0].value === 16, "Lost dormant arp bank or scene length");
+    assert(!delays.stages[8].enabled && delays.stages[8].parameters.find(p => p.id === "voice_3_waveform").value === 3 &&
+      delays.scenes[0].overrides[8].enabled && delays.scenes[0].overrides[8].parameters[0].value === 3,
+      "Lost bypassed oscillator settings or three-voice scene");
     const dynamics = dynamicsRig();
     const gateShare = parsePortablePresetShare(buildPortablePresetShare(dynamics).text);
     assert(gateShare.stages[0].effect_id === "low-pass" &&

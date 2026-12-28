@@ -6,6 +6,19 @@ import {
   canApplyPresetProcessOrder, numericStageControls,
 } from "./preset_process_order.mjs";
 
+test("Note Generator keeps muted oscillators and limits shares to the three-voice editor", () => {
+  const id = "note-generator";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 53);
+  const defaults = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS[id]).map(([k, v]) => [k, v.defaultValue]));
+  const values = { ...defaults, voice_count: 1, voice_3_waveform: 3, voice_3_note_number: 127, voice_3_octave: -2 };
+  assert.ok(validNumericStage(id, values));
+  assert.deepEqual(numericStageControls({ [id]: values }).noteGenerator,
+    [1, 0, 40, 0, 0.45, 1, 47, 1, 0.3, 3, 127, -2, 0.25, 0.6]);
+  for (const edit of [{ voice_count: 4 }, { voice_1_note_number: 40.5 }, { voice_2_waveform: 4 },
+      { voice_3_octave: 3 }, { output_level: 1.01 }, { voice_2_level: 0.125 }])
+    assert.ok(!validNumericStage(id, { ...values, ...edit }));
+});
+
 test("Pitch Arpeggiator preserves inactive banks and manual timing under sync", () => {
   const id = "pitch-arpeggiator";
   assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 51);

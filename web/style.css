@@ -1091,6 +1091,7 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 #note-editor [id^="note-pitch-"] { color: #8fe2cb; margin: 0 0 10px; }
 #note-editor .editor-pages button:disabled { opacity: 1; color: #94a1b2; background: #121923; border: 1px dashed #47596d; }
 #note-mix .hint { margin-bottom: 10px; }
+#preset-tone-warning { grid-column: 1 / -1; color: #ffce82; }
 #note-warning { color: #ffce82; margin-top: 10px; }
 :is(#arp-steps, #mono-steps) .hint { margin-bottom: 10px; }
 :is(#arp-time, #mono-arp, #shimmer-mix, #ofuzz-editor, #tape-time, #tape-mix, #tzf-clock, #tzf-curve, #merc-drive, #cloud-mix, #celestial-mix, #convolution-mix) label:has(input[type="checkbox"]) { grid-template-columns: 1fr auto 44px; min-height: 44px; align-items: center; cursor: pointer; }

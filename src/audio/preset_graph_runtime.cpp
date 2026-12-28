@@ -2,6 +2,7 @@
 
 #include "tabletfx/audio/input_calibration_profile.hpp"
 #include "tabletfx/effects.hpp"
+#include "tabletfx/effects/note_generator.hpp"
 #include "tabletfx/effects/pitch_arpeggiator.hpp"
 #include "tabletfx/effects/diatonic_harmonizer.hpp"
 #include "tabletfx/effects/four_band_resonator.hpp"
@@ -1420,6 +1421,27 @@ struct PresetGraphRuntime::Impl final {
                     !parameter_value(stage, "level_db", 0, -24, 12, am.level_db, error))
                     return nullptr;
                 effect = std::make_unique<effects::AmRingMod>(sample_rate_hz, channels, am);
+            } else if (stage.effect_id == "note-generator") {
+                effects::NoteGeneratorParameters p;
+                float voices;
+                if (!parameter_value(stage, "voice_count", 3, 1, 3, voices, error) ||
+                    !parameter_value(stage, "output_level", 0.6, 0, 1, p.output_level, error))
+                    return nullptr;
+                p.voice_count = static_cast<std::uint8_t>(voices);
+                for (std::size_t i = 0; i < 3; ++i) {
+                    const auto prefix = "voice_" + std::to_string(i + 1) + "_";
+                    float waveform, note, octave;
+                    auto& voice = p.voices[i];
+                    if (!parameter_value(stage, prefix + "waveform", 0, 0, 3, waveform, error) ||
+                        !parameter_value(stage, prefix + "note_number", 60, 0, 127, note, error) ||
+                        !parameter_value(stage, prefix + "octave", 0, -2, 2, octave, error) ||
+                        !parameter_value(stage, prefix + "level", 0, 0, 1, voice.level, error))
+                        return nullptr;
+                    voice.waveform = static_cast<effects::NoteGeneratorWaveform>(static_cast<unsigned>(waveform));
+                    voice.note_number = static_cast<int>(note);
+                    voice.octave = static_cast<int>(octave);
+                }
+                effect = std::make_unique<effects::NoteGenerator>(sample_rate_hz, p);
             } else if (stage.effect_id == "pitch-arpeggiator") {
                 effects::PitchArpeggiatorParameters p;
                 float run, key, scale, steps, repeats, step_division, amplitude_shape, pan_shape;

@@ -4165,6 +4165,10 @@ browser/native comparisons; and `make windows-cross-build` compiled all 87
 MinGW targets. Listening and physical device checks remain manual. No Line 6 or
 Z.Vex algorithm, settings, or sound parity is claimed.
 
+## Note Generator preset recall (UI-14d64)
+
+Chrome measured 440 Hz before and after recall, RMS 0.14142 and zero bypass error. Removing the generator restored guitar. The unchanged oscillator needs no pitch detection or extra buffering. The 160-byte block measured below browser timer resolution over 376 callbacks. Keep UI-14c65's 0.10% mean and 37.5% peak as a timing reference. This does not measure device latency.
+
 ## Pitch Arpeggiator preset recall (UI-14d63)
 
 At 48 kHz stereo and 128 frames, a switch into the waiting state at 0 dBFS

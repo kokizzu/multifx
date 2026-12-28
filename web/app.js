@@ -14092,6 +14092,10 @@ function redoBrowserPresetCopyEdit() {
 }
 
 function renderBrowserPresetScenes(documentValue) {
+  const warning = document.getElementById("preset-tone-warning");
+  warning.hidden = !documentValue.stages.some(stage => stage.effect_id === "note-generator");
+  if (warning.hidden) browserPresetApplyButton.removeAttribute("aria-describedby");
+  else browserPresetApplyButton.setAttribute("aria-describedby", warning.id);
   browserPresetScene.replaceChildren();
   const baseOption = document.createElement("option");
   baseOption.value = "";
@@ -14810,6 +14814,10 @@ function commitBrowserPresetState(state) {
       if (field) syncActiveRigExactValueEditor(control, field);
     });
     update(false);
+  }
+  if (numeric.noteGenerator) {
+    noteGeneratorControls.forEach((control, i) => { control.value = String(numeric.noteGenerator[i]); });
+    updateNoteGenerator(false);
   }
   if (numeric.pitchArpeggiator) {
     pitchArpeggiatorControls.forEach((control, i) => {
@@ -28678,7 +28686,7 @@ function updateNoteGenerator(event) {
   outputLevel.parentElement.querySelector("output").value =
     `${Math.round(values[13] * 100)}%`;
   document.querySelector("#note-warning").hidden = total * values[13] <= 1 + 1e-9;
-  if (workletNode && (changed || !event)) {
+  if (event !== false && workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "note-generator", value: values });
   }
 }
@@ -92446,8 +92454,56 @@ async function runNoteRigReview() {
       const hz = crossings * audioContext.sampleRate / 24000;
       const rms = Math.sqrt(energy / 24000);
       if (!(Math.abs(hz - 440) <= 2 && Math.abs(rms - 0.2 * Math.SQRT1_2) < 0.001)) throw new Error("Tone mismatch " + hz + "/" + rms);
+      rigSave.open = true;
+      const ids = updateRigSave();
+      rigSave.open = false;
+      if (ids.join() !== "53") throw new Error("Generator missing from Save rig.");
+      const single = captureRigPreset("Single A4", ids);
+      const thru = captureRigPreset("Guitar only", [3]);
+      choose(0, 3);
+      enter(c[13], "20");
+      const trio = captureRigPreset("Three oscillators", ids);
+      const trioValues = DEFAULT_PARAMETERS.noteGenerator.join();
+      const recall = async doc => {
+        stageBrowserPresetDocument(doc, "", true);
+        if (document.getElementById("preset-tone-warning").hidden !== (doc === thru))
+          throw new Error("Incorrect generator warning before Apply.");
+        const result = await applyBrowserPresetSelection();
+        const start = result?.captureSampleCount;
+        if (!result?.accepted || !Number.isInteger(start) || start < 2048 || start % 256)
+          throw new Error("Failed tone recall for " + doc.name);
+        if (doc !== thru) {
+          const solo = doc === single;
+          if (DEFAULT_PARAMETERS.noteGenerator.join() !== (solo ? expected : trioValues) ||
+              generatorTabs[3].disabled !== solo || !generatorLinks[2].textContent.includes("Square"))
+            throw new Error("Lost oscillator settings on " + doc.name);
+          await checkFilterRecallAudio(review, start);
+        }
+        return start;
+      };
+      await recall(single);
       const error = await checkRigLiveBypass(review, 53);
-      Object.assign(metrics, { hz, rms, error });
+      await recall(trio);
+      const restored = await recall(single);
+      await waitForCapture(counts, restored + 28672);
+      let cycles = 0, power = 0;
+      for (let i = restored + 4096; i < restored + 28096; i += 2) {
+        if (samples[i] !== samples[i + 1]) throw new Error("Input leaked after tone recall.");
+        if (samples[i - 2] < 0 && samples[i] >= 0) cycles++;
+        power += samples[i] ** 2;
+      }
+      if (Math.abs(cycles * audioContext.sampleRate / 12000 - 440) > 4 ||
+          Math.abs(Math.sqrt(power / 12000) - rms) > 0.001) throw new Error("Incorrect recalled A4.");
+      const dryStart = await recall(thru);
+      await waitForCapture(counts, dryStart + 8192);
+      await waitForCapture(review.inputCounts, dryStart + 8192);
+      let dryPower = 0;
+      for (let i = dryStart + 4096; i < dryStart + 8192; ++i) {
+        dryPower += dry[i] ** 2;
+        if (Math.abs(samples[i] - dry[i]) > 1e-6) throw new Error("Generated tone leaked into next rig.");
+      }
+      if (!(dryPower > 0)) throw new Error("Missing guitar after generator removal.");
+      Object.assign(metrics, { hz, rms, error, recalledHz: cycles * audioContext.sampleRate / 12000 });
     } else if (params.has("voice")) page("1");
     else if (params.has("all") || params.has("warning")) {
       choose(0, 3);
@@ -92458,6 +92514,22 @@ async function runNoteRigReview() {
         enter(c[13], "100");
         if (document.querySelector("#note-warning").hidden) throw new Error("Missing summed level warning.");
       }
+    }
+    if (!live && params.has("preview")) {
+      stageBrowserPresetDocument(captureRigPreset("Single A4", [53]), "", true);
+      const warning = document.getElementById("preset-tone-warning");
+      if (!warning.offsetHeight || browserPresetApplyButton.getAttribute("aria-describedby") !== warning.id)
+        throw new Error("Missing generator guidance before Apply.");
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      document.querySelector('.workspace-nav a[href="#browser-preset-title"]').click();
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      browserPresetApplyButton.focus({ preventScroll: true });
+      warning.scrollIntoView({ block: "center", behavior: "instant" });
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const bounds = warning.getBoundingClientRect();
+      if (bounds.top < document.querySelector(".workspace-nav").getBoundingClientRect().bottom ||
+          browserPresetApplyButton.getBoundingClientRect().bottom > innerHeight || bounds.right > innerWidth)
+        throw new Error("Generator warning and Apply must be readable together.");
     }
     await finishRigAudioReview(review, applied, expected, 53, fields, true);
     if (live) testResult.textContent = JSON.stringify(metrics);

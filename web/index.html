@@ -741,6 +741,7 @@
           <button id="browser-preset-redo" class="button" type="button" disabled aria-describedby="browser-preset-edit-state" data-locale-key="preset.history.redo">Redo copy edit</button>
           <button id="browser-preset-reset" class="button" type="button" disabled aria-describedby="browser-preset-edit-state" data-locale-key="preset.reset.button">Reset loaded copy</button>
           <output id="browser-preset-edit-state" class="browser-preset-edit-state" role="status" aria-live="polite" data-locale-key="preset.reset.noPreset">No preset copy loaded.</output>
+          <p id="preset-tone-warning" class="hint" role="status" hidden>This preset contains Note Generator. When enabled, it replaces the input and can play a continuous tone even with silent input. Check the output level before applying.</p>
           <button id="browser-preset-apply" class="button button-primary" type="button" disabled data-locale-key="preset.import.apply">Apply preset</button>
           <output id="browser-preset-status" role="status" aria-live="polite" data-locale-key="preset.import.initialStatus">Choose a local Multifx preset JSON file.</output>
         </div>
@@ -5297,10 +5298,10 @@
       <div class="effect-parameter-group paged-editor" id="note-editor" aria-label="Note Generator controls">
         <h3>Note Generator · replaces input</h3>
         <div class="editor-pages" role="group" aria-label="Generator controls">
-          <button type="button" aria-controls="note-mix" aria-pressed="true">Mix</button>
-          <button type="button" aria-controls="note-1" aria-pressed="false">Osc 1</button>
-          <button type="button" aria-controls="note-2" aria-pressed="false">Osc 2</button>
-          <button type="button" aria-controls="note-3" aria-pressed="false">Osc 3</button>
+          <button type="button" class="button" aria-controls="note-mix" aria-pressed="true">Mix</button>
+          <button type="button" class="button" aria-controls="note-1" aria-pressed="false">Osc 1</button>
+          <button type="button" class="button" aria-controls="note-2" aria-pressed="false">Osc 2</button>
+          <button type="button" class="button" aria-controls="note-3" aria-pressed="false">Osc 3</button>
         </div>
         <div id="note-mix">
           <div class="gain-controls">
