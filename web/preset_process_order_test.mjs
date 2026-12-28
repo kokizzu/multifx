@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  activeRigSignalOrder,
+  activeRigSignalOrder, moveRigBlock, rigProcessOrder,
   buildPresetProcessOrder,
   canApplyPresetProcessOrder,
 } from "./preset_process_order.mjs";
@@ -19,6 +19,21 @@ test("active rig shows every catalog block once in applied signal order", () => 
   assert.deepEqual(order.slice().sort((a, b) => a - b), Array.from({ length: 168 }, (_, i) => i));
   assert.deepEqual(order.filter(index => [6, 9, 94, 95, 96, 108, 160, 166].includes(index)),
     [108, 9, 6, 96, 166, 160, 94, 95]);
+});
+
+test("session moves preserve both passes, fixed routing, and bypassed slots", () => {
+  const base = activeRigSignalOrder([9, 6]);
+  const moved = moveRigBlock(moveRigBlock(base, 9, 6), 96, 167);
+  const result = rigProcessOrder(moved);
+  assert.deepEqual([...result.pipelineOrder], [...buildPresetProcessOrder([]).pipelineOrder]);
+  assert.equal(result.extraOrder[0], 167);
+  assert.equal(result.extraOrder.at(-1), 96);
+  assert.equal(base[7], 9);
+  for (const [a, b] of [[0, 1], [3, 4], [3, 5], [6, 96], [93, 94], [95, 96], [108, 167]]) {
+    assert.equal(moveRigBlock(base, a, b), null);
+    assert.equal(rigProcessOrder(base.map(x => x === a ? b : x === b ? a : x)), null);
+  }
+  assert.equal(rigProcessOrder(base.map(x => x === 9 ? 6 : x)), null);
 });
 
 test("moves only supported stage slots within their processing pass", () => {

@@ -93,6 +93,38 @@ export function activeRigSignalOrder(stageOrder) {
     ...extraOrder, 94, 95];
 }
 
+// Input trim feeds the dry path. The gate at 4 feeds the pre-pedal pitch
+// engine. Never cross these anchors or the Worklet's two processing passes.
+function moveGroup(id) {
+  if (id >= 1 && id <= 3) return 1;
+  if (id >= 5 && id < 94) return 2;
+  if (id >= 96 && id < 168 && id !== 108) return 3;
+  return 0;
+}
+
+export function moveRigBlock(order, from, to) {
+  if (from === to || !moveGroup(from) || moveGroup(from) !== moveGroup(to)) return null;
+  const a = order.indexOf(from);
+  const b = order.indexOf(to);
+  if (a < 0 || b < 0) return null;
+  const next = order.slice();
+  next[a] = to;
+  next[b] = from;
+  return next;
+}
+
+export function rigProcessOrder(order) {
+  const base = activeRigSignalOrder([]);
+  if (!Array.isArray(order) || order.length !== base.length ||
+      new Set(order).size !== base.length ||
+      !base.every((id, i) => id === order[i] || (Number.isInteger(order[i]) &&
+        moveGroup(id) && moveGroup(id) === moveGroup(order[i])))) return null;
+  return {
+    pipelineOrder: Uint16Array.from([...order.slice(1, 95), 94, 95]),
+    extraOrder: Uint16Array.from(order.slice(95, -2)),
+  };
+}
+
 export function canApplyPresetProcessOrder(current, requested, active) {
   if (!current || !requested ||
       !ArrayBuffer.isView(current.pipelineOrder) ||

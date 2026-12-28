@@ -9,7 +9,7 @@ import {
 } from "./session_recorder_ring.mjs";
 import { BassRackSnapshotProducer } from "./bass_rack_snapshot_ring.mjs";
 import {
-  buildPresetProcessOrder,
+  buildPresetProcessOrder, activeRigSignalOrder, moveRigBlock, rigProcessOrder,
   canApplyPresetProcessOrder,
 } from "./preset_process_order.mjs";
 
@@ -834,10 +834,15 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       config.presetStageOrder ?? [], EFFECTS.length,
       EFFECT_PIPELINE_EFFECT_COUNT, FOUR_OSC_GENERATOR_INDEX,
     );
-    this.presetStageOrderValid = initialPresetProcessOrder !== null;
+    this.rigOrder = config.rigOrder ?? (initialPresetProcessOrder ?
+      activeRigSignalOrder(config.presetStageOrder ?? []) : []);
+    const sessionOrder = rigProcessOrder(this.rigOrder);
+    this.rigMove = null;
+    this.moveDry = new Float32Array(256 * this.channels);
+    this.presetStageOrderValid = initialPresetProcessOrder !== null && sessionOrder !== null;
     this.presetStageOrder = initialPresetProcessOrder?.stageOrder ?? [];
-    this.pipelineProcessOrder = initialPresetProcessOrder?.pipelineOrder ?? [];
-    this.extraProcessOrder = initialPresetProcessOrder?.extraOrder ?? [];
+    this.pipelineProcessOrder = sessionOrder?.pipelineOrder ?? [];
+    this.extraProcessOrder = sessionOrder?.extraOrder ?? [];
     this.namSlots = Array.from({ length: 2 }, () => ({
       loaded: false,
       enabled: false,
@@ -3732,6 +3737,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     }
     if (message.type === "active") {
       this.active = Boolean(message.value);
+      if (!this.active && this.rigMove) this.finishRigMove();
       if (Number.isSafeInteger(message.token)) {
         this.port.postMessage({
           type: "active-ack",
@@ -3787,6 +3793,18 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           captureSampleCount: this.captureOffset,
         });
       }
+    } else if (message.type === "move-block" && this.ready) {
+      const { from, to, requestId } = message;
+      const next = moveRigBlock(this.rigOrder, from, to);
+      const response = { type: "move-block-result", requestId, accepted: false,
+        captureSampleCount: this.captureOffset, transitionFrames: 0 };
+      if (this.rigMove || !next || !this.enabled[from] || !this.enabled[to] ||
+          !this.rigOrder.every((id, i) => id === message.previous?.[i])) {
+        this.port.postMessage(response);
+        return;
+      }
+      this.rigMove = { from, next, order: rigProcessOrder(next), response, frames: 0 };
+      if (!this.active) this.finishRigMove();
     } else if (message.type === "apply-versioned-preset" && this.ready) {
       const requested = message.enabled;
       const stageParameters = message.stageParameters;
@@ -3801,7 +3819,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           message.stageOrder, EFFECTS.length,
           EFFECT_PIPELINE_EFFECT_COUNT, FOUR_OSC_GENERATOR_INDEX,
         ) : null;
-      const stageOrderChangeAllowed = hasStageOrder &&
+      const stageOrderChangeAllowed = !this.rigMove && hasStageOrder &&
         requestedProcessOrder !== null && canApplyPresetProcessOrder({
           pipelineOrder: this.pipelineProcessOrder,
           extraOrder: this.extraProcessOrder,
@@ -4534,6 +4552,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         }
       }
       if (accepted && hasStageOrder) {
+        this.rigOrder = activeRigSignalOrder(message.stageOrder);
         this.presetStageOrder = requestedProcessOrder.stageOrder;
         this.pipelineProcessOrder = requestedProcessOrder.pipelineOrder;
         this.extraProcessOrder = requestedProcessOrder.extraOrder;
@@ -7377,6 +7396,41 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     }
   }
 
+  applyRigMoveOrder() {
+    this.rigOrder = this.rigMove.next;
+    this.pipelineProcessOrder = this.rigMove.order.pipelineOrder;
+    this.extraProcessOrder = this.rigMove.order.extraOrder;
+  }
+
+  finishRigMove() {
+    this.applyRigMoveOrder();
+    const { response, frames } = this.rigMove;
+    this.rigMove = null;
+    response.accepted = true;
+    response.transitionFrames = frames;
+    this.port.postMessage(response);
+  }
+
+  // Run the moving block once per quantum, including during its dry midpoint.
+  // Delay lines and detectors keep advancing. Only its local wet path fades.
+  processMovingBlock(effect, start, frames) {
+    const move = this.rigMove;
+    const phase = move.frames;
+    const count = Math.min(frames, 256 - phase % 256);
+    const offset = phase < 256 ? frames - count : 0;
+    const first = start + offset * this.channels;
+    const samples = count * this.channels;
+    const heap = this.module.HEAPF32;
+    for (let i = 0; i < samples; i++) this.moveDry[i] = heap[first + i];
+    this.module._tf_chain_process_effect(this.chain, effect);
+    for (let i = 0; i < samples; i++) {
+      const t = (phase % 256 + Math.floor(i / this.channels)) / 255;
+      const dry = phase < 256 ? t : 1 - t;
+      heap[first + i] += dry * (this.moveDry[i] - heap[first + i]);
+    }
+    move.frames += count;
+  }
+
   clearOutputs(outputs) {
     const channels = outputs[0];
     if (!channels) return;
@@ -7506,7 +7560,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         const captured = this.bassRackProducer.capturePreBlock(
           before, byteOffset, frames, this.channels,
         );
-        this.module._tf_chain_process_effect(this.chain, effect);
+        if (effect === this.rigMove?.from) this.processMovingBlock(effect, this.workIndex, frames);
+        else this.module._tf_chain_process_effect(this.chain, effect);
         if (captured) {
           const grIndex = this.module
             ._tf_chain_multiband_compressor_band_gain_reduction_buffer(this.chain) >>> 2;
@@ -7518,6 +7573,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
             after, byteOffset, frames, this.channels, grLow, grMid, grHigh,
           );
         }
+      } else if (effect === this.rigMove?.from) {
+        this.processMovingBlock(effect, this.workIndex, frames);
       } else {
         this.module._tf_chain_process_effect(this.chain, effect);
       }
@@ -7528,10 +7585,13 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     for (let slot = 0; slot < this.extraProcessOrder.length; slot += 1) {
       const effect = this.extraProcessOrder[slot];
       const startMs = nowMs();
-      this.module._tf_chain_process_effect(this.chain, effect);
+      if (effect === this.rigMove?.from) this.processMovingBlock(effect, this.outputIndex, frames);
+      else this.module._tf_chain_process_effect(this.chain, effect);
       const elapsedMs = nowMs() - startMs;
       if (this.stats) this.stats[ringOffset + effect] = Math.round(elapsedMs * 1000000);
     }
+    if (this.rigMove?.frames === 256) this.applyRigMoveOrder();
+    else if (this.rigMove?.frames === 512) this.finishRigMove();
     const namStartMs = this.stats ? nowMs() : 0;
     this.module._tf_chain_process_nam(this.chain);
     if (this.stats) {

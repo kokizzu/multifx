@@ -37,7 +37,7 @@ import {
   upsertBrowserPresetControllerAssignment,
   validateBrowserPresetControllerAssignments,
 } from "./preset_edit_snapshot.mjs";
-import { activeRigSignalOrder, BROWSER_PRESET_EFFECT_INDEX } from "./preset_process_order.mjs";
+import { activeRigSignalOrder, moveRigBlock, BROWSER_PRESET_EFFECT_INDEX } from "./preset_process_order.mjs";
 import { importPresetCopy } from "./preset_replacement.mjs";
 import { mountJamFretboard } from "./jam_fretboard.js";
 import {
@@ -16142,7 +16142,11 @@ function updateRigChangeControls(enabledRows) {
 }
 
 function waitForRigEnableBatch(node, changes) {
-  if (!node || changes.length === 0) {
+  return requestRigChange(node, "enable-batch", { changes }, changes.length === 0);
+}
+
+function requestRigChange(node, type, payload, empty = false) {
+  if (!node || empty) {
     return Promise.resolve({ accepted: true, captureSampleCount: 0, transitionFrames: 0 });
   }
   const requestId = rigChangeRequestId++;
@@ -16153,14 +16157,14 @@ function waitForRigEnableBatch(node, changes) {
     }, 5000);
     const onMessage = (event) => {
       const message = event.data;
-      if (message?.type !== "enable-batch-result" ||
+      if (message?.type !== type + "-result" ||
           message.requestId !== requestId) return;
       clearTimeout(timeout);
       node.port.removeEventListener("message", onMessage);
       resolve(message);
     };
     node.port.addEventListener("message", onMessage);
-    node.port.postMessage({ type: "enable-batch", requestId, changes });
+    node.port.postMessage({ type, requestId, ...payload });
   });
 }
 
@@ -16938,6 +16942,64 @@ rigEditorBypass.addEventListener("click", () => {
   activeRigEffects.querySelector(`[data-bypass-effect="${activeRigSelectedEffectIndex}"]`)?.click();
 });
 
+const rigEarlier = document.getElementById("rig-earlier");
+const rigLater = document.getElementById("rig-later");
+const rigPosition = document.getElementById("rig-position");
+
+function updateMoveActions(enabledRows) {
+  const ids = enabledRows.map(row => Number(row.querySelector("input[data-effect]").dataset.effect));
+  const from = activeRigSelectedEffectIndex;
+  const position = ids.indexOf(from);
+  let available = false;
+  for (const [button, to] of [[rigEarlier, ids[position - 1]], [rigLater, ids[position + 1]]]) {
+    const allowed = position >= 0 && moveRigBlock(rigSignalOrder, from, to);
+    button.disabled = !allowed || rigChangeBusy || rigChangePreview !== null;
+    button.dataset.to = allowed ? String(to) : "";
+    if (allowed) available = true;
+  }
+  rigPosition.parentElement.hidden = !available;
+  if (available) setLocalizedStatus(rigPosition, appLocaleCatalog, "rig.move.position",
+    { position: position + 1, count: ids.length });
+}
+
+async function moveSelectedBlock(button) {
+  if (rigChangeBusy || rigChangePreview || button.disabled) return;
+  const from = activeRigSelectedEffectIndex;
+  const to = Number(button.dataset.to);
+  const previous = rigSignalOrder;
+  const next = moveRigBlock(previous, from, to);
+  if (!next) return;
+  const node = workletNode;
+  const disabled = new Map(rigChangeEffectRows().map(item => [item.index, item.checkbox.disabled]));
+  rigChangeBusy = true;
+  setRigChangeCheckboxesDisabled(true);
+  renderActiveRigOverview();
+  let result;
+  try {
+    result = await requestRigChange(node, "move-block", { from, to, previous });
+    if (result.accepted && workletNode === node && previous === rigSignalOrder) rigSignalOrder = next;
+  } catch {
+    result = { accepted: false };
+  } finally {
+    rigChangeBusy = false;
+    setRigChangeCheckboxesDisabled(false, disabled);
+    renderActiveRigOverview();
+  }
+  if (rigSignalOrder !== next) {
+    setLocalizedStatus(rigPosition, appLocaleCatalog, "rig.move.failed", {});
+    return { accepted: false };
+  }
+  if (activeRigSelectedEffectIndex === from) {
+    const other = button === rigEarlier ? rigLater : rigEarlier;
+    (button.disabled ? other : button).focus({ preventScroll: true });
+  }
+  return result;
+}
+
+for (const button of [rigEarlier, rigLater]) {
+  button.addEventListener("click", () => { rigChangeTask = moveSelectedBlock(button); });
+}
+
 function renderActiveRigOverview() {
   if (!activeRigCount || !activeRigEffects) return;
   outputGain.disabled = !outputLevelBlock.checked;
@@ -16959,6 +17021,7 @@ function renderActiveRigOverview() {
       activeRigSelectedEffectIndex) ?? null;
   if (rigEditorHome && rigEditorHome.id !== activeRigSelectedEffectIndex) restoreRigPanel();
   renderActiveRigExactValueEditors(selectedRow);
+  updateMoveActions(enabledRows);
   const countKey = enabledRows.length === 1
     ? "rig.active.enabled.one"
     : "rig.active.enabled.many";
@@ -21243,6 +21306,7 @@ async function setupProcessor(
     channels,
     enabled: testOptions?.enabled || enabledEffects(),
     presetStageOrder: browserPresetAppliedStageOrder,
+    rigOrder: rigSignalOrder,
     phaseInvert: testOptions?.phaseInvert || phaseInvertByEffect.slice(),
     blockMixPercentages: testOptions?.blockMixPercentages ||
       blockMixPercentByEffect.slice(),
@@ -88082,6 +88146,90 @@ async function runOrderRigReview() {
   }
 }
 
+async function runMoveRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const block = id => activeRigEffects.querySelector('[data-focus-effect="' + id + '"]');
+    const ids = () => [...activeRigEffects.querySelectorAll("[data-focus-effect]")].map(b => b.dataset.focusEffect).join();
+    const boost = effectsList.querySelector('input[data-effect="9"]');
+    boost.click();
+    setCleanBoostUi(12);
+    setStudioCompressorUi({ threshold_db: -32, ratio: 6, knee_db: 6, attack_ms: 8,
+      release_ms: 100, makeup_db: 0, mix: 1 }, false);
+    const review = await startRigAudioReview();
+    block(9).click();
+    const earlier = document.getElementById("rig-earlier");
+    const later = document.getElementById("rig-later");
+    if (!earlier?.offsetWidth || earlier.disabled || !later.disabled)
+      throw new Error("Missing live move controls or unlocked output");
+    const metrics = [];
+    for (const button of [earlier, later]) {
+      button.click();
+      const result = await rigChangeTask;
+      const expected = button === earlier ? "0,1,9,6,94,95" : "0,1,6,9,94,95";
+      if (!result?.accepted || ids() !== expected || activeRigSelectedEffectIndex !== 9 ||
+          later.disabled !== (button === later) || !rigEditor.contains(document.activeElement))
+        throw new Error("Move lost order, selection or focus " + ids());
+      if (review.live) {
+        const offset = result.captureSampleCount;
+        if (result.transitionFrames !== 512 || !offset || activeSource !== review.source ||
+            workletNode !== review.node) throw new Error("Live move restarted audio");
+        await waitForCapture(review.counts, offset + 4096);
+        let minimum = Infinity;
+        for (let i = offset - 1024; i < offset + 4096; i += 256) {
+          let energy = 0;
+          for (let j = i; j < i + 256; j++) energy += review.samples[j] ** 2;
+          minimum = Math.min(minimum, Math.sqrt(energy / 256));
+        }
+        if (!Number.isFinite(minimum) || minimum < 1e-6) throw new Error("Silent move");
+        metrics.push({ offset, minimum });
+      } else break;
+    }
+    if (review.live) {
+      const energy = () => {
+        let sum = 0;
+        for (let i = 24000; i < 48000; i++) sum += review.samples[i] ** 2;
+        return Math.sqrt(sum / 24000);
+      };
+      const baseline = energy();
+      earlier.click();
+      await rigChangeTask;
+      stopButton.click();
+      await startPlayback({ beforeSourceScheduled: () => waitForBrowserSmokeCaptureReset(review.counts) });
+      await waitForCapture(review.counts, 48000);
+      const reordered = energy();
+      if (!(reordered > 0 && reordered < baseline * 0.9)) throw new Error("Moved order lost on replay");
+      const { createBassRackSnapshotBuffer, BASS_RACK_SNAPSHOT_HEADER: header } =
+        await import("./bass_rack_snapshot_ring.mjs");
+      const buffer = createBassRackSnapshotBuffer(65536);
+      const control = new Int32Array(buffer);
+      workletNode.port.postMessage({ type: "bass-rack-snapshot-start", buffer,
+        sampleRateHz: audioContext.sampleRate, channels: preparedChannels });
+      for (const id of [45, 160, 166]) effectsList.querySelector('input[data-effect="' + id + '"]').click();
+      await waitForCapture(review.counts, Atomics.load(review.counts, 0) + 2048);
+      for (const id of [45, 166]) {
+        block(id).click();
+        const before = Atomics.load(control, header.WRITE_FRAME);
+        earlier.click();
+        const ack = await rigChangeTask;
+        const frames = Atomics.load(control, header.WRITE_FRAME) - before;
+        if (!ack?.accepted || ack.transitionFrames !== 512 || frames < 512 ||
+            !ids().includes(id === 45 ? "45,6" : "166,160")) throw new Error("Pass move or meter failed " + id);
+        metrics.push({ id, frames });
+      }
+      workletNode.port.postMessage({ type: "bass-rack-snapshot-stop" });
+      metrics.push({ baseline, reordered });
+      stopButton.click();
+    }
+    testResult.textContent = JSON.stringify({ order: ids(), metrics });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -93964,6 +94112,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-move") {
+  void runMoveRigReview();
 } else if (selftestMode === "rig-order") {
   void runOrderRigReview();
 } else if (selftestMode === "rig-replace") {

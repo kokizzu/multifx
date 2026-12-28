@@ -374,6 +374,10 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 #rig-editor { margin-top: 12px; scroll-margin-top: 64px; border-top: 1px solid #315448; }
 .rig-editor-actions { display: flex; justify-content: space-between; gap: 6px; padding: 8px 0; }
 .rig-editor-actions button { min-height: 44px; }
+#rig-move:not([hidden]) { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+#rig-move button { flex: 1 0 auto; padding: 0 8px; }
+#rig-position { color: #92e2cc; font-size: .8rem; }
+@media (max-width: 560px) { #rig-position { flex-basis: 100%; } }
 @media (max-width: 480px) {
   .rig-editor-actions { flex-wrap: wrap; }
   .rig-editor-actions button { flex: 1 0 auto; padding: 0 6px; }
