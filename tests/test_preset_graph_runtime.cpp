@@ -11,6 +11,7 @@
 #include "tabletfx/effects/mid_overdrive.hpp"
 #include "tabletfx/effects/overdrive.hpp"
 #include "tabletfx/effects/round_fuzz.hpp"
+#include "tabletfx/effects/am_ring_mod.hpp"
 #include "tabletfx/effects/three_band_eq.hpp"
 #include "tabletfx/effects/shelf_tilt_eq.hpp"
 #include "tabletfx/effects/three_band_drive.hpp"
@@ -320,6 +321,10 @@ void check_drive_preset(Stage base, Parameter edit, Drive reference) {
 }
 
 void test_drive_presets() {
+    check_drive_preset(stage("stage.drive", "am-ring-mod", false, {
+        number("rate_hz", 1000), number("depth", 0.8), number("mix", 0.75), number("level_db", 0)}),
+        number("level_db", -6),
+        tabletfx::effects::AmRingMod(48000.0F, 2U, {1000, 0.8F, 0.75F, -6}));
     tabletfx::ThreeBandParametricEQ eq(48000.0F, 2U);
     eq.configure(110, -2, 0.7F, 900, 6, 1.25F, 4500, 1, 2);
     check_drive_preset(stage("stage.drive", "three-band-parametric-eq", false, {

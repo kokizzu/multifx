@@ -1,4 +1,4 @@
-import { PRESET_STAGE_LIMIT, NUMERIC_SCHEMAS, NUMERIC_KEYS, checkNumericStage, numericStageControls } from "./preset_process_order.mjs";
+import { PRESET_STAGE_LIMIT, NUMERIC_SCHEMAS, NUMERIC_KEYS, DRIVE_KEYS, checkNumericStage, numericStageControls } from "./preset_process_order.mjs";
 import { decodeAiff, decodePcmWave, decodeCabinetIrWave } from "./wav_decoder.js";
 import { validDriveScene } from "./scene_drives.mjs";
 import { connectSceneShare } from "./scene_share.js";
@@ -14776,6 +14776,14 @@ function commitBrowserPresetState(state) {
   setCleanBoostUi(state.stageParameters["clean-boost"].gain_db);
   const numeric = numericStageControls(state.stageParameters);
   restoreDriveSceneUi(numeric);
+  if (numeric.amRingMod) {
+    amRingModControls.forEach((control, i) => {
+      control.value = String(numeric.amRingMod[i]);
+      const field = activeRigExactValueControls.get(control);
+      if (field) syncActiveRigExactValueEditor(control, field);
+    });
+    updateAmRingMod(null, false);
+  }
   if (numeric.eq) {
     peqControls.forEach((control, i) => {
       control.value = String(numeric.eq[i]);
@@ -17439,11 +17447,28 @@ function updateRigSave() {
     rigSaveOmit.replaceChildren(rigSaveOmit.options[0]);
     if (overflow) for (const id of supported) rigSaveOmit.add(new Option(title(id), String(id)));
     rigSaveOmit.value = "";
+    const choices = [rigSaveOmit];
+    for (let i = 1; i < supported.length - PRESET_STAGE_LIMIT; i++) {
+      const next = rigSaveOmit.cloneNode(true);
+      next.removeAttribute("id");
+      choices.push(next);
+    }
+    document.getElementById("rig-save-choices").replaceChildren(...choices);
   }
-  rigSaveOmit.parentElement.hidden = !overflow;
-  const omitted = overflow && rigSaveOmit.value ? Number(rigSaveOmit.value) : null;
-  const included = supported.filter(id => id !== omitted);
-  const excluded = candidates.filter(id => !rigPresetIds.has(id) || id === omitted).map(title);
+  document.getElementById("rig-save-capacity").hidden = !overflow;
+  const choices = document.getElementById("rig-save-choices").children;
+  const omitted = new Set();
+  for (const choice of choices) {
+    if (choice.value && !omitted.has(Number(choice.value))) omitted.add(Number(choice.value));
+    else choice.value = "";
+  }
+  if (overflow) for (const [i, choice] of Array.from(choices).entries()) {
+    choice.setAttribute("aria-label", appLocaleCatalog.get("rig.capture.choose") + " " + (i + 1) + "/" + choices.length);
+    for (const option of choice.options)
+      option.disabled = option.value !== "" && option.value !== choice.value && omitted.has(Number(option.value));
+  }
+  const included = supported.filter(id => !omitted.has(id));
+  const excluded = candidates.filter(id => !rigPresetIds.has(id) || omitted.has(id)).map(title);
   namSlotStates.forEach((slot, i) => {
     if (slot.desiredEnabled) excluded.push("NAM " + (i + 1));
   });
@@ -17484,8 +17509,7 @@ function updateRigSave() {
   document.getElementById("rig-save-excluded").textContent = excluded.join(", ");
   document.getElementById("rig-save-warning").hidden = !excluded.length;
   document.getElementById("rig-drive-scene").hidden =
-    !included.some(id => enabled[id] && Object.hasOwn(NUMERIC_KEYS, rigPresetIds.get(id)) &&
-      NUMERIC_KEYS[rigPresetIds.get(id)] !== "eq");
+    !included.some(id => enabled[id] && Object.hasOwn(DRIVE_KEYS, rigPresetIds.get(id)));
   rigSaveAccept.parentElement.hidden = !excluded.length || !included.length;
   const busy = rigChangeBusy || Boolean(rigChangePreview) || sceneRecallBusy;
   if (busy) setLocalizedStatus(rigSaveStatus, appLocaleCatalog, "rig.capture.busy");
@@ -17511,12 +17535,12 @@ document.getElementById("rig-drive-scene").addEventListener("click", event => {
 rigSave.addEventListener("toggle", () => {
   if (!rigSave.open) {
     offeredFir = null;
-    rigSaveOmit.value = "";
+    for (const choice of document.getElementById("rig-save-choices").children) choice.value = "";
     rigSaveFir.checked = false;
   }
   updateRigSave();
 });
-rigSaveOmit.addEventListener("change", updateRigSave);
+document.getElementById("rig-save-choices").addEventListener("change", updateRigSave);
 rigSaveFir.addEventListener("change", updateRigSave);
 rigSaveAccept.addEventListener("change", updateRigSave);
 rigSaveName.addEventListener("input", () => {
@@ -26283,7 +26307,7 @@ for (const control of octobotControls) {
 }
 updateOctobot();
 
-function updateAmRingMod(event) {
+function updateAmRingMod(event, post = true) {
   const values = amRingModControls.map((control) => Number(control.value));
   const changed = values.some((value, i) => value !== DEFAULT_PARAMETERS.amRingMod[i]);
   DEFAULT_PARAMETERS.amRingMod = values;
@@ -26298,7 +26322,7 @@ function updateAmRingMod(event) {
       : index === 3 ? `${values[index].toFixed(1)} dB`
       : `${Math.round(values[index] * 100)}%`;
   });
-  if (workletNode && (changed || !event)) {
+  if (post && workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "am-ring-mod", value: values });
   }
 }
@@ -84288,6 +84312,19 @@ async function runAmRigReview() {
     if (DEFAULT_PARAMETERS.amRingMod.join() !== expected || !status.textContent.includes("60%") ||
         !status.textContent.includes("0.80×")) throw new Error("AM effective depth or peak gain.");
     const metrics = {};
+    rigSave.open = true;
+    const indices = updateRigSave();
+    if (indices.join() !== "83" || !document.getElementById("rig-drive-scene").hidden)
+      throw new Error("AM missing from capture or treated as a drive");
+    const preset = captureRigPreset("AM lead", indices);
+    const recall = async () => {
+      stageBrowserPresetDocument(preset, "", true);
+      const result = await applyBrowserPresetSelection();
+      if (!result?.accepted || DEFAULT_PARAMETERS.amRingMod.join() !== expected ||
+          fields.map(f => f.value).join() !== "1000,80,75,-6" || !status.textContent.includes("60%"))
+        throw new Error("AM recall failed " + browserPresetStatus.textContent);
+      return result.captureSampleCount;
+    };
     await checkRigRepeats(review, applied, metrics, 83, expected);
     if (live) {
       review.node.port.removeEventListener("message", count);
@@ -84319,7 +84356,26 @@ async function runAmRigReview() {
       for (let i = dryStart + 512; i < dryStart + 8192; i++)
         levelError = Math.max(levelError, Math.abs(samples[i] - dry[i] * 10 ** (-3 / 20)));
       if (!(levelError < 1e-6)) throw new Error("Zero Mix Level error " + levelError);
-      Object.assign(metrics, { edits, pairs, rms, error, depth, levelError, bytes: effectMemory[83], bypass: await checkRigLiveBypass(review, 83) });
+      const start = await recall();
+      await waitForCapture(review.counts, start + 16384);
+      await waitForCapture(review.inputCounts, start + 16384);
+      let restoredDepth = 0, restoredPairs = 0;
+      for (let i = start + 1024; i < start + 16384; i++) {
+        const j = i - half * 2;
+        if (Math.abs(dry[i]) < 0.01 || Math.abs(dry[j]) < 0.01) continue;
+        const ratio = samples[i] / dry[i];
+        if (!(Math.abs((ratio + samples[j] / dry[j]) / 2 - gain) < 0.00005))
+          throw new Error("AM recall changed carrier gain");
+        restoredDepth = Math.max(restoredDepth, Math.abs(ratio / gain - 1));
+        restoredPairs++;
+      }
+      if (restoredPairs < 100 || !(restoredDepth > 0.598 && restoredDepth < 0.601))
+        throw new Error("AM recall missing modulation " + [restoredPairs, restoredDepth]);
+      Object.assign(metrics, { edits, pairs, rms, error, depth, levelError, restoredDepth, restoredPairs,
+        bytes: effectMemory[83], bypass: await checkRigLiveBypass(review, 83) });
+    } else if (params.has("recall")) {
+      enter(c[2], "0");
+      await recall();
     } else if (params.has("dry")) {
       enter(c[2], "0");
       if (!status.textContent.includes("Level")) throw new Error("Missing Level warning.");
@@ -89901,7 +89957,7 @@ async function runDrivePresetReview() {
     }
     const { buildBrowserPresetDiagnosticSummary } = await import("./preset_diagnostic.js");
     if (buildBrowserPresetDiagnosticSummary(preset)?.stages.map(s => s.effect_id).join()
-        !== Object.keys(NUMERIC_KEYS).filter(id => NUMERIC_KEYS[id] !== "eq").join())
+        !== Object.keys(DRIVE_KEYS).join())
       throw new Error("Drive missing from diagnostic summary");
     const { buildPortablePresetShare, parsePortablePresetShare } = await import("./preset_share.js");
     const portable = parsePortablePresetShare(buildPortablePresetShare(preset).text);
@@ -90234,8 +90290,13 @@ async function runCaptureRigReview() {
         omit.value = value;
         omit.dispatchEvent(new Event("change", { bubbles: true }));
       };
-      const before = captureRigPreset("Compare", updateRigSave().filter(id => id !== 20));
+      const before = captureRigPreset("Compare", updateRigSave().filter(id => id !== 20 && id !== 21));
       choose("20");
+      const second = omit.nextElementSibling;
+      if (!save.disabled || !second?.querySelector('option[value="20"]').disabled)
+        throw new Error("Two distinct omissions required");
+      second.value = "21";
+      second.dispatchEvent(new Event("change", { bubbles: true }));
       if (!save.disabled || check.checked || !document.getElementById("rig-save-excluded")
         .textContent.includes("Three-band parametric EQ")) throw new Error("Missing copy-only warning");
       check.click();
@@ -90266,6 +90327,10 @@ async function runCaptureRigReview() {
       if (omit.value || check.checked || !save.disabled || !all.every(id => enabledEffects()[id]))
         throw new Error("Live rig changed or omission survived closing the panel");
       toggle(20);
+      if (omit.nextElementSibling || !omit.offsetWidth || omit.value) throw new Error("Expected one omission");
+      choose("21");
+      if (updateRigSave().length !== PRESET_STAGE_LIMIT || !save.disabled) throw new Error("Missing consent");
+      toggle(83);
       if (omit.offsetWidth || updateRigSave().length !== PRESET_STAGE_LIMIT ||
           status.dataset.localeMessageKey === "rig.capture.limit")
         throw new Error("Stage limit warning persisted after removing EQ");
@@ -90273,6 +90338,7 @@ async function runCaptureRigReview() {
       for (const id of Object.values(BROWSER_PRESET_EFFECT_INDEX)) if (!enabledEffects()[id]) toggle(id);
       const omit = document.getElementById("rig-save-omit");
       omit.value = "20";
+      omit.nextElementSibling.value = "21";
       omit.dispatchEvent(new Event("change", { bubbles: true }));
       if (!save.disabled || panel.scrollWidth > panel.clientWidth + 1 || omit.offsetHeight < 44)
         throw new Error("Full rig layout or approval failed");

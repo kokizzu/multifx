@@ -341,12 +341,14 @@
         <details id="rig-save">
           <summary data-locale-key="rig.capture.title">Save current rig</summary>
           <p class="hint" data-locale-key="rig.capture.help">Saves supported blocks, including bypassed ones, and output DSP. Host controls, NAM, delay sync, scenes and assignments stay out. Your loaded copy stays open.</p>
-          <label id="rig-save-capacity" hidden>
-            <span data-locale-key="rig.capture.omit">Leave one block out of this copy. Your live rig stays unchanged.</span>
-            <select id="rig-save-omit">
-              <option value="" data-locale-key="rig.capture.choose">Choose a block</option>
-            </select>
-          </label>
+          <div id="rig-save-capacity" role="group" aria-labelledby="rig-save-copy-note" hidden>
+            <span id="rig-save-copy-note" data-locale-key="rig.capture.omit">Choose what to leave out of this copy. Your live rig stays unchanged.</span>
+            <div id="rig-save-choices">
+              <select id="rig-save-omit">
+                <option value="" data-locale-key="rig.capture.choose">Choose a block</option>
+              </select>
+            </div>
+          </div>
           <strong data-locale-key="rig.capture.included">Included in signal order</strong>
           <p id="rig-save-included"></p>
           <a id="rig-drive-scene" href="#scene-editor" data-locale-key="scenes.driveLink" hidden>Keep these drive settings in a local scene</a>

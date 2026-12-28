@@ -22,10 +22,11 @@ using Json = nlohmann::json;
 constexpr std::size_t kMaxShareBytes = 1024U * 1024U;
 constexpr std::size_t kMaxJsonDepth = 32U;
 // Browser stages can move freely inside each DSP pass, never across passes.
-constexpr std::array<std::string_view, 14U> kPipelineEffects{
+constexpr std::array<std::string_view, 15U> kPipelineEffects{
     "compressor", "envelope-wah", "clean-boost", "transparent-overdrive",
     "mid-focused-overdrive", "high-gain-distortion", "round-fuzz", "soft-drive",
     "three-band-parametric-eq",
+    "am-ring-mod",
     "delay", "guitar-graphic-eq", "tone-tilt", "multiband-compressor", "mono-guitar-synth"};
 constexpr std::array<std::string_view, 5U> kExtraEffects{
     "grunt-boost-project-authored", "dattorro-reverb", "three-band-drive",

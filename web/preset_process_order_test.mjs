@@ -9,6 +9,8 @@ import {
 test("presets fit eighteen stages and reject out-of-range numeric controls", () => {
   const effects = Object.values(BROWSER_PRESET_EFFECT_INDEX);
   assert.equal(BROWSER_PRESET_EFFECT_INDEX["three-band-parametric-eq"], 20);
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX["am-ring-mod"], 83);
+  assert.deepEqual(Object.values(NUMERIC_SCHEMAS["am-ring-mod"]).map(s => s.defaultValue), [440, 0.5, 1, 0]);
   assert.equal(buildPresetProcessOrder(effects), null);
   const indices = effects.slice(0, PRESET_STAGE_LIMIT);
   assert.equal(PRESET_STAGE_LIMIT, 18);

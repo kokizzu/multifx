@@ -2864,6 +2864,10 @@ The existing project-authored Formant Filter retains its five-position A/E/I/O/U
 
 `make test` passed 96/96 CTest cases and 11 fixture-safety checks. `make web-browser-test` passed the 93-row categorized picker and 71-active-stage native/browser comparison using the existing local prerecorded stereo Guitar-TECHS direct-input recording (maximum absolute error 0.00000694227; RMS error 0.00000122863); the three-vowel Formant Play capture produced finite changed output. The full stereo chain used 32,959,916 B processor state plus 10,364 B tuner state inside a fixed 64 MiB WASM heap. Human listening and physical device checks remain open. The source guide does not name Mark II Turbo, and installed firmware is unknown.
 
+## AM Ring Mod preset recall (2026-12-28)
+
+With prerecorded stereo guitar at 48 kHz, `make web-test-rig-am` measured 59.9925% effective depth across 10,640 qualifying sample pairs after restoring 80% Depth and 75% Mix at 1000 Hz and −6 dB. The same run reported 56 bytes of effect state and zero bypass error. The browser timer reported zero for all 368 measured wet callbacks, so it could not resolve the CPU cost. The existing effect adds zero fixed latency. Native preset handoffs passed the allocation and sample checks.
+
 ## AM Ring Mod and 86-entry picker (2026-11-23)
 
 The project-authored Modulation stage at index 83 has zero fixed latency and no process-time allocation. A separate HeadlessChrome 151 Play smoke on the generated local guitar fixture (713 Hz, depth 0.8, mix 0.83, level 0 dB) produced peak 0.7991722 and 47,996 active samples. The browser/native comparison keeps this stage disabled and remains at 70 active stages (maximum absolute error 0.0000139684; RMS error 0.0000026858). `make audio-regression` also passed with AM enabled on prerecorded pickup and direct-input files; full-chain levels are very quiet, so this is stability evidence. Full chain memory is 21,253,996 B plus 10,364 B tuner state in a fixed 24 MiB heap; no isolated AM memory or CPU result has been measured. This project-authored carrier-amplitude effect does not claim Line 6 model parity.

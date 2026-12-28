@@ -14,6 +14,7 @@
 #include "tabletfx/effects/mid_overdrive.hpp"
 #include "tabletfx/effects/overdrive.hpp"
 #include "tabletfx/effects/round_fuzz.hpp"
+#include "tabletfx/effects/am_ring_mod.hpp"
 #include "tabletfx/effects/three_band_eq.hpp"
 #include "tabletfx/nam/model_inspector.hpp"
 #include "tabletfx/nam/model_runtime.hpp"
@@ -1145,6 +1146,14 @@ struct PresetGraphRuntime::Impl final {
                                      0.0, 1.0, parameters.mix, error)) return nullptr;
                 effect = std::make_unique<tabletfx::RoundFuzz>(
                     sample_rate_hz, parameters);
+            } else if (stage.effect_id == "am-ring-mod") {
+                effects::AmRingModParameters am;
+                if (!parameter_value(stage, "rate_hz", 440, 0.1, 2000, am.rate_hz, error) ||
+                    !parameter_value(stage, "depth", 0.5, 0, 1, am.depth, error) ||
+                    !parameter_value(stage, "mix", 1, 0, 1, am.mix, error) ||
+                    !parameter_value(stage, "level_db", 0, -24, 12, am.level_db, error))
+                    return nullptr;
+                effect = std::make_unique<effects::AmRingMod>(sample_rate_hz, channels, am);
             } else if (stage.effect_id == "three-band-parametric-eq") {
                 std::array<float, 9> v{};
                 for (std::size_t i = 0; i < 3; ++i) {

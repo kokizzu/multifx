@@ -1235,7 +1235,7 @@ bool validate_bass_attack_softener_stage(const Stage& stage,
 bool is_numeric_stage(std::string_view id) {
     return id == "transparent-overdrive" || id == "mid-focused-overdrive" ||
            id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive" ||
-           id == "three-band-parametric-eq";
+           id == "three-band-parametric-eq" || id == "am-ring-mod";
 }
 
 bool validate_numeric_stage(const Stage& stage, std::string& error) {
@@ -1251,6 +1251,12 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
     const auto count = stage.parameters.size();
     const auto& id = stage.effect_id;
     if (stage.effect_version != 1U) return fail(error, "unsupported numeric stage version");
+    if (id == "am-ring-mod") {
+        if (count != 4U || !in_range("rate_hz", 0.1, 2000) || !in_range("depth", 0, 1) ||
+            !in_range("mix", 0, 1) || !in_range("level_db", -24, 12))
+            return fail(error, "invalid AM Ring Mod settings");
+        return true;
+    }
     if (id == "three-band-parametric-eq") {
         if (count != 9U) return fail(error, "expected three complete EQ bands");
         for (int band = 1; band <= 3; ++band) {

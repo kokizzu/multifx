@@ -4557,13 +4557,14 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         }
       }
       if (accepted) {
-        const drives = numericStageControls(stageParameters);
-        if (drives.eq) this.module._tf_chain_set_eq(this.chain, ...drives.eq);
-        if (drives.overdrive) this.module._tf_chain_set_overdrive(this.chain, ...drives.overdrive);
-        if (drives.midOverdrive) this.module._tf_chain_set_mid_overdrive(this.chain, ...drives.midOverdrive);
-        if (drives.highGainDistortion) this.module._tf_chain_set_high_gain_distortion(this.chain, ...drives.highGainDistortion);
-        if (drives.roundFuzz) this.module._tf_chain_set_round_fuzz(this.chain, ...drives.roundFuzz);
-        if (drives.drive) this.module._tf_chain_edit_drive(this.chain, drives.drive[0]);
+        const numeric = numericStageControls(stageParameters);
+        if (numeric.eq) this.module._tf_chain_set_eq(this.chain, ...numeric.eq);
+        if (numeric.amRingMod) this.configureAmRingMod(numeric.amRingMod);
+        if (numeric.overdrive) this.module._tf_chain_set_overdrive(this.chain, ...numeric.overdrive);
+        if (numeric.midOverdrive) this.module._tf_chain_set_mid_overdrive(this.chain, ...numeric.midOverdrive);
+        if (numeric.highGainDistortion) this.module._tf_chain_set_high_gain_distortion(this.chain, ...numeric.highGainDistortion);
+        if (numeric.roundFuzz) this.module._tf_chain_set_round_fuzz(this.chain, ...numeric.roundFuzz);
+        if (numeric.drive) this.module._tf_chain_edit_drive(this.chain, numeric.drive[0]);
       }
       if (accepted && hasStageOrder) {
         this.rigOrder = activeRigSignalOrder(message.stageOrder);

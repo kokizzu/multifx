@@ -1,5 +1,6 @@
 export const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
   "mono-guitar-synth": 52,
+  "am-ring-mod": 83,
   compressor: 6,
   "envelope-wah": 8,
   "clean-boost": 9,
@@ -24,17 +25,27 @@ export const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
 export const PRESET_STAGE_LIMIT = 18;
 const numeric = (minimum, maximum, defaultValue) =>
   ({ type: "number", minimum, maximum, defaultValue });
-export const NUMERIC_KEYS = Object.freeze({
+export const DRIVE_KEYS = Object.freeze({
   "transparent-overdrive": "overdrive",
   "mid-focused-overdrive": "midOverdrive",
   "high-gain-distortion": "highGainDistortion",
   "round-fuzz": "roundFuzz",
   "soft-drive": "drive",
+});
+export const NUMERIC_KEYS = Object.freeze({
+  ...DRIVE_KEYS,
+  "am-ring-mod": "amRingMod",
   "three-band-parametric-eq": "eq",
 });
 
 // Insertion order is the control and WASM setter order.
 export const NUMERIC_SCHEMAS = Object.freeze({
+  "am-ring-mod": {
+    rate_hz: { ...numeric(0.1, 2000, 440), step: 0.1 },
+    depth: { ...numeric(0, 1, 0.5), step: 0.01 },
+    mix: { ...numeric(0, 1, 1), step: 0.01 },
+    level_db: { ...numeric(-24, 12, 0), step: 0.1 },
+  },
   "transparent-overdrive": {
     drive: numeric(0, 0.5, 0.15), level_db: numeric(-24, 12, -3), mix: numeric(0, 1, 0.35),
   },
