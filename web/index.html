@@ -1526,6 +1526,32 @@
         </div>
         <p class="hint" data-brit-viceroy-note>Brit Viceroy is implemented here as a project-authored drive. Gain, Diodes, Bass, Mid, Treble, Volume, and Level are editable roles; the project-selected clipper, filter splits, ranges, defaults, and smoothing do not reproduce vendor DSP. Helix Stadium numeric ranges, defaults, circuit topology, DSP cost, and latency are not established by these controls. No Line 6 or Marshall DSP, circuit, or sound parity is claimed. <a href="https://manuals.line6.com/en/helix-stadium/v1.5/effect-blocks" target="_blank" rel="noreferrer">Helix Stadium Effects manual v1.5</a>.</p>
       </div>
+      <div class="effect-parameter-group cutoff-editor" aria-label="High-pass controls">
+        <h3>High-pass · Low cut</h3>
+        <label class="mix-control" for="cutoff-0">
+          <span>Cutoff</span><output for="cutoff-0">80 Hz</output>
+          <input id="cutoff-0" type="range" min="0" max="10000" step="1" data-cutoff="0">
+        </label>
+        <div class="cutoff-actions" role="group" aria-label="Set high-pass cutoff">
+          <button type="button" data-hz="40">40 Hz</button>
+          <button type="button" data-hz="80" data-reset-cutoff>80 Hz · Reset</button>
+          <button type="button" data-hz="160">160 Hz</button>
+        </div>
+        <p class="hint">Rolls off lows below the cutoff to reduce rumble. 12 dB/octave.</p>
+      </div>
+      <div class="effect-parameter-group cutoff-editor" aria-label="Low-pass controls">
+        <h3>Low-pass · High cut</h3>
+        <label class="mix-control" for="cutoff-1">
+          <span>Cutoff</span><output for="cutoff-1">12000 Hz</output>
+          <input id="cutoff-1" type="range" min="0" max="10000" step="1" data-cutoff="1">
+        </label>
+        <div class="cutoff-actions" role="group" aria-label="Set low-pass cutoff">
+          <button type="button" data-hz="3000">3 kHz</button>
+          <button type="button" data-hz="6000">6 kHz</button>
+          <button type="button" data-hz="12000" data-reset-cutoff>12 kHz · Reset</button>
+        </div>
+        <p class="hint">Rolls off highs above the cutoff to reduce fizz. 12 dB/octave.</p>
+      </div>
       <div id="bas-editor" class="paged-editor effect-parameter-group" aria-label="Bass Attack Softener project-authored controls">
         <h3>Bass Attack Softener</h3>
         <p id="bas-status" role="status">Softening 45% · 50% wet</p>

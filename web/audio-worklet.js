@@ -6902,6 +6902,12 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.configureReelDistorted(message.value);
     } else if (message.type === "brit-viceroy" && this.ready) {
       this.configureBritViceroy(message.value);
+    } else if (message.type === "cutoff-edit" && this.ready) {
+      this.module._tf_chain_set_filters(this.chain, ...message.value);
+      if (this.captureControl) this.port.postMessage({
+        type: "cutoff-edit", value: message.value[message.index], settings: message.value,
+        offset: this.captureOffset,
+      });
     } else if (message.type === "bass-attack-softener" && this.ready) {
       this.module._tf_chain_set_bass_attack_softener(
         this.chain, ...message.value,

@@ -348,10 +348,10 @@ public:
         effects_.push_back({std::make_unique<tabletfx::VolumePedal>(
                                 static_cast<float>(sample_rate)),
                             true});
-        effects_.push_back({std::make_unique<tabletfx::HighPassFilter>(
+        effects_.push_back({std::make_unique<tabletfx::LiveCutoff<tabletfx::HighPassFilter>>(
                                 static_cast<float>(sample_rate), channels, 80.0F),
                             false});
-        effects_.push_back({std::make_unique<tabletfx::LowPassFilter>(
+        effects_.push_back({std::make_unique<tabletfx::LiveCutoff<tabletfx::LowPassFilter>>(
                                 static_cast<float>(sample_rate), channels, 12000.0F),
                             false});
         effects_.push_back({std::make_unique<tabletfx::NoiseGate>(
@@ -4928,8 +4928,8 @@ public:
     }
 
     void configure_filters(float high_pass_hz, float low_pass_hz) noexcept {
-        static_cast<tabletfx::HighPassFilter*>(effects_[2].effect.get())->configure(high_pass_hz);
-        static_cast<tabletfx::LowPassFilter*>(effects_[3].effect.get())->configure(low_pass_hz);
+        static_cast<tabletfx::LiveCutoff<tabletfx::HighPassFilter>*>(effects_[2].effect.get())->configure(high_pass_hz);
+        static_cast<tabletfx::LiveCutoff<tabletfx::LowPassFilter>*>(effects_[3].effect.get())->configure(low_pass_hz);
     }
 
     void configure_input_gain(float gain_db) noexcept {

@@ -16306,7 +16306,52 @@ async function finishRigChangePreview(keep) {
   }
 }
 
+const cutoffControls = [...document.querySelectorAll("[data-cutoff]")];
+let cutoffCeiling = 21600;
+
+function setCutoff(control, hz, post = true) {
+  const index = Number(control.dataset.cutoff);
+  const value = Math.max(20, Math.min(cutoffCeiling, Math.round(hz)));
+  DEFAULT_PARAMETERS.filters[index] = value;
+  control.value = String(Math.round(10000 * Math.log(value / 20) / Math.log(cutoffCeiling / 20)));
+  control.setAttribute("aria-valuetext", value + " Hz");
+  const panel = control.closest(".cutoff-editor");
+  panel.querySelector("output").value = value + " Hz";
+  for (const button of panel.querySelectorAll("[data-hz]")) {
+    button.disabled = Number(button.dataset.hz) > cutoffCeiling;
+  }
+  const field = activeRigExactValueControls.get(control);
+  if (field) syncActiveRigExactValueEditor(control, field);
+  if (post && workletNode) workletNode.port.postMessage({
+    type: "cutoff-edit", index, value: DEFAULT_PARAMETERS.filters,
+  });
+}
+
+function setCutoffBounds(rate) {
+  cutoffCeiling = Math.floor(rate * 0.45);
+  cutoffControls.forEach((control, i) => setCutoff(control, DEFAULT_PARAMETERS.filters[i], false));
+}
+setCutoffBounds(48000);
+for (const control of cutoffControls) {
+  control.addEventListener("keydown", event => {
+    const step = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[event.key];
+    if (!step || event.altKey || event.ctrlKey || event.metaKey) return;
+    event.preventDefault();
+    setCutoff(control, DEFAULT_PARAMETERS.filters[Number(control.dataset.cutoff)] + step);
+  });
+  control.addEventListener("input", () =>
+    setCutoff(control, 20 * (cutoffCeiling / 20) ** (Number(control.value) / 10000)));
+  for (const button of control.closest(".cutoff-editor").querySelectorAll("[data-hz]")) {
+    button.addEventListener("click", () => setCutoff(control, Number(button.dataset.hz)));
+  }
+}
+
 function* activeRigParameters(row) {
+  const cut = row?.querySelector('input[data-effect="2"], input[data-effect="3"]');
+  if (cut) {
+    yield { control: cutoffControls[Number(cut.dataset.effect) - 2], key: "cutoff_hz" };
+    return;
+  }
   if (row?.querySelector('input[data-effect="116"]')) {
     yield { control: document.querySelector('#c3d-modes [aria-pressed="true"]'), key: "mode", kind: "choice" };
     return;
@@ -16743,6 +16788,13 @@ function firstVisibleEffectParameterControl(row) {
 }
 
 function syncActiveRigExactValueEditor(control, editor) {
+  if (control.hasAttribute("data-cutoff")) {
+    editor.min = "20";
+    editor.max = String(cutoffCeiling);
+    editor.step = "1";
+    editor.value = String(DEFAULT_PARAMETERS.filters[Number(control.dataset.cutoff)]);
+    return;
+  }
   if (control.dataset.exactScale) {
     const scale = Number(control.dataset.exactScale);
     for (const key of ["min", "max", "step", "value"]) {
@@ -16765,6 +16817,11 @@ function syncActiveRigExactValueEditor(control, editor) {
 }
 
 function commitActiveRigExactValue(control, editor) {
+  if (control.hasAttribute("data-cutoff")) {
+    if (Number.isFinite(editor.valueAsNumber)) setCutoff(control, editor.valueAsNumber);
+    else syncActiveRigExactValueEditor(control, editor);
+    return;
+  }
   const scale = control.id === "studio-compressor-mix" ? 100 : Number(control.dataset.exactScale || 1);
   const requested = (Number(editor.value) - Number(control.dataset.exactOffset || 0)) / scale;
   const minimum = Number(control.min);
@@ -20439,6 +20496,7 @@ async function getAudioContext() {
   document.querySelector("#sample-rate").textContent = `${audioContext.sampleRate} Hz`;
   refreshEffectDescriptorParameterBounds(audioContext.sampleRate);
   setLadderBounds(audioContext.sampleRate);
+  setCutoffBounds(audioContext.sampleRate);
   showReverseReverbBand(audioContext.sampleRate);
   updateLadderFilter();
   updateFourOscReadout(DEFAULT_PARAMETERS.fourOscGenerator);
@@ -80816,15 +80874,23 @@ async function checkLiveSceneSwitch(button, perform = false) {
 }
 
 function checkUnmappedRigFallback() {
-  const button = [...activeRigEffects.querySelectorAll("[data-focus-effect]")].find(item =>
-    !firstVisibleEffectParameterControl(effectsList.querySelector(
-      `input[data-effect="${CSS.escape(item.dataset.focusEffect)}"]`).closest(".effect-row")));
-  if (!button) throw new Error("Missing unmapped rig fixture.");
-  const checkbox = effectsList.querySelector(`input[data-effect="${CSS.escape(button.dataset.focusEffect)}"]`);
-  button.click();
-  if (effectCategoryFilter.value !== checkbox.closest(".effect-row").dataset.category ||
-      effectSearch.value !== "" || document.activeElement !== checkbox) {
-    throw new Error("Selecting an unmapped block did not focus its catalog bypass switch.");
+  // All default-on blocks now have editors. Exercise an unmapped catalog
+  // block explicitly, then restore the user's original bypass state.
+  const row = [...effectsList.querySelectorAll(".effect-row")].find(item =>
+    !firstVisibleEffectParameterControl(item));
+  if (!row) return false;
+  const checkbox = row.querySelector("input[data-effect]");
+  const wasEnabled = checkbox.checked;
+  try {
+    if (!wasEnabled) checkbox.click();
+    activeRigEffects.querySelector('[data-focus-effect="' + checkbox.dataset.effect + '"]').click();
+    if (effectCategoryFilter.value !== row.dataset.category ||
+        effectSearch.value !== "" || document.activeElement !== checkbox) {
+      throw new Error("Selecting an unmapped block did not focus its catalog bypass switch.");
+    }
+    return true;
+  } finally {
+    if (!wasEnabled && checkbox.checked) checkbox.click();
   }
 }
 
@@ -87696,6 +87762,75 @@ async function runBasRigReview() {
   }
 }
 
+async function runCutsRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const params = new URLSearchParams(location.search);
+    const metrics = {};
+    let review;
+    const order = params.has("high") ? [3, 2] : [2, 3];
+    for (const id of order) {
+      const high = id === 2;
+      const box = effectsList.querySelector('[data-category="filter"] input[data-effect="' + id + '"]');
+      if (!box || box.checked) throw new Error("Cutoff should start bypassed");
+      box.click();
+      activeRigEffects.querySelector('[data-focus-effect="' + id + '"]').click();
+      const control = rigEditor.querySelector("[data-cutoff]");
+      if (!control || document.activeElement !== control) throw new Error("Missing inline cutoff " + id);
+      if (document.getElementById("rig-editor-close").getBoundingClientRect().top <
+          document.querySelector(".workspace-nav").getBoundingClientRect().bottom)
+        throw new Error("Navigation covers cutoff editor actions");
+      review ??= await startIsolatedRigReview(box);
+      const { live, field, enter } = review;
+      const exact = field(control);
+      const reset = rigEditor.querySelector("[data-reset-cutoff]");
+      const initial = high ? "80" : "12000";
+      if (exact.value !== initial || !exact.getAttribute("aria-label") ||
+          exact.offsetHeight < 44 || reset.offsetHeight < 44 ||
+          rigEditor.scrollWidth > rigEditor.clientWidth + 1) throw new Error("Cutoff layout or default");
+      enter(control, "0");
+      if (exact.value !== "20") throw new Error("Cutoff floor");
+      control.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", cancelable: true }));
+      if (exact.value !== "21") throw new Error("Cutoff fine step");
+      enter(control, "50000");
+      if (exact.value !== "21600") throw new Error("Cutoff ceiling");
+      control.value = String((Number(control.min) + Number(control.max)) / 2);
+      control.dispatchEvent(new Event("input", { bubbles: true }));
+      if (Math.abs(Number(exact.value) - 657) > 1) throw new Error("Cutoff sweep should be logarithmic");
+      reset.click();
+      if (exact.value !== initial) throw new Error("Cutoff reset");
+      const hz = high ? 317 : 1357;
+      const applied = live ? waitForWorkletState("cutoff-edit", hz) : null;
+      enter(control, String(hz));
+      const expected = (order[0] === id ? (high ? [317, 12000] : [80, 1357]) : [317, 1357]).join();
+      if (DEFAULT_PARAMETERS.filters.join() !== expected || exact.value !== String(hz))
+        throw new Error("Editing one filter changed the other");
+      const result = metrics[id] = {};
+      await checkRigRepeats(review, applied, result, id, expected);
+      if (live) {
+        result.bytes = effectMemory[id];
+        result.bypassError = await checkRigLiveBypass(review, id);
+      } else if (order[0] === id) {
+        activeRigEffects.querySelector('[data-bypass-effect="' + id + '"]').click();
+      }
+      if (id === order[1]) {
+        await finishRigAudioReview(review, applied, expected, id, [exact], true);
+      } else if (live && (exact.hidden === false || (await applied).settings.join() !== expected ||
+                 activeSource !== review.source || workletNode !== review.node)) {
+        throw new Error("First cutoff failed to bypass without restarting");
+      }
+    }
+    if (document.documentElement.scrollWidth > visualViewport.width + 1)
+      throw new Error("Rig page overflows the viewport");
+    testResult.textContent = JSON.stringify(metrics, null, 2);
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -93161,8 +93296,7 @@ async function runUIWorkspaceBrowserSelfTest() {
     if (JSON.stringify(enabledEffects()) !== JSON.stringify(originalEnabled)) {
       throw new Error("Effect audition did not restore the original processor bypass state.");
     }
-    checkUnmappedRigFallback();
-    checks.activeRigJumpFocusesCatalogSwitch = true;
+    checks.activeRigJumpFocusesCatalogSwitch = checkUnmappedRigFallback();
     await processorReady;
     const pickBurstCheckbox = effectsList.querySelector('input[data-effect="167"]');
     const pickBurstRow = pickBurstCheckbox?.closest(".effect-row");
@@ -93579,6 +93713,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-cuts") {
+  void runCutsRigReview();
 } else if (selftestMode === "rig-bas") {
   void runBasRigReview();
 } else if (selftestMode === "rig-mbd") {

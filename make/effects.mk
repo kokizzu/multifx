@@ -544,6 +544,10 @@ web-test-fractal-plex-verb: test-plex-verb web-build
 bench-plex-verb:
 	$(PYTHON) scripts/run_cmake.py bench-plex-verb
 
+.PHONY: test-filter-pair
+test-filter-pair:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_filter_tests --test-filter '^tabletfx_filter_tests$$' --verbose
+
 .PHONY: test-fractal-ladder-filter web-test-fractal-ladder-filter bench-fractal-ladder-filter
 test-fractal-ladder-filter:
 	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_ladder_filter_tests

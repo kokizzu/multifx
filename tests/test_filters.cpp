@@ -148,6 +148,39 @@ void test_variable_blocks_and_reset() {
     }
 }
 
+template<class Filter>
+void test_live_cutoff() {
+    tabletfx::LiveCutoff<Filter> live(48000, 2, 80);
+    Filter reference(48000, 2, 1200);
+    live.configure(1200);
+    auto input = make_sine(48000, 650, 1024, 2, 1);
+    auto expected = input;
+    reference.process(expected, 2);
+    const auto before = allocation_count.load();
+    live.process(std::span(input).first(512), 2);
+    live.configure(1200); // Editing the other cutoff must preserve this state.
+    live.process(std::span(input).subspan(512, 512), 2);
+    live.configure(5000);
+    live.process(std::span(input).subspan(1024, 128), 2);
+    live.configure(200);
+    live.configure(900);
+    live.process(std::span(input).subspan(1152), 2);
+    const auto after = allocation_count.load();
+    require(before == after, "live cutoff allocated");
+    require(std::equal(input.begin(), input.begin() + 1026, expected.begin()),
+            "startup, unchanged cutoff or first fade sample jumped");
+    require(live.cutoff_hz() == 900, "latest queued cutoff lost");
+    for (std::size_t i = 1024; i < input.size(); i += 2) {
+        require(input[i] == 0 && std::isfinite(input[i+1]), "live stereo bleed");
+    }
+    live.reset();
+    reference.configure(900);
+    expected = input;
+    reference.process(expected, 2);
+    live.process(input, 2);
+    require(input == expected, "reset did not use latest cutoff");
+}
+
 void test_extreme_impulse_stability_and_nonfinite_recovery() {
     tabletfx::HighPassFilter high(48000.0F, 1, 20.0F);
     tabletfx::LowPassFilter low(48000.0F, 1, 21600.0F);
@@ -227,6 +260,8 @@ int main() {
         test_low_pass_response_and_bounds();
         test_stereo_isolation_and_channel_mismatch();
         test_variable_blocks_and_reset();
+        test_live_cutoff<tabletfx::HighPassFilter>();
+        test_live_cutoff<tabletfx::LowPassFilter>();
         test_extreme_impulse_stability_and_nonfinite_recovery();
         test_construction_memory_and_process_allocations();
         std::cout << "High/low-pass filter tests passed.\n";
