@@ -6487,6 +6487,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         this.module._tf_chain_set_xr1_wow_flutter(this.chain, ...message.value);
     } else if (message.type === "muff-fuzz" && this.ready) {
       this.module._tf_chain_set_muff_fuzz(this.chain, ...message.value);
+      if (this.captureControl) this.port.postMessage({
+        type: "tsf-edit", value: message.value[3], settings: message.value, offset: this.captureOffset,
+      });
     } else if (message.type === "glooper-parameters" && this.ready) {
       const values = message.value;
       this.module._tf_chain_set_glooper(this.chain, ...values);

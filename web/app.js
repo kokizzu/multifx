@@ -16379,6 +16379,7 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="125"]') ? "#euc-editor" :
     row?.querySelector('input[data-effect="127"]') ? "#drm-editor" :
     row?.querySelector('input[data-effect="129"]') ? "#flr-editor" :
+    row?.querySelector('input[data-effect="130"]') ? "#tsf-editor" :
     row?.querySelector('input[data-effect="121"]') ? "#prm-editor" :
     row?.querySelector('input[data-effect="110"]') ? "#heel-editor" :
     row?.querySelector('input[data-effect="103"]') ? "#eq5-editor" :
@@ -16578,7 +16579,8 @@ function syncActiveRigExactValueEditor(control, editor) {
   if (control.dataset.exactScale) {
     const scale = Number(control.dataset.exactScale);
     for (const key of ["min", "max", "step", "value"]) {
-      editor[key] = String(Number((Number(control[key]) * scale).toFixed(6)));
+      const offset = key === "step" ? 0 : Number(control.dataset.exactOffset || 0);
+      editor[key] = String(Number((Number(control[key]) * scale + offset).toFixed(6)));
     }
     return;
   }
@@ -16597,7 +16599,7 @@ function syncActiveRigExactValueEditor(control, editor) {
 
 function commitActiveRigExactValue(control, editor) {
   const scale = control.id === "studio-compressor-mix" ? 100 : Number(control.dataset.exactScale || 1);
-  const requested = Number(editor.value) / scale;
+  const requested = (Number(editor.value) - Number(control.dataset.exactOffset || 0)) / scale;
   const minimum = Number(control.min);
   const maximum = Number(control.max);
   const step = Number(control.step);
@@ -26008,17 +26010,27 @@ const muffFuzzControls = [
   muffFuzzSustain, muffFuzzLevel, muffFuzzTone, muffFuzzCleanBlend, muffFuzzMids,
 ];
 
-function updateMuffFuzz() {
+muffFuzzCleanBlend.dataset.exactScale = "100";
+muffFuzzMids.dataset.exactScale = "18";
+muffFuzzMids.dataset.exactOffset = "-9";
+
+function updateMuffFuzz(event) {
   const values = muffFuzzControls.map((control) => Number(control.value));
+  const changed = values.some((value, i) => value !== DEFAULT_PARAMETERS.muffFuzz[i]);
   DEFAULT_PARAMETERS.muffFuzz = values;
   muffFuzzSustainValue.value = values[0].toFixed(2);
   muffFuzzLevelValue.value = `${values[1].toFixed(1)} dB`;
   muffFuzzToneValue.value = values[2].toFixed(2);
   muffFuzzCleanBlendValue.value = `${Math.round(values[3] * 100)}% clean`;
-  muffFuzzMidsValue.value = `${((values[4] - 0.5) * 18).toFixed(1)} dB`;
-  if (workletNode) workletNode.port.postMessage({ type: "muff-fuzz", value: values });
+  muffFuzzMidsValue.value = `${Number(((values[4] - 0.5) * 18).toFixed(2))} dB`;
+  const blend = values[3] === 0 ? "Fuzz only" : values[3] === 1 ? "Clean only" : muffFuzzCleanBlendValue.value;
+  document.querySelector("#tsf-status").textContent = `${blend} · Level ${muffFuzzLevelValue.value}`;
+  if (workletNode && (!event || changed)) {
+    workletNode.port.postMessage({ type: "muff-fuzz", value: values });
+  }
 }
 
+updateMuffFuzz();
 for (const control of muffFuzzControls) {
   control.addEventListener("input", updateMuffFuzz);
   control.addEventListener("change", updateMuffFuzz);
@@ -49903,6 +49915,7 @@ async function runMuffFuzzBrowserSmokeTest(reference, captureView, captureBuffer
       DEFAULT_PARAMETERS, workletNode, decodedAudio, audioContext, EFFECT_NAMES,
       effectMemory, muffFuzzSustain, muffFuzzLevel, muffFuzzTone,
       muffFuzzCleanBlend, muffFuzzMids, muffFuzzCleanBlendValue,
+      stopBrowserSmokePlaybackAndWait, waitForWorkletBarrier,
       updateEffectBrowser, stopSource,
       resetPlaybackOffset: () => { playbackOffset = 0; },
       playButton, getPlayTask: () => playTask,
@@ -85917,6 +85930,65 @@ async function runFlrRigReview() {
   }
 }
 
+async function runTsfRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const c = muffFuzzControls;
+    const box = effectsList.querySelector('[data-category="drive"] input[data-effect="130"]');
+    if (!box || box.checked || DEFAULT_PARAMETERS.muffFuzz.join() !== "0.65,0,0.5,0,0.5")
+      throw new Error("Two-Stage Fuzz defaults");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="130"]').click();
+    if (!rigEditor.contains(c[0]) || document.activeElement !== c[0]) throw new Error("Missing inline Two-Stage Fuzz");
+    const review = await startIsolatedRigReview(box);
+    const { live, field, enter, params, counts, inputCounts, samples, dry } = review;
+    const fields = c.map(field);
+    const check = label => {
+      if (fields.some(f => !f || f.offsetHeight < 44) ||
+          rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+          !document.querySelector("#tsf-status").textContent.includes(label))
+        throw new Error("Two-Stage Fuzz layout or blend " + label);
+    };
+    check("Fuzz only");
+    if (fields[4].min !== "-9" || fields[4].max !== "9" || fields[4].step !== "0.18" ||
+        fields[4].value !== "0" || fields[3].max !== "100") throw new Error("Fuzz units");
+    const clean = live ? waitForWorkletState("tsf-edit", 1) : null;
+    enter(c[3], "100");
+    check("Clean only");
+    if (live) {
+      const { offset } = await clean;
+      await waitForCapture(counts, offset + 8192);
+      await waitForCapture(inputCounts, offset + 8192);
+      for (let i = offset + 4800; i < offset + 8192; i++)
+        if (samples[i] !== dry[i]) throw new Error("Fuzz clean blend mismatch");
+    }
+    enter(c[0], "0.8");
+    enter(c[1], "-3.5");
+    enter(c[2], "0.6");
+    enter(c[4], "-4.5");
+    const applied = live ? waitForWorkletState("tsf-edit", 0.35) : null;
+    enter(c[3], "35");
+    check("35% clean");
+    const expected = "0.8,-3.5,0.6,0.35,0.25";
+    if (DEFAULT_PARAMETERS.muffFuzz.join() !== expected) throw new Error("Two-Stage Fuzz mapping");
+    const metrics = {};
+    await checkRigRepeats(review, applied, metrics, 130, expected);
+    if (live) Object.assign(metrics, { bytes: effectMemory[130], bypass: await checkRigLiveBypass(review, 130) });
+    else if (params.has("max")) {
+      enter(c[4], "12"); enter(c[3], "0"); check("Fuzz only");
+      if (fields[4].value !== "9" || c[4].value !== "1") throw new Error("Mids limit");
+    } else if (params.has("clean")) {
+      enter(c[3], "100"); check("Clean only");
+    } else if (params.has("cut")) enter(c[4], "-9");
+    await finishRigAudioReview(review, applied, expected, 130, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -91800,6 +91872,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-tsf") {
+  void runTsfRigReview();
 } else if (selftestMode === "rig-flr") {
   void runFlrRigReview();
 } else if (selftestMode === "rig-drm") {

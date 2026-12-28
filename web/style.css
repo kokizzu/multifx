@@ -634,9 +634,9 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 }
 #drm-editor input[type="checkbox"] { height: 44px; }
 #prime-drum-machine-status { display: block; }
-#flr-status, #prime-drum-machine-status, #euc-status, #ess-status, #prm-status, #c3d-status { color: #87e6ce; font-weight: 700; margin: 12px 0; }
-#flr-status, #prime-drum-machine-status, #euc-status, #ess-status, #prm-status { text-wrap: balance; }
-#flr-editor summary, #prm-editor summary, #c3d-editor summary { min-height: 44px; cursor: pointer; }
+#tsf-status, #flr-status, #prime-drum-machine-status, #euc-status, #ess-status, #prm-status, #c3d-status { color: #87e6ce; font-weight: 700; margin: 12px 0; }
+#tsf-status, #flr-status, #prime-drum-machine-status, #euc-status, #ess-status, #prm-status { text-wrap: balance; }
+#tsf-editor summary, #flr-editor summary, #prm-editor summary, #c3d-editor summary { min-height: 44px; cursor: pointer; }
 #fsd-editor .editor-pages { display: grid; grid-template-columns: 1fr 1.5fr 1fr 1fr; gap: 4px; }
 #fsd-status { white-space: pre-line; line-height: 1.5; }
 :is(#frs-editor, #fdh-editor) .editor-pages { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }

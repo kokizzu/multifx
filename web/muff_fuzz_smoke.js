@@ -7,7 +7,7 @@ export async function runMuffFuzzBrowserSmokeTest({ reference, captureView, capt
     muffFuzzCleanBlend, muffFuzzMids, muffFuzzCleanBlendValue,
     updateEffectBrowser, stopSource, resetPlaybackOffset, playButton,
     getPlayTask, nextBarrierToken, waitForCapture, chainMemoryBytes,
-    wasmMemoryBytes, updateMuffFuzz,
+    wasmMemoryBytes, updateMuffFuzz, stopBrowserSmokePlaybackAndWait, waitForWorkletBarrier,
   } = getAppState();
   const effectIndex = 130;
   const previousEffectState = enabledEffects();
@@ -52,19 +52,28 @@ export async function runMuffFuzzBrowserSmokeTest({ reference, captureView, capt
     updateEffectBrowser();
     if (row.hidden) throw new Error("Drive & fuzz picker cannot find Two-Stage Fuzz.");
     await audioContext.resume();
-    stopSource(false);
+    const firstFrame = decodedAudio.getChannelData(0).findIndex(sample => Math.abs(sample) > 1e-6);
+    const sampleCount = Math.min(reference.samples.length,
+      (decodedAudio.length - firstFrame) * reference.channels);
+    if (firstFrame < 0 || sampleCount < audioContext.sampleRate * 0.1 * reference.channels)
+      throw new Error("Insufficient active guitar input for aligned fuzz playback.");
 
     const capture = async (fuzzEnabled) => {
+      await stopBrowserSmokePlaybackAndWait();
       document.querySelectorAll("[data-effect]").forEach((box, index) => {
         box.checked = index === 0 || (fuzzEnabled && index === effectIndex);
         workletNode.port.postMessage({ type: "enable", index, value: box.checked });
       });
+      await waitForWorkletBarrier(workletNode.port, `fuzz-config-${nextBarrierToken()}`);
       workletNode.port.postMessage({ type: "reset" });
-      workletNode.port.postMessage({ type: "capture-reset" });
+      // Trigger on the guitar, independent of how long Play takes to start.
+      workletNode.port.postMessage({
+        type: "capture-reset", startOnInput: true, resetChainAtInput: true,
+      });
+      await waitForWorkletBarrier(workletNode.port, `fuzz-reset-${nextBarrierToken()}`);
       Atomics.store(captureView, 0, 0);
       Atomics.store(captureView, 1, 0);
       resetPlaybackOffset();
-      await new Promise((resolve) => setTimeout(resolve, 0));
       playButton.click();
       await Promise.race([
         getPlayTask(),
@@ -72,9 +81,9 @@ export async function runMuffFuzzBrowserSmokeTest({ reference, captureView, capt
           () => reject(new Error("Timed out starting Two-Stage Fuzz local-audio playback.")), 5000,
         )),
       ]);
-      await waitForCapture(captureView, reference.samples.length);
-      stopSource(false);
-      return new Float32Array(captureBuffer).slice();
+      await waitForCapture(captureView, sampleCount);
+      await stopBrowserSmokePlaybackAndWait();
+      return new Float32Array(captureBuffer, 0, sampleCount).slice();
     };
 
     const dry = await capture(false);
