@@ -6600,6 +6600,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       });
     } else if (message.type === "crisscross-delay" && this.ready) {
       this.module._tf_chain_set_crisscross_delay(this.chain, ...message.value);
+      if (this.captureControl) this.port.postMessage({
+        type: "ccx-edit", value: message.value[17], settings: message.value, offset: this.captureOffset,
+      });
     } else if (message.type === "tesselator-delay" && this.ready) {
       this.module._tf_chain_set_tesselator_delay(this.chain, ...message.value);
     } else if (message.type === "acoustic-simulator" && this.ready) {

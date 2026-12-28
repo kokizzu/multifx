@@ -4329,30 +4329,53 @@
         <p class="hint">The Fractal Blocks Guide (page 84) describes two crystal-shifter voices, per-voice detune/shift, splice time and tempo, feedback, delay, level and pan; DUAL, BOTH and PING-PONG feedback routing; reverse granules played in their recorded order; diffusion and crossfade. It documents Shift ±24 semitones, Detune ±50 cents, and Delay 0–2,000 ms. It gives no Crystal-specific numeric bounds/defaults for the other controls. Other ranges and defaults here are project-authored. BOTH normalizes the summed feedback input by averaging the two voices (a project choice). No Fractal DSP/settings or polyphonic tracking are claimed. <a href="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=84">Fractal Audio Blocks Guide · Crystal Echoes</a>.</p>
         </details>
       </div>
-      <div class="effect-parameter-group" aria-label="Crisscross Delay controls">
-        <h3>Crisscross Delay · project-authored Line 6-inspired</h3>
-        <p class="hint">Line 6’s Helix/HX effect reference describes Crisscross as a Mono/Stereo Line 6 Original dual delay with cross-feedback. It names Time A/B (ms/sec or note values), Feedback A/B, Pan A/B, Mix, Level, Crossfeed, Headroom, Mod Rate/Depth, Shape (Sine/Triangle), Phase (0° together, 180° inverted), Bit Depth, and Sample Rate (24 bits/48 kHz are the transparent endpoints). Helix 3.15 is its first appearance; the Helix 3.80 Rev G manual retains the model. The current Stadium catalogue lists it in family 1.0 but does not establish Stadium parameter parity. Manufacturer docs do not publish most ranges/defaults. Every numeric range/default below is project-authored. Low/High Cut and Trails are additional project controls; they are not listed as Crisscross parameters in the source. No Line 6 DSP or sound parity is claimed. <a href="https://line6.com/software/index.html">Line 6 Helix effect reference</a> · <a href="https://line6.com/helix-models/">Helix model versions</a> · <a href="https://line6.com/helix-stadium-models/">Stadium model catalogue</a> · <a href="https://line6.com/data/6/0a00051afda2673ccc1cc8e68/application/pdf/Helix%203.80%20Owner%27s%20Manual%20-%20English%20.pdf">Helix 3.80 Rev G Owner’s Manual</a>.</p>
-        <div class="gain-controls">
-          <label class="mix-control" for="crisscross-time-a"><span>Time A · project range 1–2,000 ms (note mode not implemented)</span><output for="crisscross-time-a">320 ms</output><input id="crisscross-time-a" type="range" min="1" max="2000" step="1" value="320"></label>
-          <label class="mix-control" for="crisscross-time-b"><span>Time B · project range 1–2,000 ms (note mode not implemented)</span><output for="crisscross-time-b">480 ms</output><input id="crisscross-time-b" type="range" min="1" max="2000" step="1" value="480"></label>
-          <label class="mix-control" for="crisscross-feedback-a"><span>Feedback A · project range 0–98%</span><output for="crisscross-feedback-a">35%</output><input id="crisscross-feedback-a" type="range" min="0" max="98" step="1" value="35"></label>
-          <label class="mix-control" for="crisscross-feedback-b"><span>Feedback B · project range 0–98%</span><output for="crisscross-feedback-b">35%</output><input id="crisscross-feedback-b" type="range" min="0" max="98" step="1" value="35"></label>
-          <label class="mix-control" for="crisscross-pan-a"><span>Pan A · L100…R100</span><output for="crisscross-pan-a">L75</output><input id="crisscross-pan-a" type="range" min="-100" max="100" step="1" value="-75"></label>
-          <label class="mix-control" for="crisscross-pan-b"><span>Pan B · L100…R100</span><output for="crisscross-pan-b">R75</output><input id="crisscross-pan-b" type="range" min="-100" max="100" step="1" value="75"></label>
-          <label class="mix-control" for="crisscross-crossfeed"><span>Crossfeed · project range 0–98%</span><output for="crisscross-crossfeed">20%</output><input id="crisscross-crossfeed" type="range" min="0" max="98" step="1" value="20"></label>
-          <label class="mix-control" for="crisscross-headroom"><span>Headroom · project range −18…+12 dB</span><output for="crisscross-headroom">0.0 dB</output><input id="crisscross-headroom" type="range" min="-18" max="12" step="0.1" value="0"></label>
-          <label class="mix-control" for="crisscross-mod-rate"><span>Mod Rate · project range 0.05–20 Hz</span><output for="crisscross-mod-rate">0.25 Hz</output><input id="crisscross-mod-rate" type="range" min="0.05" max="20" step="0.01" value="0.25"></label>
-          <label class="mix-control" for="crisscross-mod-depth"><span>Mod Depth · project range 0–5 ms</span><output for="crisscross-mod-depth">0.00 ms</output><input id="crisscross-mod-depth" type="range" min="0" max="5" step="0.05" value="0"></label>
-          <label class="mix-control" for="crisscross-shape"><span>Shape</span><select id="crisscross-shape"><option value="0" selected>Sine</option><option value="1">Triangle</option></select></label>
-          <label class="mix-control" for="crisscross-phase"><span>Phase · project range 0–180°</span><output for="crisscross-phase">180°</output><input id="crisscross-phase" type="range" min="0" max="180" step="1" value="180"></label>
-          <label class="mix-control" for="crisscross-bit-depth"><span>Bit Depth · 24 bits is documented transparent endpoint</span><output for="crisscross-bit-depth">24 bits</output><input id="crisscross-bit-depth" type="range" min="4" max="24" step="1" value="24"></label>
-          <label class="mix-control" for="crisscross-sample-rate"><span>Sample Rate · 48 kHz is documented transparent endpoint</span><output for="crisscross-sample-rate">48,000 Hz</output><input id="crisscross-sample-rate" type="range" min="1000" max="48000" step="100" value="48000"></label>
-          <label class="mix-control" for="crisscross-low-cut"><span>Low Cut · project-only range 20–21,600 Hz</span><output for="crisscross-low-cut">20 Hz</output><input id="crisscross-low-cut" type="range" min="20" max="21600" step="10" value="20"></label>
-          <label class="mix-control" for="crisscross-high-cut"><span>High Cut · project-only range 100–21,600 Hz</span><output for="crisscross-high-cut">20,000 Hz</output><input id="crisscross-high-cut" type="range" min="100" max="21600" step="10" value="20000"></label>
-          <label class="mix-control" for="crisscross-level"><span>Level · project range −24…+12 dB</span><output for="crisscross-level">0.0 dB</output><input id="crisscross-level" type="range" min="-24" max="12" step="0.1" value="0"></label>
-          <label class="mix-control" for="crisscross-mix"><span>Mix · 0% no delay, 100% no dry</span><output for="crisscross-mix">25%</output><input id="crisscross-mix" type="range" min="0" max="100" step="1" value="25"></label>
-          <label class="slicer-sync" for="crisscross-trails"><input id="crisscross-trails" type="checkbox"><span>Trails on bypass · project behavior</span></label>
+      <div id="ccx-editor" class="effect-parameter-group paged-editor" aria-label="Crisscross Delay controls">
+        <h3>Crisscross Delay</h3>
+        <p id="ccx-status" role="status">A 320 ms · B 480 ms · Trails off</p>
+        <div class="editor-pages" role="group" aria-label="Crisscross parameters">
+          <button type="button" aria-pressed="true" aria-controls="ccx-time">Time</button>
+          <button type="button" aria-pressed="false" aria-controls="ccx-loop">Loop</button>
+          <button type="button" aria-pressed="false" aria-controls="ccx-motion">Motion</button>
+          <button type="button" aria-pressed="false" aria-controls="ccx-tone">Tone</button>
+          <button type="button" aria-pressed="false" aria-controls="ccx-out">Out</button>
         </div>
+        <div id="ccx-time" class="gain-controls">
+          <label class="mix-control" for="crisscross-time-a"><span>Time A</span><output for="crisscross-time-a">320 ms</output><input id="crisscross-time-a" type="range" min="1" max="2000" step="1" value="320"></label>
+          <label class="mix-control" for="ccx-division-a"><span>Timing A</span><select id="ccx-division-a"><option value="0">Manual</option><option value="4">Whole</option><option value="2">Half</option><option value="1.5">Dotted quarter</option><option value="1">Quarter</option><option value="0.75">Dotted eighth</option><option value="0.5">Eighth</option><option value="0.25">Sixteenth</option><option value="0.125">Thirty-second</option></select></label>
+          <label class="mix-control" for="crisscross-time-b"><span>Time B</span><output for="crisscross-time-b">480 ms</output><input id="crisscross-time-b" type="range" min="1" max="2000" step="1" value="480"></label>
+          <label class="mix-control" for="ccx-division-b"><span>Timing B</span><select id="ccx-division-b"><option value="0">Manual</option><option value="4">Whole</option><option value="2">Half</option><option value="1.5">Dotted quarter</option><option value="1">Quarter</option><option value="0.75">Dotted eighth</option><option value="0.5">Eighth</option><option value="0.25">Sixteenth</option><option value="0.125">Thirty-second</option></select></label>
+          <label class="mix-control" for="ccx-tempo"><span>Tempo</span><output for="ccx-tempo">120 BPM</output><input id="ccx-tempo" type="range" min="20" max="300" step="1" value="120" disabled></label>
+        </div>
+        <div id="ccx-loop" class="gain-controls" hidden>
+          <label class="mix-control" for="crisscross-feedback-a"><span>Feedback A</span><output for="crisscross-feedback-a">35%</output><input id="crisscross-feedback-a" type="range" min="0" max="98" step="1" value="35"></label>
+          <label class="mix-control" for="crisscross-feedback-b"><span>Feedback B</span><output for="crisscross-feedback-b">35%</output><input id="crisscross-feedback-b" type="range" min="0" max="98" step="1" value="35"></label>
+          <label class="mix-control" for="crisscross-crossfeed"><span>Crossfeed</span><output for="crisscross-crossfeed">20%</output><input id="crisscross-crossfeed" type="range" min="0" max="98" step="1" value="20"></label>
+          <label class="mix-control" for="crisscross-headroom"><span>Headroom</span><output for="crisscross-headroom">0.0 dB</output><input id="crisscross-headroom" type="range" min="-18" max="12" step="0.1" value="0"></label>
+          <p class="hint" id="ccx-limit" role="status">Effective crossfeed 20% · Limit 63%</p>
+        </div>
+        <div id="ccx-motion" class="gain-controls" hidden>
+          <label class="mix-control" for="crisscross-mod-rate"><span>Mod Rate</span><output for="crisscross-mod-rate">0.25 Hz</output><input id="crisscross-mod-rate" type="range" min="0.05" max="20" step="0.01" value="0.25"></label>
+          <label class="mix-control" for="crisscross-mod-depth"><span>Mod Depth</span><output for="crisscross-mod-depth">0.00 ms</output><input id="crisscross-mod-depth" type="range" min="0" max="5" step="0.05" value="0"></label>
+          <label class="mix-control" for="crisscross-shape"><span>Shape</span><select id="crisscross-shape"><option value="0" selected>Sine</option><option value="1">Triangle</option></select></label>
+          <label class="mix-control" for="crisscross-phase"><span>Phase</span><output for="crisscross-phase">180°</output><input id="crisscross-phase" type="range" min="0" max="180" step="1" value="180"></label>
+        </div>
+        <div id="ccx-tone" class="gain-controls" hidden>
+          <label class="mix-control" for="crisscross-bit-depth"><span>Bit Depth</span><output for="crisscross-bit-depth">24 bits</output><input id="crisscross-bit-depth" type="range" min="4" max="24" step="1" value="24"></label>
+          <label class="mix-control" for="crisscross-sample-rate"><span>Sample Rate</span><output for="crisscross-sample-rate">48,000 Hz</output><input id="crisscross-sample-rate" type="range" min="1000" max="48000" step="100" value="48000"></label>
+          <label class="mix-control" for="crisscross-low-cut"><span>Low Cut</span><output for="crisscross-low-cut">20 Hz</output><input id="crisscross-low-cut" type="range" min="20" max="21600" step="10" value="20"></label>
+          <label class="mix-control" for="crisscross-high-cut"><span>High Cut</span><output for="crisscross-high-cut">20,000 Hz</output><input id="crisscross-high-cut" type="range" min="100" max="21600" step="10" value="20000"></label>
+        </div>
+        <div id="ccx-out" class="gain-controls" hidden>
+          <label class="mix-control" for="crisscross-pan-a"><span>Pan A</span><output for="crisscross-pan-a">L75</output><input id="crisscross-pan-a" type="range" min="-100" max="100" step="1" value="-75"></label>
+          <label class="mix-control" for="crisscross-pan-b"><span>Pan B</span><output for="crisscross-pan-b">R75</output><input id="crisscross-pan-b" type="range" min="-100" max="100" step="1" value="75"></label>
+          <label class="mix-control" for="crisscross-level"><span>Level</span><output for="crisscross-level">0.0 dB</output><input id="crisscross-level" type="range" min="-24" max="12" step="0.1" value="0"></label>
+          <label class="mix-control" for="crisscross-mix"><span>Mix</span><output for="crisscross-mix">25%</output><input id="crisscross-mix" type="range" min="0" max="100" step="1" value="25"></label>
+          <label class="mix-control" for="crisscross-trails"><span>Trails on bypass</span><output for="crisscross-trails">Off</output><input id="crisscross-trails" type="checkbox"></label>
+        </div>
+        <details><summary>Timing and feedback notes</summary>
+          <p class="hint">Note values follow the local tempo up to 2,000 ms. Manual times are retained. The higher feedback plus crossfeed cannot exceed 98%.</p>
+        <p class="hint">Line 6’s Helix/HX effect reference describes Crisscross as a Mono/Stereo Line 6 Original dual delay with cross-feedback. It names Time A/B (ms/sec or note values), Feedback A/B, Pan A/B, Mix, Level, Crossfeed, Headroom, Mod Rate/Depth, Shape (Sine/Triangle), Phase (0° together, 180° inverted), Bit Depth, and Sample Rate (24 bits/48 kHz are the transparent endpoints). Helix 3.15 is its first appearance; the Helix 3.80 Rev G manual retains the model. The current Stadium catalogue lists it in family 1.0 but does not establish Stadium parameter parity. Manufacturer docs do not publish most ranges/defaults. Every numeric range/default here is project-authored. Filter and Trails behavior is project-authored. No Line 6 DSP or sound parity is claimed. <a href="https://line6.com/software/index.html">Line 6 Helix effect reference</a> · <a href="https://line6.com/helix-models/">Helix model versions</a> · <a href="https://line6.com/helix-stadium-models/">Stadium model catalogue</a> · <a href="https://line6.com/data/6/0a00051afda2673ccc1cc8e68/application/pdf/Helix%203.80%20Owner%27s%20Manual%20-%20English%20.pdf">Helix 3.80 Rev G Owner’s Manual</a>.</p>
+        </details>
       </div>
       <div class="effect-parameter-group" aria-label="Tesselator Delay controls">
         <h3>Tesselator Delay · project-authored Line 6-inspired captured-sequence delay</h3>

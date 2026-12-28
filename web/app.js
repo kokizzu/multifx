@@ -3351,10 +3351,29 @@ const crisscrossDelayControls = {
   mix: document.querySelector("#crisscross-mix"),
   trails: document.querySelector("#crisscross-trails"),
 };
+const crisscrossTiming = {
+  tempo: document.querySelector("#ccx-tempo"),
+  divisionA: document.querySelector("#ccx-division-a"),
+  divisionB: document.querySelector("#ccx-division-b"),
+};
 function updateCrisscrossDelay() {
   const c = crisscrossDelayControls;
+  const { tempo, divisionA, divisionB } = crisscrossTiming;
+  const timing = (manual, division) => {
+    const beats = Number(division.value);
+    manual.disabled = beats !== 0;
+    const ms = beats ? 60000 * beats / Number(tempo.value) : Number(manual.value);
+    return { value: Math.min(2000, ms), label: ms > 2000 ? "2000 ms cap" : Number(ms.toFixed(2)) + " ms" };
+  };
+  const a = timing(c.timeA, divisionA);
+  const b = timing(c.timeB, divisionB);
+  tempo.disabled = !c.timeA.disabled && !c.timeB.disabled;
+  for (const control of [c.timeA, c.timeB, tempo]) {
+    const field = activeRigExactValueControls.get(control);
+    if (field) field.disabled = control.disabled;
+  }
   const values = [
-    Number(c.timeA.value), Number(c.timeB.value),
+    a.value, b.value,
     Number(c.feedbackA.value) / 100, Number(c.feedbackB.value) / 100,
     Number(c.panA.value) / 100, Number(c.panB.value) / 100,
     Number(c.crossfeed.value) / 100, Number(c.headroom.value),
@@ -3363,13 +3382,23 @@ function updateCrisscrossDelay() {
     Number(c.lowCut.value), Number(c.highCut.value), Number(c.level.value),
     Number(c.mix.value), c.trails.checked ? 1 : 0,
   ];
+  DEFAULT_PARAMETERS.crisscrossDelay = values;
+  const limit = 98 - Math.max(Number(c.feedbackA.value), Number(c.feedbackB.value));
+  const requested = Number(c.crossfeed.value);
+  document.querySelector("#ccx-limit").textContent = requested > limit
+    ? `Crossfeed capped at ${limit}% by feedback (${requested}% requested).`
+    : `Effective crossfeed ${requested}% · Limit ${limit}%`;
+  document.querySelector("#ccx-status").textContent =
+    `A\u00a0${a.label} · B\u00a0${b.label} · Trails\u00a0${c.trails.checked ? "on" : "off"}`;
   const labels = [
-    [c.timeA, `${values[0].toFixed(0)} ms`],
-    [c.timeB, `${values[1].toFixed(0)} ms`],
+    [tempo, tempo.value + " BPM"],
+    [c.trails, c.trails.checked ? "On" : "Off"],
+    [c.timeA, c.timeA.disabled ? "Saved" : a.label],
+    [c.timeB, c.timeB.disabled ? "Saved" : b.label],
     [c.feedbackA, `${(values[2] * 100).toFixed(0)}%`],
     [c.feedbackB, `${(values[3] * 100).toFixed(0)}%`],
-    [c.panA, values[4] < 0 ? `L${Math.abs(values[4] * 100).toFixed(0)}` : `R${(values[4] * 100).toFixed(0)}`],
-    [c.panB, values[5] < 0 ? `L${Math.abs(values[5] * 100).toFixed(0)}` : `R${(values[5] * 100).toFixed(0)}`],
+    [c.panA, values[4] === 0 ? "Center" : values[4] < 0 ? `L${Math.abs(values[4] * 100).toFixed(0)}` : `R${(values[4] * 100).toFixed(0)}`],
+    [c.panB, values[5] === 0 ? "Center" : values[5] < 0 ? `L${Math.abs(values[5] * 100).toFixed(0)}` : `R${(values[5] * 100).toFixed(0)}`],
     [c.crossfeed, `${(values[6] * 100).toFixed(0)}%`],
     [c.headroom, `${values[7].toFixed(1)} dB`],
     [c.modRate, `${values[8].toFixed(2)} Hz`],
@@ -3388,7 +3417,7 @@ function updateCrisscrossDelay() {
   }
   workletNode?.port.postMessage({ type: "crisscross-delay", value: values });
 }
-for (const control of Object.values(crisscrossDelayControls)) {
+for (const control of [...Object.values(crisscrossDelayControls), ...Object.values(crisscrossTiming)]) {
   control.addEventListener(control.type === "range" ? "input" : "change",
     updateCrisscrossDelay);
 }
@@ -8156,9 +8185,12 @@ async function runCrisscrossDelayBrowserSmokeTest(reference, captureView, captur
     });
   }
   const tailStartFrame = 48000;
+  let sequence = 0;
   const capture = async (bypassAfterInput = false) => {
+    await stopBrowserSmokePlaybackAndWait();
     workletNode.port.postMessage({ type: "reset" });
-    workletNode.port.postMessage({ type: "capture-reset" });
+    workletNode.port.postMessage({ type: "capture-reset", startOnInput: true, resetChainAtInput: true });
+    await waitForWorkletBarrier(workletNode.port, `crisscross-${++sequence}`);
     Atomics.store(captureView, 0, 0);
     Atomics.store(captureView, 1, 0);
     playbackOffset = 0;
@@ -8210,7 +8242,7 @@ async function runCrisscrossDelayBrowserSmokeTest(reference, captureView, captur
       await bypassApplied;
     }
     await waitForCapture(captureView, reference.samples.length);
-    stopSource(false);
+    await stopBrowserSmokePlaybackAndWait();
     return new Float32Array(captureBuffer).slice();
   };
   const measure = (samples, expected, startFrame, endFrame) => {
@@ -8232,6 +8264,9 @@ async function runCrisscrossDelayBrowserSmokeTest(reference, captureView, captur
     };
   };
   const dry = await capture();
+  const tailCheckStart = tailStartFrame + 256; // End of bypass crossfade.
+  if (reference.frames <= tailCheckStart || measure(dry, dry, tailStartFrame, reference.frames).peak > 1e-6)
+    throw new Error("Crisscross dry fixture requires silence after frame 48000.");
   crisscrossDelayControls.mix.value = "100";
   updateCrisscrossDelay();
   effectInput.checked = true;
@@ -8249,13 +8284,13 @@ async function runCrisscrossDelayBrowserSmokeTest(reference, captureView, captur
   effectInput.checked = true;
   workletNode.port.postMessage({ type: "enable", index: 139, value: true });
   const trailsOn = await capture(true);
-  const trailsOnTail = measure(trailsOn, dry, tailStartFrame, reference.frames);
+  const trailsOnTail = measure(trailsOn, dry, tailCheckStart, reference.frames);
   crisscrossDelayControls.trails.checked = false;
   updateCrisscrossDelay();
   effectInput.checked = true;
   workletNode.port.postMessage({ type: "enable", index: 139, value: true });
   const trailsOff = await capture(true);
-  const trailsOffTail = measure(trailsOff, dry, tailStartFrame, reference.frames);
+  const trailsOffTail = measure(trailsOff, dry, tailCheckStart, reference.frames);
   if (trailsOnTail.differenceRms < 1e-6 || trailsOffTail.differenceRms > 1e-6) {
     throw new Error(`Crisscross Delay bypass Trails failed (On ${trailsOnTail.differenceRms}, Off ${trailsOffTail.differenceRms}).`);
   }
@@ -16451,6 +16486,7 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="136"]') ? "#hsp-editor" :
     row?.querySelector('input[data-effect="137"]') ? "#dbl-editor" :
     row?.querySelector('input[data-effect="138"]') ? "#cex-editor" :
+    row?.querySelector('input[data-effect="139"]') ? "#ccx-editor" :
     row?.querySelector('input[data-effect="121"]') ? "#prm-editor" :
     row?.querySelector('input[data-effect="110"]') ? "#heel-editor" :
     row?.querySelector('input[data-effect="103"]') ? "#eq5-editor" :
@@ -16727,7 +16763,7 @@ function renderActiveRigExactValueEditors(row) {
     )}`);
     editor.title = editor.getAttribute("aria-label");
     editor.hidden = false;
-    if (control.closest("#cex-editor, #dbl-editor, #hsp-editor, #cir-editor, #sf-editor, #vp-editor, #sfd-editor, #pan-editor, #tzf-editor, #rotary-editor, #ring-editor, #slicer-editor, #step-filter-editor")) editor.disabled = control.disabled;
+    if (control.closest("#ccx-editor, #cex-editor, #dbl-editor, #hsp-editor, #cir-editor, #sf-editor, #vp-editor, #sfd-editor, #pan-editor, #tzf-editor, #rotary-editor, #ring-editor, #slicer-editor, #step-filter-editor")) editor.disabled = control.disabled;
     label.classList.add("has-exact-value");
     syncActiveRigExactValueEditor(control, editor);
   }
@@ -16930,6 +16966,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 136) showSlicerPage(document.querySelector("#hsp-editor .editor-pages button"));
   if (effectIndex === 137) showSlicerPage(document.querySelector("#dbl-editor .editor-pages button"));
   if (effectIndex === 138) showSlicerPage(document.querySelector("#cex-editor .editor-pages button"));
+  if (effectIndex === 139) showSlicerPage(document.querySelector("#ccx-editor .editor-pages button"));
   if (effectIndex === 131) showSlicerPage(document.querySelector("#tlp-editor .editor-pages button"));
   if (effectIndex === 127) showSlicerPage(document.querySelector("#drm-editor .editor-pages button"));
   if (effectIndex === 100) showSlicerPage(document.querySelector("#cir-editor .editor-pages button"));
@@ -86628,6 +86665,78 @@ async function runCexRigReview() {
   }
 }
 
+async function runCcxRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const c = crisscrossDelayControls;
+    const box = effectsList.querySelector('[data-category="delay"] input[data-effect="139"]');
+    if (!box || box.checked || DEFAULT_PARAMETERS.crisscrossDelay.join() !== "320,480,0.35,0.35,-0.75,0.75,0.2,0,0.25,0,0,180,24,48000,20,20000,0,25,0")
+      throw new Error("Crisscross Delay defaults");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="139"]').click();
+    if (!rigEditor.contains(c.timeA) || document.activeElement !== c.timeA)
+      throw new Error("Missing inline Crisscross Delay");
+    const review = await startIsolatedRigReview(box);
+    const { live, field, enter, params } = review;
+    const fields = Object.values(c).filter(control => control.type === "range").map(field);
+    const page = name => {
+      const id = "ccx-" + name;
+      rigEditor.querySelector('[aria-controls="' + id + '"]').click();
+      const panel = document.getElementById(id);
+      if (panel.hidden || rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+          [...panel.querySelectorAll("input, select")].some(input => input.offsetHeight < 44))
+        throw new Error("Crisscross layout " + name);
+    };
+    const choose = (control, value) => {
+      control.value = value;
+      control.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const { tempo, divisionA, divisionB } = crisscrossTiming;
+    const status = document.querySelector("#ccx-status");
+    page("time");
+    enter(c.timeA, "210"); enter(c.timeB, "320");
+    choose(divisionA, "0.75"); enter(tempo, "90");
+    if (!field(c.timeA).disabled || field(c.timeB).disabled ||
+        DEFAULT_PARAMETERS.crisscrossDelay[0] !== 500) throw new Error("Independent sync");
+    choose(divisionB, "4");
+    if (!status.textContent.includes("2000 ms cap")) throw new Error("Missing time limit");
+    choose(divisionA, "0");
+    if (field(c.timeA).disabled || field(c.timeA).value !== "210") throw new Error("Lost free time");
+    enter(tempo, "120"); choose(divisionB, "0.5");
+    page("loop");
+    enter(c.feedbackA, "70"); enter(c.feedbackB, "45"); enter(c.crossfeed, "60");
+    if (!document.querySelector("#ccx-limit").textContent.includes("28%")) throw new Error("Crossfeed cap");
+    enter(c.feedbackA, "35");
+    if (!document.querySelector("#ccx-limit").textContent.includes("53%")) throw new Error("B limit");
+    enter(c.crossfeed, "30"); enter(c.headroom, "-3");
+    page("motion");
+    enter(c.modRate, "1.5"); enter(c.modDepth, "2"); choose(c.shape, "1"); enter(c.phase, "90");
+    page("tone");
+    enter(c.bitDepth, "16"); enter(c.sampleRate, "24000"); enter(c.lowCut, "120"); enter(c.highCut, "8800");
+    page("out");
+    enter(c.panA, "0"); enter(c.panB, "50"); enter(c.level, "-2"); c.trails.click();
+    const applied = live ? waitForWorkletState("ccx-edit", 45) : null;
+    enter(c.mix, "45");
+    const expected = "210,250,0.35,0.45,0,0.5,0.3,-3,1.5,2,1,90,16,24000,120,8800,-2,45,1";
+    if (DEFAULT_PARAMETERS.crisscrossDelay.join() !== expected || !status.textContent.includes("Trails\u00a0on"))
+      throw new Error("Crisscross Delay mapping");
+    const metrics = {};
+    await checkRigRepeats(review, applied, metrics, 139, expected);
+    if (live) Object.assign(metrics, { bytes: effectMemory[139], tail: await checkRigLiveBypass(review, 139, true) });
+    else if (params.has("cap")) {
+      page("time"); choose(divisionA, "4"); enter(tempo, "60");
+    } else if (params.has("loop")) {
+      page("loop"); enter(c.crossfeed, "85");
+    } else for (const name of ["time", "tone", "motion"]) if (params.has(name)) page(name);
+    await finishRigAudioReview(review, applied, expected, 139, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -92511,6 +92620,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-ccx") {
+  void runCcxRigReview();
 } else if (selftestMode === "rig-cex") {
   void runCexRigReview();
 } else if (selftestMode === "rig-dbl") {
