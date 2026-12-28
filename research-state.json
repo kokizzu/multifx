@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated": "2026-12-26",
+  "updated": "2026-12-28",
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
@@ -19853,6 +19853,25 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "PitchLab 1.1.0 fixed harmony and browser gaps — UI-14c122a/b",
+      "date": "2026-12-28",
+      "category": "pitch",
+      "implementation_commit": "365df873f0558d810e47218c322a9fde37304712",
+      "source_revision": "6d219387a2499a0f5f5de43887a642064f833b57",
+      "official_source": {
+        "urls": [
+          "https://github.com/NicolasGoeddel/PitchLab/blob/6d219387a2499a0f5f5de43887a642064f833b57/docs/CONTROLS.md",
+          "https://github.com/NicolasGoeddel/PitchLab/blob/6d219387a2499a0f5f5de43887a642064f833b57/docs/PARAMETERS.md"
+        ]
+      },
+      "feature": "Project-authored Dual and Quad harmony shortcuts with 1/N voice levels. No AGPLv3 source imported.",
+      "verification": {
+        "browser": "web-test-rig-fchr checked 56 settings and mixed DI continuity at each switch. Quad reported 37.40% mean, 75% peak over 373 callbacks and 2759792 effect bytes.",
+        "limits": "Wet-only mode changes remain unverified. Four prepared voices cannot demonstrate upstream eight-slot fill or sixteen-voice timing."
+      },
+      "remaining": ["Control-buffer reuse", "Wet-only continuity", "Equal-power gain and headroom"]
+    },
     {
       "name": "Flagship browser preset import/edit navigation — UI-14d1",
       "date": "2026-12-26",
