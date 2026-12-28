@@ -139,6 +139,7 @@
     "rig.capture.empty": "Enable a supported effect first.",
     "rig.capture.busy": "Finish the current edit before saving.",
     "rig.capture.saved": "Saved “{name}” in the local preset library.",
+    "rig.capture.savedWithEdits": "Saved “{name}”. Newer edits are still unsaved.",
     "rig.capture.newer": "New edits are outside the saved copy.",
     "rig.capture.error": "Could not save rig. {error}",
     "rig.capture.invalid": "Enter a preset name.",

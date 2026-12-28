@@ -139,6 +139,7 @@
     "rig.capture.empty": "Aktifkan efek yang didukung terlebih dahulu.",
     "rig.capture.busy": "Selesaikan perubahan sebelum menyimpan.",
     "rig.capture.saved": "“{name}” tersimpan di pustaka preset lokal.",
+    "rig.capture.savedWithEdits": "“{name}” tersimpan. Perubahan terbaru belum disimpan.",
     "rig.capture.newer": "Perubahan baru belum masuk ke salinan tersimpan.",
     "rig.capture.error": "Rig gagal disimpan. {error}",
     "rig.capture.invalid": "Masukkan nama preset.",

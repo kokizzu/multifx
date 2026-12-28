@@ -17489,10 +17489,25 @@ rigSaveButton.addEventListener("click", async () => {
   rigSaveButton.disabled = true;
   try {
     const preset = captureRigPreset(name, indices);
+    const signature = rigSaveSignature;
     setLocalizedStatus(rigSaveStatus, appLocaleCatalog, "rig.capture.wait");
     const { saveRigPreset } = await import("./preset_library.js");
     await saveRigPreset(preset);
-    setLocalizedStatus(rigSaveStatus, appLocaleCatalog, "rig.capture.saved", { name });
+    // Playback and editing continue during the library write. Compare only here,
+    // never on the audio thread or on every slider input.
+    let changed = signature !== rigSaveSignature;
+    if (!changed) {
+      try {
+        const currentName = document.getElementById("rig-save-name").value.trim();
+        changed = currentName !== name ||
+          JSON.stringify(captureRigPreset(name, indices)) !== JSON.stringify(preset);
+      } catch {
+        // A transient invalid edit cannot undo the completed library write.
+        changed = true;
+      }
+    }
+    setLocalizedStatus(rigSaveStatus, appLocaleCatalog,
+      changed ? "rig.capture.savedWithEdits" : "rig.capture.saved", { name });
   } catch (error) {
     setLocalizedStatus(rigSaveStatus, appLocaleCatalog, "rig.capture.error", { error: error.message });
   } finally {
@@ -89672,6 +89687,8 @@ async function runDrivePresetReview() {
       throw new Error("Save dropped the bypassed Soft Drive");
     document.getElementById("rig-save-name").value = "Five drives";
     rigSaveButton.click();
+    if (!savingRig || !rigSaveButton.disabled) throw new Error("Save did not start");
+    edit(overdriveMix, 0.48);
     for (let n = 0; n < 300 && savingRig; n++)
       await new Promise(resolve => setTimeout(resolve, 10));
     if (!document.getElementById("preset-library-select").value)
@@ -89687,6 +89704,14 @@ async function runDrivePresetReview() {
       preset = (await read(db.transaction("presets").objectStore("presets").get(id))).preset;
     } finally {
       db.close();
+    }
+    if (preset.stages[0].parameters.find(p => p.id === "mix")?.value !== 0.62 ||
+        DEFAULT_PARAMETERS.overdrive[2] !== 0.48 ||
+        rigSaveStatus.dataset.localeMessageKey !== "rig.capture.savedWithEdits")
+      throw new Error("Save did not distinguish stored 62% from live 48%: " + rigSaveStatus.textContent);
+    if (review.params.has("saveFeedback")) {
+      testResult.dataset.status = "passed";
+      return;
     }
     const { buildBrowserPresetDiagnosticSummary } = await import("./preset_diagnostic.js");
     if (buildBrowserPresetDiagnosticSummary(preset)?.stages.map(s => s.effect_id).join()
@@ -89760,8 +89785,6 @@ async function runDrivePresetReview() {
       throw new Error("Re-enabled drive lost its preset control");
     if (!review.live) activeRigEffects.querySelector('[data-bypass-effect="14"]').click();
     edit(overdriveMix, 0.48);
-    if (rigSaveStatus.dataset.localeMessageKey === "rig.capture.saved")
-      throw new Error("Saved confirmation outlasted mix edit");
     saveCurrentBrowserPresetEdits();
     const edited = buildEditedBrowserPresetDocument();
     if (edited.stages[0].parameters.find(p => p.id === "mix")?.value !== 0.48)
@@ -89913,8 +89936,13 @@ async function runCaptureRigReview() {
       while (save.disabled && performance.now() < deadline)
         await new Promise(resolve => setTimeout(resolve, 15));
       const id = document.getElementById("preset-library-select").value;
-      if (!id || browserPresetDocument || activeSource !== review.source || workletNode !== review.node)
+      if (!id || browserPresetDocument || activeSource !== review.source || workletNode !== review.node ||
+          status.dataset.localeMessageKey !== "rig.capture.saved")
         throw new Error("Unexpected save result " + status.textContent);
+      cleanBoost.value = "7";
+      cleanBoost.dispatchEvent(new Event("input", { bubbles: true }));
+      if (status.dataset.localeMessageKey !== "rig.capture.newer" || DEFAULT_PARAMETERS.cleanBoostDb !== 7)
+        throw new Error("Saved confirmation outlasted gain edit");
       const read = request => new Promise((resolve, reject) => {
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);
