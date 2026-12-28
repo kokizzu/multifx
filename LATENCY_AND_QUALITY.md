@@ -4165,6 +4165,10 @@ browser/native comparisons; and `make windows-cross-build` compiled all 87
 MinGW targets. Listening and physical device checks remain manual. No Line 6 or
 Z.Vex algorithm, settings, or sound parity is claimed.
 
+## Step Filter preset recall
+
+Chrome at 48 kHz stereo with 128-frame blocks reported 1,192 B of state. Its timer could not resolve processor cost over 376 callbacks. The earlier isolated Linux measurement was 0.1414% of the callback budget at p95. Bypass error was zero. Recall from dry to 65% band-pass mix at 180–4,750 Hz preserved the source and worklet with 40 finite nonzero blocks around the switch. Native graph tests verified the final step against the standalone processor with no callback allocations and rejected a cutoff above 40% of the sample rate. The filter adds no fixed buffering delay.
+
 ## Rhythmic Slicer preset recall
 
 At 48 kHz stereo with 128-frame blocks, Chrome reported 132 B of state. Two short runs averaged 0.306% and 0.100% of the callback budget over 368 and 376 callbacks, both peaking at 37.5% with coarse timing. Zero depth settled to dry and bypass error was zero. Recall restored a 126 BPM eighth-note pattern at 45% depth. All 40 blocks around recall had finite nonzero energy with the same source and worklet. Partial depth avoids mistaking deliberate rests for dropouts. Native scene tests started inside step 16 to check its level against the standalone processor without callback allocation. The gate adds no fixed buffering delay.

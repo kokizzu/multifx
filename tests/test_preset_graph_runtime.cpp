@@ -21,6 +21,7 @@
 #include "tabletfx/effects/five_band_eq.hpp"
 #include "tabletfx/effects/auto_swell.hpp"
 #include "tabletfx/effects/bit_crusher.hpp"
+#include "tabletfx/effects/step_filter.hpp"
 #include "tabletfx/effects/rhythmic_slicer.hpp"
 #include "tabletfx/effects/ring_modulator.hpp"
 #include "tabletfx/effects/rotary_speaker.hpp"
@@ -438,6 +439,33 @@ void test_drive_presets() {
         number("cutoff_hz", 317), tabletfx::HighPassFilter(48000, 2, 317));
     check_drive_preset(stage("stage.drive", "low-pass", false, {number("cutoff_hz", 12000)}),
         number("cutoff_hz", 1357), tabletfx::LowPassFilter(48000, 2, 1357));
+    auto step_filter = stage("stage.drive", "step-filter", false, {
+        number("tempo_sync", 1), number("tempo_bpm", 120), number("division", 8),
+        number("rate_hz", 8), number("mode", 1), number("minimum_cutoff_hz", 180),
+        number("maximum_cutoff_hz", 4750), number("resonance_q", 0.707),
+        number("depth", 1), number("shape", 0.15), number("smoothing_ms", 4),
+        number("mix", 0.65), number("phase", 0.95)});
+    tabletfx::StepFilterParameters filter;
+    filter.mode = tabletfx::StepFilterMode::BandPass;
+    filter.minimum_cutoff_hz = 180;
+    filter.maximum_cutoff_hz = 4750;
+    filter.mix = 0.65F;
+    filter.phase = 0.95F;
+    for (unsigned i = 0; i < 16; ++i)
+        step_filter.parameters.push_back(number("step_" + std::to_string(i + 1), i % 2));
+    for (unsigned i = 0; i < 16; ++i) filter.steps[i] = static_cast<float>(i % 2);
+    filter.steps[15] = 0.63F;
+    check_drive_preset(step_filter, number("step_16", 0.63), tabletfx::StepFilter(48000, filter));
+    {
+        PresetGraphRuntime low_rate;
+        std::string reason;
+        step_filter.enabled = true;
+        require(low_rate.configure(8000, 2, 128, reason) &&
+                !low_rate.load_initial(document("preset.filter", {step_filter}), {}, reason) &&
+                reason.find("Step Filter cutoff") != std::string::npos, "Reject out-of-band cutoff");
+        step_filter.parameters[5] = number("minimum_cutoff_hz", 4800);
+        require(!validate(document("preset.filter", {step_filter}), reason), "Reject reversed cutoffs");
+    }
     auto slicer = stage("stage.drive", "rhythmic-slicer", false, {
         number("tempo_sync", 1), number("tempo_bpm", 126), number("division", 5),
         number("rate_hz", 7.25), number("depth", 0.45), number("shape", 0.24),

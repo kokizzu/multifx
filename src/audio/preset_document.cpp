@@ -1237,6 +1237,7 @@ bool is_numeric_stage(std::string_view id) {
            id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive" ||
            id == "three-band-parametric-eq" || id == "am-ring-mod" ||
            id == "auto-swell" ||
+           id == "step-filter" ||
            id == "rhythmic-slicer" ||
            id == "ring-mod" ||
            id == "rotary-speaker" ||
@@ -1274,6 +1275,25 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
         }
         return false;
     };
+    if (id == "step-filter") {
+        if (count != 29U || !control("tempo_sync", 0, 1, 1) ||
+            !control("tempo_bpm", 30, 300, 1) || !control("division", 0, 12, 1) ||
+            !control("rate_hz", 0.05, 60, 0.05) || !control("mode", 0, 3, 1) ||
+            !control("minimum_cutoff_hz", 20, 18000, 1) ||
+            !control("maximum_cutoff_hz", 20, 18000, 10) ||
+            !control("resonance_q", 0.5, 12, 0.001) || !control("depth", 0, 1, 0.01) ||
+            !control("shape", 0, 1, 0.01) || !control("smoothing_ms", 0, 100, 0.1) ||
+            !control("mix", 0, 1, 0.01) || !control("phase", 0, 1, 0.01))
+            return fail(error, "invalid step filter settings");
+        for (const auto& p : stage.parameters)
+            if (p.id == "minimum_cutoff_hz" &&
+                !in_range("maximum_cutoff_hz", std::get<double>(p.value), 18000))
+                return fail(error, "step filter cutoff range reversed");
+        for (unsigned i = 1; i <= 16; ++i)
+            if (!control("step_" + std::to_string(i), 0, 1, 0.01))
+                return fail(error, "invalid step filter step");
+        return true;
+    }
     if (id == "rhythmic-slicer") {
         if (count != 25U || !control("tempo_sync", 0, 1, 1) ||
             !control("tempo_bpm", 30, 300, 1) || !control("division", 0, 12, 1) ||

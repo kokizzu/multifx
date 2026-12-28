@@ -6,6 +6,7 @@
 #include "tabletfx/effects/five_band_eq.hpp"
 #include "tabletfx/effects/auto_swell.hpp"
 #include "tabletfx/effects/bit_crusher.hpp"
+#include "tabletfx/effects/step_filter.hpp"
 #include "tabletfx/effects/rhythmic_slicer.hpp"
 #include "tabletfx/effects/ring_modulator.hpp"
 #include "tabletfx/effects/rotary_speaker.hpp"
@@ -1410,6 +1411,35 @@ struct PresetGraphRuntime::Impl final {
                     !parameter_value(stage, "level_db", 0, -24, 12, am.level_db, error))
                     return nullptr;
                 effect = std::make_unique<effects::AmRingMod>(sample_rate_hz, channels, am);
+            } else if (stage.effect_id == "step-filter") {
+                StepFilterParameters p;
+                float sync, division, mode;
+                if (!parameter_value(stage, "tempo_sync", 1, 0, 1, sync, error) ||
+                    !parameter_value(stage, "tempo_bpm", 120, 30, 300, p.tempo_bpm, error) ||
+                    !parameter_value(stage, "division", 8, 0, 12, division, error) ||
+                    !parameter_value(stage, "rate_hz", 8, 0.05, 60, p.rate_hz, error) ||
+                    !parameter_value(stage, "mode", 0, 0, 3, mode, error) ||
+                    !parameter_value(stage, "minimum_cutoff_hz", 120, 20, 18000, p.minimum_cutoff_hz, error) ||
+                    !parameter_value(stage, "maximum_cutoff_hz", 6000, 20, 18000, p.maximum_cutoff_hz, error) ||
+                    !parameter_value(stage, "resonance_q", 0.707, 0.5, 12, p.resonance_q, error) ||
+                    !parameter_value(stage, "depth", 1, 0, 1, p.depth, error) ||
+                    !parameter_value(stage, "shape", 0.15, 0, 1, p.shape, error) ||
+                    !parameter_value(stage, "smoothing_ms", 4, 0, 100, p.smoothing_ms, error) ||
+                    !parameter_value(stage, "mix", 1, 0, 1, p.mix, error) ||
+                    !parameter_value(stage, "phase", 0, 0, 1, p.phase, error))
+                    return nullptr;
+                if (p.maximum_cutoff_hz > sample_rate_hz * 0.40F) {
+                    error = "Step Filter cutoff exceeds the supported range at this sample rate";
+                    return nullptr;
+                }
+                p.tempo_sync = sync != 0;
+                p.division = static_cast<RhythmicDivision>(static_cast<unsigned>(division));
+                p.mode = static_cast<StepFilterMode>(static_cast<unsigned>(mode));
+                for (std::size_t i = 0; i < p.steps.size(); ++i)
+                    if (!parameter_value(stage, "step_" + std::to_string(i + 1), p.steps[i],
+                                         0, 1, p.steps[i], error))
+                        return nullptr;
+                effect = std::make_unique<StepFilter>(sample_rate_hz, p);
             } else if (stage.effect_id == "rhythmic-slicer") {
                 RhythmicSlicerParameters p;
                 float sync, division;

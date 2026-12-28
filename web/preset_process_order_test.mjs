@@ -6,6 +6,19 @@ import {
   canApplyPresetProcessOrder,
 } from "./preset_process_order.mjs";
 
+test("Step Filter preserves exact Q, cutoff order and sixteen independent steps", () => {
+  const id = "step-filter";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 36);
+  const defaults = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS[id]).map(([k, v]) => [k, v.defaultValue]));
+  assert.deepEqual(Object.values(defaults), [1, 120, 8, 8, 0, 120, 6000, 0.707, 1, 0.15, 4, 1, 0,
+    0, 0.72, 0.18, 0.88, 0.32, 0.62, 0.08, 0.96, 0.24, 0.78, 0.12, 0.9, 0.38, 0.68, 0.04, 0.84]);
+  assert.ok(validNumericStage(id, { ...defaults, mode: 3, rate_hz: 7.25, step_16: 0.63 }));
+  for (const edit of [{ tempo_sync: 0.5 }, { mode: 4 }, { division: 13 }, { rate_hz: 7.26 },
+      { minimum_cutoff_hz: 6001 }, { maximum_cutoff_hz: 119 }, { maximum_cutoff_hz: 4761 },
+      { resonance_q: 0.7071 }, { smoothing_ms: 1.23 }, { step_1: -1 }, { step_16: undefined }])
+    assert.ok(!validNumericStage(id, { ...defaults, ...edit }));
+});
+
 test("Rhythmic Slicer keeps all sixteen steps including zero levels and inactive timing", () => {
   const id = "rhythmic-slicer";
   assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 35);

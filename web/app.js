@@ -14809,6 +14809,10 @@ function commitBrowserPresetState(state) {
     });
     update(false);
   }
+  if (numeric.stepFilter) {
+    restoreStepFilter(numeric.stepFilter);
+    updateStepFilter(false);
+  }
   if (numeric.rhythmicSlicer) {
     restoreRhythmicSlicer(numeric.rhythmicSlicer);
     updateRhythmicSlicer(false);
@@ -30717,7 +30721,30 @@ function updateRhythmicSlicer(post = true) {
   }
 }
 
-function updateStepFilter() {
+const stepFilterControls = [stepFilterTempoSync, stepFilterTempoBpm, stepFilterDivision, stepFilterRate,
+  stepFilterMode, stepFilterMinimumCutoff, stepFilterMaximumCutoff, stepFilterResonance,
+  stepFilterDepth, stepFilterShape, stepFilterSmoothing, stepFilterMix, stepFilterPhase,
+  ...stepFilterSteps.map(({ input }) => input)];
+
+function restoreStepFilter(values) {
+  stepFilterControls.forEach((control, i) => {
+    if (control === stepFilterTempoSync) control.checked = Boolean(values[i]);
+    else control.value = String(values[i] * ([8, 9, 11, 12].includes(i) ? 100 : 1));
+    const field = activeRigExactValueControls.get(control);
+    if (field) syncActiveRigExactValueEditor(control, field);
+  });
+}
+
+function updateStepFilter(event = null) {
+  // Keep the edited edge. The upper slider advances in 10 Hz increments.
+  if (Number(stepFilterMinimumCutoff.value) > Number(stepFilterMaximumCutoff.value)) {
+    const lower = event?.target === stepFilterMaximumCutoff;
+    const other = lower ? stepFilterMinimumCutoff : stepFilterMaximumCutoff;
+    other.value = lower ? stepFilterMaximumCutoff.value
+      : String(Math.ceil(Number(stepFilterMinimumCutoff.value) / 10) * 10);
+    const field = activeRigExactValueControls.get(other);
+    if (field) syncActiveRigExactValueEditor(other, field);
+  }
   for (const control of [stepFilterTempoBpm, stepFilterDivision, stepFilterRate]) {
     control.disabled = control === stepFilterRate ? stepFilterTempoSync.checked : !stepFilterTempoSync.checked;
     const field = activeRigExactValueControls.get(control);
@@ -30744,7 +30771,7 @@ function updateStepFilter() {
   stepFilterRateValue.value = `${values[3].toFixed(2)} Hz`;
   stepFilterMinimumCutoffValue.value = `${values[5].toFixed(0)} Hz`;
   stepFilterMaximumCutoffValue.value = `${values[6].toFixed(0)} Hz`;
-  stepFilterResonanceValue.value = values[7].toFixed(2);
+  stepFilterResonanceValue.value = values[7].toFixed(3);
   stepFilterDepthValue.value = `${Math.round(values[8] * 100)}%`;
   stepFilterShapeValue.value = `${Math.round(values[9] * 100)}%`;
   stepFilterSmoothingValue.value = `${values[10].toFixed(1)} ms`;
@@ -30754,7 +30781,7 @@ function updateStepFilter() {
     output.value = `${Math.round(stepValues[index] * 100)}%`;
   });
   DEFAULT_PARAMETERS.stepFilter = values;
-  if (workletNode) {
+  if (event !== false && workletNode) {
     workletNode.port.postMessage({ type: "step-filter", value: values });
   }
 }
@@ -32188,14 +32215,8 @@ for (const input of slicerControls) {
   if (input.type === "range") input.addEventListener("input", updateRhythmicSlicer);
   input.addEventListener("change", updateRhythmicSlicer);
 }
-for (const input of [stepFilterTempoBpm, stepFilterRate, stepFilterMinimumCutoff,
-  stepFilterMaximumCutoff, stepFilterResonance, stepFilterDepth, stepFilterShape,
-  stepFilterSmoothing, stepFilterMix, stepFilterPhase,
-  ...stepFilterSteps.map(({ input: step }) => step)]) {
-  input.addEventListener("input", updateStepFilter);
-  input.addEventListener("change", updateStepFilter);
-}
-for (const input of [stepFilterTempoSync, stepFilterDivision, stepFilterMode]) {
+for (const input of stepFilterControls) {
+  if (input.type === "range") input.addEventListener("input", updateStepFilter);
   input.addEventListener("change", updateStepFilter);
 }
 for (const input of [ashevillePattrnDrive, ashevillePattrnOutput,
@@ -76072,23 +76093,7 @@ async function runBrowserSelfTest() {
     updateGrainDelay();
     restoreRhythmicSlicer(testOptions.parameters.rhythmicSlicer);
     updateRhythmicSlicer();
-    const stepFilterParameters = testOptions.parameters.stepFilter;
-    stepFilterTempoSync.checked = stepFilterParameters[0] !== 0;
-    stepFilterTempoBpm.value = String(stepFilterParameters[1]);
-    stepFilterDivision.value = String(stepFilterParameters[2]);
-    stepFilterRate.value = String(stepFilterParameters[3]);
-    stepFilterMode.value = String(stepFilterParameters[4]);
-    stepFilterMinimumCutoff.value = String(stepFilterParameters[5]);
-    stepFilterMaximumCutoff.value = String(stepFilterParameters[6]);
-    stepFilterResonance.value = String(stepFilterParameters[7]);
-    stepFilterDepth.value = String(stepFilterParameters[8] * 100);
-    stepFilterShape.value = String(stepFilterParameters[9] * 100);
-    stepFilterSmoothing.value = String(stepFilterParameters[10]);
-    stepFilterMix.value = String(stepFilterParameters[11] * 100);
-    stepFilterPhase.value = String(stepFilterParameters[12] * 100);
-    stepFilterSteps.forEach(({ input }, index) => {
-      input.value = String(stepFilterParameters[index + 13]);
-    });
+    restoreStepFilter(testOptions.parameters.stepFilter);
     updateStepFilter();
     const notchFilterParameters = testOptions.parameters.notchFilter;
     notchFilterFrequency.value = String(notchFilterParameters[0]);
@@ -95701,29 +95706,10 @@ async function runStepFilterRigReview() {
       throw new Error("Step Filter missing exact fields.");
     }
     if (document.activeElement !== stepFilterTempoSync ||
-        DEFAULT_PARAMETERS.stepFilter.join() !== "1,120,8,8,0,120,6000,0.71,1,0.15,4,1,0,0,0.72,0.18,0.88,0.32,0.62,0.08,0.96,0.24,0.78,0.12,0.9,0.38,0.68,0.04,0.84" ||
+        DEFAULT_PARAMETERS.stepFilter.join() !== "1,120,8,8,0,120,6000,0.707,1,0.15,4,1,0,0,0.72,0.18,0.88,0.32,0.62,0.08,0.96,0.24,0.78,0.12,0.9,0.38,0.68,0.04,0.84" ||
         !fields[1].disabled) throw new Error("Step Filter defaults or focus changed.");
-    const field = control => activeRigExactValueControls.get(control);
-    const enter = (control, value) => {
-      const input = field(control);
-      if (input.disabled || !input.offsetWidth) throw new Error("Unavailable " + control.id);
-      input.value = value;
-      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-    };
-    const params = new URLSearchParams(location.search);
-    const live = params.has("review");
-    const counts = new Int32Array(new SharedArrayBuffer(8));
-    const samples = new Float32Array(new SharedArrayBuffer(48000 * 2 * 4 * 4));
-    if (live) {
-      const response = await fetch("/testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav");
-      if (!response.ok) throw new Error("Missing stereo DI.");
-      await loadFile(new File([await response.arrayBuffer()], "filter.wav"),
-        { captureBuffer: samples.buffer, captureControl: counts.buffer });
-      await startPlayback({ beforeSourceScheduled: () => waitForBrowserSmokeCaptureReset(counts) });
-      await waitForCapture(counts, 48000);
-    }
-    const source = activeSource;
-    const node = workletNode;
+    const review = await startIsolatedRigReview(box);
+    const { live, params, enter, field } = review;
     stepFilterTempoSync.click();
     if (!fields[0].disabled || !stepFilterDivision.disabled) throw new Error("Sync controls still active.");
     enter(stepFilterRate, "7.25");
@@ -95745,6 +95731,10 @@ async function runStepFilterRigReview() {
     checkPage(document.getElementById("step-filter-response"));
     stepFilterMode.value = "1";
     stepFilterMode.dispatchEvent(new Event("change", { bubbles: true }));
+    enter(stepFilterMinimumCutoff, "6101");
+    if (field(stepFilterMaximumCutoff).value !== "6110") throw new Error("Upper edge below minimum");
+    enter(stepFilterMaximumCutoff, "5000");
+    if (field(stepFilterMinimumCutoff).value !== "5000") throw new Error("Lower edge above maximum");
     enter(stepFilterMinimumCutoff, "180");
     enter(stepFilterMaximumCutoff, "4750");
     enter(stepFilterResonance, "1.25");
@@ -95759,25 +95749,48 @@ async function runStepFilterRigReview() {
     enter(stepFilterSteps[15].input, "63");
     const expected = "1,126,5,7.25,1,180,4750,1.25,0.8,0.24,6,0.65,0.1,0.85,0.72,0.18,0.88,0.32,0.62,0.08,0.96,0.24,0.78,0.12,0.9,0.38,0.68,0.04,0.63";
     if (DEFAULT_PARAMETERS.stepFilter.join() !== expected) throw new Error("Step Filter units changed.");
-    if (!params.has("pattern")) (params.has("filter") ? filter : timing).click();
-    let offset = null;
+    const metrics = { bytes: effectMemory[36] };
+    await checkRigRepeats(review, applied, metrics, 36, expected);
     if (live) {
-      const ack = await applied;
-      offset = ack.offset;
-      if (ack.settings.join() !== expected || offset < 2048 || offset % 256) throw new Error("WASM edit missed.");
-      await waitForCapture(counts, offset + 2048);
-      if (!source || activeSource !== source || workletNode !== node) throw new Error("Playback restarted.");
-      for (let i = offset - 2048; i < offset + 2048; i += 256) {
-        let energy = 0;
-        for (let j = i; j < i + 256; j++) energy += samples[j] ** 2;
-        if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Invalid filter block.");
-      }
-      stopButton.click();
-      activeRigEffects.querySelector('[data-bypass-effect="36"]').click();
-      if (fields.some(input => !input.hidden)) throw new Error("Bypass left fields visible.");
-    }
-    testResult.textContent = JSON.stringify({ expected, offset });
-    testResult.dataset.status = "passed";
+      rigSave.open = true;
+      const ids = updateRigSave();
+      rigSave.open = false;
+      if (ids.join() !== "36") throw new Error("Step Filter missing from Save rig");
+      const preset = captureRigPreset("Band-pass steps", ids);
+      for (const { input } of stepFilterSteps) enter(input, "50");
+      timing.click();
+      stepFilterTempoSync.click();
+      enter(stepFilterRate, "4");
+      enter(stepFilterPhase, "0");
+      filter.click();
+      stepFilterMode.value = "3";
+      stepFilterMode.dispatchEvent(new Event("change", { bubbles: true }));
+      enter(stepFilterMinimumCutoff, "120");
+      enter(stepFilterMaximumCutoff, "6000");
+      enter(stepFilterResonance, "0.707");
+      if (stepFilterResonanceValue.value !== "0.707") throw new Error("Rounded Q");
+      const dry = waitForWorkletState("step-filter-edit", 0.5);
+      enter(stepFilterMix, "0");
+      const end = (await dry).offset + 8192;
+      await waitForCapture(review.counts, end);
+      await waitForCapture(review.inputCounts, end);
+      for (let i = end - 4096; i < end; ++i)
+        if (Math.abs(review.samples[i] - review.dry[i]) > 1e-6) throw new Error("Step Filter dry mismatch");
+      stageBrowserPresetDocument(preset, "", true);
+      const result = await applyBrowserPresetSelection();
+      const start = result?.captureSampleCount;
+      if (!result?.accepted || !Number.isInteger(start) || start < 2048 || start % 256 ||
+          DEFAULT_PARAMETERS.stepFilter.join() !== expected || !field(stepFilterRate).disabled ||
+          field(stepFilterRate).value !== "7.25" || field(stepFilterTempoBpm).disabled ||
+          field(stepFilterMaximumCutoff).value !== "4750" ||
+          stepFilterSteps.some(({ input }, i) => Number(field(input).value) !==
+            Math.round(DEFAULT_PARAMETERS.stepFilter[i + 13] * 100)))
+        throw new Error("Step Filter recall lost timing, response or pattern");
+      await checkFilterRecallAudio(review, start);
+      metrics.bypass = await checkRigLiveBypass(review, 36);
+    } else if (!params.has("pattern")) (params.has("filter") ? filter : timing).click();
+    await finishRigAudioReview(review, applied, expected, 36, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
   } catch (error) {
     testResult.dataset.status = "failed";
     testResult.textContent = error.message;
