@@ -16535,6 +16535,7 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="143"]') ? "#elv-editor" :
     row?.querySelector('input[data-effect="144"]') ? "#rrv-editor" :
     row?.querySelector('input[data-effect="145"]') ? "#bpp-editor" :
+    row?.querySelector('input[data-effect="146"]') ? "#csh-editor" :
     row?.querySelector('input[data-effect="121"]') ? "#prm-editor" :
     row?.querySelector('input[data-effect="110"]') ? "#heel-editor" :
     row?.querySelector('input[data-effect="103"]') ? "#eq5-editor" :
@@ -17021,6 +17022,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 143) showSlicerPage(document.querySelector("#elv-editor .editor-pages button"));
   if (effectIndex === 144) showSlicerPage(document.querySelector("#rrv-editor .editor-pages button"));
   if (effectIndex === 145) showSlicerPage(document.querySelector("#bpp-editor .editor-pages button"));
+  if (effectIndex === 146) showSlicerPage(document.querySelector("#csh-editor .editor-pages button"));
   if (effectIndex === 131) showSlicerPage(document.querySelector("#tlp-editor .editor-pages button"));
   if (effectIndex === 127) showSlicerPage(document.querySelector("#drm-editor .editor-pages button"));
   if (effectIndex === 100) showSlicerPage(document.querySelector("#cir-editor .editor-pages button"));
@@ -24900,9 +24902,6 @@ for (const control of [...fractalDiatonicGlobalControls, fractalDiatonicPitchQua
 }
 updateFractalDiatonicHarmonizer();
 
-const fractalCustomShifterRoot = document.querySelector(
-  "#fractal-custom-shifter-controls",
-);
 const fractalCustomShifterNotes = ["C", "C♯", "D", "D♯", "E", "F",
   "F♯", "G", "G♯", "A", "A♯", "B"];
 const fractalCustomShifterGlobal = {};
@@ -24921,6 +24920,7 @@ function addFractalCustomShifterRange(parent, key, labelText, min, max, step,
   input.max = String(max);
   input.step = String(step);
   input.value = String(value);
+  input.id = "csh-" + key;
   input.dataset.fractalCustomShifterKey = key;
   input.formatValue = format;
   output.value = format(Number(value));
@@ -24935,6 +24935,7 @@ function addFractalCustomShifterSelect(parent, key, labelText, options, value) {
   const title = document.createElement("span");
   title.textContent = labelText;
   const select = document.createElement("select");
+  select.id = "csh-" + key;
   select.dataset.fractalCustomShifterKey = key;
   for (const [optionValue, optionLabel] of options) {
     const option = document.createElement("option");
@@ -24956,60 +24957,48 @@ function addFractalCustomShifterCheckbox(parent, key, labelText, checked) {
   const input = document.createElement("input");
   input.type = "checkbox";
   input.checked = Boolean(checked);
+  input.id = "csh-" + key;
   input.dataset.fractalCustomShifterKey = key;
-  // .mix-control gives range inputs a fixed width; keep this toggle compact.
-  input.style.gridColumn = "2";
-  input.style.width = "auto";
   label.append(title, input);
   parent.append(label);
   return input;
 }
 
-function makeFractalCustomShifterGroup(titleText) {
-  const section = document.createElement("section");
-  section.className = "fractal-voice-controls";
-  const heading = document.createElement("h4");
-  heading.textContent = titleText;
-  const controls = document.createElement("div");
-  controls.className = "gain-controls";
-  section.append(heading, controls);
-  fractalCustomShifterRoot.append(section);
-  return controls;
-}
-
-const fractalCustomGlobal = makeFractalCustomShifterGroup("Shared controls");
+const fractalCustomGlobal = document.querySelector("#csh-main");
+const customFormant = document.querySelector("#csh-formant");
 fractalCustomShifterGlobal.key = addFractalCustomShifterSelect(
-  fractalCustomGlobal, "key", "Key · A is scale reference",
+  fractalCustomGlobal, "key", "Key",
   fractalCustomShifterNotes.map((note, index) => [index, note]), 9,
 );
 fractalCustomShifterGlobal.glide = addFractalCustomShifterRange(
-  fractalCustomGlobal, "glide", "Glide Time · project range 0–500 ms",
+  fractalCustomGlobal, "glide", "Glide Time",
   0, 500, 1, 0, (v) => `${Math.round(v)} ms`,
 );
 fractalCustomShifterGlobal.mix = addFractalCustomShifterRange(
-  fractalCustomGlobal, "mix", "Pitch-block Mix · project range",
+  fractalCustomGlobal, "mix", "Pitch-block Mix",
   0, 100, 1, 35, (v) => `${Math.round(v)}%`,
 );
 fractalCustomShifterGlobal.level = addFractalCustomShifterRange(
-  fractalCustomGlobal, "master-level", "Pitch-block Level · project range",
+  fractalCustomGlobal, "master-level", "Pitch-block Level",
   -60, 12, 0.5, 0, (v) => `${v.toFixed(1)} dB`,
 );
 fractalCustomShifterGlobal.formantCorrection = addFractalCustomShifterCheckbox(
-  fractalCustomGlobal, "formant-correction",
-  "Formant Correction · project-authored, off by default", false,
+  customFormant, "formant-correction",
+  "Formant Correction", false,
 );
 fractalCustomShifterGlobal.formantShift = addFractalCustomShifterRange(
-  fractalCustomGlobal, "formant-shift",
-  "Formant Shift · envelope only, project range −12…+12 st",
+  customFormant, "formant-shift",
+  "Formant Shift",
   -12, 12, 0.1, 0, (v) => `${v > 0 ? "+" : ""}${v.toFixed(1)} st`,
 );
 
 for (let voice = 0; voice < 2; voice += 1) {
-  const controls = makeFractalCustomShifterGroup(`Voice ${voice + 1}`);
+  const controls = document.querySelector("#csh-voice" + (voice + 1));
+  const mapPanel = document.querySelector("#csh-map" + (voice + 1));
   const map = [];
   for (let note = 0; note < 12; note += 1) {
     const select = addFractalCustomShifterSelect(
-      controls, `voice-${voice}-note-${note}`,
+      mapPanel, `voice-${voice}-note-${note}`,
       `${fractalCustomShifterNotes[note]} input → shift`,
       Array.from({ length: 49 }, (_, index) => [index - 24, `${index - 24} st`]),
       voice === 0 ? 7 : 12,
@@ -25017,19 +25006,19 @@ for (let voice = 0; voice < 2; voice += 1) {
     map.push(select);
   }
   const detune = addFractalCustomShifterRange(
-    controls, `voice-${voice}-detune`, "Detune · documented −50…+50 cents",
+    controls, `voice-${voice}-detune`, "Detune",
     -50, 50, 1, 0, (v) => `${Math.round(v)} cents`,
   );
   const delay = addFractalCustomShifterRange(
-    controls, `voice-${voice}-delay`, "Delay · documented 0…2000 ms",
+    controls, `voice-${voice}-delay`, "Delay",
     0, 2000, 1, 0, (v) => `${Math.round(v)} ms`,
   );
   const level = addFractalCustomShifterRange(
-    controls, `voice-${voice}-level`, "Voice Level · project range",
+    controls, `voice-${voice}-level`, "Voice Level",
     -60, 12, 0.5, -9, (v) => `${v.toFixed(1)} dB`,
   );
   const pan = addFractalCustomShifterRange(
-    controls, `voice-${voice}-pan`, "Voice Pan · project range",
+    controls, `voice-${voice}-pan`, "Voice Pan",
     -100, 100, 1, 0, (v) => `${Math.round(v)}%`,
   );
   fractalCustomShifterVoices.push({ map, detune, delay, level, pan });
@@ -25042,11 +25031,23 @@ function updateFractalCustomShifter() {
     fractalCustomShifterGlobal.formantShift.value,
   );
   fractalCustomShifterGlobal.formantShift.disabled = !formantCorrectionEnabled;
+  fractalCustomShifterGlobal.formantShift.parentElement.hidden = !formantCorrectionEnabled;
   const values = [Number(fractalCustomShifterGlobal.key.value),
     Number(fractalCustomShifterGlobal.glide.value),
     Number(fractalCustomShifterGlobal.mix.value) / 100,
     Number(fractalCustomShifterGlobal.level.value)];
+  const notes = fractalCustomShifterNotes;
+  document.querySelector("#csh-status").textContent =
+    "Key " + notes[values[0]] + " · " + fractalCustomShifterGlobal.mix.value + "% wet · Single notes";
   const voices = fractalCustomShifterVoices.map((voice) => {
+    // Invert the engine's A-reference lookup without rotating the saved map.
+    voice.map.forEach((select, slot) => {
+      const input = (slot + values[0] + 3) % 12;
+      const output = (input + Number(select.value) + 24) % 12;
+      const label = select.parentElement.querySelector("span");
+      const text = notes[input] + " → " + notes[output];
+      if (label.textContent !== text) label.textContent = text;
+    });
     for (const input of [voice.detune, voice.delay, voice.level, voice.pan]) {
       const output = input.parentElement.querySelector("output");
       output.value = input.formatValue(Number(input.value));
@@ -25092,8 +25093,7 @@ for (const input of [fractalCustomShifterGlobal.key,
   ...fractalCustomShifterVoices.flatMap((voice) => [
     ...voice.map, voice.detune, voice.delay, voice.level, voice.pan,
   ])]) {
-  input.addEventListener("input", updateFractalCustomShifter);
-  input.addEventListener("change", updateFractalCustomShifter);
+  input.addEventListener(input.type === "range" ? "input" : "change", updateFractalCustomShifter);
 }
 updateFractalCustomShifter();
 
@@ -87163,6 +87163,73 @@ async function runBppRigReview() {
   }
 }
 
+async function runCshRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const c = fractalCustomShifterGlobal;
+    const [one, two] = fractalCustomShifterVoices;
+    const box = effectsList.querySelector('[data-category="pitch"] input[data-effect="146"]');
+    if (!box || box.checked || c.key.value !== "9" || c.mix.value !== "35" ||
+        one.map.some(x => x.value !== "7") || two.map.some(x => x.value !== "12"))
+      throw new Error("Custom Shifter defaults");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="146"]').click();
+    if (!rigEditor.contains(c.key) || document.activeElement !== c.key)
+      throw new Error("Missing inline Custom Shifter");
+    if (rigEditor.querySelector(".rig-editor-actions button").getBoundingClientRect().top <
+        document.querySelector(".workspace-nav").getBoundingClientRect().bottom)
+      throw new Error("Custom Shifter actions under navigation");
+    const review = await startIsolatedRigReview(box);
+    const { live, field, enter, params } = review;
+    const fields = [...rigEditor.querySelectorAll("#csh-editor input[type=range]")].map(field);
+    if (new Set(fields).size !== 12) throw new Error("Custom Shifter exact fields");
+    const choose = (control, value) => {
+      control.value = String(value);
+      control.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const page = name => {
+      const id = "csh-" + name;
+      rigEditor.querySelector('[aria-controls="' + id + '"]').click();
+      const panel = document.getElementById(id);
+      if (panel.hidden || rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+          [...panel.querySelectorAll("input, select")].some(input => !input.closest("[hidden]") && (input.type === "checkbox" ? input.parentElement : input).offsetHeight < 44))
+        throw new Error("Custom Shifter layout " + name);
+    };
+    page("main");
+    choose(c.key, 0);
+    enter(c.glide, "45"); enter(c.level, "-2");
+    page("formant");
+    if (field(c.formantShift).offsetWidth) throw new Error("Inactive formant shift visible");
+    c.formantCorrection.click();
+    enter(c.formantShift, "-2.5");
+    page("voice1"); enter(one.detune, "-8"); enter(one.delay, "15");
+    enter(one.level, "-6"); enter(one.pan, "-50");
+    page("map1"); choose(one.map[0], -5);
+    page("voice2"); enter(two.detune, "9"); enter(two.delay, "35");
+    enter(two.level, "-8"); enter(two.pan, "50");
+    page("map2"); choose(two.map[11], 4);
+    const notes = input => input.parentElement.querySelector("span").textContent;
+    if (notes(one.map[0]) !== "D♯ → A♯" || notes(two.map[11]) !== "D → F♯")
+      throw new Error("Key-relative map labels");
+    page("main");
+    const applied = live ? waitForWorkletState("csh-edit", 0.6) : null;
+    enter(c.mix, "60");
+    const expected = [0,45,0.6,-2, -5,...Array(11).fill(7),-8,15,-6,-50,
+      ...Array(11).fill(12),4,9,35,-8,50, 1,-2.5].join();
+    const metrics = {};
+    await checkRigRepeats(review, applied, metrics, 146, expected);
+    if (live) Object.assign(metrics, { bytes: effectMemory[146], bypass: await checkRigLiveBypass(review, 146) });
+    else for (const name of ["map1", "map2", "voice1", "formant", "voice2"])
+      if (params.has(name)) page(name);
+    await finishRigAudioReview(review, applied, expected, 146, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -93046,6 +93113,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-csh") {
+  void runCshRigReview();
 } else if (selftestMode === "rig-bpp") {
   void runBppRigReview();
 } else if (selftestMode === "rig-rrv") {

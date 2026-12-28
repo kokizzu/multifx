@@ -1146,11 +1146,29 @@
         <p class="hint">The November 2026 Fractal Audio Blocks Guide (printed p. 77 / PDF p. 78) defines Diatonic Pitch Quantize as Smooth (harmony follows bends/vibrato) or Stepped (snaps the harmony to the nearest note). This project defaults to Smooth to preserve its existing behavior. Stepped counter-shifts the detected fractional semitone offset on generated non-unison voices; direct input and unison voices are unchanged. It reuses this project’s monophonic tracker and adds no detector, buffer, or fixed latency. This is project-authored role coverage, not Fractal DSP or control-law parity. The Guide names FM9, but current downloads describe its recommended guide as covering Axe-Fx III/FM3 and firmware v12.0 for FM9 Original/Turbo; exact Mark II Turbo applicability and installed firmware are unconfirmed. Fractal’s Harmony values name the destination scale degree (1 = unison); these project controls use signed scale-step offsets (0 = unison). All local bounds and defaults are project choices.</p>
         </details>
       </div>
-      <div class="effect-parameter-group" aria-label="Fractal Custom Shifter controls">
-        <h3>Custom Shifter · project-authored</h3>
-        <p class="hint">The FM9 Blocks Guide identifies Custom Shifter as Dual Diatonic with custom scales and documents Key, Glide Time, two voices, Detune (−50…+50 cents), Delay (0…2000 ms), Level, and Pan. The two editable maps below are a project UX; Fractal stores 32 global 12-note scales. Input-note polyphony is unverified. This project reuses a monophonic tracker and reports tracker response separately from the immediate dry path; it does not claim Fractal DSP parity.</p>
-        <div id="fractal-custom-shifter-controls" class="gain-controls"></div>
-        <p class="hint">Map shifts are project-authored ±24 semitones per pitch class. Glide, Mix, Level, per-voice Level/Pan ranges, and spectral-envelope Formant Correction/Shift are project choices. Formant Correction is off by default; Formant Shift is available only while it is enabled. These controls use the project's STFT pitch engine and do not claim Fractal DSP, settings, or sound parity. No Feedback or LFO controls are documented for this effect.</p>
+      <div id="csh-editor" class="effect-parameter-group paged-editor" aria-label="Fractal Custom Shifter controls">
+        <h3>Custom Shifter</h3>
+        <p id="csh-status" role="status">Key A · 35% wet · Single notes</p>
+        <div class="editor-pages" role="group" aria-label="Custom Shifter parameters">
+          <button type="button" aria-pressed="true" aria-controls="csh-main">Main</button>
+          <button type="button" aria-pressed="false" aria-controls="csh-formant">Formant</button>
+          <button type="button" aria-pressed="false" aria-controls="csh-voice1">Voice 1</button>
+          <button type="button" aria-pressed="false" aria-controls="csh-voice2">Voice 2</button>
+          <button type="button" aria-pressed="false" aria-controls="csh-map1">Map 1</button>
+          <button type="button" aria-pressed="false" aria-controls="csh-map2">Map 2</button>
+        </div>
+        <div id="fractal-custom-shifter-controls">
+          <div class="gain-controls" id="csh-main" aria-label="Main"></div>
+          <div class="gain-controls" id="csh-formant" aria-label="Formant" hidden></div>
+          <div class="gain-controls" id="csh-voice1" aria-label="Voice 1" hidden></div>
+          <div class="gain-controls" id="csh-voice2" aria-label="Voice 2" hidden></div>
+          <div class="gain-controls" id="csh-map1" aria-label="Map 1" hidden></div>
+          <div class="gain-controls" id="csh-map2" aria-label="Map 2" hidden></div>
+        </div>
+        <details><summary>Ranges and model notes</summary>
+          <p class="hint">The FM9 Blocks Guide identifies Custom Shifter as Dual Diatonic with custom scales and documents Key, Glide Time, two voices, Detune (−50…+50 cents), Delay (0…2000 ms), Level, and Pan. The two editable maps are a project UX; Fractal stores 32 global 12-note scales. Input-note polyphony is unverified. This project reuses a monophonic tracker and reports tracker response separately from the immediate dry path; it does not claim Fractal DSP parity.</p>
+          <p class="hint">Map shifts are project-authored ±24 semitones per pitch class. Glide, Mix, Level, per-voice Level/Pan ranges, and spectral-envelope Formant Correction/Shift are project choices. Formant Correction is off by default; Formant Shift is available only while it is enabled. These controls use the project's STFT pitch engine and do not claim Fractal DSP, settings, or sound parity. No Feedback or LFO controls are documented for this effect.</p>
+        </details>
       </div>
       <div class="effect-parameter-group" id="pedal-comp-editor" aria-labelledby="pedal-comp-title">
         <h3 id="pedal-comp-title" data-locale-key="rig.comp.title">Pedal compressor</h3>

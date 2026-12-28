@@ -6762,6 +6762,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       } finally {
         this.module._free(pointer);
       }
+      if (this.captureControl) this.port.postMessage({
+        type: "csh-edit", value: values[2], settings: values, offset: this.captureOffset,
+      });
     } else if (message.type === "fractal-three-voice-synth" && this.ready) {
       this.configureFractalThreeVoiceSynth(message.value);
       if (this.captureControl) {
