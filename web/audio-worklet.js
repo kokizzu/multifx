@@ -4573,6 +4573,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           this.enabled[tremoloIndex] = requested[tremoloIndex];
           changedCount++;
         }
+        if (numeric.notchFilter) this.module._tf_chain_set_notch_filter(this.chain, ...numeric.notchFilter);
         if (numeric.fiveBandEq) {
           const values = numeric.fiveBandEq;
           // Configure preserves the current enable mask. Apply the saved

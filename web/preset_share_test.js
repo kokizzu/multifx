@@ -460,12 +460,18 @@ function dynamicsRig() {
     }).map(([key, value]) => ({ id: `band_${i + 1}_${key}`, type: "number", value }))),
   };
   five.parameters.push({ id: "solo_band", type: "number", value: 0 });
-  rig.stages = [cut("low-pass", 1357), cut("high-pass", 317), gate, clone(presetV3.stages[0]), wah, bass, five];
+  const notch = {
+    id: "stage.notch", effect_id: "notch-filter", effect_version: 1, enabled: true,
+    parameters: Object.entries({ frequency_hz: 713, q: 6.25, mix: 0.72 })
+      .map(([id, value]) => ({ id, type: "number", value })),
+  };
+  rig.stages = [cut("low-pass", 1357), cut("high-pass", 317), gate, clone(presetV3.stages[0]), wah, bass, five, notch];
   rig.scenes[0].overrides = [{ stage_id: gate.id, enabled: true,
     parameters: [{ id: "external_right", type: "number", value: 1 }] },
     { stage_id: wah.id, enabled: true, parameters: [{ id: "position", type: "number", value: 0.21 }] },
     { stage_id: bass.id, enabled: true, parameters: [{ id: "layout", type: "number", value: 1 }] },
-    { stage_id: five.id, enabled: true, parameters: [{ id: "solo_band", type: "number", value: 3 }] }];
+    { stage_id: five.id, enabled: true, parameters: [{ id: "solo_band", type: "number", value: 3 }] },
+    { stage_id: notch.id, enabled: true, parameters: [{ id: "mix", type: "number", value: 0 }] }];
   return rig;
 }
 
@@ -609,6 +615,8 @@ async function run() {
       gateShare.scenes[0].overrides[2].parameters[0].value === 1, "Lost inactive bass EQ gain or layout");
     assert(gateShare.stages[6].parameters.find(p => p.id === "band_3_enabled").value === 0 &&
       gateShare.scenes[0].overrides[3].parameters[0].value === 3, "Lost bypassed EQ audition");
+    assert(gateShare.stages[7].parameters.find(p => p.id === "mix").value === 0.72 &&
+      gateShare.scenes[0].overrides[4].parameters[0].value === 0, "Lost notch mix or dry scene");
     [dynamics.stages[2], dynamics.stages[3]] = [dynamics.stages[3], dynamics.stages[2]];
     let invalidOrder = false;
     try { buildPortablePresetShare(dynamics); } catch { invalidOrder = true; }

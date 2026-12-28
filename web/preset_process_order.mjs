@@ -25,6 +25,7 @@ export const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
   "fet-compressor": 24,
   "guitar-graphic-eq": 25,
   "bass-graphic-eq": 26,
+  "notch-filter": 37,
   "five-band-parametric-eq": 59,
   "tone-tilt": 27,
   "multiband-compressor": 45,
@@ -55,6 +56,7 @@ export const NUMERIC_KEYS = Object.freeze({
   "treble-booster": "trebleBooster",
   wah: "wah",
   "bass-graphic-eq": "bassGraphicEQ",
+  "notch-filter": "notchFilter",
   "five-band-parametric-eq": "fiveBandEq",
   "high-pass": "highPass",
   "low-pass": "lowPass",
@@ -73,6 +75,11 @@ export const NUMERIC_KEYS = Object.freeze({
 // Insertion order is the control and WASM setter order.
 const fiveBandShapes = [[0, 1, 3, 5, 6], [0, 1, 5, 6], [0, 5], [0, 2, 5, 7], [0, 2, 4, 5, 7]];
 export const NUMERIC_SCHEMAS = Object.freeze({
+  "notch-filter": {
+    frequency_hz: { ...numeric(20, 18000, 1000), step: 1 },
+    q: { ...numeric(0.5, 12, 4), step: 0.01 },
+    mix: { ...numeric(0, 1, 1), step: 0.01 },
+  },
   "five-band-parametric-eq": {
     ...Object.fromEntries([100, 350, 1000, 3500, 8000].flatMap((hz, i) => {
       const band = "band_" + (i + 1);
@@ -255,7 +262,7 @@ export function validNumericStage(id, values) {
   if (!Object.hasOwn(NUMERIC_SCHEMAS, id) || !values ||
       typeof values !== "object" || Array.isArray(values)) return false;
   const schema = NUMERIC_SCHEMAS[id];
-  if (["phaser", "tremolo", "wah", "five-band-parametric-eq", "bass-graphic-eq", "high-pass", "low-pass", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor"].includes(id)) {
+  if (["phaser", "tremolo", "wah", "notch-filter", "five-band-parametric-eq", "bass-graphic-eq", "high-pass", "low-pass", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor"].includes(id)) {
     for (const [key, spec] of Object.entries(schema)) {
       if (!Number.isFinite(values[key])) return false;
       const ticks = (values[key] - spec.minimum) / spec.step;

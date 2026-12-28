@@ -4165,6 +4165,16 @@ browser/native comparisons; and `make windows-cross-build` compiled all 87
 MinGW targets. Listening and physical device checks remain manual. No Line 6 or
 Z.Vex algorithm, settings, or sound parity is claimed.
 
+## Static Notch Filter preset recall
+
+Chrome at 48 kHz stereo and 128 frames measured 80 bytes of WASM state,
+0.343% average and 37.5% peak callback load over 328 blocks before recall.
+Earlier isolated Linux p95 was 0.0825%. Zero mix matched the guitar DI
+within 1e-6. Recalling 72% wet kept the source and worklet running with
+40 finite, non-silent blocks and output distinct from dry. Bypass error
+was zero. Native scene output matched a separate filter without callback
+allocations. These checks do not measure hardware latency.
+
 ## Five-band parametric EQ preset recall
 
 Chrome at 48 kHz stereo and 128 frames measured 872 bytes of WASM state,

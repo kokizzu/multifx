@@ -14809,6 +14809,14 @@ function commitBrowserPresetState(state) {
     });
     update(false);
   }
+  if (numeric.notchFilter) {
+    notchControls.forEach((input, i) => {
+      input.value = String(numeric.notchFilter[i] * (i === 2 ? 100 : 1));
+      const field = activeRigExactValueControls.get(input);
+      if (field) syncActiveRigExactValueEditor(input, field);
+    });
+    updateNotchFilter(false);
+  }
   if (numeric.fiveBandEq) {
     const values = numeric.fiveBandEq;
     fiveBandEqControls.forEach((band, i) => {
@@ -30715,7 +30723,9 @@ function updateAshevillePattrn(event) {
   }
 }
 
-function updateNotchFilter() {
+const notchControls = [notchFilterFrequency, notchFilterQ, notchFilterMix];
+
+function updateNotchFilter(post = true) {
   const values = [
     Number(notchFilterFrequency.value),
     Number(notchFilterQ.value),
@@ -30725,7 +30735,7 @@ function updateNotchFilter() {
   notchFilterQValue.value = values[1].toFixed(2);
   notchFilterMixValue.value = `${Math.round(values[2] * 100)}%`;
   DEFAULT_PARAMETERS.notchFilter = values;
-  if (workletNode) {
+  if (post && workletNode) {
     workletNode.port.postMessage({ type: "notch-filter", value: values });
   }
 }
@@ -32123,7 +32133,7 @@ for (const input of [ashevillePattrnBank, ashevillePattrnPattern]) {
   input.addEventListener("change", updateAshevillePattrn);
 }
 updateAshevillePattrn();
-for (const input of [notchFilterFrequency, notchFilterQ, notchFilterMix]) {
+for (const input of notchControls) {
   input.addEventListener("input", updateNotchFilter);
   input.addEventListener("change", updateNotchFilter);
 }
@@ -95573,27 +95583,8 @@ async function runNotchRigReview() {
     if (document.activeElement !== notchFilterFrequency ||
         fields.map(field => field.value).join() !== "1000,4,100" ||
         DEFAULT_PARAMETERS.notchFilter.join() !== "1000,4,1") throw new Error("Notch defaults or focus changed.");
-    const field = control => activeRigExactValueControls.get(control);
-    const enter = (control, value) => {
-      const input = field(control);
-      if (input.disabled || !input.offsetWidth) throw new Error("Unavailable " + control.id);
-      input.value = value;
-      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-    };
-    const params = new URLSearchParams(location.search);
-    const live = params.has("review");
-    const counts = new Int32Array(new SharedArrayBuffer(8));
-    const samples = new Float32Array(new SharedArrayBuffer(48000 * 2 * 4 * 4));
-    if (live) {
-      const response = await fetch("/testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav");
-      if (!response.ok) throw new Error("Missing stereo DI.");
-      await loadFile(new File([await response.arrayBuffer()], "notch.wav"),
-        { captureBuffer: samples.buffer, captureControl: counts.buffer });
-      await startPlayback({ beforeSourceScheduled: () => waitForBrowserSmokeCaptureReset(counts) });
-      await waitForCapture(counts, 48000);
-    }
-    const source = activeSource;
-    const node = workletNode;
+    const review = await startIsolatedRigReview(box);
+    const { live, enter } = review;
     notchFilterFrequency.value = "820";
     notchFilterFrequency.dispatchEvent(new Event("input", { bubbles: true }));
     if (fields[0].value !== "820") throw new Error("Slider and field disagree.");
@@ -95611,24 +95602,35 @@ async function runNotchRigReview() {
     }
     const nextPanel = document.getElementById("spectral-reverb-tone-hz").closest(".effect-parameter-group");
     if (nextPanel.scrollWidth > nextPanel.clientWidth + 1) throw new Error("Spectral Reverb overflows below Notch.");
-    let offset = null;
+    const metrics = { bytes: effectMemory[37] };
+    await checkRigRepeats(review, applied, metrics, 37, expected);
     if (live) {
-      const ack = await applied;
-      offset = ack.offset;
-      if (ack.settings.join() !== expected || offset < 2048 || offset % 256) throw new Error("WASM edit missed.");
-      await waitForCapture(counts, offset + 2048);
-      if (!source || activeSource !== source || workletNode !== node) throw new Error("Playback restarted.");
-      for (let i = offset - 2048; i < offset + 2048; i += 256) {
-        let energy = 0;
-        for (let j = i; j < i + 256; j++) energy += samples[j] ** 2;
-        if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Invalid filter block.");
-      }
-      stopButton.click();
-      activeRigEffects.querySelector('[data-bypass-effect="37"]').click();
-      if (fields.some(input => !input.hidden)) throw new Error("Bypass left fields visible.");
+      rigSave.open = true;
+      const ids = updateRigSave();
+      rigSave.open = false;
+      if (ids.join() !== "37") throw new Error("Notch missing in Save rig");
+      const preset = captureRigPreset("Static notch", ids);
+      const dryEdit = waitForWorkletState("notch-edit", 0);
+      enter(notchFilterFrequency, "1000");
+      enter(notchFilterQ, "4");
+      enter(notchFilterMix, "0");
+      const end = (await dryEdit).offset + 8192;
+      await waitForCapture(review.counts, end);
+      await waitForCapture(review.inputCounts, end);
+      for (let i = end - 4096; i < end; ++i)
+        if (Math.abs(review.samples[i] - review.dry[i]) > 1e-6) throw new Error("Zero mix changed dry input");
+      stageBrowserPresetDocument(preset, "", true);
+      const result = await applyBrowserPresetSelection();
+      const start = result?.captureSampleCount;
+      if (!result?.accepted || !Number.isInteger(start) || start < 2048 || start % 256 ||
+          DEFAULT_PARAMETERS.notchFilter.join() !== expected ||
+          fields.map(field => field.value).join() !== "713,6.25,72")
+        throw new Error("Static notch recall lost settings");
+      await checkFilterRecallAudio(review, start);
+      metrics.bypass = await checkRigLiveBypass(review, 37);
     }
-    testResult.textContent = JSON.stringify({ expected, offset });
-    testResult.dataset.status = "passed";
+    await finishRigAudioReview(review, applied, expected, 37, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
   } catch (error) {
     testResult.dataset.status = "failed";
     testResult.textContent = error.message;

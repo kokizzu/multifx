@@ -4,6 +4,7 @@
 #include "tabletfx/effects.hpp"
 #include "tabletfx/effects/filters.hpp"
 #include "tabletfx/effects/five_band_eq.hpp"
+#include "tabletfx/effects/notch_filter.hpp"
 #include "tabletfx/effects/bass_attack_softener.hpp"
 #include "tabletfx/effects/cabinet_ir.hpp"
 #include "tabletfx/effects/compressor.hpp"
@@ -1391,6 +1392,17 @@ struct PresetGraphRuntime::Impl final {
                     !parameter_value(stage, "level_db", 0, -24, 12, am.level_db, error))
                     return nullptr;
                 effect = std::make_unique<effects::AmRingMod>(sample_rate_hz, channels, am);
+            } else if (stage.effect_id == "notch-filter") {
+                NotchFilterParameters p;
+                if (!parameter_value(stage, "frequency_hz", 1000, 20, 18000, p.frequency_hz, error) ||
+                    !parameter_value(stage, "q", 4, 0.5, 12, p.q, error) ||
+                    !parameter_value(stage, "mix", 1, 0, 1, p.mix, error))
+                    return nullptr;
+                if (p.frequency_hz > sample_rate_hz * 0.40F) {
+                    error = "Notch frequency exceeds the supported range at this sample rate";
+                    return nullptr;
+                }
+                effect = std::make_unique<NotchFilter>(sample_rate_hz, p);
             } else if (stage.effect_id == "five-band-parametric-eq") {
                 auto eq = std::make_unique<FiveBandParametricEQ>(sample_rate_hz, channels);
                 auto bands = eq->parameters();

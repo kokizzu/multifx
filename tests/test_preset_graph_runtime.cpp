@@ -19,6 +19,7 @@
 #include "tabletfx/effects/bass_graphic_eq.hpp"
 #include "tabletfx/effects/filters.hpp"
 #include "tabletfx/effects/five_band_eq.hpp"
+#include "tabletfx/effects/notch_filter.hpp"
 #include "tabletfx/effects/wah.hpp"
 #include "tabletfx/effects/pedal_compressor.hpp"
 #include "tabletfx/effects/optical_compressor.hpp"
@@ -368,6 +369,9 @@ void check_external_right(Stage block, Compressor reference) {
 }
 
 void test_drive_presets() {
+    check_drive_preset(stage("stage.drive", "notch-filter", false, {
+        number("frequency_hz", 1000), number("q", 6.25), number("mix", 0.72)}),
+        number("frequency_hz", 713), tabletfx::NotchFilter(48000, {713, 6.25F, 0.72F}));
     for (const unsigned solo : {0U, 3U}) {
         tabletfx::FiveBandParametricEQ reference(48000, 2);
         auto bands = reference.parameters();

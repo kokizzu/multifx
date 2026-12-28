@@ -1236,6 +1236,7 @@ bool is_numeric_stage(std::string_view id) {
     return id == "transparent-overdrive" || id == "mid-focused-overdrive" ||
            id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive" ||
            id == "three-band-parametric-eq" || id == "am-ring-mod" ||
+           id == "notch-filter" ||
            id == "five-band-parametric-eq" ||
            id == "bass-graphic-eq" ||
            id == "wah" || id == "high-pass" || id == "low-pass" ||
@@ -1267,6 +1268,12 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
         }
         return false;
     };
+    if (id == "notch-filter") {
+        if (count != 3U || !control("frequency_hz", 20, 18000, 1) ||
+            !control("q", 0.5, 12, 0.01) || !control("mix", 0, 1, 0.01))
+            return fail(error, "invalid static notch settings");
+        return true;
+    }
     if (id == "five-band-parametric-eq") {
         if (count != 31U || !control("solo_band", 0, 5, 1))
             return fail(error, "invalid five-band EQ solo or parameter count");

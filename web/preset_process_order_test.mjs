@@ -6,6 +6,17 @@ import {
   canApplyPresetProcessOrder,
 } from "./preset_process_order.mjs";
 
+test("static notch saves whole Hz, hundredth Q and normalized wet mix", () => {
+  const id = "notch-filter";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 37);
+  const notch = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS[id]).map(([k, v]) => [k, v.defaultValue]));
+  assert.deepEqual(Object.values(notch), [1000, 4, 1]);
+  assert.ok(validNumericStage(id, { frequency_hz: 713, q: 6.25, mix: 0.72 }));
+  for (const edit of [{ frequency_hz: 20.5 }, { frequency_hz: 18001 }, { q: 0.49 },
+      { q: 6.251 }, { mix: 72 }, { mix: 0.721 }])
+    assert.ok(!validNumericStage(id, { ...notch, ...edit }));
+});
+
 test("five-band EQ preserves audition, disabled bands and shape restrictions", () => {
   const id = "five-band-parametric-eq";
   assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 59);
