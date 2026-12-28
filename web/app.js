@@ -16378,6 +16378,7 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="124"]') ? "#ess-editor" :
     row?.querySelector('input[data-effect="125"]') ? "#euc-editor" :
     row?.querySelector('input[data-effect="127"]') ? "#drm-editor" :
+    row?.querySelector('input[data-effect="129"]') ? "#flr-editor" :
     row?.querySelector('input[data-effect="121"]') ? "#prm-editor" :
     row?.querySelector('input[data-effect="110"]') ? "#heel-editor" :
     row?.querySelector('input[data-effect="103"]') ? "#eq5-editor" :
@@ -24072,16 +24073,22 @@ for (const control of adaptiveNoiseReducerControls) {
   control.addEventListener("change", updateAdaptiveNoiseReducer);
 }
 
-function updatePlexVerb() {
+function updatePlexVerb(event) {
   const values = [Number(plexVerbSize.value), Number(plexVerbDecay.value),
     Number(plexVerbMix.value), plexVerbSpillover.checked ? 1 : 0];
+  const changed = values.some((value, i) => value !== DEFAULT_PARAMETERS.plexVerb[i]);
   DEFAULT_PARAMETERS.plexVerb = values;
   plexVerbSizeValue.value = Number(plexVerbSize.value).toFixed(2);
   plexVerbDecayValue.value = `${Number(plexVerbDecay.value).toFixed(1)} s`;
   plexVerbMixValue.value = `${plexVerbMix.value}%`;
   plexVerbSpillover.parentElement.querySelector("output").value =
     plexVerbSpillover.checked ? "On" : "Off";
-  if (workletNode) workletNode.port.postMessage({ type: "plex-verb", value: values });
+  const mix = values[2] === 0 ? "Dry only" : `${values[2]}% wet`;
+  document.querySelector("#flr-status").textContent =
+    `${mix} · ${plexVerbDecayValue.value} decay · ${values[3] ? "Keep tails" : "Cut tails"} on bypass`;
+  if (workletNode && (!event || changed)) {
+    workletNode.port.postMessage({ type: "plex-verb", value: values });
+  }
 }
 
 for (const control of plexVerbControls) {
@@ -51634,7 +51641,7 @@ async function runFractalPlexVerbBrowserSmokeTest(reference, captureView, captur
         !EFFECT_NAMES[effectIndex]?.startsWith("Four-Line Feedback Reverb · project-authored") ||
         plexVerbControls.length !== 3 || previousEffectState[effectIndex] ||
         plexVerbSpillover.checked || previousParameters.join(",") !== "0.5,3,25,0" ||
-        effectMemory[effectIndex] !== 0) {
+        !(effectMemory[effectIndex] > 0 && effectMemory[effectIndex] <= 1000000)) {
       throw new Error("Feedback Reverb category, defaults, or bounded-state report is invalid.");
     }
     for (const [control, minimum, maximum] of [
@@ -51724,6 +51731,8 @@ async function runFractalPlexVerbBrowserSmokeTest(reference, captureView, captur
       });
     });
 
+    // ID 129 is prepared before playback so enabling it needs no allocation.
+    const preparedBytes = effectMemory[effectIndex];
     plexVerbMix.value = "0";
     updatePlexVerb();
     const dry = await capture(false);
@@ -51753,8 +51762,8 @@ async function runFractalPlexVerbBrowserSmokeTest(reference, captureView, captur
     updatePlexVerb();
     await capture(true);
     const activeEffectStateBytes = await readActiveEffectMemory();
-    if (!(activeEffectStateBytes > 0 && activeEffectStateBytes <= 1000000)) {
-      throw new Error(`Feedback Reverb active memory was not reported within its project bound: ${activeEffectStateBytes}.`);
+    if (activeEffectStateBytes !== preparedBytes) {
+      throw new Error(`Feedback Reverb memory changed from ${preparedBytes} to ${activeEffectStateBytes} B.`);
     }
     const wet = await capture(true);
     const replay = await capture(true);
@@ -85856,6 +85865,58 @@ async function runDrmRigReview() {
   }
 }
 
+async function runFlrRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const c = plexVerbControls;
+    const box = effectsList.querySelector('[data-category="reverb"] input[data-effect="129"]');
+    if (!box || box.checked || DEFAULT_PARAMETERS.plexVerb.join() !== "0.5,3,25,0")
+      throw new Error("Feedback Reverb defaults");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="129"]').click();
+    if (!rigEditor.contains(c[0]) || document.activeElement !== c[0]) throw new Error("Missing inline Feedback Reverb");
+    const review = await startIsolatedRigReview(box);
+    const { live, field, enter, params, counts, inputCounts, samples, dry } = review;
+    const fields = c.map(field);
+    if (fields.some(f => !f || f.offsetHeight < 44) || plexVerbSpillover.checked)
+      throw new Error("Feedback Reverb defaults or touch targets");
+    const dryAck = live ? waitForWorkletState("flr-edit", 0) : null;
+    enter(c[2], "0");
+    if (live) {
+      const { offset } = await dryAck;
+      await waitForCapture(counts, offset + 8192);
+      await waitForCapture(inputCounts, offset + 8192);
+      for (let i = offset + 4800; i < offset + 8192; i++)
+        if (samples[i] !== dry[i]) throw new Error("Feedback Reverb zero mix");
+    }
+    enter(c[0], "0.75");
+    enter(c[1], "4.8");
+    plexVerbSpillover.click();
+    const applied = live ? waitForWorkletState("flr-edit", 45) : null;
+    enter(c[2], "45");
+    const expected = "0.75,4.8,45,1";
+    if (DEFAULT_PARAMETERS.plexVerb.join() !== expected ||
+        !document.querySelector("#flr-status").textContent.includes("4.8 s"))
+      throw new Error("Feedback Reverb units");
+    const metrics = {};
+    await checkRigRepeats(review, applied, metrics, 129, expected);
+    if (live) Object.assign(metrics, { bytes: effectMemory[129], tail: await checkRigLiveBypass(review, 129, true) });
+    else if (params.has("max")) {
+      enter(c[0], "1"); enter(c[1], "12"); enter(c[2], "100");
+    } else if (params.has("dry")) enter(c[2], "0");
+    else if (params.has("short")) {
+      enter(c[0], "0"); enter(c[1], "0.2"); plexVerbSpillover.click();
+    }
+    if (rigEditor.scrollWidth > rigEditor.clientWidth + 1) throw new Error("Reverb overflow");
+    await finishRigAudioReview(review, applied, expected, 129, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -91739,6 +91800,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-flr") {
+  void runFlrRigReview();
 } else if (selftestMode === "rig-drm") {
   void runDrmRigReview();
 } else if (selftestMode === "rig-euc") {

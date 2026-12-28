@@ -6478,6 +6478,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.module._tf_chain_set_adaptive_noise_reducer(this.chain, ...message.value);
     } else if (message.type === "plex-verb" && this.ready) {
       this.module._tf_chain_set_plex_verb(this.chain, ...message.value);
+      if (this.captureControl) this.port.postMessage({
+        type: "flr-edit", value: message.value[2], settings: message.value, offset: this.captureOffset,
+      });
       } else if (message.type === "shimmer-verb" && this.ready) {
         this.module._tf_chain_set_shimmer_verb(this.chain, ...message.value);
       } else if (message.type === "xr1-wow-flutter" && this.ready) {

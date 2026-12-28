@@ -3181,25 +3181,32 @@
       </div>
       <p id="gate-expander-detector-route-note" class="help-text">These controls are project-authored interpretations of documented Fractal control roles. In Block input mode, Sidechain source selects this block’s Left + Right, Left, or Right detector. External synchronized stereo instead uses Left as mono program and Right as the mono detector, then duplicates the processed program to stereo output; it requires a stereo input. This project route does not select Stadium hardware inputs or claim vendor settings, DSP, or sound parity.</p>
       </section>
-      <div class="gain-controls">
-        <label class="mix-control" for="plex-verb-size">
-          <span>Feedback reverb size</span><output id="plex-verb-size-value" for="plex-verb-size">0.50</output>
-          <input id="plex-verb-size" type="range" min="0" max="1" step="0.01" value="0.5">
-        </label>
-        <label class="mix-control" for="plex-verb-decay-seconds">
-          <span>Feedback reverb decay</span><output id="plex-verb-decay-value" for="plex-verb-decay-seconds">3.0 s</output>
-          <input id="plex-verb-decay-seconds" type="range" min="0.2" max="12" step="0.1" value="3">
-        </label>
-        <label class="mix-control" for="plex-verb-mix-percent">
-          <span>Feedback reverb mix</span><output id="plex-verb-mix-value" for="plex-verb-mix-percent">25%</output>
-          <input id="plex-verb-mix-percent" type="range" min="0" max="100" step="1" value="25">
-        </label>
-        <label class="mix-control" for="plex-verb-spillover">
-          <span>Tails on bypass</span><output for="plex-verb-spillover">Off</output>
-          <input id="plex-verb-spillover" type="checkbox">
-        </label>
+      <div id="flr-editor" class="effect-parameter-group paged-editor" aria-label="Four-Line Feedback Reverb controls">
+        <h3>Four-Line Feedback Reverb</h3>
+        <p id="flr-status" role="status"></p>
+        <div class="gain-controls">
+          <label class="mix-control" for="plex-verb-size">
+            <span>Size</span><output id="plex-verb-size-value" for="plex-verb-size">0.50</output>
+            <input id="plex-verb-size" type="range" min="0" max="1" step="0.01" value="0.5">
+          </label>
+          <label class="mix-control" for="plex-verb-decay-seconds">
+            <span>Decay</span><output id="plex-verb-decay-value" for="plex-verb-decay-seconds">3.0 s</output>
+            <input id="plex-verb-decay-seconds" type="range" min="0.2" max="12" step="0.1" value="3">
+          </label>
+          <label class="mix-control" for="plex-verb-mix-percent">
+            <span>Mix</span><output id="plex-verb-mix-value" for="plex-verb-mix-percent">25%</output>
+            <input id="plex-verb-mix-percent" type="range" min="0" max="100" step="1" value="25">
+          </label>
+          <label class="mix-control" for="plex-verb-spillover">
+            <span>Tails on bypass</span><output for="plex-verb-spillover">Off</output>
+            <input id="plex-verb-spillover" type="checkbox">
+          </label>
+        </div>
+        <details>
+          <summary>About this reverb</summary>
+          <p class="help-text" data-plex-verb-note>Project-authored four-line feedback network. Fractal Plex Verb documents Reverb Size and Decay Time roles, but its numeric bounds, defaults, and topology are unpublished.</p>
+        </details>
       </div>
-      <p class="help-text" data-plex-verb-note>Project-authored four-line feedback network. Fractal Plex Verb documents Reverb Size and Decay Time roles, but its numeric bounds, defaults, and topology are unpublished.</p>
       <div class="effect-parameter-group" aria-label="Project Shimmer Verb controls">
         <h3>Shimmer Verb · project-authored control roles</h3>
         <p class="help-text" data-shimmer-verb-note>Fractal's November 2026 Blocks Guide documents pitch voices, feedback position, and a 200 Hz–20 kHz Pitch High Cut; it does not publish the reverb voice-shift bounds. This project-authored four-line reverb offers octave-up or octave-down granule feedback, with its own ranges and defaults. It does not claim Fractal algorithm, DSP, control, or sound parity.</p>

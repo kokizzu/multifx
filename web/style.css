@@ -634,20 +634,20 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 }
 #drm-editor input[type="checkbox"] { height: 44px; }
 #prime-drum-machine-status { display: block; }
-#prime-drum-machine-status, #euc-status, #ess-status, #prm-status, #c3d-status { color: #87e6ce; font-weight: 700; margin: 12px 0; }
-#prime-drum-machine-status, #euc-status, #ess-status, #prm-status { text-wrap: balance; }
-#prm-editor summary, #c3d-editor summary { min-height: 44px; cursor: pointer; }
+#flr-status, #prime-drum-machine-status, #euc-status, #ess-status, #prm-status, #c3d-status { color: #87e6ce; font-weight: 700; margin: 12px 0; }
+#flr-status, #prime-drum-machine-status, #euc-status, #ess-status, #prm-status { text-wrap: balance; }
+#flr-editor summary, #prm-editor summary, #c3d-editor summary { min-height: 44px; cursor: pointer; }
 #fsd-editor .editor-pages { display: grid; grid-template-columns: 1fr 1.5fr 1fr 1fr; gap: 4px; }
 #fsd-status { white-space: pre-line; line-height: 1.5; }
 :is(#frs-editor, #fdh-editor) .editor-pages { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
 #fdh-editor h4 { margin: 4px 0; grid-column: 1 / -1; }
-:is(#drm-editor, #euc-editor, #fsd-editor, #fdh-editor) input[type="checkbox"] { width: 44px; }
+:is(#flr-editor, #drm-editor, #euc-editor, #fsd-editor, #fdh-editor) input[type="checkbox"] { width: 44px; }
 :is(#fsd-editor, #fdh-editor) .hint { grid-column: 1 / -1; }
 :is(#fsd-editor, #frs-editor, #fdh-editor, #speq-editor, #xeq-editor, #fchr-editor) .editor-pages button { padding: 2px; font-size: 13px; }
-:is(#drm-editor, #euc-editor, #fsd-editor, #fdh-editor, #speq-editor, #xeq-editor, #fchr-editor) .mix-control:has(input[type="checkbox"]):not([hidden]) {
+:is(#flr-editor, #drm-editor, #euc-editor, #fsd-editor, #fdh-editor, #speq-editor, #xeq-editor, #fchr-editor) .mix-control:has(input[type="checkbox"]):not([hidden]) {
   display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer;
 }
-:is(#drm-editor, #euc-editor, #fsd-editor, #fdh-editor, #speq-editor, #xeq-editor, #fchr-editor) input[type="checkbox"] { order: -1; margin: 0; }
+:is(#flr-editor, #drm-editor, #euc-editor, #fsd-editor, #fdh-editor, #speq-editor, #xeq-editor, #fchr-editor) input[type="checkbox"] { order: -1; margin: 0; }
 #fchr-editor h4 { margin: 4px 0; grid-column: 1 / -1; }
 :is(#speq-editor, #xeq-editor) fieldset { min-width: 0; padding: 0; border: 0; margin: 10px 0; }
 :is(#speq-editor, #xeq-editor) legend { font-weight: bold; }
