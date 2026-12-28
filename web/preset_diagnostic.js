@@ -569,7 +569,9 @@ function copyParameters(
   effectId, parameters, budget, label, schemaVersion,
   allowPartialParameters = false, stageVersion = 1,
 ) {
-  if (!Array.isArray(parameters) || parameters.length > (effectId === "multi-delay" ? 128 : 64)) {
+  const parameterLimit = effectId === "multi-delay" ? 128
+    : effectId === "plex-delay" ? Object.keys(NUMERIC_SCHEMAS["plex-delay"]).length : 64;
+  if (!Array.isArray(parameters) || parameters.length > parameterLimit) {
     throw new Error(`${label} parameters are invalid.`);
   }
   if (effectId === "delay" && parameters.some(p => p?.id === "stereo_wet_width") &&

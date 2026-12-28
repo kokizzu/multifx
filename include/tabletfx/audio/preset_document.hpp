@@ -25,9 +25,12 @@ inline constexpr std::size_t kMaxOverridesPerScene = kMaxStages;
 inline constexpr std::size_t kMaxParametersPerOverride = 64U;
 // Four fully editable lines, time LFOs and topology-specific controls.
 inline constexpr std::size_t kMultiDelayParameters = 128U;
+// Plex Matrix Delay preserves every global and all eight line controls.
+inline constexpr std::size_t kPlexDelayParameters = 104U;
 constexpr std::size_t parameter_limit(std::string_view effect_id,
                                       std::size_t ordinary_limit = kMaxParametersPerStage) {
-    return effect_id == "multi-delay" ? kMultiDelayParameters : ordinary_limit;
+    return effect_id == "multi-delay" ? kMultiDelayParameters :
+           effect_id == "plex-delay" ? kPlexDelayParameters : ordinary_limit;
 }
 inline constexpr std::size_t kMaxTotalParameterValues = 4096U;
 

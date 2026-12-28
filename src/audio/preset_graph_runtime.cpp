@@ -4,6 +4,7 @@
 #include "tabletfx/effects.hpp"
 #include "tabletfx/effects/shuffling_looper.hpp"
 #include "tabletfx/effects/ten_tap_delay.hpp"
+#include "tabletfx/effects/plex_delay.hpp"
 #include "tabletfx/effects/multi_delay.hpp"
 #include "tabletfx/effects/pitch_sequence.hpp"
 #include "tabletfx/effects/porta_preamp.hpp"
@@ -1743,6 +1744,163 @@ struct PresetGraphRuntime::Impl final {
                     const auto last = c.tap_count - 1U;
                     graph->enabled_delay_tail_lead_frames += std::max(
                         delay->tap_delay_samples(last, 0), delay->tap_delay_samples(last, 1));
+                }
+                effect = std::move(delay);
+            } else if (stage.effect_id == "plex-delay") {
+                PlexDelayParameters p;
+                float pitch_mode, bypass_mode, active_lines, input_select;
+                float master_level, master_pan, diffusion, input_diffusion_mix;
+                float stack_mode, master_pitch, master_detune, pitch_direction;
+                float mix, global_mix, kill_dry, balance, wet_filter_type;
+                float filter_lfo_enabled, filter_lfo_type, delay_lfo_enabled;
+                float delay_lfo_sync, delay_lfo_division, envelope_enabled;
+                float stereo_spread;
+                if (!parameter_value(stage, "pitch_mode", 0, 0, 2, pitch_mode, error) ||
+                    !parameter_value(stage, "bypass_mode", 1, 0, 1, bypass_mode, error) ||
+                    !parameter_value(stage, "pitch_granule_length_ms", 5.333, 1, 20,
+                                     p.pitch_granule_length_ms, error) ||
+                    !parameter_value(stage, "active_lines", 8, 1, 8, active_lines, error) ||
+                    !parameter_value(stage, "input_select", 0, 0, 2, input_select, error) ||
+                    !parameter_value(stage, "tempo_bpm", 120, 20, 300, p.tempo_bpm, error) ||
+                    !parameter_value(stage, "master_time", 1, 0.25, 4, p.master_time, error) ||
+                    !parameter_value(stage, "master_level_percent", 100, 0, 200, master_level, error) ||
+                    !parameter_value(stage, "master_pan_percent", 100, 0, 200, master_pan, error) ||
+                    !parameter_value(stage, "decay_seconds", 3, 0.1, 30, p.decay_seconds, error) ||
+                    !parameter_value(stage, "diffusion_percent", 50, 0, 100, diffusion, error) ||
+                    !parameter_value(stage, "input_diffusion_mix_percent", 0, 0, 100,
+                                     input_diffusion_mix, error) ||
+                    !parameter_value(stage, "input_diffusion_time_ms", 10, 0.1, 50,
+                                     p.input_diffusion_time_ms, error) ||
+                    !parameter_value(stage, "low_cut_hz", 20, 0, 5000, p.low_cut_hz, error) ||
+                    !parameter_value(stage, "high_cut_hz", 20000, 1000, 20000, p.high_cut_hz, error) ||
+                    !parameter_value(stage, "pre_delay_ms", 0, 0, 600, p.pre_delay_ms, error) ||
+                    !parameter_value(stage, "stack_mode", 0, 0, 2, stack_mode, error) ||
+                    !parameter_value(stage, "master_pitch_percent", 100, 0, 200, master_pitch, error) ||
+                    !parameter_value(stage, "master_detune_percent", 100, 0, 200, master_detune, error) ||
+                    !parameter_value(stage, "pitch_direction", 0, 0, 1, pitch_direction, error) ||
+                    !parameter_value(stage, "input_gain_db", 0, -24, 24, p.input_gain_db, error) ||
+                    !parameter_value(stage, "mix_percent", 25, 0, 100, mix, error) ||
+                    !parameter_value(stage, "global_mix_enabled", 0, 0, 1, global_mix, error) ||
+                    !parameter_value(stage, "global_mix_offset_pp", 0, -50, 50,
+                                     p.global_mix_offset_percentage_points, error) ||
+                    !parameter_value(stage, "kill_dry", 0, 0, 1, kill_dry, error) ||
+                    !parameter_value(stage, "level_db", 0, -24, 12, p.level_db, error) ||
+                    !parameter_value(stage, "balance_percent", 0, -100, 100, balance, error) ||
+                    !parameter_value(stage, "wet_filter_type", 0, 0, 8, wet_filter_type, error) ||
+                    !parameter_value(stage, "wet_filter_frequency_hz", 2000, 20, 20000,
+                                     p.wet_filter_frequency_hz, error) ||
+                    !parameter_value(stage, "wet_filter_q", 0.707, 0.25, 12,
+                                     p.wet_filter_q, error) ||
+                    !parameter_value(stage, "wet_filter_gain_db", 0, -18, 18,
+                                     p.wet_filter_gain_db, error) ||
+                    !parameter_value(stage, "filter_lfo_enabled", 0, 0, 1,
+                                     filter_lfo_enabled, error) ||
+                    !parameter_value(stage, "filter_lfo_type", 0, 0, 3,
+                                     filter_lfo_type, error) ||
+                    !parameter_value(stage, "filter_lfo_rate_hz", 0.5, 0.01, 10,
+                                     p.filter_lfo_rate_hz, error) ||
+                    !parameter_value(stage, "filter_mod_frequency_hz", 2000, 20, 20000,
+                                     p.filter_mod_frequency_hz, error) ||
+                    !parameter_value(stage, "delay_lfo_enabled", 0, 0, 1,
+                                     delay_lfo_enabled, error) ||
+                    !parameter_value(stage, "delay_lfo_rate_hz", 0.5, 0.05, 10,
+                                     p.delay_lfo_rate_hz, error) ||
+                    !parameter_value(stage, "delay_lfo_depth_ms", 0, 0, 8,
+                                     p.delay_lfo_depth_ms, error) ||
+                    !parameter_value(stage, "delay_lfo_tempo_sync", 0, 0, 1,
+                                     delay_lfo_sync, error) ||
+                    !parameter_value(stage, "delay_lfo_division", 4, 0, 13,
+                                     delay_lfo_division, error) ||
+                    !parameter_value(stage, "envelope_enabled", 0, 0, 1,
+                                     envelope_enabled, error) ||
+                    !parameter_value(stage, "envelope_threshold_db", -70, -90, 0,
+                                     p.envelope_threshold_db, error) ||
+                    !parameter_value(stage, "envelope_attack_ms", 400, 1, 5000,
+                                     p.envelope_attack_ms, error) ||
+                    !parameter_value(stage, "envelope_release_ms", 15, 1, 5000,
+                                     p.envelope_release_ms, error) ||
+                    !parameter_value(stage, "ducker_attenuation_db", 0, 0, 36,
+                                     p.ducker_attenuation_db, error) ||
+                    !parameter_value(stage, "ducker_threshold_db", -30, -90, 0,
+                                     p.ducker_threshold_db, error) ||
+                    !parameter_value(stage, "ducker_release_ms", 200, 1, 5000,
+                                     p.ducker_release_ms, error) ||
+                    !parameter_value(stage, "stereo_spread_percent", 100, -200, 200,
+                                     stereo_spread, error))
+                    return nullptr;
+                p.active_lines = static_cast<std::uint8_t>(active_lines);
+                p.bypass_mode = bypass_mode != 0
+                    ? PlexDelayBypassMode::mute_fx_in : PlexDelayBypassMode::thru;
+                p.input_select = static_cast<PlexDelayInputSelect>(
+                    static_cast<unsigned>(input_select));
+                p.master_level = master_level / 100.0F;
+                p.master_pan = master_pan / 100.0F;
+                p.diffusion = diffusion / 100.0F;
+                p.input_diffusion_mix = input_diffusion_mix / 100.0F;
+                p.stack_mode = static_cast<PlexDelayStackMode>(
+                    static_cast<unsigned>(stack_mode));
+                p.pitch_shift_enabled = pitch_mode != 0;
+                p.master_pitch = master_pitch / 100.0F;
+                p.master_detune = master_detune / 100.0F;
+                p.pitch_direction = static_cast<PlexPitchDirection>(
+                    static_cast<unsigned>(pitch_direction));
+                p.mix = mix / 100.0F;
+                p.global_mix_enabled = global_mix != 0;
+                p.kill_dry = kill_dry != 0;
+                p.balance = balance / 100.0F;
+                p.wet_filter_type = static_cast<PlexWetFilterType>(
+                    static_cast<unsigned>(wet_filter_type));
+                p.filter_lfo_enabled = filter_lfo_enabled != 0;
+                p.filter_lfo_type = static_cast<PlexFilterLfoType>(
+                    static_cast<unsigned>(filter_lfo_type));
+                p.delay_lfo_enabled = delay_lfo_enabled != 0;
+                p.delay_lfo_tempo_sync = delay_lfo_sync != 0;
+                p.delay_lfo_division = static_cast<DelayDivision>(
+                    static_cast<unsigned>(delay_lfo_division));
+                p.envelope_enabled = envelope_enabled != 0;
+                p.stereo_spread = stereo_spread / 100.0F;
+                constexpr std::array<double, 8U> default_times{
+                    45, 70, 110, 150, 220, 300, 450, 600};
+                constexpr std::array<double, 8U> default_divisions{
+                    9, 8, 7, 6, 4, 3, 2, 0};
+                constexpr std::array<double, 8U> default_pans{
+                    -85, -60, -35, -10, 10, 35, 60, 85};
+                constexpr std::array<double, 8U> default_detunes{
+                    -2, 2, -4, 4, -6, 6, -8, 8};
+                for (std::size_t i = 0; i < plex_delay_line_count; ++i) {
+                    const auto line = "line_" + std::to_string(i + 1U);
+                    float time_mode, division, level, pan, shift, detune;
+                    if (!parameter_value(stage, line + "_time_ms", default_times[i],
+                                         1, 2000, p.time_ms[i], error) ||
+                        !parameter_value(stage, line + "_time_mode", 0, 0, 1,
+                                         time_mode, error) ||
+                        !parameter_value(stage, line + "_division", default_divisions[i],
+                                         0, 11, division, error) ||
+                        !parameter_value(stage, line + "_level_percent", 100, 0, 200,
+                                         level, error) ||
+                        !parameter_value(stage, line + "_pan_percent", default_pans[i],
+                                         -100, 100, pan, error) ||
+                        !parameter_value(stage, line + "_pitch_shift_semitones", 0,
+                                         -24, 24, shift, error) ||
+                        !parameter_value(stage, line + "_pitch_detune_cents",
+                                         default_detunes[i], -50, 50,
+                                         detune, error))
+                        return nullptr;
+                    p.time_mode[i] = static_cast<DelayTimeMode>(
+                        static_cast<unsigned>(time_mode));
+                    p.division[i] = static_cast<DelayDivision>(
+                        static_cast<unsigned>(division));
+                    p.line_level[i] = level / 100.0F;
+                    p.line_pan[i] = pan / 100.0F;
+                    p.pitch_shift_semitones[i] = shift;
+                    p.pitch_detune_cents[i] = detune;
+                }
+                auto delay = std::make_unique<PlexDelay>(sample_rate_hz, 2000.0F, p);
+                if (stage.enabled && delay->effective_mix() > 0) {
+                    std::size_t maximum = delay->pre_delay_samples();
+                    for (std::size_t i = 0; i < p.active_lines; ++i)
+                        maximum = std::max(maximum, delay->delay_samples(i));
+                    graph->enabled_delay_tail_lead_frames += maximum;
                 }
                 effect = std::move(delay);
             } else if (stage.effect_id == "ten-tap-delay") {

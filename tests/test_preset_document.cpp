@@ -1770,6 +1770,10 @@ void test_multi_delay_document() {
 }
 
 void test_stage_and_collection_bounds() {
+    expect(parameter_limit("plex-delay") == kPlexDelayParameters &&
+           parameter_limit("plex-delay", kMaxParametersPerOverride) ==
+               kPlexDelayParameters,
+           "Plex Matrix Delay admits 104 base and scene controls");
     auto document = minimal_document();
     document.stages.clear();
     for (std::size_t index = 0; index < kMaxStages; ++index) {

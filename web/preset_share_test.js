@@ -518,8 +518,16 @@ function extendedRig() {
       id, type: "number", value: id === "interval_10" ? 1900 : id === "tap_10_db" ? -12 : spec.defaultValue,
     })),
   };
+  const plex = {
+    id: "stage.plex", effect_id: "plex-delay", effect_version: 1, enabled: true,
+    parameters: Object.entries(NUMERIC_SCHEMAS["plex-delay"]).map(([id, spec]) => ({
+      id, type: "number",
+      value: id === "line_8_time_ms" ? 1500 :
+        id === "line_8_pitch_detune_cents" ? 23 : spec.defaultValue,
+    })),
+  };
   const divisions = Array.from({ length: 10 }, (_, i) => ({ id: "interval_" + (i + 1), type: "number", value: i + 1 }));
-  rig.stages = [swell, shuffle, tenTap, pan, mega, deEsser, dual, vibe, multi, porta, sequence, rhythm];
+  rig.stages = [swell, shuffle, tenTap, pan, mega, deEsser, dual, vibe, multi, porta, sequence, rhythm, plex];
   rig.scenes[0].overrides = [
     { stage_id: swell.id, enabled: true, parameters: [{ id: "dry", type: "number", value: 1 }] },
     { stage_id: tenTap.id, enabled: true, parameters: [{ id: "tap_count", type: "number", value: 10 }] },
@@ -540,6 +548,15 @@ function extendedRig() {
     ] },
     { stage_id: rhythm.id, enabled: true, parameters: [
       { id: "quantize", type: "number", value: 11 }, ...divisions,
+    ] },
+    { stage_id: plex.id, enabled: true, parameters: [
+      { id: "pitch_mode", type: "number", value: 2 },
+      { id: "active_lines", type: "number", value: 8 },
+      { id: "line_8_time_mode", type: "number", value: 1 },
+      { id: "line_8_division", type: "number", value: 11 },
+      { id: "line_8_pitch_shift_semitones", type: "number", value: -12 },
+      { id: "line_8_pitch_detune_cents", type: "number", value: 23 },
+      { id: "mix_percent", type: "number", value: 63 },
     ] },
   ];
   return rig;
@@ -976,6 +993,10 @@ async function run() {
       extended.stages[11].parameters.find(p => p.id === "tap_10_db").value === -12 &&
       extended.scenes[0].overrides[11].parameters.find(p => p.id === "interval_10").value === 10,
       "Lost hidden Rhythm Tap settings");
+    assert(extended.stages[12].parameters.length === 104 &&
+      extended.stages[12].parameters.find(p => p.id === "line_8_time_ms").value === 1500 &&
+      extended.scenes[0].overrides[12].parameters.find(p => p.id === "line_8_pitch_shift_semitones").value === -12,
+      "Lost the eight-line Plex preset or scene settings");
     assert(extended.stages[10].parameters.find(p => p.id === "mode_16").value === 2 &&
       extended.scenes[0].overrides[10].parameters[0].value === 16, "Lost hidden Freeze or step count");
     assert(extended.stages[9].parameters.find(p => p.id === "gain_1_db").value === 21.5 &&

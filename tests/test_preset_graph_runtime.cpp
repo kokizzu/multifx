@@ -8,6 +8,7 @@
 #include "tabletfx/effects/multiband_compressor.hpp"
 #include "tabletfx/effects.hpp"
 #include "tabletfx/effects/ten_tap_delay.hpp"
+#include "tabletfx/effects/plex_delay.hpp"
 #include "tabletfx/effects/multi_delay.hpp"
 #include "tabletfx/effects/pitch_sequence.hpp"
 #include "tabletfx/effects/porta_preamp.hpp"
@@ -314,8 +315,11 @@ void check_drive_preset(Stage base, Parameter edit, Drive&& reference, std::size
     std::string error;
     std::string json;
     PresetDocument restored;
-    require(serialize(preset, json, error) && parse(json, restored, error) &&
-            restored == preset, "drive preset round trip");
+    const bool serialized = serialize(preset, json, error);
+    require(serialized, "drive preset serialization: " + error);
+    const bool parsed = parse(json, restored, error);
+    require(parsed, "drive preset parsing: " + error);
+    require(restored == preset, "drive preset round trip");
     PresetGraphRuntime runtime;
     require(runtime.configure(48000.0F, 2U, 128U, error) &&
             runtime.load_initial(restored, {}, error), "Build drive");
@@ -697,6 +701,129 @@ void test_drive_presets() {
         check_drive_preset(rhythm, number("quantize", static_cast<int>(division)),
                            tabletfx::RhythmTapDelay(48000, 2, tapPattern), 0, 160);
     }
+    tabletfx::PlexDelayParameters plexPattern;
+    plexPattern.bypass_mode = tabletfx::PlexDelayBypassMode::thru;
+    plexPattern.active_lines = 8;
+    plexPattern.input_select = tabletfx::PlexDelayInputSelect::right;
+    plexPattern.tempo_bpm = 147;
+    plexPattern.master_time = 1.25F;
+    plexPattern.master_level = 0.9F;
+    plexPattern.master_pan = 1.2F;
+    plexPattern.decay_seconds = 4.5F;
+    plexPattern.diffusion = 0.35F;
+    plexPattern.input_diffusion_mix = 0.25F;
+    plexPattern.input_diffusion_time_ms = 13.2F;
+    plexPattern.low_cut_hz = 120;
+    plexPattern.high_cut_hz = 16000;
+    plexPattern.pre_delay_ms = 18;
+    plexPattern.stack_mode = tabletfx::PlexDelayStackMode::stack;
+    plexPattern.pitch_shift_enabled = true;
+    plexPattern.master_pitch = 1.2F;
+    plexPattern.master_detune = 0.75F;
+    plexPattern.pitch_direction = tabletfx::PlexPitchDirection::reverse;
+    plexPattern.pitch_granule_length_ms = 6.125F;
+    plexPattern.input_gain_db = -3.5F;
+    plexPattern.mix = 0.45F;
+    plexPattern.global_mix_enabled = true;
+    plexPattern.global_mix_offset_percentage_points = -7;
+    plexPattern.level_db = -2.5F;
+    plexPattern.balance = -0.2F;
+    plexPattern.wet_filter_type = tabletfx::PlexWetFilterType::peaking;
+    plexPattern.wet_filter_frequency_hz = 850;
+    plexPattern.wet_filter_q = 1.25F;
+    plexPattern.wet_filter_gain_db = 3.5F;
+    plexPattern.filter_lfo_enabled = true;
+    plexPattern.filter_lfo_type = tabletfx::PlexFilterLfoType::triangle;
+    plexPattern.filter_lfo_rate_hz = 0.77F;
+    plexPattern.filter_mod_frequency_hz = 850;
+    plexPattern.delay_lfo_enabled = true;
+    plexPattern.delay_lfo_rate_hz = 0.75F;
+    plexPattern.delay_lfo_depth_ms = 1.5F;
+    plexPattern.delay_lfo_tempo_sync = true;
+    plexPattern.delay_lfo_division = tabletfx::DelayDivision::eighth;
+    plexPattern.envelope_enabled = true;
+    plexPattern.envelope_threshold_db = -30;
+    plexPattern.envelope_attack_ms = 33;
+    plexPattern.envelope_release_ms = 120;
+    plexPattern.ducker_attenuation_db = 6.5F;
+    plexPattern.ducker_threshold_db = -33;
+    plexPattern.ducker_release_ms = 230;
+    plexPattern.stereo_spread = 1.25F;
+    plexPattern.time_mode[0] = tabletfx::DelayTimeMode::tempo_sync;
+    plexPattern.division[0] = tabletfx::DelayDivision::eighth;
+    plexPattern.line_level[0] = 0.7F;
+    plexPattern.time_ms[7] = 1500;
+    plexPattern.line_pan[7] = 1;
+    plexPattern.pitch_shift_semitones[7] = 7;
+    plexPattern.pitch_detune_cents[7] = 23;
+    auto plex = stage("stage.drive", "plex-delay", false, {});
+    const auto plexNumber = [&plex](std::string key, double value) {
+        plex.parameters.push_back(number(std::move(key), value));
+    };
+    plexNumber("pitch_mode", 2);
+    plexNumber("bypass_mode", 0);
+    plexNumber("pitch_granule_length_ms", plexPattern.pitch_granule_length_ms);
+    plexNumber("active_lines", plexPattern.active_lines);
+    plexNumber("input_select", static_cast<unsigned>(plexPattern.input_select));
+    plexNumber("tempo_bpm", plexPattern.tempo_bpm);
+    plexNumber("master_time", plexPattern.master_time);
+    plexNumber("master_level_percent", 90);
+    plexNumber("master_pan_percent", 120);
+    plexNumber("decay_seconds", plexPattern.decay_seconds);
+    plexNumber("diffusion_percent", 35);
+    plexNumber("input_diffusion_mix_percent", 25);
+    plexNumber("input_diffusion_time_ms", 13.2);
+    plexNumber("low_cut_hz", plexPattern.low_cut_hz);
+    plexNumber("high_cut_hz", plexPattern.high_cut_hz);
+    plexNumber("pre_delay_ms", plexPattern.pre_delay_ms);
+    plexNumber("stack_mode", static_cast<unsigned>(plexPattern.stack_mode));
+    plexNumber("master_pitch_percent", 120);
+    plexNumber("master_detune_percent", 75);
+    plexNumber("pitch_direction", static_cast<unsigned>(plexPattern.pitch_direction));
+    plexNumber("input_gain_db", plexPattern.input_gain_db);
+    plexNumber("mix_percent", 45);
+    plexNumber("global_mix_enabled", 1);
+    plexNumber("global_mix_offset_pp", plexPattern.global_mix_offset_percentage_points);
+    plexNumber("kill_dry", 0);
+    plexNumber("level_db", plexPattern.level_db);
+    plexNumber("balance_percent", -20);
+    plexNumber("wet_filter_type", static_cast<unsigned>(plexPattern.wet_filter_type));
+    plexNumber("wet_filter_frequency_hz", plexPattern.wet_filter_frequency_hz);
+    plexNumber("wet_filter_q", plexPattern.wet_filter_q);
+    plexNumber("wet_filter_gain_db", plexPattern.wet_filter_gain_db);
+    plexNumber("filter_lfo_enabled", 1);
+    plexNumber("filter_lfo_type", static_cast<unsigned>(plexPattern.filter_lfo_type));
+    plexNumber("filter_lfo_rate_hz", 0.77);
+    plexNumber("filter_mod_frequency_hz", plexPattern.filter_mod_frequency_hz);
+    plexNumber("delay_lfo_enabled", 1);
+    plexNumber("delay_lfo_rate_hz", plexPattern.delay_lfo_rate_hz);
+    plexNumber("delay_lfo_depth_ms", plexPattern.delay_lfo_depth_ms);
+    plexNumber("delay_lfo_tempo_sync", 1);
+    plexNumber("delay_lfo_division", static_cast<unsigned>(plexPattern.delay_lfo_division));
+    plexNumber("envelope_enabled", 1);
+    plexNumber("envelope_threshold_db", plexPattern.envelope_threshold_db);
+    plexNumber("envelope_attack_ms", plexPattern.envelope_attack_ms);
+    plexNumber("envelope_release_ms", plexPattern.envelope_release_ms);
+    plexNumber("ducker_attenuation_db", plexPattern.ducker_attenuation_db);
+    plexNumber("ducker_threshold_db", plexPattern.ducker_threshold_db);
+    plexNumber("ducker_release_ms", plexPattern.ducker_release_ms);
+    plexNumber("stereo_spread_percent", 125);
+    for (std::size_t i = 0; i < 8; ++i) {
+        const auto line = "line_" + std::to_string(i + 1);
+        plexNumber(line + "_time_ms", plexPattern.time_ms[i]);
+        plexNumber(line + "_time_mode", static_cast<unsigned>(plexPattern.time_mode[i]));
+        plexNumber(line + "_division", static_cast<unsigned>(plexPattern.division[i]));
+        plexNumber(line + "_level_percent", std::round(plexPattern.line_level[i] * 100));
+        plexNumber(line + "_pan_percent", std::round(plexPattern.line_pan[i] * 100));
+        plexNumber(line + "_pitch_shift_semitones", plexPattern.pitch_shift_semitones[i]);
+        plexNumber(line + "_pitch_detune_cents", plexPattern.pitch_detune_cents[i]);
+    }
+    require(plex.parameters.size() == kPlexDelayParameters,
+            "Plex stage contains all 104 controls");
+    auto scenePlex = plexPattern;
+    scenePlex.pitch_shift_semitones[7] = -12;
+    check_drive_preset(plex, number("line_8_pitch_shift_semitones", -12),
+                       tabletfx::PlexDelay(48000, 2000, scenePlex), 0, 120);
     auto sequence = stage("stage.drive", "pitch-sequence", false, {
         number("steps", 4), number("run", 0), number("time_mode", 0), number("division", 7),
         number("free_step_ms", 20), number("tempo_bpm", 150), number("glide_ms", 15),

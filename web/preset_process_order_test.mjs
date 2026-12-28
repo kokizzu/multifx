@@ -3,8 +3,42 @@ import test from "node:test";
 import {
   activeRigSignalOrder, moveRigBlock, rigProcessOrder,
   buildPresetProcessOrder, BROWSER_PRESET_EFFECT_INDEX, PRESET_STAGE_LIMIT, validNumericStage, NUMERIC_SCHEMAS, checkNumericStage,
-  canApplyPresetProcessOrder, numericStageControls,
+  canApplyPresetProcessOrder, numericStageControls, plexDelayPresetParameters,
 } from "./preset_process_order.mjs";
+
+test("Plex Matrix Delay retains every line and advanced setting through preset scenes", () => {
+  const id = "plex-delay";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 76);
+  const schema = NUMERIC_SCHEMAS[id];
+  assert.equal(Object.keys(schema).length, 104);
+  const base = Object.fromEntries(Object.entries(schema).map(([key, spec]) => [key, spec.defaultValue]));
+  assert.equal(validNumericStage(id, base), true);
+  const saved = { ...base, pitch_mode: 2, active_lines: 8, input_select: 2,
+    delay_lfo_enabled: 1, delay_lfo_tempo_sync: 1, delay_lfo_division: 7,
+    line_8_time_mode: 1, line_8_division: 11, line_8_pitch_shift_semitones: -12,
+    line_8_pitch_detune_cents: 23, line_8_pan_percent: 100 };
+  assert.equal(validNumericStage(id, saved), true);
+  const mapped = numericStageControls({ [id]: saved }).plexDelay;
+  assert.equal(mapped.pitchMode, "shift");
+  assert.equal(mapped.pitchShiftEnabled, true);
+  assert.equal(mapped.inputSelect, 2);
+  assert.equal(mapped.delayLfoTempoSync, true);
+  assert.equal(mapped.lines[7].timeMode, 1);
+  assert.equal(mapped.lines[7].division, 11);
+  assert.equal(mapped.lines[7].pitchShiftSemitones, -12);
+  assert.equal(mapped.lines[7].pitchDetuneCents, 23);
+  assert.equal(mapped.lines[7].pan, 1);
+  assert.deepEqual(plexDelayPresetParameters(mapped), saved);
+  const stage = { effect_id: id, effect_version: 1,
+    parameters: Object.entries(base).map(([key, value]) => ({ id: key, value })) };
+  const edits = Object.entries(saved).filter(([key, value]) => base[key] !== value)
+    .map(([key, value]) => ({ id: key, value }));
+  checkNumericStage(stage, edits);
+  for (const edit of [{ pitch_mode: 3 }, { active_lines: 9 }, { line_8_division: 12 },
+    { wet_filter_type: 9 }, { delay_lfo_depth_ms: 8.01 }, { line_8_pan_percent: 101 },
+    { line_8_pitch_shift_semitones: 24.5 }, { mix_percent: 25.5 }])
+    assert.equal(validNumericStage(id, { ...base, ...edit }), false);
+});
 
 test("Rhythm Tap retains hidden intervals and validates units after merging scenes", () => {
   const id = "rhythm-tap-delay";

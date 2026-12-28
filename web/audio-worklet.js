@@ -4594,6 +4594,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         if (numeric.megatapDelay) this.module._tf_chain_set_megatap_delay(this.chain, ...numeric.megatapDelay);
         if (numeric.autoPan) this.module._tf_chain_set_auto_pan(this.chain, ...numeric.autoPan);
         this.configureRhythmTapDelay(numeric.rhythmTapDelay);
+        if (numeric.plexDelay) configurePlexDelay(this.module, this.chain, numeric.plexDelay);
         if (numeric.tenTapDelay) this.configureTenTapDelay(numeric.tenTapDelay);
         if (numeric.shufflingLooper) this.module._tf_chain_set_shuffling_looper_options(this.chain, ...numeric.shufflingLooper);
         if (numeric.autoSwellDelay) this.module._tf_chain_set_auto_swell_delay(this.chain, ...numeric.autoSwellDelay);

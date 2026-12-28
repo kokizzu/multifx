@@ -1,4 +1,4 @@
-import { presetPass, PRESET_STAGE_LIMIT, checkNumericStage, BROWSER_PRESET_EFFECT_INDEX as BROWSER_EFFECT_ORDER } from "./preset_process_order.mjs";
+import { presetPass, PRESET_STAGE_LIMIT, NUMERIC_SCHEMAS, checkNumericStage, BROWSER_PRESET_EFFECT_INDEX as BROWSER_EFFECT_ORDER } from "./preset_process_order.mjs";
 import { createLocaleCatalog } from "./localization.mjs";
 import { validateBrowserPresetControllerAssignments } from "./preset_edit_snapshot.mjs";
 import {
@@ -188,7 +188,8 @@ function requireName(value, label) {
 }
 
 function requireParameterList(parameters, label, allowBoolean = false, effectId = "") {
-  const limit = effectId === "multi-delay" ? 128 : 64;
+  const limit = effectId === "multi-delay" ? 128
+    : effectId === "plex-delay" ? Object.keys(NUMERIC_SCHEMAS["plex-delay"]).length : 64;
   if (!Array.isArray(parameters) || parameters.length > limit) {
     throw new Error(`${label} must contain at most ${limit} parameters.`);
   }

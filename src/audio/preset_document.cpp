@@ -1282,7 +1282,8 @@ bool is_numeric_stage(std::string_view id) {
            id == "wah" || id == "high-pass" || id == "low-pass" ||
            id == "noise-gate" || id == "pedal-compressor" || id == "optical-compressor" || id == "fet-compressor" ||
            id == "tremolo" || id == "phaser" || id == "flanger" || id == "chorus" || id == "vibrato" ||
-           id == "mice-distortion" || id == "treble-booster";
+           id == "mice-distortion" || id == "treble-booster" ||
+           id == "plex-delay";
 }
 
 bool validate_numeric_stage(const Stage& stage, std::string& error) {
@@ -1308,6 +1309,70 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
         }
         return false;
     };
+    if (id == "plex-delay") {
+        if (count != kPlexDelayParameters ||
+            !control("pitch_mode", 0, 2, 1) ||
+            !control("bypass_mode", 0, 1, 1) ||
+            !control("pitch_granule_length_ms", 1, 20, 0.001) ||
+            !control("active_lines", 1, 8, 1) ||
+            !control("input_select", 0, 2, 1) ||
+            !control("tempo_bpm", 20, 300, 1) ||
+            !control("master_time", 0.25, 4, 0.01) ||
+            !control("master_level_percent", 0, 200, 1) ||
+            !control("master_pan_percent", 0, 200, 1) ||
+            !control("decay_seconds", 0.1, 30, 0.1) ||
+            !control("diffusion_percent", 0, 100, 1) ||
+            !control("input_diffusion_mix_percent", 0, 100, 1) ||
+            !control("input_diffusion_time_ms", 0.1, 50, 0.1) ||
+            !control("low_cut_hz", 0, 5000, 10) ||
+            !control("high_cut_hz", 1000, 20000, 100) ||
+            !control("pre_delay_ms", 0, 600, 1) ||
+            !control("stack_mode", 0, 2, 1) ||
+            !control("master_pitch_percent", 0, 200, 1) ||
+            !control("master_detune_percent", 0, 200, 1) ||
+            !control("pitch_direction", 0, 1, 1) ||
+            !control("input_gain_db", -24, 24, 0.5) ||
+            !control("mix_percent", 0, 100, 1) ||
+            !control("global_mix_enabled", 0, 1, 1) ||
+            !control("global_mix_offset_pp", -50, 50, 1) ||
+            !control("kill_dry", 0, 1, 1) ||
+            !control("level_db", -24, 12, 0.5) ||
+            !control("balance_percent", -100, 100, 1) ||
+            !control("wet_filter_type", 0, 8, 1) ||
+            !control("wet_filter_frequency_hz", 20, 20000, 10) ||
+            !control("wet_filter_q", 0.25, 12, 0.001) ||
+            !control("wet_filter_gain_db", -18, 18, 0.1) ||
+            !control("filter_lfo_enabled", 0, 1, 1) ||
+            !control("filter_lfo_type", 0, 3, 1) ||
+            !control("filter_lfo_rate_hz", 0.01, 10, 0.01) ||
+            !control("filter_mod_frequency_hz", 20, 20000, 10) ||
+            !control("delay_lfo_enabled", 0, 1, 1) ||
+            !control("delay_lfo_rate_hz", 0.05, 10, 0.01) ||
+            !control("delay_lfo_depth_ms", 0, 8, 0.05) ||
+            !control("delay_lfo_tempo_sync", 0, 1, 1) ||
+            !control("delay_lfo_division", 0, 13, 1) ||
+            !control("envelope_enabled", 0, 1, 1) ||
+            !control("envelope_threshold_db", -90, 0, 1) ||
+            !control("envelope_attack_ms", 1, 5000, 1) ||
+            !control("envelope_release_ms", 1, 5000, 1) ||
+            !control("ducker_attenuation_db", 0, 36, 0.5) ||
+            !control("ducker_threshold_db", -90, 0, 1) ||
+            !control("ducker_release_ms", 1, 5000, 1) ||
+            !control("stereo_spread_percent", -200, 200, 1))
+            return fail(error, "invalid Plex Matrix Delay controls");
+        for (int i = 1; i <= 8; ++i) {
+            const auto line = "line_" + std::to_string(i);
+            if (!control(line + "_time_ms", 1, 2000, 1) ||
+                !control(line + "_time_mode", 0, 1, 1) ||
+                !control(line + "_division", 0, 11, 1) ||
+                !control(line + "_level_percent", 0, 200, 1) ||
+                !control(line + "_pan_percent", -100, 100, 1) ||
+                !control(line + "_pitch_shift_semitones", -24, 24, 1) ||
+                !control(line + "_pitch_detune_cents", -50, 50, 1))
+                return fail(error, "invalid Plex Matrix Delay line settings");
+        }
+        return true;
+    }
     if (id == "multi-delay") {
         // Editor units, including integer percentages. Keep inactive pages.
         if (count != kMultiDelayParameters ||

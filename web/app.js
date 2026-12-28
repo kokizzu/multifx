@@ -1,4 +1,4 @@
-import { presetPass, PRESET_STAGE_LIMIT, NUMERIC_SCHEMAS, NUMERIC_KEYS, DRIVE_KEYS, checkNumericStage, multiDelaySettings, numericStageControls, TREMOLO_BEATS } from "./preset_process_order.mjs";
+import { presetPass, PRESET_STAGE_LIMIT, NUMERIC_SCHEMAS, NUMERIC_KEYS, DRIVE_KEYS, checkNumericStage, validNumericStage, multiDelaySettings, numericStageControls, plexDelaySettings, plexDelayPresetParameters, TREMOLO_BEATS } from "./preset_process_order.mjs";
 import { decodeAiff, decodePcmWave, decodeCabinetIrWave } from "./wav_decoder.js";
 import { validDriveScene } from "./scene_drives.mjs";
 import { connectSceneShare } from "./scene_share.js";
@@ -1355,6 +1355,33 @@ const browserPresetSwapNamStagesButton = document.querySelector(
 );
 const browserPresetApplyButton = document.querySelector("#browser-preset-apply");
 const browserPresetStatus = document.querySelector("#browser-preset-status");
+const presetWorkspaceLink = document.querySelector(
+  '.workspace-nav a[href="#browser-preset-title"]',
+);
+const presetToolsDisclosure = document.getElementById("rig-advanced-settings");
+if (presetWorkspaceLink) {
+  presetWorkspaceLink.addEventListener("click", (event) => {
+    if (event.defaultPrevented || event.metaKey ||
+        event.ctrlKey || event.shiftKey || event.altKey) return;
+    const target = document.querySelector(presetWorkspaceLink.hash);
+    if (!target) return;
+    event.preventDefault();
+    if (presetToolsDisclosure) presetToolsDisclosure.open = true;
+    if (location.hash !== presetWorkspaceLink.hash) {
+      history.pushState(null, "", presetWorkspaceLink.hash);
+    }
+    // Opening the large details element changes the mobile document height.
+    // Re-align from measured viewport positions after that reflow so fragment
+    // scrolling cannot leave the target below the sticky workspace navigation.
+    const alignPresetHeading = () => {
+      const navigation = document.querySelector(".workspace-nav");
+      const desiredTop = (navigation?.getBoundingClientRect().bottom ?? 0) + 11;
+      window.scrollBy(0, target.getBoundingClientRect().top - desiredTop);
+    };
+    requestAnimationFrame(() => requestAnimationFrame(alignPresetHeading));
+    setTimeout(alignPresetHeading, 120);
+  });
+}
 const browserPresetUndoButton = document.querySelector("#browser-preset-undo");
 const browserPresetRedoButton = document.querySelector("#browser-preset-redo");
 const browserPresetResetButton = document.querySelector("#browser-preset-reset");
@@ -12851,7 +12878,9 @@ function browserPresetParameterValues(effectId, parameters, label,
                                       includeDefaults = true,
                                       schemaVersion = 7,
                                       stageVersion = 1) {
-  if (!Array.isArray(parameters) || parameters.length > (effectId === "multi-delay" ? 128 : 64)) {
+  if (!Array.isArray(parameters) || parameters.length >
+      (effectId === "multi-delay" ? 128 :
+        effectId === "plex-delay" ? Object.keys(NUMERIC_SCHEMAS["plex-delay"]).length : 64)) {
     throw new Error(`${label} parameters must be a bounded array.`);
   }
   if (effectId === BROWSER_PRESET_NAM_EFFECT_ID) {
@@ -13702,6 +13731,8 @@ function browserPresetEditableSnapshot(includeLiveControllers = false) {
     "clean-boost": { gain_db: scene.cleanBoostDb },
     ...Object.fromEntries(Object.entries(NUMERIC_KEYS).map(([id, key]) => {
       if (id === "multi-delay") return [id, readMultiDelayControls()];
+      if (id === "plex-delay")
+        return [id, plexDelayPresetParameters(DEFAULT_PARAMETERS.plexDelay)];
       const values = key === "fiveBandEq"
         ? [...DEFAULT_PARAMETERS.fiveBandEq, ...DEFAULT_PARAMETERS.fiveBandEqBandEnabled.map(Number)]
         : key === "highPass" ? [DEFAULT_PARAMETERS.filters[0]]
@@ -14932,6 +14963,7 @@ function commitBrowserPresetState(state) {
     });
     updateRhythmTapDelayOptions(false);
   }
+  if (numeric.plexDelay) setPlexDelayPresetUi(numeric.plexDelay, false);
   if (numeric.tenTapDelay) {
     const p = numeric.tenTapDelay;
     tenTapDelayControls.slice(0, 14).forEach((control, i) => {
@@ -19286,7 +19318,36 @@ function syncPlexEditor(p) {
   }
 }
 
-function updatePlexDelayOptions() {
+function setPlexDelayPresetUi(parameters, post = true) {
+  const percentFields = new Set([
+    "masterPitch", "masterDetune", "masterLevel", "masterPan", "diffusion",
+    "inputDiffusionMix", "mix", "balance", "stereoSpread",
+  ]);
+  for (const control of plexDelayGlobalControls) {
+    const name = control.dataset.plexGlobal;
+    const value = parameters[name];
+    if (control.type === "checkbox") control.checked = Boolean(value);
+    else if (percentFields.has(name)) control.value = String(Math.round(value * 100));
+    else control.value = String(value);
+  }
+  plexDelayLines.forEach((container, index) => {
+    const line = parameters.lines[index];
+    for (const control of container.querySelectorAll("[data-plex-line-param]")) {
+      const name = control.dataset.plexLineParam;
+      const value = name === "timeMode" ? line.timeMode
+        : name === "division" ? line.division
+          : name === "timeMs" ? line.timeMs
+            : name === "level" ? Math.round(line.level * 100)
+              : name === "pan" ? Math.round(line.pan * 100)
+                : name === "pitchShiftSemitones" ? line.pitchShiftSemitones
+                  : line.pitchDetuneCents;
+      control.value = String(value);
+    }
+  });
+  updatePlexDelayOptions(post);
+}
+
+function updatePlexDelayOptions(post = true) {
   const control = (name) => plexDelayGlobalControls.find(
     (item) => item.dataset.plexGlobal === name);
   const value = (name) => {
@@ -19461,7 +19522,7 @@ function updatePlexDelayOptions() {
   control("pitchDirection").disabled = !pitchShiftMode;
   DEFAULT_PARAMETERS.plexDelay = parameters;
   syncPlexEditor(parameters);
-  if (workletNode) {
+  if (post && workletNode) {
     workletNode.port.postMessage({ type: "plex-delay", value: parameters });
   }
 }
@@ -84615,10 +84676,40 @@ async function runPlexRigReview() {
     box.click();
     activeRigEffects.querySelector('[data-focus-effect="76"]').click();
     if (!rigEditor.contains(global("pitchMode")) || document.activeElement !== global("pitchMode")) throw new Error("Missing inline Plex editor.");
-    const review = await startIsolatedRigReview(box);
+    const review = await startIsolatedRigReview(box, null, 12);
     const { live, enter, field, params } = review;
     const fields = [...plexDelayGlobalControls, ...plexDelayLineControls].filter(c => c.type === "range").map(field);
     if (fields.length !== 74 || new Set(fields.map(f => f.id)).size !== fields.length) throw new Error("Plex exact fields.");
+    const checkPlexPresetRecallAudio = async (label, result) => {
+      const start = result?.captureSampleCount;
+      if (!Number.isInteger(start) || start < 2048 || start % 256) {
+        throw new Error(`Plex ${label} recall has an invalid capture offset: ${start}.`);
+      }
+      await waitForCapture(review.counts, start + 96000);
+      await waitForCapture(review.inputCounts, start + 96000);
+      let energy = 0;
+      let difference = 0;
+      for (let block = start - 2048; block < start + 8192; block += 256) {
+        let blockEnergy = 0;
+        for (let index = block; index < block + 256; index += 1) {
+          const sample = review.samples[index];
+          blockEnergy += sample * sample;
+        }
+        if (!(blockEnergy > 0 && Number.isFinite(blockEnergy))) {
+          throw new Error(`Plex ${label} recall has a silent block at ${block - start} samples.`);
+        }
+        energy += blockEnergy;
+      }
+      for (let index = start + 48000; index < start + 96000; index += 1) {
+        const delta = review.samples[index] - review.dry[index];
+        difference += delta * delta;
+      }
+      if (activeSource !== review.source || workletNode !== review.node ||
+          !(difference > 1e-6)) {
+        throw new Error(`Plex ${label} recall lost wet output or restarted playback: difference=${difference}, energy=${energy}, source=${activeSource === review.source}, worklet=${workletNode === review.node}, enabled=${enabledEffects()[76]}, savedEnabled=${savedStage?.enabled}, mix=${settings().mix}, activeLines=${settings().activeLines}, line1=${settings().lines[0].timeMs}/${settings().lines[0].timeMode}, bypass=${settings().bypassMode}, buffer=${review.samples.length}, offset=${start}.`);
+      }
+      return { difference, energy };
+    };
     const status = document.getElementById("plex-status");
     const tabs = rigEditor.querySelectorAll("#plex-lines-grid button");
     const page = name => {
@@ -84690,6 +84781,90 @@ async function runPlexRigReview() {
         p.lines[7].pitchDetuneCents !== -23 || p.lines[7].pitchShiftSemitones !== 7) throw new Error("Plex state.");
     const expected = JSON.stringify(p);
     await checkDelayRigOutput(review, applied, metrics, 76, expected, 0.5);
+    if (live && !enabledEffects()[76]) {
+      const enabled = waitForWorkletState("enabled-state", null);
+      box.click();
+      workletNode.port.postMessage({ type: "inspect-enabled" });
+      if (!(await enabled).value[76] || !enabledEffects()[76]) {
+        throw new Error("Plex was not enabled after the bypass acceptance check.");
+      }
+    }
+    rigSave.open = true;
+    const presetIds = updateRigSave();
+    rigSave.open = false;
+    if (presetIds.join() !== "76") throw new Error("Plex Matrix Delay is missing from Save rig.");
+    const preset = captureRigPreset("Plex Matrix Delay", presetIds);
+    const savedStage = preset.stages[0];
+    const savedValues = Object.fromEntries(savedStage.parameters.map(({ id, value }) => [id, value]));
+    if (savedStage.parameters.length !== 104 || savedStage.effect_id !== "plex-delay" ||
+        savedValues.line_8_time_ms !== 1500 || savedValues.line_8_pitch_shift_semitones !== 7 ||
+        savedValues.line_8_pitch_detune_cents !== -23) {
+      throw new Error("Save rig did not retain all 104 Plex settings, including dormant line 8 controls.");
+    }
+    if (!validNumericStage("plex-delay", savedValues)) {
+      const schema = NUMERIC_SCHEMAS["plex-delay"];
+      const invalid = Object.entries(schema).filter(([id, spec]) => {
+        const value = savedValues[id];
+        const ticks = (value - spec.minimum) / spec.step;
+        return !Number.isFinite(value) || value < spec.minimum || value > spec.maximum ||
+          Math.abs(ticks - Math.round(ticks)) >= 1e-6;
+      }).map(([id]) => id);
+      throw new Error(`Save rig captured invalid Plex values: ${invalid.join(", ")}; keys ${Object.keys(savedValues).length}/104.`);
+    }
+    preset.scenes.push({ id: "scene.plex-shift", name: "Eight-line reverse shift", overrides: [{
+      stage_id: savedStage.id,
+      enabled: true,
+      parameters: [
+        { id: "pitch_mode", type: "number", value: 2 },
+        { id: "pitch_direction", type: "number", value: 1 },
+        { id: "active_lines", type: "number", value: 8 },
+        { id: "mix_percent", type: "number", value: 63 },
+        { id: "line_8_time_ms", type: "number", value: 1200 },
+        { id: "line_8_level_percent", type: "number", value: 70 },
+        { id: "line_8_pan_percent", type: "number", value: 100 },
+        { id: "line_8_pitch_shift_semitones", type: "number", value: -12 },
+        { id: "line_8_pitch_detune_cents", type: "number", value: 23 },
+      ],
+    }] });
+    stageBrowserPresetDocument(parseBrowserPresetDocument(JSON.stringify(preset)), "", true);
+    const baseRecall = await applyBrowserPresetSelection();
+    const equalsSavedBase = () => {
+      const values = plexDelayPresetParameters(settings());
+      return Object.keys(savedValues).length === 104 &&
+        Object.entries(savedValues).every(([key, value]) => values[key] === value);
+    };
+    if (!baseRecall?.accepted || !equalsSavedBase() ||
+        settings().lines[7].timeMs !== 1500 || settings().lines[7].pitchShiftSemitones !== 7 ||
+        settings().lines[7].pitchDetuneCents !== -23) {
+      throw new Error("Plex base preset restore lost hidden line 8 controls: " + browserPresetStatus.textContent);
+    }
+    if (live) await checkPlexPresetRecallAudio("base", baseRecall);
+    browserPresetScene.value = "scene.plex-shift";
+    const sceneRecall = await applyBrowserPresetSelection();
+    if (!sceneRecall?.accepted || settings().pitchMode !== "shift" ||
+        settings().pitchDirection !== 1 || settings().activeLines !== 8 ||
+        settings().mix !== 0.63 || settings().lines[7].timeMs !== 1200 ||
+        settings().lines[7].level !== 0.7 || settings().lines[7].pan !== 1 ||
+        settings().lines[7].pitchShiftSemitones !== -12 ||
+        settings().lines[7].pitchDetuneCents !== 23 ||
+        line(7, "pitchShiftSemitones").value !== "-12" ||
+        line(7, "pitchDetuneCents").value !== "23") {
+      throw new Error("Plex scene recall did not restore all eight-line controls: " + browserPresetStatus.textContent);
+    }
+    if (live) await checkPlexPresetRecallAudio("scene", sceneRecall);
+    browserPresetScene.value = "";
+    const restored = await applyBrowserPresetSelection();
+    if (!restored?.accepted || !equalsSavedBase() || settings().activeLines !== p.activeLines ||
+        settings().lines[7].timeMs !== 1500) {
+      throw new Error("Plex base state was not restored after the scene: " + browserPresetStatus.textContent);
+    }
+    if (live) await checkPlexPresetRecallAudio("restored base", restored);
+    metrics.presetRecall = {
+      parameters: savedStage.parameters.length,
+      sceneParameters: preset.scenes[0].overrides[0].parameters.length,
+      baseRestored: true,
+      noSilentTransitionBlocks: live,
+    };
     if (!live) {
       page("setup");
       if (params.has("long") || params.has("timing")) {
@@ -98830,27 +99005,40 @@ async function runPresetNavigationBrowserSelfTest() {
     const link = document.querySelector('.workspace-nav a[href="#browser-preset-title"]');
     const title = document.querySelector("#browser-preset-title");
     const libraryTitle = document.querySelector("#preset-library-title");
-    if (!link || !title || !libraryTitle) {
+    const advancedTools = document.querySelector("#rig-advanced-settings");
+    if (!link || !title || !libraryTitle || !advancedTools) {
       throw new Error("Presets navigation does not target the import/edit section at the start of the preset workflow.");
     }
     if (!(title.compareDocumentPosition(libraryTitle) & Node.DOCUMENT_POSITION_FOLLOWING)) {
       throw new Error("The local preset library no longer follows the import/edit section.");
     }
+    advancedTools.open = false;
     link.click();
+    if (!advancedTools.open) {
+      throw new Error("Presets navigation did not open the collapsed preset tools section.");
+    }
     const navigation = document.querySelector(".workspace-nav");
     const deadline = performance.now() + 4000;
     let targetTop = Number.NaN;
     let navigationBottom = Number.NaN;
+    let scrollPosition = Number.NaN;
+    let maxScrollPosition = Number.NaN;
     while (performance.now() < deadline) {
       targetTop = title.getBoundingClientRect().top;
       navigationBottom = navigation?.getBoundingClientRect().bottom ?? 0;
+      scrollPosition = window.scrollY;
+      maxScrollPosition = document.scrollingElement.scrollHeight -
+        document.scrollingElement.clientHeight;
       if (location.hash === "#browser-preset-title" &&
           targetTop >= navigationBottom - 2 && targetTop <= navigationBottom + 24) break;
       await new Promise((resolve) => setTimeout(resolve, 25));
     }
     if (location.hash !== "#browser-preset-title" ||
         targetTop < navigationBottom - 2 || targetTop > navigationBottom + 24) {
-      throw new Error(`Presets navigation did not reveal the import/edit heading below sticky navigation (${targetTop}px / ${navigationBottom}px).`);
+      throw new Error(`Presets navigation did not reveal the import/edit heading below sticky navigation (${targetTop}px / ${navigationBottom}px; scroll ${scrollPosition}/${maxScrollPosition}; advanced ${advancedTools.open}).`);
+    }
+    if (!advancedTools.open) {
+      throw new Error("Presets navigation did not open the collapsed preset tools section.");
     }
     checks.presetsLinkOpensImportAndEdit = true;
     checks.localLibraryFollowsImportAndEdit = true;

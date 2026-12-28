@@ -29,6 +29,7 @@ export const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
   "vibe": 71,
   "multi-delay": 72,
   "rhythm-tap-delay": 75,
+  "plex-delay": 76,
   "pitch-sequence": 74,
   "porta-preamp": 73,
   "dual-engine-distortion": 70,
@@ -99,6 +100,7 @@ export const NUMERIC_KEYS = Object.freeze({
   "vibe": "vibe",
   "multi-delay": "multiDelay",
   "rhythm-tap-delay": "rhythmTapDelay",
+  "plex-delay": "plexDelay",
   "pitch-sequence": "pitchSequence",
   "porta-preamp": "portaPreamp",
   "dual-engine-distortion": "dualEngineDistortion",
@@ -270,6 +272,81 @@ export const NUMERIC_SCHEMAS = Object.freeze({
     global_mix_offset: { ...numeric(-50, 50, 0), step: 1 },
     balance_percent: { ...numeric(-100, 100, 0), step: 1 },
     bypass_mode: { ...numeric(0, 1, 0), step: 1 },
+  },
+  "plex-delay": {
+    pitch_mode: { ...numeric(0, 2, 0), step: 1 },
+    bypass_mode: { ...numeric(0, 1, 1), step: 1 },
+    pitch_granule_length_ms: { ...numeric(1, 20, 5.333), step: 0.001 },
+    active_lines: { ...numeric(1, 8, 8), step: 1 },
+    input_select: { ...numeric(0, 2, 0), step: 1 },
+    tempo_bpm: { ...numeric(20, 300, 120), step: 1 },
+    master_time: { ...numeric(0.25, 4, 1), step: 0.01 },
+    master_level_percent: { ...numeric(0, 200, 100), step: 1 },
+    master_pan_percent: { ...numeric(0, 200, 100), step: 1 },
+    decay_seconds: { ...numeric(0.1, 30, 3), step: 0.1 },
+    diffusion_percent: { ...numeric(0, 100, 50), step: 1 },
+    input_diffusion_mix_percent: { ...numeric(0, 100, 0), step: 1 },
+    input_diffusion_time_ms: { ...numeric(0.1, 50, 10), step: 0.1 },
+    low_cut_hz: { ...numeric(0, 5000, 20), step: 10 },
+    high_cut_hz: { ...numeric(1000, 20000, 20000), step: 100 },
+    pre_delay_ms: { ...numeric(0, 600, 0), step: 1 },
+    stack_mode: { ...numeric(0, 2, 0), step: 1 },
+    master_pitch_percent: { ...numeric(0, 200, 100), step: 1 },
+    master_detune_percent: { ...numeric(0, 200, 100), step: 1 },
+    pitch_direction: { ...numeric(0, 1, 0), step: 1 },
+    input_gain_db: { ...numeric(-24, 24, 0), step: 0.5 },
+    mix_percent: { ...numeric(0, 100, 25), step: 1 },
+    global_mix_enabled: { ...numeric(0, 1, 0), step: 1 },
+    global_mix_offset_pp: { ...numeric(-50, 50, 0), step: 1 },
+    kill_dry: { ...numeric(0, 1, 0), step: 1 },
+    level_db: { ...numeric(-24, 12, 0), step: 0.5 },
+    balance_percent: { ...numeric(-100, 100, 0), step: 1 },
+    wet_filter_type: { ...numeric(0, 8, 0), step: 1 },
+    wet_filter_frequency_hz: { ...numeric(20, 20000, 2000), step: 10 },
+    wet_filter_q: { ...numeric(0.25, 12, 0.707), step: 0.001 },
+    wet_filter_gain_db: { ...numeric(-18, 18, 0), step: 0.1 },
+    filter_lfo_enabled: { ...numeric(0, 1, 0), step: 1 },
+    filter_lfo_type: { ...numeric(0, 3, 0), step: 1 },
+    filter_lfo_rate_hz: { ...numeric(0.01, 10, 0.5), step: 0.01 },
+    filter_mod_frequency_hz: { ...numeric(20, 20000, 2000), step: 10 },
+    delay_lfo_enabled: { ...numeric(0, 1, 0), step: 1 },
+    delay_lfo_rate_hz: { ...numeric(0.05, 10, 0.5), step: 0.01 },
+    delay_lfo_depth_ms: { ...numeric(0, 8, 0), step: 0.05 },
+    delay_lfo_tempo_sync: { ...numeric(0, 1, 0), step: 1 },
+    delay_lfo_division: { ...numeric(0, 13, 4), step: 1 },
+    envelope_enabled: { ...numeric(0, 1, 0), step: 1 },
+    envelope_threshold_db: { ...numeric(-90, 0, -70), step: 1 },
+    envelope_attack_ms: { ...numeric(1, 5000, 400), step: 1 },
+    envelope_release_ms: { ...numeric(1, 5000, 15), step: 1 },
+    ducker_attenuation_db: { ...numeric(0, 36, 0), step: 0.5 },
+    ducker_threshold_db: { ...numeric(-90, 0, -30), step: 1 },
+    ducker_release_ms: { ...numeric(1, 5000, 200), step: 1 },
+    stereo_spread_percent: { ...numeric(-200, 200, 100), step: 1 },
+    ...Object.fromEntries(Array.from({ length: 8 }, (_, i) => [
+      "line_" + (i + 1) + "_time_ms",
+      { ...numeric(1, 2000, [45, 70, 110, 150, 220, 300, 450, 600][i]), step: 1 },
+    ])),
+    ...Object.fromEntries(Array.from({ length: 8 }, (_, i) => [
+      "line_" + (i + 1) + "_time_mode", { ...numeric(0, 1, 0), step: 1 },
+    ])),
+    ...Object.fromEntries(Array.from({ length: 8 }, (_, i) => [
+      "line_" + (i + 1) + "_division",
+      { ...numeric(0, 11, [9, 8, 7, 6, 4, 3, 2, 0][i]), step: 1 },
+    ])),
+    ...Object.fromEntries(Array.from({ length: 8 }, (_, i) => [
+      "line_" + (i + 1) + "_level_percent", { ...numeric(0, 200, 100), step: 1 },
+    ])),
+    ...Object.fromEntries(Array.from({ length: 8 }, (_, i) => [
+      "line_" + (i + 1) + "_pan_percent",
+      { ...numeric(-100, 100, [-85, -60, -35, -10, 10, 35, 60, 85][i]), step: 1 },
+    ])),
+    ...Object.fromEntries(Array.from({ length: 8 }, (_, i) => [
+      "line_" + (i + 1) + "_pitch_shift_semitones", { ...numeric(-24, 24, 0), step: 1 },
+    ])),
+    ...Object.fromEntries(Array.from({ length: 8 }, (_, i) => [
+      "line_" + (i + 1) + "_pitch_detune_cents",
+      { ...numeric(-50, 50, [-2, 2, -4, 4, -6, 6, -8, 8][i]), step: 1 },
+    ])),
   },
   "pitch-sequence": {
     ...Object.fromEntries(Array.from({ length: 16 }, (_, i) =>
@@ -1001,7 +1078,7 @@ export function validNumericStage(id, values) {
   if (id === "rhythm-tap-delay" && values.quantize) {
     for (let i = 1; i <= 10; i++) if (values["interval_" + i] > 16) return false;
   }
-  if (["phaser", "tremolo", "wah", "vibe", "multi-delay", "porta-preamp", "pitch-sequence", "rhythm-tap-delay", "dual-engine-distortion", "de-esser", "megatap-delay", "auto-pan", "ten-tap-delay", "shuffling-looper", "auto-swell-delay", "harmonic-tremolo", "resonant-delay", "enhancer", "phrase-looper", "convolution-reverb", "shimmer-reverb", "feedback-generator", "pitch-feedback-delay", "grain-delay", "note-generator", "pitch-arpeggiator", "diatonic-harmonizer", "four-band-resonator", "triple-double-chorus", "dimension-chorus", "formant-filter", "sweep-delay", "filtered-delay", "modulated-delay", "ducking-delay", "reverse-delay", "step-filter", "rhythmic-slicer", "ring-mod", "rotary-speaker", "harmonic-resonator", "bit-crusher", "notch-filter", "five-band-parametric-eq", "bass-graphic-eq", "high-pass", "low-pass", "auto-swell", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor"].includes(id)) {
+  if (["phaser", "tremolo", "wah", "vibe", "multi-delay", "porta-preamp", "pitch-sequence", "rhythm-tap-delay", "plex-delay", "dual-engine-distortion", "de-esser", "megatap-delay", "auto-pan", "ten-tap-delay", "shuffling-looper", "auto-swell-delay", "harmonic-tremolo", "resonant-delay", "enhancer", "phrase-looper", "convolution-reverb", "shimmer-reverb", "feedback-generator", "pitch-feedback-delay", "grain-delay", "note-generator", "pitch-arpeggiator", "diatonic-harmonizer", "four-band-resonator", "triple-double-chorus", "dimension-chorus", "formant-filter", "sweep-delay", "filtered-delay", "modulated-delay", "ducking-delay", "reverse-delay", "step-filter", "rhythmic-slicer", "ring-mod", "rotary-speaker", "harmonic-resonator", "bit-crusher", "notch-filter", "five-band-parametric-eq", "bass-graphic-eq", "high-pass", "low-pass", "auto-swell", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor"].includes(id)) {
     for (const [key, spec] of Object.entries(schema)) {
       if (!Number.isFinite(values[key])) return false;
       const ticks = (values[key] - spec.minimum) / spec.step;
@@ -1049,6 +1126,140 @@ export function checkNumericStage(stage, overrides = []) {
   const values = Object.fromEntries([...stage.parameters, ...overrides].map(p => [p.id, p.value]));
   if (stage.effect_version !== 1 || !validNumericStage(stage.effect_id, values))
     throw new Error("Invalid numeric preset settings for " + stage.effect_id);
+}
+
+export function plexDelaySettings(v) {
+  const pitchMode = ["delay", "detune", "shift"][v.pitch_mode];
+  return {
+    pitchMode,
+    pitchShiftEnabled: v.pitch_mode !== 0,
+    pitchGranuleLengthMs: v.pitch_granule_length_ms,
+    bypassMode: v.bypass_mode,
+    activeLines: v.active_lines,
+    inputSelect: v.input_select,
+    tempoBpm: v.tempo_bpm,
+    masterTime: v.master_time,
+    masterLevel: v.master_level_percent / 100,
+    masterPan: v.master_pan_percent / 100,
+    decaySeconds: v.decay_seconds,
+    diffusion: v.diffusion_percent / 100,
+    inputDiffusionMix: v.input_diffusion_mix_percent / 100,
+    inputDiffusionTimeMs: v.input_diffusion_time_ms,
+    lowCutHz: v.low_cut_hz,
+    highCutHz: v.high_cut_hz,
+    preDelayMs: v.pre_delay_ms,
+    stackMode: v.stack_mode,
+    masterPitch: v.master_pitch_percent / 100,
+    masterDetune: v.master_detune_percent / 100,
+    pitchDirection: v.pitch_direction,
+    inputGainDb: v.input_gain_db,
+    mix: v.mix_percent / 100,
+    globalMixEnabled: Boolean(v.global_mix_enabled),
+    globalMixOffsetPercentagePoints: v.global_mix_offset_pp,
+    killDry: Boolean(v.kill_dry),
+    levelDb: v.level_db,
+    balance: v.balance_percent / 100,
+    wetFilterType: v.wet_filter_type,
+    wetFilterFrequencyHz: v.wet_filter_frequency_hz,
+    wetFilterQ: v.wet_filter_q,
+    wetFilterGainDb: v.wet_filter_gain_db,
+    filterLfoEnabled: Boolean(v.filter_lfo_enabled),
+    filterLfoType: v.filter_lfo_type,
+    filterLfoRateHz: v.filter_lfo_rate_hz,
+    filterModFrequencyHz: v.filter_mod_frequency_hz,
+    delayLfoEnabled: Boolean(v.delay_lfo_enabled),
+    delayLfoRateHz: v.delay_lfo_rate_hz,
+    delayLfoDepthMs: v.delay_lfo_depth_ms,
+    delayLfoTempoSync: Boolean(v.delay_lfo_tempo_sync),
+    delayLfoDivision: v.delay_lfo_division,
+    envelopeEnabled: Boolean(v.envelope_enabled),
+    envelopeThresholdDb: v.envelope_threshold_db,
+    envelopeAttackMs: v.envelope_attack_ms,
+    envelopeReleaseMs: v.envelope_release_ms,
+    duckerAttenuationDb: v.ducker_attenuation_db,
+    duckerThresholdDb: v.ducker_threshold_db,
+    duckerReleaseMs: v.ducker_release_ms,
+    stereoSpread: v.stereo_spread_percent / 100,
+    lines: Array.from({ length: 8 }, (_, i) => {
+      const n = i + 1;
+      return {
+        timeMs: v[`line_${n}_time_ms`],
+        timeMode: v[`line_${n}_time_mode`],
+        division: v[`line_${n}_division`],
+        level: v[`line_${n}_level_percent`] / 100,
+        pan: v[`line_${n}_pan_percent`] / 100,
+        pitchShiftSemitones: pitchMode === "detune" ? 0 : v[`line_${n}_pitch_shift_semitones`],
+        pitchDetuneCents: v[`line_${n}_pitch_detune_cents`],
+      };
+    }),
+  };
+}
+
+export function plexDelayPresetParameters(p) {
+  const values = {
+    pitch_mode: ["delay", "detune", "shift"].indexOf(p.pitchMode),
+    bypass_mode: p.bypassMode,
+    pitch_granule_length_ms: p.pitchGranuleLengthMs,
+    active_lines: p.activeLines,
+    input_select: p.inputSelect,
+    tempo_bpm: p.tempoBpm,
+    master_time: p.masterTime,
+    master_level_percent: Math.round(p.masterLevel * 100),
+    master_pan_percent: Math.round(p.masterPan * 100),
+    decay_seconds: p.decaySeconds,
+    diffusion_percent: Math.round(p.diffusion * 100),
+    input_diffusion_mix_percent: Math.round(p.inputDiffusionMix * 100),
+    input_diffusion_time_ms: p.inputDiffusionTimeMs,
+    low_cut_hz: p.lowCutHz,
+    high_cut_hz: p.highCutHz,
+    pre_delay_ms: p.preDelayMs,
+    stack_mode: p.stackMode,
+    master_pitch_percent: Math.round(p.masterPitch * 100),
+    master_detune_percent: Math.round(p.masterDetune * 100),
+    pitch_direction: p.pitchDirection,
+    input_gain_db: p.inputGainDb,
+    mix_percent: Math.round(p.mix * 100),
+    global_mix_enabled: Number(p.globalMixEnabled),
+    global_mix_offset_pp: p.globalMixOffsetPercentagePoints,
+    kill_dry: Number(p.killDry),
+    level_db: p.levelDb,
+    balance_percent: Math.round(p.balance * 100),
+    wet_filter_type: p.wetFilterType,
+    wet_filter_frequency_hz: p.wetFilterFrequencyHz,
+    wet_filter_q: p.wetFilterQ,
+    wet_filter_gain_db: p.wetFilterGainDb,
+    filter_lfo_enabled: Number(p.filterLfoEnabled),
+    filter_lfo_type: p.filterLfoType,
+    filter_lfo_rate_hz: p.filterLfoRateHz,
+    filter_mod_frequency_hz: p.filterModFrequencyHz,
+    delay_lfo_enabled: Number(p.delayLfoEnabled),
+    delay_lfo_rate_hz: p.delayLfoRateHz,
+    delay_lfo_depth_ms: p.delayLfoDepthMs,
+    delay_lfo_tempo_sync: Number(p.delayLfoTempoSync),
+    delay_lfo_division: p.delayLfoDivision,
+    envelope_enabled: Number(p.envelopeEnabled),
+    envelope_threshold_db: p.envelopeThresholdDb,
+    envelope_attack_ms: p.envelopeAttackMs,
+    envelope_release_ms: p.envelopeReleaseMs,
+    ducker_attenuation_db: p.duckerAttenuationDb,
+    ducker_threshold_db: p.duckerThresholdDb,
+    ducker_release_ms: p.duckerReleaseMs,
+    stereo_spread_percent: Math.round(p.stereoSpread * 100),
+  };
+  for (let i = 0; i < 8; i++) {
+    const n = i + 1;
+    const line = p.lines[i];
+    Object.assign(values, {
+      [`line_${n}_time_ms`]: line.timeMs,
+      [`line_${n}_time_mode`]: line.timeMode,
+      [`line_${n}_division`]: line.division,
+      [`line_${n}_level_percent`]: Math.round(line.level * 100),
+      [`line_${n}_pan_percent`]: Math.round(line.pan * 100),
+      [`line_${n}_pitch_shift_semitones`]: line.pitchShiftSemitones,
+      [`line_${n}_pitch_detune_cents`]: line.pitchDetuneCents,
+    });
+  }
+  return values;
 }
 
 // Stable preset order, from sixteenth triplet to whole note.
@@ -1195,7 +1406,9 @@ export function multiDelaySettings(v) {
 export function numericStageControls(parameters) {
   const controls = { formantFilter: formantDefaults, fourBandResonator: fourBandDefaults, rhythmTapDelay: rhythmDefaults };
   for (const [id, key] of Object.entries(NUMERIC_KEYS)) {
-    if (parameters[id]) controls[key] = Object.keys(NUMERIC_SCHEMAS[id]).map(k => parameters[id][k]);
+    if (parameters[id]) controls[key] = id === "plex-delay"
+      ? plexDelaySettings(parameters[id])
+      : Object.keys(NUMERIC_SCHEMAS[id]).map(k => parameters[id][k]);
     if (id === "diatonic-harmonizer" && parameters[id])
       controls.diatonicHarmonizerCustomScale = controls[key].splice(9);
     if (id === "harmonic-tremolo" && parameters[id])
