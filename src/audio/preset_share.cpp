@@ -21,8 +21,9 @@ using Json = nlohmann::json;
 
 constexpr std::size_t kMaxShareBytes = 1024U * 1024U;
 constexpr std::size_t kMaxJsonDepth = 32U;
-constexpr std::array<std::string_view, 10U> kBrowserEffectOrder{
-    "compressor", "envelope-wah", "clean-boost", "transparent-overdrive", "delay",
+constexpr std::array<std::string_view, 14U> kBrowserEffectOrder{
+    "compressor", "envelope-wah", "clean-boost", "transparent-overdrive",
+    "mid-focused-overdrive", "high-gain-distortion", "round-fuzz", "soft-drive", "delay",
     "guitar-graphic-eq", "multiband-compressor",
     "grunt-boost-project-authored", "dattorro-reverb", "three-band-drive"};
 

@@ -6,7 +6,11 @@
 #include "tabletfx/effects/guitar_graphic_eq.hpp"
 #include "tabletfx/effects/grunt_boost.hpp"
 #include "tabletfx/effects/multiband_compressor.hpp"
+#include "tabletfx/effects.hpp"
+#include "tabletfx/effects/high_gain_distortion.hpp"
+#include "tabletfx/effects/mid_overdrive.hpp"
 #include "tabletfx/effects/overdrive.hpp"
+#include "tabletfx/effects/round_fuzz.hpp"
 #include "tabletfx/effects/shelf_tilt_eq.hpp"
 #include "tabletfx/effects/three_band_drive.hpp"
 #include "tabletfx/nam/model_inspector.hpp"
@@ -248,31 +252,28 @@ void test_bass_attack_softener_saved_scene_switch_is_gapless() {
             "Bass Attack Softener scene activates and retires the prior graph");
 }
 
-void test_transparent_overdrive_preset() {
-    auto preset = document("preset.drive", {
-        stage("stage.drive", "transparent-overdrive", false, {
-            number("drive", 0.15), number("level_db", -3.0), number("mix", 0.35)})});
+template<class Drive>
+void check_drive_preset(Stage base, Parameter edit, Drive reference) {
+    auto preset = document("preset.drive", {base});
     Scene lead;
     lead.id = "scene.lead";
     lead.name = "Lead";
-    lead.overrides.push_back(SceneOverride{"stage.drive", true, {
-        number("drive", 0.5), number("mix", 0.62)}});
+    lead.overrides.push_back(SceneOverride{"stage.drive", true, {edit}});
     preset.scenes.push_back(lead);
     std::string error;
     std::string json;
     PresetDocument restored;
     require(serialize(preset, json, error) && parse(json, restored, error) &&
-            restored == preset, "Transparent Overdrive preset round trip");
+            restored == preset, "drive preset round trip");
     PresetGraphRuntime runtime;
     require(runtime.configure(48000.0F, 2U, 128U, error) &&
-            runtime.load_initial(restored, {}, error), "Build Transparent Overdrive");
+            runtime.load_initial(restored, {}, error), "Build drive");
     const auto guitar = tabletfx::read_wav(std::filesystem::path(TABLETFX_SOURCE_DIR) /
         "testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/"
         "directinput/directinput_01.wav");
     constexpr std::size_t offset = 48000U * 4U * 2U;
     require(guitar.channels == 2 && guitar.sample_rate == 48000 &&
             guitar.interleaved.size() >= offset + 4096, "Stereo drive fixture");
-    tabletfx::TransparentOverdrive reference(48000.0F, {0.5F, -3.0F, 0.62F});
     std::array<float, 256> input{}, output{};
     for (std::size_t block = 0; block < 16; ++block) {
         std::copy_n(guitar.interleaved.data() + offset + block * input.size(),
@@ -287,8 +288,10 @@ void test_transparent_overdrive_preset() {
         count_allocations.store(false);
         require(ok && allocation_count.load() == before, "Allocation-free drive switch");
         auto wet = input;
-        reference.process(wet, 2);
-        require(wet != input, "Non-silent drive reference");
+        if (block >= 2) {
+            reference.process(wet, 2);
+            require(wet != input, "Non-silent drive reference");
+        }
         for (std::size_t i = 0; i < input.size(); ++i) {
             const bool fading = (block >= 2 && block < 4) || (block >= 10 && block < 12);
             const float target = block >= 4 && block < 10 ? wet[i] : input[i];
@@ -304,15 +307,57 @@ void test_transparent_overdrive_preset() {
     }
     auto bad = preset;
     bad.stages[0].parameters.pop_back();
-    require(!validate(bad, error), "Reject incomplete overdrive");
+    require(!validate(bad, error), "Reject incomplete drive");
     bad = preset;
-    bad.stages[0].parameters[1] = number("level_db", 12.5);
+    bad.stages[0].parameters[0] = number(edit.id, 50000.0);
     require(!validate(bad, error), "Reject excessive drive level");
     bad = preset;
-    bad.scenes[0].overrides[0].parameters[0] = number("drive", 0.51);
+    bad.scenes[0].overrides[0].parameters[0] = number(edit.id, 50000.0);
     require(!validate(bad, error), "Reject excessive scene drive");
-    bad.scenes[0].overrides[0].parameters[0] = boolean("drive", true);
+    bad.scenes[0].overrides[0].parameters[0] = boolean(edit.id, true);
     require(!validate(bad, error), "Reject nonnumeric scene drive");
+}
+
+void test_drive_presets() {
+    check_drive_preset(stage("stage.drive", "transparent-overdrive", false, {
+        number("drive", 0.15),
+        number("level_db", -3),
+        number("mix", 0.35)}),
+        number("drive", 0.5), tabletfx::TransparentOverdrive(48000.0F, {0.50F, -3.00F, 0.35F}));
+    check_drive_preset(stage("stage.drive", "mid-focused-overdrive", false, {
+        number("drive", 0.18),
+        number("mid_boost_db", 6),
+        number("level_db", -4),
+        number("mix", 0.4)}),
+        number("drive", 0.48), tabletfx::MidFocusedOverdrive(48000.0F, {0.48F, 6.00F, -4.00F, 0.40F}));
+    check_drive_preset(stage("stage.drive", "high-gain-distortion", false, {
+        number("drive", 0.75),
+        number("pre_low_cut_hz", 100),
+        number("pre_high_cut_hz", 9000),
+        number("post_tone_hz", 5200),
+        number("level_db", -9),
+        number("mix", 1)}),
+        number("drive", 0.8), tabletfx::HighGainDistortion(48000.0F, {0.80F, 100.00F, 9000.00F, 5200.00F, -9.00F, 1.00F}));
+    check_drive_preset(stage("stage.drive", "round-fuzz", false, {
+        number("fuzz", 0.55),
+        number("level_db", -6),
+        number("mix", 0.85)}),
+        number("fuzz", 0.7), tabletfx::RoundFuzz(48000.0F, {0.70F, -6.00F, 0.85F}));
+    check_drive_preset(stage("stage.drive", "soft-drive", false, {
+        number("drive", 3)}),
+        number("drive", 4), tabletfx::SoftDrive(4.0F));
+    auto bad = document("preset.cuts", {
+        stage("stage.drive", "high-gain-distortion", true, {
+            number("drive", 0.75), number("pre_low_cut_hz", 100),
+            number("pre_high_cut_hz", 1200), number("post_tone_hz", 5200),
+            number("level_db", -9), number("mix", 1)})});
+    Scene scene;
+    scene.id = "scene.bad";
+    scene.name = "Invalid cuts";
+    scene.overrides.push_back({"stage.drive", true, {number("pre_low_cut_hz", 900)}});
+    bad.scenes.push_back(scene);
+    std::string error;
+    require(!validate(bad, error), "Reject conflicting merged drive cuts");
 }
 
 void test_pick_burst_saved_scene_switch_is_gapless() {
@@ -1131,14 +1176,14 @@ void test_maximum_capacity_guitar_preset_and_effect_switches_are_gapless() {
     std::string error;
     require(first.stages.size() == tabletfx::audio::preset::kMaxStages &&
                 second.stages.size() == tabletfx::audio::preset::kMaxStages,
-            "both documents use all 13 supported graph slots");
+            "both documents use all 18 supported graph slots");
     require(validate(first, error) && validate(second, error),
             "maximum supported graph documents pass preset validation");
 
     PresetGraphRuntime runtime;
     require(runtime.configure(48000.0F, 2U, kBlockFrames, error) &&
                 runtime.load_initial(first, {}, error),
-            "13-stage preset graph is prepared before callback processing");
+            "18-stage preset graph is prepared before callback processing");
     std::array<float, kBlockSamples> input{};
     std::array<float, kBlockSamples> output{};
     std::size_t source_cursor = source_start;
@@ -1214,12 +1259,12 @@ void test_maximum_capacity_guitar_preset_and_effect_switches_are_gapless() {
                 "maximum graph transition returns finite audio blocks");
         require(active_blocks == kTransitionBlocks && no_silent_blocks &&
                     output_energy > 1.0e-8,
-                "13-stage preset/effect handoff has no silent guitar blocks");
+                "18-stage preset/effect handoff has no silent guitar blocks");
         require(largest_adjacent_step < 0.75F,
-                "13-stage preset/effect handoff stays within its sample-step bound");
+                "18-stage preset/effect handoff stays within its sample-step bound");
         require(allocation_count.load(std::memory_order_relaxed) ==
                     allocations_before,
-                "13-stage handoff callback performs zero allocations");
+                "18-stage handoff callback performs zero allocations");
         require(runtime.state() == RealtimeEffectGraphSwitcher::State::Retired &&
                     runtime.active_preset_id() == target.id &&
                     runtime.active_scene_id() == scene_id,
@@ -1231,7 +1276,7 @@ void test_maximum_capacity_guitar_preset_and_effect_switches_are_gapless() {
     };
 
     exercise_transition(second, {},
-                        "second 13-stage preset prepares off callback");
+                        "second 18-stage preset prepares off callback");
     exercise_transition(first, kEffectOffScene,
                         "Dattorro effect-off scene prepares off callback");
     exercise_transition(first, {},
@@ -4079,7 +4124,7 @@ int main() {
         test_three_band_drive_preset_stage_round_trip_and_gapless_switch();
         test_three_band_drive_custom_fir_loads_from_preset_and_scene();
         test_bass_attack_softener_saved_scene_switch_is_gapless();
-        test_transparent_overdrive_preset();
+        test_drive_presets();
         test_pick_burst_saved_scene_switch_is_gapless();
         test_mono_guitar_synth_preset_scene_round_trip_and_gapless_switch();
         test_unsupported_graph_leaves_active_graph_unchanged();

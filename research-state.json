@@ -19854,6 +19854,16 @@
   ],
   "active_goal_checkpoints": [
     {
+      "name": "Native drive preset parity — UI-14d16",
+      "date": "2026-12-28",
+      "category": "preset compatibility",
+      "feature": "18 stages and overrides. Mid-focused Overdrive, High Gain Distortion, Round Fuzz and Soft Drive join Transparent Overdrive. Validate merged cut frequencies before scene changes.",
+      "verification": {
+        "automated": "Preset document, share, runtime, realtime chain, portable WASAPI, JACK bridge and Windows cross-build passed. Stereo DI at 48 kHz and 128 frames matched direct processing after both two-block fades with zero callback allocations."
+      },
+      "remaining": ["UI-14d17 browser drive presets", "Quiet-host profiling and physical device playback"]
+    },
+    {
       "name": "Active rig keyboard navigation — UI-14f7",
       "date": "2026-12-28",
       "category": "flagship browser UI flow review",

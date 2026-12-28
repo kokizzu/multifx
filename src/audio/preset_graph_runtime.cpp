@@ -10,7 +10,10 @@
 #include "tabletfx/effects/guitar_graphic_eq.hpp"
 #include "tabletfx/effects/grunt_boost.hpp"
 #include "tabletfx/effects/multiband_compressor.hpp"
+#include "tabletfx/effects/high_gain_distortion.hpp"
+#include "tabletfx/effects/mid_overdrive.hpp"
 #include "tabletfx/effects/overdrive.hpp"
+#include "tabletfx/effects/round_fuzz.hpp"
 #include "tabletfx/nam/model_inspector.hpp"
 #include "tabletfx/nam/model_runtime.hpp"
 #include "tabletfx/effects/shelf_tilt_eq.hpp"
@@ -1103,6 +1106,48 @@ struct PresetGraphRuntime::Impl final {
                                      parameters.mix, error)) return nullptr;
                 effect = std::make_unique<tabletfx::TransparentOverdrive>(
                     sample_rate_hz, parameters);
+            } else if (stage.effect_id == "mid-focused-overdrive") {
+                tabletfx::MidFocusedOverdriveParameters parameters;
+                if (!parameter_value(stage, "drive", parameters.drive,
+                                     0.0, 0.5, parameters.drive, error) ||
+                    !parameter_value(stage, "mid_boost_db", parameters.mid_boost_db,
+                                     0.0, 12.0, parameters.mid_boost_db, error) ||
+                    !parameter_value(stage, "level_db", parameters.level_db,
+                                     -24.0, 12.0, parameters.level_db, error) ||
+                    !parameter_value(stage, "mix", parameters.mix,
+                                     0.0, 1.0, parameters.mix, error)) return nullptr;
+                effect = std::make_unique<tabletfx::MidFocusedOverdrive>(
+                    sample_rate_hz, parameters);
+            } else if (stage.effect_id == "high-gain-distortion") {
+                tabletfx::HighGainDistortionParameters parameters;
+                if (!parameter_value(stage, "drive", parameters.drive,
+                                     0.0, 1.0, parameters.drive, error) ||
+                    !parameter_value(stage, "pre_low_cut_hz", parameters.pre_low_cut_hz,
+                                     20.0, 1000.0, parameters.pre_low_cut_hz, error) ||
+                    !parameter_value(stage, "pre_high_cut_hz", parameters.pre_high_cut_hz,
+                                     1000.0, 18000.0, parameters.pre_high_cut_hz, error) ||
+                    !parameter_value(stage, "post_tone_hz", parameters.post_tone_hz,
+                                     500.0, 18000.0, parameters.post_tone_hz, error) ||
+                    !parameter_value(stage, "level_db", parameters.level_db,
+                                     -24.0, 12.0, parameters.level_db, error) ||
+                    !parameter_value(stage, "mix", parameters.mix,
+                                     0.0, 1.0, parameters.mix, error)) return nullptr;
+                effect = std::make_unique<tabletfx::HighGainDistortion>(
+                    sample_rate_hz, parameters);
+            } else if (stage.effect_id == "round-fuzz") {
+                tabletfx::RoundFuzzParameters parameters;
+                if (!parameter_value(stage, "fuzz", parameters.fuzz,
+                                     0.0, 1.0, parameters.fuzz, error) ||
+                    !parameter_value(stage, "level_db", parameters.level_db,
+                                     -24.0, 12.0, parameters.level_db, error) ||
+                    !parameter_value(stage, "mix", parameters.mix,
+                                     0.0, 1.0, parameters.mix, error)) return nullptr;
+                effect = std::make_unique<tabletfx::RoundFuzz>(
+                    sample_rate_hz, parameters);
+            } else if (stage.effect_id == "soft-drive") {
+                float drive = 1.0F;
+                if (!parameter_value(stage, "drive", drive, 1.0, 20.0, drive, error)) return nullptr;
+                effect = std::make_unique<tabletfx::SoftDrive>(drive);
             } else if (stage.effect_id == "clean-boost") {
                 if (!only_parameters(stage, clean_boost_parameters, error)) return nullptr;
                 float gain_db = 0.0F;

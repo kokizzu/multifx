@@ -89,15 +89,12 @@ void test_round_trip_sanitizes_private_names_and_ids() {
            "share dependencies match the current schema written by native serialization");
 }
 
-void test_overdrive_share() {
+void check_drive_share(std::string id, std::vector<Parameter> parameters, Parameter edit) {
     auto source = shareable_document();
     auto& stage = source.stages.front();
-    stage.effect_id = "transparent-overdrive";
-    stage.parameters = {{"drive", ParameterType::number, 0.15},
-                        {"level_db", ParameterType::number, -3.0},
-                        {"mix", ParameterType::number, 0.35}};
-    source.scenes.front().overrides.front().parameters = {
-        {"drive", ParameterType::number, 0.45}};
+    stage.effect_id = id;
+    stage.parameters = parameters;
+    source.scenes.front().overrides.front().parameters = {edit};
     std::string text, error;
     PresetDocument imported;
     expect(tabletfx::audio::preset_share::serialize(source, text, error) &&
@@ -108,7 +105,37 @@ void test_overdrive_share() {
            imported.scenes.front().overrides.size() == 1U &&
            imported.scenes.front().overrides.front().parameters ==
                source.scenes.front().overrides.front().parameters,
-           "Transparent Overdrive settings and scene edits survive sharing");
+           "Drive settings and scene edits survive sharing");
+}
+
+void test_overdrive_share() {
+    check_drive_share("transparent-overdrive", {
+        {"drive", ParameterType::number, 0.15},
+        {"level_db", ParameterType::number, -3.0},
+        {"mix", ParameterType::number, 0.35}},
+        {"drive", ParameterType::number, 0.5});
+    check_drive_share("mid-focused-overdrive", {
+        {"drive", ParameterType::number, 0.18},
+        {"mid_boost_db", ParameterType::number, 6.0},
+        {"level_db", ParameterType::number, -4.0},
+        {"mix", ParameterType::number, 0.4}},
+        {"drive", ParameterType::number, 0.48});
+    check_drive_share("high-gain-distortion", {
+        {"drive", ParameterType::number, 0.75},
+        {"pre_low_cut_hz", ParameterType::number, 100.0},
+        {"pre_high_cut_hz", ParameterType::number, 9000.0},
+        {"post_tone_hz", ParameterType::number, 5200.0},
+        {"level_db", ParameterType::number, -9.0},
+        {"mix", ParameterType::number, 1.0}},
+        {"drive", ParameterType::number, 0.8});
+    check_drive_share("round-fuzz", {
+        {"fuzz", ParameterType::number, 0.55},
+        {"level_db", ParameterType::number, -6.0},
+        {"mix", ParameterType::number, 0.85}},
+        {"fuzz", ParameterType::number, 0.7});
+    check_drive_share("soft-drive", {
+        {"drive", ParameterType::number, 3.0}},
+        {"drive", ParameterType::number, 4.0});
 }
 
 void test_v2_browser_share_is_accepted() {

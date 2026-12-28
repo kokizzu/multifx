@@ -31,11 +31,11 @@ inline constexpr std::size_t kChannels = 2U;
 inline constexpr std::size_t kBlockSamples = kBlockFrames * kChannels;
 inline constexpr std::string_view kEffectOffScene = "scene.dattorro-off";
 
-inline const std::array<std::string_view, 13U> kMaximumGraphEffects{
+inline const std::array<std::string_view, 18U> kMaximumGraphEffects{
     "clean-boost", tabletfx::GruntBoost::kStableId, "compressor", "delay",
     "dattorro-reverb", "envelope-wah", "guitar-graphic-eq", "clean-boost",
     "compressor", "delay", "dattorro-reverb", "envelope-wah",
-    "tone-tilt"};
+    "tone-tilt", "clean-boost", "clean-boost", "clean-boost", "clean-boost", "clean-boost"};
 
 inline Parameter number(std::string id, const double value) {
     return Parameter{std::move(id), ParameterType::number, value};

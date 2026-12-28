@@ -1337,10 +1337,10 @@ bool test_maximum_graph_preset_and_effect_switches_on_prerecorded_guitar() {
     auto second = make_document("preset.jack.max-b", 3.5);
     LinuxJackPresetGraphBridge bridge;
     std::string error;
-    if (!expect(first.stages.size() == 13U && second.stages.size() == 13U &&
+    if (!expect(first.stages.size() == 18U && second.stages.size() == 18U &&
                     bridge.prepare(first, {}, guitar.sample_rate, guitar.channels,
                                    kBlockFrames, error),
-                "prepare the full 13-stage JACK graph off callback")) {
+                "prepare the full 18-stage JACK graph off callback")) {
         if (!error.empty()) std::fprintf(stderr, "prepare: %s\n", error.c_str());
         return false;
     }
@@ -1427,11 +1427,11 @@ bool test_maximum_graph_preset_and_effect_switches_on_prerecorded_guitar() {
         count_allocations.store(false, std::memory_order_release);
         if (!expect(finite_output && active_blocks == kTransitionBlocks &&
                         no_silent_blocks,
-                    "13-stage JACK preset/effect transition has audible finite blocks")) {
+                    "18-stage JACK preset/effect transition has audible finite blocks")) {
             return false;
         }
         if (!expect(largest_adjacent_delta < 0.75F,
-                    "13-stage JACK transition stays within the sample-step bound")) {
+                    "18-stage JACK transition stays within the sample-step bound")) {
             std::fprintf(stderr, "max_adjacent_delta=%.9g\n",
                          largest_adjacent_delta);
             return false;

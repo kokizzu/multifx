@@ -267,7 +267,7 @@ void test_global_gain_controls_are_available_on_the_wasapi_route() {
         "preset.global-gain.benchmark", 0.0);
     require(benchmark_processor.configure_initial(
                 benchmark_preset, {}, runtime, error),
-            "gain timing prepares the full 13-stage preset graph");
+            "gain timing prepares the full 18-stage preset graph");
     const std::size_t full_graph_prepared_bytes =
         benchmark_processor.memory_bytes();
     std::cout << "WASAPI_GLOBAL_ROUTE_MEMORY graph=13_stage prepared_bytes="
@@ -739,9 +739,9 @@ void test_maximum_graph_switch_and_effect_bypass_with_local_guitar() {
     const WasapiRuntimeInfo runtime_info{48000U, 128U, 2U, 2U};
     WasapiPresetGraphProcessor processor;
     std::string error;
-    require(first.stages.size() == 13U && second.stages.size() == 13U &&
+    require(first.stages.size() == 18U && second.stages.size() == 18U &&
                 processor.configure_initial(first, {}, runtime_info, error),
-            "WASAPI float32 route prepares the full 13-stage graph off callback");
+            "WASAPI float32 route prepares the full 18-stage graph off callback");
 
     std::array<float, kBlockSamples> input{};
     std::array<float, kBlockSamples> output{};
@@ -768,7 +768,7 @@ void test_maximum_graph_switch_and_effect_bypass_with_local_guitar() {
     const auto exercise_transition = [&](const PresetDocument& target,
                                         const std::string_view scene_id) {
         require(processor.request(target, scene_id, GraphTailPolicy::cut(), error),
-                "WASAPI control thread prepares a 13-stage replacement");
+                "WASAPI control thread prepares an 18-stage replacement");
         const std::size_t overlap_memory = processor.memory_bytes();
         require(overlap_memory > stable_memory,
                 "WASAPI overlap accounts for active and pending graph memory");

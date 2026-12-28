@@ -1734,9 +1734,9 @@ void test_stage_and_collection_bounds() {
         document.stages.push_back(std::move(stage));
     }
     std::string error;
-    expect(validate(document, error), "13 ordered stages are accepted");
+    expect(validate(document, error), "18 ordered stages are accepted");
     document.stages.push_back(Stage{"stage.too-many", "effect.test", 1U});
-    expect(!validate(document, error), "14 stages are rejected");
+    expect(!validate(document, error), "19 stages are rejected");
 
     document = minimal_document();
     document.stages.front().parameters.clear();
@@ -2193,7 +2193,7 @@ void test_insert_stage_preserves_references_and_is_transactional() {
     expect(!insert_stage(full_document, Stage{
                "stage.at-capacity", "effect.test", 1U, false, {}},
                full_document.stages.size(), error),
-           "insertion at the 13-stage capacity is rejected");
+           "insertion at the 18-stage capacity is rejected");
     expect(full_document == before_capacity_failure,
            "capacity rejection leaves the preset unchanged");
 

@@ -652,11 +652,11 @@ void test_realtime_effect_chain_rejects_invalid_layout_without_mutation() {
             "invalid real-time layout changed samples or dispatched an effect");
 }
 
-void test_realtime_effect_chain_supports_thirteen_stages() {
+void test_realtime_effect_chain_supports_eighteen_stages() {
     using tabletfx::audio::RealtimeEffectChain;
-    constexpr std::size_t expected_stages = 13U;
+    constexpr std::size_t expected_stages = 18U;
     require(RealtimeEffectChain::kMaxStages == expected_stages,
-            "real-time chain capacity must match ToneGrid's 13-slot graph");
+            "real-time chain capacity must match the 18-slot graph");
 
     std::vector<TestChainEffect> effects;
     effects.reserve(expected_stages + 1U);
@@ -670,7 +670,7 @@ void test_realtime_effect_chain_supports_thirteen_stages() {
     }
     require(!bounded.add(effects.back()), "real-time chain exceeded its fixed stage capacity");
     require(bounded.size() == expected_stages,
-            "real-time chain did not retain all thirteen stages");
+            "real-time chain did not retain all eighteen stages");
 
     std::array<float, 4U> samples{0.25F, -0.5F, 0.75F, -1.0F};
     const auto original = samples;
@@ -680,12 +680,12 @@ void test_realtime_effect_chain_supports_thirteen_stages() {
     const std::size_t allocations_after =
         allocation_count.load(std::memory_order_relaxed);
     require(processed,
-            "real-time chain failed to process a thirteen-stage block");
+            "real-time chain failed to process an eighteen-stage block");
     require(allocations_after == allocations_before,
-            "thirteen-stage processing allocated in the callback");
+            "eighteen-stage processing allocated in the callback");
     const float expected_gain = std::pow(1.01F, static_cast<float>(expected_stages));
     require(std::abs(samples[0] - original[0] * expected_gain) < 1.0e-5F,
-            "thirteen-stage chain did not run every active effect");
+            "eighteen-stage chain did not run every active effect");
     for (std::size_t index = 0U; index < expected_stages; ++index) {
         require(effects[index].process_calls == 1U,
                 "real-time chain skipped a configured stage");
@@ -695,7 +695,7 @@ void test_realtime_effect_chain_supports_thirteen_stages() {
     std::array<float, 128U> scratch{};
     block.fill(0.1F);
     require(bounded.process(block, 2U, scratch),
-            "thirteen-stage chain failed its continuity warmup block");
+            "eighteen-stage chain failed its continuity warmup block");
 
     const std::size_t transition_allocations_before =
         allocation_count.load(std::memory_order_relaxed);
@@ -725,11 +725,11 @@ void test_realtime_effect_chain_supports_thirteen_stages() {
     const std::size_t transition_allocations_after =
         allocation_count.load(std::memory_order_relaxed);
     require(all_blocks_processed,
-            "thirteen-stage chain rejected an enable/bypass transition block");
+            "eighteen-stage chain rejected an enable/bypass transition block");
     require(transition_allocations_after == transition_allocations_before,
-            "thirteen-stage enable/bypass callbacks allocated");
+            "eighteen-stage enable/bypass callbacks allocated");
     require(remained_audible && largest_adjacent_step < 0.005F,
-            "thirteen-stage enable/bypass transition introduced a gap or click");
+            "eighteen-stage enable/bypass transition introduced a gap or click");
 }
 
 void test_realtime_effect_chain_per_block_mix() {
@@ -961,7 +961,7 @@ int main() {
         test_realtime_graph_switcher_drains_old_graph_tail();
         test_realtime_graph_switcher_retires_quiet_tail_early();
         test_realtime_effect_chain_rejects_invalid_layout_without_mutation();
-        test_realtime_effect_chain_supports_thirteen_stages();
+        test_realtime_effect_chain_supports_eighteen_stages();
         test_realtime_effect_chain_per_block_mix();
         test_realtime_effect_chain_processing_allocates_nothing();
         test_realtime_effect_chain_lfo1_shares_phase_across_stages();

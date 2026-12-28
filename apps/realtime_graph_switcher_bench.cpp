@@ -29,6 +29,7 @@ constexpr double kCallbackBudgetNs =
 
 class BenchGain final : public Effect {
 public:
+    BenchGain() noexcept = default;
     explicit BenchGain(float multiplier) noexcept : multiplier_(multiplier) {}
 
     [[nodiscard]] std::string_view id() const noexcept override {
@@ -42,21 +43,15 @@ public:
     }
 
 private:
-    float multiplier_;
+    float multiplier_ = 1.0F;
 };
 
 struct Graph final {
     RealtimeEffectChain chain;
     std::array<BenchGain, kStages> effects;
 
-    explicit Graph(float multiplier) noexcept
-        : effects{BenchGain(multiplier), BenchGain(multiplier),
-                  BenchGain(multiplier), BenchGain(multiplier),
-                  BenchGain(multiplier), BenchGain(multiplier),
-                  BenchGain(multiplier), BenchGain(multiplier),
-                  BenchGain(multiplier), BenchGain(multiplier),
-                  BenchGain(multiplier), BenchGain(multiplier),
-                  BenchGain(multiplier)} {
+    explicit Graph(float multiplier) noexcept {
+        effects.fill(BenchGain(multiplier));
         for (BenchGain& effect : effects) {
             if (!chain.add(effect, true)) std::abort();
         }
@@ -181,6 +176,6 @@ int main() {
     print_profile("steady_single_graph", steady);
     print_profile("temporary_two_graph_crossfade", transition);
     print_profile("temporary_two_graph_tail_drain", tail_drain);
-    std::cout << "note=13 lightweight gain stages per graph; tail profile drains 512 frames and measures wrapper overhead, not production delay/reverb DSP\n";
+    std::cout << "note=" << kStages << " lightweight gain stages per graph; tail profile drains 512 frames and measures wrapper overhead, not production delay/reverb DSP\n";
     return 0;
 }

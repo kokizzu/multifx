@@ -30,9 +30,8 @@ public:
 // Stage enable changes are atomic; adding stages is setup-only.
 class RealtimeEffectChain final : public RealtimeGraphProcessor {
 public:
-    // Matches the 13-slot production graph required by the ToneGrid source
-    // crosswalk while keeping all stage ownership outside the callback.
-    static constexpr std::size_t kMaxStages = 13U;
+    // Fixed storage for the full browser preset order. Stages are owned off callback.
+    static constexpr std::size_t kMaxStages = 18U;
 
     RealtimeEffectChain() noexcept = default;
     RealtimeEffectChain(const RealtimeEffectChain&) = delete;

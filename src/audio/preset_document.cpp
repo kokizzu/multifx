@@ -1232,18 +1232,43 @@ bool validate_bass_attack_softener_stage(const Stage& stage,
     return true;
 }
 
-bool validate_overdrive_parameters(std::span<const Parameter> parameters,
-                                   std::string& error) {
-    for (const auto& parameter : parameters) {
-        const auto* value = std::get_if<double>(&parameter.value);
-        if (parameter.type != ParameterType::number || !value || !std::isfinite(*value) ||
-            !((parameter.id == "drive" && *value >= 0.0 && *value <= 0.5) ||
-              (parameter.id == "level_db" && *value >= -24.0 && *value <= 12.0) ||
-              (parameter.id == "mix" && *value >= 0.0 && *value <= 1.0))) {
-            return fail(error, "unsupported Transparent Overdrive parameter or value");
+bool is_drive_stage(std::string_view id) {
+    return id == "transparent-overdrive" || id == "mid-focused-overdrive" ||
+           id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive";
+}
+
+bool validate_drive_stage(const Stage& stage, std::string& error) {
+    const auto in_range = [&](std::string_view id, double low, double high) {
+        for (const auto& parameter : stage.parameters) {
+            if (parameter.id != id) continue;
+            const auto* value = std::get_if<double>(&parameter.value);
+            return parameter.type == ParameterType::number && value &&
+                   *value >= low && *value <= high;
+        }
+        return false;
+    };
+    const auto count = stage.parameters.size();
+    const auto& id = stage.effect_id;
+    if (stage.effect_version != 1U) return fail(error, "unsupported drive version");
+    if (id == "soft-drive") {
+        return (count == 1 && in_range("drive", 1, 20)) || fail(error, "invalid Soft Drive");
+    }
+    if (!in_range("level_db", -24, 12) || !in_range("mix", 0, 1)) {
+        return fail(error, "invalid drive level or mix");
+    }
+    if (id == "transparent-overdrive" && count == 3 && in_range("drive", 0, 0.5)) return true;
+    if (id == "mid-focused-overdrive" && count == 4 && in_range("drive", 0, 0.5) &&
+        in_range("mid_boost_db", 0, 12)) return true;
+    if (id == "round-fuzz" && count == 3 && in_range("fuzz", 0, 1)) return true;
+    if (id == "high-gain-distortion" && count == 6 && in_range("drive", 0, 1) &&
+        in_range("pre_low_cut_hz", 20, 1000) && in_range("post_tone_hz", 500, 18000)) {
+        for (const auto& parameter : stage.parameters) {
+            if (parameter.id == "pre_low_cut_hz" &&
+                in_range("pre_high_cut_hz", std::max(1000.0, 1.5 * std::get<double>(parameter.value)),
+                         18000)) return true;
         }
     }
-    return true;
+    return fail(error, "invalid parameters for " + id);
 }
 
 bool validate_pick_burst_stage(const Stage& stage, std::string& error) {
@@ -1721,7 +1746,7 @@ bool validate(const PresetDocument& document, std::string& error) {
         return fail(error, "preset ID, name, or revision is invalid");
     }
     if (document.stages.size() > kMaxStages) {
-        return fail(error, "preset contains more than 13 stages");
+        return fail(error, "preset contains more than " + std::to_string(kMaxStages) + " stages");
     }
     if (document.assets.size() > kMaxAssets ||
         document.controllers.size() > kMaxControllers ||
@@ -1781,11 +1806,8 @@ bool validate(const PresetDocument& document, std::string& error) {
             if (!validate_mono_guitar_synth_stage(stage, error)) return false;
         } else if (stage.effect_id == "bass-attack-softener") {
             if (!validate_bass_attack_softener_stage(stage, error)) return false;
-        } else if (stage.effect_id == "transparent-overdrive") {
-            if (stage.effect_version != 1U || stage.parameters.size() != 3U) {
-                return fail(error, "Transparent Overdrive v1 requires drive, level_db and mix");
-            }
-            if (!validate_overdrive_parameters(stage.parameters, error)) return false;
+        } else if (is_drive_stage(stage.effect_id)) {
+            if (!validate_drive_stage(stage, error)) return false;
         } else if (stage.effect_id == "pick-burst") {
             if (!validate_pick_burst_stage(stage, error)) return false;
         } else if (find_parameter(stage, "peak_maximize") != nullptr) {
@@ -2062,8 +2084,15 @@ bool validate(const PresetDocument& document, std::string& error) {
                 if (!validate_bass_attack_softener_stage(merged, error)) {
                     return false;
                 }
-            } else if (stage->effect_id == "transparent-overdrive") {
-                if (!validate_overdrive_parameters(override_value.parameters, error)) return false;
+            } else if (is_drive_stage(stage->effect_id)) {
+                Stage merged = *stage;
+                for (const auto& parameter : override_value.parameters) {
+                    const auto base = std::find_if(merged.parameters.begin(), merged.parameters.end(),
+                        [&](const Parameter& item) { return item.id == parameter.id; });
+                    if (base == merged.parameters.end()) return fail(error, "unknown drive parameter");
+                    *base = parameter;
+                }
+                if (!validate_drive_stage(merged, error)) return false;
             } else if (stage->effect_id == "pick-burst") {
                 Stage merged = *stage;
                 for (const auto& parameter : override_value.parameters) {
