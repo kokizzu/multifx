@@ -460,6 +460,11 @@ function dynamicsRig() {
     }).map(([key, value]) => ({ id: `band_${i + 1}_${key}`, type: "number", value }))),
   };
   five.parameters.push({ id: "solo_band", type: "number", value: 0 });
+  const bank = {
+    id: "stage.bank", effect_id: "harmonic-resonator", effect_version: 1, enabled: true,
+    parameters: Object.entries({ root_frequency_hz: 713, decay_seconds: 6.25, brightness: 0.64, mix: 0.72 })
+      .map(([id, value]) => ({ id, type: "number", value })),
+  };
   const crusher = {
     id: "stage.crusher", effect_id: "bit-crusher", effect_version: 1, enabled: true,
     parameters: Object.entries({ bit_depth: 8, sample_rate_divisor: 4, mix: 0.65 })
@@ -470,14 +475,15 @@ function dynamicsRig() {
     parameters: Object.entries({ frequency_hz: 713, q: 6.25, mix: 0.72 })
       .map(([id, value]) => ({ id, type: "number", value })),
   };
-  rig.stages = [cut("low-pass", 1357), cut("high-pass", 317), gate, clone(presetV3.stages[0]), wah, bass, five, notch, crusher];
+  rig.stages = [cut("low-pass", 1357), cut("high-pass", 317), gate, clone(presetV3.stages[0]), wah, bass, five, notch, crusher, bank];
   rig.scenes[0].overrides = [{ stage_id: gate.id, enabled: true,
     parameters: [{ id: "external_right", type: "number", value: 1 }] },
     { stage_id: wah.id, enabled: true, parameters: [{ id: "position", type: "number", value: 0.21 }] },
     { stage_id: bass.id, enabled: true, parameters: [{ id: "layout", type: "number", value: 1 }] },
     { stage_id: five.id, enabled: true, parameters: [{ id: "solo_band", type: "number", value: 3 }] },
     { stage_id: notch.id, enabled: true, parameters: [{ id: "mix", type: "number", value: 0 }] },
-    { stage_id: crusher.id, enabled: true, parameters: [{ id: "bit_depth", type: "number", value: 16 }] }];
+    { stage_id: crusher.id, enabled: true, parameters: [{ id: "bit_depth", type: "number", value: 16 }] },
+    { stage_id: bank.id, enabled: true, parameters: [{ id: "root_frequency_hz", type: "number", value: 110 }] }];
   return rig;
 }
 
@@ -626,6 +632,9 @@ async function run() {
     assert(gateShare.stages[8].parameters.find(p => p.id === "bit_depth").value === 8 &&
       gateShare.stages[8].parameters.find(p => p.id === "sample_rate_divisor").value === 4 &&
       gateShare.scenes[0].overrides[5].parameters[0].value === 16, "Lost crusher resolution or scene");
+    assert(gateShare.stages[9].parameters.find(p => p.id === "root_frequency_hz").value === 713 &&
+      gateShare.stages[9].parameters.find(p => p.id === "decay_seconds").value === 6.25 &&
+      gateShare.scenes[0].overrides[6].parameters[0].value === 110, "Lost resonator settings or scene");
     [dynamics.stages[2], dynamics.stages[3]] = [dynamics.stages[3], dynamics.stages[2]];
     let invalidOrder = false;
     try { buildPortablePresetShare(dynamics); } catch { invalidOrder = true; }

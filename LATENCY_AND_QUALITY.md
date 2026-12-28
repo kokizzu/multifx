@@ -4165,6 +4165,10 @@ browser/native comparisons; and `make windows-cross-build` compiled all 87
 MinGW targets. Listening and physical device checks remain manual. No Line 6 or
 Z.Vex algorithm, settings, or sound parity is claimed.
 
+## Harmonic Resonator preset recall
+
+Chrome at 48 kHz stereo with 128-frame blocks reported 676 B and an average 0.299% of the callback budget over 376 callbacks, peak 37.5% with coarse timing. Bypass error was zero. Recalling 713 Hz, 6.25 s, 64% brightness and 72% wet from dry kept the same source and worklet. All 40 blocks around recall had finite, nonzero energy and settled audio differed from dry. The existing 10 ms coefficient ramp adds no fixed delay. This check does not measure hardware latency or prove complete tail preservation.
+
 ## Bit Crusher preset recall
 
 Chrome at 48 kHz stereo with 128-frame blocks reported 36 B and an average 0.100% of the callback budget over 376 callbacks, peak 37.5%. The timer is coarse. Bypass error was zero. Recalling 8 bits, ÷4 and 65% wet from dry changed the captured signal with continuous nonzero blocks and the same source and worklet. The processor adds no fixed delay. The divisor holds each sample for four frames. No hardware round-trip measurement was made.

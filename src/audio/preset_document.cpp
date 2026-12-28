@@ -1236,6 +1236,7 @@ bool is_numeric_stage(std::string_view id) {
     return id == "transparent-overdrive" || id == "mid-focused-overdrive" ||
            id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive" ||
            id == "three-band-parametric-eq" || id == "am-ring-mod" ||
+           id == "harmonic-resonator" ||
            id == "bit-crusher" ||
            id == "notch-filter" ||
            id == "five-band-parametric-eq" ||
@@ -1269,6 +1270,13 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
         }
         return false;
     };
+    if (id == "harmonic-resonator") {
+        if (count != 4U || !control("root_frequency_hz", 20, 1000, 1) ||
+            !control("decay_seconds", 0.05, 8, 0.01) ||
+            !control("brightness", 0, 1, 0.01) || !control("mix", 0, 1, 0.01))
+            return fail(error, "invalid harmonic resonator settings");
+        return true;
+    }
     if (id == "bit-crusher") {
         if (count != 3U || !control("bit_depth", 2, 24, 1) ||
             !control("sample_rate_divisor", 1, 128, 1) || !control("mix", 0, 1, 0.01))

@@ -14809,6 +14809,14 @@ function commitBrowserPresetState(state) {
     });
     update(false);
   }
+  if (numeric.harmonicResonator) {
+    harmonicResonatorControls.forEach((input, i) => {
+      input.value = String(numeric.harmonicResonator[i] * (i >= 2 ? 100 : 1));
+      const field = activeRigExactValueControls.get(input);
+      if (field) syncActiveRigExactValueEditor(input, field);
+    });
+    updateHarmonicResonator(false);
+  }
   if (numeric.bitCrusher) {
     crusherControls.forEach((input, i) => {
       input.value = String(numeric.bitCrusher[i] * (i === 2 ? 100 : 1));
@@ -30809,7 +30817,9 @@ function updateFormantFilter() {
   }
 }
 
-function updateHarmonicResonator() {
+const harmonicResonatorControls = [harmonicResonatorRoot, harmonicResonatorDecay,
+  harmonicResonatorBrightness, harmonicResonatorMix];
+function updateHarmonicResonator(post = true) {
   const values = [
     Number(harmonicResonatorRoot.value),
     Number(harmonicResonatorDecay.value),
@@ -30821,7 +30831,7 @@ function updateHarmonicResonator() {
   harmonicResonatorBrightnessValue.value = `${Math.round(values[2] * 100)}%`;
   harmonicResonatorMixValue.value = `${Math.round(values[3] * 100)}%`;
   DEFAULT_PARAMETERS.harmonicResonator = values;
-  if (workletNode) {
+  if (post && workletNode) {
     workletNode.port.postMessage({ type: "harmonic-resonator", value: values });
   }
 }
@@ -32156,8 +32166,7 @@ for (const input of notchControls) {
   input.addEventListener("input", updateFormantFilter);
   input.addEventListener("change", updateFormantFilter);
 }
-for (const input of [harmonicResonatorRoot, harmonicResonatorDecay,
-  harmonicResonatorBrightness, harmonicResonatorMix]) {
+for (const input of harmonicResonatorControls) {
   input.addEventListener("input", updateHarmonicResonator);
   input.addEventListener("change", updateHarmonicResonator);
 }
@@ -95534,16 +95543,15 @@ async function runRangeRigReview({ id, category, name, first, defaults, displaye
     }
     const metrics = { bytes: effectMemory[id] };
     await checkRigRepeats(review, applied, metrics, id, expected);
-    if (live && id === 46) {
+    if (live) {
       rigSave.open = true;
       const ids = updateRigSave();
       rigSave.open = false;
-      if (ids.join() !== String(id)) throw new Error("Crusher missing in Save rig");
-      const preset = captureRigPreset("Bit Crusher", ids);
+      if (ids.join() !== String(id)) throw new Error(name + " missing in Save rig");
+      const preset = captureRigPreset(name, ids);
       const dryEdit = waitForWorkletState(ackType, 0);
-      enter(bitCrusherBitDepth, "16");
-      enter(bitCrusherRateDivisor, "1");
-      enter(bitCrusherMix, "0");
+      const reset = displayed.split(",");
+      ranges.forEach((control, i) => enter(control, i === ranges.length - 1 ? "0" : reset[i]));
       const end = (await dryEdit).offset + 8192;
       await waitForCapture(review.counts, end);
       await waitForCapture(review.inputCounts, end);
@@ -95555,7 +95563,7 @@ async function runRangeRigReview({ id, category, name, first, defaults, displaye
       if (!result?.accepted || !Number.isInteger(start) || start < 2048 || start % 256 ||
           DEFAULT_PARAMETERS[name].join() !== expected ||
           fields.map(field => field.value).join() !== edits.join())
-        throw new Error("Crusher recall lost settings");
+        throw new Error(name + " recall lost settings");
       await checkFilterRecallAudio(review, start);
     }
     if (live) metrics.bypass = await checkRigLiveBypass(review, id);

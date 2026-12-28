@@ -5,6 +5,7 @@
 #include "tabletfx/effects/filters.hpp"
 #include "tabletfx/effects/five_band_eq.hpp"
 #include "tabletfx/effects/bit_crusher.hpp"
+#include "tabletfx/effects/harmonic_resonator.hpp"
 #include "tabletfx/effects/notch_filter.hpp"
 #include "tabletfx/effects/bass_attack_softener.hpp"
 #include "tabletfx/effects/cabinet_ir.hpp"
@@ -1393,6 +1394,19 @@ struct PresetGraphRuntime::Impl final {
                     !parameter_value(stage, "level_db", 0, -24, 12, am.level_db, error))
                     return nullptr;
                 effect = std::make_unique<effects::AmRingMod>(sample_rate_hz, channels, am);
+            } else if (stage.effect_id == "harmonic-resonator") {
+                HarmonicResonatorParameters p;
+                if (!parameter_value(stage, "root_frequency_hz", 110, 20, 1000, p.root_frequency_hz, error) ||
+                    !parameter_value(stage, "decay_seconds", 1.2, 0.05, 8, p.decay_seconds, error) ||
+                    !parameter_value(stage, "brightness", 0.55, 0, 1, p.brightness, error) ||
+                    !parameter_value(stage, "mix", 0.5, 0, 1, p.mix, error))
+                    return nullptr;
+                auto bank = std::make_unique<HarmonicResonator>(sample_rate_hz, p);
+                if (bank->parameters().root_frequency_hz != p.root_frequency_hz) {
+                    error = "Harmonic resonator root exceeds the supported range at this sample rate";
+                    return nullptr;
+                }
+                effect = std::move(bank);
             } else if (stage.effect_id == "bit-crusher") {
                 float depth, divisor, mix;
                 if (!parameter_value(stage, "bit_depth", 16, 2, 24, depth, error) ||

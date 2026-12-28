@@ -6,6 +6,18 @@ import {
   canApplyPresetProcessOrder,
 } from "./preset_process_order.mjs";
 
+test("harmonic resonator saves root, ring time, brightness and wet mix", () => {
+  const id = "harmonic-resonator";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 44);
+  const defaults = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS[id]).map(([k, v]) => [k, v.defaultValue]));
+  assert.deepEqual(Object.values(defaults), [110, 1.2, 0.55, 0.5]);
+  assert.ok(validNumericStage(id, { root_frequency_hz: 713, decay_seconds: 6.25, brightness: 0.64, mix: 0.72 }));
+  for (const edit of [{ root_frequency_hz: 19 }, { root_frequency_hz: 713.5 }, { root_frequency_hz: 1001 },
+      { decay_seconds: 0.04 }, { decay_seconds: 8.01 }, { decay_seconds: 1.251 },
+      { brightness: 64 }, { brightness: 0.641 }, { mix: 1.01 }])
+    assert.ok(!validNumericStage(id, { ...defaults, ...edit }));
+});
+
 test("crusher saves integer resolution, rate division and normalized wet mix", () => {
   const id = "bit-crusher";
   assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 46);

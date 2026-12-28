@@ -20,6 +20,7 @@
 #include "tabletfx/effects/filters.hpp"
 #include "tabletfx/effects/five_band_eq.hpp"
 #include "tabletfx/effects/bit_crusher.hpp"
+#include "tabletfx/effects/harmonic_resonator.hpp"
 #include "tabletfx/effects/notch_filter.hpp"
 #include "tabletfx/effects/wah.hpp"
 #include "tabletfx/effects/pedal_compressor.hpp"
@@ -370,6 +371,20 @@ void check_external_right(Stage block, Compressor reference) {
 }
 
 void test_drive_presets() {
+    {
+        auto bank = stage("stage.drive", "harmonic-resonator", true, {
+            number("root_frequency_hz", 713), number("decay_seconds", 6.25),
+            number("brightness", 0.64), number("mix", 0.72)});
+        PresetGraphRuntime low_rate;
+        std::string reason;
+        require(low_rate.configure(8000, 2, 128, reason) &&
+                !low_rate.load_initial(document("preset.bank", {bank}), {}, reason) &&
+                reason.find("resonator root") != std::string::npos, "Reject silently retuned resonator");
+    }
+    check_drive_preset(stage("stage.drive", "harmonic-resonator", false, {
+        number("root_frequency_hz", 110), number("decay_seconds", 6.25),
+        number("brightness", 0.64), number("mix", 0.72)}),
+        number("root_frequency_hz", 713), tabletfx::HarmonicResonator(48000, {713, 6.25F, 0.64F, 0.72F}));
     check_drive_preset(stage("stage.drive", "bit-crusher", false, {
         number("bit_depth", 16), number("sample_rate_divisor", 4), number("mix", 0.65)}),
         number("bit_depth", 8), tabletfx::BitCrusher(48000, 2, {8, 4, 0.65F}));
