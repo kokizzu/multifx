@@ -9,6 +9,7 @@
 #include "tabletfx/effects.hpp"
 #include "tabletfx/effects/ten_tap_delay.hpp"
 #include "tabletfx/effects/multi_delay.hpp"
+#include "tabletfx/effects/porta_preamp.hpp"
 #include "tabletfx/effects/vibe.hpp"
 #include "tabletfx/effects/pugilist.hpp"
 #include "tabletfx/effects/de_esser.hpp"
@@ -668,6 +669,15 @@ void test_drive_presets() {
         number("cutoff_hz", 317), tabletfx::HighPassFilter(48000, 2, 317));
     check_drive_preset(stage("stage.drive", "low-pass", false, {number("cutoff_hz", 12000)}),
         number("cutoff_hz", 1357), tabletfx::LowPassFilter(48000, 2, 1357));
+    const auto porta = stage("stage.drive", "porta-preamp", false, {
+        number("gain_1_db", 21.5), number("gain_2_db", 9), number("bass_db", 3.5),
+        number("treble_db", -2), number("level_db", -7.5),
+    });
+    for (const float trim : {-7.5F, -24.0F}) {
+        check_drive_preset(porta, number("level_db", trim),
+                           tabletfx::PortaPreamp(48000, {21.5F, 9, 3.5F, -2, trim}));
+    }
+
     const auto vibe = stage("stage.drive", "vibe", false, {
         number("rate_hz", 4), number("depth", 0.65), number("trem", 0.8), number("stages", 1),
         number("spread", 1), number("level", 0.9), number("rate_mode", 0),

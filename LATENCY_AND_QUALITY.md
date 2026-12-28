@@ -4165,6 +4165,10 @@ browser/native comparisons; and `make windows-cross-build` compiled all 87
 MinGW targets. Listening and physical device checks remain manual. No Line 6 or
 Z.Vex algorithm, settings, or sound parity is claimed.
 
+## Porta Preamp preset recall (UI-14d83)
+
+Chrome/WASM processed stereo Guitar-TECHS DI at 48 kHz in 128-frame blocks. With 21.5/9 dB gains and +3.5/−2 dB shelves, the recalled −24 dB scene and −7.5 dB base matched the two-stage saturation and EQ reference within 2.70 × 10⁻⁸ and 1.98 × 10⁻⁷ maximum sample error after settling. Both handoffs had finite nonzero blocks and bypass matched dry. Over 248 callbacks each the scene averaged 0.30% and the base 0.45% of the block budget (37.5% peak each, coarse timer). The block reported 120 bytes. Native graph switches matched standalone processing without callback allocations. Device latency remains unmeasured.
+
 ## Multi-Delay browser scene recall (UI-14d82c)
 
 Chrome/WASM processed local stereo Guitar-TECHS DI at 48 kHz in 128-frame blocks. All six route transitions had finite nonzero output around the switch, without restarting playback. At 50% Mix, Quad-Tap reproduced hard-panned 75/150 ms echoes and Parallel reproduced 50/100 ms echoes within 5.63 × 10⁻⁹ maximum sample error. Bypass matched dry. Over 272 callbacks each, the block averaged 0.69% for Tap and 0.14% for Parallel (37.5% peak each, timer quantization applies). Reported memory was 1,553,176 bytes. Physical round-trip latency remains unmeasured.

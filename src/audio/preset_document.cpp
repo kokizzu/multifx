@@ -1238,6 +1238,7 @@ bool is_numeric_stage(std::string_view id) {
            id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive" ||
            id == "three-band-parametric-eq" || id == "am-ring-mod" ||
            id == "auto-swell" ||
+           id == "porta-preamp" ||
            id == "multi-delay" || id == "vibe" ||
            id == "dual-engine-distortion" ||
            id == "de-esser" ||
@@ -1396,6 +1397,16 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
                 !control(line + "_comb_feedback", -100, 100, 1))
                 return fail(error, "invalid Multi-Delay line");
         }
+        return true;
+    }
+    if (id == "porta-preamp") {
+        if (count != 5U ||
+            !control("gain_1_db", -12, 24, 0.5) ||
+            !control("gain_2_db", -12, 24, 0.5) ||
+            !control("bass_db", -12, 12, 0.5) ||
+            !control("treble_db", -12, 12, 0.5) ||
+            !control("level_db", -24, 12, 0.5))
+            return fail(error, "invalid Porta Preamp settings");
         return true;
     }
     if (id == "vibe") {

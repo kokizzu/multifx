@@ -14851,6 +14851,10 @@ function commitBrowserPresetState(state) {
     }
     updateMultiDelayOptions(false);
   }
+  if (numeric.portaPreamp) {
+    portaPreampControls.forEach((control, i) => { control.value = String(numeric.portaPreamp[i]); });
+    updatePortaPreampOptions(false);
+  }
   if (numeric.vibe) {
     vibeControls.forEach((control, i) => {
       const value = numeric.vibe[i];
@@ -19908,7 +19912,7 @@ function updatePortaPreampOptions(event) {
     const output = control.parentElement.querySelector("output");
     if (output) output.value = `${values[index].toFixed(1)} dB`;
   }
-  if (workletNode && (changed || !event)) {
+  if (event !== false && workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "porta-preamp", value: values });
   }
 }
@@ -84185,7 +84189,43 @@ async function runPortaRigReview() {
     if (live) {
       review.node.port.removeEventListener("message", count);
       if (edits !== 5 || !(effectMemory[73] > 0)) throw new Error("Invalid edit count or memory.");
-      const { offset } = await applied;
+    }
+    rigSave.open = true;
+    const ids = updateRigSave();
+    rigSave.open = false;
+    if (ids.join() !== "73") throw new Error("Missing Porta Preamp in Save rig.");
+    const preset = captureRigPreset("Porta Preamp", ids);
+    preset.scenes.push({ id: "scene.trim", name: "Lower output", overrides: [{
+      stage_id: preset.stages[0].id, enabled: true,
+      parameters: [{ id: "level_db", type: "number", value: -24 }],
+    }] });
+    portaPreampControls.forEach((c, i) => enter(c, defaults.split(",")[i]));
+    stageBrowserPresetDocument(parseBrowserPresetDocument(JSON.stringify(preset)), "", true);
+    for (const scene of ["scene.trim", ""]) {
+      browserPresetScene.value = scene;
+      const result = await applyBrowserPresetSelection();
+      const target = scene ? "21.5,9,3.5,-2,-24" : expected;
+      if (!result?.accepted || fields.map(f => f.value).join() !== target ||
+          DEFAULT_PARAMETERS.portaPreamp.join() !== target ||
+          !hint.textContent.includes(scene ? "+6.5 dB" : "+23 dB") ||
+          hint.textContent.includes("Compare volume") !== !scene ||
+          rigEditor.scrollWidth > rigEditor.clientWidth + 1)
+        throw new Error("Porta recall failed: " + browserPresetStatus.textContent);
+      if (!live) {
+        if (params.has("trim")) break;
+        continue;
+      }
+      const offset = result.captureSampleCount;
+      if (!Number.isInteger(offset)) throw new Error("Missing Porta capture offset.");
+      const start = Atomics.load(stats, 0);
+      await waitForCapture(review.counts, offset + 64000);
+      await waitForCapture(review.inputCounts, offset + 64000);
+      const load = readLoadWindow(start);
+      for (let i = offset - 2048; i < offset + 2048; i += 256) {
+        let energy = 0;
+        for (let j = i; j < i + 256; j++) energy += samples[j] ** 2;
+        if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Invalid Porta handoff.");
+      }
       const rate = audioContext.sampleRate;
       const gain = db => 10 ** (db / 20);
       const alpha = hz => -Math.expm1(-2 * Math.PI * hz / rate);
@@ -84193,21 +84233,25 @@ async function runPortaRigReview() {
       let error = 0, first = 0, second = 0;
       for (const channel of [0, 1]) {
         let bass = 0, treble = 0;
-        for (let i = offset + channel; i < offset + 96000; i += 2) {
+        for (let i = offset + channel; i < offset + 64000; i += 2) {
           const a = dry[i] * gain(21.5);
           const b = clip(a) * gain(9);
           const driven = clip(b);
           bass += alpha(220) * (driven - bass);
           treble += alpha(3000) * (driven - treble);
-          if (i < offset + 4096) continue;
+          if (i < offset + 12288) continue;
           if (Math.abs(a) > 0.5) first++;
           if (Math.abs(b) > 0.5) second++;
           const shaped = driven + bass * (gain(3.5) - 1) + (driven - treble) * (gain(-2) - 1);
-          error = Math.max(error, Math.abs(samples[i] - shaped * gain(-7.5)));
+          error = Math.max(error, Math.abs(samples[i] - shaped * gain(scene ? -24 : -7.5)));
         }
       }
       if (!(first > 100 && second > first && error < 1e-5)) throw new Error("Porta stages " + JSON.stringify({ error, first, second }));
-      Object.assign(metrics, { edits, first, second, error, rate, bytes: effectMemory[73], bypass: await checkRigLiveBypass(review, 73) });
+      metrics[scene ? "trim" : "base"] = { error, first, second, rate, bytes: effectMemory[73],
+        callbacks: load.count, averagePercent: load.sums[73] / load.count, peakPercent: load.peaks[73] };
+    }
+    if (live) {
+      metrics.bypass = await checkRigLiveBypass(review, 73);
     } else if (params.has("default")) {
       portaPreampControls.forEach((c, i) => enter(c, defaults.split(",")[i]));
     } else if (params.has("flat")) {

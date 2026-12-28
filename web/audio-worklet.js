@@ -4585,6 +4585,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         if (numeric.enhancer) this.configureEnhancer(numeric.enhancer);
         if (numeric.multiDelay)
           configureMultiDelay(this.module, this.chain, multiDelaySettings(stageParameters["multi-delay"]));
+        if (numeric.portaPreamp) this.module._tf_chain_set_porta_preamp(this.chain, ...numeric.portaPreamp);
         if (numeric.vibe) this.module._tf_chain_set_vibe(this.chain, ...numeric.vibe);
         if (numeric.dualEngineDistortion)
           this.module._tf_chain_set_dual_engine_distortion(this.chain, ...numeric.dualEngineDistortion);

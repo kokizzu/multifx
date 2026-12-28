@@ -6,6 +6,19 @@ import {
   canApplyPresetProcessOrder, numericStageControls,
 } from "./preset_process_order.mjs";
 
+test("Porta Preamp recalls both gain stages and half-dB controls", () => {
+  const id = "porta-preamp";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 73);
+  const base = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS[id]).map(([k, v]) => [k, v.defaultValue]));
+  assert.deepEqual(numericStageControls({ [id]: base }).portaPreamp, [6, 3, 0, 0, 0]);
+  const settings = { gain_1_db: 21.5, gain_2_db: 9, bass_db: 3.5, treble_db: -2, level_db: -7.5 };
+  assert.ok(validNumericStage(id, settings));
+  assert.deepEqual(numericStageControls({ [id]: settings }).portaPreamp, [21.5, 9, 3.5, -2, -7.5]);
+  for (const edit of [{ gain_1_db: 24.5 }, { gain_2_db: -12.5 }, { bass_db: 3.25 },
+    { treble_db: 12.5 }, { level_db: -24.5 }])
+    assert.equal(validNumericStage(id, { ...base, ...edit }), false);
+});
+
 test("Multi-Delay keeps four lines and checks master feedback after merging scenes", () => {
   const id = "multi-delay";
   const schema = NUMERIC_SCHEMAS[id];

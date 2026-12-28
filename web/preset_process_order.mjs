@@ -28,6 +28,7 @@ export const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
   "bass-graphic-eq": 26,
   "vibe": 71,
   "multi-delay": 72,
+  "porta-preamp": 73,
   "dual-engine-distortion": 70,
   "de-esser": 69,
   "megatap-delay": 68,
@@ -95,6 +96,7 @@ export const NUMERIC_KEYS = Object.freeze({
   "bass-graphic-eq": "bassGraphicEQ",
   "vibe": "vibe",
   "multi-delay": "multiDelay",
+  "porta-preamp": "portaPreamp",
   "dual-engine-distortion": "dualEngineDistortion",
   "de-esser": "deEsser",
   "megatap-delay": "megatapDelay",
@@ -241,6 +243,13 @@ function multiDelaySchema() {
 
 export const NUMERIC_SCHEMAS = Object.freeze({
   "multi-delay": multiDelaySchema(),
+  "porta-preamp": {
+    gain_1_db: { ...numeric(-12, 24, 6), step: 0.5 },
+    gain_2_db: { ...numeric(-12, 24, 3), step: 0.5 },
+    bass_db: { ...numeric(-12, 12, 0), step: 0.5 },
+    treble_db: { ...numeric(-12, 12, 0), step: 0.5 },
+    level_db: { ...numeric(-24, 12, 0), step: 0.5 },
+  },
   "vibe": {
     rate_hz: { ...numeric(0.1, 10, 1.5), step: 0.1 },
     depth: { ...numeric(0, 1, 0.7), step: 0.01 },
@@ -943,7 +952,7 @@ export function validNumericStage(id, values) {
   if (!Object.hasOwn(NUMERIC_SCHEMAS, id) || !values ||
       typeof values !== "object" || Array.isArray(values)) return false;
   const schema = NUMERIC_SCHEMAS[id];
-  if (["phaser", "tremolo", "wah", "vibe", "multi-delay", "dual-engine-distortion", "de-esser", "megatap-delay", "auto-pan", "ten-tap-delay", "shuffling-looper", "auto-swell-delay", "harmonic-tremolo", "resonant-delay", "enhancer", "phrase-looper", "convolution-reverb", "shimmer-reverb", "feedback-generator", "pitch-feedback-delay", "grain-delay", "note-generator", "pitch-arpeggiator", "diatonic-harmonizer", "four-band-resonator", "triple-double-chorus", "dimension-chorus", "formant-filter", "sweep-delay", "filtered-delay", "modulated-delay", "ducking-delay", "reverse-delay", "step-filter", "rhythmic-slicer", "ring-mod", "rotary-speaker", "harmonic-resonator", "bit-crusher", "notch-filter", "five-band-parametric-eq", "bass-graphic-eq", "high-pass", "low-pass", "auto-swell", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor"].includes(id)) {
+  if (["phaser", "tremolo", "wah", "vibe", "multi-delay", "porta-preamp", "dual-engine-distortion", "de-esser", "megatap-delay", "auto-pan", "ten-tap-delay", "shuffling-looper", "auto-swell-delay", "harmonic-tremolo", "resonant-delay", "enhancer", "phrase-looper", "convolution-reverb", "shimmer-reverb", "feedback-generator", "pitch-feedback-delay", "grain-delay", "note-generator", "pitch-arpeggiator", "diatonic-harmonizer", "four-band-resonator", "triple-double-chorus", "dimension-chorus", "formant-filter", "sweep-delay", "filtered-delay", "modulated-delay", "ducking-delay", "reverse-delay", "step-filter", "rhythmic-slicer", "ring-mod", "rotary-speaker", "harmonic-resonator", "bit-crusher", "notch-filter", "five-band-parametric-eq", "bass-graphic-eq", "high-pass", "low-pass", "auto-swell", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor"].includes(id)) {
     for (const [key, spec] of Object.entries(schema)) {
       if (!Number.isFinite(values[key])) return false;
       const ticks = (values[key] - spec.minimum) / spec.step;

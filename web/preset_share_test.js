@@ -501,7 +501,12 @@ function extendedRig() {
     parameters: Object.entries(NUMERIC_SCHEMAS["multi-delay"])
       .map(([id, spec]) => ({ id, type: "number", value: spec.defaultValue })),
   };
-  rig.stages = [swell, shuffle, tenTap, pan, mega, deEsser, dual, vibe, multi];
+  const porta = {
+    id: "stage.porta", effect_id: "porta-preamp", effect_version: 1, enabled: true,
+    parameters: Object.entries({ gain_1_db: 21.5, gain_2_db: 9, bass_db: 3.5, treble_db: -2, level_db: -7.5 })
+      .map(([id, value]) => ({ id, type: "number", value })),
+  };
+  rig.stages = [swell, shuffle, tenTap, pan, mega, deEsser, dual, vibe, multi, porta];
   rig.scenes[0].overrides = [
     { stage_id: swell.id, enabled: true, parameters: [{ id: "dry", type: "number", value: 1 }] },
     { stage_id: tenTap.id, enabled: true, parameters: [{ id: "tap_count", type: "number", value: 10 }] },
@@ -516,6 +521,7 @@ function extendedRig() {
     { stage_id: multi.id, enabled: true, parameters: multi.parameters.map(p =>
       p.id === "topology" ? { ...p, value: 5 } :
       p.id === "diffusor_master_feedback" ? { ...p, value: 180 } : p) },
+    { stage_id: porta.id, enabled: true, parameters: [{ id: "level_db", type: "number", value: -24 }] },
   ];
   return rig;
 }
@@ -947,6 +953,8 @@ async function run() {
     const extended = parsePortablePresetShare(buildPortablePresetShare(extendedRig()).text);
     assert(extended.stages[1].parameters.find(p => p.id === "interval1_semitones").value === -7 &&
       extended.scenes[0].overrides[2].parameters[0].value === 0, "Lost shuffle pitch or muted scene");
+    assert(extended.stages[9].parameters.find(p => p.id === "gain_1_db").value === 21.5 &&
+      extended.scenes[0].overrides[9].parameters[0].value === -24, "Lost Porta trim or level scene");
     const multiOverride = extended.scenes[0].overrides[8].parameters;
     assert(extended.stages[8].parameters.length === 128 && multiOverride.length === 128 &&
       multiOverride.find(p => p.id === "diffusor_master_feedback").value === 180,

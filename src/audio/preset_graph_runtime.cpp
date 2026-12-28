@@ -5,6 +5,7 @@
 #include "tabletfx/effects/shuffling_looper.hpp"
 #include "tabletfx/effects/ten_tap_delay.hpp"
 #include "tabletfx/effects/multi_delay.hpp"
+#include "tabletfx/effects/porta_preamp.hpp"
 #include "tabletfx/effects/vibe.hpp"
 #include "tabletfx/effects/pugilist.hpp"
 #include "tabletfx/effects/de_esser.hpp"
@@ -1558,6 +1559,15 @@ struct PresetGraphRuntime::Impl final {
                 if (stage.enabled && p.mix + (p.global_mix_enabled ? p.global_mix_offset : 0.0F) > 0)
                     graph->enabled_delay_tail_lead_frames += multi_delay_lead(*delay, sample_rate_hz);
                 effect = std::move(delay);
+            } else if (stage.effect_id == "porta-preamp") {
+                PortaPreampParameters p;
+                if (!parameter_value(stage, "gain_1_db", 6, -12, 24, p.gain_1_db, error) ||
+                    !parameter_value(stage, "gain_2_db", 3, -12, 24, p.gain_2_db, error) ||
+                    !parameter_value(stage, "bass_db", 0, -12, 12, p.bass_db, error) ||
+                    !parameter_value(stage, "treble_db", 0, -12, 12, p.treble_db, error) ||
+                    !parameter_value(stage, "level_db", 0, -24, 12, p.level_db, error))
+                    return nullptr;
+                effect = std::make_unique<PortaPreamp>(sample_rate_hz, p);
             } else if (stage.effect_id == "vibe") {
                 VibeParameters p;
                 float stage_count, mode, division;
