@@ -261,6 +261,10 @@ web-test-rig-drag: web-js-check
 web-test-rig-move: web-js-check
 	$(PYTHON) scripts/web.py test-rig-move
 
+.PHONY: web-test-rig-capture
+web-test-rig-capture: web-js-check
+	$(PYTHON) scripts/web.py test-rig-capture
+
 .PHONY: web-test-rig-saved
 web-test-rig-saved: web-js-check
 	$(PYTHON) scripts/web.py test-rig-saved

@@ -334,6 +334,17 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .effect-scene-controls output { min-width: 0; padding: 0 4px 12px; color: #8fe2cb; font-size: 0.72rem; line-height: 1.4; }
 .rig-shortcuts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: .8rem; }
 .rig-shortcuts a { display: inline-flex; min-height: 44px; align-items: center; }
+#rig-save { border-top: 1px solid #334252; margin-top: 12px; scroll-margin-top: 68px; font-size: .88rem; }
+#rig-save summary { padding: 14px 0; color: #86e4cb; cursor: pointer; font-weight: 700; }
+#rig-save p { margin: 0 0 12px; line-height: 1.45; overflow-wrap: anywhere; }
+#rig-save-warning { color: #ffcd88; }
+#rig-save > label:not([hidden]) { display: flex; align-items: center; min-height: 44px; gap: 8px; }
+#rig-save-accept { width: 20px; height: 20px; flex: none; }
+.rig-save-actions { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+.rig-save-actions label { display: grid; gap: 6px; flex: 1 1 220px; min-width: 0; }
+#rig-save-name { min-width: 0; min-height: 44px; padding: 0 10px; background: #111821; color: inherit; border: 1px solid #45566b; border-radius: 8px; font: inherit; }
+#rig-save-button { min-height: 44px; height: auto; padding-block: 10px; }
+#rig-save-status { display: block; margin-top: 8px; overflow-wrap: anywhere; }
 .performance-heading, #perform-safety { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .performance-heading { margin-bottom: 14px; }
 .scene-bank .performance-heading h3 { margin: 0; }

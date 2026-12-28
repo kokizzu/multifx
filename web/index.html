@@ -333,6 +333,24 @@
           </div>
         </div>
         <div id="active-rig-effects" class="active-rig-list" role="group" aria-label="Enabled effect blocks" data-locale-aria-label="rig.active.list"></div>
+        <details id="rig-save">
+          <summary data-locale-key="rig.capture.title">Save current rig</summary>
+          <p class="hint" data-locale-key="rig.capture.help">Includes enabled supported stages and output DSP. Host controls, bypassed blocks, NAM, custom IRs, delay sync, scenes and assignments stay out. Your loaded copy stays open.</p>
+          <strong data-locale-key="rig.capture.included">Included in signal order</strong>
+          <p id="rig-save-included"></p>
+          <div id="rig-save-warning" hidden>
+            <strong data-locale-key="rig.capture.excluded">Left out of this preset</strong>
+            <p id="rig-save-excluded"></p>
+          </div>
+          <label hidden><input type="checkbox" id="rig-save-accept"> <span data-locale-key="rig.capture.accept">Save without these items</span></label>
+          <div class="rig-save-actions">
+            <label><span data-locale-key="rig.capture.name">New preset name</span>
+              <input type="text" id="rig-save-name" maxlength="80" autocomplete="off">
+            </label>
+            <button type="button" class="button button-primary" id="rig-save-button" disabled data-locale-key="rig.capture.save">Save new rig preset</button>
+          </div>
+          <output role="status" id="rig-save-status"></output>
+        </details>
         <div id="rig-editor" hidden>
           <div class="rig-editor-actions">
             <button id="rig-editor-close" class="button" type="button" data-locale-key="rig.active.back">Back to rig</button>

@@ -1265,6 +1265,12 @@ function awaitMidiPresetApply(presetId) {
   });
 }
 
+let storeRig;
+export async function saveRigPreset(preset) {
+  if (!await presetLibraryReady || !storeRig) throw new Error("Local library unavailable.");
+  return storeRig(preset);
+}
+
 export async function initializePresetLibrary() {
   const nameInput = document.querySelector("#preset-library-name");
   const saveButton = document.querySelector("#preset-library-save");
@@ -1771,6 +1777,20 @@ export async function initializePresetLibrary() {
       updateNamAssignmentControls();
     }
   });
+
+  storeRig = async preset => {
+    if (!validLocalName(preset.name) || !supportedLoadedPreset(preset) ||
+        canonicalRecordSize(preset.name, preset, []) > MAX_PRESET_BYTES)
+      throw new Error("Invalid local rig preset.");
+    const id = randomId();
+    await addRecord(database, {
+      id, name: preset.name, preset: { ...preset, id }, updatedAt: Date.now(), namAssets: [],
+    });
+    await renderRecords();
+    presetSelect.value = id;
+    presetSelect.dispatchEvent(new Event("change"));
+    return id;
+  };
 
   const saveFeedback = document.getElementById("preset-save-feedback");
   const saveError = message => {

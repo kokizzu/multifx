@@ -13604,7 +13604,7 @@ const browserPresetCabinetFirEdits = new Map();
 let browserPresetActiveControllers = [];
 const browserPresetControllerTransientValues = new Map();
 
-function browserPresetEditableSnapshot() {
+function browserPresetEditableSnapshot(includeLiveControllers = false) {
   const scene = captureCurrentEffectScene("Browser preset edit");
   const enabledByEffect = {};
   for (const [effectId, index] of Object.entries(BROWSER_PRESET_EFFECT_INDEX)) {
@@ -13670,6 +13670,7 @@ function browserPresetEditableSnapshot() {
       scene.parameters[PICK_BURST_SCENE_EFFECT_ID],
   };
   for (const [effectId, transient] of browserPresetControllerTransientValues) {
+    if (includeLiveControllers) break;
     const current = parametersByEffect[effectId]?.gain_db;
     const savedBase = browserPresetAppliedBaseline?.parametersByEffect?.[effectId]?.gain_db;
     if (Number.isFinite(savedBase) && Number.isFinite(current) &&
@@ -15401,6 +15402,7 @@ async function recallSceneSlot(index, fromSwitch = false) {
       "scene.status.loadFailed", { error: String(error.message || error) });
   } finally {
     sceneRecallBusy = false;
+    updateRigSave();
     sceneSwitches.removeAttribute("aria-busy");
   }
 }
@@ -17243,7 +17245,108 @@ window.addEventListener("keydown", event => {
   }
 });
 
+const rigSave = document.getElementById("rig-save");
+const rigSaveButton = document.getElementById("rig-save-button");
+const rigSaveAccept = document.getElementById("rig-save-accept");
+const rigSaveStatus = document.getElementById("rig-save-status");
+const rigPresetIds = new Map(Object.entries(BROWSER_PRESET_EFFECT_INDEX).map(([id, index]) => [index, id]));
+let savingRig = false;
+let rigSaveSignature = "";
+
+function captureRigPreset(name, indices) {
+  const { parametersByEffect, outputDsp } = browserPresetEditableSnapshot(true);
+  const stages = indices.map(index => {
+    const effect = rigPresetIds.get(index);
+    const values = { ...parametersByEffect[effect] };
+    if (effect === "delay") {
+      delete values.tempo_sync;
+      delete values.bpm;
+      delete values.division;
+    }
+    if (effect === "three-band-drive") delete values.custom_cabinet_ir_enabled;
+    return {
+      id: "stage." + effect, effect_id: effect, enabled: true,
+      effect_version: ["mono-guitar-synth", "multiband-compressor", "delay"].includes(effect) ? 2 : 1,
+      parameters: Object.entries(values).map(([id, value]) => ({
+        id, value, type: typeof value === "string" ? "choice" : typeof value,
+      })),
+    };
+  });
+  return parseBrowserPresetDocument(JSON.stringify({
+    format: "multifx.preset", schema_version: 12, id: "rig.capture", name, revision: 1,
+    routing: { mode: "serial", input_layout: "stereo", output_layout: "stereo" },
+    tempo: { bpm: Number(projectTempoBpm.value), sync: false },
+    quality: { profile: "balanced", oversampling: 1 },
+    stages, output_dsp: outputDsp, assets: [], scenes: [], controllers: [],
+  }));
+}
+
+function updateRigSave() {
+  if (!rigSave.open) return [];
+  const enabled = enabledEffects();
+  const active = rigSignalOrder.filter(id => enabled[id] && !BROWSER_PRESET_HOST_CONTROL_INDICES.has(id));
+  const included = active.filter(id => rigPresetIds.has(id));
+  const title = id => effectsList.querySelector('[data-effect="' + id + '"]')
+    .closest(".effect-row").querySelector(".effect-name").textContent.trim();
+  const excluded = active.filter(id => !rigPresetIds.has(id)).map(title);
+  namSlotStates.forEach((slot, i) => {
+    if (slot.desiredEnabled) excluded.push("NAM " + (i + 1));
+  });
+  if (included.includes(BROWSER_PRESET_EFFECT_INDEX.delay)) {
+    if (DEFAULT_PARAMETERS.delayTempo?.[0]) excluded.push(appLocaleCatalog.get("rig.capture.sync"));
+    if (DEFAULT_PARAMETERS.delayRepeatFilters?.[0] || DEFAULT_PARAMETERS.delayGlobalMix?.[0])
+      excluded.push(appLocaleCatalog.get("rig.capture.extras"));
+  }
+  if (included.includes(BROWSER_PRESET_EFFECT_INDEX["three-band-drive"]) && threeBandDriveCabinetIREnabled)
+    excluded.push("Three-Band Drive · IR");
+  const signature = JSON.stringify([active, excluded]);
+  if (signature !== rigSaveSignature) {
+    rigSaveSignature = signature;
+    rigSaveAccept.checked = false;
+    setUnlocalizedStatus(rigSaveStatus, "");
+  }
+  document.getElementById("rig-save-included").textContent = included.length
+    ? included.map(title).join(" → ") : appLocaleCatalog.get("rig.capture.empty");
+  document.getElementById("rig-save-excluded").textContent = excluded.join(", ");
+  document.getElementById("rig-save-warning").hidden = !excluded.length;
+  rigSaveAccept.parentElement.hidden = !excluded.length || !included.length;
+  const busy = rigChangeBusy || Boolean(rigChangePreview) || sceneRecallBusy;
+  if (busy) setLocalizedStatus(rigSaveStatus, appLocaleCatalog, "rig.capture.busy");
+  else if (rigSaveStatus.dataset.localeMessageKey === "rig.capture.busy")
+    setUnlocalizedStatus(rigSaveStatus, "");
+  rigSaveButton.disabled = savingRig || busy || !included.length ||
+    (excluded.length > 0 && !rigSaveAccept.checked);
+  return included;
+}
+
+rigSave.addEventListener("toggle", updateRigSave);
+rigSaveAccept.addEventListener("change", updateRigSave);
+rigSaveButton.addEventListener("click", async () => {
+  const indices = updateRigSave();
+  if (rigSaveButton.disabled) return;
+  const name = document.getElementById("rig-save-name").value.trim();
+  if (!name) {
+    setLocalizedStatus(rigSaveStatus, appLocaleCatalog, "rig.capture.invalid");
+    return;
+  }
+  savingRig = true;
+  rigSaveButton.disabled = true;
+  try {
+    const preset = captureRigPreset(name, indices);
+    setLocalizedStatus(rigSaveStatus, appLocaleCatalog, "rig.capture.wait");
+    const { saveRigPreset } = await import("./preset_library.js");
+    await saveRigPreset(preset);
+    setLocalizedStatus(rigSaveStatus, appLocaleCatalog, "rig.capture.saved", { name });
+  } catch (error) {
+    setLocalizedStatus(rigSaveStatus, appLocaleCatalog, "rig.capture.error", { error: error.message });
+  } finally {
+    savingRig = false;
+    updateRigSave();
+  }
+});
+
 function renderActiveRigOverview() {
+  updateRigSave();
   clearRigDrag();
   if (!activeRigCount || !activeRigEffects) return;
   outputGain.disabled = !outputLevelBlock.checked;
@@ -21183,6 +21286,7 @@ async function requestNamModelEnabled(enabled, slotIndex = 0) {
     "nam-model-enable", { slotIndex, enabled: Boolean(enabled) },
   );
   slot.desiredEnabled = Boolean(result.enabled);
+  updateRigSave();
   slot.memoryBytes = Number(result.slotMemoryBytes) || slot.memoryBytes;
   chainMemoryBytes = Number(result.chainMemoryBytes) || chainMemoryBytes;
   wasmMemoryBytes = Number(result.wasmMemoryBytes) || wasmMemoryBytes;
@@ -21335,6 +21439,7 @@ async function loadNamModelFile(file, slotIndex = 0) {
   );
   slot.file = file;
   slot.desiredEnabled = false;
+  updateRigSave();
   slot.fileHash = fileHash;
   slot.memoryBytes = Number(result.slotMemoryBytes) || Number(result.modelMemoryBytes) || 0;
   controls.enabled.checked = false;
@@ -28756,6 +28861,7 @@ function updateDelay(keepPreset = false) {
   DEFAULT_PARAMETERS.delayGlobalMix = [globalMixEnabled ? 1 : 0, globalMixOffset];
   DEFAULT_PARAMETERS.delayTrailsOnBypass = trailsOnBypass;
   DEFAULT_PARAMETERS.delayTempo = [tempoSync ? 1 : 0, bpm, division];
+  updateRigSave();
   delayMsValue.value = `${delayMsNumber.toFixed(0)} ms`;
   delayBpmValue.value = `${bpm.toFixed(0)} BPM`;
   delayFeedbackValue.value = `${Math.round(feedback * 100)}%`;
@@ -88974,6 +89080,98 @@ async function runSavedRigReview() {
   }
 }
 
+async function runCaptureRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const panel = document.getElementById("rig-save");
+    if (!panel) throw new Error("No current rig save path without an imported preset");
+    const save = document.getElementById("rig-save-button");
+    const status = document.getElementById("rig-save-status");
+    const name = document.getElementById("rig-save-name");
+    const check = document.getElementById("rig-save-accept");
+    const toggle = id => effectsList.querySelector('[data-effect="' + id + '"]').click();
+    toggle(9);
+    setCleanBoostUi(8);
+    activeRigEffects.querySelector('[data-focus-effect="9"]').click();
+    rigEarlier.click();
+    await rigChangeTask;
+    document.getElementById("rig-editor-close").click();
+    toggle(10);
+    const opened = new Promise(resolve => panel.addEventListener("toggle", resolve, { once: true }));
+    panel.querySelector("summary").click();
+    await opened;
+    name.value = "Boost first";
+    if (!save.disabled || !panel.textContent.toLowerCase().includes("transparent overdrive"))
+      throw new Error("Missing omitted block warning " + panel.textContent.slice(-260));
+    check.click();
+    toggle(10);
+    toggle(10);
+    if (check.checked || !save.disabled) throw new Error("Stale partial save approval");
+    check.click();
+    const review = await startRigAudioReview();
+    if (review.live) {
+      if (!check.checked) check.click();
+      save.click();
+      const deadline = performance.now() + 4000;
+      while (save.disabled && performance.now() < deadline)
+        await new Promise(resolve => setTimeout(resolve, 15));
+      const id = document.getElementById("preset-library-select").value;
+      if (!id || browserPresetDocument || activeSource !== review.source || workletNode !== review.node)
+        throw new Error("Unexpected save result " + status.textContent);
+      const read = request => new Promise((resolve, reject) => {
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const db = await read(indexedDB.open("multifx-browser-preset-library"));
+      try {
+        const record = await read(db.transaction("presets").objectStore("presets").get(id));
+        const preset = parseBrowserPresetDocument(JSON.stringify(record.preset));
+        const state = resolveBrowserPresetState(preset, "", enabledEffects());
+        if (preset.name !== name.value || state.stageOrder.join() !== "9,6" ||
+            state.stageParameters["clean-boost"].gain_db !== 8 || state.enabled[10])
+          throw new Error("Saved rig lost order, gain or exclusion");
+      } finally {
+        db.close();
+      }
+      await stopBrowserSmokePlaybackAndWait();
+      toggle(10);
+      if (!check.parentElement.hidden || save.disabled) throw new Error("Obsolete omission notice");
+      const all = Object.values(BROWSER_PRESET_EFFECT_INDEX);
+      const complete = captureRigPreset("All", all);
+      const resolved = resolveBrowserPresetState(complete, "", enabledEffects());
+      if (complete.stages.length !== all.length || resolved.stageOrder.join() !== all.join())
+        throw new Error("Missing supported stage");
+      toggle(9);
+      toggle(6);
+      if (!save.disabled) throw new Error("Empty capture permitted");
+      toggle(21);
+      delayMode.value = "tempo";
+      delayMode.dispatchEvent(new Event("change", { bubbles: true }));
+      if (!save.disabled || !panel.textContent.includes("Delay sync"))
+        throw new Error("Delay sync omission not disclosed");
+      const staged = rigOrderReviewPreset();
+      stageBrowserPresetDocument(staged, "", true);
+      const first = id;
+      name.value = "Delay only";
+      check.click();
+      save.click();
+      const end = performance.now() + 3000;
+      while (savingRig && performance.now() < end)
+        await new Promise(resolve => setTimeout(resolve, 15));
+      const current = document.getElementById("preset-library-select").value;
+      if (!current || current === first || browserPresetDocument !== staged ||
+          document.getElementById("preset-library-name").value !== staged.name)
+        throw new Error("Rig save failed or replaced the separate loaded preset");
+    }
+    testResult.textContent = JSON.stringify({ live: review.live, supported: Object.keys(BROWSER_PRESET_EFFECT_INDEX).length });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -94863,6 +95061,8 @@ if (selftestMode === "practice-position") {
   void runDragRigReview();
 } else if (selftestMode === "rig-move") {
   void runMoveRigReview();
+} else if (selftestMode === "rig-capture") {
+  void runCaptureRigReview();
 } else if (selftestMode === "rig-saved") {
   void runSavedRigReview();
 } else if (selftestMode === "rig-recovery") {
