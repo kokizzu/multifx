@@ -1237,6 +1237,7 @@ bool is_numeric_stage(std::string_view id) {
            id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive" ||
            id == "three-band-parametric-eq" || id == "am-ring-mod" ||
            id == "auto-swell" ||
+           id == "diatonic-harmonizer" ||
            id == "four-band-resonator" ||
            id == "triple-double-chorus" ||
            id == "dimension-chorus" ||
@@ -1284,6 +1285,35 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
         }
         return false;
     };
+    if (id == "diatonic-harmonizer") {
+        if (count != 18U ||
+            !control("mix", 0, 1, 0.01) ||
+            !control("pitch_interval", -7, 14, 1) ||
+            !control("key", 0, 11, 1) ||
+            !control("scale", 0, 13, 1) ||
+            !control("tone_hz", 500, 12000, 10) ||
+            !control("delay_ms", 0, 600, 1) ||
+            !control("feedback", 0, 0.85, 0.01) ||
+            !control("tap_division", 0, 8, 1) ||
+            !control("tempo_bpm", 30, 300, 1) ||
+            !control("note_count", 4, 8, 1))
+            return fail(error, "invalid diatonic controls");
+        const auto value = [&](std::string_view key) {
+            for (const auto& p : stage.parameters)
+                if (p.id == key) return std::get<double>(p.value);
+            return 0.0;
+        };
+        const auto notes = value("note_count");
+        double previous = -1;
+        for (unsigned i = 1; i <= 8; ++i) {
+            const auto key = "note_" + std::to_string(i);
+            if (!control(key, 0, 11, 1) ||
+                (i <= notes ? value(key) <= previous : value(key) != 0))
+                return fail(error, "invalid diatonic custom scale");
+            previous = value(key);
+        }
+        return true;
+    }
     if (id == "four-band-resonator") {
         if (count != 40U ||
             !control("mode", 0, 1, 1) ||

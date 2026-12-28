@@ -2,6 +2,7 @@
 
 #include "tabletfx/audio/input_calibration_profile.hpp"
 #include "tabletfx/effects.hpp"
+#include "tabletfx/effects/diatonic_harmonizer.hpp"
 #include "tabletfx/effects/four_band_resonator.hpp"
 #include "tabletfx/effects/triple_double_chorus.hpp"
 #include "tabletfx/effects/dimension_chorus.hpp"
@@ -1418,6 +1419,35 @@ struct PresetGraphRuntime::Impl final {
                     !parameter_value(stage, "level_db", 0, -24, 12, am.level_db, error))
                     return nullptr;
                 effect = std::make_unique<effects::AmRingMod>(sample_rate_hz, channels, am);
+            } else if (stage.effect_id == "diatonic-harmonizer") {
+                effects::DiatonicHarmonizerConfig p;
+                float pitch_interval, key, scale, tap_division, note_count;
+                if (!parameter_value(stage, "mix", 0.35, 0, 1, p.mix, error) ||
+                    !parameter_value(stage, "pitch_interval", 2, -7, 14, pitch_interval, error) ||
+                    !parameter_value(stage, "key", 0, 0, 11, key, error) ||
+                    !parameter_value(stage, "scale", 0, 0, 13, scale, error) ||
+                    !parameter_value(stage, "tone_hz", 8000, 500, 12000, p.tone_hz, error) ||
+                    !parameter_value(stage, "delay_ms", 0, 0, 600, p.delay_ms, error) ||
+                    !parameter_value(stage, "feedback", 0.2, 0, 0.85, p.feedback, error) ||
+                    !parameter_value(stage, "tap_division", 0, 0, 8, tap_division, error) ||
+                    !parameter_value(stage, "tempo_bpm", 120, 30, 300, p.tempo_bpm, error) ||
+                    !parameter_value(stage, "note_count", 7, 4, 8, note_count, error))
+                    return nullptr;
+                p.pitch_interval = static_cast<int>(pitch_interval);
+                p.key = static_cast<int>(key);
+                p.scale = static_cast<effects::DiatonicScale>(static_cast<unsigned>(scale));
+                p.tap_division = static_cast<effects::TapDivision>(static_cast<unsigned>(tap_division));
+                p.custom_scale_note_count = static_cast<std::uint8_t>(note_count);
+                for (std::size_t i = 0; i < p.custom_scale_notes.size(); ++i) {
+                    float note;
+                    if (!parameter_value(stage, "note_" + std::to_string(i + 1), 0, 0, 11, note, error))
+                        return nullptr;
+                    p.custom_scale_notes[i] = static_cast<std::uint8_t>(note);
+                }
+                auto harmony = std::make_unique<effects::DiatonicHarmonizer>(sample_rate_hz, 14);
+                harmony->configure(p);
+                if (stage.enabled && active) harmony->begin_live_activation();
+                effect = std::move(harmony);
             } else if (stage.effect_id == "four-band-resonator") {
                 FourBandResonatorParameters p;
                 float mode, chord, input_mode, bypass_mode, global_mix_enabled;

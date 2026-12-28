@@ -1102,7 +1102,12 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 #diatonic-editor #diatonic-harmonizer-custom-scale-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 #diatonic-notes label { grid-template-columns: minmax(0, 1fr); }
 #diatonic-notes label:first-child { grid-column: 1 / -1; }
-#diatonic-notes input { width: 100%; min-height: 44px; }
+#diatonic-editor .editor-pages button { padding-inline: 2px; min-width: 0; }
+#diatonic-notes input {
+  width: 100%; min-width: 0; min-height: 44px; padding: 0 10px;
+  border: 1px solid #344354; border-radius: 10px; color: #e7edf4; background: #111821;
+}
+#diatonic-notes input:focus-visible { outline: 2px solid #6ad7bd; outline-offset: 2px; }
 #fourband-editor .mix-control:has(select) { grid-template-columns: minmax(0, 1fr); }
 #fourband-editor select { padding-inline: 6px; }
 @media (max-width: 370px) {

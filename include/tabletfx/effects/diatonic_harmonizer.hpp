@@ -116,6 +116,9 @@ public:
     }
 
     void set_enabled(bool enabled) noexcept;
+    // Only for a cold activation during playback. Initial renders retain
+    // the exact stream delay, including its leading silence.
+    void begin_live_activation() noexcept { activation_remaining_ = 2 * kPitchLatencySamples; }
     [[nodiscard]] bool enabled() const noexcept { return enabled_; }
 
     // Clears pitch, delay, filter, and crossfade state. The current config and
@@ -199,6 +202,7 @@ private:
     std::size_t analysis_latency_samples_;
     std::size_t delay_samples_;
     std::size_t dry_write_ = 0;
+    std::size_t activation_remaining_ = 0;
     std::size_t delay_write_ = 0;
     std::size_t detector_write_ = 0;
     std::size_t detector_count_ = 0;

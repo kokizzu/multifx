@@ -678,6 +678,30 @@ int main() {
     test_detector_only_matches_audio_processing();
     test_generated_pitch_and_out_of_scale_correction();
     test_in_place_effect_api();
+    // Live activation must not fade into the empty 256-frame shifter delay.
+    DiatonicHarmonizerConfig dry;
+    dry.mix = 0;
+    for (const auto& config : {dry, DiatonicHarmonizerConfig{}}) {
+        whole_block.configure(config);
+        whole_block.reset();
+        whole_block.begin_live_activation();
+        split_blocks.configure(config);
+        split_blocks.reset();
+        std::array<float, 128> live{}, normal{};
+        for (int i = 0; i < 10; ++i) {
+            live.fill(0.25F);
+            normal = live;
+            whole_block.process(live, 2);
+            split_blocks.process(normal, 2);
+            for (std::size_t j = 0; j < live.size(); ++j) {
+                const auto frame = i * 64 + j / 2;
+                if (config.mix == 0 && frame < 256) assert(normal[j] == 0);
+                const float wet = std::clamp((static_cast<float>(frame) - 256) / 256, 0.0F, 1.0F);
+                assert(std::abs(live[j] - (0.25F + wet * (normal[j] - 0.25F))) < 1e-6F);
+                if (frame >= 512) assert(live[j] == normal[j]);
+            }
+        }
+    }
     return 0;
 }
 

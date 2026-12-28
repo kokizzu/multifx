@@ -13682,6 +13682,7 @@ function browserPresetEditableSnapshot(includeLiveControllers = false) {
         ? [...DEFAULT_PARAMETERS.fiveBandEq, ...DEFAULT_PARAMETERS.fiveBandEqBandEnabled.map(Number)]
         : key === "highPass" ? [DEFAULT_PARAMETERS.filters[0]]
         : key === "lowPass" ? [DEFAULT_PARAMETERS.filters[1]]
+        : key === "diatonicHarmonizer" ? [...DEFAULT_PARAMETERS.diatonicHarmonizer, ...DEFAULT_PARAMETERS.diatonicHarmonizerCustomScale]
         : key === "reverseDelay" ? [...DEFAULT_PARAMETERS.reverseDelay, Number(DEFAULT_PARAMETERS.reverseDelayRun)]
         : key === "phaser" ? phaserPresetControls()
         : key === "flanger" ? flangerPresetControls()
@@ -14809,6 +14810,15 @@ function commitBrowserPresetState(state) {
       if (field) syncActiveRigExactValueEditor(control, field);
     });
     update(false);
+  }
+  if (numeric.diatonicHarmonizer) {
+    diatonicHarmonizerControls.forEach((control, i) => {
+      control.value = String(numeric.diatonicHarmonizer[i]);
+    });
+    const notes = numeric.diatonicHarmonizerCustomScale;
+    diatonicCustomScaleCount.value = String(notes[0]);
+    diatonicCustomScaleNotes.forEach((control, i) => { control.value = String(notes[i + 1]); });
+    updateDiatonicHarmonizer(false);
   }
   if (numeric.fourBandResonator) {
     for (const control of fourBandFields)
@@ -28381,7 +28391,7 @@ function updateDiatonicHarmonizer(event) {
   const ms = division ? 60000 * beats[division] / tempo : delay;
   document.querySelector("#diatonic-time").textContent = ms > 600 ? "Voice delay capped at 600 ms" :
     ms ? "Voice delay " + Math.round(ms) + " ms" : "No delay or repeats";
-  if (workletNode && (changed || !event)) {
+  if (event !== false && workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "diatonic-harmonizer", value: values });
   }
   updateDiatonicCustomScale(event);
@@ -28414,7 +28424,7 @@ function updateDiatonicCustomScale(event) {
   const notes = document.querySelector('[aria-controls="diatonic-notes"]');
   notes.hidden = diatonicCustomScaleGroup.hidden;
   if (notes.hidden && notes.getAttribute("aria-pressed") === "true") showSlicerPage(notes.previousElementSibling);
-  if (workletNode && (changed || !event)) {
+  if (event !== false && workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "diatonic-custom-scale", value: values });
   }
 }
@@ -92753,9 +92763,50 @@ async function runDiatonicRigReview() {
     enter(mix, "65");
     const expected = "0.65,3,7,13,6500,140,0.3,1,100";
     await checkRigRepeats(review, applied, metrics, 50, expected, 256);
+    if (live) {
+      rigSave.open = true;
+      const ids = updateRigSave();
+      rigSave.open = false;
+      if (ids.join() !== "50") throw new Error("Harmony missing from Save rig.");
+      const custom = captureRigPreset("G custom", ids);
+      page("notes");
+      change(diatonicCustomScaleNotes[5], 11);
+      page("main");
+      change(scale, 2);
+      enter(interval, "14");
+      page("delay");
+      change(division, 0);
+      enter(delay, "75");
+      const free = captureRigPreset("Free Dorian", ids);
+      const freeSettings = DEFAULT_PARAMETERS.diatonicHarmonizer.join();
+      const recall = async doc => {
+        stageBrowserPresetDocument(doc, "", true);
+        const result = await applyBrowserPresetSelection();
+        const start = result?.captureSampleCount;
+        if (!result?.accepted || !Number.isInteger(start) || start < 2048 || start % 256)
+          throw new Error("Failed harmony recall for " + doc.name);
+        const sync = doc === custom;
+        if (DEFAULT_PARAMETERS.diatonicHarmonizer.join() !== (sync ? expected : freeSettings) ||
+            DEFAULT_PARAMETERS.diatonicHarmonizerCustomScale[6] !== (sync ? 10 : 11) ||
+            diatonicCustomScaleGroup.hidden === sync || delay.parentElement.hidden !== sync ||
+            !document.querySelector("#diatonic-time").textContent.includes(sync ? "600 ms" : "75 ms"))
+          throw new Error("Lost custom notes, extended interval or voice delay.");
+        await checkFilterRecallAudio(review, start, 256);
+        return start;
+      };
+      await recall(custom);
+      await recall(free);
+      metrics.bypass = await checkRigLiveBypass(review, 50);
+      const start = await recall(custom);
+      await waitForCapture(review.inputCounts, start + 512);
+      for (let i = start; i < start + 512; ++i)
+        if (Math.abs(review.samples[i] - review.dry[i]) > 1e-6)
+          throw new Error("Cold harmony activation interrupted dry input.");
+      metrics.returnBypass = await checkRigLiveBypass(review, 50);
+    }
     if (params.has("custom")) page("notes");
     if (params.has("sync")) page("delay");
-    await finishRigAudioReview(review, applied, expected, 50, fields);
+    await finishRigAudioReview(review, applied, expected, 50, fields, true);
     if (live) testResult.textContent = JSON.stringify(metrics);
   } catch (error) {
     testResult.dataset.status = "failed";

@@ -1486,8 +1486,11 @@ public:
                 ->set_enabled(enabled);
         }
         if (index == 50U) {
-            static_cast<tabletfx::effects::DiatonicHarmonizer*>(
-                effects_[index].effect.get())->set_enabled(enabled);
+            auto* harmony = static_cast<tabletfx::effects::DiatonicHarmonizer*>(
+                effects_[index].effect.get());
+            harmony->set_enabled(enabled);
+            if (enabled && !effects_[index].enabled && frames_ != 0)
+                harmony->begin_live_activation();
         }
         if (index == 51U && effects_[index].enabled && !enabled) {
             effects_[index].effect->reset();

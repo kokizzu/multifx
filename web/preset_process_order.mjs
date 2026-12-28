@@ -26,6 +26,7 @@ export const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
   "fet-compressor": 24,
   "guitar-graphic-eq": 25,
   "bass-graphic-eq": 26,
+  "diatonic-harmonizer": 50,
   "four-band-resonator": 49,
   "triple-double-chorus": 48,
   "dimension-chorus": 47,
@@ -72,6 +73,7 @@ export const NUMERIC_KEYS = Object.freeze({
   "treble-booster": "trebleBooster",
   wah: "wah",
   "bass-graphic-eq": "bassGraphicEQ",
+  "diatonic-harmonizer": "diatonicHarmonizer",
   "four-band-resonator": "fourBandResonator",
   "triple-double-chorus": "tripleDoubleChorus",
   "dimension-chorus": "dimensionChorus",
@@ -107,6 +109,26 @@ export const NUMERIC_KEYS = Object.freeze({
 // Insertion order is the control and WASM setter order.
 const fiveBandShapes = [[0, 1, 3, 5, 6], [0, 1, 5, 6], [0, 5], [0, 2, 5, 7], [0, 2, 4, 5, 7]];
 export const NUMERIC_SCHEMAS = Object.freeze({
+  "diatonic-harmonizer": {
+    mix: { ...numeric(0, 1, 0.35), step: 0.01 },
+    pitch_interval: { ...numeric(-7, 14, 2), step: 1 },
+    key: { ...numeric(0, 11, 0), step: 1 },
+    scale: { ...numeric(0, 13, 0), step: 1 },
+    tone_hz: { ...numeric(500, 12000, 8000), step: 10 },
+    delay_ms: { ...numeric(0, 600, 0), step: 1 },
+    feedback: { ...numeric(0, 0.85, 0.2), step: 0.01 },
+    tap_division: { ...numeric(0, 8, 0), step: 1 },
+    tempo_bpm: { ...numeric(30, 300, 120), step: 1 },
+    note_count: { ...numeric(4, 8, 7), step: 1 },
+    note_1: { ...numeric(0, 11, 0), step: 1 },
+    note_2: { ...numeric(0, 11, 2), step: 1 },
+    note_3: { ...numeric(0, 11, 4), step: 1 },
+    note_4: { ...numeric(0, 11, 5), step: 1 },
+    note_5: { ...numeric(0, 11, 7), step: 1 },
+    note_6: { ...numeric(0, 11, 9), step: 1 },
+    note_7: { ...numeric(0, 11, 11), step: 1 },
+    note_8: { ...numeric(0, 11, 0), step: 1 },
+  },
   "four-band-resonator": {
     mode: { ...numeric(0, 1, 0), step: 1 },
     chord: { ...numeric(0, 8, 0), step: 1 },
@@ -523,11 +545,19 @@ export function validNumericStage(id, values) {
   if (!Object.hasOwn(NUMERIC_SCHEMAS, id) || !values ||
       typeof values !== "object" || Array.isArray(values)) return false;
   const schema = NUMERIC_SCHEMAS[id];
-  if (["phaser", "tremolo", "wah", "four-band-resonator", "triple-double-chorus", "dimension-chorus", "formant-filter", "sweep-delay", "filtered-delay", "modulated-delay", "ducking-delay", "reverse-delay", "step-filter", "rhythmic-slicer", "ring-mod", "rotary-speaker", "harmonic-resonator", "bit-crusher", "notch-filter", "five-band-parametric-eq", "bass-graphic-eq", "high-pass", "low-pass", "auto-swell", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor"].includes(id)) {
+  if (["phaser", "tremolo", "wah", "diatonic-harmonizer", "four-band-resonator", "triple-double-chorus", "dimension-chorus", "formant-filter", "sweep-delay", "filtered-delay", "modulated-delay", "ducking-delay", "reverse-delay", "step-filter", "rhythmic-slicer", "ring-mod", "rotary-speaker", "harmonic-resonator", "bit-crusher", "notch-filter", "five-band-parametric-eq", "bass-graphic-eq", "high-pass", "low-pass", "auto-swell", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor"].includes(id)) {
     for (const [key, spec] of Object.entries(schema)) {
       if (!Number.isFinite(values[key])) return false;
       const ticks = (values[key] - spec.minimum) / spec.step;
       if (Math.abs(ticks - Math.round(ticks)) >= 1e-6) return false;
+    }
+    if (id === "diatonic-harmonizer") {
+      let previous = -1;
+      for (let i = 1; i <= 8; i++) {
+        const note = values["note_" + i];
+        if (i <= values.note_count ? note <= previous : note !== 0) return false;
+        previous = note;
+      }
     }
     if (id === "ducking-delay" && values.low_cut_hz === 10) return false;
     if (id === "reverse-delay") {
@@ -575,6 +605,8 @@ export function numericStageControls(parameters) {
   const controls = { formantFilter: formantDefaults, fourBandResonator: fourBandDefaults };
   for (const [id, key] of Object.entries(NUMERIC_KEYS)) {
     if (parameters[id]) controls[key] = Object.keys(NUMERIC_SCHEMAS[id]).map(k => parameters[id][k]);
+    if (id === "diatonic-harmonizer" && parameters[id])
+      controls.diatonicHarmonizerCustomScale = controls[key].splice(9);
     if (id === "tremolo" && parameters[id]) controls[key][5] = TREMOLO_BEATS[parameters[id].division_index];
   }
   return controls;

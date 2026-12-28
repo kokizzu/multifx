@@ -4165,6 +4165,23 @@ browser/native comparisons; and `make windows-cross-build` compiled all 87
 MinGW targets. Listening and physical device checks remain manual. No Line 6 or
 Z.Vex algorithm, settings, or sound parity is claimed.
 
+## Diatonic Harmonizer preset recall
+
+Cold activation during browser playback and replacement of a native preset graph
+pass input through for 256 frames, then blend into aligned harmony over 256 frames.
+This avoids fading into an empty delay line. Initial renders retain the existing
+256-frame dry delay (5.33 ms at 48 kHz). Pitch estimation takes additional time.
+The native stereo DI graph test checks allocation-free scene changes. Chrome
+kept 40 consecutive blocks finite and nonzero around each of three recalls,
+matched the first 256 reactivation frames to dry within 1e-6 and measured zero
+error on both bypasses. No device latency or spillover claim.
+
+At 48 kHz stereo, 128 frames, G Custom at 65% wet averaged 24.43% of the
+callback budget with a 75% peak over 376 callbacks and 1,022,220 bytes.
+UI-14c62 recorded 26.34% mean and 75% peak over 383 callbacks at the same
+settings. The additional four bytes track activation. Short samples on a
+shared host cannot establish a speedup or sustained deadline margin.
+
 ## Four-band Resonator preset recall
 
 Chrome at 48 kHz stereo, 128 frames, reported 31,156 bytes and 0.59% mean

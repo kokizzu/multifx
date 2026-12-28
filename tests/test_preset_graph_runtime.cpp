@@ -7,6 +7,7 @@
 #include "tabletfx/effects/grunt_boost.hpp"
 #include "tabletfx/effects/multiband_compressor.hpp"
 #include "tabletfx/effects.hpp"
+#include "tabletfx/effects/diatonic_harmonizer.hpp"
 #include "tabletfx/effects/four_band_resonator.hpp"
 #include "tabletfx/effects/triple_double_chorus.hpp"
 #include "tabletfx/effects/dimension_chorus.hpp"
@@ -283,7 +284,7 @@ void test_bass_attack_softener_saved_scene_switch_is_gapless() {
 }
 
 template<class Drive>
-void check_drive_preset(Stage base, Parameter edit, Drive reference) {
+void check_drive_preset(Stage base, Parameter edit, Drive&& reference, std::size_t dry_blocks = 0) {
     auto preset = document("preset.drive", {base});
     Scene lead;
     lead.id = "scene.lead";
@@ -320,7 +321,8 @@ void check_drive_preset(Stage base, Parameter edit, Drive reference) {
         auto wet = input;
         if (block >= 2) {
             reference.process(wet, 2);
-            require(wet != input, "Non-silent drive reference");
+            if (block < 2 + dry_blocks) require(wet == input, "Live pitch startup bridges dry input");
+            else require(wet != input, "Non-silent drive reference");
         }
         for (std::size_t i = 0; i < input.size(); ++i) {
             const bool fading = (block >= 2 && block < 4) || (block >= 10 && block < 12);
@@ -446,6 +448,31 @@ void test_drive_presets() {
         number("cutoff_hz", 317), tabletfx::HighPassFilter(48000, 2, 317));
     check_drive_preset(stage("stage.drive", "low-pass", false, {number("cutoff_hz", 12000)}),
         number("cutoff_hz", 1357), tabletfx::LowPassFilter(48000, 2, 1357));
+    const auto harmony = stage("stage.drive", "diatonic-harmonizer", false, {
+        number("mix", 0.65), number("pitch_interval", 14), number("key", 7),
+        number("scale", 13), number("tone_hz", 6500), number("delay_ms", 0),
+        number("feedback", 0.3), number("tap_division", 0), number("tempo_bpm", 100),
+        number("note_count", 6), number("note_1", 0), number("note_2", 2),
+        number("note_3", 4), number("note_4", 5), number("note_5", 7),
+        number("note_6", 10), number("note_7", 0), number("note_8", 0)});
+    auto reference_harmony = std::make_unique<tabletfx::effects::DiatonicHarmonizer>(48000, 14);
+    tabletfx::effects::DiatonicHarmonizerConfig scale_config;
+    scale_config.mix = 0.65F;
+    scale_config.pitch_interval = 14;
+    scale_config.key = 7;
+    scale_config.scale = tabletfx::effects::DiatonicScale::Custom;
+    scale_config.tone_hz = 6500;
+    scale_config.feedback = 0.3F;
+    scale_config.tempo_bpm = 100;
+    scale_config.custom_scale_note_count = 6;
+    scale_config.custom_scale_notes = {0, 2, 4, 5, 7, 10, 0, 0};
+    reference_harmony->configure(scale_config);
+    reference_harmony->begin_live_activation();
+    check_drive_preset(harmony, number("scale", 13), *reference_harmony, 2);
+    auto invalid_harmony = document("preset.scale", {harmony});
+    invalid_harmony.stages[0].parameters[11] = number("note_2", 0);
+    std::string scale_error;
+    require(!validate(invalid_harmony, scale_error), "Reject repeated scale offsets");
     const auto resonator = stage("stage.drive", "four-band-resonator", false, {
         number("mode", 0), number("chord", 6), number("master_frequency", 1.25),
         number("band_1_frequency_hz", 110), number("band_2_frequency_hz", 330), number("band_3_frequency_hz", 220),

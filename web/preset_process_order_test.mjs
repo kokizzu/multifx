@@ -6,6 +6,19 @@ import {
   canApplyPresetProcessOrder, numericStageControls,
 } from "./preset_process_order.mjs";
 
+test("Diatonic recall rejects unordered, fractional and stale custom notes", () => {
+  const id = "diatonic-harmonizer";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 50);
+  const defaults = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS[id]).map(([k, v]) => [k, v.defaultValue]));
+  const values = { ...defaults, scale: 13, note_count: 6, note_6: 10, note_7: 0, pitch_interval: 14 };
+  assert.ok(validNumericStage(id, values));
+  const controls = numericStageControls({ [id]: values });
+  assert.deepEqual(controls.diatonicHarmonizer, [0.35, 14, 0, 13, 8000, 0, 0.2, 0, 120]);
+  assert.deepEqual(controls.diatonicHarmonizerCustomScale, [6, 0, 2, 4, 5, 7, 10, 0, 0]);
+  for (const edit of [{ note_2: 0 }, { note_6: 9.5 }, { note_7: 11 }, { pitch_interval: -8 }, { note_count: 9 }])
+    assert.ok(!validNumericStage(id, { ...values, ...edit }));
+});
+
 test("Four-band Resonator preserves hidden tuning and clears Mute when absent", () => {
   const id = "four-band-resonator";
   assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 49);

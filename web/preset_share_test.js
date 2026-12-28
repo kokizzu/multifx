@@ -480,7 +480,15 @@ function delayRig() {
       global_mix_offset_pp: -15
     }).map(([id, value]) => ({ id, type: "number", value })),
   };
-  rig.stages = [filtered, sweep, formant, dimension, triple, resonator];
+  const harmony = {
+    id: "stage.harmony", effect_id: "diatonic-harmonizer", effect_version: 1, enabled: true,
+    parameters: Object.entries({
+      mix: 0.65, pitch_interval: 14, key: 7, scale: 13, tone_hz: 6500, delay_ms: 140,
+      feedback: 0.3, tap_division: 1, tempo_bpm: 100, note_count: 6,
+      note_1: 0, note_2: 2, note_3: 4, note_4: 5, note_5: 7, note_6: 10, note_7: 0, note_8: 0,
+    }).map(([id, value]) => ({ id, type: "number", value })),
+  };
+  rig.stages = [filtered, sweep, formant, dimension, triple, resonator, harmony];
   rig.scenes[0].overrides = [
     { stage_id: filtered.id, enabled: true, parameters: [{ id: "high_cut_hz", type: "number", value: 3200 }] },
     { stage_id: sweep.id, enabled: true, parameters: [{ id: "sweep_rate_mode", type: "number", value: 0 }] },
@@ -488,6 +496,7 @@ function delayRig() {
     { stage_id: dimension.id, enabled: true, parameters: [{ id: "mode", type: "number", value: 2 }] },
     { stage_id: triple.id, enabled: true, parameters: [{ id: "manual_switch", type: "number", value: 1 }] },
     { stage_id: resonator.id, enabled: true, parameters: [{ id: "mode", type: "number", value: 1 }] },
+    { stage_id: harmony.id, enabled: true, parameters: [{ id: "note_6", type: "number", value: 11 }] },
   ];
   return rig;
 }
@@ -764,6 +773,8 @@ async function run() {
       delays.scenes[0].overrides[4].parameters[0].value === 1, "Lost Triple-Double manual scene");
     assert(delays.stages[5].parameters.find(p => p.id === "band_2_frequency_hz").value === 330 &&
       delays.scenes[0].overrides[5].parameters[0].value === 1, "Lost Resonator tuning or scene");
+    assert(delays.stages[6].parameters.find(p => p.id === "note_6").value === 10 &&
+      delays.scenes[0].overrides[6].parameters[0].value === 11, "Lost harmony custom note or scene");
     const dynamics = dynamicsRig();
     const gateShare = parsePortablePresetShare(buildPortablePresetShare(dynamics).text);
     assert(gateShare.stages[0].effect_id === "low-pass" &&

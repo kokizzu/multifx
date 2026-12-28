@@ -266,6 +266,7 @@ void DiatonicHarmonizer::reset() noexcept {
     }
     clear_delay();
     dry_write_ = 0;
+    activation_remaining_ = 0;
     reset_pitch_detector();
     filter_state_[0] = 0.0F;
     filter_state_[1] = 0.0F;
@@ -406,7 +407,14 @@ void DiatonicHarmonizer::process(const float* input_left,
             const float output = enabled_
                 ? dry * mix_dry_gain_ + wet * mix_wet_gain_
                 : dry + tail * mix_wet_gain_;
-            const float finite_output = std::isfinite(output) ? output : 0.0F;
+            float finite_output = std::isfinite(output) ? output : 0.0F;
+            if (activation_remaining_) {
+                // Pass live input while the shifter fills, then fade into
+                // the aligned signal over the next latency window.
+                const float dry_weight = static_cast<float>(
+                    std::min(activation_remaining_, kPitchLatencySamples)) / kPitchLatencySamples;
+                finite_output += dry_weight * (source - finite_output);
+            }
             if (channel == 0) {
                 output_left[frame] = finite_output;
             } else if (output_right != nullptr) {
@@ -414,6 +422,7 @@ void DiatonicHarmonizer::process(const float* input_left,
             }
         }
 
+        if (activation_remaining_) --activation_remaining_;
         dry_write_ = (dry_write_ + 1) % kDryDelaySize;
         delay_write_ = (delay_write_ + 1) % kDelaySize;
     }

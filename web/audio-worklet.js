@@ -4570,6 +4570,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           this.enabled[tremoloIndex] = requested[tremoloIndex];
           changedCount++;
         }
+        if (numeric.diatonicHarmonizer) {
+          this.configureDiatonicCustomScale(numeric.diatonicHarmonizerCustomScale);
+          this.configureDiatonicHarmonizer(numeric.diatonicHarmonizer);
+        }
         this.configureFourBandResonator(numeric.fourBandResonator);
         if (numeric.tripleDoubleChorus) this.module._tf_chain_set_triple_double_chorus(this.chain, ...numeric.tripleDoubleChorus);
         if (numeric.dimensionChorus) this.module._tf_chain_set_dimension_chorus(this.chain, ...numeric.dimensionChorus);
