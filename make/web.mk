@@ -261,6 +261,10 @@ web-test-rig-drag: web-js-check
 web-test-rig-move: web-js-check
 	$(PYTHON) scripts/web.py test-rig-move
 
+.PHONY: web-test-rig-copy-order
+web-test-rig-copy-order: web-js-check
+	$(PYTHON) scripts/web.py test-rig-copy-order
+
 .PHONY: web-test-rig-order
 web-test-rig-order: web-js-check
 	$(PYTHON) scripts/web.py test-rig-order

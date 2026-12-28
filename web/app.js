@@ -16944,9 +16944,48 @@ function updateMoveActions(enabledRows) {
     { position: position + 1, count: ids.length });
 }
 
+// Only mirror moves the copy can replay exactly, including bypassed slots.
+// A newly staged draft must never inherit an outstanding audio request.
+function mirrorAppliedRigOrder(documentValue, previous, next) {
+  if (!documentValue || browserPresetDocument !== documentValue ||
+      !browserPresetAppliedBaseline || browserPresetAppliedSceneId === null) return;
+  const stages = documentValue.stages.filter(stage => browserPresetStagePass(stage));
+  const byIndex = new Map(stages.map(stage => [BROWSER_PRESET_EFFECT_INDEX[stage.effect_id], stage]));
+  const order = next.filter(index => byIndex.has(index));
+  const matches = (indices, signal) =>
+    activeRigSignalOrder(indices).every((id, i) => signal[i] === id);
+  if (!matches([...byIndex.keys()], previous) || !matches(order, next)) return;
+
+  finalizePendingBrowserPresetParameterEdit();
+  saveCurrentBrowserPresetEdits();
+  const before = captureBrowserPresetHistorySnapshot();
+  if (!before) return;
+  let index = 0;
+  const reordered = { ...documentValue, stages: documentValue.stages.map(stage =>
+    browserPresetStagePass(stage) ? byIndex.get(order[index++]) : stage) };
+  browserPresetDocument = reordered;
+  const after = captureBrowserPresetHistorySnapshot();
+  if (!after) {
+    browserPresetDocument = documentValue;
+    return;
+  }
+  recordBrowserPresetHistoryChange(before, after.serialized);
+  browserPresetStructuralDirty = JSON.stringify(reordered) !== JSON.stringify(browserPresetResetBaseline);
+  browserPresetAppliedStageOrder = order;
+  const options = new Map([...browserPresetStage.options].map(option => [option.value, option]));
+  const selected = browserPresetStage.value;
+  for (const stage of reordered.stages) browserPresetStage.append(options.get(stage.id));
+  browserPresetStage.value = selected;
+  renderBrowserPresetStageOrderList(reordered);
+  updateBrowserPresetStageMoveButtons();
+  setBrowserPresetStatus(appLocaleCatalog.get("rig.move.copy"));
+  return true;
+}
+
 async function moveSelectedBlock(from, to, button = null) {
   if (sceneRecallBusy || rigChangeBusy || rigChangePreview || button?.disabled) return;
   const previous = rigSignalOrder;
+  const appliedCopy = browserPresetDocument;
   const next = moveRigBlock(previous, from, to, enabledEffects());
   if (!next) return;
   const node = workletNode;
@@ -16968,6 +17007,10 @@ async function moveSelectedBlock(from, to, button = null) {
   if (rigSignalOrder !== next) {
     setRigChangeStatus("rig.move.failed", {}, "error");
     return { accepted: false };
+  }
+  if (appliedCopy && appliedCopy === browserPresetDocument) {
+    const mirrored = mirrorAppliedRigOrder(appliedCopy, previous, next);
+    setRigChangeStatus(mirrored ? "rig.move.copy" : "rig.move.sceneOnly");
   }
   if (!button) {
     focusRigAction(activeRigEffects.querySelector('[data-focus-effect="' + from + '"]'));
@@ -88150,31 +88193,35 @@ async function runReplaceRigReview() {
   }
 }
 
+function rigOrderReviewPreset(reversed = false) {
+  const stage = (effect_id, settings) => ({
+    id: "stage." + effect_id, effect_id, effect_version: 1, enabled: true,
+    parameters: Object.entries(settings).map(([id, value]) => ({ id, type: "number", value })),
+  });
+  const stages = [
+    stage("compressor", { threshold_db: -32, ratio: 6, knee_db: 6, attack_ms: 8,
+      release_ms: 100, makeup_db: 0, mix: 1 }),
+    stage("clean-boost", { gain_db: 12 }),
+  ];
+  return parseBrowserPresetDocument(JSON.stringify({
+    format: "multifx.preset", schema_version: 10, id: "preset.rig-order",
+    name: "Rig order", revision: 1, routing: { mode: "serial", input_layout: "stereo", output_layout: "stereo" },
+    tempo: { bpm: 120, sync: false }, quality: { profile: "balanced", oversampling: 1 },
+    output_dsp: defaultOutputDspSettings(), assets: [], scenes: [], controllers: [],
+    stages: reversed ? stages.slice().reverse() : stages,
+  }));
+}
+
 async function runOrderRigReview() {
   testResult.hidden = false;
   try {
     await processorReady;
     const order = () => [...activeRigEffects.querySelectorAll("[data-focus-effect]")]
       .map(button => button.dataset.focusEffect).join();
-    const stage = (effect_id, settings) => ({
-      id: "stage." + effect_id, effect_id, effect_version: 1, enabled: true,
-      parameters: Object.entries(settings).map(([id, value]) => ({ id, type: "number", value })),
-    });
-    const stages = [
-      stage("compressor", { threshold_db: -32, ratio: 6, knee_db: 6, attack_ms: 8,
-        release_ms: 100, makeup_db: 0, mix: 1 }),
-      stage("clean-boost", { gain_db: 12 }),
-    ];
     const levels = [];
     let review;
     for (const reversed of [false, true]) {
-      const preset = parseBrowserPresetDocument(JSON.stringify({
-        format: "multifx.preset", schema_version: 10, id: "preset.rig-order",
-        name: "Rig order", revision: 1, routing: { mode: "serial", input_layout: "stereo", output_layout: "stereo" },
-        tempo: { bpm: 120, sync: false }, quality: { profile: "balanced", oversampling: 1 },
-        output_dsp: defaultOutputDspSettings(), assets: [], scenes: [], controllers: [],
-        stages: reversed ? stages.slice().reverse() : stages,
-      }));
+      const preset = rigOrderReviewPreset(reversed);
       stageBrowserPresetDocument(preset, "", true);
       if (order() !== (reversed ? "0,1,6,9,94,95" : "0,1,6,94,95"))
         throw new Error("Staging changed the active strip " + order());
@@ -88456,6 +88503,86 @@ async function runSceneOrderRigReview() {
       if (order() !== "0,1,6,9,94,95") throw new Error("Worklet order diverged");
     }
     testResult.textContent = JSON.stringify({ live, order: order(), reload: params.has("reload") });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
+async function runCopyOrderRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const original = rigOrderReviewPreset();
+    const ids = preset => preset.stages.map(stage => stage.effect_id).join();
+    const capture = () => {
+      const detail = { presetId: original.id };
+      window.dispatchEvent(new CustomEvent("multifx-browser-preset-capture-request", { detail }));
+      if (!detail.captured) throw new Error(detail.error || "Copy not captured");
+      return parseBrowserPresetDocument(JSON.stringify(detail.preset));
+    };
+    const move = async button => {
+      activeRigEffects.querySelector('[data-focus-effect="9"]').click();
+      button.click();
+      const ack = await rigChangeTask;
+      document.getElementById("rig-editor-close").click();
+      if (!ack?.accepted) throw new Error("Move rejected");
+    };
+    stageBrowserPresetDocument(original, "", true);
+    await applyBrowserPresetSelection();
+    const review = await startRigAudioReview();
+    await move(rigEarlier);
+    const copy = capture();
+    if (ids(copy) !== "clean-boost,compressor" || ids(original) !== "compressor,clean-boost" ||
+        browserPresetEditState.dataset.dirty !== "true" ||
+        browserPresetStageOrderList.firstElementChild.dataset.presetStageId !== "stage.clean-boost")
+      throw new Error("Copy lost live order or dirty state " + ids(copy));
+    if (review.live) {
+      if (activeSource !== review.source || workletNode !== review.node)
+        throw new Error("Move replaced audio graph");
+      await stopBrowserSmokePlaybackAndWait();
+      const save = document.getElementById("preset-library-save");
+      const records = document.getElementById("preset-library-select");
+      if (save.disabled || records.value) throw new Error("Expected empty isolated library");
+      document.getElementById("preset-library-name").value = "Reordered rig";
+      save.click();
+      const deadline = performance.now() + 3000;
+      while (save.disabled && performance.now() < deadline)
+        await new Promise(resolve => setTimeout(resolve, 15));
+      if (!records.value || records.value === original.id) throw new Error("Missing new saved copy");
+      const read = request => new Promise((resolve, reject) => {
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const db = await read(indexedDB.open("multifx-browser-preset-library"));
+      try {
+        const record = await read(db.transaction("presets").objectStore("presets").get(records.value));
+        if (ids(record.preset) !== ids(copy)) throw new Error("Persistent copy lost stage order");
+      } finally {
+        db.close();
+      }
+      await move(rigLater);
+      if (ids(capture()) !== ids(original)) throw new Error("Reverse move failed");
+      browserPresetUndoButton.click();
+      if (ids(capture()) !== ids(copy)) throw new Error("Undo lost moved copy");
+      browserPresetRedoButton.click();
+      if (ids(capture()) !== ids(original)) throw new Error("Redo lost original order");
+      await move(rigEarlier);
+      if (ids(capture()) !== ids(original) || rigChangeStatusKey !== "rig.move.sceneOnly")
+        throw new Error("Unapplied draft overwritten or missing save guidance");
+      stageBrowserPresetDocument(copy, "", true);
+      await applyBrowserPresetSelection();
+      if (browserPresetAppliedStageOrder.join() !== "9,6" || browserPresetCopyHasChanges())
+        throw new Error("Saved copy failed to reapply");
+      effectsList.querySelector('input[data-effect="10"]').click();
+      await move(rigLater);
+      await move(rigLater);
+      if (ids(capture()) !== ids(original) || rigChangeStatusKey !== "rig.move.sceneOnly")
+        throw new Error("Session-only stage move incorrectly mirrored");
+    }
+    document.getElementById("rig-advanced-settings").open = true;
+    testResult.textContent = JSON.stringify({ order: ids(copy), live: review.live });
     testResult.dataset.status = "passed";
   } catch (error) {
     testResult.dataset.status = "failed";
@@ -94351,6 +94478,8 @@ if (selftestMode === "practice-position") {
   void runDragRigReview();
 } else if (selftestMode === "rig-move") {
   void runMoveRigReview();
+} else if (selftestMode === "rig-copy-order") {
+  void runCopyOrderRigReview();
 } else if (selftestMode === "rig-order") {
   void runOrderRigReview();
 } else if (selftestMode === "rig-replace") {
