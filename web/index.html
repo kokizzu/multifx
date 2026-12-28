@@ -2096,20 +2096,30 @@
         </div>
         <p class="hint">The Helix Stadium model catalog lists a Mono/Stereo Euclidean Delay first listed in version 1.0, but the accessible effect manual omits its model-specific controls, ranges, defaults, and DSP. These bounded controls and defaults are project-authored choices; this implementation does not claim Line 6 parameter, DSP, or sound parity. Pulses and rotation are bounded by the selected step count. At unusually high sample rates, the 2 MiB delay buffer may shorten the effective maximum step time.</p>
       </div>
-      <div class="effect-parameter-group" aria-label="Essex Vibe controls">
-        <h3>Essex Vibe · project-authored control mapping</h3>
-        <div class="gain-controls">
-          <label class="mix-control" for="essex-vibe-rate"><span>Rate</span><output id="essex-vibe-rate-value" for="essex-vibe-rate">0.80 Hz</output><input id="essex-vibe-rate" type="range" min="0.05" max="12" step="0.01" value="0.8"></label>
+      <div id="ess-editor" class="effect-parameter-group paged-editor" aria-label="Essex Vibe controls">
+        <h3>Essex Vibe</h3>
+        <p id="ess-status" role="status"></p>
+        <div class="editor-pages">
+          <button type="button" aria-pressed="true" aria-controls="ess-rate">Rate</button>
+          <button type="button" aria-pressed="false" aria-controls="ess-sound">Sound</button>
+        </div>
+        <div id="ess-rate" class="gain-controls">
           <label class="mix-control" for="essex-vibe-rate-mode"><span>Rate Mode</span><output for="essex-vibe-rate-mode">Free Hz</output><select id="essex-vibe-rate-mode"><option value="0" selected>Free Hz</option><option value="1">Tempo note</option></select></label>
+          <label class="mix-control" for="essex-vibe-rate"><span>Rate</span><output id="essex-vibe-rate-value" for="essex-vibe-rate">0.80 Hz</output><input id="essex-vibe-rate" type="range" min="0.05" max="12" step="0.01" value="0.8"></label>
           <label class="mix-control" for="essex-vibe-rate-division"><span>Note Division</span><output for="essex-vibe-rate-division">Quarter</output><select id="essex-vibe-rate-division"><option value="4">Whole</option><option value="3">Dotted half</option><option value="2">Half</option><option value="1.5">Dotted quarter</option><option value="1" selected>Quarter</option><option value="0.6666667">Quarter triplet</option><option value="0.75">Dotted eighth</option><option value="0.5">Eighth</option><option value="0.3333333">Eighth triplet</option><option value="0.375">Dotted sixteenth</option><option value="0.25">Sixteenth</option><option value="0.1666667">Sixteenth triplet</option></select></label>
-          <label class="mix-control" for="essex-vibe-tempo-bpm"><span>Per-effect Project BPM</span><output for="essex-vibe-tempo-bpm">120 BPM</output><input id="essex-vibe-tempo-bpm" type="range" min="20" max="300" step="1" value="120"></label>
+          <label class="mix-control" for="essex-vibe-tempo-bpm"><span>Local tempo</span><output for="essex-vibe-tempo-bpm">120 BPM</output><input id="essex-vibe-tempo-bpm" type="range" min="20" max="300" step="1" value="120"></label>
+        </div>
+        <div id="ess-sound" class="gain-controls" hidden>
           <label class="mix-control" for="essex-vibe-depth"><span>Depth</span><output id="essex-vibe-depth-value" for="essex-vibe-depth">65%</output><input id="essex-vibe-depth" type="range" min="0" max="100" step="1" value="65"></label>
           <label class="mix-control" for="essex-vibe-trem"><span>Trem</span><output id="essex-vibe-trem-value" for="essex-vibe-trem">0%</output><input id="essex-vibe-trem" type="range" min="0" max="100" step="1" value="0"></label>
           <label class="mix-control" for="essex-vibe-stages"><span>Stages</span><select id="essex-vibe-stages"><option value="1">1</option><option value="2" selected>2</option></select></label>
           <label class="mix-control" for="essex-vibe-spread"><span>Stereo Spread</span><output id="essex-vibe-spread-value" for="essex-vibe-spread">0%</output><input id="essex-vibe-spread" type="range" min="0" max="100" step="1" value="0"></label>
           <label class="mix-control" for="essex-vibe-level"><span>Level</span><output id="essex-vibe-level-value" for="essex-vibe-level">1.00×</output><input id="essex-vibe-level" type="range" min="0" max="2" step="0.01" value="1"></label>
         </div>
-        <p class="hint">Line 6’s Helix Stadium release notes list Rate, Depth, Trem, Stages (1 or 2), stereo-only Spread, and Level, but do not publish numeric bounds, defaults, divisions, or DSP topology. The ranges and defaults here are project choices. Tempo-note mode uses the per-effect Project BPM field above; it is not connected to a shared tap/song/MIDI clock. These tempo controls currently apply to the browser/WASM chain; native desktop controls are not connected. Spread only affects stereo input. This project uses a modulated all-pass network and makes no Line 6 sound or DSP parity claim.</p>
+        <details>
+          <summary>Tempo and stereo behavior</summary>
+          <p class="hint">Line 6’s Helix Stadium release notes list Rate, Depth, Trem, Stages (1 or 2), stereo-only Spread, and Level, but do not publish numeric bounds, defaults, divisions, or DSP topology. The ranges and defaults here are project choices. Tempo-note mode uses the Local tempo field on the Rate page; it is not connected to a shared tap/song/MIDI clock. These tempo controls currently apply to the browser/WASM chain; native desktop controls are not connected. Spread only affects stereo input. This project uses a modulated all-pass network and makes no Line 6 sound or DSP parity claim.</p>
+        </details>
       </div>
       <div id="prm-editor" class="effect-parameter-group paged-editor" aria-label="Pitch Ring Mod controls">
         <h3>Pitch Ring Mod</h3>

@@ -16375,6 +16375,7 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="115"]') ? "#fdh-editor" :
     row?.querySelector('input[data-effect="117"]') ? "#fsd-editor" :
     row?.querySelector('input[data-effect="122"]') ? "#frs-editor" :
+    row?.querySelector('input[data-effect="124"]') ? "#ess-editor" :
     row?.querySelector('input[data-effect="121"]') ? "#prm-editor" :
     row?.querySelector('input[data-effect="110"]') ? "#heel-editor" :
     row?.querySelector('input[data-effect="103"]') ? "#eq5-editor" :
@@ -16846,6 +16847,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 115) showSlicerPage(document.querySelector("#fdh-editor .editor-pages button"));
   if (effectIndex === 117) showSlicerPage(document.querySelector("#fsd-editor .editor-pages button"));
   if (effectIndex === 122) showSlicerPage(document.querySelector("#frs-editor .editor-pages button"));
+  if (effectIndex === 124) showSlicerPage(document.querySelector("#ess-editor .editor-pages button"));
   if (effectIndex === 100) showSlicerPage(document.querySelector("#cir-editor .editor-pages button"));
   if (effectIndex === 66) showSlicerPage(document.querySelector("#tentap-editor .editor-pages button"));
   if (effectIndex === 68) showSlicerPage(document.querySelector("#mega-editor .editor-pages button"));
@@ -29909,7 +29911,7 @@ function recordStudioPanDelayTap(nowMs = performance.now()) {
   return bpm;
 }
 
-function updateEssexVibe() {
+function updateEssexVibe(event) {
   const tempoSync = Number(essexVibeControls[6].value) === 1;
   const tempoBpm = Number(essexVibeControls[7].value);
   const beatsPerCycle = Number(essexVibeControls[8].value);
@@ -29945,8 +29947,15 @@ function updateEssexVibe() {
     `${Math.round(tempoBpm)} BPM`;
   essexVibeControls[8].parentElement.querySelector("output").value =
     essexVibeControls[8].selectedOptions[0]?.textContent ?? "Quarter";
+  for (const i of [0, 7, 8]) {
+    essexVibeControls[i].parentElement.hidden = essexVibeControls[i].disabled;
+  }
+  const clock = tempoSync ? `${tempoBpm} local BPM` : "Free";
+  document.querySelector("#ess-status").textContent =
+    `${clock} · ${formats[0](values[0])} · ${values[3]} ${values[3] === 1 ? "stage" : "stages"}`;
+  const changed = values.some((value, i) => value !== DEFAULT_PARAMETERS.essexVibe[i]);
   DEFAULT_PARAMETERS.essexVibe = values;
-  if (workletNode) {
+  if (workletNode && (!event || changed)) {
     workletNode.port.postMessage({ type: "essex-vibe", value: values });
   }
 }
@@ -85591,6 +85600,71 @@ async function runFrsRigReview() {
   }
 }
 
+async function runEssRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const c = essexVibeControls;
+    const box = effectsList.querySelector('[data-category="modulation"] input[data-effect="124"]');
+    if (!box || box.checked || DEFAULT_PARAMETERS.essexVibe.join() !== "0.8,0.65,0,2,0,1,0,120,1")
+      throw new Error("Essex Vibe defaults");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="124"]').click();
+    if (!rigEditor.contains(c[0]) || document.activeElement !== c[6]) throw new Error("Missing inline Essex Vibe");
+    const review = await startIsolatedRigReview(box);
+    const { live, field, enter, params } = review;
+    const fields = c.filter(control => control.type === "range").map(field);
+    const page = name => rigEditor.querySelector('[aria-controls="ess-' + name + '"]').click();
+    const choose = (control, value) => {
+      if (!control.offsetHeight || control.disabled) throw new Error("Inactive " + control.id);
+      control.value = value;
+      control.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const checkRate = (hz, sync) => {
+      if (!document.querySelector("#ess-status").textContent.includes(hz + " Hz") ||
+          Boolean(c[0].offsetHeight) === sync || Boolean(c[7].offsetHeight) !== sync ||
+          Boolean(c[8].offsetHeight) !== sync) throw new Error("Rate mode " + hz);
+    };
+    checkRate("0.80", false);
+    enter(c[0], "1.25");
+    choose(c[6], "1");
+    choose(c[8], "0.5");
+    enter(c[7], "150");
+    checkRate("5.00", true);
+    choose(c[6], "0");
+    checkRate("1.25", false);
+    choose(c[6], "1");
+    checkRate("5.00", true);
+    page("sound");
+    choose(c[3], "1");
+    enter(c[2], "30");
+    enter(c[4], "75");
+    enter(c[5], "0.9");
+    const applied = live ? waitForWorkletState("ess-edit", 0.85) : null;
+    enter(c[1], "85");
+    const expected = "1.25,0.85,0.3,1,0.75,0.9,1,150,0.5";
+    if (DEFAULT_PARAMETERS.essexVibe.join() !== expected) throw new Error("Essex Vibe units");
+    const metrics = {};
+    await checkRigRepeats(review, applied, metrics, 124, expected);
+    if (live) Object.assign(metrics, { bytes: effectMemory[124], bypass: await checkRigLiveBypass(review, 124) });
+    else if (!params.has("sound")) {
+      page("rate");
+      if (params.has("free")) choose(c[6], "0");
+      if (params.has("fast")) {
+        choose(c[8], "0.1666667");
+        enter(c[7], "300");
+        checkRate("30.00", true);
+      }
+    }
+    if (rigEditor.scrollWidth > rigEditor.clientWidth + 1) throw new Error("Editor overflow");
+    await finishRigAudioReview(review, applied, expected, 124, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -91474,6 +91548,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-ess") {
+  void runEssRigReview();
 } else if (selftestMode === "rig-frs") {
   void runFrsRigReview();
 } else if (selftestMode === "rig-prm") {

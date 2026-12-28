@@ -6394,6 +6394,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       }
     } else if (message.type === "essex-vibe" && this.ready) {
       this.configureEssexVibe(message.value);
+      if (this.captureControl) this.port.postMessage({
+        type: "ess-edit", value: message.value[1], settings: message.value, offset: this.captureOffset,
+      });
     } else if (message.type === "euclidean-delay" && this.ready) {
       this.configureEuclideanDelay(message.value);
     } else if (message.type === "synth-texture-reverb" && this.ready) {
