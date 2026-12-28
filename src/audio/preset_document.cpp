@@ -1237,6 +1237,7 @@ bool is_numeric_stage(std::string_view id) {
            id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive" ||
            id == "three-band-parametric-eq" || id == "am-ring-mod" ||
            id == "auto-swell" ||
+           id == "harmonic-tremolo" ||
            id == "resonant-delay" ||
            id == "enhancer" ||
            id == "phrase-looper" ||
@@ -1295,6 +1296,21 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
         }
         return false;
     };
+    if (id == "harmonic-tremolo") {
+        if (count != 10U ||
+            !control("rate_hz", 0.05, 20, 0.01) ||
+            !control("depth", 0, 1, 0.01) ||
+            !control("crossover_hz", 80, 8000, 1) ||
+            !control("waveform", 0, 2, 1) ||
+            !control("tempo_sync", 0, 1, 1) ||
+            !control("tempo_bpm", 30, 300, 1) ||
+            !control("division_index", 0, 8, 1) ||
+            !control("stereo_alternation", 0, 1, 1) ||
+            !control("smoothing_ms", 0, 1000, 1) ||
+            !control("mode", 0, 1, 1))
+            return fail(error, "invalid harmonic tremolo settings");
+        return true;
+    }
     if (id == "resonant-delay") {
         if (count != 5U || !control("time_ms", 1, 2000, 1) ||
             !control("feedback", 0, 0.95, 0.01) || !control("center_hz", 50, 8000, 1) ||

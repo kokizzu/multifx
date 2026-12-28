@@ -2,6 +2,7 @@
 
 #include "tabletfx/audio/input_calibration_profile.hpp"
 #include "tabletfx/effects.hpp"
+#include "tabletfx/effects/harmonic_tremolo.hpp"
 #include "tabletfx/effects/resonant_delay.hpp"
 #include "tabletfx/effects/enhancer.hpp"
 #include "tabletfx/effects/looper.hpp"
@@ -1430,6 +1431,26 @@ struct PresetGraphRuntime::Impl final {
                     !parameter_value(stage, "level_db", 0, -24, 12, am.level_db, error))
                     return nullptr;
                 effect = std::make_unique<effects::AmRingMod>(sample_rate_hz, channels, am);
+            } else if (stage.effect_id == "harmonic-tremolo") {
+                HarmonicTremoloParameters p;
+                float waveform, sync, division, stereo, mode;
+                if (!parameter_value(stage, "rate_hz", 3, 0.05, 20, p.rate_hz, error) ||
+                    !parameter_value(stage, "depth", 0.65, 0, 1, p.depth, error) ||
+                    !parameter_value(stage, "crossover_hz", 700, 80, 8000, p.crossover_hz, error) ||
+                    !parameter_value(stage, "waveform", 0, 0, 2, waveform, error) ||
+                    !parameter_value(stage, "tempo_sync", 0, 0, 1, sync, error) ||
+                    !parameter_value(stage, "tempo_bpm", 120, 30, 300, p.tempo_bpm, error) ||
+                    !parameter_value(stage, "division_index", 4, 0, 8, division, error) ||
+                    !parameter_value(stage, "stereo_alternation", 1, 0, 1, stereo, error) ||
+                    !parameter_value(stage, "smoothing_ms", 10, 0, 1000, p.smoothing_ms, error) ||
+                    !parameter_value(stage, "mode", 0, 0, 1, mode, error))
+                    return nullptr;
+                p.waveform = static_cast<HarmonicTremoloWaveform>(static_cast<unsigned>(waveform));
+                p.tempo_sync = sync != 0;
+                p.beats_per_cycle = std::ldexp(1.0F, static_cast<int>(division) - 4);
+                p.stereo_alternation = stereo != 0;
+                p.mode = mode == 0 ? HarmonicTremoloMode::SixG4 : HarmonicTremoloMode::SixG4A;
+                effect = std::make_unique<HarmonicTremolo>(sample_rate_hz, p);
             } else if (stage.effect_id == "resonant-delay") {
                 ResonantDelayParameters p;
                 if (!parameter_value(stage, "time_ms", 350, 1, 2000, p.time_ms, error) ||

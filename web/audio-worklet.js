@@ -4571,6 +4571,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           changedCount++;
         }
         if (numeric.enhancer) this.configureEnhancer(numeric.enhancer);
+        if (numeric.harmonicTremolo) this.module._tf_chain_set_harmonic_tremolo(this.chain, ...numeric.harmonicTremolo);
         if (numeric.resonantDelay) this.configureResonantDelay(numeric.resonantDelay);
         if (numeric.phraseLooper) {
           const p = numeric.phraseLooper;

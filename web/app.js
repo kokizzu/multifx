@@ -13697,6 +13697,7 @@ function browserPresetEditableSnapshot(includeLiveControllers = false) {
         : key === "chorus" ? chorusPresetControls()
         : key === "drive" ? [DEFAULT_PARAMETERS.drive] : DEFAULT_PARAMETERS[key];
       const settings = Object.fromEntries(Object.keys(NUMERIC_SCHEMAS[id]).map((k, i) => [k, values[i]]));
+      if (id === "harmonic-tremolo") settings.division_index = Math.log2(values[6]) + 4;
       if (id === "tremolo") settings.division_index = TREMOLO_BEATS.indexOf(values[5]);
       if (Object.hasOwn(settings, "external_right"))
         settings.external_right = DEFAULT_PARAMETERS[key + "SidechainSource"];
@@ -14822,6 +14823,20 @@ function commitBrowserPresetState(state) {
       if (field) syncActiveRigExactValueEditor(control, field);
     });
     update(false);
+  }
+  if (numeric.harmonicTremolo) {
+    const p = numeric.harmonicTremolo;
+    harmonicTremoloRate.value = String(p[0]);
+    harmonicTremoloDepth.value = String(p[1]);
+    harmonicTremoloCrossover.value = String(p[2]);
+    harmonicTremoloWaveform.value = ["sine", "triangle", "square"][p[3]];
+    harmonicTremoloSync.value = p[4] ? "on" : "off";
+    harmonicTremoloBpm.value = String(p[5]);
+    harmonicTremoloDivision.value = String(p[6]);
+    harmonicTremoloStereo.value = p[7] ? "on" : "off";
+    harmonicTremoloSmoothing.value = String(p[8]);
+    harmonicTremoloMode.value = String(p[9]);
+    updateHarmonicTremolo(false);
   }
   if (numeric.resonantDelay) {
     resonantDelayControls.forEach((control, i) => { control.value = String(numeric.resonantDelay[i]); });
@@ -28040,7 +28055,7 @@ function updateHarmonicTremolo(event) {
     `${harmonicTremoloBpm.value} BPM`;
   harmonicTremoloSmoothing.parentElement.querySelector("output").value =
     `${Number(harmonicTremoloSmoothing.value).toFixed(1)} ms`;
-  if (workletNode && (changed || !event)) {
+  if (event !== false && workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "harmonic-tremolo", value: values });
   }
 }
@@ -91652,18 +91667,67 @@ async function runHarmonicRigReview() {
       if (!(error < 1e-6 && spread > 1e-5)) throw new Error("Band alternation " + error + " / " + spread);
       metrics.sumError = error;
       metrics.spread = spread;
-      choose(harmonicTremoloStereo, "off");
+      rigSave.open = true;
+      const ids = updateRigSave();
+      rigSave.open = false;
+      if (ids.join() !== "63") throw new Error("Missing Harmonic Tremolo in Save rig.");
+      const preset = captureRigPreset("Harmonic", ids);
+      preset.scenes.push({ id: "scene.free", name: "Free", overrides: [{
+        stage_id: preset.stages[0].id, enabled: true,
+        parameters: ["tempo_sync", "stereo_alternation"].map(id => ({ id, type: "number", value: 0 })),
+      }] });
+      choose(harmonicTremoloWaveform, "square");
+      choose(harmonicTremoloMode, "0");
+      choose(harmonicTremoloDivision, "1");
+      enter(harmonicTremoloBpm, "120");
+      choose(harmonicTremoloSync, "off");
+      enter(harmonicTremoloRate, "3");
+      const muted = waitForWorkletState("harmonic-edit", 0);
+      enter(harmonicTremoloDepth, "0");
+      await muted;
+      stageBrowserPresetDocument(parseBrowserPresetDocument(JSON.stringify(preset)), "", true);
+      browserPresetScene.value = "scene.free";
+      const free = await applyBrowserPresetSelection();
+      if (!free?.accepted || !Number.isInteger(free.captureSampleCount) ||
+          !fields[0].offsetWidth || fields[3].offsetWidth || !hint.textContent.includes("4.25 Hz") ||
+          DEFAULT_PARAMETERS.harmonicTremolo.join() !== "4.25,0.8,950,1,0,96,0.5,0,15,1")
+        throw new Error("Free harmonic scene failed: " + browserPresetStatus.textContent);
+      await checkFilterRecallAudio(review, free.captureSampleCount);
       const end = Atomics.load(review.counts, 0) + 16384;
       await waitForCapture(review.counts, end);
       for (let i = end - 8192; i < end; i += 2) {
         if (samples[i] !== samples[i + 1]) throw new Error("Alternation did not disengage.");
       }
+      browserPresetScene.value = "";
+      const synced = await applyBrowserPresetSelection();
+      const start = synced?.captureSampleCount;
+      if (!synced?.accepted || !Number.isInteger(start) || !fields[3].offsetWidth ||
+          fields[0].offsetWidth || DEFAULT_PARAMETERS.harmonicTremolo.join() !== expected ||
+          !hint.textContent.includes("3.2 Hz") || !hint.textContent.includes("1187.5 Hz"))
+        throw new Error("Harmonic sync recall failed.");
+      await checkFilterRecallAudio(review, start);
+      let recalledSpread = 0;
+      for (let i = start + 4096; i < start + 8192; i += 2) {
+        if (Math.abs(samples[i] + samples[i + 1] - 1.2 * dry[i]) > 1e-6)
+          throw new Error("Recalled band sum changed.");
+        recalledSpread = Math.max(recalledSpread, Math.abs(samples[i] - samples[i + 1]));
+      }
+      if (!(recalledSpread > 1e-5)) throw new Error("Stereo alternation stayed off.");
+      metrics.recalledSpread = recalledSpread;
       metrics.bypass = await checkRigLiveBypass(review, 63);
     } else if (params.has("limit")) {
       enter(harmonicTremoloBpm, "300");
       choose(harmonicTremoloDivision, "0.0625");
       enter(harmonicTremoloCrossover, "7000");
     } else if (params.has("free")) choose(harmonicTremoloSync, "off");
+    if (!live) {
+      const saved = captureRigPreset("Harmonic preview", [63]);
+      const settings = DEFAULT_PARAMETERS.harmonicTremolo.join();
+      enter(harmonicTremoloDepth, "0");
+      stageBrowserPresetDocument(saved, "", true);
+      if (!(await applyBrowserPresetSelection())?.accepted ||
+          DEFAULT_PARAMETERS.harmonicTremolo.join() !== settings) throw new Error("Stopped harmonic recall failed.");
+    }
     if (fields.some(input => input.offsetWidth && input.offsetHeight < 44) ||
         rigEditor.scrollWidth > rigEditor.clientWidth + 1) throw new Error("Harmonic editor layout.");
     await finishRigAudioReview(review, applied, expected, 63, fields, true);

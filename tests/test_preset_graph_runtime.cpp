@@ -7,6 +7,7 @@
 #include "tabletfx/effects/grunt_boost.hpp"
 #include "tabletfx/effects/multiband_compressor.hpp"
 #include "tabletfx/effects.hpp"
+#include "tabletfx/effects/harmonic_tremolo.hpp"
 #include "tabletfx/effects/resonant_delay.hpp"
 #include "tabletfx/effects/enhancer.hpp"
 #include "tabletfx/effects/shimmer_reverb.hpp"
@@ -504,6 +505,20 @@ void test_drive_presets() {
         number("cutoff_hz", 317), tabletfx::HighPassFilter(48000, 2, 317));
     check_drive_preset(stage("stage.drive", "low-pass", false, {number("cutoff_hz", 12000)}),
         number("cutoff_hz", 1357), tabletfx::LowPassFilter(48000, 2, 1357));
+    const auto harmonic = stage("stage.drive", "harmonic-tremolo", false, {
+        number("rate_hz", 4.25), number("depth", 0.8), number("crossover_hz", 950),
+        number("waveform", 1), number("tempo_sync", 1), number("tempo_bpm", 96),
+        number("division_index", 3), number("stereo_alternation", 1),
+        number("smoothing_ms", 15), number("mode", 1),
+    });
+    for (const bool sync : {false, true}) {
+        tabletfx::HarmonicTremoloParameters p{4.25F, 0.8F, 950,
+            tabletfx::HarmonicTremoloMode::SixG4A, tabletfx::HarmonicTremoloWaveform::Triangle,
+            sync, 96, 0.5F, true, 15};
+        check_drive_preset(harmonic, number("tempo_sync", sync ? 1 : 0),
+                           tabletfx::HarmonicTremolo(48000, p), 0, 160);
+    }
+
     const auto resonant_delay = stage("stage.drive", "resonant-delay", false, {
         number("time_ms", 125), number("feedback", 0.45), number("center_hz", 1200),
         number("resonance_q", 3.5), number("mix", 0.65),

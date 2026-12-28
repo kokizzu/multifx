@@ -26,6 +26,7 @@ export const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
   "fet-compressor": 24,
   "guitar-graphic-eq": 25,
   "bass-graphic-eq": 26,
+  "harmonic-tremolo": 63,
   "resonant-delay": 62,
   "enhancer": 61,
   "phrase-looper": 60,
@@ -83,6 +84,7 @@ export const NUMERIC_KEYS = Object.freeze({
   "treble-booster": "trebleBooster",
   wah: "wah",
   "bass-graphic-eq": "bassGraphicEQ",
+  "harmonic-tremolo": "harmonicTremolo",
   "resonant-delay": "resonantDelay",
   "enhancer": "enhancer",
   "phrase-looper": "phraseLooper",
@@ -129,6 +131,18 @@ export const NUMERIC_KEYS = Object.freeze({
 // Insertion order is the control and WASM setter order.
 const fiveBandShapes = [[0, 1, 3, 5, 6], [0, 1, 5, 6], [0, 5], [0, 2, 5, 7], [0, 2, 4, 5, 7]];
 export const NUMERIC_SCHEMAS = Object.freeze({
+  "harmonic-tremolo": {
+    rate_hz: { ...numeric(0.05, 20, 3), step: 0.01 },
+    depth: { ...numeric(0, 1, 0.65), step: 0.01 },
+    crossover_hz: { ...numeric(80, 8000, 700), step: 1 },
+    waveform: { ...numeric(0, 2, 0), step: 1 },
+    tempo_sync: { ...numeric(0, 1, 0), step: 1 },
+    tempo_bpm: { ...numeric(30, 300, 120), step: 1 },
+    division_index: { ...numeric(0, 8, 4), step: 1 },
+    stereo_alternation: { ...numeric(0, 1, 1), step: 1 },
+    smoothing_ms: { ...numeric(0, 1000, 10), step: 1 },
+    mode: { ...numeric(0, 1, 0), step: 1 },
+  },
   "resonant-delay": {
     time_ms: { ...numeric(1, 2000, 350), step: 1 },
     feedback: { ...numeric(0, 0.95, 0.35), step: 0.01 },
@@ -698,7 +712,7 @@ export function validNumericStage(id, values) {
   if (!Object.hasOwn(NUMERIC_SCHEMAS, id) || !values ||
       typeof values !== "object" || Array.isArray(values)) return false;
   const schema = NUMERIC_SCHEMAS[id];
-  if (["phaser", "tremolo", "wah", "resonant-delay", "enhancer", "phrase-looper", "convolution-reverb", "shimmer-reverb", "feedback-generator", "pitch-feedback-delay", "grain-delay", "note-generator", "pitch-arpeggiator", "diatonic-harmonizer", "four-band-resonator", "triple-double-chorus", "dimension-chorus", "formant-filter", "sweep-delay", "filtered-delay", "modulated-delay", "ducking-delay", "reverse-delay", "step-filter", "rhythmic-slicer", "ring-mod", "rotary-speaker", "harmonic-resonator", "bit-crusher", "notch-filter", "five-band-parametric-eq", "bass-graphic-eq", "high-pass", "low-pass", "auto-swell", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor"].includes(id)) {
+  if (["phaser", "tremolo", "wah", "harmonic-tremolo", "resonant-delay", "enhancer", "phrase-looper", "convolution-reverb", "shimmer-reverb", "feedback-generator", "pitch-feedback-delay", "grain-delay", "note-generator", "pitch-arpeggiator", "diatonic-harmonizer", "four-band-resonator", "triple-double-chorus", "dimension-chorus", "formant-filter", "sweep-delay", "filtered-delay", "modulated-delay", "ducking-delay", "reverse-delay", "step-filter", "rhythmic-slicer", "ring-mod", "rotary-speaker", "harmonic-resonator", "bit-crusher", "notch-filter", "five-band-parametric-eq", "bass-graphic-eq", "high-pass", "low-pass", "auto-swell", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor"].includes(id)) {
     for (const [key, spec] of Object.entries(schema)) {
       if (!Number.isFinite(values[key])) return false;
       const ticks = (values[key] - spec.minimum) / spec.step;
@@ -760,6 +774,8 @@ export function numericStageControls(parameters) {
     if (parameters[id]) controls[key] = Object.keys(NUMERIC_SCHEMAS[id]).map(k => parameters[id][k]);
     if (id === "diatonic-harmonizer" && parameters[id])
       controls.diatonicHarmonizerCustomScale = controls[key].splice(9);
+    if (id === "harmonic-tremolo" && parameters[id])
+      controls[key][6] = 2 ** (parameters[id].division_index - 4);
     if (id === "tremolo" && parameters[id]) controls[key][5] = TREMOLO_BEATS[parameters[id].division_index];
   }
   return controls;

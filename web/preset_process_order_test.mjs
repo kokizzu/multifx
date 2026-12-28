@@ -6,6 +6,23 @@ import {
   canApplyPresetProcessOrder, numericStageControls,
 } from "./preset_process_order.mjs";
 
+test("Harmonic Tremolo keeps free rate and all nine synced divisions", () => {
+  const id = "harmonic-tremolo";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 63);
+  const defaults = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS[id]).map(([k, v]) => [k, v.defaultValue]));
+  assert.deepEqual(numericStageControls({ [id]: defaults }).harmonicTremolo,
+    [3, 0.65, 700, 0, 0, 120, 1, 1, 10, 0]);
+  for (const [division_index, beats] of [0.0625, 0.125, 0.25, 0.5, 1, 2, 4, 8, 16].entries()) {
+    const values = { ...defaults, division_index, tempo_sync: 1, rate_hz: 4.25 };
+    assert.ok(validNumericStage(id, values));
+    assert.deepEqual(numericStageControls({ [id]: values }).harmonicTremolo,
+      [4.25, 0.65, 700, 0, 1, 120, beats, 1, 10, 0]);
+  }
+  for (const edit of [{ waveform: 3 }, { mode: 2 }, { stereo_alternation: 0.5 },
+      { rate_hz: 4.255 }, { division_index: 9 }, { smoothing_ms: 1.5 }])
+    assert.ok(!validNumericStage(id, { ...defaults, ...edit }));
+});
+
 test("Resonant Delay stores filter settings even with feedback off", () => {
   const id = "resonant-delay";
   assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 62);
