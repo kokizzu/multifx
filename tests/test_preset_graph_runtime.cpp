@@ -7,6 +7,7 @@
 #include "tabletfx/effects/grunt_boost.hpp"
 #include "tabletfx/effects/multiband_compressor.hpp"
 #include "tabletfx/effects.hpp"
+#include "tabletfx/effects/four_band_resonator.hpp"
 #include "tabletfx/effects/triple_double_chorus.hpp"
 #include "tabletfx/effects/dimension_chorus.hpp"
 #include "tabletfx/effects/formant_filter.hpp"
@@ -445,6 +446,36 @@ void test_drive_presets() {
         number("cutoff_hz", 317), tabletfx::HighPassFilter(48000, 2, 317));
     check_drive_preset(stage("stage.drive", "low-pass", false, {number("cutoff_hz", 12000)}),
         number("cutoff_hz", 1357), tabletfx::LowPassFilter(48000, 2, 1357));
+    const auto resonator = stage("stage.drive", "four-band-resonator", false, {
+        number("mode", 0), number("chord", 6), number("master_frequency", 1.25),
+        number("band_1_frequency_hz", 110), number("band_2_frequency_hz", 330), number("band_3_frequency_hz", 220),
+        number("band_4_frequency_hz", 329.63), number("chord_root_frequency_hz", 196), number("band_1_feedback", 0.75),
+        number("band_2_feedback", 0.75), number("band_3_feedback", 0.75), number("band_4_feedback", 0.75),
+        number("band_1_q", 2), number("band_2_q", 2), number("band_3_q", 2),
+        number("band_4_q", 2), number("band_1_level", 0.5), number("band_2_level", 0.5),
+        number("band_3_level", 0.5), number("band_4_level", 0.5), number("band_1_pan", -0.75),
+        number("band_2_pan", -0.25), number("band_3_pan", 0.25), number("band_4_pan", 0.75),
+        number("band_1_filter_location", 0), number("band_2_filter_location", 1), number("band_3_filter_location", 1),
+        number("band_4_filter_location", 1), number("input_mode", 0), number("master_level", 1),
+        number("master_pan", -0.5), number("master_feedback", 1), number("master_q", 1),
+        number("mix", 0.65), number("input_gain_db", 0), number("bypass_mode", 0),
+        number("output_level_db", -3), number("balance_percent", 0), number("global_mix_enabled", 1),
+        number("global_mix_offset_pp", -15)});
+    for (bool chordMode : {false, true}) {
+        tabletfx::FourBandResonatorParameters p;
+        if (chordMode) p.mode = tabletfx::FourBandResonatorMode::Chord;
+        p.chord = tabletfx::FourBandResonatorChord::Minor7;
+        p.master_frequency = 1.25F;
+        p.manual_frequency_hz[1] = 330;
+        p.chord_root_frequency_hz = 196;
+        p.filter_location[0] = tabletfx::FourBandResonatorFilterLocation::Pre;
+        p.master_pan = -0.5F;
+        p.mix = 0.65F;
+        p.output_level_db = -3;
+        p.global_mix_enabled = true;
+        p.global_mix_offset_percentage_points = -15;
+        check_drive_preset(resonator, number("mode", chordMode), tabletfx::FourBandResonator(48000, p));
+    }
     for (bool stereo : {false, true}) {
         tabletfx::effects::TripleDoubleChorus reference(48000);
         reference.configure({true, true, 1.25F, 10, 6, 14, -0.2F, 0.65F, stereo});

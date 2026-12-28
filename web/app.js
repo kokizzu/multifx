@@ -14810,6 +14810,11 @@ function commitBrowserPresetState(state) {
     });
     update(false);
   }
+  if (numeric.fourBandResonator) {
+    for (const control of fourBandFields)
+      control.value = String(numeric.fourBandResonator[Number(control.dataset.resonatorIndex)]);
+    updateFourBandResonator(false);
+  }
   if (numeric.tripleDoubleChorus) {
     [tripleDoubleChorusPresetSwitch, tripleDoubleChorusManualSwitch, tripleDoubleChorusRate,
       tripleDoubleChorusLeftDepth, tripleDoubleChorusCenterDepth, tripleDoubleChorusRightDepth,
@@ -28337,7 +28342,7 @@ function updateFourBandResonator(event) {
   document.getElementById("fourband-effective").value = Math.max(0, Math.min(100, wet)) + "% wet";
   const changed = values.some((value, index) => value !== DEFAULT_PARAMETERS.fourBandResonator[index]);
   DEFAULT_PARAMETERS.fourBandResonator = values;
-  if (workletNode && (changed || !event)) {
+  if (event !== false && workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "four-band-resonator", value: values });
   }
 }
@@ -82727,23 +82732,7 @@ async function runFormantRigReview() {
         throw new Error("Lost expression position or inactive LFO");
       await checkFilterRecallAudio(review, start);
       metrics.bypass = await checkRigLiveBypass(review, 43);
-      const mute = structuredClone(preset);
-      mute.name = "Muted formant";
-      mute.stages[0].enabled = false;
-      mute.stages[0].parameters.find(p => p.id === "bypass_mode").value = 1;
-      const silent = await recall(mute);
-      await waitForCapture(review.counts, silent + 8192);
-      if (!review.samples.subarray(silent + 4096, silent + 8192).every(v => v === 0))
-        throw new Error("Mute bypass did not silence formant");
-      const restored = await recall(thru);
-      await waitForCapture(review.counts, restored + 8192);
-      await waitForCapture(review.inputCounts, restored + 8192);
-      let power = 0;
-      for (let i = restored + 4096; i < restored + 8192; ++i) {
-        power += review.samples[i] ** 2;
-        if (Math.abs(review.samples[i] - review.dry[i]) > 1e-6) throw new Error("Absent formant changed dry audio");
-      }
-      if (!(power > 0)) throw new Error("Mute persisted without formant");
+      await checkMuteRecall(review, preset, thru, recall);
     }
     await finishRigAudioReview(review, applied, expected, 43, fields, true);
     if (live) testResult.textContent = JSON.stringify(metrics);
@@ -92774,6 +92763,26 @@ async function runDiatonicRigReview() {
   }
 }
 
+async function checkMuteRecall(review, preset, thru, recall) {
+  const mute = structuredClone(preset);
+  mute.name = "Muted stage";
+  mute.stages[0].enabled = false;
+  mute.stages[0].parameters.find(p => p.id === "bypass_mode").value = 1;
+  const silent = await recall(mute);
+  await waitForCapture(review.counts, silent + 8192);
+  if (!review.samples.subarray(silent + 4096, silent + 8192).every(v => v === 0))
+    throw new Error("Mute bypass did not silence stage");
+  const restored = await recall(thru);
+  await waitForCapture(review.counts, restored + 8192);
+  await waitForCapture(review.inputCounts, restored + 8192);
+  let power = 0;
+  for (let i = restored + 4096; i < restored + 8192; ++i) {
+    power += review.samples[i] ** 2;
+    if (Math.abs(review.samples[i] - review.dry[i]) > 1e-6) throw new Error("Absent stage changed dry audio");
+  }
+  if (!(power > 0)) throw new Error("Mute persisted without stage");
+}
+
 async function runFourBandRigReview() {
   testResult.hidden = false;
   try {
@@ -92843,13 +92852,48 @@ async function runFourBandRigReview() {
     const target = "0,6,1.25,220,330,440,550,196,0.75,0.75,0.75,0.75,2,2,2,2,0.5,0.5,0.5,0.5,-0.75,-0.25,0.25,0.75,0,1,0,1,0,1,-0.5,1,1,0.65,0,0,-3,0,1,-15";
     if (DEFAULT_PARAMETERS.fourBandResonator.join() !== target) throw new Error("Lost band settings.");
     await checkRigRepeats(review, wet, metrics, 49, target);
+    if (live) {
+      rigSave.open = true;
+      const ids = updateRigSave();
+      rigSave.open = false;
+      if (ids.join() !== "49") throw new Error("Resonator missing from Save rig.");
+      const manual = captureRigPreset("Manual bands", ids);
+      const thru = captureRigPreset("No resonator", [3]);
+      page("tune");
+      choose(0, 1);
+      choose(1, 8);
+      enter(control(7), "247");
+      page("mix");
+      choose(38, 0);
+      const chord = captureRigPreset("Augmented", ids);
+      const chordValues = DEFAULT_PARAMETERS.fourBandResonator.join();
+      const recall = async doc => {
+        stageBrowserPresetDocument(doc, "", true);
+        const result = await applyBrowserPresetSelection();
+        const start = result?.captureSampleCount;
+        if (!result?.accepted || !Number.isInteger(start) || start < 2048 || start % 256)
+          throw new Error("Failed recall of " + doc.name);
+        return start;
+      };
+      for (const doc of [manual, chord]) {
+        const start = await recall(doc);
+        const isChord = doc === chord;
+        if (DEFAULT_PARAMETERS.fourBandResonator.join() !== (isChord ? chordValues : target) ||
+            control(4).closest("label").hidden !== isChord || control(7).closest("label").hidden === isChord ||
+            field(control(4)).value !== "330" || blend.textContent !== (isChord ? "65% wet" : "50% wet"))
+          throw new Error("Lost resonator tuning or offset for " + doc.name);
+        await checkFilterRecallAudio(review, start);
+      }
+      metrics.bypass = await checkRigLiveBypass(review, 49);
+      await checkMuteRecall(review, chord, thru, recall);
+    }
     if (params.has("manual")) page("tune");
     if (params.has("chord")) {
       page("tune");
       choose(0, 1);
     }
     for (const name of ["bands", "master", "mix"]) if (params.has(name)) page(name);
-    await finishRigAudioReview(review, applied, expected, 49, fields);
+    await finishRigAudioReview(review, applied, expected, 49, fields, true);
     if (live) testResult.textContent = JSON.stringify(metrics);
   } catch (error) {
     testResult.dataset.status = "failed";

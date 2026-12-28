@@ -1923,15 +1923,12 @@ class TabletFxProcessor extends AudioWorkletProcessor {
   }
 
   configureFourBandResonator(values) {
-    if (!this.module || !this.chain || !Array.isArray(values) ||
-        (values.length < 35 || values.length > 37 && values.length !== 36 && values.length !== 40)) {
-      return;
-    }
-    const pointer = this.module._malloc(values.length * Float32Array.BYTES_PER_ELEMENT);
-    if (!pointer) return;
-    this.module.HEAPF32.set(values, pointer >>> 2);
-    this.module._tf_chain_set_four_band_resonator(this.chain, pointer, values.length);
-    this.module._free(pointer);
+    if (!this.module || !this.chain || !this.inputIndex || !Array.isArray(values) ||
+        (values.length !== 35 && values.length !== 36 && values.length !== 40)) return;
+    // The setter copies synchronously between render calls. process() refills
+    // the input buffer before every begin, so no per-edit WASM allocation.
+    this.module.HEAPF32.set(values, this.inputIndex);
+    this.module._tf_chain_set_four_band_resonator(this.chain, this.inputIndex * 4, values.length);
   }
 
   configureDiatonicHarmonizer(values) {
@@ -4573,6 +4570,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           this.enabled[tremoloIndex] = requested[tremoloIndex];
           changedCount++;
         }
+        this.configureFourBandResonator(numeric.fourBandResonator);
         if (numeric.tripleDoubleChorus) this.module._tf_chain_set_triple_double_chorus(this.chain, ...numeric.tripleDoubleChorus);
         if (numeric.dimensionChorus) this.module._tf_chain_set_dimension_chorus(this.chain, ...numeric.dimensionChorus);
         if (numeric.formantFilter) this.module._tf_chain_set_formant_filter(this.chain, ...numeric.formantFilter);

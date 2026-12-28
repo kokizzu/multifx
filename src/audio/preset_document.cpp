@@ -1237,6 +1237,7 @@ bool is_numeric_stage(std::string_view id) {
            id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive" ||
            id == "three-band-parametric-eq" || id == "am-ring-mod" ||
            id == "auto-swell" ||
+           id == "four-band-resonator" ||
            id == "triple-double-chorus" ||
            id == "dimension-chorus" ||
            id == "formant-filter" ||
@@ -1283,6 +1284,37 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
         }
         return false;
     };
+    if (id == "four-band-resonator") {
+        if (count != 40U ||
+            !control("mode", 0, 1, 1) ||
+            !control("chord", 0, 8, 1) ||
+            !control("master_frequency", 0.1, 10, 0.01) ||
+            !control("chord_root_frequency_hz", 50, 5000, 0.1) ||
+            !control("input_mode", 0, 1, 1) ||
+            !control("master_level", 0, 2, 0.01) ||
+            !control("master_pan", -1, 1, 0.01) ||
+            !control("master_feedback", 0, 1, 0.01) ||
+            !control("master_q", 0.1, 4, 0.01) ||
+            !control("mix", 0, 1, 0.01) ||
+            !control("input_gain_db", -24, 12, 0.1) ||
+            !control("bypass_mode", 0, 1, 1) ||
+            !control("output_level_db", -24, 12, 0.1) ||
+            !control("balance_percent", -100, 100, 1) ||
+            !control("global_mix_enabled", 0, 1, 1) ||
+            !control("global_mix_offset_pp", -50, 50, 1))
+            return fail(error, "invalid resonator controls");
+        for (unsigned i = 1; i <= 4; ++i) {
+            const auto prefix = "band_" + std::to_string(i) + "_";
+            if (!control(prefix + "frequency_hz", 100, 10000, 0.01) ||
+                !control(prefix + "feedback", 0, 0.98, 0.01) ||
+                !control(prefix + "q", 0.5, 12, 0.01) ||
+                !control(prefix + "level", 0, 2, 0.01) ||
+                !control(prefix + "pan", -1, 1, 0.01) ||
+                !control(prefix + "filter_location", 0, 1, 1))
+                return fail(error, "invalid resonator band");
+        }
+        return true;
+    }
     if (id == "triple-double-chorus") {
         if (count != 9U ||
             !control("preset_switch", 0, 1, 1) ||

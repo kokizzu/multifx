@@ -6,6 +6,22 @@ import {
   canApplyPresetProcessOrder, numericStageControls,
 } from "./preset_process_order.mjs";
 
+test("Four-band Resonator preserves hidden tuning and clears Mute when absent", () => {
+  const id = "four-band-resonator";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 49);
+  const defaults = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS[id]).map(([k, v]) => [k, v.defaultValue]));
+  assert.deepEqual(numericStageControls({}).fourBandResonator, [
+    0, 0, 1, 110, 164.81, 220, 329.63, 110, 0.75, 0.75, 0.75, 0.75, 2, 2, 2, 2,
+    0.5, 0.5, 0.5, 0.5, -0.75, -0.25, 0.25, 0.75, 1, 1, 1, 1, 0, 1, 1, 1, 1, 0.5, 0, 0, 0, 0, 0, 0]);
+  const values = { ...defaults, mode: 1, chord: 6, band_2_frequency_hz: 330, bypass_mode: 1 };
+  assert.ok(validNumericStage(id, values));
+  const vector = numericStageControls({ [id]: values }).fourBandResonator;
+  assert.equal(vector[4], 330);
+  assert.equal(vector[35], 1);
+  for (const edit of [{ chord: 9 }, { band_4_feedback: 1 }, { band_1_filter_location: 0.5 }, { mix: 0.225 }])
+    assert.ok(!validNumericStage(id, { ...values, ...edit }));
+});
+
 test("Triple-Double Chorus preserves hidden manual values and independent routing", () => {
   const id = "triple-double-chorus";
   assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 48);

@@ -4165,6 +4165,17 @@ browser/native comparisons; and `make windows-cross-build` compiled all 87
 MinGW targets. Listening and physical device checks remain manual. No Line 6 or
 Z.Vex algorithm, settings, or sound parity is claimed.
 
+## Four-band Resonator preset recall
+
+Chrome at 48 kHz stereo, 128 frames, reported 31,156 bytes and 0.59% mean
+callback budget during the dry Mix check (192 callbacks). Edited Manual at 50% effective
+wet measured 0.80% mean over 376 callbacks. Both peaked at 37.5%. Manual and
+Chord recalls each kept 40 blocks finite and nonzero on the same source and
+worklet. THRU bypass error was zero. MUTE silenced the output and the next
+rig without this effect matched dry input within 1e-6. The setter reuses the
+input buffer between callbacks, removing the per-edit WASM malloc/free pair.
+No extra delay stage was added. Hardware latency remains unmeasured here.
+
 ## Triple-Double Chorus preset recall
 
 At 48 kHz stereo with 128-frame callbacks, Wide averaged 0.50% of the browser

@@ -26,6 +26,7 @@ export const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
   "fet-compressor": 24,
   "guitar-graphic-eq": 25,
   "bass-graphic-eq": 26,
+  "four-band-resonator": 49,
   "triple-double-chorus": 48,
   "dimension-chorus": 47,
   "formant-filter": 43,
@@ -71,6 +72,7 @@ export const NUMERIC_KEYS = Object.freeze({
   "treble-booster": "trebleBooster",
   wah: "wah",
   "bass-graphic-eq": "bassGraphicEQ",
+  "four-band-resonator": "fourBandResonator",
   "triple-double-chorus": "tripleDoubleChorus",
   "dimension-chorus": "dimensionChorus",
   "formant-filter": "formantFilter",
@@ -105,6 +107,48 @@ export const NUMERIC_KEYS = Object.freeze({
 // Insertion order is the control and WASM setter order.
 const fiveBandShapes = [[0, 1, 3, 5, 6], [0, 1, 5, 6], [0, 5], [0, 2, 5, 7], [0, 2, 4, 5, 7]];
 export const NUMERIC_SCHEMAS = Object.freeze({
+  "four-band-resonator": {
+    mode: { ...numeric(0, 1, 0), step: 1 },
+    chord: { ...numeric(0, 8, 0), step: 1 },
+    master_frequency: { ...numeric(0.1, 10, 1), step: 0.01 },
+    band_1_frequency_hz: { ...numeric(100, 10000, 110), step: 0.01 },
+    band_2_frequency_hz: { ...numeric(100, 10000, 164.81), step: 0.01 },
+    band_3_frequency_hz: { ...numeric(100, 10000, 220), step: 0.01 },
+    band_4_frequency_hz: { ...numeric(100, 10000, 329.63), step: 0.01 },
+    chord_root_frequency_hz: { ...numeric(50, 5000, 110), step: 0.1 },
+    band_1_feedback: { ...numeric(0, 0.98, 0.75), step: 0.01 },
+    band_2_feedback: { ...numeric(0, 0.98, 0.75), step: 0.01 },
+    band_3_feedback: { ...numeric(0, 0.98, 0.75), step: 0.01 },
+    band_4_feedback: { ...numeric(0, 0.98, 0.75), step: 0.01 },
+    band_1_q: { ...numeric(0.5, 12, 2), step: 0.01 },
+    band_2_q: { ...numeric(0.5, 12, 2), step: 0.01 },
+    band_3_q: { ...numeric(0.5, 12, 2), step: 0.01 },
+    band_4_q: { ...numeric(0.5, 12, 2), step: 0.01 },
+    band_1_level: { ...numeric(0, 2, 0.5), step: 0.01 },
+    band_2_level: { ...numeric(0, 2, 0.5), step: 0.01 },
+    band_3_level: { ...numeric(0, 2, 0.5), step: 0.01 },
+    band_4_level: { ...numeric(0, 2, 0.5), step: 0.01 },
+    band_1_pan: { ...numeric(-1, 1, -0.75), step: 0.01 },
+    band_2_pan: { ...numeric(-1, 1, -0.25), step: 0.01 },
+    band_3_pan: { ...numeric(-1, 1, 0.25), step: 0.01 },
+    band_4_pan: { ...numeric(-1, 1, 0.75), step: 0.01 },
+    band_1_filter_location: { ...numeric(0, 1, 1), step: 1 },
+    band_2_filter_location: { ...numeric(0, 1, 1), step: 1 },
+    band_3_filter_location: { ...numeric(0, 1, 1), step: 1 },
+    band_4_filter_location: { ...numeric(0, 1, 1), step: 1 },
+    input_mode: { ...numeric(0, 1, 0), step: 1 },
+    master_level: { ...numeric(0, 2, 1), step: 0.01 },
+    master_pan: { ...numeric(-1, 1, 1), step: 0.01 },
+    master_feedback: { ...numeric(0, 1, 1), step: 0.01 },
+    master_q: { ...numeric(0.1, 4, 1), step: 0.01 },
+    mix: { ...numeric(0, 1, 0.5), step: 0.01 },
+    input_gain_db: { ...numeric(-24, 12, 0), step: 0.1 },
+    bypass_mode: { ...numeric(0, 1, 0), step: 1 },
+    output_level_db: { ...numeric(-24, 12, 0), step: 0.1 },
+    balance_percent: { ...numeric(-100, 100, 0), step: 1 },
+    global_mix_enabled: { ...numeric(0, 1, 0), step: 1 },
+    global_mix_offset_pp: { ...numeric(-50, 50, 0), step: 1 },
+  },
   "triple-double-chorus": {
     preset_switch: { ...numeric(0, 1, 0), step: 1 },
     manual_switch: { ...numeric(0, 1, 0), step: 1 },
@@ -479,7 +523,7 @@ export function validNumericStage(id, values) {
   if (!Object.hasOwn(NUMERIC_SCHEMAS, id) || !values ||
       typeof values !== "object" || Array.isArray(values)) return false;
   const schema = NUMERIC_SCHEMAS[id];
-  if (["phaser", "tremolo", "wah", "triple-double-chorus", "dimension-chorus", "formant-filter", "sweep-delay", "filtered-delay", "modulated-delay", "ducking-delay", "reverse-delay", "step-filter", "rhythmic-slicer", "ring-mod", "rotary-speaker", "harmonic-resonator", "bit-crusher", "notch-filter", "five-band-parametric-eq", "bass-graphic-eq", "high-pass", "low-pass", "auto-swell", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor"].includes(id)) {
+  if (["phaser", "tremolo", "wah", "four-band-resonator", "triple-double-chorus", "dimension-chorus", "formant-filter", "sweep-delay", "filtered-delay", "modulated-delay", "ducking-delay", "reverse-delay", "step-filter", "rhythmic-slicer", "ring-mod", "rotary-speaker", "harmonic-resonator", "bit-crusher", "notch-filter", "five-band-parametric-eq", "bass-graphic-eq", "high-pass", "low-pass", "auto-swell", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor"].includes(id)) {
     for (const [key, spec] of Object.entries(schema)) {
       if (!Number.isFinite(values[key])) return false;
       const ticks = (values[key] - spec.minimum) / spec.step;
@@ -523,10 +567,12 @@ export const TREMOLO_BEATS = Object.freeze([
 
 // A bypassed Formant Filter still processes Mute. A rig without this stage
 // must restore Thru in both the editor and the worklet.
+// Resonator also processes Mute while bypassed.
+const fourBandDefaults = Object.freeze(Object.values(NUMERIC_SCHEMAS["four-band-resonator"]).map(p => p.defaultValue));
 const formantDefaults = Object.freeze(Object.values(NUMERIC_SCHEMAS["formant-filter"]).map(p => p.defaultValue));
 
 export function numericStageControls(parameters) {
-  const controls = { formantFilter: formantDefaults };
+  const controls = { formantFilter: formantDefaults, fourBandResonator: fourBandDefaults };
   for (const [id, key] of Object.entries(NUMERIC_KEYS)) {
     if (parameters[id]) controls[key] = Object.keys(NUMERIC_SCHEMAS[id]).map(k => parameters[id][k]);
     if (id === "tremolo" && parameters[id]) controls[key][5] = TREMOLO_BEATS[parameters[id].division_index];

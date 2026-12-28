@@ -461,13 +461,33 @@ function delayRig() {
       center_depth_ms: 6, right_depth_ms: 14, feedback: -0.2, sparkle: 0.65, stereo_switch: 1 })
       .map(([id, value]) => ({ id, type: "number", value })),
   };
-  rig.stages = [filtered, sweep, formant, dimension, triple];
+  const resonator = {
+    id: "stage.four", effect_id: "four-band-resonator", effect_version: 1, enabled: true,
+    parameters: Object.entries({
+      mode: 0, chord: 6, master_frequency: 1.25,
+      band_1_frequency_hz: 110, band_2_frequency_hz: 330, band_3_frequency_hz: 220,
+      band_4_frequency_hz: 329.63, chord_root_frequency_hz: 196, band_1_feedback: 0.75,
+      band_2_feedback: 0.75, band_3_feedback: 0.75, band_4_feedback: 0.75,
+      band_1_q: 2, band_2_q: 2, band_3_q: 2,
+      band_4_q: 2, band_1_level: 0.5, band_2_level: 0.5,
+      band_3_level: 0.5, band_4_level: 0.5, band_1_pan: -0.75,
+      band_2_pan: -0.25, band_3_pan: 0.25, band_4_pan: 0.75,
+      band_1_filter_location: 0, band_2_filter_location: 1, band_3_filter_location: 1,
+      band_4_filter_location: 1, input_mode: 0, master_level: 1,
+      master_pan: -0.5, master_feedback: 1, master_q: 1,
+      mix: 0.65, input_gain_db: 0, bypass_mode: 0,
+      output_level_db: -3, balance_percent: 0, global_mix_enabled: 1,
+      global_mix_offset_pp: -15
+    }).map(([id, value]) => ({ id, type: "number", value })),
+  };
+  rig.stages = [filtered, sweep, formant, dimension, triple, resonator];
   rig.scenes[0].overrides = [
     { stage_id: filtered.id, enabled: true, parameters: [{ id: "high_cut_hz", type: "number", value: 3200 }] },
     { stage_id: sweep.id, enabled: true, parameters: [{ id: "sweep_rate_mode", type: "number", value: 0 }] },
     { stage_id: formant.id, enabled: true, parameters: [{ id: "control_source", type: "number", value: 1 }] },
     { stage_id: dimension.id, enabled: true, parameters: [{ id: "mode", type: "number", value: 2 }] },
     { stage_id: triple.id, enabled: true, parameters: [{ id: "manual_switch", type: "number", value: 1 }] },
+    { stage_id: resonator.id, enabled: true, parameters: [{ id: "mode", type: "number", value: 1 }] },
   ];
   return rig;
 }
@@ -742,6 +762,8 @@ async function run() {
       delays.scenes[0].overrides[3].parameters[0].value === 2, "Lost Dimension pair or single-mode scene");
     assert(delays.stages[4].parameters.find(p => p.id === "sparkle").value === 0.65 &&
       delays.scenes[0].overrides[4].parameters[0].value === 1, "Lost Triple-Double manual scene");
+    assert(delays.stages[5].parameters.find(p => p.id === "band_2_frequency_hz").value === 330 &&
+      delays.scenes[0].overrides[5].parameters[0].value === 1, "Lost Resonator tuning or scene");
     const dynamics = dynamicsRig();
     const gateShare = parsePortablePresetShare(buildPortablePresetShare(dynamics).text);
     assert(gateShare.stages[0].effect_id === "low-pass" &&

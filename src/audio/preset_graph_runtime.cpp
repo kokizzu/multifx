@@ -2,6 +2,7 @@
 
 #include "tabletfx/audio/input_calibration_profile.hpp"
 #include "tabletfx/effects.hpp"
+#include "tabletfx/effects/four_band_resonator.hpp"
 #include "tabletfx/effects/triple_double_chorus.hpp"
 #include "tabletfx/effects/dimension_chorus.hpp"
 #include "tabletfx/effects/formant_filter.hpp"
@@ -1417,6 +1418,44 @@ struct PresetGraphRuntime::Impl final {
                     !parameter_value(stage, "level_db", 0, -24, 12, am.level_db, error))
                     return nullptr;
                 effect = std::make_unique<effects::AmRingMod>(sample_rate_hz, channels, am);
+            } else if (stage.effect_id == "four-band-resonator") {
+                FourBandResonatorParameters p;
+                float mode, chord, input_mode, bypass_mode, global_mix_enabled;
+                if (!parameter_value(stage, "mode", 0, 0, 1, mode, error) ||
+                    !parameter_value(stage, "chord", 0, 0, 8, chord, error) ||
+                    !parameter_value(stage, "master_frequency", 1, 0.1, 10, p.master_frequency, error) ||
+                    !parameter_value(stage, "chord_root_frequency_hz", 110, 50, 5000, p.chord_root_frequency_hz, error) ||
+                    !parameter_value(stage, "input_mode", 0, 0, 1, input_mode, error) ||
+                    !parameter_value(stage, "master_level", 1, 0, 2, p.master_level, error) ||
+                    !parameter_value(stage, "master_pan", 1, -1, 1, p.master_pan, error) ||
+                    !parameter_value(stage, "master_feedback", 1, 0, 1, p.master_feedback, error) ||
+                    !parameter_value(stage, "master_q", 1, 0.1, 4, p.master_q, error) ||
+                    !parameter_value(stage, "mix", 0.5, 0, 1, p.mix, error) ||
+                    !parameter_value(stage, "input_gain_db", 0, -24, 12, p.input_gain_db, error) ||
+                    !parameter_value(stage, "bypass_mode", 0, 0, 1, bypass_mode, error) ||
+                    !parameter_value(stage, "output_level_db", 0, -24, 12, p.output_level_db, error) ||
+                    !parameter_value(stage, "balance_percent", 0, -100, 100, p.balance_percent, error) ||
+                    !parameter_value(stage, "global_mix_enabled", 0, 0, 1, global_mix_enabled, error) ||
+                    !parameter_value(stage, "global_mix_offset_pp", 0, -50, 50, p.global_mix_offset_percentage_points, error))
+                    return nullptr;
+                p.mode = static_cast<FourBandResonatorMode>(static_cast<unsigned>(mode));
+                p.chord = static_cast<FourBandResonatorChord>(static_cast<unsigned>(chord));
+                p.input_mode = static_cast<FourBandResonatorInputMode>(static_cast<unsigned>(input_mode));
+                p.bypass_mode = static_cast<FourBandResonatorBypassMode>(static_cast<unsigned>(bypass_mode));
+                p.global_mix_enabled = global_mix_enabled != 0;
+                for (std::size_t i = 0; i < 4; ++i) {
+                    const auto prefix = "band_" + std::to_string(i + 1) + "_";
+                    float location;
+                    if (!parameter_value(stage, prefix + "frequency_hz", p.manual_frequency_hz[i], 100, 10000, p.manual_frequency_hz[i], error) ||
+                        !parameter_value(stage, prefix + "feedback", p.feedback[i], 0, 0.98, p.feedback[i], error) ||
+                        !parameter_value(stage, prefix + "q", p.q[i], 0.5, 12, p.q[i], error) ||
+                        !parameter_value(stage, prefix + "level", p.level[i], 0, 2, p.level[i], error) ||
+                        !parameter_value(stage, prefix + "pan", p.pan[i], -1, 1, p.pan[i], error) ||
+                        !parameter_value(stage, prefix + "filter_location", 1, 0, 1, location, error))
+                        return nullptr;
+                    p.filter_location[i] = static_cast<FourBandResonatorFilterLocation>(static_cast<unsigned>(location));
+                }
+                effect = std::make_unique<FourBandResonator>(sample_rate_hz, p);
             } else if (stage.effect_id == "triple-double-chorus") {
                 effects::TripleDoubleChorusConfig p;
                 float preset_switch, manual_switch, stereo_switch;
