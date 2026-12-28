@@ -3147,6 +3147,9 @@ function updateNonlinearReverb() {
     c.trails.checked ? 1 : 0,
   ];
   DEFAULT_PARAMETERS.nonlinearReverb = values;
+  c.trails.parentElement.querySelector("output").value = c.trails.checked ? "On" : "Off";
+  document.querySelector("#nlr-status").textContent =
+    `${c.shape.selectedOptions[0].textContent} · ${c.decay.value}\u00a0ms · ${c.mix.value}% mix · Tails ${c.trails.checked ? "on" : "off"}`;
   c.decay.parentElement.querySelector("output").value =
     `${Math.round(Number(c.decay.value))} ms`;
   c.predelay.parentElement.querySelector("output").value =
@@ -16396,6 +16399,7 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="129"]') ? "#flr-editor" :
     row?.querySelector('input[data-effect="130"]') ? "#tsf-editor" :
     row?.querySelector('input[data-effect="134"]') ? "#rat-editor" :
+    row?.querySelector('input[data-effect="135"]') ? "#nlr-editor" :
     row?.querySelector('input[data-effect="121"]') ? "#prm-editor" :
     row?.querySelector('input[data-effect="110"]') ? "#heel-editor" :
     row?.querySelector('input[data-effect="103"]') ? "#eq5-editor" :
@@ -16871,6 +16875,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 124) showSlicerPage(document.querySelector("#ess-editor .editor-pages button"));
   if (effectIndex === 125) showSlicerPage(document.querySelector("#euc-editor .editor-pages button"));
   if (effectIndex === 132) showSlicerPage(document.querySelector("#ldr-editor .editor-pages button"));
+  if (effectIndex === 135) showSlicerPage(document.querySelector("#nlr-editor .editor-pages button"));
   if (effectIndex === 131) showSlicerPage(document.querySelector("#tlp-editor .editor-pages button"));
   if (effectIndex === 127) showSlicerPage(document.querySelector("#drm-editor .editor-pages button"));
   if (effectIndex === 100) showSlicerPage(document.querySelector("#cir-editor .editor-pages button"));
@@ -86282,6 +86287,66 @@ async function runRatRigReview() {
   }
 }
 
+async function runNlrRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const c = nonlinearReverbControls;
+    const box = effectsList.querySelector('[data-category="reverb"] input[data-effect="135"]');
+    if (!box || box.checked || DEFAULT_PARAMETERS.nonlinearReverb.join() !== "1.2,15,3,0,0.35,0,0.55,80,12000,0.15,0.5,0.7,1")
+      throw new Error("Nonlinear Reverb defaults");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="135"]').click();
+    if (!rigEditor.contains(c.decay) || document.activeElement !== c.decay)
+      throw new Error("Missing inline Nonlinear Reverb");
+    const review = await startIsolatedRigReview(box);
+    const { live, field, enter, params } = review;
+    const fields = Object.values(c).filter(control => control.type === "range").map(field);
+    const page = name => {
+      const id = "nlr-" + name;
+      rigEditor.querySelector('[aria-controls="' + id + '"]').click();
+      const panel = document.getElementById(id);
+      if (panel.hidden || rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+          [...panel.querySelectorAll("input, select")].some(input => input.offsetHeight < 44))
+        throw new Error("Nonlinear layout " + name);
+    };
+    page("shape");
+    enter(c.decay, "800"); enter(c.predelay, "25");
+    c.shape.value = "6";
+    c.shape.dispatchEvent(new Event("change", { bubbles: true }));
+    page("tone");
+    enter(c.diffusion, "70"); enter(c.lowCut, "120"); enter(c.highCut, "9500");
+    page("motion");
+    enter(c.mod, "25"); enter(c.rate, "1.25"); enter(c.spread, "85");
+    page("output");
+    c.trails.click();
+    const status = document.querySelector("#nlr-status");
+    if (!status.textContent.includes("Tails off")) throw new Error("Missing tails state");
+    c.trails.click();
+    enter(c.lateDry, "15"); enter(c.level, "-2");
+    const applied = live ? waitForWorkletState("nlr-edit", 0.45) : null;
+    enter(c.mix, "45");
+    const expected = "0.8,25,6,0.15,0.45,-2,0.7,120,9500,0.25,1.25,0.85,1";
+    if (DEFAULT_PARAMETERS.nonlinearReverb.join() !== expected ||
+        !status.textContent.includes("Inverse Triangle") || !status.textContent.includes("Tails on"))
+      throw new Error("Nonlinear Reverb settings");
+    const metrics = {};
+    await checkRigRepeats(review, applied, metrics, 135, expected);
+    if (live) Object.assign(metrics, { bytes: effectMemory[135], tail: await checkRigLiveBypass(review, 135, true) });
+    else if (params.has("shape")) {
+      page("shape"); enter(c.decay, "2001");
+      if (field(c.decay).value !== "2000") throw new Error("Decay limit");
+    } else if (params.has("tone")) page("tone");
+    else if (params.has("motion")) page("motion");
+    else if (params.has("off")) c.trails.click();
+    await finishRigAudioReview(review, applied, expected, 135, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -92165,6 +92230,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-nlr") {
+  void runNlrRigReview();
 } else if (selftestMode === "rig-rat") {
   void runRatRigReview();
 } else if (selftestMode === "rig-ldr") {
