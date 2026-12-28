@@ -19872,7 +19872,8 @@
       },
       "control_transfer": "UI-14c122c reuses 224 bytes across edits. Chrome measured a 112.5% peak on a short run. No sustained timing claim.",
       "wet_continuity": "UI-14c122d reproduced a silent Quad to Dual block on stereo DI with Mix at 100%. Reusing active shifters passed all three stack changes. Native first-block and dormant-delay tests passed. Short Chrome peak still 112.5%.",
-      "remaining": ["Equal-power gain and headroom", "Quiet-host sustained timing"]
+      "stack_levels": "UI-14c122e keeps 1/N by default. Optional equal power uses existing voice levels with 1% resolution. Observed transition peak 0.083 on stereo guitar DI. This is static gain only.",
+      "remaining": ["Quiet-host sustained timing", "Adaptive gain and larger voice pool feasibility"]
     },
     {
       "name": "Flagship browser preset import/edit navigation — UI-14d1",

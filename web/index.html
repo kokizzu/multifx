@@ -1115,7 +1115,13 @@
               <option value="minor">Minor · −12 / +3 / +7 / +12</option>
             </select>
           </label>
-          <p class="hint" id="fchr-stack-help">Replaces active voices and resets pitch scale and vibrato depth. Each voice gets an equal share. Mix stays unchanged.</p>
+          <label class="mix-control" for="fchr-stack-gain"><span>Stack level</span>
+            <select id="fchr-stack-gain" disabled aria-describedby="fchr-stack-help">
+              <option value="safe">Headroom · 1/N</option>
+              <option value="power">Equal power · 1/√N</option>
+            </select>
+          </label>
+          <p class="hint" id="fchr-stack-help" role="status">Choose a fixed stack to replace active voices and reset pitch scale and vibrato depth. Mix stays unchanged.</p>
           <label class="mix-control" for="fractal-chromatic-input-mode"><span>Input mode</span><select id="fractal-chromatic-input-mode"><option value="mono" selected>Mono sum</option><option value="stereo">Stereo split</option></select></label>
           <label class="mix-control" for="fractal-chromatic-input-gain"><span>Input Gain</span><output for="fractal-chromatic-input-gain">0.0 dB</output><input id="fractal-chromatic-input-gain" type="range" min="-24" max="12" step="0.1" value="0"></label>
           <label class="mix-control" for="fractal-chromatic-pitch-profile"><span>Quality · stop to change</span><select id="fractal-chromatic-pitch-profile"><option value="0">Eco · 2.67 ms wet</option><option value="1" selected>Balanced · 5.33 ms wet</option><option value="2">High · 10.67 ms wet</option></select></label>

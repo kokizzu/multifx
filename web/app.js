@@ -25367,17 +25367,27 @@ const fixedIntervals = new Map([
   ["major", [-12, 4, 7, 12]],
   ["minor", [-12, 3, 7, 12]],
 ]);
-fixedStack.addEventListener("change", () => {
+const stackGain = document.querySelector("#fchr-stack-gain");
+const stackHelp = document.querySelector("#fchr-stack-help");
+const customStackHelp = stackHelp.textContent;
+
+function applyFixedStack() {
   const shifts = fixedIntervals.get(fixedStack.value);
   if (!shifts) return;
   const dual = shifts.length === 2;
   const pan = dual ? [-0.5, 0.5] : [-0.6, 0.2, -0.2, 0.6];
+  const power = stackGain.value === "power";
+  const level = power ? Math.round(100 / Math.sqrt(shifts.length)) / 100 : 1 / shifts.length;
+  stackGain.disabled = false;
+  stackHelp.textContent = `${shifts.length} voices · ${Math.round(level * 100)}% each. ` +
+    (power ? "Louder peaks possible. Check output level." : "Extra headroom for overlapping notes.") +
+    " Mix stays unchanged.";
   const shared = fractalChromaticPitchSharedControls;
   shared[0].value = dual ? "dual" : "quad";
   shared[7].value = "0";
   shared[10].value = "1";
   shifts.forEach((shift, voice) => {
-    const settings = [shift, 0, 1 / shifts.length, pan[voice], 0, 0, 0];
+    const settings = [shift, 0, level, pan[voice], 0, 0, 0];
     settings.forEach((value, i) => {
       fractalChromaticPitchControls[voice * 7 + i].value = String(value);
     });
@@ -25390,13 +25400,18 @@ fixedStack.addEventListener("change", () => {
     const exact = activeRigExactValueControls.get(control);
     if (exact) syncActiveRigExactValueEditor(control, exact);
   }
-});
+}
+fixedStack.addEventListener("change", applyFixedStack);
+stackGain.addEventListener("change", applyFixedStack);
 
 function updateFractalChromaticPitch(event) {
   if (event && (fractalChromaticPitchControls.includes(event.target) ||
       fractalChromaticPitchMixControls.includes(event.target) ||
       [0, 7, 10].some(i => fractalChromaticPitchSharedControls[i] === event.target))) {
     fixedStack.value = "";
+    stackGain.disabled = true;
+    stackGain.value = "safe";
+    stackHelp.textContent = customStackHelp;
   }
   if (activeSource &&
       fractalChromaticPitchProfileControl.value !==
@@ -86130,14 +86145,25 @@ async function runFchrRigReview() {
     page("setup");
     const stack = document.querySelector("#fchr-stack");
     if (!stack || !stack.offsetWidth || stack.value) throw new Error("Missing fixed stack");
-    for (const [name, shifts] of [["octaves", [-12, 12]], ["minor", [-12, 3, 7, 12]],
-                                  ["major", [-12, 4, 7, 12]]]) {
+    const gain = document.querySelector("#fchr-stack-gain");
+    if (!gain || gain.value !== "safe" || !gain.disabled) throw new Error("Missing safe stack gain");
+    let stackPeak = 0;
+    for (const [name, shifts, power] of [
+      ["octaves", [-12, 12], false], ["octaves", [-12, 12], true],
+      ["minor", [-12, 3, 7, 12], true], ["major", [-12, 4, 7, 12], true],
+      ["major", [-12, 4, 7, 12], false],
+    ]) {
       const ack = live ? waitForWorkletState("fchr-edit", expected[30]) : null;
-      choose(stack, name);
+      if (stack.value === name) choose(gain, power ? "power" : "safe");
+      else choose(stack, name);
       const quad = shifts.length === 4;
+      const level = power ? (quad ? 0.5 : 0.71) : 1 / shifts.length;
+      if (gain.disabled || !gain.offsetWidth || gain.value !== (power ? "power" : "safe") ||
+          !document.querySelector("#fchr-stack-help").textContent.includes(Math.round(level * 100) + "%"))
+        throw new Error("Wrong stack gain feedback " + name);
       expected[28] = quad ? 1 : 0;
       shifts.forEach((shift, i) => {
-        expected.splice(i * 7, 7, shift, 0, 1 / shifts.length,
+        expected.splice(i * 7, 7, shift, 0, level,
           (quad ? [-0.6, 0.2, -0.2, 0.6] : [-0.5, 0.5])[i], 0, 0, 0);
         expected[46 + i] = 1;
       });
@@ -86149,18 +86175,23 @@ async function runFchrRigReview() {
         await waitForCapture(review.counts, offset + 2048);
         for (let i = offset - 2048; i < offset + 2048; i += 256) {
           let energy = 0;
-          for (let j = i; j < i + 256; j++) energy += review.samples[j] ** 2;
-          if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Stack dropout " + name);
+          for (let j = i; j < i + 256; j++) {
+            energy += review.samples[j] ** 2;
+            stackPeak = Math.max(stackPeak, Math.abs(review.samples[j]));
+          }
+          if (!(energy > 0 && Number.isFinite(energy)) || stackPeak >= 1)
+            throw new Error("Stack dropout or clipping " + name);
         }
       }
     }
     if (params.has("stack") && !live) {
+      choose(gain, "power");
       testResult.dataset.status = "passed";
       return;
     }
     page("v4");
     enter(c[21], "-7");
-    if (stack.value) throw new Error("Stale stack after manual edit");
+    if (stack.value || !gain.disabled) throw new Error("Stale stack after manual edit");
     enter(c[23], "30");
     enter(c[24], "50");
     enter(m[3], "80");
@@ -86173,7 +86204,7 @@ async function runFchrRigReview() {
     enter(s[2], "45");
     expected[30] = 0.45;
     if (DEFAULT_PARAMETERS.fractalChromaticPitch.join() !== expected.join()) throw new Error("Voice isolation");
-    const metrics = {};
+    const metrics = { stackPeak };
     await checkRigRepeats(review, applied, metrics, 112, expected.join());
     if (live) {
       Object.assign(metrics, { bytes: effectMemory[112], bypass: await checkRigLiveBypass(review, 112) });
