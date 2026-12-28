@@ -335,9 +335,10 @@
         <div id="active-rig-effects" class="active-rig-list" role="group" aria-label="Enabled effect blocks" data-locale-aria-label="rig.active.list"></div>
         <details id="rig-save">
           <summary data-locale-key="rig.capture.title">Save current rig</summary>
-          <p class="hint" data-locale-key="rig.capture.help">Includes enabled supported stages and output DSP. Host controls, bypassed blocks, NAM, custom IRs, delay sync, scenes and assignments stay out. Your loaded copy stays open.</p>
+          <p class="hint" data-locale-key="rig.capture.help">Includes enabled supported stages and output DSP. Host controls, bypassed blocks, NAM, delay sync, scenes and assignments stay out. Your loaded copy stays open.</p>
           <strong data-locale-key="rig.capture.included">Included in signal order</strong>
           <p id="rig-save-included"></p>
+          <label hidden><input type="checkbox" id="rig-save-fir"> <span id="rig-save-fir-label"></span></label>
           <div id="rig-save-warning" hidden>
             <strong data-locale-key="rig.capture.excluded">Left out of this preset</strong>
             <p id="rig-save-excluded"></p>

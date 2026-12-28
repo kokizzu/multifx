@@ -17295,6 +17295,8 @@ const rigSave = document.getElementById("rig-save");
 const rigSaveButton = document.getElementById("rig-save-button");
 const rigSaveAccept = document.getElementById("rig-save-accept");
 const rigSaveStatus = document.getElementById("rig-save-status");
+const rigSaveFir = document.getElementById("rig-save-fir");
+let offeredFir = null;
 const rigPresetIds = new Map(Object.entries(BROWSER_PRESET_EFFECT_INDEX).map(([id, index]) => [index, id]));
 let savingRig = false;
 let rigSaveSignature = "";
@@ -17309,10 +17311,17 @@ function captureRigPreset(name, indices) {
       delete values.bpm;
       delete values.division;
     }
-    if (effect === "three-band-drive") delete values.custom_cabinet_ir_enabled;
+    const fir = effect === THREE_BAND_DRIVE_SCENE_EFFECT_ID && rigSaveFir.checked &&
+      offeredFir === threeBandDriveCabinetIR ? offeredFir : null;
+    if (fir) values.custom_cabinet_ir_enabled = threeBandDriveCabinetIREnabled;
+    else if (effect === THREE_BAND_DRIVE_SCENE_EFFECT_ID) delete values.custom_cabinet_ir_enabled;
     return {
       id: "stage." + effect, effect_id: effect, enabled: true,
-      effect_version: ["mono-guitar-synth", "multiband-compressor", "delay"].includes(effect) ? 2 : 1,
+      effect_version: fir || ["mono-guitar-synth", "multiband-compressor", "delay"].includes(effect) ? 2 : 1,
+      ...(fir ? {
+        cabinet_fir_coefficients: Array.from(fir.coefficients),
+        cabinet_fir_sample_rate_hz: fir.sampleRateHz,
+      } : {}),
       parameters: Object.entries(values).map(([id, value]) => ({
         id, value, type: typeof value === "string" ? "choice" : typeof value,
       })),
@@ -17333,7 +17342,7 @@ function updateRigSave() {
   const active = rigSignalOrder.filter(id => enabled[id] && !BROWSER_PRESET_HOST_CONTROL_INDICES.has(id));
   const included = active.filter(id => rigPresetIds.has(id));
   const title = id => effectsList.querySelector('[data-effect="' + id + '"]')
-    .closest(".effect-row").querySelector(".effect-name").textContent.trim();
+    .closest(".effect-row").querySelector(".effect-name").textContent.split(" · ")[0].trim();
   const excluded = active.filter(id => !rigPresetIds.has(id)).map(title);
   namSlotStates.forEach((slot, i) => {
     if (slot.desiredEnabled) excluded.push("NAM " + (i + 1));
@@ -17343,8 +17352,19 @@ function updateRigSave() {
     if (DEFAULT_PARAMETERS.delayRepeatFilters?.[0] || DEFAULT_PARAMETERS.delayGlobalMix?.[0])
       excluded.push(appLocaleCatalog.get("rig.capture.extras"));
   }
-  if (included.includes(BROWSER_PRESET_EFFECT_INDEX["three-band-drive"]) && threeBandDriveCabinetIREnabled)
-    excluded.push("Three-Band Drive · IR");
+  const fir = included.includes(BROWSER_PRESET_EFFECT_INDEX[THREE_BAND_DRIVE_SCENE_EFFECT_ID])
+    ? threeBandDriveCabinetIR : null;
+  if (offeredFir !== fir) {
+    offeredFir = fir;
+    rigSaveFir.checked = false;
+    rigSaveSignature = "";
+  }
+  rigSaveFir.parentElement.hidden = !fir;
+  if (fir) {
+    setLocalizedStatus(document.getElementById("rig-save-fir-label"), appLocaleCatalog,
+      "rig.capture.fir", { taps: fir.coefficients.length, rate: fir.sampleRateHz });
+    if (!rigSaveFir.checked) excluded.push("Three-Band Drive · IR");
+  }
   const signature = JSON.stringify([active, excluded]);
   if (signature !== rigSaveSignature) {
     rigSaveSignature = signature;
@@ -17373,7 +17393,14 @@ document.getElementById("rig-drive-scene").addEventListener("click", event => {
   editor.scrollIntoView({ block: "start" });
   effectSceneName.focus({ preventScroll: true });
 });
-rigSave.addEventListener("toggle", updateRigSave);
+rigSave.addEventListener("toggle", () => {
+  if (!rigSave.open) {
+    offeredFir = null;
+    rigSaveFir.checked = false;
+  }
+  updateRigSave();
+});
+rigSaveFir.addEventListener("change", updateRigSave);
 rigSaveAccept.addEventListener("change", updateRigSave);
 rigSaveButton.addEventListener("click", async () => {
   const indices = updateRigSave();
@@ -26335,6 +26362,7 @@ function loadedThreeBandDriveCabinetFirStage() {
 }
 
 function updateThreeBandDriveCabinetFirAttach() {
+  updateRigSave();
   if (threeBandDriveCabinetIrAttach) {
     threeBandDriveCabinetIrAttach.disabled = !threeBandDriveCabinetIR ||
       threeBandDriveCabinetIR.fileName === "Preset cabinet FIR" ||
@@ -89224,6 +89252,75 @@ async function runSavedRigReview() {
   }
 }
 
+async function runRigFirCaptureReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-effect="163"]');
+    if (!box.checked) box.click();
+    rigSave.open = true;
+    const rate = (await getAudioContext()).sampleRate;
+    const file = makeThreeBandDriveCabinetIrTestFile(rate);
+    const stageFile = async () => {
+      const files = new DataTransfer();
+      files.items.add(file);
+      const prior = threeBandDriveCabinetIR;
+      threeBandDriveCabinetIrFile.files = files.files;
+      threeBandDriveCabinetIrFile.dispatchEvent(new Event("change"));
+      for (let n = 0; n < 100 && prior === threeBandDriveCabinetIR; n++)
+        await new Promise(resolve => setTimeout(resolve, 10));
+      if (prior === threeBandDriveCabinetIR) throw new Error(threeBandDriveCabinetIrStatus.value);
+    };
+    await stageFile();
+    const include = document.getElementById("rig-save-fir");
+    if (!include || !include.offsetWidth || include.checked || !rigSaveButton.disabled)
+      throw new Error("Missing explicit cabinet inclusion choice");
+    const name = document.getElementById("rig-save-name");
+    name.value = "Cabinet lead";
+    const omitted = captureRigPreset(name.value, updateRigSave());
+    if (JSON.stringify(omitted).includes("cabinet_fir_coefficients"))
+      throw new Error("Cabinet embedded without consent");
+    include.click();
+    await stageFile();
+    if (include.checked || !rigSaveButton.disabled) throw new Error("Replacement retained consent");
+    include.click();
+    if (rigSaveButton.disabled || !rigSaveAccept.parentElement.hidden)
+      throw new Error("Cabinet still excluded after opt-in");
+    rigSaveButton.click();
+    for (let n = 0; n < 300 && savingRig; n++)
+      await new Promise(resolve => setTimeout(resolve, 10));
+    const id = document.getElementById("preset-library-select").value;
+    if (!id) throw new Error(rigSaveStatus.textContent);
+    const read = request => new Promise((resolve, reject) => {
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const db = await read(indexedDB.open("multifx-browser-preset-library"));
+    try {
+      const record = await read(db.transaction("presets").objectStore("presets").get(id));
+      const preset = parseBrowserPresetDocument(JSON.stringify(record.preset));
+      const fir = resolveBrowserPresetState(preset, "", enabledEffects()).threeBandDriveCabinetIR;
+      if (!fir?.enabled || fir.sampleRateHz !== rate || fir.coefficients.length !== 512 ||
+          fir.coefficients.some((value, i) => value !== threeBandDriveCabinetIR.coefficients[i]) ||
+          JSON.stringify(record).includes(file.name))
+        throw new Error("Cabinet capture lost data or leaked filename");
+      const { buildPortablePresetShare, parsePortablePresetShare } = await import("./preset_share.js");
+      const share = buildPortablePresetShare(record.preset);
+      const exported = parseBrowserPresetDocument(JSON.stringify(parsePortablePresetShare(share.text)));
+      const restored = resolveBrowserPresetState(exported, "", enabledEffects()).threeBandDriveCabinetIR;
+      if (JSON.stringify(restored) !== JSON.stringify(fir) || share.text.includes(file.name))
+        throw new Error("Portable cabinet data mismatch");
+    } finally {
+      db.close();
+    }
+    testResult.textContent = JSON.stringify({ rate, taps: 512 });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runCaptureRigReview() {
   testResult.hidden = false;
   try {
@@ -95464,6 +95561,8 @@ if (selftestMode === "practice-position") {
   void runRigShareReview();
 } else if (selftestMode === "rig-scene-drives") {
   void runDriveScenesRigReview();
+} else if (selftestMode === "rig-capture-fir") {
+  void runRigFirCaptureReview();
 } else if (selftestMode === "rig-capture") {
   void runCaptureRigReview();
 } else if (selftestMode === "rig-saved") {

@@ -269,6 +269,10 @@ web-test-rig-scene-share: web-js-check
 web-test-rig-scene-drives: web-js-check
 	$(PYTHON) scripts/web.py test-rig-scene-drives
 
+.PHONY: web-test-rig-capture-fir
+web-test-rig-capture-fir: web-js-check
+	$(PYTHON) scripts/web.py test-rig-capture-fir
+
 .PHONY: web-test-rig-capture
 web-test-rig-capture: web-js-check
 	$(PYTHON) scripts/web.py test-rig-capture
