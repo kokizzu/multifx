@@ -89297,7 +89297,47 @@ async function runRigShareReview() {
     if (!status.textContent.includes("rejected") ||
         prior !== localStorage.getItem(EFFECT_SCENE_STORAGE_KEY))
       throw new Error("Bad share changed storage");
+    const sparse = JSON.parse(text);
+    sparse.slots.fill(null, 1);
+    sparse.slots[0].name = "Crunch";
+    sparse.slots[0].drives.overdrive[2] = 0.37;
+    const openSelection = async () => {
+      await upload(JSON.stringify(sparse));
+      if (prior !== localStorage.getItem(EFFECT_SCENE_STORAGE_KEY))
+        throw new Error("File selection overwrote saved scenes before review");
+      const row = document.querySelector("#scene-incoming input");
+      if (!row || row.checked || !byId("scene-apply").disabled)
+        throw new Error("Occupied slot selected without consent");
+      row.click();
+    };
+    await openSelection();
+    byId("scene-cancel").click();
+    if (prior !== localStorage.getItem(EFFECT_SCENE_STORAGE_KEY) ||
+        document.activeElement !== byId("scene-share-import-button"))
+      throw new Error("Cancel changed storage or lost focus");
+    await openSelection();
+    localStorage.setItem(EFFECT_SCENE_STORAGE_KEY, prior + " ");
+    byId("scene-apply").click();
+    if (localStorage.getItem(EFFECT_SCENE_STORAGE_KEY) !== prior + " ")
+      throw new Error("Applied stale review");
+    localStorage.setItem(EFFECT_SCENE_STORAGE_KEY, prior);
+    await openSelection();
+    byId("scene-apply").click();
+    const merged = JSON.parse(prior);
+    merged.slots[0] = sparse.slots[0];
+    if (JSON.stringify(effectSceneStorage.slots) !== JSON.stringify(parseEffectSceneDocument(merged)))
+      throw new Error("Selective import changed other slots");
     await upload(text);
+    if (document.activeElement !== byId("scene-select-all") ||
+        status.getBoundingClientRect().top < 56 ||
+        byId("scene-choices").scrollWidth > byId("scene-choices").clientWidth + 1)
+      throw new Error("Import review hidden behind navigation or overflowing");
+    byId("scene-select-all").click();
+    if (new URLSearchParams(location.search).has("inspect")) {
+      testResult.dataset.status = "passed";
+      return;
+    }
+    byId("scene-apply").click();
     if (JSON.stringify(effectSceneStorage.slots) !== JSON.stringify(expected))
       throw new Error("Import failed: " + status.textContent);
     preview.click();

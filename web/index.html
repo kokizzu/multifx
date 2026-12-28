@@ -450,15 +450,25 @@
               <button class="button" id="scene-share-import-button" type="button">Import share file</button>
               <input id="scene-share-import-file" type="file" accept="application/json,.json" hidden>
             </div>
-            <p class="hint">Import replaces all eight slots. Export your scenes first to keep a backup.</p>
+            <p class="hint">Review incoming scenes before replacing any saved slots.</p>
             <p id="scene-share-status" class="status" role="status" aria-live="polite">No share file prepared.</p>
-            <pre id="scene-share-preview-content" class="diagnostics-preview" tabindex="0" aria-label="Scene share file preview">Prepare a preview to see exactly what will be saved.</pre>
-            <label class="scene-share-review" for="scene-share-reviewed">
-              <input id="scene-share-reviewed" type="checkbox" disabled>
-              I reviewed the exact file contents above
-            </label>
-            <div class="diagnostics-actions">
-              <button class="button button-primary" id="scene-share-download" type="button" disabled>Download JSON</button>
+            <section id="scene-incoming" hidden aria-label="Review incoming scenes">
+              <button class="button" id="scene-select-all" type="button">Select all</button>
+              <div id="scene-choices"></div>
+              <div class="diagnostics-actions">
+                <button class="button" id="scene-cancel" type="button">Cancel</button>
+                <button class="button button-primary" id="scene-apply" type="button" disabled>Import selected</button>
+              </div>
+            </section>
+            <div id="scene-outgoing">
+              <pre id="scene-share-preview-content" class="diagnostics-preview" tabindex="0" aria-label="Scene share file preview">Prepare a preview to see exactly what will be saved.</pre>
+              <label class="scene-share-review" for="scene-share-reviewed">
+                <input id="scene-share-reviewed" type="checkbox" disabled>
+                I reviewed the exact file contents above
+              </label>
+              <div class="diagnostics-actions">
+                <button class="button button-primary" id="scene-share-download" type="button" disabled>Download JSON</button>
+              </div>
             </div>
           </details>
         </details>

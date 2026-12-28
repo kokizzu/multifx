@@ -80,6 +80,14 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .scene-share-panel { margin-top: 18px; padding: 14px; border: 1px solid #293442; border-radius: 12px; background: #111821; }
 .scene-share-panel > summary { color: #dce5ef; font-weight: 700; cursor: pointer; }
 #scene-share { scroll-margin-top: 64px; min-width: 0; }
+#scene-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 6px; margin: 8px 0; }
+#scene-choices label { display: flex; align-items: center; min-height: 46px; padding: 6px 10px; gap: 8px; border: 1px solid #354556; border-radius: 8px; cursor: pointer; }
+#scene-choices label:has(:checked) { border-color: #6ad7bd; background: #14312e; }
+#scene-choices input { flex: 0 0 18px; width: 18px; height: 18px; accent-color: #6ad7bd; }
+#scene-choices span { overflow-wrap: anywhere; font-size: .9rem; color: #eef4fc; }
+#scene-choices small { display: block; color: #b9c9da; }
+#scene-incoming button { min-height: 44px; }
+#scene-share-status, #scene-incoming :focus { scroll-margin-top: 64px; }
 #scene-share .diagnostics-preview { max-height: clamp(9rem, 26vh, 18rem); }
 #scene-share .scene-share-review { min-height: 44px; align-items: center; cursor: pointer; }
 #scene-share .diagnostics-actions { margin-top: 6px; }

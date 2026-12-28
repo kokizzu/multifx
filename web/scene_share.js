@@ -635,10 +635,25 @@ function initializeSceneShare() {
   const importFile = document.querySelector("#scene-share-import-file");
   const sceneSaveButton = document.querySelector("#effect-scene-save");
   const sceneImportFile = document.querySelector("#effect-scene-import-file");
+  const incoming = document.querySelector("#scene-incoming");
+  const outgoing = document.querySelector("#scene-outgoing");
+  const choices = document.querySelector("#scene-choices");
+  const selectAll = document.querySelector("#scene-select-all");
+  const apply = document.querySelector("#scene-apply");
+  let pending = null;
+  let generation = 0;
   let reviewedText = null;
   let reviewedSource = null;
 
   const invalidate = (message) => {
+    generation++;
+    pending = null;
+    if (incoming) {
+      incoming.hidden = true;
+      outgoing.hidden = false;
+      choices.replaceChildren();
+      apply.disabled = true;
+    }
     reviewedText = null;
     reviewedSource = null;
     preview.textContent = "No share file is ready.";
@@ -648,7 +663,75 @@ function initializeSceneShare() {
     if (message) status.textContent = message;
   };
 
+  function updateSelection() {
+    const count = pending.rows.filter(row => row.checked).length;
+    selectAll.textContent = count === pending.rows.length ? "Clear selection" : "Select all";
+    apply.disabled = !count;
+    apply.textContent = count ? `Import selected (${count})` : "Import selected";
+  }
+
+  function reviewImport(pack) {
+    const library = validateShareDocument(pack, effectSlotReferences());
+    const source = savedLibrary();
+    const slots = source === null ? Array(8).fill(null) : editor.parse(JSON.parse(source));
+    const rows = [];
+    library.slots.forEach((scene, i) => {
+      if (!scene) return;
+      const label = document.createElement("label");
+      const row = document.createElement("input");
+      row.type = "checkbox";
+      row.value = String(i);
+      row.checked = !slots[i];
+      const title = document.createElement("span");
+      title.textContent = `${i + 1}. ${scene.name}`;
+      const detail = document.createElement("small");
+      detail.textContent = slots[i] ? `Replaces ${slots[i].name}` : "Empty slot";
+      title.append(detail);
+      label.append(row, title);
+      choices.append(label);
+      rows.push(row);
+    });
+    pending = { source, slots, library, rows };
+    status.textContent = "Select scenes to import. Unchecked slots stay unchanged.";
+    incoming.hidden = false;
+    outgoing.hidden = true;
+    updateSelection();
+    selectAll.focus({ preventScroll: true });
+    status.scrollIntoView({ block: "start" });
+  }
+
+  choices?.addEventListener("change", updateSelection);
+  selectAll?.addEventListener("click", () => {
+    const check = pending.rows.some(row => !row.checked);
+    for (const row of pending.rows) row.checked = check;
+    updateSelection();
+  });
+  document.querySelector("#scene-cancel")?.addEventListener("click", () => {
+    invalidate("Import cancelled. Saved scenes are unchanged.");
+    importButton.focus();
+  });
+  apply?.addEventListener("click", () => {
+    if (!pending) return;
+    try {
+      if (savedLibrary() !== pending.source) {
+        invalidate("Saved scenes changed. Reopen the file to review the new slots.");
+        importButton.focus();
+        return;
+      }
+      const slots = pending.slots.slice();
+      const selected = pending.rows.filter(row => row.checked);
+      if (!selected.length) return;
+      for (const row of selected) slots[row.value] = pending.library.slots[row.value];
+      editor.save(JSON.stringify({ schemaVersion: editor.version, slots }));
+      invalidate(`Imported ${selected.length} scene${selected.length === 1 ? "" : "s"}. Choose a slot and press Load scene to hear it.`);
+      importButton.focus();
+    } catch (error) {
+      status.textContent = `Could not import scenes. ${error.message}`;
+    }
+  });
+
   previewButton.addEventListener("click", () => {
+    invalidate();
     try {
       const savedText = savedLibrary();
       if (savedText === null) throw new Error("Save at least one scene before preparing a share file.");
@@ -703,20 +786,21 @@ function initializeSceneShare() {
     const file = importFile.files?.[0];
     importFile.value = "";
     if (!file) return;
+    invalidate();
+    const request = generation;
     if (file.size > MAX_SHARE_BYTES) {
       status.textContent = "Scene share file exceeds the 128 KiB limit.";
       return;
     }
     try {
-      const documentValue = JSON.parse(await file.text());
-      const currentSlots = effectSlotReferences();
-      const result = await importPortableSceneShare(documentValue, currentSlots);
-      if (editor) {
-        invalidate(`Imported ${result.populatedSlots} scene${result.populatedSlots === 1 ? "" : "s"}. Choose a slot and press Load scene to hear it.`);
-      } else {
-        status.textContent = `Validated ${result.populatedSlots} scene${result.populatedSlots === 1 ? "" : "s"}; the app importer is checking each setting.`;
-      }
+      const text = await file.text();
+      if (generation !== request) return;
+      const documentValue = JSON.parse(text);
+      if (editor) return reviewImport(documentValue);
+      const result = await importPortableSceneShare(documentValue, effectSlotReferences());
+      status.textContent = `Validated ${result.populatedSlots} scene${result.populatedSlots === 1 ? "" : "s"}; the app importer is checking each setting.`;
     } catch (error) {
+      if (generation !== request) return;
       status.textContent = error instanceof Error
         ? `Import rejected; saved scenes are unchanged: ${error.message}`
         : "Import rejected; saved scenes are unchanged.";
