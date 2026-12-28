@@ -6618,6 +6618,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.module._tf_chain_set_fractal_surround_delay(
         this.chain, ...message.value,
       );
+      if (this.captureControl) this.port.postMessage({ type: "fsd-edit", value: message.value[8],
+        settings: message.value, offset: this.captureOffset });
     } else if (message.type === "triple-double-chorus" && this.ready) {
       this.module._tf_chain_set_triple_double_chorus(this.chain, ...message.value);
       if (this.captureControl) {

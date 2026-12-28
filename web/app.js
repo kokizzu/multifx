@@ -16373,6 +16373,7 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="113"]') ? "#xeq-editor" :
     row?.querySelector('input[data-effect="114"]') ? "#speq-editor" :
     row?.querySelector('input[data-effect="115"]') ? "#fdh-editor" :
+    row?.querySelector('input[data-effect="117"]') ? "#fsd-editor" :
     row?.querySelector('input[data-effect="110"]') ? "#heel-editor" :
     row?.querySelector('input[data-effect="103"]') ? "#eq5-editor" :
     row?.querySelector('input[data-effect="66"]') ? "#tentap-editor" :
@@ -16841,6 +16842,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 113) showSlicerPage(document.querySelector("#xeq-editor .editor-pages button"));
   if (effectIndex === 114) showSlicerPage(document.querySelector("#speq-editor .editor-pages button"));
   if (effectIndex === 115) showSlicerPage(document.querySelector("#fdh-editor .editor-pages button"));
+  if (effectIndex === 117) showSlicerPage(document.querySelector("#fsd-editor .editor-pages button"));
   if (effectIndex === 100) showSlicerPage(document.querySelector("#cir-editor .editor-pages button"));
   if (effectIndex === 66) showSlicerPage(document.querySelector("#tentap-editor .editor-pages button"));
   if (effectIndex === 68) showSlicerPage(document.querySelector("#mega-editor .editor-pages button"));
@@ -26488,7 +26490,7 @@ chorus3dButtons.forEach((button, mode) => button.addEventListener("click", () =>
 }));
 updateToneMasterPro3DChorus();
 
-function updateFractalSurroundDelay() {
+function updateFractalSurroundDelay(event) {
   const values = fractalSurroundDelayControls.map((control) => Number(control.value));
   const [time, masterTime, ratio, feedbackLeft, feedbackRight,
     masterFeedback, rotation, width, mix, level] = values;
@@ -26509,8 +26511,17 @@ function updateFractalSurroundDelay() {
   fractalSurroundDelayGlobalMixOffsetValue.textContent =
     `${offsetSign}${globalMixOffsetPoints.toFixed(0)} pp`;
   const completeValues = [...values, globalMixEnabled, globalMixOffset];
+  fractalSurroundDelayGlobalMixOffset.parentElement.hidden = !globalMixEnabled;
+  const left = time * masterTime / 100;
+  const right = left * ratio / 100;
+  const wet = Math.max(0, Math.min(100, mix + (globalMixEnabled ? globalMixOffsetPoints : 0)));
+  const feedback = value => Math.min(98, value * masterFeedback / 100);
+  document.querySelector("#fsd-status").textContent =
+    `L ${left} ms · R ${Number(right.toFixed(4))} ms · ${wet}% wet\n` +
+    `Feedback L/R · ${feedback(feedbackLeft)}% / ${feedback(feedbackRight)}%`;
+  const changed = completeValues.some((v, i) => v !== DEFAULT_PARAMETERS.fractalSurroundDelay[i]);
   DEFAULT_PARAMETERS.fractalSurroundDelay = completeValues;
-  if (workletNode) {
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "fractal-surround-delay", value: completeValues });
   }
 }
@@ -85340,6 +85351,92 @@ async function runC3dRigReview() {
   }
 }
 
+async function runFsdRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const c = fractalSurroundDelayControls;
+    const toggle = fractalSurroundDelayGlobalMixEnabled;
+    const offset = fractalSurroundDelayGlobalMixOffset;
+    const box = effectsList.querySelector('[data-category="delay"] input[data-effect="117"]');
+    if (!box || box.checked || DEFAULT_PARAMETERS.fractalSurroundDelay.join() !==
+        "375,100,100,35,35,100,50,100,25,0,0,0") throw new Error("Surround defaults");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="117"]').click();
+    if (!rigEditor.contains(c[0]) || document.activeElement !== c[0]) throw new Error("Missing inline Surround Delay");
+    const page = name => {
+      const button = rigEditor.querySelector('[aria-controls="fsd-' + name + '"]');
+      button.click();
+      if (button.offsetHeight < 44 || rigEditor.scrollWidth > rigEditor.clientWidth + 1)
+        throw new Error("Surround layout " + name);
+    };
+    const readout = text => {
+      const status = document.querySelector("#fsd-status").textContent;
+      if (!status.includes(text)) throw new Error("Missing " + text + " in " + status);
+    };
+    readout("L 375 ms");
+    const review = await startIsolatedRigReview(box);
+    const { enter, field, live, params, counts, inputCounts, dry, samples } = review;
+    const fields = [...c, offset].map(field);
+    enter(c[0], "120");
+    enter(c[1], "125");
+    enter(c[2], "50");
+    readout("L 150 ms");
+    readout("R 75 ms");
+    page("feedback");
+    enter(c[5], "0");
+    page("mix");
+    if (offset.offsetWidth) throw new Error("Inactive offset visible");
+    const wet = live ? waitForWorkletState("fsd-edit", 100) : null;
+    enter(c[8], "100");
+    const metrics = {};
+    if (live) {
+      const { offset: start } = await wet;
+      await waitForCapture(counts, start + 32768);
+      await waitForCapture(inputCounts, start + 32768);
+      let maxError = 0;
+      for (let i = start + 20480; i < start + 32768; i++) {
+        const delay = i % 2 ? 3600 : 7200;
+        maxError = Math.max(maxError, Math.abs(samples[i] - dry[i - delay * 2]));
+      }
+      if (!(maxError < 1e-5)) throw new Error("Stereo timing error " + maxError);
+      metrics.maxError = maxError;
+    }
+    toggle.click();
+    enter(offset, "20");
+    readout("100% wet");
+    enter(c[8], "35");
+    readout("55% wet");
+    toggle.click();
+    readout("35% wet");
+    toggle.click();
+    if (field(offset).value !== "20") throw new Error("Offset lost");
+    enter(c[9], "-1.5");
+    page("feedback");
+    enter(c[3], "60");
+    enter(c[4], "25");
+    enter(c[5], "200");
+    readout("98% / 50%");
+    enter(c[5], "80");
+    page("space");
+    enter(c[6], "-50");
+    enter(c[7], "-75");
+    page("mix");
+    const applied = live ? waitForWorkletState("fsd-edit", 40) : null;
+    enter(c[8], "40");
+    const expected = "120,125,50,60,25,80,-50,-75,40,-1.5,1,0.2";
+    if (DEFAULT_PARAMETERS.fractalSurroundDelay.join() !== expected) throw new Error("Surround payload");
+    await checkRigRepeats(review, applied, metrics, 117, expected);
+    if (live) Object.assign(metrics, { bytes: effectMemory[117], bypass: await checkRigLiveBypass(review, 117) });
+    else for (const name of ["time", "feedback", "space"]) if (params.has(name)) page(name);
+    await finishRigAudioReview(review, applied, expected, 117, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -91223,6 +91320,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-fsd") {
+  void runFsdRigReview();
 } else if (selftestMode === "rig-c3d") {
   void runC3dRigReview();
 } else if (selftestMode === "rig-fdh") {
