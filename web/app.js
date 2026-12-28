@@ -37,7 +37,7 @@ import {
   upsertBrowserPresetControllerAssignment,
   validateBrowserPresetControllerAssignments,
 } from "./preset_edit_snapshot.mjs";
-import { activeRigSignalOrder, canMoveRigBlock, moveRigBlock, BROWSER_PRESET_EFFECT_INDEX } from "./preset_process_order.mjs";
+import { rigProcessOrder, activeRigSignalOrder, canMoveRigBlock, moveRigBlock, BROWSER_PRESET_EFFECT_INDEX } from "./preset_process_order.mjs";
 import { importPresetCopy } from "./preset_replacement.mjs";
 import { mountJamFretboard } from "./jam_fretboard.js";
 import {
@@ -7607,7 +7607,7 @@ async function runBassAttackSoftenerBrowserSmokeTest(reference, captureView, cap
     const persistedBassParameters = persistenceRoundTrip?.parameters?.[
       "bass-attack-softener"
     ];
-    if (EFFECT_SCENE_SCHEMA_VERSION !== 23 ||
+    if (EFFECT_SCENE_SCHEMA_VERSION !== 24 ||
         persistenceRoundTrip?.source_schema_version !== 22 ||
         persistedBassParameters?.sensitivity !== 4 ||
         persistedBassParameters?.softening !== 1 ||
@@ -11275,7 +11275,7 @@ const LEGACY_EFFECT_SCENE_STORAGE_KEYS = [
   OLDEST_EFFECT_SCENE_STORAGE_KEY,
 ];
 const EFFECT_SCENE_SLOT_COUNT = 8;
-const EFFECT_SCENE_SCHEMA_VERSION = 23;
+const EFFECT_SCENE_SCHEMA_VERSION = 24;
 const MAX_EFFECT_SCENE_IMPORT_BYTES = 131072;
 const GRUNT_BOOST_SCENE_EFFECT_ID = "grunt-boost-project-authored";
 const GRUNT_BOOST_SCENE_PARAMETER_ID = "gain_db";
@@ -12352,7 +12352,7 @@ function emptyEffectSceneSlots() {
 
 function parseEffectSceneDocument(parsed) {
   if (!isPlainRecord(parsed) ||
-      ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
+      ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
       !Array.isArray(parsed.slots) ||
       parsed.slots.length !== EFFECT_SCENE_SLOT_COUNT) {
     throw new Error("Saved scenes use an unsupported format; existing data was left untouched.");
@@ -12394,6 +12394,11 @@ function parseEffectSceneDocument(parsed) {
         )
         : defaultOutputDspSettings(),
     };
+    if (Object.hasOwn(scene, "rigOrder")) {
+      if (sourceSchemaVersion < 24 || !rigProcessOrder(scene.rigOrder))
+        throw new Error("Invalid saved block order.");
+      result.rigOrder = scene.rigOrder.slice();
+    }
     if (parsed.schemaVersion < 11 && parsed.schemaVersion >= 8 &&
         Object.prototype.hasOwnProperty.call(scene.outputDsp || {}, "reverb")) {
       throw new Error("Saved scene output DSP reverb requires schema v11.");
@@ -15368,35 +15373,7 @@ function saveSelectedEffectScene() {
     return;
   }
   const slots = effectSceneStorage.slots.slice();
-  slots[index] = {
-    source_schema_version: EFFECT_SCENE_SCHEMA_VERSION,
-    name,
-    enabled: enabledEffects(),
-    outputDsp: parseBrowserOutputDspSettings(DEFAULT_PARAMETERS.outputDsp),
-    cleanBoostDb: Number(DEFAULT_PARAMETERS.cleanBoostDb),
-    parameters: {
-      [GRUNT_BOOST_SCENE_EFFECT_ID]: {
-        [GRUNT_BOOST_SCENE_PARAMETER_ID]: Number(DEFAULT_PARAMETERS.gruntBoostDb),
-      },
-      [DATTORRO_SCENE_EFFECT_ID]: dattorroSceneParameterObject(),
-      [ENVELOPE_WAH_SCENE_EFFECT_ID]: envelopeWahSceneParameterObject(),
-      [STUDIO_COMPRESSOR_SCENE_EFFECT_ID]: studioCompressorSceneParameterObject(),
-      [GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID]: guitarGraphicEQSceneParameterObject(),
-      [STANDARD_DELAY_SCENE_EFFECT_ID]: standardDelaySceneParameterObject(),
-      [TONE_TILT_SCENE_EFFECT_ID]: {
-        gain_db: Number(DEFAULT_PARAMETERS.shelfTiltEQ[2]),
-      },
-      [MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID]:
-        multibandCompressorSceneParameterObject(),
-      [THREE_BAND_DRIVE_SCENE_EFFECT_ID]:
-        threeBandDriveSceneParameterObject(),
-      [MONO_GUITAR_SYNTH_SCENE_EFFECT_ID]:
-        monoGuitarSynthSceneParameterObject(DEFAULT_PARAMETERS.monoGuitarSynth),
-      [BASS_ATTACK_SOFTENER_SCENE_EFFECT_ID]:
-        bassAttackSoftenerSceneParameterObject(),
-      [PICK_BURST_SCENE_EFFECT_ID]: pickBurstSceneParameterObject(),
-    },
-  };
+  slots[index] = { ...captureCurrentEffectScene(name), rigOrder: rigSignalOrder.slice() };
   try {
     localStorage.setItem(EFFECT_SCENE_STORAGE_KEY, JSON.stringify({
       schemaVersion: EFFECT_SCENE_SCHEMA_VERSION,
@@ -15630,6 +15607,7 @@ async function loadSelectedEffectScene(sceneOverride = null) {
         savedPickBurstParameters ?? pickBurstSceneParameterObject(),
       ), false,
     );
+    if (scene.rigOrder) rigSignalOrder = scene.rigOrder.slice();
     setLocalizedStatus(effectSceneStatus, appLocaleCatalog,
       "scene.status.loadedPending", { name: scene.name });
     return { scene, applied: false };
@@ -15642,6 +15620,7 @@ async function loadSelectedEffectScene(sceneOverride = null) {
     type: "apply-effect-scene",
     requestId,
     source_schema_version: scene.source_schema_version,
+    rigOrder: scene.rigOrder,
     enabled: scene.enabled,
     outputDsp: scene.outputDsp || defaultOutputDspSettings(),
   };
@@ -15678,7 +15657,9 @@ async function loadSelectedEffectScene(sceneOverride = null) {
     setBassAttackSoftenerUi(previousBassAttackSoftenerParameters, false);
     setPickBurstUi(previousPickBurstParameters, false);
     setOutputDspUi(previousOutputDsp, false);
-    if (result.failedField === "cleanBoostDb") {
+    if (result.failedField === "rigOrder") {
+      setLocalizedStatus(effectSceneStatus, appLocaleCatalog, "scene.status.stopForOrder");
+    } else if (result.failedField === "cleanBoostDb") {
       setLocalizedStatus(effectSceneStatus, appLocaleCatalog,
         "scene.status.notAppliedCleanBoost");
     } else if (result.failedField === "outputDsp") {
@@ -15696,6 +15677,7 @@ async function loadSelectedEffectScene(sceneOverride = null) {
     }
     return { scene, applied: false, result };
   }
+  if (scene.rigOrder) rigSignalOrder = scene.rigOrder.slice();
   if (scene.cleanBoostDb !== undefined) setCleanBoostUi(scene.cleanBoostDb);
   setOutputDspUi(scene.outputDsp || defaultOutputDspSettings(), false);
   if (savedGruntBoostDb !== undefined) setGruntBoostUi(savedGruntBoostDb);
@@ -16963,7 +16945,7 @@ function updateMoveActions(enabledRows) {
 }
 
 async function moveSelectedBlock(from, to, button = null) {
-  if (rigChangeBusy || rigChangePreview || button?.disabled) return;
+  if (sceneRecallBusy || rigChangeBusy || rigChangePreview || button?.disabled) return;
   const previous = rigSignalOrder;
   const next = moveRigBlock(previous, from, to, enabledEffects());
   if (!next) return;
@@ -69491,6 +69473,7 @@ async function runStandardDelayStereoWetWidthBrowserSmokeTest(
       "Browser scene v21 did not store all 30 Mono Guitar Synth controls.");
     const organSceneInLegacyV20 = structuredClone(savedScenes.slots[7]);
     organSceneInLegacyV20.source_schema_version = 20;
+    delete organSceneInLegacyV20.rigOrder;
     let organInLegacyV20Rejected = false;
     try {
       parseEffectSceneDocument({
@@ -69508,6 +69491,7 @@ async function runStandardDelayStereoWetWidthBrowserSmokeTest(
     };
     legacyV19Document.slots[0] = structuredClone(savedScenes.slots[7]);
     legacyV19Document.slots[0].source_schema_version = 19;
+    delete legacyV19Document.slots[0].rigOrder;
     delete legacyV19Document.slots[0].parameters[
       MONO_GUITAR_SYNTH_SCENE_EFFECT_ID
     ];
@@ -88391,6 +88375,94 @@ async function runDragRigReview() {
   }
 }
 
+async function runSceneOrderRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const params = new URLSearchParams(location.search);
+    const live = params.has("review");
+    const order = () => [...activeRigEffects.querySelectorAll("[data-focus-effect]")].map(b => b.dataset.focusEffect).join();
+    const move = async direction => {
+      activeRigEffects.querySelector('[data-focus-effect="9"]').click();
+      document.getElementById("rig-" + direction).click();
+      await rigChangeTask;
+      document.getElementById("rig-editor-close").click();
+    };
+    const recall = async () => {
+      effectSceneLoadButton.click();
+      const deadline = performance.now() + 3000;
+      while (sceneRecallBusy && performance.now() < deadline)
+        await new Promise(resolve => setTimeout(resolve, 10));
+      if (sceneRecallBusy) throw new Error("Recall timed out");
+    };
+    if (!params.has("reload")) {
+      if (effectSceneStorage.error || effectSceneStorage.slots.some(Boolean))
+        throw new Error("Scene test requires empty storage");
+      effectsList.querySelector('input[data-effect="9"]').click();
+      await move("earlier");
+      effectSceneName.value = "Boost before compressor";
+      effectSceneSaveButton.click();
+      const saved = JSON.parse(localStorage.getItem(EFFECT_SCENE_STORAGE_KEY));
+      if (!saved?.slots[0]?.rigOrder || saved.slots[0].rigOrder.join() !== rigSignalOrder.join())
+        throw new Error("Saved scene lost block order");
+      if (live) {
+        testResult.dataset.status = "reload-scene";
+        return;
+      }
+      await move("later");
+    }
+    if (effectSceneStorage.slots.filter(Boolean).length !== 1 ||
+        effectSceneStorage.slots[0]?.name !== "Boost before compressor")
+      throw new Error("Expected isolated scene fixture");
+    const exported = serializeEffectSceneLibrary();
+    const full = JSON.parse(exported);
+    full.slots.fill(full.slots[0]);
+    if (new TextEncoder().encode(JSON.stringify(full, null, 2)).length > MAX_EFFECT_SCENE_IMPORT_BYTES)
+      throw new Error("Eight exported scenes exceed import limit");
+    const legacy = JSON.parse(exported);
+    legacy.schemaVersion = legacy.slots[0].source_schema_version = 23;
+    delete legacy.slots[0].rigOrder;
+    const oldScene = parseEffectSceneDocument(legacy)[0];
+    const before = rigSignalOrder.join();
+    await loadSelectedEffectScene(oldScene);
+    if (before !== rigSignalOrder.join()) throw new Error("Legacy scene changed order");
+    for (const index of [0, 10]) {
+      const invalid = JSON.parse(exported);
+      const ids = invalid.slots[0].rigOrder;
+      if (index) ids[index] = ids[1];
+      else [ids[0], ids[7]] = [ids[7], ids[0]];
+      let rejected = false;
+      const prior = localStorage.getItem(EFFECT_SCENE_STORAGE_KEY);
+      try { importEffectSceneLibrary(JSON.stringify(invalid)); } catch { rejected = true; }
+      if (!rejected || localStorage.getItem(EFFECT_SCENE_STORAGE_KEY) !== prior)
+        throw new Error("Unsafe order import");
+    }
+    importEffectSceneLibrary(exported);
+    await recall();
+    if (order() !== "0,1,9,6,94,95") throw new Error("Recall failed " + order());
+    if (live) {
+      const review = await startRigAudioReview();
+      const result = await loadSelectedEffectScene();
+      if (!result?.applied) throw new Error("Live recall failed " + result?.result?.failedField);
+      await move("later");
+      await recall();
+      if (order() !== "0,1,6,9,94,95" || activeSource !== review.source || workletNode !== review.node ||
+          !effectSceneStatus.textContent.includes("Stop"))
+        throw new Error("Live order protection failed " + effectSceneStatus.textContent);
+      await stopBrowserSmokePlaybackAndWait();
+      await recall();
+      if (order() !== "0,1,9,6,94,95") throw new Error("Stopped recall failed " + effectSceneStatus.textContent);
+      await move("later");
+      if (order() !== "0,1,6,9,94,95") throw new Error("Worklet order diverged");
+    }
+    testResult.textContent = JSON.stringify({ live, order: order(), reload: params.has("reload") });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -94273,6 +94345,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-scene-order") {
+  void runSceneOrderRigReview();
 } else if (selftestMode === "rig-drag") {
   void runDragRigReview();
 } else if (selftestMode === "rig-move") {

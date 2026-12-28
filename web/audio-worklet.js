@@ -4644,7 +4644,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       );
       const sourceSchemaVersionValid = !hasSourceSchemaVersion ||
         (Number.isInteger(sourceSchemaVersion) &&
-         sourceSchemaVersion >= 1 && sourceSchemaVersion <= 23);
+         sourceSchemaVersion >= 1 && sourceSchemaVersion <= 24);
       let parametersValid = sourceSchemaVersionValid && !hasParameters;
       if (sourceSchemaVersionValid && hasParameters &&
           message.type === "apply-effect-scene" &&
@@ -5039,6 +5039,15 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       let failedField = accepted ? "" : "enabled";
       let changedCount = 0;
       let rollbackSucceeded = true;
+      const sceneOrder = message.rigOrder === undefined ? null : rigProcessOrder(message.rigOrder);
+      if (accepted && message.rigOrder !== undefined &&
+          (message.type !== "apply-effect-scene" || sourceSchemaVersion !== 24 ||
+           this.rigMove || !canApplyPresetProcessOrder({
+             pipelineOrder: this.pipelineProcessOrder, extraOrder: this.extraProcessOrder,
+           }, sceneOrder, this.active))) {
+        accepted = false;
+        failedField = "rigOrder";
+      }
       if (accepted && !cleanBoostValid) {
         accepted = false;
         failedField = "cleanBoostDb";
@@ -5203,6 +5212,11 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       }
       if (accepted && hasPickBurstParameters) {
         this.module._tf_chain_set_pick_burst(this.chain, ...pickBurstValues);
+      }
+      if (accepted && sceneOrder) {
+        this.rigOrder = message.rigOrder;
+        this.pipelineProcessOrder = sceneOrder.pipelineOrder;
+        this.extraProcessOrder = sceneOrder.extraOrder;
       }
       const response = {
         type: "effect-scene-applied",

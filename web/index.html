@@ -315,7 +315,7 @@
         <div class="active-rig-heading">
           <div>
             <h3 id="active-rig-title" data-locale-key="rig.active.title">Current rig</h3>
-            <p data-locale-key="rig.active.description">Blocks follow the applied signal order. Drag a dotted number to move a block for this session, or select its name for controls.</p>
+            <p data-locale-key="rig.active.description">Blocks follow the applied signal order. Drag a dotted number to move a block, or select its name for controls.</p>
           </div>
           <div class="rig-shortcuts">
             <output id="active-rig-count" aria-live="polite">0 blocks enabled</output>
@@ -410,7 +410,7 @@
             </div>
           </div>
           <details><summary data-locale-key="scenes.scope">What a scene stores</summary>
-          <p id="effect-scene-note" class="hint">Scenes store the enabled/bypassed mask plus supported parameters for Clean Boost, Grunt Boost, Dattorro Reverb, Envelope Wah, Studio Compressor, Guitar Graphic EQ, Tone Tilt, in-chain Standard Delay, the Multiband Compressor, and the separate post-chain output route. Schema v19 adds project-authored Standard Delay wet stereo width (0–200%, default 100%) and carries the complete 38-field MBC version-2 state; v16 added the three project-authored per-band harmonic choices, and v15 added the phase-aligned wet mix. Older scenes remain loadable with Clean modes, 100% delay wet width, and the defaults for settings not yet introduced. Export/import transfers this supported subset as local JSON; it is not a full graph preset. Global tempo, other effect parameters, routing, assets, and full presets are not stored. Import validates the whole file before replacing browser-local scene slots and does not change audio. Loading applies supported state in one audio-worklet message to the existing chain; effect changes use no-gap transitions, and continuous controls use their existing ramps or crossfades. Playback continues on the same chain without a second audio graph.</p>
+          <p id="effect-scene-note" class="hint">Save stores block order (v24). Stop playback before recalling a different order. Older scenes keep the current order. Scenes store the enabled/bypassed mask plus supported parameters for Clean Boost, Grunt Boost, Dattorro Reverb, Envelope Wah, Studio Compressor, Guitar Graphic EQ, Tone Tilt, in-chain Standard Delay, the Multiband Compressor, and the separate post-chain output route. Schema v19 adds project-authored Standard Delay wet stereo width (0–200%, default 100%) and carries the complete 38-field MBC version-2 state; v16 added the three project-authored per-band harmonic choices, and v15 added the phase-aligned wet mix. Older scenes remain loadable with Clean modes, 100% delay wet width, and the defaults for settings not yet introduced. Export/import transfers this supported subset as local JSON; it is not a full graph preset. Global tempo, other effect parameters, routing, assets, and full presets are not stored. Import validates the whole file before replacing browser-local scene slots and does not change audio. Loading applies supported state in one audio-worklet message to the existing chain; effect changes use no-gap transitions, and continuous controls use their existing ramps or crossfades. Playback continues on the same chain without a second audio graph.</p>
           </details>
           <details class="scene-share-panel" id="scene-share">
             <summary>Prepare a shareable scene file</summary>
