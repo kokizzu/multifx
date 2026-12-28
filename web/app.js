@@ -90037,6 +90037,8 @@ async function runCaptureRigReview() {
       const staged = rigOrderReviewPreset();
       stageBrowserPresetDocument(staged, "", true);
       const first = id;
+      delayStereoWetWidth.value = "137";
+      delayStereoWetWidth.dispatchEvent(new Event("input", { bubbles: true }));
       name.value = "Delay only";
       check.click();
       save.click();
@@ -90047,6 +90049,17 @@ async function runCaptureRigReview() {
       if (!current || current === first || browserPresetDocument !== staged ||
           document.getElementById("preset-library-name").value !== staged.name)
         throw new Error("Rig save failed or replaced the separate loaded preset");
+      const library = await read(indexedDB.open("multifx-browser-preset-library"));
+      try {
+        const saved = await read(library.transaction("presets").objectStore("presets").get(current));
+        const { buildPortablePresetShare, parsePortablePresetShare } = await import("./preset_share.js");
+        const reopened = parsePortablePresetShare(buildPortablePresetShare(saved.preset).text);
+        const delay = resolveBrowserPresetState(reopened, "", enabledEffects()).stageParameters.delay;
+        if (reopened.stages[0].effect_version !== 2 || delay.stereo_wet_width !== 1.37)
+          throw new Error("Stored Delay lost stereo width during sharing");
+      } finally {
+        library.close();
+      }
     }
     testResult.textContent = JSON.stringify({ live: review.live, supported: Object.keys(BROWSER_PRESET_EFFECT_INDEX).length });
     testResult.dataset.status = "passed";

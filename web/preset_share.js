@@ -490,6 +490,15 @@ function validateOutputDsp(value, hasReverb, label, allowSpring, hasSpread = fal
   }
 }
 
+function validateDelay(stage, parameters, partial = false) {
+  const limits = { time_ms: [1, 2000], feedback: [0, 0.95], mix: [0, 1] };
+  if (stage.effect_version === 2) limits.stereo_wet_width = [0, 2];
+  if ((!partial && parameters.length !== Object.keys(limits).length) ||
+      parameters.some(({ id, type, value }) => type !== "number" ||
+        !Object.hasOwn(limits, id) || value < limits[id][0] || value > limits[id][1]))
+    throw new Error("Invalid Delay parameters for stage version " + stage.effect_version);
+}
+
 function validatePresetShape(preset) {
   requireKeys(preset, [
     "format", "schema_version", "id", "name", "revision", "routing",
@@ -567,6 +576,7 @@ function validatePresetShape(preset) {
          !validMonoGuitarSynthVersion &&
          !validBassAttackSoftenerVersion &&
          !validPickBurstVersion &&
+         !(stage.effect_id === "delay" && stage.effect_version === 2) &&
          stage.effect_version !== expectedEffectVersion) ||
         (extraStageSeen && effectIndex < 96)) {
       throw new Error("Preset stages contain an unsupported, invalid, duplicate, or out-of-order effect.");
@@ -593,6 +603,7 @@ function validatePresetShape(preset) {
       validatePickBurstParameters(stage.parameters,
         `Preset stage ${index + 1}`);
     }
+    if (stage.effect_id === "delay") validateDelay(stage, stage.parameters);
     checkDriveStage(stage);
     stageIds.add(stage.id);
     stagesById.set(stage.id, stage);
@@ -646,6 +657,7 @@ function validatePresetShape(preset) {
         validateBassAttackSoftenerParameters(override.parameters,
           `Preset scene ${index + 1} override`, true);
       }
+      if (baseStage.effect_id === "delay") validateDelay(baseStage, override.parameters, true);
       checkDriveStage(baseStage, override.parameters);
       if (baseStage.effect_id === "pick-burst") {
         validatePickBurstParameters(override.parameters,

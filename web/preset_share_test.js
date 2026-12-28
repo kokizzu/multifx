@@ -436,12 +436,17 @@ function instrumentShare() {
     parameters: [{ id: "gain_db", type: "number", value: -3 }],
   };
   const rig = clone(presetV12);
-  rig.stages = [synth, tilt, pickBurstStage, threeBandFirStage, bassAttackSoftenerStage];
+  const delay = clone(presetV3.stages[1]);
+  delay.effect_version = 2;
+  delay.parameters.push({ id: "stereo_wet_width", type: "number", value: 1.37 });
+  rig.stages = [synth, tilt, delay, pickBurstStage, threeBandFirStage, bassAttackSoftenerStage];
   rig.scenes[0].overrides = [
     { stage_id: synth.id, enabled: true,
       parameters: [{ id: "arpeggiator_enabled", type: "boolean", value: false }] },
     { stage_id: pickBurstStage.id, enabled: true, parameters: [] },
     { ...threeBandFirScene, enabled: true },
+    { stage_id: delay.id, enabled: true,
+      parameters: [{ id: "stereo_wet_width", type: "number", value: 0 }] },
   ];
   return buildPortablePresetShare(rig).text;
 }
@@ -460,6 +465,22 @@ async function run() {
     return;
   }
   try {
+    const widthRig = parsePortablePresetShare(instrumentShare());
+    const report = sanitizeBrowserPresetDiagnosticSummary(buildBrowserPresetDiagnosticSummary(widthRig));
+    assert(report.stages[2].parameters.at(-1).value === 1.37 &&
+      report.scenes[0].overrides.at(-1).parameters[0].value === 0, "Delay width lost");
+    for (const mutate of [
+      rig => rig.stages[2].parameters.pop(),
+      rig => rig.stages[2].effect_version = 1,
+      rig => rig.stages[2].parameters.at(-1).value = 2.01,
+      rig => rig.scenes[0].overrides.at(-1).parameters[0].value = -1,
+    ]) {
+      const invalid = clone(widthRig);
+      mutate(invalid);
+      let rejected = false;
+      try { buildPortablePresetShare(invalid); } catch { rejected = true; }
+      assert(rejected, "Invalid delay width shared");
+    }
     const generationStart = performance.now();
     const generatedV3 = buildPortablePresetShare(presetV3);
     const generationMs = performance.now() - generationStart;

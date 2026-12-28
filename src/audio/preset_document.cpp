@@ -2035,7 +2035,15 @@ bool validate(const PresetDocument& document, std::string& error) {
                     return fail(error, "scene parameter references an unknown asset ID");
                 }
             }
-            if (stage->effect_id == "three-band-drive") {
+            if (stage->effect_id == "delay") {
+                Stage merged = *stage;
+                for (const auto& parameter : override_value.parameters) {
+                    // The scene checks above already matched each key and type.
+                    for (auto& base : merged.parameters)
+                        if (base.id == parameter.id) base = parameter;
+                }
+                if (!validate_delay_stage(merged, error)) return false;
+            } else if (stage->effect_id == "three-band-drive") {
                 Stage merged = *stage;
                 for (const auto& parameter : override_value.parameters) {
                     const auto base_parameter = std::find_if(

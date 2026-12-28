@@ -1701,6 +1701,12 @@ void test_delay_stereo_wet_width_requires_stage_version_two() {
     expect(serialize(document, json, error) && parse(json, decoded, error) &&
                decoded == document,
            "Delay v2 stereo wet width round-trips in native presets");
+    auto scene_width = document;
+    scene_width.scenes = {Scene{"scene.width", "Width", {
+        SceneOverride{delay.id, true, {{"stereo_wet_width", ParameterType::number, 2.0}}}}}};
+    expect(validate(scene_width, error), "Delay accepts a partial width scene");
+    scene_width.scenes.front().overrides.front().parameters.front().value = 2.01;
+    expect(!validate(scene_width, error), "Delay rejects excessive scene width");
 
     auto legacy_with_new_parameter = document;
     legacy_with_new_parameter.stages.front().effect_version = 1U;

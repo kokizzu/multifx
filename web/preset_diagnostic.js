@@ -34,7 +34,7 @@ const EFFECT_PARAMETERS = Object.freeze({
   "clean-boost": new Set(["gain_db"]),
   ...Object.fromEntries(Object.entries(DRIVE_SCHEMAS).map(([id, schema]) =>
     [id, new Set(Object.keys(schema))])),
-  delay: new Set(["time_ms", "feedback", "mix"]),
+  delay: new Set(["time_ms", "feedback", "mix", "stereo_wet_width"]),
   "grunt-boost-project-authored": new Set(["gain_db"]),
   "dattorro-reverb": new Set([
     "mode", "time_seconds", "predelay_ms", "color_percent", "mix_percent",
@@ -140,7 +140,7 @@ const PARAMETER_RANGES = Object.freeze({
   ...Object.fromEntries(Object.entries(DRIVE_SCHEMAS).map(([id, schema]) =>
     [id, Object.fromEntries(Object.entries(schema).map(([key, spec]) =>
       [key, [spec.minimum, spec.maximum]]))])),
-  delay: { time_ms: [1, 2000], feedback: [0, 0.95], mix: [0, 1] },
+  delay: { time_ms: [1, 2000], feedback: [0, 0.95], mix: [0, 1], stereo_wet_width: [0, 2] },
   "grunt-boost-project-authored": { gain_db: [0, 20] },
   "dattorro-reverb": {
     time_seconds: [0.2, 10], predelay_ms: [0, 100],
@@ -572,6 +572,8 @@ function copyParameters(
   if (!Array.isArray(parameters) || parameters.length > 64) {
     throw new Error(`${label} parameters are invalid.`);
   }
+  if (effectId === "delay" && parameters.some(p => p?.id === "stereo_wet_width") &&
+      stageVersion !== 2) throw new Error("Stereo wet width requires Delay v2.");
   const seen = new Set();
   const copied = [];
   for (const parameter of parameters) {
@@ -828,6 +830,8 @@ function normalizeSummary(value) {
             (stage.effect_version === 2
               ? !hasModelQuality || !["full", "lite"].includes(stage.model_quality)
               : hasModelQuality)
+          : stage.effect_id === "delay"
+            ? ![1, 2].includes(stage.effect_version) || hasModelQuality
           : stage.effect_id === "multiband-compressor"
             ? stage.effect_version !==
               (value.source_schema_version >= 11 ? 2 : 1) || hasModelQuality
