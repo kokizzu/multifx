@@ -14778,13 +14778,17 @@ function commitBrowserPresetState(state) {
   setCleanBoostUi(state.stageParameters["clean-boost"].gain_db);
   const numeric = numericStageControls(state.stageParameters);
   restoreDriveSceneUi(numeric);
-  if (numeric.trebleBooster) {
-    trebleBoosterControls.forEach((control, i) => {
-      control.value = String(numeric.trebleBooster[i] * Number(control.dataset.effectParameterScale || 1));
+  for (const [values, controls, update] of [
+    [numeric.miceDistortion, miceDistortionControls, updateMiceDistortion],
+    [numeric.trebleBooster, trebleBoosterControls, updateTrebleBooster],
+  ]) {
+    if (!values) continue;
+    controls.forEach((control, i) => {
+      control.value = String(values[i] * Number(control.dataset.effectParameterScale || 1));
       const field = activeRigExactValueControls.get(control);
       if (field) syncActiveRigExactValueEditor(control, field);
     });
-    updateTrebleBooster(false);
+    update(false);
   }
   if (numeric.amRingMod) {
     amRingModControls.forEach((control, i) => {
@@ -26540,7 +26544,7 @@ for (const control of rockBoxBoostControls) {
 }
 updateRockBoxBoost();
 
-function updateMiceDistortion() {
+function updateMiceDistortion(post = true) {
   const values = miceDistortionControls.map((control) =>
     Number(control.value) / (control.dataset.effectParameterScale === "100" ? 100 : 1));
   DEFAULT_PARAMETERS.miceDistortion = values;
@@ -26554,7 +26558,7 @@ function updateMiceDistortion() {
     `${Math.round(values[3] * 100)}%`;
   miceDistortionControls[4].parentElement.querySelector("output").value =
     `${values[4].toFixed(0)} ms`;
-  if (workletNode) {
+  if (post && workletNode) {
     workletNode.port.postMessage({ type: "mice-distortion", value: values });
   }
 }
@@ -93878,58 +93882,68 @@ async function runDriveRigReview(model) {
   }
 }
 
-async function runTreblePresetReview() {
+async function runDriveRecallReview(mice) {
   testResult.hidden = false;
   try {
     await processorReady;
-    const box = effectsList.querySelector('[data-category="drive"] input[data-effect="161"]');
-    const controls = trebleBoosterControls;
-    if (box.checked || DEFAULT_PARAMETERS.trebleBooster.join() !== "500,6,0,1,10")
-      throw new Error("Treble Booster defaults changed");
+    const id = mice ? 151 : 161;
+    const key = mice ? "miceDistortion" : "trebleBooster";
+    const box = effectsList.querySelector(`[data-category="drive"] input[data-effect="${id}"]`);
+    const controls = mice ? miceDistortionControls : trebleBoosterControls;
+    if (box.checked || DEFAULT_PARAMETERS[key].join() !== (mice ? "0.35,0.25,0,1,10" : "500,6,0,1,10"))
+      throw new Error(key + " defaults changed");
     box.click();
-    activeRigEffects.querySelector('[data-focus-effect="161"]').click();
+    activeRigEffects.querySelector(`[data-focus-effect="${id}"]`).click();
     const review = await startIsolatedRigReview(box);
     const fields = controls.map(review.field);
     if (fields.some(f => !f || f.offsetHeight < 44) || rigEditor.scrollWidth > rigEditor.clientWidth + 1)
-      throw new Error("Treble Booster layout");
-    const values = ["850", "9", "-4", "65", "15"];
+      throw new Error(key + " layout");
+    const values = mice ? ["60", "40", "-6", "65", "15"] : ["850", "9", "-4", "65", "15"];
     controls.forEach((control, i) => review.enter(control, values[i]));
     rigSave.open = true;
     const indices = updateRigSave();
-    if (indices.join() !== "161") throw new Error("Treble Booster missing from rig");
-    const preset = captureRigPreset("Treble lead", indices);
+    if (indices.join() !== String(id)) throw new Error(key + " missing from rig");
+    const preset = captureRigPreset(key, indices);
     review.enter(controls[3], "0");
     if (review.live) await waitForCapture(review.counts, Atomics.load(review.counts, 0) + 4096);
     stageBrowserPresetDocument(preset, "", true);
     const result = await applyBrowserPresetSelection();
-    if (!result?.accepted || DEFAULT_PARAMETERS.trebleBooster.join() !== "850,9,-4,0.65,15" ||
+    if (!result?.accepted || DEFAULT_PARAMETERS[key].join() !== (mice ? "0.6,0.4,-6,0.65,15" : "850,9,-4,0.65,15") ||
         fields.map(f => f.value).join() !== values.join())
-      throw new Error("Treble Booster recall " + fields.map(f => f.value).join());
-    const metrics = { values, bytes: effectMemory[161] };
+      throw new Error(key + " recall " + fields.map(f => f.value).join());
+    const metrics = { values, bytes: effectMemory[id] };
     if (review.live) {
       const start = result.captureSampleCount;
       const end = start + 32768;
       await waitForCapture(review.counts, end);
       await waitForCapture(review.inputCounts, end);
       const alpha = Math.exp(-2 * Math.PI * 850 / audioContext.sampleRate);
+      const lowpass = 1 - Math.exp(-2 * Math.PI * 18000 * (600 / 18000) ** 0.4 / audioContext.sampleRate);
       const errors = [];
       for (let channel = 0; channel < 2; channel++) {
-        let hp = 0, error = 0, energy = 0;
+        let hp = 0, lp = 0, error = 0, energy = 0;
         for (let i = start + channel; i < end; i += 2) {
           const x = review.dry[i];
-          hp = alpha * (hp + x - review.dry[i - 2]);
+          if (mice) {
+            const driven = x * (1 + 35 * 0.6 ** 2);
+            const magnitude = Math.abs(driven);
+            const t = Math.max(0, Math.min(1, (magnitude - 0.8) / 0.4));
+            const clipped = magnitude <= 0.8 ? driven : Math.sign(driven) * (0.8 + 0.4 * t - 0.2 * t * t);
+            lp += lowpass * (clipped - lp);
+          } else hp = alpha * (hp + x - review.dry[i - 2]);
           // Let the 15 ms ramp settle and the reference filter warm up.
           if (i < start + 4096) continue;
-          const expected = (0.35 * x + 0.65 * hp * 10 ** (9 / 20)) * 10 ** (-4 / 20);
+          const expected = mice ? (0.35 * x + 0.65 * lp) * 10 ** (-6 / 20) :
+            (0.35 * x + 0.65 * hp * 10 ** (9 / 20)) * 10 ** (-4 / 20);
           error = Math.max(error, Math.abs(review.samples[i] - expected));
           energy += expected * expected;
         }
-        if (!(energy > 1e-5 && error < 1e-5)) throw new Error("Treble output " + [channel, energy, error]);
+        if (!(energy > 1e-5 && error < 1e-5)) throw new Error(key + " output " + [channel, energy, error]);
         errors.push(error);
       }
       if (review.source !== activeSource || review.node !== workletNode) throw new Error("Playback restarted");
       metrics.errors = errors;
-      metrics.bypass = await checkRigLiveBypass(review, 161);
+      metrics.bypass = await checkRigLiveBypass(review, id);
       stopButton.click();
     }
     testResult.textContent = JSON.stringify(metrics);
@@ -97282,8 +97296,8 @@ if (selftestMode === "practice-position") {
   void runDriveRigReview("midOverdrive");
 } else if (selftestMode === "rig-overdrive") {
   void runDriveRigReview("overdrive");
-} else if (selftestMode === "rig-treble") {
-  void runTreblePresetReview();
+} else if (selftestMode === "rig-treble" || selftestMode === "rig-mice") {
+  void runDriveRecallReview(selftestMode === "rig-mice");
 } else if (selftestMode === "rig-boost") {
   void runBoostRigReview();
 } else if (selftestMode === "rig-tuner") {

@@ -322,6 +322,10 @@ void check_drive_preset(Stage base, Parameter edit, Drive reference) {
 }
 
 void test_drive_presets() {
+    check_drive_preset(stage("stage.drive", "mice-distortion", false, {
+        number("distortion", 0.6), number("filter", 0.4), number("volume_db", -6),
+        number("mix", 1), number("smoothing_ms", 15)}),
+        number("mix", 0.65), tabletfx::MiceDistortion(48000.0F, {0.6F, 0.4F, -6, 0.65F, 15}));
     check_drive_preset(stage("stage.drive", "treble-booster", false, {
         number("cutoff_hz", 850), number("boost_db", 9), number("level_db", -4),
         number("mix", 1), number("smoothing_ms", 15)}),

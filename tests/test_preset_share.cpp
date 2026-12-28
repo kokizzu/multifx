@@ -110,6 +110,30 @@ void check_drive_share(std::string id, std::vector<Parameter> parameters, Parame
 }
 
 void test_overdrive_share() {
+    auto source = shareable_document();
+    Stage treble;
+    treble.id = "stage.treble";
+    treble.effect_id = "treble-booster";
+    treble.parameters = {{"cutoff_hz", ParameterType::number, 850.0},
+                         {"boost_db", ParameterType::number, 9.0},
+                         {"level_db", ParameterType::number, -4.0},
+                         {"mix", ParameterType::number, 0.65},
+                         {"smoothing_ms", ParameterType::number, 15.0}};
+    source.stages.push_back(fixtures::pick_burst_stage());
+    source.stages.push_back(treble);
+    std::string text, error;
+    expect(tabletfx::audio::preset_share::serialize(source, text, error),
+           "Treble Booster can follow another extra stage");
+    std::swap(source.stages.front(), source.stages.back());
+    expect(!tabletfx::audio::preset_share::serialize(source, text, error),
+           "Pipeline effects cannot follow Treble Booster");
+    check_drive_share("mice-distortion", {
+        {"distortion", ParameterType::number, 0.6},
+        {"filter", ParameterType::number, 0.4},
+        {"volume_db", ParameterType::number, -6.0},
+        {"mix", ParameterType::number, 0.65},
+        {"smoothing_ms", ParameterType::number, 15.0}},
+        {"filter", ParameterType::number, 0.1});
     check_drive_share("transparent-overdrive", {
         {"drive", ParameterType::number, 0.15},
         {"level_db", ParameterType::number, -3.0},

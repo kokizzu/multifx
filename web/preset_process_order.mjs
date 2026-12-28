@@ -15,6 +15,7 @@ export const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
   "tone-tilt": 27,
   "multiband-compressor": 45,
   "grunt-boost-project-authored": 160,
+  "mice-distortion": 151,
   "treble-booster": 161,
   "dattorro-reverb": 162,
   "three-band-drive": 163,
@@ -36,12 +37,20 @@ export const DRIVE_KEYS = Object.freeze({
 export const NUMERIC_KEYS = Object.freeze({
   ...DRIVE_KEYS,
   "am-ring-mod": "amRingMod",
+  "mice-distortion": "miceDistortion",
   "treble-booster": "trebleBooster",
   "three-band-parametric-eq": "eq",
 });
 
 // Insertion order is the control and WASM setter order.
 export const NUMERIC_SCHEMAS = Object.freeze({
+  "mice-distortion": {
+    distortion: { ...numeric(0, 1, 0.35), step: 0.01 },
+    filter: { ...numeric(0, 1, 0.25), step: 0.01 },
+    volume_db: { ...numeric(-24, 12, 0), step: 0.1 },
+    mix: { ...numeric(0, 1, 1), step: 0.01 },
+    smoothing_ms: { ...numeric(0, 100, 10), step: 1 },
+  },
   "treble-booster": {
     cutoff_hz: { ...numeric(200, 1800, 500), step: 10 },
     boost_db: { ...numeric(0, 18, 6), step: 0.1 },

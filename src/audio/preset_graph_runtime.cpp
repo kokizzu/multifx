@@ -1147,6 +1147,15 @@ struct PresetGraphRuntime::Impl final {
                                      0.0, 1.0, parameters.mix, error)) return nullptr;
                 effect = std::make_unique<tabletfx::RoundFuzz>(
                     sample_rate_hz, parameters);
+            } else if (stage.effect_id == "mice-distortion") {
+                MiceDistortionParameters mice;
+                if (!parameter_value(stage, "distortion", 0.35, 0, 1, mice.distortion, error) ||
+                    !parameter_value(stage, "filter", 0.25, 0, 1, mice.filter, error) ||
+                    !parameter_value(stage, "volume_db", 0, -24, 12, mice.volume_db, error) ||
+                    !parameter_value(stage, "mix", 1, 0, 1, mice.mix, error) ||
+                    !parameter_value(stage, "smoothing_ms", 10, 0, 100, mice.smoothing_ms, error))
+                    return nullptr;
+                effect = std::make_unique<MiceDistortion>(sample_rate_hz, mice);
             } else if (stage.effect_id == "treble-booster") {
                 TrebleBoosterParameters boost;
                 if (!parameter_value(stage, "cutoff_hz", 500, 200, 1800, boost.cutoff_hz, error) ||

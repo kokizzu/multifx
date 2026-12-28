@@ -4167,6 +4167,8 @@ Z.Vex algorithm, settings, or sound parity is claimed.
 
 ## XRecer XR1 Mice Distortion — project-authored effect (2026-12-06)
 
+Preset recall on 48 kHz stereo Guitar-TECHS DI kept the same source and worklet. After allowing 2,048 frames for the 15 ms ramp and reference warmup, peak absolute error against the soft clip and one-pole reference was below 7.3e−8 per channel. Bypass error was zero. This check covers settled samples and does not measure switch latency or worst-case callback load.
+
 The XR1 User Manual V1.1.0 (November 2026) Effects List puts Mice Distortion
 under Advance Overdrive and names Pro Co RAT as its reference. The manual does
 not provide model-specific controls, bounds, defaults, circuit/DSP, or latency.

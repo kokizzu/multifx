@@ -677,6 +677,10 @@ web-test-rig-mid-overdrive: web-js-check
 web-test-rig-overdrive: web-js-check
 	$(PYTHON) scripts/web.py test-rig-overdrive
 
+.PHONY: web-test-rig-mice
+web-test-rig-mice: web-js-check
+	$(PYTHON) scripts/web.py test-rig-mice
+
 .PHONY: web-test-rig-treble
 web-test-rig-treble: web-js-check
 	$(PYTHON) scripts/web.py test-rig-treble

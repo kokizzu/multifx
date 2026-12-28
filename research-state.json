@@ -19876,6 +19876,7 @@
       "preset_capacity": "UI-14d28 verified browser save with 19 supported blocks, one explicit copy-only omission and 18 stored stages. Native capacity unchanged.",
       "preset_am": "UI-14d29 verified AM Ring Mod capture, live recall, native scene switch and Linux share round trip. 20 types, 18 slots. Multiple distinct omissions now supported. Continue extending preset coverage.",
       "preset_treble": "UI-14d30 verified Treble Booster recall and portable scene Mix, 21 types and 18 slots. Browser stereo reference error below 1.7e-8 after smoothing. Continue extending preset coverage.",
+      "preset_mice": "UI-14d32 verified Mice Distortion preset capture, native sharing and scene support. Treble Booster now shares in the extra pass. 22 supported types, 18 slots. Additional effect coverage remains open.",
       "preset_omission_review": "UI-14d31 verified 21 to 18 copy, reversible choices, remaining count, consent reset and focus in browser. Screen reader speech and physical devices remain unverified.",
       "catalog_preset_filter": "UI-14b verified preset-only discovery using the Save rig map, category and name filtering, jump and reset. 21 of 168 types at review. Parameter panels below the list remain separate. More preset support needed.",
       "standalone_controls": "UI-14f9 supersedes the visible panel issue in UI-14b. All 168 blocks opened inline without expanding standalone controls. Tuner and pitch have separate access and collapsed warnings. Physical touch and screen reader verification remain open.",
