@@ -6,6 +6,17 @@ import {
   canApplyPresetProcessOrder,
 } from "./preset_process_order.mjs";
 
+test("pedal wah stores normalized position and the five editor steps", () => {
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX.wah, 7);
+  const wah = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS.wah)
+    .map(([key, spec]) => [key, spec.defaultValue]));
+  assert.deepEqual(Object.values(wah), [0.5, 350, 2200, 4, 0]);
+  assert.ok(validNumericStage("wah", { ...wah, position: 0.73, resonance_q: 5.2, level_db: -2.5 }));
+  for (const edit of [{ position: 73 }, { position: 0.731 }, { minimum_hz: 351 },
+      { maximum_hz: 2201 }, { resonance_q: 4.01 }, { level_db: -2.4 }])
+    assert.ok(!validNumericStage("wah", { ...wah, ...edit }));
+});
+
 test("independent cuts can swap before the gate but never cross the pitch tap", () => {
   for (const [id, index, hz] of [["high-pass", 2, 80], ["low-pass", 3, 12000]]) {
     assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], index);

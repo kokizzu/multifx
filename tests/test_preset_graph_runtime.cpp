@@ -17,6 +17,7 @@
 #include "tabletfx/effects/phaser.hpp"
 #include "tabletfx/effects/tremolo.hpp"
 #include "tabletfx/effects/filters.hpp"
+#include "tabletfx/effects/wah.hpp"
 #include "tabletfx/effects/pedal_compressor.hpp"
 #include "tabletfx/effects/optical_compressor.hpp"
 #include "tabletfx/effects/fet_compressor.hpp"
@@ -365,6 +366,10 @@ void check_external_right(Stage block, Compressor reference) {
 }
 
 void test_drive_presets() {
+    check_drive_preset(stage("stage.drive", "wah", false, {
+        number("position", 0.5), number("minimum_hz", 280), number("maximum_hz", 3175),
+        number("resonance_q", 5.2), number("level_db", -2.5)}), number("position", 0.73),
+        tabletfx::Wah(48000, 2, {0.73F, 280, 3175, 5.2F, -2.5F}));
     check_drive_preset(stage("stage.drive", "high-pass", false, {number("cutoff_hz", 80)}),
         number("cutoff_hz", 317), tabletfx::HighPassFilter(48000, 2, 317));
     check_drive_preset(stage("stage.drive", "low-pass", false, {number("cutoff_hz", 12000)}),

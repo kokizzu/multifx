@@ -4165,6 +4165,16 @@ browser/native comparisons; and `make windows-cross-build` compiled all 87
 MinGW targets. Listening and physical device checks remain manual. No Line 6 or
 Z.Vex algorithm, settings, or sound parity is claimed.
 
+## Pedal wah preset recall
+
+At 48 kHz the browser restored 73% position from 21% on stereo guitar DI.
+The same source and worklet delivered 40 finite, non-silent 128-frame
+blocks around recall. Wet audio differed from dry and bypass error was zero.
+The native scene test matched a separate wah instance without callback
+allocations. Earlier isolated Linux p95 was 0.0548% of the callback budget.
+Chrome reported 96 bytes of WASM state and no measurable time over 374
+callbacks. Its timer cannot resolve this cost. Hardware latency remains open.
+
 ## High-pass and Low-pass preset recall
 
 On 48 kHz stereo guitar DI the browser recalled 317 Hz High-pass and

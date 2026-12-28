@@ -1236,7 +1236,7 @@ bool is_numeric_stage(std::string_view id) {
     return id == "transparent-overdrive" || id == "mid-focused-overdrive" ||
            id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive" ||
            id == "three-band-parametric-eq" || id == "am-ring-mod" ||
-           id == "high-pass" || id == "low-pass" ||
+           id == "wah" || id == "high-pass" || id == "low-pass" ||
            id == "noise-gate" || id == "pedal-compressor" || id == "optical-compressor" || id == "fet-compressor" ||
            id == "tremolo" || id == "phaser" || id == "flanger" || id == "chorus" || id == "vibrato" ||
            id == "mice-distortion" || id == "treble-booster";
@@ -1265,6 +1265,13 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
         }
         return false;
     };
+    if (id == "wah") {
+        if (count != 5U || !control("position", 0, 1, 0.01) ||
+            !control("minimum_hz", 200, 800, 10) || !control("maximum_hz", 1000, 4000, 25) ||
+            !control("resonance_q", 0.7, 10, 0.1) || !control("level_db", -24, 12, 0.5))
+            return fail(error, "invalid pedal wah settings");
+        return true;
+    }
     if (id == "high-pass" || id == "low-pass") {
         if (count != 1U || !control("cutoff_hz", 20, 21600, 1))
             return fail(error, "invalid filter cutoff");

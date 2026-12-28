@@ -14807,6 +14807,14 @@ function commitBrowserPresetState(state) {
     });
     update(false);
   }
+  if (numeric.wah) {
+    wahControls.forEach((input, i) => {
+      input.value = String(numeric.wah[i] * (i === 0 ? 100 : 1));
+      const field = activeRigExactValueControls.get(input);
+      if (field) syncActiveRigExactValueEditor(input, field);
+    });
+    updateWah(false);
+  }
   if (numeric.highPass) setCutoff(cutoffControls[0], numeric.highPass[0], false);
   if (numeric.lowPass) setCutoff(cutoffControls[1], numeric.lowPass[0], false);
   if (numeric.noiseGate) {
@@ -25533,7 +25541,9 @@ for (const control of [limiterCeiling, limiterRelease]) {
 }
 updateLimiter();
 
-function updateWah() {
+const wahControls = [wahPosition, wahMinimum, wahMaximum, wahResonance, wahLevel];
+
+function updateWah(post = true) {
   const values = [
     Number(wahPosition.value) / 100,
     Number(wahMinimum.value),
@@ -25547,10 +25557,10 @@ function updateWah() {
   wahMaximumValue.value = `${wahMaximum.value} Hz`;
   wahResonanceValue.value = wahResonance.value;
   wahLevelValue.value = `${wahLevel.value} dB`;
-  if (workletNode) workletNode.port.postMessage({ type: "wah", value: values });
+  if (post && workletNode) workletNode.port.postMessage({ type: "wah", value: values });
 }
 
-for (const control of [wahPosition, wahMinimum, wahMaximum, wahResonance, wahLevel]) {
+for (const control of wahControls) {
   control.addEventListener("input", updateWah);
   control.addEventListener("change", updateWah);
 }
@@ -89177,6 +89187,10 @@ async function checkCutRecall(review, id, control, expected) {
       DEFAULT_PARAMETERS.filters.join() !== expected ||
       review.field(control).value !== expected.split(",")[id - 2])
     throw new Error("Cutoff recall changed the pair");
+  await checkFilterRecallAudio(review, start);
+}
+
+async function checkFilterRecallAudio(review, start) {
   await waitForCapture(review.counts, start + 8192);
   await waitForCapture(review.inputCounts, start + 8192);
   let difference = 0;
@@ -89186,10 +89200,10 @@ async function checkCutRecall(review, id, control, expected) {
       energy += review.samples[i] ** 2;
       if (block >= start + 4096) difference += (review.samples[i] - review.dry[i]) ** 2;
     }
-    if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Cut recall gap");
+    if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Filter recall gap");
   }
   if (!(difference > 1e-6) || activeSource !== review.source || workletNode !== review.node)
-    throw new Error("Cut recall lost processing or restarted playback");
+    throw new Error("Filter recall lost processing or restarted playback");
 }
 
 async function runCutsRigReview() {
@@ -89262,6 +89276,26 @@ async function runCutsRigReview() {
   }
 }
 
+async function checkWahRecall(review) {
+  rigSave.open = true;
+  const ids = updateRigSave();
+  rigSave.open = false;
+  if (!ids.includes(7)) throw new Error("Missing pedal wah in Save rig");
+  const preset = captureRigPreset("Pedal wah", ids);
+  const ack = waitForWorkletState("wah-edit", 0.21);
+  for (const [i, value] of [21, 350, 2200, 4, 0].entries()) wahControls[i].value = String(value);
+  updateWah();
+  await ack;
+  stageBrowserPresetDocument(preset, "", true);
+  const result = await applyBrowserPresetSelection();
+  const start = result?.captureSampleCount;
+  if (!result?.accepted || !Number.isInteger(start) || start < 2048 || start % 256 ||
+      DEFAULT_PARAMETERS.wah.join() !== "0.73,280,3175,5.2,-2.5" ||
+      wahControls.map(input => review.field(input).value).join() !== "73,280,3175,5.2,-2.5")
+    throw new Error("Pedal wah recall lost controls");
+  await checkFilterRecallAudio(review, start);
+}
+
 async function runWahRigReview() {
   testResult.hidden = false;
   try {
@@ -89305,15 +89339,24 @@ async function runWahRigReview() {
         touchWahDirection.dispatchEvent(new Event("change", { bubbles: true }));
         if (touchWahVoicing.value !== "custom") throw new Error("Expected custom voice");
       }
+      if (pedal) {
+        enter(wahResonance, "5.2");
+        enter(wahLevel, "-2.5");
+        pages[1].click();
+        enter(wahMinimum, "280");
+        enter(wahMaximum, "3175");
+        pages[0].click();
+      }
       const applied = live ? waitForWorkletState(pedal ? "wah-edit" : "envelope-wah-edit", pedal ? 0.73 : 0.68) : null;
       enter(pedal ? wahPosition : touchWahSensitivity, pedal ? "73" : "0.68");
-      const expected = pedal ? "0.73,350,2200,4,0" : "0.68,260,3175,3.8,0,1.5,160,2,1,1,0";
+      const expected = pedal ? "0.73,280,3175,5.2,-2.5" : "0.68,260,3175,3.8,0,1.5,160,2,1,1,0";
       if (settings() !== expected) throw new Error("Wah controls " + settings());
       if (!live && params.has("range")) pages[1].click();
       if (!live && params.has("feel")) pages.at(-1).click();
       const result = metrics[id] = {};
       await checkRigRepeats(review, applied, result, id, expected);
       if (live) {
+        if (pedal) await checkWahRecall(review);
         result.bytes = effectMemory[id];
         result.bypassError = await checkRigLiveBypass(review, id);
       } else if (order[0] === id) {

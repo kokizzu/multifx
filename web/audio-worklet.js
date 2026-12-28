@@ -4573,6 +4573,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           this.enabled[tremoloIndex] = requested[tremoloIndex];
           changedCount++;
         }
+        if (numeric.wah) this.module._tf_chain_set_wah(this.chain, ...numeric.wah);
         if (numeric.highPass || numeric.lowPass) {
           if (numeric.highPass) this.cutoffs[0] = numeric.highPass[0];
           if (numeric.lowPass) this.cutoffs[1] = numeric.lowPass[0];

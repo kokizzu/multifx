@@ -8,6 +8,7 @@
 #include "tabletfx/effects/compressor.hpp"
 #include "tabletfx/effects/clean_boost.hpp"
 #include "tabletfx/effects/envelope_wah.hpp"
+#include "tabletfx/effects/wah.hpp"
 #include "tabletfx/effects/guitar_graphic_eq.hpp"
 #include "tabletfx/effects/grunt_boost.hpp"
 #include "tabletfx/effects/multiband_compressor.hpp"
@@ -1762,6 +1763,19 @@ struct PresetGraphRuntime::Impl final {
                 }
                 effect = std::make_unique<DattorroReverb>(
                     sample_rate_hz, channels, parameters);
+            } else if (stage.effect_id == "wah") {
+                WahParameters p;
+                if (!parameter_value(stage, "position", 0.5, 0, 1, p.position, error) ||
+                    !parameter_value(stage, "minimum_hz", 350, 200, 800, p.minimum_hz, error) ||
+                    !parameter_value(stage, "maximum_hz", 2200, 1000, 4000, p.maximum_hz, error) ||
+                    !parameter_value(stage, "resonance_q", 4, 0.7, 10, p.resonance_q, error) ||
+                    !parameter_value(stage, "level_db", 0, -24, 12, p.level_db, error))
+                    return nullptr;
+                if (p.maximum_hz > sample_rate_hz * 0.45F) {
+                    error = "Wah sweep exceeds the supported range at this sample rate";
+                    return nullptr;
+                }
+                effect = std::make_unique<Wah>(sample_rate_hz, channels, p);
             } else if (stage.effect_id == "envelope-wah") {
                 if (!only_parameters(stage, envelope_wah_parameters, error)) {
                     return nullptr;
