@@ -4165,6 +4165,10 @@ browser/native comparisons; and `make windows-cross-build` compiled all 87
 MinGW targets. Listening and physical device checks remain manual. No Line 6 or
 Z.Vex algorithm, settings, or sound parity is claimed.
 
+## Multi-Delay browser scene recall (UI-14d82c)
+
+Chrome/WASM processed local stereo Guitar-TECHS DI at 48 kHz in 128-frame blocks. All six route transitions had finite nonzero output around the switch, without restarting playback. At 50% Mix, Quad-Tap reproduced hard-panned 75/150 ms echoes and Parallel reproduced 50/100 ms echoes within 5.63 × 10⁻⁹ maximum sample error. Bypass matched dry. Over 272 callbacks each, the block averaged 0.69% for Tap and 0.14% for Parallel (37.5% peak each, timer quantization applies). Reported memory was 1,553,176 bytes. Physical round-trip latency remains unmeasured.
+
 ## Multi-Delay native scene recall (UI-14d82b)
 
 At 48 kHz stereo in 128-frame callbacks, the six routing modes matched the standalone effect within 10⁻⁶ outside crossfades on prerecorded Guitar-TECHS DI. The switch test checked samples against the dry/wet bounds during both handoffs and detected no callback allocations. These comparisons use 3, 5, 7 and 11 ms lines, 60% Mix and a +10 point global offset. Parameter lookup and delay allocation happen during graph preparation. This adds no sample format conversion.

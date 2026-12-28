@@ -1,7 +1,7 @@
 import createWasmModule from "../build/web/tabletfx_wasm.js";
 import { validDriveScene } from "./scene_drives.mjs";
 import { ChromaticTransfer } from "./chromatic_transfer.mjs";
-import { validNumericStage, NUMERIC_KEYS, BROWSER_PRESET_EFFECT_INDEX, numericStageControls } from "./preset_process_order.mjs";
+import { validNumericStage, NUMERIC_KEYS, BROWSER_PRESET_EFFECT_INDEX, multiDelaySettings, numericStageControls } from "./preset_process_order.mjs";
 import {
   abortSessionRecorderBlock,
   completeSessionRecorderBlock,
@@ -4583,6 +4583,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           changedCount++;
         }
         if (numeric.enhancer) this.configureEnhancer(numeric.enhancer);
+        if (numeric.multiDelay)
+          configureMultiDelay(this.module, this.chain, multiDelaySettings(stageParameters["multi-delay"]));
         if (numeric.vibe) this.module._tf_chain_set_vibe(this.chain, ...numeric.vibe);
         if (numeric.dualEngineDistortion)
           this.module._tf_chain_set_dual_engine_distortion(this.chain, ...numeric.dualEngineDistortion);

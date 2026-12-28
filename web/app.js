@@ -1,4 +1,4 @@
-import { presetPass, PRESET_STAGE_LIMIT, NUMERIC_SCHEMAS, NUMERIC_KEYS, DRIVE_KEYS, checkNumericStage, numericStageControls, TREMOLO_BEATS } from "./preset_process_order.mjs";
+import { presetPass, PRESET_STAGE_LIMIT, NUMERIC_SCHEMAS, NUMERIC_KEYS, DRIVE_KEYS, checkNumericStage, multiDelaySettings, numericStageControls, TREMOLO_BEATS } from "./preset_process_order.mjs";
 import { decodeAiff, decodePcmWave, decodeCabinetIrWave } from "./wav_decoder.js";
 import { validDriveScene } from "./scene_drives.mjs";
 import { connectSceneShare } from "./scene_share.js";
@@ -8981,6 +8981,22 @@ for (const control of multiDelayEditor.querySelectorAll("[data-control]")) {
   control.id ||= prefix + "-" + control.dataset.control;
   control.closest("label").htmlFor = control.id;
 }
+// The editor gives repeated fields stable group IDs before we bind them.
+const multiDelayBindings = multiDelayControls.map(control => {
+  const key = control.id.replace(/^md-([1-4])-/, "line$1_")
+    .replace(/^md-lfo-([01])-/, (_, i) => `lfo${Number(i) + 1}_`)
+    .replace(/^multi-delay-diffusor-filter-lfo-controls-/, "diff_lfo_")
+    .replace(/^multi-delay-bandpass-lfo-controls-/, "band_lfo_")
+    .replace(/^multi-delay-/, "").replaceAll("-", "_")
+    .replace(/[A-Z]/g, c => "_" + c.toLowerCase());
+  return [key, control];
+});
+
+function readMultiDelayControls() {
+  return Object.fromEntries(multiDelayBindings.map(([key, control]) =>
+    [key, Number(control.type === "checkbox" ? control.checked : control.value)]));
+}
+
 const primeBbdDelayMode = document.querySelector("#prime-bbd-delay-mode");
 const primeBbdDelayTimeMs = document.querySelector("#prime-bbd-delay-time-ms");
 const primeBbdDelayFeedback = document.querySelector("#prime-bbd-delay-feedback");
@@ -12835,7 +12851,7 @@ function browserPresetParameterValues(effectId, parameters, label,
                                       includeDefaults = true,
                                       schemaVersion = 7,
                                       stageVersion = 1) {
-  if (!Array.isArray(parameters) || parameters.length > 64) {
+  if (!Array.isArray(parameters) || parameters.length > (effectId === "multi-delay" ? 128 : 64)) {
     throw new Error(`${label} parameters must be a bounded array.`);
   }
   if (effectId === BROWSER_PRESET_NAM_EFFECT_ID) {
@@ -13685,6 +13701,7 @@ function browserPresetEditableSnapshot(includeLiveControllers = false) {
     compressor: scene.parameters[STUDIO_COMPRESSOR_SCENE_EFFECT_ID],
     "clean-boost": { gain_db: scene.cleanBoostDb },
     ...Object.fromEntries(Object.entries(NUMERIC_KEYS).map(([id, key]) => {
+      if (id === "multi-delay") return [id, readMultiDelayControls()];
       const values = key === "fiveBandEq"
         ? [...DEFAULT_PARAMETERS.fiveBandEq, ...DEFAULT_PARAMETERS.fiveBandEqBandEnabled.map(Number)]
         : key === "highPass" ? [DEFAULT_PARAMETERS.filters[0]]
@@ -14823,6 +14840,16 @@ function commitBrowserPresetState(state) {
       if (field) syncActiveRigExactValueEditor(control, field);
     });
     update(false);
+  }
+  if (numeric.multiDelay) {
+    const settings = state.stageParameters["multi-delay"];
+    // Expand the range before restoring Tape values into a Parallel editor.
+    multiDelayDiffusorMasterFeedback.max = settings.topology >= 3 ? "200" : "90";
+    for (const [key, control] of multiDelayBindings) {
+      if (control.type === "checkbox") control.checked = Boolean(settings[key]);
+      else control.value = String(settings[key]);
+    }
+    updateMultiDelayOptions(false);
   }
   if (numeric.vibe) {
     vibeControls.forEach((control, i) => {
@@ -21166,131 +21193,8 @@ function updateMultiDelayOptions(event) {
       line.timeMs.value = String(maximumDelayMs);
     }
   }
-  const lines = multiDelayLineControls.map((line) => ({
-    timeMs: Number(line.timeMs.value),
-    timeMode: Number(line.timeMode.value),
-    division: Number(line.division.value),
-    feedback: Number(line.feedback.value) / 100,
-    crossFeedback: Number(line.crossFeedback.value) / 100,
-    level: Number(line.level.value) / 100,
-    pan: Number(line.pan.value) / 100,
-    chorusRateHz: Number(line.chorusRateHz.value),
-    chorusDepthMs: Number(line.chorusDepthMs.value),
-    bandpassFrequencyHz: Number(line.bandpassFrequencyHz.value),
-    bandpassQ: Number(line.bandpassQ.value),
-    combTimeMs: Number(line.combTimeMs.value),
-    combFeedback: Number(line.combFeedback.value) / 100,
-  }));
-  const timeLfo = multiDelayLfoControls.map((lfo) => ({
-    waveform: Number(lfo.waveform.value),
-    phaseDegrees: Number(lfo.phaseDegrees.value),
-    rateHz: Number(lfo.rateHz.value),
-    tempoSync: Number(lfo.rateMode.value),
-    division: Number(lfo.division.value),
-    depthMs: Number(lfo.depthMs.value),
-  }));
-  const ringMod = {
-    frequenciesHz: multiDelayLineControls.map((line) =>
-      Number(line.ringModFrequencyHz.value)),
-    mixes: multiDelayLineControls.map((line) =>
-      Number(line.ringModMix.value) / 100),
-    masterFrequencyScale: Number(multiDelayRingModMasterFrequency.value),
-    masterMix: Number(multiDelayRingModMasterMix.value) / 100,
-  };
-  const chorus = {
-    masterRateScale: Number(multiDelayChorusMasterRate.value),
-    masterDepthScale: Number(multiDelayChorusMasterDepth.value),
-  };
-  const filterLfo = {
-    waveform: Number(multiDelayFilterLfoControls.waveform.value),
-    phaseDegrees: Number(multiDelayFilterLfoControls.phaseDegrees.value),
-    rateHz: Number(multiDelayFilterLfoControls.rateHz.value),
-    tempoSync: Number(multiDelayFilterLfoControls.rateMode.value),
-    division: Number(multiDelayFilterLfoControls.division.value),
-    depthOctaves: Number(multiDelayFilterLfoControls.depthOctaves.value),
-  };
-  const bandpass = {
-    frequenciesHz: multiDelayLineControls.map((line) =>
-      Number(line.bandpassFrequencyHz.value)),
-    q: multiDelayLineControls.map((line) => Number(line.bandpassQ.value)),
-    masterFrequencyScale: Number(multiDelayBandpassMasterFrequency.value),
-    masterQScale: Number(multiDelayBandpassMasterQ.value),
-    lfo: filterLfo,
-  };
-  const comb = {
-    type: Number(multiDelayCombType.value),
-    timesMs: multiDelayLineControls.map((line) =>
-      Number(line.combTimeMs.value)),
-    feedbacks: multiDelayLineControls.map((line) =>
-      Number(line.combFeedback.value) / 100),
-    masterTimeScale: Number(multiDelayCombMasterTime.value),
-    masterDepth: Number(multiDelayCombMasterDepth.value) / 100,
-  };
-  const ducker = {
-    thresholdDb: Number(multiDelayDuckerThreshold.value),
-    attenuationDb: Number(multiDelayDuckerAttenuation.value),
-    releaseMs: Number(multiDelayDuckerRelease.value),
-  };
-  const diffusorOutput = {
-    frequenciesHz: [
-      Number(multiDelayDiffusorFrequencyLeft.value),
-      Number(multiDelayDiffusorFrequencyRight.value),
-    ],
-    q: [
-      Number(multiDelayDiffusorQLeft.value),
-      Number(multiDelayDiffusorQRight.value),
-    ],
-    masterFrequencyScale: Number(multiDelayDiffusorMasterFrequency.value),
-    masterQScale: Number(multiDelayDiffusorMasterQ.value),
-    stereoSpread: Number(multiDelayDiffusorStereoSpread.value) / 100,
-    lfo: {
-      waveform: Number(multiDelayDiffusorFilterLfoControls.waveform.value),
-      phaseDegrees: Number(multiDelayDiffusorFilterLfoControls.phaseDegrees.value),
-      rateHz: Number(multiDelayDiffusorFilterLfoControls.rateHz.value),
-      tempoSync: Number(multiDelayDiffusorFilterLfoControls.rateMode.value),
-      division: Number(multiDelayDiffusorFilterLfoControls.division.value),
-      depthOctaves: Number(multiDelayDiffusorFilterLfoControls.depthOctaves.value),
-    },
-    envelope: {
-      enabled: multiDelayDiffusorSwellControls.enabled.checked,
-      thresholdDb: Number(multiDelayDiffusorSwellControls.thresholdDb.value),
-      attackMs: Number(multiDelayDiffusorSwellControls.attackMs.value),
-      releaseMs: Number(multiDelayDiffusorSwellControls.releaseMs.value),
-    },
-  };
-  const value = {
-    lines,
-    timeLfo,
-    ringMod,
-    chorus,
-    bandpass,
-    comb,
-    ducker,
-    diffusorOutput,
-    topology,
-    inputSelect: Number(multiDelayInputSelect.value),
-    tempoBpm: Number(multiDelayTempo.value),
-    lowCutHz: Number(multiDelayLowCut.value),
-    highCutHz: Number(multiDelayHighCut.value),
-    lowCutSlopeDbPerOctave: Number(multiDelayLowCutSlope.value),
-    highCutSlopeDbPerOctave: Number(multiDelayHighCutSlope.value),
-    inputGainDb: Number(multiDelayInputGain.value),
-    mix: Number(multiDelayMix.value) / 100,
-    killDry: multiDelayKillDryEnabled.checked,
-    globalMixEnabled: multiDelayGlobalMixEnabled.checked,
-    globalMixOffset: Number(multiDelayGlobalMixOffset.value) / 100,
-    levelDb: Number(multiDelayLevel.value),
-    echoDrive: {
-      enabled: multiDelayEchoDriveEnabled.checked,
-      driveDb: Number(multiDelayEchoDriveDb.value),
-    },
-    seriesFeedback: Number(multiDelaySeriesFeedback.value) / 100,
-    seriesFeedbackSend: Number(multiDelaySeriesSend.value),
-    seriesFeedbackReturn: Number(multiDelaySeriesReturn.value),
-    masterTime: Number(multiDelayDiffusorMasterTime.value) / 100,
-    masterFeedback: Number(multiDelayDiffusorMasterFeedback.value) / 100,
-    motorSpeed: Number(multiDelayMotorSpeed.value),
-  };
+  const value = multiDelaySettings(readMultiDelayControls());
+  const { lines, timeLfo, bandpass: { lfo: filterLfo } } = value;
   DEFAULT_PARAMETERS.multiDelay = value;
   const divisions = ["Whole", "Dotted half", "Half", "Dotted quarter", "Quarter",
     "Quarter triplet", "Dotted eighth", "Eighth", "Eighth triplet",
@@ -21441,7 +21345,7 @@ function updateMultiDelayOptions(event) {
     : quadTapBand
       ? "Quad Tap Band-like mode filters the audible tap output after its feedback loop. Master Time scales all four delay times and Master Feedback scales each tap’s feedback setting. Per-tap Time/Tempo, Feedback, Level, and Pan remain available; cross-feedback is disabled. Project bounds are 10–200% Time and 0–200% Feedback Scale."
       : quadTape
-        ? "Quad Tape-like mode uses four independent delay heads. The guide documents Master Time and Motor Speed: 1.000 is normal speed, and while it moves the delay times and echo pitch change. The project range is 0.8–1.2× because no Quad Tape numeric range is published; read-head slew and interpolation are project-authored. Per-tap tape coloration, drive, diffusion, and other advanced pages remain unimplemented."
+        ? "1× is normal speed. Slowing the motor lengthens all four echoes and bends pitch while it moves."
         : "For Quad-Tap, Master Time scales all four delay times and Master Feedback scales each tap’s feedback setting. Each tap retains its own Time/Tempo, Feedback, Level, and Pan; cross-feedback is disabled. The project uses 10–200% Time and 0–200% Feedback Scale. These are project bounds, not Fractal numeric settings.";
   const topologyName = value.topology === 1
     ? "Quad Series"
@@ -21563,7 +21467,7 @@ function updateMultiDelayOptions(event) {
   multiDelayTimeLimit.textContent =
     `Effective time ceiling at ${sampleRate} Hz: ${maximumDelayMs} ms (four fixed mono delay lines; 2,000 ms per line maximum).`;
   syncMultiDelayEditor(value, topologyName, maximumDelayMs);
-  if (workletNode) workletNode.port.postMessage({ type: "multi-delay", value });
+  if (event !== false && workletNode) workletNode.port.postMessage({ type: "multi-delay", value });
 }
 
 function updatePrimeBbdDelay(captureToken = undefined) {
@@ -84161,35 +84065,81 @@ async function runMultiDelayRigReview() {
     const metrics = { fields: fields.length };
     const expected = "0,0.5,50,100,150,200";
     if (live) {
-      const { offset } = await applied;
       await checkRigRepeats(review, applied, metrics, 72, expected);
       review.node.port.removeEventListener("message", count);
       if (updates !== 1) throw new Error("Multi-Delay updates per edit: " + updates);
+    }
+    rigSave.open = true;
+    const ids = updateRigSave();
+    rigSave.open = false;
+    if (ids.join() !== "72") throw new Error("Missing Multi-Delay in Save rig.");
+    const preset = captureRigPreset("Four lines", ids);
+    const base = preset.stages[0];
+    if (base.parameters.length !== 128) throw new Error("Incomplete Multi-Delay capture.");
+    for (const topology of [1, 2, 3, 4, 5]) {
+      const edits = { topology, diffusor_master_time: 150,
+        diffusor_master_feedback: topology >= 3 ? 180 : 80 };
+      preset.scenes.push({ id: "scene.route" + topology, name: "Route " + topology,
+        overrides: [{ stage_id: base.id, enabled: true,
+          parameters: Object.entries(edits).map(([id, value]) => ({ id, type: "number", value })) }] });
+    }
+    enter(multiDelayMix, "30");
+    page("route").click();
+    choose(multiDelayTopology, 5);
+    enter(multiDelayMotorSpeed, "1");
+    page(1).click();
+    enter(first.timeMs, "400");
+    page("route").click();
+    stageBrowserPresetDocument(parseBrowserPresetDocument(JSON.stringify(preset)), "", true);
+    for (const mode of [1, 2, 4, 5, 3, 0]) {
+      browserPresetScene.value = mode ? "scene.route" + mode : "";
+      const result = await applyBrowserPresetSelection();
+      const restored = readMultiDelayControls();
+      const edits = preset.scenes[mode - 1]?.overrides[0].parameters || [];
+      const target = Object.fromEntries([...base.parameters, ...edits].map(p => [p.id, p.value]));
+      const mismatch = Object.keys(target).find(k => restored[k] !== target[k]);
+      if (!result?.accepted || mismatch || restored.motor_speed !== 0.8 ||
+          restored.line1_time_ms !== 50 || field(multiDelayMix).value !== "50")
+        throw new Error("Multi-Delay recall " + mode + " " + mismatch + " " + browserPresetStatus.textContent);
+      if (!live) {
+        if ((mode === 1 && params.has("series")) || (mode === 5 && params.has("tape"))) break;
+        continue;
+      }
+      const offset = result.captureSampleCount;
+      if (!Number.isInteger(offset)) throw new Error("Missing recall offset.");
+      await waitForCapture(counts, offset + 4096);
+      for (let i = offset - 2048; i < offset + 4096; i += 256) {
+        let energy = 0;
+        for (let j = i; j < i + 256; j++) energy += samples[j] ** 2;
+        if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Dropout at route " + mode);
+      }
+      if (mode !== 3 && mode !== 0) continue;
       const rate = audioContext.sampleRate;
+      const begin = Atomics.load(stats, 0);
+      await waitForCapture(counts, offset + 72000);
+      await waitForCapture(review.inputCounts, offset + 72000);
+      const load = readLoadWindow(begin);
       const alpha = -Math.expm1(-2 * Math.PI * 20000 / rate);
       let error = 0, energy = 0;
       for (const channel of [0, 1]) {
         let low = 0;
-        for (let i = offset + 2*Math.round(rate * 0.15); i < offset + 96000; i += 2) {
-          const j = i - 2*Math.round(rate * (channel ? 0.1 : 0.05));
+        const seconds = (channel ? 0.1 : 0.05) * (mode ? 1.5 : 1);
+        for (let i = offset + 2*Math.round(rate * 0.2); i < offset + 72000; i += 2) {
+          const j = i - 2*Math.round(rate * seconds);
           low += alpha * ((dry[j] + dry[j+1]) / 2 - low);
-          if (i < offset + rate * 0.4) continue;
+          if (i < offset + rate * 0.5) continue;
           error = Math.max(error, Math.abs(samples[i+channel] - 0.5*(dry[i+channel] + low)));
           energy += low*low;
         }
       }
-      if (!(error < 1e-5 && energy > 0.01)) throw new Error("Panned taps " + JSON.stringify({error, energy}));
-      Object.assign(metrics, { error, rate, bytes: effectMemory[72], bypass: await checkRigLiveBypass(review, 72) });
-    } else if (params.has("series")) {
-      page("route").click();
-      choose(multiDelayTopology, 1);
-    } else if (params.has("tape")) {
-      page("route").click();
-      choose(multiDelayTopology, 5);
-      page(4).click();
-      choose(last.timeMode, 1);
-    } else if (params.has("line")) page(1).click();
-    else {
+      if (!(error < 1e-5 && energy > 0.01)) throw new Error("Panned taps " + JSON.stringify({mode, error, energy}));
+      metrics[mode ? "tap" : "parallel"] = { error, rate, bytes: effectMemory[72],
+        callbacks: load.count, averagePercent: load.sums[72] / load.count, peakPercent: load.peaks[72] };
+    }
+    if (live) metrics.bypass = await checkRigLiveBypass(review, 72);
+    else if (params.has("line")) page(1).click();
+    else if (!params.has("series") && !params.has("tape")) {
+      page("mix").click();
       enter(multiDelayMix, "0");
       multiDelayKillDryEnabled.click();
     }

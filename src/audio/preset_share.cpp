@@ -22,7 +22,7 @@ using Json = nlohmann::json;
 constexpr std::size_t kMaxShareBytes = 1024U * 1024U;
 constexpr std::size_t kMaxJsonDepth = 32U;
 // Filters precede the pitch tap. Remaining blocks stay in their DSP pass.
-constexpr std::array<std::string_view, 66U> kPipelineEffects{
+constexpr std::array<std::string_view, 67U> kPipelineEffects{
     "harmonic-resonator",
     "bit-crusher",
     "notch-filter",
@@ -31,7 +31,7 @@ constexpr std::array<std::string_view, 66U> kPipelineEffects{
     "note-generator", "grain-delay", "pitch-feedback-delay", "feedback-generator", "shimmer-reverb",
     "convolution-reverb", "phrase-looper", "enhancer", "resonant-delay", "harmonic-tremolo",
     "auto-swell-delay", "shuffling-looper", "ten-tap-delay", "auto-pan", "megatap-delay", "de-esser",
-    "dual-engine-distortion", "vibe",
+    "dual-engine-distortion", "vibe", "multi-delay",
     "pitch-arpeggiator",
     "diatonic-harmonizer",
     "four-band-resonator",
@@ -214,7 +214,7 @@ bool validate_raw_parameter_types(const Json& raw_preset,
                                       const std::string_view effect_id,
                                       const std::string_view label) {
         if (!parameters.is_array() || parameters.size() >
-                preset::kMaxParametersPerStage) {
+                preset::parameter_limit(effect_id)) {
             return fail(error, std::string(label) + " parameters are invalid");
         }
         const bool allow_boolean = allows_boolean(effect_id, source_schema);

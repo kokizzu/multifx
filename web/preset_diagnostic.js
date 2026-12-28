@@ -569,7 +569,7 @@ function copyParameters(
   effectId, parameters, budget, label, schemaVersion,
   allowPartialParameters = false, stageVersion = 1,
 ) {
-  if (!Array.isArray(parameters) || parameters.length > 64) {
+  if (!Array.isArray(parameters) || parameters.length > (effectId === "multi-delay" ? 128 : 64)) {
     throw new Error(`${label} parameters are invalid.`);
   }
   if (effectId === "delay" && parameters.some(p => p?.id === "stereo_wet_width") &&

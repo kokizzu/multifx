@@ -8,6 +8,7 @@ import {
   sanitizeBrowserPresetDiagnosticSummary,
 } from "./preset_diagnostic.js";
 
+import { NUMERIC_SCHEMAS } from "./preset_process_order.mjs";
 const result = document.querySelector("#browser-test-result");
 
 function assert(condition, message) {
@@ -495,7 +496,12 @@ function extendedRig() {
       rate_mode: 0, note_division: 7, tempo_bpm: 180,
     }).map(([id, value]) => ({ id, type: "number", value })),
   };
-  rig.stages = [swell, shuffle, tenTap, pan, mega, deEsser, dual, vibe];
+  const multi = {
+    id: "stage.multi", effect_id: "multi-delay", effect_version: 1, enabled: true,
+    parameters: Object.entries(NUMERIC_SCHEMAS["multi-delay"])
+      .map(([id, spec]) => ({ id, type: "number", value: spec.defaultValue })),
+  };
+  rig.stages = [swell, shuffle, tenTap, pan, mega, deEsser, dual, vibe, multi];
   rig.scenes[0].overrides = [
     { stage_id: swell.id, enabled: true, parameters: [{ id: "dry", type: "number", value: 1 }] },
     { stage_id: tenTap.id, enabled: true, parameters: [{ id: "tap_count", type: "number", value: 10 }] },
@@ -507,6 +513,9 @@ function extendedRig() {
     { stage_id: deEsser.id, enabled: true, parameters: [{ id: "max_reduction_db", type: "number", value: 0 }] },
     { stage_id: dual.id, enabled: true, parameters: [{ id: "mode", type: "number", value: 1 }] },
     { stage_id: vibe.id, enabled: true, parameters: [{ id: "rate_mode", type: "number", value: 1 }] },
+    { stage_id: multi.id, enabled: true, parameters: multi.parameters.map(p =>
+      p.id === "topology" ? { ...p, value: 5 } :
+      p.id === "diffusor_master_feedback" ? { ...p, value: 180 } : p) },
   ];
   return rig;
 }
@@ -938,6 +947,10 @@ async function run() {
     const extended = parsePortablePresetShare(buildPortablePresetShare(extendedRig()).text);
     assert(extended.stages[1].parameters.find(p => p.id === "interval1_semitones").value === -7 &&
       extended.scenes[0].overrides[2].parameters[0].value === 0, "Lost shuffle pitch or muted scene");
+    const multiOverride = extended.scenes[0].overrides[8].parameters;
+    assert(extended.stages[8].parameters.length === 128 && multiOverride.length === 128 &&
+      multiOverride.find(p => p.id === "diffusor_master_feedback").value === 180,
+      "Lost Multi-Delay controls or Tape override");
     assert(extended.stages[7].parameters.find(p => p.id === "tempo_bpm").value === 180 &&
       extended.scenes[0].overrides[7].parameters[0].value === 1, "Lost Vibe tempo or sync scene");
     assert(extended.stages[6].parameters.find(p => p.id === "blend").value === 0.3 &&

@@ -27,6 +27,7 @@ export const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
   "guitar-graphic-eq": 25,
   "bass-graphic-eq": 26,
   "vibe": 71,
+  "multi-delay": 72,
   "dual-engine-distortion": 70,
   "de-esser": 69,
   "megatap-delay": 68,
@@ -93,6 +94,7 @@ export const NUMERIC_KEYS = Object.freeze({
   wah: "wah",
   "bass-graphic-eq": "bassGraphicEQ",
   "vibe": "vibe",
+  "multi-delay": "multiDelay",
   "dual-engine-distortion": "dualEngineDistortion",
   "de-esser": "deEsser",
   "megatap-delay": "megatapDelay",
@@ -1001,6 +1003,135 @@ export const TREMOLO_BEATS = Object.freeze([
 // Resonator also processes Mute while bypassed.
 const fourBandDefaults = Object.freeze(Object.values(NUMERIC_SCHEMAS["four-band-resonator"]).map(p => p.defaultValue));
 const formantDefaults = Object.freeze(Object.values(NUMERIC_SCHEMAS["formant-filter"]).map(p => p.defaultValue));
+
+// Both live editing and preset recall use this conversion to the WASM setter units.
+export function multiDelaySettings(v) {
+  const lines = [1, 2, 3, 4].map(i => ({
+    timeMs: v[`line${i}_time_ms`],
+    timeMode: v[`line${i}_time_mode`],
+    division: v[`line${i}_division`],
+    feedback: v[`line${i}_feedback`] / 100,
+    crossFeedback: v[`line${i}_cross_feedback`] / 100,
+    level: v[`line${i}_level`] / 100,
+    pan: v[`line${i}_pan`] / 100,
+    chorusRateHz: v[`line${i}_chorus_rate_hz`],
+    chorusDepthMs: v[`line${i}_chorus_depth_ms`],
+    bandpassFrequencyHz: v[`line${i}_bandpass_frequency_hz`],
+    bandpassQ: v[`line${i}_bandpass_q`],
+    combTimeMs: v[`line${i}_comb_time_ms`],
+    combFeedback: v[`line${i}_comb_feedback`] / 100,
+  }));
+  const timeLfo = [1, 2].map(i => ({
+    waveform: v[`lfo${i}_waveform`],
+    phaseDegrees: v[`lfo${i}_phase_degrees`],
+    rateHz: v[`lfo${i}_rate_hz`],
+    tempoSync: v[`lfo${i}_rate_mode`],
+    division: v[`lfo${i}_division`],
+    depthMs: v[`lfo${i}_depth_ms`],
+  }));
+  const ringMod = {
+    frequenciesHz: [1, 2, 3, 4].map(i =>
+      v[`line${i}_ring_mod_frequency_hz`]),
+    mixes: [1, 2, 3, 4].map(i =>
+      v[`line${i}_ring_mod_mix`] / 100),
+    masterFrequencyScale: v.ring_mod_master_frequency,
+    masterMix: v.ring_mod_master_mix / 100,
+  };
+  const chorus = {
+    masterRateScale: v.chorus_master_rate,
+    masterDepthScale: v.chorus_master_depth,
+  };
+  const filterLfo = {
+    waveform: v.band_lfo_waveform,
+    phaseDegrees: v.band_lfo_phase_degrees,
+    rateHz: v.band_lfo_rate_hz,
+    tempoSync: v.band_lfo_rate_mode,
+    division: v.band_lfo_division,
+    depthOctaves: v.band_lfo_depth_octaves,
+  };
+  const bandpass = {
+    frequenciesHz: [1, 2, 3, 4].map(i =>
+      v[`line${i}_bandpass_frequency_hz`]),
+    q: [1, 2, 3, 4].map(i => v[`line${i}_bandpass_q`]),
+    masterFrequencyScale: v.bandpass_master_frequency,
+    masterQScale: v.bandpass_master_q,
+    lfo: filterLfo,
+  };
+  const comb = {
+    type: v.comb_type,
+    timesMs: [1, 2, 3, 4].map(i =>
+      v[`line${i}_comb_time_ms`]),
+    feedbacks: [1, 2, 3, 4].map(i =>
+      v[`line${i}_comb_feedback`] / 100),
+    masterTimeScale: v.comb_master_time,
+    masterDepth: v.comb_master_depth / 100,
+  };
+  const ducker = {
+    thresholdDb: v.ducker_threshold,
+    attenuationDb: v.ducker_attenuation,
+    releaseMs: v.ducker_release,
+  };
+  const diffusorOutput = {
+    frequenciesHz: [
+      v.diffusor_frequency_left,
+      v.diffusor_frequency_right,
+    ],
+    q: [
+      v.diffusor_q_left,
+      v.diffusor_q_right,
+    ],
+    masterFrequencyScale: v.diffusor_master_frequency,
+    masterQScale: v.diffusor_master_q,
+    stereoSpread: v.diffusor_stereo_spread / 100,
+    lfo: {
+      waveform: v.diff_lfo_waveform,
+      phaseDegrees: v.diff_lfo_phase_degrees,
+      rateHz: v.diff_lfo_rate_hz,
+      tempoSync: v.diff_lfo_rate_mode,
+      division: v.diff_lfo_division,
+      depthOctaves: v.diff_lfo_depth_octaves,
+    },
+    envelope: {
+      enabled: Boolean(v.diffusor_swell_enabled),
+      thresholdDb: v.diffusor_swell_threshold,
+      attackMs: v.diffusor_swell_attack,
+      releaseMs: v.diffusor_swell_release,
+    },
+  };
+  return {
+    lines,
+    timeLfo,
+    ringMod,
+    chorus,
+    bandpass,
+    comb,
+    ducker,
+    diffusorOutput,
+    topology: v.topology,
+    inputSelect: v.input_select,
+    tempoBpm: v.tempo,
+    lowCutHz: v.low_cut,
+    highCutHz: v.high_cut,
+    lowCutSlopeDbPerOctave: v.low_cut_slope,
+    highCutSlopeDbPerOctave: v.high_cut_slope,
+    inputGainDb: v.input_gain,
+    mix: v.mix / 100,
+    killDry: Boolean(v.kill_dry_enabled),
+    globalMixEnabled: Boolean(v.global_mix_enabled),
+    globalMixOffset: v.global_mix_offset / 100,
+    levelDb: v.level,
+    echoDrive: {
+      enabled: Boolean(v.echo_drive_enabled),
+      driveDb: v.echo_drive_db,
+    },
+    seriesFeedback: v.series_feedback / 100,
+    seriesFeedbackSend: v.series_send,
+    seriesFeedbackReturn: v.series_return,
+    masterTime: v.diffusor_master_time / 100,
+    masterFeedback: v.diffusor_master_feedback / 100,
+    motorSpeed: v.motor_speed,
+  };
+}
 
 export function numericStageControls(parameters) {
   const controls = { formantFilter: formantDefaults, fourBandResonator: fourBandDefaults };

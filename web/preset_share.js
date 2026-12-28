@@ -187,9 +187,10 @@ function requireName(value, label) {
   }
 }
 
-function requireParameterList(parameters, label, allowBoolean = false) {
-  if (!Array.isArray(parameters) || parameters.length > 64) {
-    throw new Error(`${label} must contain at most 64 parameters.`);
+function requireParameterList(parameters, label, allowBoolean = false, effectId = "") {
+  const limit = effectId === "multi-delay" ? 128 : 64;
+  if (!Array.isArray(parameters) || parameters.length > limit) {
+    throw new Error(`${label} must contain at most ${limit} parameters.`);
   }
   const ids = new Set();
   for (const parameter of parameters) {
@@ -587,7 +588,7 @@ function validatePresetShape(preset) {
         stage.effect_id === "three-band-drive" ||
         stage.effect_id === "mono-guitar-synth" ||
         stage.effect_id === "bass-attack-softener" ||
-        stage.effect_id === "pick-burst");
+        stage.effect_id === "pick-burst", stage.effect_id);
     if (stage.effect_id === "multiband-compressor") {
       validateMultibandParameters(stage.parameters, preset.schema_version,
         `Preset stage ${index + 1}`);
@@ -648,7 +649,7 @@ function validatePresetShape(preset) {
           preset.schema_version >= 8) || baseStage.effect_id === "three-band-drive" ||
           baseStage.effect_id === "mono-guitar-synth" ||
           baseStage.effect_id === "bass-attack-softener" ||
-          baseStage.effect_id === "pick-burst");
+          baseStage.effect_id === "pick-burst", baseStage.effect_id);
       if (baseStage.effect_id === "mono-guitar-synth") {
         validateMonoGuitarSynthParameters(override.parameters,
           `Preset scene ${index + 1} override`, true,
