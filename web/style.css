@@ -467,6 +467,11 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .rig-editor-actions button { min-height: 44px; }
 #rig-move:not([hidden]) { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
 #rig-move button { flex: 1 0 auto; padding: 0 8px; }
+#rig-neighbors:not([hidden]) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px; }
+#rig-neighbors button { min-height: 44px; padding: 6px 9px; text-align: left; background: #182c2b; color: #e0f8f1; border: 1px solid #36675e; border-radius: 9px; overflow-wrap: anywhere; cursor: pointer; font: inherit; font-size: .82rem; }
+#rig-neighbors button:focus-visible { outline: 2px solid #ffdc87; }
+#rig-neighbors span { display: block; font-size: .74rem; color: #8fe2cb; margin-bottom: 2px; }
+#rig-neighbors #rig-next-editor { grid-column: 2; text-align: right; }
 #rig-position { color: #92e2cc; font-size: .8rem; }
 @media (max-width: 560px) { #rig-position { flex-basis: 100%; } }
 @media (max-width: 480px) {

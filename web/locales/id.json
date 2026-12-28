@@ -152,6 +152,8 @@
     "rig.active.edit": "Edit kontrol efek ini",
     "rig.active.back": "Kembali ke rig",
     "rig.active.replace": "Ganti",
+    "rig.active.previous": "← Edit sebelumnya",
+    "rig.active.next": "Edit berikutnya →",
     "rig.move.earlier": "← Mundur",
     "rig.move.later": "Maju →",
     "rig.move.position": "Blok {position} dari {count} · Simpan scene untuk menyimpan urutan",

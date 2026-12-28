@@ -19854,6 +19854,17 @@
   ],
   "active_goal_checkpoints": [
     {
+      "name": "Adjacent block navigation — UI-14c164",
+      "date": "2026-12-28",
+      "category": "flagship browser UI flow review",
+      "feature": "Visit neighboring enabled editors in signal order without moving or bypassing a stage.",
+      "verification": {
+        "automated": "Chrome web-test-rig-move and web-test-rig-order passed. Both directions retained order, focus, source and processor. Each visit pair had 4608 interleaved guitar samples with no silent callback.",
+        "visual_review": "Separate layout captures at 320x690, 800x650 and 1280x700 showed Volume pedal and Studio compressor beside the Clean Boost editor. Both controls met the 44 px minimum height."
+      },
+      "remaining": ["Physical touchscreen and screen reader acceptance"]
+    },
+    {
       "name": "Five-drive browser presets — UI-14d17",
       "date": "2026-12-28",
       "category": "flagship browser UI flow review",

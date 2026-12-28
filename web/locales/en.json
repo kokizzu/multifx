@@ -152,6 +152,8 @@
     "rig.active.edit": "Edit this effect’s controls",
     "rig.active.back": "Back to rig",
     "rig.active.replace": "Replace",
+    "rig.active.previous": "← Edit previous",
+    "rig.active.next": "Edit next →",
     "rig.move.earlier": "← Earlier",
     "rig.move.later": "Later →",
     "rig.move.position": "Block {position} of {count} · Save scene to keep order",

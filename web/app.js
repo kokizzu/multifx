@@ -17131,10 +17131,36 @@ const rigEarlier = document.getElementById("rig-earlier");
 const rigLater = document.getElementById("rig-later");
 const rigPosition = document.getElementById("rig-position");
 
+const rigNeighbors = document.getElementById("rig-neighbors");
+const editorSteps = [
+  [document.getElementById("rig-previous-editor"), -1, "rig.active.previous"],
+  [document.getElementById("rig-next-editor"), 1, "rig.active.next"],
+];
+for (const [button] of editorSteps) {
+  button.addEventListener("click", () => {
+    if (!button.hidden && !rigChangeBusy && !rigChangePreview)
+      activeRigEffects.querySelector('[data-focus-effect="' + button.dataset.target + '"]')?.click();
+  });
+}
+
 function updateMoveActions(enabledRows) {
   const ids = enabledRows.map(row => Number(row.querySelector("input[data-effect]").dataset.effect));
   const from = activeRigSelectedEffectIndex;
   const position = ids.indexOf(from);
+  rigNeighbors.hidden = position < 0 || ids.length < 2;
+  if (!rigNeighbors.hidden) {
+    for (const [button, direction, key] of editorSteps) {
+      const target = position + direction;
+      const row = enabledRows[target];
+      button.hidden = !row;
+      button.disabled = !row || rigChangeBusy || !!rigChangePreview;
+      if (!row) continue;
+      button.dataset.target = String(ids[target]);
+      const label = document.createElement("span");
+      label.textContent = appLocaleCatalog.get(key);
+      button.replaceChildren(label, row.querySelector(".effect-name").textContent.split(" · ")[0].trim());
+    }
+  }
   let available = false;
   for (const [button, to] of [[rigEarlier, ids[position - 1]], [rigLater, ids[position + 1]]]) {
     const allowed = position >= 0 && canMoveRigBlock(from, to);
@@ -88896,7 +88922,32 @@ async function runMoveRigReview() {
       if (!result?.accepted || ids() !== expected || activeRigSelectedEffectIndex !== 9 ||
           later.disabled !== (button === later) || !rigEditor.contains(document.activeElement))
         throw new Error("Move lost order, selection or focus " + ids());
+      const next = document.getElementById("rig-next-editor");
+      const previous = document.getElementById("rig-previous-editor");
+      if (!next || !previous) throw new Error("Missing adjacent block editors");
+      const forward = button === earlier ? next : previous;
+      const back = button === earlier ? previous : next;
+      const inspect = (action, target) => {
+        if (action.disabled || action.offsetHeight < 44 || !action.textContent.includes(
+            block(target).querySelector(".active-rig-block-name").textContent))
+          throw new Error("Wrong editor destination " + action.textContent);
+        action.click();
+        if (activeRigSelectedEffectIndex !== target || ids() !== expected ||
+            !rigEditor.contains(document.activeElement) || rigEditor.scrollWidth > rigEditor.clientWidth + 1)
+          throw new Error("Editor navigation lost order, focus or layout " + target);
+      };
+      const visitStart = review.live ? Atomics.load(review.counts, 0) : 0;
+      inspect(forward, 6);
+      inspect(back, 9);
       if (review.live) {
+        const visitEnd = Atomics.load(review.counts, 0) + 512;
+        await waitForCapture(review.counts, visitEnd);
+        for (let i = visitStart; i < visitEnd; i += 256) {
+          let energy = 0;
+          for (let j = i; j < i + 256; ++j) energy += review.samples[j] ** 2;
+          if (!(energy > 0)) throw new Error("Silent callback during editor navigation");
+        }
+        metrics.push({ navigationSamples: visitEnd - visitStart });
         const offset = result.captureSampleCount;
         if (result.transitionFrames !== 512 || !offset || activeSource !== review.source ||
             workletNode !== review.node) throw new Error("Live move restarted audio");
