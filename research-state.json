@@ -1,40 +1,69 @@
 {
   "schema_version": 1,
-  "updated": "2026-12-28",
+  "updated": "2026-12-29",
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "cd3484468e54d72e53db2fc9f1c0813b6ca78d1e",
+  "previous_checkpoint_commit": "227388d01379fea935193a6a9d8d42d30706ac41",
   "latest_audit": {
-    "name": "Browser effect-switch continuity and scene schema regression revalidation",
-    "date": "2026-12-25",
-    "category": "browser effect-switch regression and scene schema compatibility",
+    "name": "Flagship browser Plex Matrix Delay preset and scene recall — UI-14d86",
+    "date": "2026-12-29",
+    "category": "flagship browser preset and scene review",
     "source_revision": {
-      "implementation": "kokizzu/multifx commit 227388d01379fea935193a6a9d8d42d30706ac41",
-      "format": "Browser scene schema v23; schema-v13 migration remains covered.",
-      "runtime": "HeadlessChrome 151, local prerecorded Guitar-TECHS stereo DI, 48 kHz, 48,000 source frames."
+      "implementation": "kokizzu/multifx commit 7d71e4e3cf201b3d4c383194e60b9372fcae454b",
+      "format": "Native preset schema v12; Plex Matrix Delay effect ID 76; all eight lines retained.",
+      "runtime": "HeadlessChrome 151, local prerecorded Guitar-TECHS stereo DI, 48 kHz, 128-frame callbacks."
     },
-    "feature": "Keep the Spectral Reverb tail-reset capture target before AudioBufferSource termination, derive scene-export filenames from the active schema, and strip all post-v13 effect parameters from the legacy migration fixture.",
+    "feature": "Persist and restore the complete 104-value Plex Matrix Delay state, including inactive line controls, in browser capture, native graph construction, scene overrides, and portable preset share. Keep the base preset exact after scene recall.",
     "verification": {
-      "automated": "make -s web-test-effect-switch-continuity-cached passes with local prerecorded stereo guitar in HeadlessChrome 151. It covers 256-frame no-silent-gap switches, the Spectral Reverb tail reset, schema-v23 scene export/import, and schema-v13 migration; the existing Worklet stays active.",
-      "elapsed_and_load": "Wall time was 3:03. An unrelated FFmpeg process was active at approximately 222% CPU; this was a functional regression run, not a callback CPU measurement.",
-      "resources": "The 128-frame playback guard is test-fixture silence beyond the capture target. No production DSP, default, callback work, or fixed audio latency changed.",
-      "publication": "Commit 227388d01379fea935193a6a9d8d42d30706ac41 is verified on origin/main at zero ahead/behind."
+      "browser_audio": "make -s web-test-rig-plex passes with wet stereo output, identity bypass, 104 saved controls, nine scene override controls, exact base restoration, continuous source/Worklet identity, and no silent transition blocks. The short browser sample reports 1,312,392 B stage state; mix-zero average/peak is 0.586%/37.5%, and wet average/peak is 0.299%/37.5% of callback budget. These are noisy browser observations, not target-device DSP estimates.",
+      "native_and_share": "The verified implementation run passed test-preset-document, test-preset-share, test-preset-graph-runtime, web-test-preset-share, web-test-preset-process-order, and test-linux-browser-preset-share.",
+      "windows": "windows-cross-build passed; Windows coverage is compile-only.",
+      "visual_review": "The Presets navigation and import/edit section passed at 320x780, 800x650, and 1280x650. The collapsed advanced tools open before a measured post-layout scroll; the heading clears sticky navigation and controls do not clip.",
+      "repository_checks": "make -s web-js-check web-test-preset-navigation, make -s test-docs research-verify, jq empty research-state.json, and git diff --check pass.",
+      "publication": "Commit 7d71e4e3cf201b3d4c383194e60b9372fcae454b is published on main and verified at zero ahead/behind."
     },
     "remaining": [
-      "Human listening and physical Android/Linux/Windows endpoint and sustained target-device timing checks remain manual."
+      "Human listening, physical processor comparison, installed firmware, and sustained target-device timing remain manual.",
+      "Other Save rig effects and the UI-14 parent flows remain open; continue from the next unchecked effect in catalogue order."
     ],
-    "qualification": "The tail guard exists only in the browser regression fixture. Scene export names now follow the schema constant; no effect sound, DSP, default, or latency parity claim is implied.",
-    "implementation_commit": "227388d01379fea935193a6a9d8d42d30706ac41",
-    "status": "The cached browser continuity suite and schema migration/export path pass and are published; only physical listening and device timing remain for this checkpoint."
+    "qualification": "Plex Matrix Delay is an existing project-authored processor. This checkpoint adds preset and scene persistence, not a new algorithm or Fractal preset/DSP/sound parity.",
+    "implementation_commit": "7d71e4e3cf201b3d4c383194e60b9372fcae454b",
+    "status": "All 104 Plex controls, dormant line 8 settings, nine-value scene recall, base restore, local stereo-guitar Play, and the 320/800/1280 px preset flow are automated-tested and visually reviewed. Native and portable preset paths pass; Windows is compile-verified. The change adds no DSP, processor state, or fixed latency. Manual listening and hardware/device checks remain open."
   },
   "continuation_cursor": {
     "task": "Flagship UI and flow fidelity",
     "next_device": "Browser/WASM flow review first; graphical Linux/Windows only after browser acceptance, then Android app UI",
-    "next_feature": "UI-14d1 moves the Presets workspace link to the first versioned preset import/edit section and is published in 292a37fd1b5aa0644036b0baee03d0ad1efc2002. Next in UI-14d, review saved/unsaved discovery, complete-rig save boundaries, import/export, and interruption/recovery; keep the remaining UI-14c chain-first editor gaps open. Then review UI-14e scene/switch performance flow and UI-14f responsive/accessibility behavior. Browser acceptance precedes graphical Linux/Windows and Android UI. Preserve local prerecorded-guitar verification, the independent 19-item research queue, expression-volume and footswitch-display queues, and the broader effect audit. SYN-05 and PitchEngine remain behind fresh quiet-host gates; do not retry the failed request or run gated profiles now.",
+    "next_feature": "UI-14d87: continue Save rig review with the next unsupported effect in catalogue order; preserve the UI-14d parent until its remaining preset and scene flows are checked. Then continue UI-14e scene/switch performance and UI-14f responsive/accessibility reviews. Browser acceptance precedes graphical Linux/Windows and Android UI. Keep physical-device listening/timing and the quiet-host SYN-05/PitchEngine gates separate; do not retry the rejected request. Preserve the independent research, expression-volume, footswitch-display, and effect capability queues.",
     "qualification": "The crosswalk records manufacturer interaction patterns and source/version limits; it does not claim TabletFX already matches any flagship UI or prove installed hardware firmware. UI-14a, UI-14b1–b3, and UI-14c1–c5 have desktop evidence only; UI-14f1/f2 add one selected-effect tablet-width sample at 800x900 and one mobile-emulated sample at 390x844, and UI-14f3 adds focused accessible-name and Enter-commit evidence for that selected block. Other phone-width flows, complete keyboard-only use/focus, contrast, touch-size, screen-reader, and remaining browser-flow checks remain open. The broad `web-test-ui-workspace` attempt timed out before assertions while host load was 30.77/20.63/17.67 with active FFmpeg/gopls work; it was not retried. UI-14c1 selects and edits an existing fixed audio block. UI-14c2 changes only a loaded preset copy, cannot cross processing-pass boundaries, and does not reorder active-rig blocks. UI-14c3a resets only the staged loaded copy; UI-14c3b adds bounded undo/redo for that copy, with at most 12 entries and 4 MiB serialized UTF-8 payload; JavaScript heap overhead and browser control-path CPU are unmeasured. UI-14c4 is limited to visible descriptor-backed continuous/range parameters on the selected active-rig block; native choice controls and legacy/non-descriptor controls do not gain numeric fields. UI-14c5 adds a browser-only Bypass control through the existing effect enable message; the focused local-guitar test sees no silent 128-frame block, while browser control-path CPU and UI memory remain unmeasured. Apply remains separate, and no DSP, callback work, or fixed latency changed. Browser callback percentages and state bytes are project measurements on this browser/host, not vendor DSP percentages or target-device guarantees. SYN-05/PitchEngine gates remain unrun, and no failed request was retried. Android callback capture commit a3c045dec27cbd06455b24c5647240d527a6886c and Linux/JACK capture commit 9880afd84d74311b3ffd3ba28e372b73e6759921 remain published; Android app/device integration, physical JACK/PipeWire and Windows endpoints, full tone-graph restore, human listening, hardware comparison, exact FM9 Mark II Turbo applicability, installed firmware, and sustained target-device timing remain open."
   },
   "completed_checkpoints": [
+    {
+      "name": "Flagship browser Plex Matrix Delay preset and scene recall — UI-14d86",
+      "date": "2026-12-29",
+      "category": "flagship browser preset and scene review",
+      "source_revision": {
+        "implementation": "kokizzu/multifx commit 7d71e4e3cf201b3d4c383194e60b9372fcae454b",
+        "format": "Native preset schema v12; Plex Matrix Delay effect ID 76; all eight lines retained.",
+        "runtime": "HeadlessChrome 151, local prerecorded Guitar-TECHS stereo DI, 48 kHz, 128-frame callbacks."
+      },
+      "feature": "Persist and restore the complete 104-value Plex Matrix Delay state, including inactive line controls, in browser capture, native graph construction, scene overrides, and portable preset share. Keep the base preset exact after scene recall.",
+      "verification": {
+        "browser_audio": "make -s web-test-rig-plex passes with wet stereo output, identity bypass, 104 saved controls, nine scene override controls, exact base restoration, continuous source/Worklet identity, and no silent transition blocks. The short browser sample reports 1,312,392 B stage state; mix-zero average/peak is 0.586%/37.5%, and wet average/peak is 0.299%/37.5% of callback budget. These are noisy browser observations, not target-device DSP estimates.",
+        "native_and_share": "The verified implementation run passed test-preset-document, test-preset-share, test-preset-graph-runtime, web-test-preset-share, web-test-preset-process-order, and test-linux-browser-preset-share.",
+        "windows": "windows-cross-build passed; Windows coverage is compile-only.",
+        "visual_review": "The Presets navigation and import/edit section passed at 320x780, 800x650, and 1280x650. The collapsed advanced tools open before a measured post-layout scroll; the heading clears sticky navigation and controls do not clip.",
+        "repository_checks": "make -s web-js-check web-test-preset-navigation, make -s test-docs research-verify, jq empty research-state.json, and git diff --check pass.",
+        "publication": "Commit 7d71e4e3cf201b3d4c383194e60b9372fcae454b is published on main and verified at zero ahead/behind."
+      },
+      "remaining": [
+        "Human listening, physical processor comparison, installed firmware, and sustained target-device timing remain manual.",
+        "Other Save rig effects and the UI-14 parent flows remain open; continue from the next unchecked effect in catalogue order."
+      ],
+      "qualification": "Plex Matrix Delay is an existing project-authored processor. This checkpoint adds preset and scene persistence, not a new algorithm or Fractal preset/DSP/sound parity.",
+      "implementation_commit": "7d71e4e3cf201b3d4c383194e60b9372fcae454b",
+      "status": "All 104 Plex controls, dormant line 8 settings, nine-value scene recall, base restore, local stereo-guitar Play, and the 320/800/1280 px preset flow are automated-tested and visually reviewed. Native and portable preset paths pass; Windows is compile-verified. The change adds no DSP, processor state, or fixed latency. Manual listening and hardware/device checks remain open."
+    },
     {
       "name": "Flagship browser preset import/edit navigation — UI-14d1",
       "date": "2026-12-26",
@@ -19539,16 +19568,16 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "Browser native-preset stage ordering within existing Worklet passes",
-    "date": "2026-12-25",
-    "category": "Browser preset stage order within existing processing passes",
-    "status": "Browser stage-order editing, schema-v12 local save/reopen, stable-ID references, Worklet application, and stopped-playback guard are automated tested and published; indexed-schedule callback CPU delta remains unmeasured."
-  },
-  "current_checkpoint": {
     "name": "Browser effect-switch continuity and scene schema regression revalidation",
     "date": "2026-12-25",
     "category": "browser effect-switch regression and scene schema compatibility",
     "status": "The cached browser continuity suite and schema migration/export path pass and are published; only physical listening and device timing remain for this checkpoint."
+  },
+  "current_checkpoint": {
+    "name": "Flagship browser Plex Matrix Delay preset and scene recall — UI-14d86",
+    "date": "2026-12-29",
+    "category": "Browser Plex Matrix Delay preset and scene recall",
+    "status": "All 104 Plex controls, dormant line 8 settings, nine-value scene recall, base restore, local stereo-guitar Play, and the 320/800/1280 px preset flow are automated-tested and visually reviewed. Native and portable preset paths pass; Windows is compile-verified. The change adds no DSP, processor state, or fixed latency. Manual listening and hardware/device checks remain open."
   },
   "next_research": [
     {
@@ -19853,6 +19882,13 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "Flagship browser Plex Matrix Delay preset and scene recall — UI-14d86",
+      "date": "2026-12-29",
+      "category": "flagship browser preset and scene review",
+      "implementation_commit": "7d71e4e3cf201b3d4c383194e60b9372fcae454b",
+      "status": "All 104 Plex controls, dormant line 8 settings, nine-value scene recall, base restore, local stereo-guitar Play, and the 320/800/1280 px preset flow are automated-tested and visually reviewed. Native and portable preset paths pass; Windows is compile-verified. The change adds no DSP, processor state, or fixed latency. Manual listening and hardware/device checks remain open."
+    },
     {
       "name": "Direct rig bypass and return — UI-14c166",
       "date": "2026-12-28",

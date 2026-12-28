@@ -1851,6 +1851,20 @@ verify-browser-preset-stage-order-checkpoint:
 test-browser-preset-stage-order-checkpoint:
 	$(PYTHON) scripts/record_browser_preset_stage_order_checkpoint.py test
 
+# Plex Matrix Delay browser/native preset and scene recall checkpoint.
+.PHONY: plan-plex-matrix-preset-checkpoint apply-plex-matrix-preset-checkpoint verify-plex-matrix-preset-checkpoint test-plex-matrix-preset-checkpoint
+plan-plex-matrix-preset-checkpoint:
+	$(PYTHON) scripts/record_plex_matrix_preset_checkpoint.py plan
+
+apply-plex-matrix-preset-checkpoint:
+	$(PYTHON) scripts/record_plex_matrix_preset_checkpoint.py apply
+
+verify-plex-matrix-preset-checkpoint:
+	$(PYTHON) scripts/record_plex_matrix_preset_checkpoint.py verify
+
+test-plex-matrix-preset-checkpoint:
+	$(PYTHON) scripts/record_plex_matrix_preset_checkpoint.py test
+
 # Project-authored Bass Attack Softener offline CLI checkpoint.
 .PHONY: plan-bass-attack-softener-cli-checkpoint apply-bass-attack-softener-cli-checkpoint verify-bass-attack-softener-cli-checkpoint test-bass-attack-softener-cli-checkpoint
 plan-bass-attack-softener-cli-checkpoint:
