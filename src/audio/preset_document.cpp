@@ -1237,6 +1237,7 @@ bool is_numeric_stage(std::string_view id) {
            id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive" ||
            id == "three-band-parametric-eq" || id == "am-ring-mod" ||
            id == "auto-swell" ||
+           id == "rhythmic-slicer" ||
            id == "ring-mod" ||
            id == "rotary-speaker" ||
            id == "harmonic-resonator" ||
@@ -1273,6 +1274,18 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
         }
         return false;
     };
+    if (id == "rhythmic-slicer") {
+        if (count != 25U || !control("tempo_sync", 0, 1, 1) ||
+            !control("tempo_bpm", 30, 300, 1) || !control("division", 0, 12, 1) ||
+            !control("rate_hz", 0.05, 60, 0.05) || !control("depth", 0, 1, 0.01) ||
+            !control("shape", 0, 1, 0.01) || !control("attack_ms", 0, 100, 0.1) ||
+            !control("release_ms", 0, 100, 0.1) || !control("phase", 0, 1, 0.01))
+            return fail(error, "invalid rhythmic slicer settings");
+        for (unsigned i = 1; i <= 16; ++i)
+            if (!control("step_" + std::to_string(i), 0, 1, 0.01))
+                return fail(error, "invalid rhythmic slicer step");
+        return true;
+    }
     if (id == "ring-mod") {
         if (count != 7U || !control("type", 0, 2, 1) ||
             !control("frequency_hz", 2, 2000, 1) || !control("frequency_multiplier", 0.25, 4, 0.01) ||

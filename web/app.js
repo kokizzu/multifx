@@ -14809,6 +14809,10 @@ function commitBrowserPresetState(state) {
     });
     update(false);
   }
+  if (numeric.rhythmicSlicer) {
+    restoreRhythmicSlicer(numeric.rhythmicSlicer);
+    updateRhythmicSlicer(false);
+  }
   if (numeric.ringModulator) {
     const [type, frequency, multiplier, highCut, mix, tracking, mode] = numeric.ringModulator;
     ringModType.value = String(type);
@@ -30664,7 +30668,20 @@ function showSlicerPage(selected) {
 }
 for (const button of slicerPages) button.addEventListener("click", () => showSlicerPage(button));
 
-function updateRhythmicSlicer() {
+const slicerControls = [rhythmicSlicerTempoSync, rhythmicSlicerTempoBpm, rhythmicSlicerDivision,
+  rhythmicSlicerRate, rhythmicSlicerDepth, rhythmicSlicerShape, rhythmicSlicerAttack,
+  rhythmicSlicerRelease, rhythmicSlicerPhase, ...rhythmicSlicerSteps.map(({ input }) => input)];
+
+function restoreRhythmicSlicer(values) {
+  slicerControls.forEach((control, i) => {
+    if (control === rhythmicSlicerTempoSync) control.checked = Boolean(values[i]);
+    else control.value = String(values[i] * (i === 4 || i === 5 || i === 8 ? 100 : 1));
+    const field = activeRigExactValueControls.get(control);
+    if (field) syncActiveRigExactValueEditor(control, field);
+  });
+}
+
+function updateRhythmicSlicer(post = true) {
   for (const control of [rhythmicSlicerTempoBpm, rhythmicSlicerDivision, rhythmicSlicerRate]) {
     control.disabled = control === rhythmicSlicerRate ? rhythmicSlicerTempoSync.checked : !rhythmicSlicerTempoSync.checked;
     const field = activeRigExactValueControls.get(control);
@@ -30686,6 +30703,7 @@ function updateRhythmicSlicer() {
   rhythmicSlicerTempoBpmValue.value = `${values[1].toFixed(0)} BPM`;
   rhythmicSlicerRateValue.value = `${values[3].toFixed(2)} Hz`;
   rhythmicSlicerDepthValue.value = `${Math.round(values[4] * 100)}%`;
+  document.getElementById("slicer-zero-target").textContent = `${100 - Math.round(values[4] * 100)}%`;
   rhythmicSlicerShapeValue.value = `${Math.round(values[5] * 100)}%`;
   rhythmicSlicerAttackValue.value = `${values[6].toFixed(1)} ms`;
   rhythmicSlicerReleaseValue.value = `${values[7].toFixed(1)} ms`;
@@ -30694,7 +30712,7 @@ function updateRhythmicSlicer() {
     output.value = `${Math.round(stepValues[index] * 100)}%`;
   });
   DEFAULT_PARAMETERS.rhythmicSlicer = values;
-  if (workletNode) {
+  if (post && workletNode) {
     workletNode.port.postMessage({ type: "rhythmic-slicer", value: values });
   }
 }
@@ -32166,13 +32184,8 @@ for (const input of ringModRanges) {
   input.addEventListener("input", updateRingModulator);
   input.addEventListener("change", updateRingModulator);
 }
-for (const input of [rhythmicSlicerTempoBpm, rhythmicSlicerRate,
-  rhythmicSlicerDepth, rhythmicSlicerShape, rhythmicSlicerAttack,
-  rhythmicSlicerRelease, rhythmicSlicerPhase, ...rhythmicSlicerSteps.map(({ input: step }) => step)]) {
-  input.addEventListener("input", updateRhythmicSlicer);
-  input.addEventListener("change", updateRhythmicSlicer);
-}
-for (const input of [rhythmicSlicerTempoSync, rhythmicSlicerDivision]) {
+for (const input of slicerControls) {
+  if (input.type === "range") input.addEventListener("input", updateRhythmicSlicer);
   input.addEventListener("change", updateRhythmicSlicer);
 }
 for (const input of [stepFilterTempoBpm, stepFilterRate, stepFilterMinimumCutoff,
@@ -76057,19 +76070,7 @@ async function runBrowserSelfTest() {
       grainDelayControls[index].value = String(value);
     });
     updateGrainDelay();
-    const slicerParameters = testOptions.parameters.rhythmicSlicer;
-    rhythmicSlicerTempoSync.checked = slicerParameters[0] !== 0;
-    rhythmicSlicerTempoBpm.value = String(slicerParameters[1]);
-    rhythmicSlicerDivision.value = String(slicerParameters[2]);
-    rhythmicSlicerRate.value = String(slicerParameters[3]);
-    rhythmicSlicerDepth.value = String(slicerParameters[4] * 100);
-    rhythmicSlicerShape.value = String(slicerParameters[5] * 100);
-    rhythmicSlicerAttack.value = String(slicerParameters[6]);
-    rhythmicSlicerRelease.value = String(slicerParameters[7]);
-    rhythmicSlicerPhase.value = String(slicerParameters[8] * 100);
-    rhythmicSlicerSteps.forEach(({ input }, index) => {
-      input.value = String(slicerParameters[index + 9]);
-    });
+    restoreRhythmicSlicer(testOptions.parameters.rhythmicSlicer);
     updateRhythmicSlicer();
     const stepFilterParameters = testOptions.parameters.stepFilter;
     stepFilterTempoSync.checked = stepFilterParameters[0] !== 0;
@@ -90650,7 +90651,8 @@ async function runCaptureRigReview() {
     rigEarlier.click();
     await rigChangeTask;
     document.getElementById("rig-editor-close").click();
-    const omitted = [23, 24, 32, 34, 35, 36].find(index => !rigPresetIds.has(index));
+    const omitted = [...effectsList.querySelectorAll('input[data-effect]:not(:checked):enabled')]
+      .map(input => Number(input.dataset.effect)).find(index => index >= 32 && !rigPresetIds.has(index));
     if (omitted === undefined) throw new Error("Select an unsupported block for the omission check");
     const omittedName = effectsList.querySelector('[data-effect="' + omitted + '"]')
       .closest(".effect-row").querySelector(".effect-name").textContent.split(" · ")[0].trim();
@@ -95799,29 +95801,11 @@ async function runSlicerRigReview() {
     if (document.activeElement !== rhythmicSlicerTempoSync ||
         DEFAULT_PARAMETERS.rhythmicSlicer.join() !== "1,120,8,8,1,0.15,1,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0" ||
         !fields[1].disabled) throw new Error("Slicer defaults or focus changed.");
-    const field = control => activeRigExactValueControls.get(control);
-    const enter = (control, value) => {
-      const input = field(control);
-      if (input.disabled || !input.offsetWidth) throw new Error("Unavailable " + control.id);
-      input.value = value;
-      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-    };
-    // Avoid the intentional silent steps of a full-depth gate during continuity checks.
-    enter(rhythmicSlicerDepth, "45");
-    const params = new URLSearchParams(location.search);
-    const live = params.has("review");
-    const counts = new Int32Array(new SharedArrayBuffer(8));
-    const samples = new Float32Array(new SharedArrayBuffer(48000 * 2 * 4 * 4));
-    if (live) {
-      const response = await fetch("/testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav");
-      if (!response.ok) throw new Error("Missing stereo DI.");
-      await loadFile(new File([await response.arrayBuffer()], "slicer.wav"),
-        { captureBuffer: samples.buffer, captureControl: counts.buffer });
-      await startPlayback({ beforeSourceScheduled: () => waitForBrowserSmokeCaptureReset(counts) });
-      await waitForCapture(counts, 48000);
-    }
-    const source = activeSource;
-    const node = workletNode;
+    // Avoid intentional silent steps while checking for dropouts.
+    rhythmicSlicerDepth.value = "45";
+    rhythmicSlicerDepth.dispatchEvent(new Event("input", { bubbles: true }));
+    const review = await startIsolatedRigReview(box);
+    const { live, params, enter, field } = review;
     rhythmicSlicerTempoSync.click();
     if (!fields[0].disabled || !rhythmicSlicerDivision.disabled) throw new Error("Sync controls still active.");
     enter(rhythmicSlicerRate, "7.25");
@@ -95849,25 +95833,45 @@ async function runSlicerRigReview() {
     enter(rhythmicSlicerSteps[15].input, "63");
     const expected = "1,126,5,7.25,0.45,0.24,3.2,5.4,0.1,0.85,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0.63";
     if (DEFAULT_PARAMETERS.rhythmicSlicer.join() !== expected) throw new Error("Slicer units changed.");
-    if (!params.has("pattern")) timing.click();
-    let offset = null;
+    const target = panel.querySelector("#slicer-zero-target");
+    if (target?.textContent !== "55%") throw new Error("Incorrect zero-step target at 45% depth.");
+    const metrics = { bytes: effectMemory[35] };
+    await checkRigRepeats(review, applied, metrics, 35, expected);
     if (live) {
-      const ack = await applied;
-      offset = ack.offset;
-      if (ack.settings.join() !== expected || offset < 2048 || offset % 256) throw new Error("WASM edit missed.");
-      await waitForCapture(counts, offset + 2048);
-      if (!source || activeSource !== source || workletNode !== node) throw new Error("Playback restarted.");
-      for (let i = offset - 2048; i < offset + 2048; i += 256) {
-        let energy = 0;
-        for (let j = i; j < i + 256; j++) energy += samples[j] ** 2;
-        if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Invalid slicer block.");
-      }
-      stopButton.click();
-      activeRigEffects.querySelector('[data-bypass-effect="35"]').click();
-      if (fields.some(input => !input.hidden)) throw new Error("Bypass left fields visible.");
-    }
-    testResult.textContent = JSON.stringify({ expected, offset });
-    testResult.dataset.status = "passed";
+      rigSave.open = true;
+      const ids = updateRigSave();
+      rigSave.open = false;
+      if (ids.join() !== "35") throw new Error("Slicer missing from Save rig");
+      const preset = captureRigPreset("Sync pattern", ids);
+      for (const { input } of rhythmicSlicerSteps) enter(input, "50");
+      timing.click();
+      enter(rhythmicSlicerTempoBpm, "120");
+      rhythmicSlicerTempoSync.click();
+      enter(rhythmicSlicerRate, "4");
+      enter(rhythmicSlicerPhase, "0");
+      const dry = waitForWorkletState("slicer-edit", 0.5);
+      enter(rhythmicSlicerDepth, "0");
+      if (target.textContent !== "100%") throw new Error("Dry slicer target changed.");
+      const end = (await dry).offset + 16384;
+      await waitForCapture(review.counts, end);
+      await waitForCapture(review.inputCounts, end);
+      for (let i = end - 4096; i < end; ++i)
+        if (Math.abs(review.samples[i] - review.dry[i]) > 1e-6) throw new Error("Slicer depth zero changed audio");
+      stageBrowserPresetDocument(preset, "", true);
+      const result = await applyBrowserPresetSelection();
+      const start = result?.captureSampleCount;
+      if (!result?.accepted || !Number.isInteger(start) || start < 2048 || start % 256 ||
+          DEFAULT_PARAMETERS.rhythmicSlicer.join() !== expected || target.textContent !== "55%" ||
+          !field(rhythmicSlicerRate).disabled ||
+          field(rhythmicSlicerRate).value !== "7.25" || field(rhythmicSlicerTempoBpm).disabled ||
+          rhythmicSlicerSteps.some(({ input }, i) => Number(field(input).value) !==
+            Math.round(preset.stages[0].parameters.find(p => p.id === "step_" + (i + 1)).value * 100)))
+        throw new Error("Slicer recall lost timing or pattern");
+      await checkFilterRecallAudio(review, start);
+      metrics.bypass = await checkRigLiveBypass(review, 35);
+    } else if (!params.has("pattern")) timing.click();
+    await finishRigAudioReview(review, applied, expected, 35, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
   } catch (error) {
     testResult.dataset.status = "failed";
     testResult.textContent = error.message;

@@ -6,6 +6,19 @@ import {
   canApplyPresetProcessOrder,
 } from "./preset_process_order.mjs";
 
+test("Rhythmic Slicer keeps all sixteen steps including zero levels and inactive timing", () => {
+  const id = "rhythmic-slicer";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 35);
+  const defaults = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS[id]).map(([k, v]) => [k, v.defaultValue]));
+  assert.deepEqual(Object.values(defaults), [1, 120, 8, 8, 1, 0.15, 1, 1, 0,
+    1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0]);
+  assert.ok(validNumericStage(id, { ...defaults, tempo_sync: 0, rate_hz: 7.25,
+    division: 12, attack_ms: 3.2, release_ms: 5.4, step_1: 0, step_16: 0.63 }));
+  for (const edit of [{ tempo_sync: 0.5 }, { tempo_bpm: 29 }, { division: 13 }, { rate_hz: 7.26 },
+      { attack_ms: 3.21 }, { phase: 1.01 }, { step_1: -1 }, { step_8: 0.123 }, { step_16: undefined }])
+    assert.ok(!validNumericStage(id, { ...defaults, ...edit }));
+});
+
 test("Ring Modulator preserves a static fallback and discrete tracking settings", () => {
   const id = "ring-mod";
   assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 34);

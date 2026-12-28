@@ -4165,6 +4165,10 @@ browser/native comparisons; and `make windows-cross-build` compiled all 87
 MinGW targets. Listening and physical device checks remain manual. No Line 6 or
 Z.Vex algorithm, settings, or sound parity is claimed.
 
+## Rhythmic Slicer preset recall
+
+At 48 kHz stereo with 128-frame blocks, Chrome reported 132 B of state. Two short runs averaged 0.306% and 0.100% of the callback budget over 368 and 376 callbacks, both peaking at 37.5% with coarse timing. Zero depth settled to dry and bypass error was zero. Recall restored a 126 BPM eighth-note pattern at 45% depth. All 40 blocks around recall had finite nonzero energy with the same source and worklet. Partial depth avoids mistaking deliberate rests for dropouts. Native scene tests started inside step 16 to check its level against the standalone processor without callback allocation. The gate adds no fixed buffering delay.
+
 ## Ring Modulator preset recall
 
 Chrome at 48 kHz stereo with 128-frame blocks reported 4,972 B for SSB Down with Bass tracking. Two runs averaged 2.194% and 1.751% of the callback budget over 376 and 364 callbacks, both peaking at 37.5% with coarse timing. With Mix at zero, captured input matched SSB Down after 31 frames (0.646 ms) and Classic after zero frames. Bypass error was zero. All 40 blocks around recall from Classic to tracked SSB Down had finite nonzero energy without restarting playback. Native scene tests matched Classic and both sidebands without callback allocation. The tracking analysis window affects response separately from this audio delay.

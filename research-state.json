@@ -19889,6 +19889,7 @@
       "preset_pedal_wah": "UI-14d42 verified five Pedal wah values, native scene override and Linux sharing. 34 types in 18 slots. Continue extending coverage.",
       "preset_bass_graphic_eq": "UI-14d43 verified four- and seven-band Bass graphic EQ scenes, hidden gains and Linux sharing. 35 types in 18 slots. Continue extending coverage.",
       "preset_five_band_eq": "UI-14d44 verified five-band parametric EQ settings, disabled-band solo, native scenes and Linux interchange. 36 types in 18 slots. Continue extending coverage.",
+      "preset_rhythmic_slicer": "UI-14d51 verified all 16 steps, timing, depth-dependent level display and Linux interchange including the step 16 override. 43 types in 18 slots.",
       "preset_ring_mod": "UI-14d50 verified Ring Modulator tracking, fallback, Classic and SSB latency, compact notes and Linux interchange. 42 types in 18 slots.",
       "preset_rotary_speaker": "UI-14d49 verified 23 Rotary Speaker controls, synced tempo, free rate, speed scene and Linux interchange. 41 types in 18 slots.",
       "preset_auto_swell": "UI-14d48 verified Auto Swell recall with both detector routes, mono rejection and Linux interchange. 40 types in 18 slots.",

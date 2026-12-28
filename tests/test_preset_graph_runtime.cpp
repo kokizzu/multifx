@@ -21,6 +21,7 @@
 #include "tabletfx/effects/five_band_eq.hpp"
 #include "tabletfx/effects/auto_swell.hpp"
 #include "tabletfx/effects/bit_crusher.hpp"
+#include "tabletfx/effects/rhythmic_slicer.hpp"
 #include "tabletfx/effects/ring_modulator.hpp"
 #include "tabletfx/effects/rotary_speaker.hpp"
 #include "tabletfx/effects/harmonic_resonator.hpp"
@@ -437,6 +438,23 @@ void test_drive_presets() {
         number("cutoff_hz", 317), tabletfx::HighPassFilter(48000, 2, 317));
     check_drive_preset(stage("stage.drive", "low-pass", false, {number("cutoff_hz", 12000)}),
         number("cutoff_hz", 1357), tabletfx::LowPassFilter(48000, 2, 1357));
+    auto slicer = stage("stage.drive", "rhythmic-slicer", false, {
+        number("tempo_sync", 1), number("tempo_bpm", 126), number("division", 5),
+        number("rate_hz", 7.25), number("depth", 0.45), number("shape", 0.24),
+        number("attack_ms", 3.2), number("release_ms", 5.4), number("phase", 0.95)});
+    tabletfx::RhythmicSlicerParameters pattern;
+    pattern.tempo_bpm = 126;
+    pattern.division = tabletfx::RhythmicDivision::Eighth;
+    pattern.rate_hz = 7.25F;
+    pattern.depth = 0.45F;
+    pattern.shape = 0.24F;
+    pattern.attack_ms = 3.2F;
+    pattern.release_ms = 5.4F;
+    pattern.phase = 0.95F; // Start within step 16 to exercise its scene override immediately.
+    for (std::size_t i = 0; i < pattern.steps.size(); ++i)
+        slicer.parameters.push_back(number("step_" + std::to_string(i + 1), pattern.steps[i]));
+    pattern.steps[15] = 0.63F;
+    check_drive_preset(slicer, number("step_16", 0.63), tabletfx::RhythmicSlicer(48000, pattern));
     for (unsigned mode = 0; mode < 3; ++mode) {
         tabletfx::RingModulatorParameters ring;
         ring.type = static_cast<tabletfx::RingModulatorType>(mode);
