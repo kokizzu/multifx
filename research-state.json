@@ -19873,6 +19873,7 @@
       "nam_pack_delete": "UI-14d25 verified Chrome model removal preview, cancellation, changed manifest rejection, retained preset and pack references, IndexedDB cleanup and selector focus. Phone, tablet and desktop reviewed with synthetic models.",
       "recording_tone": "UI-14d26 verified session capture and explicit restore of current scene groups including FM Bell and five drives. Block order tested with moved Boost before compressor. Older snapshots remain accepted without the optional rig fields. Native preset stage coverage unchanged.",
       "preset_peq": "UI-14d27 verified all nine EQ values across browser save and Linux sharing, plus scene Q and bypass. Browser guitar recall matched within 1e-5 per channel. 19 types, 18 slots. Other effects still need preset coverage.",
+      "preset_capacity": "UI-14d28 verified browser save with 19 supported blocks, one explicit copy-only omission and 18 stored stages. Native capacity unchanged. Revisit multiple omissions when extending the supported list.",
       "remaining": ["Unsupported effects require explicit omission. Host controls, NAM, assignments and scenes remain outside current-rig capture."]
     },
     {

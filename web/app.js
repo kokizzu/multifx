@@ -17381,6 +17381,8 @@ let offeredFir = null;
 const rigPresetIds = new Map(Object.entries(BROWSER_PRESET_EFFECT_INDEX).map(([id, index]) => [index, id]));
 let savingRig = false;
 let rigSaveSignature = "";
+const rigSaveOmit = document.getElementById("rig-save-omit");
+let rigOmitSignature = "";
 
 function captureRigPreset(name, indices) {
   const enabled = enabledEffects();
@@ -17423,13 +17425,25 @@ function updateRigSave() {
   const enabled = enabledEffects();
   const candidates = rigSignalOrder.filter(id => (enabled[id] || bypassedRigBlocks.has(id)) &&
     !BROWSER_PRESET_HOST_CONTROL_INDICES.has(id));
-  const included = candidates.filter(id => rigPresetIds.has(id));
+  const supported = candidates.filter(id => rigPresetIds.has(id));
   const title = id => {
     const name = effectsList.querySelector('[data-effect="' + id + '"]')
       .closest(".effect-row").querySelector(".effect-name").textContent.split(" · ")[0].trim();
     return enabled[id] ? name : name + " (" + appLocaleCatalog.get("rig.active.bypassed") + ")";
   };
-  const excluded = candidates.filter(id => !rigPresetIds.has(id)).map(title);
+  // A copy-only choice never toggles a live effect. Reset it when the board changes.
+  const overflow = supported.length > PRESET_STAGE_LIMIT;
+  const board = overflow ? JSON.stringify(supported.map(id => [id, title(id)])) : "";
+  if (board !== rigOmitSignature) {
+    rigOmitSignature = board;
+    rigSaveOmit.replaceChildren(rigSaveOmit.options[0]);
+    if (overflow) for (const id of supported) rigSaveOmit.add(new Option(title(id), String(id)));
+    rigSaveOmit.value = "";
+  }
+  rigSaveOmit.parentElement.hidden = !overflow;
+  const omitted = overflow && rigSaveOmit.value ? Number(rigSaveOmit.value) : null;
+  const included = supported.filter(id => id !== omitted);
+  const excluded = candidates.filter(id => !rigPresetIds.has(id) || id === omitted).map(title);
   namSlotStates.forEach((slot, i) => {
     if (slot.desiredEnabled) excluded.push("NAM " + (i + 1));
   });
@@ -17497,10 +17511,12 @@ document.getElementById("rig-drive-scene").addEventListener("click", event => {
 rigSave.addEventListener("toggle", () => {
   if (!rigSave.open) {
     offeredFir = null;
+    rigSaveOmit.value = "";
     rigSaveFir.checked = false;
   }
   updateRigSave();
 });
+rigSaveOmit.addEventListener("change", updateRigSave);
 rigSaveFir.addEventListener("change", updateRigSave);
 rigSaveAccept.addEventListener("change", updateRigSave);
 rigSaveName.addEventListener("input", () => {
@@ -90211,10 +90227,55 @@ async function runCaptureRigReview() {
       if (updateRigSave().length !== all.length || !save.disabled ||
           status.dataset.localeMessageKey !== "rig.capture.limit")
         throw new Error("Oversized capture did not explain the stage limit");
+      const omit = document.getElementById("rig-save-omit");
+      if (!omit || !omit.offsetWidth || omit.options.length !== all.length + 1)
+        throw new Error("No way to fit the preset without editing the live rig");
+      const choose = value => {
+        omit.value = value;
+        omit.dispatchEvent(new Event("change", { bubbles: true }));
+      };
+      const before = captureRigPreset("Compare", updateRigSave().filter(id => id !== 20));
+      choose("20");
+      if (!save.disabled || check.checked || !document.getElementById("rig-save-excluded")
+        .textContent.includes("Three-band parametric EQ")) throw new Error("Missing copy-only warning");
+      check.click();
+      choose("9");
+      if (check.checked || !save.disabled) throw new Error("Stale consent after changing omission");
+      choose("20");
+      check.click();
+      name.value = "Full board";
+      save.click();
+      for (let n = 0; n < 300 && savingRig; n++) await new Promise(resolve => setTimeout(resolve, 10));
+      const savedId = document.getElementById("preset-library-select").value;
+      if (!savedId || savedId === current || !enabledEffects()[20] || browserPresetDocument !== staged)
+        throw new Error("Copy failed or live EQ changed: " + status.textContent);
+      const copyDb = await read(indexedDB.open("multifx-browser-preset-library"));
+      try {
+        const copy = await read(copyDb.transaction("presets").objectStore("presets").get(savedId));
+        if (JSON.stringify(copy.preset.stages) !== JSON.stringify(before.stages))
+          throw new Error("Stored copy lost stage order or parameters");
+      } finally {
+        copyDb.close();
+      }
+      const closed = new Promise(resolve => panel.addEventListener("toggle", resolve, { once: true }));
+      panel.querySelector("summary").click();
+      await closed;
+      const reopened = new Promise(resolve => panel.addEventListener("toggle", resolve, { once: true }));
+      panel.querySelector("summary").click();
+      await reopened;
+      if (omit.value || check.checked || !save.disabled || !all.every(id => enabledEffects()[id]))
+        throw new Error("Live rig changed or omission survived closing the panel");
       toggle(20);
-      if (updateRigSave().length !== PRESET_STAGE_LIMIT ||
+      if (omit.offsetWidth || updateRigSave().length !== PRESET_STAGE_LIMIT ||
           status.dataset.localeMessageKey === "rig.capture.limit")
         throw new Error("Stage limit warning persisted after removing EQ");
+    } else if (new URLSearchParams(location.search).has("full")) {
+      for (const id of Object.values(BROWSER_PRESET_EFFECT_INDEX)) if (!enabledEffects()[id]) toggle(id);
+      const omit = document.getElementById("rig-save-omit");
+      omit.value = "20";
+      omit.dispatchEvent(new Event("change", { bubbles: true }));
+      if (!save.disabled || panel.scrollWidth > panel.clientWidth + 1 || omit.offsetHeight < 44)
+        throw new Error("Full rig layout or approval failed");
     } else if (new URLSearchParams(location.search).has("invalid")) {
       name.value = " ";
       save.click();
