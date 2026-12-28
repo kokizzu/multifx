@@ -4,6 +4,7 @@
 #include "tabletfx/effects.hpp"
 #include "tabletfx/effects/shuffling_looper.hpp"
 #include "tabletfx/effects/ten_tap_delay.hpp"
+#include "tabletfx/effects/pugilist.hpp"
 #include "tabletfx/effects/de_esser.hpp"
 #include "tabletfx/effects/megatap_delay.hpp"
 #include "tabletfx/effects/auto_pan.hpp"
@@ -1438,6 +1439,21 @@ struct PresetGraphRuntime::Impl final {
                     !parameter_value(stage, "level_db", 0, -24, 12, am.level_db, error))
                     return nullptr;
                 effect = std::make_unique<effects::AmRingMod>(sample_rate_hz, channels, am);
+            } else if (stage.effect_id == "dual-engine-distortion") {
+                DualEngineDistortionParameters p;
+                float mode, boost;
+                if (!parameter_value(stage, "gain_a", 0.25, 0, 1, p.gain_a, error) ||
+                    !parameter_value(stage, "tone_a", 0.7, 0, 1, p.tone_a, error) ||
+                    !parameter_value(stage, "gain_b", 0.6, 0, 1, p.gain_b, error) ||
+                    !parameter_value(stage, "tone_b", 0.5, 0, 1, p.tone_b, error) ||
+                    !parameter_value(stage, "blend", 0.5, 0, 1, p.blend, error) ||
+                    !parameter_value(stage, "mode", 0, 0, 1, mode, error) ||
+                    !parameter_value(stage, "bass_boost", 0, 0, 1, boost, error) ||
+                    !parameter_value(stage, "level_db", 0, -24, 12, p.level_db, error))
+                    return nullptr;
+                p.mode = mode == 0 ? DualEngineDistortionMode::Blend : DualEngineDistortionMode::Series;
+                p.bass_boost = boost != 0;
+                effect = std::make_unique<DualEngineDistortion>(sample_rate_hz, p);
             } else if (stage.effect_id == "de-esser") {
                 effects::DeEsserParameters p;
                 if (!parameter_value(stage, "detector_frequency_hz", 6500, 1500, 12000, p.detector_frequency_hz, error) ||

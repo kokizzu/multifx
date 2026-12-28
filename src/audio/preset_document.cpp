@@ -1237,6 +1237,7 @@ bool is_numeric_stage(std::string_view id) {
            id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive" ||
            id == "three-band-parametric-eq" || id == "am-ring-mod" ||
            id == "auto-swell" ||
+           id == "dual-engine-distortion" ||
            id == "de-esser" ||
            id == "megatap-delay" ||
            id == "auto-pan" ||
@@ -1302,6 +1303,19 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
         }
         return false;
     };
+    if (id == "dual-engine-distortion") {
+        if (count != 8U ||
+            !control("gain_a", 0, 1, 0.01) ||
+            !control("tone_a", 0, 1, 0.01) ||
+            !control("gain_b", 0, 1, 0.01) ||
+            !control("tone_b", 0, 1, 0.01) ||
+            !control("blend", 0, 1, 0.01) ||
+            !control("mode", 0, 1, 1) ||
+            !control("bass_boost", 0, 1, 1) ||
+            !control("level_db", -24, 12, 0.5))
+            return fail(error, "invalid dual-engine distortion settings");
+        return true;
+    }
     if (id == "de-esser") {
         if (count != 6U ||
             !control("detector_frequency_hz", 1500, 12000, 100) ||

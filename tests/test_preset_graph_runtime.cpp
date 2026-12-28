@@ -8,6 +8,7 @@
 #include "tabletfx/effects/multiband_compressor.hpp"
 #include "tabletfx/effects.hpp"
 #include "tabletfx/effects/ten_tap_delay.hpp"
+#include "tabletfx/effects/pugilist.hpp"
 #include "tabletfx/effects/de_esser.hpp"
 #include "tabletfx/effects/megatap_delay.hpp"
 #include "tabletfx/effects/auto_pan.hpp"
@@ -562,6 +563,18 @@ void test_drive_presets() {
         number("cutoff_hz", 317), tabletfx::HighPassFilter(48000, 2, 317));
     check_drive_preset(stage("stage.drive", "low-pass", false, {number("cutoff_hz", 12000)}),
         number("cutoff_hz", 1357), tabletfx::LowPassFilter(48000, 2, 1357));
+    const auto dual = stage("stage.drive", "dual-engine-distortion", false, {
+        number("gain_a", 0.2), number("tone_a", 0.4), number("gain_b", 0.8), number("tone_b", 0.6),
+        number("blend", 0.3), number("mode", 0), number("bass_boost", 1), number("level_db", -6.5),
+    });
+    for (const bool series : {false, true}) {
+        using Mode = tabletfx::DualEngineDistortionMode;
+        tabletfx::DualEngineDistortionParameters p{0.2F, 0.4F, 0.8F, 0.6F, 0.3F,
+            series ? Mode::Series : Mode::Blend, true, -6.5F};
+        check_drive_preset(dual, number("mode", series ? 1 : 0),
+                           tabletfx::DualEngineDistortion(48000, p));
+    }
+
     const auto de_esser = stage("stage.drive", "de-esser", false, {
         number("detector_frequency_hz", 2400), number("detector_q", 0.8),
         number("threshold_dbfs", -68), number("max_reduction_db", 0),

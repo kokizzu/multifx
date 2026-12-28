@@ -4583,6 +4583,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           changedCount++;
         }
         if (numeric.enhancer) this.configureEnhancer(numeric.enhancer);
+        if (numeric.dualEngineDistortion)
+          this.module._tf_chain_set_dual_engine_distortion(this.chain, ...numeric.dualEngineDistortion);
         if (numeric.deEsser) this.module._tf_chain_set_de_esser(this.chain, ...numeric.deEsser);
         if (numeric.megatapDelay) this.module._tf_chain_set_megatap_delay(this.chain, ...numeric.megatapDelay);
         if (numeric.autoPan) this.module._tf_chain_set_auto_pan(this.chain, ...numeric.autoPan);

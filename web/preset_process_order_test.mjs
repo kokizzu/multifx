@@ -6,6 +6,19 @@ import {
   canApplyPresetProcessOrder, numericStageControls,
 } from "./preset_process_order.mjs";
 
+test("Dual-Engine Distortion keeps the parallel blend in series mode", () => {
+  const id = "dual-engine-distortion";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 70);
+  const defaults = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS[id]).map(([k, v]) => [k, v.defaultValue]));
+  assert.deepEqual(numericStageControls({ [id]: defaults }).dualEngineDistortion, [0.25, 0.7, 0.6, 0.5, 0.5, 0, 0, 0]);
+  const series = { ...defaults, blend: 0.3, mode: 1, bass_boost: 1, level_db: -6.5 };
+  assert.ok(validNumericStage(id, series));
+  assert.deepEqual(numericStageControls({ [id]: series }).dualEngineDistortion.slice(4), [0.3, 1, 1, -6.5]);
+  for (const edit of [{ gain_a: 1.01 }, { tone_b: 0.333 }, { blend: 30 }, { mode: 2 },
+      { bass_boost: 0.5 }, { level_db: 0.25 }])
+    assert.ok(!validNumericStage(id, { ...defaults, ...edit }));
+});
+
 test("De-Esser retains fractional Q and reduction and accepts a dry scene", () => {
   const id = "de-esser";
   assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 69);

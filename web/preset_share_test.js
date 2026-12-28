@@ -481,7 +481,14 @@ function extendedRig() {
       max_reduction_db: 15.5, attack_ms: 0, release_ms: 50,
     }).map(([id, value]) => ({ id, type: "number", value })),
   };
-  rig.stages = [swell, shuffle, tenTap, pan, mega, deEsser];
+  const dual = {
+    id: "stage.dual", effect_id: "dual-engine-distortion", effect_version: 1, enabled: true,
+    parameters: Object.entries({
+      gain_a: 0.2, tone_a: 0.4, gain_b: 0.8, tone_b: 0.6,
+      blend: 0.3, mode: 0, bass_boost: 1, level_db: -6.5,
+    }).map(([id, value]) => ({ id, type: "number", value })),
+  };
+  rig.stages = [swell, shuffle, tenTap, pan, mega, deEsser, dual];
   rig.scenes[0].overrides = [
     { stage_id: swell.id, enabled: true, parameters: [{ id: "dry", type: "number", value: 1 }] },
     { stage_id: tenTap.id, enabled: true, parameters: [{ id: "tap_count", type: "number", value: 10 }] },
@@ -491,6 +498,7 @@ function extendedRig() {
       { id: "tap_count", type: "number", value: 64 }, { id: "feedback_tap", type: "number", value: 64 },
     ] },
     { stage_id: deEsser.id, enabled: true, parameters: [{ id: "max_reduction_db", type: "number", value: 0 }] },
+    { stage_id: dual.id, enabled: true, parameters: [{ id: "mode", type: "number", value: 1 }] },
   ];
   return rig;
 }
@@ -922,6 +930,8 @@ async function run() {
     const extended = parsePortablePresetShare(buildPortablePresetShare(extendedRig()).text);
     assert(extended.stages[1].parameters.find(p => p.id === "interval1_semitones").value === -7 &&
       extended.scenes[0].overrides[2].parameters[0].value === 0, "Lost shuffle pitch or muted scene");
+    assert(extended.stages[6].parameters.find(p => p.id === "blend").value === 0.3 &&
+      extended.scenes[0].overrides[6].parameters[0].value === 1, "Lost parallel blend or series scene");
     assert(extended.stages[5].parameters.find(p => p.id === "max_reduction_db").value === 15.5 &&
       extended.scenes[0].overrides[5].parameters[0].value === 0, "Lost De-Esser reduction or dry scene");
     assert(extended.stages[4].parameters.find(p => p.id === "global_mix_offset").value === 0.15 &&

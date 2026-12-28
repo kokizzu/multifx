@@ -14824,6 +14824,14 @@ function commitBrowserPresetState(state) {
     });
     update(false);
   }
+  if (numeric.dualEngineDistortion) {
+    dualDistortionControls.forEach((control, i) => {
+      const value = numeric.dualEngineDistortion[i];
+      if (control === dualDistortionBassBoost) control.checked = Boolean(value);
+      else control.value = String(value);
+    });
+    updateDualEngineDistortionOptions(false);
+  }
   if (numeric.deEsser) {
     deEsserControls.forEach((control, i) => { control.value = String(numeric.deEsser[i]); });
     updateDeEsserOptions(false);
@@ -19739,7 +19747,7 @@ function updateDualEngineDistortionOptions(event) {
   show(dualDistortionMode, values[5] === 1 ? "Series" : "Blend");
   show(dualDistortionBassBoost, dualDistortionBassBoost.checked ? "On" : "Off");
   show(dualDistortionLevel, `${values[7]} dB`);
-  if (workletNode && (changed || !event)) {
+  if (event !== false && workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "dual-engine-distortion", value: values });
   }
 }
@@ -83863,13 +83871,15 @@ async function runDualRigReview() {
       dualDistortionBassBoost.click();
     }
     const metrics = {};
-    const verifyRoute = async (series, applied) => {
+    const verifyRoute = async (series, applied, recalled = false) => {
       const expected = "0.2,0.4,0.8,0.6,0.3," + series + ",1,-6";
       if (settings() !== expected || !route.textContent.includes(series ? "A → B" : "70% A") ||
           Boolean(field(dualDistortionBlend).offsetWidth) === Boolean(series)) throw new Error("Incorrect routing or blend visibility.");
       if (!live) return;
-      const { offset, settings: received } = await applied;
-      if (received.join() !== expected) throw new Error("Wrong drive settings.");
+      const result = await applied;
+      const offset = recalled ? result.captureSampleCount : result.offset;
+      if (!Number.isInteger(offset) || (!recalled && result.settings.join() !== expected))
+        throw new Error("Wrong drive settings.");
       const start = Atomics.load(stats, 0);
       await waitForCapture(counts, offset + 48000);
       await waitForCapture(review.inputCounts, offset + 48000);
@@ -83896,7 +83906,8 @@ async function runDualRigReview() {
         }
       }
       if (!(error < 1e-5 && energy > 1)) throw new Error("A/B mismatch " + JSON.stringify({ error, energy }));
-      metrics[series ? "series" : "blend"] = { error, callbacks: load.count, rate: load.sampleRate,
+      const key = series ? "series" : "blend";
+      metrics[recalled ? "recall_" + key : key] = { error, callbacks: load.count, rate: load.sampleRate,
         frames: load.blockFrames, bytes: effectMemory[70], averagePercent: load.sums[70] / load.count, peakPercent: load.peaks[70] };
     };
     if (!params.has("default")) {
@@ -83907,11 +83918,32 @@ async function runDualRigReview() {
       mode("0");
       await verifyRoute(0, blend);
       if (field(dualDistortionBlend).value !== "30") throw new Error("Lost blend.");
+      rigSave.open = true;
+      const ids = updateRigSave();
+      rigSave.open = false;
+      if (ids.join() !== "70") throw new Error("Missing dual drive in Save rig.");
+      const preset = captureRigPreset("Blend", ids);
+      preset.scenes.push({ id: "scene.series", name: "Series", overrides: [{
+        stage_id: preset.stages[0].id, enabled: true,
+        parameters: [{ id: "mode", type: "number", value: 1 }],
+      }] });
+      sliders.forEach((slider, i) => enter(slider, ["0.25", "0.7", "0.6", "0.5", "50", "0"][i]));
+      dualDistortionBassBoost.click();
+      stageBrowserPresetDocument(parseBrowserPresetDocument(JSON.stringify(preset)), "", true);
+      for (const scene of ["scene.series", ""]) {
+        browserPresetScene.value = scene;
+        const result = await applyBrowserPresetSelection();
+        if (!result?.accepted || !dualDistortionBassBoost.checked || fields[5].value !== "-6" ||
+            !route.textContent.startsWith("Bass Boost")) throw new Error("Dual recall: " + browserPresetStatus.textContent);
+        await verifyRoute(scene ? 1 : 0, result, true);
+        if (!live && params.has("series")) break;
+      }
+      if (!dualDistortionBlend.closest("label").hidden && field(dualDistortionBlend).value !== "30")
+        throw new Error("Blend percentage lost on recall.");
       if (live) {
         metrics.bypass = await checkRigLiveBypass(review, 70);
         await finishRigAudioReview(review, blend, "0.2,0.4,0.8,0.6,0.3,0,1,-6", 70, fields, true);
-      } else if (params.has("series")) mode("1");
-      else if (params.has("solo")) enter(dualDistortionBlend, "100");
+      } else if (params.has("solo")) enter(dualDistortionBlend, "100");
     }
     if (rigEditor.scrollWidth > rigEditor.clientWidth + 1) throw new Error("Drive overflow.");
     testResult.textContent = JSON.stringify(metrics);

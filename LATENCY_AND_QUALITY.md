@@ -4165,6 +4165,10 @@ browser/native comparisons; and `make windows-cross-build` compiled all 87
 MinGW targets. Listening and physical device checks remain manual. No Line 6 or
 Z.Vex algorithm, settings, or sound parity is claimed.
 
+## Dual-Engine Distortion preset recall (UI-14d80)
+
+At 48 kHz and 128 frames, Chrome reported 160 bytes and 0.20% mean, 37.5% peak DSP time over 192 callbacks per manual route. The shorter recall windows registered zero at timer resolution. With Bass Boost and −6 dB output, maximum errors against the settled reference were 4.70 × 10⁻⁷ for Series and 1.25 × 10⁻⁷ for the 70/30 blend. Both recall windows had finite nonzero blocks. Bypass matched dry. Native graph output matched the standalone processor in both modes. Device latency remains unmeasured.
+
 ## De-Esser preset recall (UI-14d79)
 
 Chrome at 48 kHz and 128 frames reported 96 bytes and 0.10% mean, 37.5% peak wet load over 377 callbacks. On prerecorded guitar, the zero-reduction scene and bypass matched dry in the measured windows. Restoring 2400 Hz, Q 0.8, −68 dBFS threshold, 15.5 dB cap and 0/50 ms attack/release matched a separate split-band calculation within 2.46 × 10⁻⁸ over 96,000 interleaved samples. Peak removed amplitude was 0.0244. The native preset graph matched the standalone processor. This test does not measure device latency or establish vocal intelligibility.
