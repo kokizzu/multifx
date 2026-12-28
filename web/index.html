@@ -1526,17 +1526,29 @@
         </div>
         <p class="hint" data-brit-viceroy-note>Brit Viceroy is implemented here as a project-authored drive. Gain, Diodes, Bass, Mid, Treble, Volume, and Level are editable roles; the project-selected clipper, filter splits, ranges, defaults, and smoothing do not reproduce vendor DSP. Helix Stadium numeric ranges, defaults, circuit topology, DSP cost, and latency are not established by these controls. No Line 6 or Marshall DSP, circuit, or sound parity is claimed. <a href="https://manuals.line6.com/en/helix-stadium/v1.5/effect-blocks" target="_blank" rel="noreferrer">Helix Stadium Effects manual v1.5</a>.</p>
       </div>
-      <div class="effect-parameter-group" aria-label="Bass Attack Softener project-authored controls">
-        <h3>Bass Attack Softener · project-authored transient and tone shaping</h3>
-        <p class="hint">This role-neighbor is a fixed-state transient-sensitive high-band softener for bass-oriented input. It is not a fretless slide model and does not claim Zoom Defret DSP or sound parity. No recorded bass fixture is available here, so real-bass usefulness remains unverified.</p>
-        <div class="gain-controls">
-          <label class="mix-control" for="bass-attack-softener-sensitivity"><span>Sensitivity · project range 0.25–4x</span><output for="bass-attack-softener-sensitivity">1.50x</output><input id="bass-attack-softener-sensitivity" type="range" min="0.25" max="4" step="0.01" value="1.5"></label>
-          <label class="mix-control" for="bass-attack-softener-softening"><span>Attack softening · project range 0–100%</span><output for="bass-attack-softener-softening">45%</output><input id="bass-attack-softener-softening" type="range" min="0" max="100" step="1" value="45"></label>
-          <label class="mix-control" for="bass-attack-softener-tone-hz"><span>Tone split · project range 800–18,000 Hz</span><output for="bass-attack-softener-tone-hz">4,500 Hz</output><input id="bass-attack-softener-tone-hz" type="range" min="800" max="18000" step="1" value="4500"></label>
-          <label class="mix-control" for="bass-attack-softener-mix"><span>Mix · project range 0–100%</span><output for="bass-attack-softener-mix">50%</output><input id="bass-attack-softener-mix" type="range" min="0" max="100" step="1" value="50"></label>
-          <label class="mix-control" for="bass-attack-softener-level-db"><span>Level · project range −24…+12 dB</span><output for="bass-attack-softener-level-db">0.0 dB</output><input id="bass-attack-softener-level-db" type="range" min="-24" max="12" step="0.1" value="0"></label>
-          <label class="mix-control" for="bass-attack-softener-smoothing-ms"><span>Parameter smoothing · project range 0–100 ms</span><output for="bass-attack-softener-smoothing-ms">10 ms</output><input id="bass-attack-softener-smoothing-ms" type="range" min="0" max="100" step="1" value="10"></label>
+      <div id="bas-editor" class="paged-editor effect-parameter-group" aria-label="Bass Attack Softener project-authored controls">
+        <h3>Bass Attack Softener</h3>
+        <p id="bas-status" role="status">Softening 45% · 50% wet</p>
+        <div class="editor-pages" role="group" aria-label="Bass Attack Softener pages">
+          <button type="button" aria-controls="bas-attack" aria-pressed="true">Attack</button>
+          <button type="button" aria-controls="bas-blend" aria-pressed="false">Blend</button>
         </div>
+        <div id="bas-attack" class="gain-controls">
+          <label class="mix-control" for="bass-attack-softener-softening"><span>Attack softening</span><output for="bass-attack-softener-softening">45%</output><input id="bass-attack-softener-softening" type="range" min="0" max="100" step="1" value="45"></label>
+          <label class="mix-control" for="bass-attack-softener-sensitivity"><span>Sensitivity</span><output for="bass-attack-softener-sensitivity">1.50x</output><input id="bass-attack-softener-sensitivity" type="range" min="0.25" max="4" step="0.01" value="1.5"></label>
+          <label class="mix-control" for="bass-attack-softener-tone-hz"><span>Tone split</span><output for="bass-attack-softener-tone-hz">4,500 Hz</output><input id="bass-attack-softener-tone-hz" type="range" min="800" max="18000" step="1" value="4500"></label>
+          <p class="hint">Tames the bright edge of each note. Lower Tone split to soften a wider band.</p>
+        </div>
+        <div id="bas-blend" class="gain-controls" hidden>
+          <label class="mix-control" for="bass-attack-softener-mix"><span>Mix</span><output for="bass-attack-softener-mix">50%</output><input id="bass-attack-softener-mix" type="range" min="0" max="100" step="1" value="50"></label>
+          <label class="mix-control" for="bass-attack-softener-level-db"><span>Wet level</span><output for="bass-attack-softener-level-db">0.0 dB</output><input id="bass-attack-softener-level-db" type="range" min="-24" max="12" step="0.1" value="0"></label>
+          <label class="mix-control" for="bass-attack-softener-smoothing-ms"><span>Smoothing</span><output for="bass-attack-softener-smoothing-ms">10 ms</output><input id="bass-attack-softener-smoothing-ms" type="range" min="0" max="100" step="1" value="10"></label>
+          <p class="hint">Wet level affects only the processed signal. Smoothing controls how quickly edits take effect.</p>
+        </div>
+        <details><summary>Ranges and model notes</summary>
+          <p class="hint">Sensitivity 0.25–4×, softening and mix 0–100%, split 800–18,000 Hz subject to sample rate, wet level −24 to +12 dB, smoothing 0–100 ms.</p>
+          <p class="hint">This role-neighbor is a fixed-state transient-sensitive high-band softener for bass-oriented input. It is not a fretless slide model and does not claim Zoom Defret DSP or sound parity. No recorded bass fixture is available here, so real-bass usefulness remains unverified.</p>
+        </details>
       </div>
       <div class="effect-parameter-group" aria-label="Pick Burst project-authored controls">
         <h3>Pick Burst · project-authored one-shot</h3>

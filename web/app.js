@@ -3579,6 +3579,10 @@ function updateBassAttackSoftener(post = true) {
     Number(c.levelDb.value), Number(c.smoothingMs.value),
   ];
   DEFAULT_PARAMETERS.bassAttackSoftener = values;
+  document.querySelector("#bas-status").textContent = values[3] === 0 ?
+    "Dry only · Raise Mix in Blend" : values[1] === 0 ?
+    "Level only · Raise Attack softening" :
+    "Softening " + c.softening.value + "% · " + c.mix.value + "% wet";
   const labels = [
     [c.sensitivity, `${Number(c.sensitivity.value).toFixed(2)}x`],
     [c.softening, `${Math.round(Number(c.softening.value))}%`],
@@ -16541,6 +16545,7 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="152"]') ? "#tsd-editor" :
     row?.querySelector('input[data-effect="154"]') ? "#tbt-editor" :
     row?.querySelector('input[data-effect="163"]') ? "#mbd-editor" :
+    row?.querySelector('input[data-effect="166"]') ? "#bas-editor" :
     row?.querySelector('input[data-effect="149"]') ? "#shv-editor" :
     row?.querySelector('input[data-effect="121"]') ? "#prm-editor" :
     row?.querySelector('input[data-effect="110"]') ? "#heel-editor" :
@@ -17032,6 +17037,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 148) showSlicerPage(document.querySelector("#fbk-editor .editor-pages button"));
   if (effectIndex === 149) showSlicerPage(document.querySelector("#shv-editor .editor-pages button"));
   if (effectIndex === 163) showSlicerPage(document.querySelector("#mbd-editor .editor-pages button"));
+  if (effectIndex === 166) showSlicerPage(document.querySelector("#bas-editor .editor-pages button"));
   if (effectIndex === 131) showSlicerPage(document.querySelector("#tlp-editor .editor-pages button"));
   if (effectIndex === 127) showSlicerPage(document.querySelector("#drm-editor .editor-pages button"));
   if (effectIndex === 100) showSlicerPage(document.querySelector("#cir-editor .editor-pages button"));
@@ -87610,6 +87616,86 @@ async function runMbdRigReview() {
   }
 }
 
+async function runBasRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="instrument-simulation"] input[data-effect="166"]');
+    const c = bassAttackSoftenerControls;
+    if (!box || box.checked || DEFAULT_PARAMETERS.bassAttackSoftener.join() !== "1.5,0.45,4500,0.5,0,10")
+      throw new Error("Bass Attack Softener defaults");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="166"]').click();
+    if (!rigEditor.contains(c.softening) || document.activeElement !== c.softening)
+      throw new Error("Missing inline Bass Attack Softener");
+    c.mix.value = "0";
+    c.mix.dispatchEvent(new Event("input", { bubbles: true }));
+    const review = await startIsolatedRigReview(box);
+    const { live, field, enter, params, samples, dry, inputCounts, counts } = review;
+    if (live) {
+      await waitForCapture(inputCounts, 48000);
+      for (let i = 36000; i < 48000; i++)
+        if (!(Math.abs(samples[i] - dry[i]) < 1e-6)) throw new Error("Preload zero Mix lost");
+    }
+    const fields = Object.values(c).map(field);
+    const status = document.querySelector("#bas-status");
+    const page = name => {
+      const id = "bas-" + name;
+      rigEditor.querySelector('[aria-controls="' + id + '"]').click();
+      const panel = document.getElementById(id);
+      if (!panel.offsetWidth || rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+          [...panel.querySelectorAll("input")].some(input => input.offsetHeight < 44))
+        throw new Error("Softener layout " + name);
+    };
+    page("attack");
+    enter(c.softening, "0");
+    page("blend");
+    enter(c.smoothingMs, "0");
+    enter(c.levelDb, "-6");
+    const verifyGain = async (mix, gain) => {
+      const ack = live ? waitForWorkletState("bas-edit", mix / 100) : null;
+      enter(c.mix, String(mix));
+      if (!live) return;
+      const { offset } = await ack;
+      await waitForCapture(counts, offset + 8192);
+      await waitForCapture(inputCounts, offset + 8192);
+      let peak = 0;
+      for (let i = offset + 2048; i < offset + 8192; i++) {
+        peak = Math.max(peak, Math.abs(dry[i]));
+        if (!(Math.abs(samples[i] - gain * dry[i]) < 1e-6)) throw new Error("Wrong gain at mix " + mix);
+      }
+      if (!(peak > 1e-5)) throw new Error("Silent blend test");
+    };
+    await verifyGain(75, 0.25 + 0.75 * 10 ** (-6 / 20));
+    if (!status.textContent.includes("Level only")) throw new Error("Missing level hint");
+    await verifyGain(0, 1);
+    if (!status.textContent.includes("Dry only")) throw new Error("Missing dry hint");
+    enter(c.smoothingMs, "15");
+    enter(c.levelDb, "0");
+    page("attack");
+    enter(c.sensitivity, "3.25");
+    enter(c.toneHz, "1200");
+    enter(c.softening, "90");
+    page("blend");
+    const applied = live ? waitForWorkletState("bas-edit", 0.85) : null;
+    enter(c.mix, "85");
+    const expected = "3.25,0.9,1200,0.85,0,15";
+    if (DEFAULT_PARAMETERS.bassAttackSoftener.join() !== expected ||
+        status.textContent !== "Softening 90% · 85% wet") throw new Error("Softener mapping");
+    const metrics = {};
+    await checkRigRepeats(review, applied, metrics, 166, expected);
+    if (live) Object.assign(metrics, { bytes: effectMemory[166], bypassError: await checkRigLiveBypass(review, 166) });
+    else if (params.has("dry")) enter(c.mix, "0");
+    else if (params.has("level")) { enter(c.levelDb, "-6"); page("attack"); enter(c.softening, "0"); }
+    else if (params.has("attack")) page("attack");
+    await finishRigAudioReview(review, applied, expected, 166, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -93493,6 +93579,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-bas") {
+  void runBasRigReview();
 } else if (selftestMode === "rig-mbd") {
   void runMbdRigReview();
 } else if (selftestMode === "rig-tbt") {

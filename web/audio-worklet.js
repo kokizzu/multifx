@@ -1267,6 +1267,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         [500, 6, 0, 1, 10]);
       this.configureDattorroReverb(parameters.dattorroReverb ||
         [0, 1.5, 12, 40, 15]);
+      if (parameters.bassAttackSoftener) {
+        module._tf_chain_set_bass_attack_softener(this.chain, ...parameters.bassAttackSoftener);
+      }
       this.configureThreeBandDrive(parameters.threeBandDrive ||
         [180, 2500, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
       this.configureReelDistorted(parameters.reelDistorted ||
@@ -6903,6 +6906,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.module._tf_chain_set_bass_attack_softener(
         this.chain, ...message.value,
       );
+      if (this.captureControl) this.port.postMessage({
+        type: "bas-edit", value: message.value[3], settings: message.value, offset: this.captureOffset,
+      });
     } else if (message.type === "pick-burst" && this.ready) {
       this.module._tf_chain_set_pick_burst(
         this.chain, ...message.value,
