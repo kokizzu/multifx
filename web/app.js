@@ -14815,6 +14815,10 @@ function commitBrowserPresetState(state) {
     });
     update(false);
   }
+  if (numeric.pitchFeedbackDelay) {
+    pitchFeedbackDelayControls.forEach((control, i) => { control.value = String(numeric.pitchFeedbackDelay[i]); });
+    updatePitchFeedbackDelay(false);
+  }
   if (numeric.grainDelay) {
     grainDelayControls.forEach((control, i) => { control.value = String(numeric.grainDelay[i]); });
     updateGrainDelay(false);
@@ -29147,7 +29151,7 @@ function updatePitchFeedbackDelay(event) {
   const pitchText = Number.isInteger(values[3]) ? String(values[3]) : values[3].toFixed(1);
   pitchFeedbackDelayControls[3].parentElement.querySelector("output").value =
     `${values[3] > 0 ? "+" : ""}${pitchText} semitones`;
-  if (workletNode && (changed || !event)) {
+  if (event !== false && workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "pitch-feedback-delay", value: values });
   }
 }
@@ -92324,7 +92328,40 @@ async function runPitchFeedbackRigReview() {
     checkLayout();
     if (echoes[2].hidden || !echoes[2].textContent.includes("-13.5") ||
         !echoes[2].textContent.includes("540 ms") || !echoes[2].textContent.includes("25%")) throw new Error("Cumulative pitch or gain mismatch.");
-    await checkDelayRigOutput(review, applied, metrics, 55, expected, 0.65);
+    await checkRigRepeats(review, applied, metrics, 55, expected);
+    if (live) {
+      rigSave.open = true;
+      const ids = updateRigSave();
+      rigSave.open = false;
+      if (ids.join() !== "55") throw new Error("Pitch Feedback Delay missing from Save rig.");
+      const preset = captureRigPreset("Descending repeats", ids);
+      enter(c[0], "6000");
+      enter(c[1], "0");
+      enter(c[3], "12");
+      const dry = waitForWorkletState("pitch-feedback-edit", 0);
+      enter(c[2], "0");
+      await dry;
+      stageBrowserPresetDocument(preset, "", true);
+      const result = await applyBrowserPresetSelection();
+      const start = result?.captureSampleCount;
+      if (!result?.accepted || !Number.isInteger(start) || start < 2048 || start % 256 ||
+          DEFAULT_PARAMETERS.pitchFeedbackDelay.join() !== expected || echoes[2].hidden ||
+          !echoes[2].textContent.includes("-13.5") || !echoes[2].textContent.includes("540 ms") ||
+          !echoes[2].textContent.includes("25%") || fields[3].value !== "-4.5")
+        throw new Error("Pitch Feedback Delay recall lost settings or echo preview.");
+      await checkFilterRecallAudio(review, start);
+      await waitForCapture(review.counts, start + 72000);
+      await waitForCapture(review.inputCounts, start + 72000);
+      metrics.recalledWetRms = [0, 1].map(channel => {
+        let energy = 0;
+        for (let i = start + 54000 + channel; i < start + 72000; i += 2)
+          energy += (review.samples[i] - 0.35 * review.dry[i]) ** 2;
+        return Math.sqrt(energy / 9000);
+      });
+      if (!metrics.recalledWetRms.every(rms => rms > 1e-5 && Number.isFinite(rms)))
+        throw new Error("Missing recalled pitch repeats.");
+      metrics.bypassError = await checkRigLiveBypass(review, 55);
+    }
     if (params.has("single")) enter(c[1], "0");
     if (params.has("up")) {
       enter(c[0], "6000");

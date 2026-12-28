@@ -4165,6 +4165,10 @@ browser/native comparisons; and `make windows-cross-build` compiled all 87
 MinGW targets. Listening and physical device checks remain manual. No Line 6 or
 Z.Vex algorithm, settings, or sound parity is claimed.
 
+## Pitch Feedback Delay preset recall (UI-14d66)
+
+Chrome at 48 kHz and 128 frames reported 2,795,728 bytes. Defaults averaged 24.74% over 194 callbacks. With 180 ms, 50% feedback, 65% mix and −4.5 semitones per repeat the mean was 23.04% over 376 callbacks. Both peaked at 75% with coarse browser timing. After recall the wet RMS measured 0.03041 per channel and bypass error was zero. The existing delay compensates for shifter latency when targeting repeat peaks. Native impulse timing and stereo scene transitions passed. These measurements exclude device latency.
+
 ## Grain Delay preset recall (UI-14d65)
 
 Chrome at 48 kHz and 128 frames reported 895,044 bytes. Default settings averaged 0.78% over 192 callbacks. At 180 ms, 35% feedback, 65% mix, 120 ms grains, four overlaps, −7.5 semitones and 30 ms spray, the mean was 0.90% over 376 callbacks. Both peaked at 37.5% with coarse browser timing. Recalled wet RMS was 0.02183 on each channel. Bypass error was zero. The unchanged delay adds no new buffering for preset support. Native stereo guitar playback matched the reference through delayed repeats at −7.5 and +24 semitones with no callback allocations or dropout in the tested switches. Device latency remains unmeasured.

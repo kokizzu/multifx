@@ -7,6 +7,7 @@
 #include "tabletfx/effects/grunt_boost.hpp"
 #include "tabletfx/effects/multiband_compressor.hpp"
 #include "tabletfx/effects.hpp"
+#include "tabletfx/effects/pitch_feedback_delay.hpp"
 #include "tabletfx/effects/grain_delay.hpp"
 #include "tabletfx/effects/note_generator.hpp"
 #include "tabletfx/effects/pitch_arpeggiator.hpp"
@@ -452,6 +453,19 @@ void test_drive_presets() {
         number("cutoff_hz", 317), tabletfx::HighPassFilter(48000, 2, 317));
     check_drive_preset(stage("stage.drive", "low-pass", false, {number("cutoff_hz", 12000)}),
         number("cutoff_hz", 1357), tabletfx::LowPassFilter(48000, 2, 1357));
+    const auto pitch_delay = stage("stage.drive", "pitch-feedback-delay", false, {
+        number("time_ms", 6000), number("feedback", 0.95), number("mix", 0.65),
+        number("pitch_semitones", -4.5),
+    });
+    // Run beyond the third echo before switching back to the bypassed six-second stage.
+    tabletfx::PitchFeedbackDelayParameters repeats{40, 0.95F, 0.65F, -4.5F};
+    check_drive_preset(pitch_delay, number("time_ms", 40),
+                       tabletfx::PitchFeedbackDelay(48000, 2, 6000, repeats), 0, 100);
+    // An accepted time must not silently clamp to the default two-second buffer.
+    repeats.time_ms = 6000;
+    check_drive_preset(pitch_delay, number("time_ms", 6000),
+                       tabletfx::PitchFeedbackDelay(48000, 2, 6000, repeats), 0, 2350);
+
     const auto grain = stage("stage.drive", "grain-delay", false, {
         number("time_ms", 20), number("feedback", 0.35), number("mix", 0.65),
         number("grain_size_ms", 120), number("overlap", 4), number("pitch_semitones", -7.5),

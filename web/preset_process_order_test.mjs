@@ -6,6 +6,18 @@ import {
   canApplyPresetProcessOrder, numericStageControls,
 } from "./preset_process_order.mjs";
 
+test("Pitch Feedback Delay preserves half steps and six-second echoes", () => {
+  const id = "pitch-feedback-delay";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 55);
+  const defaults = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS[id]).map(([k, v]) => [k, v.defaultValue]));
+  assert.deepEqual(numericStageControls({ [id]: defaults }).pitchFeedbackDelay, [350, 0.35, 0.25, 7]);
+  const values = { time_ms: 6000, feedback: 0.95, mix: 1, pitch_semitones: -4.5 };
+  assert.ok(validNumericStage(id, values));
+  for (const edit of [{ time_ms: 39 }, { time_ms: 6001 }, { feedback: 0.96 }, { mix: 0.255 },
+      { pitch_semitones: -12.5 }, { pitch_semitones: 0.25 }])
+    assert.ok(!validNumericStage(id, { ...values, ...edit }));
+});
+
 test("Grain Delay stores half-semitones and discrete overlap in DSP order", () => {
   const id = "grain-delay";
   assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 54);

@@ -1237,6 +1237,7 @@ bool is_numeric_stage(std::string_view id) {
            id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive" ||
            id == "three-band-parametric-eq" || id == "am-ring-mod" ||
            id == "auto-swell" ||
+           id == "pitch-feedback-delay" ||
            id == "grain-delay" ||
            id == "note-generator" ||
            id == "pitch-arpeggiator" ||
@@ -1288,6 +1289,13 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
         }
         return false;
     };
+    if (id == "pitch-feedback-delay") {
+        if (count != 4U || !control("time_ms", 40, 6000, 1) ||
+            !control("feedback", 0, 0.95, 0.01) || !control("mix", 0, 1, 0.01) ||
+            !control("pitch_semitones", -12, 12, 0.5))
+            return fail(error, "invalid pitch feedback delay controls");
+        return true;
+    }
     if (id == "grain-delay") {
         if (count != 7U ||
             !control("time_ms", 20, 2000, 1) ||

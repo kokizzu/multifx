@@ -2,6 +2,7 @@
 
 #include "tabletfx/audio/input_calibration_profile.hpp"
 #include "tabletfx/effects.hpp"
+#include "tabletfx/effects/pitch_feedback_delay.hpp"
 #include "tabletfx/effects/grain_delay.hpp"
 #include "tabletfx/effects/note_generator.hpp"
 #include "tabletfx/effects/pitch_arpeggiator.hpp"
@@ -1422,6 +1423,14 @@ struct PresetGraphRuntime::Impl final {
                     !parameter_value(stage, "level_db", 0, -24, 12, am.level_db, error))
                     return nullptr;
                 effect = std::make_unique<effects::AmRingMod>(sample_rate_hz, channels, am);
+            } else if (stage.effect_id == "pitch-feedback-delay") {
+                PitchFeedbackDelayParameters p;
+                if (!parameter_value(stage, "time_ms", 350, 40, 6000, p.time_ms, error) ||
+                    !parameter_value(stage, "feedback", 0.35, 0, 0.95, p.feedback, error) ||
+                    !parameter_value(stage, "mix", 0.25F, 0, 1, p.mix, error) ||
+                    !parameter_value(stage, "pitch_semitones", 7, -12, 12, p.pitch_semitones, error))
+                    return nullptr;
+                effect = std::make_unique<PitchFeedbackDelay>(sample_rate_hz, channels, 6000.0F, p);
             } else if (stage.effect_id == "grain-delay") {
                 GrainDelayParameters p;
                 float overlap;
