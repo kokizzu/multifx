@@ -6046,15 +6046,19 @@
         <p class="hint">The November 2026 Fractal Blocks Guide (pp. 65–66) describes four independent Chorus LFOs and excludes Quad Tape. It suggests 2–20 ms delay times for chorus; numeric ranges and defaults are unpublished. Project controls use 0.05–10 Hz and a 0–5 ms modulation span, with depth off by default.</p>
         </details>
       </div>
-      <div class="effect-parameter-group" aria-label="Prime BBD Delay project-authored controls">
-        <h3>Prime BBD Delay · project-authored</h3>
-        <p class="hint">A project-authored bucket-brigade-style delay control set. These controls and ranges do not claim HeadRush Prime firmware, algorithm, or sound parity.</p>
+      <div id="pbd-editor" class="effect-parameter-group" aria-label="Prime BBD Delay controls">
+        <h3>Prime BBD Delay</h3>
+        <p id="pbd-status" role="status">Classic · 75% direct · 10% feedback gain</p>
         <div class="gain-controls">
-          <label class="mix-control" for="prime-bbd-delay-mode"><span>Mode · project-authored choice</span><output for="prime-bbd-delay-mode">Classic</output><select id="prime-bbd-delay-mode"><option value="0" selected>Classic</option><option value="1">Mod</option></select></label>
-          <label class="mix-control" for="prime-bbd-delay-time-ms"><span>Delay time · project-authored range 1–2000 ms</span><output for="prime-bbd-delay-time-ms">350 ms</output><input id="prime-bbd-delay-time-ms" type="range" min="1" max="2000" step="1" value="350"></label>
-          <label class="mix-control" for="prime-bbd-delay-feedback"><span>Feedback · project-authored range 0–1</span><output for="prime-bbd-delay-feedback">35%</output><input id="prime-bbd-delay-feedback" type="range" min="0" max="1" step="0.01" value="0.35"></label>
-          <label class="mix-control" for="prime-bbd-delay-mix"><span>Wet mix · project-authored range 0–1</span><output for="prime-bbd-delay-mix">25%</output><input id="prime-bbd-delay-mix" type="range" min="0" max="1" step="0.01" value="0.25"></label>
+          <label class="mix-control" for="prime-bbd-delay-mode"><span>Mode</span><output hidden for="prime-bbd-delay-mode">Classic</output><select id="prime-bbd-delay-mode"><option value="0" selected>Classic</option><option value="1">Mod</option></select></label>
+          <label class="mix-control" for="prime-bbd-delay-time-ms"><span>Delay time</span><output for="prime-bbd-delay-time-ms">350 ms</output><input id="prime-bbd-delay-time-ms" type="range" min="1" max="2000" step="1" value="350"></label>
+          <label class="mix-control" for="prime-bbd-delay-feedback"><span>Feedback</span><output for="prime-bbd-delay-feedback">35%</output><input id="prime-bbd-delay-feedback" type="range" data-exact-scale="100" min="0" max="1" step="0.01" value="0.35"></label>
+          <label class="mix-control" for="prime-bbd-delay-mix"><span>Wet mix</span><output for="prime-bbd-delay-mix">25%</output><input id="prime-bbd-delay-mix" type="range" data-exact-scale="100" min="0" max="1" step="0.01" value="0.25"></label>
         </div>
+        <p class="hint">Mod keeps more direct signal at intermediate mixes and gives a wider feedback range. Set Wet mix to 0% for dry audio.</p>
+        <details><summary>Ranges and model notes</summary>
+          <p class="hint">Delay time spans 1–2000 ms. Feedback and Wet mix use 0–100%. The gain readout shows the target after smoothing. These curves are TabletFX choices, independent of the HeadRush Prime hardware.</p>
+        </details>
       </div>
       <div id="porta-editor" class="effect-parameter-group paged-editor" aria-label="PortaBox 424-inspired drive controls">
         <h3>Porta Preamp · 424 drive</h3>

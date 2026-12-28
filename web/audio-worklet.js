@@ -6162,6 +6162,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       }
     } else if (message.type === "prime-bbd-delay" && this.ready) {
       configurePrimeBbdDelay(this.module, this.chain, message.value);
+      if (this.captureControl) this.port.postMessage({
+        type: message.value[0] ? "pbd-mod-edit" : "pbd-edit",
+        value: message.value[3], settings: message.value, offset: this.captureOffset,
+      });
       if (typeof message.captureToken === "string") {
         this.port.postMessage({
           type: "prime-bbd-delay-applied",

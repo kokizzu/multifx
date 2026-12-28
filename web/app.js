@@ -16536,6 +16536,7 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="144"]') ? "#rrv-editor" :
     row?.querySelector('input[data-effect="145"]') ? "#bpp-editor" :
     row?.querySelector('input[data-effect="146"]') ? "#csh-editor" :
+    row?.querySelector('input[data-effect="147"]') ? "#pbd-editor" :
     row?.querySelector('input[data-effect="121"]') ? "#prm-editor" :
     row?.querySelector('input[data-effect="110"]') ? "#heel-editor" :
     row?.querySelector('input[data-effect="103"]') ? "#eq5-editor" :
@@ -20136,6 +20137,14 @@ function updatePrimeBbdDelay(captureToken = undefined) {
   const delayMs = Number(primeBbdDelayTimeMs.value);
   const feedback = Number(primeBbdDelayFeedback.value);
   const mix = Number(primeBbdDelayMix.value);
+  DEFAULT_PARAMETERS.primeBbdDelay = [mode, delayMs, feedback, mix];
+  // Match PrimeBbdDelay::prepare_controls. Knob percentages and gains differ.
+  const direct = mode === 0 ? 1 - mix : Math.sqrt(1 - mix * mix);
+  const loopGain = mode === 0 ? 0.82 * feedback * feedback : 0.95 * feedback;
+  const percent = gain => Math.round(gain * 1000) / 10 + "%";
+  document.querySelector("#pbd-status").textContent =
+    (mode === 0 ? "Classic" : "Mod") + " · " + percent(direct) + " direct · " +
+    percent(loopGain) + " feedback gain";
   primeBbdDelayMode.parentElement.querySelector("output").value =
     mode === 0 ? "Classic" : "Mod";
   primeBbdDelayTimeMs.parentElement.querySelector("output").value = `${delayMs} ms`;
@@ -20146,7 +20155,7 @@ function updatePrimeBbdDelay(captureToken = undefined) {
   if (workletNode) {
     const message = {
       type: "prime-bbd-delay",
-      value: [mode, delayMs, feedback, mix],
+      value: DEFAULT_PARAMETERS.primeBbdDelay,
     };
     if (typeof captureToken === "string") message.captureToken = captureToken;
     workletNode.port.postMessage(message);
@@ -20154,8 +20163,7 @@ function updatePrimeBbdDelay(captureToken = undefined) {
 }
 
 for (const control of primeBbdDelayControls) {
-  control.addEventListener("input", updatePrimeBbdDelay);
-  control.addEventListener("change", updatePrimeBbdDelay);
+  control.addEventListener(control === primeBbdDelayMode ? "change" : "input", updatePrimeBbdDelay);
 }
 updatePrimeBbdDelay();
 
@@ -87230,6 +87238,66 @@ async function runCshRigReview() {
   }
 }
 
+async function runPbdRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const [mode, time, feedback, mix] = primeBbdDelayControls;
+    const box = effectsList.querySelector('[data-category="delay"] input[data-effect="147"]');
+    const defaults = "0,350,0.35,0.25";
+    if (!box || box.checked || DEFAULT_PARAMETERS.primeBbdDelay.join() !== defaults)
+      throw new Error("Prime BBD defaults");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="147"]').click();
+    if (!rigEditor.contains(mode) || document.activeElement !== mode)
+      throw new Error("Missing inline Prime BBD Delay");
+    const review = await startIsolatedRigReview(box);
+    const { live, field, enter, params, dry, samples } = review;
+    const fields = [time, feedback, mix].map(field);
+    if (field(feedback).value !== "35" || field(mix).value !== "25" ||
+        rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+        [...fields, ...primeBbdDelayControls].some(input => input.offsetHeight < 44))
+      throw new Error("BBD editor layout or percent units");
+    const { metrics = {} } = await checkRigDryMix(review, 147, mix, "pbd-edit", defaults, 3);
+    const status = document.querySelector("#pbd-status");
+    enter(time, "125"); enter(feedback, "50"); enter(mix, "60");
+    if (status.textContent !== "Classic · 40% direct · 20.5% feedback gain")
+      throw new Error("Classic gain mapping");
+    const applied = live ? waitForWorkletState("pbd-mod-edit", 0.6) : null;
+    mode.value = "1";
+    mode.dispatchEvent(new Event("change", { bubbles: true }));
+    const expected = "1,125,0.5,0.6";
+    if (DEFAULT_PARAMETERS.primeBbdDelay.join() !== expected ||
+        status.textContent !== "Mod · 80% direct · 47.5% feedback gain")
+      throw new Error("Mod gain mapping");
+    await checkRigRepeats(review, applied, metrics, 147, expected);
+    if (live) {
+      // Remove the direct component. Each repeat must contain the delayed
+      // input plus the previous repeat scaled by the Mod feedback gain.
+      const { offset } = await applied;
+      const lag = 2 * 6000; // 125 ms at 48 kHz, interleaved stereo
+      let error = 0;
+      for (let i = offset + 48000; i < offset + 96000; i++) {
+        const previous = samples[i - lag] - 0.8 * dry[i - lag];
+        const predicted = 0.8 * dry[i] + 0.6 * dry[i - lag] + 0.475 * previous;
+        error = Math.max(error, Math.abs(samples[i] - predicted));
+      }
+      if (!(error < 1e-5)) throw new Error("BBD repeat error " + error);
+      metrics.repeatError = error;
+      metrics.bypass = await checkRigLiveBypass(review, 147);
+    } else if (params.has("classic")) {
+      mode.value = "0";
+      mode.dispatchEvent(new Event("change", { bubbles: true }));
+    } else if (params.has("dry")) enter(mix, "0");
+    else if (params.has("max")) { enter(time, "2000"); enter(feedback, "100"); enter(mix, "100"); }
+    await finishRigAudioReview(review, applied, expected, 147, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -93113,6 +93181,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-pbd") {
+  void runPbdRigReview();
 } else if (selftestMode === "rig-csh") {
   void runCshRigReview();
 } else if (selftestMode === "rig-bpp") {
