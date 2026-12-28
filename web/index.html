@@ -4419,18 +4419,30 @@
         <p class="hint">This project-authored effect captures incoming audio while bypassed, then replays it as a stepped sequence. The name is inspired by Line 6 Tesselator; this is not Line 6 DSP or a sound match. The ranges and defaults here are project choices. Delay times are additionally limited by the core's ring-buffer capacity; filter targets are additionally limited to 0.45× sample rate.</p>
         </details>
       </div>
-      <div class="effect-parameter-group" aria-label="Acoustic Simulator controls">
-        <h3>Acoustic Simulator · project-authored tone shaping</h3>
-        <p class="hint">HeadRush Prime's model catalog names Acoustic Sim and attributes it to BOSS AC-3 inspiration. These TabletFX controls and filters are project-authored; they do not reproduce Prime or AC-3 DSP, parameters, or sound. They shape magnetic-pickup guitar with fixed EQ profiles, not an acoustic-body model or IR.</p>
-        <div class="gain-controls">
-          <label class="mix-control" for="acoustic-simulator-character"><span>Character · project-authored EQ profile</span><select id="acoustic-simulator-character"><option value="0" selected>Natural</option><option value="1">Full Body</option><option value="2">Attack</option><option value="3">Piezo-like</option></select></label>
-          <label class="mix-control" for="acoustic-simulator-body-db"><span>Body · −12…+12 dB around 180 Hz</span><output for="acoustic-simulator-body-db">2.0 dB</output><input id="acoustic-simulator-body-db" type="range" min="-12" max="12" step="0.1" value="2"></label>
-          <label class="mix-control" for="acoustic-simulator-hollow-db"><span>Hollow · −12…+12 dB around 650 Hz</span><output for="acoustic-simulator-hollow-db">−3.0 dB</output><input id="acoustic-simulator-hollow-db" type="range" min="-12" max="12" step="0.1" value="-3"></label>
-          <label class="mix-control" for="acoustic-simulator-attack-db"><span>Attack · −12…+12 dB above 3.3 kHz</span><output for="acoustic-simulator-attack-db">2.0 dB</output><input id="acoustic-simulator-attack-db" type="range" min="-12" max="12" step="0.1" value="2"></label>
-          <label class="mix-control" for="acoustic-simulator-mix"><span>Mix · 0% is exact dry</span><output for="acoustic-simulator-mix">75%</output><input id="acoustic-simulator-mix" type="range" min="0" max="100" step="1" value="75"></label>
-          <label class="mix-control" for="acoustic-simulator-level-db"><span>Wet Level · project range −24…+12 dB</span><output for="acoustic-simulator-level-db">0.0 dB</output><input id="acoustic-simulator-level-db" type="range" min="-24" max="12" step="0.1" value="0"></label>
-          <label class="mix-control" for="acoustic-simulator-smoothing-ms"><span>Parameter smoothing · 0–1,000 ms</span><output for="acoustic-simulator-smoothing-ms">10 ms</output><input id="acoustic-simulator-smoothing-ms" type="range" min="0" max="1000" step="1" value="10"></label>
+      <div id="acs-editor" class="effect-parameter-group paged-editor" aria-label="Acoustic Simulator controls">
+        <h3>Acoustic Simulator</h3>
+        <p id="acs-status" role="status">Natural · 75% wet</p>
+        <div class="editor-pages" role="group" aria-label="Acoustic Simulator parameters">
+          <button type="button" aria-pressed="true" aria-controls="acs-tone">Tone</button>
+          <button type="button" aria-pressed="false" aria-controls="acs-out">Output</button>
         </div>
+        <div id="acs-tone" class="gain-controls">
+          <label class="mix-control" for="acoustic-simulator-character"><span>Character</span><select id="acoustic-simulator-character"><option value="0" selected>Natural</option><option value="1">Full Body</option><option value="2">Attack</option><option value="3">Piezo-like</option></select></label>
+          <label class="mix-control" for="acoustic-simulator-body-db"><span>Body</span><output for="acoustic-simulator-body-db">2.0 dB</output><input id="acoustic-simulator-body-db" type="range" min="-12" max="12" step="0.1" value="2"></label>
+          <label class="mix-control" for="acoustic-simulator-hollow-db"><span>Hollow</span><output for="acoustic-simulator-hollow-db">−3.0 dB</output><input id="acoustic-simulator-hollow-db" type="range" min="-12" max="12" step="0.1" value="-3"></label>
+          <label class="mix-control" for="acoustic-simulator-attack-db"><span>Attack</span><output for="acoustic-simulator-attack-db">2.0 dB</output><input id="acoustic-simulator-attack-db" type="range" min="-12" max="12" step="0.1" value="2"></label>
+          <p class="hint">EQ after character offsets (±12 dB limit)<br><strong id="acs-targets" role="status">Body +2 · Hollow -3 · Attack +2 dB</strong></p>
+        </div>
+        <div id="acs-out" class="gain-controls" hidden>
+          <label class="mix-control" for="acoustic-simulator-mix"><span>Mix</span><output for="acoustic-simulator-mix">75%</output><input id="acoustic-simulator-mix" type="range" min="0" max="100" step="1" value="75"></label>
+          <label class="mix-control" for="acoustic-simulator-level-db"><span>Wet Level</span><output for="acoustic-simulator-level-db">0.0 dB</output><input id="acoustic-simulator-level-db" type="range" min="-24" max="12" step="0.1" value="0"></label>
+          <label class="mix-control" for="acoustic-simulator-smoothing-ms"><span>Smoothing</span><output for="acoustic-simulator-smoothing-ms">10 ms</output><input id="acoustic-simulator-smoothing-ms" type="range" min="0" max="1000" step="1" value="10"></label>
+          <p class="hint">Wet Level changes only the processed sound. Smoothing sets how quickly edits take effect.</p>
+        </div>
+        <details><summary>EQ and model notes</summary>
+          <p class="hint">Body shapes 180 Hz, Hollow shapes 650 Hz and Attack uses a high shelf at 3.3 kHz.</p>
+        <p class="hint">HeadRush Prime's model catalog names Acoustic Sim and attributes it to BOSS AC-3 inspiration. These TabletFX controls and filters are project-authored; they do not reproduce Prime or AC-3 DSP, parameters, or sound. They shape magnetic-pickup guitar with fixed EQ profiles, not an acoustic-body model or IR.</p>
+        </details>
       </div>
       <div class="effect-parameter-group" aria-label="PortaBox 424 controls">
         <h3>PortaBox 424 Inspired · project-authored two-stage distortion</h3>

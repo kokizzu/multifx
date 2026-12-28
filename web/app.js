@@ -3525,6 +3525,8 @@ const acousticSimulatorControls = {
   levelDb: document.querySelector("#acoustic-simulator-level-db"),
   smoothingMs: document.querySelector("#acoustic-simulator-smoothing-ms"),
 };
+// Body, hollow and attack offsets from character_offsets in acoustic_simulator.cpp.
+const acousticOffsets = [[0, 0, 0], [3, -1, 1], [-2, -1, 4], [-3, 1, 3]];
 function updateAcousticSimulator() {
   const c = acousticSimulatorControls;
   const values = [
@@ -3533,6 +3535,16 @@ function updateAcousticSimulator() {
     Number(c.mix.value) / 100, Number(c.levelDb.value),
     Number(c.smoothingMs.value),
   ];
+  DEFAULT_PARAMETERS.acousticSimulator = values;
+  const [body, hollow, attack] = acousticOffsets[values[0]].map((offset, index) => {
+    const gain = Number(Math.max(-12, Math.min(12, values[index + 1] + offset)).toFixed(1));
+    return gain > 0 ? "+" + gain : String(gain);
+  });
+  document.querySelector("#acs-targets").textContent =
+    `Body ${body} · Hollow ${hollow} · Attack ${attack} dB`;
+  const blend = values[4] === 0 ? "Dry only" : c.mix.value + "% wet";
+  document.querySelector("#acs-status").textContent =
+    c.character.selectedOptions[0].textContent + " · " + blend;
   const labels = [
     [c.bodyDb, `${Number(c.bodyDb.value).toFixed(1)} dB`],
     [c.hollowDb, `${Number(c.hollowDb.value).toFixed(1)} dB`],
@@ -16533,6 +16545,7 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="138"]') ? "#cex-editor" :
     row?.querySelector('input[data-effect="139"]') ? "#ccx-editor" :
     row?.querySelector('input[data-effect="140"]') ? "#tes-editor" :
+    row?.querySelector('input[data-effect="141"]') ? "#acs-editor" :
     row?.querySelector('input[data-effect="121"]') ? "#prm-editor" :
     row?.querySelector('input[data-effect="110"]') ? "#heel-editor" :
     row?.querySelector('input[data-effect="103"]') ? "#eq5-editor" :
@@ -17014,6 +17027,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 138) showSlicerPage(document.querySelector("#cex-editor .editor-pages button"));
   if (effectIndex === 139) showSlicerPage(document.querySelector("#ccx-editor .editor-pages button"));
   if (effectIndex === 140) showSlicerPage(document.querySelector("#tes-editor .editor-pages button"));
+  if (effectIndex === 141) showSlicerPage(document.querySelector("#acs-editor .editor-pages button"));
   if (effectIndex === 131) showSlicerPage(document.querySelector("#tlp-editor .editor-pages button"));
   if (effectIndex === 127) showSlicerPage(document.querySelector("#drm-editor .editor-pages button"));
   if (effectIndex === 100) showSlicerPage(document.querySelector("#cir-editor .editor-pages button"));
@@ -86860,6 +86874,75 @@ async function runTesRigReview() {
   }
 }
 
+async function runAcsRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const c = acousticSimulatorControls;
+    const box = effectsList.querySelector('[data-category="instrument-simulation"] input[data-effect="141"]');
+    if (!box || box.checked || DEFAULT_PARAMETERS.acousticSimulator.join() !== "0,2,-3,2,0.75,0,10")
+      throw new Error("Acoustic Simulator defaults");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="141"]').click();
+    if (!rigEditor.contains(c.character) || document.activeElement !== c.character)
+      throw new Error("Missing inline Acoustic Simulator");
+    const review = await startIsolatedRigReview(box);
+    const { live, field, enter, params } = review;
+    const fields = Object.values(c).filter(control => control.type === "range").map(field);
+    const page = name => {
+      const id = "acs-" + name;
+      rigEditor.querySelector('[aria-controls="' + id + '"]').click();
+      const panel = document.getElementById(id);
+      if (panel.hidden || rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+          [...panel.querySelectorAll("input, select")].some(input => input.offsetHeight < 44))
+        throw new Error("Acoustic layout " + name);
+    };
+    const profile = (value, expected) => {
+      c.character.value = value;
+      c.character.dispatchEvent(new Event("change", { bubbles: true }));
+      if (document.querySelector("#acs-targets").textContent !== expected)
+        throw new Error("Wrong EQ targets for " + value);
+    };
+    page("tone");
+    profile("1", "Body +5 · Hollow -4 · Attack +3 dB");
+    profile("3", "Body -1 · Hollow -2 · Attack +5 dB");
+    profile("2", "Body 0 · Hollow -4 · Attack +6 dB");
+    enter(c.bodyDb, "3.5"); enter(c.hollowDb, "-12"); enter(c.attackDb, "10");
+    profile("2", "Body +1.5 · Hollow -12 · Attack +12 dB");
+    page("out");
+    enter(c.levelDb, "-3"); enter(c.smoothingMs, "20");
+    const dryAck = live ? waitForWorkletState("acs-edit", 0) : null;
+    enter(c.mix, "0");
+    if (!document.querySelector("#acs-status").textContent.includes("Dry only"))
+      throw new Error("Missing dry state");
+    if (live) {
+      const { offset } = await dryAck;
+      await waitForCapture(review.counts, offset + 8192);
+      await waitForCapture(review.inputCounts, offset + 8192);
+      for (let i = offset + 2048; i < offset + 8192; i++)
+        if (review.samples[i] !== review.dry[i]) throw new Error("Mix leaked wet signal");
+    }
+    const applied = live ? waitForWorkletState("acs-edit", 0.65) : null;
+    enter(c.mix, "65");
+    const expected = "2,3.5,-12,10,0.65,-3,20";
+    if (DEFAULT_PARAMETERS.acousticSimulator.join() !== expected) throw new Error("Acoustic mapping");
+    const metrics = {};
+    await checkRigRepeats(review, applied, metrics, 141, expected);
+    if (live) Object.assign(metrics, { bytes: effectMemory[141], bypass: await checkRigLiveBypass(review, 141) });
+    else if (params.has("tone")) page("tone");
+    else if (params.has("dry")) enter(c.mix, "0");
+    else if (params.has("wet")) enter(c.mix, "100");
+    else if (params.has("piezo")) {
+      page("tone"); profile("3", "Body +0.5 · Hollow -11 · Attack +12 dB");
+    }
+    await finishRigAudioReview(review, applied, expected, 141, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -92743,6 +92826,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-acs") {
+  void runAcsRigReview();
 } else if (selftestMode === "rig-tes") {
   void runTesRigReview();
 } else if (selftestMode === "rig-ccx") {
