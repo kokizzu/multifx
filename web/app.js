@@ -13581,6 +13581,9 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
 
 let browserPresetDocument = null;
 let browserPresetResetBaseline = null;
+// Save-as creates a separate record. Reset and replacement still protect the
+// loaded copy, even when its current state is backed by a local record.
+let browserPresetLastSave = null;
 let browserPresetStructuralDirty = false;
 const BROWSER_PRESET_HISTORY_MAX_ENTRIES = 12;
 const BROWSER_PRESET_HISTORY_MAX_BYTES = 4 * 1024 * 1024;
@@ -13739,6 +13742,37 @@ function browserPresetCopyHasChanges() {
   ));
 }
 
+function currentPresetDraftText() {
+  // A comparison or background save must not commit transient slider values.
+  const prior = browserPresetEditSnapshots.get(browserPresetAppliedSceneId);
+  try {
+    saveCurrentBrowserPresetEdits();
+    return JSON.stringify(buildEditedBrowserPresetDocument());
+  } finally {
+    if (prior) browserPresetEditSnapshots.set(browserPresetAppliedSceneId, prior);
+    else browserPresetEditSnapshots.delete(browserPresetAppliedSceneId);
+  }
+}
+
+function matchesLocalPresetSave() {
+  if (!browserPresetLastSave) return false;
+  try {
+    return currentPresetDraftText() === browserPresetLastSave.text;
+  } catch {
+    return false;
+  }
+}
+
+function showPresetSaveFeedback(newer) {
+  const feedback = document.getElementById("preset-save-feedback");
+  feedback.hidden = !browserPresetLastSave;
+  if (browserPresetLastSave) {
+    feedback.dataset.warning = String(newer);
+    setLocalizedStatus(feedback, appLocaleCatalog,
+      newer ? "preset.local.newer" : "preset.local.saved", { name: browserPresetLastSave.name });
+  }
+}
+
 function updateBrowserPresetEditState() {
   if (!browserPresetEditState || !browserPresetResetButton) return;
   const key = !browserPresetDocument
@@ -13747,12 +13781,12 @@ function updateBrowserPresetEditState() {
       ? "preset.reset.dirty"
       : "preset.reset.clean";
   browserPresetResetButton.disabled = key !== "preset.reset.dirty";
-  browserPresetEditState.dataset.dirty = String(
-    key === "preset.reset.dirty",
-  );
-  const displayKey = key === "preset.reset.dirty" &&
-      browserPresetHistoryLimitReached
-    ? "preset.history.limit" : key;
+  const saved = key === "preset.reset.dirty" && matchesLocalPresetSave();
+  browserPresetEditState.dataset.dirty = String(key === "preset.reset.dirty" && !saved);
+  showPresetSaveFeedback(key === "preset.reset.dirty" && !saved);
+  const displayKey = saved ? "preset.reset.saved"
+    : key === "preset.reset.dirty" && browserPresetHistoryLimitReached
+      ? "preset.history.limit" : key;
   browserPresetEditState.dataset.localeKey = displayKey;
   browserPresetEditState.textContent = appLocaleCatalog.get(displayKey);
   updateBrowserPresetHistoryButtons();
@@ -14321,6 +14355,7 @@ function stageBrowserPresetDocument(
   }
   browserPresetDocument = documentValue;
   if (recordResetBaseline) {
+    browserPresetLastSave = null;
     browserPresetResetBaseline = structuredClone(documentValue);
     browserPresetStructuralDirty = false;
   } else if (browserPresetResetBaseline) {
@@ -14547,10 +14582,24 @@ window.addEventListener("multifx-browser-preset-capture-request", (event) => {
     saveCurrentBrowserPresetEdits();
     detail.preset = buildEditedBrowserPresetDocument();
     detail.captured = true;
+    const baseline = browserPresetResetBaseline;
+    const captured = detail.preset;
+    detail.onSaved = (id, name) => {
+      if (baseline !== browserPresetResetBaseline) return;
+      browserPresetLastSave = { id, name, text: JSON.stringify(captured) };
+      updateBrowserPresetEditState();
+    };
   } catch (error) {
     detail.error = error instanceof Error
       ? `Preset edit snapshot failed validation: ${error.message}`
       : "Preset edit snapshot failed validation; no copy was saved.";
+  }
+});
+
+window.addEventListener("multifx-browser-preset-deleted", event => {
+  if (browserPresetLastSave && event.detail === browserPresetLastSave.id) {
+    browserPresetLastSave = null;
+    updateBrowserPresetEditState();
   }
 });
 
@@ -14965,7 +15014,7 @@ browserPresetFile.addEventListener("change", event => {
 // Keep one bounded, tab-local interruption copy. Never apply it on startup.
 function initializePresetRecovery() {
   const mode = new URLSearchParams(location.search).get("selftest");
-  if (mode && mode !== "rig-recovery") return;
+  if (mode && mode !== "rig-recovery" && mode !== "rig-saved") return;
   const key = mode ? "multifx.test.draft" : "multifx.preset.draft.v1";
   const panel = document.getElementById("preset-recovery");
   const recover = document.getElementById("preset-recover");
@@ -14991,18 +15040,9 @@ function initializePresetRecovery() {
   const save = () => {
     if (pending || !browserPresetDocument || !browserPresetResetBaseline) return;
     try {
-      // A background save must not commit temporary slider values to edit history.
-      const prior = browserPresetEditSnapshots.get(browserPresetAppliedSceneId);
-      let draft;
-      try {
-        saveCurrentBrowserPresetEdits();
-        draft = JSON.stringify(buildEditedBrowserPresetDocument());
-      } finally {
-        if (prior) browserPresetEditSnapshots.set(browserPresetAppliedSceneId, prior);
-        else browserPresetEditSnapshots.delete(browserPresetAppliedSceneId);
-      }
+      const draft = currentPresetDraftText();
       const original = JSON.stringify(browserPresetResetBaseline);
-      if (draft === original) {
+      if (draft === original || draft === browserPresetLastSave?.text) {
         if (owned) clear();
         return;
       }
@@ -88853,6 +88893,87 @@ async function runRecoveryRigReview() {
   }
 }
 
+async function runSavedRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    initializePresetRecovery();
+    await (await import("./preset_library.js")).presetLibraryReady;
+    const preset = rigOrderReviewPreset();
+    stageBrowserPresetDocument(preset, "", true);
+    await applyBrowserPresetSelection();
+    const save = document.getElementById("preset-library-save");
+    const records = document.getElementById("preset-library-select");
+    const gain = value => {
+      cleanBoost.value = String(value);
+      cleanBoost.dispatchEvent(new Event("input", { bubbles: true }));
+      cleanBoost.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const saveCopy = async (name, during) => {
+      const previous = records.value;
+      document.getElementById("preset-library-name").value = name;
+      save.click();
+      during?.();
+      const deadline = performance.now() + 3000;
+      while (save.disabled && performance.now() < deadline)
+        await new Promise(resolve => setTimeout(resolve, 15));
+      if (!records.value || previous === records.value) throw new Error("Missing saved record");
+    };
+    const draft = () => {
+      window.dispatchEvent(new Event("pagehide"));
+      return JSON.parse(sessionStorage.getItem("multifx.test.draft"));
+    };
+    document.getElementById("rig-advanced-settings").open = true;
+    gain(8);
+    await saveCopy("Boost 8");
+    if (browserPresetEditState.dataset.dirty !== "false" ||
+        browserPresetEditState.dataset.localeKey !== "preset.reset.saved" ||
+        browserPresetResetButton.disabled || draft())
+      throw new Error("Saved copy still shown as unsaved or offered for recovery");
+    const feedback = document.getElementById("preset-save-feedback");
+    if (!feedback?.textContent.includes("Boost 8") ||
+        feedback.getBoundingClientRect().top - save.getBoundingClientRect().bottom > 32)
+      throw new Error("Missing nearby save feedback");
+    const library = save.closest("section");
+    if (library.scrollWidth > library.clientWidth + 1 ||
+        [...library.querySelectorAll("button")].some(button =>
+          button.scrollHeight > button.clientHeight + 1 || button.scrollWidth > button.clientWidth + 1))
+      throw new Error("Clipped preset library controls");
+    if (new URLSearchParams(location.search).has("review")) {
+      gain(10);
+      document.getElementById("preset-library-name").value = "";
+      save.click();
+      if (feedback.dataset.warning !== "true" || !feedback.textContent.includes("name") ||
+          browserPresetEditState.dataset.dirty !== "true" || records.options.length !== 2)
+        throw new Error("Invalid name lost unsaved state or missing save error");
+      await saveCopy("Boost 10", () => gain(11));
+      if (browserPresetEditState.dataset.dirty !== "true" ||
+          JSON.parse(draft().draft).stages[1].parameters[0].value !== 11)
+        throw new Error("Save completion erased newer edit");
+      if (!feedback.textContent.includes("Boost 10") || !feedback.textContent.includes("newer"))
+        throw new Error("Missing newer edit warning");
+      await saveCopy("Boost 11");
+      if (draft() || browserPresetEditState.dataset.dirty !== "false")
+        throw new Error("Saved draft remained in recovery");
+      browserPresetResetButton.click();
+      if (browserPresetDocument.stages[1].parameters[0].value !== 12 ||
+          Number(cleanBoost.value) !== 11 || records.options.length !== 4)
+        throw new Error("Save changed Reset, audio controls or saved records");
+      browserPresetUndoButton.click();
+      if (browserPresetEditState.dataset.localeKey !== "preset.reset.saved" || draft())
+        throw new Error("Undo forgot save");
+      window.dispatchEvent(new CustomEvent("multifx-browser-preset-deleted", { detail: records.value }));
+      if (browserPresetEditState.dataset.dirty !== "true" || !draft() || !feedback.hidden)
+        throw new Error("Removed record still credited as saved");
+    }
+    testResult.textContent = JSON.stringify({ saved: records.options.length - 1 });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -94742,6 +94863,8 @@ if (selftestMode === "practice-position") {
   void runDragRigReview();
 } else if (selftestMode === "rig-move") {
   void runMoveRigReview();
+} else if (selftestMode === "rig-saved") {
+  void runSavedRigReview();
 } else if (selftestMode === "rig-recovery") {
   void runRecoveryRigReview();
 } else if (selftestMode === "rig-export") {

@@ -1772,14 +1772,24 @@ export async function initializePresetLibrary() {
     }
   });
 
+  const saveFeedback = document.getElementById("preset-save-feedback");
+  const saveError = message => {
+    status.textContent = message;
+    if (!saveFeedback) return;
+    saveFeedback.hidden = false;
+    saveFeedback.dataset.warning = "true";
+    delete saveFeedback.dataset.localeMessageKey;
+    delete saveFeedback.dataset.localeMessageValues;
+    saveFeedback.textContent = message;
+  };
   saveButton.addEventListener("click", async () => {
     if (!loadedPreset) {
-      status.textContent = "Load and validate a supported preset before saving.";
+      saveError("Load and validate a supported preset before saving.");
       return;
     }
     const name = nameInput.value.trim();
     if (!validLocalName(name)) {
-      status.textContent = "Use a local preset name of 1 to 80 characters without control characters.";
+      saveError("Use a local preset name of 1 to 80 characters without control characters.");
       return;
     }
     saveButton.disabled = true;
@@ -1830,6 +1840,7 @@ export async function initializePresetLibrary() {
         throw new Error("Preset data exceeds the 1 MiB local library limit.");
       }
       await addRecord(database, record, namAssetPayloads);
+      capture.onSaved?.(record.id, name);
       await renderRecords();
       await renderNamLibrary();
       presetSelect.value = record.id;
@@ -1839,9 +1850,9 @@ export async function initializePresetLibrary() {
         ? "Preset and separate local NAM attachment saved in this browser only."
         : "Preset saved in this browser only.";
     } catch (error) {
-      status.textContent = error instanceof Error
+      saveError(error instanceof Error
         ? error.message
-        : "Could not save this preset in the browser.";
+        : "Could not save this preset in the browser.");
     } finally {
       saveButton.disabled = !loadedPreset || !storageReady;
     }
@@ -1988,6 +1999,7 @@ export async function initializePresetLibrary() {
     deleteButton.disabled = true;
     try {
       await removeRecord(database, record.id);
+      window.dispatchEvent(new CustomEvent("multifx-browser-preset-deleted", { detail: record.id }));
       await renderRecords();
       status.textContent = "Preset removed from this browser; active audio is unchanged.";
     } catch (error) {
