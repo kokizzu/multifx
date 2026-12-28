@@ -19,6 +19,7 @@
 #include "tabletfx/effects/flanger.hpp"
 #include "tabletfx/effects/phaser.hpp"
 #include "tabletfx/effects/tremolo.hpp"
+#include "tabletfx/effects/pedal_compressor.hpp"
 #include "tabletfx/effects/optical_compressor.hpp"
 #include "tabletfx/effects/fet_compressor.hpp"
 #include "tabletfx/effects/vibrato.hpp"
@@ -1183,7 +1184,8 @@ struct PresetGraphRuntime::Impl final {
                                      0.0, 1.0, parameters.mix, error)) return nullptr;
                 effect = std::make_unique<tabletfx::RoundFuzz>(
                     sample_rate_hz, parameters);
-            } else if (stage.effect_id == "optical-compressor" || stage.effect_id == "fet-compressor") {
+            } else if (stage.effect_id == "pedal-compressor" || stage.effect_id == "optical-compressor" ||
+                       stage.effect_id == "fet-compressor") {
                 float external;
                 if (!parameter_value(stage, "external_right", 0, 0, 1, external, error)) return nullptr;
                 const bool keyed = external != 0 && stage.enabled;
@@ -1192,6 +1194,12 @@ struct PresetGraphRuntime::Impl final {
                     return nullptr;
                 }
                 if (keyed && graph->right_key.empty()) graph->right_key.resize(max_block_frames);
+                const auto install = [&]<class Compressor>(auto p) {
+                    if (keyed)
+                        effect = std::make_unique<KeyedCompressor<Compressor>>(sample_rate_hz, p, graph->right_key.data());
+                    else
+                        effect = std::make_unique<Compressor>(sample_rate_hz, p);
+                };
                 const auto configure = [&]<class Compressor>(auto p) {
                     if (!parameter_value(stage, "threshold_db", p.threshold_db, -60, 0, p.threshold_db, error) ||
                         !parameter_value(stage, "ratio", p.ratio, 1, 20, p.ratio, error) ||
@@ -1200,13 +1208,18 @@ struct PresetGraphRuntime::Impl final {
                         !parameter_value(stage, "release_ms", p.release_ms, 5, 2000, p.release_ms, error) ||
                         !parameter_value(stage, "makeup_db", p.makeup_db, -12, 18, p.makeup_db, error))
                         return false;
-                    if (keyed)
-                        effect = std::make_unique<KeyedCompressor<Compressor>>(sample_rate_hz, p, graph->right_key.data());
-                    else
-                        effect = std::make_unique<Compressor>(sample_rate_hz, p);
+                    install.operator()<Compressor>(p);
                     return true;
                 };
-                if (stage.effect_id == "optical-compressor") {
+                if (stage.effect_id == "pedal-compressor") {
+                    PedalCompressorParameters p;
+                    if (!parameter_value(stage, "sensitivity", 0.45, 0, 1, p.sensitivity, error) ||
+                        !parameter_value(stage, "sustain", 0.45, 0, 1, p.sustain, error) ||
+                        !parameter_value(stage, "attack", 0.25, 0, 1, p.attack, error) ||
+                        !parameter_value(stage, "level_db", 0, -12, 12, p.level_db, error))
+                        return nullptr;
+                    install.operator()<PedalCompressor>(p);
+                } else if (stage.effect_id == "optical-compressor") {
                     OpticalCompressorParameters p;
                     if (!parameter_value(stage, "program_release_ms", 600, 5, 5000, p.program_release_ms, error) ||
                         !parameter_value(stage, "rms_window_ms", 10, 1, 100, p.rms_window_ms, error) ||

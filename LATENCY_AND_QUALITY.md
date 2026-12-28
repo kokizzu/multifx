@@ -4165,6 +4165,16 @@ browser/native comparisons; and `make windows-cross-build` compiled all 87
 MinGW targets. Listening and physical device checks remain manual. No Line 6 or
 Z.Vex algorithm, settings, or sound parity is claimed.
 
+## Pedal compressor preset recall
+
+The live stereo DI test changed 45/45/25% and 0 dB to 42/60/35% and −2.5 dB.
+It recalled Block input → External right → Block input without replacing
+the playback source or worklet. Each window contained 40 finite, non-silent
+128-frame blocks. The two channels converged only for External right.
+Native graph processing passed the allocation check. The earlier isolated
+Linux p95 of 0.1189% and 72-byte effect size exclude preset switching and
+routing. These checks do not measure end-to-end latency or prove click-free playback.
+
 ## Optical and FET preset recall
 
 The Chrome tests attenuated the left channel of the dual-mono DI by 20 dB in memory. Each compressor switched from block input to external right and back. Each of three recalls retained the source and worklet with 40 finite, nonzero blocks. The output channels matched only when the right input keyed compression. Native tests compared both detectors to standalone processing, rejected active external keys on mono and observed zero callback allocations. Active external detection adds one shared float per prepared frame (512 B at 128 frames) plus wrapper and vector metadata, with no delay line. The earlier isolated Linux 48 kHz stereo baseline measured 0.1545% p95 for Optical and 0.1043% for FET. Those readings exclude external routing and switching.

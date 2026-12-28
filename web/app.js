@@ -13684,7 +13684,7 @@ function browserPresetEditableSnapshot(includeLiveControllers = false) {
         : key === "drive" ? [DEFAULT_PARAMETERS.drive] : DEFAULT_PARAMETERS[key];
       const settings = Object.fromEntries(Object.keys(NUMERIC_SCHEMAS[id]).map((k, i) => [k, values[i]]));
       if (id === "tremolo") settings.division_index = TREMOLO_BEATS.indexOf(values[5]);
-      if (id === "optical-compressor" || id === "fet-compressor")
+      if (id === "pedal-compressor" || id === "optical-compressor" || id === "fet-compressor")
         settings.external_right = DEFAULT_PARAMETERS[key + "SidechainSource"];
       return [id, settings];
     })),
@@ -14805,6 +14805,16 @@ function commitBrowserPresetState(state) {
     });
     update(false);
   }
+  if (numeric.pedalCompressor) {
+    pedalCompRanges.forEach((input, i) => {
+      input.value = String(numeric.pedalCompressor[i] * (i === 3 ? 1 : 100));
+      updatePedalCompressorRange(input, i, false);
+      const field = activeRigExactValueControls.get(input);
+      if (field) syncActiveRigExactValueEditor(input, field);
+    });
+    pedalCompressorSidechainSourceControl.value = String(numeric.pedalCompressor[4]);
+    updatePedalCompressorSidechainSource(false);
+  }
   for (const [values, controls, detector, update, updateDetector] of [
     [numeric.opticalCompressor, opticalCompressorControls, opticalCompressorSidechainSourceControl,
       updateOpticalCompressor, updateOpticalCompressorSidechainSource],
@@ -14978,7 +14988,7 @@ async function applyBrowserPresetSelection() {
       : "Preset not applied.");
     return null;
   }
-  if (preparedChannels !== 2 && ["optical-compressor", "fet-compressor"].some(
+  if (preparedChannels !== 2 && ["pedal-compressor", "optical-compressor", "fet-compressor"].some(
     id => state.stageParameters[id]?.external_right === 1)) {
     setBrowserPresetStatus("Load stereo audio before applying a compressor with External right detection.");
     return null;
@@ -29885,24 +29895,25 @@ function updateCompressorSidechainSource() {
   }
 }
 
-for (const [index, control] of pedalCompRanges.entries()) {
-  const output = control.closest("label").querySelector("output");
-  control.addEventListener("input", () => {
-    const level = index === 3;
-    output.value = control.value + (level ? " dB" : "%");
-    DEFAULT_PARAMETERS.pedalCompressor[index] = Number(control.value) / (level ? 1 : 100);
-    workletNode?.port.postMessage({ type: "pedal-compressor", value: DEFAULT_PARAMETERS.pedalCompressor });
-  });
+function updatePedalCompressorRange(control, index, post = true) {
+  const level = index === 3;
+  control.closest("label").querySelector("output").value = control.value + (level ? " dB" : "%");
+  DEFAULT_PARAMETERS.pedalCompressor[index] = Number(control.value) / (level ? 1 : 100);
+  if (post) workletNode?.port.postMessage({ type: "pedal-compressor", value: DEFAULT_PARAMETERS.pedalCompressor });
 }
 
-function updatePedalCompressorSidechainSource() {
+for (const [index, control] of pedalCompRanges.entries()) {
+  control.addEventListener("input", () => updatePedalCompressorRange(control, index));
+}
+
+function updatePedalCompressorSidechainSource(post = true) {
   const source = Number(pedalCompressorSidechainSourceControl.value);
   const externalOption = pedalCompressorSidechainSourceControl.querySelector('option[value="1"]');
   if (externalOption) externalOption.disabled = preparedChannels !== 2;
   const selectedSource = source === 1 && preparedChannels === 2 ? 1 : 0;
   pedalCompressorSidechainSourceControl.value = String(selectedSource);
   DEFAULT_PARAMETERS.pedalCompressorSidechainSource = selectedSource;
-  if (workletNode) {
+  if (post && workletNode) {
     workletNode.port.postMessage({
       type: "pedal-compressor-sidechain-source",
       value: selectedSource,
@@ -95898,6 +95909,66 @@ async function runAutoSwellRigReview() {
   }
 }
 
+function startCompressorReview(checkbox) {
+  return startIsolatedRigReview(checkbox, audio => {
+    // The DI is dual mono. Attenuate the left program in the test buffer
+    // so the right detector is distinguishable from the program.
+    const left = audio.getChannelData(0);
+    for (let i = 0; i < left.length; i++) left[i] *= 0.1;
+  });
+}
+
+async function checkCompressorRecall(review, id, detector, ranges, fields) {
+  const { counts, samples, source, node, dry, inputCounts } = review;
+  const values = () => fields.map(field => field.value).join();
+  const expected = values();
+  rigSave.open = true;
+  const ids = updateRigSave();
+  if (ids.join() !== String(id)) throw new Error("Compressor missing from Save rig");
+  const internal = captureRigPreset("Block input", ids);
+  detector.value = "1";
+  detector.dispatchEvent(new Event("change", { bubbles: true }));
+  const external = captureRigPreset("External right", ids);
+  rigSave.open = false;
+  stageBrowserPresetDocument(external, "", true);
+  const previousChannels = preparedChannels;
+  try {
+    preparedChannels = 1;
+    if (await applyBrowserPresetSelection() ||
+        !browserPresetStatus.value.includes("Load stereo audio") || detector.value !== "1")
+      throw new Error("External right was silently changed on mono recall");
+  } finally {
+    preparedChannels = previousChannels;
+  }
+  ranges[0].value = id === 5 ? "10" : "-10";
+  ranges[0].dispatchEvent(new Event("input", { bubbles: true }));
+  for (const preset of [internal, external, internal]) {
+    const keyed = preset === external;
+    stageBrowserPresetDocument(preset, "", true);
+    const result = await applyBrowserPresetSelection();
+    const start = result?.captureSampleCount;
+    if (!result?.accepted || !Number.isInteger(start) || start < 2048 || start % 256 ||
+        values() !== expected || detector.value !== (keyed ? "1" : "0"))
+      throw new Error("Compressor recall lost controls");
+    await waitForCapture(counts, start + 8192);
+    await waitForCapture(inputCounts, start + 8192);
+    let difference = 0, inputDifference = 0;
+    for (let block = start - 2048; block < start + 8192; block += 256) {
+      let energy = 0;
+      for (let i = block; i < block + 256; i += 2) {
+        energy += samples[i] ** 2 + samples[i + 1] ** 2;
+        if (block < start + 4096) continue;
+        inputDifference += Math.abs(dry[i] - dry[i + 1]);
+        difference += Math.abs(samples[i] - samples[i + 1]);
+      }
+      if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Compressor recall gap");
+    }
+    if (activeSource !== source || workletNode !== node || !(inputDifference > 0.001) ||
+        (keyed ? difference > 1e-5 : difference < 0.001))
+      throw new Error("Wrong detector routing " + [keyed, difference, inputDifference]);
+  }
+}
+
 async function runCompressorRigReview(fet) {
   testResult.hidden = false;
   try {
@@ -95917,12 +95988,8 @@ async function runCompressorRigReview(fet) {
     const values = () => fields.map(field => field.value).join();
     if (values() !== defaults || detector.value !== "0" ||
         !detector.options[1].disabled) throw new Error("Compressor defaults changed.");
-    const { live, counts, samples, source, node, dry, inputCounts } = await startIsolatedRigReview(checkbox, audio => {
-      // The DI is dual mono. Attenuate the left program in the test buffer
-      // so the right detector is distinguishable from the program.
-      const left = audio.getChannelData(0);
-      for (let i = 0; i < left.length; i++) left[i] *= 0.1;
-    });
+    const review = await startCompressorReview(checkbox);
+    const { live, counts, samples, source, node } = review;
     if (live && detector.options[1].disabled) throw new Error("Stereo detector unavailable.");
     ranges[0].value = "-29.5";
     ranges[0].dispatchEvent(new Event("input", { bubbles: true }));
@@ -95954,51 +96021,7 @@ async function runCompressorRigReview(fet) {
         for (let j = i; j < i + 256; j++) energy += samples[j] ** 2;
         if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Invalid Compressor block.");
       }
-      rigSave.open = true;
-      const ids = updateRigSave();
-      if (ids.join() !== String(id)) throw new Error("Compressor missing from Save rig");
-      const internal = captureRigPreset("Block input", ids);
-      detector.value = "1";
-      detector.dispatchEvent(new Event("change", { bubbles: true }));
-      const external = captureRigPreset("External right", ids);
-      rigSave.open = false;
-      stageBrowserPresetDocument(external, "", true);
-      const previousChannels = preparedChannels;
-      try {
-        preparedChannels = 1;
-        if (await applyBrowserPresetSelection() ||
-            !browserPresetStatus.value.includes("Load stereo audio") || detector.value !== "1")
-          throw new Error("External right was silently changed on mono recall");
-      } finally {
-        preparedChannels = previousChannels;
-      }
-      ranges[0].value = "-10";
-      ranges[0].dispatchEvent(new Event("input", { bubbles: true }));
-      for (const preset of [internal, external, internal]) {
-        const keyed = preset === external;
-        stageBrowserPresetDocument(preset, "", true);
-        const result = await applyBrowserPresetSelection();
-        const start = result?.captureSampleCount;
-        if (!result?.accepted || !Number.isInteger(start) || start < 2048 || start % 256 ||
-            values() !== expected || detector.value !== (keyed ? "1" : "0"))
-          throw new Error("Compressor recall lost controls");
-        await waitForCapture(counts, start + 8192);
-        await waitForCapture(inputCounts, start + 8192);
-        let difference = 0, inputDifference = 0;
-        for (let block = start - 2048; block < start + 8192; block += 256) {
-          let energy = 0;
-          for (let i = block; i < block + 256; i += 2) {
-            energy += samples[i] ** 2 + samples[i + 1] ** 2;
-            if (block < start + 4096) continue;
-            inputDifference += Math.abs(dry[i] - dry[i + 1]);
-            difference += Math.abs(samples[i] - samples[i + 1]);
-          }
-          if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Compressor recall gap");
-        }
-        if (activeSource !== source || workletNode !== node || !(inputDifference > 0.001) ||
-            (keyed ? difference > 1e-5 : difference < 0.001))
-          throw new Error("Wrong detector routing " + [keyed, difference, inputDifference]);
-      }
+      await checkCompressorRecall(review, id, detector, ranges, fields);
       stopButton.click();
       activeRigEffects.querySelector(`[data-bypass-effect="${id}"]`).click();
       if (fields.some(field => !field.hidden)) throw new Error("Bypass left fields visible.");
@@ -96125,20 +96148,9 @@ async function runPedalCompressorReview() {
     const detector = pedalCompressorSidechainSourceControl;
     if (ranges.map(range => range.value).join() !== "45,45,25,0" ||
         detector.value !== "0" || !detector.options[1].disabled) throw new Error("Unexpected defaults.");
-    const live = new URLSearchParams(location.search).has("review");
-    const captureControl = new SharedArrayBuffer(8);
-    const counts = new Int32Array(captureControl);
-    const captureBuffer = new SharedArrayBuffer(48000 * 2 * 4 * 4);
-    if (live) {
-      const response = await fetch("/testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav");
-      if (!response.ok) throw new Error("Missing stereo DI.");
-      await loadFile(new File([await response.arrayBuffer()], "compressor.wav"), { captureBuffer, captureControl });
-      await startPlayback({ beforeSourceScheduled: () => waitForBrowserSmokeCaptureReset(counts) });
-      await waitForCapture(counts, 48000);
-      if (detector.options[1].disabled) throw new Error("Stereo detector unavailable.");
-    }
-    const source = activeSource;
-    const node = workletNode;
+    const review = await startCompressorReview(checkbox);
+    const { live, counts, samples, source, node } = review;
+    if (live && detector.options[1].disabled) throw new Error("Stereo detector unavailable.");
     const applied = live ? waitForWorkletState("pedal-compressor-applied", -2.5) : null;
     ranges[0].value = "38";
     ranges[0].dispatchEvent(new Event("input", { bubbles: true }));
@@ -96166,12 +96178,13 @@ async function runPedalCompressorReview() {
       if (ack.settings.join() !== expected || offset < 2048 || offset % 256) throw new Error("WASM edit missed.");
       await waitForCapture(counts, offset + 2048);
       if (!source || activeSource !== source || workletNode !== node) throw new Error("Playback restarted.");
-      const samples = new Float32Array(captureBuffer);
       for (let i = offset - 2048; i < offset + 2048; i += 256) {
         let energy = 0;
         for (let j = i; j < i + 256; j++) energy += samples[j] ** 2;
         if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Invalid compressor block.");
       }
+      await checkCompressorRecall(review, 5, detector, ranges, fields);
+      if (DEFAULT_PARAMETERS.pedalCompressor.join() !== expected) throw new Error("Recall lost normalized tuple.");
       stopButton.click();
       activeRigEffects.querySelector('[data-bypass-effect="5"]').click();
       if (fields.some(field => !field.hidden)) throw new Error("Bypass left fields visible.");

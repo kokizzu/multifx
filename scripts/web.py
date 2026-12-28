@@ -2520,7 +2520,7 @@ def check_linux_share(chrome: str, directory: Path, url: str) -> None:
             controls[key] = struct.unpack("f", struct.pack("f", controls[key]))[0]
     if restored != expected:
         raise AssertionError("Browser/native round trip changed the instrument rig")
-    print("Browser → Linux → browser passed: organ, tilt, delay, parametric EQ, AM Ring Mod, Vibrato, Chorus, Flanger, Phaser, Tremolo, Optical and FET compressors, Treble Booster, Mice Distortion, pick burst, cabinet FIR, bass softener and scene")
+    print("Browser → Linux → browser passed: organ, tilt, delay, parametric EQ, AM Ring Mod, Vibrato, Chorus, Flanger, Phaser, Tremolo, Pedal, Optical and FET compressors, Treble Booster, Mice Distortion, pick burst, cabinet FIR, bass softener and scene")
 
 
 def preset_share_browser_test(*, linux: bool = False) -> None:

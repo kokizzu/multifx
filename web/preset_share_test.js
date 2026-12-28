@@ -511,7 +511,10 @@ function instrumentShare() {
     threshold_db: -29.5, ratio: 8, knee_db: 2, attack_ms: 0.4, release_ms: 73,
     makeup_db: -2.5, external_right: 0,
   });
-  rig.stages = [synth, tilt, delay, eq, am, vibrato, chorus, flanger, phaser, tremolo, optical, fet, treble, mice, pickBurstStage, threeBandFirStage, bassAttackSoftenerStage];
+  const pedal = compressorStage("pedal-compressor", {
+    sensitivity: 0.42, sustain: 0.6, attack: 0.35, level_db: -2.5, external_right: 0,
+  });
+  rig.stages = [synth, tilt, delay, eq, am, vibrato, chorus, flanger, phaser, tremolo, optical, fet, pedal, treble, mice, pickBurstStage, threeBandFirStage, bassAttackSoftenerStage];
   rig.scenes[0].overrides = [
     { stage_id: synth.id, enabled: true,
       parameters: [{ id: "arpeggiator_enabled", type: "boolean", value: false },
@@ -522,6 +525,7 @@ function instrumentShare() {
     { stage_id: tremolo.id, enabled: true, parameters: [{ id: "division_index", type: "number", value: 0 }] },
     { stage_id: optical.id, enabled: true, parameters: [{ id: "external_right", type: "number", value: 0 }] },
     { stage_id: fet.id, enabled: true, parameters: [{ id: "external_right", type: "number", value: 1 }] },
+    { stage_id: pedal.id, enabled: true, parameters: [{ id: "external_right", type: "number", value: 1 }] },
     { stage_id: pickBurstStage.id, enabled: true, parameters: [] },
     { ...threeBandFirScene, enabled: true },
     { stage_id: vibrato.id, enabled: true, parameters: [{ id: "depth_ms", type: "number", value: 0 }] },
@@ -564,6 +568,8 @@ async function run() {
       rig => rig.scenes[0].overrides[1].parameters[0].value = 3,
       rig => rig.stages[7].parameters[2].value = 0.5,
       rig => rig.scenes[0].overrides[2].parameters[0].value = 0.5,
+      rig => rig.stages.find(s => s.effect_id === "pedal-compressor").parameters[0].value = 42,
+      rig => rig.scenes[0].overrides.find(o => o.stage_id === rig.stages.find(s => s.effect_id === "pedal-compressor").id).parameters[0].value = 2,
       rig => rig.stages[10].parameters[5].value = 736,
       rig => rig.scenes[0].overrides[6].parameters[0].value = 0.5,
       rig => rig.stages[9].parameters[2].value = 2.5,

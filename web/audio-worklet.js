@@ -4572,6 +4572,11 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           this.enabled[tremoloIndex] = requested[tremoloIndex];
           changedCount++;
         }
+        if (numeric.pedalCompressor) {
+          const detector = numeric.pedalCompressor.pop();
+          this.module._tf_chain_set_pedal_compressor(this.chain, ...numeric.pedalCompressor);
+          this.module._tf_chain_set_pedal_compressor_sidechain_source(this.chain, detector);
+        }
         if (numeric.opticalCompressor) {
           const detector = numeric.opticalCompressor.pop();
           this.module._tf_chain_set_optical_compressor(this.chain, ...numeric.opticalCompressor);

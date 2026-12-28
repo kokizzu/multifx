@@ -1236,7 +1236,7 @@ bool is_numeric_stage(std::string_view id) {
     return id == "transparent-overdrive" || id == "mid-focused-overdrive" ||
            id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive" ||
            id == "three-band-parametric-eq" || id == "am-ring-mod" ||
-           id == "optical-compressor" || id == "fet-compressor" ||
+           id == "pedal-compressor" || id == "optical-compressor" || id == "fet-compressor" ||
            id == "tremolo" || id == "phaser" || id == "flanger" || id == "chorus" || id == "vibrato" ||
            id == "mice-distortion" || id == "treble-booster";
 }
@@ -1264,6 +1264,13 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
         }
         return false;
     };
+    if (id == "pedal-compressor") {
+        if (count != 5U || !control("sensitivity", 0, 1, 0.01) ||
+            !control("sustain", 0, 1, 0.01) || !control("attack", 0, 1, 0.01) ||
+            !control("level_db", -12, 12, 0.5) || !control("external_right", 0, 1, 1))
+            return fail(error, "invalid Pedal compressor settings");
+        return true;
+    }
     if (id == "optical-compressor" || id == "fet-compressor") {
         const bool optical = id == "optical-compressor";
         if (count != (optical ? 9U : 7U) ||

@@ -16,6 +16,7 @@
 #include "tabletfx/effects/flanger.hpp"
 #include "tabletfx/effects/phaser.hpp"
 #include "tabletfx/effects/tremolo.hpp"
+#include "tabletfx/effects/pedal_compressor.hpp"
 #include "tabletfx/effects/optical_compressor.hpp"
 #include "tabletfx/effects/fet_compressor.hpp"
 #include "tabletfx/effects/vibrato.hpp"
@@ -360,6 +361,12 @@ void check_external_right(Stage block, Compressor reference) {
 }
 
 void test_drive_presets() {
+    const auto pedal = stage("stage.drive", "pedal-compressor", false, {
+        number("sensitivity", 0.42), number("sustain", 0.6), number("attack", 0.35),
+        number("level_db", 0), number("external_right", 0)});
+    check_drive_preset(pedal, number("level_db", -2.5),
+        tabletfx::PedalCompressor(48000, {0.42F, 0.6F, 0.35F, -2.5F}));
+    check_external_right(pedal, tabletfx::PedalCompressor(48000, {0.42F, 0.6F, 0.35F, 0}));
     const auto optical = stage("stage.drive", "optical-compressor", false, {
         number("threshold_db", -29.5), number("ratio", 3), number("knee_db", 6),
         number("attack_ms", 12.3), number("release_ms", 95), number("program_release_ms", 735),

@@ -9,6 +9,13 @@ import {
 test("presets fit eighteen stages and reject out-of-range numeric controls", () => {
   const effects = Object.values(BROWSER_PRESET_EFFECT_INDEX);
   assert.equal(BROWSER_PRESET_EFFECT_INDEX["three-band-parametric-eq"], 20);
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX["pedal-compressor"], 5);
+  const pedal = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS["pedal-compressor"])
+    .map(([key, spec]) => [key, spec.defaultValue]));
+  assert.deepEqual(Object.values(pedal), [0.45, 0.45, 0.25, 0, 0]);
+  assert.ok(validNumericStage("pedal-compressor", { ...pedal, level_db: -2.5, external_right: 1 }));
+  for (const edit of [{ external_right: 0.5 }, { attack: 35 }, { sustain: 0.555 }, { level_db: -2.4 }])
+    assert.ok(!validNumericStage("pedal-compressor", { ...pedal, ...edit }));
   for (const [id, index, expected] of [
     ["optical-compressor", 23, [-24, 3, 6, 10, 80, 600, 10, 0, 0]],
     ["fet-compressor", 24, [-24, 8, 2, 0.1, 50, 0, 0]],
