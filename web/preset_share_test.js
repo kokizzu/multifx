@@ -446,10 +446,17 @@ function dynamicsRig() {
       position: 0.73, minimum_hz: 280, maximum_hz: 3175, resonance_q: 5.2, level_db: -2.5,
     }).map(([id, value]) => ({ id, type: "number", value })),
   };
-  rig.stages = [cut("low-pass", 1357), cut("high-pass", 317), gate, clone(presetV3.stages[0]), wah];
+  const bass = {
+    id: "stage.bass", effect_id: "bass-graphic-eq", effect_version: 1, enabled: true,
+    parameters: [0, 0, 2.5, 0, 0, -6, 0, 0].map((value, i) => ({
+      id: i ? `band_${i}_db` : "layout", type: "number", value,
+    })),
+  };
+  rig.stages = [cut("low-pass", 1357), cut("high-pass", 317), gate, clone(presetV3.stages[0]), wah, bass];
   rig.scenes[0].overrides = [{ stage_id: gate.id, enabled: true,
     parameters: [{ id: "external_right", type: "number", value: 1 }] },
-    { stage_id: wah.id, enabled: true, parameters: [{ id: "position", type: "number", value: 0.21 }] }];
+    { stage_id: wah.id, enabled: true, parameters: [{ id: "position", type: "number", value: 0.21 }] },
+    { stage_id: bass.id, enabled: true, parameters: [{ id: "layout", type: "number", value: 1 }] }];
   return rig;
 }
 
@@ -589,6 +596,8 @@ async function run() {
       gateShare.scenes[0].overrides[0].parameters[0].value === 1, "Lost gate routing");
     assert(gateShare.stages[4].effect_id === "wah" &&
       gateShare.scenes[0].overrides[1].parameters[0].value === 0.21, "Lost pedal position");
+    assert(gateShare.stages[5].parameters.find(p => p.id === "band_5_db").value === -6 &&
+      gateShare.scenes[0].overrides[2].parameters[0].value === 1, "Lost inactive bass EQ gain or layout");
     [dynamics.stages[2], dynamics.stages[3]] = [dynamics.stages[3], dynamics.stages[2]];
     let invalidOrder = false;
     try { buildPortablePresetShare(dynamics); } catch { invalidOrder = true; }

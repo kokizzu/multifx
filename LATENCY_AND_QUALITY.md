@@ -4165,6 +4165,17 @@ browser/native comparisons; and `make windows-cross-build` compiled all 87
 MinGW targets. Listening and physical device checks remain manual. No Line 6 or
 Z.Vex algorithm, settings, or sound parity is claimed.
 
+## Bass graphic EQ preset recall
+
+The 48 kHz stereo DI test recalled four bands then seven without replacing
+the source or worklet. Each recall window had 40 finite, non-silent
+128-frame blocks and the processed signal differed from dry. Native scene
+switches matched separate four- and seven-band instances with no callback
+allocations. Chrome reported 908 bytes of state and approximately 0.20%
+average callback load across 192 blocks before recall. Earlier isolated
+Linux seven-band p95 was 0.1316%. Neither figure measures switch peaks
+or hardware latency.
+
 ## Pedal wah preset recall
 
 At 48 kHz the browser restored 73% position from 21% on stereo guitar DI.

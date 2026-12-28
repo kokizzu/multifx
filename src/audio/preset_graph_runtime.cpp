@@ -9,6 +9,7 @@
 #include "tabletfx/effects/clean_boost.hpp"
 #include "tabletfx/effects/envelope_wah.hpp"
 #include "tabletfx/effects/wah.hpp"
+#include "tabletfx/effects/bass_graphic_eq.hpp"
 #include "tabletfx/effects/guitar_graphic_eq.hpp"
 #include "tabletfx/effects/grunt_boost.hpp"
 #include "tabletfx/effects/multiband_compressor.hpp"
@@ -1823,6 +1824,22 @@ struct PresetGraphRuntime::Impl final {
                                   voicing_position));
                 effect = std::make_unique<EnvelopeWah>(
                     sample_rate_hz, channels, parameters);
+            } else if (stage.effect_id == "bass-graphic-eq") {
+                if (sample_rate_hz < 16000) {
+                    error = "Bass graphic EQ requires at least 16 kHz";
+                    return nullptr;
+                }
+                float layout;
+                if (!parameter_value(stage, "layout", 1, 0, 1, layout, error)) return nullptr;
+                auto eq = std::make_unique<BassGraphicEQ>(sample_rate_hz, channels,
+                    layout == 0 ? BassGraphicEQLayout::FourBand : BassGraphicEQLayout::SevenBand);
+                for (std::size_t band = 0; band < eq->band_count(); ++band) {
+                    float gain;
+                    const auto key = "band_" + std::to_string(band + 1) + "_db";
+                    if (!parameter_value(stage, key, 0, -12, 12, gain, error) ||
+                        !eq->set_band_gain_db(band, gain)) return nullptr;
+                }
+                effect = std::move(eq);
             } else if (stage.effect_id == "guitar-graphic-eq") {
                 if (!only_parameters(stage, guitar_graphic_eq_parameters, error)) {
                     return nullptr;

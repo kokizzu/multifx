@@ -6,6 +6,16 @@ import {
   canApplyPresetProcessOrder,
 } from "./preset_process_order.mjs";
 
+test("bass EQ retains inactive gains and rejects fractional layout and off-step gain", () => {
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX["bass-graphic-eq"], 26);
+  const eq = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS["bass-graphic-eq"])
+    .map(([key, spec]) => [key, spec.defaultValue]));
+  assert.deepEqual(Object.values(eq), [1, 0, 0, 0, 0, 0, 0, 0]);
+  assert.ok(validNumericStage("bass-graphic-eq", { ...eq, layout: 0, band_2_db: 2.5, band_5_db: -6 }));
+  for (const edit of [{ layout: 0.5 }, { band_1_db: 12.5 }, { band_7_db: 0.1 }])
+    assert.ok(!validNumericStage("bass-graphic-eq", { ...eq, ...edit }));
+});
+
 test("pedal wah stores normalized position and the five editor steps", () => {
   assert.equal(BROWSER_PRESET_EFFECT_INDEX.wah, 7);
   const wah = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS.wah)

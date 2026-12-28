@@ -14807,6 +14807,13 @@ function commitBrowserPresetState(state) {
     });
     update(false);
   }
+  if (numeric.bassGraphicEQ) {
+    bassGraphicLayout.value = numeric.bassGraphicEQ[0] === 0 ? "four" : "seven";
+    bassGraphicBands.forEach(({ input }, i) => {
+      input.value = String(numeric.bassGraphicEQ[i + 1]);
+    });
+    updateBassGraphicEQ(false);
+  }
   if (numeric.wah) {
     wahControls.forEach((input, i) => {
       input.value = String(numeric.wah[i] * (i === 0 ? 100 : 1));
@@ -30085,9 +30092,9 @@ function updateGuitarGraphicEQ(post = true) {
     guitarGraphicEQMatchingVoice()?.id ?? "custom";
 }
 
-function updateBassGraphicEQ() {
+function updateBassGraphicEQ(post = true) {
   updateGraphicEQ(bassGraphicLayout, bassGraphicBands,
-    "bassGraphicEQ", "bass-graphic-eq", "bass");
+    "bassGraphicEQ", "bass-graphic-eq", "bass", post);
 }
 
 function updateShelfTiltEQ(post = true) {
@@ -93242,6 +93249,34 @@ async function runBassEqRigReview() {
       if (!load || !effectMemory[26]) throw new Error("Missing bass EQ metrics.");
       metrics = { bytes: effectMemory[26], callbacks: load.count, frames: load.blockFrames,
         rate: load.sampleRate, averagePercent: load.sums[26] / load.count, peakPercent: load.peaks[26] };
+    }
+    if (live) {
+      rigSave.open = true;
+      const ids = updateRigSave();
+      rigSave.open = false;
+      if (ids.join() !== "26") throw new Error("Missing bass EQ in Save rig");
+      const seven = captureRigPreset("Seven bands", ids);
+      layout("four");
+      enter(bassGraphicBands[1].input, "2.5");
+      const four = captureRigPreset("Four bands", ids);
+      layout("seven");
+      const changed = waitForWorkletState("bass-eq-edit", 3);
+      enter(bassGraphicBands[4].input, "3");
+      await changed;
+      for (const preset of [four, seven]) {
+        stageBrowserPresetDocument(preset, "", true);
+        const result = await applyBrowserPresetSelection();
+        const offset = result?.captureSampleCount;
+        const compact = preset === four;
+        if (!result?.accepted || !Number.isInteger(offset) || offset < 2048 || offset % 256 ||
+            bassGraphicLayout.value !== (compact ? "four" : "seven") ||
+            DEFAULT_PARAMETERS.bassGraphicEQ.join() !== (compact ? "0,0,2.5,0,0,-6,0,0" : expected) ||
+            fields.filter(input => input.offsetWidth).length !== (compact ? 4 : 7) ||
+            fields[1].value !== (compact ? "2.5" : "0") ||
+            !fields[1].getAttribute("aria-label").startsWith(compact ? "250 Hz" : "80 Hz") ||
+            (!compact && fields[4].value !== "-6")) throw new Error("Bass EQ recall lost layout or gain");
+        await checkFilterRecallAudio(review, offset);
+      }
     }
     await finishRigAudioReview(review, applied, expected, 26, fields);
     if (live) testResult.textContent = JSON.stringify({ expected, offset: (await applied).offset, metrics });

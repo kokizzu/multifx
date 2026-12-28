@@ -24,6 +24,7 @@ export const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
   "optical-compressor": 23,
   "fet-compressor": 24,
   "guitar-graphic-eq": 25,
+  "bass-graphic-eq": 26,
   "tone-tilt": 27,
   "multiband-compressor": 45,
   "grunt-boost-project-authored": 160,
@@ -52,6 +53,7 @@ export const NUMERIC_KEYS = Object.freeze({
   "mice-distortion": "miceDistortion",
   "treble-booster": "trebleBooster",
   wah: "wah",
+  "bass-graphic-eq": "bassGraphicEQ",
   "high-pass": "highPass",
   "low-pass": "lowPass",
   "noise-gate": "noiseGate",
@@ -68,6 +70,11 @@ export const NUMERIC_KEYS = Object.freeze({
 
 // Insertion order is the control and WASM setter order.
 export const NUMERIC_SCHEMAS = Object.freeze({
+  "bass-graphic-eq": {
+    layout: { ...numeric(0, 1, 1), step: 1 },
+    ...Object.fromEntries(Array.from({ length: 7 }, (_, i) =>
+      [`band_${i + 1}_db`, { ...numeric(-12, 12, 0), step: 0.5 }])),
+  },
   wah: {
     position: { ...numeric(0, 1, 0.5), step: 0.01 },
     minimum_hz: { ...numeric(200, 800, 350), step: 10 },
@@ -229,7 +236,7 @@ export function validNumericStage(id, values) {
   if (!Object.hasOwn(NUMERIC_SCHEMAS, id) || !values ||
       typeof values !== "object" || Array.isArray(values)) return false;
   const schema = NUMERIC_SCHEMAS[id];
-  if (["phaser", "tremolo", "wah", "high-pass", "low-pass", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor"].includes(id)) {
+  if (["phaser", "tremolo", "wah", "bass-graphic-eq", "high-pass", "low-pass", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor"].includes(id)) {
     for (const [key, spec] of Object.entries(schema)) {
       if (!Number.isFinite(values[key])) return false;
       const ticks = (values[key] - spec.minimum) / spec.step;

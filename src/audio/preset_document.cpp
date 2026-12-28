@@ -1236,6 +1236,7 @@ bool is_numeric_stage(std::string_view id) {
     return id == "transparent-overdrive" || id == "mid-focused-overdrive" ||
            id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive" ||
            id == "three-band-parametric-eq" || id == "am-ring-mod" ||
+           id == "bass-graphic-eq" ||
            id == "wah" || id == "high-pass" || id == "low-pass" ||
            id == "noise-gate" || id == "pedal-compressor" || id == "optical-compressor" || id == "fet-compressor" ||
            id == "tremolo" || id == "phaser" || id == "flanger" || id == "chorus" || id == "vibrato" ||
@@ -1265,6 +1266,15 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
         }
         return false;
     };
+    if (id == "bass-graphic-eq") {
+        if (count != 8U || !control("layout", 0, 1, 1))
+            return fail(error, "invalid bass graphic EQ layout");
+        for (unsigned band = 1; band <= 7; ++band) {
+            if (!control("band_" + std::to_string(band) + "_db", -12, 12, 0.5))
+                return fail(error, "invalid bass graphic EQ gain");
+        }
+        return true;
+    }
     if (id == "wah") {
         if (count != 5U || !control("position", 0, 1, 0.01) ||
             !control("minimum_hz", 200, 800, 10) || !control("maximum_hz", 1000, 4000, 25) ||

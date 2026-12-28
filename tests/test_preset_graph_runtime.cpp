@@ -16,6 +16,7 @@
 #include "tabletfx/effects/flanger.hpp"
 #include "tabletfx/effects/phaser.hpp"
 #include "tabletfx/effects/tremolo.hpp"
+#include "tabletfx/effects/bass_graphic_eq.hpp"
 #include "tabletfx/effects/filters.hpp"
 #include "tabletfx/effects/wah.hpp"
 #include "tabletfx/effects/pedal_compressor.hpp"
@@ -366,6 +367,17 @@ void check_external_right(Stage block, Compressor reference) {
 }
 
 void test_drive_presets() {
+    for (const bool seven : {false, true}) {
+        auto bass = stage("stage.drive", "bass-graphic-eq", false, {
+            number("layout", seven ? 0 : 1), number("band_1_db", 0), number("band_2_db", 2.5),
+            number("band_3_db", 0), number("band_4_db", 0), number("band_5_db", -6),
+            number("band_6_db", 0), number("band_7_db", 0)});
+        tabletfx::BassGraphicEQ reference(48000, 2, seven ? tabletfx::BassGraphicEQLayout::SevenBand
+                                                        : tabletfx::BassGraphicEQLayout::FourBand);
+        require(reference.set_band_gain_db(1, 2.5F), "Set bass EQ second slot");
+        if (seven) require(reference.set_band_gain_db(4, -6), "Restore hidden bass gain");
+        check_drive_preset(bass, number("layout", seven ? 1 : 0), reference);
+    }
     check_drive_preset(stage("stage.drive", "wah", false, {
         number("position", 0.5), number("minimum_hz", 280), number("maximum_hz", 3175),
         number("resonance_q", 5.2), number("level_db", -2.5)}), number("position", 0.73),
