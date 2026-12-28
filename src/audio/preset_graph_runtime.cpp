@@ -19,6 +19,8 @@
 #include "tabletfx/effects/flanger.hpp"
 #include "tabletfx/effects/phaser.hpp"
 #include "tabletfx/effects/tremolo.hpp"
+#include "tabletfx/effects/optical_compressor.hpp"
+#include "tabletfx/effects/fet_compressor.hpp"
 #include "tabletfx/effects/vibrato.hpp"
 #include "tabletfx/effects/am_ring_mod.hpp"
 #include "tabletfx/effects/three_band_eq.hpp"
@@ -170,6 +172,26 @@ constexpr std::size_t kMaximumNamSlots = 9U;
 // 256-frame preset crossfade, which processes both prepared graphs at once.
 constexpr std::size_t kMaximumActiveNamEngines = 4U;
 constexpr std::size_t kMaximumPresetIdentifierBytes = 64U;
+
+// Only the stages selecting External right should see the detector. Other
+// dynamics in the same chain still listen to their own program input.
+template<class Compressor>
+class KeyedCompressor final : public Effect {
+public:
+    template<class Parameters>
+    KeyedCompressor(float rate, Parameters settings, const float* key)
+        : compressor_(rate, settings), key_(key) {}
+    std::string_view id() const noexcept override { return compressor_.id(); }
+    std::size_t memory_bytes() const noexcept override { return sizeof(*this); }
+    float gain_reduction_db() const noexcept override { return compressor_.gain_reduction_db(); }
+    void reset() noexcept override { compressor_.reset(); }
+    void process(std::span<float> audio, std::uint16_t channels) noexcept override {
+        compressor_.process_with_detector(audio, channels, {key_, audio.size() / channels}, 1U);
+    }
+private:
+    Compressor compressor_;
+    const float* key_;
+};
 
 class DisabledNamStage final : public Effect {
 public:
@@ -706,6 +728,7 @@ struct PresetGraphRuntime::Impl final {
         std::vector<preset::Stage> resolved_stages;
         std::vector<preset::AssetRef> asset_refs;
         std::vector<ControllerBinding> controller_bindings;
+        std::vector<float> right_key;
         RealtimeEffectChain chain;
         OutputDspProcessor output_dsp;
         OutputDspSettings output_dsp_settings{};
@@ -719,12 +742,20 @@ struct PresetGraphRuntime::Impl final {
             for (ControllerBinding& controller : controller_bindings) {
                 controller.apply();
             }
+            if (!right_key.empty()) {
+                if (channels != 2 || interleaved.size() % 2 || interleaved.size() / 2 > right_key.size())
+                    return false;
+                for (std::size_t i = 0; i < interleaved.size(); i += 2) {
+                    right_key[i / 2] = interleaved[i + 1];
+                    interleaved[i + 1] = interleaved[i];
+                }
+            }
             return chain.process(interleaved, channels, dry_scratch) &&
                    output_dsp.process(interleaved, channels);
         }
 
         [[nodiscard]] std::size_t memory_bytes() const noexcept {
-            std::size_t bytes = sizeof(*this) + chain.processor_bytes() +
+            std::size_t bytes = sizeof(*this) + chain.processor_bytes() + right_key.capacity() * sizeof(float) +
                 output_dsp.memory_bytes() + preset_id.capacity() +
                 scene_id.capacity() +
                 resolved_stages.capacity() * sizeof(preset::Stage) +
@@ -1152,6 +1183,35 @@ struct PresetGraphRuntime::Impl final {
                                      0.0, 1.0, parameters.mix, error)) return nullptr;
                 effect = std::make_unique<tabletfx::RoundFuzz>(
                     sample_rate_hz, parameters);
+            } else if (stage.effect_id == "optical-compressor" || stage.effect_id == "fet-compressor") {
+                float external;
+                if (!parameter_value(stage, "external_right", 0, 0, 1, external, error)) return nullptr;
+                const bool keyed = external != 0 && stage.enabled;
+                if (keyed && channels != 2) {
+                    error = "External right compressor detection requires stereo";
+                    return nullptr;
+                }
+                if (keyed && graph->right_key.empty()) graph->right_key.resize(max_block_frames);
+                const auto configure = [&]<class Compressor>(auto p) {
+                    if (!parameter_value(stage, "threshold_db", p.threshold_db, -60, 0, p.threshold_db, error) ||
+                        !parameter_value(stage, "ratio", p.ratio, 1, 20, p.ratio, error) ||
+                        !parameter_value(stage, "knee_db", p.knee_db, 0, 18, p.knee_db, error) ||
+                        !parameter_value(stage, "attack_ms", p.attack_ms, 0.1, 200, p.attack_ms, error) ||
+                        !parameter_value(stage, "release_ms", p.release_ms, 5, 2000, p.release_ms, error) ||
+                        !parameter_value(stage, "makeup_db", p.makeup_db, -12, 18, p.makeup_db, error))
+                        return false;
+                    if (keyed)
+                        effect = std::make_unique<KeyedCompressor<Compressor>>(sample_rate_hz, p, graph->right_key.data());
+                    else
+                        effect = std::make_unique<Compressor>(sample_rate_hz, p);
+                    return true;
+                };
+                if (stage.effect_id == "optical-compressor") {
+                    OpticalCompressorParameters p;
+                    if (!parameter_value(stage, "program_release_ms", 600, 5, 5000, p.program_release_ms, error) ||
+                        !parameter_value(stage, "rms_window_ms", 10, 1, 100, p.rms_window_ms, error) ||
+                        !configure.operator()<OpticalCompressor>(p)) return nullptr;
+                } else if (!configure.operator()<FetCompressor>(FetCompressorParameters{})) return nullptr;
             } else if (stage.effect_id == "tremolo") {
                 TremoloParameters pulse;
                 float waveform, sync, division, restart;

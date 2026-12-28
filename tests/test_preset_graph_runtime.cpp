@@ -16,6 +16,8 @@
 #include "tabletfx/effects/flanger.hpp"
 #include "tabletfx/effects/phaser.hpp"
 #include "tabletfx/effects/tremolo.hpp"
+#include "tabletfx/effects/optical_compressor.hpp"
+#include "tabletfx/effects/fet_compressor.hpp"
 #include "tabletfx/effects/vibrato.hpp"
 #include "tabletfx/effects/am_ring_mod.hpp"
 #include "tabletfx/effects/three_band_eq.hpp"
@@ -326,7 +328,53 @@ void check_drive_preset(Stage base, Parameter edit, Drive reference) {
     require(!validate(bad, error), "Reject nonnumeric scene drive");
 }
 
+template<class Compressor>
+void check_external_right(Stage block, Compressor reference) {
+    block.enabled = true;
+    block.parameters.back() = number("external_right", 1);
+    const auto preset = document("preset.external", {block});
+    PresetGraphRuntime mono, stereo;
+    std::string error;
+    require(mono.configure(48000, 1, 128, error) && !mono.load_initial(preset, {}, error),
+            "Reject mono external detector");
+    require(stereo.configure(48000, 2, 128, error) && stereo.load_initial(preset, {}, error),
+            "Build external right compressor");
+    std::array<float, 256> input{}, output{}, expected{};
+    std::array<float, 128> key{};
+    for (int n = 0; n < 32; ++n) {
+        for (std::size_t i = 0; i < key.size(); ++i) {
+            key[i] = n < 8 ? 0.0F : 0.8F;
+            input[2*i] = expected[2*i] = expected[2*i+1] = 0.01F;
+            input[2*i+1] = key[i];
+        }
+        reference.process_with_detector(expected, 2, key, 1);
+        const auto before = allocation_count.load();
+        count_allocations.store(true);
+        const bool ok = stereo.process(input, output);
+        count_allocations.store(false);
+        require(ok && allocation_count.load() == before, "Allocation-free external detector");
+        for (std::size_t i = 0; i < output.size(); ++i)
+            require(std::abs(output[i] - expected[i]) < 1e-6F, "Key leaked or wrong detector");
+    }
+    require(output.back() < 0.009F, "Key compresses quiet left input");
+}
+
 void test_drive_presets() {
+    const auto optical = stage("stage.drive", "optical-compressor", false, {
+        number("threshold_db", -29.5), number("ratio", 3), number("knee_db", 6),
+        number("attack_ms", 12.3), number("release_ms", 95), number("program_release_ms", 735),
+        number("rms_window_ms", 10), number("makeup_db", 0), number("external_right", 0)});
+    check_drive_preset(optical, number("makeup_db", 3),
+        tabletfx::OpticalCompressor(48000, {-29.5F, 3, 6, 12.3F, 95, 735, 10, 3}));
+    check_external_right(optical, tabletfx::OpticalCompressor(48000, {-29.5F, 3, 6, 12.3F, 95, 735, 10, 0}));
+    const auto fet = stage("stage.drive", "fet-compressor", false, {
+        number("threshold_db", -29.5), number("ratio", 8), number("knee_db", 2),
+        number("attack_ms", 0.4), number("release_ms", 73), number("makeup_db", -2.5),
+        number("external_right", 0)});
+    check_drive_preset(fet, number("makeup_db", 3),
+        tabletfx::FetCompressor(48000, {-29.5F, 8, 2, 0.4F, 73, 3}));
+    check_external_right(fet, tabletfx::FetCompressor(48000, {-29.5F, 8, 2, 0.4F, 73, -2.5F}));
+
     tabletfx::TremoloParameters pulse;
     pulse.rate_hz = 4.25F;
     pulse.depth = 0.6F;

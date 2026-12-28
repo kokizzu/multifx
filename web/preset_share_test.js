@@ -499,7 +499,19 @@ function instrumentShare() {
       start_phase_on_engage: 1, shape_percent: 65,
     }).map(([id, value]) => ({ id, type: "number", value })),
   };
-  rig.stages = [synth, tilt, delay, eq, am, vibrato, chorus, flanger, phaser, tremolo, treble, mice, pickBurstStage, threeBandFirStage, bassAttackSoftenerStage];
+  const compressorStage = (id, settings) => ({
+    id: "stage." + id, effect_id: id, effect_version: 1, enabled: true,
+    parameters: Object.entries(settings).map(([id, value]) => ({ id, type: "number", value })),
+  });
+  const optical = compressorStage("optical-compressor", {
+    threshold_db: -29.5, ratio: 3, knee_db: 6, attack_ms: 12.3, release_ms: 95,
+    program_release_ms: 735, rms_window_ms: 10, makeup_db: 0, external_right: 1,
+  });
+  const fet = compressorStage("fet-compressor", {
+    threshold_db: -29.5, ratio: 8, knee_db: 2, attack_ms: 0.4, release_ms: 73,
+    makeup_db: -2.5, external_right: 0,
+  });
+  rig.stages = [synth, tilt, delay, eq, am, vibrato, chorus, flanger, phaser, tremolo, optical, fet, treble, mice, pickBurstStage, threeBandFirStage, bassAttackSoftenerStage];
   rig.scenes[0].overrides = [
     { stage_id: synth.id, enabled: true,
       parameters: [{ id: "arpeggiator_enabled", type: "boolean", value: false },
@@ -508,6 +520,8 @@ function instrumentShare() {
     { stage_id: flanger.id, enabled: true, parameters: [{ id: "mode", type: "number", value: 0 }] },
     { stage_id: phaser.id, enabled: true, parameters: [{ id: "tap_division", type: "number", value: 3 }] },
     { stage_id: tremolo.id, enabled: true, parameters: [{ id: "division_index", type: "number", value: 0 }] },
+    { stage_id: optical.id, enabled: true, parameters: [{ id: "external_right", type: "number", value: 0 }] },
+    { stage_id: fet.id, enabled: true, parameters: [{ id: "external_right", type: "number", value: 1 }] },
     { stage_id: pickBurstStage.id, enabled: true, parameters: [] },
     { ...threeBandFirScene, enabled: true },
     { stage_id: vibrato.id, enabled: true, parameters: [{ id: "depth_ms", type: "number", value: 0 }] },
@@ -550,6 +564,8 @@ async function run() {
       rig => rig.scenes[0].overrides[1].parameters[0].value = 3,
       rig => rig.stages[7].parameters[2].value = 0.5,
       rig => rig.scenes[0].overrides[2].parameters[0].value = 0.5,
+      rig => rig.stages[10].parameters[5].value = 736,
+      rig => rig.scenes[0].overrides[6].parameters[0].value = 0.5,
       rig => rig.stages[9].parameters[2].value = 2.5,
       rig => rig.scenes[0].overrides[4].parameters[0].value = 11,
       rig => rig.stages[8].parameters[7].value = 7,

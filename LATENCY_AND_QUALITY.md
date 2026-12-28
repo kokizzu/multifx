@@ -4165,6 +4165,10 @@ browser/native comparisons; and `make windows-cross-build` compiled all 87
 MinGW targets. Listening and physical device checks remain manual. No Line 6 or
 Z.Vex algorithm, settings, or sound parity is claimed.
 
+## Optical and FET preset recall
+
+The Chrome tests attenuated the left channel of the dual-mono DI by 20 dB in memory. Each compressor switched from block input to external right and back. Each of three recalls retained the source and worklet with 40 finite, nonzero blocks. The output channels matched only when the right input keyed compression. Native tests compared both detectors to standalone processing, rejected active external keys on mono and observed zero callback allocations. Active external detection adds one shared float per prepared frame (512 B at 128 frames) plus wrapper and vector metadata, with no delay line. The earlier isolated Linux 48 kHz stereo baseline measured 0.1545% p95 for Optical and 0.1043% for FET. Those readings exclude external routing and switching.
+
 ## Tremolo preset recall
 
 Chrome stereo DI playback continued through bypass and recall, each with 40 nonzero 128-frame blocks. The old enable order used 270° instead of the incoming 90° and failed at 12% of the first cycle. Both channels now match dry bypass and the expected 10 Hz square pulse away from transitions within 1e-5. Native scene entry matched a separately engaged processor without callback allocations. The existing square 50% duty profile measured 0.028% p95 at 48 kHz and 128 B state with zero fixed latency. That benchmark excludes switching and differs from the 40% duty recall test.

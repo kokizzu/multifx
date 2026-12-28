@@ -3976,7 +3976,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         const index = BROWSER_PRESET_EFFECT_INDEX[id];
         return stageParameters?.[id] === undefined
           ? !requested?.[index] && !requestedProcessOrder?.stageOrder.includes(index)
-          : validNumericStage(id, stageParameters[id]);
+          : validNumericStage(id, stageParameters[id]) &&
+            (!stageParameters[id].external_right || this.channels === 2);
       });
       const pickBurstParameters = stageParameters?.["pick-burst"];
       const toneTiltGainDb = hasObject(toneTiltParameters)
@@ -4570,6 +4571,16 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           this.module._tf_chain_set_enabled(this.chain, tremoloIndex, Number(requested[tremoloIndex]));
           this.enabled[tremoloIndex] = requested[tremoloIndex];
           changedCount++;
+        }
+        if (numeric.opticalCompressor) {
+          const detector = numeric.opticalCompressor.pop();
+          this.module._tf_chain_set_optical_compressor(this.chain, ...numeric.opticalCompressor);
+          this.module._tf_chain_set_optical_compressor_sidechain_source(this.chain, detector);
+        }
+        if (numeric.fetCompressor) {
+          const detector = numeric.fetCompressor.pop();
+          this.module._tf_chain_set_fet_compressor(this.chain, ...numeric.fetCompressor);
+          this.module._tf_chain_set_fet_compressor_sidechain_source(this.chain, detector);
         }
         if (numeric.phaser) {
           const [rate, division, bpm, stereo, low, high, feedback, stages, mix, global, offset] = numeric.phaser;

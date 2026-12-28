@@ -16,6 +16,8 @@ export const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
   vibrato: 19,
   "three-band-parametric-eq": 20,
   delay: 21,
+  "optical-compressor": 23,
+  "fet-compressor": 24,
   "guitar-graphic-eq": 25,
   "tone-tilt": 27,
   "multiband-compressor": 45,
@@ -44,6 +46,8 @@ export const NUMERIC_KEYS = Object.freeze({
   "am-ring-mod": "amRingMod",
   "mice-distortion": "miceDistortion",
   "treble-booster": "trebleBooster",
+  "optical-compressor": "opticalCompressor",
+  "fet-compressor": "fetCompressor",
   tremolo: "tremolo",
   chorus: "chorus",
   flanger: "flanger",
@@ -54,6 +58,26 @@ export const NUMERIC_KEYS = Object.freeze({
 
 // Insertion order is the control and WASM setter order.
 export const NUMERIC_SCHEMAS = Object.freeze({
+  "optical-compressor": {
+    threshold_db: { ...numeric(-60, 0, -24), step: 0.5 },
+    ratio: { ...numeric(1, 20, 3), step: 0.1 },
+    knee_db: { ...numeric(0, 18, 6), step: 0.5 },
+    attack_ms: { ...numeric(0.1, 200, 10), step: 0.1 },
+    release_ms: { ...numeric(5, 2000, 80), step: 1 },
+    program_release_ms: { ...numeric(5, 5000, 600), step: 5 },
+    rms_window_ms: { ...numeric(1, 100, 10), step: 1 },
+    makeup_db: { ...numeric(-12, 18, 0), step: 0.5 },
+    external_right: { ...numeric(0, 1, 0), step: 1 },
+  },
+  "fet-compressor": {
+    threshold_db: { ...numeric(-60, 0, -24), step: 0.5 },
+    ratio: { ...numeric(1, 20, 8), step: 0.1 },
+    knee_db: { ...numeric(0, 18, 2), step: 0.5 },
+    attack_ms: { ...numeric(0.1, 200, 0.1), step: 0.1 },
+    release_ms: { ...numeric(5, 2000, 50), step: 1 },
+    makeup_db: { ...numeric(-12, 18, 0), step: 0.5 },
+    external_right: { ...numeric(0, 1, 0), step: 1 },
+  },
   tremolo: {
     rate_hz: { ...numeric(0.05, 20, 5), step: 0.05 },
     depth: { ...numeric(0, 1, 0.5), step: 0.01 },
@@ -170,7 +194,7 @@ export function validNumericStage(id, values) {
   if (!Object.hasOwn(NUMERIC_SCHEMAS, id) || !values ||
       typeof values !== "object" || Array.isArray(values)) return false;
   const schema = NUMERIC_SCHEMAS[id];
-  if (id === "phaser" || id === "tremolo") {
+  if (["phaser", "tremolo", "optical-compressor", "fet-compressor"].includes(id)) {
     for (const [key, spec] of Object.entries(schema)) {
       if (!Number.isFinite(values[key])) return false;
       const ticks = (values[key] - spec.minimum) / spec.step;

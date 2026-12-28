@@ -1236,6 +1236,7 @@ bool is_numeric_stage(std::string_view id) {
     return id == "transparent-overdrive" || id == "mid-focused-overdrive" ||
            id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive" ||
            id == "three-band-parametric-eq" || id == "am-ring-mod" ||
+           id == "optical-compressor" || id == "fet-compressor" ||
            id == "tremolo" || id == "phaser" || id == "flanger" || id == "chorus" || id == "vibrato" ||
            id == "mice-distortion" || id == "treble-booster";
 }
@@ -1263,6 +1264,21 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
         }
         return false;
     };
+    if (id == "optical-compressor" || id == "fet-compressor") {
+        const bool optical = id == "optical-compressor";
+        if (count != (optical ? 9U : 7U) ||
+            !control("threshold_db", -60, 0, 0.5) ||
+            !control("ratio", 1, 20, 0.1) ||
+            !control("knee_db", 0, 18, 0.5) ||
+            !control("attack_ms", 0.1, 200, 0.1) ||
+            !control("release_ms", 5, 2000, 1) ||
+            !control("makeup_db", -12, 18, 0.5) ||
+            !control("external_right", 0, 1, 1) ||
+            (optical && (!control("program_release_ms", 5, 5000, 5) ||
+                         !control("rms_window_ms", 1, 100, 1))))
+            return fail(error, "invalid Optical or FET compressor settings");
+        return true;
+    }
     if (id == "tremolo") {
         if (count != 12U ||
             !control("rate_hz", 0.05, 20, 0.05) ||
