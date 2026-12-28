@@ -6,6 +6,7 @@
 #include "tabletfx/effects/five_band_eq.hpp"
 #include "tabletfx/effects/auto_swell.hpp"
 #include "tabletfx/effects/bit_crusher.hpp"
+#include "tabletfx/effects/rotary_speaker.hpp"
 #include "tabletfx/effects/harmonic_resonator.hpp"
 #include "tabletfx/effects/notch_filter.hpp"
 #include "tabletfx/effects/bass_attack_softener.hpp"
@@ -1407,6 +1408,37 @@ struct PresetGraphRuntime::Impl final {
                     !parameter_value(stage, "level_db", 0, -24, 12, am.level_db, error))
                     return nullptr;
                 effect = std::make_unique<effects::AmRingMod>(sample_rate_hz, channels, am);
+            } else if (stage.effect_id == "rotary-speaker") {
+                RotarySpeakerParameters p;
+                float sync, speed, input;
+                if (!parameter_value(stage, "rate_hz", 6, 0.1, 10, p.rate_hz, error) ||
+                    !parameter_value(stage, "tempo_sync", 0, 0, 1, sync, error) ||
+                    !parameter_value(stage, "tempo_bpm", 120, 20, 300, p.tempo_bpm, error) ||
+                    !parameter_value(stage, "beats_per_rotation", 1, 0.125, 8, p.beats_per_rotation, error) ||
+                    !parameter_value(stage, "speed", 0, 0, 1, speed, error) ||
+                    !parameter_value(stage, "slow_speed_multiplier", 0.12, 0.02, 0.5, p.slow_speed_multiplier, error) ||
+                    !parameter_value(stage, "drive", 0, 0, 1, p.drive, error) ||
+                    !parameter_value(stage, "hi_depth", 0.75, 0, 1, p.hi_depth, error) ||
+                    !parameter_value(stage, "high_level", 1, 0, 2, p.high_level, error) ||
+                    !parameter_value(stage, "low_depth", 0.55, 0, 1, p.low_depth, error) ||
+                    !parameter_value(stage, "rotor_length", 0.5, 0, 1, p.rotor_length, error) ||
+                    !parameter_value(stage, "low_rate_multi", 0.72, 0, 1, p.low_rate_multi, error) ||
+                    !parameter_value(stage, "low_time_constant_ms", 800, 10, 5000, p.low_time_constant_ms, error) ||
+                    !parameter_value(stage, "hi_time_constant_ms", 450, 10, 5000, p.hi_time_constant_ms, error) ||
+                    !parameter_value(stage, "low_mic_spacing", 0, 0, 1, p.low_mic_spacing, error) ||
+                    !parameter_value(stage, "high_mic_spacing", 0, 0, 1, p.high_mic_spacing, error) ||
+                    !parameter_value(stage, "mic_distance", 0.25, 0, 1, p.mic_distance, error) ||
+                    !parameter_value(stage, "stereo_spread", 1, -2, 2, p.stereo_spread, error) ||
+                    !parameter_value(stage, "mix", 1, 0, 1, p.mix, error) ||
+                    !parameter_value(stage, "level", 1, 0, 2, p.level, error) ||
+                    !parameter_value(stage, "balance", 0, -1, 1, p.balance, error) ||
+                    !parameter_value(stage, "input_select", 0, 0, 3, input, error) ||
+                    !parameter_value(stage, "tone_db", 0, -12, 12, p.tone_db, error))
+                    return nullptr;
+                p.tempo_sync = sync != 0;
+                p.speed = speed != 0 ? RotarySpeed::fast : RotarySpeed::slow;
+                p.input_select = static_cast<RotaryInputSelect>(static_cast<unsigned>(input));
+                effect = std::make_unique<RotarySpeaker>(sample_rate_hz, channels, p);
             } else if (stage.effect_id == "harmonic-resonator") {
                 HarmonicResonatorParameters p;
                 if (!parameter_value(stage, "root_frequency_hz", 110, 20, 1000, p.root_frequency_hz, error) ||

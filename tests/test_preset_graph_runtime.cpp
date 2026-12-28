@@ -21,6 +21,7 @@
 #include "tabletfx/effects/five_band_eq.hpp"
 #include "tabletfx/effects/auto_swell.hpp"
 #include "tabletfx/effects/bit_crusher.hpp"
+#include "tabletfx/effects/rotary_speaker.hpp"
 #include "tabletfx/effects/harmonic_resonator.hpp"
 #include "tabletfx/effects/notch_filter.hpp"
 #include "tabletfx/effects/wah.hpp"
@@ -435,6 +436,32 @@ void test_drive_presets() {
         number("cutoff_hz", 317), tabletfx::HighPassFilter(48000, 2, 317));
     check_drive_preset(stage("stage.drive", "low-pass", false, {number("cutoff_hz", 12000)}),
         number("cutoff_hz", 1357), tabletfx::LowPassFilter(48000, 2, 1357));
+    tabletfx::RotarySpeakerParameters rotary;
+    rotary.tempo_sync = true;
+    rotary.tempo_bpm = 132;
+    rotary.beats_per_rotation = 0.75F;
+    rotary.speed = tabletfx::RotarySpeed::fast;
+    rotary.drive = 0.18F;
+    rotary.hi_depth = 0.61F;
+    rotary.mic_distance = 0.45F;
+    rotary.stereo_spread = -0.75F;
+    rotary.mix = 0.72F;
+    rotary.input_select = tabletfx::RotaryInputSelect::sum;
+    rotary.tone_db = -2.3F;
+    check_drive_preset(stage("stage.drive", "rotary-speaker", false, {
+        number("rate_hz", 6), number("tempo_sync", 1),
+        number("tempo_bpm", 132), number("beats_per_rotation", 0.75),
+        number("speed", 0), number("slow_speed_multiplier", 0.12),
+        number("drive", 0.18), number("hi_depth", 0.61),
+        number("high_level", 1), number("low_depth", 0.55),
+        number("rotor_length", 0.5), number("low_rate_multi", 0.72),
+        number("low_time_constant_ms", 800), number("hi_time_constant_ms", 450),
+        number("low_mic_spacing", 0), number("high_mic_spacing", 0),
+        number("mic_distance", 0.45), number("stereo_spread", -0.75),
+        number("mix", 0.72), number("level", 1),
+        number("balance", 0), number("input_select", 3),
+        number("tone_db", -2.3)}),
+        number("speed", 1), tabletfx::RotarySpeaker(48000, 2, rotary));
     const auto swell = stage("stage.drive", "auto-swell", false, {
         number("threshold_db", -24), number("attack_ms", 5), number("release_ms", 375),
         number("hysteresis_db", 4.5), number("taper", 2), number("volume", 0.82), number("external_right", 0)});

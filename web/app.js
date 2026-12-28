@@ -14809,6 +14809,17 @@ function commitBrowserPresetState(state) {
     });
     update(false);
   }
+  if (numeric.rotarySpeaker) {
+    rotarySpeakerControls.forEach((control, i) => {
+      const value = numeric.rotarySpeaker[i];
+      if (control === rotaryTempoSync) control.value = value ? "on" : "off";
+      else if (control === rotarySpeed) control.value = value ? "fast" : "slow";
+      else control.value = String(value * (i >= 17 && i <= 20 ? 100 : 1));
+      const field = activeRigExactValueControls.get(control);
+      if (field) syncActiveRigExactValueEditor(control, field);
+    });
+    updateRotarySpeaker(false);
+  }
   if (numeric.harmonicResonator) {
     harmonicResonatorControls.forEach((input, i) => {
       input.value = String(numeric.harmonicResonator[i] * (i >= 2 ? 100 : 1));
@@ -30534,7 +30545,15 @@ for (const button of rotaryPages) {
   });
 }
 
-function updateRotarySpeaker() {
+// Keep the worklet parameter order, including Tone at the end.
+const rotarySpeakerControls = [rotaryRate, rotaryTempoSync, rotaryTempoBpm,
+  rotaryBeatsPerRotation, rotarySpeed, rotarySlowSpeedMultiplier,
+  rotaryDrive, rotaryHighDepth, rotaryHighLevel, rotaryLowDepth,
+  rotaryRotorLength, rotaryLowRateMultiplier, rotaryLowTimeConstant,
+  rotaryHighTimeConstant, rotaryLowMicSpacing, rotaryHighMicSpacing,
+  rotaryMicDistance, rotaryStereoSpread, rotaryMix, rotaryLevel,
+  rotaryBalance, rotaryInputSelect, rotaryToneDb];
+function updateRotarySpeaker(post = true) {
   const synced = rotaryTempoSync.value === "on";
   for (const control of [rotaryRate, rotaryTempoBpm, rotaryBeatsPerRotation]) {
     control.disabled = control === rotaryRate ? synced : !synced;
@@ -30587,7 +30606,7 @@ function updateRotarySpeaker() {
   rotaryLevelValue.value = `${Math.round(values[19] * 100)}%`;
   rotaryBalanceValue.value = `${Math.round(values[20] * 100)}%`;
   DEFAULT_PARAMETERS.rotarySpeaker = values;
-  if (workletNode) {
+  if (post && workletNode) {
     workletNode.port.postMessage({ type: "rotary-speaker", value: values });
   }
 }
@@ -48398,13 +48417,7 @@ async function runFractalBiasTremBrowserSmokeTest(reference, captureView, captur
 async function runRotaryToneBrowserSmokeTest(reference, captureView, captureBuffer) {
   const previousEffectState = enabledEffects();
   const previousCategory = effectCategoryFilter.value;
-  const controls = [rotaryRate, rotaryTempoSync, rotaryTempoBpm,
-    rotaryBeatsPerRotation, rotarySpeed, rotarySlowSpeedMultiplier,
-    rotaryDrive, rotaryHighDepth, rotaryHighLevel, rotaryLowDepth,
-    rotaryRotorLength, rotaryLowRateMultiplier, rotaryLowTimeConstant,
-    rotaryHighTimeConstant, rotaryLowMicSpacing, rotaryHighMicSpacing,
-    rotaryMicDistance, rotaryStereoSpread, rotaryMix, rotaryLevel,
-    rotaryBalance, rotaryInputSelect, rotaryToneDb];
+  const controls = rotarySpeakerControls;
   const previousControls = controls.map((control) => control.value);
   try {
     await processorReady;
@@ -95955,19 +95968,8 @@ async function runRotaryRigReview() {
         field(rotaryHighDepth).value !== "75" || field(rotaryStereoSpread).value !== "1" ||
         !field(rotaryTempoBpm).disabled) throw new Error("Rotary defaults changed.");
     const params = new URLSearchParams(location.search);
-    const live = params.has("review");
-    const counts = new Int32Array(new SharedArrayBuffer(8));
-    const samples = new Float32Array(new SharedArrayBuffer(48000 * 2 * 4 * 4));
-    if (live) {
-      const response = await fetch("/testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav");
-      if (!response.ok) throw new Error("Missing stereo DI.");
-      await loadFile(new File([await response.arrayBuffer()], "rotary.wav"),
-        { captureBuffer: samples.buffer, captureControl: counts.buffer });
-      await startPlayback({ beforeSourceScheduled: () => waitForBrowserSmokeCaptureReset(counts) });
-      await waitForCapture(counts, 48000);
-    }
-    const source = activeSource;
-    const node = workletNode;
+    const review = await startIsolatedRigReview(box);
+    const { live, enter } = review;
     const show = index => {
       pages[index].click();
       const visible = [...panel.querySelectorAll(".gain-controls:not([hidden])")];
@@ -95976,12 +95978,6 @@ async function runRotaryRigReview() {
           [...visible[0].querySelectorAll("input, select")].some(el => el.offsetHeight < 44)) {
         throw new Error("Invalid rotary page " + index);
       }
-    };
-    const enter = (control, value) => {
-      const input = field(control);
-      if (input.disabled || !input.offsetWidth) throw new Error("Unavailable " + control.id);
-      input.value = value;
-      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     };
     const choose = (control, value) => {
       control.value = value;
@@ -95998,31 +95994,54 @@ async function runRotaryRigReview() {
     show(2);
     enter(rotaryMicDistance, "45");
     enter(rotaryStereoSpread, "-0.75");
+    choose(rotaryInputSelect, "3");
     show(3);
+    enter(rotaryToneDb, "-2.3");
     enter(rotaryDrive, "18");
     const applied = live ? waitForWorkletState("rotary-edit", 0.72) : null;
     enter(rotaryMix, "72");
-    const expected = "6,1,132,0.75,1,0.12,0.18,0.61,1,0.55,0.5,0.72,800,450,0,0,0.45,-0.75,0.72,1,0,0,0";
+    const expected = "6,1,132,0.75,1,0.12,0.18,0.61,1,0.55,0.5,0.72,800,450,0,0,0.45,-0.75,0.72,1,0,3,-2.3";
     if (DEFAULT_PARAMETERS.rotarySpeaker.join() !== expected) throw new Error("Rotary units or values changed.");
-    show(Number(params.get("page") || 0));
-    let offset = null;
+    const metrics = { bytes: effectMemory[33] };
+    await checkRigRepeats(review, applied, metrics, 33, expected);
     if (live) {
-      const ack = await applied;
-      offset = ack.offset;
-      if (ack.settings.join() !== expected || offset < 2048 || offset % 256) throw new Error("WASM edit missed.");
-      await waitForCapture(counts, offset + 2048);
-      if (!source || activeSource !== source || workletNode !== node) throw new Error("Playback restarted.");
-      for (let i = offset - 2048; i < offset + 2048; i += 256) {
-        let energy = 0;
-        for (let j = i; j < i + 256; j++) energy += samples[j] ** 2;
-        if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Invalid rotary block.");
-      }
-      stopButton.click();
-      activeRigEffects.querySelector('[data-bypass-effect="33"]').click();
-      if (fields.some(input => !input.hidden)) throw new Error("Bypass left fields visible.");
-    }
-    testResult.textContent = JSON.stringify({ expected, offset });
-    testResult.dataset.status = "passed";
+      rigSave.open = true;
+      const ids = updateRigSave();
+      rigSave.open = false;
+      if (ids.join() !== "33") throw new Error("Rotary Speaker missing from Save rig");
+      const preset = captureRigPreset("Fast rotary", ids);
+      enter(rotaryToneDb, "0");
+      show(2);
+      choose(rotaryInputSelect, "0");
+      enter(rotaryStereoSpread, "1");
+      show(1);
+      enter(rotaryHighDepth, "75");
+      show(0);
+      choose(rotarySpeed, "slow");
+      enter(rotaryTempoBpm, "120");
+      choose(rotaryTempoSync, "off");
+      enter(rotaryRate, "4");
+      show(3);
+      const dry = waitForWorkletState("rotary-edit", 0);
+      enter(rotaryMix, "0");
+      const end = (await dry).offset + 8192;
+      await waitForCapture(review.counts, end);
+      await waitForCapture(review.inputCounts, end);
+      for (let i = end - 4096; i < end; ++i)
+        if (Math.abs(review.samples[i] - review.dry[i]) > 1e-6) throw new Error("Rotary dry mix changed input");
+      stageBrowserPresetDocument(preset, "", true);
+      const result = await applyBrowserPresetSelection();
+      const start = result?.captureSampleCount;
+      if (!result?.accepted || !Number.isInteger(start) || start < 2048 || start % 256 ||
+          DEFAULT_PARAMETERS.rotarySpeaker.join() !== expected || !field(rotaryRate).disabled ||
+          field(rotaryTempoBpm).disabled || field(rotaryTempoBpm).value !== "132" ||
+          field(rotaryHighDepth).value !== "61" || field(rotaryStereoSpread).value !== "-0.75" ||
+          field(rotaryToneDb).value !== "-2.3") throw new Error("Rotary recall lost page settings");
+      await checkFilterRecallAudio(review, start);
+      metrics.bypass = await checkRigLiveBypass(review, 33);
+    } else show(Number(params.get("page") || 0));
+    await finishRigAudioReview(review, applied, expected, 33, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
   } catch (error) {
     testResult.dataset.status = "failed";
     testResult.textContent = error.message;

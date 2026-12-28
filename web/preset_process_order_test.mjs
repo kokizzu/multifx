@@ -6,6 +6,20 @@ import {
   canApplyPresetProcessOrder,
 } from "./preset_process_order.mjs";
 
+test("Rotary Speaker keeps free rate, tempo sync and signed width across all four pages", () => {
+  const id = "rotary-speaker";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 33);
+  const defaults = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS[id]).map(([k, v]) => [k, v.defaultValue]));
+  assert.deepEqual(Object.values(defaults), [6, 0, 120, 1, 0, 0.12, 0, 0.75, 1, 0.55, 0.5, 0.72,
+    800, 450, 0, 0, 0.25, 1, 1, 1, 0, 0, 0]);
+  assert.ok(validNumericStage(id, { ...defaults, tempo_sync: 1, beats_per_rotation: 0.75,
+    speed: 1, stereo_spread: -0.75, input_select: 3, tone_db: -2.3 }));
+  for (const edit of [{ rate_hz: 0 }, { tempo_sync: 0.5 }, { beats_per_rotation: 0.74 },
+      { slow_speed_multiplier: 0.123 }, { hi_time_constant_ms: 455 }, { speed: 2 },
+      { input_select: 4 }, { tone_db: 12.1 }, { stereo_spread: -2.01 }])
+    assert.ok(!validNumericStage(id, { ...defaults, ...edit }));
+});
+
 test("Auto Swell preserves taper, detector and half-dB hysteresis", () => {
   const id = "auto-swell";
   assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 32);

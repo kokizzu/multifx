@@ -4165,6 +4165,10 @@ browser/native comparisons; and `make windows-cross-build` compiled all 87
 MinGW targets. Listening and physical device checks remain manual. No Line 6 or
 Z.Vex algorithm, settings, or sound parity is claimed.
 
+## Rotary Speaker preset recall
+
+Chrome at 48 kHz stereo with 128-frame blocks reported 1,216 B of active state and an average 0.499% of the callback budget over 376 callbacks, peak 37.5% with coarse timing. Bypass error was zero. From dry playback, recalling Fast at 132 BPM, 0.75 beats per rotation and 72% mix kept the source and worklet running. All 40 captured blocks around recall had finite nonzero energy. Native speed scene switching matched the standalone processor without callback allocation. This check measures digital continuity only. Rotor acceleration and wet Doppler modulation remain part of the sound.
+
 ## Auto Swell preset recall
 
 Chrome at 48 kHz stereo reported 1,100 B. Its timer could not resolve the work over 376 callbacks. The earlier isolated Linux processor and routing measurements at 128 frames gave p95 of 0.05513% for Block Input and 0.05588% for External Right. These exclude preset preparation. Across three recalls, each 40-block capture had finite nonzero energy with the same playback source and worklet. Only External right duplicated the left program. Bypass error was zero. Native tests checked sample agreement, mono rejection and no callback allocations. Attack shapes the onset and adds no fixed buffering delay.

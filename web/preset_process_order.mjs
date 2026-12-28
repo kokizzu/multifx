@@ -26,6 +26,7 @@ export const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
   "fet-compressor": 24,
   "guitar-graphic-eq": 25,
   "bass-graphic-eq": 26,
+  "rotary-speaker": 33,
   "harmonic-resonator": 44,
   "bit-crusher": 46,
   "notch-filter": 37,
@@ -59,6 +60,7 @@ export const NUMERIC_KEYS = Object.freeze({
   "treble-booster": "trebleBooster",
   wah: "wah",
   "bass-graphic-eq": "bassGraphicEQ",
+  "rotary-speaker": "rotarySpeaker",
   "harmonic-resonator": "harmonicResonator",
   "bit-crusher": "bitCrusher",
   "notch-filter": "notchFilter",
@@ -81,6 +83,31 @@ export const NUMERIC_KEYS = Object.freeze({
 // Insertion order is the control and WASM setter order.
 const fiveBandShapes = [[0, 1, 3, 5, 6], [0, 1, 5, 6], [0, 5], [0, 2, 5, 7], [0, 2, 4, 5, 7]];
 export const NUMERIC_SCHEMAS = Object.freeze({
+  "rotary-speaker": {
+    rate_hz: { ...numeric(0.1, 10, 6), step: 0.01 },
+    tempo_sync: { ...numeric(0, 1, 0), step: 1 },
+    tempo_bpm: { ...numeric(20, 300, 120), step: 1 },
+    beats_per_rotation: { ...numeric(0.125, 8, 1), step: 0.125 },
+    speed: { ...numeric(0, 1, 0), step: 1 },
+    slow_speed_multiplier: { ...numeric(0.02, 0.5, 0.12), step: 0.005 },
+    drive: { ...numeric(0, 1, 0), step: 0.01 },
+    hi_depth: { ...numeric(0, 1, 0.75), step: 0.01 },
+    high_level: { ...numeric(0, 2, 1), step: 0.01 },
+    low_depth: { ...numeric(0, 1, 0.55), step: 0.01 },
+    rotor_length: { ...numeric(0, 1, 0.5), step: 0.01 },
+    low_rate_multi: { ...numeric(0, 1, 0.72), step: 0.01 },
+    low_time_constant_ms: { ...numeric(10, 5000, 800), step: 10 },
+    hi_time_constant_ms: { ...numeric(10, 5000, 450), step: 10 },
+    low_mic_spacing: { ...numeric(0, 1, 0), step: 0.01 },
+    high_mic_spacing: { ...numeric(0, 1, 0), step: 0.01 },
+    mic_distance: { ...numeric(0, 1, 0.25), step: 0.01 },
+    stereo_spread: { ...numeric(-2, 2, 1), step: 0.01 },
+    mix: { ...numeric(0, 1, 1), step: 0.01 },
+    level: { ...numeric(0, 2, 1), step: 0.01 },
+    balance: { ...numeric(-1, 1, 0), step: 0.01 },
+    input_select: { ...numeric(0, 3, 0), step: 1 },
+    tone_db: { ...numeric(-12, 12, 0), step: 0.1 },
+  },
   "harmonic-resonator": {
     root_frequency_hz: { ...numeric(20, 1000, 110), step: 1 },
     decay_seconds: { ...numeric(0.05, 8, 1.2), step: 0.01 },
@@ -288,7 +315,7 @@ export function validNumericStage(id, values) {
   if (!Object.hasOwn(NUMERIC_SCHEMAS, id) || !values ||
       typeof values !== "object" || Array.isArray(values)) return false;
   const schema = NUMERIC_SCHEMAS[id];
-  if (["phaser", "tremolo", "wah", "harmonic-resonator", "bit-crusher", "notch-filter", "five-band-parametric-eq", "bass-graphic-eq", "high-pass", "low-pass", "auto-swell", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor"].includes(id)) {
+  if (["phaser", "tremolo", "wah", "rotary-speaker", "harmonic-resonator", "bit-crusher", "notch-filter", "five-band-parametric-eq", "bass-graphic-eq", "high-pass", "low-pass", "auto-swell", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor"].includes(id)) {
     for (const [key, spec] of Object.entries(schema)) {
       if (!Number.isFinite(values[key])) return false;
       const ticks = (values[key] - spec.minimum) / spec.step;

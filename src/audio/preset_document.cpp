@@ -1237,6 +1237,7 @@ bool is_numeric_stage(std::string_view id) {
            id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive" ||
            id == "three-band-parametric-eq" || id == "am-ring-mod" ||
            id == "auto-swell" ||
+           id == "rotary-speaker" ||
            id == "harmonic-resonator" ||
            id == "bit-crusher" ||
            id == "notch-filter" ||
@@ -1271,6 +1272,34 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
         }
         return false;
     };
+    if (id == "rotary-speaker") {
+        if (count != 23U ||
+            !control("rate_hz", 0.1, 10, 0.01) ||
+            !control("tempo_sync", 0, 1, 1) ||
+            !control("tempo_bpm", 20, 300, 1) ||
+            !control("beats_per_rotation", 0.125, 8, 0.125) ||
+            !control("speed", 0, 1, 1) ||
+            !control("slow_speed_multiplier", 0.02, 0.5, 0.005) ||
+            !control("drive", 0, 1, 0.01) ||
+            !control("hi_depth", 0, 1, 0.01) ||
+            !control("high_level", 0, 2, 0.01) ||
+            !control("low_depth", 0, 1, 0.01) ||
+            !control("rotor_length", 0, 1, 0.01) ||
+            !control("low_rate_multi", 0, 1, 0.01) ||
+            !control("low_time_constant_ms", 10, 5000, 10) ||
+            !control("hi_time_constant_ms", 10, 5000, 10) ||
+            !control("low_mic_spacing", 0, 1, 0.01) ||
+            !control("high_mic_spacing", 0, 1, 0.01) ||
+            !control("mic_distance", 0, 1, 0.01) ||
+            !control("stereo_spread", -2, 2, 0.01) ||
+            !control("mix", 0, 1, 0.01) ||
+            !control("level", 0, 2, 0.01) ||
+            !control("balance", -1, 1, 0.01) ||
+            !control("input_select", 0, 3, 1) ||
+            !control("tone_db", -12, 12, 0.1))
+            return fail(error, "invalid rotary speaker settings");
+        return true;
+    }
     if (id == "harmonic-resonator") {
         if (count != 4U || !control("root_frequency_hz", 20, 1000, 1) ||
             !control("decay_seconds", 0.05, 8, 0.01) ||

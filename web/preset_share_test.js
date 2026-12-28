@@ -460,6 +460,19 @@ function dynamicsRig() {
     }).map(([key, value]) => ({ id: `band_${i + 1}_${key}`, type: "number", value }))),
   };
   five.parameters.push({ id: "solo_band", type: "number", value: 0 });
+  const rotary = {
+    id: "stage.rotary", effect_id: "rotary-speaker", effect_version: 1, enabled: true,
+    parameters: Object.entries({
+      rate_hz: 6, tempo_sync: 1, tempo_bpm: 132,
+      beats_per_rotation: 0.75, speed: 0, slow_speed_multiplier: 0.12,
+      drive: 0.18, hi_depth: 0.61, high_level: 1,
+      low_depth: 0.55, rotor_length: 0.5, low_rate_multi: 0.72,
+      low_time_constant_ms: 800, hi_time_constant_ms: 450, low_mic_spacing: 0,
+      high_mic_spacing: 0, mic_distance: 0.45, stereo_spread: -0.75,
+      mix: 0.72, level: 1, balance: 0,
+      input_select: 3, tone_db: -2.3
+    }).map(([id, value]) => ({ id, type: "number", value })),
+  };
   const swell = {
     id: "stage.swell", effect_id: "auto-swell", effect_version: 1, enabled: true,
     parameters: Object.entries({ threshold_db: -48, attack_ms: 125, release_ms: 375,
@@ -481,7 +494,7 @@ function dynamicsRig() {
     parameters: Object.entries({ frequency_hz: 713, q: 6.25, mix: 0.72 })
       .map(([id, value]) => ({ id, type: "number", value })),
   };
-  rig.stages = [cut("low-pass", 1357), cut("high-pass", 317), gate, clone(presetV3.stages[0]), wah, bass, five, notch, crusher, bank, swell];
+  rig.stages = [cut("low-pass", 1357), cut("high-pass", 317), gate, clone(presetV3.stages[0]), wah, bass, five, notch, crusher, bank, swell, rotary];
   rig.scenes[0].overrides = [{ stage_id: gate.id, enabled: true,
     parameters: [{ id: "external_right", type: "number", value: 1 }] },
     { stage_id: wah.id, enabled: true, parameters: [{ id: "position", type: "number", value: 0.21 }] },
@@ -490,7 +503,8 @@ function dynamicsRig() {
     { stage_id: notch.id, enabled: true, parameters: [{ id: "mix", type: "number", value: 0 }] },
     { stage_id: crusher.id, enabled: true, parameters: [{ id: "bit_depth", type: "number", value: 16 }] },
     { stage_id: bank.id, enabled: true, parameters: [{ id: "root_frequency_hz", type: "number", value: 110 }] },
-    { stage_id: swell.id, enabled: true, parameters: [{ id: "external_right", type: "number", value: 1 }] }];
+    { stage_id: swell.id, enabled: true, parameters: [{ id: "external_right", type: "number", value: 1 }] },
+    { stage_id: rotary.id, enabled: true, parameters: [{ id: "speed", type: "number", value: 1 }] }];
   return rig;
 }
 
@@ -645,6 +659,9 @@ async function run() {
     assert(gateShare.stages[10].parameters.find(p => p.id === "taper").value === 2 &&
       gateShare.stages[10].parameters.find(p => p.id === "volume").value === 0.82 &&
       gateShare.scenes[0].overrides[7].parameters[0].value === 1, "Lost swell settings or detector scene");
+    assert(gateShare.stages[11].parameters.find(p => p.id === "tempo_bpm").value === 132 &&
+      gateShare.stages[11].parameters.find(p => p.id === "stereo_spread").value === -0.75 &&
+      gateShare.scenes[0].overrides[8].parameters[0].value === 1, "Lost rotary tempo, spread or speed scene");
     [dynamics.stages[2], dynamics.stages[3]] = [dynamics.stages[3], dynamics.stages[2]];
     let invalidOrder = false;
     try { buildPortablePresetShare(dynamics); } catch { invalidOrder = true; }
