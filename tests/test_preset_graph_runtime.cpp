@@ -11,6 +11,7 @@
 #include "tabletfx/effects/mid_overdrive.hpp"
 #include "tabletfx/effects/overdrive.hpp"
 #include "tabletfx/effects/round_fuzz.hpp"
+#include "tabletfx/effects/treble_booster.hpp"
 #include "tabletfx/effects/am_ring_mod.hpp"
 #include "tabletfx/effects/three_band_eq.hpp"
 #include "tabletfx/effects/shelf_tilt_eq.hpp"
@@ -321,6 +322,10 @@ void check_drive_preset(Stage base, Parameter edit, Drive reference) {
 }
 
 void test_drive_presets() {
+    check_drive_preset(stage("stage.drive", "treble-booster", false, {
+        number("cutoff_hz", 850), number("boost_db", 9), number("level_db", -4),
+        number("mix", 1), number("smoothing_ms", 15)}),
+        number("mix", 0.65), tabletfx::TrebleBooster(48000.0F, {850, 9, -4, 0.65F, 15}));
     check_drive_preset(stage("stage.drive", "am-ring-mod", false, {
         number("rate_hz", 1000), number("depth", 0.8), number("mix", 0.75), number("level_db", 0)}),
         number("level_db", -6),

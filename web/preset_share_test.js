@@ -450,13 +450,19 @@ function instrumentShare() {
     parameters: Object.entries({ rate_hz: 1000, depth: 0.8, mix: 0.75, level_db: -6 })
       .map(([id, value]) => ({ id, type: "number", value })),
   };
-  rig.stages = [synth, tilt, delay, eq, am, pickBurstStage, threeBandFirStage, bassAttackSoftenerStage];
+  const treble = {
+    id: "stage.treble", effect_id: "treble-booster", effect_version: 1, enabled: true,
+    parameters: Object.entries({ cutoff_hz: 850, boost_db: 9, level_db: -4, mix: 0.65, smoothing_ms: 15 })
+      .map(([id, value]) => ({ id, type: "number", value })),
+  };
+  rig.stages = [synth, tilt, delay, eq, am, treble, pickBurstStage, threeBandFirStage, bassAttackSoftenerStage];
   rig.scenes[0].overrides = [
     { stage_id: synth.id, enabled: true,
       parameters: [{ id: "arpeggiator_enabled", type: "boolean", value: false },
         { id: "waveform", type: "choice", value: "fm-bell" }] },
     { stage_id: pickBurstStage.id, enabled: true, parameters: [] },
     { ...threeBandFirScene, enabled: true },
+    { stage_id: treble.id, enabled: true, parameters: [{ id: "mix", type: "number", value: 0.5 }] },
     { stage_id: am.id, enabled: false, parameters: [{ id: "depth", type: "number", value: 0.25 }] },
     { stage_id: eq.id, enabled: false, parameters: [{ id: "band_2_q", type: "number", value: 2 }] },
     { stage_id: delay.id, enabled: true,
@@ -488,6 +494,8 @@ async function run() {
     assert(report.stages[3].parameters.length === 9 &&
       report.scenes[0].overrides.at(-2).parameters[0].value === 2, "EQ settings lost");
     for (const mutate of [
+      rig => rig.stages[5].parameters.at(-1).value = 101,
+      rig => rig.scenes[0].overrides.at(-4).parameters[0].value = 65,
       rig => rig.stages[4].parameters[0].value = 0,
       rig => rig.scenes[0].overrides.at(-3).parameters[0].value = 1.1,
       rig => rig.stages[3].parameters.pop(),
@@ -502,7 +510,7 @@ async function run() {
       mutate(invalid);
       let rejected = false;
       try { buildPortablePresetShare(invalid); } catch { rejected = true; }
-      assert(rejected, "Invalid delay, AM or EQ shared");
+      assert(rejected, "Invalid effect parameters shared");
     }
     const generationStart = performance.now();
     const generatedV3 = buildPortablePresetShare(presetV3);

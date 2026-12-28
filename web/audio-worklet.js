@@ -4560,6 +4560,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         const numeric = numericStageControls(stageParameters);
         if (numeric.eq) this.module._tf_chain_set_eq(this.chain, ...numeric.eq);
         if (numeric.amRingMod) this.configureAmRingMod(numeric.amRingMod);
+        if (numeric.trebleBooster) this.configureTrebleBooster(numeric.trebleBooster);
         if (numeric.overdrive) this.module._tf_chain_set_overdrive(this.chain, ...numeric.overdrive);
         if (numeric.midOverdrive) this.module._tf_chain_set_mid_overdrive(this.chain, ...numeric.midOverdrive);
         if (numeric.highGainDistortion) this.module._tf_chain_set_high_gain_distortion(this.chain, ...numeric.highGainDistortion);

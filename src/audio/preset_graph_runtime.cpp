@@ -14,6 +14,7 @@
 #include "tabletfx/effects/mid_overdrive.hpp"
 #include "tabletfx/effects/overdrive.hpp"
 #include "tabletfx/effects/round_fuzz.hpp"
+#include "tabletfx/effects/treble_booster.hpp"
 #include "tabletfx/effects/am_ring_mod.hpp"
 #include "tabletfx/effects/three_band_eq.hpp"
 #include "tabletfx/nam/model_inspector.hpp"
@@ -1146,6 +1147,15 @@ struct PresetGraphRuntime::Impl final {
                                      0.0, 1.0, parameters.mix, error)) return nullptr;
                 effect = std::make_unique<tabletfx::RoundFuzz>(
                     sample_rate_hz, parameters);
+            } else if (stage.effect_id == "treble-booster") {
+                TrebleBoosterParameters boost;
+                if (!parameter_value(stage, "cutoff_hz", 500, 200, 1800, boost.cutoff_hz, error) ||
+                    !parameter_value(stage, "boost_db", 6, 0, 18, boost.boost_db, error) ||
+                    !parameter_value(stage, "level_db", 0, -24, 12, boost.level_db, error) ||
+                    !parameter_value(stage, "mix", 1, 0, 1, boost.mix, error) ||
+                    !parameter_value(stage, "smoothing_ms", 10, 0, 100, boost.smoothing_ms, error))
+                    return nullptr;
+                effect = std::make_unique<TrebleBooster>(sample_rate_hz, boost);
             } else if (stage.effect_id == "am-ring-mod") {
                 effects::AmRingModParameters am;
                 if (!parameter_value(stage, "rate_hz", 440, 0.1, 2000, am.rate_hz, error) ||

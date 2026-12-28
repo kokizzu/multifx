@@ -1235,7 +1235,7 @@ bool validate_bass_attack_softener_stage(const Stage& stage,
 bool is_numeric_stage(std::string_view id) {
     return id == "transparent-overdrive" || id == "mid-focused-overdrive" ||
            id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive" ||
-           id == "three-band-parametric-eq" || id == "am-ring-mod";
+           id == "three-band-parametric-eq" || id == "am-ring-mod" || id == "treble-booster";
 }
 
 bool validate_numeric_stage(const Stage& stage, std::string& error) {
@@ -1251,6 +1251,13 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
     const auto count = stage.parameters.size();
     const auto& id = stage.effect_id;
     if (stage.effect_version != 1U) return fail(error, "unsupported numeric stage version");
+    if (id == "treble-booster") {
+        if (count != 5U || !in_range("cutoff_hz", 200, 1800) || !in_range("boost_db", 0, 18) ||
+            !in_range("level_db", -24, 12) || !in_range("mix", 0, 1) ||
+            !in_range("smoothing_ms", 0, 100))
+            return fail(error, "invalid Treble Booster settings");
+        return true;
+    }
     if (id == "am-ring-mod") {
         if (count != 4U || !in_range("rate_hz", 0.1, 2000) || !in_range("depth", 0, 1) ||
             !in_range("mix", 0, 1) || !in_range("level_db", -24, 12))

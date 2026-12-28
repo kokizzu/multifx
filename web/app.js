@@ -14776,6 +14776,14 @@ function commitBrowserPresetState(state) {
   setCleanBoostUi(state.stageParameters["clean-boost"].gain_db);
   const numeric = numericStageControls(state.stageParameters);
   restoreDriveSceneUi(numeric);
+  if (numeric.trebleBooster) {
+    trebleBoosterControls.forEach((control, i) => {
+      control.value = String(numeric.trebleBooster[i] * Number(control.dataset.effectParameterScale || 1));
+      const field = activeRigExactValueControls.get(control);
+      if (field) syncActiveRigExactValueEditor(control, field);
+    });
+    updateTrebleBooster(false);
+  }
   if (numeric.amRingMod) {
     amRingModControls.forEach((control, i) => {
       control.value = String(numeric.amRingMod[i]);
@@ -26523,7 +26531,7 @@ gruntBoostControl.addEventListener("input", updateGruntBoost);
 gruntBoostControl.addEventListener("change", updateGruntBoost);
 updateGruntBoost();
 
-function updateTrebleBooster() {
+function updateTrebleBooster(post = true) {
   const values = trebleBoosterControls.map((control) =>
     Number(control.value) /
       (control.dataset.effectParameterScale === "100" ? 100 : 1));
@@ -26538,7 +26546,7 @@ function updateTrebleBooster() {
     `${Math.round(values[3] * 100)}%`;
   trebleBoosterControls[4].parentElement.querySelector("output").value =
     `${values[4].toFixed(0)} ms`;
-  workletNode?.port.postMessage({ type: "treble-booster", value: values });
+  if (post) workletNode?.port.postMessage({ type: "treble-booster", value: values });
 }
 
 for (const control of trebleBoosterControls) {
@@ -90290,13 +90298,20 @@ async function runCaptureRigReview() {
         omit.value = value;
         omit.dispatchEvent(new Event("change", { bubbles: true }));
       };
-      const before = captureRigPreset("Compare", updateRigSave().filter(id => id !== 20 && id !== 21));
+      const options = [...omit.parentElement.children];
+      const skip = [20, 21, ...all.filter(id => ![9, 20, 21, 161].includes(id))]
+        .slice(0, all.length - PRESET_STAGE_LIMIT);
+      if (options.length !== skip.length) throw new Error("Incorrect omission count");
+      const before = captureRigPreset("Compare", updateRigSave().filter(id => !skip.includes(id)));
       choose("20");
       const second = omit.nextElementSibling;
       if (!save.disabled || !second?.querySelector('option[value="20"]').disabled)
         throw new Error("Two distinct omissions required");
-      second.value = "21";
-      second.dispatchEvent(new Event("change", { bubbles: true }));
+      for (const [i, option] of options.entries()) {
+        if (!i) continue;
+        option.value = String(skip[i]);
+        option.dispatchEvent(new Event("change", { bubbles: true }));
+      }
       if (!save.disabled || check.checked || !document.getElementById("rig-save-excluded")
         .textContent.includes("Three-band parametric EQ")) throw new Error("Missing copy-only warning");
       check.click();
@@ -90326,19 +90341,19 @@ async function runCaptureRigReview() {
       await reopened;
       if (omit.value || check.checked || !save.disabled || !all.every(id => enabledEffects()[id]))
         throw new Error("Live rig changed or omission survived closing the panel");
-      toggle(20);
+      for (const id of skip.slice(0, -1)) toggle(id);
       if (omit.nextElementSibling || !omit.offsetWidth || omit.value) throw new Error("Expected one omission");
-      choose("21");
+      choose(String(skip.at(-1)));
       if (updateRigSave().length !== PRESET_STAGE_LIMIT || !save.disabled) throw new Error("Missing consent");
-      toggle(83);
+      toggle(skip.at(-1));
       if (omit.offsetWidth || updateRigSave().length !== PRESET_STAGE_LIMIT ||
           status.dataset.localeMessageKey === "rig.capture.limit")
         throw new Error("Stage limit warning persisted after removing EQ");
     } else if (new URLSearchParams(location.search).has("full")) {
       for (const id of Object.values(BROWSER_PRESET_EFFECT_INDEX)) if (!enabledEffects()[id]) toggle(id);
       const omit = document.getElementById("rig-save-omit");
-      omit.value = "20";
-      omit.nextElementSibling.value = "21";
+      const ids = Object.values(BROWSER_PRESET_EFFECT_INDEX).filter(id => id !== 161);
+      [...omit.parentElement.children].forEach((choice, i) => { choice.value = String(ids[i]); });
       omit.dispatchEvent(new Event("change", { bubbles: true }));
       if (!save.disabled || panel.scrollWidth > panel.clientWidth + 1 || omit.offsetHeight < 44)
         throw new Error("Full rig layout or approval failed");
@@ -93753,6 +93768,68 @@ async function runDriveRigReview(model) {
   }
 }
 
+async function runTreblePresetReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="drive"] input[data-effect="161"]');
+    const controls = trebleBoosterControls;
+    if (box.checked || DEFAULT_PARAMETERS.trebleBooster.join() !== "500,6,0,1,10")
+      throw new Error("Treble Booster defaults changed");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="161"]').click();
+    const review = await startIsolatedRigReview(box);
+    const fields = controls.map(review.field);
+    if (fields.some(f => !f || f.offsetHeight < 44) || rigEditor.scrollWidth > rigEditor.clientWidth + 1)
+      throw new Error("Treble Booster layout");
+    const values = ["850", "9", "-4", "65", "15"];
+    controls.forEach((control, i) => review.enter(control, values[i]));
+    rigSave.open = true;
+    const indices = updateRigSave();
+    if (indices.join() !== "161") throw new Error("Treble Booster missing from rig");
+    const preset = captureRigPreset("Treble lead", indices);
+    review.enter(controls[3], "0");
+    if (review.live) await waitForCapture(review.counts, Atomics.load(review.counts, 0) + 4096);
+    stageBrowserPresetDocument(preset, "", true);
+    const result = await applyBrowserPresetSelection();
+    if (!result?.accepted || DEFAULT_PARAMETERS.trebleBooster.join() !== "850,9,-4,0.65,15" ||
+        fields.map(f => f.value).join() !== values.join())
+      throw new Error("Treble Booster recall " + fields.map(f => f.value).join());
+    const metrics = { values, bytes: effectMemory[161] };
+    if (review.live) {
+      const start = result.captureSampleCount;
+      const end = start + 32768;
+      await waitForCapture(review.counts, end);
+      await waitForCapture(review.inputCounts, end);
+      const alpha = Math.exp(-2 * Math.PI * 850 / audioContext.sampleRate);
+      const errors = [];
+      for (let channel = 0; channel < 2; channel++) {
+        let hp = 0, error = 0, energy = 0;
+        for (let i = start + channel; i < end; i += 2) {
+          const x = review.dry[i];
+          hp = alpha * (hp + x - review.dry[i - 2]);
+          // Let the 15 ms ramp settle and the reference filter warm up.
+          if (i < start + 4096) continue;
+          const expected = (0.35 * x + 0.65 * hp * 10 ** (9 / 20)) * 10 ** (-4 / 20);
+          error = Math.max(error, Math.abs(review.samples[i] - expected));
+          energy += expected * expected;
+        }
+        if (!(energy > 1e-5 && error < 1e-5)) throw new Error("Treble output " + [channel, energy, error]);
+        errors.push(error);
+      }
+      if (review.source !== activeSource || review.node !== workletNode) throw new Error("Playback restarted");
+      metrics.errors = errors;
+      metrics.bypass = await checkRigLiveBypass(review, 161);
+      stopButton.click();
+    }
+    testResult.textContent = JSON.stringify(metrics);
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runBoostRigReview() {
   testResult.hidden = false;
   try {
@@ -96910,6 +96987,8 @@ if (selftestMode === "practice-position") {
   void runDriveRigReview("midOverdrive");
 } else if (selftestMode === "rig-overdrive") {
   void runDriveRigReview("overdrive");
+} else if (selftestMode === "rig-treble") {
+  void runTreblePresetReview();
 } else if (selftestMode === "rig-boost") {
   void runBoostRigReview();
 } else if (selftestMode === "rig-inline") {

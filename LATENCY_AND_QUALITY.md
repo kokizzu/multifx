@@ -7052,6 +7052,8 @@ not specify model controls, numeric bounds/defaults, circuit or digital
 topology, DSP cost, latency, or installed hardware firmware. These project
 measurements are not vendor DSP-meter readings.
 
+Preset recall check (2026-12-28). `make web-test-rig-treble` restored 65% Mix from zero during prerecorded guitar playback at 850 Hz cutoff, +9 dB boost, −4 dB output and 15 ms smoothing. After settling, maximum absolute error against a separate one-pole calculation was below 1.7e-8 on each channel. The audio source and worklet stayed active. The existing processor and its benchmark below are unchanged.
+
 The project-authored Drive & fuzz effect is stable ID `treble-booster`, picker
 index 161 / display 162, disabled by default. It implements a one-pole
 high-pass followed by linear boost, dry/wet blend, and output trim. Defaults
