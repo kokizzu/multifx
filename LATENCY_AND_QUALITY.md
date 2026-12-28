@@ -4165,6 +4165,10 @@ browser/native comparisons; and `make windows-cross-build` compiled all 87
 MinGW targets. Listening and physical device checks remain manual. No Line 6 or
 Z.Vex algorithm, settings, or sound parity is claimed.
 
+## Phaser preset recall
+
+The Chrome stereo guitar test checked 40 nonzero 128-frame blocks around each of two recalls, with no source or worklet restart. After 2,048 frames, the fixed 900 Hz preset matched a six-stage all-pass reference within 1e-5 on both channels at −0.25 feedback and 55% effective mix. Native free and synced scenes matched the standalone processor without callback allocations. Recall reuses the existing Phaser with zero fixed delay. The earlier default stereo benchmark measured 0.141% p95 at 48 kHz and 296 B native state, excluding switching.
+
 ## Flanger preset recall
 
 Chrome played stereo guitar continuously through two recalls. Each check covered 40 nonzero 128-frame blocks around the switch, with the same source and worklet. After 2,048 frames both channels matched the 40% wet static 0.5 ms comb or the zero-effective-mix dry reference within 1e-5. Native scenes also matched the standalone moving sweep and Filter without callback allocations. Recall adds no signal stage. The earlier isolated Filter benchmark measured 0.0311% p95 at 48 kHz stereo, excluding switch overhead.

@@ -13678,7 +13678,8 @@ function browserPresetEditableSnapshot(includeLiveControllers = false) {
     compressor: scene.parameters[STUDIO_COMPRESSOR_SCENE_EFFECT_ID],
     "clean-boost": { gain_db: scene.cleanBoostDb },
     ...Object.fromEntries(Object.entries(NUMERIC_KEYS).map(([id, key]) => {
-      const values = key === "flanger" ? flangerPresetControls()
+      const values = key === "phaser" ? phaserPresetControls()
+        : key === "flanger" ? flangerPresetControls()
         : key === "chorus" ? chorusPresetControls()
         : key === "drive" ? [DEFAULT_PARAMETERS.drive] : DEFAULT_PARAMETERS[key];
       return [id, Object.fromEntries(Object.keys(NUMERIC_SCHEMAS[id]).map((k, i) => [k, values[i]]))];
@@ -14802,6 +14803,7 @@ function commitBrowserPresetState(state) {
   }
   if (numeric.chorus) restoreChorusPreset(numeric.chorus);
   if (numeric.flanger) restoreFlangerPreset(numeric.flanger);
+  if (numeric.phaser) restorePhaserPreset(numeric.phaser);
   if (numeric.amRingMod) {
     amRingModControls.forEach((control, i) => {
       control.value = String(numeric.amRingMod[i]);
@@ -29388,7 +29390,27 @@ const phaserControls = [phaserRate, phaserTapDivision, phaserTempoBpm, phaserSte
   phaserMinimum, phaserMaximum, phaserFeedback, phaserStages, phaserMix,
   phaserGlobalMixEnabled, phaserGlobalMixOffset];
 
-function updatePhaser() {
+// In NUMERIC_SCHEMAS.phaser order. Free rate uses -1 so whole notes keep 0.
+function phaserPresetControls() {
+  return phaserControls.map(control => {
+    if (control.type === "checkbox") return Number(control.checked);
+    if (control === phaserTapDivision && control.value === "free") return -1;
+    return Number(control.value);
+  });
+}
+
+function restorePhaserPreset(values) {
+  phaserControls.forEach((control, i) => {
+    if (control.type === "checkbox") control.checked = !!values[i];
+    else if (control === phaserTapDivision && values[i] === -1) control.value = "free";
+    else control.value = String(values[i]);
+    const field = activeRigExactValueControls.get(control);
+    if (field) syncActiveRigExactValueEditor(control, field);
+  });
+  updatePhaser(false);
+}
+
+function updatePhaser(post = true) {
   let minimumHz = Number(phaserMinimum.value);
   let maximumHz = Number(phaserMaximum.value);
   if (minimumHz > maximumHz) [minimumHz, maximumHz] = [maximumHz, minimumHz];
@@ -29438,7 +29460,7 @@ function updatePhaser() {
   const wet = Math.round(Number(phaserMix.value) * 100) +
     (phaserGlobalMixEnabled.checked ? Number(phaserGlobalMixOffset.value) : 0);
   phaserBlend.textContent = `Effective wet mix · ${Math.min(100, Math.max(0, wet))}%`;
-  if (workletNode) workletNode.port.postMessage({ type: "phaser", value: values });
+  if (post && workletNode) workletNode.port.postMessage({ type: "phaser", value: values });
 }
 
 updatePhaser();
@@ -93571,6 +93593,11 @@ async function runPhaserRigReview() {
     if (fields[0].offsetWidth || !phaserTiming.textContent.includes("1.50 Hz")) throw new Error("Dotted quarter sync failed.");
     choose(phaserTapDivision, "free");
     if (fields[0].value !== "1.25" || fields[1].offsetWidth) throw new Error("Free rate lost.");
+    rigSave.open = true;
+    const ids = updateRigSave();
+    if (ids.join() !== "18") throw new Error("Phaser missing from Save rig");
+    const moving = captureRigPreset("Stereo sweep", ids);
+    rigSave.open = false;
     choose(phaserTapDivision, "3");
     phaserStereo.click();
     page("sweep");
@@ -93591,12 +93618,27 @@ async function runPhaserRigReview() {
     const applied = live ? waitForWorkletState("phaser-edit", 15) : null;
     enter(phaserGlobalMixOffset, "15");
     const expected = "1.25,900,900,-0.25,6,0.4,1,135,3,0,1,15";
+    const fixed = captureRigPreset("Fixed Phaser", ids);
+    const recall = async preset => {
+      stageBrowserPresetDocument(preset, "", true);
+      const result = await applyBrowserPresetSelection();
+      if (!result?.accepted) throw new Error("Phaser preset rejected");
+      if (!live) return;
+      const offset = result.captureSampleCount;
+      if (!Number.isInteger(offset) || offset < 2048 || offset % 256)
+        throw new Error("Missing Phaser recall boundary");
+      await waitForCapture(counts, offset + 8192);
+      await waitForCapture(inputCounts, offset + 8192);
+      for (let i = offset - 2048; i < offset + 8192; i += 256) {
+        let energy = 0;
+        for (let j = i; j < i + 256; j++) energy += samples[j] ** 2;
+        if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Gap across Phaser recall");
+      }
+      return offset;
+    };
     if (DEFAULT_PARAMETERS.phaser.join() !== expected || !phaserBlend.textContent.includes("55%") ||
         !phaserTiming.textContent.includes("Fixed at 900 Hz")) throw new Error("Phaser readouts diverged.");
-    if (live) {
-      const { offset } = await applied;
-      await waitForCapture(counts, offset + 4096);
-      await waitForCapture(inputCounts, offset + 4096);
+    const checkFixed = (offset, recalled) => {
       // Equal sweep endpoints hold the coefficient fixed regardless of LFO phase.
       const tangent = Math.tan(Math.PI * 900 / audioContext.sampleRate);
       const coefficient = (tangent - 1) / (tangent + 1);
@@ -93612,15 +93654,31 @@ async function runPhaserRigReview() {
             history[stage] = wet - coefficient * out;
             wet = out;
           }
-          if (frame < -512) continue;
-          const mix = 0.55 * Math.max(0, Math.min(1, (frame + 1) / ramp));
+          if (frame < (recalled ? 0 : -512)) continue;
+          const mix = recalled ? 0.55 : 0.55 * Math.max(0, Math.min(1, (frame + 1) / ramp));
           const delta = mix * (wet - dry[i]);
           change = Math.max(change, Math.abs(delta));
           error = Math.max(error, Math.abs(samples[i] - dry[i] - delta));
         }
         if (!(error < 1e-5 && change > 1e-5)) throw new Error(`Phaser channel ${channel} error ${error}, change ${change}`);
       }
-    } else if (params.has("fixed")) page("timing");
+    };
+    if (live) {
+      const { offset } = await applied;
+      await waitForCapture(counts, offset + 4096);
+      await waitForCapture(inputCounts, offset + 4096);
+      checkFixed(offset, false);
+    }
+    await recall(moving);
+    if (DEFAULT_PARAMETERS.phaser.join() !== "1.25,250,1600,0.2,4,0.5,0,135,4,1,0,0" ||
+        !phaserStereo.checked || !phaserGlobalMixOffset.closest("label").hidden ||
+        phaserTapDivision.value !== "free") throw new Error("Free stereo sweep recall failed");
+    const boundary = await recall(fixed);
+    if (DEFAULT_PARAMETERS.phaser.join() !== expected || fields[6].value !== "15" ||
+        fields[5].value !== "40" || phaserTapDivision.value !== "3" ||
+        !phaserBlend.textContent.includes("55%")) throw new Error("Fixed Phaser recall failed");
+    if (live) checkFixed(boundary + 4096, true);
+    else if (params.has("fixed")) page("timing");
     else {
       page("sweep");
       enter(phaserMinimum, "250");

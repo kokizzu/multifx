@@ -11,6 +11,7 @@ export const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
   "soft-drive": 14,
   chorus: 16,
   flanger: 17,
+  phaser: 18,
   vibrato: 19,
   "three-band-parametric-eq": 20,
   delay: 21,
@@ -44,12 +45,26 @@ export const NUMERIC_KEYS = Object.freeze({
   "treble-booster": "trebleBooster",
   chorus: "chorus",
   flanger: "flanger",
+  phaser: "phaser",
   vibrato: "vibrato",
   "three-band-parametric-eq": "eq",
 });
 
 // Insertion order is the control and WASM setter order.
 export const NUMERIC_SCHEMAS = Object.freeze({
+  phaser: {
+    rate_hz: { ...numeric(0.05, 8, 0.5), step: 0.05 },
+    tap_division: { ...numeric(-1, 13, -1), step: 1 },
+    tempo_bpm: { ...numeric(20, 300, 120), step: 1 },
+    stereo: { ...numeric(0, 1, 1), step: 1 },
+    minimum_hz: { ...numeric(40, 6000, 250), step: 10 },
+    maximum_hz: { ...numeric(40, 6000, 1600), step: 10 },
+    feedback: { ...numeric(-0.7, 0.7, 0.2), step: 0.01 },
+    stages: { ...numeric(4, 12, 4), step: 2 },
+    mix: { ...numeric(0, 1, 0.5), step: 0.01 },
+    global_mix_enabled: { ...numeric(0, 1, 0), step: 1 },
+    global_mix_offset_pp: { ...numeric(-50, 50, 0), step: 1 },
+  },
   flanger: {
     mode: { ...numeric(0, 1, 0), step: 1 },
     rate_hz: { ...numeric(0.05, 8, 0.25), step: 0.05 },
@@ -139,6 +154,14 @@ export function validNumericStage(id, values) {
   if (!Object.hasOwn(NUMERIC_SCHEMAS, id) || !values ||
       typeof values !== "object" || Array.isArray(values)) return false;
   const schema = NUMERIC_SCHEMAS[id];
+  if (id === "phaser") {
+    for (const [key, spec] of Object.entries(schema)) {
+      if (!Number.isFinite(values[key])) return false;
+      const ticks = (values[key] - spec.minimum) / spec.step;
+      if (Math.abs(ticks - Math.round(ticks)) >= 1e-6) return false;
+    }
+    if (values.minimum_hz > values.maximum_hz) return false;
+  }
   if (id === "flanger" && (![values.mode, values.feedback_polarity, values.tap_division,
       values.global_mix_enabled, values.auto_depth, values.lfo_waveform,
       values.lfo_quantize_steps].every(Number.isInteger) || values.lfo_quantize_steps === 1 ||

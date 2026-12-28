@@ -17,6 +17,7 @@
 #include "tabletfx/effects/treble_booster.hpp"
 #include "tabletfx/effects/chorus.hpp"
 #include "tabletfx/effects/flanger.hpp"
+#include "tabletfx/effects/phaser.hpp"
 #include "tabletfx/effects/vibrato.hpp"
 #include "tabletfx/effects/am_ring_mod.hpp"
 #include "tabletfx/effects/three_band_eq.hpp"
@@ -1150,6 +1151,27 @@ struct PresetGraphRuntime::Impl final {
                                      0.0, 1.0, parameters.mix, error)) return nullptr;
                 effect = std::make_unique<tabletfx::RoundFuzz>(
                     sample_rate_hz, parameters);
+            } else if (stage.effect_id == "phaser") {
+                PhaserParameters phase;
+                float division, stereo, stages, global;
+                if (!parameter_value(stage, "rate_hz", 0.5, 0.05, 8, phase.rate_hz, error) ||
+                    !parameter_value(stage, "tap_division", -1, -1, 13, division, error) ||
+                    !parameter_value(stage, "tempo_bpm", 120, 20, 300, phase.tempo_bpm, error) ||
+                    !parameter_value(stage, "stereo", 1, 0, 1, stereo, error) ||
+                    !parameter_value(stage, "minimum_hz", 250, 40, 6000, phase.minimum_hz, error) ||
+                    !parameter_value(stage, "maximum_hz", 1600, 40, 6000, phase.maximum_hz, error) ||
+                    !parameter_value(stage, "feedback", 0.2, -0.7, 0.7, phase.feedback, error) ||
+                    !parameter_value(stage, "stages", 4, 4, 12, stages, error) ||
+                    !parameter_value(stage, "mix", 0.5, 0, 1, phase.mix, error) ||
+                    !parameter_value(stage, "global_mix_enabled", 0, 0, 1, global, error) ||
+                    !parameter_value(stage, "global_mix_offset_pp", 0, -50, 50, phase.global_mix_offset, error))
+                    return nullptr;
+                phase.tempo_sync = division >= 0;
+                if (phase.tempo_sync) phase.tap_division = static_cast<DelayDivision>(division);
+                phase.stereo = stereo != 0;
+                phase.stages = static_cast<std::uint8_t>(stages);
+                phase.global_mix_enabled = global != 0;
+                effect = std::make_unique<Phaser>(sample_rate_hz, channels, phase);
             } else if (stage.effect_id == "flanger") {
                 FlangerParameters flange;
                 float mode, polarity, division, global, profile, waveform, steps;

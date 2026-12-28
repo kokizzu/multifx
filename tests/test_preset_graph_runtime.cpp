@@ -14,6 +14,7 @@
 #include "tabletfx/effects/treble_booster.hpp"
 #include "tabletfx/effects/chorus.hpp"
 #include "tabletfx/effects/flanger.hpp"
+#include "tabletfx/effects/phaser.hpp"
 #include "tabletfx/effects/vibrato.hpp"
 #include "tabletfx/effects/am_ring_mod.hpp"
 #include "tabletfx/effects/three_band_eq.hpp"
@@ -325,6 +326,29 @@ void check_drive_preset(Stage base, Parameter edit, Drive reference) {
 }
 
 void test_drive_presets() {
+    tabletfx::PhaserParameters phase;
+    phase.rate_hz = 1.25F;
+    phase.tempo_sync = true;
+    phase.tap_division = tabletfx::DelayDivision::dotted_quarter;
+    phase.tempo_bpm = 135;
+    phase.maximum_hz = 900;
+    phase.feedback = -0.25F;
+    phase.stages = 6;
+    phase.mix = 0.4F;
+    phase.global_mix_enabled = true;
+    phase.global_mix_offset = 15;
+    const auto phaser = stage("stage.drive", "phaser", false, {
+        number("rate_hz", 1.25), number("tap_division", -1),
+        number("tempo_bpm", 135), number("stereo", 1),
+        number("minimum_hz", 250), number("maximum_hz", 900),
+        number("feedback", -0.25), number("stages", 6),
+        number("mix", 0.4), number("global_mix_enabled", 1),
+        number("global_mix_offset_pp", 15)});
+    check_drive_preset(phaser, number("tap_division", 3), tabletfx::Phaser(48000.0F, 2U, phase));
+    phase.tempo_sync = false;
+    phase.stereo = false;
+    check_drive_preset(phaser, number("stereo", 0), tabletfx::Phaser(48000.0F, 2U, phase));
+
     tabletfx::FlangerParameters flange;
     flange.rate_hz = 0.05F;
     flange.base_delay_ms = 3;
