@@ -1619,6 +1619,50 @@ void test_lfo_tempo_sync_and_reset_are_repeatable() {
     assert(replay == synced_audio);
 }
 
+void test_returning_quad_voice_cannot_replay_old_delay() {
+    auto parameters = one_voice(0.0F);
+    parameters.mode = FractalChromaticPitchMode::Quad;
+    for (auto& voice : parameters.voices) voice.enabled = false;
+    parameters.voices[2].enabled = true;
+    parameters.voices[2].delay_ms = 10.0F;
+    FractalChromaticPitch effect(kSampleRate, parameters);
+    auto warm = sine(8192U, 220.0F);
+    effect.process(warm, 1U);
+    assert(rms(warm, 6144U, 8192U) > 1.0e-5F);
+    parameters.mode = FractalChromaticPitchMode::Dual;
+    assert(effect.set_parameters_realtime(parameters));
+    parameters.mode = FractalChromaticPitchMode::Quad;
+    assert(effect.set_parameters_realtime(parameters));
+    std::vector<float> silence(2048U, 0.0F);
+    effect.process(silence, 1U);
+    assert(rms(silence, 0U, silence.size()) == 0.0F);
+}
+
+void test_wet_only_mode_changes_keep_shared_pitch_history() {
+    auto parameters = one_voice(7.0F);
+    parameters.mix = 1.0F;
+    parameters.mode = FractalChromaticPitchMode::Quad;
+    FractalChromaticPitch effect(kSampleRate, parameters);
+    auto warm = sine(8192U, 220.0F, 2U);
+    effect.process(warm, 2U);
+    const auto bytes = effect.memory_bytes();
+    for (auto mode : {FractalChromaticPitchMode::Dual,
+                      FractalChromaticPitchMode::Quad,
+                      FractalChromaticPitchMode::QuadDelay}) {
+        parameters.mode = mode;
+        auto block = sine(128U, 220.0F, 2U);
+        g_tracked_allocations.store(0U, std::memory_order_relaxed);
+        g_track_allocations.store(true, std::memory_order_relaxed);
+        const bool accepted = effect.set_parameters_realtime(parameters);
+        effect.process(block, 2U);
+        g_track_allocations.store(false, std::memory_order_relaxed);
+        assert(accepted);
+        assert(g_tracked_allocations.load(std::memory_order_relaxed) == 0U);
+        assert(effect.memory_bytes() == bytes);
+        assert(rms(block, 0U, 128U, 2U) > 1.0e-5F);
+    }
+}
+
 void test_process_and_reset_do_not_allocate() {
     FractalChromaticPitchParameters parameters{};
     parameters.mode = FractalChromaticPitchMode::Quad;
@@ -1688,6 +1732,8 @@ int main() {
     test_quad_chromatic_delay_is_bounded_and_process_is_allocation_free();
     test_shared_lfo_uses_quadrature_voice_offsets();
     test_lfo_tempo_sync_and_reset_are_repeatable();
+    test_returning_quad_voice_cannot_replay_old_delay();
+    test_wet_only_mode_changes_keep_shared_pitch_history();
     test_process_and_reset_do_not_allocate();
     test_reset_replays_identically_and_memory_is_bounded();
     return 0;

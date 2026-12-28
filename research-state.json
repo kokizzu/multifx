@@ -19871,7 +19871,8 @@
         "limits": "Wet-only mode changes remain unverified. Four prepared voices cannot demonstrate upstream eight-slot fill or sixteen-voice timing."
       },
       "control_transfer": "UI-14c122c reuses 224 bytes across edits. Chrome measured a 112.5% peak on a short run. No sustained timing claim.",
-      "remaining": ["Wet-only continuity", "Equal-power gain and headroom"]
+      "wet_continuity": "UI-14c122d reproduced a silent Quad to Dual block on stereo DI with Mix at 100%. Reusing active shifters passed all three stack changes. Native first-block and dormant-delay tests passed. Short Chrome peak still 112.5%.",
+      "remaining": ["Equal-power gain and headroom", "Quiet-host sustained timing"]
     },
     {
       "name": "Flagship browser preset import/edit navigation — UI-14d1",

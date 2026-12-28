@@ -6152,7 +6152,13 @@ public:
             voice_parameters.mix =
                 fractal_chromatic_pitch_parameters_[46U + voice];
         }
-        fractal_chromatic_pitch_->set_parameters(parameters);
+        // Reuse the four prepared voices during playback. Profile changes
+        // require setup and are locked by the browser while playing.
+        if (parameters.profile == fractal_chromatic_pitch_->parameters().profile) {
+            if (!fractal_chromatic_pitch_->set_parameters_realtime(parameters)) return;
+        } else {
+            fractal_chromatic_pitch_->set_parameters(parameters);
+        }
         if (!fractal_chromatic_pitch_enabled_ &&
             previous_bypass_mode != parameters.bypass_mode &&
             parameters.bypass_mode ==

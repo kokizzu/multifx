@@ -308,13 +308,18 @@ bool FractalChromaticPitch::set_parameters_realtime(
     if (!can_rebuild_voice_states_realtime(parameters)) return false;
     const float previous_dry_gain = dry_gain_for(parameters_);
     const bool previous_kill_dry = parameters_.kill_dry;
-    const bool reset_pitch = parameters.mode != parameters_.mode;
+    // A mode switch keeps the common voices running through the STFT window.
+    // Inactive voices must not replay stale pitch or delay data when recalled.
+    const auto before = voice_count_for_mode(parameters_.mode);
+    const auto after = voice_count_for_mode(parameters.mode);
     for (std::size_t voice = 0; voice < voice_state_.size(); ++voice) {
-        if ((reset_pitch || parameters.voices[voice].enabled !=
-                               parameters_.voices[voice].enabled) &&
-            pitch_shifters_[voice]) {
-            pitch_shifters_[voice]->reset();
-        }
+        const bool was_active = voice < before && parameters_.voices[voice].enabled;
+        const bool active = voice < after && parameters.voices[voice].enabled;
+        if (active == was_active) continue;
+        if (pitch_shifters_[voice]) pitch_shifters_[voice]->reset();
+        voice_state_[voice].post_delay_write_frame = 0U;
+        voice_state_[voice].post_delay_valid_frames = 0U;
+        if (voice < feedback_last_.size()) feedback_last_[voice] = 0.0F;
     }
     parameters_ = parameters;
     input_gain_ = db_to_linear(parameters_.input_gain_db);

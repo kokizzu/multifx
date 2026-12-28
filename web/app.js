@@ -86120,6 +86120,9 @@ async function runFchrRigReview() {
       s[index].click();
       if (s[index + 1].offsetWidth) throw new Error(name + " stale dependent");
     }
+    // Keep the dry path from masking a mode-switch dropout.
+    choose(s[2], "100");
+    expected[30] = 1;
     const review = await startIsolatedRigReview(box);
     const { live, params, enter, field } = review;
     const fields = [...s, ...c, ...m].filter(control => control.type === "range").map(field);
