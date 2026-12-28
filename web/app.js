@@ -9990,6 +9990,9 @@ let chainMemoryBytes = 0;
 let wasmMemoryBytes = 0;
 let timerResolution = "unknown";
 let activeSource = null;
+let rigLoadSource = null;
+let rigLoadStart = 0;
+let rigLoadRows = null;
 let activeMicrophoneStream = null;
 let sessionRecorderMediaRequestOverride = null;
 let sessionRecorderStartPending = false;
@@ -10583,6 +10586,12 @@ function bytesLabel(bytes) {
 }
 
 function updateSessionRecorderButtons() {
+  if (activeSource !== rigLoadSource) {
+    rigLoadSource = activeSource;
+    rigLoadStart = stats ? Atomics.load(stats, 0) : 0;
+    rigLoadRows = null;
+    showRigLoad();
+  }
   syncPhraseTransport();
   fractalChromaticPitchProfileControl.disabled = Boolean(activeSource);
   cabinetIrFileInput.disabled = Boolean(activeSource);
@@ -17156,6 +17165,20 @@ function renderActiveRigExactValueEditors(row) {
 const rigEditor = document.getElementById("rig-editor");
 const rigEditorBypass = document.getElementById("rig-editor-bypass");
 let rigEditorHome = null;
+const rigLoad = document.getElementById("rig-load");
+
+function showRigLoad() {
+  if (!rigEditorHome) return;
+  const row = rigLoadRows?.[rigEditorHome.id];
+  if (!activeSource || !row) {
+    setLocalizedStatus(rigLoad, appLocaleCatalog, activeSource ? "rig.load.waiting" : "rig.load.idle");
+    return;
+  }
+  const [, average, peak, memory] = row;
+  const key = timerResolution === "high-resolution" ? "rig.load.live" : "rig.load.coarse";
+  setLocalizedStatus(rigLoad, appLocaleCatalog, peak === "0.000%" ? "rig.load.unresolved" : key,
+    { average: average === "0.000%" ? "<0.001%" : average, peak, memory });
+}
 
 function restoreRigPanel() {
   if (!rigEditorHome) return;
@@ -18026,6 +18049,7 @@ activeRigEffects?.addEventListener("click", (event) => {
       rigEditorHome = { id: effectIndex, marker, panel };
       rigEditor.append(panel);
       rigEditor.hidden = false;
+      showRigLoad();
     }
     rigEditor.scrollIntoView({ behavior: "instant", block: "start" });
   } else {
@@ -22903,6 +22927,8 @@ function renderLoadRows(load) {
     document.querySelector("#block-size").textContent = `${load.blockFrames} frames`;
     document.querySelector("#deadline").textContent = `${(load.blockFrames * 1000 / load.sampleRate).toFixed(3)} ms`;
   }
+  rigLoadRows = load && activeSource ? rows : null;
+  showRigLoad();
   for (const values of rows) {
     const row = document.createElement("tr");
     for (const value of values) {
@@ -32334,7 +32360,7 @@ delayTapTempoButton.addEventListener("click", () => recordDelayTap(delayTapClock
 
 setInterval(() => {
   if (stats) {
-    const load = readLoadWindow();
+    const load = readLoadWindow(activeSource ? rigLoadStart : null);
     if (load) renderLoadRows(load);
     renderLevelMeters(readLatestMeters());
     renderCompressorGainReductionMeters(readLatestCompressorGainReductionMeters());
@@ -94058,6 +94084,63 @@ async function runBoostRigReview() {
   }
 }
 
+async function runRigLoadReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const select = id => activeRigEffects.querySelector(`[data-focus-effect="${id}"]`).click();
+    select(6);
+    const meter = document.getElementById("rig-load");
+    if (!meter?.checkVisibility() || meter.textContent.includes("%")) throw new Error("Missing idle DSP guidance");
+    const review = await startRigAudioReview();
+    const readings = [];
+    if (review.live) {
+      const deadline = performance.now() + 3000;
+      while (!rigLoadRows && performance.now() < deadline)
+        await new Promise(resolve => setTimeout(resolve, 50));
+      if (!rigLoadRows) throw new Error("No live timing window");
+      const liveRows = rigLoadRows;
+      try {
+        rigLoadRows = [];
+        for (const [average, peak, expected] of [
+          ["0.000%", "0.000%", "below timer resolution"],
+          ["0.000%", "0.125%", "<0.001%"],
+          ["12.250%", "112.500%", "112.500%"],
+        ]) {
+          rigLoadRows[6] = ["Compressor", average, peak, "64 B"];
+          showRigLoad();
+          if (!meter.textContent.includes(expected) || meter.scrollWidth > meter.clientWidth + 1)
+            throw new Error("Incorrect DSP display " + meter.textContent);
+        }
+      } finally {
+        rigLoadRows = liveRows;
+        showRigLoad();
+      }
+      for (const id of [6, 95, 6]) {
+        select(id);
+        const cells = loadRows.children[id].children;
+        const values = [1, 2, 3].map(i => cells[i].textContent);
+        const expected = values[1] === "0.000%" ? [appLocaleCatalog.get("rig.load.unresolved")
+          .replace("{memory}", values[2])] : [values[0] === "0.000%" ? "<0.001%" : values[0], values[1], values[2]];
+        if (rigEditorHome?.id !== id || !values[0].includes("%") ||
+            !expected.every(value => meter.textContent.includes(value)) ||
+            meter.scrollWidth > meter.clientWidth + 1 || activeSource !== review.source || workletNode !== review.node)
+          throw new Error("Stale DSP for " + id + " " + meter.textContent + " " + values);
+        readings.push(meter.textContent);
+      }
+      if (!review.params.has("meter")) {
+        stopButton.click();
+        if (meter.textContent !== appLocaleCatalog.get("rig.load.idle")) throw new Error("Stale DSP after Stop");
+      }
+    }
+    testResult.textContent = JSON.stringify({ readings });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTunerAccessReview() {
   testResult.hidden = false;
   try {
@@ -97332,6 +97415,8 @@ if (selftestMode === "practice-position") {
   void runDriveRecallReview(selftestMode === "rig-mice");
 } else if (selftestMode === "rig-boost") {
   void runBoostRigReview();
+} else if (selftestMode === "rig-load") {
+  void runRigLoadReview();
 } else if (selftestMode === "rig-tuner") {
   void runTunerAccessReview();
 } else if (selftestMode === "rig-catalog") {

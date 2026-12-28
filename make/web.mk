@@ -689,6 +689,10 @@ web-test-rig-treble: web-js-check
 web-test-rig-boost: web-js-check
 	$(PYTHON) scripts/web.py test-rig-boost
 
+.PHONY: web-test-rig-load
+web-test-rig-load: web-js-check
+	$(PYTHON) scripts/web.py test-rig-load
+
 .PHONY: web-test-rig-tuner
 web-test-rig-tuner: web-js-check
 	$(PYTHON) scripts/web.py test-rig-tuner

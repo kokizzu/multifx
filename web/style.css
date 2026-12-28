@@ -576,6 +576,20 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 #rig-neighbors span { display: block; font-size: .74rem; color: #8fe2cb; margin-bottom: 2px; }
 #rig-neighbors #rig-next-editor { grid-column: 2; text-align: right; }
 #rig-position { color: #92e2cc; font-size: .8rem; }
+#rig-load {
+  min-height: calc(2.9em + 16px);
+  display: grid;
+  align-items: center;
+  margin-top: 6px;
+  padding: 8px 10px;
+  background: #101923;
+  border-radius: 7px;
+  color: #b8d4e8;
+  font-size: .82rem;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
 @media (max-width: 560px) { #rig-position { flex-basis: 100%; } }
 @media (max-width: 480px) {
   .rig-editor-actions { flex-wrap: wrap; }
