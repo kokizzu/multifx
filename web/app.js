@@ -14824,6 +14824,17 @@ function commitBrowserPresetState(state) {
     });
     update(false);
   }
+  if (numeric.tenTapDelay) {
+    const p = numeric.tenTapDelay;
+    tenTapDelayControls.slice(0, 14).forEach((control, i) => {
+      control.value = String(i === 12 ? Math.round(p[i] * 100) : p[i]);
+    });
+    tenTapDelayMono.checked = Boolean(p[14]);
+    tenTapDelayTapLevels.forEach((control, i) => { control.value = String(p[15 + i]); });
+    tenTapDelayGlobalMixEnabled.checked = Boolean(p[25]);
+    tenTapDelayGlobalMixOffset.value = String(p[26]);
+    updateTenTapDelayOptions(false);
+  }
   if (numeric.shufflingLooper) {
     shufflingLooperControls.forEach((control, i) => {
       const value = numeric.shufflingLooper[i];
@@ -18984,7 +18995,7 @@ function updateTenTapDelayOptions(event) {
   tenTapDelayTapLevels.forEach((control, index) => {
     output(control, `${values[index + 15] > 0 ? "+" : ""}${values[index + 15]} dB`);
   });
-  if (workletNode && (changed || !event)) {
+  if (event !== false && workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "ten-tap-delay-options", value: values });
   }
 }
@@ -91513,8 +91524,39 @@ async function runTenTapRigReview() {
     const expected = "2,170,120,11,50,50,50,80,0,100,0,20000,1,0,0,0,-6,0,0,0,0,0,0,0,-12,0,25";
     if (DEFAULT_PARAMETERS.tenTapDelay.join() !== expected) throw new Error("Tap settings.");
     await checkRigRepeats(review, applied, metrics, 66, expected);
+    rigSave.open = true;
+    const ids = updateRigSave();
+    rigSave.open = false;
+    if (ids.join() !== "66") throw new Error("Missing Ten-Tap Delay in Save rig.");
+    const preset = captureRigPreset("Ten taps", ids);
+    preset.scenes.push({ id: "scene.free", name: "Free", overrides: [{
+      stage_id: preset.stages[0].id, enabled: true,
+      parameters: Object.entries({ division: 0, tap_count: 10, mix: 0.25, global_mix_enabled: 1 })
+        .map(([id, value]) => ({ id, type: "number", value })),
+    }] });
+    page("time");
+    enter(tenTapDelayTapCount, "10");
+    page("levels");
+    enter(tenTapDelayTapLevels[9], "-1");
+    enter(tenTapDelayTapLevels[1], "-2");
+    stageBrowserPresetDocument(parseBrowserPresetDocument(JSON.stringify(preset)), "", true);
+    browserPresetScene.value = "scene.free";
+    const free = await applyBrowserPresetSelection();
+    if (!free?.accepted || hint.textContent !== "10 taps · 170 ms interval · 50% wet" ||
+        field(tenTapDelayTapLevels[9]).value !== "-12" || !field(tenTapDelayTapLevels[9]).offsetWidth ||
+        !tenTapDelayGlobalMixEnabled.checked || tenTapDelayMix.value !== "25")
+      throw new Error("Free ten-tap recall failed: " + browserPresetStatus.textContent);
+    if (live) await checkFilterRecallAudio(review, free.captureSampleCount);
+    browserPresetScene.value = "";
+    const synced = await applyBrowserPresetSelection();
+    if (!synced?.accepted || DEFAULT_PARAMETERS.tenTapDelay.join() !== expected ||
+        hint.textContent !== "2 taps · 125 ms interval · 100% wet" || field(tenTapDelayTapLevels[9]).offsetWidth)
+      throw new Error("Synced ten-tap recall failed: " + browserPresetStatus.textContent);
     if (live) {
-      const { offset } = await applied;
+      const offset = synced.captureSampleCount;
+      await checkFilterRecallAudio(review, offset);
+      await waitForCapture(review.counts, offset + 96000);
+      await waitForCapture(review.inputCounts, offset + 96000);
       const alpha = 1 - Math.exp(-2 * Math.PI * 20000 / 48000);
       const second = 0.5 * 10 ** (-6 / 20);
       metrics.errors = [[4800, 10800], [6000, 13500]].map(([first, next], channel) => {

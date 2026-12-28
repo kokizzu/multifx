@@ -4165,6 +4165,10 @@ browser/native comparisons; and `make windows-cross-build` compiled all 87
 MinGW targets. Listening and physical device checks remain manual. No Line 6 or
 Z.Vex algorithm, settings, or sound parity is claimed.
 
+## Ten-Tap Delay preset recall (UI-14d76)
+
+Chrome at 48 kHz and 128 frames reported 768,400 bytes and 0.50% mean, 37.5% peak wet load over 375 callbacks. The ten-tap scene used 170 ms spacing with 25% base Mix and +25 points enabled. Returning to two synced taps restored 125 ms spacing and 100% wet. Both recall windows contained finite, nonzero blocks. Stereo sample errors against the two-tap reference stayed below 1.4 × 10⁻⁸. Bypass returned to dry with zero measured residual. Native graph output matched the ten-tap processor through the last repeat in both timing modes. These short checks do not measure hardware latency.
+
 ## Shuffling Looper preset recall (UI-14d75)
 
 Chrome at 48 kHz and 128 frames reported 1,536,928 bytes, 0.58% mean and 37.5% peak over 390 wet callbacks. A stopped 25,600-frame take retained its capacity and twelve steps. The muted scene replay matched dry input exactly in the measured window. Restoring 75% playback produced a peak difference of 0.0761 from dry. The source and worklet stayed active. Native transport and processing allocated nothing in the focused test. These checks cover short runs and exclude physical switch timing and device latency.

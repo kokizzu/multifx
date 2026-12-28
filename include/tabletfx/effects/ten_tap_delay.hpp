@@ -138,6 +138,7 @@ public:
     [[nodiscard]] std::size_t tap_delay_samples(std::size_t tap,
                                                  std::uint16_t channel = 1) const noexcept;
     [[nodiscard]] float effective_tap_pan(std::size_t tap) const noexcept;
+    [[nodiscard]] float effective_mix() const noexcept { return effective_mix_; }
     [[nodiscard]] float maximum_delay_ms() const noexcept;
     [[nodiscard]] std::uint16_t channels() const noexcept { return channels_; }
 
@@ -152,7 +153,6 @@ protected:
     [[nodiscard]] std::size_t delay_storage_bytes() const noexcept {
         return storage_.capacity() * sizeof(float);
     }
-    [[nodiscard]] float effective_mix() const noexcept { return effective_mix_; }
 
 private:
     friend class RhythmTapDelay;

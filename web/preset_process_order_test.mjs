@@ -6,6 +6,20 @@ import {
   canApplyPresetProcessOrder, numericStageControls,
 } from "./preset_process_order.mjs";
 
+test("Ten-Tap Delay retains dormant levels and offset in WASM order", () => {
+  const id = "ten-tap-delay";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 66);
+  const defaults = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS[id]).map(([k, v]) => [k, v.defaultValue]));
+  assert.deepEqual(numericStageControls({ [id]: defaults }).tenTapDelay,
+    [4, 220, 120, 0, 30, 0, 50, 100, 1, 100, 0, 20000, 0.25, 0, 0, ...Array(12).fill(0)]);
+  const saved = { ...defaults, tap_10_db: -12, level_db: -0.5, global_mix_offset: 25 };
+  assert.ok(validNumericStage(id, saved));
+  assert.deepEqual(numericStageControls({ [id]: saved }).tenTapDelay.slice(24), [-12, 0, 25]);
+  for (const edit of [{ tap_count: 11 }, { tap_10_db: -81 }, { division: 16 }, { level_db: 0.25 },
+      { low_cut_hz: 11 }, { pan_shape: 4 }, { ratio_percent: 49 }, { global_mix_offset: 51 }])
+    assert.ok(!validNumericStage(id, { ...saved, ...edit }));
+});
+
 test("Shuffling Looper serializes controls only and rejects silently clamped cuts", () => {
   const id = "shuffling-looper";
   assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 65);

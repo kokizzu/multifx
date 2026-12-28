@@ -3,6 +3,7 @@
 #include "tabletfx/audio/input_calibration_profile.hpp"
 #include "tabletfx/effects.hpp"
 #include "tabletfx/effects/shuffling_looper.hpp"
+#include "tabletfx/effects/ten_tap_delay.hpp"
 #include "tabletfx/effects/auto_swell_delay.hpp"
 #include "tabletfx/effects/harmonic_tremolo.hpp"
 #include "tabletfx/effects/resonant_delay.hpp"
@@ -1434,6 +1435,44 @@ struct PresetGraphRuntime::Impl final {
                     !parameter_value(stage, "level_db", 0, -24, 12, am.level_db, error))
                     return nullptr;
                 effect = std::make_unique<effects::AmRingMod>(sample_rate_hz, channels, am);
+            } else if (stage.effect_id == "ten-tap-delay") {
+                TenTapDelayParameters p;
+                float taps, division, shape, mono, global;
+                if (!parameter_value(stage, "tap_count", 4, 1, 10, taps, error) ||
+                    !parameter_value(stage, "delay_time_ms", 220, 1, 2000, p.delay_time_ms, error) ||
+                    !parameter_value(stage, "tempo_bpm", 120, 20, 300, p.tempo_bpm, error) ||
+                    !parameter_value(stage, "division", 0, 0, 15, division, error) ||
+                    !parameter_value(stage, "decay_percent", 30, 0, 100, p.decay_percent, error) ||
+                    !parameter_value(stage, "shuffle_percent", 0, 0, 100, p.shuffle_percent, error) ||
+                    !parameter_value(stage, "spread_percent", 50, 0, 100, p.spread_percent, error) ||
+                    !parameter_value(stage, "ratio_percent", 100, 50, 200, p.ratio_percent, error) ||
+                    !parameter_value(stage, "pan_shape", 1, 0, 3, shape, error) ||
+                    !parameter_value(stage, "pan_alpha_percent", 100, 0, 100, p.pan_alpha_percent, error) ||
+                    !parameter_value(stage, "low_cut_hz", 0, 0, 5000, p.low_cut_hz, error) ||
+                    !parameter_value(stage, "high_cut_hz", 20000, 1000, 20000, p.high_cut_hz, error) ||
+                    !parameter_value(stage, "mix", 0.25, 0, 1, p.mix, error) ||
+                    !parameter_value(stage, "level_db", 0, -24, 12, p.level_db, error) ||
+                    !parameter_value(stage, "mono", 0, 0, 1, mono, error) ||
+                    !parameter_value(stage, "global_mix_enabled", 0, 0, 1, global, error) ||
+                    !parameter_value(stage, "global_mix_offset", 0, -50, 50, p.global_mix_offset, error))
+                    return nullptr;
+                p.tap_count = static_cast<std::uint8_t>(taps);
+                p.division = static_cast<TenTapDivision>(static_cast<unsigned>(division));
+                p.pan_shape = static_cast<TenTapPanShape>(static_cast<unsigned>(shape));
+                p.mono = mono != 0;
+                p.global_mix_enabled = global != 0;
+                for (std::size_t i = 0; i < p.tap_level_db.size(); ++i) {
+                    if (!parameter_value(stage, "tap_" + std::to_string(i + 1) + "_db",
+                                         0, -80, 20, p.tap_level_db[i], error))
+                        return nullptr;
+                }
+                auto delay = std::make_unique<TenTapDelay>(sample_rate_hz, channels, 2000, p);
+                if (stage.enabled && delay->effective_mix() > 0) {
+                    const auto last = p.tap_count - 1U;
+                    graph->enabled_delay_tail_lead_frames += std::max(
+                        delay->tap_delay_samples(last, 0), delay->tap_delay_samples(last, 1));
+                }
+                effect = std::move(delay);
             } else if (stage.effect_id == "shuffling-looper") {
                 effects::ShufflingLooperParameters p;
                 float slices, length, first, second, quantize;

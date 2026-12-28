@@ -19889,6 +19889,7 @@
       "preset_pedal_wah": "UI-14d42 verified five Pedal wah values, native scene override and Linux sharing. 34 types in 18 slots. Continue extending coverage.",
       "preset_bass_graphic_eq": "UI-14d43 verified four- and seven-band Bass graphic EQ scenes, hidden gains and Linux sharing. 35 types in 18 slots. Continue extending coverage.",
       "preset_five_band_eq": "UI-14d44 verified five-band parametric EQ settings, disabled-band solo, native scenes and Linux interchange. 36 types in 18 slots. Continue extending coverage.",
+      "preset_ten_tap_delay": "UI-14d76 verified 27 controls, dormant tap levels, free and synced scenes, stereo repeats and offset. 68 types in 18 slots.",
       "preset_shuffling_looper": "UI-14d75 verified settings-only interchange, pending gesture and transport guards, muted scene and retained browser take. Native graphs start empty. 67 types in 18 slots.",
       "preset_auto_swell_delay": "UI-14d74 verified 13 controls, synced and manual scene recall, dry routing and spillover. 66 types in 18 slots.",
       "preset_harmonic_tremolo": "UI-14d73 verified ten settings, free and synced scene recall, stereo alternation and all nine division mappings. 65 types in 18 slots. Separate Stereo Harmonic Tremolo block remains outside this check.",

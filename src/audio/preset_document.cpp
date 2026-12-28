@@ -1237,6 +1237,7 @@ bool is_numeric_stage(std::string_view id) {
            id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive" ||
            id == "three-band-parametric-eq" || id == "am-ring-mod" ||
            id == "auto-swell" ||
+           id == "ten-tap-delay" ||
            id == "shuffling-looper" ||
            id == "auto-swell-delay" ||
            id == "harmonic-tremolo" ||
@@ -1298,6 +1299,32 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
         }
         return false;
     };
+    if (id == "ten-tap-delay") {
+        if (count != 27U ||
+            !control("tap_count", 1, 10, 1) ||
+            !control("delay_time_ms", 1, 2000, 1) ||
+            !control("tempo_bpm", 20, 300, 1) ||
+            !control("division", 0, 15, 1) ||
+            !control("decay_percent", 0, 100, 1) ||
+            !control("shuffle_percent", 0, 100, 1) ||
+            !control("spread_percent", 0, 100, 1) ||
+            !control("ratio_percent", 50, 200, 1) ||
+            !control("pan_shape", 0, 3, 1) ||
+            !control("pan_alpha_percent", 0, 100, 1) ||
+            !control("low_cut_hz", 0, 5000, 10) ||
+            !control("high_cut_hz", 1000, 20000, 10) ||
+            !control("mix", 0, 1, 0.01) ||
+            !control("level_db", -24, 12, 0.5) ||
+            !control("mono", 0, 1, 1) ||
+            !control("global_mix_enabled", 0, 1, 1) ||
+            !control("global_mix_offset", -50, 50, 1))
+            return fail(error, "invalid ten-tap delay settings");
+        for (unsigned i = 1; i <= 10; ++i) {
+            if (!control("tap_" + std::to_string(i) + "_db", -80, 20, 1))
+                return fail(error, "invalid ten-tap delay level");
+        }
+        return true;
+    }
     if (id == "shuffling-looper") {
         if (count != 15U ||
             !control("slices", 2, 16, 1) ||

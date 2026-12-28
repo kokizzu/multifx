@@ -3193,6 +3193,13 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     return true;
   }
 
+  configureTenTapDelay(values) {
+    this.module._tf_chain_set_ten_tap_delay_options(
+      this.chain, ...values.slice(0, 15), Number(values[25] ?? 0), Number(values[26] ?? 0));
+    for (let i = 0; i < 10; i++)
+      this.module._tf_chain_set_ten_tap_delay_level(this.chain, i, values[15 + i]);
+  }
+
   configureResonantDelay(values) {
     if (!this.module || !this.chain || !Array.isArray(values) || values.length !== 5) {
       return;
@@ -4576,6 +4583,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           changedCount++;
         }
         if (numeric.enhancer) this.configureEnhancer(numeric.enhancer);
+        if (numeric.tenTapDelay) this.configureTenTapDelay(numeric.tenTapDelay);
         if (numeric.shufflingLooper) this.module._tf_chain_set_shuffling_looper_options(this.chain, ...numeric.shufflingLooper);
         if (numeric.autoSwellDelay) this.module._tf_chain_set_auto_swell_delay(this.chain, ...numeric.autoSwellDelay);
         if (numeric.harmonicTremolo) this.module._tf_chain_set_harmonic_tremolo(this.chain, ...numeric.harmonicTremolo);
@@ -6302,12 +6310,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     } else if (message.type === "shuffling-looper-options" && this.ready) {
       this.module._tf_chain_set_shuffling_looper_options(this.chain, ...message.value);
     } else if (message.type === "ten-tap-delay-options" && this.ready) {
-      this.module._tf_chain_set_ten_tap_delay_options(
-        this.chain, ...message.value.slice(0, 15),
-        Number(message.value[25] ?? 0), Number(message.value[26] ?? 0));
-      message.value.slice(15, 25).forEach((level, index) => {
-        this.module._tf_chain_set_ten_tap_delay_level(this.chain, index, level);
-      });
+      this.configureTenTapDelay(message.value);
       if (this.captureControl) {
         this.port.postMessage({ type: "tentap-edit", value: message.value[12], settings: message.value, offset: this.captureOffset });
       }

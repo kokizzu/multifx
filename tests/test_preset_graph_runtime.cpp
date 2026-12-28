@@ -7,6 +7,7 @@
 #include "tabletfx/effects/grunt_boost.hpp"
 #include "tabletfx/effects/multiband_compressor.hpp"
 #include "tabletfx/effects.hpp"
+#include "tabletfx/effects/ten_tap_delay.hpp"
 #include "tabletfx/effects/auto_swell_delay.hpp"
 #include "tabletfx/effects/harmonic_tremolo.hpp"
 #include "tabletfx/effects/resonant_delay.hpp"
@@ -558,6 +559,26 @@ void test_drive_presets() {
         number("cutoff_hz", 317), tabletfx::HighPassFilter(48000, 2, 317));
     check_drive_preset(stage("stage.drive", "low-pass", false, {number("cutoff_hz", 12000)}),
         number("cutoff_hz", 1357), tabletfx::LowPassFilter(48000, 2, 1357));
+    const auto ten_tap = stage("stage.drive", "ten-tap-delay", false, {
+        number("tap_count", 10), number("delay_time_ms", 25), number("tempo_bpm", 120),
+        number("division", 11), number("decay_percent", 5), number("shuffle_percent", 50),
+        number("spread_percent", 65), number("ratio_percent", 80), number("pan_shape", 3),
+        number("pan_alpha_percent", 90), number("low_cut_hz", 80), number("high_cut_hz", 8500),
+        number("mix", 0.5), number("level_db", -0.5), number("mono", 0),
+        number("tap_1_db", 0), number("tap_2_db", -6), number("tap_3_db", 0),
+        number("tap_4_db", 0), number("tap_5_db", 0), number("tap_6_db", 0),
+        number("tap_7_db", 0), number("tap_8_db", 0), number("tap_9_db", 0),
+        number("tap_10_db", -12), number("global_mix_enabled", 1), number("global_mix_offset", 25),
+    });
+    for (const bool sync : {false, true}) {
+        tabletfx::TenTapDelayParameters p{10, 25, 120,
+            sync ? tabletfx::TenTapDivision::sixteenth : tabletfx::TenTapDivision::free,
+            5, 50, 65, 80, tabletfx::TenTapPanShape::sine, 90, 80, 8500, 0.5F, -0.5F, false,
+            {0, -6, 0, 0, 0, 0, 0, 0, 0, -12}, true, 25};
+        check_drive_preset(ten_tap, number("division", sync ? 11 : 0),
+                           tabletfx::TenTapDelay(48000, 2, 2000, p), 0, 520);
+    }
+
     const auto swell_delay = stage("stage.drive", "auto-swell-delay", false, {
         number("time_ms", 280), number("feedback", 0.45), number("mix", 0.65),
         number("time_mode", 1), number("tap_division", 7), number("tempo_bpm", 150),

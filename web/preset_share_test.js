@@ -445,9 +445,20 @@ function extendedRig() {
       interval2_semitones: 5, quantize_recording: 1, tempo_bpm: 108,
     }).map(([id, value]) => ({ id, type: "number", value })),
   };
-  rig.stages = [swell, shuffle];
+  const tenTap = {
+    id: "stage.ten", effect_id: "ten-tap-delay", effect_version: 1, enabled: true,
+    parameters: Object.entries({
+      tap_count: 2, delay_time_ms: 170, tempo_bpm: 120, division: 11, decay_percent: 50,
+      shuffle_percent: 50, spread_percent: 50, ratio_percent: 80, pan_shape: 0,
+      pan_alpha_percent: 100, low_cut_hz: 0, high_cut_hz: 20000, mix: 1, level_db: -0.5, mono: 0,
+      tap_1_db: 0, tap_2_db: -6, tap_3_db: 0, tap_4_db: 0, tap_5_db: 0, tap_6_db: 0,
+      tap_7_db: 0, tap_8_db: 0, tap_9_db: 0, tap_10_db: -12, global_mix_enabled: 0, global_mix_offset: 25,
+    }).map(([id, value]) => ({ id, type: "number", value })),
+  };
+  rig.stages = [swell, shuffle, tenTap];
   rig.scenes[0].overrides = [
     { stage_id: swell.id, enabled: true, parameters: [{ id: "dry", type: "number", value: 1 }] },
+    { stage_id: tenTap.id, enabled: true, parameters: [{ id: "tap_count", type: "number", value: 10 }] },
     { stage_id: shuffle.id, enabled: true, parameters: [{ id: "playback", type: "number", value: 0 }] },
   ];
   return rig;
@@ -879,7 +890,9 @@ async function run() {
   try {
     const extended = parsePortablePresetShare(buildPortablePresetShare(extendedRig()).text);
     assert(extended.stages[1].parameters.find(p => p.id === "interval1_semitones").value === -7 &&
-      extended.scenes[0].overrides[1].parameters[0].value === 0, "Lost shuffle pitch or muted scene");
+      extended.scenes[0].overrides[2].parameters[0].value === 0, "Lost shuffle pitch or muted scene");
+    assert(extended.stages[2].parameters.find(p => p.id === "tap_10_db").value === -12 &&
+      extended.scenes[0].overrides[1].parameters[0].value === 10, "Lost tenth level or tap count");
     assert(extended.stages[0].parameters.find(p => p.id === "tap_division").value === 7 &&
       extended.scenes[0].overrides[0].parameters[0].value === 1, "Lost swell timing or dry scene");
     const delays = parsePortablePresetShare(buildPortablePresetShare(delayRig()).text);
