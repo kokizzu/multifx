@@ -1237,6 +1237,7 @@ bool is_numeric_stage(std::string_view id) {
            id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive" ||
            id == "three-band-parametric-eq" || id == "am-ring-mod" ||
            id == "auto-swell" ||
+           id == "shimmer-reverb" ||
            id == "feedback-generator" ||
            id == "pitch-feedback-delay" ||
            id == "grain-delay" ||
@@ -1290,6 +1291,21 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
         }
         return false;
     };
+    if (id == "shimmer-reverb") {
+        if (count != 10U ||
+            !control("decay_seconds", 0.2, 12, 0.05) ||
+            !control("damping_hz", 200, 18000, 100) ||
+            !control("diffusion", 0, 1, 0.01) ||
+            !control("feedback", 0, 0.65, 0.01) ||
+            !control("high_pass_hz", 20, 1500, 5) ||
+            !control("pitch_semitones", 1, 12, 0.5) ||
+            !control("shimmer_intensity", 0, 1, 0.01) ||
+            !control("mix", 0, 1, 0.01) ||
+            !control("level_db", -24, 12, 0.5) ||
+            !control("spillover", 0, 1, 1))
+            return fail(error, "invalid shimmer reverb controls");
+        return true;
+    }
     if (id == "feedback-generator") {
         if (count != 7U ||
             !control("interval_type", 0, 7, 1) ||

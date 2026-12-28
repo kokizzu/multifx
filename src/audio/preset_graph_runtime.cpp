@@ -2,6 +2,7 @@
 
 #include "tabletfx/audio/input_calibration_profile.hpp"
 #include "tabletfx/effects.hpp"
+#include "tabletfx/effects/shimmer_reverb.hpp"
 #include "tabletfx/effects/feedback_generator.hpp"
 #include "tabletfx/effects/pitch_feedback_delay.hpp"
 #include "tabletfx/effects/grain_delay.hpp"
@@ -1424,6 +1425,22 @@ struct PresetGraphRuntime::Impl final {
                     !parameter_value(stage, "level_db", 0, -24, 12, am.level_db, error))
                     return nullptr;
                 effect = std::make_unique<effects::AmRingMod>(sample_rate_hz, channels, am);
+            } else if (stage.effect_id == "shimmer-reverb") {
+                ShimmerReverbParameters p;
+                float spillover;
+                if (!parameter_value(stage, "decay_seconds", 3, 0.2, 12, p.decay_seconds, error) ||
+                    !parameter_value(stage, "damping_hz", 6500, 200, 18000, p.damping_hz, error) ||
+                    !parameter_value(stage, "diffusion", 0.85, 0, 1, p.diffusion, error) ||
+                    !parameter_value(stage, "feedback", 0.25, 0, 0.65, p.feedback, error) ||
+                    !parameter_value(stage, "high_pass_hz", 80, 20, 1500, p.high_pass_hz, error) ||
+                    !parameter_value(stage, "pitch_semitones", 12, 1, 12, p.pitch_semitones, error) ||
+                    !parameter_value(stage, "shimmer_intensity", 1, 0, 1, p.shimmer_intensity, error) ||
+                    !parameter_value(stage, "mix", 0.25, 0, 1, p.mix, error) ||
+                    !parameter_value(stage, "level_db", 0, -24, 12, p.level_db, error) ||
+                    !parameter_value(stage, "spillover", 0, 0, 1, spillover, error))
+                    return nullptr;
+                p.spillover = spillover != 0;
+                effect = std::make_unique<ShimmerReverb>(sample_rate_hz, channels, p);
             } else if (stage.effect_id == "feedback-generator") {
                 effects::FeedbackGeneratorParameters p;
                 float interval_type, dry_kill;

@@ -1539,6 +1539,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         [350, 0.35, 0.25, 7]);
       this.configureChromaticPitchDelay(parameters.chromaticPitchDelay ||
         [0, 350, 0.25, 0.65, 0.25, 0, 120, 4, 0]);
+      if (parameters.shimmerReverb) this.configureShimmerReverb(parameters.shimmerReverb);
       this.configureFeedbackGenerator(parameters.feedbackGenerator ||
         [1, 0.35, 15, 600, 0, 1, -48]);
       configureFeedbacker(module, this.chain, parameters.feedbacker ||
@@ -1990,14 +1991,11 @@ class TabletFxProcessor extends AudioWorkletProcessor {
   }
 
   configureShimmerReverb(values) {
-    if (!this.module || !this.chain || !Array.isArray(values) || values.length !== 10) {
+    if (!this.module || !this.chain || !this.inputIndex || !Array.isArray(values) || values.length !== 10)
       return;
-    }
-    const pointer = this.module._malloc(values.length * Float32Array.BYTES_PER_ELEMENT);
-    if (!pointer) return;
-    this.module.HEAPF32.set(values, pointer >>> 2);
-    this.module._tf_chain_set_shimmer_reverb(this.chain, pointer);
-    this.module._free(pointer);
+    // Configuration runs before the next audio block fills this preallocated buffer.
+    this.module.HEAPF32.set(values, this.inputIndex);
+    this.module._tf_chain_set_shimmer_reverb(this.chain, this.inputIndex * 4);
     return true;
   }
 
@@ -4564,6 +4562,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           this.enabled[tremoloIndex] = requested[tremoloIndex];
           changedCount++;
         }
+        if (numeric.shimmerReverb) this.configureShimmerReverb(numeric.shimmerReverb);
         if (numeric.feedbackGenerator) this.configureFeedbackGenerator(numeric.feedbackGenerator);
         if (numeric.pitchFeedbackDelay) this.configurePitchFeedbackDelay(numeric.pitchFeedbackDelay);
         if (numeric.grainDelay) this.configureGrainDelay(numeric.grainDelay);

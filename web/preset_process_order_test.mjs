@@ -6,6 +6,20 @@ import {
   canApplyPresetProcessOrder, numericStageControls,
 } from "./preset_process_order.mjs";
 
+test("Shimmer Reverb retains inactive pitch, return filtering and bypass tails", () => {
+  const id = "shimmer-reverb";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 57);
+  const defaults = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS[id]).map(([k, v]) => [k, v.defaultValue]));
+  assert.deepEqual(numericStageControls({ [id]: defaults }).shimmerReverb, [3, 6500, 0.85, 0.25, 80, 12, 1, 0.25, 0, 0]);
+  const values = { ...defaults, feedback: 0, pitch_semitones: 7.5, shimmer_intensity: 0, spillover: 1 };
+  assert.ok(validNumericStage(id, values));
+  assert.deepEqual(numericStageControls({ [id]: values }).shimmerReverb, [3, 6500, 0.85, 0, 80, 7.5, 0, 0.25, 0, 1]);
+  for (const edit of [{ decay_seconds: 0.21 }, { damping_hz: 6501 }, { diffusion: 1.01 }, { feedback: 0.66 },
+      { high_pass_hz: 21 }, { pitch_semitones: 0.5 }, { shimmer_intensity: 0.105 }, { mix: -0.01 },
+      { level_db: 0.1 }, { spillover: 0.5 }])
+    assert.ok(!validNumericStage(id, { ...values, ...edit }));
+});
+
 test("Feedback Generator keeps the hidden dry level and requires discrete interval and kill settings", () => {
   const id = "feedback-generator";
   assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 56);

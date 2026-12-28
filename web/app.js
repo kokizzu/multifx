@@ -14815,6 +14815,14 @@ function commitBrowserPresetState(state) {
     });
     update(false);
   }
+  if (numeric.shimmerReverb) {
+    shimmerReverbControls.forEach((control, i) => {
+      const value = numeric.shimmerReverb[i];
+      control.value = String([2, 3, 6, 7].includes(i) ? Math.round(value * 100) : value);
+    });
+    shimmerReverbSpillover.checked = Boolean(numeric.shimmerReverb[9]);
+    updateShimmerReverb(false);
+  }
   if (numeric.feedbackGenerator) {
     feedbackGeneratorControls.forEach((control, i) => { control.value = String(numeric.feedbackGenerator[i]); });
     updateFeedbackGenerator(false);
@@ -29347,7 +29355,7 @@ function updateShimmerReverb(event) {
   });
   shimmerReverbSpillover.parentElement.querySelector("output").value =
     shimmerReverbSpillover.checked ? "On" : "Off";
-  if (workletNode && (changed || !event)) {
+  if (event !== false && workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "shimmer-reverb", value: values });
   }
 }
@@ -92152,7 +92160,21 @@ async function runShimmerRigReview() {
     activeRigEffects.querySelector('[data-focus-effect="57"]').click();
     const c = shimmerReverbControls;
     if (!rigEditor.contains(c[0]) || document.activeElement !== c[0]) throw new Error("Missing inline shimmer decay.");
+    const testStartup = new URLSearchParams(location.search).has("review");
+    if (testStartup) {
+      c[7].value = "0";
+      updateShimmerReverb();
+    }
     const review = await startIsolatedRigReview(box);
+    if (review.live) {
+      await waitForCapture(review.inputCounts, 48000);
+      for (let i = 24000; i < 48000; i++)
+        if (Math.abs(review.samples[i] - review.dry[i]) > 1e-6) throw new Error("Shimmer lost dry mix on startup.");
+      const wet = waitForWorkletState("shimmer-edit", 0.25);
+      c[7].value = "25";
+      updateShimmerReverb();
+      await waitForCapture(review.counts, (await wet).offset + 24000);
+    }
     const { live, enter, field, params } = review;
     const fields = c.map(field);
     const page = name => {
@@ -92185,8 +92207,33 @@ async function runShimmerRigReview() {
     enter(c[7], "65");
     const expected = "4.5,7200,0.72,0.4,160,7.5,0.6,0.65,-3,1";
     await checkRigRepeats(review, applied, metrics, 57, expected);
-    if (live) metrics.tailPeak = await checkRigLiveBypass(review, 57, true);
-    else if (params.has("pitch") || params.has("off")) page("pitch");
+    if (live) {
+      rigSave.open = true;
+      const ids = updateRigSave();
+      rigSave.open = false;
+      if (ids.join() !== "57") throw new Error("Shimmer missing from Save rig.");
+      const preset = captureRigPreset("Fifth shimmer", ids);
+      shimmerReverbSpillover.click();
+      page("pitch");
+      enter(c[5], "12");
+      enter(c[6], "0");
+      enter(c[3], "0");
+      page("mix");
+      const dry = waitForWorkletState("shimmer-edit", 0);
+      enter(c[7], "0");
+      await dry;
+      stageBrowserPresetDocument(preset, "", true);
+      const result = await applyBrowserPresetSelection();
+      const start = result?.captureSampleCount;
+      if (!result?.accepted || !Number.isInteger(start) || start < 2048 || start % 256 ||
+          DEFAULT_PARAMETERS.shimmerReverb.join() !== expected || !shimmerReverbSpillover.checked ||
+          c[5].parentElement.hidden || c[4].parentElement.hidden || fields[5].value !== "7.5" ||
+          !document.querySelector("#shimmer-blend").textContent.includes("60% shifted"))
+        throw new Error("Shimmer lost pitch, return or tails on recall.");
+      await checkFilterRecallAudio(review, start);
+      await waitForCapture(review.counts, start + 48000);
+      metrics.tailPeak = await checkRigLiveBypass(review, 57, true);
+    } else if (params.has("pitch") || params.has("off")) page("pitch");
     else if (params.has("plate")) page("plate");
     await finishRigAudioReview(review, applied, expected, 57, fields, true);
     if (live) testResult.textContent = JSON.stringify(metrics);

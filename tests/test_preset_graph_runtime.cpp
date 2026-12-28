@@ -7,6 +7,7 @@
 #include "tabletfx/effects/grunt_boost.hpp"
 #include "tabletfx/effects/multiband_compressor.hpp"
 #include "tabletfx/effects.hpp"
+#include "tabletfx/effects/shimmer_reverb.hpp"
 #include "tabletfx/effects/feedback_generator.hpp"
 #include "tabletfx/effects/pitch_feedback_delay.hpp"
 #include "tabletfx/effects/grain_delay.hpp"
@@ -454,6 +455,18 @@ void test_drive_presets() {
         number("cutoff_hz", 317), tabletfx::HighPassFilter(48000, 2, 317));
     check_drive_preset(stage("stage.drive", "low-pass", false, {number("cutoff_hz", 12000)}),
         number("cutoff_hz", 1357), tabletfx::LowPassFilter(48000, 2, 1357));
+    const auto shimmer = stage("stage.drive", "shimmer-reverb", false, {
+        number("decay_seconds", 4.5), number("damping_hz", 7200), number("diffusion", 0.72),
+        number("feedback", 0.4), number("high_pass_hz", 160), number("pitch_semitones", 7.5),
+        number("shimmer_intensity", 0.6), number("mix", 0.65), number("level_db", -3),
+        number("spillover", 1),
+    });
+    for (double intensity : {0.0, 0.6}) {
+        tabletfx::ShimmerReverbParameters p{4.5F, 7200, 0.72F, 0.4F, 160, 7.5F, static_cast<float>(intensity), 0.65F, -3, true};
+        check_drive_preset(shimmer, number("shimmer_intensity", intensity),
+                           tabletfx::ShimmerReverb(48000, 2, p), 0, 160);
+    }
+
     const auto sustain = stage("stage.drive", "feedback-generator", false, {
         number("interval_type", 2), number("feedback_gain", 0.65), number("attack_ms", 25),
         number("release_ms", 750), number("dry_kill", 1), number("dry_level", 0.8),
