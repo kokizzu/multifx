@@ -6,6 +6,7 @@
 #include "tabletfx/effects/guitar_graphic_eq.hpp"
 #include "tabletfx/effects/grunt_boost.hpp"
 #include "tabletfx/effects/multiband_compressor.hpp"
+#include "tabletfx/effects/overdrive.hpp"
 #include "tabletfx/effects/shelf_tilt_eq.hpp"
 #include "tabletfx/effects/three_band_drive.hpp"
 #include "tabletfx/nam/model_inspector.hpp"
@@ -245,6 +246,73 @@ void test_bass_attack_softener_saved_scene_switch_is_gapless() {
             "Bass Attack Softener scene callback performs no allocations");
     require(runtime.active_scene_id() == scene.id && runtime.reclaim_retired(),
             "Bass Attack Softener scene activates and retires the prior graph");
+}
+
+void test_transparent_overdrive_preset() {
+    auto preset = document("preset.drive", {
+        stage("stage.drive", "transparent-overdrive", false, {
+            number("drive", 0.15), number("level_db", -3.0), number("mix", 0.35)})});
+    Scene lead;
+    lead.id = "scene.lead";
+    lead.name = "Lead";
+    lead.overrides.push_back(SceneOverride{"stage.drive", true, {
+        number("drive", 0.5), number("mix", 0.62)}});
+    preset.scenes.push_back(lead);
+    std::string error;
+    std::string json;
+    PresetDocument restored;
+    require(serialize(preset, json, error) && parse(json, restored, error) &&
+            restored == preset, "Transparent Overdrive preset round trip");
+    PresetGraphRuntime runtime;
+    require(runtime.configure(48000.0F, 2U, 128U, error) &&
+            runtime.load_initial(restored, {}, error), "Build Transparent Overdrive");
+    const auto guitar = tabletfx::read_wav(std::filesystem::path(TABLETFX_SOURCE_DIR) /
+        "testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/"
+        "directinput/directinput_01.wav");
+    constexpr std::size_t offset = 48000U * 4U * 2U;
+    require(guitar.channels == 2 && guitar.sample_rate == 48000 &&
+            guitar.interleaved.size() >= offset + 4096, "Stereo drive fixture");
+    tabletfx::TransparentOverdrive reference(48000.0F, {0.5F, -3.0F, 0.62F});
+    std::array<float, 256> input{}, output{};
+    for (std::size_t block = 0; block < 16; ++block) {
+        std::copy_n(guitar.interleaved.data() + offset + block * input.size(),
+                    input.size(), input.data());
+        if (block == 2 || block == 10) {
+            require(runtime.request(restored, block == 2 ? lead.id : "",
+                                    GraphTailPolicy::cut(), error), "Request drive scene");
+        }
+        const auto before = allocation_count.load();
+        count_allocations.store(true);
+        const bool ok = runtime.process(input, output);
+        count_allocations.store(false);
+        require(ok && allocation_count.load() == before, "Allocation-free drive switch");
+        auto wet = input;
+        reference.process(wet, 2);
+        require(wet != input, "Non-silent drive reference");
+        for (std::size_t i = 0; i < input.size(); ++i) {
+            const bool fading = (block >= 2 && block < 4) || (block >= 10 && block < 12);
+            const float target = block >= 4 && block < 10 ? wet[i] : input[i];
+            if (fading) {
+                require(output[i] >= std::min(input[i], wet[i]) - 1e-6F &&
+                        output[i] <= std::max(input[i], wet[i]) + 1e-6F,
+                        "No dropout during drive handoff");
+            } else {
+                require(std::abs(output[i] - target) < 1e-6F, "Sample-aligned drive or bypass");
+            }
+        }
+        if (block == 4 || block == 12) require(runtime.reclaim_retired(), "Retire drive graph");
+    }
+    auto bad = preset;
+    bad.stages[0].parameters.pop_back();
+    require(!validate(bad, error), "Reject incomplete overdrive");
+    bad = preset;
+    bad.stages[0].parameters[1] = number("level_db", 12.5);
+    require(!validate(bad, error), "Reject excessive drive level");
+    bad = preset;
+    bad.scenes[0].overrides[0].parameters[0] = number("drive", 0.51);
+    require(!validate(bad, error), "Reject excessive scene drive");
+    bad.scenes[0].overrides[0].parameters[0] = boolean("drive", true);
+    require(!validate(bad, error), "Reject nonnumeric scene drive");
 }
 
 void test_pick_burst_saved_scene_switch_is_gapless() {
@@ -4011,6 +4079,7 @@ int main() {
         test_three_band_drive_preset_stage_round_trip_and_gapless_switch();
         test_three_band_drive_custom_fir_loads_from_preset_and_scene();
         test_bass_attack_softener_saved_scene_switch_is_gapless();
+        test_transparent_overdrive_preset();
         test_pick_burst_saved_scene_switch_is_gapless();
         test_mono_guitar_synth_preset_scene_round_trip_and_gapless_switch();
         test_unsupported_graph_leaves_active_graph_unchanged();

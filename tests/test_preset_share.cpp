@@ -84,9 +84,31 @@ void test_round_trip_sanitizes_private_names_and_ids() {
     expect(tabletfx::audio::preset_share::serialize(
                older_in_memory, normalized_text, error),
            "an in-memory older document is normalized before export");
-    expect(normalized_text.find("\"preset_schema_version\": 11") !=
+    expect(normalized_text.find("\"preset_schema_version\": " + std::to_string(kCurrentSchemaVersion)) !=
                std::string::npos,
            "share dependencies match the current schema written by native serialization");
+}
+
+void test_overdrive_share() {
+    auto source = shareable_document();
+    auto& stage = source.stages.front();
+    stage.effect_id = "transparent-overdrive";
+    stage.parameters = {{"drive", ParameterType::number, 0.15},
+                        {"level_db", ParameterType::number, -3.0},
+                        {"mix", ParameterType::number, 0.35}};
+    source.scenes.front().overrides.front().parameters = {
+        {"drive", ParameterType::number, 0.45}};
+    std::string text, error;
+    PresetDocument imported;
+    expect(tabletfx::audio::preset_share::serialize(source, text, error) &&
+           tabletfx::audio::preset_share::parse(text, imported, error) &&
+           imported.stages.size() == 1U && imported.scenes.size() == 1U &&
+           imported.stages.front().effect_id == stage.effect_id &&
+           imported.stages.front().parameters == stage.parameters &&
+           imported.scenes.front().overrides.size() == 1U &&
+           imported.scenes.front().overrides.front().parameters ==
+               source.scenes.front().overrides.front().parameters,
+           "Transparent Overdrive settings and scene edits survive sharing");
 }
 
 void test_v2_browser_share_is_accepted() {
@@ -119,10 +141,12 @@ void test_invalid_share_is_rejected_without_mutating_output() {
            "test share fixture serializes");
 
     std::string mismatched = valid;
-    const auto dependency = mismatched.find("\"preset_schema_version\": 11");
+    const auto field = "\"preset_schema_version\": " + std::to_string(kCurrentSchemaVersion);
+    const auto dependency = mismatched.find(field);
+    expect(dependency != std::string::npos, "dependency mutation found its target");
     if (dependency != std::string::npos) {
         mismatched.replace(dependency,
-                           std::string_view("\"preset_schema_version\": 11").size(),
+                           field.size(),
                            "\"preset_schema_version\": 10");
     }
     expect(!tabletfx::audio::preset_share::parse(mismatched, sentinel, error),
@@ -250,6 +274,7 @@ void test_file_import_export_and_source_protection() {
 
 int main() {
     test_round_trip_sanitizes_private_names_and_ids();
+    test_overdrive_share();
     test_v2_browser_share_is_accepted();
     test_invalid_share_is_rejected_without_mutating_output();
     test_unsupported_graph_features_are_rejected();

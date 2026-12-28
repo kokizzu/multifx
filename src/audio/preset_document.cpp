@@ -1232,6 +1232,20 @@ bool validate_bass_attack_softener_stage(const Stage& stage,
     return true;
 }
 
+bool validate_overdrive_parameters(std::span<const Parameter> parameters,
+                                   std::string& error) {
+    for (const auto& parameter : parameters) {
+        const auto* value = std::get_if<double>(&parameter.value);
+        if (parameter.type != ParameterType::number || !value || !std::isfinite(*value) ||
+            !((parameter.id == "drive" && *value >= 0.0 && *value <= 0.5) ||
+              (parameter.id == "level_db" && *value >= -24.0 && *value <= 12.0) ||
+              (parameter.id == "mix" && *value >= 0.0 && *value <= 1.0))) {
+            return fail(error, "unsupported Transparent Overdrive parameter or value");
+        }
+    }
+    return true;
+}
+
 bool validate_pick_burst_stage(const Stage& stage, std::string& error) {
     if (stage.effect_version != 1U) {
         return fail(error, "unsupported Pick Burst stage effect version");
@@ -1767,6 +1781,11 @@ bool validate(const PresetDocument& document, std::string& error) {
             if (!validate_mono_guitar_synth_stage(stage, error)) return false;
         } else if (stage.effect_id == "bass-attack-softener") {
             if (!validate_bass_attack_softener_stage(stage, error)) return false;
+        } else if (stage.effect_id == "transparent-overdrive") {
+            if (stage.effect_version != 1U || stage.parameters.size() != 3U) {
+                return fail(error, "Transparent Overdrive v1 requires drive, level_db and mix");
+            }
+            if (!validate_overdrive_parameters(stage.parameters, error)) return false;
         } else if (stage.effect_id == "pick-burst") {
             if (!validate_pick_burst_stage(stage, error)) return false;
         } else if (find_parameter(stage, "peak_maximize") != nullptr) {
@@ -2043,6 +2062,8 @@ bool validate(const PresetDocument& document, std::string& error) {
                 if (!validate_bass_attack_softener_stage(merged, error)) {
                     return false;
                 }
+            } else if (stage->effect_id == "transparent-overdrive") {
+                if (!validate_overdrive_parameters(override_value.parameters, error)) return false;
             } else if (stage->effect_id == "pick-burst") {
                 Stage merged = *stage;
                 for (const auto& parameter : override_value.parameters) {

@@ -10,6 +10,7 @@
 #include "tabletfx/effects/guitar_graphic_eq.hpp"
 #include "tabletfx/effects/grunt_boost.hpp"
 #include "tabletfx/effects/multiband_compressor.hpp"
+#include "tabletfx/effects/overdrive.hpp"
 #include "tabletfx/nam/model_inspector.hpp"
 #include "tabletfx/nam/model_runtime.hpp"
 #include "tabletfx/effects/shelf_tilt_eq.hpp"
@@ -1091,6 +1092,16 @@ struct PresetGraphRuntime::Impl final {
                     return nullptr;
                 }
                 effect = std::make_unique<tabletfx::PickBurst>(
+                    sample_rate_hz, parameters);
+            } else if (stage.effect_id == "transparent-overdrive") {
+                tabletfx::TransparentOverdriveParameters parameters;
+                if (!parameter_value(stage, "drive", parameters.drive, 0.0, 0.5,
+                                     parameters.drive, error) ||
+                    !parameter_value(stage, "level_db", parameters.level_db, -24.0, 12.0,
+                                     parameters.level_db, error) ||
+                    !parameter_value(stage, "mix", parameters.mix, 0.0, 1.0,
+                                     parameters.mix, error)) return nullptr;
+                effect = std::make_unique<tabletfx::TransparentOverdrive>(
                     sample_rate_hz, parameters);
             } else if (stage.effect_id == "clean-boost") {
                 if (!only_parameters(stage, clean_boost_parameters, error)) return nullptr;

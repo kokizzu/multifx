@@ -21,8 +21,8 @@ using Json = nlohmann::json;
 
 constexpr std::size_t kMaxShareBytes = 1024U * 1024U;
 constexpr std::size_t kMaxJsonDepth = 32U;
-constexpr std::array<std::string_view, 9U> kBrowserEffectOrder{
-    "compressor", "envelope-wah", "clean-boost", "delay",
+constexpr std::array<std::string_view, 10U> kBrowserEffectOrder{
+    "compressor", "envelope-wah", "clean-boost", "transparent-overdrive", "delay",
     "guitar-graphic-eq", "multiband-compressor",
     "grunt-boost-project-authored", "dattorro-reverb", "three-band-drive"};
 
@@ -231,7 +231,8 @@ bool validate_share_document(const preset::PresetDocument& document,
                              std::string& error) {
     using preset::ParameterType;
     if (source_schema < 2U || source_schema > preset::kCurrentSchemaVersion) {
-        return fail(error, "preset share requires native schema version 2 through 11");
+        return fail(error, "preset share requires native schema version 2 through " +
+                           std::to_string(preset::kCurrentSchemaVersion));
     }
     if (!preset::validate(document, error)) return false;
     if (!document.assets.empty() || !document.controllers.empty()) {
