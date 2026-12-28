@@ -4377,25 +4377,47 @@
         <p class="hint">Line 6’s Helix/HX effect reference describes Crisscross as a Mono/Stereo Line 6 Original dual delay with cross-feedback. It names Time A/B (ms/sec or note values), Feedback A/B, Pan A/B, Mix, Level, Crossfeed, Headroom, Mod Rate/Depth, Shape (Sine/Triangle), Phase (0° together, 180° inverted), Bit Depth, and Sample Rate (24 bits/48 kHz are the transparent endpoints). Helix 3.15 is its first appearance; the Helix 3.80 Rev G manual retains the model. The current Stadium catalogue lists it in family 1.0 but does not establish Stadium parameter parity. Manufacturer docs do not publish most ranges/defaults. Every numeric range/default here is project-authored. Filter and Trails behavior is project-authored. No Line 6 DSP or sound parity is claimed. <a href="https://line6.com/software/index.html">Line 6 Helix effect reference</a> · <a href="https://line6.com/helix-models/">Helix model versions</a> · <a href="https://line6.com/helix-stadium-models/">Stadium model catalogue</a> · <a href="https://line6.com/data/6/0a00051afda2673ccc1cc8e68/application/pdf/Helix%203.80%20Owner%27s%20Manual%20-%20English%20.pdf">Helix 3.80 Rev G Owner’s Manual</a>.</p>
         </details>
       </div>
-      <div class="effect-parameter-group" aria-label="Tesselator Delay controls">
-        <h3>Tesselator Delay · project-authored Line 6-inspired captured-sequence delay</h3>
-        <p class="hint">This project-authored effect captures incoming audio while bypassed, then replays it as a stepped sequence. The name is inspired by Line 6 Tesselator; this is not Line 6 DSP or a sound match. The ranges and defaults below are project choices. Delay times are additionally limited by the core's ring-buffer capacity; filter targets are additionally limited to 0.45× sample rate.</p>
-        <div class="gain-controls">
-          <label class="mix-control" for="tesselator-first-ms"><span>First · project range 20–2,000 ms</span><output for="tesselator-first-ms">250 ms</output><input id="tesselator-first-ms" type="range" min="20" max="2000" step="1" value="250"></label>
-          <label class="mix-control" for="tesselator-last-ms"><span>Last · project range 20–2,000 ms</span><output for="tesselator-last-ms">250 ms</output><input id="tesselator-last-ms" type="range" min="20" max="2000" step="1" value="250"></label>
-          <label class="mix-control" for="tesselator-steps"><span>Steps · project range 1–50</span><output for="tesselator-steps">1</output><input id="tesselator-steps" type="range" min="1" max="50" step="1" value="1"></label>
-          <label class="mix-control" for="tesselator-direction"><span>Direction</span><select id="tesselator-direction"><option value="0" selected>Forward</option><option value="1">Reverse</option><option value="2">Forward/Reverse</option></select></label>
-          <label class="slicer-sync" for="tesselator-boomerang"><input id="tesselator-boomerang" type="checkbox"><span>Boomerang</span></label>
-          <label class="mix-control" for="tesselator-ramp"><span>Speed/Pitch ramp</span><select id="tesselator-ramp"><option value="0" selected>Speed</option><option value="1">Pitch</option></select></label>
-          <label class="mix-control" for="tesselator-speed-percent"><span>Speed · project range 0–200%</span><output for="tesselator-speed-percent">100%</output><input id="tesselator-speed-percent" type="range" min="0" max="200" step="1" value="100"></label>
-          <label class="mix-control" for="tesselator-pitch-semitones"><span>Pitch · project range −12…+12 semitones</span><output for="tesselator-pitch-semitones">0 st</output><input id="tesselator-pitch-semitones" type="range" min="-12" max="12" step="1" value="0"></label>
-          <label class="mix-control" for="tesselator-hp-filter"><span>HP target · project range 20–20,000 Hz; core maximum 0.45× sample rate</span><output for="tesselator-hp-filter">20 Hz</output><input id="tesselator-hp-filter" type="range" min="20" max="20000" step="1" value="20"></label>
-          <label class="mix-control" for="tesselator-lp-filter"><span>LP target · project range 20–20,000 Hz; core maximum 0.45× sample rate</span><output for="tesselator-lp-filter">20,000 Hz</output><input id="tesselator-lp-filter" type="range" min="20" max="20000" step="1" value="20000"></label>
-          <label class="mix-control" for="tesselator-fx-level"><span>FX Level · project range −60…+12 dB</span><output for="tesselator-fx-level">0.0 dB</output><input id="tesselator-fx-level" type="range" min="-60" max="12" step="0.1" value="0"></label>
-          <label class="mix-control" for="tesselator-level"><span>Level · project range −60…+12 dB</span><output for="tesselator-level">0.0 dB</output><input id="tesselator-level" type="range" min="-60" max="12" step="0.1" value="0"></label>
-          <label class="mix-control" for="tesselator-operation"><span>Operation</span><select id="tesselator-operation"><option value="0" selected>Normal</option><option value="1">Dry Kill</option><option value="2">Mute All</option></select></label>
-          <label class="mix-control" for="tesselator-transition"><span>Transition · project range 0–20 ms</span><output for="tesselator-transition">5 ms</output><input id="tesselator-transition" type="range" min="0" max="20" step="0.1" value="5"></label>
+      <div id="tes-editor" class="effect-parameter-group paged-editor" aria-label="Tesselator Delay controls">
+        <h3>Tesselator Delay</h3>
+        <p id="tes-status" role="status">1 step · 250 ms · Normal</p>
+        <div class="editor-pages" role="group" aria-label="Tesselator parameters">
+          <button type="button" aria-pressed="true" aria-controls="tes-time">Time</button>
+          <button type="button" aria-pressed="false" aria-controls="tes-play">Play</button>
+          <button type="button" aria-pressed="false" aria-controls="tes-ramp">Ramp</button>
+          <button type="button" aria-pressed="false" aria-controls="tes-out">Out</button>
         </div>
+        <div id="tes-time" class="gain-controls">
+          <label class="mix-control" for="tesselator-first-ms"><span>First</span><output for="tesselator-first-ms">250 ms</output><input id="tesselator-first-ms" type="range" min="20" max="2000" step="1" value="250"></label>
+          <label class="mix-control" for="tes-first"><span>First timing</span><select id="tes-first"><option value="0">Manual</option><option value="4">Whole</option><option value="2">Half</option><option value="1.5">Dotted quarter</option><option value="1">Quarter</option><option value="0.75">Dotted eighth</option><option value="0.5">Eighth</option><option value="0.25">Sixteenth</option><option value="0.125">Thirty-second</option></select></label>
+          <label class="mix-control" for="tesselator-last-ms"><span>Last</span><output for="tesselator-last-ms">250 ms</output><input id="tesselator-last-ms" type="range" disabled min="20" max="2000" step="1" value="250"></label>
+          <label class="mix-control" for="tes-last"><span>Last timing</span><select disabled id="tes-last"><option value="0">Manual</option><option value="4">Whole</option><option value="2">Half</option><option value="1.5">Dotted quarter</option><option value="1">Quarter</option><option value="0.75">Dotted eighth</option><option value="0.5">Eighth</option><option value="0.25">Sixteenth</option><option value="0.125">Thirty-second</option></select></label>
+          <label class="mix-control" for="tesselator-steps"><span>Steps</span><output for="tesselator-steps">1</output><input id="tesselator-steps" type="range" min="1" max="50" step="1" value="1"></label>
+          <label class="mix-control" for="tes-tempo"><span>Tempo</span><output for="tes-tempo">120 BPM</output><input id="tes-tempo" type="range" min="20" max="300" step="1" value="120" disabled></label>
+        </div>
+        <div id="tes-play" class="gain-controls" hidden>
+          <label class="mix-control" for="tesselator-direction"><span>Direction</span><select id="tesselator-direction"><option value="0" selected>Forward</option><option value="1">Reverse</option><option value="2">Forward/Reverse</option></select></label>
+          <label class="mix-control" for="tesselator-boomerang"><span>Boomerang</span><output for="tesselator-boomerang">Off</output><input id="tesselator-boomerang" type="checkbox" disabled></label>
+          <label class="mix-control" for="tesselator-transition"><span>Transition</span><output for="tesselator-transition">5 ms</output><input id="tesselator-transition" type="range" min="0" max="20" step="0.1" value="5"></label>
+          <p class="hint">Play in bypass, then engage to freeze the preceding audio. Bypass again to record a new phrase. Boomerang runs back through the steps instead of repeating the last one.</p>
+        </div>
+        <div id="tes-ramp" class="gain-controls" hidden>
+          <label class="mix-control" for="tesselator-ramp"><span>Ramp</span><select id="tesselator-ramp" disabled><option value="0" selected>Speed</option><option value="1">Pitch</option></select></label>
+          <label class="mix-control" for="tesselator-speed-percent"><span>Speed</span><output for="tesselator-speed-percent">100%</output><input id="tesselator-speed-percent" type="range" disabled min="0" max="200" step="1" value="100"></label>
+          <label class="mix-control" for="tesselator-pitch-semitones"><span>Pitch</span><output for="tesselator-pitch-semitones">0 st</output><input id="tesselator-pitch-semitones" type="range" disabled min="-12" max="12" step="1" value="0"></label>
+          <label class="mix-control" for="tesselator-hp-filter"><span>HP target</span><output for="tesselator-hp-filter">20 Hz</output><input id="tesselator-hp-filter" type="range" disabled min="20" max="20000" step="1" value="20"></label>
+          <label class="mix-control" for="tesselator-lp-filter"><span>LP target</span><output for="tesselator-lp-filter">20,000 Hz</output><input id="tesselator-lp-filter" type="range" disabled min="20" max="20000" step="1" value="20000"></label>
+          <p class="hint" id="tes-guide">Set Steps above 1 on Time to use a ramp.</p>
+          <button type="button" id="tes-edit-steps">Edit steps</button>
+        </div>
+        <div id="tes-out" class="gain-controls" hidden>
+          <label class="mix-control" for="tesselator-operation"><span>Operation</span><select id="tesselator-operation"><option value="0" selected>Normal</option><option value="1">Dry Kill</option><option value="2">Mute All</option></select></label>
+          <p class="hint" id="tes-operation-note">Mix the captured sequence with live input.</p>
+          <label class="mix-control" for="tesselator-fx-level"><span>FX Level</span><output for="tesselator-fx-level">0.0 dB</output><input id="tesselator-fx-level" type="range" min="-60" max="12" step="0.1" value="0"></label>
+          <label class="mix-control" for="tesselator-level"><span>Level</span><output for="tesselator-level">0.0 dB</output><input id="tesselator-level" type="range" min="-60" max="12" step="0.1" value="0"></label>
+        </div>
+        <details><summary>Capture and model notes</summary>
+        <p class="hint">This project-authored effect captures incoming audio while bypassed, then replays it as a stepped sequence. The name is inspired by Line 6 Tesselator; this is not Line 6 DSP or a sound match. The ranges and defaults here are project choices. Delay times are additionally limited by the core's ring-buffer capacity; filter targets are additionally limited to 0.45× sample rate.</p>
+        </details>
       </div>
       <div class="effect-parameter-group" aria-label="Acoustic Simulator controls">
         <h3>Acoustic Simulator · project-authored tone shaping</h3>

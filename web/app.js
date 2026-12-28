@@ -3438,19 +3438,64 @@ const tesselatorDelayControls = {
   operation: document.querySelector("#tesselator-operation"),
   transition: document.querySelector("#tesselator-transition"),
 };
+const tesselatorTiming = {
+  tempo: document.querySelector("#tes-tempo"),
+  first: document.querySelector("#tes-first"),
+  last: document.querySelector("#tes-last"),
+};
+document.querySelector("#tes-edit-steps").addEventListener("click", () => {
+  showSlicerPage(document.querySelector('[aria-controls="tes-time"]'));
+  tesselatorDelayControls.steps.focus();
+});
 function updateTesselatorDelay() {
   const c = tesselatorDelayControls;
+  const { tempo, first, last } = tesselatorTiming;
+  const single = c.steps.value === "1";
+  const pitch = c.ramp.value === "1";
+  const duration = (manual, division) => {
+    const beats = Number(division.value);
+    const ms = beats ? 60000 * beats / Number(tempo.value) : Number(manual.value);
+    return { value: Math.min(2000, ms), label: ms > 2000 ? "2000 ms cap" : Number(ms.toFixed(2)) + " ms" };
+  };
+  const start = duration(c.firstMs, first);
+  const end = duration(c.lastMs, last);
+  last.disabled = c.boomerang.disabled = c.ramp.disabled = single;
+  c.firstMs.disabled = first.value !== "0";
+  c.lastMs.disabled = single || last.value !== "0";
+  tempo.disabled = first.value === "0" && (single || last.value === "0");
+  c.speedPercent.disabled = single || pitch;
+  c.pitchSemitones.disabled = single || !pitch;
+  c.hpFilter.disabled = c.lpFilter.disabled = single;
+  document.querySelector("#tes-edit-steps").hidden = !single;
+  c.fxLevel.disabled = c.level.disabled = c.operation.value === "2";
+  document.querySelector("#tes-operation-note").textContent = [
+    "Mix the captured sequence with live input.",
+    "Only the captured sequence plays. Bypass to hear live input.",
+    "Output muted. Bypass or choose Normal to hear live input.",
+  ][Number(c.operation.value)];
+  for (const control of [c.firstMs, c.lastMs, tempo, c.speedPercent, c.pitchSemitones, c.hpFilter, c.lpFilter, c.fxLevel, c.level]) {
+    const field = activeRigExactValueControls.get(control);
+    if (field) field.disabled = control.disabled;
+  }
   const values = [
-    Number(c.firstMs.value), Number(c.lastMs.value), Number(c.steps.value),
+    start.value, end.value, Number(c.steps.value),
     Number(c.direction.value), Number(c.boomerang.checked),
     Number(c.ramp.value), Number(c.speedPercent.value),
     Number(c.pitchSemitones.value), Number(c.hpFilter.value),
     Number(c.lpFilter.value), Number(c.fxLevel.value), Number(c.level.value),
     Number(c.operation.value), Number(c.transition.value),
   ];
+  DEFAULT_PARAMETERS.tesselatorDelay = values;
+  const sequence = single ? "1 step · " + start.label : values[2] + " steps · " + start.label + " → " + end.label;
+  document.querySelector("#tes-status").textContent = sequence + " · " + c.operation.selectedOptions[0].textContent;
+  document.querySelector("#tes-guide").textContent = single
+    ? "Set Steps above 1 on Time to use a ramp."
+    : "Speed and pitch change together. Filter targets apply at the last step.";
   const labels = [
-    [c.firstMs, `${values[0].toFixed(0)} ms`],
-    [c.lastMs, `${values[1].toFixed(0)} ms`],
+    [tempo, tempo.value + " BPM"],
+    [c.boomerang, single ? "Inactive" : c.boomerang.checked ? "On" : "Off"],
+    [c.firstMs, c.firstMs.disabled ? "Saved" : start.label],
+    [c.lastMs, single ? "Inactive" : c.lastMs.disabled ? "Saved" : end.label],
     [c.steps, values[2].toFixed(0)],
     [c.speedPercent, `${values[6].toFixed(0)}%`],
     [c.pitchSemitones, `${values[7].toFixed(0)} st`],
@@ -3466,7 +3511,7 @@ function updateTesselatorDelay() {
   }
   workletNode?.port.postMessage({ type: "tesselator-delay", value: values });
 }
-for (const control of Object.values(tesselatorDelayControls)) {
+for (const control of [...Object.values(tesselatorDelayControls), ...Object.values(tesselatorTiming)]) {
   control.addEventListener(control.type === "range" ? "input" : "change",
     updateTesselatorDelay);
 }
@@ -16487,6 +16532,7 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="137"]') ? "#dbl-editor" :
     row?.querySelector('input[data-effect="138"]') ? "#cex-editor" :
     row?.querySelector('input[data-effect="139"]') ? "#ccx-editor" :
+    row?.querySelector('input[data-effect="140"]') ? "#tes-editor" :
     row?.querySelector('input[data-effect="121"]') ? "#prm-editor" :
     row?.querySelector('input[data-effect="110"]') ? "#heel-editor" :
     row?.querySelector('input[data-effect="103"]') ? "#eq5-editor" :
@@ -16763,7 +16809,7 @@ function renderActiveRigExactValueEditors(row) {
     )}`);
     editor.title = editor.getAttribute("aria-label");
     editor.hidden = false;
-    if (control.closest("#ccx-editor, #cex-editor, #dbl-editor, #hsp-editor, #cir-editor, #sf-editor, #vp-editor, #sfd-editor, #pan-editor, #tzf-editor, #rotary-editor, #ring-editor, #slicer-editor, #step-filter-editor")) editor.disabled = control.disabled;
+    if (control.closest("#tes-editor, #ccx-editor, #cex-editor, #dbl-editor, #hsp-editor, #cir-editor, #sf-editor, #vp-editor, #sfd-editor, #pan-editor, #tzf-editor, #rotary-editor, #ring-editor, #slicer-editor, #step-filter-editor")) editor.disabled = control.disabled;
     label.classList.add("has-exact-value");
     syncActiveRigExactValueEditor(control, editor);
   }
@@ -16967,6 +17013,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 137) showSlicerPage(document.querySelector("#dbl-editor .editor-pages button"));
   if (effectIndex === 138) showSlicerPage(document.querySelector("#cex-editor .editor-pages button"));
   if (effectIndex === 139) showSlicerPage(document.querySelector("#ccx-editor .editor-pages button"));
+  if (effectIndex === 140) showSlicerPage(document.querySelector("#tes-editor .editor-pages button"));
   if (effectIndex === 131) showSlicerPage(document.querySelector("#tlp-editor .editor-pages button"));
   if (effectIndex === 127) showSlicerPage(document.querySelector("#drm-editor .editor-pages button"));
   if (effectIndex === 100) showSlicerPage(document.querySelector("#cir-editor .editor-pages button"));
@@ -86737,6 +86784,82 @@ async function runCcxRigReview() {
   }
 }
 
+async function runTesRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const c = tesselatorDelayControls;
+    const box = effectsList.querySelector('[data-category="delay"] input[data-effect="140"]');
+    if (!box || box.checked || DEFAULT_PARAMETERS.tesselatorDelay.join() !== "250,250,1,0,0,0,100,0,20,20000,0,0,0,5")
+      throw new Error("Tesselator Delay defaults");
+    // Tesselator freezes the preceding guitar, so start playback in bypass.
+    const review = await startIsolatedRigReview(box);
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="140"]').click();
+    if (!rigEditor.contains(c.firstMs) || document.activeElement !== c.firstMs)
+      throw new Error("Missing inline Tesselator Delay");
+    const { live, field, enter, params } = review;
+    const fields = Object.values(c).filter(control => control.type === "range").map(field);
+    const page = name => {
+      const id = "tes-" + name;
+      rigEditor.querySelector('[aria-controls="' + id + '"]').click();
+      const panel = document.getElementById(id);
+      if (panel.hidden || rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+          [...panel.querySelectorAll("input, select")].some(input => input.offsetHeight < 44))
+        throw new Error("Tesselator layout " + name);
+    };
+    const choose = (control, value) => {
+      control.value = value;
+      control.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const { tempo, first, last } = tesselatorTiming;
+    const status = document.querySelector("#tes-status");
+    page("time");
+    page("ramp");
+    document.querySelector("#tes-edit-steps").click();
+    if (document.activeElement !== c.steps) throw new Error("Missing shortcut to steps");
+    if (!field(c.lastMs).disabled || !last.disabled || !field(c.speedPercent).disabled)
+      throw new Error("One step must use only First");
+    enter(c.steps, "4");
+    enter(c.firstMs, "120"); enter(c.lastMs, "240");
+    choose(first, "0.75"); enter(tempo, "90"); choose(last, "4");
+    if (!status.textContent.includes("2000 ms cap") || DEFAULT_PARAMETERS.tesselatorDelay[0] !== 500)
+      throw new Error("Tesselator note bounds");
+    choose(first, "0"); choose(last, "0");
+    if (field(c.firstMs).value !== "120" || !field(tempo).disabled) throw new Error("Manual time lost");
+    page("play");
+    choose(c.direction, "2"); c.boomerang.click(); enter(c.transition, "8");
+    page("ramp");
+    enter(c.speedPercent, "140"); choose(c.ramp, "1");
+    if (!field(c.speedPercent).disabled || field(c.pitchSemitones).disabled) throw new Error("Ramp state");
+    enter(c.pitchSemitones, "7"); enter(c.hpFilter, "200"); enter(c.lpFilter, "8400");
+    page("out");
+    choose(c.operation, "1"); enter(c.level, "-1");
+    const applied = live ? waitForWorkletState("tes-edit", -3) : null;
+    enter(c.fxLevel, "-3");
+    const expected = "120,240,4,2,1,1,140,7,200,8400,-3,-1,1,8";
+    if (DEFAULT_PARAMETERS.tesselatorDelay.join() !== expected || !status.textContent.includes("Dry Kill"))
+      throw new Error("Tesselator mapping");
+    const metrics = {};
+    await checkRigRepeats(review, applied, metrics, 140, expected);
+    if (live) Object.assign(metrics, { bytes: effectMemory[140], bypass: await checkRigLiveBypass(review, 140) });
+    else if (params.has("cap")) {
+      page("time"); choose(first, "0.75"); choose(last, "4");
+    } else if (params.has("single")) {
+      page("time"); enter(c.steps, "1"); page("ramp");
+    } else if (params.has("mute")) {
+      choose(c.operation, "2");
+      if (!field(c.fxLevel).disabled || !field(c.level).disabled) throw new Error("Mute levels");
+    }
+    else for (const name of ["time", "play", "ramp"]) if (params.has(name)) page(name);
+    await finishRigAudioReview(review, applied, expected, 140, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -92620,6 +92743,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-tes") {
+  void runTesRigReview();
 } else if (selftestMode === "rig-ccx") {
   void runCcxRigReview();
 } else if (selftestMode === "rig-cex") {
