@@ -177,6 +177,8 @@ The [control guide](https://github.com/NicolasGoeddel/PitchLab/blob/6d219387a249
 
 At 48 kHz a 128-frame callback has 2.67 ms to finish. Balanced delays wet audio by 256 frames (5.33 ms) before optional voice delays. The short Quad run in UI-14c122a used 37.40% average and 75% peak with 2,759,792 bytes reported for the effect. Earlier trials exceeded a deadline. Do not extrapolate this to sixteen voices or a device guarantee. The switch test retained dry audio. Check wet-only continuity separately because changing mode resets shifter history.
 
+The browser now reserves 224 bytes per chain for Chromatic settings outside the effect memory figure. Live edits reuse this transfer area. Native pitch-state preparation is separate and can still allocate when changing delay or profile. A later short run reached 112.5% peak, so sustained timing remains open.
+
 ## TRI-DRIVE-inspired project-authored drive voices
 
 The existing ThreeBandDrive keeps its clean Low band and offers project-authored

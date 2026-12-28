@@ -449,8 +449,12 @@ web-test-rig-speq: web-js-check
 web-test-rig-xeq: web-js-check
 	$(PYTHON) scripts/web.py test-rig-xeq
 
+.PHONY: web-test-chromatic-transfer
+web-test-chromatic-transfer:
+	$(NODE) --test web/chromatic_transfer_test.mjs
+
 .PHONY: web-test-rig-fchr
-web-test-rig-fchr: web-js-check
+web-test-rig-fchr: web-js-check web-test-chromatic-transfer
 	$(PYTHON) scripts/web.py test-rig-fchr
 
 .PHONY: web-test-rig-mutant

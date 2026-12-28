@@ -1,5 +1,6 @@
 import createWasmModule from "../build/web/tabletfx_wasm.js";
 import { validDriveScene } from "./scene_drives.mjs";
+import { ChromaticTransfer } from "./chromatic_transfer.mjs";
 import { validOverdrive } from "./preset_process_order.mjs";
 import {
   abortSessionRecorderBlock,
@@ -1496,7 +1497,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.configurePedalDetune(parameters.pedalDetune || [0, 0.5]);
       this.configureMutantFilter(parameters.mutantFilter ||
         [1, 0.5, 350, 2200, 4, 0, 5, 80, 5, 0]);
-       this.configureFractalChromaticPitch(
+      this.chromaticTransfer = new ChromaticTransfer(module);
+      this.configureFractalChromaticPitch(
          parameters.fractalChromaticPitch || [
            -12, 0, 0.20, -0.65, 0, 0, 0,
            7, 0, 0.20, -0.20, 0, 0, 0,
@@ -1701,6 +1703,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.ready = true;
     }).catch((error) => {
       this.port.postMessage({ type: "error", message: String(error) });
+    }).finally(() => {
+      if (!this.ready) this.chromaticTransfer?.dispose();
     });
   }
 
@@ -3003,17 +3007,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
   }
 
   configureFractalChromaticPitch(values) {
-    if (!this.module || !this.chain || !Array.isArray(values) ||
-        ![44, 45, 46, 50, 51, 52, 53, 55, 56].includes(values.length)) {
-      return;
-    }
-    const pointer = this.module._malloc(values.length * Float32Array.BYTES_PER_ELEMENT);
-    if (!pointer) return;
-    this.module.HEAPF32.set(values, pointer >>> 2);
-    this.module._tf_chain_set_fractal_chromatic_pitch(
-      this.chain, pointer, values.length,
-    );
-    this.module._free(pointer);
+    if (!this.chromaticTransfer?.send(this.chain, values)) return false;
     const index = EFFECTS.indexOf("fractal-chromatic-pitch");
     const effectMemoryBytes = this.module._tf_chain_effect_memory_bytes(
       this.chain, index,
@@ -3024,6 +3018,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       effectMemoryBytes,
       memoryBytes: this.module._tf_chain_memory_bytes(this.chain),
     });
+    return true;
   }
 
   configureFractalDiatonicHarmonizer(parameters) {
@@ -3577,6 +3572,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     if (message.type === "dispose") {
       this.active = false;
       this.disposed = true;
+      this.chromaticTransfer?.dispose();
       if (this.xvrBuffer) {
         this.module._free(this.xvrBuffer);
         this.xvrBuffer = 0;
@@ -6812,7 +6808,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         type: "mutant-edit", value: message.value[9], settings: message.value, offset: this.captureOffset,
       });
     } else if (message.type === "fractal-chromatic-pitch" && this.ready) {
-      this.configureFractalChromaticPitch(message.value);
+      if (!this.configureFractalChromaticPitch(message.value)) return;
       if (this.captureControl) this.port.postMessage({ type: "fchr-edit", value: message.value[30],
         settings: message.value, offset: this.captureOffset });
     } else if (message.type === "fractal-diatonic-harmonizer" && this.ready) {

@@ -1332,6 +1332,7 @@ def source_keyboard_review(sock, stream, command_id: int) -> int:
     origin = None
     assets = {
         "/web/audio-worklet.js", "/build/web/tabletfx_wasm.js",
+        "/web/chromatic_transfer.mjs",
         "/web/session_recorder_ring.mjs", "/web/bass_rack_snapshot_ring.mjs",
         "/web/preset_process_order.mjs", "/web/scene_drives.mjs", "/favicon.ico", "/web/style.css",
     }
