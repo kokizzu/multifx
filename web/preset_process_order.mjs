@@ -26,6 +26,7 @@ export const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
   "fet-compressor": 24,
   "guitar-graphic-eq": 25,
   "bass-graphic-eq": 26,
+  "modulated-delay": 40,
   "ducking-delay": 39,
   "reverse-delay": 38,
   "step-filter": 36,
@@ -65,6 +66,7 @@ export const NUMERIC_KEYS = Object.freeze({
   "treble-booster": "trebleBooster",
   wah: "wah",
   "bass-graphic-eq": "bassGraphicEQ",
+  "modulated-delay": "modulatedDelay",
   "ducking-delay": "duckingDelay",
   "reverse-delay": "reverseDelay",
   "step-filter": "stepFilter",
@@ -93,6 +95,16 @@ export const NUMERIC_KEYS = Object.freeze({
 // Insertion order is the control and WASM setter order.
 const fiveBandShapes = [[0, 1, 3, 5, 6], [0, 1, 5, 6], [0, 5], [0, 2, 5, 7], [0, 2, 4, 5, 7]];
 export const NUMERIC_SCHEMAS = Object.freeze({
+  "modulated-delay": {
+    time_ms: { ...numeric(1, 2000, 350), step: 1 },
+    feedback: { ...numeric(0, 0.95, 0.25), step: 0.01 },
+    mix: { ...numeric(0, 1, 0.25), step: 0.01 },
+    rate_hz: { ...numeric(0.05, 10, 0.8), step: 0.05 },
+    depth_ms: { ...numeric(0, 50, 2), step: 0.1 },
+    waveform: { ...numeric(0, 3, 0), step: 1 },
+    stereo_spread_degrees: { ...numeric(0, 180, 180), step: 1 },
+    trigger_threshold_db: { ...numeric(-72, 0, -24), step: 1 },
+  },
   "ducking-delay": {
     time_ms: { ...numeric(1, 2000, 350), step: 1 },
     feedback: { ...numeric(0, 0.95, 0.25), step: 0.01 },
@@ -396,7 +408,7 @@ export function validNumericStage(id, values) {
   if (!Object.hasOwn(NUMERIC_SCHEMAS, id) || !values ||
       typeof values !== "object" || Array.isArray(values)) return false;
   const schema = NUMERIC_SCHEMAS[id];
-  if (["phaser", "tremolo", "wah", "ducking-delay", "reverse-delay", "step-filter", "rhythmic-slicer", "ring-mod", "rotary-speaker", "harmonic-resonator", "bit-crusher", "notch-filter", "five-band-parametric-eq", "bass-graphic-eq", "high-pass", "low-pass", "auto-swell", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor"].includes(id)) {
+  if (["phaser", "tremolo", "wah", "modulated-delay", "ducking-delay", "reverse-delay", "step-filter", "rhythmic-slicer", "ring-mod", "rotary-speaker", "harmonic-resonator", "bit-crusher", "notch-filter", "five-band-parametric-eq", "bass-graphic-eq", "high-pass", "low-pass", "auto-swell", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor"].includes(id)) {
     for (const [key, spec] of Object.entries(schema)) {
       if (!Number.isFinite(values[key])) return false;
       const ticks = (values[key] - spec.minimum) / spec.step;

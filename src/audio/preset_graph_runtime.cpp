@@ -6,6 +6,7 @@
 #include "tabletfx/effects/five_band_eq.hpp"
 #include "tabletfx/effects/auto_swell.hpp"
 #include "tabletfx/effects/bit_crusher.hpp"
+#include "tabletfx/effects/modulated_delay.hpp"
 #include "tabletfx/effects/ducking_delay.hpp"
 #include "tabletfx/effects/reverse_delay.hpp"
 #include "tabletfx/effects/step_filter.hpp"
@@ -1413,6 +1414,20 @@ struct PresetGraphRuntime::Impl final {
                     !parameter_value(stage, "level_db", 0, -24, 12, am.level_db, error))
                     return nullptr;
                 effect = std::make_unique<effects::AmRingMod>(sample_rate_hz, channels, am);
+            } else if (stage.effect_id == "modulated-delay") {
+                ModulatedDelayParameters p;
+                float waveform;
+                if (!parameter_value(stage, "time_ms", 350, 1, 2000, p.time_ms, error) ||
+                    !parameter_value(stage, "feedback", 0.25, 0, 0.95, p.feedback, error) ||
+                    !parameter_value(stage, "mix", 0.25, 0, 1, p.mix, error) ||
+                    !parameter_value(stage, "rate_hz", 0.8, 0.05, 10, p.rate_hz, error) ||
+                    !parameter_value(stage, "depth_ms", 2, 0, 50, p.depth_ms, error) ||
+                    !parameter_value(stage, "waveform", 0, 0, 3, waveform, error) ||
+                    !parameter_value(stage, "stereo_spread_degrees", 180, 0, 180, p.stereo_spread_degrees, error) ||
+                    !parameter_value(stage, "trigger_threshold_db", -24, -72, 0, p.trigger_threshold_db, error))
+                    return nullptr;
+                p.waveform = static_cast<ModulatedDelayWaveform>(static_cast<unsigned>(waveform));
+                effect = std::make_unique<ModulatedDelay>(sample_rate_hz, channels, 2000.0F, p);
             } else if (stage.effect_id == "ducking-delay") {
                 DuckingDelayParameters p;
                 float time_mode, tap_division, spillover, modulation_mode;

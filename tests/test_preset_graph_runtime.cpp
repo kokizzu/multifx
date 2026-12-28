@@ -21,6 +21,7 @@
 #include "tabletfx/effects/five_band_eq.hpp"
 #include "tabletfx/effects/auto_swell.hpp"
 #include "tabletfx/effects/bit_crusher.hpp"
+#include "tabletfx/effects/modulated_delay.hpp"
 #include "tabletfx/effects/ducking_delay.hpp"
 #include "tabletfx/effects/reverse_delay.hpp"
 #include "tabletfx/effects/step_filter.hpp"
@@ -441,6 +442,15 @@ void test_drive_presets() {
         number("cutoff_hz", 317), tabletfx::HighPassFilter(48000, 2, 317));
     check_drive_preset(stage("stage.drive", "low-pass", false, {number("cutoff_hz", 12000)}),
         number("cutoff_hz", 1357), tabletfx::LowPassFilter(48000, 2, 1357));
+    const auto modulated = stage("stage.drive", "modulated-delay", false, {
+        number("time_ms", 10), number("feedback", 0.38), number("mix", 0.54),
+        number("rate_hz", 1.25), number("depth_ms", 14), number("waveform", 0),
+        number("stereo_spread_degrees", 120), number("trigger_threshold_db", -32)});
+    for (unsigned mode = 0; mode < 4; ++mode) {
+        check_drive_preset(modulated, number("waveform", mode),
+            tabletfx::ModulatedDelay(48000, 2, 2000, {10, 0.38F, 0.54F, 1.25F, 14,
+                static_cast<tabletfx::ModulatedDelayWaveform>(mode), 120, -32}));
+    }
     auto duck = stage("stage.drive", "ducking-delay", false, {
         number("time_ms", 430), number("feedback", 0.25), number("mix", 0.57),
         number("threshold_db", -36), number("attenuation_db", 0), number("release_ms", 375),

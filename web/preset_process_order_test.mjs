@@ -6,6 +6,18 @@ import {
   canApplyPresetProcessOrder,
 } from "./preset_process_order.mjs";
 
+test("Modulated Delay preserves requested depth and inactive trigger settings", () => {
+  const id = "modulated-delay";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 40);
+  const defaults = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS[id]).map(([k, v]) => [k, v.defaultValue]));
+  assert.deepEqual(Object.values(defaults), [350, 0.25, 0.25, 0.8, 2, 0, 180, -24]);
+  for (const waveform of [0, 1, 2, 3])
+    assert.ok(validNumericStage(id, { ...defaults, time_ms: 10, depth_ms: 14, waveform, trigger_threshold_db: -32 }));
+  for (const edit of [{ time_ms: 0 }, { feedback: 0.96 }, { rate_hz: 1.24 }, { depth_ms: 50.1 },
+      { waveform: 1.5 }, { waveform: 4 }, { stereo_spread_degrees: 181 }, { trigger_threshold_db: -73 }])
+    assert.ok(!validNumericStage(id, { ...defaults, ...edit }));
+});
+
 test("Ducking Delay retains requested modulation depth and validates detector and filter limits", () => {
   const id = "ducking-delay";
   assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 39);

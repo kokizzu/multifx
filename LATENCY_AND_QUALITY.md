@@ -4165,6 +4165,10 @@ browser/native comparisons; and `make windows-cross-build` compiled all 87
 MinGW targets. Listening and physical device checks remain manual. No Line 6 or
 Z.Vex algorithm, settings, or sound parity is claimed.
 
+## Modulated Delay preset recall
+
+Chrome at 48 kHz stereo and 128 frames reported 768,236 B and a coarse 0.10% average over 376 callbacks (37.5% peak). Earlier isolated Linux p95 was 0.2963% of the callback budget. Dry audio stays immediate. Recall from a dry 10 ms sine setting restored a 380 ms triggered ramp with 14 ms depth, 1.25 Hz rate, 120° spread and 54% mix. All 40 blocks around recall were finite and nonzero with the same source and worklet. Wet RMS was 0.03065 left and 0.03042 right. Bypass error was zero. Native scenes matched the standalone processor for all four waveforms with no callback allocations. This check does not measure hardware latency.
+
 ## Ducking Delay preset recall
 
 Chrome at 48 kHz stereo and 128 frames reported 768,240 B and a coarse 0.10% average over 376 callbacks (37.5% peak). Earlier Linux p95 was 0.1335% at defaults and 0.1838% with filtering and modulation. Dry audio stays immediate. Recall restored 62.5 ms sync, 430 ms stored manual time, random modulation and 16 dB attenuation at a −36 dB threshold. All 40 blocks around recall were finite and nonzero with the same source and worklet. Wet RMS was 0.00629 per channel and bypass retained a tail (peak difference from dry 0.0172). Native scene tests compared 0 and 16 dB attenuation against the standalone processor on stereo guitar with no callback allocations. Spillover across preset changes remains unverified.

@@ -14810,6 +14810,7 @@ function commitBrowserPresetState(state) {
     });
     update(false);
   }
+  if (numeric.modulatedDelay) restoreModulatedDelay(numeric.modulatedDelay);
   if (numeric.duckingDelay) restoreDuckingDelay(numeric.duckingDelay);
   if (numeric.reverseDelay) restoreReverseDelay(numeric.reverseDelay);
   if (numeric.stepFilter) {
@@ -31381,7 +31382,18 @@ function updateDuckingDelay(event = null) {
   if (event !== false && workletNode) workletNode.port.postMessage({ type: "ducking-delay", value: values });
 }
 
-function updateModulatedDelay() {
+function restoreModulatedDelay(values) {
+  const controls = [modulatedDelayTime, modulatedDelayFeedback, modulatedDelayMix, modulatedDelayRate,
+    modulatedDelayDepth, modulatedDelayWaveform, modulatedDelaySpread, modulatedDelayTriggerThreshold];
+  controls.forEach((control, i) => {
+    control.value = String(values[i] * (i === 1 || i === 2 ? 100 : 1));
+    const field = activeRigExactValueControls.get(control);
+    if (field) syncActiveRigExactValueEditor(control, field);
+  });
+  updateModulatedDelay(false);
+}
+
+function updateModulatedDelay(event = null) {
   const values = [
     Number(modulatedDelayTime.value),
     Number(modulatedDelayFeedback.value) / 100,
@@ -31406,7 +31418,7 @@ function updateModulatedDelay() {
   limit.hidden = depth >= values[4];
   limit.value = limit.hidden ? "" : `Mod depth limited to ${depth} ms at this delay time.`;
   DEFAULT_PARAMETERS.modulatedDelay = values;
-  if (workletNode) workletNode.port.postMessage({ type: "modulated-delay", value: values });
+  if (event !== false && workletNode) workletNode.port.postMessage({ type: "modulated-delay", value: values });
 }
 
 function updateFenderMemoryDelay() {
@@ -95290,6 +95302,7 @@ async function runMemoryRigReview() {
 async function runModulatedRigReview() {
   testResult.hidden = false;
   try {
+    await processorReady;
     const box = effectsList.querySelector('[data-category="delay"] input[data-effect="40"]');
     if (!box || box.checked || DEFAULT_PARAMETERS.modulatedDelay.join() !== "350,0.25,0.25,0.8,2,0,180,-24") {
       throw new Error("Modulated Delay defaults changed.");
@@ -95304,7 +95317,7 @@ async function runModulatedRigReview() {
     if (fields.length !== 7 || fields.some(field => !field || field.hidden || !field.getAttribute("aria-label"))) {
       throw new Error("Missing Modulated Delay numeric fields.");
     }
-    const review = await startRigAudioReview();
+    const review = await startIsolatedRigReview(box);
     const { params, enter, live } = review;
     const mode = value => {
       modulatedDelayWaveform.value = value;
@@ -95331,14 +95344,53 @@ async function runModulatedRigReview() {
     enter(modulatedDelayMix, "54");
     const expected = "380,0.38,0.54,1.25,14,3,120,-32";
     if (DEFAULT_PARAMETERS.modulatedDelay.join() !== expected) throw new Error("Modulated Delay edit lost.");
-    if (params.has("limit")) enter(modulatedDelayTime, "10");
+    const metrics = { bytes: effectMemory[40] };
+    await checkRigRepeats(review, applied, metrics, 40, expected);
+    if (live) {
+      rigSave.open = true;
+      const ids = updateRigSave();
+      rigSave.open = false;
+      if (ids.join() !== "40") throw new Error("Modulated Delay missing from Save rig");
+      const preset = captureRigPreset("Triggered repeats", ids);
+      enter(modulatedDelayTriggerThreshold, "-12");
+      mode("0");
+      enter(modulatedDelayTime, "10");
+      enter(modulatedDelaySpread, "0");
+      const dry = waitForWorkletState("modulated-edit", 0);
+      enter(modulatedDelayMix, "0");
+      const end = (await dry).offset + 8192;
+      await waitForCapture(review.counts, end);
+      await waitForCapture(review.inputCounts, end);
+      for (let i = end - 4096; i < end; ++i)
+        if (Math.abs(review.samples[i] - review.dry[i]) > 1e-6) throw new Error("Modulated dry mismatch");
+      stageBrowserPresetDocument(preset, "", true);
+      const result = await applyBrowserPresetSelection();
+      const start = result?.captureSampleCount;
+      if (!result?.accepted || !Number.isInteger(start) || start < 2048 || start % 256 ||
+          DEFAULT_PARAMETERS.modulatedDelay.join() !== expected || !modulatedDelayTriggerThreshold.offsetWidth ||
+          review.field(modulatedDelayTriggerThreshold).value !== "-32" || !limit.hidden ||
+          review.field(modulatedDelaySpread).value !== "120")
+        throw new Error("Modulation or trigger settings lost on recall");
+      await checkFilterRecallAudio(review, start);
+      await waitForCapture(review.counts, start + 72000);
+      await waitForCapture(review.inputCounts, start + 72000);
+      metrics.wetRms = [0, 1].map(channel => {
+        let energy = 0;
+        for (let i = start + 48000 + channel; i < start + 72000; i += 2)
+          energy += (review.samples[i] - 0.46 * review.dry[i]) ** 2;
+        return Math.sqrt(energy / 12000);
+      });
+      if (!metrics.wetRms.every(v => Number.isFinite(v) && v > 1e-5)) throw new Error("Missing modulated repeats");
+      metrics.bypass = await checkRigLiveBypass(review, 40);
+    } else if (params.has("limit")) enter(modulatedDelayTime, "10");
     if (params.has("sine")) mode("0");
     if (params.has("random")) mode("2");
     if (panel.scrollWidth > panel.clientWidth + 1 || fields.some(field => field.offsetWidth && field.offsetHeight < 44) ||
         ranges.some(range => range.offsetWidth < range.closest("label").clientWidth / 2)) {
       throw new Error("Modulated Delay controls too short or clipped.");
     }
-    await finishRigAudioReview(review, applied, expected, 40, fields);
+    await finishRigAudioReview(review, applied, expected, 40, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
   } catch (error) {
     testResult.dataset.status = "failed";
     testResult.textContent = error.message;

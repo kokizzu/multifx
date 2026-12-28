@@ -19889,6 +19889,7 @@
       "preset_pedal_wah": "UI-14d42 verified five Pedal wah values, native scene override and Linux sharing. 34 types in 18 slots. Continue extending coverage.",
       "preset_bass_graphic_eq": "UI-14d43 verified four- and seven-band Bass graphic EQ scenes, hidden gains and Linux sharing. 35 types in 18 slots. Continue extending coverage.",
       "preset_five_band_eq": "UI-14d44 verified five-band parametric EQ settings, disabled-band solo, native scenes and Linux interchange. 36 types in 18 slots. Continue extending coverage.",
+      "preset_modulated_delay": "UI-14d55 verified four waveform scenes, retained threshold and requested depth, stereo repeats and Linux interchange at slot 18. 47 types in 18 slots.",
       "preset_ducking_delay": "UI-14d54 verified detector settings, requested versus effective depth, repeat filter minimum, stereo playback and Linux interchange with a threshold override. 46 types in 18 slots.",
       "preset_reverse_delay": "UI-14d53 verified manual and synced times, crossfade recovery, stereo repeats, bypass tail and Linux interchange with a Run override. 45 types in 18 slots.",
       "preset_step_filter": "UI-14d52 verified 16-step recall, ordered cutoffs, exact Q and Linux interchange with a step 16 override. 44 types in 18 slots.",
