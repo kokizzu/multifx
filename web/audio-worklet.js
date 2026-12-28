@@ -6653,6 +6653,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       });
     } else if (message.type === "poly-detune" && this.ready) {
       this.configurePolyDetune(message.value);
+      if (this.captureControl) this.port.postMessage({
+        type: "pdet-edit", value: message.value[4], settings: message.value, offset: this.captureOffset,
+      });
     } else if (message.type === "pedal-detune" && this.ready) {
       this.configurePedalDetune(message.value);
     } else if (message.type === "mutant-filter" && this.ready) {

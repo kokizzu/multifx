@@ -16362,6 +16362,7 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="106"]') ? "#vibra-editor" :
     row?.querySelector('input[data-effect="107"]') ? "#uvibe-editor" :
     row?.querySelector('input[data-effect="108"]') ? "#osc4-editor" :
+    row?.querySelector('input[data-effect="109"]') ? "#pdet-editor" :
     row?.querySelector('input[data-effect="103"]') ? "#eq5-editor" :
     row?.querySelector('input[data-effect="66"]') ? "#tentap-editor" :
     row?.querySelector('input[data-effect="67"]') ? "#autopan-editor" :
@@ -16823,6 +16824,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 106) showSlicerPage(document.querySelector("#vibra-editor .editor-pages button"));
   if (effectIndex === 107) showSlicerPage(document.querySelector("#uvibe-editor .editor-pages button"));
   if (effectIndex === 108) showSlicerPage(document.querySelector("#osc4-editor .editor-pages button"));
+  if (effectIndex === 109) showSlicerPage(document.querySelector("#pdet-editor .editor-pages button"));
   if (effectIndex === 100) showSlicerPage(document.querySelector("#cir-editor .editor-pages button"));
   if (effectIndex === 66) showSlicerPage(document.querySelector("#tentap-editor .editor-pages button"));
   if (effectIndex === 68) showSlicerPage(document.querySelector("#mega-editor .editor-pages button"));
@@ -26864,9 +26866,10 @@ for (const control of fourOscGeneratorControls) {
 }
 updateFourOscGenerator();
 
-function updatePolyDetune() {
+function updatePolyDetune(event) {
   const values = polyDetuneControls.map((control) => Number(control.value));
   values[0] = values[0] >= 1.5 ? 2 : 1;
+  const changed = values.some((v, i) => v !== DEFAULT_PARAMETERS.polyDetune[i]);
   DEFAULT_PARAMETERS.polyDetune = values;
   const formatters = [
     (value) => `${value} tap${value === 1 ? "" : "s"}`,
@@ -26879,7 +26882,18 @@ function updatePolyDetune() {
   polyDetuneControls.forEach((control, index) => {
     control.parentElement.querySelector("output").value = formatters[index](values[index]);
   });
-  if (workletNode) {
+  const span = values[2] * values[3];
+  const motion = values[0] === 1 ? "Together" : "Opposite";
+  const delay = ms => ms.toFixed(4).replace(/(\.\d{2,3}?)0+$/, "$1");
+  document.querySelector("#pdet-motion-name").textContent = span ? motion : "Fixed";
+  document.querySelector("#pdet-times").textContent = span
+    ? `${delay(5 - span)}–${delay(5 + span)} ms` : "5.00 ms";
+  document.querySelector("#pdet-wet").textContent = formatters[4](values[4]) + " wet";
+  document.querySelector("#pdet-route").textContent = !span
+    ? `Raise ${!values[2] && !values[3] ? "depth and width" : values[2] ? "width" : "depth"} to start the sweep.`
+    : values[0] === 1 ? "Both channels follow one delay. Width scales the sweep."
+    : "Left and right sweep in opposite directions. Width scales the sweep.";
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "poly-detune", value: values });
   }
 }
@@ -84588,6 +84602,81 @@ async function runOsc4RigReview() {
   }
 }
 
+async function runPdetRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const c = polyDetuneControls;
+    const box = effectsList.querySelector('[data-category="modulation"] input[data-effect="109"]');
+    if (!box || box.checked || DEFAULT_PARAMETERS.polyDetune.join() !==
+        "2,0.25,0.75,0.75,0.25,0") throw new Error("Poly Detune defaults.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="109"]').click();
+    if (!rigEditor.contains(c[0]) || document.activeElement !== c[0]) throw new Error("Missing inline Poly Detune.");
+    const review = await startIsolatedRigReview(box);
+    const { live, params, enter, field, samples, dry } = review;
+    const fields = c.filter(control => control.type === "range").map(field);
+    const page = name => {
+      const button = rigEditor.querySelector('[aria-controls="pdet-' + name + '"]');
+      button.click();
+      if (button.offsetHeight < 44 || rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+          fields.some(f => f.offsetWidth && f.offsetHeight < 44)) throw new Error("Poly Detune layout " + name);
+    };
+    const choose = (i, value) => {
+      c[i].value = String(value);
+      c[i].dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const status = document.querySelector("#pdet-status");
+    if (field(c[3]).value !== "75" || field(c[4]).value !== "25") throw new Error("Percent units.");
+    page("mix");
+    const { metrics } = await checkRigDryMix(review, 109, c[4], "pdet-edit", "2,0.25,0.75,0.75,0.25,0");
+    page("motion");
+    choose(0, 1);
+    if (!status.textContent.includes("Together")) throw new Error("Single tap.");
+    enter(c[1], "1");
+    enter(c[2], "2");
+    enter(c[3], "0");
+    if (!status.textContent.includes("Fixed 5.00 ms")) throw new Error("Zero width.");
+    enter(c[3], "50");
+    choose(0, 2);
+    if (!status.textContent.includes("4.00–6.00 ms")) throw new Error("Sweep range.");
+    page("mix");
+    const applied = live ? waitForWorkletState("pdet-edit", 1) : null;
+    enter(c[4], "100");
+    const expected = "2,1,2,0.5,1,0";
+    if (DEFAULT_PARAMETERS.polyDetune.join() !== expected) throw new Error("Detune settings.");
+    await checkRigRepeats(review, applied, metrics, 109, expected);
+    if (live) {
+      // Match each wet channel to its own DI at both extremes of the 1 Hz sweep.
+      const { offset } = await applied;
+      const residuals = [Infinity, Infinity];
+      for (let i = offset + 2048; i < offset + 95744; i += 128) {
+        for (const side of [0, 1]) {
+          let energy = 0, error = 0;
+          for (let j = i; j < i + 128; j++) {
+            const lag = j % 2 === side ? 192 : 288;
+            const input = dry[j - 2 * lag];
+            energy += input ** 2;
+            error += (samples[j] - input) ** 2;
+          }
+          if (energy > 1e-6) residuals[side] = Math.min(residuals[side], Math.sqrt(error / energy));
+        }
+      }
+      if (!residuals.every(value => value < 0.02)) throw new Error("Opposing delay taps " + residuals);
+      Object.assign(metrics, { residuals, bypass: await checkRigLiveBypass(review, 109) });
+    } else if (!params.has("mix")) {
+      page("motion");
+      if (params.has("single")) choose(0, 1);
+      if (params.has("fixed")) enter(c[2], "0");
+    }
+    await finishRigAudioReview(review, applied, expected, 109, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -90471,6 +90560,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-pdet") {
+  void runPdetRigReview();
 } else if (selftestMode === "rig-osc4") {
   void runOsc4RigReview();
 } else if (selftestMode === "rig-uvibe") {

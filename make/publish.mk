@@ -725,7 +725,7 @@ web-test-line6-four-osc-generator: web-build
 	$(PYTHON) scripts/web.py test-line6-four-osc-generator
 
 test-poly-detune:
-	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_poly_detune_tests
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_poly_detune_tests --test-filter '^tabletfx_poly_detune_tests$$' --verbose
 
 web-test-line6-poly-detune: web-build
 	$(PYTHON) scripts/web.py test-line6-poly-detune
