@@ -627,7 +627,7 @@ web-test-convolution-ir-opus: generate-convolution-ir-opus-fixtures test-convolu
 	$(PYTHON) scripts/web.py test-convolution-ir-opus
 
 test-pitch-sequence:
-	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_pitch_sequence_tests
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_pitch_sequence_tests --test-filter '^tabletfx_pitch_sequence_tests$$'
 
 test-poly-sustain:
 	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_poly_sustain_tests

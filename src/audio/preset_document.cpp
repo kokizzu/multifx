@@ -1238,6 +1238,7 @@ bool is_numeric_stage(std::string_view id) {
            id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive" ||
            id == "three-band-parametric-eq" || id == "am-ring-mod" ||
            id == "auto-swell" ||
+           id == "pitch-sequence" ||
            id == "porta-preamp" ||
            id == "multi-delay" || id == "vibe" ||
            id == "dual-engine-distortion" ||
@@ -1396,6 +1397,28 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
                 !control(line + "_comb_time_ms", 0.25, 5, 0.05) ||
                 !control(line + "_comb_feedback", -100, 100, 1))
                 return fail(error, "invalid Multi-Delay line");
+        }
+        return true;
+    }
+    if (id == "pitch-sequence") {
+        if (count != 44U ||
+            !control("steps", 1, 16, 1) ||
+            !control("run", 0, 1, 1) ||
+            !control("time_mode", 0, 1, 1) ||
+            !control("division", 0, 11, 1) ||
+            !control("free_step_ms", 20, 2000, 1) ||
+            !control("tempo_bpm", 30, 300, 1) ||
+            !control("glide_ms", 0, 250, 1) ||
+            !control("glitch_depth_semitones", 0, 12, 1) ||
+            !control("glitch_interval_ms", 10, 250, 1) ||
+            !control("freeze_window_ms", 10, 120, 1) ||
+            !control("mix", 0, 1, 0.01) ||
+            !control("level", 0, 2, 0.01))
+            return fail(error, "invalid Pitch Sequence controls");
+        for (int i = 1; i <= 16; ++i) {
+            if (!control("shift_" + std::to_string(i), -12, 12, 1) ||
+                !control("mode_" + std::to_string(i), 0, 2, 1))
+                return fail(error, "invalid Pitch Sequence step");
         }
         return true;
     }

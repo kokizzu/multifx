@@ -4165,6 +4165,12 @@ browser/native comparisons; and `make windows-cross-build` compiled all 87
 MinGW targets. Listening and physical device checks remain manual. No Line 6 or
 Z.Vex algorithm, settings, or sound parity is claimed.
 
+## Pitch Sequence preset recall (UI-14d84)
+
+At 48 kHz stereo and 128 frames, live activation passes the input through for the 256-frame pitch delay (5.33 ms), then blends into the aligned signal over 256 frames. Initial renders retain normal latency. Native tests checked each transition sample, reset, scene switching without callback allocations and standalone agreement. Chrome/WASM on Guitar-TECHS DI had finite nonzero transition blocks, exact dry bypass and zero error against delayed input on the 16-step, 175 ms, Mix 0% scene during its first step. Reported memory was 540,004 bytes.
+
+The four-step base used shifts 0/+7/+12/+7, Glitch ±3 every 25 ms on step 2, Freeze 60 ms on step 3, eighths at 150 BPM, Glide 15 ms, Mix 75%, Level 100%. It averaged 22.92% over 301 callbacks with a **112.5% peak** during concurrent compilation. The short 16-step scene averaged 23.44% over 32 callbacks. Sustained deadline compliance needs a quiet host. Device latency is unmeasured.
+
 ## Porta Preamp preset recall (UI-14d83)
 
 Chrome/WASM processed stereo Guitar-TECHS DI at 48 kHz in 128-frame blocks. With 21.5/9 dB gains and +3.5/−2 dB shelves, the recalled −24 dB scene and −7.5 dB base matched the two-stage saturation and EQ reference within 2.70 × 10⁻⁸ and 1.98 × 10⁻⁷ maximum sample error after settling. Both handoffs had finite nonzero blocks and bypass matched dry. Over 248 callbacks each the scene averaged 0.30% and the base 0.45% of the block budget (37.5% peak each, coarse timer). The block reported 120 bytes. Native graph switches matched standalone processing without callback allocations. Device latency remains unmeasured.

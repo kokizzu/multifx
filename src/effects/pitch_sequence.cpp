@@ -370,6 +370,7 @@ void PitchSequence::stop() noexcept {
 }
 
 void PitchSequence::reset() noexcept {
+    activation_remaining_ = 0;
     pitch_shifter_.reset();
     std::fill(history_.begin(), history_.end(), 0.0F);
     std::fill(dry_delay_.begin(), dry_delay_.end(), 0.0F);
@@ -474,6 +475,16 @@ void PitchSequence::process(std::span<float> interleaved,
                 static_cast<double>(shifted[channel]) * parameters_.mix;
             interleaved[frame * channels_ + channel] = finite_output(
                 mixed * static_cast<double>(parameters_.level));
+        }
+        if (activation_remaining_) {
+            const float blend = 1.0F - static_cast<float>(
+                std::min(activation_remaining_, dry_delay_frames_)) /
+                static_cast<float>(dry_delay_frames_);
+            for (std::uint16_t channel = 0; channel < channels_; ++channel) {
+                auto& out = interleaved[frame * channels_ + channel];
+                out = std::lerp(input[channel], out, blend);
+            }
+            --activation_remaining_;
         }
         dry_write_ = (dry_write_ + 1U) % dry_buffer_frames;
         advance_sequence();

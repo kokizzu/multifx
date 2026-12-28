@@ -5,6 +5,7 @@
 #include "tabletfx/effects/shuffling_looper.hpp"
 #include "tabletfx/effects/ten_tap_delay.hpp"
 #include "tabletfx/effects/multi_delay.hpp"
+#include "tabletfx/effects/pitch_sequence.hpp"
 #include "tabletfx/effects/porta_preamp.hpp"
 #include "tabletfx/effects/vibe.hpp"
 #include "tabletfx/effects/pugilist.hpp"
@@ -1559,6 +1560,39 @@ struct PresetGraphRuntime::Impl final {
                 if (stage.enabled && p.mix + (p.global_mix_enabled ? p.global_mix_offset : 0.0F) > 0)
                     graph->enabled_delay_tail_lead_frames += multi_delay_lead(*delay, sample_rate_hz);
                 effect = std::move(delay);
+            } else if (stage.effect_id == "pitch-sequence") {
+                effects::PitchSequenceParameters p;
+                float steps, run, time_mode, division, glitch_depth_semitones;
+                if (!parameter_value(stage, "steps", 4, 1, 16, steps, error) ||
+                    !parameter_value(stage, "run", 0, 0, 1, run, error) ||
+                    !parameter_value(stage, "time_mode", 0, 0, 1, time_mode, error) ||
+                    !parameter_value(stage, "division", 4, 0, 11, division, error) ||
+                    !parameter_value(stage, "free_step_ms", 250, 20, 2000, p.free_step_ms, error) ||
+                    !parameter_value(stage, "tempo_bpm", 120, 30, 300, p.tempo_bpm, error) ||
+                    !parameter_value(stage, "glide_ms", 15, 0, 250, p.glide_ms, error) ||
+                    !parameter_value(stage, "glitch_depth_semitones", 7, 0, 12, glitch_depth_semitones, error) ||
+                    !parameter_value(stage, "glitch_interval_ms", 40, 10, 250, p.glitch_interval_ms, error) ||
+                    !parameter_value(stage, "freeze_window_ms", 80, 10, 120, p.freeze_window_ms, error) ||
+                    !parameter_value(stage, "mix", 1, 0, 1, p.mix, error) ||
+                    !parameter_value(stage, "level", 1, 0, 2, p.level, error))
+                    return nullptr;
+                p.steps = static_cast<std::uint8_t>(steps);
+                p.run = run != 0;
+                p.time_mode = static_cast<DelayTimeMode>(static_cast<unsigned>(time_mode));
+                p.division = static_cast<DelayDivision>(static_cast<unsigned>(division));
+                p.glitch_depth_semitones = static_cast<std::uint8_t>(glitch_depth_semitones);
+                for (std::size_t i = 0; i < p.semitones.size(); ++i) {
+                    float shift, mode;
+                    const auto key = std::to_string(i + 1);
+                    if (!parameter_value(stage, "shift_" + key, 0, -12, 12, shift, error) ||
+                        !parameter_value(stage, "mode_" + key, 0, 0, 2, mode, error))
+                        return nullptr;
+                    p.semitones[i] = static_cast<int>(shift);
+                    p.mode[i] = static_cast<effects::PitchSequenceStepMode>(static_cast<unsigned>(mode));
+                }
+                auto sequence = std::make_unique<effects::PitchSequence>(sample_rate_hz, channels, p);
+                if (stage.enabled && active) sequence->begin_live_activation();
+                effect = std::move(sequence);
             } else if (stage.effect_id == "porta-preamp") {
                 PortaPreampParameters p;
                 if (!parameter_value(stage, "gain_1_db", 6, -12, 24, p.gain_1_db, error) ||

@@ -28,6 +28,7 @@ export const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
   "bass-graphic-eq": 26,
   "vibe": 71,
   "multi-delay": 72,
+  "pitch-sequence": 74,
   "porta-preamp": 73,
   "dual-engine-distortion": 70,
   "de-esser": 69,
@@ -96,6 +97,7 @@ export const NUMERIC_KEYS = Object.freeze({
   "bass-graphic-eq": "bassGraphicEQ",
   "vibe": "vibe",
   "multi-delay": "multiDelay",
+  "pitch-sequence": "pitchSequence",
   "porta-preamp": "portaPreamp",
   "dual-engine-distortion": "dualEngineDistortion",
   "de-esser": "deEsser",
@@ -243,6 +245,24 @@ function multiDelaySchema() {
 
 export const NUMERIC_SCHEMAS = Object.freeze({
   "multi-delay": multiDelaySchema(),
+  "pitch-sequence": {
+    ...Object.fromEntries(Array.from({ length: 16 }, (_, i) =>
+      ["shift_" + (i + 1), { ...numeric(-12, 12, [0, 7, 12, 7][i] ?? 0), step: 1 }])),
+    ...Object.fromEntries(Array.from({ length: 16 }, (_, i) =>
+      ["mode_" + (i + 1), { ...numeric(0, 2, 0), step: 1 }])),
+    steps: { ...numeric(1, 16, 4), step: 1 },
+    run: { ...numeric(0, 1, 0), step: 1 },
+    time_mode: { ...numeric(0, 1, 0), step: 1 },
+    division: { ...numeric(0, 11, 4), step: 1 },
+    free_step_ms: { ...numeric(20, 2000, 250), step: 1 },
+    tempo_bpm: { ...numeric(30, 300, 120), step: 1 },
+    glide_ms: { ...numeric(0, 250, 15), step: 1 },
+    glitch_depth_semitones: { ...numeric(0, 12, 7), step: 1 },
+    glitch_interval_ms: { ...numeric(10, 250, 40), step: 1 },
+    freeze_window_ms: { ...numeric(10, 120, 80), step: 1 },
+    mix: { ...numeric(0, 1, 1), step: 0.01 },
+    level: { ...numeric(0, 2, 1), step: 0.01 },
+  },
   "porta-preamp": {
     gain_1_db: { ...numeric(-12, 24, 6), step: 0.5 },
     gain_2_db: { ...numeric(-12, 24, 3), step: 0.5 },
@@ -952,7 +972,7 @@ export function validNumericStage(id, values) {
   if (!Object.hasOwn(NUMERIC_SCHEMAS, id) || !values ||
       typeof values !== "object" || Array.isArray(values)) return false;
   const schema = NUMERIC_SCHEMAS[id];
-  if (["phaser", "tremolo", "wah", "vibe", "multi-delay", "porta-preamp", "dual-engine-distortion", "de-esser", "megatap-delay", "auto-pan", "ten-tap-delay", "shuffling-looper", "auto-swell-delay", "harmonic-tremolo", "resonant-delay", "enhancer", "phrase-looper", "convolution-reverb", "shimmer-reverb", "feedback-generator", "pitch-feedback-delay", "grain-delay", "note-generator", "pitch-arpeggiator", "diatonic-harmonizer", "four-band-resonator", "triple-double-chorus", "dimension-chorus", "formant-filter", "sweep-delay", "filtered-delay", "modulated-delay", "ducking-delay", "reverse-delay", "step-filter", "rhythmic-slicer", "ring-mod", "rotary-speaker", "harmonic-resonator", "bit-crusher", "notch-filter", "five-band-parametric-eq", "bass-graphic-eq", "high-pass", "low-pass", "auto-swell", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor"].includes(id)) {
+  if (["phaser", "tremolo", "wah", "vibe", "multi-delay", "porta-preamp", "pitch-sequence", "dual-engine-distortion", "de-esser", "megatap-delay", "auto-pan", "ten-tap-delay", "shuffling-looper", "auto-swell-delay", "harmonic-tremolo", "resonant-delay", "enhancer", "phrase-looper", "convolution-reverb", "shimmer-reverb", "feedback-generator", "pitch-feedback-delay", "grain-delay", "note-generator", "pitch-arpeggiator", "diatonic-harmonizer", "four-band-resonator", "triple-double-chorus", "dimension-chorus", "formant-filter", "sweep-delay", "filtered-delay", "modulated-delay", "ducking-delay", "reverse-delay", "step-filter", "rhythmic-slicer", "ring-mod", "rotary-speaker", "harmonic-resonator", "bit-crusher", "notch-filter", "five-band-parametric-eq", "bass-graphic-eq", "high-pass", "low-pass", "auto-swell", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor"].includes(id)) {
     for (const [key, spec] of Object.entries(schema)) {
       if (!Number.isFinite(values[key])) return false;
       const ticks = (values[key] - spec.minimum) / spec.step;

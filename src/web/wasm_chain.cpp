@@ -1532,6 +1532,11 @@ public:
         if (index == 72U && effects_[index].enabled && !enabled) {
             effects_[index].effect->reset();
         }
+        if (index == 74U && effects_[index].enabled != enabled) {
+            auto* sequence = static_cast<tabletfx::effects::PitchSequence*>(effects_[index].effect.get());
+            if (!enabled) sequence->reset();
+            else if (frames_ != 0) sequence->begin_live_activation();
+        }
         if (index == 86U && effects_[index].enabled && !enabled) {
             effects_[index].effect->reset();
         }

@@ -19889,6 +19889,7 @@
       "preset_pedal_wah": "UI-14d42 verified five Pedal wah values, native scene override and Linux sharing. 34 types in 18 slots. Continue extending coverage.",
       "preset_bass_graphic_eq": "UI-14d43 verified four- and seven-band Bass graphic EQ scenes, hidden gains and Linux sharing. 35 types in 18 slots. Continue extending coverage.",
       "preset_five_band_eq": "UI-14d44 verified five-band parametric EQ settings, disabled-band solo, native scenes and Linux interchange. 36 types in 18 slots. Continue extending coverage.",
+      "preset_pitch_sequence": "UI-14d84 verified 44 settings, hidden Freeze, Glitch, tempo, live startup, native and browser playback and portable share. 76 types in 18 slots. UI-14d84b quiet-host timing open after 112.5% peak.",
       "preset_porta_preamp": "UI-14d83 verified both gains, Bass, Treble, Level and scene-driven gain guidance, native and browser playback and portable sharing. 75 types in 18 slots.",
       "preset_multi_delay": "UI-14d82a–c verified all 128 controls, six native and browser routes, stereo Tap and Parallel timing, full Tape share and scene override. 74 types in 18 slots.",
       "preset_vibe": "UI-14d81 verified nine controls, hidden stage retention and 4 Hz free and 6 Hz local tempo stereo recall. 73 types in 18 slots.",

@@ -9,6 +9,7 @@
 #include "tabletfx/effects.hpp"
 #include "tabletfx/effects/ten_tap_delay.hpp"
 #include "tabletfx/effects/multi_delay.hpp"
+#include "tabletfx/effects/pitch_sequence.hpp"
 #include "tabletfx/effects/porta_preamp.hpp"
 #include "tabletfx/effects/vibe.hpp"
 #include "tabletfx/effects/pugilist.hpp"
@@ -669,6 +670,33 @@ void test_drive_presets() {
         number("cutoff_hz", 317), tabletfx::HighPassFilter(48000, 2, 317));
     check_drive_preset(stage("stage.drive", "low-pass", false, {number("cutoff_hz", 12000)}),
         number("cutoff_hz", 1357), tabletfx::LowPassFilter(48000, 2, 1357));
+    auto sequence = stage("stage.drive", "pitch-sequence", false, {
+        number("steps", 4), number("run", 0), number("time_mode", 0), number("division", 7),
+        number("free_step_ms", 20), number("tempo_bpm", 150), number("glide_ms", 15),
+        number("glitch_depth_semitones", 3), number("glitch_interval_ms", 25),
+        number("freeze_window_ms", 60), number("mix", 0.75), number("level", 1),
+    });
+    tabletfx::effects::PitchSequenceParameters seq;
+    seq.run = true;
+    seq.free_step_ms = 20;
+    seq.tempo_bpm = 150;
+    seq.division = tabletfx::DelayDivision::eighth;
+    seq.glitch_depth_semitones = 3;
+    seq.glitch_interval_ms = 25;
+    seq.freeze_window_ms = 60;
+    seq.mix = 0.75F;
+    seq.mode[1] = tabletfx::effects::PitchSequenceStepMode::Glitch;
+    seq.mode[2] = seq.mode[15] = tabletfx::effects::PitchSequenceStepMode::Freeze;
+    seq.semitones[15] = -12;
+    for (std::size_t i = 0; i < seq.semitones.size(); ++i) {
+        const auto key = std::to_string(i + 1);
+        sequence.parameters.push_back(number("shift_" + key, seq.semitones[i]));
+        sequence.parameters.push_back(number("mode_" + key, static_cast<int>(seq.mode[i])));
+    }
+    tabletfx::effects::PitchSequence reference_sequence(48000, 2, seq);
+    reference_sequence.begin_live_activation();
+    check_drive_preset(sequence, number("run", 1), reference_sequence, 2, 90);
+
     const auto porta = stage("stage.drive", "porta-preamp", false, {
         number("gain_1_db", 21.5), number("gain_2_db", 9), number("bass_db", 3.5),
         number("treble_db", -2), number("level_db", -7.5),

@@ -82,6 +82,8 @@ public:
     // Starts at step zero. The sequence wraps continuously while running.
     void trigger() noexcept;
     void stop() noexcept;
+    // Live enable only. Initial rendering retains the normal aligned delay.
+    void begin_live_activation() noexcept { activation_remaining_ = 2 * dry_delay_frames_; }
     void reset() noexcept override;
     void process(std::span<float> interleaved,
                  std::uint16_t channels) noexcept override;
@@ -147,6 +149,7 @@ private:
     std::size_t history_frames_ = 0;
     std::size_t history_write_ = 0;
     std::size_t history_filled_ = 0;
+    std::size_t activation_remaining_ = 0;
     std::size_t dry_delay_frames_ = 0;
     std::size_t dry_write_ = 0;
     std::size_t freeze_window_frames_ = 0;

@@ -6,6 +6,20 @@ import {
   canApplyPresetProcessOrder, numericStageControls,
 } from "./preset_process_order.mjs";
 
+test("Pitch Sequence preserves dormant Freeze and Glitch edits in WASM order", () => {
+  const id = "pitch-sequence";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 74);
+  const base = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS[id]).map(([k, v]) => [k, v.defaultValue]));
+  const saved = { ...base, shift_16: -12, mode_16: 2, mode_2: 1, freeze_window_ms: 60 };
+  assert.ok(validNumericStage(id, saved));
+  const values = numericStageControls({ [id]: saved }).pitchSequence;
+  assert.deepEqual(values.slice(32), [4, 0, 0, 4, 250, 120, 15, 7, 40, 60, 1, 1]);
+  assert.deepEqual([values[15], values[17], values[31]], [-12, 1, 2]);
+  for (const edit of [{ shift_16: -12.5 }, { mode_2: 3 }, { steps: 0 }, { run: 0.5 },
+    { division: 12 }, { tempo_bpm: 29 }, { freeze_window_ms: 121 }, { mix: 0.333 }])
+    assert.equal(validNumericStage(id, { ...base, ...edit }), false);
+});
+
 test("Porta Preamp recalls both gain stages and half-dB controls", () => {
   const id = "porta-preamp";
   assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 73);

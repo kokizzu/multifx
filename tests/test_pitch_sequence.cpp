@@ -31,6 +31,33 @@ void process_zeros(PitchSequence& effect, std::size_t frames) {
     effect.process(audio, 1U);
 }
 
+void test_live_startup_is_only_for_switches() {
+    PitchSequenceParameters p;
+    p.mix = 0;
+    PitchSequence sequence(48000, 2, p);
+    std::array<float, 2 * 640> signal{};
+    for (std::size_t i = 0; i < signal.size(); ++i)
+        signal[i] = (i % 2 ? -1.0F : 1.0F) * static_cast<float>(i + 1) / 2048;
+    const auto input = signal;
+    sequence.begin_live_activation();
+    sequence.process(signal, 2);
+    for (std::size_t frame = 0; frame < 640; ++frame) {
+        const float wet = std::clamp((static_cast<float>(frame) - 256) / 256, 0.0F, 1.0F);
+        for (std::size_t ch = 0; ch < 2; ++ch) {
+            const auto i = frame * 2 + ch;
+            const float delayed = frame < 256 ? 0 : input[i - 512];
+            require(std::abs(signal[i] - (input[i] * (1 - wet) + delayed * wet)) < 1e-6F,
+                    "Unexpected stereo startup transition");
+        }
+    }
+    sequence.begin_live_activation();
+    sequence.reset();
+    signal = input;
+    sequence.process(signal, 2);
+    require(signal[0] == 0 && signal[512] == input[0],
+            "Reset must restore the original aligned render");
+}
+
 void test_defaults_and_parameter_bounds() {
     PitchSequence effect(8000.0F, 1U);
     const auto defaults = effect.parameters();
@@ -342,6 +369,7 @@ void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); 
 
 int main() {
     try {
+        test_live_startup_is_only_for_switches();
         test_defaults_and_parameter_bounds();
         test_pitch_steps_glide_and_sequence_boundaries();
         test_glitch_offsets_are_deterministic_and_bounded();

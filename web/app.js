@@ -14851,6 +14851,19 @@ function commitBrowserPresetState(state) {
     }
     updateMultiDelayOptions(false);
   }
+  if (numeric.pitchSequence) {
+    const values = numeric.pitchSequence;
+    pitchSequenceSteps.forEach((step, i) => {
+      step.semitones.value = String(values[i]);
+      step.mode.value = String(values[16 + i]);
+    });
+    pitchSequenceControls.slice(32).forEach((control, i) => {
+      const v = values[32 + i];
+      if (control === pitchSequenceRun) control.checked = Boolean(v);
+      else control.value = String(i >= 10 ? Math.round(v * 100) : v);
+    });
+    updatePitchSequenceOptions(false);
+  }
   if (numeric.portaPreamp) {
     portaPreampControls.forEach((control, i) => { control.value = String(numeric.portaPreamp[i]); });
     updatePortaPreampOptions(false);
@@ -20008,7 +20021,7 @@ function updatePitchSequenceOptions(event) {
   show(pitchSequenceFreezeWindow, `${values[41]} ms`);
   show(pitchSequenceMix, `${Math.round(values[42] * 100)}%`);
   show(pitchSequenceLevel, `${Math.round(values[43] * 100)}%`);
-  if (workletNode && (changed || !event)) {
+  if (event !== false && workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "pitch-sequence", value: values });
   }
 }
@@ -84353,9 +84366,65 @@ async function runPitchGridRigReview() {
         for (let j = i; j < i + 256; j++) energy += samples[j] ** 2;
         if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Silent sequence block.");
       }
-      metrics.bypass = await checkRigLiveBypass(review, 74);
-    } else if (params.has("time")) page("time");
-    else if (params.has("mute")) enter(pitchSequenceLevel, "0");
+    }
+    rigSave.open = true;
+    const ids = updateRigSave();
+    rigSave.open = false;
+    if (ids.join() !== "74") throw new Error("Missing Pitch Sequence in Save rig.");
+    const preset = captureRigPreset("Pitch Sequence", ids);
+    preset.scenes.push({ id: "scene.long", name: "Long", overrides: [{
+      stage_id: preset.stages[0].id, enabled: true,
+      parameters: [{ id: "steps", type: "number", value: 16 },
+        { id: "time_mode", type: "number", value: 0 },
+        { id: "mix", type: "number", value: 0 }],
+    }] });
+    page("steps");
+    enter(pitchSequenceStepsCount, "16");
+    steps[15].click();
+    enter(pitchSequenceSteps[15].semitones, "0");
+    choose(pitchSequenceSteps[15].mode, "0");
+    pitchSequenceRun.click();
+    if (live) metrics.bypass = await checkRigLiveBypass(review, 74);
+    stageBrowserPresetDocument(parseBrowserPresetDocument(JSON.stringify(preset)), "", true);
+    for (const scene of ["scene.long", ""]) {
+      browserPresetScene.value = scene;
+      const ack = await applyBrowserPresetSelection();
+      const target = expected.split(",").map(Number);
+      if (scene) {
+        target[32] = 16;
+        target[34] = target[42] = 0;
+      }
+      if (!ack?.accepted || settings().join() !== target.join() || !pitchSequenceRun.checked ||
+          !hint.textContent.includes(scene ? "175 ms/step" : "200 ms/step") ||
+          steps[15].hidden === Boolean(scene) || !steps[15].textContent.includes("Freeze") ||
+          field(pitchSequenceSteps[15].semitones).value !== "-12")
+        throw new Error("Pitch recall failed: " + browserPresetStatus.textContent);
+      if (!live) {
+        if (scene && params.has("long")) break;
+        continue;
+      }
+      const offset = ack.captureSampleCount;
+      const end = offset + (scene ? 12288 : 76800);
+      const start = Atomics.load(stats, 0);
+      await waitForCapture(counts, end);
+      await waitForCapture(review.inputCounts, end);
+      const load = readLoadWindow(start);
+      let difference = 0;
+      for (let i = offset - 2048; i < end; i += 256) {
+        let energy = 0;
+        for (let j = i; j < i + 256; j++) {
+          energy += samples[j] ** 2;
+          if (j >= offset + 4096) difference = Math.max(difference, Math.abs(samples[j] - dry[j - 512]));
+        }
+        if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Silent recall block " + (i - offset));
+      }
+      if (scene ? difference > 1e-6 : !(difference > 0.001)) throw new Error("Pitch recall signal " + difference);
+      metrics[scene || "base"] = { difference, callbacks: load.count,
+        averagePercent: load.sums[74] / load.count, peakPercent: load.peaks[74] };
+    }
+    if (live) metrics.restoredBypass = await checkRigLiveBypass(review, 74);
+    else if (params.has("time")) page("time");
+    else if (params.has("mute")) { page("mix"); enter(pitchSequenceLevel, "0"); }
     else {
       page("steps");
       if (params.has("long")) {
