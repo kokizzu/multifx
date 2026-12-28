@@ -79,6 +79,11 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .diagnostics-preview { max-height: 22rem; margin: 12px 0 0; padding: 14px; overflow: auto; border: 1px solid #293442; border-radius: 10px; background: #111821; color: #dce5ef; font-size: 0.76rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .scene-share-panel { margin-top: 18px; padding: 14px; border: 1px solid #293442; border-radius: 12px; background: #111821; }
 .scene-share-panel > summary { color: #dce5ef; font-weight: 700; cursor: pointer; }
+#preset-recovery { grid-column: 1 / -1; border-color: #608675; scroll-margin-top: 68px; }
+#preset-recovery[hidden] { display: none; }
+#preset-draft-name { display: block; color: #79efd3; overflow-wrap: anywhere; margin-top: 8px; }
+#preset-recovery-hint { margin: 8px 0; line-height: 1.45; color: #becbd8; }
+#preset-recovery .button { min-height: 44px; height: auto; padding-block: 10px; }
 #browser-preset-share { scroll-margin-top: 68px; }
 #preset-share-status { margin-top: 10px; }
 .share-format-notes > summary { cursor: pointer; padding: 12px 0; color: #a9c1df; }

@@ -261,6 +261,10 @@ web-test-rig-drag: web-js-check
 web-test-rig-move: web-js-check
 	$(PYTHON) scripts/web.py test-rig-move
 
+.PHONY: web-test-rig-recovery
+web-test-rig-recovery: web-js-check
+	$(PYTHON) scripts/web.py test-rig-recovery
+
 .PHONY: web-test-rig-export
 web-test-rig-export: web-js-check
 	$(PYTHON) scripts/web.py test-rig-export

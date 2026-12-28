@@ -27,6 +27,16 @@
       <a href="#practice-loop-title">Practice loop</a>
     </nav>
 
+    <section id="preset-recovery" class="panel" aria-labelledby="preset-recovery-title" hidden>
+      <h2 id="preset-recovery-title" data-locale-key="preset.recovery.title">Unsaved preset in this tab</h2>
+      <strong id="preset-draft-name"></strong>
+      <p role="status" id="preset-recovery-hint" data-locale-key="preset.recovery.hint">Review restores the edited copy. Audio stays as it is until you choose Apply. Save locally before closing this tab.</p>
+      <div class="diagnostics-actions">
+        <button type="button" class="button button-primary" id="preset-recover" data-locale-key="preset.recovery.restore">Review draft</button>
+        <button type="button" class="button" id="preset-discard" data-locale-key="preset.recovery.discard">Discard draft</button>
+      </div>
+    </section>
+
     <section class="panel source-panel" id="source-panel" aria-labelledby="source-title">
       <div class="section-heading">
         <div>

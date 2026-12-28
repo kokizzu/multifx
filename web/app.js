@@ -14962,6 +14962,107 @@ browserPresetFile.addEventListener("change", event => {
   void importBrowserPresetFile(browserPresetFile.files?.[0], event.detail);
   browserPresetFile.value = "";
 });
+// Keep one bounded, tab-local interruption copy. Never apply it on startup.
+function initializePresetRecovery() {
+  const mode = new URLSearchParams(location.search).get("selftest");
+  if (mode && mode !== "rig-recovery") return;
+  const key = mode ? "multifx.test.draft" : "multifx.preset.draft.v1";
+  const panel = document.getElementById("preset-recovery");
+  const recover = document.getElementById("preset-recover");
+  const discard = document.getElementById("preset-discard");
+  const hint = document.getElementById("preset-recovery-hint");
+  let pending = false;
+  let owned = false;
+  const warn = reason => setLocalizedStatus(hint, appLocaleCatalog, "preset.recovery." + reason);
+  const read = raw => {
+    if (!raw || raw.length > 3 * MAX_BROWSER_PRESET_IMPORT_BYTES) throw new Error();
+    const data = JSON.parse(raw);
+    const original = parseBrowserPresetDocument(data.original);
+    const draft = parseBrowserPresetDocument(data.draft);
+    if (draft.id !== original.id || typeof data.scene !== "string" ||
+        (data.scene && !draft.scenes.some(scene => scene.id === data.scene))) throw new Error();
+    return { original, draft, scene: data.scene };
+  };
+  const clear = () => {
+    sessionStorage.removeItem(key);
+    panel.hidden = true;
+    pending = owned = false;
+  };
+  const save = () => {
+    if (pending || !browserPresetDocument || !browserPresetResetBaseline) return;
+    try {
+      // A background save must not commit temporary slider values to edit history.
+      const prior = browserPresetEditSnapshots.get(browserPresetAppliedSceneId);
+      let draft;
+      try {
+        saveCurrentBrowserPresetEdits();
+        draft = JSON.stringify(buildEditedBrowserPresetDocument());
+      } finally {
+        if (prior) browserPresetEditSnapshots.set(browserPresetAppliedSceneId, prior);
+        else browserPresetEditSnapshots.delete(browserPresetAppliedSceneId);
+      }
+      const original = JSON.stringify(browserPresetResetBaseline);
+      if (draft === original) {
+        if (owned) clear();
+        return;
+      }
+      const raw = JSON.stringify({ draft, original, scene: browserPresetScene.value });
+      if (raw.length > 3 * MAX_BROWSER_PRESET_IMPORT_BYTES) throw new Error();
+      sessionStorage.setItem(key, raw);
+      owned = true;
+    } catch {
+      setBrowserPresetStatus(appLocaleCatalog.get("preset.recovery.unavailable"));
+    }
+  };
+  window.addEventListener("pagehide", save);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) save();
+  });
+  try {
+    const raw = sessionStorage.getItem(key);
+    if (raw === null) return;
+    pending = true;
+    panel.hidden = false;
+    document.getElementById("preset-draft-name").textContent = read(raw).draft.name;
+  } catch {
+    if (!pending) {
+      setBrowserPresetStatus(appLocaleCatalog.get("preset.recovery.unavailable"));
+      return;
+    }
+    recover.disabled = true;
+    warn("invalid");
+  }
+  recover.addEventListener("click", () => {
+    if (browserPresetDocument) {
+      warn("busy");
+      return;
+    }
+    try {
+      const { original, draft, scene } = read(sessionStorage.getItem(key));
+      stageBrowserPresetDocument(draft, "", true);
+      browserPresetResetBaseline = original;
+      browserPresetStructuralDirty = true;
+      browserPresetScene.value = scene;
+      pending = false;
+      owned = true;
+      panel.hidden = true;
+      setBrowserPresetStatus(appLocaleCatalog.get("preset.recovery.restored"));
+      document.getElementById("rig-advanced-settings").open = true;
+      browserPresetApplyButton.focus();
+    } catch {
+      warn("invalid");
+    }
+  });
+  discard.addEventListener("click", () => {
+    if (!window.confirm(appLocaleCatalog.get("preset.recovery.confirm"))) return;
+    try {
+      clear();
+      document.querySelector('.workspace-nav a[href="#browser-preset-title"]').focus();
+    } catch {
+      warn("unavailable");
+    }
+  });
+}
 browserPresetResetButton.addEventListener("click", () => {
   resetBrowserPresetCopy();
 });
@@ -88666,6 +88767,92 @@ async function runExportRigReview() {
   }
 }
 
+async function runRecoveryRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const live = new URLSearchParams(location.search).has("review");
+    const reload = new URLSearchParams(location.search).has("reload");
+    const original = rigOrderReviewPreset();
+    const key = "multifx.test.draft";
+    if (!live) {
+      sessionStorage.setItem(key, JSON.stringify({
+        draft: JSON.stringify(rigOrderReviewPreset(true)), original: JSON.stringify(original), scene: "",
+      }));
+    }
+    initializePresetRecovery();
+    if (live && !reload) {
+      stageBrowserPresetDocument(original, "", true);
+      await applyBrowserPresetSelection();
+      cleanBoost.value = "8";
+      cleanBoost.dispatchEvent(new Event("input", { bubbles: true }));
+      cleanBoost.dispatchEvent(new Event("change", { bubbles: true }));
+      activeRigEffects.querySelector('[data-focus-effect="9"]').click();
+      rigEarlier.click();
+      await rigChangeTask;
+      document.getElementById("rig-editor-close").click();
+      testResult.dataset.status = "reload-draft";
+      return;
+    }
+    const panel = document.getElementById("preset-recovery");
+    const restore = document.getElementById("preset-recover");
+    const discard = document.getElementById("preset-discard");
+    document.getElementById("rig-advanced-settings").open = true;
+    if (!panel || panel.hidden || !panel.textContent.includes(original.name) ||
+        browserPresetDocument || workletNode || restore.disabled)
+      throw new Error("Missing recovery prompt or automatic load");
+    if (live && new URLSearchParams(location.search).get("reload") === "discard") {
+      const confirm = window.confirm;
+      try {
+        window.confirm = () => true;
+        discard.click();
+      } finally {
+        window.confirm = confirm;
+      }
+      if (!panel.hidden || sessionStorage.getItem(key) !== null || browserPresetDocument)
+        throw new Error("Confirmed discard left a draft");
+    } else if (live) {
+      const before = rigSignalOrder.join();
+      const gain = cleanBoost.value;
+      const saved = sessionStorage.getItem(key);
+      const confirm = window.confirm;
+      try {
+        window.confirm = () => false;
+        discard.click();
+      } finally {
+        window.confirm = confirm;
+      }
+      if (panel.hidden || sessionStorage.getItem(key) !== saved) throw new Error("Cancel lost draft");
+      sessionStorage.setItem(key, "invalid");
+      restore.click();
+      if (browserPresetDocument || panel.hidden) throw new Error("Malformed draft accepted");
+      sessionStorage.setItem(key, saved);
+      restore.click();
+      if (!panel.hidden || !browserPresetCopyHasChanges() ||
+          browserPresetDocument.stages[0].effect_id !== "clean-boost" ||
+          browserPresetDocument.stages[0].parameters[0].value !== 8 ||
+          rigSignalOrder.join() !== before || cleanBoost.value !== gain || workletNode)
+        throw new Error("Recovery lost edits or applied audio");
+      browserPresetResetButton.click();
+      if (browserPresetCopyHasChanges() || browserPresetDocument.stages[0].effect_id !== "compressor" ||
+          browserPresetDocument.stages[1].parameters[0].value !== 12)
+        throw new Error("Reset lost original preset");
+      window.dispatchEvent(new Event("pagehide"));
+      if (sessionStorage.getItem(key) !== null) throw new Error("Reset left stale recovery data");
+      browserPresetUndoButton.click();
+      if (browserPresetDocument.stages[0].effect_id !== "clean-boost")
+        throw new Error("Undo lost restored draft");
+      testResult.dataset.status = "reload-discard";
+      return;
+    }
+    testResult.textContent = JSON.stringify({ reload, live, discardVerified: live });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -94509,6 +94696,7 @@ async function runUIWorkspaceBrowserSelfTest() {
 }
 
 const selftestMode = new URLSearchParams(location.search).get("selftest");
+if (!selftestMode) initializePresetRecovery();
 if (selftestMode === "practice-position") {
   void runPracticePositionReview();
 } else if (selftestMode === "practice-loop") {
@@ -94554,6 +94742,8 @@ if (selftestMode === "practice-position") {
   void runDragRigReview();
 } else if (selftestMode === "rig-move") {
   void runMoveRigReview();
+} else if (selftestMode === "rig-recovery") {
+  void runRecoveryRigReview();
 } else if (selftestMode === "rig-export") {
   void runExportRigReview();
 } else if (selftestMode === "rig-copy-order") {
