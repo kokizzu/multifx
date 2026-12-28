@@ -2111,16 +2111,20 @@
         </div>
         <p class="hint">Line 6’s Helix Stadium release notes list Rate, Depth, Trem, Stages (1 or 2), stereo-only Spread, and Level, but do not publish numeric bounds, defaults, divisions, or DSP topology. The ranges and defaults here are project choices. Tempo-note mode uses the per-effect Project BPM field above; it is not connected to a shared tap/song/MIDI clock. These tempo controls currently apply to the browser/WASM chain; native desktop controls are not connected. Spread only affects stereo input. This project uses a modulated all-pass network and makes no Line 6 sound or DSP parity claim.</p>
       </div>
-      <div class="effect-parameter-group" aria-label="Pitch Ring Mod controls">
-        <h3>Pitch Ring Mod · project-authored monophonic tracker</h3>
+      <div id="prm-editor" class="effect-parameter-group paged-editor" aria-label="Pitch Ring Mod controls">
+        <h3>Pitch Ring Mod</h3>
+        <p id="prm-status" role="status"></p>
         <div class="gain-controls">
           <label class="mix-control" for="pitch-ring-mod-carrier-ratio"><span>Carrier ratio</span><output id="pitch-ring-mod-carrier-ratio-value" for="pitch-ring-mod-carrier-ratio">1.00×</output><input id="pitch-ring-mod-carrier-ratio" type="range" min="0.25" max="4" step="0.01" value="1"></label>
           <label class="mix-control" for="pitch-ring-mod-fallback-pitch"><span>Fallback pitch</span><output id="pitch-ring-mod-fallback-pitch-value" for="pitch-ring-mod-fallback-pitch">110 Hz</output><input id="pitch-ring-mod-fallback-pitch" type="range" min="55" max="880" step="1" value="110"></label>
-          <label class="mix-control" for="pitch-ring-mod-tracking-confidence"><span>Tracking confidence</span><output id="pitch-ring-mod-tracking-confidence-value" for="pitch-ring-mod-tracking-confidence">55%</output><input id="pitch-ring-mod-tracking-confidence" type="range" min="0.2" max="0.98" step="0.01" value="0.55"></label>
-          <label class="mix-control" for="pitch-ring-mod-mix"><span>Ring modulation mix</span><output id="pitch-ring-mod-mix-value" for="pitch-ring-mod-mix">50%</output><input id="pitch-ring-mod-mix" type="range" min="0" max="100" step="1" value="50"></label>
+          <label class="mix-control" for="pitch-ring-mod-tracking-confidence"><span>Min confidence</span><output id="pitch-ring-mod-tracking-confidence-value" for="pitch-ring-mod-tracking-confidence">55%</output><input id="pitch-ring-mod-tracking-confidence" type="range" min="0.2" max="0.98" step="0.01" value="0.55"></label>
+          <label class="mix-control" for="pitch-ring-mod-mix"><span>Mix</span><output id="pitch-ring-mod-mix-value" for="pitch-ring-mod-mix">50%</output><input id="pitch-ring-mod-mix" type="range" min="0" max="100" step="1" value="50"></label>
           <label class="mix-control" for="pitch-ring-mod-level"><span>Output level</span><output id="pitch-ring-mod-level-value" for="pitch-ring-mod-level">0.0 dB</output><input id="pitch-ring-mod-level" type="range" min="-24" max="12" step="0.1" value="0"></label>
         </div>
+        <p class="hint">Play one note at a time. Below the confidence threshold the carrier uses fallback pitch × ratio. Tracking takes about 43 ms to start at 48 kHz.</p>
+        <details><summary>Tracking and Stadium reference</summary>
         <p class="hint">Line 6’s current Helix Stadium model list verifies Pitch Ring Mod as a Stereo, Line 6 Original effect in Modulation (first appearance 1.0). The live manual describes the category generally; neither source publishes this model’s algorithm, parameter list, numeric ranges, defaults, DSP, or latency. This project uses a monophonic autocorrelation tracker and sine carrier; the project controls above are not Line 6 settings or sound parity. It handles one clear note best, falls back to the selected pitch on weak or ambiguous input, and has about 43 ms default tracking warm-up while its audio path itself adds no fixed latency.</p>
+        </details>
       </div>
       <div class="effect-parameter-group" aria-label="Fractal Resonator controls">
         <h3>Fractal Resonator · project-authored resonator/filter</h3>

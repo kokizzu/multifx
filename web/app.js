@@ -16374,6 +16374,7 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="114"]') ? "#speq-editor" :
     row?.querySelector('input[data-effect="115"]') ? "#fdh-editor" :
     row?.querySelector('input[data-effect="117"]') ? "#fsd-editor" :
+    row?.querySelector('input[data-effect="121"]') ? "#prm-editor" :
     row?.querySelector('input[data-effect="110"]') ? "#heel-editor" :
     row?.querySelector('input[data-effect="103"]') ? "#eq5-editor" :
     row?.querySelector('input[data-effect="66"]') ? "#tentap-editor" :
@@ -29717,7 +29718,7 @@ function updateToneMasterModulatedLargeHall() {
   }
 }
 
-function updatePitchRingMod() {
+function updatePitchRingMod(event) {
   const values = [
     Number(pitchRingModControls[0].value),
     Number(pitchRingModControls[1].value),
@@ -29736,6 +29737,10 @@ function updatePitchRingMod() {
     const output = control.parentElement.querySelector("output");
     if (output) output.value = formats[index](values[index]);
   });
+  const fallbackHz = Number((values[0] * values[1]).toFixed(2));
+  document.querySelector("#prm-status").textContent =
+    `Fallback carrier ${fallbackHz} Hz · ${formats[3](values[3])} wet`;
+  if (event && values.every((value, i) => value === DEFAULT_PARAMETERS.pitchRingMod[i])) return;
   DEFAULT_PARAMETERS.pitchRingMod = values;
   if (workletNode) {
     workletNode.port.postMessage({ type: "pitch-ring-mod", value: values });
@@ -30478,6 +30483,8 @@ for (const control of toneMasterModulatedLargeHallControls) {
   control.addEventListener("input", updateToneMasterModulatedLargeHall);
   control.addEventListener("change", updateToneMasterModulatedLargeHall);
 }
+pitchRingModControls[2].dataset.exactScale = "100";
+updatePitchRingMod();
 for (const control of pitchRingModControls) {
   control.addEventListener("input", updatePitchRingMod);
   control.addEventListener("change", updatePitchRingMod);
@@ -85437,6 +85444,64 @@ async function runFsdRigReview() {
   }
 }
 
+async function runPrmRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const c = pitchRingModControls;
+    const box = effectsList.querySelector('[data-category="modulation"] input[data-effect="121"]');
+    if (!box || box.checked || DEFAULT_PARAMETERS.pitchRingMod.join() !== "1,110,0.55,0.5,0")
+      throw new Error("Pitch Ring defaults");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="121"]').click();
+    if (!rigEditor.contains(c[0]) || document.activeElement !== c[0]) throw new Error("Missing inline Pitch Ring");
+    const review = await startIsolatedRigReview(box);
+    const { live, field, enter, params, counts, inputCounts, samples, dry } = review;
+    const fields = c.map(field);
+    const check = text => {
+      if (fields.some(f => !f || f.offsetHeight < 44) ||
+          rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+          !document.querySelector("#prm-status").textContent.includes(text))
+        throw new Error("Pitch Ring layout or fallback " + text);
+    };
+    check("110 Hz");
+    if (fields[2].value !== "55") throw new Error("Expected percent threshold");
+    const dryAck = live ? waitForWorkletState("prm-edit", 0) : null;
+    enter(c[3], "0");
+    if (live) {
+      const { offset } = await dryAck;
+      await waitForCapture(counts, offset + 8192);
+      await waitForCapture(inputCounts, offset + 8192);
+      for (let i = offset + 512; i < offset + 8192; i++)
+        if (samples[i] !== dry[i]) throw new Error("Pitch Ring dry mismatch");
+    }
+    enter(c[0], "2");
+    enter(c[1], "147");
+    enter(c[2], "70");
+    enter(c[4], "-2.5");
+    check("294 Hz");
+    const applied = live ? waitForWorkletState("prm-edit", 0.65) : null;
+    enter(c[3], "65");
+    const expected = "2,147,0.7,0.65,-2.5";
+    if (DEFAULT_PARAMETERS.pitchRingMod.join() !== expected) throw new Error("Pitch Ring units");
+    const metrics = {};
+    await checkRigRepeats(review, applied, metrics, 121, expected);
+    if (live) Object.assign(metrics, { bytes: effectMemory[121], bypass: await checkRigLiveBypass(review, 121) });
+    else if (params.has("max")) {
+      enter(c[0], "4"); enter(c[1], "880"); enter(c[2], "99");
+      check("3520 Hz");
+      if (fields[2].value !== "98") throw new Error("Confidence limit");
+    } else if (params.has("half")) {
+      enter(c[0], "0.5"); check("73.5 Hz");
+    } else if (params.has("dry")) enter(c[3], "0");
+    await finishRigAudioReview(review, applied, expected, 121, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -91320,6 +91385,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-prm") {
+  void runPrmRigReview();
 } else if (selftestMode === "rig-fsd") {
   void runFsdRigReview();
 } else if (selftestMode === "rig-c3d") {

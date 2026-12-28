@@ -6379,6 +6379,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.configureToneMasterModulatedLargeHall(message.value);
     } else if (message.type === "pitch-ring-mod" && this.ready) {
       this.configurePitchRingMod(message.value);
+      if (this.captureControl) this.port.postMessage({ type: "prm-edit", value: message.value[3],
+        settings: message.value, offset: this.captureOffset });
     } else if (message.type === "resonator" && this.ready) {
       this.configureResonator(message.value);
     } else if (message.type === "studio-pan-delay" && this.ready) {

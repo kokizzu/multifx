@@ -620,8 +620,9 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 #c3d-modes button[aria-pressed="false"] { background: #202b39; color: #e7edf4; }
 #c3d-modes span { display: block; font-size: 14px; margin-top: 4px; }
 #c3d-modes button[aria-pressed="true"] { background: #69d4be; color: #102127; font-weight: 800; }
-#c3d-status { color: #87e6ce; font-weight: 700; margin: 12px 0; }
-#c3d-editor summary { min-height: 44px; cursor: pointer; }
+#prm-status, #c3d-status { color: #87e6ce; font-weight: 700; margin: 12px 0; }
+#prm-status { text-wrap: balance; }
+#prm-editor summary, #c3d-editor summary { min-height: 44px; cursor: pointer; }
 #fsd-editor .editor-pages { display: grid; grid-template-columns: 1fr 1.5fr 1fr 1fr; gap: 4px; }
 #fsd-status { white-space: pre-line; line-height: 1.5; }
 #fdh-editor .editor-pages { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
