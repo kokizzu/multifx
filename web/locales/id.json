@@ -157,6 +157,8 @@
     "rig.move.earlier": "← Mundur",
     "rig.move.later": "Maju →",
     "rig.move.position": "Blok {position} dari {count} · Simpan scene untuk menyimpan urutan",
+    "rig.move.fixed": "Blok {position} dari {count} · Tidak bisa digeser",
+    "rig.move.only": "Blok {position} dari {count}",
     "rig.move.copy": "Urutan blok di salinan preset telah diperbarui. Simpan salinan baru agar perubahan tersimpan.",
     "rig.move.sceneOnly": "Urutan rig berubah. Salinan preset tetap sama. Simpan scene untuk mempertahankan urutan ini.",
     "rig.move.failed": "Blok gagal dipindahkan. Periksa pemutaran dan coba lagi.",

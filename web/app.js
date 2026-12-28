@@ -17168,9 +17168,14 @@ function updateMoveActions(enabledRows) {
     button.dataset.to = allowed ? String(to) : "";
     if (allowed) available = true;
   }
-  rigPosition.parentElement.hidden = !available;
-  if (available) setLocalizedStatus(rigPosition, appLocaleCatalog, "rig.move.position",
-    { position: position + 1, count: ids.length });
+  rigPosition.parentElement.hidden = position < 0;
+  rigEarlier.hidden = rigLater.hidden = !available;
+  if (position >= 0) {
+    const key = available ? "rig.move.position" :
+      ids.length === 1 ? "rig.move.only" : "rig.move.fixed";
+    setLocalizedStatus(rigPosition, appLocaleCatalog, key,
+      { position: position + 1, count: ids.length });
+  }
 }
 
 // Only mirror moves the copy can replay exactly, including bypassed slots.
@@ -88905,6 +88910,22 @@ async function runMoveRigReview() {
     const ids = () => [...activeRigEffects.querySelectorAll("[data-focus-effect]")].map(b => b.dataset.focusEffect).join();
     const boost = effectsList.querySelector('input[data-effect="9"]');
     boost.click();
+    const checkBoundary = (id, position, count) => {
+      block(id).click();
+      const previous = document.getElementById("rig-previous-editor");
+      const next = document.getElementById("rig-next-editor");
+      if (!rigPosition.offsetHeight || !rigPosition.textContent.includes("Block " + position + " of " + count) ||
+          rigPosition.textContent.includes("Save scene") || rigEarlier.offsetHeight || rigLater.offsetHeight ||
+          !!previous.offsetHeight !== (position > 1) || !!next.offsetHeight !== (position < count) ||
+          rigEditor.scrollWidth > rigEditor.clientWidth + 1 || !rigEditor.contains(document.activeElement))
+        throw new Error("Lost fixed position or invalid controls at " + id + ": " + rigPosition.textContent);
+    };
+    checkBoundary(0, 1, 6);
+    checkBoundary(95, 6, 6);
+    const other = [...effectsList.querySelectorAll("input[data-effect]:checked")].filter(box => box !== boost);
+    for (const box of other) box.click();
+    checkBoundary(9, 1, 1);
+    for (const box of other) box.click();
     setCleanBoostUi(12);
     setStudioCompressorUi({ threshold_db: -32, ratio: 6, knee_db: 6, attack_ms: 8,
       release_ms: 100, makeup_db: 0, mix: 1 }, false);
@@ -88998,6 +89019,9 @@ async function runMoveRigReview() {
       metrics.push({ baseline, reordered });
       stopButton.click();
     }
+    if (!review.live && review.params.has("boundary"))
+      checkBoundary(review.params.get("boundary") === "first" ? 0 : 95,
+        review.params.get("boundary") === "first" ? 1 : 6, 6);
     testResult.textContent = JSON.stringify({ order: ids(), metrics });
     testResult.dataset.status = "passed";
   } catch (error) {

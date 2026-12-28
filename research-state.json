@@ -19855,6 +19855,7 @@
   "active_goal_checkpoints": [
     {
       "name": "Adjacent block navigation — UI-14c164",
+      "boundaries": "UI-14c165 keeps position visible for immovable and solo blocks. Chrome web-test-rig-move verified Input Trim, Peak limiter and isolated Clean Boost. Reviewed first or last at 320x690, 800x650 and 1280x650.",
       "date": "2026-12-28",
       "category": "flagship browser UI flow review",
       "feature": "Visit neighboring enabled editors in signal order without moving or bypassing a stage.",

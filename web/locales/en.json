@@ -157,6 +157,8 @@
     "rig.move.earlier": "← Earlier",
     "rig.move.later": "Later →",
     "rig.move.position": "Block {position} of {count} · Save scene to keep order",
+    "rig.move.fixed": "Block {position} of {count} · No adjacent move available",
+    "rig.move.only": "Block {position} of {count}",
     "rig.move.copy": "Block order updated in the applied preset copy. Save a new copy to keep it.",
     "rig.move.sceneOnly": "Rig moved. Preset copy unchanged. Save a scene to keep this order.",
     "rig.move.failed": "Could not move this block. Check playback and try again.",
