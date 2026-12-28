@@ -9,6 +9,13 @@ import {
 test("presets fit eighteen stages and reject out-of-range numeric controls", () => {
   const effects = Object.values(BROWSER_PRESET_EFFECT_INDEX);
   assert.equal(BROWSER_PRESET_EFFECT_INDEX["three-band-parametric-eq"], 20);
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX.flanger, 17);
+  const flanger = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS.flanger).map(([k, s]) => [k, s.defaultValue]));
+  assert.deepEqual(Object.values(flanger), [0, 0.25, 2, 1, 0.35, 0, 180, 0.35, -1, 120, 0.35, 0, 0, 0, 0, 0, 50]);
+  for (const edit of [{ mode: 0.5 }, { tap_division: 3.5 }, { lfo_quantize_steps: 1 },
+    { base_delay_ms: 0.5 }, { base_delay_ms: 10, depth_ms: 2.05 }])
+    assert.ok(!validNumericStage("flanger", { ...flanger, ...edit }));
+  assert.ok(validNumericStage("flanger", { ...flanger, base_delay_ms: 0.5, depth_ms: 0.25 }));
   assert.equal(BROWSER_PRESET_EFFECT_INDEX.chorus, 16);
   const chorus = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS.chorus).map(([k, s]) => [k, s.defaultValue]));
   assert.deepEqual(Object.values(chorus), [0.8, 8, 14, 0.3, 0, 120, 1, 0, 0, 1, 0, 0, 0, 180, 0, 0.8]);

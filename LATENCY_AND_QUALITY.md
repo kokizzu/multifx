@@ -4165,6 +4165,10 @@ browser/native comparisons; and `make windows-cross-build` compiled all 87
 MinGW targets. Listening and physical device checks remain manual. No Line 6 or
 Z.Vex algorithm, settings, or sound parity is claimed.
 
+## Flanger preset recall
+
+Chrome played stereo guitar continuously through two recalls. Each check covered 40 nonzero 128-frame blocks around the switch, with the same source and worklet. After 2,048 frames both channels matched the 40% wet static 0.5 ms comb or the zero-effective-mix dry reference within 1e-5. Native scenes also matched the standalone moving sweep and Filter without callback allocations. Recall adds no signal stage. The earlier isolated Filter benchmark measured 0.0311% p95 at 48 kHz stereo, excluding switch overhead.
+
 ## Chorus preset recall
 
 The Chrome stereo DI test switched from 125% width and 50% effective wet mix to a dry mono fold. All 40 surrounding 128-frame blocks had finite, nonzero energy. Both channels matched the input average within 1e-5 after 2,048 frames. Playback kept the same source and worklet. Native scene switching matched the standalone three-voice effect after the fade without callback allocations. Recall reuses the existing delay lines and adds no processing stage. The earlier single-voice benchmark measured 0.076% p95 at 48 kHz stereo and 12,472 B of native state. That figure excludes switch overhead.

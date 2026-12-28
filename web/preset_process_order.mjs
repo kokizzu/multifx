@@ -10,6 +10,7 @@ export const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
   "round-fuzz": 13,
   "soft-drive": 14,
   chorus: 16,
+  flanger: 17,
   vibrato: 19,
   "three-band-parametric-eq": 20,
   delay: 21,
@@ -42,12 +43,32 @@ export const NUMERIC_KEYS = Object.freeze({
   "mice-distortion": "miceDistortion",
   "treble-booster": "trebleBooster",
   chorus: "chorus",
+  flanger: "flanger",
   vibrato: "vibrato",
   "three-band-parametric-eq": "eq",
 });
 
 // Insertion order is the control and WASM setter order.
 export const NUMERIC_SCHEMAS = Object.freeze({
+  flanger: {
+    mode: { ...numeric(0, 1, 0), step: 1 },
+    rate_hz: { ...numeric(0.05, 8, 0.25), step: 0.05 },
+    base_delay_ms: { ...numeric(0.5, 10, 2), step: 0.05 },
+    depth_ms: { ...numeric(0, 4.5, 1), step: 0.05 },
+    feedback: { ...numeric(0, 0.9, 0.35), step: 0.01 },
+    feedback_polarity: { ...numeric(0, 1, 0), step: 1 },
+    right_channel_phase_degrees: { ...numeric(0, 360, 180), step: 1 },
+    mix: { ...numeric(0, 1, 0.35), step: 0.01 },
+    tap_division: { ...numeric(-1, 13, -1), step: 1 },
+    tempo_bpm: { ...numeric(20, 300, 120), step: 1 },
+    color: { ...numeric(0, 0.9, 0.35), step: 0.01 },
+    global_mix_enabled: { ...numeric(0, 1, 0), step: 1 },
+    global_mix_offset: { ...numeric(-0.5, 0.5, 0), step: 0.01 },
+    auto_depth: { ...numeric(0, 3, 0), step: 1 },
+    lfo_waveform: { ...numeric(0, 5, 0), step: 1 },
+    lfo_quantize_steps: { ...numeric(0, 16, 0), step: 1 },
+    lfo_high_cut_hz: { ...numeric(1, 50, 50), step: 0.1 },
+  },
   chorus: {
     rate_hz: { ...numeric(0.05, 8, 0.8), step: 0.05 },
     minimum_delay_ms: { ...numeric(0.1, 50, 8), step: 0.1 },
@@ -118,6 +139,11 @@ export function validNumericStage(id, values) {
   if (!Object.hasOwn(NUMERIC_SCHEMAS, id) || !values ||
       typeof values !== "object" || Array.isArray(values)) return false;
   const schema = NUMERIC_SCHEMAS[id];
+  if (id === "flanger" && (![values.mode, values.feedback_polarity, values.tap_division,
+      values.global_mix_enabled, values.auto_depth, values.lfo_waveform,
+      values.lfo_quantize_steps].every(Number.isInteger) || values.lfo_quantize_steps === 1 ||
+      values.depth_ms > values.base_delay_ms - 0.25 + 1e-9 ||
+      values.depth_ms + values.base_delay_ms > 12 + 1e-9)) return false;
   if (id === "chorus" && ![values.rate_mode, values.voices, values.phase_reverse,
       values.global_mix_enabled].every(Number.isInteger)) return false;
   return Object.keys(values).length === Object.keys(schema).length &&

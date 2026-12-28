@@ -16,6 +16,7 @@
 #include "tabletfx/effects/round_fuzz.hpp"
 #include "tabletfx/effects/treble_booster.hpp"
 #include "tabletfx/effects/chorus.hpp"
+#include "tabletfx/effects/flanger.hpp"
 #include "tabletfx/effects/vibrato.hpp"
 #include "tabletfx/effects/am_ring_mod.hpp"
 #include "tabletfx/effects/three_band_eq.hpp"
@@ -1149,6 +1150,37 @@ struct PresetGraphRuntime::Impl final {
                                      0.0, 1.0, parameters.mix, error)) return nullptr;
                 effect = std::make_unique<tabletfx::RoundFuzz>(
                     sample_rate_hz, parameters);
+            } else if (stage.effect_id == "flanger") {
+                FlangerParameters flange;
+                float mode, polarity, division, global, profile, waveform, steps;
+                if (!parameter_value(stage, "mode", 0, 0, 1, mode, error) ||
+                    !parameter_value(stage, "rate_hz", 0.25, 0.05, 8, flange.rate_hz, error) ||
+                    !parameter_value(stage, "base_delay_ms", 2, 0.5, 10, flange.base_delay_ms, error) ||
+                    !parameter_value(stage, "depth_ms", 1, 0, 4.5, flange.depth_ms, error) ||
+                    !parameter_value(stage, "feedback", 0.35, 0, 0.9, flange.feedback, error) ||
+                    !parameter_value(stage, "feedback_polarity", 0, 0, 1, polarity, error) ||
+                    !parameter_value(stage, "right_channel_phase_degrees", 180, 0, 360, flange.right_channel_phase_degrees, error) ||
+                    !parameter_value(stage, "mix", 0.35, 0, 1, flange.mix, error) ||
+                    !parameter_value(stage, "tap_division", -1, -1, 13, division, error) ||
+                    !parameter_value(stage, "tempo_bpm", 120, 20, 300, flange.tempo_bpm, error) ||
+                    !parameter_value(stage, "color", 0.35, 0, 0.9, flange.color, error) ||
+                    !parameter_value(stage, "global_mix_enabled", 0, 0, 1, global, error) ||
+                    !parameter_value(stage, "global_mix_offset", 0, -0.5, 0.5, flange.global_mix_offset, error) ||
+                    !parameter_value(stage, "auto_depth", 0, 0, 3, profile, error) ||
+                    !parameter_value(stage, "lfo_waveform", 0, 0, 5, waveform, error) ||
+                    !parameter_value(stage, "lfo_quantize_steps", 0, 0, 16, steps, error) ||
+                    !parameter_value(stage, "lfo_high_cut_hz", 50, 1, 50, flange.lfo_high_cut_hz, error))
+                    return nullptr;
+                flange.mode = static_cast<FlangerMode>(mode);
+                flange.feedback_polarity = static_cast<FlangerFeedbackPolarity>(polarity);
+                flange.tempo_sync = mode == 0 && division >= 0;
+                if (flange.tempo_sync) flange.tap_division = static_cast<DelayDivision>(division);
+                flange.global_mix_enabled = global != 0;
+                flange.auto_depth = static_cast<FlangerAutoDepth>(profile);
+                flange.lfo_waveform = static_cast<FlangerLfoWaveform>(waveform);
+                if (waveform != 1 && waveform != 5)
+                    flange.lfo_quantize_steps = static_cast<std::uint8_t>(steps);
+                effect = std::make_unique<Flanger>(sample_rate_hz, channels, flange);
             } else if (stage.effect_id == "chorus") {
                 ChorusParameters chorus;
                 float mode, voices, reverse, global, shared_rate;

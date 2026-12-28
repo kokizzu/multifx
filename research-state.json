@@ -19879,6 +19879,7 @@
       "preset_mice": "UI-14d32 verified Mice Distortion preset capture, native sharing and scene support. Treble Booster now shares in the extra pass. 22 supported types, 18 slots. Additional effect coverage remains open.",
       "preset_vibrato": "UI-14d33 verified Vibrato scene and preset support across browser and Linux sharing. 23 effect types, 18 slots. Continue extending coverage.",
       "preset_chorus": "UI-14d34 verified Chorus v1 browser recall, native scenes and Linux sharing. 24 effect types, 18 slots. Native shared mode keeps frequency only. Continue extending coverage.",
+      "preset_flanger": "UI-14d35 verified static Filter and Flanger presets, native scene rendering and Linux sharing. 25 types in 18 slots. Continue extending coverage.",
       "preset_omission_review": "UI-14d31 verified 21 to 18 copy, reversible choices, remaining count, consent reset and focus in browser. Screen reader speech and physical devices remain unverified.",
       "catalog_preset_filter": "UI-14b verified preset-only discovery using the Save rig map, category and name filtering, jump and reset. 21 of 168 types at review. Parameter panels below the list remain separate. More preset support needed.",
       "standalone_controls": "UI-14f9 supersedes the visible panel issue in UI-14b. All 168 blocks opened inline without expanding standalone controls. Tuner and pitch have separate access and collapsed warnings. Physical touch and screen reader verification remain open.",

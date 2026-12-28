@@ -1236,7 +1236,8 @@ bool is_numeric_stage(std::string_view id) {
     return id == "transparent-overdrive" || id == "mid-focused-overdrive" ||
            id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive" ||
            id == "three-band-parametric-eq" || id == "am-ring-mod" ||
-           id == "chorus" || id == "vibrato" || id == "mice-distortion" || id == "treble-booster";
+           id == "flanger" || id == "chorus" || id == "vibrato" ||
+           id == "mice-distortion" || id == "treble-booster";
 }
 
 bool validate_numeric_stage(const Stage& stage, std::string& error) {
@@ -1252,6 +1253,42 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
     const auto count = stage.parameters.size();
     const auto& id = stage.effect_id;
     if (stage.effect_version != 1U) return fail(error, "unsupported numeric stage version");
+    if (id == "flanger") {
+        if (count != 17U ||
+            !in_range("mode", 0, 1) ||
+            !in_range("rate_hz", 0.05, 8) ||
+            !in_range("base_delay_ms", 0.5, 10) ||
+            !in_range("depth_ms", 0, 4.5) ||
+            !in_range("feedback", 0, 0.9) ||
+            !in_range("feedback_polarity", 0, 1) ||
+            !in_range("right_channel_phase_degrees", 0, 360) ||
+            !in_range("mix", 0, 1) ||
+            !in_range("tap_division", -1, 13) ||
+            !in_range("tempo_bpm", 20, 300) ||
+            !in_range("color", 0, 0.9) ||
+            !in_range("global_mix_enabled", 0, 1) ||
+            !in_range("global_mix_offset", -0.5, 0.5) ||
+            !in_range("auto_depth", 0, 3) ||
+            !in_range("lfo_waveform", 0, 5) ||
+            !in_range("lfo_quantize_steps", 0, 16) ||
+            !in_range("lfo_high_cut_hz", 1, 50))
+            return fail(error, "invalid Flanger settings");
+        double delay = 0, depth = 0;
+        for (const auto& p : stage.parameters) {
+            const double value = std::get<double>(p.value);
+            if (p.id == "base_delay_ms") delay = value;
+            if (p.id == "depth_ms") depth = value;
+            if (p.id == "lfo_quantize_steps" && value == 1)
+                return fail(error, "Flanger quantization requires zero or at least two steps");
+            if ((p.id == "mode" || p.id == "feedback_polarity" || p.id == "tap_division" ||
+                 p.id == "global_mix_enabled" || p.id == "auto_depth" ||
+                 p.id == "lfo_waveform" || p.id == "lfo_quantize_steps") && std::floor(value) != value)
+                return fail(error, "invalid Flanger choice");
+        }
+        if (depth > delay - 0.25 + 1e-9 || depth + delay > 12 + 1e-9)
+            return fail(error, "Flanger depth exceeds delay limits");
+        return true;
+    }
     if (id == "chorus") {
         if (count != 16U ||
             !in_range("rate_hz", 0.05, 8) ||

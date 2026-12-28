@@ -13,6 +13,7 @@
 #include "tabletfx/effects/round_fuzz.hpp"
 #include "tabletfx/effects/treble_booster.hpp"
 #include "tabletfx/effects/chorus.hpp"
+#include "tabletfx/effects/flanger.hpp"
 #include "tabletfx/effects/vibrato.hpp"
 #include "tabletfx/effects/am_ring_mod.hpp"
 #include "tabletfx/effects/three_band_eq.hpp"
@@ -324,6 +325,39 @@ void check_drive_preset(Stage base, Parameter edit, Drive reference) {
 }
 
 void test_drive_presets() {
+    tabletfx::FlangerParameters flange;
+    flange.rate_hz = 0.05F;
+    flange.base_delay_ms = 3;
+    flange.depth_ms = 2;
+    flange.feedback = 0.4F;
+    flange.feedback_polarity = tabletfx::FlangerFeedbackPolarity::Negative;
+    flange.right_channel_phase_degrees = 90;
+    flange.mix = 0.4F;
+    flange.tempo_sync = true;
+    flange.tap_division = tabletfx::DelayDivision::eighth;
+    flange.tempo_bpm = 135;
+    flange.global_mix_enabled = true;
+    flange.global_mix_offset = 0.15F;
+    flange.auto_depth = tabletfx::FlangerAutoDepth::Medium;
+    flange.lfo_waveform = tabletfx::FlangerLfoWaveform::Triangle;
+    flange.lfo_quantize_steps = 6;
+    flange.lfo_high_cut_hz = 12;
+    flange.color = 0;
+    const auto flanger = stage("stage.drive", "flanger", false, {
+        number("mode", 1), number("rate_hz", 0.05),
+        number("base_delay_ms", 3), number("depth_ms", 2),
+        number("feedback", 0.4), number("feedback_polarity", 1),
+        number("right_channel_phase_degrees", 90), number("mix", 0.4),
+        number("tap_division", 7), number("tempo_bpm", 135),
+        number("color", 0), number("global_mix_enabled", 1),
+        number("global_mix_offset", 0.15), number("auto_depth", 2),
+        number("lfo_waveform", 2), number("lfo_quantize_steps", 6),
+        number("lfo_high_cut_hz", 12)});
+    check_drive_preset(flanger, number("mode", 0), tabletfx::Flanger(48000.0F, 2U, flange));
+    flange.mode = tabletfx::FlangerMode::Filter;
+    flange.tempo_sync = false;
+    check_drive_preset(flanger, number("mode", 1), tabletfx::Flanger(48000.0F, 2U, flange));
+
     tabletfx::ChorusParameters chorus;
     chorus.rate_hz = 1.37F;
     chorus.minimum_delay_ms = 6;

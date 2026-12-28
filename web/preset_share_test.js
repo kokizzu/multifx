@@ -474,12 +474,22 @@ function instrumentShare() {
       lfo_phase_degrees: 90, right_delay_width_percent: 25, lfo1_rate_hz: 1.37,
     }).map(([id, value]) => ({ id, type: "number", value })),
   };
-  rig.stages = [synth, tilt, delay, eq, am, vibrato, chorus, treble, mice, pickBurstStage, threeBandFirStage, bassAttackSoftenerStage];
+  const flanger = {
+    id: "stage.flanger", effect_id: "flanger", effect_version: 1, enabled: true,
+    parameters: Object.entries({
+      mode: 1, rate_hz: 0.05, base_delay_ms: 3, depth_ms: 2, feedback: 0.4,
+      feedback_polarity: 1, right_channel_phase_degrees: 90, mix: 0.4, tap_division: 7,
+      tempo_bpm: 135, color: 0, global_mix_enabled: 1, global_mix_offset: 0.15,
+      auto_depth: 2, lfo_waveform: 2, lfo_quantize_steps: 6, lfo_high_cut_hz: 12,
+    }).map(([id, value]) => ({ id, type: "number", value })),
+  };
+  rig.stages = [synth, tilt, delay, eq, am, vibrato, chorus, flanger, treble, mice, pickBurstStage, threeBandFirStage, bassAttackSoftenerStage];
   rig.scenes[0].overrides = [
     { stage_id: synth.id, enabled: true,
       parameters: [{ id: "arpeggiator_enabled", type: "boolean", value: false },
         { id: "waveform", type: "choice", value: "fm-bell" }] },
     { stage_id: chorus.id, enabled: true, parameters: [{ id: "rate_mode", type: "number", value: 1 }] },
+    { stage_id: flanger.id, enabled: true, parameters: [{ id: "mode", type: "number", value: 0 }] },
     { stage_id: pickBurstStage.id, enabled: true, parameters: [] },
     { ...threeBandFirScene, enabled: true },
     { stage_id: vibrato.id, enabled: true, parameters: [{ id: "depth_ms", type: "number", value: 0 }] },
@@ -520,9 +530,11 @@ async function run() {
       rig => rig.scenes[0].overrides.at(-6).parameters[0].value = 1.51,
       rig => rig.stages[6].parameters[6].value = 1.5,
       rig => rig.scenes[0].overrides[1].parameters[0].value = 3,
-      rig => rig.stages[8].parameters[0].value = -0.01,
+      rig => rig.stages[7].parameters[2].value = 0.5,
+      rig => rig.scenes[0].overrides[2].parameters[0].value = 0.5,
+      rig => rig.stages[9].parameters[0].value = -0.01,
       rig => rig.scenes[0].overrides.at(-5).parameters[0].value = 2,
-      rig => rig.stages[7].parameters.at(-1).value = 101,
+      rig => rig.stages[8].parameters.at(-1).value = 101,
       rig => rig.scenes[0].overrides.at(-4).parameters[0].value = 65,
       rig => rig.stages[4].parameters[0].value = 0,
       rig => rig.scenes[0].overrides.at(-3).parameters[0].value = 1.1,

@@ -13678,7 +13678,8 @@ function browserPresetEditableSnapshot(includeLiveControllers = false) {
     compressor: scene.parameters[STUDIO_COMPRESSOR_SCENE_EFFECT_ID],
     "clean-boost": { gain_db: scene.cleanBoostDb },
     ...Object.fromEntries(Object.entries(NUMERIC_KEYS).map(([id, key]) => {
-      const values = key === "chorus" ? chorusPresetControls()
+      const values = key === "flanger" ? flangerPresetControls()
+        : key === "chorus" ? chorusPresetControls()
         : key === "drive" ? [DEFAULT_PARAMETERS.drive] : DEFAULT_PARAMETERS[key];
       return [id, Object.fromEntries(Object.keys(NUMERIC_SCHEMAS[id]).map((k, i) => [k, values[i]]))];
     })),
@@ -14800,6 +14801,7 @@ function commitBrowserPresetState(state) {
     update(false);
   }
   if (numeric.chorus) restoreChorusPreset(numeric.chorus);
+  if (numeric.flanger) restoreFlangerPreset(numeric.flanger);
   if (numeric.amRingMod) {
     amRingModControls.forEach((control, i) => {
       control.value = String(numeric.amRingMod[i]);
@@ -29248,7 +29250,32 @@ const flangerControls = [flangerMode, flangerRate, flangerDelay, flangerDepth, f
   flangerGlobalMixEnabled, flangerGlobalMixOffset, flangerAutoDepth,
   flangerLfoWaveform, flangerLfoQuantize, flangerLfoHighCut];
 
-function updateFlanger() {
+// Match NUMERIC_SCHEMAS.flanger. Save dormant values even when the DSP
+// ignores them (Filter timing, Square and Random step count).
+function flangerPresetControls() {
+  return flangerControls.map(control => {
+    if (control === flangerMode || control === flangerPolarity) return control.selectedIndex;
+    if (control === flangerTapDivision && control.value === "free") return -1;
+    if (control === flangerGlobalMixEnabled) return Number(control.checked);
+    return Number(control.value) / (control === flangerGlobalMixOffset ? 100 : 1);
+  });
+}
+
+function restoreFlangerPreset(values) {
+  // The outgoing delay may have imposed a smaller depth ceiling.
+  flangerDepth.max = "4.5";
+  flangerControls.forEach((control, i) => {
+    if (control === flangerMode || control === flangerPolarity) control.selectedIndex = values[i];
+    else if (control === flangerTapDivision && values[i] === -1) control.value = "free";
+    else if (control === flangerGlobalMixEnabled) control.checked = !!values[i];
+    else control.value = String(values[i] * (control === flangerGlobalMixOffset ? 100 : 1));
+    const field = activeRigExactValueControls.get(control);
+    if (field) syncActiveRigExactValueEditor(control, field);
+  });
+  updateFlanger(false);
+}
+
+function updateFlanger(post = true) {
   const filterMode = flangerMode.value === "filter";
   const delayMs = Number(flangerDelay.value);
   const maximumDepthMs = Math.max(0, Math.min(4.5, delayMs - 0.25, 12 - delayMs));
@@ -29327,6 +29354,8 @@ function updateFlanger() {
   for (const control of flangerControls) control.closest("label").hidden = control.disabled;
   document.querySelector('[aria-controls="flanger-timing"]').textContent = filterMode ? "Tone" : "Rate";
   for (const button of document.querySelectorAll('#flanger-editor [aria-controls="flanger-wave"], #flanger-editor [aria-controls="flanger-sweep"]')) {
+    if (filterMode && button.getAttribute("aria-pressed") === "true")
+      showSlicerPage(document.querySelector('[aria-controls="flanger-timing"]'));
     button.hidden = filterMode;
   }
   const depthField = activeRigExactValueControls.get(flangerDepth);
@@ -29338,7 +29367,7 @@ function updateFlanger() {
   const effectiveMix = values[5] + (filterMode || !globalMixEnabled ? 0 : globalMixOffset);
   flangerBlend.textContent = `Effective wet mix · ${Math.round(100 * Math.min(1, Math.max(0, effectiveMix)))}%` +
     (filterMode ? " · Filter ignores Global Mix." : "");
-  if (workletNode) {
+  if (post && workletNode) {
     workletNode.port.postMessage({
       type: "flanger", value: [...values, globalMixEnabled ? 1 : 0,
         globalMixOffset, autoDepth, lfoQuantizeSteps, lfoHighCutHz,
@@ -93662,6 +93691,11 @@ async function runFlangerRigReview() {
     const clean = live ? waitForWorkletState("flanger-edit", "0,-0.45,0.35") : null;
     enter(flangerGlobalMixOffset, "-45");
     if (!flangerBlend.textContent.includes("0%")) throw new Error("Mix floor failed.");
+    rigSave.open = true;
+    const ids = updateRigSave();
+    if (ids.join() !== "17") throw new Error("Flanger missing from Save rig");
+    const sweep = captureRigPreset("Synced sweep", ids);
+    rigSave.open = false;
     if (live) {
       const start = (await clean).offset + 4096;
       await waitForCapture(counts, start + 4096);
@@ -93681,6 +93715,7 @@ async function runFlangerRigReview() {
     if (flangerGlobalMixEnabled.offsetWidth || fields[9].offsetWidth ||
         !flangerBlend.textContent.includes("40%")) throw new Error("Filter inherited Global Mix.");
     const expected = "0.05,3,2,0.4,1,0.4,90,0,135,4,1,0,1,-0.45,2,6,12,2";
+    const filter = captureRigPreset("Static comb", ids);
     if (live) {
       // Minimum Filter position gives a static 0.5 ms delay. Zero Color removes feedback.
       const start = (await applied).offset + 4096;
@@ -93700,7 +93735,55 @@ async function runFlangerRigReview() {
       }
     }
     page("timing");
-    if (!live && params.has("static")) page("blend");
+    if (live) {
+      choose(flangerMode, "flanger");
+      choose(flangerTapDivision, "free");
+      page("sweep");
+      enter(flangerDelay, "0.5");
+      const recall = async (preset, mode) => {
+        stageBrowserPresetDocument(preset, "", true);
+        const result = await applyBrowserPresetSelection();
+        const offset = result?.captureSampleCount;
+        if (!result?.accepted || !Number.isInteger(offset) || offset < 2048 || offset % 256 ||
+            flangerMode.value !== mode || flangerTapDivision.value !== "7" ||
+            fields[3].value !== "2" || flangerLfoQuantize.value !== "6")
+          throw new Error("Flanger recall lost depth or timing in " + mode);
+        await waitForCapture(counts, offset + 8192);
+        await waitForCapture(inputCounts, offset + 8192);
+        for (let block = offset - 2048; block < offset + 8192; block += 256) {
+          let energy = 0;
+          for (let i = block; i < block + 256; i++) {
+            energy += samples[i] ** 2;
+            if (block < offset + 4096) continue;
+            const lag = audioContext.sampleRate * 0.0005;
+            const j = i - 2 * Math.floor(lag);
+            const wet = dry[j] + (lag % 1) * (dry[j - 2] - dry[j]);
+            const target = mode === "filter" ? 0.6 * dry[i] + 0.4 * wet : dry[i];
+            if (!(Math.abs(samples[i] - target) < 1e-5)) throw new Error("Wrong recalled " + mode + " signal");
+          }
+          if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Gap in " + mode);
+        }
+      };
+      await recall(filter, "filter");
+      if (!flangerBlend.textContent.includes("40%")) throw new Error("Filter recall mix");
+      if (rigEditor.contains(flangerMode) && !flangerMode.offsetWidth)
+        throw new Error("Filter recall stranded the editor on a hidden page");
+      await recall(sweep, "flanger");
+      if (!flangerTiming.textContent.includes("4.50 Hz") || !flangerBlend.textContent.includes("0%"))
+        throw new Error("Sweep recall timing or mix");
+    }
+    if (!live && params.has("recall")) {
+      choose(flangerMode, "flanger");
+      page("wave");
+      stageBrowserPresetDocument(filter, "", true);
+      if (!(await applyBrowserPresetSelection())?.accepted || !flangerMode.offsetWidth ||
+          flangerMode.value !== "filter") throw new Error("Filter recall from Wave failed");
+      page("blend");
+      stageBrowserPresetDocument(filter, "", true);
+      if (!(await applyBrowserPresetSelection())?.accepted || !flangerMix.offsetWidth)
+        throw new Error("Recall displaced Mix");
+      page("timing");
+    } else if (!live && params.has("static")) page("blend");
     else if (!live && !params.has("filter")) {
       choose(flangerMode, "flanger");
       if (flangerTapDivision.value !== "7" || !fields[1].offsetWidth) throw new Error("Lost tap division.");

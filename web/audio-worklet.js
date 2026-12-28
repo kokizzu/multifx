@@ -4558,6 +4558,14 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       }
       if (accepted) {
         const numeric = numericStageControls(stageParameters);
+        if (numeric.flanger) {
+          const [mode, rate, delay, depth, feedback, polarity, phase, mix, division,
+            bpm, color, global, offset, profile, wave, steps, high] = numeric.flanger;
+          const sync = mode === 0 && division >= 0;
+          this.module._tf_chain_set_flanger(this.chain, rate, delay, depth, feedback,
+            polarity, mix, phase, Number(sync), bpm, sync ? division : 4, mode, color,
+            global, offset, profile, wave === 1 || wave === 5 ? 0 : steps, high, wave);
+        }
         if (numeric.chorus) {
           const [rate, minimum, range, mix, clock, bpm, voices, low, high, width,
             reverse, global, offset, phase, right, shared] = numeric.chorus;
