@@ -19889,6 +19889,7 @@
       "preset_pedal_wah": "UI-14d42 verified five Pedal wah values, native scene override and Linux sharing. 34 types in 18 slots. Continue extending coverage.",
       "preset_bass_graphic_eq": "UI-14d43 verified four- and seven-band Bass graphic EQ scenes, hidden gains and Linux sharing. 35 types in 18 slots. Continue extending coverage.",
       "preset_five_band_eq": "UI-14d44 verified five-band parametric EQ settings, disabled-band solo, native scenes and Linux interchange. 36 types in 18 slots. Continue extending coverage.",
+      "preset_bit_crusher": "UI-14d46 verified Bit Crusher recall from dry, native scenes and browser to Linux interchange. 38 types in 18 slots.",
       "preset_notch_filter": "UI-14d45 verified static notch recall from dry, native scenes and Linux sharing. 37 types in 18 slots. Continue extending coverage.",
       "preset_omission_review": "UI-14d31 verified 21 to 18 copy, reversible choices, remaining count, consent reset and focus in browser. Screen reader speech and physical devices remain unverified.",
       "catalog_preset_filter": "UI-14b verified preset-only discovery using the Save rig map, category and name filtering, jump and reset. 21 of 168 types at review. Parameter panels below the list remain separate. More preset support needed.",

@@ -4573,6 +4573,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           this.enabled[tremoloIndex] = requested[tremoloIndex];
           changedCount++;
         }
+        if (numeric.bitCrusher) this.module._tf_chain_set_bit_crusher(this.chain, ...numeric.bitCrusher);
         if (numeric.notchFilter) this.module._tf_chain_set_notch_filter(this.chain, ...numeric.notchFilter);
         if (numeric.fiveBandEq) {
           const values = numeric.fiveBandEq;

@@ -14809,6 +14809,14 @@ function commitBrowserPresetState(state) {
     });
     update(false);
   }
+  if (numeric.bitCrusher) {
+    crusherControls.forEach((input, i) => {
+      input.value = String(numeric.bitCrusher[i] * (i === 2 ? 100 : 1));
+      const field = activeRigExactValueControls.get(input);
+      if (field) syncActiveRigExactValueEditor(input, field);
+    });
+    updateBitCrusher(false);
+  }
   if (numeric.notchFilter) {
     notchControls.forEach((input, i) => {
       input.value = String(numeric.notchFilter[i] * (i === 2 ? 100 : 1));
@@ -30818,7 +30826,8 @@ function updateHarmonicResonator() {
   }
 }
 
-function updateBitCrusher() {
+const crusherControls = [bitCrusherBitDepth, bitCrusherRateDivisor, bitCrusherMix];
+function updateBitCrusher(post = true) {
   const values = [
     Number(bitCrusherBitDepth.value),
     Number(bitCrusherRateDivisor.value),
@@ -30828,7 +30837,7 @@ function updateBitCrusher() {
   bitCrusherRateDivisorValue.value = `÷${values[1]}`;
   bitCrusherMixValue.value = `${Math.round(values[2] * 100)}%`;
   DEFAULT_PARAMETERS.bitCrusher = values;
-  if (workletNode) {
+  if (post && workletNode) {
     workletNode.port.postMessage({ type: "bit-crusher", value: values });
   }
 }
@@ -32152,7 +32161,7 @@ for (const input of [harmonicResonatorRoot, harmonicResonatorDecay,
   input.addEventListener("input", updateHarmonicResonator);
   input.addEventListener("change", updateHarmonicResonator);
 }
-for (const input of [bitCrusherBitDepth, bitCrusherRateDivisor, bitCrusherMix]) {
+for (const input of crusherControls) {
   input.addEventListener("input", updateBitCrusher);
   input.addEventListener("change", updateBitCrusher);
 }
@@ -95505,27 +95514,8 @@ async function runRangeRigReview({ id, category, name, first, defaults, displaye
     if (document.activeElement !== first ||
         fields.map(field => field.value).join() !== displayed ||
         DEFAULT_PARAMETERS[name].join() !== defaults) throw new Error("Rig defaults or focus changed.");
-    const field = control => activeRigExactValueControls.get(control);
-    const enter = (control, value) => {
-      const input = field(control);
-      if (input.disabled || !input.offsetWidth) throw new Error("Unavailable " + control.id);
-      input.value = value;
-      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-    };
-    const params = new URLSearchParams(location.search);
-    const live = params.has("review");
-    const counts = new Int32Array(new SharedArrayBuffer(8));
-    const samples = new Float32Array(new SharedArrayBuffer(48000 * 2 * 4 * 4));
-    if (live) {
-      const response = await fetch("/testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav");
-      if (!response.ok) throw new Error("Missing stereo DI.");
-      await loadFile(new File([await response.arrayBuffer()], `${name}.wav`),
-        { captureBuffer: samples.buffer, captureControl: counts.buffer });
-      await startPlayback({ beforeSourceScheduled: () => waitForBrowserSmokeCaptureReset(counts) });
-      await waitForCapture(counts, 48000);
-    }
-    const source = activeSource;
-    const node = workletNode;
+    const review = await startIsolatedRigReview(box);
+    const { live, enter } = review;
     first.value = slider;
     first.dispatchEvent(new Event("input", { bubbles: true }));
     if (fields[0].value !== slider) throw new Error("Slider and field disagree.");
@@ -95542,24 +95532,35 @@ async function runRangeRigReview({ id, category, name, first, defaults, displaye
         input.getBoundingClientRect().right > panel.getBoundingClientRect().right)) {
       throw new Error("Rig controls too small or clipped.");
     }
-    let offset = null;
-    if (live) {
-      const ack = await applied;
-      offset = ack.offset;
-      if (ack.settings.join() !== expected || offset < 2048 || offset % 256) throw new Error("WASM edit missed.");
-      await waitForCapture(counts, offset + 2048);
-      if (!source || activeSource !== source || workletNode !== node) throw new Error("Playback restarted.");
-      for (let i = offset - 2048; i < offset + 2048; i += 256) {
-        let energy = 0;
-        for (let j = i; j < i + 256; j++) energy += samples[j] ** 2;
-        if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Invalid rig block.");
-      }
-      stopButton.click();
-      activeRigEffects.querySelector(`[data-bypass-effect="${id}"]`).click();
-      if (fields.some(input => !input.hidden)) throw new Error("Bypass left fields visible.");
+    const metrics = { bytes: effectMemory[id] };
+    await checkRigRepeats(review, applied, metrics, id, expected);
+    if (live && id === 46) {
+      rigSave.open = true;
+      const ids = updateRigSave();
+      rigSave.open = false;
+      if (ids.join() !== String(id)) throw new Error("Crusher missing in Save rig");
+      const preset = captureRigPreset("Bit Crusher", ids);
+      const dryEdit = waitForWorkletState(ackType, 0);
+      enter(bitCrusherBitDepth, "16");
+      enter(bitCrusherRateDivisor, "1");
+      enter(bitCrusherMix, "0");
+      const end = (await dryEdit).offset + 8192;
+      await waitForCapture(review.counts, end);
+      await waitForCapture(review.inputCounts, end);
+      for (let i = end - 4096; i < end; ++i)
+        if (Math.abs(review.samples[i] - review.dry[i]) > 1e-6) throw new Error("Zero mix changed dry input");
+      stageBrowserPresetDocument(preset, "", true);
+      const result = await applyBrowserPresetSelection();
+      const start = result?.captureSampleCount;
+      if (!result?.accepted || !Number.isInteger(start) || start < 2048 || start % 256 ||
+          DEFAULT_PARAMETERS[name].join() !== expected ||
+          fields.map(field => field.value).join() !== edits.join())
+        throw new Error("Crusher recall lost settings");
+      await checkFilterRecallAudio(review, start);
     }
-    testResult.textContent = JSON.stringify({ expected, offset });
-    testResult.dataset.status = "passed";
+    if (live) metrics.bypass = await checkRigLiveBypass(review, id);
+    await finishRigAudioReview(review, applied, expected, id, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
   } catch (error) {
     testResult.dataset.status = "failed";
     testResult.textContent = error.message;

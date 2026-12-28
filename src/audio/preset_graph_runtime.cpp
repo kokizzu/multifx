@@ -4,6 +4,7 @@
 #include "tabletfx/effects.hpp"
 #include "tabletfx/effects/filters.hpp"
 #include "tabletfx/effects/five_band_eq.hpp"
+#include "tabletfx/effects/bit_crusher.hpp"
 #include "tabletfx/effects/notch_filter.hpp"
 #include "tabletfx/effects/bass_attack_softener.hpp"
 #include "tabletfx/effects/cabinet_ir.hpp"
@@ -1392,6 +1393,14 @@ struct PresetGraphRuntime::Impl final {
                     !parameter_value(stage, "level_db", 0, -24, 12, am.level_db, error))
                     return nullptr;
                 effect = std::make_unique<effects::AmRingMod>(sample_rate_hz, channels, am);
+            } else if (stage.effect_id == "bit-crusher") {
+                float depth, divisor, mix;
+                if (!parameter_value(stage, "bit_depth", 16, 2, 24, depth, error) ||
+                    !parameter_value(stage, "sample_rate_divisor", 1, 1, 128, divisor, error) ||
+                    !parameter_value(stage, "mix", 1, 0, 1, mix, error))
+                    return nullptr;
+                effect = std::make_unique<BitCrusher>(sample_rate_hz, channels, BitCrusherParameters{
+                    static_cast<std::uint8_t>(depth), static_cast<std::uint16_t>(divisor), mix});
             } else if (stage.effect_id == "notch-filter") {
                 NotchFilterParameters p;
                 if (!parameter_value(stage, "frequency_hz", 1000, 20, 18000, p.frequency_hz, error) ||

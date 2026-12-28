@@ -6,6 +6,17 @@ import {
   canApplyPresetProcessOrder,
 } from "./preset_process_order.mjs";
 
+test("crusher saves integer resolution, rate division and normalized wet mix", () => {
+  const id = "bit-crusher";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 46);
+  const defaults = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS[id]).map(([k, v]) => [k, v.defaultValue]));
+  assert.deepEqual(Object.values(defaults), [16, 1, 1]);
+  assert.ok(validNumericStage(id, { bit_depth: 8, sample_rate_divisor: 4, mix: 0.65 }));
+  for (const edit of [{ bit_depth: 1 }, { bit_depth: 24.1 }, { bit_depth: 8.5 },
+      { sample_rate_divisor: 0 }, { sample_rate_divisor: 129 }, { sample_rate_divisor: 4.5 }, { mix: 0.651 }])
+    assert.ok(!validNumericStage(id, { ...defaults, ...edit }));
+});
+
 test("static notch saves whole Hz, hundredth Q and normalized wet mix", () => {
   const id = "notch-filter";
   assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 37);

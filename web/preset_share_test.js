@@ -460,18 +460,24 @@ function dynamicsRig() {
     }).map(([key, value]) => ({ id: `band_${i + 1}_${key}`, type: "number", value }))),
   };
   five.parameters.push({ id: "solo_band", type: "number", value: 0 });
+  const crusher = {
+    id: "stage.crusher", effect_id: "bit-crusher", effect_version: 1, enabled: true,
+    parameters: Object.entries({ bit_depth: 8, sample_rate_divisor: 4, mix: 0.65 })
+      .map(([id, value]) => ({ id, type: "number", value })),
+  };
   const notch = {
     id: "stage.notch", effect_id: "notch-filter", effect_version: 1, enabled: true,
     parameters: Object.entries({ frequency_hz: 713, q: 6.25, mix: 0.72 })
       .map(([id, value]) => ({ id, type: "number", value })),
   };
-  rig.stages = [cut("low-pass", 1357), cut("high-pass", 317), gate, clone(presetV3.stages[0]), wah, bass, five, notch];
+  rig.stages = [cut("low-pass", 1357), cut("high-pass", 317), gate, clone(presetV3.stages[0]), wah, bass, five, notch, crusher];
   rig.scenes[0].overrides = [{ stage_id: gate.id, enabled: true,
     parameters: [{ id: "external_right", type: "number", value: 1 }] },
     { stage_id: wah.id, enabled: true, parameters: [{ id: "position", type: "number", value: 0.21 }] },
     { stage_id: bass.id, enabled: true, parameters: [{ id: "layout", type: "number", value: 1 }] },
     { stage_id: five.id, enabled: true, parameters: [{ id: "solo_band", type: "number", value: 3 }] },
-    { stage_id: notch.id, enabled: true, parameters: [{ id: "mix", type: "number", value: 0 }] }];
+    { stage_id: notch.id, enabled: true, parameters: [{ id: "mix", type: "number", value: 0 }] },
+    { stage_id: crusher.id, enabled: true, parameters: [{ id: "bit_depth", type: "number", value: 16 }] }];
   return rig;
 }
 
@@ -617,6 +623,9 @@ async function run() {
       gateShare.scenes[0].overrides[3].parameters[0].value === 3, "Lost bypassed EQ audition");
     assert(gateShare.stages[7].parameters.find(p => p.id === "mix").value === 0.72 &&
       gateShare.scenes[0].overrides[4].parameters[0].value === 0, "Lost notch mix or dry scene");
+    assert(gateShare.stages[8].parameters.find(p => p.id === "bit_depth").value === 8 &&
+      gateShare.stages[8].parameters.find(p => p.id === "sample_rate_divisor").value === 4 &&
+      gateShare.scenes[0].overrides[5].parameters[0].value === 16, "Lost crusher resolution or scene");
     [dynamics.stages[2], dynamics.stages[3]] = [dynamics.stages[3], dynamics.stages[2]];
     let invalidOrder = false;
     try { buildPortablePresetShare(dynamics); } catch { invalidOrder = true; }
