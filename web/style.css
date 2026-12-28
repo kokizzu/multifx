@@ -576,9 +576,19 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 #rig-neighbors span { display: block; font-size: .74rem; color: #8fe2cb; margin-bottom: 2px; }
 #rig-neighbors #rig-next-editor { grid-column: 2; text-align: right; }
 #rig-position { color: #92e2cc; font-size: .8rem; }
+.rig-change-actions .button[hidden] { display: none; }
+#rig-preview-load:not([hidden]) {
+  min-height: calc(4.35em + 20px);
+  display: grid;
+  gap: 4px;
+  border-left: 3px solid #6ad7bd;
+}
+#rig-route-cost { color: #92e2cc; }
 #rig-load {
   min-height: calc(2.9em + 16px);
   display: grid;
+}
+#rig-load, #rig-preview-load {
   align-items: center;
   margin-top: 6px;
   padding: 8px 10px;

@@ -406,7 +406,7 @@
           <div>
             <h4 id="rig-change-title" data-locale-key="rig.change.title">Add or replace an effect</h4>
             <p id="rig-change-fixed-order-note" data-locale-key="rig.change.help">Leave the source empty to add. Replace fades both blocks together over 256 frames. Each block uses its own signal position.</p>
-            <p id="rig-change-resource-note" class="hint"><span data-locale-key="rig.change.resourcesBeforeLink">During a live preview,</span> <a href="#metrics-title" data-locale-key="rig.change.resourcesLink">Audio load</a> <span data-locale-key="rig.change.resourcesAfterLink">shows this effect's average and peak share of the browser callback budget plus effect-owned state bytes. These are project measurements on this machine, not pedal DSP figures.</span></p>
+            <p id="rig-change-resource-note" class="hint"><span data-locale-key="rig.change.resourcesBeforeLink">During a live preview,</span> <a href="#metrics-title" data-locale-key="rig.change.resourcesLink">Audio load</a> <span data-locale-key="rig.change.resourcesAfterLink">shows details for all blocks. Timing depends on your browser.</span></p>
           </div>
           <div class="rig-change-controls">
             <label for="rig-change-source"><span data-locale-key="rig.change.source">Active block to replace · optional</span>
@@ -420,10 +420,14 @@
               </select>
             </label>
           </div>
+          <div id="rig-preview-load" aria-live="off" hidden>
+            <div id="rig-candidate-cost"></div>
+            <div id="rig-route-cost"></div>
+          </div>
           <div class="rig-change-actions">
             <button id="rig-change-preview" class="button button-primary" type="button" disabled data-locale-key="rig.change.preview">Preview change</button>
-            <button id="rig-change-keep" class="button" type="button" disabled data-locale-key="rig.change.keep">Keep change</button>
-            <button id="rig-change-cancel" class="button" type="button" disabled data-locale-key="rig.change.cancel">Cancel preview</button>
+            <button id="rig-change-keep" class="button button-primary" type="button" hidden disabled data-locale-key="rig.change.keep">Keep change</button>
+            <button id="rig-change-cancel" class="button" type="button" hidden disabled data-locale-key="rig.change.cancel">Cancel preview</button>
           </div>
           <output id="rig-change-status" role="status" aria-live="polite" data-locale-key="rig.change.status.ready">Choose an effect to add, or choose an active block to replace.</output>
         </section>

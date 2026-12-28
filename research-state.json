@@ -19884,6 +19884,7 @@
       "source_tuner": "UI-14f10 moved tuner and pitch controls to Source. Verified mute and independent panic mute recovery with guitar and unchanged playback objects. Device and screen reader checks remain open.",
       "tuner_meter": "UI-14f11 verified note display during guitar playback and scale position with controlled readings. This does not establish tracking accuracy.",
       "rig_dsp_display": "UI-14f12 reuses the rolling Audio load window in the selected editor. Browser timer resolution can hide short operations. Keep native and device measurement gates.",
+      "preview_load": "UI-14f13 checked candidate and whole callback cost during add and replace. Start the measurement window after acknowledgment. Browser readings exclude earlier rig history and do not measure the full switch overlap.",
       "catalog_navigation": "UI-14b4 verified filter placement, keyboard focus, return to rig and responsive result rows. Physical controls remain separate.",
       "remaining": ["Unsupported effects require explicit omission. Host controls, NAM, assignments and scenes remain outside current-rig capture."]
     },

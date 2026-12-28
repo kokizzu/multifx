@@ -10588,9 +10588,7 @@ function bytesLabel(bytes) {
 function updateSessionRecorderButtons() {
   if (activeSource !== rigLoadSource) {
     rigLoadSource = activeSource;
-    rigLoadStart = stats ? Atomics.load(stats, 0) : 0;
-    rigLoadRows = null;
-    showRigLoad();
+    resetRigLoadWindow();
   }
   syncPhraseTransport();
   fractalChromaticPitchProfileControl.disabled = Boolean(activeSource);
@@ -16402,6 +16400,9 @@ function updateRigChangeControls(enabledRows) {
     targetIndex === sourceIndex;
   rigChangeKeepButton.disabled = rigChangeBusy || rigChangePreview === null;
   rigChangeCancelButton.disabled = rigChangeBusy || rigChangePreview === null;
+  previewLoad.hidden = !rigChangePreview;
+  rigChangePreviewButton.hidden = !!rigChangePreview;
+  rigChangeKeepButton.hidden = rigChangeCancelButton.hidden = !rigChangePreview;
 }
 
 function waitForRigEnableBatch(node, changes) {
@@ -16512,6 +16513,8 @@ async function previewSelectedRigChange() {
       targetName,
       sourceName,
     };
+    // Exclude measurements from the previous rig, including earlier previews.
+    resetRigLoadWindow();
     setRigChangeCheckboxesDisabled(true);
     if (activeSource) {
       setRigChangeStatus(
@@ -16564,6 +16567,7 @@ async function finishRigChangePreview(keep) {
   try {
     const response = await applyRigEnabledMap(preview.previousEnabled);
     rigChangePreview = null;
+    resetRigLoadWindow();
     setRigChangeCheckboxesDisabled(false, preview.previousDisabled);
     setRigChangeStatus("rig.change.status.cancelled", {}, "info");
     return response;
@@ -17167,16 +17171,42 @@ const rigEditorBypass = document.getElementById("rig-editor-bypass");
 let rigEditorHome = null;
 const rigLoad = document.getElementById("rig-load");
 
-function showRigLoad() {
-  if (!rigEditorHome) return;
-  const row = rigLoadRows?.[rigEditorHome.id];
+const previewLoad = document.getElementById("rig-preview-load");
+const candidateCost = document.getElementById("rig-candidate-cost");
+const routeCost = document.getElementById("rig-route-cost");
+
+function resetRigLoadWindow() {
+  rigLoadStart = stats ? Atomics.load(stats, 0) : 0;
+  rigLoadRows = null;
+  showRigLoad();
+}
+
+function showRigLoad(samples = 0) {
+  if (rigEditorHome) showBlockLoad(rigLoad, rigLoadRows?.[rigEditorHome.id]);
+  if (!rigChangePreview) return;
+  showBlockLoad(candidateCost, rigLoadRows?.[rigChangePreview.targetIndex]);
+  routeCost.hidden = !rigLoadRows;
+  if (!rigLoadRows) {
+    delete previewLoad.dataset.samples;
+    setUnlocalizedStatus(routeCost, "");
+    return;
+  }
+  if (samples) previewLoad.dataset.samples = String(samples);
+  const [, average, peak] = rigLoadRows.at(-1);
+  setLocalizedStatus(routeCost, appLocaleCatalog,
+    peak === "0.000%" ? "rig.load.routeUnresolved" :
+      timerResolution === "high-resolution" ? "rig.load.route" : "rig.load.routeCoarse",
+    { average: average === "0.000%" ? "<0.001%" : average, peak });
+}
+
+function showBlockLoad(element, row) {
   if (!activeSource || !row) {
-    setLocalizedStatus(rigLoad, appLocaleCatalog, activeSource ? "rig.load.waiting" : "rig.load.idle");
+    setLocalizedStatus(element, appLocaleCatalog, activeSource ? "rig.load.waiting" : "rig.load.idle");
     return;
   }
   const [, average, peak, memory] = row;
   const key = timerResolution === "high-resolution" ? "rig.load.live" : "rig.load.coarse";
-  setLocalizedStatus(rigLoad, appLocaleCatalog, peak === "0.000%" ? "rig.load.unresolved" : key,
+  setLocalizedStatus(element, appLocaleCatalog, peak === "0.000%" ? "rig.load.unresolved" : key,
     { average: average === "0.000%" ? "<0.001%" : average, peak, memory });
 }
 
@@ -22928,7 +22958,7 @@ function renderLoadRows(load) {
     document.querySelector("#deadline").textContent = `${(load.blockFrames * 1000 / load.sampleRate).toFixed(3)} ms`;
   }
   rigLoadRows = load && activeSource ? rows : null;
-  showRigLoad();
+  showRigLoad(load?.count);
   for (const values of rows) {
     const row = document.createElement("tr");
     for (const value of values) {
@@ -89157,9 +89187,28 @@ async function runReplaceRigReview() {
       if (!ack?.accepted || box.checked || document.activeElement !== rigChangeKeepButton ||
           rigChangeSource.value !== "6" || !rigChangeTarget.disabled || !replace.disabled)
         throw new Error("Preview lost its source or focus");
-      if (!review.live && review.params.has("preview")) break;
+      const costs = document.getElementById("rig-preview-load");
+      if (!costs?.checkVisibility() || costs.textContent.includes("%") ||
+          rigChangePreviewButton.checkVisibility() || !rigChangeCancelButton.checkVisibility())
+        throw new Error("Missing preview cost or stale timing");
+      if (review.live) {
+        const deadline = performance.now() + 2500;
+        while (!costs.dataset.samples && performance.now() < deadline)
+          await new Promise(resolve => setTimeout(resolve, 40));
+        const block = loadRows.children[10].children;
+        const total = loadRows.lastElementChild.children;
+        if (!(Number(costs.dataset.samples) > 0) || costs.scrollWidth > costs.clientWidth + 1 ||
+            !costs.firstElementChild.textContent.includes(block[3].textContent) ||
+            !costs.lastElementChild.textContent.includes(total[2].textContent === "0.000%" ?
+              appLocaleCatalog.get("rig.load.routeUnresolved") : total[2].textContent))
+          throw new Error("Preview costs missing or incorrect " + costs.textContent);
+        metrics.preview = costs.innerText;
+      }
+      if (review.params.has("preview")) break;
       (keep ? rigChangeKeepButton : rigChangeCancelButton).click();
       const result = await rigChangeTask;
+      if (costs.checkVisibility() || !rigChangePreviewButton.checkVisibility() || rigChangeKeepButton.checkVisibility())
+        throw new Error("Preview actions remained after Keep or Cancel");
       const id = keep ? 10 : 6;
       if (!result?.accepted || box.checked === keep || document.activeElement !==
           activeRigEffects.querySelector('[data-focus-effect="' + id + '"]'))
@@ -89181,7 +89230,28 @@ async function runReplaceRigReview() {
         metrics[id] = { minimum, frames: ack.transitionFrames };
       }
     }
-    if (review.live) stopButton.click();
+    if (review.live && !review.params.has("preview")) {
+      rigChangeSource.value = "";
+      rigChangeSource.dispatchEvent(new Event("change", { bubbles: true }));
+      rigChangeTarget.value = "19";
+      rigChangeTarget.dispatchEvent(new Event("change", { bubbles: true }));
+      rigChangePreviewButton.click();
+      const added = await rigChangeTask;
+      if (!added?.accepted || added.changedCount !== 1 || previewLoad.hidden || previewLoad.dataset.samples)
+        throw new Error("Add preview reused previous readings");
+      const deadline = performance.now() + 2500;
+      while (!previewLoad.dataset.samples && performance.now() < deadline)
+        await new Promise(resolve => setTimeout(resolve, 40));
+      if (!previewLoad.dataset.samples || !candidateCost.textContent.includes(bytesLabel(effectMemory[19])))
+        throw new Error("Missing Vibrato cost during add");
+      stopButton.click();
+      if (!routeCost.hidden || previewLoad.dataset.samples || candidateCost.textContent.includes("%"))
+        throw new Error("Stale preview after Stop");
+      rigChangeCancelButton.click();
+      if (!(await rigChangeTask)?.accepted || !previewLoad.hidden || enabledEffects()[19])
+        throw new Error("Stopped preview did not cancel");
+      metrics.add = true;
+    }
     testResult.textContent = JSON.stringify(metrics);
     testResult.dataset.status = "passed";
   } catch (error) {
