@@ -14810,6 +14810,14 @@ function commitBrowserPresetState(state) {
     });
     update(false);
   }
+  if (numeric.dimensionChorus) {
+    const [version, mode, mix, level] = numeric.dimensionChorus;
+    dimensionChorusVersion.value = String(version);
+    dimensionChorusMode.value = String(mode);
+    dimensionChorusMix.value = String(mix * 100);
+    dimensionChorusLevel.value = String(level);
+    updateDimensionChorus(false);
+  }
   if (numeric.formantFilter) {
     formantPresetControls.forEach((control, i) => {
       control.value = String(numeric.formantFilter[i] * (i === 2 || i === 16 ? 100 : 1));
@@ -28151,7 +28159,7 @@ function updateDimensionChorus(event) {
   DEFAULT_PARAMETERS.dimensionChorus = values;
   dimensionChorusMixValue.value = `${Math.round(Number(dimensionChorusMix.value))}%`;
   dimensionChorusLevelValue.value = `${Number(dimensionChorusLevel.value).toFixed(1)} dB`;
-  if (workletNode && (changed || !event)) {
+  if (event !== false && workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "dimension-chorus", value: values });
   }
 }
@@ -92966,11 +92974,35 @@ async function runDimensionRigReview() {
         }
       }
     }
-    if (params.has("single")) {
+    if (live) {
+      rigSave.open = true;
+      const ids = updateRigSave();
+      rigSave.open = false;
+      if (ids.join() !== "47") throw new Error("Dimension Chorus missing from Save rig");
+      const pair = captureRigPreset("Rack pair", ids);
+      versions[0].click();
+      modes[2].click();
+      enter(dimensionChorusLevel, "0");
+      enter(dimensionChorusMix, "50");
+      const single = captureRigPreset("Pedal single", ids);
+      for (const [preset, version, mode, mix, level] of [[pair, 1, 9, 65, -3], [single, 0, 2, 50, 0]]) {
+        stageBrowserPresetDocument(preset, "", true);
+        const result = await applyBrowserPresetSelection();
+        const start = result?.captureSampleCount;
+        if (!result?.accepted || !Number.isInteger(start) || start < 2048 || start % 256 ||
+            DEFAULT_PARAMETERS.dimensionChorus.join() !== [version, mode, mix / 100, level].join() ||
+            versions.some((button, i) => button.ariaPressed !== String(i === version)) ||
+            modes.some((button, i) => button.ariaPressed !== String(i === mode)) ||
+            fields[0].value !== String(mix) || fields[1].value !== String(level))
+          throw new Error("Dimension recall lost switches or output");
+        await checkFilterRecallAudio(review, start);
+      }
+      metrics.bypass = await checkRigLiveBypass(review, 47);
+    } else if (params.has("single")) {
       versions[0].click();
       modes[2].click();
     }
-    await finishRigAudioReview(review, applied, expected, 47, fields);
+    await finishRigAudioReview(review, applied, expected, 47, fields, true);
     if (live) testResult.textContent = JSON.stringify({ expected, metrics });
   } catch (error) {
     testResult.dataset.status = "failed";

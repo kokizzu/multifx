@@ -1237,6 +1237,7 @@ bool is_numeric_stage(std::string_view id) {
            id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive" ||
            id == "three-band-parametric-eq" || id == "am-ring-mod" ||
            id == "auto-swell" ||
+           id == "dimension-chorus" ||
            id == "formant-filter" ||
            id == "sweep-delay" ||
            id == "filtered-delay" ||
@@ -1281,6 +1282,12 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
         }
         return false;
     };
+    if (id == "dimension-chorus") {
+        if (count != 4U || !control("version", 0, 1, 1) || !control("mode", 0, 9, 1) ||
+            !control("mix", 0, 1, 0.01) || !control("level_db", -24, 12, 0.5))
+            return fail(error, "invalid dimension chorus controls");
+        return true;
+    }
     if (id == "formant-filter") {
         if (count != 17U ||
             !control("vowel_position", 0, 4, 0.01) ||

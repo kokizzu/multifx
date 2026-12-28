@@ -7,6 +7,7 @@
 #include "tabletfx/effects/grunt_boost.hpp"
 #include "tabletfx/effects/multiband_compressor.hpp"
 #include "tabletfx/effects.hpp"
+#include "tabletfx/effects/dimension_chorus.hpp"
 #include "tabletfx/effects/formant_filter.hpp"
 #include "tabletfx/effects/high_gain_distortion.hpp"
 #include "tabletfx/effects/mid_overdrive.hpp"
@@ -443,6 +444,15 @@ void test_drive_presets() {
         number("cutoff_hz", 317), tabletfx::HighPassFilter(48000, 2, 317));
     check_drive_preset(stage("stage.drive", "low-pass", false, {number("cutoff_hz", 12000)}),
         number("cutoff_hz", 1357), tabletfx::LowPassFilter(48000, 2, 1357));
+    for (unsigned version : {0U, 1U}) {
+        const auto dimension = stage("stage.drive", "dimension-chorus", false, {
+            number("version", version), number("mode", 0), number("mix", 0.65), number("level_db", -3.5)});
+        for (unsigned mode : {2U, 9U}) {
+            check_drive_preset(dimension, number("mode", mode),
+                tabletfx::DimensionChorus(48000, 2, {static_cast<tabletfx::DimensionChorusVersion>(version),
+                    static_cast<tabletfx::DimensionChorusMode>(mode), 0.65F, -3.5F}));
+        }
+    }
     auto formant = stage("stage.drive", "formant-filter", false, {
         number("vowel_position", 1.5), number("resonance_q", 5.5), number("mix", 0.78),
         number("level_db", -2), number("three_vowel_morph", 1), number("start_vowel", 0),

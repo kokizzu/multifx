@@ -19889,6 +19889,7 @@
       "preset_pedal_wah": "UI-14d42 verified five Pedal wah values, native scene override and Linux sharing. 34 types in 18 slots. Continue extending coverage.",
       "preset_bass_graphic_eq": "UI-14d43 verified four- and seven-band Bass graphic EQ scenes, hidden gains and Linux sharing. 35 types in 18 slots. Continue extending coverage.",
       "preset_five_band_eq": "UI-14d44 verified five-band parametric EQ settings, disabled-band solo, native scenes and Linux interchange. 36 types in 18 slots. Continue extending coverage.",
+      "preset_dimension_chorus": "UI-14d59 verified 20 version and mode combinations in the browser schema, two live recalls, dry bypass and Linux interchange with a mode override. 51 types in 18 slots.",
       "preset_formant_filter": "UI-14d58 verified three morph sources, software expression, Thru and Mute, recovery when omitted and Linux interchange with an LFO override. 50 types in 18 slots.",
       "preset_sweep_delay": "UI-14d57 verified descending endpoints, independent echo time and synced motion, stereo playback and Linux interchange with a rate mode override. 49 types in 18 slots.",
       "preset_filtered_delay": "UI-14d56 verified synced and free times, repeat cuts, stereo playback, low sample rate rejection and Linux interchange with a high cut override. 48 types in 18 slots.",

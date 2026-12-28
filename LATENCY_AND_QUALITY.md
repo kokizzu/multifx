@@ -4165,6 +4165,10 @@ browser/native comparisons; and `make windows-cross-build` compiled all 87
 MinGW targets. Listening and physical device checks remain manual. No Line 6 or
 Z.Vex algorithm, settings, or sound parity is claimed.
 
+## Dimension Chorus preset recall
+
+Chrome at 48 kHz stereo and 128 frames reported 11,680 B and a coarse 0.10% wet average over 376 callbacks (37.5% peak). Earlier isolated Linux p95 was 0.0559% of the callback budget. Dry audio stays immediate. Recall restored D with 3+4 at 65% mix and −3 dB, then C with 3 at 50% and 0 dB. Each switch kept the same source and worklet with 40 finite nonzero blocks around recall. Bypass error was zero. Native scenes matched the standalone processor for both versions in modes 3 and 3+4 without callback allocations.
+
 ## Formant Filter preset recall
 
 Chrome at 48 kHz stereo and 128 frames reported 676 B. Its timer could not resolve the wet cost over 368 callbacks. Earlier isolated Linux p95 was 0.0968% for Manual and 0.0975% for Expression. All 40 blocks around expression recall were finite and nonzero with the same source and worklet. Thru bypass error was zero. Mute intentionally silenced the bypassed stage. A subsequent rig without Formant Filter initially inherited Mute. Resetting absent Formant settings to defaults restored dry audio within 0.000001. Native scenes matched the standalone processor for Manual, LFO and software expression without callback allocations. Parameter smoothing takes 10 ms without adding a fixed audio delay.

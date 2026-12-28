@@ -6,6 +6,20 @@ import {
   canApplyPresetProcessOrder, numericStageControls,
 } from "./preset_process_order.mjs";
 
+test("Dimension Chorus keeps C/D and ten distinct single or paired modes", () => {
+  const id = "dimension-chorus";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 47);
+  const defaults = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS[id]).map(([k, v]) => [k, v.defaultValue]));
+  assert.deepEqual(defaults, { version: 0, mode: 0, mix: 0.5, level_db: 0 });
+  for (const version of [0, 1]) for (let mode = 0; mode < 10; mode++) {
+    const values = { version, mode, mix: 0.65, level_db: -3.5 };
+    assert.ok(validNumericStage(id, values));
+    assert.deepEqual(numericStageControls({ [id]: values }).dimensionChorus, [version, mode, 0.65, -3.5]);
+  }
+  for (const edit of [{ version: 2 }, { mode: 10 }, { mode: 1.5 }, { mix: 0.655 }, { level_db: -3.2 }])
+    assert.ok(!validNumericStage(id, { ...defaults, ...edit }));
+});
+
 test("Formant Filter keeps independent morph sources, bypass and normalized expression", () => {
   const id = "formant-filter";
   assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 43);

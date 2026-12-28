@@ -2,6 +2,7 @@
 
 #include "tabletfx/audio/input_calibration_profile.hpp"
 #include "tabletfx/effects.hpp"
+#include "tabletfx/effects/dimension_chorus.hpp"
 #include "tabletfx/effects/formant_filter.hpp"
 #include "tabletfx/effects/filters.hpp"
 #include "tabletfx/effects/five_band_eq.hpp"
@@ -1415,6 +1416,17 @@ struct PresetGraphRuntime::Impl final {
                     !parameter_value(stage, "level_db", 0, -24, 12, am.level_db, error))
                     return nullptr;
                 effect = std::make_unique<effects::AmRingMod>(sample_rate_hz, channels, am);
+            } else if (stage.effect_id == "dimension-chorus") {
+                DimensionChorusParameters p;
+                float version, mode;
+                if (!parameter_value(stage, "version", 0, 0, 1, version, error) ||
+                    !parameter_value(stage, "mode", 0, 0, 9, mode, error) ||
+                    !parameter_value(stage, "mix", 0.5, 0, 1, p.mix, error) ||
+                    !parameter_value(stage, "level_db", 0, -24, 12, p.level_db, error))
+                    return nullptr;
+                p.version = static_cast<DimensionChorusVersion>(static_cast<unsigned>(version));
+                p.mode = static_cast<DimensionChorusMode>(static_cast<unsigned>(mode));
+                effect = std::make_unique<DimensionChorus>(sample_rate_hz, channels, p);
             } else if (stage.effect_id == "formant-filter") {
                 FormantFilterParameters p;
                 float three_vowel_morph, start_vowel, middle_vowel, end_vowel;
