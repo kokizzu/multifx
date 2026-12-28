@@ -85,6 +85,14 @@ export function buildPresetProcessOrder(
   };
 }
 
+// Match the Worklet's generator pre-pass and dedicated output calls.
+// 94 and 95 are placeholders during the regular pipeline pass.
+export function activeRigSignalOrder(stageOrder) {
+  const { pipelineOrder, extraOrder } = buildPresetProcessOrder(stageOrder);
+  return [108, ...pipelineOrder.filter(index => index !== 94 && index !== 95),
+    ...extraOrder, 94, 95];
+}
+
 export function canApplyPresetProcessOrder(current, requested, active) {
   if (!current || !requested ||
       !ArrayBuffer.isView(current.pipelineOrder) ||

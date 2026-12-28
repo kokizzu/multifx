@@ -315,7 +315,7 @@
         <div class="active-rig-heading">
           <div>
             <h3 id="active-rig-title" data-locale-key="rig.active.title">Current rig</h3>
-            <p data-locale-key="rig.active.description">Select a block to edit it. Bypass turns it off. Re-enable it in the catalog. Signal order is fixed.</p>
+            <p data-locale-key="rig.active.description">Blocks follow the applied signal order. Numbers are catalog IDs. Select a block to edit or bypass it.</p>
           </div>
           <div class="rig-shortcuts">
             <output id="active-rig-count" aria-live="polite">0 blocks enabled</output>
@@ -333,7 +333,7 @@
         <section class="rig-change-tool" aria-labelledby="rig-change-title">
           <div>
             <h4 id="rig-change-title" data-locale-key="rig.change.title">Add or replace an effect</h4>
-            <p id="rig-change-fixed-order-note" data-locale-key="rig.change.help">Leave the source empty to add. A replacement switches both blocks together with the existing 256-frame fades. Blocks stay in built-in signal order.</p>
+            <p id="rig-change-fixed-order-note" data-locale-key="rig.change.help">Leave the source empty to add. Replace fades both blocks together over 256 frames. Each block uses its own signal position.</p>
             <p id="rig-change-resource-note" class="hint"><span data-locale-key="rig.change.resourcesBeforeLink">During a live preview,</span> <a href="#metrics-title" data-locale-key="rig.change.resourcesLink">Audio load</a> <span data-locale-key="rig.change.resourcesAfterLink">shows this effect's average and peak share of the browser callback budget plus effect-owned state bytes. These are project measurements on this machine, not pedal DSP figures.</span></p>
           </div>
           <div class="rig-change-controls">

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  activeRigSignalOrder,
   buildPresetProcessOrder,
   canApplyPresetProcessOrder,
 } from "./preset_process_order.mjs";
@@ -11,6 +12,13 @@ test("keeps the default browser process order and skips the preprocessed generat
   assert.equal(result.extraOrder.length, 168 - 96 - 1);
   assert.equal(result.extraOrder.includes(108), false);
   assert.deepEqual(Array.from(result.stageOrder), []);
+});
+
+test("active rig shows every catalog block once in applied signal order", () => {
+  const order = activeRigSignalOrder([9, 6, 166, 160]);
+  assert.deepEqual(order.slice().sort((a, b) => a - b), Array.from({ length: 168 }, (_, i) => i));
+  assert.deepEqual(order.filter(index => [6, 9, 94, 95, 96, 108, 160, 166].includes(index)),
+    [108, 9, 6, 96, 166, 160, 94, 95]);
 });
 
 test("moves only supported stage slots within their processing pass", () => {

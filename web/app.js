@@ -37,7 +37,7 @@ import {
   upsertBrowserPresetControllerAssignment,
   validateBrowserPresetControllerAssignments,
 } from "./preset_edit_snapshot.mjs";
-import { BROWSER_PRESET_EFFECT_INDEX } from "./preset_process_order.mjs";
+import { activeRigSignalOrder, BROWSER_PRESET_EFFECT_INDEX } from "./preset_process_order.mjs";
 import { importPresetCopy } from "./preset_replacement.mjs";
 import { mountJamFretboard } from "./jam_fretboard.js";
 import {
@@ -13589,6 +13589,7 @@ let nextBrowserPresetRequestId = 1;
 let browserPresetAppliedSceneId = null;
 let browserPresetAppliedBaseline = null;
 let browserPresetAppliedStageOrder = [];
+let rigSignalOrder = activeRigSignalOrder(browserPresetAppliedStageOrder);
 let browserPresetDraggedStageId = null;
 const browserPresetEditSnapshots = new Map();
 const browserPresetCabinetFirEdits = new Map();
@@ -14680,6 +14681,7 @@ function setToneTiltUi(gainDb, post = false) {
 
 function commitBrowserPresetState(state) {
   browserPresetAppliedStageOrder = state.stageOrder.slice();
+  rigSignalOrder = activeRigSignalOrder(browserPresetAppliedStageOrder);
   const boxes = [...document.querySelectorAll("[data-effect]")];
   boxes.forEach((box, index) => {
     box.checked = state.enabled[index];
@@ -16065,8 +16067,10 @@ function renderRigChangeOptions(enabledRows) {
   addSource.dataset.localeKey = "rig.change.sourceAdd";
   addSource.textContent = appLocaleCatalog.get("rig.change.sourceAdd");
   rigChangeSource.append(addSource);
-  for (const item of rows) {
-    if (!enabledIndices.has(item.index)) continue;
+  const byIndex = new Map(rows.map(item => [item.index, item]));
+  for (const index of rigSignalOrder) {
+    if (!enabledIndices.has(index)) continue;
+    const item = byIndex.get(index);
     const option = document.createElement("option");
     option.value = String(item.index);
     option.textContent = item.name;
@@ -16939,7 +16943,9 @@ function renderActiveRigOverview() {
   outputGain.disabled = !outputLevelBlock.checked;
   document.getElementById("output-bypass-note").hidden = outputLevelBlock.checked;
   document.getElementById("enable-output-level").disabled = outputLevelBlock.disabled || rigChangeBusy || rigChangePreview !== null;
-  const enabledRows = [...effectsList.querySelectorAll(".effect-row")].filter((row) => {
+  const rowsByIndex = new Map([...effectsList.querySelectorAll(".effect-row")].map(row =>
+    [Number(row.querySelector("input[data-effect]").dataset.effect), row]));
+  const enabledRows = rigSignalOrder.map(index => rowsByIndex.get(index)).filter((row) => {
     const enabled = row.querySelector("input[data-effect]")?.checked ?? false;
     row.classList.toggle("is-enabled", enabled);
     return enabled;
@@ -88012,6 +88018,70 @@ async function runReplaceRigReview() {
   }
 }
 
+async function runOrderRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const order = () => [...activeRigEffects.querySelectorAll("[data-focus-effect]")]
+      .map(button => button.dataset.focusEffect).join();
+    const stage = (effect_id, settings) => ({
+      id: "stage." + effect_id, effect_id, effect_version: 1, enabled: true,
+      parameters: Object.entries(settings).map(([id, value]) => ({ id, type: "number", value })),
+    });
+    const stages = [
+      stage("compressor", { threshold_db: -32, ratio: 6, knee_db: 6, attack_ms: 8,
+        release_ms: 100, makeup_db: 0, mix: 1 }),
+      stage("clean-boost", { gain_db: 12 }),
+    ];
+    const levels = [];
+    let review;
+    for (const reversed of [false, true]) {
+      const preset = parseBrowserPresetDocument(JSON.stringify({
+        format: "multifx.preset", schema_version: 10, id: "preset.rig-order",
+        name: "Rig order", revision: 1, routing: { mode: "serial", input_layout: "stereo", output_layout: "stereo" },
+        tempo: { bpm: 120, sync: false }, quality: { profile: "balanced", oversampling: 1 },
+        output_dsp: defaultOutputDspSettings(), assets: [], scenes: [], controllers: [],
+        stages: reversed ? stages.slice().reverse() : stages,
+      }));
+      stageBrowserPresetDocument(preset, "", true);
+      if (order() !== (reversed ? "0,1,6,9,94,95" : "0,1,6,94,95"))
+        throw new Error("Staging changed the active strip " + order());
+      await applyBrowserPresetSelection();
+      if (order() !== (reversed ? "0,1,9,6,94,95" : "0,1,6,9,94,95"))
+        throw new Error("Applied order " + browserPresetAppliedStageOrder + " shown as " + order() + " " + browserPresetStatus.value);
+      if (!review) review = await startRigAudioReview();
+      else if (review.live) {
+        await startPlayback({ beforeSourceScheduled: () => waitForBrowserSmokeCaptureReset(review.counts) });
+        if (workletNode !== review.node) throw new Error("Order change replaced the processor");
+      }
+      if (review.live) {
+        await waitForCapture(review.counts, 96000);
+        stopButton.click();
+        levels.push([0, 1].map(channel => {
+          let sum = 0;
+          for (let i = 24000 + channel; i < 96000; i += 2) sum += review.samples[i] ** 2;
+          return Math.sqrt(sum / 36000);
+        }));
+      }
+    }
+    if (levels.length && !levels[1].every((level, i) => level > 0 && level < levels[0][i] * 0.9))
+      throw new Error("Boost before compression should reduce output relative to boost after " + JSON.stringify(levels));
+    for (const id of [108, 166]) effectsList.querySelector('input[data-effect="' + id + '"]').click();
+    if (order() !== "108,0,1,9,6,166,94,95") throw new Error("Generator or output placement " + order());
+    activeRigEffects.querySelector('[data-bypass-effect="9"]').click();
+    if (document.activeElement.dataset.focusEffect !== "6") throw new Error("Wrong next block after bypass");
+    effectsList.querySelector('input[data-effect="9"]').click();
+    if (order() !== "108,0,1,9,6,166,94,95") throw new Error("Re-enable lost preset order");
+    if ([...rigChangeSource.options].slice(1).map(option => option.value).join() !== order())
+      throw new Error("Replacement picker order differs from rig");
+    testResult.textContent = JSON.stringify({ order: order(), levels });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -93894,6 +93964,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-order") {
+  void runOrderRigReview();
 } else if (selftestMode === "rig-replace") {
   void runReplaceRigReview();
 } else if (selftestMode === "rig-wah") {
