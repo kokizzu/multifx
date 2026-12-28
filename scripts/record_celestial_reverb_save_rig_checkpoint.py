@@ -9,9 +9,9 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+import textwrap
 
 from record_zoom_b1on_role_crosswalk_checkpoint import (
-    insert_record,
     replace_top_level_value,
 )
 
@@ -19,16 +19,17 @@ from record_zoom_b1on_role_crosswalk_checkpoint import (
 ROOT = Path(__file__).resolve().parents[1]
 STATE_PATH = ROOT / "research-state.json"
 DATE = "2026-12-29"
-NAME = "Flagship browser Celestial Reverb Save Rig review — UI-14d89"
+NAME = "Celestial Reverb Save Rig persistence"
 IMPLEMENTATION_COMMIT = "805edf09a27185c987b7f79e50fc8357046af99c"
-PREVIOUS_NAME = "Flagship browser Mono Guitar Synth v3 Save rig review — UI-14d88"
+LEDGER_BASE_COMMIT = "08ed209bda8d553ddba858d37d0477867937cf1c"
+PREVIOUS_NAME = "Flagship browser Celestial Reverb Save Rig review — UI-14d89"
 NEXT_FEATURE = (
-    "Continue UI-14d Save current rig coverage with the next catalogue-order gap, "
-    "Three-Voice Tracked Synth ID 78: verify schema and bounds, local Save/Open/"
-    "Apply, scene recall and portable sharing; preserve the existing synth defaults "
-    "and project-authored qualification. Keep UI-14d open and preserve the "
-    "independent research, expression-volume, footswitch-display, and gated "
-    "quiet-host/device queues."
+    "UI-14d89 Note Generator (catalogue index 53) remains the next unreviewed "
+    "browser Save Rig, scene, and local Play flow after Mono Guitar Synth. The "
+    "Celestial Reverb persistence work is a separate useful checkpoint and does "
+    "not close or reorder that flow. Continue UI-14d one browser flow at a time; "
+    "preserve the independent research, expression-volume, footswitch-display, "
+    "and gated quiet-host/device queues."
 )
 
 RECORD: dict[str, object] = {
@@ -43,6 +44,11 @@ RECORD: dict[str, object] = {
         ),
         "runtime": "HeadlessChrome 151; local prerecorded stereo Guitar-TECHS DI; 48 kHz stereo, 128-frame callbacks.",
     },
+    "scope_resolution": (
+        "This is a separate per-effect Save Rig persistence checkpoint, not the "
+        "sequential UI-14d89 browser-flow review. UI-14d89 remains the Note "
+        "Generator (catalogue index 53) flow."
+    ),
     "feature": (
         "Save Celestial Reverb's eight controls in browser and native preset graphs, "
         "retain scene overrides and portable sharing, and restore values only on "
@@ -89,7 +95,7 @@ RECORD: dict[str, object] = {
         ),
     },
     "remaining": [
-        "Continue the UI-14d Save current rig catalogue in order; the next unsupported entry is Three-Voice Tracked Synth ID 78.",
+        "UI-14d89 Note Generator (catalogue index 53) remains the next browser Save Rig, scene, and local Play flow review.",
         "Human listening, physical processor/firmware comparison, and sustained Android/Linux/Windows device timing remain manual.",
         "Physical Windows WASAPI and Linux JACK/PipeWire endpoint acceptance and Android app/device integration remain unverified.",
     ],
@@ -103,7 +109,8 @@ RECORD: dict[str, object] = {
         "Celestial Reverb's eight values save, reopen for review, and restore on "
         "explicit Apply through browser and native preset paths. Local-guitar Play, "
         "portable sharing, all 136 MinGW targets, and visual desktop/mobile review "
-        "pass. Save current rig now covers 80/168 effect types; UI-14d remains open."
+        "pass. Save current rig now covers 80/168 effect types; UI-14d89 Note "
+        "Generator remains the next sequential flow."
     ),
 }
 
@@ -145,7 +152,11 @@ def published_base() -> tuple[dict[str, object], str]:
         ["git", "merge-base", "--is-ancestor", IMPLEMENTATION_COMMIT, head],
         cwd=ROOT, check=True, capture_output=True, text=True,
     )
-    base_text = git_text("show", f"{IMPLEMENTATION_COMMIT}:research-state.json")
+    subprocess.run(
+        ["git", "merge-base", "--is-ancestor", LEDGER_BASE_COMMIT, head],
+        cwd=ROOT, check=True, capture_output=True, text=True,
+    )
+    base_text = git_text("show", f"{LEDGER_BASE_COMMIT}:research-state.json")
     return json.loads(base_text), base_text
 
 
@@ -155,11 +166,11 @@ def validate_base(state: dict[str, object]) -> None:
     if state.get("primary_branch") != "main":
         raise ValueError("research state no longer records main as primary")
     if state.get("current_checkpoint", {}).get("name") != PREVIOUS_NAME:
-        raise ValueError("prior UI-14d88 state changed; inspect before recording")
-    if len(state.get("completed_checkpoints", [])) != 476:
-        raise ValueError("completed checkpoint count changed; inspect before recording")
-    if len(state.get("active_goal_checkpoints", [])) != 244:
-        raise ValueError("active goal checkpoint count changed; inspect before recording")
+        raise ValueError("published Celestial label differs; inspect before correction")
+    if len(state.get("completed_checkpoints", [])) != 477:
+        raise ValueError("completed checkpoint count changed; inspect before correction")
+    if len(state.get("active_goal_checkpoints", [])) != 245:
+        raise ValueError("active goal checkpoint count changed; inspect before correction")
     if len(state.get("next_research", [])) != 19:
         raise ValueError("independent research queue changed; inspect before recording")
     if not isinstance(state.get("capability_audit_cursor"), dict):
@@ -180,36 +191,47 @@ def updated_state(base: dict[str, object]) -> dict[str, object]:
             if isinstance(item, dict) and item.get("name") == NAME
         ]
         if completed != [RECORD] or active != [ACTIVE_RECORD]:
-            raise ValueError("existing UI-14d89 record differs; inspect before replacing")
+            raise ValueError("existing corrected Celestial record differs; inspect before replacing")
         return copy.deepcopy(base)
     validate_base(base)
     updated = copy.deepcopy(base)
-    prior = copy.deepcopy(updated["current_checkpoint"])
-    prior_audit = updated["latest_audit"]
-    if not isinstance(prior, dict) or not isinstance(prior_audit, dict):
-        raise ValueError("prior checkpoint/audit must remain objects")
-    prior_commit = prior_audit.get("implementation_commit")
-    if not isinstance(prior_commit, str):
-        raise ValueError("prior audit has no implementation commit")
-    updated["previous_checkpoint"] = prior
-    updated["previous_checkpoint_commit"] = prior_commit
+    completed = [
+        index for index, item in enumerate(updated["completed_checkpoints"])
+        if isinstance(item, dict) and item.get("name") == PREVIOUS_NAME
+    ]
+    active = [
+        index for index, item in enumerate(updated["active_goal_checkpoints"])
+        if isinstance(item, dict) and item.get("name") == PREVIOUS_NAME
+    ]
+    if len(completed) != 1 or len(active) != 1:
+        raise ValueError("expected one previous Celestial record in each research list")
+    updated["completed_checkpoints"][completed[0]] = copy.deepcopy(RECORD)
+    updated["active_goal_checkpoints"][active[0]] = copy.deepcopy(ACTIVE_RECORD)
     updated["latest_audit"] = copy.deepcopy(RECORD)
     updated["current_checkpoint"] = copy.deepcopy(CURRENT)
     cursor = copy.deepcopy(updated["continuation_cursor"])
     cursor["next_feature"] = NEXT_FEATURE
     updated["continuation_cursor"] = cursor
-    updated["completed_checkpoints"].insert(0, copy.deepcopy(RECORD))
-    updated["active_goal_checkpoints"].insert(0, copy.deepcopy(ACTIVE_RECORD))
     updated["updated"] = DATE
     return updated
 
 
 def render_state_text(base_text: str, expected: dict[str, object]) -> str:
-    text = insert_record(base_text, "completed_checkpoints", RECORD)
-    text = insert_record(text, "active_goal_checkpoints", ACTIVE_RECORD)
+    base = json.loads(base_text)
+    old_records = (
+        next(item for item in base["completed_checkpoints"] if item.get("name") == PREVIOUS_NAME),
+        next(item for item in base["active_goal_checkpoints"] if item.get("name") == PREVIOUS_NAME),
+    )
+    replacements = (RECORD, ACTIVE_RECORD)
+    text = base_text
+    for old, replacement in zip(old_records, replacements):
+        rendered_old = textwrap.indent(json.dumps(old, ensure_ascii=False, indent=2), "    ")
+        rendered_new = textwrap.indent(json.dumps(replacement, ensure_ascii=False, indent=2), "    ")
+        if text.count(rendered_old) != 1:
+            raise ValueError("could not uniquely locate prior record for safe correction")
+        text = text.replace(rendered_old, rendered_new, 1)
     for key in (
-        "previous_checkpoint_commit", "latest_audit", "previous_checkpoint",
-        "current_checkpoint", "continuation_cursor", "updated",
+        "latest_audit", "current_checkpoint", "continuation_cursor", "updated",
     ):
         text = replace_top_level_value(text, key, expected[key])
     if json.loads(text) != expected:
@@ -240,16 +262,21 @@ def main(action: str) -> None:
     expected_text = render_state_text(base_text, expected)
     if action == "plan":
         print(
-            f"UI-14d89 ledger: completed 476 -> {len(expected['completed_checkpoints'])}; "
-            f"active 244 -> {len(expected['active_goal_checkpoints'])}; "
-            f"independent research queue remains {len(expected['next_research'])}."
+            f"Celestial Save Rig label correction: completed remains "
+            f"{len(expected['completed_checkpoints'])}; active remains "
+            f"{len(expected['active_goal_checkpoints'])}; UI-14d89 Note Generator "
+            f"stays next; independent research queue remains {len(expected['next_research'])}."
         )
         return
     if action == "test":
         if len(expected["completed_checkpoints"]) != 477:
-            raise ValueError("test: completed checkpoint count did not increment once")
+            raise ValueError("test: relabel changed completed checkpoint count")
         if len(expected["active_goal_checkpoints"]) != 245:
-            raise ValueError("test: active checkpoint count did not increment once")
+            raise ValueError("test: relabel changed active checkpoint count")
+        if any(item.get("name") == PREVIOUS_NAME for item in expected["completed_checkpoints"]):
+            raise ValueError("test: stale Celestial UI-14d89 label remains")
+        if "UI-14d89 Note Generator" not in expected["continuation_cursor"]["next_feature"]:
+            raise ValueError("test: Note Generator is no longer the next UI-14d89 flow")
         if expected["next_research"] != base["next_research"]:
             raise ValueError("test: independent research queue changed")
         if expected["capability_audit_cursor"] != base["capability_audit_cursor"]:
@@ -258,21 +285,21 @@ def main(action: str) -> None:
             raise ValueError("test: JSON round-trip differs from expected state")
         if updated_state(expected) != expected:
             raise ValueError("test: recording the checkpoint twice is not idempotent")
-        print("Verified UI-14d89 append-only state, independent queues, round-trip, and idempotency (6 checks).")
+        print("Verified Celestial label correction, UI-14d89 ordering, queues, round-trip, and idempotency (7 checks).")
         return
     if action == "apply":
         if current == expected:
-            print("UI-14d89 ledger is already applied.")
+            print("Celestial Save Rig label correction is already applied.")
             return
         if current != base:
             raise ValueError("research-state.json has unrelated changes; inspect before applying")
         write_atomic(expected_text)
-        print("Applied the UI-14d89 ledger update atomically.")
+        print("Applied the Celestial Save Rig checkpoint label correction atomically.")
         return
     if action == "verify":
         if current != expected or current_text != expected_text:
-            raise ValueError("research-state.json does not match the reviewed UI-14d89 update")
-        print("Verified UI-14d89 ledger against published implementation commit.")
+            raise ValueError("research-state.json does not match the reviewed Celestial correction")
+        print("Verified Celestial checkpoint correction against published implementation commit.")
         return
     raise ValueError(f"unknown action: {action}")
 

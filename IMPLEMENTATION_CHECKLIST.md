@@ -23,14 +23,14 @@ Project-wide completion remains open until documented high-priority gaps are eit
 - [x] Update README with pinned commit, exact GPL-3.0-or-later qualification, standalone-instrument distinction, existing three project-authored routings, and the mono tracking limits.
 - [ ] Manual closeout: listen on guitar and compare with physical processors; measure sustained Android/Linux/Windows target-device timing. This remains open because no hardware/device acceptance was run.
 
-## Browser Celestial Reverb Save Rig review — UI-14d89 (2026-12-29)
+## Celestial Reverb saved-rig persistence (2026-12-29)
 
 - [x] Add the existing Celestial Reverb ID 77 to schema-v13 browser/native saved-rig validation, graph construction, scene recall, and portable sharing. Keep the eight controls, defaults, DSP implementation, picker index, and effect category unchanged; reject missing, out-of-range, and off-step state.
 - [x] Pass `make -s test-preset-document test-preset-graph-runtime test-preset-share`, `make -s web-test-preset-process-order web-test-preset-share web-test-rig-celestial`, `make -s web-test-rig-capture web-test-rig-catalog`, and `make -s windows-cross-build` (136/136 MinGW targets). Process-order passes 57/57; Save current rig coverage is 80/168. The Windows preset-host MinGW/Wine smoke was reused from prior verified results; Wine was not rerun.
 - [x] With local stereo Guitar-TECHS DI, Save all eight values to IndexedDB, open the copy for review without changing live settings/source/Worklet, Apply explicitly, then Play finite audible output. Desktop 1280×900 and mobile-emulated 390×844 captures were inspected, marked with exact `-revied`, and removed through reviewed-scratch handling; no screenshot or video is tracked.
 - [x] The existing effect reports 1,136,808 B browser state. Short HeadlessChrome runs varied from 36.0–44.2% average and 75–112.5% peak callback budget, including a peak above deadline. This persistence change adds no DSP, processor state, callback work, buffer, endpoint conversion, or fixed latency; the noisy host sample does not establish sustained or device timing.
 - [x] Publish implementation and regressions in `805edf09a27185c987b7f79e50fc8357046af99c` on `main`; fetch confirms zero ahead/behind. Full UI-14d review remains open.
-- [ ] Continue catalogue-order Save Rig coverage with Three-Voice Tracked Synth ID 78. Human listening, physical processor/firmware comparison, and sustained Android/Linux/Windows device timing remain manual.
+- [ ] Continue UI-14d89 Note Generator (catalogue index 53) Save Rig, scene, and local Play flow review. Human listening, physical processor/firmware comparison, and sustained Android/Linux/Windows device timing remain manual.
 
 ## Browser Poly Pitch preset and scene recall — UI-14d87 (2026-12-29)
 
@@ -48,7 +48,7 @@ Project-wide completion remains open until documented high-priority gaps are eit
 - [x] Browser stage state reports 1,022,628 B; the short 48 kHz stereo / 128-frame FM run reported about 2.5–3.7% average and 37.5% peak of the browser callback budget. The preset adapter and responsive UI add no DSP algorithm, callback allocation, endpoint conversion, or fixed latency. Native FM measurements and the 21.33 ms note-analysis span remain in the ASD.4OP section above; short HeadlessChrome measurements are not device estimates.
 - [x] Pass `make -s web-test-rig-monosynth` with default and Four-op FM; `make -s web-test-rig-monosynth-review` at 320×780, 800×900, and 1280×900; `make -s web-test-diagnostics`, `make -s web-test-preset-share`, `make -s web-test-rig-capture` (79 supported types), and `make -s test-ui-review-artifact` (3/3). Implementation commit `80c863d169fb62e6ca8e531ea681e0f9f841a0da` is pushed and verified on upstream `main` at zero ahead/behind.
 - [x] Recheck PitchLab `main` at `05274f3a3cc2142c1f303c22641d783a3d1db79b` (1.1.0, AGPL-3.0): five pitch engines, seven modes, and up to 16 voices. The current controls, parameter table, and signal-path docs match the reviewed 1.1.0 snapshot; newer commits add release-validation documentation. README maps Fixed Stack and existing gaps without importing plugin code/assets. `make -s test-docs` (325/358), `make -s research-verify` (476/19), `jq empty research-state.json`, and `git diff --check` pass.
-- [x] Continue catalogue-order Save Rig coverage after Mono Guitar Synth: Celestial Reverb ID 77 now saves/reopens/applies all eight values, scene overrides, and portable shares; implementation `805edf09a27185c987b7f79e50fc8357046af99c` is published. UI-14d remains open; the next gap is Three-Voice Tracked Synth ID 78.
+- [x] Complete an additional Celestial Reverb ID 77 Save Rig persistence checkpoint after Mono Guitar Synth: all eight values, scene overrides, and portable shares are covered by implementation `805edf09a27185c987b7f79e50fc8357046af99c`. This does not reorder the sequential UI-14d flow; UI-14d89 Note Generator (index 53) remains next.
 
 ## Browser preset navigation into import/edit — UI-14d1 (2026-12-26)
 
