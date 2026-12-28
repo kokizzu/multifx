@@ -1951,6 +1951,20 @@ verify-mono-guitar-synth-persistence-checkpoint:
 test-mono-guitar-synth-persistence-checkpoint:
 	$(PYTHON) scripts/record_mono_guitar_synth_persistence_checkpoint.py test
 
+# Published Celestial Reverb browser Save Rig persistence checkpoint.
+.PHONY: plan-celestial-reverb-save-rig-checkpoint apply-celestial-reverb-save-rig-checkpoint verify-celestial-reverb-save-rig-checkpoint test-celestial-reverb-save-rig-checkpoint
+plan-celestial-reverb-save-rig-checkpoint:
+	$(PYTHON) scripts/record_celestial_reverb_save_rig_checkpoint.py plan
+
+apply-celestial-reverb-save-rig-checkpoint:
+	$(PYTHON) scripts/record_celestial_reverb_save_rig_checkpoint.py apply
+
+verify-celestial-reverb-save-rig-checkpoint:
+	$(PYTHON) scripts/record_celestial_reverb_save_rig_checkpoint.py verify
+
+test-celestial-reverb-save-rig-checkpoint:
+	$(PYTHON) scripts/record_celestial_reverb_save_rig_checkpoint.py test
+
 # Source-qualified Zoom B1on/B1Xon unmatched-role scope checkpoint.
 .PHONY: plan-zoom-special-roles-scope-checkpoint apply-zoom-special-roles-scope-checkpoint verify-zoom-special-roles-scope-checkpoint test-zoom-special-roles-scope-checkpoint
 plan-zoom-special-roles-scope-checkpoint:

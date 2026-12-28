@@ -4,42 +4,68 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "a0d4507b8daf6c7e33b39694c4e3605e5ea5c431",
+  "previous_checkpoint_commit": "80c863d169fb62e6ca8e531ea681e0f9f841a0da",
   "latest_audit": {
-    "name": "Flagship browser Mono Guitar Synth v3 Save rig review — UI-14d88",
+    "name": "Flagship browser Celestial Reverb Save Rig review — UI-14d89",
     "date": "2026-12-29",
-    "category": "flagship browser preset and scene review",
+    "category": "flagship browser preset persistence and local-audio review",
     "source_revision": {
-      "implementation": "Mono Guitar Synth v3 is in kokizzu/multifx commit 851d5bde0130d6ece4d9b24ee0f7ae02e27d64d4; browser Save/Open/Apply and responsive fix are in 80c863d169fb62e6ca8e531ea681e0f9f841a0da.",
-      "format": "Mono Guitar Synth effect ID 52, v3 with 44 state values; legacy 30-value Worklet messages are padded with the v3 defaults. Existing effect and Synth category membership are unchanged.",
-      "runtime": "HeadlessChrome 151, 48 kHz stereo, 128-frame browser callbacks."
+      "implementation_commit": "805edf09a27185c987b7f79e50fc8357046af99c",
+      "effect": "Existing project-authored Celestial Reverb ID 77. This checkpoint adds saved-rig persistence and does not import vendor DSP or add an effect.",
+      "runtime": "HeadlessChrome 151; local prerecorded stereo Guitar-TECHS DI; 48 kHz stereo, 128-frame callbacks."
     },
-    "feature": "Complete current-rig Save to local IndexedDB, Presets workspace navigation, Open for review, and explicit Apply for the Four-op FM v3 state; preserve legacy Worklet state and review the responsive flow.",
-    "source_recheck": "PitchLab main rechecked at 05274f3a3cc2142c1f303c22641d783a3d1db79b on 2026-12-29: VERSION 1.1.0, AGPL-3.0, five pitch engines, seven modes, up to 16 voices. Controls, parameter and signal-path docs match the previously reviewed 1.1.0 snapshot; upstream additions are release-validation documentation. Existing Multifx Fixed Stack is project-authored. No PitchLab code or assets were imported.",
+    "feature": "Save Celestial Reverb's eight controls in browser and native preset graphs, retain scene overrides and portable sharing, and restore values only on explicit Apply after opening a local copy for review.",
     "verification": {
-      "browser": "`make -s web-test-rig-monosynth` passes with the default voice and `SYNTH_VOICE=fm-four-operator` for Four-op FM. The save/reopen test proves opening a local v3 preset leaves live settings, source, and Worklet intact until explicit Apply; Apply restores all 44 values through the existing Worklet. Diagnostics accept v3 at schema 13 and reject it at schema 12. Preset sharing passes schema 2–13 with zero audio-context, device, or network requests.",
-      "save_rig": "`make -s web-test-rig-capture` passes the existing Save current rig flow and reports 79 supported effect types of 168. The FM-specific portable capture round-trip is checked separately by the Mono Synth fixture; this does not claim a physical-device test.",
-      "visual_review": "`web-test-rig-monosynth-review` passes at 320x780, 800x900, and 1280x900. Preset panels fit, page content has no horizontal overflow, touch controls exceed 44 px, and the narrow fretboard scrolls internally. The NAM-pack file input stays hidden without expanding the preset grid. Screenshots were inspected, renamed `-revied`, and removed by exact reviewed-scratch plan/apply; none is tracked.",
-      "resources": "Browser-reported stage state is 1,022,628 B; the short 48 kHz stereo / 128-frame FM sample reported about 2.5–3.7% average and 37.5% peak callback budget on HeadlessChrome. The preset/UI change adds no DSP algorithm, callback allocation, PCM conversion, or fixed latency. Native FM measurements and the 21.33 ms note-analysis span are recorded in the ASD.4OP section. Short browser timings are noisy and not device estimates.",
-      "repository_checks": "`make -s web-js-check`, `make -s test-ui-review-artifact`, `make -s test-docs`, `make -s research-verify`, `jq empty research-state.json`, and `git diff --check` pass.",
-      "publication": "Browser Save/Open/Apply commit 80c863d169fb62e6ca8e531ea681e0f9f841a0da is published on upstream main. This ledger/source refresh is committed and pushed with zero ahead/behind."
+      "native": "`make -s test-preset-document test-preset-graph-runtime test-preset-share` passes all three CTests. Coverage checks exact eight-value schema and step/range rejection, native graph creation and scene parameter restoration, and portable share round-trip.",
+      "browser": "`make -s web-test-preset-process-order web-test-preset-share web-test-rig-celestial` passes. The rig test saves all eight values, opens the IndexedDB copy without changing the live chain, requires explicit Apply, and verifies subsequent Play has finite audible output. The process-order suite passes 57/57; share tests make zero audio-context, network, or device requests.",
+      "catalogue_and_visual": "`make -s web-test-rig-capture web-test-rig-catalog` passes with 80 of 168 effect types supported by Save current rig; active model membership is unchanged. Fresh 1280x900 desktop and 390x844 mobile-emulated captures were inspected, marked `-revied`, and removed by exact reviewed scratch selection. No screenshot or video is tracked.",
+      "windows": "`make -s windows-cross-build` passes all 136 MinGW targets. Previously recorded Windows preset-host MinGW/Wine smoke results were reused; no Wine test was rerun and no physical Windows endpoint was tested.",
+      "resources": "The existing effect reports 1,136,808 B browser state; this persistence change adds no DSP, processor state, callback work, buffer, endpoint conversion, or fixed latency. Short HeadlessChrome captures varied from 36.0% to 44.2% average callback budget and 75% to 112.5% peak. These noisy host observations include a sample above deadline and do not establish sustained or target-device timing.",
+      "publication": "Implementation and focused regression tests are published on main in 805edf09a27185c987b7f79e50fc8357046af99c; this ledger update records that verified commit."
     },
     "remaining": [
-      "Continue the next supported catalogue-order Save rig browser flow and keep the UI-14d parent open.",
+      "Continue the UI-14d Save current rig catalogue in order; the next unsupported entry is Three-Voice Tracked Synth ID 78.",
       "Human listening, physical processor/firmware comparison, and sustained Android/Linux/Windows device timing remain manual.",
       "Physical Windows WASAPI and Linux JACK/PipeWire endpoint acceptance and Android app/device integration remain unverified."
     ],
-    "qualification": "The browser preset/UI work does not alter the FM DSP core or establish polyphonic guitar tracking, ASD.4OP parity, PitchLab parity, or target-device performance.",
-    "implementation_commit": "80c863d169fb62e6ca8e531ea681e0f9f841a0da",
-    "status": "The Four-op FM v3 current-rig Save/Open/Apply browser flow passes with all 44 values and legacy state compatibility; schema-v13 diagnostics and preset sharing pass. The Save current rig regression reports 79 supported types of 168. At 320x780, 800x900, and 1280x900 the preset panels fit and the one-note/no-chord-tracking qualification stays visible. No processor, endpoint conversion, callback allocation, or fixed latency was added. PitchLab source was rechecked and the README comparison now points to current upstream main. Device timing and physical listening remain open."
+    "qualification": "The saved-rig pipeline is now compatible with Celestial Reverb. Short browser callback measurements are host-specific and noisy; no effect DSP, latency, sound, or device-performance claim is made by this persistence change.",
+    "implementation_commit": "805edf09a27185c987b7f79e50fc8357046af99c",
+    "status": "Celestial Reverb's eight values save, reopen for review, and restore on explicit Apply through browser and native preset paths. Local-guitar Play, portable sharing, all 136 MinGW targets, and visual desktop/mobile review pass. Save current rig now covers 80/168 effect types; UI-14d remains open."
   },
   "continuation_cursor": {
     "task": "Flagship UI and flow fidelity",
     "next_device": "Browser/WASM flow review first; graphical Linux/Windows only after browser acceptance, then Android app UI",
-    "next_feature": "Continue UI-14d with the next supported catalogue-order Save rig effect after Mono Guitar Synth. Keep the UI-14d parent open and continue one browser/WASM flow at a time. Preserve the independent research, expression-volume, footswitch-display, and quiet-host/device queues.",
+    "next_feature": "Continue UI-14d Save current rig coverage with the next catalogue-order gap, Three-Voice Tracked Synth ID 78: verify schema and bounds, local Save/Open/Apply, scene recall and portable sharing; preserve the existing synth defaults and project-authored qualification. Keep UI-14d open and preserve the independent research, expression-volume, footswitch-display, and gated quiet-host/device queues.",
     "qualification": "The crosswalk records manufacturer interaction patterns and source/version limits; it does not claim TabletFX already matches any flagship UI or prove installed hardware firmware. UI-14a, UI-14b1–b3, and UI-14c1–c5 have desktop evidence only; UI-14f1/f2 add one selected-effect tablet-width sample at 800x900 and one mobile-emulated sample at 390x844, and UI-14f3 adds focused accessible-name and Enter-commit evidence for that selected block. Other phone-width flows, complete keyboard-only use/focus, contrast, touch-size, screen-reader, and remaining browser-flow checks remain open. The broad `web-test-ui-workspace` attempt timed out before assertions while host load was 30.77/20.63/17.67 with active FFmpeg/gopls work; it was not retried. UI-14c1 selects and edits an existing fixed audio block. UI-14c2 changes only a loaded preset copy, cannot cross processing-pass boundaries, and does not reorder active-rig blocks. UI-14c3a resets only the staged loaded copy; UI-14c3b adds bounded undo/redo for that copy, with at most 12 entries and 4 MiB serialized UTF-8 payload; JavaScript heap overhead and browser control-path CPU are unmeasured. UI-14c4 is limited to visible descriptor-backed continuous/range parameters on the selected active-rig block; native choice controls and legacy/non-descriptor controls do not gain numeric fields. UI-14c5 adds a browser-only Bypass control through the existing effect enable message; the focused local-guitar test sees no silent 128-frame block, while browser control-path CPU and UI memory remain unmeasured. Apply remains separate, and no DSP, callback work, or fixed latency changed. Browser callback percentages and state bytes are project measurements on this browser/host, not vendor DSP percentages or target-device guarantees. SYN-05/PitchEngine gates remain unrun, and no failed request was retried. Android callback capture commit a3c045dec27cbd06455b24c5647240d527a6886c and Linux/JACK capture commit 9880afd84d74311b3ffd3ba28e372b73e6759921 remain published; Android app/device integration, physical JACK/PipeWire and Windows endpoints, full tone-graph restore, human listening, hardware comparison, exact FM9 Mark II Turbo applicability, installed firmware, and sustained target-device timing remain open."
   },
   "completed_checkpoints": [
+    {
+      "name": "Flagship browser Celestial Reverb Save Rig review — UI-14d89",
+      "date": "2026-12-29",
+      "category": "flagship browser preset persistence and local-audio review",
+      "source_revision": {
+        "implementation_commit": "805edf09a27185c987b7f79e50fc8357046af99c",
+        "effect": "Existing project-authored Celestial Reverb ID 77. This checkpoint adds saved-rig persistence and does not import vendor DSP or add an effect.",
+        "runtime": "HeadlessChrome 151; local prerecorded stereo Guitar-TECHS DI; 48 kHz stereo, 128-frame callbacks."
+      },
+      "feature": "Save Celestial Reverb's eight controls in browser and native preset graphs, retain scene overrides and portable sharing, and restore values only on explicit Apply after opening a local copy for review.",
+      "verification": {
+        "native": "`make -s test-preset-document test-preset-graph-runtime test-preset-share` passes all three CTests. Coverage checks exact eight-value schema and step/range rejection, native graph creation and scene parameter restoration, and portable share round-trip.",
+        "browser": "`make -s web-test-preset-process-order web-test-preset-share web-test-rig-celestial` passes. The rig test saves all eight values, opens the IndexedDB copy without changing the live chain, requires explicit Apply, and verifies subsequent Play has finite audible output. The process-order suite passes 57/57; share tests make zero audio-context, network, or device requests.",
+        "catalogue_and_visual": "`make -s web-test-rig-capture web-test-rig-catalog` passes with 80 of 168 effect types supported by Save current rig; active model membership is unchanged. Fresh 1280x900 desktop and 390x844 mobile-emulated captures were inspected, marked `-revied`, and removed by exact reviewed scratch selection. No screenshot or video is tracked.",
+        "windows": "`make -s windows-cross-build` passes all 136 MinGW targets. Previously recorded Windows preset-host MinGW/Wine smoke results were reused; no Wine test was rerun and no physical Windows endpoint was tested.",
+        "resources": "The existing effect reports 1,136,808 B browser state; this persistence change adds no DSP, processor state, callback work, buffer, endpoint conversion, or fixed latency. Short HeadlessChrome captures varied from 36.0% to 44.2% average callback budget and 75% to 112.5% peak. These noisy host observations include a sample above deadline and do not establish sustained or target-device timing.",
+        "publication": "Implementation and focused regression tests are published on main in 805edf09a27185c987b7f79e50fc8357046af99c; this ledger update records that verified commit."
+      },
+      "remaining": [
+        "Continue the UI-14d Save current rig catalogue in order; the next unsupported entry is Three-Voice Tracked Synth ID 78.",
+        "Human listening, physical processor/firmware comparison, and sustained Android/Linux/Windows device timing remain manual.",
+        "Physical Windows WASAPI and Linux JACK/PipeWire endpoint acceptance and Android app/device integration remain unverified."
+      ],
+      "qualification": "The saved-rig pipeline is now compatible with Celestial Reverb. Short browser callback measurements are host-specific and noisy; no effect DSP, latency, sound, or device-performance claim is made by this persistence change.",
+      "implementation_commit": "805edf09a27185c987b7f79e50fc8357046af99c",
+      "status": "Celestial Reverb's eight values save, reopen for review, and restore on explicit Apply through browser and native preset paths. Local-guitar Play, portable sharing, all 136 MinGW targets, and visual desktop/mobile review pass. Save current rig now covers 80/168 effect types; UI-14d remains open."
+    },
     {
       "name": "Flagship browser Mono Guitar Synth v3 Save rig review — UI-14d88",
       "date": "2026-12-29",
@@ -19625,16 +19651,16 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "Flagship browser Poly Pitch preset and scene recall — UI-14d87",
-    "date": "2026-12-29",
-    "category": "flagship browser preset and scene review",
-    "status": "Schema-v13 Poly Pitch preset and scene support passes native, browser/WASM, Linux portable share, and Windows MinGW/Wine host/share checks. The normal selected-block flow was reviewed at 320x780, 800x650, and 1280x800. The change adds no processor or latency; human listening and physical/target-device checks remain open."
-  },
-  "current_checkpoint": {
     "name": "Flagship browser Mono Guitar Synth v3 Save rig review — UI-14d88",
     "date": "2026-12-29",
     "category": "Browser Mono Guitar Synth v3 Save rig review",
     "status": "The Four-op FM v3 current-rig Save/Open/Apply browser flow passes with all 44 values and legacy state compatibility; schema-v13 diagnostics and preset sharing pass. The Save current rig regression reports 79 supported types of 168. At 320x780, 800x900, and 1280x900 the preset panels fit and the one-note/no-chord-tracking qualification stays visible. No processor, endpoint conversion, callback allocation, or fixed latency was added. PitchLab source was rechecked and the README comparison now points to current upstream main. Device timing and physical listening remain open."
+  },
+  "current_checkpoint": {
+    "name": "Flagship browser Celestial Reverb Save Rig review — UI-14d89",
+    "date": "2026-12-29",
+    "category": "Celestial Reverb saved-rig persistence and browser review",
+    "status": "Celestial Reverb's eight values save, reopen for review, and restore on explicit Apply through browser and native preset paths. Local-guitar Play, portable sharing, all 136 MinGW targets, and visual desktop/mobile review pass. Save current rig now covers 80/168 effect types; UI-14d remains open."
   },
   "next_research": [
     {
@@ -19939,6 +19965,13 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "Flagship browser Celestial Reverb Save Rig review — UI-14d89",
+      "date": "2026-12-29",
+      "category": "flagship browser preset persistence and local-audio review",
+      "implementation_commit": "805edf09a27185c987b7f79e50fc8357046af99c",
+      "status": "Celestial Reverb's eight values save, reopen for review, and restore on explicit Apply through browser and native preset paths. Local-guitar Play, portable sharing, all 136 MinGW targets, and visual desktop/mobile review pass. Save current rig now covers 80/168 effect types; UI-14d remains open."
+    },
     {
       "name": "Flagship browser Mono Guitar Synth v3 Save rig review — UI-14d88",
       "date": "2026-12-29",
