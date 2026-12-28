@@ -217,6 +217,7 @@
     "rig.advanced.tools": "Alat rig lanjutan · Suara keluaran dan tampilan pedal",
     "rig.tools.pitchTuner": "Tuner dan pitch sebelum pedal",
     "rig.tools.muted": "Keluaran dibisukan",
+    "rig.tools.unmute": "Matikan bisu tuner",
     "rig.tools.pitchActive": "Pitch aktif",
     "rig.tools.editors": "Semua kontrol efek",
     "rig.tools.editorsHint": "Untuk satu efek, pilih bloknya di rig aktif. Kontrolnya kembali ke sini setelah editor ditutup.",

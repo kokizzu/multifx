@@ -32326,7 +32326,23 @@ setInterval(() => {
   }
 }, 500);
 
+const tunerTools = document.getElementById("pitch-tuner-tools");
+const tunerUnmute = document.getElementById("tuner-unmute");
+const tunerSummary = tunerTools.querySelector("summary");
+tunerTools.addEventListener("keydown", event => {
+  if (event.key !== "Escape" || event.defaultPrevented || !tunerTools.open) return;
+  event.preventDefault();
+  tunerTools.open = false;
+  tunerSummary.focus();
+});
+tunerUnmute.addEventListener("click", () => {
+  tunerMuteOutput.checked = false;
+  updateTunerSettings();
+  tunerSummary.focus();
+});
+
 function updateTunerSettings() {
+  tunerUnmute.hidden = !tunerMuteOutput.checked;
   document.getElementById("tuner-muted-note").hidden = !tunerMuteOutput.checked;
   const referenceHz = Number(tunerReference.value);
   tunerReferenceValue.value = `${referenceHz.toFixed(1)} Hz`;
@@ -93979,6 +93995,53 @@ async function runBoostRigReview() {
   }
 }
 
+async function runTunerAccessReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const tools = document.getElementById("pitch-tuner-tools");
+    const summary = tools.querySelector("summary");
+    const resume = document.getElementById("tuner-unmute");
+    if (!resume || tools.previousElementSibling !== document.querySelector(".playback-position") ||
+        tools.open || !resume.hidden) throw new Error("No tuner access and mute recovery at playback");
+    const { live, params, source, node, counts, samples } = await startRigAudioReview();
+    const peak = async () => {
+      const end = Atomics.load(counts, 0) + 16384;
+      if (end > samples.length) throw new Error("Tuner capture exhausted");
+      await waitForCapture(counts, end);
+      return samples.subarray(end - 8192, end).reduce((value, x) => Math.max(value, Math.abs(x)), 0);
+    };
+    if (live && !(await peak() > 1e-5)) throw new Error("Missing guitar before mute");
+    summary.click();
+    tunerMuteOutput.focus();
+    tunerMuteOutput.click();
+    tunerMuteOutput.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    if (tools.open || document.activeElement !== summary || resume.hidden || resume.offsetHeight < 44 ||
+        resume.parentElement.scrollWidth > resume.parentElement.clientWidth + 1)
+      throw new Error("Mute recovery or Escape focus failed");
+    if (live && await peak() !== 0) throw new Error("Tuner mute leaked output");
+    if (!params.has("muted")) {
+      if (live) panicMute.click();
+      resume.click();
+      if (tunerMuteOutput.checked || !resume.hidden || document.activeElement !== summary)
+        throw new Error("Tuner recovery did not return focus");
+      if (live) {
+        if (panicMute.getAttribute("aria-pressed") !== "true" || await peak() !== 0)
+          throw new Error("Tuner recovery released panic mute");
+        panicMute.click();
+      }
+      if (live && (!(await peak() > 1e-5) || source !== activeSource || node !== workletNode))
+        throw new Error("Playback restarted or remained silent");
+    }
+    if (live) stopButton.click();
+    testResult.textContent = JSON.stringify({ live, muted: tunerMuteOutput.checked });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runCatalogPresetReview() {
   testResult.hidden = false;
   try {
@@ -97150,6 +97213,8 @@ if (selftestMode === "practice-position") {
   void runTreblePresetReview();
 } else if (selftestMode === "rig-boost") {
   void runBoostRigReview();
+} else if (selftestMode === "rig-tuner") {
+  void runTunerAccessReview();
 } else if (selftestMode === "rig-catalog") {
   void runCatalogPresetReview();
 } else if (selftestMode === "rig-inline") {

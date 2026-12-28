@@ -601,7 +601,14 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .rig-advanced-settings > summary { min-height: 44px; padding: 12px 0; color: #dce5ef; font-size: 0.82rem; font-weight: 700; cursor: pointer; }
 .rig-advanced-settings { scroll-margin-top: 68px; padding-block: 0; }
 .rig-advanced-settings[open] { padding-bottom: 14px; }
-#pitch-tuner-tools summary span:not(:first-child) { color: #ffcd88; margin-left: 8px; }
+#pitch-tuner-tools summary span:not(:first-child):not([hidden]) {
+  display: inline-block; margin-inline-start: 8px; color: #ffcd88; line-height: 1.5;
+}
+#pitch-tuner-tools summary { scroll-margin-top: 68px; }
+#tuner-unmute:not([hidden]) {
+  width: 100%; margin-top: 8px; color: #ffdfa7; border-color: #987046; background: #342718;
+}
+#tuner-unmute:focus-visible { outline: 2px solid #6ad7bd; outline-offset: 3px; }
 #pitch-tuner-tools .mix-control { min-width: 0; white-space: normal; grid-template-columns: minmax(0, 1fr) auto; }
 #pitch-tuner-tools :is(input[type=range], select) { min-height: 44px; min-width: 0; width: 100%; margin: 0; }
 #pitch-tuner-tools .tuner-mute-control { display: flex; align-items: center; min-height: 44px; cursor: pointer; }
