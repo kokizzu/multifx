@@ -1232,6 +1232,9 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                         "rig-left": ("ArrowLeft", "ArrowLeft", 37),
                         "rig-right": ("ArrowRight", "ArrowRight", 39),
                         "rig-open": ("Enter", "Enter", 13),
+                        "rig-save-blocked": ("Enter", "Enter", 13),
+                        "rig-save-empty": ("Enter", "Enter", 13),
+                        "rig-save-valid": ("Enter", "Enter", 13),
                     }
                     status = result.get("status")
                     if (("selftest=rig-scene-order&" in url and status == "reload-scene") or
@@ -3116,7 +3119,7 @@ def switch_browser_test(mode: str) -> None:
                 url,
                 temp_dir / "chrome-stderr.log",
                 timeout_seconds=20,
-                drive_keyboard_waits=mode == "rig-order",
+                drive_keyboard_waits=mode in {"rig-order", "rig-capture"},
             )
             print(json.dumps(result, indent=2))
             if chrome_log:

@@ -375,6 +375,10 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 #rig-save-name { min-width: 0; min-height: 44px; padding: 0 10px; background: #111821; color: inherit; border: 1px solid #45566b; border-radius: 8px; font: inherit; }
 #rig-save-button { min-height: 44px; height: auto; padding-block: 10px; }
 #rig-save-status { display: block; margin-top: 8px; overflow-wrap: anywhere; }
+#rig-save-form:has([aria-invalid="true"]) + #rig-save-status {
+  color: #ffcd88;
+  font-weight: 700;
+}
 .performance-heading, #perform-safety { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .performance-heading { margin-bottom: 14px; }
 .scene-bank .performance-heading h3 { margin: 0; }

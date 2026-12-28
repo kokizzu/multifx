@@ -17356,6 +17356,7 @@ window.addEventListener("keydown", event => {
 
 const rigSave = document.getElementById("rig-save");
 const rigSaveButton = document.getElementById("rig-save-button");
+const rigSaveName = document.getElementById("rig-save-name");
 const rigSaveAccept = document.getElementById("rig-save-accept");
 const rigSaveStatus = document.getElementById("rig-save-status");
 const rigSaveFir = document.getElementById("rig-save-fir");
@@ -17436,6 +17437,7 @@ function updateRigSave() {
   const signature = JSON.stringify([candidates.map(id => [id, enabled[id]]), excluded]);
   if (signature !== rigSaveSignature) {
     rigSaveSignature = signature;
+    rigSaveName.removeAttribute("aria-invalid");
     rigSaveAccept.checked = false;
     setUnlocalizedStatus(rigSaveStatus, "");
   }
@@ -17478,11 +17480,20 @@ rigSave.addEventListener("toggle", () => {
 });
 rigSaveFir.addEventListener("change", updateRigSave);
 rigSaveAccept.addEventListener("change", updateRigSave);
-rigSaveButton.addEventListener("click", async () => {
+rigSaveName.addEventListener("input", () => {
+  if (!rigSaveName.value.trim() || !rigSaveName.hasAttribute("aria-invalid")) return;
+  rigSaveName.removeAttribute("aria-invalid");
+  if (rigSaveStatus.dataset.localeMessageKey === "rig.capture.invalid")
+    setUnlocalizedStatus(rigSaveStatus, "");
+});
+document.getElementById("rig-save-form").addEventListener("submit", async event => {
+  event.preventDefault();
   const indices = updateRigSave();
   if (rigSaveButton.disabled) return;
-  const name = document.getElementById("rig-save-name").value.trim();
+  const name = rigSaveName.value.trim();
   if (!name) {
+    rigSaveName.setAttribute("aria-invalid", "true");
+    rigSaveName.focus();
     setLocalizedStatus(rigSaveStatus, appLocaleCatalog, "rig.capture.invalid");
     return;
   }
@@ -17499,7 +17510,7 @@ rigSaveButton.addEventListener("click", async () => {
     let changed = signature !== rigSaveSignature;
     if (!changed) {
       try {
-        const currentName = document.getElementById("rig-save-name").value.trim();
+        const currentName = rigSaveName.value.trim();
         changed = currentName !== name ||
           JSON.stringify(captureRigPreset(name, indices)) !== JSON.stringify(preset);
       } catch {
@@ -89995,8 +90006,30 @@ async function runCaptureRigReview() {
     check.click();
     const review = await startRigAudioReview();
     if (review.live) {
-      if (!check.checked) check.click();
-      save.click();
+      const enterName = async phase => {
+        name.focus();
+        let released = false;
+        name.addEventListener("keyup", () => { released = true; }, { once: true });
+        testResult.dataset.status = "rig-save-" + phase;
+        const end = performance.now() + 1800;
+        while (!released && performance.now() < end)
+          await new Promise(resolve => setTimeout(resolve, 15));
+        if (!released || document.activeElement !== name) throw new Error("Lost name focus " + phase);
+      };
+      if (check.checked) check.click();
+      await enterName("blocked");
+      if (!save.disabled || savingRig || document.getElementById("preset-library-select").value)
+        throw new Error("Enter bypassed omission approval");
+      check.click();
+      name.value = "   ";
+      await enterName("empty");
+      if (status.dataset.localeMessageKey !== "rig.capture.invalid" ||
+          name.getAttribute("aria-invalid") !== "true" || !name.getAttribute("aria-describedby")?.includes(status.id))
+        throw new Error("Enter did not identify the missing preset name");
+      name.value = "Boost first";
+      name.dispatchEvent(new Event("input", { bubbles: true }));
+      if (name.hasAttribute("aria-invalid")) throw new Error("Name correction still marked invalid");
+      await enterName("valid");
       const deadline = performance.now() + 4000;
       while (save.disabled && performance.now() < deadline)
         await new Promise(resolve => setTimeout(resolve, 15));
@@ -90065,6 +90098,12 @@ async function runCaptureRigReview() {
       } finally {
         library.close();
       }
+    } else if (new URLSearchParams(location.search).has("invalid")) {
+      name.value = " ";
+      save.click();
+      if (document.activeElement !== name || name.getAttribute("aria-invalid") !== "true" ||
+          status.dataset.localeMessageKey !== "rig.capture.invalid")
+        throw new Error("Save button did not return focus to the missing name");
     }
     testResult.textContent = JSON.stringify({ live: review.live, supported: Object.keys(BROWSER_PRESET_EFFECT_INDEX).length });
     testResult.dataset.status = "passed";

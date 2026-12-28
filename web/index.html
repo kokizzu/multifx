@@ -350,12 +350,12 @@
             <p id="rig-save-excluded"></p>
           </div>
           <label hidden><input type="checkbox" id="rig-save-accept"> <span data-locale-key="rig.capture.accept">Save without these items</span></label>
-          <div class="rig-save-actions">
+          <form class="rig-save-actions" id="rig-save-form">
             <label><span data-locale-key="rig.capture.name">New preset name</span>
-              <input type="text" id="rig-save-name" maxlength="80" autocomplete="off">
+              <input type="text" id="rig-save-name" maxlength="80" autocomplete="off" enterkeyhint="done" aria-required="true" aria-describedby="rig-save-status">
             </label>
-            <button type="button" class="button button-primary" id="rig-save-button" disabled data-locale-key="rig.capture.save">Save new rig preset</button>
-          </div>
+            <button type="submit" class="button button-primary" id="rig-save-button" disabled data-locale-key="rig.capture.save">Save new rig preset</button>
+          </form>
           <output role="status" id="rig-save-status"></output>
         </details>
         <div id="rig-editor" hidden>
