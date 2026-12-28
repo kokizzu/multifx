@@ -4165,6 +4165,10 @@ browser/native comparisons; and `make windows-cross-build` compiled all 87
 MinGW targets. Listening and physical device checks remain manual. No Line 6 or
 Z.Vex algorithm, settings, or sound parity is claimed.
 
+## Auto-Pan preset recall (UI-14d77)
+
+Chrome at 48 kHz and 128 frames reported 104 bytes, 0.20% mean and 37.5% peak wet load over 380 callbacks. The free 1.75 Hz triangle scene and synced sine preset both switched with nonzero, finite blocks in the capture windows. At 120 BPM with eighths selected, three measured periods each lasted 12,000 frames. Maximum stereo power error on dual mono was 2.13 × 10⁻⁸. Bypass matched dry. Native graph audio matched standalone processing in both modes. The short run does not measure hardware latency.
+
 ## Ten-Tap Delay preset recall (UI-14d76)
 
 Chrome at 48 kHz and 128 frames reported 768,400 bytes and 0.50% mean, 37.5% peak wet load over 375 callbacks. The ten-tap scene used 170 ms spacing with 25% base Mix and +25 points enabled. Returning to two synced taps restored 125 ms spacing and 100% wet. Both recall windows contained finite, nonzero blocks. Stereo sample errors against the two-tap reference stayed below 1.4 × 10⁻⁸. Bypass returned to dry with zero measured residual. Native graph output matched the ten-tap processor through the last repeat in both timing modes. These short checks do not measure hardware latency.

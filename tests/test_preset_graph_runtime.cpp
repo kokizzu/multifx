@@ -8,6 +8,7 @@
 #include "tabletfx/effects/multiband_compressor.hpp"
 #include "tabletfx/effects.hpp"
 #include "tabletfx/effects/ten_tap_delay.hpp"
+#include "tabletfx/effects/auto_pan.hpp"
 #include "tabletfx/effects/auto_swell_delay.hpp"
 #include "tabletfx/effects/harmonic_tremolo.hpp"
 #include "tabletfx/effects/resonant_delay.hpp"
@@ -559,6 +560,17 @@ void test_drive_presets() {
         number("cutoff_hz", 317), tabletfx::HighPassFilter(48000, 2, 317));
     check_drive_preset(stage("stage.drive", "low-pass", false, {number("cutoff_hz", 12000)}),
         number("cutoff_hz", 1357), tabletfx::LowPassFilter(48000, 2, 1357));
+    const auto pan = stage("stage.drive", "auto-pan", false, {
+        number("rate_hz", 1.75), number("depth", 0.85), number("waveform", 2),
+        number("tempo_sync", 0), number("tempo_bpm", 120), number("division", 8),
+    });
+    for (const bool sync : {false, true}) {
+        tabletfx::AutoPanParameters p{1.75F, 0.85F, tabletfx::AutoPanWaveform::Triangle,
+                                     sync, 120, tabletfx::AutoPanDivision::Eighth};
+        check_drive_preset(pan, number("tempo_sync", sync ? 1 : 0),
+                           tabletfx::AutoPan(48000, p), 0, 240);
+    }
+
     const auto ten_tap = stage("stage.drive", "ten-tap-delay", false, {
         number("tap_count", 10), number("delay_time_ms", 25), number("tempo_bpm", 120),
         number("division", 11), number("decay_percent", 5), number("shuffle_percent", 50),

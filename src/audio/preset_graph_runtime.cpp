@@ -4,6 +4,7 @@
 #include "tabletfx/effects.hpp"
 #include "tabletfx/effects/shuffling_looper.hpp"
 #include "tabletfx/effects/ten_tap_delay.hpp"
+#include "tabletfx/effects/auto_pan.hpp"
 #include "tabletfx/effects/auto_swell_delay.hpp"
 #include "tabletfx/effects/harmonic_tremolo.hpp"
 #include "tabletfx/effects/resonant_delay.hpp"
@@ -1435,6 +1436,20 @@ struct PresetGraphRuntime::Impl final {
                     !parameter_value(stage, "level_db", 0, -24, 12, am.level_db, error))
                     return nullptr;
                 effect = std::make_unique<effects::AmRingMod>(sample_rate_hz, channels, am);
+            } else if (stage.effect_id == "auto-pan") {
+                AutoPanParameters p;
+                float waveform, sync, division;
+                if (!parameter_value(stage, "rate_hz", 0.5, 0.05, 20, p.rate_hz, error) ||
+                    !parameter_value(stage, "depth", 0.75, 0, 1, p.depth, error) ||
+                    !parameter_value(stage, "waveform", 1, 0, 2, waveform, error) ||
+                    !parameter_value(stage, "tempo_sync", 0, 0, 1, sync, error) ||
+                    !parameter_value(stage, "tempo_bpm", 120, 30, 300, p.tempo_bpm, error) ||
+                    !parameter_value(stage, "division", 5, 1, 15, division, error))
+                    return nullptr;
+                p.waveform = static_cast<AutoPanWaveform>(static_cast<unsigned>(waveform));
+                p.tempo_sync = sync != 0;
+                p.division = static_cast<AutoPanDivision>(static_cast<unsigned>(division));
+                effect = std::make_unique<AutoPan>(sample_rate_hz, p);
             } else if (stage.effect_id == "ten-tap-delay") {
                 TenTapDelayParameters p;
                 float taps, division, shape, mono, global;

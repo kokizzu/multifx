@@ -455,11 +455,18 @@ function extendedRig() {
       tap_7_db: 0, tap_8_db: 0, tap_9_db: 0, tap_10_db: -12, global_mix_enabled: 0, global_mix_offset: 25,
     }).map(([id, value]) => ({ id, type: "number", value })),
   };
-  rig.stages = [swell, shuffle, tenTap];
+  const pan = {
+    id: "stage.pan", effect_id: "auto-pan", effect_version: 1, enabled: true,
+    parameters: Object.entries({
+      rate_hz: 1.75, depth: 0.85, waveform: 2, tempo_sync: 1, tempo_bpm: 120, division: 8,
+    }).map(([id, value]) => ({ id, type: "number", value })),
+  };
+  rig.stages = [swell, shuffle, tenTap, pan];
   rig.scenes[0].overrides = [
     { stage_id: swell.id, enabled: true, parameters: [{ id: "dry", type: "number", value: 1 }] },
     { stage_id: tenTap.id, enabled: true, parameters: [{ id: "tap_count", type: "number", value: 10 }] },
     { stage_id: shuffle.id, enabled: true, parameters: [{ id: "playback", type: "number", value: 0 }] },
+    { stage_id: pan.id, enabled: true, parameters: [{ id: "tempo_sync", type: "number", value: 0 }] },
   ];
   return rig;
 }
@@ -891,6 +898,8 @@ async function run() {
     const extended = parsePortablePresetShare(buildPortablePresetShare(extendedRig()).text);
     assert(extended.stages[1].parameters.find(p => p.id === "interval1_semitones").value === -7 &&
       extended.scenes[0].overrides[2].parameters[0].value === 0, "Lost shuffle pitch or muted scene");
+    assert(extended.stages[3].parameters.find(p => p.id === "rate_hz").value === 1.75 &&
+      extended.scenes[0].overrides[3].parameters[0].value === 0, "Lost free pan rate or sync scene");
     assert(extended.stages[2].parameters.find(p => p.id === "tap_10_db").value === -12 &&
       extended.scenes[0].overrides[1].parameters[0].value === 10, "Lost tenth level or tap count");
     assert(extended.stages[0].parameters.find(p => p.id === "tap_division").value === 7 &&

@@ -6,6 +6,17 @@ import {
   canApplyPresetProcessOrder, numericStageControls,
 } from "./preset_process_order.mjs";
 
+test("Auto-Pan keeps the free rate and a valid sync division independently", () => {
+  const id = "auto-pan";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 67);
+  const defaults = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS[id]).map(([k, v]) => [k, v.defaultValue]));
+  assert.deepEqual(numericStageControls({ [id]: defaults }).autoPan, [0.5, 0.75, 1, 0, 120, 5]);
+  assert.ok(validNumericStage(id, { ...defaults, tempo_sync: 1, division: 15, rate_hz: 1.75 }));
+  for (const edit of [{ rate_hz: 0.07 }, { depth: 0.755 }, { waveform: 3 }, { tempo_sync: 2 },
+      { tempo_bpm: 29 }, { division: 0 }, { division: 16 }])
+    assert.ok(!validNumericStage(id, { ...defaults, ...edit }));
+});
+
 test("Ten-Tap Delay retains dormant levels and offset in WASM order", () => {
   const id = "ten-tap-delay";
   assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 66);

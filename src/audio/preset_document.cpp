@@ -1237,6 +1237,7 @@ bool is_numeric_stage(std::string_view id) {
            id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive" ||
            id == "three-band-parametric-eq" || id == "am-ring-mod" ||
            id == "auto-swell" ||
+           id == "auto-pan" ||
            id == "ten-tap-delay" ||
            id == "shuffling-looper" ||
            id == "auto-swell-delay" ||
@@ -1299,6 +1300,17 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
         }
         return false;
     };
+    if (id == "auto-pan") {
+        if (count != 6U ||
+            !control("rate_hz", 0.05, 20, 0.05) ||
+            !control("depth", 0, 1, 0.01) ||
+            !control("waveform", 0, 2, 1) ||
+            !control("tempo_sync", 0, 1, 1) ||
+            !control("tempo_bpm", 30, 300, 1) ||
+            !control("division", 1, 15, 1))
+            return fail(error, "invalid auto-pan settings");
+        return true;
+    }
     if (id == "ten-tap-delay") {
         if (count != 27U ||
             !control("tap_count", 1, 10, 1) ||

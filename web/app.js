@@ -14824,6 +14824,16 @@ function commitBrowserPresetState(state) {
     });
     update(false);
   }
+  if (numeric.autoPan) {
+    const [rate, depth, waveform, sync, tempo, division] = numeric.autoPan;
+    autoPanRate.value = String(rate);
+    autoPanDepth.value = String(Math.round(depth * 100));
+    autoPanWaveform.value = String(waveform);
+    autoPanTempoSync.checked = Boolean(sync);
+    autoPanTempo.value = String(tempo);
+    autoPanDivision.value = String(division);
+    updateAutoPanOptions(false);
+  }
   if (numeric.tenTapDelay) {
     const p = numeric.tenTapDelay;
     tenTapDelayControls.slice(0, 14).forEach((control, i) => {
@@ -19442,7 +19452,7 @@ function updateAutoPanOptions(event) {
     const field = activeRigExactValueControls.get(control);
     if (field) syncActiveRigExactValueEditor(control, field);
   }
-  if (workletNode && (changed || !event)) {
+  if (event !== false && workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "auto-pan", value: values });
   }
 }
@@ -83451,8 +83461,46 @@ async function runAutoPanRigReview() {
     if (!hint.textContent.includes("4 Hz") || !hint.textContent.includes("250 ms") ||
         DEFAULT_PARAMETERS.autoPan.join() !== expected) throw new Error("Pan timing mismatch.");
     await checkRigRepeats(review, applied, metrics, 67, expected);
+    rigSave.open = true;
+    const ids = updateRigSave();
+    rigSave.open = false;
+    if (ids.join() !== "67") throw new Error("Missing Auto-Pan in Save rig.");
+    const preset = captureRigPreset("Pan", ids);
+    preset.scenes.push({ id: "scene.free", name: "Triangle", overrides: [{
+      stage_id: preset.stages[0].id, enabled: true,
+      parameters: [{ id: "tempo_sync", type: "number", value: 0 }, { id: "waveform", type: "number", value: 2 }],
+    }] });
+    enter(autoPanTempo, "90");
+    choose(autoPanDivision, "5");
+    autoPanTempoSync.click();
+    enter(autoPanRate, "3");
+    const muted = live ? waitForWorkletState("autopan-edit", 0) : null;
+    enter(autoPanDepth, "0");
+    if (live) await muted;
+    stageBrowserPresetDocument(parseBrowserPresetDocument(JSON.stringify(preset)), "", true);
+    browserPresetScene.value = "scene.free";
+    const free = await applyBrowserPresetSelection();
+    if (!free?.accepted || DEFAULT_PARAMETERS.autoPan.join() !== "1.75,1,2,0,120,8" ||
+        !fields[0].offsetWidth || fields[1].offsetWidth || !hint.textContent.startsWith("1.75 Hz"))
+      throw new Error("Free pan recall failed: " + browserPresetStatus.textContent);
+    if (live) await checkFilterRecallAudio(review, free.captureSampleCount);
+    if (!live && params.has("free")) {
+      if (fields[0].value !== "1.75") throw new Error("Manual rate lost.");
+    } else {
+      browserPresetScene.value = "";
+      const synced = await applyBrowserPresetSelection();
+      if (!synced?.accepted || DEFAULT_PARAMETERS.autoPan.join() !== expected ||
+          fields[0].offsetWidth || !fields[1].offsetWidth || !hint.textContent.startsWith("4 Hz"))
+        throw new Error("Synced pan recall failed: " + browserPresetStatus.textContent);
+      if (live) {
+        metrics.recallOffset = synced.captureSampleCount;
+        await checkFilterRecallAudio(review, metrics.recallOffset);
+        await waitForCapture(review.counts, metrics.recallOffset + 96000);
+        await waitForCapture(review.inputCounts, metrics.recallOffset + 96000);
+      }
+    }
     if (live) {
-      const { offset } = await applied;
+      const offset = metrics.recallOffset;
       // Full depth on dual mono makes normalized channel power difference equal the LFO.
       let powerError = 0, lo = 1, hi = -1, last = 0;
       const crossings = [];
@@ -83475,10 +83523,6 @@ async function runAutoPanRigReview() {
       }
       Object.assign(metrics, { powerError, periods, lo, hi });
       metrics.bypass = await checkRigLiveBypass(review, 67);
-    } else if (params.has("free")) {
-      autoPanTempoSync.click();
-      choose(autoPanWaveform, "2");
-      if (fields[0].value !== "1.75") throw new Error("Manual rate lost.");
     } else if (params.has("limit")) {
       enter(autoPanTempo, "300");
       choose(autoPanDivision, "15");
