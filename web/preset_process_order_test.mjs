@@ -6,6 +6,27 @@ import {
   canApplyPresetProcessOrder, numericStageControls,
 } from "./preset_process_order.mjs";
 
+test("Rhythm Tap retains hidden intervals and validates units after merging scenes", () => {
+  const id = "rhythm-tap-delay";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 75);
+  const base = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS[id]).map(([k, v]) => [k, v.defaultValue]));
+  assert.deepEqual(numericStageControls({}).rhythmTapDelay,
+    [4,120,0,25,0,50,1,100,0,20000,0.25,0,0,...Array(10).fill(220),...Array(15).fill(0)]);
+  const saved = { ...base, interval_10: 1900, tap_10_db: -12, bypass_mode: 1 };
+  assert.ok(validNumericStage(id, saved));
+  const values = numericStageControls({ [id]: saved }).rhythmTapDelay;
+  assert.deepEqual([values[22], values[32], values[37]], [1900, -12, 1]);
+  const stage = { effect_id: id, effect_version: 1,
+    parameters: Object.entries(saved).map(([id, value]) => ({ id, value })) };
+  const edits = [{ id: "quantize", value: 11 }];
+  assert.throws(() => checkNumericStage(stage, edits));
+  for (let i = 1; i <= 10; i++) edits.push({ id: "interval_" + i, value: i });
+  checkNumericStage(stage, edits);
+  for (const edit of [{ interval_1: 0 }, { tap_10_db: -81 }, { feedback_percent: 96 },
+    { bypass_mode: 2 }, { quantize: 16 }, { mix: 0.333 }, { level_db: 0.25 }])
+    assert.equal(validNumericStage(id, { ...saved, ...edit }), false);
+});
+
 test("Pitch Sequence preserves dormant Freeze and Glitch edits in WASM order", () => {
   const id = "pitch-sequence";
   assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 74);

@@ -1238,6 +1238,7 @@ bool is_numeric_stage(std::string_view id) {
            id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive" ||
            id == "three-band-parametric-eq" || id == "am-ring-mod" ||
            id == "auto-swell" ||
+           id == "rhythm-tap-delay" ||
            id == "pitch-sequence" ||
            id == "porta-preamp" ||
            id == "multi-delay" || id == "vibe" ||
@@ -1397,6 +1398,35 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
                 !control(line + "_comb_time_ms", 0.25, 5, 0.05) ||
                 !control(line + "_comb_feedback", -100, 100, 1))
                 return fail(error, "invalid Multi-Delay line");
+        }
+        return true;
+    }
+    if (id == "rhythm-tap-delay") {
+        if (count != 38U ||
+            !control("tap_count", 1, 10, 1) ||
+            !control("tempo_bpm", 20, 300, 1) ||
+            !control("quantize", 0, 15, 1) ||
+            !control("feedback_percent", 0, 95, 1) ||
+            !control("decay_percent", 0, 100, 1) ||
+            !control("spread_percent", 0, 100, 1) ||
+            !control("pan_shape", 0, 3, 1) ||
+            !control("pan_alpha_percent", 0, 100, 1) ||
+            !control("low_cut_hz", 0, 5000, 10) ||
+            !control("high_cut_hz", 1000, 20000, 10) ||
+            !control("mix", 0, 1, 0.01) ||
+            !control("level_db", -24, 12, 0.5) ||
+            !control("mono", 0, 1, 1) ||
+            !control("input_gain_db", -24, 12, 0.5) ||
+            !control("global_mix_enabled", 0, 1, 1) ||
+            !control("global_mix_offset", -50, 50, 1) ||
+            !control("balance_percent", -100, 100, 1) ||
+            !control("bypass_mode", 0, 1, 1))
+            return fail(error, "invalid Rhythm Tap controls");
+        const int limit = in_range("quantize", 0, 0) ? 2000 : 16;
+        for (int i = 1; i <= 10; ++i) {
+            if (!control("interval_" + std::to_string(i), 1, limit, 1) ||
+                !control("tap_" + std::to_string(i) + "_db", -80, 20, 1))
+                return fail(error, "invalid Rhythm Tap interval or level");
         }
         return true;
     }

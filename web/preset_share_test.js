@@ -512,7 +512,14 @@ function extendedRig() {
       id, type: "number", value: id === "mode_16" ? 2 : id === "shift_16" ? -12 : spec.defaultValue,
     })),
   };
-  rig.stages = [swell, shuffle, tenTap, pan, mega, deEsser, dual, vibe, multi, porta, sequence];
+  const rhythm = {
+    id: "stage.rhythm", effect_id: "rhythm-tap-delay", effect_version: 1, enabled: true,
+    parameters: Object.entries(NUMERIC_SCHEMAS["rhythm-tap-delay"]).map(([id, spec]) => ({
+      id, type: "number", value: id === "interval_10" ? 1900 : id === "tap_10_db" ? -12 : spec.defaultValue,
+    })),
+  };
+  const divisions = Array.from({ length: 10 }, (_, i) => ({ id: "interval_" + (i + 1), type: "number", value: i + 1 }));
+  rig.stages = [swell, shuffle, tenTap, pan, mega, deEsser, dual, vibe, multi, porta, sequence, rhythm];
   rig.scenes[0].overrides = [
     { stage_id: swell.id, enabled: true, parameters: [{ id: "dry", type: "number", value: 1 }] },
     { stage_id: tenTap.id, enabled: true, parameters: [{ id: "tap_count", type: "number", value: 10 }] },
@@ -530,6 +537,9 @@ function extendedRig() {
     { stage_id: porta.id, enabled: true, parameters: [{ id: "level_db", type: "number", value: -24 }] },
     { stage_id: sequence.id, enabled: true, parameters: [
       { id: "steps", type: "number", value: 16 }, { id: "run", type: "number", value: 1 },
+    ] },
+    { stage_id: rhythm.id, enabled: true, parameters: [
+      { id: "quantize", type: "number", value: 11 }, ...divisions,
     ] },
   ];
   return rig;
@@ -962,6 +972,10 @@ async function run() {
     const extended = parsePortablePresetShare(buildPortablePresetShare(extendedRig()).text);
     assert(extended.stages[1].parameters.find(p => p.id === "interval1_semitones").value === -7 &&
       extended.scenes[0].overrides[2].parameters[0].value === 0, "Lost shuffle pitch or muted scene");
+    assert(extended.stages[11].parameters.find(p => p.id === "interval_10").value === 1900 &&
+      extended.stages[11].parameters.find(p => p.id === "tap_10_db").value === -12 &&
+      extended.scenes[0].overrides[11].parameters.find(p => p.id === "interval_10").value === 10,
+      "Lost hidden Rhythm Tap settings");
     assert(extended.stages[10].parameters.find(p => p.id === "mode_16").value === 2 &&
       extended.scenes[0].overrides[10].parameters[0].value === 16, "Lost hidden Freeze or step count");
     assert(extended.stages[9].parameters.find(p => p.id === "gain_1_db").value === 21.5 &&

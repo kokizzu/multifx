@@ -14916,6 +14916,22 @@ function commitBrowserPresetState(state) {
     autoPanDivision.value = String(division);
     updateAutoPanOptions(false);
   }
+  if (numeric.rhythmTapDelay) {
+    const values = numeric.rhythmTapDelay;
+    rhythmTapLearning = false;
+    rhythmTapLastTapAt = null;
+    rhythmTapCapturedIntervals = 0;
+    rhythmTapLearnStart.disabled = false;
+    rhythmTapLearnTap.disabled = rhythmTapLearnDone.disabled = true;
+    rhythmTapLearnStatus.value = "Ready to learn";
+    // Set units first so the browser cannot clamp millisecond values to 16.
+    for (const control of rhythmTapTimes) control.max = values[2] ? "16" : "2000";
+    rhythmTapControls.forEach((control, i) => {
+      if (control.type === "checkbox") control.checked = Boolean(values[i]);
+      else control.value = String(i === 10 ? Math.round(values[i] * 100) : values[i]);
+    });
+    updateRhythmTapDelayOptions(false);
+  }
   if (numeric.tenTapDelay) {
     const p = numeric.tenTapDelay;
     tenTapDelayControls.slice(0, 14).forEach((control, i) => {
@@ -19206,7 +19222,7 @@ function updateRhythmTapDelayOptions(event) {
     show(control, `${value > 0 ? "+" : ""}${value} dB`);
   }
   syncRhythmPattern(values);
-  if (workletNode && (changed || !event)) {
+  if (event !== false && workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "rhythm-tap-delay", value: values });
   }
 }
@@ -84451,7 +84467,7 @@ async function runRhythmRigReview() {
     box.click();
     activeRigEffects.querySelector('[data-focus-effect="75"]').click();
     if (!rigEditor.contains(rhythmTapRepeatCount) || document.activeElement !== rhythmTapRepeatCount) throw new Error("Missing inline rhythm editor.");
-    const review = await startIsolatedRigReview(box);
+    const review = await startIsolatedRigReview(box, null, 7);
     const { live, enter, field, params, dry, samples } = review;
     const fields = rhythmTapControls.filter(c => c.type === "range").map(field);
     const hint = document.getElementById("rhythm-effective");
@@ -84486,6 +84502,7 @@ async function runRhythmRigReview() {
     enter(rhythmTapTimes[9], "1900");
     enter(rhythmTapLevels[9], "-12");
     if (!hint.textContent.includes("limit")) throw new Error("Missing buffer limit.");
+    const learned = [...DEFAULT_PARAMETERS.rhythmTapDelay];
     enter(rhythmTapRepeatCount, "2");
     page("time");
     choose(rhythmTapQuantize, "11");
@@ -84506,8 +84523,50 @@ async function runRhythmRigReview() {
     const expected = [2,150,11,0,0,50,0,100,0,20000,1,0,0,1,2,...Array(7).fill(2),15,0,-6,...Array(7).fill(0),-12,0,0,25,0,0].join();
     if (DEFAULT_PARAMETERS.rhythmTapDelay.join() !== expected) throw new Error("Rhythm settings.");
     await checkRigRepeats(review, applied, metrics, 75, expected);
-    if (live) {
-      const { offset } = await applied;
+    rigSave.open = true;
+    const ids = updateRigSave();
+    rigSave.open = false;
+    if (ids.join() !== "75") throw new Error("Missing Rhythm Tap in Save rig.");
+    const preset = captureRigPreset("Rhythm", ids);
+    preset.scenes.push({ id: "scene.learned", name: "Learned", overrides: [{
+      stage_id: preset.stages[0].id, enabled: true,
+      parameters: Object.keys(NUMERIC_SCHEMAS["rhythm-tap-delay"]).map((id, i) =>
+        ({ id, type: "number", value: learned[i] })),
+    }] });
+    page("learn");
+    rhythmTapLearnStart.click();
+    rhythmTapLearnTap.click();
+    stageBrowserPresetDocument(parseBrowserPresetDocument(JSON.stringify(preset)), "", true);
+    for (const scene of ["scene.learned", ""]) {
+      browserPresetScene.value = scene;
+      const ack = await applyBrowserPresetSelection();
+      if (!ack?.accepted || DEFAULT_PARAMETERS.rhythmTapDelay.join() !== (scene ? learned.join() : expected) ||
+          rhythmTapLearning || rhythmTapLearnStart.disabled || !rhythmTapLearnTap.disabled ||
+          !rhythmTapLearnDone.disabled || field(rhythmTapTimes[9]).max !== (scene ? "2000" : "16") ||
+          field(rhythmTapLevels[9]).value !== "-12" || taps[9].hidden === Boolean(scene))
+        throw new Error("Rhythm recall failed " + scene + " " + browserPresetStatus.textContent);
+      if (!live) {
+        if (scene && params.has("grid")) break;
+        continue;
+      }
+      const offset = ack.captureSampleCount;
+      if (!Number.isInteger(offset) || offset < 2048 || offset % 256) throw new Error("Missing recall offset");
+      const start = Atomics.load(stats, 0);
+      const end = offset + (scene ? 8192 : 96000);
+      await waitForCapture(review.counts, end);
+      await waitForCapture(review.inputCounts, end);
+      for (let i = offset - 2048; i < end; i += 256) {
+        let energy = 0;
+        for (let j = i; j < i + 256; j++) {
+          energy += samples[j] ** 2;
+          if (scene && j >= offset + 2048 && Math.abs(samples[j] - dry[j]) > 1e-6)
+            throw new Error("Learned dry mismatch");
+        }
+        if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Rhythm gap " + scene + " " + (i - offset));
+      }
+      if (scene) continue;
+      const load = readLoadWindow(start);
+      metrics.recall = { callbacks: load.count, averagePercent: load.sums[75] / load.count, peakPercent: load.peaks[75] };
       const alpha = 1 - Math.exp(-2 * Math.PI * 20000 / 48000);
       metrics.errors = [0,1].map(channel => {
         let filtered = 0, error = 0;
@@ -84520,13 +84579,15 @@ async function runRhythmRigReview() {
         return error;
       });
       metrics.bypass = await checkRigLiveBypass(review, 75);
-    } else if (params.has("learn")) {
+    }
+    if (!live && params.has("learn")) {
       page("learn");
       rhythmTapLearnStart.click();
       rhythmTapLearnTap.click();
     }
     else if (params.has("time")) page("time");
-    else if (!params.has("mix")) {
+    else if (params.has("mix")) page("mix");
+    else if (!live) {
       page("taps");
       enter(rhythmTapRepeatCount, "10");
       taps[9].click();

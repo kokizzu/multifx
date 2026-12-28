@@ -2530,7 +2530,7 @@ def check_share_fixture(chrome: str, directory: Path, url: str, mode: str) -> No
     if restored != expected:
         raise AssertionError("Browser/native round trip changed the instrument rig")
     if mode == "export-extended":
-        print("Browser → Linux → browser passed: Auto-Swell Delay, Shuffling Looper, Ten-Tap Delay, Auto-Pan, Megatap Delay, De-Esser, Dual-Engine Distortion, Vibe, Multi-Delay, Porta Preamp, Pitch Sequence and scene")
+        print("Browser → Linux → browser passed: Auto-Swell Delay, Shuffling Looper, Ten-Tap Delay, Auto-Pan, Megatap Delay, De-Esser, Dual-Engine Distortion, Vibe, Multi-Delay, Porta Preamp, Pitch Sequence, Rhythm Tap Delay and scene")
         return
     if mode == "export-delays":
         print("Browser → Linux → browser passed: Filtered Delay, Sweep Delay, Formant Filter, Dimension Chorus, Triple-Double Chorus, Four-band Resonator, Diatonic Harmonizer, Pitch Arpeggiator, Note Generator, Grain Delay, Pitch Feedback Delay, Feedback Generator, Shimmer Reverb, IR-free Convolution Reverb, Phrase Looper, Stereo Enhancer, Resonant Delay, Harmonic Tremolo and scene")

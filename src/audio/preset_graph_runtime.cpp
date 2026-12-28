@@ -1702,6 +1702,49 @@ struct PresetGraphRuntime::Impl final {
                 p.tempo_sync = sync != 0;
                 p.division = static_cast<AutoPanDivision>(static_cast<unsigned>(division));
                 effect = std::make_unique<AutoPan>(sample_rate_hz, p);
+            } else if (stage.effect_id == "rhythm-tap-delay") {
+                RhythmTapDelayParameters p;
+                auto& c = p.common;
+                float taps, quantize, shape, mono, global, bypass;
+                if (!parameter_value(stage, "tap_count", 4, 1, 10, taps, error) ||
+                    !parameter_value(stage, "tempo_bpm", 120, 20, 300, c.tempo_bpm, error) ||
+                    !parameter_value(stage, "quantize", 0, 0, 15, quantize, error) ||
+                    !parameter_value(stage, "feedback_percent", 25, 0, 95, p.feedback_percent, error) ||
+                    !parameter_value(stage, "decay_percent", 0, 0, 100, c.decay_percent, error) ||
+                    !parameter_value(stage, "spread_percent", 50, 0, 100, c.spread_percent, error) ||
+                    !parameter_value(stage, "pan_shape", 1, 0, 3, shape, error) ||
+                    !parameter_value(stage, "pan_alpha_percent", 100, 0, 100, c.pan_alpha_percent, error) ||
+                    !parameter_value(stage, "low_cut_hz", 0, 0, 5000, c.low_cut_hz, error) ||
+                    !parameter_value(stage, "high_cut_hz", 20000, 1000, 20000, c.high_cut_hz, error) ||
+                    !parameter_value(stage, "mix", 0.25, 0, 1, c.mix, error) ||
+                    !parameter_value(stage, "level_db", 0, -24, 12, c.level_db, error) ||
+                    !parameter_value(stage, "mono", 0, 0, 1, mono, error) ||
+                    !parameter_value(stage, "input_gain_db", 0, -24, 12, p.input_gain_db, error) ||
+                    !parameter_value(stage, "global_mix_enabled", 0, 0, 1, global, error) ||
+                    !parameter_value(stage, "global_mix_offset", 0, -50, 50, c.global_mix_offset, error) ||
+                    !parameter_value(stage, "balance_percent", 0, -100, 100, p.balance_percent, error) ||
+                    !parameter_value(stage, "bypass_mode", 0, 0, 1, bypass, error))
+                    return nullptr;
+                c.tap_count = static_cast<std::uint8_t>(taps);
+                c.pan_shape = static_cast<TenTapPanShape>(static_cast<unsigned>(shape));
+                c.mono = mono != 0;
+                c.global_mix_enabled = global != 0;
+                p.quantize = static_cast<TenTapDivision>(static_cast<unsigned>(quantize));
+                p.bypass_mode = bypass ? RhythmTapBypassMode::mute_fx_in : RhythmTapBypassMode::thru;
+                for (std::size_t i = 0; i < p.tap_time_values.size(); ++i) {
+                    const auto key = std::to_string(i + 1);
+                    if (!parameter_value(stage, "interval_" + key, 1, 1, quantize ? 16 : 2000,
+                                         p.tap_time_values[i], error) ||
+                        !parameter_value(stage, "tap_" + key + "_db", 0, -80, 20, c.tap_level_db[i], error))
+                        return nullptr;
+                }
+                auto delay = std::make_unique<RhythmTapDelay>(sample_rate_hz, channels, p);
+                if (stage.enabled && delay->effective_mix() > 0) {
+                    const auto last = c.tap_count - 1U;
+                    graph->enabled_delay_tail_lead_frames += std::max(
+                        delay->tap_delay_samples(last, 0), delay->tap_delay_samples(last, 1));
+                }
+                effect = std::move(delay);
             } else if (stage.effect_id == "ten-tap-delay") {
                 TenTapDelayParameters p;
                 float taps, division, shape, mono, global;

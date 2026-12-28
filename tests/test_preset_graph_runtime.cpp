@@ -670,6 +670,33 @@ void test_drive_presets() {
         number("cutoff_hz", 317), tabletfx::HighPassFilter(48000, 2, 317));
     check_drive_preset(stage("stage.drive", "low-pass", false, {number("cutoff_hz", 12000)}),
         number("cutoff_hz", 1357), tabletfx::LowPassFilter(48000, 2, 1357));
+    auto rhythm = stage("stage.drive", "rhythm-tap-delay", false, {
+        number("tap_count", 2), number("tempo_bpm", 150), number("quantize", 0),
+        number("feedback_percent", 25), number("decay_percent", 0), number("spread_percent", 50),
+        number("pan_shape", 1), number("pan_alpha_percent", 100), number("low_cut_hz", 0),
+        number("high_cut_hz", 20000), number("mix", 0.5), number("level_db", 0),
+        number("mono", 0), number("input_gain_db", -3), number("global_mix_enabled", 0),
+        number("global_mix_offset", 0), number("balance_percent", 15), number("bypass_mode", 0),
+    });
+    tabletfx::RhythmTapDelayParameters tapPattern;
+    tapPattern.common.tap_count = 2;
+    tapPattern.common.tempo_bpm = 150;
+    tapPattern.common.mix = 0.5F;
+    tapPattern.common.low_cut_hz = 0;
+    tapPattern.common.decay_percent = 0;
+    tapPattern.input_gain_db = -3;
+    tapPattern.balance_percent = 15;
+    for (int i = 1; i <= 10; ++i) {
+        rhythm.parameters.push_back(number("interval_" + std::to_string(i), i));
+        rhythm.parameters.push_back(number("tap_" + std::to_string(i) + "_db", i == 2 ? -6 : 0));
+        tapPattern.tap_time_values[i - 1] = static_cast<float>(i);
+    }
+    tapPattern.common.tap_level_db[1] = -6;
+    for (auto division : {tabletfx::TenTapDivision::free, tabletfx::TenTapDivision::sixteenth}) {
+        tapPattern.quantize = division;
+        check_drive_preset(rhythm, number("quantize", static_cast<int>(division)),
+                           tabletfx::RhythmTapDelay(48000, 2, tapPattern), 0, 160);
+    }
     auto sequence = stage("stage.drive", "pitch-sequence", false, {
         number("steps", 4), number("run", 0), number("time_mode", 0), number("division", 7),
         number("free_step_ms", 20), number("tempo_bpm", 150), number("glide_ms", 15),

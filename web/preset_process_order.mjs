@@ -28,6 +28,7 @@ export const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
   "bass-graphic-eq": 26,
   "vibe": 71,
   "multi-delay": 72,
+  "rhythm-tap-delay": 75,
   "pitch-sequence": 74,
   "porta-preamp": 73,
   "dual-engine-distortion": 70,
@@ -97,6 +98,7 @@ export const NUMERIC_KEYS = Object.freeze({
   "bass-graphic-eq": "bassGraphicEQ",
   "vibe": "vibe",
   "multi-delay": "multiDelay",
+  "rhythm-tap-delay": "rhythmTapDelay",
   "pitch-sequence": "pitchSequence",
   "porta-preamp": "portaPreamp",
   "dual-engine-distortion": "dualEngineDistortion",
@@ -245,6 +247,30 @@ function multiDelaySchema() {
 
 export const NUMERIC_SCHEMAS = Object.freeze({
   "multi-delay": multiDelaySchema(),
+  "rhythm-tap-delay": {
+    tap_count: { ...numeric(1, 10, 4), step: 1 },
+    tempo_bpm: { ...numeric(20, 300, 120), step: 1 },
+    quantize: { ...numeric(0, 15, 0), step: 1 },
+    feedback_percent: { ...numeric(0, 95, 25), step: 1 },
+    decay_percent: { ...numeric(0, 100, 0), step: 1 },
+    spread_percent: { ...numeric(0, 100, 50), step: 1 },
+    pan_shape: { ...numeric(0, 3, 1), step: 1 },
+    pan_alpha_percent: { ...numeric(0, 100, 100), step: 1 },
+    low_cut_hz: { ...numeric(0, 5000, 0), step: 10 },
+    high_cut_hz: { ...numeric(1000, 20000, 20000), step: 10 },
+    mix: { ...numeric(0, 1, 0.25), step: 0.01 },
+    level_db: { ...numeric(-24, 12, 0), step: 0.5 },
+    mono: { ...numeric(0, 1, 0), step: 1 },
+    ...Object.fromEntries(Array.from({ length: 10 }, (_, i) =>
+      ["interval_" + (i + 1), { ...numeric(1, 2000, 220), step: 1 }])),
+    ...Object.fromEntries(Array.from({ length: 10 }, (_, i) =>
+      ["tap_" + (i + 1) + "_db", { ...numeric(-80, 20, 0), step: 1 }])),
+    input_gain_db: { ...numeric(-24, 12, 0), step: 0.5 },
+    global_mix_enabled: { ...numeric(0, 1, 0), step: 1 },
+    global_mix_offset: { ...numeric(-50, 50, 0), step: 1 },
+    balance_percent: { ...numeric(-100, 100, 0), step: 1 },
+    bypass_mode: { ...numeric(0, 1, 0), step: 1 },
+  },
   "pitch-sequence": {
     ...Object.fromEntries(Array.from({ length: 16 }, (_, i) =>
       ["shift_" + (i + 1), { ...numeric(-12, 12, [0, 7, 12, 7][i] ?? 0), step: 1 }])),
@@ -972,7 +998,10 @@ export function validNumericStage(id, values) {
   if (!Object.hasOwn(NUMERIC_SCHEMAS, id) || !values ||
       typeof values !== "object" || Array.isArray(values)) return false;
   const schema = NUMERIC_SCHEMAS[id];
-  if (["phaser", "tremolo", "wah", "vibe", "multi-delay", "porta-preamp", "pitch-sequence", "dual-engine-distortion", "de-esser", "megatap-delay", "auto-pan", "ten-tap-delay", "shuffling-looper", "auto-swell-delay", "harmonic-tremolo", "resonant-delay", "enhancer", "phrase-looper", "convolution-reverb", "shimmer-reverb", "feedback-generator", "pitch-feedback-delay", "grain-delay", "note-generator", "pitch-arpeggiator", "diatonic-harmonizer", "four-band-resonator", "triple-double-chorus", "dimension-chorus", "formant-filter", "sweep-delay", "filtered-delay", "modulated-delay", "ducking-delay", "reverse-delay", "step-filter", "rhythmic-slicer", "ring-mod", "rotary-speaker", "harmonic-resonator", "bit-crusher", "notch-filter", "five-band-parametric-eq", "bass-graphic-eq", "high-pass", "low-pass", "auto-swell", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor"].includes(id)) {
+  if (id === "rhythm-tap-delay" && values.quantize) {
+    for (let i = 1; i <= 10; i++) if (values["interval_" + i] > 16) return false;
+  }
+  if (["phaser", "tremolo", "wah", "vibe", "multi-delay", "porta-preamp", "pitch-sequence", "rhythm-tap-delay", "dual-engine-distortion", "de-esser", "megatap-delay", "auto-pan", "ten-tap-delay", "shuffling-looper", "auto-swell-delay", "harmonic-tremolo", "resonant-delay", "enhancer", "phrase-looper", "convolution-reverb", "shimmer-reverb", "feedback-generator", "pitch-feedback-delay", "grain-delay", "note-generator", "pitch-arpeggiator", "diatonic-harmonizer", "four-band-resonator", "triple-double-chorus", "dimension-chorus", "formant-filter", "sweep-delay", "filtered-delay", "modulated-delay", "ducking-delay", "reverse-delay", "step-filter", "rhythmic-slicer", "ring-mod", "rotary-speaker", "harmonic-resonator", "bit-crusher", "notch-filter", "five-band-parametric-eq", "bass-graphic-eq", "high-pass", "low-pass", "auto-swell", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor"].includes(id)) {
     for (const [key, spec] of Object.entries(schema)) {
       if (!Number.isFinite(values[key])) return false;
       const ticks = (values[key] - spec.minimum) / spec.step;
@@ -1030,6 +1059,7 @@ export const TREMOLO_BEATS = Object.freeze([
 // A bypassed Formant Filter still processes Mute. A rig without this stage
 // must restore Thru in both the editor and the worklet.
 // Resonator also processes Mute while bypassed.
+const rhythmDefaults = Object.freeze(Object.values(NUMERIC_SCHEMAS["rhythm-tap-delay"]).map(p => p.defaultValue));
 const fourBandDefaults = Object.freeze(Object.values(NUMERIC_SCHEMAS["four-band-resonator"]).map(p => p.defaultValue));
 const formantDefaults = Object.freeze(Object.values(NUMERIC_SCHEMAS["formant-filter"]).map(p => p.defaultValue));
 
@@ -1163,7 +1193,7 @@ export function multiDelaySettings(v) {
 }
 
 export function numericStageControls(parameters) {
-  const controls = { formantFilter: formantDefaults, fourBandResonator: fourBandDefaults };
+  const controls = { formantFilter: formantDefaults, fourBandResonator: fourBandDefaults, rhythmTapDelay: rhythmDefaults };
   for (const [id, key] of Object.entries(NUMERIC_KEYS)) {
     if (parameters[id]) controls[key] = Object.keys(NUMERIC_SCHEMAS[id]).map(k => parameters[id][k]);
     if (id === "diatonic-harmonizer" && parameters[id])

@@ -4165,6 +4165,10 @@ browser/native comparisons; and `make windows-cross-build` compiled all 87
 MinGW targets. Listening and physical device checks remain manual. No Line 6 or
 Z.Vex algorithm, settings, or sound parity is claimed.
 
+## Rhythm Tap Delay preset recall (UI-14d85)
+
+Chrome played stereo DI at 48 kHz in 128-frame blocks. Recall of the learned free-time scene at zero mix returned dry audio within 1e−6 after settling. The sixteenth-note base at 150 BPM restored 100 and 300 ms arrivals with a −6 dB second tap. Both channels matched the filtered reference within 1.26e−8. No silent or nonfinite blocks crossed either switch. THRU bypass had zero sample error. The wet edit averaged 0.299% over 376 callbacks and recall averaged 0.306% over 368, both peaking at 37.5% on the coarse browser clock. This short run measures processing load, not hardware latency. Native tests compared both interval modes against the standalone effect.
+
 ## Pitch Sequence preset recall (UI-14d84)
 
 At 48 kHz stereo and 128 frames, live activation passes the input through for the 256-frame pitch delay (5.33 ms), then blends into the aligned signal over 256 frames. Initial renders retain normal latency. Native tests checked each transition sample, reset, scene switching without callback allocations and standalone agreement. Chrome/WASM on Guitar-TECHS DI had finite nonzero transition blocks, exact dry bypass and zero error against delayed input on the 16-step, 175 ms, Mix 0% scene during its first step. Reported memory was 540,004 bytes.
