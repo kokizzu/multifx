@@ -7293,6 +7293,18 @@
 
     <p><a href="/web/session_project_editor.html">Open the local session editor</a></p>
     <footer>Browser prototype · Shared C++ DSP · No microphone access · No audio upload</footer>
+    <dialog class="setup-dialog" id="scene-restore" aria-labelledby="restore-title" aria-describedby="restore-hint">
+      <h2 id="restore-title" data-locale-key="scenes.restore.title">Restore all eight slots?</h2>
+      <p class="hint" id="restore-hint" data-locale-key="scenes.restore.hint">This replaces the saved library. Empty backup slots clear existing scenes.</p>
+      <table>
+        <thead><tr><th scope="col">#</th><th scope="col" data-locale-key="scenes.restore.current">Saved</th><th scope="col" data-locale-key="scenes.restore.next">Backup</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <div class="setup-dialog-actions">
+        <button type="button" class="button" id="scene-restore-cancel" data-locale-key="scenes.restore.cancel" autofocus>Cancel</button>
+        <button type="button" class="button button-primary" id="scene-restore-confirm" data-locale-key="scenes.restore.confirm">Restore all</button>
+      </div>
+    </dialog>
     <pre id="browser-test-result" data-status="not-running" hidden></pre>
   </main>
   <script type="module" src="/web/onboarding.js"></script>

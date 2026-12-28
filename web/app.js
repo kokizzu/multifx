@@ -23249,22 +23249,105 @@ effectSceneExportButton.addEventListener("click", () => {
 effectSceneImportButton.addEventListener("click", () => {
   effectSceneImportFile.click();
 });
+const restoreDialog = document.querySelector("#scene-restore");
+let pendingRestore = null;
+let backupRequest = 0;
+
+function storedSceneText() {
+  for (const key of [EFFECT_SCENE_STORAGE_KEY, ...LEGACY_EFFECT_SCENE_STORAGE_KEYS]) {
+    const value = localStorage.getItem(key);
+    if (value !== null) return value;
+  }
+  return null;
+}
+
+function closeRestore() {
+  pendingRestore = null;
+  restoreDialog.close();
+  effectSceneImportButton.focus();
+}
+
+function cancelRestore() {
+  closeRestore();
+  setLocalizedStatus(effectSceneStatus, appLocaleCatalog, "scenes.restore.cancelled");
+}
+
+function rejectRestore(error) {
+  setLocalizedStatus(effectSceneStatus, appLocaleCatalog,
+    "scene.status.importRejected", { error: error instanceof Error ? error.message : "" });
+}
+
+restoreDialog.addEventListener("cancel", event => {
+  event.preventDefault();
+  cancelRestore();
+});
+document.querySelector("#scene-restore-cancel").addEventListener("click", cancelRestore);
+document.querySelector("#scene-restore-confirm").addEventListener("click", () => {
+  if (!pendingRestore) return;
+  const { source, text } = pendingRestore;
+  closeRestore();
+  try {
+    if (storedSceneText() !== source) {
+      setLocalizedStatus(effectSceneStatus, appLocaleCatalog, "scenes.restore.stale");
+      return;
+    }
+    importEffectSceneLibrary(text);
+  } catch (error) {
+    rejectRestore(error);
+  }
+});
+
 effectSceneImportFile.addEventListener("change", async () => {
   const file = effectSceneImportFile.files?.[0];
   effectSceneImportFile.value = "";
   if (!file) return;
+  const request = ++backupRequest;
+  if (restoreDialog.open) closeRestore();
   if (file.size > MAX_EFFECT_SCENE_IMPORT_BYTES) {
     setLocalizedStatus(effectSceneStatus, appLocaleCatalog,
       "scene.status.fileTooLarge");
     return;
   }
   try {
-    importEffectSceneLibrary(await file.text());
+    const text = await file.text();
+    if (request !== backupRequest) return;
+    const backup = JSON.parse(text);
+    if (backup?.format === "multifx.scene-share")
+      throw new Error(appLocaleCatalog.get("scenes.restore.wrong"));
+    const slots = parseEffectSceneDocument(backup);
+    const source = storedSceneText();
+    let saved = emptyEffectSceneSlots();
+    if (source !== null) {
+      try {
+        saved = parseEffectSceneDocument(JSON.parse(source));
+      } catch {
+        // A damaged library must still be recoverable from a valid backup.
+        saved.fill({ name: appLocaleCatalog.get("scenes.restore.unreadable") });
+      }
+    }
+    const body = restoreDialog.querySelector("tbody");
+    body.replaceChildren();
+    const empty = appLocaleCatalog.get("scenes.restore.empty");
+    slots.forEach((slot, index) => {
+      const row = body.insertRow();
+      const number = document.createElement("th");
+      number.scope = "row";
+      number.textContent = String(index + 1);
+      row.append(number);
+      row.insertCell().textContent = saved[index]?.name ?? empty;
+      const next = row.insertCell();
+      if (!slot && saved[index]) {
+        next.className = "will-clear";
+        next.textContent = appLocaleCatalog.get("scenes.restore.clear");
+      } else {
+        next.textContent = slot?.name ?? empty;
+      }
+    });
+    pendingRestore = { source, text };
+    restoreDialog.showModal();
+    restoreDialog.scrollTop = 0;
   } catch (error) {
-    setLocalizedStatus(effectSceneStatus, appLocaleCatalog,
-      "scene.status.importRejected", {
-        error: error instanceof Error ? error.message : "",
-      });
+    if (request === backupRequest) rejectRestore(error);
   }
 });
 
@@ -65360,6 +65443,10 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     });
     try {
       effectSceneImportFile.dispatchEvent(new Event("change"));
+      for (let attempt = 0; attempt < 100 && !restoreDialog.open; attempt++)
+        await new Promise(resolve => setTimeout(resolve, 5));
+      if (!restoreDialog.open) throw new Error("Missing scene restore preview");
+      document.querySelector("#scene-restore-confirm").click();
       for (let attempt = 0; attempt < 100 &&
            !effectSceneStatus.value.startsWith("Imported 8 saved scenes.");
            attempt += 1) {
@@ -89342,7 +89429,58 @@ async function runRigShareReview() {
       throw new Error("Import failed: " + status.textContent);
     preview.click();
     review.click();
-    testResult.textContent = JSON.stringify({ slots: 8, bytes: new TextEncoder().encode(text).length });
+    const backup = JSON.parse(serializeEffectSceneLibrary());
+    backup.slots[0].name = "Crunch";
+    backup.slots[3] = backup.slots[7] = null;
+    const original = localStorage.getItem(EFFECT_SCENE_STORAGE_KEY);
+    const dialog = byId("scene-restore");
+    async function chooseBackup(source = original, data = JSON.stringify(backup)) {
+      const files = new DataTransfer();
+      files.items.add(new File([data], "backup.json"));
+      effectSceneImportFile.files = files.files;
+      effectSceneImportFile.dispatchEvent(new Event("change"));
+      const wrong = data === text;
+      for (let n = 0; n < 100 && !dialog.open; ++n) {
+        if (wrong && effectSceneStatus.textContent.includes(appLocaleCatalog.get("scenes.restore.wrong"))) break;
+        await new Promise(resolve => setTimeout(resolve, 5));
+      }
+      if (wrong && (dialog.open || !effectSceneStatus.textContent.includes(appLocaleCatalog.get("scenes.restore.wrong"))))
+        throw new Error("Share file bypassed dependency review");
+      if (source !== localStorage.getItem(EFFECT_SCENE_STORAGE_KEY))
+        throw new Error("Backup cleared slots before confirmation");
+      if (wrong) return;
+      if (!dialog.open || document.activeElement !== byId("scene-restore-cancel") ||
+          dialog.querySelectorAll(".will-clear").length !== 2 ||
+          !dialog.textContent.includes("Crunch") || dialog.scrollWidth > dialog.clientWidth)
+        throw new Error("Missing backup deletion preview or safe focus");
+    }
+    await chooseBackup(original, text);
+    await chooseBackup();
+    byId("scene-restore-cancel").click();
+    if (dialog.open || document.activeElement !== effectSceneImportButton ||
+        localStorage.getItem(EFFECT_SCENE_STORAGE_KEY) !== original)
+      throw new Error("Backup cancel lost focus or modified storage");
+    await chooseBackup();
+    localStorage.setItem(EFFECT_SCENE_STORAGE_KEY, original + " ");
+    byId("scene-restore-confirm").click();
+    if (localStorage.getItem(EFFECT_SCENE_STORAGE_KEY) !== original + " ")
+      throw new Error("Stale backup applied");
+    localStorage.setItem(EFFECT_SCENE_STORAGE_KEY, "{");
+    await chooseBackup("{");
+    if (!dialog.textContent.includes(appLocaleCatalog.get("scenes.restore.unreadable")))
+      throw new Error("Damaged slots shown as empty");
+    dialog.dispatchEvent(new Event("cancel", { cancelable: true }));
+    if (dialog.open || localStorage.getItem(EFFECT_SCENE_STORAGE_KEY) !== "{")
+      throw new Error("Dismissed restore replaced damaged library");
+    localStorage.setItem(EFFECT_SCENE_STORAGE_KEY, original);
+    await chooseBackup();
+    if (!new URLSearchParams(location.search).has("backup")) {
+      byId("scene-restore-confirm").click();
+      if (dialog.open || serializeEffectSceneLibrary() !== JSON.stringify(backup, null, 2) ||
+          JSON.stringify(JSON.parse(localStorage.getItem(EFFECT_SCENE_STORAGE_KEY))) !== JSON.stringify(backup))
+        throw new Error("Confirmed backup did not restore all eight slots");
+    }
+    testResult.textContent = JSON.stringify({ slots: 8, cleared: 2, bytes: new TextEncoder().encode(text).length });
     testResult.dataset.status = "passed";
   } catch (error) {
     testResult.dataset.status = "failed";

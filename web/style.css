@@ -23,6 +23,13 @@
   box-shadow: 0 24px 80px #0009;
 }
 .setup-dialog::backdrop { background: #070b10c9; }
+#scene-restore { padding: clamp(12px, 3vw, 24px); }
+#scene-restore table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: .9rem; }
+#scene-restore th, #scene-restore td { padding: 8px 4px; text-align: left; overflow-wrap: anywhere; border-bottom: 1px solid #354556; }
+#scene-restore th:first-child { width: 2rem; }
+#scene-restore td:last-child { color: #8fe2cb; }
+#scene-restore td.will-clear { color: #ffbd86; font-weight: 700; }
+#scene-restore button { min-height: 44px; }
 .setup-dialog h2 { margin: 0 0 14px; font-size: clamp(1.25rem, 3vw, 1.65rem); line-height: 1.2; }
 .setup-dialog p:not(.eyebrow):not(.hint) { color: #c7d1dd; line-height: 1.55; }
 .setup-dialog ol { display: grid; gap: 10px; margin: 16px 0; padding-left: 24px; color: #d9e1ec; line-height: 1.5; }

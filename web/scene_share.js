@@ -808,7 +808,7 @@ function initializeSceneShare() {
   });
 
   sceneSaveButton?.addEventListener("click", () => invalidate("Saved scenes changed; prepare a fresh preview."));
-  sceneImportFile?.addEventListener("change", () => invalidate("Saved scenes changed; prepare a fresh preview."));
+  sceneImportFile?.addEventListener("change", () => invalidate("Prepare a fresh preview before downloading."));
   window.addEventListener("storage", (event) => {
     if (storageKeys().includes(event.key) || event.key === null) {
       invalidate("Saved scenes changed in another tab; prepare a fresh preview.");
