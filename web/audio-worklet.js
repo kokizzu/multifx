@@ -6629,7 +6629,13 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         type: "rrv-edit", value: message.value[0], settings: message.value, offset: this.captureOffset,
       });
     } else if (message.type === "barber-pole-phaser" && this.ready) {
-      this.module._tf_chain_set_barber_pole_phaser(this.chain, ...message.value);
+      // The browser stores Up as 1. The WASM parameter uses the native Down flag.
+      const [rate, sync, bpm, depth, feedback, manual, q, up] = message.value;
+      this.module._tf_chain_set_barber_pole_phaser(this.chain, rate, sync, bpm, depth,
+        feedback, manual, q, up ? 0 : 1);
+      if (this.captureControl) this.port.postMessage({
+        type: "bpp-edit", value: depth, settings: message.value, offset: this.captureOffset,
+      });
     } else if (message.type === "auto-swell-delay" && this.ready) {
       this.module._tf_chain_set_auto_swell_delay(this.chain, ...message.value);
       if (this.captureControl) {

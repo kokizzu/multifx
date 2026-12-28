@@ -3793,6 +3793,13 @@ function updateBarberPolePhaser() {
     Number(c.filterQ.value), Number(c.direction.value),
   ];
   DEFAULT_PARAMETERS.barberPolePhaser = values;
+  c.rate.disabled = c.tempoSync.checked;
+  c.rate.parentElement.hidden = c.tempoSync.checked;
+  c.tempoBpm.parentElement.hidden = !c.tempoSync.checked;
+  const rate = c.tempoSync.checked ? values[2] / 60 : values[0];
+  const tempo = c.tempoSync.checked ? values[2] + " BPM · " : "";
+  document.querySelector("#bpp-status").textContent =
+    (values[7] ? "Up" : "Down") + " · " + tempo + rate.toFixed(2) + " Hz";
   c.tempoBpm.disabled = !c.tempoSync.checked;
   const show = (control, value) => {
     control.parentElement.querySelector("output").textContent = value;
@@ -6820,12 +6827,17 @@ async function runBarberPolePhaserBrowserSmokeTest(reference, captureView, captu
       box.checked = false;
       workletNode.port.postMessage({ type: "enable", index: Number(box.dataset.effect), value: false });
     }
-    updateBarberPolePhaser();
     const dry = await captureLocalGuitarForNewEffect("Barber Pole Phaser dry", reference,
       captureView, captureBuffer);
     setEnabled(true);
     const wet = await captureLocalGuitarForNewEffect("Barber Pole Phaser enabled", reference,
       captureView, captureBuffer);
+    // Compare with the native Up default before sending the first UI settings.
+    updateBarberPolePhaser();
+    const uiUp = await captureLocalGuitarForNewEffect("Barber Pole explicit Up", reference,
+      captureView, captureBuffer);
+    const upError = measureNewEffectDifference(uiUp, wet).peak;
+    if (upError > 1e-6) throw new Error("Barber Pole Up differs from engine default: " + upError);
     const enabledDifference = measureNewEffectDifference(wet, dry);
     if (enabledDifference.rms < 1e-6 || enabledDifference.peak < 1e-5) {
       throw new Error(`Enabled Barber Pole Phaser did not change prerecorded guitar output: ${JSON.stringify(enabledDifference)}.`);
@@ -6883,7 +6895,7 @@ async function runBarberPolePhaserBrowserSmokeTest(reference, captureView, captu
     return {
       result: "passed", effectId: 145, displayNumber: 146,
       effectCount: effectRows.length, category: "Modulation", defaultEnabled: false,
-      localGuitarFrames: reference.frames, enabledDifference, directionDifference,
+      localGuitarFrames: reference.frames, enabledDifference, upError, directionDifference,
       tempoDifference, resetReplayMaxError: resetDifference.peak,
       effectMemoryBytes: reportedMemory.effectMemoryBytes,
       totalChainMemoryBytes: reportedMemory.memoryBytes, addedLatencyFrames: 0,
@@ -16522,6 +16534,7 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="142"]') ? "#pbx-editor" :
     row?.querySelector('input[data-effect="143"]') ? "#elv-editor" :
     row?.querySelector('input[data-effect="144"]') ? "#rrv-editor" :
+    row?.querySelector('input[data-effect="145"]') ? "#bpp-editor" :
     row?.querySelector('input[data-effect="121"]') ? "#prm-editor" :
     row?.querySelector('input[data-effect="110"]') ? "#heel-editor" :
     row?.querySelector('input[data-effect="103"]') ? "#eq5-editor" :
@@ -17007,6 +17020,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 142) showSlicerPage(document.querySelector("#pbx-editor .editor-pages button"));
   if (effectIndex === 143) showSlicerPage(document.querySelector("#elv-editor .editor-pages button"));
   if (effectIndex === 144) showSlicerPage(document.querySelector("#rrv-editor .editor-pages button"));
+  if (effectIndex === 145) showSlicerPage(document.querySelector("#bpp-editor .editor-pages button"));
   if (effectIndex === 131) showSlicerPage(document.querySelector("#tlp-editor .editor-pages button"));
   if (effectIndex === 127) showSlicerPage(document.querySelector("#drm-editor .editor-pages button"));
   if (effectIndex === 100) showSlicerPage(document.querySelector("#cir-editor .editor-pages button"));
@@ -87087,6 +87101,68 @@ async function runRrvRigReview() {
   }
 }
 
+async function runBppRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const c = barberPolePhaserControls;
+    const box = effectsList.querySelector('[data-category="modulation"] input[data-effect="145"]');
+    if (!box || box.checked || DEFAULT_PARAMETERS.barberPolePhaser.join() !== "0.25,0,120,0.65,0.2,0.5,0.707,1")
+      throw new Error("Barber Pole Phaser defaults");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="145"]').click();
+    if (!rigEditor.contains(c.direction) || document.activeElement !== c.direction)
+      throw new Error("Missing inline Barber Pole Phaser");
+    const review = await startIsolatedRigReview(box);
+    const { live, field, enter, params } = review;
+    const fields = Object.values(c).filter(control => control.type === "range").map(field);
+    const page = name => {
+      const id = "bpp-" + name;
+      rigEditor.querySelector('[aria-controls="' + id + '"]').click();
+      const panel = document.getElementById(id);
+      if (panel.hidden || rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+          [...panel.querySelectorAll("input, select")].some(input => !input.closest("[hidden]") && (input.type === "checkbox" ? input.parentElement : input).offsetHeight < 44))
+        throw new Error("Phaser layout " + name);
+    };
+    page("sweep");
+    const status = document.querySelector("#bpp-status");
+    if (!field(c.rate).offsetWidth || field(c.tempoBpm).offsetWidth || c.direction.value !== "1")
+      throw new Error("Barber Pole free rate");
+    enter(c.rate, "1.25");
+    c.direction.value = "0";
+    c.direction.dispatchEvent(new Event("change", { bubbles: true }));
+    c.tempoSync.click();
+    if (field(c.rate).offsetWidth || !field(c.tempoBpm).offsetWidth) throw new Error("Sync visibility");
+    enter(c.tempoBpm, "90");
+    if (status.textContent !== "Down · 90 BPM · 1.50 Hz") throw new Error("Synced rate");
+    c.tempoSync.click();
+    if (status.textContent !== "Down · 1.25 Hz") throw new Error("Free rate lost");
+    c.tempoSync.click();
+    page("shape");
+    enter(c.feedback, "38"); enter(c.manual, "72"); enter(c.filterQ, "1.235");
+    page("sweep");
+    const applied = live ? waitForWorkletState("bpp-edit", 0.83) : null;
+    enter(c.depth, "83");
+    const expected = "1.25,1,90,0.83,0.38,0.72,1.235,0";
+    if (DEFAULT_PARAMETERS.barberPolePhaser.join() !== expected) throw new Error("Phaser mapping");
+    const metrics = {};
+    await checkRigRepeats(review, applied, metrics, 145, expected);
+    if (live) Object.assign(metrics, { bytes: effectMemory[145], bypass: await checkRigLiveBypass(review, 145) });
+    else if (params.has("shape")) page("shape");
+    else if (params.has("free")) c.tempoSync.click();
+    else if (params.has("up")) {
+      c.direction.value = "1";
+      c.direction.dispatchEvent(new Event("change", { bubbles: true }));
+      enter(c.tempoBpm, "300");
+    }
+    await finishRigAudioReview(review, applied, expected, 145, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -92970,6 +93046,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-bpp") {
+  void runBppRigReview();
 } else if (selftestMode === "rig-rrv") {
   void runRrvRigReview();
 } else if (selftestMode === "rig-elv") {
