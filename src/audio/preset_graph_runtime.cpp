@@ -4,6 +4,7 @@
 #include "tabletfx/effects.hpp"
 #include "tabletfx/effects/filters.hpp"
 #include "tabletfx/effects/five_band_eq.hpp"
+#include "tabletfx/effects/auto_swell.hpp"
 #include "tabletfx/effects/bit_crusher.hpp"
 #include "tabletfx/effects/harmonic_resonator.hpp"
 #include "tabletfx/effects/notch_filter.hpp"
@@ -1204,7 +1205,7 @@ struct PresetGraphRuntime::Impl final {
                     effect = std::make_unique<HighPassFilter>(sample_rate_hz, channels, hz);
                 else
                     effect = std::make_unique<LowPassFilter>(sample_rate_hz, channels, hz);
-            } else if (stage.effect_id == "noise-gate" ||
+            } else if (stage.effect_id == "auto-swell" || stage.effect_id == "noise-gate" ||
                        stage.effect_id == "pedal-compressor" || stage.effect_id == "optical-compressor" ||
                        stage.effect_id == "fet-compressor") {
                 float external;
@@ -1232,7 +1233,19 @@ struct PresetGraphRuntime::Impl final {
                     install.operator()<Compressor>(p);
                     return true;
                 };
-                if (stage.effect_id == "noise-gate") {
+                if (stage.effect_id == "auto-swell") {
+                    AutoSwellParameters p;
+                    float taper;
+                    if (!parameter_value(stage, "threshold_db", -36, -90, 0, p.threshold_db, error) ||
+                        !parameter_value(stage, "attack_ms", 250, 1, 5000, p.attack_ms, error) ||
+                        !parameter_value(stage, "release_ms", 250, 1, 5000, p.release_ms, error) ||
+                        !parameter_value(stage, "hysteresis_db", 6, 0, 36, p.hysteresis_db, error) ||
+                        !parameter_value(stage, "taper", 6, 0, 6, taper, error) ||
+                        !parameter_value(stage, "volume", 1, 0, 2, p.volume, error))
+                        return nullptr;
+                    p.taper = static_cast<AutoSwellTaper>(static_cast<unsigned>(taper));
+                    install.operator()<AutoSwell>(p);
+                } else if (stage.effect_id == "noise-gate") {
                     NoiseGateParameters p;
                     if (!parameter_value(stage, "threshold_db", -60, -100, 0, p.threshold_db, error) ||
                         !parameter_value(stage, "attenuation_db", -72, -96, 0, p.attenuation_db, error) ||

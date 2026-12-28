@@ -4593,6 +4593,11 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           if (numeric.lowPass) this.cutoffs[1] = numeric.lowPass[0];
           this.module._tf_chain_set_filters(this.chain, ...this.cutoffs);
         }
+        if (numeric.autoSwell) {
+          const detector = numeric.autoSwell.pop();
+          this.module._tf_chain_set_auto_swell(this.chain, ...numeric.autoSwell);
+          this.module._tf_chain_set_auto_swell_sidechain_source(this.chain, detector);
+        }
         if (numeric.noiseGate) {
           const detector = numeric.noiseGate.pop();
           this.module._tf_chain_set_noise_gate(this.chain, ...numeric.noiseGate);

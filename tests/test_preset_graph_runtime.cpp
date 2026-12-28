@@ -19,6 +19,7 @@
 #include "tabletfx/effects/bass_graphic_eq.hpp"
 #include "tabletfx/effects/filters.hpp"
 #include "tabletfx/effects/five_band_eq.hpp"
+#include "tabletfx/effects/auto_swell.hpp"
 #include "tabletfx/effects/bit_crusher.hpp"
 #include "tabletfx/effects/harmonic_resonator.hpp"
 #include "tabletfx/effects/notch_filter.hpp"
@@ -364,7 +365,9 @@ void check_external_right(Stage block, Compressor reference) {
         for (std::size_t i = 0; i < output.size(); ++i)
             require(std::abs(output[i] - expected[i]) < 1e-6F, "Key leaked or wrong detector");
     }
-    if (block.effect_id == "noise-gate")
+    if (block.effect_id == "auto-swell")
+        require(std::abs(output.back() - 0.0082F) < 1e-6F, "Right key opens swell at saved volume");
+    else if (block.effect_id == "noise-gate")
         require(output.back() > 0.009F, "Key opens gate on quiet left input");
     else
         require(output.back() < 0.009F, "Key compresses quiet left input");
@@ -432,6 +435,13 @@ void test_drive_presets() {
         number("cutoff_hz", 317), tabletfx::HighPassFilter(48000, 2, 317));
     check_drive_preset(stage("stage.drive", "low-pass", false, {number("cutoff_hz", 12000)}),
         number("cutoff_hz", 1357), tabletfx::LowPassFilter(48000, 2, 1357));
+    const auto swell = stage("stage.drive", "auto-swell", false, {
+        number("threshold_db", -24), number("attack_ms", 5), number("release_ms", 375),
+        number("hysteresis_db", 4.5), number("taper", 2), number("volume", 0.82), number("external_right", 0)});
+    check_drive_preset(swell, number("threshold_db", -48),
+        tabletfx::AutoSwell(48000, {-48, 5, 375, 4.5F, tabletfx::AutoSwellTaper::Log20A, 0.82F}));
+    check_external_right(swell,
+        tabletfx::AutoSwell(48000, {-24, 5, 375, 4.5F, tabletfx::AutoSwellTaper::Log20A, 0.82F}));
     const auto gate = stage("stage.drive", "noise-gate", false, {
         number("threshold_db", -60), number("attenuation_db", -96), number("hysteresis_db", 4.5),
         number("attack_ms", 0), number("hold_ms", 40), number("release_ms", 0), number("external_right", 0)});

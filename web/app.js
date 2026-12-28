@@ -13688,7 +13688,7 @@ function browserPresetEditableSnapshot(includeLiveControllers = false) {
         : key === "drive" ? [DEFAULT_PARAMETERS.drive] : DEFAULT_PARAMETERS[key];
       const settings = Object.fromEntries(Object.keys(NUMERIC_SCHEMAS[id]).map((k, i) => [k, values[i]]));
       if (id === "tremolo") settings.division_index = TREMOLO_BEATS.indexOf(values[5]);
-      if (id === "noise-gate" || id === "pedal-compressor" || id === "optical-compressor" || id === "fet-compressor")
+      if (Object.hasOwn(settings, "external_right"))
         settings.external_right = DEFAULT_PARAMETERS[key + "SidechainSource"];
       return [id, settings];
     })),
@@ -14863,6 +14863,16 @@ function commitBrowserPresetState(state) {
   }
   if (numeric.highPass) setCutoff(cutoffControls[0], numeric.highPass[0], false);
   if (numeric.lowPass) setCutoff(cutoffControls[1], numeric.lowPass[0], false);
+  if (numeric.autoSwell) {
+    autoSwellControls.forEach((input, i) => {
+      input.value = String(numeric.autoSwell[i] * (i === 5 ? 100 : 1));
+      const field = activeRigExactValueControls.get(input);
+      if (field) syncActiveRigExactValueEditor(input, field);
+    });
+    autoSwellSidechainSourceControl.value = String(numeric.autoSwell[6]);
+    updateAutoSwell(false);
+    updateAutoSwellSidechainSource(false);
+  }
   if (numeric.noiseGate) {
     noiseGateRanges.forEach((input, i) => {
       input.value = String(numeric.noiseGate[i]);
@@ -15056,9 +15066,9 @@ async function applyBrowserPresetSelection() {
       : "Preset not applied.");
     return null;
   }
-  if (preparedChannels !== 2 && ["noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor"].some(
+  if (preparedChannels !== 2 && Object.keys(NUMERIC_SCHEMAS).some(
     id => state.stageParameters[id]?.external_right === 1)) {
-    setBrowserPresetStatus("Load stereo audio before applying a gate or compressor with External right detection.");
+    setBrowserPresetStatus("Load stereo audio before applying External right detection.");
     return null;
   }
   for (let slotIndex = 0; slotIndex < state.namSlots.length; slotIndex += 1) {
@@ -30473,7 +30483,9 @@ function updateSpringReverb(event) {
   }
 }
 
-function updateAutoSwell() {
+const autoSwellControls = [autoSwellThreshold, autoSwellAttack, autoSwellRelease,
+  autoSwellHysteresis, autoSwellTaper, autoSwellVolume];
+function updateAutoSwell(post = true) {
   const values = [
     Number(autoSwellThreshold.value),
     Number(autoSwellAttack.value),
@@ -30488,19 +30500,19 @@ function updateAutoSwell() {
   autoSwellHysteresisValue.value = `${values[3].toFixed(1)} dB`;
   autoSwellVolumeValue.value = `${Math.round(values[5] * 100)}%`;
   DEFAULT_PARAMETERS.autoSwell = values;
-  if (workletNode) {
+  if (post && workletNode) {
     workletNode.port.postMessage({ type: "auto-swell", value: values });
   }
 }
 
-function updateAutoSwellSidechainSource() {
+function updateAutoSwellSidechainSource(post = true) {
   const source = Number(autoSwellSidechainSourceControl.value);
   const externalOption = autoSwellSidechainSourceControl.querySelector('option[value="1"]');
   if (externalOption) externalOption.disabled = preparedChannels !== 2;
   const selectedSource = source === 1 && preparedChannels === 2 ? 1 : 0;
   autoSwellSidechainSourceControl.value = String(selectedSource);
   DEFAULT_PARAMETERS.autoSwellSidechainSource = selectedSource;
-  if (workletNode) {
+  if (post && workletNode) {
     workletNode.port.postMessage({
       type: "auto-swell-sidechain-source",
       value: selectedSource,
@@ -32098,8 +32110,7 @@ for (const input of [springReverbDecay, springReverbPreDelay, springReverbDampin
   input.addEventListener("input", updateSpringReverb);
   input.addEventListener("change", updateSpringReverb);
 }
-for (const input of [autoSwellThreshold, autoSwellAttack, autoSwellRelease,
-  autoSwellHysteresis, autoSwellTaper, autoSwellVolume]) {
+for (const input of autoSwellControls) {
   input.addEventListener("input", updateAutoSwell);
   input.addEventListener("change", updateAutoSwell);
 }
@@ -96037,20 +96048,9 @@ async function runAutoSwellRigReview() {
     const values = () => fields.map(field => field.value).join();
     if (values() !== "-36,250,250,6,100" || autoSwellTaper.value !== "6" ||
         detector.value !== "0" || !detector.options[1].disabled) throw new Error("Auto Swell defaults changed.");
-    const live = new URLSearchParams(location.search).has("review");
-    const counts = new Int32Array(new SharedArrayBuffer(8));
-    const samples = new Float32Array(new SharedArrayBuffer(48000 * 2 * 4 * 4));
-    if (live) {
-      const response = await fetch("/testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav");
-      if (!response.ok) throw new Error("Missing stereo DI.");
-      await loadFile(new File([await response.arrayBuffer()], "swell.wav"),
-        { captureBuffer: samples.buffer, captureControl: counts.buffer });
-      await startPlayback({ beforeSourceScheduled: () => waitForBrowserSmokeCaptureReset(counts) });
-      await waitForCapture(counts, 48000);
-      if (detector.options[1].disabled) throw new Error("Stereo detector unavailable.");
-    }
-    const source = activeSource;
-    const node = workletNode;
+    const review = await startDynamicsReview(box);
+    const { live } = review;
+    if (live && detector.options[1].disabled) throw new Error("Stereo detector unavailable.");
     autoSwellThreshold.value = "-48";
     autoSwellThreshold.dispatchEvent(new Event("input", { bubbles: true }));
     autoSwellTaper.value = "2";
@@ -96066,24 +96066,16 @@ async function runAutoSwellRigReview() {
         DEFAULT_PARAMETERS.autoSwell.join() !== expected) throw new Error("Auto Swell field sync failed.");
     if (panel.scrollWidth > panel.clientWidth + 1 || [...ranges, ...fields, autoSwellTaper, detector]
         .some(control => control.offsetHeight < 44)) throw new Error("Auto Swell controls clipped or too small.");
-    let offset = null;
+    const metrics = { bytes: effectMemory[32] };
+    await checkRigRepeats(review, applied, metrics, 32, expected);
     if (live) {
-      const ack = await applied;
-      offset = ack.offset;
-      if (ack.settings.join() !== expected || offset < 2048 || offset % 256) throw new Error("WASM edit missed.");
-      await waitForCapture(counts, offset + 2048);
-      if (!source || activeSource !== source || workletNode !== node) throw new Error("Playback restarted.");
-      for (let i = offset - 2048; i < offset + 2048; i += 256) {
-        let energy = 0;
-        for (let j = i; j < i + 256; j++) energy += samples[j] ** 2;
-        if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Invalid Auto Swell block.");
-      }
-      stopButton.click();
-      activeRigEffects.querySelector('[data-bypass-effect="32"]').click();
-      if (fields.some(field => !field.hidden)) throw new Error("Bypass left fields visible.");
+      await checkDynamicsRecall(review, 32, detector, ranges, fields);
+      if (autoSwellTaper.value !== "2" || DEFAULT_PARAMETERS.autoSwell.join() !== expected)
+        throw new Error("Lost Auto Swell taper or settings");
+      metrics.bypass = await checkRigLiveBypass(review, 32);
     }
-    testResult.textContent = JSON.stringify({ expected, offset });
-    testResult.dataset.status = "passed";
+    await finishRigAudioReview(review, applied, expected, 32, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
   } catch (error) {
     testResult.dataset.status = "failed";
     testResult.textContent = error.message;
@@ -96120,6 +96112,10 @@ async function checkDynamicsRecall(review, id, detector, ranges, fields) {
       throw new Error("External right was silently changed on mono recall");
   } finally {
     preparedChannels = previousChannels;
+  }
+  if (id === 32) {
+    autoSwellTaper.value = "6";
+    autoSwellTaper.dispatchEvent(new Event("change", { bubbles: true }));
   }
   ranges[0].value = id === 5 ? "10" : "-10";
   ranges[0].dispatchEvent(new Event("input", { bubbles: true }));

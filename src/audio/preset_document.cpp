@@ -1236,6 +1236,7 @@ bool is_numeric_stage(std::string_view id) {
     return id == "transparent-overdrive" || id == "mid-focused-overdrive" ||
            id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive" ||
            id == "three-band-parametric-eq" || id == "am-ring-mod" ||
+           id == "auto-swell" ||
            id == "harmonic-resonator" ||
            id == "bit-crusher" ||
            id == "notch-filter" ||
@@ -1328,6 +1329,14 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
     if (id == "high-pass" || id == "low-pass") {
         if (count != 1U || !control("cutoff_hz", 20, 21600, 1))
             return fail(error, "invalid filter cutoff");
+        return true;
+    }
+    if (id == "auto-swell") {
+        if (count != 7U || !control("threshold_db", -90, 0, 1) ||
+            !control("attack_ms", 1, 5000, 1) || !control("release_ms", 1, 5000, 1) ||
+            !control("hysteresis_db", 0, 36, 0.5) || !control("taper", 0, 6, 1) ||
+            !control("volume", 0, 2, 0.01) || !control("external_right", 0, 1, 1))
+            return fail(error, "invalid Auto Swell settings");
         return true;
     }
     if (id == "noise-gate") {

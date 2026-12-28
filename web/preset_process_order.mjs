@@ -2,6 +2,7 @@ export const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
   "high-pass": 2,
   "low-pass": 3,
   "noise-gate": 4,
+  "auto-swell": 32,
   "mono-guitar-synth": 52,
   "am-ring-mod": 83,
   "pedal-compressor": 5,
@@ -64,6 +65,7 @@ export const NUMERIC_KEYS = Object.freeze({
   "five-band-parametric-eq": "fiveBandEq",
   "high-pass": "highPass",
   "low-pass": "lowPass",
+  "auto-swell": "autoSwell",
   "noise-gate": "noiseGate",
   "pedal-compressor": "pedalCompressor",
   "optical-compressor": "opticalCompressor",
@@ -125,6 +127,15 @@ export const NUMERIC_SCHEMAS = Object.freeze({
   },
   "high-pass": { cutoff_hz: { ...numeric(20, 21600, 80), step: 1 } },
   "low-pass": { cutoff_hz: { ...numeric(20, 21600, 12000), step: 1 } },
+  "auto-swell": {
+    threshold_db: { ...numeric(-90, 0, -36), step: 1 },
+    attack_ms: { ...numeric(1, 5000, 250), step: 1 },
+    release_ms: { ...numeric(1, 5000, 250), step: 1 },
+    hysteresis_db: { ...numeric(0, 36, 6), step: 0.5 },
+    taper: { ...numeric(0, 6, 6), step: 1 },
+    volume: { ...numeric(0, 2, 1), step: 0.01 },
+    external_right: { ...numeric(0, 1, 0), step: 1 },
+  },
   "noise-gate": {
     threshold_db: { ...numeric(-100, 0, -60), step: 1 },
     attenuation_db: { ...numeric(-96, 0, -72), step: 1 },
@@ -277,7 +288,7 @@ export function validNumericStage(id, values) {
   if (!Object.hasOwn(NUMERIC_SCHEMAS, id) || !values ||
       typeof values !== "object" || Array.isArray(values)) return false;
   const schema = NUMERIC_SCHEMAS[id];
-  if (["phaser", "tremolo", "wah", "harmonic-resonator", "bit-crusher", "notch-filter", "five-band-parametric-eq", "bass-graphic-eq", "high-pass", "low-pass", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor"].includes(id)) {
+  if (["phaser", "tremolo", "wah", "harmonic-resonator", "bit-crusher", "notch-filter", "five-band-parametric-eq", "bass-graphic-eq", "high-pass", "low-pass", "auto-swell", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor"].includes(id)) {
     for (const [key, spec] of Object.entries(schema)) {
       if (!Number.isFinite(values[key])) return false;
       const ticks = (values[key] - spec.minimum) / spec.step;

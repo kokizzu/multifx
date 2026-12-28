@@ -460,6 +460,12 @@ function dynamicsRig() {
     }).map(([key, value]) => ({ id: `band_${i + 1}_${key}`, type: "number", value }))),
   };
   five.parameters.push({ id: "solo_band", type: "number", value: 0 });
+  const swell = {
+    id: "stage.swell", effect_id: "auto-swell", effect_version: 1, enabled: true,
+    parameters: Object.entries({ threshold_db: -48, attack_ms: 125, release_ms: 375,
+      hysteresis_db: 4.5, taper: 2, volume: 0.82, external_right: 0 })
+      .map(([id, value]) => ({ id, type: "number", value })),
+  };
   const bank = {
     id: "stage.bank", effect_id: "harmonic-resonator", effect_version: 1, enabled: true,
     parameters: Object.entries({ root_frequency_hz: 713, decay_seconds: 6.25, brightness: 0.64, mix: 0.72 })
@@ -475,7 +481,7 @@ function dynamicsRig() {
     parameters: Object.entries({ frequency_hz: 713, q: 6.25, mix: 0.72 })
       .map(([id, value]) => ({ id, type: "number", value })),
   };
-  rig.stages = [cut("low-pass", 1357), cut("high-pass", 317), gate, clone(presetV3.stages[0]), wah, bass, five, notch, crusher, bank];
+  rig.stages = [cut("low-pass", 1357), cut("high-pass", 317), gate, clone(presetV3.stages[0]), wah, bass, five, notch, crusher, bank, swell];
   rig.scenes[0].overrides = [{ stage_id: gate.id, enabled: true,
     parameters: [{ id: "external_right", type: "number", value: 1 }] },
     { stage_id: wah.id, enabled: true, parameters: [{ id: "position", type: "number", value: 0.21 }] },
@@ -483,7 +489,8 @@ function dynamicsRig() {
     { stage_id: five.id, enabled: true, parameters: [{ id: "solo_band", type: "number", value: 3 }] },
     { stage_id: notch.id, enabled: true, parameters: [{ id: "mix", type: "number", value: 0 }] },
     { stage_id: crusher.id, enabled: true, parameters: [{ id: "bit_depth", type: "number", value: 16 }] },
-    { stage_id: bank.id, enabled: true, parameters: [{ id: "root_frequency_hz", type: "number", value: 110 }] }];
+    { stage_id: bank.id, enabled: true, parameters: [{ id: "root_frequency_hz", type: "number", value: 110 }] },
+    { stage_id: swell.id, enabled: true, parameters: [{ id: "external_right", type: "number", value: 1 }] }];
   return rig;
 }
 
@@ -635,6 +642,9 @@ async function run() {
     assert(gateShare.stages[9].parameters.find(p => p.id === "root_frequency_hz").value === 713 &&
       gateShare.stages[9].parameters.find(p => p.id === "decay_seconds").value === 6.25 &&
       gateShare.scenes[0].overrides[6].parameters[0].value === 110, "Lost resonator settings or scene");
+    assert(gateShare.stages[10].parameters.find(p => p.id === "taper").value === 2 &&
+      gateShare.stages[10].parameters.find(p => p.id === "volume").value === 0.82 &&
+      gateShare.scenes[0].overrides[7].parameters[0].value === 1, "Lost swell settings or detector scene");
     [dynamics.stages[2], dynamics.stages[3]] = [dynamics.stages[3], dynamics.stages[2]];
     let invalidOrder = false;
     try { buildPortablePresetShare(dynamics); } catch { invalidOrder = true; }

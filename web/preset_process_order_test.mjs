@@ -6,6 +6,17 @@ import {
   canApplyPresetProcessOrder,
 } from "./preset_process_order.mjs";
 
+test("Auto Swell preserves taper, detector and half-dB hysteresis", () => {
+  const id = "auto-swell";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 32);
+  const defaults = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS[id]).map(([k, v]) => [k, v.defaultValue]));
+  assert.deepEqual(Object.values(defaults), [-36, 250, 250, 6, 6, 1, 0]);
+  assert.ok(validNumericStage(id, { ...defaults, hysteresis_db: 4.5, taper: 2, volume: 0.82, external_right: 1 }));
+  for (const edit of [{ threshold_db: -91 }, { attack_ms: 0 }, { release_ms: 5001 },
+      { hysteresis_db: 4.4 }, { taper: 7 }, { taper: 2.5 }, { volume: 2.01 }, { external_right: 0.5 }])
+    assert.ok(!validNumericStage(id, { ...defaults, ...edit }));
+});
+
 test("harmonic resonator saves root, ring time, brightness and wet mix", () => {
   const id = "harmonic-resonator";
   assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 44);
