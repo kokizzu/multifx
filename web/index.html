@@ -1526,15 +1526,20 @@
         </div>
         <p class="hint">The linked input peak triggers one deterministic filtered-noise burst. It rearms after 12 ms below 35% of the trigger threshold. The trigger and synthesized sound are project-authored and do not reproduce Zoom Bomber patterns or sound. The processor adds no fixed input-path delay.</p>
       </div>
-      <div class="effect-parameter-group" aria-label="Twelve-String Doubler project-authored controls">
-        <h3>Twelve-String Doubler · project-authored</h3>
+      <div id="tsd-editor" class="effect-parameter-group" aria-label="Twelve-String Doubler project-authored controls">
+        <h3>Twelve-String Doubler</h3>
+        <p id="tsd-status" role="status">Dry only · Raise Partner voice</p>
         <div class="gain-controls">
-          <label class="mix-control" for="twelve-string-doubler-wet-percent"><span>Partner voice · project range 0–50%</span><output for="twelve-string-doubler-wet-percent">0%</output><input id="twelve-string-doubler-wet-percent" type="range" min="0" max="50" step="1" value="0"></label>
-          <label class="mix-control" for="twelve-string-doubler-delay-ms"><span>Delay · project range 6–20 ms</span><output for="twelve-string-doubler-delay-ms">12.0 ms</output><input id="twelve-string-doubler-delay-ms" type="range" min="6" max="20" step="0.1" value="12"></label>
-          <label class="mix-control" for="twelve-string-doubler-detune-depth-ms"><span>Modulation depth · project range 0–2 ms</span><output for="twelve-string-doubler-detune-depth-ms">0.50 ms</output><input id="twelve-string-doubler-detune-depth-ms" type="range" min="0" max="2" step="0.01" value="0.5"></label>
-          <label class="mix-control" for="twelve-string-doubler-rate-hz"><span>Modulation rate · project range 0.05–2 Hz</span><output for="twelve-string-doubler-rate-hz">0.40 Hz</output><input id="twelve-string-doubler-rate-hz" type="range" min="0.05" max="2" step="0.01" value="0.4"></label>
+          <label class="mix-control" for="twelve-string-doubler-wet-percent"><span>Partner voice</span><output for="twelve-string-doubler-wet-percent">0%</output><input id="twelve-string-doubler-wet-percent" type="range" min="0" max="50" step="1" value="0"></label>
+          <label class="mix-control" for="twelve-string-doubler-delay-ms"><span>Delay</span><output for="twelve-string-doubler-delay-ms">12.0 ms</output><input id="twelve-string-doubler-delay-ms" type="range" min="6" max="20" step="0.1" value="12"></label>
+          <label class="mix-control" for="twelve-string-doubler-detune-depth-ms"><span>Modulation depth</span><output for="twelve-string-doubler-detune-depth-ms">0.50 ms</output><input id="twelve-string-doubler-detune-depth-ms" type="range" min="0" max="2" step="0.01" value="0.5"></label>
+          <label class="mix-control" for="twelve-string-doubler-rate-hz"><span>Modulation rate</span><output for="twelve-string-doubler-rate-hz">0.40 Hz</output><input id="twelve-string-doubler-rate-hz" type="range" min="0.05" max="2" step="0.01" value="0.4"></label>
         </div>
-        <p class="hint" data-twelve-string-doubler-note>Line 6 lists a 12 String effect for Helix Stadium but does not publish its model-specific controls, numeric ranges, defaults, DSP cost, or latency in the checked live documentation. This project-authored effect adds a short, modulated unison-like delay voice; it is not a note-aware 12-string emulator and does not create octave strings. No Line 6 DSP or sound parity is claimed. <a href="https://line6.com/helix-stadium-models/" target="_blank" rel="noreferrer">Helix Stadium model list</a>.</p>
+        <p class="hint">Adds a delayed unison voice without octave strings.</p>
+        <details><summary>Ranges and model notes</summary>
+          <p class="hint">Partner voice 0–50%, delay 6–20 ms, depth 0–2 ms, rate 0.05–2 Hz.</p>
+          <p class="hint" data-twelve-string-doubler-note>Line 6 lists a 12 String effect for Helix Stadium but does not publish its model-specific controls, numeric ranges, defaults, DSP cost, or latency in the checked live documentation. This project-authored effect adds a short, modulated unison-like delay voice; it is not a note-aware 12-string emulator and does not create octave strings. No Line 6 DSP or sound parity is claimed. <a href="https://line6.com/helix-stadium-models/" target="_blank" rel="noreferrer">Helix Stadium model list</a>.</p>
+        </details>
       </div>
       <div class="effect-parameter-group" aria-label="Audio-Driven Synth Filter project-authored controls">
         <h3>Audio-Driven Synth Filter · project-authored</h3>

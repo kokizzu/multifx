@@ -16538,6 +16538,7 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="146"]') ? "#csh-editor" :
     row?.querySelector('input[data-effect="147"]') ? "#pbd-editor" :
     row?.querySelector('input[data-effect="148"]') ? "#fbk-editor" :
+    row?.querySelector('input[data-effect="152"]') ? "#tsd-editor" :
     row?.querySelector('input[data-effect="149"]') ? "#shv-editor" :
     row?.querySelector('input[data-effect="121"]') ? "#prm-editor" :
     row?.querySelector('input[data-effect="110"]') ? "#heel-editor" :
@@ -25808,6 +25809,10 @@ function updateTwelveStringDoubler() {
     `${values[2].toFixed(2)} ms`;
   twelveStringDoublerControls[3].parentElement.querySelector("output").value =
     `${values[3].toFixed(2)} Hz`;
+  const [wet, delay, depth, rate] = values;
+  document.querySelector("#tsd-status").textContent = wet === 0 ? "Dry only · Raise Partner voice" :
+    depth === 0 ? "Fixed delay · Raise depth to hear rate changes" :
+    Math.round(wet * 100) + "% partner · " + delay.toFixed(1) + " ms · " + rate.toFixed(2) + " Hz";
   workletNode?.port.postMessage({ type: "twelve-string-doubler", value: values });
 }
 
@@ -42014,7 +42019,7 @@ async function runTwelveStringDoublerBrowserSmokeTest(reference, captureView, ca
         row.querySelector(".effect-number")?.textContent.trim() !== "153" ||
         row.querySelector(".effect-category-tag")?.textContent.trim() !== "Pitch" ||
         twelveStringDoublerControls.length !== 4 || previousEffectState[effectIndex] ||
-        effectMemory[effectIndex] !== 0 ||
+        !(effectMemory[effectIndex] > 0) ||
         previousParameters.join(",") !== "0,12,0.5,0.4" ||
         !note.includes("not a note-aware 12-string emulator") ||
         !note.includes("No Line 6 DSP or sound parity")) {
@@ -42055,30 +42060,9 @@ async function runTwelveStringDoublerBrowserSmokeTest(reference, captureView, ca
       await waitForWorkletBarrier(
         workletNode.port, `twelve-string-config-${++barrierSequence}`,
       );
-      workletNode.port.postMessage({ type: "reset" });
-      workletNode.port.postMessage({ type: "capture-reset" });
-      await waitForWorkletBarrier(
-        workletNode.port, `twelve-string-reset-${barrierSequence}`,
+      return captureLocalGuitarForNewEffect(
+        "Twelve-String Doubler", reference, captureView, captureBuffer,
       );
-      Atomics.store(captureView, 0, 0);
-      Atomics.store(captureView, 1, 0);
-      playbackOffset = 0;
-      playButton.click();
-      await Promise.race([
-        playTask,
-        new Promise((_, reject) => setTimeout(
-          () => reject(new Error("Timed out starting local guitar Play for Twelve-String Doubler.")),
-          5000,
-        )),
-      ]);
-      await waitForCapture(captureView, reference.samples.length);
-      stopSource(false);
-      const output = new Float32Array(captureBuffer).slice();
-      if (output.length !== reference.samples.length ||
-          output.some((sample) => !Number.isFinite(sample))) {
-        throw new Error("Twelve-String Doubler Play capture has invalid length or non-finite audio.");
-      }
-      return output;
     };
     const measureRms = (samples) => {
       let squares = 0;
@@ -42116,7 +42100,7 @@ async function runTwelveStringDoublerBrowserSmokeTest(reference, captureView, ca
     });
     if (measureRms(dry) <= 1e-6 || measureRms(wet) <= 1e-6 ||
         differenceRms <= 1e-5 || activeMemoryBytes < 8192 ||
-        activeMemoryBytes > 12288 ||
+        activeMemoryBytes > 12288 || activeMemoryBytes !== effectMemory[effectIndex] ||
         DEFAULT_PARAMETERS.twelveStringDoubler.join(",") !== "0.35,12,1.5,0.7") {
       throw new Error(`Twelve-String Doubler Play, parameter update, or memory check failed (difference RMS=${differenceRms}, active memory=${activeMemoryBytes} B).`);
     }
@@ -87421,6 +87405,54 @@ async function runShvRigReview() {
   }
 }
 
+async function runTsdRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="pitch"] input[data-effect="152"]');
+    if (!box || box.checked || DEFAULT_PARAMETERS.twelveStringDoubler.join() !== "0,12,0.5,0.4")
+      throw new Error("Doubler defaults");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="152"]').click();
+    const [wet, delay, depth, rate] = twelveStringDoublerControls;
+    if (!rigEditor.contains(wet) || document.activeElement !== wet)
+      throw new Error("Missing inline Doubler");
+    const review = await startIsolatedRigReview(box);
+    const { live, field, enter, params } = review;
+    const fields = twelveStringDoublerControls.map(field);
+    const status = document.querySelector("#tsd-status");
+    if (!status.textContent.includes("Dry only") || rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+        fields.some(input => input.offsetHeight < 44 || !input.getAttribute("aria-label")))
+      throw new Error("Doubler layout or dry hint");
+    if (live) {
+      await waitForCapture(review.inputCounts, 48000);
+      await waitForCapture(review.counts, 48000);
+      for (let i = 8192; i < 48000; i++)
+        if (review.samples[i] !== review.dry[i]) throw new Error("Default changed dry signal");
+    }
+    enter(delay, "14.5");
+    enter(depth, "0");
+    enter(wet, "35");
+    if (!status.textContent.includes("Fixed delay")) throw new Error("Depth zero needs rate hint");
+    enter(rate, "0.75");
+    const applied = live ? waitForWorkletState("tsd-edit", 1.25) : null;
+    enter(depth, "1.25");
+    const expected = "0.35,14.5,1.25,0.75";
+    if (DEFAULT_PARAMETERS.twelveStringDoubler.join() !== expected ||
+        status.textContent !== "35% partner · 14.5 ms · 0.75 Hz") throw new Error("Doubler mapping");
+    const metrics = {};
+    await checkRigRepeats(review, applied, metrics, 152, expected);
+    if (live) metrics.bypassError = await checkRigLiveBypass(review, 152);
+    else if (params.has("fixed")) enter(depth, "0");
+    else if (params.has("dry")) enter(wet, "0");
+    await finishRigAudioReview(review, applied, expected, 152, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -93304,6 +93336,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-tsd") {
+  void runTsdRigReview();
 } else if (selftestMode === "rig-shv") {
   void runShvRigReview();
 } else if (selftestMode === "rig-fbk") {

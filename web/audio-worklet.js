@@ -6867,6 +6867,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.configureMiceDistortion(message.value);
     } else if (message.type === "twelve-string-doubler" && this.ready) {
       this.configureTwelveStringDoubler(message.value);
+      if (this.captureControl) this.port.postMessage({
+        type: "tsd-edit", value: message.value[2], settings: message.value, offset: this.captureOffset,
+      });
     } else if (message.type === "audio-driven-synth" && this.ready) {
       this.configureAudioDrivenSynth(message.value);
     } else if (message.type === "tone-master-tube-bias-tremolo" && this.ready) {
