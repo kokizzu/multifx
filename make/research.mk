@@ -1879,6 +1879,20 @@ verify-poly-pitch-preset-checkpoint:
 test-poly-pitch-preset-checkpoint:
 	$(PYTHON) scripts/record_poly_pitch_preset_checkpoint.py test
 
+# Browser Mono Guitar Synth v3 Save rig and portable state checkpoint.
+.PHONY: plan-monosynth-save-rig-checkpoint apply-monosynth-save-rig-checkpoint verify-monosynth-save-rig-checkpoint test-monosynth-save-rig-checkpoint
+plan-monosynth-save-rig-checkpoint:
+	$(PYTHON) scripts/record_monosynth_save_rig_checkpoint.py plan
+
+apply-monosynth-save-rig-checkpoint:
+	$(PYTHON) scripts/record_monosynth_save_rig_checkpoint.py apply
+
+verify-monosynth-save-rig-checkpoint:
+	$(PYTHON) scripts/record_monosynth_save_rig_checkpoint.py verify
+
+test-monosynth-save-rig-checkpoint:
+	$(PYTHON) scripts/record_monosynth_save_rig_checkpoint.py test
+
 # Project-authored Bass Attack Softener offline CLI checkpoint.
 .PHONY: plan-bass-attack-softener-cli-checkpoint apply-bass-attack-softener-cli-checkpoint verify-bass-attack-softener-cli-checkpoint test-bass-attack-softener-cli-checkpoint
 plan-bass-attack-softener-cli-checkpoint:

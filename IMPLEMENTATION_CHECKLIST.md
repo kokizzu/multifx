@@ -31,6 +31,15 @@ Project-wide completion remains open until documented high-priority gaps are eit
 - [x] Visually review the normal selected-block flow at 320×780, 800×650, and 1280×800. The mode, expression target, position, Mix/level page, block actions, and effect-change controls remain visible and usable without horizontal overflow; all review images were marked `-revied` and removed from temporary storage.
 - [ ] Continue the UI-14d preset/scene review with the next catalogue-order effect; keep the UI-14d parent open. Human listening, physical hardware, and sustained device timing remain manual.
 
+## Browser Mono Guitar Synth v3 Save rig review — UI-14d88 (2026-12-29)
+
+- [x] Keep old 30-value Mono Guitar Synth Worklet messages compatible by padding the published v3 defaults, and accept the current 44-value state without changing effect ID 52 or its Synth category membership. Browser FM remains a single-note tracked-guitar path; operator count does not add chord tracking.
+- [x] Pass `make -s web-js-check web-test-rig-monosynth` with the default voice and `SYNTH_VOICE=fm-four-operator make -s web-test-rig-monosynth` with Four-op FM. Verify all 40 range controls, the 14 FM labels and minimum control heights, exact routing/index/ratio/level/feedback state in portable capture/share/restore, and the live 44-value Worklet settings. `make -s web-test-rig-capture` also passes the Save current rig flow and reports 79 supported types of 168.
+- [x] Visually review the tested editor at 320×780, 800×900 and 1280×900 with `web-test-rig-monosynth-review`. Phone controls stack and scroll vertically; tablet and desktop use two and three columns. The exact-value fields stay next to their sliders, the mono/no-chord-tracking qualification is visible, and there is no horizontal overflow. Screenshots were marked `-revied` and removed; none is tracked.
+- [x] Browser stage state reports 1,022,628 B. This browser state-adapter and test change adds no DSP algorithm, process allocation, endpoint conversion, or fixed latency. Existing native FM callback measurements and the 21.33 ms note-analysis span remain in the ASD.4OP section above; the short browser callback percentages are not device estimates.
+- [x] `make -s test-ui-review-artifact`, documentation and research checks, JSON parse, and `git diff --check` pass. Implementation `851d5bde0130d6ece4d9b24ee0f7ae02e27d64d4` is pushed and verified on upstream `main` at zero ahead/behind.
+- [ ] Continue UI-14d with the next supported catalogue-order Save rig effect after Mono Guitar Synth. Keep the parent open. Human listening, physical processor/firmware comparison, and sustained Android/Linux/Windows device timing remain manual.
+
 ## Browser preset navigation into import/edit — UI-14d1 (2026-12-26)
 
 - [x] Point the Presets workspace navigation at the first versioned preset import/edit section. Keep the local library later in the same workflow; do not change preset state or audio behavior.
