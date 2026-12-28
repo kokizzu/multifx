@@ -1086,6 +1086,49 @@
         <label class="effect-row" data-category="special" data-effect-descriptor="pick-burst"><input type="checkbox" data-effect="167"><span class="effect-number">168</span><span class="effect-name">Pick Burst · project-authored triggered noise burst</span><span class="effect-default">−24 dBFS trigger · 260 ms decay · 35% power · 20% mix · disabled by default</span><span class="effect-category-tag">Special</span></label>
       </div>
       <p id="effects-empty" class="effects-empty" data-locale-key="rig.catalog.empty" hidden>No matching blocks. Clear filters to show all effects.</p>
+      <details id="pitch-tuner-tools" class="rig-advanced-settings">
+        <summary><span data-locale-key="rig.tools.pitchTuner">Tuner and pre-pedal pitch</span>
+          <span id="tuner-muted-note" data-locale-key="rig.tools.muted" hidden>Output muted</span>
+          <span id="pitch-active-note" data-locale-key="rig.tools.pitchActive" hidden>Pitch active</span>
+        </summary>
+      <div class="gain-controls tuner-controls" aria-label="Chromatic tuner">
+        <label class="mix-control" for="tuner-reference-hz">
+          <span>Tuning reference (A4)</span><output id="tuner-reference-value" for="tuner-reference-hz">440.0 Hz</output>
+          <input id="tuner-reference-hz" type="range" min="400" max="480" step="0.5" value="440">
+        </label>
+        <label class="mix-control tuner-mute-control" for="tuner-mute-output">
+          <span>Mute output while tuning</span>
+          <input id="tuner-mute-output" type="checkbox">
+        </label>
+        <output id="tuner-reading" class="tuner-reading" aria-live="polite">Play guitar audio to detect a note.</output>
+      </div>
+      <div class="gain-controls" aria-label="Pre-pedal pitch stage">
+        <label class="mix-control" for="pre-pedal-pitch-mode">
+          <span>Pre-pedal pitch mode</span>
+          <select id="pre-pedal-pitch-mode"><option value="0" selected>Off</option><option value="1">Transpose</option><option value="2">Octaver</option></select>
+        </label>
+        <label class="mix-control" for="pre-pedal-pitch-semitones">
+          <span>Transpose · −24…+24 semitones</span><output id="pre-pedal-pitch-semitones-value" for="pre-pedal-pitch-semitones">0 st</output>
+          <input id="pre-pedal-pitch-semitones" type="range" min="-24" max="24" step="1" value="0">
+        </label>
+        <label class="mix-control" for="pre-pedal-pitch-dry">
+          <span>Octaver dry</span><output id="pre-pedal-pitch-dry-value" for="pre-pedal-pitch-dry">100%</output>
+          <input id="pre-pedal-pitch-dry" type="range" min="0" max="100" step="1" value="100">
+        </label>
+        <label class="mix-control" for="pre-pedal-pitch-down">
+          <span>Octave down</span><output id="pre-pedal-pitch-down-value" for="pre-pedal-pitch-down">50%</output>
+          <input id="pre-pedal-pitch-down" type="range" min="0" max="100" step="1" value="50">
+        </label>
+        <label class="mix-control" for="pre-pedal-pitch-up">
+          <span>Octave up</span><output id="pre-pedal-pitch-up-value" for="pre-pedal-pitch-up">0%</output>
+          <input id="pre-pedal-pitch-up" type="range" min="0" max="100" step="1" value="0">
+        </label>
+      </div>
+      <p class="help-text">This separate mono stage runs immediately after the Noise Gate and before the remaining effect slots; it is not a picker row. Active stereo input is folded to mono and returned dual-mono. Off is bit-exact passthrough. Eco processing reports 128 samples of shifter latency at 48 kHz; switching warms on dry audio and crossfades without muting the signal.</p>
+      </details>
+      <details id="standalone-editors" class="rig-advanced-settings">
+        <summary data-locale-key="rig.tools.editors">All effect controls</summary>
+        <p class="hint" data-locale-key="rig.tools.editorsHint">For one effect, select its block in Current rig. Its controls return here when you close the editor.</p>
       <section id="poly-pitch-editor" class="effect-parameter-group paged-editor" aria-label="Poly Pitch controls">
         <h3>Poly Pitch</h3>
         <div class="editor-pages" role="group" aria-label="Pitch parameters">
@@ -3260,29 +3303,6 @@
         </div>
         <p id="noise-gate-sidechain-note" class="hint" data-locale-key="rig.gate.help">Play stereo to enable L in / R key. In this mode the right channel gates the left, which feeds both outputs.</p>
       </section>
-      <div class="gain-controls" aria-label="Pre-pedal pitch stage">
-        <label class="mix-control" for="pre-pedal-pitch-mode">
-          <span>Pre-pedal pitch mode</span>
-          <select id="pre-pedal-pitch-mode"><option value="0" selected>Off</option><option value="1">Transpose</option><option value="2">Octaver</option></select>
-        </label>
-        <label class="mix-control" for="pre-pedal-pitch-semitones">
-          <span>Transpose · −24…+24 semitones</span><output id="pre-pedal-pitch-semitones-value" for="pre-pedal-pitch-semitones">0 st</output>
-          <input id="pre-pedal-pitch-semitones" type="range" min="-24" max="24" step="1" value="0">
-        </label>
-        <label class="mix-control" for="pre-pedal-pitch-dry">
-          <span>Octaver dry</span><output id="pre-pedal-pitch-dry-value" for="pre-pedal-pitch-dry">100%</output>
-          <input id="pre-pedal-pitch-dry" type="range" min="0" max="100" step="1" value="100">
-        </label>
-        <label class="mix-control" for="pre-pedal-pitch-down">
-          <span>Octave down</span><output id="pre-pedal-pitch-down-value" for="pre-pedal-pitch-down">50%</output>
-          <input id="pre-pedal-pitch-down" type="range" min="0" max="100" step="1" value="50">
-        </label>
-        <label class="mix-control" for="pre-pedal-pitch-up">
-          <span>Octave up</span><output id="pre-pedal-pitch-up-value" for="pre-pedal-pitch-up">0%</output>
-          <input id="pre-pedal-pitch-up" type="range" min="0" max="100" step="1" value="0">
-        </label>
-      </div>
-      <p class="help-text">This separate mono stage runs immediately after the Noise Gate and before the remaining effect slots; it is not a picker row. Active stereo input is folded to mono and returned dual-mono. Off is bit-exact passthrough. Eco processing reports 128 samples of shifter latency at 48 kHz; switching warms on dry audio and crossfades without muting the signal.</p>
       <section class="effect-parameter-group" aria-labelledby="fast-gate-title">
         <h3 id="fast-gate-title">Fast Hard Gate</h3>
       <div class="gain-controls">
@@ -4286,17 +4306,6 @@
           <p>Record replaces the selected lane. Finish early or let the loop play at its limit. Freeze protects against recording and overdubbing. Clear erases the selected loop.</p>
           <p class="hint">Two-Lane Glooper-Inspired Looper is a project-authored design. Fender's Tone Master Pro firmware v1.4.71 announcement says Glooper can use multiple loops at different speeds, adjust, pitch-shift, freeze, and reverse; Fender does not publish its lane count, controls, numeric ranges, defaults, loop limits, algorithm, or DSP. This implementation chooses two independent lanes, up to two seconds per lane, playback rate 0.25–4×, and a shared ±12-semitone shift on the summed loop return. Zero semitones preserves the immediate loop path. Active pitch shift adds 128 samples (2.67 ms at 48 kHz) to the wet loop return; the live dry guitar remains immediate. Playback rate still changes pitch and duration. These are project choices, not Fender settings or parity claims.</p>
         </details>
-      </div>
-      <div class="gain-controls tuner-controls" aria-label="Chromatic tuner">
-        <label class="mix-control" for="tuner-reference-hz">
-          <span>Tuning reference (A4)</span><output id="tuner-reference-value" for="tuner-reference-hz">440.0 Hz</output>
-          <input id="tuner-reference-hz" type="range" min="400" max="480" step="0.5" value="440">
-        </label>
-        <label class="mix-control tuner-mute-control" for="tuner-mute-output">
-          <span>Mute output while tuning</span>
-          <input id="tuner-mute-output" type="checkbox">
-        </label>
-        <output id="tuner-reading" class="tuner-reading" aria-live="polite">Play guitar audio to detect a note.</output>
       </div>
       <section id="tremolo-editor" class="effect-parameter-group paged-editor" aria-labelledby="tremolo-title">
         <h3 id="tremolo-title">Tremolo</h3>
@@ -7297,7 +7306,7 @@
           <p class="hint">BBD Classic preserves the existing project coloration. BBD Mod applies a gentler project-authored saturation curve to the feedback path; this is a qualitative interpretation of HeadRush Prime v5.1’s Mode description and does not reproduce its DSP, bypass level matching, or feedback mapping. Both modes reuse the existing delay buffer and preserve the dry path. <a href="https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf" target="_blank" rel="noreferrer">HeadRush Prime v5.2.0 notes</a>.</p>
         </details>
       </section>
-      <p class="hint">Effect order is fixed for this test build. Gain changes ramp over 10 ms; processor state and memory are prepared before playback.</p>
+      </details>
     </section>
 
     <section class="panel metrics-panel" aria-labelledby="metrics-title">

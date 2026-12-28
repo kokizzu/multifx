@@ -18011,7 +18011,7 @@ activeRigEffects?.addEventListener("click", (event) => {
     updateEffectBrowser();
   }
   for (let parent = focusTarget?.parentElement; parent; parent = parent.parentElement) {
-    if (parent instanceof HTMLDetailsElement) parent.open = true;
+    if (parent instanceof HTMLDetailsElement && parent.id !== "standalone-editors") parent.open = true;
   }
   const panel = parameterControl?.closest(".effect-parameter-group");
   if (panel) {
@@ -25134,6 +25134,7 @@ function updateNoiseGate() {
 }
 
 function updatePrePedalPitch(requestId = null) {
+  document.getElementById("pitch-active-note").hidden = prePedalPitchMode.value === "0";
   const values = [
     Number(prePedalPitchMode.value),
     Number(prePedalPitchSemitones.value),
@@ -32326,6 +32327,7 @@ setInterval(() => {
 }, 500);
 
 function updateTunerSettings() {
+  document.getElementById("tuner-muted-note").hidden = !tunerMuteOutput.checked;
   const referenceHz = Number(tunerReference.value);
   tunerReferenceValue.value = `${referenceHz.toFixed(1)} Hz`;
   if (workletNode) {
@@ -93984,6 +93986,35 @@ async function runCatalogPresetReview() {
     const filter = document.getElementById("catalog-preset-only");
     const reset = document.getElementById("catalog-reset");
     const visible = () => rigChangeEffectRows().filter(item => !item.row.hidden).map(item => item.index);
+    const editors = document.getElementById("standalone-editors");
+    const tools = document.getElementById("pitch-tuner-tools");
+    const pitch = document.getElementById("poly-pitch-editor");
+    if (!editors || editors.open || pitch.checkVisibility() || !tools || tools.open)
+      throw new Error("Unrelated editors visible beneath catalog " +
+        [editors?.open, pitch.checkVisibility(), tools?.open]);
+    for (const [group, control] of [[editors, pitch], [tools, tunerReference]]) {
+      const summary = group.querySelector("summary");
+      summary.click();
+      if (!control.checkVisibility() || !control.offsetWidth || summary.offsetHeight < 44 ||
+          group.scrollWidth > group.clientWidth + 1)
+        throw new Error("Cannot reach controls in " + group.id);
+      summary.click();
+    }
+    tools.open = true;
+    if ([tunerReference, prePedalPitchMode, tunerMuteOutput.closest("label")].some(c => c.offsetHeight < 44))
+      throw new Error("Tuner and pitch touch targets too small");
+    tunerMuteOutput.click();
+    prePedalPitchMode.value = "1";
+    prePedalPitchMode.dispatchEvent(new Event("change", { bubbles: true }));
+    tools.open = false;
+    const muted = document.getElementById("tuner-muted-note");
+    const shifted = document.getElementById("pitch-active-note");
+    if (!muted.checkVisibility() || !shifted.checkVisibility() || tunerReference.checkVisibility())
+      throw new Error("Collapsed tools lost active state warnings");
+    tunerMuteOutput.click();
+    prePedalPitchMode.value = "0";
+    prePedalPitchMode.dispatchEvent(new Event("change", { bubbles: true }));
+    if (!muted.hidden || !shifted.hidden) throw new Error("Stale tuner or pitch warning");
     const initial = visible();
     const snapshot = () => JSON.stringify([rigSignalOrder, enabledEffects(), DEFAULT_PARAMETERS]);
     const before = snapshot();
@@ -94017,6 +94048,7 @@ async function runCatalogPresetReview() {
     if (snapshot() !== before || panel.scrollWidth > panel.clientWidth + 1 ||
         filter.closest("label").offsetHeight < 44 || reset.offsetHeight < 44)
       throw new Error("Filtering changed the rig or failed layout");
+    if (new URLSearchParams(location.search).has("tools")) tools.open = true;
     testResult.textContent = JSON.stringify({ total: initial.length, supported: supported.length });
     testResult.dataset.status = "passed";
   } catch (error) {
@@ -94051,7 +94083,8 @@ async function runInlineRigReview() {
       const next = panel?.nextSibling;
       if (!enabled) check(id).click();
       block(id).click();
-      if (!panel || panel.parentElement !== rigEditor || !panel.contains(document.activeElement) ||
+      if (document.getElementById("standalone-editors").open ||
+          !panel || panel.parentElement !== rigEditor || !panel.contains(document.activeElement) ||
           rigEditor.scrollWidth > rigEditor.clientWidth + 1) {
         throw new Error("Inline panel, focus or width failed for " + id);
       }
