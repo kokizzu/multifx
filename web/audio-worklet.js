@@ -6585,6 +6585,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       });
     } else if (message.type === "heliosphere-delay" && this.ready) {
       this.module._tf_chain_set_heliosphere_delay(this.chain, ...message.value);
+      if (this.captureControl) this.port.postMessage({
+        type: "hsp-edit", value: message.value[4], settings: message.value, offset: this.captureOffset,
+      });
     } else if (message.type === "dynamic-bloom" && this.ready) {
       this.module._tf_chain_set_dynamic_bloom(this.chain, ...message.value);
     } else if (message.type === "crystal-echoes" && this.ready) {

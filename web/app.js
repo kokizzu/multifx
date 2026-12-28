@@ -3217,6 +3217,11 @@ function updateHeliosphereDelay() {
   c.time.disabled = timeMode === 1;
   c.tempo.disabled = timeMode === 0;
   c.division.disabled = timeMode === 0;
+  for (const control of [c.time, c.tempo]) {
+    const field = activeRigExactValueControls.get(control);
+    if (field) field.disabled = control.disabled;
+  }
+  document.querySelector("#hsp-status span").textContent = c.trails.checked ? "Trails on" : "Trails off";
   DEFAULT_PARAMETERS.heliosphereDelay = values;
   const show = (control, value) => {
     const output = control.parentElement.querySelector("output");
@@ -4455,9 +4460,9 @@ async function runHeliosphereDelayBrowserSmokeTest(
     workletNode.port, `heliosphere-delay-${++barrierSequence}`,
   );
   const capture = async (bypassAtFrame = null) => {
-    await waitForHeliosphereWorklet();
+    await stopBrowserSmokePlaybackAndWait();
     workletNode.port.postMessage({ type: "reset" });
-    workletNode.port.postMessage({ type: "capture-reset" });
+    workletNode.port.postMessage({ type: "capture-reset", startOnInput: true, resetChainAtInput: true });
     await waitForHeliosphereWorklet();
     Atomics.store(captureView, 0, 0);
     Atomics.store(captureView, 1, 0);
@@ -4498,7 +4503,7 @@ async function runHeliosphereDelayBrowserSmokeTest(
       }
     }
     await waitForCapture(captureView, reference.samples.length);
-    stopSource(false);
+    await stopBrowserSmokePlaybackAndWait();
     return new Float32Array(captureBuffer).slice();
   };
   const dry = await capture();
@@ -4545,15 +4550,19 @@ async function runHeliosphereDelayBrowserSmokeTest(
   updateHeliosphereDelay();
   effectInput.checked = true;
   workletNode.port.postMessage({ type: "enable", index: 136, value: true });
+  // Verify that the bypass window really is silent before attributing energy to trails.
   const silence = new Float32Array(reference.samples.length);
+  if (measure(dry, silence, tailStartFrame, reference.frames).peak > 1e-6)
+    throw new Error("Heliosphere dry fixture extends into the tail window.");
+  const tailCheckStart = tailStartFrame + 256; // End of the bypass crossfade.
   const trailsOn = await capture(tailStartFrame);
-  const trailsOnTail = measure(trailsOn, silence, tailStartFrame, reference.frames);
+  const trailsOnTail = measure(trailsOn, silence, tailCheckStart, reference.frames);
   heliosphereDelayControls.trails.checked = false;
   updateHeliosphereDelay();
   effectInput.checked = true;
   workletNode.port.postMessage({ type: "enable", index: 136, value: true });
   const trailsOff = await capture(tailStartFrame);
-  const trailsOffTail = measure(trailsOff, silence, tailStartFrame, reference.frames);
+  const trailsOffTail = measure(trailsOff, silence, tailCheckStart, reference.frames);
   heliosphereDelayControls.trails.checked = true;
   updateHeliosphereDelay();
   if (trailsOnTail.differenceRms < 1e-6 || trailsOffTail.differenceRms > 1e-6) {
@@ -16400,6 +16409,7 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="130"]') ? "#tsf-editor" :
     row?.querySelector('input[data-effect="134"]') ? "#rat-editor" :
     row?.querySelector('input[data-effect="135"]') ? "#nlr-editor" :
+    row?.querySelector('input[data-effect="136"]') ? "#hsp-editor" :
     row?.querySelector('input[data-effect="121"]') ? "#prm-editor" :
     row?.querySelector('input[data-effect="110"]') ? "#heel-editor" :
     row?.querySelector('input[data-effect="103"]') ? "#eq5-editor" :
@@ -16676,7 +16686,7 @@ function renderActiveRigExactValueEditors(row) {
     )}`);
     editor.title = editor.getAttribute("aria-label");
     editor.hidden = false;
-    if (control.closest("#cir-editor, #sf-editor, #vp-editor, #sfd-editor, #pan-editor, #tzf-editor, #rotary-editor, #ring-editor, #slicer-editor, #step-filter-editor")) editor.disabled = control.disabled;
+    if (control.closest("#hsp-editor, #cir-editor, #sf-editor, #vp-editor, #sfd-editor, #pan-editor, #tzf-editor, #rotary-editor, #ring-editor, #slicer-editor, #step-filter-editor")) editor.disabled = control.disabled;
     label.classList.add("has-exact-value");
     syncActiveRigExactValueEditor(control, editor);
   }
@@ -16876,6 +16886,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 125) showSlicerPage(document.querySelector("#euc-editor .editor-pages button"));
   if (effectIndex === 132) showSlicerPage(document.querySelector("#ldr-editor .editor-pages button"));
   if (effectIndex === 135) showSlicerPage(document.querySelector("#nlr-editor .editor-pages button"));
+  if (effectIndex === 136) showSlicerPage(document.querySelector("#hsp-editor .editor-pages button"));
   if (effectIndex === 131) showSlicerPage(document.querySelector("#tlp-editor .editor-pages button"));
   if (effectIndex === 127) showSlicerPage(document.querySelector("#drm-editor .editor-pages button"));
   if (effectIndex === 100) showSlicerPage(document.querySelector("#cir-editor .editor-pages button"));
@@ -86347,6 +86358,78 @@ async function runNlrRigReview() {
   }
 }
 
+async function runHspRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const c = heliosphereDelayControls;
+    const box = effectsList.querySelector('[data-category="delay"] input[data-effect="136"]');
+    if (!box || box.checked || DEFAULT_PARAMETERS.heliosphereDelay.join() !== "380,0.35,0.5,1,0.25,0,0.7,0.3,2.4,0,1")
+      throw new Error("Heliosphere Delay defaults");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="136"]').click();
+    if (!rigEditor.contains(c.timeMode) || document.activeElement !== c.timeMode)
+      throw new Error("Missing inline Heliosphere Delay");
+    const review = await startIsolatedRigReview(box);
+    const { live, field, enter, params } = review;
+    const fields = Object.values(c).filter(control => control.type === "range").map(field);
+    const page = name => {
+      const id = "hsp-" + name;
+      rigEditor.querySelector('[aria-controls="' + id + '"]').click();
+      const panel = document.getElementById(id);
+      if (panel.hidden || rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+          [...panel.querySelectorAll("input, select")].some(input => input.offsetHeight < 44))
+        throw new Error("Heliosphere layout " + name);
+    };
+    const choose = (control, value) => {
+      control.value = value;
+      control.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    page("time");
+    if (!field(c.tempo).disabled || field(c.time).disabled) throw new Error("Free time state");
+    enter(c.time, "420");
+    choose(c.timeMode, "1");
+    enter(c.tempo, "90");
+    choose(c.division, "6");
+    if (!field(c.time).disabled || field(c.tempo).disabled ||
+        c.effectiveTime.value !== "500.0 ms · Dotted eighth @ 90 BPM") throw new Error("Sync state");
+    choose(c.timeMode, "0");
+    if (c.effectiveTime.value !== "420 ms" || field(c.time).disabled) throw new Error("Saved time");
+    choose(c.timeMode, "1");
+    choose(c.division, "7");
+    enter(c.tempo, "120");
+    page("loop");
+    enter(c.feedback, "42"); enter(c.reverbMix, "55"); enter(c.reverbDecay, "3.5");
+    page("motion");
+    enter(c.scale, "80"); enter(c.depth, "2.5"); enter(c.rate, "1.25");
+    page("output");
+    c.trails.click();
+    if (!document.querySelector("#hsp-status").textContent.includes("Trails off")) throw new Error("Trails state");
+    c.trails.click();
+    enter(c.headroom, "3"); enter(c.level, "-2");
+    const applied = live ? waitForWorkletState("hsp-edit", 0.45) : null;
+    enter(c.mix, "45");
+    const expected = "250,0.42,1.25,2.5,0.45,-2,0.8,0.55,3.5,3,1";
+    if (DEFAULT_PARAMETERS.heliosphereDelay.join() !== expected) throw new Error("Heliosphere settings");
+    const metrics = {};
+    await checkRigRepeats(review, applied, metrics, 136, expected);
+    if (live) Object.assign(metrics, { bytes: effectMemory[136], tail: await checkRigLiveBypass(review, 136, true) });
+    else if (params.has("cap")) {
+      page("time"); enter(c.tempo, "20"); choose(c.division, "0");
+      if (!c.effectiveTime.value.includes("capped")) throw new Error("Missing sync limit");
+    } else if (params.has("free")) {
+      page("time"); choose(c.timeMode, "0");
+    } else if (params.has("loop")) page("loop");
+    else if (params.has("motion")) page("motion");
+    else if (params.has("off")) c.trails.click();
+    await finishRigAudioReview(review, applied, expected, 136, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -92230,6 +92313,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-hsp") {
+  void runHspRigReview();
 } else if (selftestMode === "rig-nlr") {
   void runNlrRigReview();
 } else if (selftestMode === "rig-rat") {
