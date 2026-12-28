@@ -2806,20 +2806,34 @@
           <p class="hint">Fractal describes its Bias Trem qualitatively as an organic tube-bias tremolo and warns that it can add distortion. It does not publish this control set, numeric ranges/defaults, curve, or detector behavior here. TabletFX uses a project-authored LFO amplitude modulator with a bounded polarity-asymmetric soft curve; this is not Fractal DSP or settings parity. The LFO, detector, and all control bounds/defaults are project choices.</p>
         </details>
       </div>
-      <div class="effect-parameter-group" aria-label="Vibratone controls">
-        <h3>Vibratone · project-authored Tone Master Pro control roles</h3>
-        <p class="hint">Fender documents Drive, Tone, Level, Fast, Slow, Speed Switch, Ramp, Sensitivity, and Dynamics Switch. It publishes no numeric bounds, defaults, exact ramp/detector behavior, rotor geometry, DSP, or latency. TabletFX reuses its project rotary-speaker engine and maps the controls to project-authored ranges and input-envelope speed selection; no Fender settings, DSP, or sound parity is claimed. The effect-row checkbox is its bypass.</p>
-        <div class="gain-controls">
-          <label class="mix-control" for="vibratone-drive"><span>Drive · project range 0–100%</span><output>0%</output><input id="vibratone-drive" type="range" min="0" max="100" step="1" value="0"></label>
-          <label class="mix-control" for="vibratone-tone"><span>Tone · project range 0–100%</span><output>80%</output><input id="vibratone-tone" type="range" min="0" max="100" step="1" value="80"></label>
-          <label class="mix-control" for="vibratone-level-db"><span>Level · project range −24–+12 dB</span><output>0.0 dB</output><input id="vibratone-level-db" type="range" min="-24" max="12" step="0.1" value="0"></label>
-          <label class="mix-control" for="vibratone-fast-speed-hz"><span>Fast speed · project range 1–10 Hz</span><output>6.50 Hz</output><input id="vibratone-fast-speed-hz" type="range" min="1" max="10" step="0.05" value="6.5"></label>
-          <label class="mix-control" for="vibratone-slow-speed-hz"><span>Slow speed · project range 0.1–5 Hz (bounded to ≤ half Fast)</span><output>0.85 Hz</output><input id="vibratone-slow-speed-hz" type="range" min="0.1" max="5" step="0.05" value="0.85"></label>
-          <label class="mix-control" for="vibratone-speed-switch"><span>Speed Switch · used when Dynamics Switch is off</span><output>Slow</output><select id="vibratone-speed-switch"><option value="0" selected>Slow</option><option value="1">Fast</option></select></label>
-          <label class="mix-control" for="vibratone-ramp-ms"><span>Ramp · project range 50–3,000 ms</span><output>650 ms</output><input id="vibratone-ramp-ms" type="range" min="50" max="3000" step="10" value="650"></label>
-          <label class="mix-control" for="vibratone-sensitivity"><span>Sensitivity · project threshold control</span><output>50%</output><input id="vibratone-sensitivity" type="range" min="0" max="100" step="1" value="50"></label>
-          <label class="mix-control" for="vibratone-dynamics-switch"><span>Dynamics Switch · project input-envelope mode</span><output>Off</output><input id="vibratone-dynamics-switch" type="checkbox"></label>
+      <div id="vibra-editor" class="effect-parameter-group paged-editor" aria-label="Vibratone controls">
+        <h3>Vibratone</h3>
+        <p id="vibra-status" role="status"></p>
+        <div class="editor-pages">
+          <button type="button" aria-controls="vibra-speed" aria-pressed="true">Speed</button>
+          <button type="button" aria-controls="vibra-rates" aria-pressed="false">Rates</button>
+          <button type="button" aria-controls="vibra-tone" aria-pressed="false">Tone</button>
         </div>
+        <div id="vibra-speed" class="gain-controls">
+          <label class="mix-control" for="vibratone-speed-switch"><span>Speed Switch</span><output>Slow</output><select id="vibratone-speed-switch"><option value="0" selected>Slow</option><option value="1">Fast</option></select></label>
+          <label class="mix-control" for="vibratone-dynamics-switch"><span>Dynamics Switch</span><output>Off</output><input id="vibratone-dynamics-switch" type="checkbox"></label>
+          <label class="mix-control" for="vibratone-sensitivity"><span>Sensitivity</span><output>50%</output><input id="vibratone-sensitivity" type="range" min="0" max="100" step="1" value="50"></label>
+          <label class="mix-control" for="vibratone-ramp-ms"><span>Ramp</span><output>650 ms</output><input id="vibratone-ramp-ms" type="range" min="50" max="3000" step="10" value="650"></label>
+          <p class="hint">Dynamics switches to Fast as you play louder and returns to Slow as you fade. Ramp sets the time to cover about 63% of the speed change.</p>
+        </div>
+        <div id="vibra-rates" class="gain-controls" hidden>
+          <label class="mix-control" for="vibratone-fast-speed-hz"><span>Fast speed</span><output>6.50 Hz</output><input id="vibratone-fast-speed-hz" type="range" min="1" max="10" step="0.05" value="6.5"></label>
+          <label class="mix-control" for="vibratone-slow-speed-hz"><span>Slow speed</span><output>0.85 Hz</output><input id="vibratone-slow-speed-hz" type="range" min="0.1" max="5" step="0.05" value="0.85"></label>
+          <p id="vibra-bound" role="status"></p>
+        </div>
+        <div id="vibra-tone" class="gain-controls" hidden>
+          <label class="mix-control" for="vibratone-drive"><span>Drive</span><output>0%</output><input id="vibratone-drive" type="range" min="0" max="100" step="1" value="0"></label>
+          <label class="mix-control" for="vibratone-tone"><span>Tone</span><output>80%</output><input id="vibratone-tone" type="range" min="0" max="100" step="1" value="80"></label>
+          <label class="mix-control" for="vibratone-level-db"><span>Level</span><output>0.0 dB</output><input id="vibratone-level-db" type="range" min="-24" max="12" step="0.1" value="0"></label>
+        </div>
+        <details><summary>Tone Master Pro reference</summary>
+          <p class="hint">Fender documents Drive, Tone, Level, Fast, Slow, Speed Switch, Ramp, Sensitivity, and Dynamics Switch. It publishes no numeric bounds, defaults, exact ramp/detector behavior, rotor geometry, DSP, or latency. TabletFX reuses its project rotary-speaker engine and maps the controls to project-authored ranges and input-envelope speed selection; no Fender settings, DSP, or sound parity is claimed. The effect-row checkbox is its bypass.</p>
+        </details>
       </div>
       <div class="effect-parameter-group" id="rig-output-editor" aria-label="Global output">
         <h3>Global output</h3>

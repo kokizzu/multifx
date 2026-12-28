@@ -710,7 +710,7 @@ web-test-fractal-bias-trem: web-build
 	$(PYTHON) scripts/web.py test-fractal-bias-trem
 
 test-vibratone:
-	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_vibratone_tests
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_vibratone_tests --test-filter '^tabletfx_vibratone_tests$$' --verbose
 
 test-note-generator:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_note_generator_tests --test-filter '^tabletfx_note_generator_tests$$'

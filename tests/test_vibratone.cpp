@@ -60,6 +60,32 @@ void test_defaults_and_bounds() {
             "Vibratone should bound slow speed below the fast speed");
 }
 
+void test_manual_ramp_and_effective_limits() {
+    tabletfx::Vibratone effect(48000.0F, 2);
+    auto p = effect.parameters();
+    p.fast_speed_hz = 10.0F;
+    p.slow_speed_hz = 0.1F;
+    effect.set_parameters(p);
+    require(std::abs(effect.target_speed_hz() - 0.2F) < 1.0e-6F,
+            "Slow must respect the shared rotary engine's 2% minimum");
+
+    p.fast_speed_hz = 8.0F;
+    p.slow_speed_hz = 1.0F;
+    p.ramp_ms = 250.0F;
+    std::vector<float> block(12000 * 2, 0.0F);
+    for (bool fast : {false, true, false}) {
+        const float before = effect.current_speed_hz();
+        p.speed_fast = fast;
+        effect.set_parameters(p);
+        require(effect.current_speed_hz() == before, "Speed switch jumped");
+        effect.process(block, 2);
+        const float target = fast ? 8.0F : 1.0F;
+        const float expected = target + (before - target) * std::exp(-1.0F);
+        require(std::abs(effect.current_speed_hz() - expected) < 0.002F,
+                "Rotor should travel about 63% of the change in 250 ms");
+    }
+}
+
 void test_speed_switch_and_automatic_dynamics() {
     tabletfx::Vibratone effect(48000.0F, 1);
     std::vector<float> block(128, 0.0F);
@@ -174,6 +200,7 @@ void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); 
 int main() {
     try {
         test_defaults_and_bounds();
+        test_manual_ramp_and_effective_limits();
         test_speed_switch_and_automatic_dynamics();
         test_tone_and_output_level();
         test_reset_finite_output_and_irregular_blocks();

@@ -6864,6 +6864,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       });
     } else if (message.type === "vibratone" && this.ready) {
       this.configureVibratone(message.value);
+      if (this.captureControl) this.port.postMessage({
+        type: "vibra-edit", value: message.value[5], settings: message.value, offset: this.captureOffset,
+      });
     } else if (message.type === "flanger" && this.ready) {
       this.module._tf_chain_set_flanger(this.chain, ...message.value);
       if (this.captureControl) {

@@ -16355,6 +16355,7 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="102"]') ? "#dtake-editor" :
     row?.querySelector('input[data-effect="104"]') ? "#optrem-editor" :
     row?.querySelector('input[data-effect="105"]') ? "#btrem-editor" :
+    row?.querySelector('input[data-effect="106"]') ? "#vibra-editor" :
     row?.querySelector('input[data-effect="103"]') ? "#eq5-editor" :
     row?.querySelector('input[data-effect="66"]') ? "#tentap-editor" :
     row?.querySelector('input[data-effect="67"]') ? "#autopan-editor" :
@@ -16813,6 +16814,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 102) showSlicerPage(document.querySelector("#dtake-editor .editor-pages button"));
   if (effectIndex === 104) showSlicerPage(document.querySelector("#optrem-editor .editor-pages button"));
   if (effectIndex === 105) showSlicerPage(document.querySelector("#btrem-editor .editor-pages button"));
+  if (effectIndex === 106) showSlicerPage(document.querySelector("#vibra-editor .editor-pages button"));
   if (effectIndex === 100) showSlicerPage(document.querySelector("#cir-editor .editor-pages button"));
   if (effectIndex === 66) showSlicerPage(document.querySelector("#tentap-editor .editor-pages button"));
   if (effectIndex === 68) showSlicerPage(document.querySelector("#mega-editor .editor-pages button"));
@@ -19301,7 +19303,7 @@ function updateFractalBiasTremOptions(event) {
   }
 }
 
-function updateVibratoneOptions() {
+function updateVibratoneOptions(event) {
   const values = [
     Number(vibratoneControls[0].value) / 100,
     Number(vibratoneControls[1].value) / 100,
@@ -19313,6 +19315,7 @@ function updateVibratoneOptions() {
     Number(vibratoneControls[7].value) / 100,
     Number(vibratoneControls[8].checked),
   ];
+  const changed = values.some((v, i) => v !== DEFAULT_PARAMETERS.vibratone[i]);
   DEFAULT_PARAMETERS.vibratone = values;
   const labels = [
     `${Math.round(values[0] * 100)}%`, `${Math.round(values[1] * 100)}%`,
@@ -19325,8 +19328,24 @@ function updateVibratoneOptions() {
     const output = control.parentElement.querySelector("output");
     if (output) output.value = labels[index];
   });
-  vibratoneControls[5].disabled = Boolean(values[8]);
-  if (workletNode) {
+  const auto = Boolean(values[8]);
+  const manual = vibratoneControls[5];
+  const sensitivity = vibratoneControls[7];
+  manual.disabled = manual.parentElement.hidden = auto;
+  sensitivity.disabled = sensitivity.parentElement.hidden = !auto;
+  const exact = activeRigExactValueControls.get(sensitivity);
+  if (exact) exact.disabled = !auto;
+  // The shared rotary engine limits the slow multiplier to 2–50% of Fast.
+  const slow = Math.max(values[3] * 0.02, Math.min(values[4], values[3] * 0.5));
+  const slowHz = slow.toFixed(3).replace(/(\.\d\d)0$/, "$1") + " Hz";
+  const bound = document.querySelector("#vibra-bound");
+  bound.hidden = Math.abs(slow - values[4]) < 1e-6;
+  bound.textContent = bound.hidden ? "" : `Slow runs at ${slowHz}. Its range is 2–50% of Fast. Your setting is retained.`;
+  const threshold = Number((5 + 40 * values[7]).toFixed(1));
+  const target = auto ? `Auto · −${threshold} dBFS · ${slowHz} ↔ ${labels[3]}`
+    : values[5] ? `Fast · ${labels[3]}` : `Slow · ${slowHz}`;
+  document.querySelector("#vibra-status").textContent = target + " · " + labels[6] + " ramp";
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "vibratone", value: values });
   }
 }
@@ -84276,6 +84295,84 @@ async function runBtremRigReview() {
   }
 }
 
+async function runVibraRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const c = vibratoneControls;
+    const box = effectsList.querySelector('[data-category="modulation"] input[data-effect="106"]');
+    if (!box || box.checked || DEFAULT_PARAMETERS.vibratone.join() !==
+        "0,0.8,0,6.5,0.85,0,650,0.5,0") throw new Error("Vibratone defaults.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="106"]').click();
+    if (!rigEditor.contains(c[5]) || document.activeElement !== c[5]) throw new Error("Missing inline Vibratone.");
+    const review = await startIsolatedRigReview(box);
+    const { live, params, enter, field, samples, dry } = review;
+    const fields = c.filter(control => control.type === "range").map(field);
+    const page = name => {
+      const button = rigEditor.querySelector('[aria-controls="vibra-' + name + '"]');
+      button.click();
+      if (button.offsetHeight < 44 || rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+          fields.some(f => f.offsetWidth && f.offsetHeight < 44)) throw new Error("Vibratone layout " + name);
+    };
+    const choose = (i, value) => {
+      c[i].value = String(value);
+      c[i].dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const visible = i => c[i].parentElement.offsetHeight && !c[i].disabled;
+    page("speed");
+    if (!visible(5) || visible(7)) throw new Error("Manual speed controls.");
+    c[8].click();
+    if (visible(5) || !visible(7)) throw new Error("Dynamics controls.");
+    enter(c[7], "75");
+    const status = document.querySelector("#vibra-status");
+    if (!status.textContent.includes("−35 dBFS")) throw new Error("Sensitivity threshold.");
+    c[8].click();
+    page("rates");
+    enter(c[3], "10");
+    enter(c[4], "0.1");
+    const bound = () => document.querySelector("#vibra-bound").textContent;
+    if (!bound().includes("0.20 Hz")) throw new Error("Missing slow floor.");
+    enter(c[3], "3.5");
+    enter(c[4], "4");
+    if (!bound().includes("1.75 Hz")) throw new Error("Missing slow ceiling.");
+    enter(c[3], "8");
+    enter(c[4], "1");
+    if (bound()) throw new Error("Stale speed limit.");
+    page("tone");
+    enter(c[0], "20");
+    enter(c[1], "65");
+    enter(c[2], "-3");
+    page("speed");
+    enter(c[6], "250");
+    const applied = live ? waitForWorkletState("vibra-edit", 1) : null;
+    choose(5, 1);
+    const expected = "0.2,0.65,-3,8,1,1,250,0.75,0";
+    if (DEFAULT_PARAMETERS.vibratone.join() !== expected || !status.textContent.includes("Fast")) {
+      throw new Error("Fast switch.");
+    }
+    const metrics = {};
+    await checkRigRepeats(review, applied, metrics, 106, expected);
+    if (live) {
+      const { offset } = await applied;
+      for (let i = offset; i < offset + 96000; i += 256) {
+        let energy = 0;
+        for (let j = i; j < i + 256; j++) energy += samples[j] ** 2;
+        if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Invalid ramp block.");
+      }
+      metrics.bytes = effectMemory[106];
+      metrics.bypass = await checkRigLiveBypass(review, 106);
+    } else if (params.has("auto")) c[8].click();
+    else if (params.has("rates")) { page("rates"); enter(c[3], "1.5"); }
+    else if (params.has("tone")) page("tone");
+    await finishRigAudioReview(review, applied, expected, 106, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -90159,6 +90256,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-vibra") {
+  void runVibraRigReview();
 } else if (selftestMode === "rig-btrem") {
   void runBtremRigReview();
 } else if (selftestMode === "rig-optrem") {
