@@ -79,6 +79,17 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .diagnostics-preview { max-height: 22rem; margin: 12px 0 0; padding: 14px; overflow: auto; border: 1px solid #293442; border-radius: 10px; background: #111821; color: #dce5ef; font-size: 0.76rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .scene-share-panel { margin-top: 18px; padding: 14px; border: 1px solid #293442; border-radius: 12px; background: #111821; }
 .scene-share-panel > summary { color: #dce5ef; font-weight: 700; cursor: pointer; }
+#browser-preset-share { scroll-margin-top: 68px; }
+#preset-share-status { margin-top: 10px; }
+.share-format-notes > summary { cursor: pointer; padding: 12px 0; color: #a9c1df; }
+#preset-share-preview { max-height: clamp(12rem, 36vh, 22rem); margin-bottom: 12px; }
+#browser-preset-share .button { height: auto; min-height: 44px; padding-block: 10px; }
+@media (max-width: 480px) {
+  #browser-preset-share { padding: 10px; scroll-margin-top: 0; }
+  #browser-preset-share .diagnostics-actions { margin-top: 8px; }
+  #preset-share-preview { max-height: max(11rem, 29vh); padding: 8px; }
+  #browser-preset-share .button { width: 100%; }
+}
 .scene-share-panel > summary:focus-visible, .scene-share-review input:focus-visible { outline: 2px solid #6ad7bd; outline-offset: 3px; }
 .scene-share-review { display: flex; align-items: flex-start; gap: 9px; margin-top: 12px; color: #c7d1dd; font-size: 0.82rem; }
 .scene-share-review input { width: 18px; height: 18px; flex: 0 0 auto; accent-color: #6ad7bd; }

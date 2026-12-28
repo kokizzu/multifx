@@ -88590,6 +88590,82 @@ async function runCopyOrderRigReview() {
   }
 }
 
+async function runExportRigReview() {
+  testResult.hidden = false;
+  const downloads = [];
+  const intercept = event => {
+    const anchor = event.target.closest?.("a[download]");
+    if (anchor?.download === "multifx-preset-share-v1.json") {
+      event.preventDefault();
+      downloads.push(fetch(anchor.href).then(response => response.text()));
+    }
+  };
+  document.addEventListener("click", intercept, true);
+  try {
+    await processorReady;
+    const get = id => document.getElementById("preset-share-" + id);
+    const prepare = get("preview-button");
+    const review = get("review");
+    const download = get("download");
+    const preview = get("preview");
+    const preset = rigOrderReviewPreset();
+    stageBrowserPresetDocument(preset, "", true);
+    await applyBrowserPresetSelection();
+    document.getElementById("rig-advanced-settings").open = true;
+    document.getElementById("browser-preset-share").open = true;
+    const gain = value => {
+      cleanBoost.value = String(value);
+      cleanBoost.dispatchEvent(new Event("input", { bubbles: true }));
+      cleanBoost.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const check = expected => {
+      if (review.disabled) throw new Error(get("status").textContent);
+      const text = preview.textContent;
+      const stages = JSON.parse(text).preset.stages;
+      if (text.includes(preset.id) || text.includes(preset.name) ||
+          stages.find(stage => stage.effect_id === "clean-boost").parameters
+            .find(parameter => parameter.id === "gain_db").value !== expected)
+        throw new Error("Preview missed gain edit or contained private identifiers");
+    };
+    gain(8);
+    prepare.click();
+    check(8);
+    if (!(preview.compareDocumentPosition(review) & Node.DOCUMENT_POSITION_FOLLOWING) ||
+        preview.scrollWidth > preview.clientWidth || preview.clientHeight < 160)
+      throw new Error("Preview must fit before review");
+    review.click();
+    gain(11);
+    download.click();
+    if (downloads.length || review.checked || !download.disabled)
+      throw new Error("Stale gain review allowed download");
+    prepare.click();
+    check(11);
+    review.click();
+    activeRigEffects.querySelector('[data-focus-effect="9"]').click();
+    rigEarlier.click();
+    await rigChangeTask;
+    document.getElementById("rig-editor-close").click();
+    download.click();
+    if (downloads.length || review.checked || !download.disabled)
+      throw new Error("Stale stage order allowed download");
+    prepare.click();
+    check(11);
+    if (JSON.parse(preview.textContent).preset.stages[0].effect_id !== "clean-boost")
+      throw new Error("Export lost applied stage order");
+    review.click();
+    download.click();
+    if (downloads.length !== 1 || await downloads[0] !== preview.textContent)
+      throw new Error("Download differed from reviewed JSON");
+    testResult.textContent = JSON.stringify({ downloads: downloads.length, gainDb: 11, staleBlocked: 2 });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  } finally {
+    document.removeEventListener("click", intercept, true);
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -94478,6 +94554,8 @@ if (selftestMode === "practice-position") {
   void runDragRigReview();
 } else if (selftestMode === "rig-move") {
   void runMoveRigReview();
+} else if (selftestMode === "rig-export") {
+  void runExportRigReview();
 } else if (selftestMode === "rig-copy-order") {
   void runCopyOrderRigReview();
 } else if (selftestMode === "rig-order") {

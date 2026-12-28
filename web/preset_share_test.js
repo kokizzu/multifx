@@ -1290,6 +1290,10 @@ async function run() {
       [wrongOrder.preset.stages[1], wrongOrder.preset.stages[0]];
     [wrongOrder.dependencies.effects[0], wrongOrder.dependencies.effects[1]] =
       [wrongOrder.dependencies.effects[1], wrongOrder.dependencies.effects[0]];
+    assert(validatePortablePresetShare(wrongOrder).stages[0].effect_id === "delay",
+      "A move within the pipeline should preserve the reviewed order.");
+    wrongOrder.preset.stages.reverse();
+    wrongOrder.dependencies.effects.reverse();
     let wrongOrderRejected = false;
     try {
       validatePortablePresetShare(wrongOrder);

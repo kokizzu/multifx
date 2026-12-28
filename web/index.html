@@ -630,14 +630,20 @@
         <p id="browser-preset-note-5" class="hint" data-locale-key="preset.import.help.5">No second chain or audio buffer or per-effect PCM conversion is added. Browser-only Delay extras are not encoded by native presets.</p>
         <details class="scene-share-panel" id="browser-preset-share">
           <summary data-locale-key="preset.share.title">Share a supported full preset</summary>
-          <p class="hint" data-locale-key="preset.share.help.1">After a supported native v2–v12 preset passes the browser importer, prepare a portable file containing its supported graph, stage parameters, and scenes. Private preset/stage/scene names and IDs are replaced.</p>
-          <p class="hint" data-locale-key="preset.share.help.2">The package records schema and effect versions, contains no external assets or controller assignments, and must pass the browser validator on import. NAM stages and their per-model Tone Tilt stay local because portable shares exclude external model assets.</p>
-          <p class="hint" data-locale-key="preset.share.help.3">Review the exact JSON before download. Import only loads the preset for review; it does not apply it or change audio. This transfers the browser-supported preset subset, not native host/library attachments.</p>
+          <p class="hint" data-locale-key="preset.share.intro">Preview current edits before downloading. Private names and IDs are replaced.</p>
+          <details class="share-format-notes">
+            <summary data-locale-key="preset.share.notes">What the file includes</summary>
+            <p class="hint" data-locale-key="preset.share.help.1">After a supported native v2–v12 preset passes the browser importer, prepare a portable file containing its supported graph, stage parameters, and scenes. Private preset/stage/scene names and IDs are replaced.</p>
+            <p class="hint" data-locale-key="preset.share.help.2">The package records schema and effect versions, contains no external assets or controller assignments, and must pass the browser validator on import. NAM stages and their per-model Tone Tilt stay local because portable shares exclude external model assets.</p>
+            <p class="hint" data-locale-key="preset.share.help.3">Review the exact JSON before download. Import only loads the preset for review; it does not apply it or change audio. This transfers the browser-supported preset subset, not native host/library attachments.</p>
+          </details>
           <div class="diagnostics-actions">
             <button class="button" id="preset-share-preview-button" type="button" data-locale-key="preset.share.preview">Prepare preview</button>
             <button class="button" id="preset-share-import-button" type="button" data-locale-key="preset.share.import">Import share file</button>
             <input id="preset-share-import-file" type="file" accept="application/json,.json" hidden>
           </div>
+          <p id="preset-share-status" class="status" role="status" aria-live="polite" data-locale-key="preset.share.initialStatus">Load a supported browser preset to prepare a share file.</p>
+          <pre id="preset-share-preview" class="diagnostics-preview" tabindex="0" aria-label="Preset share file preview" data-locale-aria-label="preset.share.previewLabel" data-locale-key="preset.share.previewEmpty">Prepare a preview to see exactly what will be saved.</pre>
           <label class="scene-share-review" for="preset-share-review">
             <input id="preset-share-review" type="checkbox" disabled>
             <span data-locale-key="preset.share.review">I reviewed the exact preset JSON above</span>
@@ -645,8 +651,6 @@
           <div class="diagnostics-actions">
             <button class="button button-primary" id="preset-share-download" type="button" disabled data-locale-key="preset.share.download">Download reviewed preset</button>
           </div>
-          <p id="preset-share-status" class="status" role="status" aria-live="polite" data-locale-key="preset.share.initialStatus">Load a supported browser preset to prepare a share file.</p>
-          <pre id="preset-share-preview" class="diagnostics-preview" tabindex="0" aria-label="Preset share file preview" data-locale-aria-label="preset.share.previewLabel" data-locale-key="preset.share.previewEmpty">Prepare a preview to see exactly what will be saved.</pre>
         </details>
       </section>
       <section class="effect-parameter-group" aria-labelledby="preset-library-title">

@@ -541,7 +541,7 @@ function validatePresetShape(preset) {
   const stageIds = new Set();
   const stagesById = new Map();
   const effectIds = new Set();
-  let previousEffectIndex = -1;
+  let extraStageSeen = false;
   for (const [index, stage] of preset.stages.entries()) {
     const hasThreeBandDriveFirV2 = stage?.effect_id === "three-band-drive" &&
       stage.effect_version === 2;
@@ -569,7 +569,7 @@ function validatePresetShape(preset) {
       stage.effect_version === 1 && preset.schema_version >= 12;
     if (!Number.isSafeInteger(stage.effect_version) || stage.effect_version < 1 ||
         typeof stage.enabled !== "boolean" || stageIds.has(stage.id) ||
-        effectIds.has(stage.effect_id) || effectIndex === undefined ||
+        effectIds.has(stage.effect_id) || !Number.isSafeInteger(effectIndex) ||
         (stage.effect_id === "mono-guitar-synth" &&
          !validMonoGuitarSynthVersion) ||
         (stage.effect_id === "bass-attack-softener" &&
@@ -580,7 +580,7 @@ function validatePresetShape(preset) {
          !validBassAttackSoftenerVersion &&
          !validPickBurstVersion &&
          stage.effect_version !== expectedEffectVersion) ||
-        effectIndex < previousEffectIndex) {
+        (extraStageSeen && effectIndex < 96)) {
       throw new Error("Preset stages contain an unsupported, invalid, duplicate, or out-of-order effect.");
     }
     requireParameterList(stage.parameters, `Preset stage ${index + 1}`,
@@ -608,7 +608,7 @@ function validatePresetShape(preset) {
     stageIds.add(stage.id);
     stagesById.set(stage.id, stage);
     effectIds.add(stage.effect_id);
-    previousEffectIndex = effectIndex;
+    if (effectIndex >= 96) extraStageSeen = true;
   }
 
   const sceneIds = new Set();
@@ -860,6 +860,7 @@ function initializePresetShare() {
     review.checked = false;
     review.disabled = true;
     download.disabled = true;
+    setPreviewMessage("preset.share.preview.notReady");
     if (key) setStatus(key, values);
   };
 
@@ -901,21 +902,30 @@ function initializePresetShare() {
     invalidate("preset.share.status.selectionChanged");
   }, { capture: true });
 
+  const currentShareText = () => {
+    if (!loadedPreset) throw new Error("Load a supported preset before preparing a share file.");
+    const detail = { presetId: loadedPreset.id, captured: false, error: "" };
+    window.dispatchEvent(new CustomEvent("multifx-browser-preset-capture-request", { detail }));
+    if (detail.error) throw new Error(detail.error);
+    if (!detail.captured && document.getElementById("browser-preset-edit-state"))
+      throw new Error("The current preset copy is unavailable.");
+    return buildPortablePresetShare(detail.captured ? detail.preset : loadedPreset).text;
+  };
+
   previewButton.addEventListener("click", () => {
     try {
-      if (!loadedPreset) throw new Error("Load a supported preset before preparing a share file.");
-      const { text } = buildPortablePresetShare(loadedPreset);
+      const text = currentShareText();
       preview.removeAttribute("data-locale-key");
       delete preview.dataset.localeMessageKey;
       delete preview.dataset.localeMessageValues;
       preview.textContent = text;
+      preview.scrollTop = 0;
       reviewedText = text;
       review.checked = false;
       review.disabled = false;
       download.disabled = true;
       setStatus("preset.share.status.previewReady");
     } catch (error) {
-      setPreviewMessage("preset.share.preview.notReady");
       if (!loadedPreset) invalidate("preset.share.status.noPreset");
       else if (error instanceof Error) {
         invalidate("preset.share.status.prepareFailed", { error: error.message });
@@ -932,6 +942,16 @@ function initializePresetShare() {
   download.addEventListener("click", () => {
     if (!reviewedText || !review.checked || preview.textContent !== reviewedText) {
       invalidate("preset.share.status.reviewCurrent");
+      return;
+    }
+    // Recheck the sanitized bytes even for edits made outside this panel.
+    try {
+      if (currentShareText() !== reviewedText) {
+        invalidate("preset.share.status.edited");
+        return;
+      }
+    } catch (error) {
+      invalidate("preset.share.status.prepareFailed", { error: error.message });
       return;
     }
     const blob = new Blob([reviewedText], { type: "application/json" });
