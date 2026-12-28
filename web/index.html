@@ -4674,10 +4674,20 @@
           <p class="hint">This project-authored generator replaces the incoming audio and runs without a guitar, pitch tracking, or MIDI input. The note number is a static oscillator control. Oscillator count describes generated voices, not polyphonic tracking. Control ranges and defaults are TabletFX choices, not Line 6 or Fractal parameter specifications.</p>
         </details>
       </div>
-      <div class="effect-parameter-group" aria-label="4 OSC Generator controls">
-        <h3>Helix Stadium 4 OSC Generator · project-authored controls</h3>
-        <p class="hint">Line 6 documents this mono/stereo source as free-running and off by default, but does not publish its parameter table. These four sine/triangle/saw/square oscillators, static MIDI note and octave controls, levels, and safe output level are TabletFX choices; oscillator count is not guitar-input polyphony. When enabled, this source replaces the incoming audio before the effect chain.</p>
-        <div class="gain-controls" id="four-osc-generator-control-list"></div>
+      <div id="osc4-editor" class="effect-parameter-group paged-editor" aria-label="4 OSC Generator controls">
+        <h3>4 OSC Generator</h3>
+        <p class="hint">Replaces your input with continuous tones. Bypass to hear your guitar.</p>
+        <p id="osc4-status" role="status"></p>
+        <div class="editor-pages">
+          <button type="button" aria-controls="osc4-1" aria-pressed="true" aria-label="Oscillator 1">Osc 1</button>
+          <button type="button" aria-controls="osc4-2" aria-pressed="false" aria-label="Oscillator 2">Osc 2</button>
+          <button type="button" aria-controls="osc4-3" aria-pressed="false" aria-label="Oscillator 3">Osc 3</button>
+          <button type="button" aria-controls="osc4-4" aria-pressed="false" aria-label="Oscillator 4">Osc 4</button>
+        </div>
+        <div id="four-osc-generator-control-list"></div>
+        <details><summary>Helix Stadium reference</summary>
+          <p class="hint">Line 6 documents this mono/stereo source as free-running and off by default, but does not publish its parameter table. These four sine/triangle/saw/square oscillators, static MIDI note and octave controls, levels, and safe output level are TabletFX choices; oscillator count is not guitar-input polyphony. When enabled, this source replaces the incoming audio before the effect chain.</p>
+        </details>
       </div>
       <div class="effect-parameter-group" aria-label="Poly Detune controls">
         <h3>Helix Stadium Poly Detune · project-authored modulation</h3>

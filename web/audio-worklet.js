@@ -6648,6 +6648,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       });
     } else if (message.type === "four-osc-generator" && this.ready) {
       this.configureFourOscGenerator(message.value);
+      if (this.captureControl) this.port.postMessage({
+        type: "osc4-edit", value: message.value[16], settings: message.value, offset: this.captureOffset,
+      });
     } else if (message.type === "poly-detune" && this.ready) {
       this.configurePolyDetune(message.value);
     } else if (message.type === "pedal-detune" && this.ready) {

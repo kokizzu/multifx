@@ -2522,6 +2522,7 @@ function buildFourOscGeneratorControls() {
       : document.createElement("input");
     control.id = id;
     control.dataset.fourOscIndex = String(valueIndex);
+    if (valueIndex === 16 || valueIndex % 4 === 3) control.dataset.exactScale = "100";
     if (specification.choices) {
       for (const [value, text] of specification.choices) {
         const option = document.createElement("option");
@@ -2542,27 +2543,30 @@ function buildFourOscGeneratorControls() {
   };
 
   for (let voice = 0; voice < 4; voice += 1) {
-    const details = document.createElement("details");
-    details.className = "resonator-band-controls";
-    const summary = document.createElement("summary");
-    summary.textContent = `Oscillator ${voice + 1}`;
-    details.append(summary);
     const group = document.createElement("div");
     group.className = "gain-controls";
+    group.id = `osc4-${voice + 1}`;
+    group.hidden = voice !== 0;
+    const pitch = document.createElement("p");
+    pitch.id = `osc4-pitch-${voice + 1}`;
+    pitch.className = "hint";
+    group.append(pitch);
     const offset = voice * 4;
     addControl(group, `four-osc-voice-${voice + 1}-waveform`, "Waveform",
       offset, { choices: waveformChoices });
-    addControl(group, `four-osc-voice-${voice + 1}-note`, "Static MIDI note · 0–127",
+    addControl(group, `four-osc-voice-${voice + 1}-note`, "Static MIDI note",
       offset + 1, { min: 0, max: 127, step: 1 });
-    addControl(group, `four-osc-voice-${voice + 1}-octave`, "Octave shift · −2…+2",
+    addControl(group, `four-osc-voice-${voice + 1}-octave`, "Octave shift",
       offset + 2, { min: -2, max: 2, step: 1 });
-    addControl(group, `four-osc-voice-${voice + 1}-level`, "Voice level · 0–100%",
+    addControl(group, `four-osc-voice-${voice + 1}-level`, "Voice level",
       offset + 3, { min: 0, max: 1, step: 0.01 });
-    details.append(group);
-    container.append(details);
+    container.append(group);
   }
 
-  addControl(container, "four-osc-output-level", "Output level · 0–100%",
+  const master = document.createElement("div");
+  master.className = "gain-controls";
+  container.append(master);
+  addControl(master, "four-osc-output-level", "Output level",
     16, { min: 0, max: 1, step: 0.01 });
 }
 
@@ -16357,6 +16361,7 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="105"]') ? "#btrem-editor" :
     row?.querySelector('input[data-effect="106"]') ? "#vibra-editor" :
     row?.querySelector('input[data-effect="107"]') ? "#uvibe-editor" :
+    row?.querySelector('input[data-effect="108"]') ? "#osc4-editor" :
     row?.querySelector('input[data-effect="103"]') ? "#eq5-editor" :
     row?.querySelector('input[data-effect="66"]') ? "#tentap-editor" :
     row?.querySelector('input[data-effect="67"]') ? "#autopan-editor" :
@@ -16817,6 +16822,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 105) showSlicerPage(document.querySelector("#btrem-editor .editor-pages button"));
   if (effectIndex === 106) showSlicerPage(document.querySelector("#vibra-editor .editor-pages button"));
   if (effectIndex === 107) showSlicerPage(document.querySelector("#uvibe-editor .editor-pages button"));
+  if (effectIndex === 108) showSlicerPage(document.querySelector("#osc4-editor .editor-pages button"));
   if (effectIndex === 100) showSlicerPage(document.querySelector("#cir-editor .editor-pages button"));
   if (effectIndex === 66) showSlicerPage(document.querySelector("#tentap-editor .editor-pages button"));
   if (effectIndex === 68) showSlicerPage(document.querySelector("#mega-editor .editor-pages button"));
@@ -20164,6 +20170,7 @@ async function getAudioContext() {
   };
   document.querySelector("#sample-rate").textContent = `${audioContext.sampleRate} Hz`;
   refreshEffectDescriptorParameterBounds(audioContext.sampleRate);
+  updateFourOscReadout(DEFAULT_PARAMETERS.fourOscGenerator);
   updateEnhancer();
   updateHarmonicTremolo();
   syncTenTapTimes(DEFAULT_PARAMETERS.tenTapDelay);
@@ -26802,9 +26809,33 @@ for (const control of noteGeneratorControls) {
 }
 updateNoteGenerator();
 
-function updateFourOscGenerator() {
+function updateFourOscReadout(values) {
+  const ceiling = Math.min(20000, (audioContext?.sampleRate || 48000) * 0.45);
+  let sum = 0;
+  for (let voice = 0; voice < 4; voice++) {
+    const offset = 4 * voice;
+    const midi = values[offset + 1] + 12 * values[offset + 2];
+    const note = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"][(midi + 24) % 12];
+    const hz = 440 * 2 ** ((midi - 69) / 12);
+    const pitch = hz > ceiling ? `${ceiling.toFixed(2)} Hz (limited)`
+      : `${note}${Math.floor(midi / 12) - 1} · ${hz.toFixed(2)} Hz`;
+    document.getElementById(`osc4-pitch-${voice + 1}`).textContent =
+      `Osc ${voice + 1} · ${pitch}${values[offset + 3] ? "" : " · Muted"}`;
+    sum += values[offset + 3];
+  }
+  const peak = sum * values[16];
+  const percent = Math.ceil(peak * 100 - 1e-8);
+  const status = document.querySelector("#osc4-status");
+  status.dataset.overload = String(percent > 100);
+  status.textContent = !percent ? "Generator muted" :
+    `Combined peak up to ${percent}%${percent > 100 ? " · May clip. Lower output." : ""}`;
+}
+
+function updateFourOscGenerator(event) {
   const values = fourOscGeneratorControls.map((control) => Number(control.value));
+  const changed = values.some((v, i) => v !== DEFAULT_PARAMETERS.fourOscGenerator[i]);
   DEFAULT_PARAMETERS.fourOscGenerator = values;
+  updateFourOscReadout(values);
   const waveformNames = ["Sine", "Triangle", "Sawtooth", "Square"];
   for (let voice = 0; voice < 4; voice += 1) {
     const offset = voice * 4;
@@ -26822,7 +26853,7 @@ function updateFourOscGenerator() {
   }
   fourOscGeneratorControls[16].parentElement.querySelector("output").value =
     `${Math.round(values[16] * 100)}%`;
-  if (workletNode) {
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "four-osc-generator", value: values });
   }
 }
@@ -84468,6 +84499,95 @@ async function runUvibeRigReview() {
   }
 }
 
+async function runOsc4RigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const c = fourOscGeneratorControls;
+    const box = effectsList.querySelector('[data-category="synth"] input[data-effect="108"]');
+    if (!box || box.checked || DEFAULT_PARAMETERS.fourOscGenerator.join() !==
+        "0,48,0,0.15,0,55,0,0.15,0,60,0,0.15,0,64,0,0.15,0.35") throw new Error("4 OSC Generator defaults.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="108"]').click();
+    if (!rigEditor.contains(c[0]) || document.activeElement !== c[0]) throw new Error("Missing inline 4 OSC Generator.");
+    const review = await startIsolatedRigReview(box);
+    const { live, params, enter, field, samples, dry } = review;
+    const fields = c.filter(control => control.type === "range").map(field);
+    const page = name => {
+      const button = rigEditor.querySelector('[aria-controls="osc4-' + name + '"]');
+      button.click();
+      if (button.offsetHeight < 44 || rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+          fields.some(f => f.offsetWidth && f.offsetHeight < 44)) throw new Error("4 OSC Generator layout " + name);
+    };
+    const choose = (i, value) => {
+      c[i].value = String(value);
+      c[i].dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const status = document.querySelector("#osc4-status");
+    if (field(c[16]).value !== "35" || !status.textContent.includes("21%")) throw new Error("Output defaults.");
+    const metrics = {};
+    if (live) {
+      let peak = 0;
+      for (let i = 8192; i < 48000; i += 2) {
+        if (samples[i] !== samples[i + 1]) throw new Error("Generator stereo mismatch.");
+        peak = Math.max(peak, Math.abs(samples[i]));
+      }
+      if (!(peak > 0.1 && peak <= 0.210001)) throw new Error("Default generator peak " + peak);
+      metrics.peak = peak;
+    }
+    for (let voice = 3; voice >= 0; voice--) {
+      page(voice + 1);
+      const offset = 4 * voice;
+      if (!c[offset].offsetWidth || !field(c[16]).offsetWidth) throw new Error("Voice or Output inaccessible.");
+      choose(offset, voice);
+      if (voice === 3) {
+        enter(c[13], "127");
+        enter(c[14], "2");
+        if (!document.querySelector("#osc4-pitch-4").textContent.includes("limited")) throw new Error("Pitch ceiling.");
+        enter(c[13], "64");
+        enter(c[14], "0");
+      }
+      enter(c[offset + 3], voice ? "0" : "20");
+    }
+    enter(c[1], "57");
+    enter(c[2], "1");
+    if (!document.querySelector("#osc4-pitch-1").textContent.includes("440.00 Hz")) throw new Error("Octave shift.");
+    const applied = live ? waitForWorkletState("osc4-edit", 0.25) : null;
+    enter(c[16], "25");
+    const expected = "0,57,1,0.2,1,55,0,0,2,60,0,0,3,64,0,0,0.25";
+    if (DEFAULT_PARAMETERS.fourOscGenerator.join() !== expected) throw new Error("Generator settings.");
+    await checkRigRepeats(review, applied, metrics, 108, expected);
+    if (live) {
+      const { offset } = await applied;
+      let crossings = 0, peak = 0;
+      for (let i = offset + 48000; i < offset + 96000; i += 2) {
+        if (samples[i] !== samples[i + 1]) throw new Error("Stereo voice mismatch.");
+        if (samples[i - 2] <= 0 && samples[i] > 0) crossings++;
+        peak = Math.max(peak, Math.abs(samples[i]));
+      }
+      if (Math.abs(crossings - 220) > 1 || Math.abs(peak - 0.05) > 1e-5) throw new Error("Pitch or gain " + crossings + " " + peak);
+      Object.assign(metrics, { crossings, peakSolo: peak, bytes: effectMemory[108], bypass: await checkRigLiveBypass(review, 108) });
+    } else {
+      page(2);
+      enter(c[7], "100");
+      enter(c[16], "100");
+      if (!status.textContent.includes("clip") || status.dataset.overload !== "true") throw new Error("Missing headroom warning.");
+      if (!params.has("warn")) {
+        enter(c[16], "25");
+        enter(c[7], "0");
+        if (params.has("saw")) page(3);
+        else if (params.has("square")) page(4);
+        else page(1);
+      }
+    }
+    await finishRigAudioReview(review, applied, expected, 108, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -90351,6 +90471,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-osc4") {
+  void runOsc4RigReview();
 } else if (selftestMode === "rig-uvibe") {
   void runUvibeRigReview();
 } else if (selftestMode === "rig-vibra") {
