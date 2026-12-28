@@ -1,4 +1,4 @@
-import { PRESET_STAGE_LIMIT, DRIVE_SCHEMAS, DRIVE_KEYS, checkDriveStage, presetDriveControls } from "./preset_process_order.mjs";
+import { PRESET_STAGE_LIMIT, NUMERIC_SCHEMAS, NUMERIC_KEYS, checkNumericStage, numericStageControls } from "./preset_process_order.mjs";
 import { decodeAiff, decodePcmWave, decodeCabinetIrWave } from "./wav_decoder.js";
 import { validDriveScene } from "./scene_drives.mjs";
 import { connectSceneShare } from "./scene_share.js";
@@ -12872,7 +12872,7 @@ function browserPresetParameterValues(effectId, parameters, label,
       makeup_db: { type: "number", minimum: -12, maximum: 18, defaultValue: 0 },
       mix: { type: "number", minimum: 0, maximum: 1, defaultValue: 1 },
     }
-    : Object.hasOwn(DRIVE_SCHEMAS, effectId) ? DRIVE_SCHEMAS[effectId]
+    : Object.hasOwn(NUMERIC_SCHEMAS, effectId) ? NUMERIC_SCHEMAS[effectId]
     : effectId === "clean-boost"
     ? { gain_db: { type: "number", minimum: 0, maximum: 24, defaultValue: 0 } }
     : effectId === GRUNT_BOOST_SCENE_EFFECT_ID
@@ -13265,7 +13265,7 @@ function parseBrowserPresetDocument(documentText) {
           `Preset stage '${stage.id}' Delay v2 requires stereo_wet_width.`,
         );
       }
-      checkDriveStage(stage);
+      checkNumericStage(stage);
       browserPresetParameterValues(
         stage.effect_id, stage.parameters, `Preset stage '${stage.id}'`,
         true, documentValue.schema_version, stage.effect_version,
@@ -13335,7 +13335,7 @@ function parseBrowserPresetDocument(documentText) {
         `Preset scene '${scene.id}' override`, false,
         documentValue.schema_version, baseStage.effect_version,
       );
-      checkDriveStage(baseStage, override.parameters);
+      checkNumericStage(baseStage, override.parameters);
       if (baseStage.effect_id === THREE_BAND_DRIVE_SCENE_EFFECT_ID &&
           baseStage.effect_version === 2 &&
           baseStage.cabinet_fir_coefficients.length === 0 &&
@@ -13558,7 +13558,7 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
         envelopeWahSceneParameterObjectFromArray(
           envelopeWahValuesFromSceneParameters(stage.parameters),
         );
-    } else if (Object.hasOwn(DRIVE_SCHEMAS, stage.effect_id)) {
+    } else if (Object.hasOwn(NUMERIC_SCHEMAS, stage.effect_id)) {
       stageParameters[stage.effect_id] = { ...stage.parameters };
     } else if (stage.effect_id === GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID) {
       stageParameters[GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID] = {
@@ -13668,9 +13668,9 @@ function browserPresetEditableSnapshot(includeLiveControllers = false) {
   const parametersByEffect = {
     compressor: scene.parameters[STUDIO_COMPRESSOR_SCENE_EFFECT_ID],
     "clean-boost": { gain_db: scene.cleanBoostDb },
-    ...Object.fromEntries(Object.entries(DRIVE_KEYS).map(([id, key]) => {
+    ...Object.fromEntries(Object.entries(NUMERIC_KEYS).map(([id, key]) => {
       const values = key === "drive" ? [DEFAULT_PARAMETERS.drive] : DEFAULT_PARAMETERS[key];
-      return [id, Object.fromEntries(Object.keys(DRIVE_SCHEMAS[id]).map((k, i) => [k, values[i]]))];
+      return [id, Object.fromEntries(Object.keys(NUMERIC_SCHEMAS[id]).map((k, i) => [k, values[i]]))];
     })),
     delay: scene.parameters[STANDARD_DELAY_SCENE_EFFECT_ID],
     [GRUNT_BOOST_SCENE_EFFECT_ID]: scene.parameters[GRUNT_BOOST_SCENE_EFFECT_ID],
@@ -14774,7 +14774,16 @@ function commitBrowserPresetState(state) {
     box.checked = state.enabled[index];
   });
   setCleanBoostUi(state.stageParameters["clean-boost"].gain_db);
-  restoreDriveSceneUi(presetDriveControls(state.stageParameters));
+  const numeric = numericStageControls(state.stageParameters);
+  restoreDriveSceneUi(numeric);
+  if (numeric.eq) {
+    peqControls.forEach((control, i) => {
+      control.value = String(numeric.eq[i]);
+      const field = activeRigExactValueControls.get(control);
+      if (field) syncActiveRigExactValueEditor(control, field);
+    });
+    updatePeq(false);
+  }
   setBrowserPresetDelayUi(state.stageParameters.delay);
   setGruntBoostUi(state.stageParameters[GRUNT_BOOST_SCENE_EFFECT_ID].gain_db);
   setDattorroReverbUi(state.stageParameters[DATTORRO_SCENE_EFFECT_ID], false);
@@ -17461,13 +17470,19 @@ function updateRigSave() {
   document.getElementById("rig-save-excluded").textContent = excluded.join(", ");
   document.getElementById("rig-save-warning").hidden = !excluded.length;
   document.getElementById("rig-drive-scene").hidden =
-    !included.some(id => enabled[id] && Object.hasOwn(DRIVE_KEYS, rigPresetIds.get(id)));
+    !included.some(id => enabled[id] && Object.hasOwn(NUMERIC_KEYS, rigPresetIds.get(id)) &&
+      NUMERIC_KEYS[rigPresetIds.get(id)] !== "eq");
   rigSaveAccept.parentElement.hidden = !excluded.length || !included.length;
   const busy = rigChangeBusy || Boolean(rigChangePreview) || sceneRecallBusy;
   if (busy) setLocalizedStatus(rigSaveStatus, appLocaleCatalog, "rig.capture.busy");
   else if (rigSaveStatus.dataset.localeMessageKey === "rig.capture.busy")
     setUnlocalizedStatus(rigSaveStatus, "");
-  rigSaveButton.disabled = savingRig || busy || !included.length ||
+  const overLimit = included.length > PRESET_STAGE_LIMIT;
+  if (overLimit && !busy) setLocalizedStatus(rigSaveStatus, appLocaleCatalog,
+    "rig.capture.limit", { count: included.length, limit: PRESET_STAGE_LIMIT });
+  else if (rigSaveStatus.dataset.localeMessageKey === "rig.capture.limit")
+    setUnlocalizedStatus(rigSaveStatus, "");
+  rigSaveButton.disabled = savingRig || busy || overLimit || !included.length ||
     (excluded.length > 0 && !rigSaveAccept.checked);
   return included;
 }
@@ -29192,7 +29207,7 @@ for (const control of phaserControls) {
 const peqControls = [...document.querySelectorAll('#peq-editor input[type="range"]')];
 const peqPages = document.querySelectorAll("#peq-editor .editor-pages button");
 
-function updatePeq() {
+function updatePeq(post = true) {
   const rate = audioContext?.sampleRate ?? 48000;
   const values = peqControls.map((control, index) => {
     if (index % 3 === 0) {
@@ -29205,7 +29220,7 @@ function updatePeq() {
       [value + " Hz", value.toFixed(1) + " dB", String(value)][index % 3];
     return value;
   });
-  if (workletNode && values.some((value, i) => value !== DEFAULT_PARAMETERS.eq[i])) {
+  if (post && workletNode && values.some((value, i) => value !== DEFAULT_PARAMETERS.eq[i])) {
     workletNode.port.postMessage({ type: "peq", value: values });
   }
   DEFAULT_PARAMETERS.eq = values;
@@ -89870,7 +89885,7 @@ async function runDrivePresetReview() {
     }
     const { buildBrowserPresetDiagnosticSummary } = await import("./preset_diagnostic.js");
     if (buildBrowserPresetDiagnosticSummary(preset)?.stages.map(s => s.effect_id).join()
-        !== Object.keys(DRIVE_KEYS).join())
+        !== Object.keys(NUMERIC_KEYS).filter(id => NUMERIC_KEYS[id] !== "eq").join())
       throw new Error("Drive missing from diagnostic summary");
     const { buildPortablePresetShare, parsePortablePresetShare } = await import("./preset_share.js");
     const portable = parsePortablePresetShare(buildPortablePresetShare(preset).text);
@@ -90152,10 +90167,12 @@ async function runCaptureRigReview() {
       toggle(15);
       if (!check.parentElement.hidden || save.disabled) throw new Error("Obsolete omission notice");
       const all = Object.values(BROWSER_PRESET_EFFECT_INDEX);
-      const complete = captureRigPreset("All", all);
-      const resolved = resolveBrowserPresetState(complete, "", enabledEffects());
-      if (complete.stages.length !== all.length || resolved.stageOrder.join() !== all.join())
-        throw new Error("Missing supported stage");
+      for (const stages of [all.slice(0, PRESET_STAGE_LIMIT), all.slice(-PRESET_STAGE_LIMIT)]) {
+        const complete = captureRigPreset("Full rig", stages);
+        const resolved = resolveBrowserPresetState(complete, "", enabledEffects());
+        if (complete.stages.length !== stages.length || resolved.stageOrder.join() !== stages.join())
+          throw new Error("Missing supported stage");
+      }
       toggle(9);
       toggle(6);
       if (!save.disabled) throw new Error("Empty capture permitted");
@@ -90190,6 +90207,14 @@ async function runCaptureRigReview() {
       } finally {
         library.close();
       }
+      for (const id of all) if (!enabledEffects()[id]) toggle(id);
+      if (updateRigSave().length !== all.length || !save.disabled ||
+          status.dataset.localeMessageKey !== "rig.capture.limit")
+        throw new Error("Oversized capture did not explain the stage limit");
+      toggle(20);
+      if (updateRigSave().length !== PRESET_STAGE_LIMIT ||
+          status.dataset.localeMessageKey === "rig.capture.limit")
+        throw new Error("Stage limit warning persisted after removing EQ");
     } else if (new URLSearchParams(location.search).has("invalid")) {
       name.value = " ";
       save.click();
@@ -92952,6 +92977,41 @@ async function runPeqRigReview() {
     if (ticks.some((rect, i) => i && ticks[i - 1].right >= rect.left)) throw new Error("Overlapping EQ ticks.");
     if (live) {
       await verifyRigPeakTransition(review, applied, 1200, 1.5, 0);
+    }
+    rigSave.open = true;
+    document.getElementById("rig-save-name").value = "Mid cut";
+    if (updateRigSave().join() !== "20" || rigSaveButton.disabled)
+      throw new Error("EQ missing from preset capture");
+    if (live || params.has("save")) {
+      rigSaveButton.click();
+      for (let n = 0; n < 300 && savingRig; n++)
+        await new Promise(resolve => setTimeout(resolve, 10));
+      const id = document.getElementById("preset-library-select").value;
+      if (!id) throw new Error(rigSaveStatus.textContent);
+      document.getElementById("preset-library-open").click();
+      for (let n = 0; n < 300 && browserPresetDocument?.id !== id; n++)
+        await new Promise(resolve => setTimeout(resolve, 10));
+      if (browserPresetDocument?.id !== id) throw new Error("EQ failed library reopen");
+      const share = await import("./preset_share.js");
+      const portable = share.parsePortablePresetShare(share.buildPortablePresetShare(browserPresetDocument).text);
+      const diagnostic = await import("./preset_diagnostic.js");
+      if (diagnostic.buildBrowserPresetDiagnosticSummary(portable).stages[0].parameters.length !== 9)
+        throw new Error("EQ diagnostic incomplete");
+      const flat = live ? waitForWorkletState("peq-edit", expected.replace("-6", "0")) : null;
+      enter(controls[4], "0");
+      if (live) await waitForCapture(counts, (await flat).offset + 4096);
+      stageBrowserPresetDocument(parseBrowserPresetDocument(JSON.stringify(portable)), "", true);
+      const recalled = await applyBrowserPresetSelection();
+      if (!recalled?.accepted || DEFAULT_PARAMETERS.eq.join() !== expected)
+        throw new Error("EQ recall failed " + browserPresetStatus.textContent);
+      if (live) await verifyRigPeakTransition(review, { offset: recalled.captureSampleCount }, 1200, 1.5, 0);
+      if (live) {
+        controls[4].value = "-3";
+        controls[4].dispatchEvent(new Event("input", { bubbles: true }));
+        saveCurrentBrowserPresetEdits();
+        if (buildEditedBrowserPresetDocument().stages[0].parameters.find(p => p.id === "band_2_db")?.value !== -3)
+          throw new Error("EQ preset edit lost");
+      }
     } else if (params.has("first")) selectBand(0);
     else if (params.has("third")) selectBand(2);
     await finishRigAudioReview(review, applied, expected, 20, fields);

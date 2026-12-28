@@ -1,4 +1,4 @@
-import { PRESET_STAGE_LIMIT, checkDriveStage, BROWSER_PRESET_EFFECT_INDEX as BROWSER_EFFECT_ORDER } from "./preset_process_order.mjs";
+import { PRESET_STAGE_LIMIT, checkNumericStage, BROWSER_PRESET_EFFECT_INDEX as BROWSER_EFFECT_ORDER } from "./preset_process_order.mjs";
 import { createLocaleCatalog } from "./localization.mjs";
 import { validateBrowserPresetControllerAssignments } from "./preset_edit_snapshot.mjs";
 import {
@@ -604,7 +604,7 @@ function validatePresetShape(preset) {
         `Preset stage ${index + 1}`);
     }
     if (stage.effect_id === "delay") validateDelay(stage, stage.parameters);
-    checkDriveStage(stage);
+    checkNumericStage(stage);
     stageIds.add(stage.id);
     stagesById.set(stage.id, stage);
     effectIds.add(stage.effect_id);
@@ -658,7 +658,7 @@ function validatePresetShape(preset) {
           `Preset scene ${index + 1} override`, true);
       }
       if (baseStage.effect_id === "delay") validateDelay(baseStage, override.parameters, true);
-      checkDriveStage(baseStage, override.parameters);
+      checkNumericStage(baseStage, override.parameters);
       if (baseStage.effect_id === "pick-burst") {
         validatePickBurstParameters(override.parameters,
           `Preset scene ${index + 1} override`, true);

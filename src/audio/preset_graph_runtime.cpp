@@ -14,6 +14,7 @@
 #include "tabletfx/effects/mid_overdrive.hpp"
 #include "tabletfx/effects/overdrive.hpp"
 #include "tabletfx/effects/round_fuzz.hpp"
+#include "tabletfx/effects/three_band_eq.hpp"
 #include "tabletfx/nam/model_inspector.hpp"
 #include "tabletfx/nam/model_runtime.hpp"
 #include "tabletfx/effects/shelf_tilt_eq.hpp"
@@ -1144,6 +1145,18 @@ struct PresetGraphRuntime::Impl final {
                                      0.0, 1.0, parameters.mix, error)) return nullptr;
                 effect = std::make_unique<tabletfx::RoundFuzz>(
                     sample_rate_hz, parameters);
+            } else if (stage.effect_id == "three-band-parametric-eq") {
+                std::array<float, 9> v{};
+                for (std::size_t i = 0; i < 3; ++i) {
+                    const auto key = "band_" + std::to_string(i + 1);
+                    if (!parameter_value(stage, key + "_hz", 800, 20, 20000, v[3*i], error) ||
+                        !parameter_value(stage, key + "_db", 0, -18, 18, v[3*i+1], error) ||
+                        !parameter_value(stage, key + "_q", 0.707, 0.25, 10, v[3*i+2], error))
+                        return nullptr;
+                }
+                auto eq = std::make_unique<ThreeBandParametricEQ>(sample_rate_hz, channels);
+                eq->configure(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8]);
+                effect = std::move(eq);
             } else if (stage.effect_id == "soft-drive") {
                 float drive = 1.0F;
                 if (!parameter_value(stage, "drive", drive, 1.0, 20.0, drive, error)) return nullptr;

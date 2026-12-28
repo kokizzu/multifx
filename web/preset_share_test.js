@@ -439,13 +439,20 @@ function instrumentShare() {
   const delay = clone(presetV3.stages[1]);
   delay.effect_version = 2;
   delay.parameters.push({ id: "stereo_wet_width", type: "number", value: 1.37 });
-  rig.stages = [synth, tilt, delay, pickBurstStage, threeBandFirStage, bassAttackSoftenerStage];
+  const eq = {
+    id: "stage.eq", effect_id: "three-band-parametric-eq", effect_version: 1, enabled: true,
+    parameters: [120, 0, 0.707, 1200, -6, 1.5, 5000, 0, 0.707].map((value, i) => ({
+      id: `band_${1 + Math.floor(i / 3)}_${["hz", "db", "q"][i % 3]}`, type: "number", value,
+    })),
+  };
+  rig.stages = [synth, tilt, delay, eq, pickBurstStage, threeBandFirStage, bassAttackSoftenerStage];
   rig.scenes[0].overrides = [
     { stage_id: synth.id, enabled: true,
       parameters: [{ id: "arpeggiator_enabled", type: "boolean", value: false },
         { id: "waveform", type: "choice", value: "fm-bell" }] },
     { stage_id: pickBurstStage.id, enabled: true, parameters: [] },
     { ...threeBandFirScene, enabled: true },
+    { stage_id: eq.id, enabled: false, parameters: [{ id: "band_2_q", type: "number", value: 2 }] },
     { stage_id: delay.id, enabled: true,
       parameters: [{ id: "stereo_wet_width", type: "number", value: 0 }] },
   ];
@@ -472,7 +479,12 @@ async function run() {
       "FM waveform lost in diagnostics");
     assert(report.stages[2].parameters.at(-1).value === 1.37 &&
       report.scenes[0].overrides.at(-1).parameters[0].value === 0, "Delay width lost");
+    assert(report.stages[3].parameters.length === 9 &&
+      report.scenes[0].overrides.at(-2).parameters[0].value === 2, "EQ settings lost");
     for (const mutate of [
+      rig => rig.stages[3].parameters.pop(),
+      rig => rig.stages[3].parameters[0].value = 99999,
+      rig => rig.scenes[0].overrides.at(-2).parameters[0].value = 11,
       rig => rig.stages[2].parameters.pop(),
       rig => rig.stages[2].effect_version = 1,
       rig => rig.stages[2].parameters.at(-1).value = 2.01,
@@ -482,7 +494,7 @@ async function run() {
       mutate(invalid);
       let rejected = false;
       try { buildPortablePresetShare(invalid); } catch { rejected = true; }
-      assert(rejected, "Invalid delay width shared");
+      assert(rejected, "Invalid delay or EQ shared");
     }
     const generationStart = performance.now();
     const generatedV3 = buildPortablePresetShare(presetV3);

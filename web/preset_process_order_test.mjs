@@ -2,29 +2,32 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   activeRigSignalOrder, moveRigBlock, rigProcessOrder,
-  buildPresetProcessOrder, BROWSER_PRESET_EFFECT_INDEX, PRESET_STAGE_LIMIT, validPresetDrive, DRIVE_SCHEMAS, checkDriveStage,
+  buildPresetProcessOrder, BROWSER_PRESET_EFFECT_INDEX, PRESET_STAGE_LIMIT, validNumericStage, NUMERIC_SCHEMAS, checkNumericStage,
   canApplyPresetProcessOrder,
 } from "./preset_process_order.mjs";
 
-test("all eighteen stages fit and overdrive accepts only bounded numeric controls", () => {
-  const indices = Object.values(BROWSER_PRESET_EFFECT_INDEX);
+test("presets fit eighteen stages and reject out-of-range numeric controls", () => {
+  const effects = Object.values(BROWSER_PRESET_EFFECT_INDEX);
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX["three-band-parametric-eq"], 20);
+  assert.equal(buildPresetProcessOrder(effects), null);
+  const indices = effects.slice(0, PRESET_STAGE_LIMIT);
   assert.equal(PRESET_STAGE_LIMIT, 18);
   assert.equal(BROWSER_PRESET_EFFECT_INDEX["transparent-overdrive"], 10);
   assert.deepEqual(Array.from(buildPresetProcessOrder(indices).stageOrder), indices);
-  for (const [id, schema] of Object.entries(DRIVE_SCHEMAS)) {
+  for (const [id, schema] of Object.entries(NUMERIC_SCHEMAS)) {
     const values = Object.fromEntries(Object.entries(schema).map(([key, spec]) => [key, spec.defaultValue]));
-    assert.ok(validPresetDrive(id, values));
+    assert.ok(validNumericStage(id, values));
     for (const [key, spec] of Object.entries(schema))
-      assert.equal(validPresetDrive(id, { ...values, [key]: spec.maximum + 1 }), false);
+      assert.equal(validNumericStage(id, { ...values, [key]: spec.maximum + 1 }), false);
   }
   const stage = { effect_id: "high-gain-distortion", effect_version: 1,
-    parameters: Object.entries(DRIVE_SCHEMAS["high-gain-distortion"])
+    parameters: Object.entries(NUMERIC_SCHEMAS["high-gain-distortion"])
       .map(([id, spec]) => ({ id, value: id === "pre_high_cut_hz" ? 1200 : spec.defaultValue })) };
-  checkDriveStage(stage, [{ id: "pre_low_cut_hz", value: 800 }]);
-  assert.throws(() => checkDriveStage(stage, [{ id: "pre_low_cut_hz", value: 801 }]));
+  checkNumericStage(stage, [{ id: "pre_low_cut_hz", value: 800 }]);
+  assert.throws(() => checkNumericStage(stage, [{ id: "pre_low_cut_hz", value: 801 }]));
   for (const invalid of [{ mix: 0 }, { drive: 0, level_db: 13, mix: 1 },
     { drive: 0, level_db: -24, mix: NaN }, { drive: "0", level_db: 12, mix: 1 }])
-    assert.equal(validPresetDrive("transparent-overdrive", invalid), false);
+    assert.equal(validNumericStage("transparent-overdrive", invalid), false);
 });
 
 test("keeps the default browser process order and skips the preprocessed generator", () => {

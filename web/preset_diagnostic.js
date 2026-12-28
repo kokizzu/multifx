@@ -1,4 +1,4 @@
-import { PRESET_STAGE_LIMIT, DRIVE_SCHEMAS, checkDriveStage } from "./preset_process_order.mjs";
+import { PRESET_STAGE_LIMIT, NUMERIC_SCHEMAS, checkNumericStage } from "./preset_process_order.mjs";
 import { validateBrowserPresetControllerAssignments } from "./preset_edit_snapshot.mjs";
 
 export const PRESET_DIAGNOSTIC_EVENT = "multifx:preset-diagnostic-summary";
@@ -32,7 +32,7 @@ const EFFECT_PARAMETERS = Object.freeze({
     "threshold_db", "ratio", "knee_db", "attack_ms", "release_ms", "makeup_db", "mix",
   ]),
   "clean-boost": new Set(["gain_db"]),
-  ...Object.fromEntries(Object.entries(DRIVE_SCHEMAS).map(([id, schema]) =>
+  ...Object.fromEntries(Object.entries(NUMERIC_SCHEMAS).map(([id, schema]) =>
     [id, new Set(Object.keys(schema))])),
   delay: new Set(["time_ms", "feedback", "mix", "stereo_wet_width"]),
   "grunt-boost-project-authored": new Set(["gain_db"]),
@@ -137,7 +137,7 @@ const PARAMETER_RANGES = Object.freeze({
     attack_ms: [0.1, 200], release_ms: [5, 2000], makeup_db: [-12, 18], mix: [0, 1],
   },
   "clean-boost": { gain_db: [0, 24] },
-  ...Object.fromEntries(Object.entries(DRIVE_SCHEMAS).map(([id, schema]) =>
+  ...Object.fromEntries(Object.entries(NUMERIC_SCHEMAS).map(([id, schema]) =>
     [id, Object.fromEntries(Object.entries(schema).map(([key, spec]) =>
       [key, [spec.minimum, spec.maximum]]))])),
   delay: { time_ms: [1, 2000], feedback: [0, 0.95], mix: [0, 1], stereo_wet_width: [0, 2] },
@@ -1111,7 +1111,7 @@ export function buildBrowserPresetDiagnosticSummary(documentValue) {
     tempo: documentValue.tempo,
     quality: documentValue.quality,
     stages: documentValue.stages.map((stage, index) => {
-      checkDriveStage(stage);
+      checkNumericStage(stage);
       validateMbcParameterShape(
         stage.effect_id, stage.parameters, documentValue.schema_version,
         `Stage ${index + 1}`, false, stage.effect_version,
@@ -1200,7 +1200,7 @@ export function buildBrowserPresetDiagnosticSummary(documentValue) {
             `Scene ${index + 1} override`, true,
             documentValue.stages[stageSlots.get(override.stage_id)].effect_version,
           );
-          checkDriveStage(documentValue.stages[stageSlots.get(override.stage_id)], override.parameters);
+          checkNumericStage(documentValue.stages[stageSlots.get(override.stage_id)], override.parameters);
           const copied = {
             stage_slot: stageSlots.get(override.stage_id),
             parameters,

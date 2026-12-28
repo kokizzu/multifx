@@ -11,6 +11,7 @@
 #include "tabletfx/effects/mid_overdrive.hpp"
 #include "tabletfx/effects/overdrive.hpp"
 #include "tabletfx/effects/round_fuzz.hpp"
+#include "tabletfx/effects/three_band_eq.hpp"
 #include "tabletfx/effects/shelf_tilt_eq.hpp"
 #include "tabletfx/effects/three_band_drive.hpp"
 #include "tabletfx/nam/model_inspector.hpp"
@@ -319,6 +320,13 @@ void check_drive_preset(Stage base, Parameter edit, Drive reference) {
 }
 
 void test_drive_presets() {
+    tabletfx::ThreeBandParametricEQ eq(48000.0F, 2U);
+    eq.configure(110, -2, 0.7F, 900, 6, 1.25F, 4500, 1, 2);
+    check_drive_preset(stage("stage.drive", "three-band-parametric-eq", false, {
+        number("band_1_hz", 110), number("band_1_db", -2), number("band_1_q", 0.7),
+        number("band_2_hz", 900), number("band_2_db", 0), number("band_2_q", 1.25),
+        number("band_3_hz", 4500), number("band_3_db", 1), number("band_3_q", 2)}),
+        number("band_2_db", 6), eq);
     check_drive_preset(stage("stage.drive", "transparent-overdrive", false, {
         number("drive", 0.15),
         number("level_db", -3),

@@ -137,6 +137,7 @@
     "rig.capture.help": "Menyimpan blok yang didukung, termasuk yang dilewati, dan DSP keluaran. Kontrol host, NAM, sinkronisasi delay, scene, dan penetapan tidak disertakan. Salinan yang dimuat tetap terbuka.",
     "rig.capture.fir": "Sertakan IR kabinet Three-Band Drive yang disiapkan ({taps} tap, {rate} Hz). Data IR ikut diekspor bersama preset.",
     "rig.capture.empty": "Aktifkan efek yang didukung terlebih dahulu.",
+    "rig.capture.limit": "{count} blok yang didukung melebihi batas {limit} blok per preset. Bypass lalu hapus blok untuk menyimpan.",
     "rig.capture.busy": "Selesaikan perubahan sebelum menyimpan.",
     "rig.capture.saved": "“{name}” tersimpan di pustaka preset lokal.",
     "rig.capture.savedWithEdits": "“{name}” tersimpan. Perubahan terbaru belum disimpan.",

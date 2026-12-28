@@ -1232,12 +1232,13 @@ bool validate_bass_attack_softener_stage(const Stage& stage,
     return true;
 }
 
-bool is_drive_stage(std::string_view id) {
+bool is_numeric_stage(std::string_view id) {
     return id == "transparent-overdrive" || id == "mid-focused-overdrive" ||
-           id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive";
+           id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive" ||
+           id == "three-band-parametric-eq";
 }
 
-bool validate_drive_stage(const Stage& stage, std::string& error) {
+bool validate_numeric_stage(const Stage& stage, std::string& error) {
     const auto in_range = [&](std::string_view id, double low, double high) {
         for (const auto& parameter : stage.parameters) {
             if (parameter.id != id) continue;
@@ -1249,7 +1250,18 @@ bool validate_drive_stage(const Stage& stage, std::string& error) {
     };
     const auto count = stage.parameters.size();
     const auto& id = stage.effect_id;
-    if (stage.effect_version != 1U) return fail(error, "unsupported drive version");
+    if (stage.effect_version != 1U) return fail(error, "unsupported numeric stage version");
+    if (id == "three-band-parametric-eq") {
+        if (count != 9U) return fail(error, "expected three complete EQ bands");
+        for (int band = 1; band <= 3; ++band) {
+            const auto prefix = "band_" + std::to_string(band);
+            if (!in_range(prefix + "_hz", 20, 20000) ||
+                !in_range(prefix + "_db", -18, 18) ||
+                !in_range(prefix + "_q", 0.25, 10))
+                return fail(error, "invalid EQ band");
+        }
+        return true;
+    }
     if (id == "soft-drive") {
         return (count == 1 && in_range("drive", 1, 20)) || fail(error, "invalid Soft Drive");
     }
@@ -1806,8 +1818,8 @@ bool validate(const PresetDocument& document, std::string& error) {
             if (!validate_mono_guitar_synth_stage(stage, error)) return false;
         } else if (stage.effect_id == "bass-attack-softener") {
             if (!validate_bass_attack_softener_stage(stage, error)) return false;
-        } else if (is_drive_stage(stage.effect_id)) {
-            if (!validate_drive_stage(stage, error)) return false;
+        } else if (is_numeric_stage(stage.effect_id)) {
+            if (!validate_numeric_stage(stage, error)) return false;
         } else if (stage.effect_id == "pick-burst") {
             if (!validate_pick_burst_stage(stage, error)) return false;
         } else if (find_parameter(stage, "peak_maximize") != nullptr) {
@@ -2092,15 +2104,15 @@ bool validate(const PresetDocument& document, std::string& error) {
                 if (!validate_bass_attack_softener_stage(merged, error)) {
                     return false;
                 }
-            } else if (is_drive_stage(stage->effect_id)) {
+            } else if (is_numeric_stage(stage->effect_id)) {
                 Stage merged = *stage;
                 for (const auto& parameter : override_value.parameters) {
                     const auto base = std::find_if(merged.parameters.begin(), merged.parameters.end(),
                         [&](const Parameter& item) { return item.id == parameter.id; });
-                    if (base == merged.parameters.end()) return fail(error, "unknown drive parameter");
+                    if (base == merged.parameters.end()) return fail(error, "unknown numeric parameter");
                     *base = parameter;
                 }
-                if (!validate_drive_stage(merged, error)) return false;
+                if (!validate_numeric_stage(merged, error)) return false;
             } else if (stage->effect_id == "pick-burst") {
                 Stage merged = *stage;
                 for (const auto& parameter : override_value.parameters) {

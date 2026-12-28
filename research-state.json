@@ -19872,6 +19872,7 @@
       "preset_delete": "UI-14d24 verified named modal, Escape, cancel, recovery and shared NAM retention with isolated Chrome libraries. Visual bounds checked at 320x680, 800x600 and 1280x620. Applies to individual saved presets only.",
       "nam_pack_delete": "UI-14d25 verified Chrome model removal preview, cancellation, changed manifest rejection, retained preset and pack references, IndexedDB cleanup and selector focus. Phone, tablet and desktop reviewed with synthetic models.",
       "recording_tone": "UI-14d26 verified session capture and explicit restore of current scene groups including FM Bell and five drives. Block order tested with moved Boost before compressor. Older snapshots remain accepted without the optional rig fields. Native preset stage coverage unchanged.",
+      "preset_peq": "UI-14d27 verified all nine EQ values across browser save and Linux sharing, plus scene Q and bypass. Browser guitar recall matched within 1e-5 per channel. 19 types, 18 slots. Other effects still need preset coverage.",
       "remaining": ["Unsupported effects require explicit omission. Host controls, NAM, assignments and scenes remain outside current-rig capture."]
     },
     {
