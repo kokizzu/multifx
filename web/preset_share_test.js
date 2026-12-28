@@ -436,9 +436,19 @@ function extendedRig() {
       swell_ms: 120, mod: 0.22, tone: 0.8, sense_db: -60, taper: 2, dry: 0, spillover: 1,
     }).map(([id, value]) => ({ id, type: "number", value })),
   };
-  rig.stages = [swell];
+  const shuffle = {
+    id: "stage.shuffle", effect_id: "shuffling-looper", effect_version: 1, enabled: true,
+    parameters: Object.entries({
+      slices: 6, sequence_length: 12, shuffle: 0.65, pitch_probability: 0.35,
+      reverse_probability: 0.2, repeat_probability: 0.3, smoothing: 0.15, sequence_drift: 0.1,
+      playback: 0.75, low_cut_hz: 20, high_cut_hz: 8500, interval1_semitones: -7,
+      interval2_semitones: 5, quantize_recording: 1, tempo_bpm: 108,
+    }).map(([id, value]) => ({ id, type: "number", value })),
+  };
+  rig.stages = [swell, shuffle];
   rig.scenes[0].overrides = [
     { stage_id: swell.id, enabled: true, parameters: [{ id: "dry", type: "number", value: 1 }] },
+    { stage_id: shuffle.id, enabled: true, parameters: [{ id: "playback", type: "number", value: 0 }] },
   ];
   return rig;
 }
@@ -868,6 +878,8 @@ async function run() {
   }
   try {
     const extended = parsePortablePresetShare(buildPortablePresetShare(extendedRig()).text);
+    assert(extended.stages[1].parameters.find(p => p.id === "interval1_semitones").value === -7 &&
+      extended.scenes[0].overrides[1].parameters[0].value === 0, "Lost shuffle pitch or muted scene");
     assert(extended.stages[0].parameters.find(p => p.id === "tap_division").value === 7 &&
       extended.scenes[0].overrides[0].parameters[0].value === 1, "Lost swell timing or dry scene");
     const delays = parsePortablePresetShare(buildPortablePresetShare(delayRig()).text);

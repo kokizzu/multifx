@@ -397,6 +397,58 @@ void check_external_right(Stage block, Compressor reference) {
         require(output.back() < 0.009F, "Key compresses quiet left input");
 }
 
+void test_shuffle_preset() {
+    using Command = PresetGraphRuntime::ShuffleCommand;
+    auto preset = document("preset.shuffle", {stage("stage.loop", "shuffling-looper", true, {
+        number("slices", 6), number("sequence_length", 12), number("shuffle", 0.65),
+        number("pitch_probability", 0.35), number("reverse_probability", 0.2),
+        number("repeat_probability", 0.3), number("smoothing", 0), number("sequence_drift", 0.1),
+        number("playback", 0.75), number("low_cut_hz", 0), number("high_cut_hz", 0),
+        number("interval1_semitones", -7), number("interval2_semitones", 5),
+        number("quantize_recording", 0), number("tempo_bpm", 108),
+    })});
+    Scene quiet;
+    quiet.id = "scene.quiet";
+    quiet.name = "Quiet";
+    quiet.overrides.push_back(SceneOverride{"stage.loop", true, {number("playback", 0.25)}});
+    preset.scenes.push_back(quiet);
+    auto invalid = preset;
+    invalid.scenes[0].overrides[0].parameters = {number("low_cut_hz", 19)};
+    std::string json, error;
+    require(!serialize(invalid, json, error), "Reject clamped scene cut");
+    invalid = preset;
+    invalid.stages.push_back(preset.stages.front());
+    invalid.stages.back().id = "stage.second";
+    require(!serialize(invalid, json, error), "Single shuffle transport per graph");
+    PresetGraphRuntime runtime;
+    require(runtime.configure(48000, 2, 128, error) &&
+            runtime.load_initial(preset, {}, error), "Load shuffle preset");
+    std::array<float, 256> input{}, output{};
+    for (const float level : {0.75F, 0.25F}) {
+        if (level < 0.5F) {
+            require(runtime.request(preset, quiet.id, GraphTailPolicy::cut(), error) &&
+                    !runtime.shuffle_transport(Command::Record), "Guard shuffle during handoff");
+            for (int i = 0; i < 4; ++i) require(runtime.process(input, output), "Switch shuffle");
+            require(runtime.reclaim_retired(), "Release old shuffle graph");
+        }
+        input.fill(0.25F);
+        const auto before = allocation_count.load();
+        count_allocations.store(true);
+        bool ok = !runtime.shuffle_transport(Command::Play) &&
+            runtime.shuffle_transport(Command::Record) && runtime.process(input, output) &&
+            input == output && runtime.shuffle_transport(Command::Finish) &&
+            runtime.shuffle_transport(Command::Randomize) && runtime.shuffle_transport(Command::Stop) &&
+            runtime.shuffle_transport(Command::Play);
+        input.fill(0);
+        ok = ok && runtime.process(input, output) && runtime.shuffle_transport(Command::Stop);
+        count_allocations.store(false);
+        require(ok && before == allocation_count.load(), "Allocation-free shuffle transport");
+        require(std::abs(output.back() - 0.25F * level) < 1e-5F, "Shuffle scene level");
+    }
+    require(runtime.shuffle_transport(Command::Clear) && !runtime.shuffle_transport(Command::Play),
+            "Explicit shuffle clear");
+}
+
 void test_phrase_preset() {
     using Command = PresetGraphRuntime::PhraseCommand;
     auto preset = document("preset.loop", {stage("stage.loop", "phrase-looper", true, {
@@ -4885,6 +4937,7 @@ int main() {
         test_three_band_drive_preset_stage_round_trip_and_gapless_switch();
         test_three_band_drive_custom_fir_loads_from_preset_and_scene();
         test_bass_attack_softener_saved_scene_switch_is_gapless();
+        test_shuffle_preset();
         test_phrase_preset();
         test_drive_presets();
         test_pick_burst_saved_scene_switch_is_gapless();

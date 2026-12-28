@@ -21,13 +21,15 @@ class PresetGraphRuntime final {
 public:
     // Configure/load/request/reclaim and the diagnostic string/memory accessors
     // belong to one control thread. Audio-thread methods are process() and
-    // phrase_transport().
+    // phrase_transport() and shuffle_transport().
     // request() and reclaim_retired() may run alongside it after setup. Stop
     // callbacks before destroying or reconfiguring the runtime.
     enum class PhraseCommand { Record, Stop, Play, Overdub };
     // Audio thread only, between process calls on a stable graph. New graphs
     // start empty. Commands and captured audio never travel with the preset.
     [[nodiscard]] bool phrase_transport(PhraseCommand command) noexcept;
+    enum class ShuffleCommand { Record, Finish, Play, Stop, Randomize, Clear };
+    [[nodiscard]] bool shuffle_transport(ShuffleCommand command) noexcept;
 
     PresetGraphRuntime();
     ~PresetGraphRuntime();

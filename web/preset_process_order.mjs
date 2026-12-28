@@ -26,6 +26,7 @@ export const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
   "fet-compressor": 24,
   "guitar-graphic-eq": 25,
   "bass-graphic-eq": 26,
+  "shuffling-looper": 65,
   "auto-swell-delay": 64,
   "harmonic-tremolo": 63,
   "resonant-delay": 62,
@@ -85,6 +86,7 @@ export const NUMERIC_KEYS = Object.freeze({
   "treble-booster": "trebleBooster",
   wah: "wah",
   "bass-graphic-eq": "bassGraphicEQ",
+  "shuffling-looper": "shufflingLooper",
   "auto-swell-delay": "autoSwellDelay",
   "harmonic-tremolo": "harmonicTremolo",
   "resonant-delay": "resonantDelay",
@@ -133,6 +135,23 @@ export const NUMERIC_KEYS = Object.freeze({
 // Insertion order is the control and WASM setter order.
 const fiveBandShapes = [[0, 1, 3, 5, 6], [0, 1, 5, 6], [0, 5], [0, 2, 5, 7], [0, 2, 4, 5, 7]];
 export const NUMERIC_SCHEMAS = Object.freeze({
+  "shuffling-looper": {
+    slices: { ...numeric(2, 16, 8), step: 1 },
+    sequence_length: { ...numeric(1, 32, 8), step: 1 },
+    shuffle: { ...numeric(0, 1, 0.5), step: 0.01 },
+    pitch_probability: { ...numeric(0, 1, 0), step: 0.01 },
+    reverse_probability: { ...numeric(0, 1, 0), step: 0.01 },
+    repeat_probability: { ...numeric(0, 1, 0), step: 0.01 },
+    smoothing: { ...numeric(0, 1, 0), step: 0.01 },
+    sequence_drift: { ...numeric(0, 1, 0), step: 0.01 },
+    playback: { ...numeric(0, 1, 0.7), step: 0.01 },
+    low_cut_hz: { ...numeric(0, 20000, 0), step: 1 },
+    high_cut_hz: { ...numeric(0, 20000, 0), step: 1 },
+    interval1_semitones: { ...numeric(-12, 12, -12), step: 1 },
+    interval2_semitones: { ...numeric(-12, 12, 12), step: 1 },
+    quantize_recording: { ...numeric(0, 1, 0), step: 1 },
+    tempo_bpm: { ...numeric(40, 300, 120), step: 1 },
+  },
   "auto-swell-delay": {
     time_ms: { ...numeric(1, 2000, 350), step: 1 },
     feedback: { ...numeric(0, 0.95, 0.25), step: 0.01 },
@@ -729,7 +748,7 @@ export function validNumericStage(id, values) {
   if (!Object.hasOwn(NUMERIC_SCHEMAS, id) || !values ||
       typeof values !== "object" || Array.isArray(values)) return false;
   const schema = NUMERIC_SCHEMAS[id];
-  if (["phaser", "tremolo", "wah", "auto-swell-delay", "harmonic-tremolo", "resonant-delay", "enhancer", "phrase-looper", "convolution-reverb", "shimmer-reverb", "feedback-generator", "pitch-feedback-delay", "grain-delay", "note-generator", "pitch-arpeggiator", "diatonic-harmonizer", "four-band-resonator", "triple-double-chorus", "dimension-chorus", "formant-filter", "sweep-delay", "filtered-delay", "modulated-delay", "ducking-delay", "reverse-delay", "step-filter", "rhythmic-slicer", "ring-mod", "rotary-speaker", "harmonic-resonator", "bit-crusher", "notch-filter", "five-band-parametric-eq", "bass-graphic-eq", "high-pass", "low-pass", "auto-swell", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor"].includes(id)) {
+  if (["phaser", "tremolo", "wah", "shuffling-looper", "auto-swell-delay", "harmonic-tremolo", "resonant-delay", "enhancer", "phrase-looper", "convolution-reverb", "shimmer-reverb", "feedback-generator", "pitch-feedback-delay", "grain-delay", "note-generator", "pitch-arpeggiator", "diatonic-harmonizer", "four-band-resonator", "triple-double-chorus", "dimension-chorus", "formant-filter", "sweep-delay", "filtered-delay", "modulated-delay", "ducking-delay", "reverse-delay", "step-filter", "rhythmic-slicer", "ring-mod", "rotary-speaker", "harmonic-resonator", "bit-crusher", "notch-filter", "five-band-parametric-eq", "bass-graphic-eq", "high-pass", "low-pass", "auto-swell", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor"].includes(id)) {
     for (const [key, spec] of Object.entries(schema)) {
       if (!Number.isFinite(values[key])) return false;
       const ticks = (values[key] - spec.minimum) / spec.step;
@@ -743,6 +762,8 @@ export function validNumericStage(id, values) {
         previous = note;
       }
     }
+    if (id === "shuffling-looper" &&
+        [values.low_cut_hz, values.high_cut_hz].some(hz => hz > 0 && hz < 20)) return false;
     if (id === "ducking-delay" && values.low_cut_hz === 10) return false;
     if (id === "reverse-delay") {
       const beats = [4, 3, 2, 1.5, 1, 2 / 3, 0.75, 0.5, 1 / 3, 0.375, 0.25, 1 / 6];

@@ -1237,6 +1237,7 @@ bool is_numeric_stage(std::string_view id) {
            id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive" ||
            id == "three-band-parametric-eq" || id == "am-ring-mod" ||
            id == "auto-swell" ||
+           id == "shuffling-looper" ||
            id == "auto-swell-delay" ||
            id == "harmonic-tremolo" ||
            id == "resonant-delay" ||
@@ -1297,6 +1298,28 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
         }
         return false;
     };
+    if (id == "shuffling-looper") {
+        if (count != 15U ||
+            !control("slices", 2, 16, 1) ||
+            !control("sequence_length", 1, 32, 1) ||
+            !control("shuffle", 0, 1, 0.01) ||
+            !control("pitch_probability", 0, 1, 0.01) ||
+            !control("reverse_probability", 0, 1, 0.01) ||
+            !control("repeat_probability", 0, 1, 0.01) ||
+            !control("smoothing", 0, 1, 0.01) ||
+            !control("sequence_drift", 0, 1, 0.01) ||
+            !control("playback", 0, 1, 0.01) ||
+            !control("low_cut_hz", 0, 20000, 1) ||
+            !control("high_cut_hz", 0, 20000, 1) ||
+            !control("interval1_semitones", -12, 12, 1) ||
+            !control("interval2_semitones", -12, 12, 1) ||
+            !control("quantize_recording", 0, 1, 1) ||
+            !control("tempo_bpm", 40, 300, 1) ||
+            (!in_range("low_cut_hz", 0, 0) && !in_range("low_cut_hz", 20, 20000)) ||
+            (!in_range("high_cut_hz", 0, 0) && !in_range("high_cut_hz", 20, 20000)))
+            return fail(error, "invalid shuffling looper settings");
+        return true;
+    }
     if (id == "auto-swell-delay") {
         if (count != 13U ||
             !control("time_ms", 1, 2000, 1) ||
@@ -2492,8 +2515,13 @@ bool validate(const PresetDocument& document, std::string& error) {
     std::unordered_map<std::string, const Stage*> stage_by_id;
     stage_by_id.reserve(document.stages.size());
     std::size_t total_parameters = 0U;
+    bool has_shuffling_looper = false;
     bool has_phrase_looper = false;
     for (const auto& stage : document.stages) {
+        if (stage.effect_id == "shuffling-looper") {
+            if (has_shuffling_looper) return fail(error, "only one shuffling looper per preset");
+            has_shuffling_looper = true;
+        }
         if (stage.effect_id == "phrase-looper") {
             if (has_phrase_looper) return fail(error, "only one phrase looper per preset");
             has_phrase_looper = true;

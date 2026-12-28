@@ -2,6 +2,7 @@
 
 #include "tabletfx/audio/input_calibration_profile.hpp"
 #include "tabletfx/effects.hpp"
+#include "tabletfx/effects/shuffling_looper.hpp"
 #include "tabletfx/effects/auto_swell_delay.hpp"
 #include "tabletfx/effects/harmonic_tremolo.hpp"
 #include "tabletfx/effects/resonant_delay.hpp"
@@ -757,6 +758,7 @@ struct PresetGraphRuntime::Impl final {
         std::size_t enabled_delay_tail_lead_frames = 0U;
         std::size_t enabled_reverb_tail_lead_frames = 0U;
         std::size_t enabled_spread_tail_lead_frames = 0U;
+        effects::ShufflingLooper* shuffle = nullptr; // Owned by effects.
         Looper* phrase = nullptr; // Non-owning, backed by effects when enabled.
         std::array<std::unique_ptr<Effect>, preset::kMaxStages> effects{};
         std::vector<preset::Stage> resolved_stages;
@@ -1432,6 +1434,34 @@ struct PresetGraphRuntime::Impl final {
                     !parameter_value(stage, "level_db", 0, -24, 12, am.level_db, error))
                     return nullptr;
                 effect = std::make_unique<effects::AmRingMod>(sample_rate_hz, channels, am);
+            } else if (stage.effect_id == "shuffling-looper") {
+                effects::ShufflingLooperParameters p;
+                float slices, length, first, second, quantize;
+                if (!parameter_value(stage, "slices", 8, 2, 16, slices, error) ||
+                    !parameter_value(stage, "sequence_length", 8, 1, 32, length, error) ||
+                    !parameter_value(stage, "shuffle", 0.5, 0, 1, p.shuffle, error) ||
+                    !parameter_value(stage, "pitch_probability", 0, 0, 1, p.pitch_probability, error) ||
+                    !parameter_value(stage, "reverse_probability", 0, 0, 1, p.reverse_probability, error) ||
+                    !parameter_value(stage, "repeat_probability", 0, 0, 1, p.repeat_probability, error) ||
+                    !parameter_value(stage, "smoothing", 0, 0, 1, p.smoothing, error) ||
+                    !parameter_value(stage, "sequence_drift", 0, 0, 1, p.sequence_drift, error) ||
+                    !parameter_value(stage, "playback", 0.7, 0, 1, p.playback, error) ||
+                    !parameter_value(stage, "low_cut_hz", 0, 0, 20000, p.low_cut_hz, error) ||
+                    !parameter_value(stage, "high_cut_hz", 0, 0, 20000, p.high_cut_hz, error) ||
+                    !parameter_value(stage, "interval1_semitones", -12, -12, 12, first, error) ||
+                    !parameter_value(stage, "interval2_semitones", 12, -12, 12, second, error) ||
+                    !parameter_value(stage, "quantize_recording", 0, 0, 1, quantize, error) ||
+                    !parameter_value(stage, "tempo_bpm", 120, 40, 300, p.tempo_bpm, error))
+                    return nullptr;
+                p.slices = static_cast<std::uint8_t>(slices);
+                p.sequence_length = static_cast<std::uint8_t>(length);
+                p.interval1_semitones = static_cast<std::int8_t>(first);
+                p.interval2_semitones = static_cast<std::int8_t>(second);
+                p.quantize_recording = quantize != 0;
+                auto loop = std::make_unique<effects::ShufflingLooper>(sample_rate_hz, channels);
+                loop->configure(p);
+                if (stage.enabled) graph->shuffle = loop.get();
+                effect = std::move(loop);
             } else if (stage.effect_id == "auto-swell-delay") {
                 AutoSwellDelayParameters p;
                 float mode, division, taper, dry, spillover;
@@ -3056,6 +3086,22 @@ bool PresetGraphRuntime::request(
         error = std::string("could not prepare replacement preset graph: ") + exception.what();
         return false;
     }
+}
+
+bool PresetGraphRuntime::shuffle_transport(ShuffleCommand command) noexcept {
+    if (!impl_ || impl_->switcher.state() != RealtimeEffectGraphSwitcher::State::Idle)
+        return false;
+    auto* graph = static_cast<Impl::Graph*>(impl_->switcher.current_graph());
+    if (!graph || !graph->shuffle) return false;
+    switch (command) {
+    case ShuffleCommand::Record: return graph->shuffle->record();
+    case ShuffleCommand::Finish: return graph->shuffle->stop_recording();
+    case ShuffleCommand::Play: return graph->shuffle->play();
+    case ShuffleCommand::Stop: graph->shuffle->stop(); return true;
+    case ShuffleCommand::Randomize: return graph->shuffle->randomize_sequence();
+    case ShuffleCommand::Clear: return graph->shuffle->clear();
+    }
+    return false;
 }
 
 bool PresetGraphRuntime::phrase_transport(PhraseCommand command) noexcept {

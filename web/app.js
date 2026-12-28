@@ -14824,6 +14824,13 @@ function commitBrowserPresetState(state) {
     });
     update(false);
   }
+  if (numeric.shufflingLooper) {
+    shufflingLooperControls.forEach((control, i) => {
+      const value = numeric.shufflingLooper[i];
+      control.value = String(i >= 2 && i <= 8 ? Math.round(value * 100) : value);
+    });
+    updateShufflingLooperOptions(false);
+  }
   if (numeric.autoSwellDelay) {
     const p = numeric.autoSwellDelay;
     [autoSwellDelayTime, autoSwellDelayFeedback, autoSwellDelayMix, autoSwellDelayTimeMode,
@@ -15259,6 +15266,11 @@ async function applyBrowserPresetSelection() {
       : "Preset not applied.");
     return null;
   }
+  if (workletNode && (shufflingLooperOneSwitchPressActive || shufflingLooperOneSwitchTapTimer) &&
+      (state.stageParameters["shuffling-looper"] || enabledEffects()[65])) {
+    setBrowserPresetStatus("Stop Shuffling Looper and finish the pending switch gesture before recall.");
+    return { accepted: false, failedField: "shuffleTransport" };
+  }
   if (state.stageParameters["convolution-reverb"]) {
     const ir = applyingPresetDocument.assets.find(a => a.kind === "impulse_response");
     if (ir ? ir.sha256 !== decodedConvolutionIR?.fileSha256 ||
@@ -15359,6 +15371,10 @@ async function applyBrowserPresetSelection() {
     });
     const result = await appliedPromise;
     if (!result.accepted) {
+      if (result.failedField === "shuffleTransport") {
+        setBrowserPresetStatus("Stop Shuffling Looper before applying a preset. Your take stays in this session.");
+        return result;
+      }
       if (result.failedField === "phraseTransport") {
         setBrowserPresetStatus("Stop Phrase Looper and finish any slot transfer before applying a preset.");
         return result;
@@ -17906,6 +17922,7 @@ function updateRigSave() {
       "rig.capture.fir", { taps: fir.coefficients.length, rate: fir.sampleRateHz });
     if (!rigSaveFir.checked) excluded.push("Three-Band Drive · IR");
   }
+  document.getElementById("rig-save-shuffle-note").hidden = !included.includes(65);
   document.getElementById("rig-save-phrase-note").hidden = !included.includes(60);
   document.getElementById("rig-save-ir-note").hidden = !included.includes(58) || !decodedConvolutionIR;
   const signature = JSON.stringify([candidates.map(id => [id, enabled[id]]), excluded]);
@@ -18880,7 +18897,7 @@ function updateShufflingLooperOptions(event) {
     `${values[12] > 0 ? "+" : ""}${values[12]} semitones`;
   shufflingLooperTempoBpm.parentElement.querySelector("output").value =
     `${values[14]} BPM`;
-  if (workletNode && (changed || !event)) {
+  if (event !== false && workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "shuffling-looper-options", value: values });
   }
 }
@@ -92093,7 +92110,21 @@ async function runShuffleRigReview() {
     enter(shufflingLooperSequenceLength, "12");
     enter(shufflingLooperShuffle, "65");
     enter(shufflingLooperSmoothing, "15");
-    if (DEFAULT_PARAMETERS.shufflingLooper.join() !== "6,12,0.65,0.35,0.2,0.3,0.15,0.1,0.75,20,8500,-7,5,0,108") throw new Error("Shuffle parameters.");
+    const expected = "6,12,0.65,0.35,0.2,0.3,0.15,0.1,0.75,20,8500,-7,5,0,108";
+    if (DEFAULT_PARAMETERS.shufflingLooper.join() !== expected) throw new Error("Shuffle parameters.");
+    rigSave.open = true;
+    const ids = updateRigSave();
+    if (ids.join() !== "65" || document.getElementById("rig-save-shuffle-note").hidden)
+      throw new Error("Missing shuffle settings warning.");
+    rigSave.open = false;
+    const preset = captureRigPreset("Shuffle", ids);
+    if (preset.assets.length || preset.stages[0].parameters.length !== 15)
+      throw new Error("Shuffle capture must contain settings only.");
+    preset.scenes.push({ id: "scene.mute", name: "Mute loop", overrides: [{
+      stage_id: preset.stages[0].id, enabled: true,
+      parameters: [{ id: "playback", type: "number", value: 0 }],
+    }] });
+    stageBrowserPresetDocument(parseBrowserPresetDocument(JSON.stringify(preset)), "", true);
     const metrics = {};
     if (live) {
       const command = async (id, state) => {
@@ -92117,7 +92148,21 @@ async function runShuffleRigReview() {
         }
         return reply;
       };
+      browserPresetScene.value = "scene.mute";
+      const guard = async () => {
+        if ((await applyBrowserPresetSelection())?.failedField !== "shuffleTransport" ||
+            !browserPresetStatus.textContent.includes("Stop Shuffling Looper") ||
+            DEFAULT_PARAMETERS.shufflingLooper.join() !== expected)
+          throw new Error("Shuffle preset did not protect transport: " + browserPresetStatus.textContent);
+      };
+      shufflingLooperOneSwitchButton.click();
+      try {
+        await guard();
+      } finally {
+        cancelShufflingLooperOneSwitchPress();
+      }
       await command(0, 1);
+      await guard();
       metrics.monitor = await checkLoopAudio(review, false, 48000);
       const take = await command(1, 2);
       if (take.frames < 24000 || take.steps !== 12) throw new Error("Unexpected slice capture " + shufflingLooperStatus.value);
@@ -92125,21 +92170,36 @@ async function runShuffleRigReview() {
       metrics.bytes = take.effectMemoryBytes;
       const start = Atomics.load(stats, 0);
       metrics.play = await checkLoopAudio(review, true, 48000);
+      await guard();
       await command(4, 2);
       metrics.randomized = await checkLoopAudio(review, true, 48000);
       const load = readLoadWindow(start);
       metrics.wet = { callbacks: load.count, averagePercent: load.sums[65] / load.count, peakPercent: load.peaks[65] };
       await command(3, 0);
       metrics.stop = await checkLoopAudio(review, false, 16384);
-      await command(2, 2);
-      await checkLoopAudio(review, true, 16384);
-      await command(3, 0);
+      enter(shufflingLooperSlices, "4");
+      for (const scene of ["scene.mute", ""]) {
+        browserPresetScene.value = scene;
+        const result = await applyBrowserPresetSelection();
+        if (!result?.accepted || DEFAULT_PARAMETERS.shufflingLooper.join() !==
+            (scene ? expected.replace("0.75", "0") : expected)) throw new Error("Shuffle recall failed.");
+        await checkLoopAudio(review, false, 16384);
+        const replay = await command(2, 2);
+        if (replay.frames !== take.frames || replay.steps !== 12 || replay.capacitySeconds !== take.capacitySeconds)
+          throw new Error("Shuffle recall changed the recorded take or capacity.");
+        metrics[scene ? "muted" : "recalled"] = await checkLoopAudio(review, !scene, 16384);
+        await command(3, 0);
+      }
       if ((await command(5, 0)).frames !== 0) throw new Error("Shuffle clear failed.");
       metrics.bypass = await checkRigLiveBypass(review, 65);
       if (activeSource !== review.source || workletNode !== review.node) throw new Error("Shuffle restarted source.");
       stopButton.click();
       if (fields.some(input => !input.hidden)) throw new Error("Shuffle fields still visible.");
     } else {
+      enter(shufflingLooperSlices, "4");
+      if (!(await applyBrowserPresetSelection())?.accepted ||
+          DEFAULT_PARAMETERS.shufflingLooper.join() !== expected || field(shufflingLooperSlices).value !== "6")
+        throw new Error("Stopped shuffle recall failed.");
       for (const name of ["chance", "pitch", "mix", "take"]) if (params.has(name)) page(name);
     }
     testResult.textContent = JSON.stringify(metrics);

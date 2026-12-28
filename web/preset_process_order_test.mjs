@@ -6,6 +6,18 @@ import {
   canApplyPresetProcessOrder, numericStageControls,
 } from "./preset_process_order.mjs";
 
+test("Shuffling Looper serializes controls only and rejects silently clamped cuts", () => {
+  const id = "shuffling-looper";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 65);
+  const defaults = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS[id]).map(([k, v]) => [k, v.defaultValue]));
+  assert.deepEqual(numericStageControls({ [id]: defaults }).shufflingLooper,
+    [8, 8, 0.5, 0, 0, 0, 0, 0, 0.7, 0, 0, -12, 12, 0, 120]);
+  assert.ok(validNumericStage(id, { ...defaults, low_cut_hz: 20, high_cut_hz: 20000, quantize_recording: 1 }));
+  for (const edit of [{ low_cut_hz: 19 }, { high_cut_hz: 1 }, { playback: 0.555 }, { slices: 1 },
+      { sequence_length: 33 }, { interval1_semitones: -13 }, { quantize_recording: 2 }, { tempo_bpm: 39 }])
+    assert.ok(!validNumericStage(id, { ...defaults, ...edit }));
+});
+
 test("Auto-Swell Delay preserves manual time and dry routing in tempo sync", () => {
   const id = "auto-swell-delay";
   assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 64);

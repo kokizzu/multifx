@@ -4165,6 +4165,10 @@ browser/native comparisons; and `make windows-cross-build` compiled all 87
 MinGW targets. Listening and physical device checks remain manual. No Line 6 or
 Z.Vex algorithm, settings, or sound parity is claimed.
 
+## Shuffling Looper preset recall (UI-14d75)
+
+Chrome at 48 kHz and 128 frames reported 1,536,928 bytes, 0.58% mean and 37.5% peak over 390 wet callbacks. A stopped 25,600-frame take retained its capacity and twelve steps. The muted scene replay matched dry input exactly in the measured window. Restoring 75% playback produced a peak difference of 0.0761 from dry. The source and worklet stayed active. Native transport and processing allocated nothing in the focused test. These checks cover short runs and exclude physical switch timing and device latency.
+
 ## Auto-Swell Delay preset recall (UI-14d74)
 
 Chrome at 48 kHz and 128 frames reported 770,016 bytes and 0.30% mean, 37.5% peak wet callback time over 376 callbacks. The closed swell peaked at zero against 0.0149 input. Live recall returned from the 280 ms manual swell scene to 200 ms synced dry plus echoes without stopping playback. Bypass spillover peaked at 0.0642. Native stereo graph output matched the standalone effect for both timings. These short browser measurements do not establish device latency or sustained CPU headroom.

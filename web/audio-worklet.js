@@ -4231,6 +4231,11 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       let changedCount = 0;
       let rollbackSucceeded = true;
       let namChanged = false;
+      if (accepted && (this.enabled[65] || stageParameters?.["shuffling-looper"]) &&
+          this.module._tf_chain_shuffling_looper_state(this.chain) !== 0) {
+        accepted = false;
+        failedField = "shuffleTransport";
+      }
       if (accepted && (this.enabled[60] || stageParameters?.["phrase-looper"]) &&
           (this.pendingLooperLayerImport || this.pendingLooperSlotImport ||
            this.module._tf_chain_looper_state(this.chain) !== 0 ||
@@ -4571,6 +4576,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           changedCount++;
         }
         if (numeric.enhancer) this.configureEnhancer(numeric.enhancer);
+        if (numeric.shufflingLooper) this.module._tf_chain_set_shuffling_looper_options(this.chain, ...numeric.shufflingLooper);
         if (numeric.autoSwellDelay) this.module._tf_chain_set_auto_swell_delay(this.chain, ...numeric.autoSwellDelay);
         if (numeric.harmonicTremolo) this.module._tf_chain_set_harmonic_tremolo(this.chain, ...numeric.harmonicTremolo);
         if (numeric.resonantDelay) this.configureResonantDelay(numeric.resonantDelay);
