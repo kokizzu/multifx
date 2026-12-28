@@ -143,7 +143,7 @@
     "rig.capture.error": "Rig gagal disimpan. {error}",
     "rig.capture.invalid": "Masukkan nama preset.",
     "rig.capture.wait": "Menyimpan…",
-    "rig.active.description": "Pilih blok untuk mengedit. Seret nomor bertitik untuk memindahkannya. Gunakan ← → sesuai urutan sinyal, Home atau End untuk melompat, dan Esc untuk kembali.",
+    "rig.active.description": "Nomor menunjukkan urutan sinyal. Pilih blok untuk mengedit atau seret titik untuk memindahkannya. Gunakan ← → untuk menelusuri, Home / End untuk melompat, Esc untuk kembali.",
     "rig.active.enabled.one": "blok aktif",
     "rig.active.enabled.many": "blok aktif",
     "rig.active.empty": "Belum ada blok aktif. Pilih kategori di bawah untuk membentuk suara.",

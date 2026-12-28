@@ -17496,9 +17496,11 @@ function renderActiveRigOverview() {
     const selected = effectIndex === activeRigSelectedEffectIndex;
     const hasMappedControls = firstVisibleEffectParameterControl(row) !== null;
     button.setAttribute("aria-pressed", String(selected));
-    button.setAttribute("aria-label", `${appLocaleCatalog.get(
+    const catalog = "#" + String(effectIndex + 1).padStart(2, "0");
+    button.title = `${name} · ${category} · ${catalog}`;
+    button.setAttribute("aria-label", `${position + 1}/${enabledIds.length} · ${appLocaleCatalog.get(
       hasMappedControls ? "rig.active.edit" : "rig.active.focus",
-    )}: ${name} (${category})`);
+    )}: ${button.title}`);
     const number = document.createElement("span");
     number.className = "active-rig-block-number";
     if (!rigChangeBusy && !rigChangePreview && !checkbox.disabled &&
@@ -17506,10 +17508,10 @@ function renderActiveRigOverview() {
          canMoveRigBlock(effectIndex, enabledIds[position + 1]))) {
       number.classList.add("rig-grip");
     }
-    number.textContent = String(Number(checkbox.dataset.effect) + 1).padStart(2, "0");
+    number.textContent = String(position + 1).padStart(2, "0");
     const label = document.createElement("span");
     label.className = "active-rig-block-name";
-    label.textContent = name;
+    label.textContent = name.replace(/ · project-authored(?: controls)?$/u, "");
     button.append(number, label);
     const bypass = document.createElement("button");
     bypass.className = "active-rig-bypass";
@@ -88774,6 +88776,18 @@ function rigOrderReviewPreset(reversed = false) {
   }));
 }
 
+function checkDisplayedSignalOrder() {
+  const buttons = [...activeRigEffects.querySelectorAll("[data-focus-effect]")];
+  buttons.forEach((button, index) => {
+    const slot = String(index + 1).padStart(2, "0");
+    const catalog = String(Number(button.dataset.focusEffect) + 1).padStart(2, "0");
+    if (button.querySelector(".active-rig-block-number").textContent !== slot ||
+        !button.getAttribute("aria-label").includes(`${index + 1}/${buttons.length}`) ||
+        !button.title.includes("#" + catalog) || button.scrollWidth > button.clientWidth + 1)
+      throw new Error("Incorrect signal position or catalog identity at " + slot);
+  });
+}
+
 async function runOrderRigReview() {
   testResult.hidden = false;
   try {
@@ -88815,6 +88829,7 @@ async function runOrderRigReview() {
     if (order() !== "108,0,1,9,6,166,94,95") throw new Error("Re-enable lost preset order");
     if ([...rigChangeSource.options].slice(1).map(option => option.value).join() !== order())
       throw new Error("Replacement picker order differs from rig");
+    checkDisplayedSignalOrder();
     const current = order();
     const block = id => activeRigEffects.querySelector('[data-focus-effect="' + id + '"]');
     const step = async (status, key, reached) => {
@@ -88985,6 +89000,7 @@ async function runDragRigReview() {
           if (!(minimum > 1e-6 && Number.isFinite(minimum))) throw new Error("Silent drag transition");
           results.push({ gesture, target, minimum });
         }
+        checkDisplayedSignalOrder();
         if (order() !== expected || activeRigEffects.querySelector(".drag-source, .drag-target") ||
             !rigEditor.hidden) throw new Error("Wrong strip after " + gesture + " " + order());
       }

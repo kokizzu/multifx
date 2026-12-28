@@ -19858,6 +19858,7 @@
       "date": "2026-12-28",
       "category": "flagship browser UI flow review",
       "feature": "Follow applied signal order without moving blocks. Retain focus through refresh and editor return.",
+      "signal_positions": "UI-14c163 shows sequential positions and retains catalog identity in the accessible name and tooltip. Checked preset order, live drag, cancellation and all 168 inline editors.",
       "verification": {
         "automated": "web-test-rig-order, web-test-active-rig-switch, web-test-rig-move and test-localization passed.",
         "visual_review": "Clean Boost keyboard outline at 320x690, 800x650 and 1280x700. Bring the isolated Chrome capture tab forward to observe real CSS focus."

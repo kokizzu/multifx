@@ -445,7 +445,7 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .active-rig-bypass { min-height: 44px; padding: 6px 9px; border: 1px solid #506071; border-radius: 9px; color: #cbd7e3; background: #202a35; font: inherit; font-size: 0.76rem; font-weight: 700; cursor: pointer; }
 .active-rig-bypass:hover, .active-rig-bypass:focus-visible { border-color: #f0bd79; color: #fff0d7; background: #3b3024; outline: 2px solid #f0bd79; outline-offset: 2px; }
 .active-rig-bypass:disabled { opacity: 0.55; cursor: not-allowed; }
-.active-rig-block-number { color: #8fe2cb; font-size: 0.67rem; font-variant-numeric: tabular-nums; }
+.active-rig-block-number { color: #8fe2cb; font-size: 0.8rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .rig-grip {
   display: grid; flex: 0 0 44px; align-self: stretch; align-content: center;
   min-height: 44px; margin: -7px 0 -7px -10px; border-right: 1px solid #357661;
