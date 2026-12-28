@@ -16374,6 +16374,7 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="114"]') ? "#speq-editor" :
     row?.querySelector('input[data-effect="115"]') ? "#fdh-editor" :
     row?.querySelector('input[data-effect="117"]') ? "#fsd-editor" :
+    row?.querySelector('input[data-effect="122"]') ? "#frs-editor" :
     row?.querySelector('input[data-effect="121"]') ? "#prm-editor" :
     row?.querySelector('input[data-effect="110"]') ? "#heel-editor" :
     row?.querySelector('input[data-effect="103"]') ? "#eq5-editor" :
@@ -16844,6 +16845,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 114) showSlicerPage(document.querySelector("#speq-editor .editor-pages button"));
   if (effectIndex === 115) showSlicerPage(document.querySelector("#fdh-editor .editor-pages button"));
   if (effectIndex === 117) showSlicerPage(document.querySelector("#fsd-editor .editor-pages button"));
+  if (effectIndex === 122) showSlicerPage(document.querySelector("#frs-editor .editor-pages button"));
   if (effectIndex === 100) showSlicerPage(document.querySelector("#cir-editor .editor-pages button"));
   if (effectIndex === 66) showSlicerPage(document.querySelector("#tentap-editor .editor-pages button"));
   if (effectIndex === 68) showSlicerPage(document.querySelector("#mega-editor .editor-pages button"));
@@ -30148,7 +30150,7 @@ function updateEuclideanDelay() {
   }
 }
 
-function updateResonator() {
+function updateResonator(event) {
   const values = Array(39);
   resonatorControls.forEach((control) => {
     const index = Number(control.dataset.resonatorParameter);
@@ -30169,8 +30171,18 @@ function updateResonator() {
     else output.value = value.toFixed(2);
   });
   if (values.some((value) => !Number.isFinite(value))) return;
+  const chordal = values[0] === 1;
+  const c = resonatorControls;
+  for (const i of [1, 7]) c[i].parentElement.hidden = !chordal;
+  for (let i = 2; i <= 6; i++) c[i].parentElement.hidden = chordal;
+  c[38].parentElement.hidden = !values[37];
+  const tuning = chordal ? `${c[1].selectedOptions[0].text} · ${values[7]} Hz` : `Manual · ${values[2]}×`;
+  const mix = Math.round(values[33] * 100) + (values[37] ? values[38] : 0);
+  document.querySelector("#frs-status").textContent =
+    `${tuning} · ${Math.min(100, Math.max(0, mix))}% wet · No pitch tracking`;
+  const changed = values.some((value, i) => value !== DEFAULT_PARAMETERS.resonator[i]);
   DEFAULT_PARAMETERS.resonator = values;
-  if (workletNode) {
+  if (workletNode && (!event || changed)) {
     workletNode.port.postMessage({ type: "resonator", value: values });
   }
 }
@@ -30733,6 +30745,8 @@ for (const control of mercatorDistortionControls) {
   control.addEventListener("input", updateMercatorDistortion);
   control.addEventListener("change", updateMercatorDistortion);
 }
+resonatorControls[33].dataset.exactScale = "100";
+updateResonator();
 for (const control of resonatorControls) {
   control.addEventListener("input", updateResonator);
   control.addEventListener("change", updateResonator);
@@ -85502,6 +85516,81 @@ async function runPrmRigReview() {
   }
 }
 
+async function runFrsRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const c = resonatorControls;
+    const box = effectsList.querySelector('[data-category="filter"] input[data-effect="122"]');
+    if (!box || box.checked || c.length !== 39)
+      throw new Error("Resonator defaults");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="122"]').click();
+    if (!rigEditor.contains(c[0]) || document.activeElement !== c[0]) throw new Error("Missing inline Resonator");
+    const review = await startIsolatedRigReview(box);
+    const { live, field, enter, params } = review;
+    const fields = c.filter(control => control.type === "range").map(field);
+    const expected = DEFAULT_PARAMETERS.resonator.slice();
+    const page = name => rigEditor.querySelector('[aria-controls="frs-' + name + '"]').click();
+    const set = (i, value) => {
+      if (!c[i].offsetHeight) throw new Error("Hidden control " + i);
+      if (c[i].type === "range") enter(c[i], String(value));
+      else {
+        c[i].value = String(value);
+        c[i].dispatchEvent(new Event("change", { bubbles: true }));
+      }
+      expected[i] = i === 33 ? value / 100 : value;
+      if (DEFAULT_PARAMETERS.resonator.join() !== expected.join()) throw new Error("Wrong setting " + i);
+    };
+    if (c[1].offsetHeight || c[7].offsetHeight || expected[33] !== 0.35) throw new Error("Manual defaults");
+    set(2, 1.25);
+    for (let i = 0; i < 4; i++) {
+      page("v" + (i + 1));
+      set(3 + i, 150 + i * 50);
+      set(8 + i, 0.45);
+      set(12 + i, 3);
+      set(16 + i, 0.5);
+      set(20 + i, i / 4);
+      set(24 + i, 0);
+    }
+    page("tune");
+    set(0, 1);
+    if (c[2].offsetHeight) throw new Error("Inactive master tuning");
+    set(1, 6);
+    set(7, 146.83);
+    page("v4");
+    if (c[6].offsetHeight) throw new Error("Inactive voice tuning");
+    page("input");
+    set(28, 1);
+    set(36, -3);
+    page("master");
+    set(29, 0.7);
+    page("mix");
+    if (c[38].offsetHeight) throw new Error("Offset without opt-in");
+    set(37, 1);
+    set(38, 10);
+    const applied = live ? waitForWorkletState("frs-edit", 0.45) : null;
+    set(33, 45);
+    if (!document.querySelector("#frs-status").textContent.includes("55%")) throw new Error("Effective mix");
+    const metrics = {};
+    await checkRigRepeats(review, applied, metrics, 122, expected.join());
+    if (live) Object.assign(metrics, { bytes: effectMemory[122], bypass: await checkRigLiveBypass(review, 122) });
+    else if (params.has("voice")) {
+      page("tune");
+      set(0, 0);
+      page("v4");
+      if (c[6].value !== "300") throw new Error("Lost manual frequency");
+    } else if (params.has("tune")) page("tune");
+    else if (params.has("master")) page("master");
+    if (rigEditor.scrollWidth > rigEditor.clientWidth + 1) throw new Error("Editor overflow");
+    await finishRigAudioReview(review, applied, expected.join(), 122, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -91385,6 +91474,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-frs") {
+  void runFrsRigReview();
 } else if (selftestMode === "rig-prm") {
   void runPrmRigReview();
 } else if (selftestMode === "rig-fsd") {

@@ -6383,6 +6383,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         settings: message.value, offset: this.captureOffset });
     } else if (message.type === "resonator" && this.ready) {
       this.configureResonator(message.value);
+      if (this.captureControl) this.port.postMessage({
+        type: "frs-edit", value: message.value[33], settings: message.value, offset: this.captureOffset,
+      });
     } else if (message.type === "studio-pan-delay" && this.ready) {
       this.configureStudioPanDelay(message.value);
       if (this.captureControl) {
