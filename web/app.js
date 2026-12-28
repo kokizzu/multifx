@@ -3678,6 +3678,8 @@ function updatePortaBox424() {
   ]) {
     control.parentElement.querySelector("output").textContent = `${value.toFixed(1)} dB`;
   }
+  DEFAULT_PARAMETERS.portaBox424 = values;
+  document.querySelector("#pbx-status").textContent = `${values[0]} → ${values[1]} dB · Level ${values[4]} dB`;
   workletNode?.port.postMessage({ type: "porta-box424", value: values });
 }
 for (const control of Object.values(portaBox424Controls)) {
@@ -16546,6 +16548,7 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="139"]') ? "#ccx-editor" :
     row?.querySelector('input[data-effect="140"]') ? "#tes-editor" :
     row?.querySelector('input[data-effect="141"]') ? "#acs-editor" :
+    row?.querySelector('input[data-effect="142"]') ? "#pbx-editor" :
     row?.querySelector('input[data-effect="121"]') ? "#prm-editor" :
     row?.querySelector('input[data-effect="110"]') ? "#heel-editor" :
     row?.querySelector('input[data-effect="103"]') ? "#eq5-editor" :
@@ -17028,6 +17031,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 139) showSlicerPage(document.querySelector("#ccx-editor .editor-pages button"));
   if (effectIndex === 140) showSlicerPage(document.querySelector("#tes-editor .editor-pages button"));
   if (effectIndex === 141) showSlicerPage(document.querySelector("#acs-editor .editor-pages button"));
+  if (effectIndex === 142) showSlicerPage(document.querySelector("#pbx-editor .editor-pages button"));
   if (effectIndex === 131) showSlicerPage(document.querySelector("#tlp-editor .editor-pages button"));
   if (effectIndex === 127) showSlicerPage(document.querySelector("#drm-editor .editor-pages button"));
   if (effectIndex === 100) showSlicerPage(document.querySelector("#cir-editor .editor-pages button"));
@@ -86943,6 +86947,56 @@ async function runAcsRigReview() {
   }
 }
 
+async function runPbxRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const c = portaBox424Controls;
+    const box = effectsList.querySelector('[data-category="drive"] input[data-effect="142"]');
+    if (!box || box.checked || DEFAULT_PARAMETERS.portaBox424.join() !== "8,4,0,0,0")
+      throw new Error("PortaBox 424 defaults");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="142"]').click();
+    if (!rigEditor.contains(c.gain1Db) || document.activeElement !== c.gain1Db)
+      throw new Error("Missing inline PortaBox 424");
+    const review = await startIsolatedRigReview(box);
+    const { live, field, enter, params } = review;
+    const fields = Object.values(c).filter(control => control.type === "range").map(field);
+    const page = name => {
+      const id = "pbx-" + name;
+      rigEditor.querySelector('[aria-controls="' + id + '"]').click();
+      const panel = document.getElementById(id);
+      if (panel.hidden || rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+          [...panel.querySelectorAll("input, select")].some(input => input.offsetHeight < 44))
+        throw new Error("PortaBox layout " + name);
+    };
+    page("tone");
+    enter(c.bassDb, "5.5"); enter(c.trebleDb, "-4");
+    page("gain");
+    enter(c.gain1Db, "16"); enter(c.gain2Db, "7.5");
+    const applied = live ? waitForWorkletState("pbx-edit", -9) : null;
+    enter(c.levelDb, "-9");
+    const expected = "16,7.5,5.5,-4,-9";
+    if (DEFAULT_PARAMETERS.portaBox424.join() !== expected ||
+        document.querySelector("#pbx-status").textContent !== "16 → 7.5 dB · Level -9 dB")
+      throw new Error("PortaBox gain mapping");
+    const metrics = {};
+    await checkRigRepeats(review, applied, metrics, 142, expected);
+    if (live) Object.assign(metrics, { bytes: effectMemory[142], bypass: await checkRigLiveBypass(review, 142) });
+    else if (params.has("tone")) page("tone");
+    else if (params.has("max")) {
+      enter(c.gain1Db, "36"); enter(c.gain2Db, "36"); enter(c.levelDb, "-24");
+    } else if (params.has("flat")) {
+      page("tone"); enter(c.bassDb, "0"); enter(c.trebleDb, "0");
+    }
+    await finishRigAudioReview(review, applied, expected, 142, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -92826,6 +92880,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-pbx") {
+  void runPbxRigReview();
 } else if (selftestMode === "rig-acs") {
   void runAcsRigReview();
 } else if (selftestMode === "rig-tes") {

@@ -641,11 +641,11 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 #tlp-editor .tlp-transport [data-glooper-command="finish"] { grid-column: span 2; }
 #tlp-editor .tlp-transport [data-glooper-command="clear"] { color: #ffce94; }
 #tlp-editor > .gain-controls { margin-top: 12px; }
-#tlp-editor output[aria-live], #ldr-status, #acs-status, #tes-status, #ccx-status, #cex-status, #dbl-status, #hsp-status, #nlr-status, #rat-status, #tsf-status, #flr-status, #prime-drum-machine-status, #euc-status, #ess-status, #prm-status, #c3d-status { color: #87e6ce; font-weight: 700; margin: 12px 0; }
-#tlp-editor output[aria-live], #ldr-status, #acs-status, #tes-status, #ccx-status, #cex-status, #dbl-status, #hsp-status, #nlr-status, #rat-status, #tsf-status, #flr-status, #prime-drum-machine-status, #euc-status, #ess-status, #prm-status { text-wrap: balance; }
-#acs-editor summary, #tes-editor summary, #ccx-editor summary, #cex-editor summary, #dbl-editor summary, #hsp-editor summary, #nlr-editor summary, #rat-editor summary, #tsf-editor summary, #flr-editor summary, #prm-editor summary, #c3d-editor summary { min-height: 44px; cursor: pointer; }
-#acs-editor .editor-pages { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
-#acs-editor .hint { grid-column: 1 / -1; }
+#tlp-editor output[aria-live], #ldr-status, #pbx-status, #acs-status, #tes-status, #ccx-status, #cex-status, #dbl-status, #hsp-status, #nlr-status, #rat-status, #tsf-status, #flr-status, #prime-drum-machine-status, #euc-status, #ess-status, #prm-status, #c3d-status { color: #87e6ce; font-weight: 700; margin: 12px 0; }
+#tlp-editor output[aria-live], #ldr-status, #pbx-status, #acs-status, #tes-status, #ccx-status, #cex-status, #dbl-status, #hsp-status, #nlr-status, #rat-status, #tsf-status, #flr-status, #prime-drum-machine-status, #euc-status, #ess-status, #prm-status { text-wrap: balance; }
+#pbx-editor summary, #acs-editor summary, #tes-editor summary, #ccx-editor summary, #cex-editor summary, #dbl-editor summary, #hsp-editor summary, #nlr-editor summary, #rat-editor summary, #tsf-editor summary, #flr-editor summary, #prm-editor summary, #c3d-editor summary { min-height: 44px; cursor: pointer; }
+#pbx-editor .editor-pages, #acs-editor .editor-pages { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+#pbx-editor .hint, #acs-editor .hint { grid-column: 1 / -1; }
 #acs-targets { color: #87e6ce; }
 #cex-editor .editor-pages { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
 #cex-editor .editor-pages button { padding: 0; min-width: 0; font-size: 13px; }

@@ -6615,6 +6615,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       });
     } else if (message.type === "porta-box424" && this.ready) {
       this.module._tf_chain_set_porta_box424(this.chain, ...message.value);
+      if (this.captureControl) this.port.postMessage({
+        type: "pbx-edit", value: message.value[4], settings: message.value, offset: this.captureOffset,
+      });
     } else if (message.type === "prime-eleven-reverb" && this.ready) {
       this.module._tf_chain_set_prime_eleven_reverb(this.chain, ...message.value);
     } else if (message.type === "reverse-reverb" && this.ready) {

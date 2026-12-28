@@ -249,6 +249,10 @@ web-test-rig-enhancer: web-js-check
 web-test-rig-resonant-delay: web-js-check
 	$(PYTHON) scripts/web.py test-rig-resonant-delay
 
+.PHONY: web-test-rig-pbx
+web-test-rig-pbx: web-js-check
+	$(PYTHON) scripts/web.py test-rig-pbx
+
 .PHONY: web-test-rig-acs
 web-test-rig-acs: web-js-check
 	$(PYTHON) scripts/web.py test-rig-acs
