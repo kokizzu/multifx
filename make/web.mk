@@ -261,6 +261,10 @@ web-test-rig-drag: web-js-check
 web-test-rig-move: web-js-check
 	$(PYTHON) scripts/web.py test-rig-move
 
+.PHONY: web-test-rig-scene-share
+web-test-rig-scene-share: web-js-check
+	$(PYTHON) scripts/web.py test-rig-scene-share
+
 .PHONY: web-test-rig-scene-drives
 web-test-rig-scene-drives: web-js-check
 	$(PYTHON) scripts/web.py test-rig-scene-drives

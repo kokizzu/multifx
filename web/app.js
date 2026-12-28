@@ -1,5 +1,6 @@
 import { decodeAiff, decodePcmWave, decodeCabinetIrWave } from "./wav_decoder.js";
 import { validDriveScene } from "./scene_drives.mjs";
+import { connectSceneShare } from "./scene_share.js";
 import {
   decodePhraseLoopWav,
   deletePhraseLoopSlot,
@@ -15608,6 +15609,13 @@ function importEffectSceneLibrary(documentText) {
     });
   return { schemaVersion: EFFECT_SCENE_SCHEMA_VERSION, populatedSlots };
 }
+
+connectSceneShare({
+  keys: [EFFECT_SCENE_STORAGE_KEY, ...LEGACY_EFFECT_SCENE_STORAGE_KEYS],
+  version: EFFECT_SCENE_SCHEMA_VERSION,
+  parse: parseEffectSceneDocument,
+  save: importEffectSceneLibrary,
+});
 
 function downloadEffectSceneLibrary() {
   const blob = new Blob([serializeEffectSceneLibrary()], {
@@ -89221,6 +89229,87 @@ async function runCaptureRigReview() {
   }
 }
 
+async function runRigShareReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    if (effectSceneStorage.error || effectSceneStorage.slots.some(Boolean))
+      throw new Error("Sharing review needs empty scene storage");
+    const byId = id => document.getElementById(id);
+    byId("scene-editor").open = byId("scene-share").open = true;
+    overdriveMix.value = "0.62";
+    overdriveMix.dispatchEvent(new Event("input", { bubbles: true }));
+    for (let i = 0; i < 8; i++) {
+      effectSceneSlot.selectedIndex = i;
+      effectSceneName.value = i ? "Lead " + i : "file private";
+      effectSceneSaveButton.click();
+    }
+    const preview = byId("scene-share-preview");
+    const review = byId("scene-share-reviewed");
+    const status = byId("scene-share-status");
+    const download = byId("scene-share-download");
+    preview.click();
+    if (review.disabled) throw new Error(status.textContent);
+    const text = byId("scene-share-preview-content").textContent;
+    const pack = JSON.parse(text);
+    const expected = parseEffectSceneDocument(JSON.parse(serializeEffectSceneLibrary()));
+    expected[0].name = "Scene 1";
+    if (text.includes("file private") || pack.schemaVersion !== 25 ||
+        pack.slots[7].drives.overdrive[2] !== 0.62 ||
+        JSON.stringify(pack.slots) !== JSON.stringify(expected))
+      throw new Error("Incomplete scene package");
+    review.click();
+    if (download.disabled) throw new Error("Reviewed file unavailable");
+    const click = HTMLAnchorElement.prototype.click;
+    let downloaded;
+    try {
+      HTMLAnchorElement.prototype.click = function () {
+        downloaded = fetch(this.href).then(response => response.text());
+      };
+      download.click();
+      if (await downloaded !== text) throw new Error("Reviewed file changed");
+      downloaded = null;
+      const saved = localStorage.getItem(EFFECT_SCENE_STORAGE_KEY);
+      localStorage.setItem(EFFECT_SCENE_STORAGE_KEY, saved + " ");
+      download.click();
+      if (downloaded || !download.disabled) throw new Error("Stale cross-tab share");
+      preview.click();
+      review.click();
+    } finally {
+      HTMLAnchorElement.prototype.click = click;
+    }
+    effectSceneName.value = "Changed";
+    effectSceneSaveButton.click();
+    if (!download.disabled || review.checked) throw new Error("Stale download");
+    const upload = async data => {
+      const input = byId("scene-share-import-file");
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([data], "share.json", { type: "application/json" }));
+      input.files = transfer.files;
+      const before = status.textContent;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+      for (let i = 0; i < 100 && before === status.textContent; i++)
+        await new Promise(resolve => setTimeout(resolve, 10));
+    };
+    const prior = localStorage.getItem(EFFECT_SCENE_STORAGE_KEY);
+    pack.slots[1].drives.drive = [999];
+    await upload(JSON.stringify(pack));
+    if (!status.textContent.includes("rejected") ||
+        prior !== localStorage.getItem(EFFECT_SCENE_STORAGE_KEY))
+      throw new Error("Bad share changed storage");
+    await upload(text);
+    if (JSON.stringify(effectSceneStorage.slots) !== JSON.stringify(expected))
+      throw new Error("Import failed: " + status.textContent);
+    preview.click();
+    review.click();
+    testResult.textContent = JSON.stringify({ slots: 8, bytes: new TextEncoder().encode(text).length });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runDriveScenesRigReview() {
   testResult.hidden = false;
   try {
@@ -95193,6 +95282,8 @@ if (selftestMode === "practice-position") {
   void runDragRigReview();
 } else if (selftestMode === "rig-move") {
   void runMoveRigReview();
+} else if (selftestMode === "rig-scene-share") {
+  void runRigShareReview();
 } else if (selftestMode === "rig-scene-drives") {
   void runDriveScenesRigReview();
 } else if (selftestMode === "rig-capture") {

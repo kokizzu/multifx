@@ -12,9 +12,31 @@ const LEGACY_STORAGE_KEYS = [
   "tabletfx.effect-scenes.v11",
   "tabletfx.effect-scenes.v10",
 ];
+// Standalone legacy clients still project v10–19 through the original validator.
 const SCENE_SCHEMA_VERSION = 19;
+let editor;
+export function connectSceneShare(adapter) {
+  editor = adapter;
+}
+
+function storageKeys() {
+  return editor?.keys ?? [STORAGE_KEY, ...LEGACY_STORAGE_KEYS];
+}
+
+function savedLibrary() {
+  for (const key of storageKeys()) {
+    const text = localStorage.getItem(key);
+    if (text !== null) return text;
+  }
+  return null;
+}
+
+function supportedVersion(version) {
+  return Number.isInteger(version) && version >= 10 &&
+    version <= (editor?.version ?? SCENE_SCHEMA_VERSION);
+}
 const SHARE_SCHEMA_VERSION = 1;
-const MAX_SHARE_BYTES = 64 * 1024;
+const MAX_SHARE_BYTES = 128 * 1024;
 const FORMAT = "multifx.scene-share";
 const EFFECT_CATALOG_ID = "multifx.browser-effect-slots";
 const EFFECT_CATALOG_VERSION = 1;
@@ -29,6 +51,10 @@ const PARAMETER_EFFECT_VERSIONS = Object.freeze({
   "tone-tilt": 1,
   "multiband-compressor": 1,
   "three-band-drive": 1,
+  "mono-guitar-synth": 1,
+  "bass-attack-softener": 1,
+  "pick-burst": 1,
+  "drive-blocks": 1,
   "post-chain-output-dsp": 1,
 });
 const MBC_V2_PARAMETER_SCHEMA = Object.freeze({
@@ -448,11 +474,7 @@ function projectScene(
       scene.enabled.some((enabled) => typeof enabled !== "boolean")) {
     throw new Error(`Scene ${index + 1} is incomplete or uses a different effect-slot count.`);
   }
-  const originalName = scene.name.trim();
-  const redactedName = redactDiagnosticText(originalName);
-  const name = SENSITIVE_TITLE.test(originalName) || redactedName !== originalName
-    ? `Scene ${index + 1}`
-    : originalName;
+  const name = safeSceneName(scene.name.trim(), index);
   const result = {
     name,
     enabled: scene.enabled.slice(),
@@ -472,9 +494,25 @@ function projectScene(
   return result;
 }
 
+function safeSceneName(name, index) {
+  return SENSITIVE_TITLE.test(name) || redactDiagnosticText(name) !== name
+    ? `Scene ${index + 1}` : name;
+}
+
 function projectSceneLibrary(parsed, effectSlotCount) {
   requireRecord(parsed, "Saved scene library");
-  if (![10, 11, 12, 13, 14, 15, 16, 17, 18, SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) || !Array.isArray(parsed.slots) ||
+  if (editor && supportedVersion(parsed.schemaVersion) && parsed.schemaVersion > SCENE_SCHEMA_VERSION) {
+    // Only the editor's validated projection may enter a package.
+    const slots = editor.parse(parsed);
+    slots.forEach((scene, index) => {
+      if (!scene) return;
+      if (scene.enabled.length !== effectSlotCount) throw new Error("Effect catalog mismatch.");
+      scene.name = safeSceneName(scene.name, index);
+    });
+    if (!slots.some(Boolean)) throw new Error("Save at least one scene first.");
+    return { schemaVersion: editor.version, slots };
+  }
+  if (!supportedVersion(parsed.schemaVersion) || !Array.isArray(parsed.slots) ||
       parsed.slots.length !== 8) {
     throw new Error("Share packs currently require saved browser scene schema v10 through v19. Save or import scenes once to migrate older data.");
   }
@@ -494,6 +532,7 @@ function dependencyReferences(
     if (!scene) continue;
     if (Object.hasOwn(scene, "cleanBoostDb")) parameterEffects.add("clean-boost");
     for (const effectId of Object.keys(scene.parameters || {})) parameterEffects.add(effectId);
+    if (scene.drives) parameterEffects.add("drive-blocks");
     if (scene.outputDsp) parameterEffects.add("post-chain-output-dsp");
   }
   return {
@@ -512,20 +551,21 @@ function dependencyReferences(
 
 export function buildPortableSceneShare(savedText, effectSlots = effectSlotReferences()) {
   if (typeof savedText !== "string" || new TextEncoder().encode(savedText).byteLength > MAX_SHARE_BYTES) {
-    throw new Error("Saved scene data exceeds the 64 KiB share limit.");
+    throw new Error("Saved scene data exceeds the 128 KiB share limit.");
   }
   const parsed = JSON.parse(savedText);
   const sceneLibrary = projectSceneLibrary(parsed, effectSlots.length);
   const share = {
     format: FORMAT,
     share_schema_version: SHARE_SCHEMA_VERSION,
-    schemaVersion: SCENE_SCHEMA_VERSION,
+    schemaVersion: sceneLibrary.schemaVersion,
     dependencies: dependencyReferences(sceneLibrary, effectSlots),
     slots: sceneLibrary.slots,
   };
-  const text = JSON.stringify(share, null, 2);
+  let text = JSON.stringify(share, null, 2);
+  if (new TextEncoder().encode(text).byteLength > MAX_SHARE_BYTES) text = JSON.stringify(share);
   if (new TextEncoder().encode(text).byteLength > MAX_SHARE_BYTES) {
-    throw new Error("The reviewed scene share file would exceed the 64 KiB limit.");
+    throw new Error("The reviewed scene share file would exceed the 128 KiB limit.");
   }
   return { document: share, text };
 }
@@ -533,7 +573,7 @@ export function buildPortableSceneShare(savedText, effectSlots = effectSlotRefer
 function validateShareDocument(documentValue, currentEffectSlots) {
   requireExactKeys(documentValue, ["format", "share_schema_version", "schemaVersion", "dependencies", "slots"], "Scene share file");
   if (documentValue.format !== FORMAT || documentValue.share_schema_version !== SHARE_SCHEMA_VERSION ||
-      ![10, 11, 12, 13, 14, 15, 16, 17, 18, SCENE_SCHEMA_VERSION].includes(documentValue.schemaVersion)) {
+      !supportedVersion(documentValue.schemaVersion)) {
     throw new Error("This scene share file version is not supported.");
   }
   requireExactKeys(documentValue.dependencies, ["effect_catalog", "parameter_effects", "external_assets"], "Dependencies");
@@ -570,6 +610,7 @@ function validateShareDocument(documentValue, currentEffectSlots) {
 
 export async function importPortableSceneShare(documentValue, currentEffectSlots = effectSlotReferences()) {
   const sceneLibrary = validateShareDocument(documentValue, currentEffectSlots);
+  if (editor) return editor.save(JSON.stringify(sceneLibrary));
   const input = document.querySelector("#effect-scene-import-file");
   if (!input || typeof DataTransfer !== "function") {
     throw new Error("This browser cannot hand the validated scenes to the app importer.");
@@ -595,9 +636,12 @@ function initializeSceneShare() {
   const sceneSaveButton = document.querySelector("#effect-scene-save");
   const sceneImportFile = document.querySelector("#effect-scene-import-file");
   let reviewedText = null;
+  let reviewedSource = null;
 
   const invalidate = (message) => {
     reviewedText = null;
+    reviewedSource = null;
+    preview.textContent = "No share file is ready.";
     review.checked = false;
     review.disabled = true;
     download.disabled = true;
@@ -606,17 +650,17 @@ function initializeSceneShare() {
 
   previewButton.addEventListener("click", () => {
     try {
-      const savedText = localStorage.getItem(STORAGE_KEY) ??
-        LEGACY_STORAGE_KEYS.map((key) => localStorage.getItem(key))
-          .find((value) => value !== null) ?? null;
+      const savedText = savedLibrary();
       if (savedText === null) throw new Error("Save at least one scene before preparing a share file.");
-      const { text } = buildPortableSceneShare(savedText);
+      const { text, document: pack } = buildPortableSceneShare(savedText);
       preview.textContent = text;
       reviewedText = text;
+      reviewedSource = savedText;
       review.checked = false;
       review.disabled = false;
       download.disabled = true;
-      status.textContent = "Preview ready. Private title text was replaced where detected; review the exact file before download.";
+      const titles = pack.slots.flatMap((slot, i) => slot ? [`${i + 1}. ${slot.name}`] : []);
+      status.textContent = `${Math.ceil(new TextEncoder().encode(text).byteLength / 1024)} KiB · ${titles.join(" · ")}`;
     } catch (error) {
       preview.textContent = "No share file is ready.";
       invalidate(error instanceof Error ? error.message : "Could not prepare scene share file.");
@@ -630,6 +674,15 @@ function initializeSceneShare() {
   download.addEventListener("click", () => {
     if (!reviewedText || !review.checked || preview.textContent !== reviewedText) {
       invalidate("Review the current preview before downloading.");
+      return;
+    }
+    try {
+      if (savedLibrary() !== reviewedSource) {
+        invalidate("Saved scenes changed. Prepare a fresh preview.");
+        return;
+      }
+    } catch {
+      invalidate("Storage unavailable. Prepare a fresh preview when storage returns.");
       return;
     }
     const blob = new Blob([reviewedText], { type: "application/json" });
@@ -651,14 +704,18 @@ function initializeSceneShare() {
     importFile.value = "";
     if (!file) return;
     if (file.size > MAX_SHARE_BYTES) {
-      status.textContent = "Scene share file exceeds the 64 KiB limit.";
+      status.textContent = "Scene share file exceeds the 128 KiB limit.";
       return;
     }
     try {
       const documentValue = JSON.parse(await file.text());
       const currentSlots = effectSlotReferences();
       const result = await importPortableSceneShare(documentValue, currentSlots);
-      status.textContent = `Validated ${result.populatedSlots} scene${result.populatedSlots === 1 ? "" : "s"}; the app importer is checking each setting.`;
+      if (editor) {
+        invalidate(`Imported ${result.populatedSlots} scene${result.populatedSlots === 1 ? "" : "s"}. Choose a slot and press Load scene to hear it.`);
+      } else {
+        status.textContent = `Validated ${result.populatedSlots} scene${result.populatedSlots === 1 ? "" : "s"}; the app importer is checking each setting.`;
+      }
     } catch (error) {
       status.textContent = error instanceof Error
         ? `Import rejected; saved scenes are unchanged: ${error.message}`
@@ -669,7 +726,7 @@ function initializeSceneShare() {
   sceneSaveButton?.addEventListener("click", () => invalidate("Saved scenes changed; prepare a fresh preview."));
   sceneImportFile?.addEventListener("change", () => invalidate("Saved scenes changed; prepare a fresh preview."));
   window.addEventListener("storage", (event) => {
-    if (event.key === STORAGE_KEY || event.key === null) {
+    if (storageKeys().includes(event.key) || event.key === null) {
       invalidate("Saved scenes changed in another tab; prepare a fresh preview.");
     }
   });

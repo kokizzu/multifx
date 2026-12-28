@@ -79,6 +79,18 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .diagnostics-preview { max-height: 22rem; margin: 12px 0 0; padding: 14px; overflow: auto; border: 1px solid #293442; border-radius: 10px; background: #111821; color: #dce5ef; font-size: 0.76rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .scene-share-panel { margin-top: 18px; padding: 14px; border: 1px solid #293442; border-radius: 12px; background: #111821; }
 .scene-share-panel > summary { color: #dce5ef; font-weight: 700; cursor: pointer; }
+#scene-share { scroll-margin-top: 64px; min-width: 0; }
+#scene-share .diagnostics-preview { max-height: clamp(9rem, 26vh, 18rem); }
+#scene-share .scene-share-review { min-height: 44px; align-items: center; cursor: pointer; }
+#scene-share .diagnostics-actions { margin-top: 6px; }
+#scene-share .status { min-height: 0; margin: 8px 0; overflow-wrap: anywhere; }
+@media (max-width: 540px) {
+  #scene-share { padding: 9px; }
+  #scene-share .button { width: 100%; }
+  #scene-share .hint { margin: 4px 0; }
+  #scene-share .diagnostics-preview { max-height: 9rem; margin-top: 6px; }
+  #scene-share .scene-share-review { margin-top: 4px; }
+}
 #preset-recovery { grid-column: 1 / -1; border-color: #608675; scroll-margin-top: 68px; }
 #preset-recovery[hidden] { display: none; }
 #preset-draft-name { display: block; color: #79efd3; overflow-wrap: anywhere; margin-top: 8px; }
