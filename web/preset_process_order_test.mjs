@@ -6,6 +6,21 @@ import {
   canApplyPresetProcessOrder,
 } from "./preset_process_order.mjs";
 
+test("five-band EQ preserves audition, disabled bands and shape restrictions", () => {
+  const id = "five-band-parametric-eq";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 59);
+  const eq = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS[id]).map(([k, v]) => [k, v.defaultValue]));
+  assert.deepEqual(Object.values(eq), [
+    ...[100, 350, 1000, 3500, 8000].flatMap(hz => [hz, 0, 0.707, 0, 12]), 0, 1, 1, 1, 1, 1,
+  ]);
+  assert.ok(validNumericStage(id, { ...eq, band_1_shape: 3, band_1_slope: 24,
+    band_3_enabled: 0, band_3_q: 1.25, solo_band: 3, band_5_shape: 7 }));
+  for (const edit of [{ band_2_shape: 3 }, { band_3_shape: 1 }, { band_4_shape: 6 },
+      { band_5_shape: 3 }, { band_1_shape: 4 }, { band_2_slope: 6 }, { band_5_slope: 13 },
+      { band_1_hz: 2001 }, { band_5_hz: 199 }, { band_3_enabled: 0.5 }, { solo_band: 6 }])
+    assert.ok(!validNumericStage(id, { ...eq, ...edit }));
+});
+
 test("bass EQ retains inactive gains and rejects fractional layout and off-step gain", () => {
   assert.equal(BROWSER_PRESET_EFFECT_INDEX["bass-graphic-eq"], 26);
   const eq = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS["bass-graphic-eq"])

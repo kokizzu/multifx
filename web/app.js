@@ -13678,7 +13678,9 @@ function browserPresetEditableSnapshot(includeLiveControllers = false) {
     compressor: scene.parameters[STUDIO_COMPRESSOR_SCENE_EFFECT_ID],
     "clean-boost": { gain_db: scene.cleanBoostDb },
     ...Object.fromEntries(Object.entries(NUMERIC_KEYS).map(([id, key]) => {
-      const values = key === "highPass" ? [DEFAULT_PARAMETERS.filters[0]]
+      const values = key === "fiveBandEq"
+        ? [...DEFAULT_PARAMETERS.fiveBandEq, ...DEFAULT_PARAMETERS.fiveBandEqBandEnabled.map(Number)]
+        : key === "highPass" ? [DEFAULT_PARAMETERS.filters[0]]
         : key === "lowPass" ? [DEFAULT_PARAMETERS.filters[1]]
         : key === "phaser" ? phaserPresetControls()
         : key === "flanger" ? flangerPresetControls()
@@ -14806,6 +14808,19 @@ function commitBrowserPresetState(state) {
       if (field) syncActiveRigExactValueEditor(control, field);
     });
     update(false);
+  }
+  if (numeric.fiveBandEq) {
+    const values = numeric.fiveBandEq;
+    fiveBandEqControls.forEach((band, i) => {
+      [band.frequency, band.gain, band.q, band.shape, band.slope].forEach((input, j) => {
+        if (input) input.value = String(values[5 * i + j]);
+      });
+      band.enabled.checked = values[26 + i] === 1;
+    });
+    DEFAULT_PARAMETERS.fiveBandEqBandEnabled = fiveBandEqControls.map(band => band.enabled.checked);
+    fiveBandEqSolo.value = String(values[25]);
+    updateFiveBandEQ(null, false);
+    if (values[25]) showSlicerPage(document.querySelector(`[aria-controls="five-eq-${values[25]}"]`));
   }
   if (numeric.bassGraphicEQ) {
     bassGraphicLayout.value = numeric.bassGraphicEQ[0] === 0 ? "four" : "seven";
@@ -30145,7 +30160,7 @@ function syncFiveBandMonitor() {
     : disabled.length ? `Bypassed bands · ${disabled.join(", ")}` : "All five bands enabled";
 }
 
-function updateFiveBandEQ(event) {
+function updateFiveBandEQ(event, post = true) {
   const values = [];
   for (const band of fiveBandEqControls) {
     const frequency = Number(band.frequency.value);
@@ -30175,7 +30190,7 @@ function updateFiveBandEQ(event) {
   syncFiveBandMonitor();
   const changed = values.some((value, index) => value !== DEFAULT_PARAMETERS.fiveBandEq[index]);
   DEFAULT_PARAMETERS.fiveBandEq = values;
-  if (workletNode && (changed || !event)) {
+  if (post && workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "five-band-eq", value: values });
   }
 }
@@ -91800,7 +91815,38 @@ async function runFiveEqRigReview() {
     const expected = "100,0,0.707,3,24,350,0,0.707,0,12,850,6,1.25,0,12,3500,0,0.707,0,12,8000,-3,0.825,7,12,0";
     if (DEFAULT_PARAMETERS.fiveBandEq.join() !== expected) throw new Error("EQ values " + DEFAULT_PARAMETERS.fiveBandEq);
     await checkRigRepeats(review, applied, metrics, 59, expected);
-    if (live) metrics.bypass = await checkRigLiveBypass(review, 59);
+    if (live) {
+      rigSave.open = true;
+      const ids = updateRigSave();
+      rigSave.open = false;
+      if (ids.join() !== "59") throw new Error("Five-band EQ missing in Save rig");
+      const normal = captureRigPreset("Full EQ", ids);
+      mid.enabled.click();
+      choose(fiveBandEqSolo, "3");
+      const audition = captureRigPreset("Solo bypassed mid", ids);
+      choose(fiveBandEqSolo, "0");
+      mid.enabled.click();
+      enter(mid.frequency, "1400");
+      page(1);
+      choose(low.shape, "0");
+      page(5);
+      enter(high.gain, "0");
+      for (const preset of [audition, normal]) {
+        const solo = preset === audition;
+        stageBrowserPresetDocument(preset, "", true);
+        const result = await applyBrowserPresetSelection();
+        const start = result?.captureSampleCount;
+        if (!result?.accepted || !Number.isInteger(start) || start < 2048 || start % 256 ||
+            DEFAULT_PARAMETERS.fiveBandEq.join() !== (solo ? expected.slice(0, -1) + "3" : expected) ||
+            mid.enabled.checked === solo || DEFAULT_PARAMETERS.fiveBandEqBandEnabled[2] === solo ||
+            field(low.slope).value !== "24" || field(high.gain).value !== "-3" ||
+            (solo && (!field(mid.frequency).offsetWidth ||
+              !document.getElementById("five-eq-status").textContent.includes("850 Hz"))))
+          throw new Error("Five-band recall lost controls or audition state");
+        await checkFilterRecallAudio(review, start);
+      }
+      metrics.bypass = await checkRigLiveBypass(review, 59);
+    }
     else if (params.has("cut")) page(1);
     else if (params.has("solo")) {
       page(3);

@@ -1236,6 +1236,7 @@ bool is_numeric_stage(std::string_view id) {
     return id == "transparent-overdrive" || id == "mid-focused-overdrive" ||
            id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive" ||
            id == "three-band-parametric-eq" || id == "am-ring-mod" ||
+           id == "five-band-parametric-eq" ||
            id == "bass-graphic-eq" ||
            id == "wah" || id == "high-pass" || id == "low-pass" ||
            id == "noise-gate" || id == "pedal-compressor" || id == "optical-compressor" || id == "fet-compressor" ||
@@ -1266,6 +1267,26 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
         }
         return false;
     };
+    if (id == "five-band-parametric-eq") {
+        if (count != 31U || !control("solo_band", 0, 5, 1))
+            return fail(error, "invalid five-band EQ solo or parameter count");
+        // Peaking on every band, shelves on each side and cuts at the ends.
+        for (unsigned i = 0; i < 5; ++i) {
+            const auto key = "band_" + std::to_string(i + 1);
+            const bool outer = i == 0 || i == 4;
+            if (!control(key + "_hz", i == 0 ? 20 : i == 4 ? 200 : 100,
+                         i == 0 ? 2000 : i == 4 ? 20000 : 10000, 1) ||
+                !control(key + "_db", -18, 18, 0.1) || !control(key + "_q", 0.25, 10, 0.001) ||
+                !control(key + "_slope", outer ? 6 : 12, outer ? 36 : 12, 6) ||
+                !control(key + "_enabled", 0, 1, 1))
+                return fail(error, "invalid five-band EQ settings");
+            const auto shape = [&](int code) { return in_range(key + "_shape", code, code); };
+            if (!(shape(0) || shape(5) || (i < 2 && (shape(1) || shape(6))) ||
+                  (i > 2 && (shape(2) || shape(7))) || (i == 0 && shape(3)) || (i == 4 && shape(4))))
+                return fail(error, "unsupported five-band EQ shape");
+        }
+        return true;
+    }
     if (id == "bass-graphic-eq") {
         if (count != 8U || !control("layout", 0, 1, 1))
             return fail(error, "invalid bass graphic EQ layout");

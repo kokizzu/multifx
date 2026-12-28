@@ -4165,6 +4165,16 @@ browser/native comparisons; and `make windows-cross-build` compiled all 87
 MinGW targets. Listening and physical device checks remain manual. No Line 6 or
 Z.Vex algorithm, settings, or sound parity is claimed.
 
+## Five-band parametric EQ preset recall
+
+Chrome at 48 kHz stereo and 128 frames measured 872 bytes of WASM state,
+0.399% average and 37.5% peak callback load across 376 blocks before recall.
+Earlier isolated Linux p95 was 0.1005%. The browser recalled a bypassed
+850 Hz band in Solo, then the full EQ. Each transition kept the source
+and worklet running with 40 finite, non-silent blocks. Final bypass
+matched dry exactly. Native scene processing matched independent EQ
+instances without callback allocations. Hardware latency remains open.
+
 ## Bass graphic EQ preset recall
 
 The 48 kHz stereo DI test recalled four bands then seven without replacing

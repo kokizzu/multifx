@@ -4573,6 +4573,15 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           this.enabled[tremoloIndex] = requested[tremoloIndex];
           changedCount++;
         }
+        if (numeric.fiveBandEq) {
+          const values = numeric.fiveBandEq;
+          // Configure preserves the current enable mask. Apply the saved
+          // mask first so the new bank starts with the intended bands.
+          for (let i = 0; i < 5; ++i)
+            this.module._tf_chain_set_five_band_eq_band_enabled(this.chain, i, values[26 + i]);
+          values.length = 26;
+          this.module._tf_chain_set_five_band_eq(this.chain, ...values);
+        }
         if (numeric.bassGraphicEQ)
           this.module._tf_chain_set_bass_graphic_eq(this.chain, ...numeric.bassGraphicEQ);
         if (numeric.wah) this.module._tf_chain_set_wah(this.chain, ...numeric.wah);

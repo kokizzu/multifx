@@ -25,6 +25,7 @@ export const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
   "fet-compressor": 24,
   "guitar-graphic-eq": 25,
   "bass-graphic-eq": 26,
+  "five-band-parametric-eq": 59,
   "tone-tilt": 27,
   "multiband-compressor": 45,
   "grunt-boost-project-authored": 160,
@@ -54,6 +55,7 @@ export const NUMERIC_KEYS = Object.freeze({
   "treble-booster": "trebleBooster",
   wah: "wah",
   "bass-graphic-eq": "bassGraphicEQ",
+  "five-band-parametric-eq": "fiveBandEq",
   "high-pass": "highPass",
   "low-pass": "lowPass",
   "noise-gate": "noiseGate",
@@ -69,7 +71,24 @@ export const NUMERIC_KEYS = Object.freeze({
 });
 
 // Insertion order is the control and WASM setter order.
+const fiveBandShapes = [[0, 1, 3, 5, 6], [0, 1, 5, 6], [0, 5], [0, 2, 5, 7], [0, 2, 4, 5, 7]];
 export const NUMERIC_SCHEMAS = Object.freeze({
+  "five-band-parametric-eq": {
+    ...Object.fromEntries([100, 350, 1000, 3500, 8000].flatMap((hz, i) => {
+      const band = "band_" + (i + 1);
+      const outer = i === 0 || i === 4;
+      return [
+        [band + "_hz", { ...numeric([20, 100, 100, 100, 200][i], [2000, 10000, 10000, 10000, 20000][i], hz), step: 1 }],
+        [band + "_db", { ...numeric(-18, 18, 0), step: 0.1 }],
+        [band + "_q", { ...numeric(0.25, 10, 0.707), step: 0.001 }],
+        [band + "_shape", { ...numeric(0, 7, 0), step: 1 }],
+        [band + "_slope", { ...numeric(outer ? 6 : 12, outer ? 36 : 12, 12), step: 6 }],
+      ];
+    })),
+    solo_band: { ...numeric(0, 5, 0), step: 1 },
+    ...Object.fromEntries(fiveBandShapes.map((_, i) =>
+      [`band_${i + 1}_enabled`, { ...numeric(0, 1, 1), step: 1 }])),
+  },
   "bass-graphic-eq": {
     layout: { ...numeric(0, 1, 1), step: 1 },
     ...Object.fromEntries(Array.from({ length: 7 }, (_, i) =>
@@ -236,13 +255,15 @@ export function validNumericStage(id, values) {
   if (!Object.hasOwn(NUMERIC_SCHEMAS, id) || !values ||
       typeof values !== "object" || Array.isArray(values)) return false;
   const schema = NUMERIC_SCHEMAS[id];
-  if (["phaser", "tremolo", "wah", "bass-graphic-eq", "high-pass", "low-pass", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor"].includes(id)) {
+  if (["phaser", "tremolo", "wah", "five-band-parametric-eq", "bass-graphic-eq", "high-pass", "low-pass", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor"].includes(id)) {
     for (const [key, spec] of Object.entries(schema)) {
       if (!Number.isFinite(values[key])) return false;
       const ticks = (values[key] - spec.minimum) / spec.step;
       if (Math.abs(ticks - Math.round(ticks)) >= 1e-6) return false;
     }
     if (id === "phaser" && values.minimum_hz > values.maximum_hz) return false;
+    if (id === "five-band-parametric-eq" && !fiveBandShapes.every((choices, i) =>
+        choices.includes(values[`band_${i + 1}_shape`]))) return false;
   }
   if (id === "flanger" && (![values.mode, values.feedback_polarity, values.tap_division,
       values.global_mix_enabled, values.auto_depth, values.lfo_waveform,

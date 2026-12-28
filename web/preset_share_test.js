@@ -452,11 +452,20 @@ function dynamicsRig() {
       id: i ? `band_${i}_db` : "layout", type: "number", value,
     })),
   };
-  rig.stages = [cut("low-pass", 1357), cut("high-pass", 317), gate, clone(presetV3.stages[0]), wah, bass];
+  const five = {
+    id: "stage.five", effect_id: "five-band-parametric-eq", effect_version: 1, enabled: true,
+    parameters: [100, 350, 850, 3500, 8000].flatMap((hz, i) => Object.entries({
+      hz, db: i === 2 ? 6 : 0, q: i === 2 ? 1.25 : 0.707, shape: i === 0 ? 3 : 0,
+      slope: i === 0 ? 24 : 12, enabled: i === 2 ? 0 : 1,
+    }).map(([key, value]) => ({ id: `band_${i + 1}_${key}`, type: "number", value }))),
+  };
+  five.parameters.push({ id: "solo_band", type: "number", value: 0 });
+  rig.stages = [cut("low-pass", 1357), cut("high-pass", 317), gate, clone(presetV3.stages[0]), wah, bass, five];
   rig.scenes[0].overrides = [{ stage_id: gate.id, enabled: true,
     parameters: [{ id: "external_right", type: "number", value: 1 }] },
     { stage_id: wah.id, enabled: true, parameters: [{ id: "position", type: "number", value: 0.21 }] },
-    { stage_id: bass.id, enabled: true, parameters: [{ id: "layout", type: "number", value: 1 }] }];
+    { stage_id: bass.id, enabled: true, parameters: [{ id: "layout", type: "number", value: 1 }] },
+    { stage_id: five.id, enabled: true, parameters: [{ id: "solo_band", type: "number", value: 3 }] }];
   return rig;
 }
 
@@ -598,6 +607,8 @@ async function run() {
       gateShare.scenes[0].overrides[1].parameters[0].value === 0.21, "Lost pedal position");
     assert(gateShare.stages[5].parameters.find(p => p.id === "band_5_db").value === -6 &&
       gateShare.scenes[0].overrides[2].parameters[0].value === 1, "Lost inactive bass EQ gain or layout");
+    assert(gateShare.stages[6].parameters.find(p => p.id === "band_3_enabled").value === 0 &&
+      gateShare.scenes[0].overrides[3].parameters[0].value === 3, "Lost bypassed EQ audition");
     [dynamics.stages[2], dynamics.stages[3]] = [dynamics.stages[3], dynamics.stages[2]];
     let invalidOrder = false;
     try { buildPortablePresetShare(dynamics); } catch { invalidOrder = true; }

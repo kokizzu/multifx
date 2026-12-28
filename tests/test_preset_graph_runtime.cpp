@@ -18,6 +18,7 @@
 #include "tabletfx/effects/tremolo.hpp"
 #include "tabletfx/effects/bass_graphic_eq.hpp"
 #include "tabletfx/effects/filters.hpp"
+#include "tabletfx/effects/five_band_eq.hpp"
 #include "tabletfx/effects/wah.hpp"
 #include "tabletfx/effects/pedal_compressor.hpp"
 #include "tabletfx/effects/optical_compressor.hpp"
@@ -367,6 +368,28 @@ void check_external_right(Stage block, Compressor reference) {
 }
 
 void test_drive_presets() {
+    for (const unsigned solo : {0U, 3U}) {
+        tabletfx::FiveBandParametricEQ reference(48000, 2);
+        auto bands = reference.parameters();
+        bands[0].shape = tabletfx::FiveBandEQShape::LowCut;
+        bands[0].slope_db_per_octave = 24;
+        bands[2] = {850, 6, 1.25F, tabletfx::FiveBandEQShape::Peaking, 12, false};
+        bands[4] = {8000, -3, 0.825F, tabletfx::FiveBandEQShape::HighShelf2};
+        reference.configure(bands);
+        reference.set_solo_band(solo);
+        auto eq = stage("stage.drive", "five-band-parametric-eq", false, {number("solo_band", solo ? 0 : 3)});
+        for (std::size_t i = 0; i < bands.size(); ++i) {
+            const auto key = "band_" + std::to_string(i + 1);
+            const auto& b = bands[i];
+            eq.parameters.push_back(number(key + "_hz", b.frequency_hz));
+            eq.parameters.push_back(number(key + "_db", b.gain_db));
+            eq.parameters.push_back(number(key + "_q", std::round(b.q * 1000) / 1000.0));
+            eq.parameters.push_back(number(key + "_shape", static_cast<unsigned>(b.shape)));
+            eq.parameters.push_back(number(key + "_slope", b.slope_db_per_octave));
+            eq.parameters.push_back(number(key + "_enabled", b.enabled ? 1 : 0));
+        }
+        check_drive_preset(eq, number("solo_band", solo), reference);
+    }
     for (const bool seven : {false, true}) {
         auto bass = stage("stage.drive", "bass-graphic-eq", false, {
             number("layout", seven ? 0 : 1), number("band_1_db", 0), number("band_2_db", 2.5),

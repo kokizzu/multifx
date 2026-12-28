@@ -3,6 +3,7 @@
 #include "tabletfx/audio/input_calibration_profile.hpp"
 #include "tabletfx/effects.hpp"
 #include "tabletfx/effects/filters.hpp"
+#include "tabletfx/effects/five_band_eq.hpp"
 #include "tabletfx/effects/bass_attack_softener.hpp"
 #include "tabletfx/effects/cabinet_ir.hpp"
 #include "tabletfx/effects/compressor.hpp"
@@ -1390,6 +1391,32 @@ struct PresetGraphRuntime::Impl final {
                     !parameter_value(stage, "level_db", 0, -24, 12, am.level_db, error))
                     return nullptr;
                 effect = std::make_unique<effects::AmRingMod>(sample_rate_hz, channels, am);
+            } else if (stage.effect_id == "five-band-parametric-eq") {
+                auto eq = std::make_unique<FiveBandParametricEQ>(sample_rate_hz, channels);
+                auto bands = eq->parameters();
+                for (std::size_t i = 0; i < bands.size(); ++i) {
+                    const auto key = "band_" + std::to_string(i + 1);
+                    auto& b = bands[i];
+                    float shape, enabled;
+                    if (!parameter_value(stage, key + "_hz", b.frequency_hz, 20, 20000, b.frequency_hz, error) ||
+                        !parameter_value(stage, key + "_db", 0, -18, 18, b.gain_db, error) ||
+                        !parameter_value(stage, key + "_q", 0.707, 0.25, 10, b.q, error) ||
+                        !parameter_value(stage, key + "_shape", 0, 0, 7, shape, error) ||
+                        !parameter_value(stage, key + "_slope", 12, 6, 36, b.slope_db_per_octave, error) ||
+                        !parameter_value(stage, key + "_enabled", 1, 0, 1, enabled, error))
+                        return nullptr;
+                    if (b.frequency_hz > sample_rate_hz * 0.45F) {
+                        error = "Five-band EQ exceeds the supported frequency at this sample rate";
+                        return nullptr;
+                    }
+                    b.shape = static_cast<FiveBandEQShape>(static_cast<unsigned>(shape));
+                    b.enabled = enabled != 0;
+                }
+                float solo;
+                if (!parameter_value(stage, "solo_band", 0, 0, 5, solo, error)) return nullptr;
+                eq->configure(bands);
+                eq->set_solo_band(static_cast<unsigned>(solo));
+                effect = std::move(eq);
             } else if (stage.effect_id == "three-band-parametric-eq") {
                 std::array<float, 9> v{};
                 for (std::size_t i = 0; i < 3; ++i) {
