@@ -25361,7 +25361,43 @@ for (let voice = 0; voice < fractalChromaticPitchDefaults.length; voice += 1) {
   fractalChromaticPitchControlsContainer.append(group);
 }
 
+const fixedStack = document.querySelector("#fchr-stack");
+const fixedIntervals = new Map([
+  ["octaves", [-12, 12]],
+  ["major", [-12, 4, 7, 12]],
+  ["minor", [-12, 3, 7, 12]],
+]);
+fixedStack.addEventListener("change", () => {
+  const shifts = fixedIntervals.get(fixedStack.value);
+  if (!shifts) return;
+  const dual = shifts.length === 2;
+  const pan = dual ? [-0.5, 0.5] : [-0.6, 0.2, -0.2, 0.6];
+  const shared = fractalChromaticPitchSharedControls;
+  shared[0].value = dual ? "dual" : "quad";
+  shared[7].value = "0";
+  shared[10].value = "1";
+  shifts.forEach((shift, voice) => {
+    const settings = [shift, 0, 1 / shifts.length, pan[voice], 0, 0, 0];
+    settings.forEach((value, i) => {
+      fractalChromaticPitchControls[voice * 7 + i].value = String(value);
+    });
+    fractalChromaticPitchMixControls[voice].value = "100";
+  });
+  // Publish one coherent edit even when changing voice count during playback.
+  updateFractalChromaticPitch();
+  for (const control of [...fractalChromaticPitchControls, ...fractalChromaticPitchMixControls,
+                         shared[7], shared[10]]) {
+    const exact = activeRigExactValueControls.get(control);
+    if (exact) syncActiveRigExactValueEditor(control, exact);
+  }
+});
+
 function updateFractalChromaticPitch(event) {
+  if (event && (fractalChromaticPitchControls.includes(event.target) ||
+      fractalChromaticPitchMixControls.includes(event.target) ||
+      [0, 7, 10].some(i => fractalChromaticPitchSharedControls[i] === event.target))) {
+    fixedStack.value = "";
+  }
   if (activeSource &&
       fractalChromaticPitchProfileControl.value !==
         fractalChromaticPitchAppliedProfile) {
@@ -86088,8 +86124,40 @@ async function runFchrRigReview() {
     const { live, params, enter, field } = review;
     const fields = [...s, ...c, ...m].filter(control => control.type === "range").map(field);
     if (live && !fractalChromaticPitchProfileControl.disabled) throw new Error("Profile unlocked");
+    page("setup");
+    const stack = document.querySelector("#fchr-stack");
+    if (!stack || !stack.offsetWidth || stack.value) throw new Error("Missing fixed stack");
+    for (const [name, shifts] of [["octaves", [-12, 12]], ["minor", [-12, 3, 7, 12]],
+                                  ["major", [-12, 4, 7, 12]]]) {
+      const ack = live ? waitForWorkletState("fchr-edit", expected[30]) : null;
+      choose(stack, name);
+      const quad = shifts.length === 4;
+      expected[28] = quad ? 1 : 0;
+      shifts.forEach((shift, i) => {
+        expected.splice(i * 7, 7, shift, 0, 1 / shifts.length,
+          (quad ? [-0.6, 0.2, -0.2, 0.6] : [-0.5, 0.5])[i], 0, 0, 0);
+        expected[46 + i] = 1;
+      });
+      if (stack.value !== name || expected.join() !== DEFAULT_PARAMETERS.fractalChromaticPitch.join())
+        throw new Error("Stack mismatch " + name);
+      if (live) {
+        const { offset, settings } = await ack;
+        if (settings.join() !== expected.join() || offset % 256) throw new Error("Stack delivery " + name);
+        await waitForCapture(review.counts, offset + 2048);
+        for (let i = offset - 2048; i < offset + 2048; i += 256) {
+          let energy = 0;
+          for (let j = i; j < i + 256; j++) energy += review.samples[j] ** 2;
+          if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Stack dropout " + name);
+        }
+      }
+    }
+    if (params.has("stack") && !live) {
+      testResult.dataset.status = "passed";
+      return;
+    }
     page("v4");
     enter(c[21], "-7");
+    if (stack.value) throw new Error("Stale stack after manual edit");
     enter(c[23], "30");
     enter(c[24], "50");
     enter(m[3], "80");

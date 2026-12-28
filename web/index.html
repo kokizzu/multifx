@@ -1107,6 +1107,15 @@
         </div>
         <div id="fchr-setup" class="gain-controls">
           <label class="mix-control" for="fractal-chromatic-mode"><span>Voice mode</span><select id="fractal-chromatic-mode"><option value="dual">Dual · 2 voices</option><option value="quad" selected>Quad · 4 voices</option><option value="quad-delay">Quad Delay · 4 voices</option></select></label>
+          <label class="mix-control" for="fchr-stack"><span>Fixed stack</span>
+            <select id="fchr-stack" aria-describedby="fchr-stack-help">
+              <option value="" disabled selected>Custom</option>
+              <option value="octaves">Octaves · −12 / +12</option>
+              <option value="major">Major · −12 / +4 / +7 / +12</option>
+              <option value="minor">Minor · −12 / +3 / +7 / +12</option>
+            </select>
+          </label>
+          <p class="hint" id="fchr-stack-help">Replaces active voices and resets pitch scale and vibrato depth. Each voice gets an equal share. Mix stays unchanged.</p>
           <label class="mix-control" for="fractal-chromatic-input-mode"><span>Input mode</span><select id="fractal-chromatic-input-mode"><option value="mono" selected>Mono sum</option><option value="stereo">Stereo split</option></select></label>
           <label class="mix-control" for="fractal-chromatic-input-gain"><span>Input Gain</span><output for="fractal-chromatic-input-gain">0.0 dB</output><input id="fractal-chromatic-input-gain" type="range" min="-24" max="12" step="0.1" value="0"></label>
           <label class="mix-control" for="fractal-chromatic-pitch-profile"><span>Quality · stop to change</span><select id="fractal-chromatic-pitch-profile"><option value="0">Eco · 2.67 ms wet</option><option value="1" selected>Balanced · 5.33 ms wet</option><option value="2">High · 10.67 ms wet</option></select></label>

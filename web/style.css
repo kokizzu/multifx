@@ -816,6 +816,8 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 }
 :is(#tes-editor, #ccx-editor, #cex-editor, #dbl-editor, #hsp-editor, #nlr-editor, #flr-editor, #drm-editor, #tlp-editor, #euc-editor, #fsd-editor, #fdh-editor, #speq-editor, #xeq-editor, #fchr-editor) input[type="checkbox"] { order: -1; margin: 0; }
 #fchr-editor h4 { margin: 4px 0; grid-column: 1 / -1; }
+#fchr-stack-help, #fractal-chromatic-profile-note { grid-column: 1 / -1; margin: 2px 0; }
+#fchr-editor, #fchr-setup, #fchr-stack { scroll-margin-top: 68px; }
 :is(#speq-editor, #xeq-editor) fieldset { min-width: 0; padding: 0; border: 0; margin: 10px 0; }
 :is(#speq-editor, #xeq-editor) legend { font-weight: bold; }
 :is(#speq-editor, #xeq-editor) .editor-pages span { display: block; font-size: 12px; }
