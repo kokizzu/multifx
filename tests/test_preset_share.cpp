@@ -1,4 +1,5 @@
 #include "tabletfx/audio/preset_share.hpp"
+#include "preset_instrument_fixtures.hpp"
 
 #include <filesystem>
 #include <iostream>
@@ -190,11 +191,61 @@ void test_invalid_share_is_rejected_without_mutating_output() {
            "shares over 1 MiB are rejected before parsing");
 }
 
+void test_browser_instrument_share() {
+    auto source = shareable_document();
+    auto& tilt = source.stages.front();
+    tilt.effect_id = "tone-tilt";
+    tilt.parameters = {{"gain_db", ParameterType::number, -3.0}};
+    source.scenes.front().overrides.front().parameters = {
+        {"gain_db", ParameterType::number, 6.0}};
+    source.stages.push_back(fixtures::mono_guitar_synth_stage());
+    source.stages.push_back(fixtures::pick_burst_stage());
+    source.stages.push_back(fixtures::bass_attack_softener_stage());
+    source.scenes.front().overrides.push_back({
+        source.stages[1].id, true, {{"arpeggiator_enabled", ParameterType::boolean, false}}});
+    std::string text, error;
+    for (auto version : {1U, 2U}) {
+        source.stages[1].effect_version = version;
+        if (version == 2U) source.stages[1].parameters.front().value = std::string("organ");
+        PresetDocument imported;
+        if (!tabletfx::audio::preset_share::serialize(source, text, error) ||
+            !tabletfx::audio::preset_share::parse(text, imported, error)) {
+            expect(false, error);
+            continue;
+        }
+        auto expected = source;
+        expected.id = "shared-preset";
+        expected.name = "Shared preset";
+        for (std::size_t i = 0; i < expected.stages.size(); ++i)
+            expected.stages[i].id = "stage-" + std::to_string(i + 1);
+        auto& scene = expected.scenes.front();
+        scene.id = "scene-1";
+        scene.name = "Scene 1";
+        scene.overrides[0].stage_id = "stage-1";
+        scene.overrides[1].stage_id = "stage-2";
+        expect(imported == expected, "Browser order, synth, bypass and scene values round trip");
+    }
+    auto bad = source;
+    std::swap(bad.stages[1], bad.stages[2]);
+    expect(!tabletfx::audio::preset_share::serialize(bad, text, error), "Reject cross-pass order");
+    bad = source;
+    bad.stages.back() = fixtures::pick_burst_stage();
+    bad.stages.back().id = "other-pick";
+    expect(!tabletfx::audio::preset_share::serialize(bad, text, error), "Reject duplicate effects");
+    bad = source;
+    bad.stages.front().parameters.front().value = -6.1;
+    expect(!tabletfx::audio::preset_share::serialize(bad, text, error), "Reject unsafe tilt base");
+    bad = source;
+    bad.scenes.front().overrides.front().parameters.front().value = 6.1;
+    expect(!tabletfx::audio::preset_share::serialize(bad, text, error), "Reject unsafe tilt scene");
+}
+
 void test_unsupported_graph_features_are_rejected() {
     std::string text;
     std::string error;
     auto unsupported = shareable_document();
-    unsupported.stages.front().effect_id = "tone-tilt";
+    unsupported.scenes.clear();
+    unsupported.stages.front().effect_id = "unknown-effect";
     unsupported.stages.front().parameters = {
         Parameter{"gain_db", ParameterType::number, 0.0}};
     expect(!tabletfx::audio::preset_share::serialize(unsupported, text, error),
@@ -302,6 +353,7 @@ void test_file_import_export_and_source_protection() {
 int main() {
     test_round_trip_sanitizes_private_names_and_ids();
     test_overdrive_share();
+    test_browser_instrument_share();
     test_v2_browser_share_is_accepted();
     test_invalid_share_is_rejected_without_mutating_output();
     test_unsupported_graph_features_are_rejected();

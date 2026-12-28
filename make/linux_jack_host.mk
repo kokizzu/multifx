@@ -20,6 +20,11 @@ test-linux-jack-nam-library:
 test-linux-jack-preset-share:
 	$(PYTHON) scripts/linux_jack_host.py preset-share-test
 
+# Pass an actual browser share through both offline host commands and back.
+.PHONY: test-linux-browser-preset-share
+test-linux-browser-preset-share: build-linux-jack-host
+	$(PYTHON) scripts/web.py test-linux-browser-preset-share
+
 # Saved MBC profile selection and Save As run offline, without opening JACK.
 test-linux-jack-mbc-profile-save-as:
 	$(PYTHON) scripts/linux_jack_host.py mbc-profile-save-as-test

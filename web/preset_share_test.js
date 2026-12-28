@@ -427,7 +427,37 @@ threeBandFirScene.parameters.push({
   id: "custom_cabinet_ir_enabled", type: "boolean", value: true,
 });
 
+function instrumentShare() {
+  const synth = clone(monoGuitarSynthStage);
+  synth.effect_version = 2;
+  synth.parameters.find(p => p.id === "waveform").value = "organ";
+  const tilt = {
+    id: "private-tilt", effect_id: "tone-tilt", effect_version: 1, enabled: true,
+    parameters: [{ id: "gain_db", type: "number", value: -3 }],
+  };
+  const rig = clone(presetV12);
+  rig.stages = [synth, tilt, pickBurstStage, bassAttackSoftenerStage];
+  rig.scenes[0].overrides = [
+    { stage_id: synth.id, enabled: true,
+      parameters: [{ id: "arpeggiator_enabled", type: "boolean", value: false }] },
+    { stage_id: pickBurstStage.id, enabled: true, parameters: [] },
+  ];
+  return buildPortablePresetShare(rig).text;
+}
+
 async function run() {
+  const mode = location.search;
+  if (mode === "?export" || mode === "?import") {
+    try {
+      const text = mode === "?export" ? instrumentShare() : decodeURIComponent(location.hash.slice(1));
+      result.textContent = mode === "?export" ? text : JSON.stringify(parsePortablePresetShare(text));
+      result.dataset.status = "passed";
+    } catch (error) {
+      result.textContent = error.message;
+      result.dataset.status = "failed";
+    }
+    return;
+  }
   try {
     const generationStart = performance.now();
     const generatedV3 = buildPortablePresetShare(presetV3);

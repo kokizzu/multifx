@@ -21,11 +21,33 @@ using Json = nlohmann::json;
 
 constexpr std::size_t kMaxShareBytes = 1024U * 1024U;
 constexpr std::size_t kMaxJsonDepth = 32U;
-constexpr std::array<std::string_view, 14U> kBrowserEffectOrder{
+// Browser stages can move freely inside each DSP pass, never across passes.
+constexpr std::array<std::string_view, 13U> kPipelineEffects{
     "compressor", "envelope-wah", "clean-boost", "transparent-overdrive",
-    "mid-focused-overdrive", "high-gain-distortion", "round-fuzz", "soft-drive", "delay",
-    "guitar-graphic-eq", "multiband-compressor",
-    "grunt-boost-project-authored", "dattorro-reverb", "three-band-drive"};
+    "mid-focused-overdrive", "high-gain-distortion", "round-fuzz", "soft-drive",
+    "delay", "guitar-graphic-eq", "tone-tilt", "multiband-compressor", "mono-guitar-synth"};
+constexpr std::array<std::string_view, 5U> kExtraEffects{
+    "grunt-boost-project-authored", "dattorro-reverb", "three-band-drive",
+    "bass-attack-softener", "pick-burst"};
+
+bool supported_version(std::string_view id, std::uint64_t version, std::uint32_t schema) {
+    if (id == "multiband-compressor") return version == (schema < 11U ? 1U : 2U);
+    if (id == "mono-guitar-synth") return schema >= 11U && (version == 1U || version == 2U);
+    if (id == "bass-attack-softener" && schema < 11U) return false;
+    if (id == "pick-burst" && schema < 12U) return false;
+    return version == 1U;
+}
+
+bool allows_boolean(std::string_view id, std::uint32_t schema) {
+    return (id == "multiband-compressor" && schema >= 8U) ||
+           id == "three-band-drive" || (id == "mono-guitar-synth" && schema >= 11U);
+}
+
+bool valid_tilt(const preset::Parameter& parameter) {
+    const auto* gain = std::get_if<double>(&parameter.value);
+    return parameter.id == "gain_db" && parameter.type == preset::ParameterType::number &&
+           gain && *gain >= -6.0 && *gain <= 6.0;
+}
 
 bool fail(std::string& error, std::string message) {
     error = std::move(message);
@@ -162,9 +184,7 @@ bool validate_raw_parameter_types(const Json& raw_preset,
                 preset::kMaxParametersPerStage) {
             return fail(error, std::string(label) + " parameters are invalid");
         }
-        const bool allow_boolean =
-            (effect_id == "multiband-compressor" && source_schema >= 8U) ||
-            effect_id == "three-band-drive";
+        const bool allow_boolean = allows_boolean(effect_id, source_schema);
         for (const auto& parameter : parameters) {
             if (!parameter.is_object() || !parameter.contains("type") ||
                 !parameter.at("type").is_string() ||
@@ -245,37 +265,26 @@ bool validate_share_document(const preset::PresetDocument& document,
     stages_by_id.reserve(document.stages.size());
     std::unordered_set<std::string> effect_ids;
     effect_ids.reserve(document.stages.size());
-    std::size_t previous_position = 0U;
-    bool has_previous = false;
-    for (std::size_t index = 0U; index < document.stages.size(); ++index) {
-        const auto& stage = document.stages[index];
-        const auto found = std::find(kBrowserEffectOrder.begin(),
-                                     kBrowserEffectOrder.end(),
-                                     stage.effect_id);
-        if (found == kBrowserEffectOrder.end()) {
+    bool extra_seen = false;
+    for (const auto& stage : document.stages) {
+        const auto& id = stage.effect_id;
+        if (std::find(kExtraEffects.begin(), kExtraEffects.end(), id) != kExtraEffects.end()) {
+            extra_seen = true;
+        } else if (std::find(kPipelineEffects.begin(), kPipelineEffects.end(), id) == kPipelineEffects.end()) {
             return fail(error, "preset contains an effect outside the browser share allowlist");
+        } else if (extra_seen) {
+            return fail(error, "a pipeline stage cannot follow an extra stage");
         }
-        const auto position = static_cast<std::size_t>(
-            found - kBrowserEffectOrder.begin());
-        const std::uint32_t expected_version =
-            stage.effect_id == "multiband-compressor" &&
-                    document.schema_version < preset::kCurrentSchemaVersion
-                ? 1U
-                : stage.effect_id == "multiband-compressor" ? 2U : 1U;
-        if ((has_previous && position < previous_position) ||
-            !effect_ids.insert(stage.effect_id).second ||
-            stage.effect_version != expected_version) {
-            return fail(error,
-                        "preset effects are duplicate, out of order, or use an unsupported version");
+        // Native parsing has already migrated older multiband stages to v2.
+        if (!effect_ids.insert(id).second ||
+            !supported_version(id, stage.effect_version, document.schema_version)) {
+            return fail(error, "preset effects are duplicate or use an unsupported version");
         }
-        previous_position = position;
-        has_previous = true;
+        if (id == "tone-tilt" && (stage.parameters.size() != 1 || !valid_tilt(stage.parameters.front())))
+            return fail(error, "Tone Tilt needs gain_db between -6 and 6");
         stages_by_id.emplace(stage.id, &stage);
 
-        const bool allow_boolean =
-            (stage.effect_id == "multiband-compressor" &&
-             document.schema_version >= 8U) ||
-            stage.effect_id == "three-band-drive";
+        const bool allow_boolean = allows_boolean(id, document.schema_version);
         if (std::any_of(stage.parameters.begin(), stage.parameters.end(),
                         [allow_boolean](const preset::Parameter& parameter) {
                             return !supported_parameter(parameter, allow_boolean);
@@ -292,10 +301,10 @@ bool validate_share_document(const preset::PresetDocument& document,
                 return fail(error, "preset scene refers to an unknown stage");
             }
             const auto& base_stage = *stage->second;
-            const bool allow_boolean =
-                (base_stage.effect_id == "multiband-compressor" &&
-                 document.schema_version >= 8U) ||
-                base_stage.effect_id == "three-band-drive";
+            if (base_stage.effect_id == "tone-tilt" &&
+                !std::all_of(override_value.parameters.begin(), override_value.parameters.end(), valid_tilt))
+                return fail(error, "invalid Tone Tilt scene gain");
+            const bool allow_boolean = allows_boolean(base_stage.effect_id, document.schema_version);
             if (std::any_of(override_value.parameters.begin(),
                             override_value.parameters.end(),
                             [allow_boolean](const preset::Parameter& parameter) {
@@ -375,10 +384,7 @@ bool validate_dependencies(const Json& dependencies, const Json& raw_preset,
                         "preset effect dependency version does not match the included graph");
         }
         const auto& effect_id = stage.at("effect_id").get_ref<const std::string&>();
-        const std::uint64_t expected =
-            effect_id == "multiband-compressor" && source_schema < 11U ? 1U
-            : effect_id == "multiband-compressor" ? 2U : 1U;
-        if (stage_version != expected) {
+        if (!supported_version(effect_id, stage_version, source_schema)) {
             return fail(error, "preset uses an unsupported effect version");
         }
     }
@@ -451,7 +457,8 @@ bool parse(const std::string_view json_text, preset::PresetDocument& document,
     std::uint64_t source_schema = 0U;
     if (!read_unsigned(raw_preset.at("schema_version"), source_schema) ||
         source_schema < 2U || source_schema > preset::kCurrentSchemaVersion) {
-        return fail(error, "preset share requires native schema version 2 through 11");
+        return fail(error, "preset share requires native schema version 2 through " +
+                           std::to_string(preset::kCurrentSchemaVersion));
     }
     if (!validate_dependencies(root.at("dependencies"), raw_preset,
                                static_cast<std::uint32_t>(source_schema), error)) {

@@ -20,7 +20,7 @@ import tempfile
 import threading
 import time
 import urllib.request
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 import zipfile
 import wave
 
@@ -2489,7 +2489,36 @@ def scene_share_browser_test() -> None:
         server_thread.join(timeout=5)
 
 
-def preset_share_browser_test() -> None:
+def check_linux_share(chrome: str, directory: Path, url: str) -> None:
+    def browser(mode: str, fragment: str = "") -> dict:
+        result, _ = run_chrome_page(chrome, directory / mode, url + "?" + mode + fragment,
+                                    directory / (mode + ".log"), timeout_seconds=20)
+        if result.get("status") != "passed":
+            raise RuntimeError(result.get("text"))
+        return json.loads(result["text"])
+
+    host = ROOT / "build/linux-jack-host/tabletfx_linux_jack_host"
+    source = directory / "browser.json"
+    preset = directory / "native.preset.json"
+    returned = directory / "returned.json"
+    original = browser("export")
+    source.write_text(json.dumps(original), encoding="utf-8")
+    subprocess.run([host, "--preset-share-import", source, preset], check=True)
+    subprocess.run([host, "--preset-share-export", preset, returned], check=True)
+    restored = browser("import", "#" + quote(returned.read_text(encoding="utf-8")))
+    # These two non-binary decimals in the fixture use native float32 output controls.
+    expected = original["preset"]
+    for entry in (expected, expected["scenes"][0]):
+        output = entry["output_dsp"]
+        for controls, key in ((output["modulation"]["voices"]["phaser"], "rate_hz"),
+                              (output["reverb"], "time_seconds")):
+            controls[key] = struct.unpack("f", struct.pack("f", controls[key]))[0]
+    if restored != expected:
+        raise AssertionError("Browser/native round trip changed the instrument rig")
+    print("Browser → Linux → browser passed: organ, tilt, pick burst, bass softener and scene")
+
+
+def preset_share_browser_test(*, linux: bool = False) -> None:
     """Test reviewed, local-only sharing for the supported native preset subset."""
     production_page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
     app_source = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
@@ -2521,6 +2550,9 @@ def preset_share_browser_test() -> None:
         with tempfile.TemporaryDirectory(prefix="multifx-preset-share-test-") as temp_name:
             temp_dir = Path(temp_name)
             url = f"http://127.0.0.1:{server.server_port}/web/preset_share_test.html"
+            if linux:
+                check_linux_share(chrome, temp_dir, url)
+                return
             result, chrome_log = run_chrome_page(
                 chrome,
                 temp_dir / "chrome-profile",
@@ -5224,6 +5256,7 @@ def main() -> None:
         "test-diagnostics",
         "test-scene-share",
         "test-preset-share",
+        "test-linux-browser-preset-share",
         "test-preset-library",
         "test-preset-stage-editor",
         "test-session-project-store",
@@ -5455,6 +5488,8 @@ def main() -> None:
         diagnostics_browser_test()
     elif action == "test-scene-share":
         scene_share_browser_test()
+    elif action == "test-linux-browser-preset-share":
+        preset_share_browser_test(linux=True)
     elif action == "test-preset-share":
         preset_share_browser_test()
     elif action == "test-preset-library":

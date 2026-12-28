@@ -71,7 +71,7 @@ def main() -> int:
         run(wine, environment,
             ["--preset-share-import", wine_path(share), wine_path(imported)], 0)
         imported_document = json.loads(imported.read_text(encoding="utf-8"))
-        assert imported_document["schema_version"] == 11
+        assert imported_document["schema_version"] == 12
         assert imported_document["id"] == "shared-preset"
 
         sentinel = root / "sentinel.preset.json"

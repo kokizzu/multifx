@@ -19865,6 +19865,7 @@
       "follow_up": "UI-14d18 saves supported bypassed rig blocks. Chrome rig-drive-preset measured maximum error below 7e-8 across two 4096-sample settled windows before and after re-enabling Soft Drive. rig-capture and rig-capture-fir passed.",
       "removal": "UI-14d19 adds reversible removal from the current rig. Chrome active-rig-switch saw no extra DSP command and minimum RMS 0.01998 over eight 128-frame DI blocks. rig-capture restored an identical two-block preset after two undos. rig-scene-order cleared removal history. rig-drive-preset passed.",
       "save_feedback": "UI-14d20 compares the completed write against a fresh control-thread snapshot. Chrome rig-drive-preset retained 62% in storage and 48% live. rig-capture verified unchanged save and subsequent gain edit. rig-capture-fir passed.",
+      "portable_order": "UI-14d21 Chrome and Linux offline CLI preserved a v12 organ, Tone Tilt, Pick Burst and Bass Attack Softener rig, including scene and bypass state. Native accepts 18 effect IDs in two ordered passes. Three-Band Drive v2 FIR shares remain browser-only. No Wine or hardware run.",
       "remaining": ["Unsupported effects require explicit omission. Host controls, NAM, assignments and scenes remain outside current-rig capture."]
     },
     {
