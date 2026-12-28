@@ -13199,7 +13199,7 @@ function parseBrowserPresetDocument(documentText) {
     if (!isNamStage && !Object.prototype.hasOwnProperty.call(
       BROWSER_PRESET_EFFECT_INDEX, stage.effect_id,
     )) {
-      throw new Error("Browser preset import currently supports Pick Burst, Bass Attack Softener, Mono Guitar Synth, Studio Compressor, Envelope Wah, Clean Boost, Delay, Guitar Graphic EQ, Tone Tilt, project-authored Grunt Boost, Dattorro Reverb, and up to two final NAM stages.");
+      throw new Error(`Unsupported preset effect '${stage.effect_id}' at stage ${index + 1}.`);
     }
     const effectIndex = isNamStage
       ? Math.max(...Object.values(BROWSER_PRESET_EFFECT_INDEX)) + 1
@@ -14822,6 +14822,10 @@ function commitBrowserPresetState(state) {
       if (field) syncActiveRigExactValueEditor(control, field);
     });
     update(false);
+  }
+  if (numeric.enhancer) {
+    enhancerControls.forEach((control, i) => { control.value = String(numeric.enhancer[i]); });
+    updateEnhancer(false);
   }
   if (numeric.phraseLooper) {
     const p = numeric.phraseLooper;
@@ -29136,7 +29140,7 @@ function updateEnhancer(event) {
     enhancerControls[index].parentElement.querySelector("output").value =
       values[index] === 1 ? "On" : "Off";
   }
-  if (workletNode && (changed || !event)) {
+  if (event !== false && workletNode && (changed || !event)) {
     const targetChannels = processorChannelCount(
       decodedAudio?.numberOfChannels || preparedChannels,
       enabledEffects(),
@@ -65436,12 +65440,12 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       duplicatePresetRejected = String(error).includes("duplicate JSON object key");
     }
     const unsupportedPreset = structuredClone(versionedPresetFixture);
-    unsupportedPreset.stages[0].effect_id = "formant-filter";
+    unsupportedPreset.stages[0].effect_id = "unknown-test-effect";
     let unsupportedPresetRejected = false;
     try {
       parseBrowserPresetDocument(JSON.stringify(unsupportedPreset));
     } catch (error) {
-      unsupportedPresetRejected = String(error).includes("currently supports");
+      unsupportedPresetRejected = String(error).includes("Unsupported preset effect 'unknown-test-effect'");
     }
     const invalidGruntPreset = structuredClone(versionedPresetFixture);
     invalidGruntPreset.stages.find(
@@ -91825,6 +91829,35 @@ async function runEnhancerRigReview() {
       await compare("crossover", [0, 1]);
       const load = readLoadWindow(start);
       metrics.wet = { callbacks: load.count, averagePercent: load.sums[61] / load.count, peakPercent: load.peaks[61] };
+      rigSave.open = true;
+      const ids = updateRigSave();
+      rigSave.open = false;
+      if (ids.join() !== "61") throw new Error("Enhancer missing from Save rig.");
+      const preset = captureRigPreset("Double", ids);
+      preset.scenes.push({ id: "scene.classic", name: "Classic", overrides: [{
+        stage_id: preset.stages[0].id, enabled: true,
+        parameters: [{ id: "mode", type: "number", value: 1 }],
+      }] });
+      enter(c[11], "15");
+      choose(0, 1);
+      enter(c[5], "0");
+      choose(0, 0);
+      const muted = waitForWorkletState("enhancer-edit", 0);
+      enter(c[10], "0");
+      await muted;
+      stageBrowserPresetDocument(parseBrowserPresetDocument(JSON.stringify(preset)), "", true);
+      for (const scene of ["scene.classic", ""]) {
+        browserPresetScene.value = scene;
+        const result = await applyBrowserPresetSelection();
+        const offset = result?.captureSampleCount;
+        if (!result?.accepted || !Number.isInteger(offset) || offset < 2048 || offset % 256 ||
+            DEFAULT_PARAMETERS.enhancer.join() !== (scene ? "1" + expected.slice(1) : expected) ||
+            !hint.textContent.includes(scene ? "Right channel" : "Left side") ||
+            !field(c[scene ? 5 : 11]).offsetWidth || field(c[scene ? 11 : 5]).offsetWidth)
+          throw new Error("Enhancer mode recall failed: " + browserPresetStatus.textContent);
+        await checkFilterRecallAudio(review, offset);
+        await compare(scene || "recalled", [0, 1]);
+      }
       metrics.bypass = await checkRigLiveBypass(review, 61);
     } else if (params.has("modern")) {
       choose(0, 0);

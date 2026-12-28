@@ -1529,6 +1529,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         [3, 2, 440, 0, 0, 0.5, 0, 12000, 0.707, 5, 0.25,
           3, 2, 440, 12, 0, 0.5, -0.35, 12000, 0.707, 10, 0.2,
           3, 2, 440, -12, 0, 0.5, 0.35, 12000, 0.707, 20, 0.2, 0, 0, 0.5, 0, 0, 0, 0]);
+      // Both legacy 11-value edits and full 17-value scenes use this storage.
+      this.enhancerBuffer = module._malloc(17 * Float32Array.BYTES_PER_ELEMENT);
+      if (!this.enhancerBuffer) throw new Error("Could not reserve Enhancer controls.");
       this.configureEnhancer(parameters.enhancer ||
         [0, 1, 0.25, 120, 12000, 7, 0, 0, 1, 0, 1]);
       this.configureResonantDelay(parameters.resonantDelay ||
@@ -3183,11 +3186,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         (values.length !== 11 && values.length !== 17)) {
       return;
     }
-    const pointer = this.module._malloc(values.length * Float32Array.BYTES_PER_ELEMENT);
+    const pointer = this.enhancerBuffer;
     if (!pointer) return;
     this.module.HEAPF32.set(values, pointer >>> 2);
     this.module._tf_chain_set_enhancer(this.chain, pointer, values.length);
-    this.module._free(pointer);
     return true;
   }
 
@@ -4569,6 +4571,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           this.enabled[tremoloIndex] = requested[tremoloIndex];
           changedCount++;
         }
+        if (numeric.enhancer) this.configureEnhancer(numeric.enhancer);
         if (numeric.phraseLooper) {
           const p = numeric.phraseLooper;
           // Stopped can still have a quantized record start queued. Cancel

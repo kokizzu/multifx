@@ -547,7 +547,17 @@ function delayRig() {
       tempo_bpm: 108, subdivision: 2, speed_sync: 1, quantize_speed: 1,
     }).map(([id, value]) => ({ id, type: "number", value })),
   };
-  rig.stages = [filtered, sweep, formant, dimension, triple, resonator, harmony, arp, tone, grain, pitchDelay, sustain, shimmer, convolution, phrase];
+  const enhancer = {
+    id: "stage.enhancer", effect_id: "enhancer", effect_version: 1, enabled: true,
+    parameters: Object.entries({
+      mode: 3, width: 1.25, depth: 0.4, low_cut_hz: 1500, high_cut_hz: 1000,
+      classic_delay_ms: 9.5, phase_invert: 2, pan_left: 0.15, pan_right: 0.85,
+      balance: -0.2, mix: 0.65, adt_spread_offset_ms: -12.5, adt_spread_wobble_percent: 35,
+      adt_spread_crossover_hz: 180, adt_spread_wobble_enabled: 1,
+      adt_spread_crossover_enabled: 1, adt_spread_diffuse_enabled: 0,
+    }).map(([id, value]) => ({ id, type: "number", value })),
+  };
+  rig.stages = [filtered, sweep, formant, dimension, triple, resonator, harmony, arp, tone, grain, pitchDelay, sustain, shimmer, convolution, phrase, enhancer];
   rig.scenes[0].overrides = [
     { stage_id: filtered.id, enabled: true, parameters: [{ id: "high_cut_hz", type: "number", value: 3200 }] },
     { stage_id: sweep.id, enabled: true, parameters: [{ id: "sweep_rate_mode", type: "number", value: 0 }] },
@@ -564,6 +574,7 @@ function delayRig() {
     { stage_id: shimmer.id, enabled: true, parameters: [{ id: "shimmer_intensity", type: "number", value: 0 }] },
     { stage_id: convolution.id, enabled: true, parameters: [{ id: "tails", type: "number", value: 0 }] },
     { stage_id: phrase.id, enabled: true, parameters: [{ id: "speed", type: "number", value: 2 }] },
+    { stage_id: enhancer.id, enabled: true, parameters: [{ id: "mode", type: "number", value: 1 }] },
   ];
   return rig;
 }

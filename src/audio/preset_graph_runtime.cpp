@@ -2,6 +2,7 @@
 
 #include "tabletfx/audio/input_calibration_profile.hpp"
 #include "tabletfx/effects.hpp"
+#include "tabletfx/effects/enhancer.hpp"
 #include "tabletfx/effects/looper.hpp"
 #include "tabletfx/effects/convolution_reverb.hpp"
 #include "tabletfx/effects/shimmer_reverb.hpp"
@@ -1428,6 +1429,33 @@ struct PresetGraphRuntime::Impl final {
                     !parameter_value(stage, "level_db", 0, -24, 12, am.level_db, error))
                     return nullptr;
                 effect = std::make_unique<effects::AmRingMod>(sample_rate_hz, channels, am);
+            } else if (stage.effect_id == "enhancer") {
+                EnhancerParameters p;
+                float mode, phase, wobble, crossover, diffuse;
+                if (!parameter_value(stage, "mode", 0, 0, 3, mode, error) ||
+                    !parameter_value(stage, "width", 1, 0, 2, p.width, error) ||
+                    !parameter_value(stage, "depth", 0.25, 0, 1, p.depth, error) ||
+                    !parameter_value(stage, "low_cut_hz", 120, 20, 2000, p.low_cut_hz, error) ||
+                    !parameter_value(stage, "high_cut_hz", 12000, 200, 20000, p.high_cut_hz, error) ||
+                    !parameter_value(stage, "classic_delay_ms", 7, 0, 20, p.classic_delay_ms, error) ||
+                    !parameter_value(stage, "phase_invert", 0, 0, 3, phase, error) ||
+                    !parameter_value(stage, "pan_left", 0, 0, 1, p.pan_left, error) ||
+                    !parameter_value(stage, "pan_right", 1, 0, 1, p.pan_right, error) ||
+                    !parameter_value(stage, "balance", 0, -1, 1, p.balance, error) ||
+                    !parameter_value(stage, "mix", 1, 0, 1, p.mix, error) ||
+                    !parameter_value(stage, "adt_spread_offset_ms", 15, -24, 24, p.adt_spread_offset_ms, error) ||
+                    !parameter_value(stage, "adt_spread_wobble_percent", 25, 0, 100, p.adt_spread_wobble_percent, error) ||
+                    !parameter_value(stage, "adt_spread_crossover_hz", 130, 32.5, 520, p.adt_spread_crossover_hz, error) ||
+                    !parameter_value(stage, "adt_spread_wobble_enabled", 1, 0, 1, wobble, error) ||
+                    !parameter_value(stage, "adt_spread_crossover_enabled", 1, 0, 1, crossover, error) ||
+                    !parameter_value(stage, "adt_spread_diffuse_enabled", 1, 0, 1, diffuse, error))
+                    return nullptr;
+                p.mode = static_cast<EnhancerMode>(static_cast<unsigned>(mode));
+                p.phase_invert = static_cast<EnhancerPhaseInvert>(static_cast<unsigned>(phase));
+                p.adt_spread_wobble_enabled = wobble != 0;
+                p.adt_spread_crossover_enabled = crossover != 0;
+                p.adt_spread_diffuse_enabled = diffuse != 0;
+                effect = std::make_unique<Enhancer>(sample_rate_hz, channels, p);
             } else if (stage.effect_id == "phrase-looper") {
                 float reverse, speed, overdub, doubler, playback, high, low, threshold;
                 float quantize, bpm, subdivision, sync, changes;

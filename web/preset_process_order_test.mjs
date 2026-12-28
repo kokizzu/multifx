@@ -6,6 +6,18 @@ import {
   canApplyPresetProcessOrder, numericStageControls,
 } from "./preset_process_order.mjs";
 
+test("Stereo Enhancer keeps dormant ADT settings and independent requested cutoffs", () => {
+  const id = "enhancer";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 61);
+  const defaults = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS[id]).map(([k, v]) => [k, v.defaultValue]));
+  assert.deepEqual(numericStageControls({ [id]: defaults }).enhancer,
+    [0, 1, 0.25, 120, 12000, 7, 0, 0, 1, 0, 1, 15, 25, 130, 1, 1, 1]);
+  assert.ok(validNumericStage(id, { ...defaults, low_cut_hz: 1500, high_cut_hz: 1000 }));
+  for (const edit of [{ mode: 4 }, { phase_invert: 0.5 }, { classic_delay_ms: 7.05 },
+      { adt_spread_crossover_hz: 130.25 }, { adt_spread_offset_ms: -25 }, { adt_spread_diffuse_enabled: 2 }])
+    assert.ok(!validNumericStage(id, { ...defaults, ...edit }));
+});
+
 test("Phrase Looper recalls settings without arming recording or storing transport", () => {
   const id = "phrase-looper";
   assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 60);

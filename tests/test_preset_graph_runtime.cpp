@@ -7,6 +7,7 @@
 #include "tabletfx/effects/grunt_boost.hpp"
 #include "tabletfx/effects/multiband_compressor.hpp"
 #include "tabletfx/effects.hpp"
+#include "tabletfx/effects/enhancer.hpp"
 #include "tabletfx/effects/shimmer_reverb.hpp"
 #include "tabletfx/effects/feedback_generator.hpp"
 #include "tabletfx/effects/pitch_feedback_delay.hpp"
@@ -502,6 +503,22 @@ void test_drive_presets() {
         number("cutoff_hz", 317), tabletfx::HighPassFilter(48000, 2, 317));
     check_drive_preset(stage("stage.drive", "low-pass", false, {number("cutoff_hz", 12000)}),
         number("cutoff_hz", 1357), tabletfx::LowPassFilter(48000, 2, 1357));
+    const auto enhancer = stage("stage.drive", "enhancer", false, {
+        number("mode", 0), number("width", 1.25), number("depth", 0.4),
+        number("low_cut_hz", 1500), number("high_cut_hz", 1000), number("classic_delay_ms", 9.5),
+        number("phase_invert", 2), number("pan_left", 0.15), number("pan_right", 0.85),
+        number("balance", -0.2), number("mix", 0.65), number("adt_spread_offset_ms", -12.5),
+        number("adt_spread_wobble_percent", 35), number("adt_spread_crossover_hz", 180),
+        number("adt_spread_wobble_enabled", 1), number("adt_spread_crossover_enabled", 1),
+        number("adt_spread_diffuse_enabled", 0),
+    });
+    for (int mode = 0; mode < 4; ++mode) {
+        tabletfx::EnhancerParameters p{static_cast<tabletfx::EnhancerMode>(mode),
+            1.25F, 0.4F, 1500, 1000, 9.5F, tabletfx::EnhancerPhaseInvert::Right,
+            0.15F, 0.85F, -0.2F, 0.65F, -12.5F, 35, 180, true, true, false};
+        check_drive_preset(enhancer, number("mode", mode), tabletfx::Enhancer(48000, 2, p), 0, 28);
+    }
+
     const auto shimmer = stage("stage.drive", "shimmer-reverb", false, {
         number("decay_seconds", 4.5), number("damping_hz", 7200), number("diffusion", 0.72),
         number("feedback", 0.4), number("high_pass_hz", 160), number("pitch_semitones", 7.5),

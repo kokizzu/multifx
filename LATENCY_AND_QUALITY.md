@@ -4165,6 +4165,10 @@ browser/native comparisons; and `make windows-cross-build` compiled all 87
 MinGW targets. Listening and physical device checks remain manual. No Line 6 or
 Z.Vex algorithm, settings, or sound parity is claimed.
 
+## Stereo Enhancer preset recall (UI-14d71)
+
+Chrome WASM stereo guitar at 48 kHz and 128 frames averaged 0.78% over 96 wet ADT callbacks (37.5% peak). The earlier UI-14c73 windows averaged 0.39% and 0%. A single 1 ms timer tick accounts for 37.5% of one block, so these short windows cannot establish a speed change. The worklet now reserves 68 bytes once for the 17 controls instead of allocating and freeing them per edit. The DSP state stayed at 5,308 bytes before and after the ADT switch. The focused switch measured a maximum step of 0.00555 against 0.02555 allowed, zero silent transition blocks and no worklet restart. Live Classic and ADT recalls changed both channels without silent blocks around either recall. Bypass peak error was zero. Classic and ADT deliberately offset one side. The preset path adds no buffering.
+
 ## Phrase Looper preset recall (UI-14d70)
 
 At 48 kHz stereo with 128-frame callbacks, Chrome reported 3,072,248 bytes and 0.195% average over 384 playback callbacks (37.5% coarse peak). The stopped 25,600-frame take survived settings recall and a separate local slot round trip of 204,844 WAV bytes. Replay differed from dry by 0.04454 peak. Stop and bypass both returned sample-aligned dry audio with zero peak error. No new audio buffer or algorithmic delay was added to browser playback. The native graph prepares a separate loop per graph before switching. Record, Stop, Play and processing passed the allocation counter at unity and −20 dB. Quantized commands can still wait for a beat.

@@ -1237,6 +1237,7 @@ bool is_numeric_stage(std::string_view id) {
            id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive" ||
            id == "three-band-parametric-eq" || id == "am-ring-mod" ||
            id == "auto-swell" ||
+           id == "enhancer" ||
            id == "phrase-looper" ||
            id == "convolution-reverb" ||
            id == "shimmer-reverb" ||
@@ -1293,6 +1294,28 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
         }
         return false;
     };
+    if (id == "enhancer") {
+        if (count != 17U ||
+            !control("mode", 0, 3, 1) ||
+            !control("width", 0, 2, 0.01) ||
+            !control("depth", 0, 1, 0.01) ||
+            !control("low_cut_hz", 20, 2000, 1) ||
+            !control("high_cut_hz", 200, 20000, 1) ||
+            !control("classic_delay_ms", 0, 20, 0.1) ||
+            !control("phase_invert", 0, 3, 1) ||
+            !control("pan_left", 0, 1, 0.01) ||
+            !control("pan_right", 0, 1, 0.01) ||
+            !control("balance", -1, 1, 0.01) ||
+            !control("mix", 0, 1, 0.01) ||
+            !control("adt_spread_offset_ms", -24, 24, 0.1) ||
+            !control("adt_spread_wobble_percent", 0, 100, 1) ||
+            !control("adt_spread_crossover_hz", 32.5, 520, 0.5) ||
+            !control("adt_spread_wobble_enabled", 0, 1, 1) ||
+            !control("adt_spread_crossover_enabled", 0, 1, 1) ||
+            !control("adt_spread_diffuse_enabled", 0, 1, 1))
+            return fail(error, "invalid stereo enhancer settings");
+        return true;
+    }
     if (id == "phrase-looper") {
         if (count != 13U ||
             !control("reverse", 0, 1, 1) ||
