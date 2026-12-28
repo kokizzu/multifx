@@ -6620,6 +6620,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       });
     } else if (message.type === "prime-eleven-reverb" && this.ready) {
       this.module._tf_chain_set_prime_eleven_reverb(this.chain, ...message.value);
+      if (this.captureControl) this.port.postMessage({
+        type: "elv-edit", value: message.value[3], settings: message.value, offset: this.captureOffset,
+      });
     } else if (message.type === "reverse-reverb" && this.ready) {
       this.module._tf_chain_set_reverse_reverb(this.chain, ...message.value);
     } else if (message.type === "barber-pole-phaser" && this.ready) {

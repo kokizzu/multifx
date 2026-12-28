@@ -4466,16 +4466,27 @@
           <p class="hint">Helix Stadium 1.4 names these five controls. Our distortion, defaults and ranges are project choices. Both gains span 0–36 dB, tone ±12 dB and Level −24 to +12 dB.</p>
         </details>
       </div>
-      <div class="effect-parameter-group" aria-label="Prime Eleven Reverb controls">
-        <h3>Eleven Reverb · project-authored HeadRush Prime control-role coverage</h3>
-        <p class="hint">The HeadRush Prime v5.0 guide names Decay, Tone, Pre-Delay, Mix, and Tails, but its displayed values are examples rather than published bounds or defaults. These TabletFX ranges, defaults, mappings, and reused Hall engine are project-authored; they do not claim HeadRush algorithm, DSP, or sound parity.</p>
-        <div class="gain-controls">
-          <label class="mix-control" for="prime-eleven-reverb-decay"><span>Decay · project range 0.5–12 s</span><output for="prime-eleven-reverb-decay">3.00 s</output><input id="prime-eleven-reverb-decay" type="range" min="0.5" max="12" step="0.01" value="3"></label>
-          <label class="mix-control" for="prime-eleven-reverb-tone"><span>Tone · project range 0–100%, wet damping</span><output for="prime-eleven-reverb-tone">55%</output><input id="prime-eleven-reverb-tone" type="range" min="0" max="1" step="0.01" value="0.55"></label>
-          <label class="mix-control" for="prime-eleven-reverb-pre-delay"><span>Pre-Delay · project range 0–120 ms</span><output for="prime-eleven-reverb-pre-delay">20.0 ms</output><input id="prime-eleven-reverb-pre-delay" type="range" min="0" max="120" step="0.1" value="20"></label>
-          <label class="mix-control" for="prime-eleven-reverb-mix"><span>Mix · project range 0–100%; 0% is exact dry</span><output for="prime-eleven-reverb-mix">25%</output><input id="prime-eleven-reverb-mix" type="range" min="0" max="100" step="1" value="25"></label>
-          <label class="mix-control" for="prime-eleven-reverb-tails"><span>Tails on bypass</span><output for="prime-eleven-reverb-tails">On</output><input id="prime-eleven-reverb-tails" type="checkbox" checked></label>
+      <div id="elv-editor" class="effect-parameter-group paged-editor" aria-label="Prime Eleven Reverb controls">
+        <h3>Eleven Reverb</h3>
+        <p id="elv-status" role="status">25% wet · Tails on</p>
+        <div class="editor-pages" role="group" aria-label="Eleven Reverb parameters">
+          <button type="button" aria-pressed="true" aria-controls="elv-room">Space</button>
+          <button type="button" aria-pressed="false" aria-controls="elv-out">Mix &amp; tails</button>
         </div>
+        <div id="elv-room" class="gain-controls">
+          <label class="mix-control" for="prime-eleven-reverb-decay"><span>Decay</span><output for="prime-eleven-reverb-decay">3.00 s</output><input id="prime-eleven-reverb-decay" type="range" min="0.5" max="12" step="0.01" value="3"></label>
+          <label class="mix-control" for="prime-eleven-reverb-tone"><span>Tone</span><output for="prime-eleven-reverb-tone">55%</output><input id="prime-eleven-reverb-tone" data-exact-scale="100" type="range" min="0" max="1" step="0.01" value="0.55"></label>
+          <label class="mix-control" for="prime-eleven-reverb-pre-delay"><span>Pre-Delay</span><output for="prime-eleven-reverb-pre-delay">20.0 ms</output><input id="prime-eleven-reverb-pre-delay" type="range" min="0" max="120" step="0.1" value="20"></label>
+          <p class="hint">Raise Tone for brighter reflections. Increase Pre-Delay to leave space for the pick attack.</p>
+        </div>
+        <div id="elv-out" class="gain-controls" hidden>
+          <label class="mix-control" for="prime-eleven-reverb-mix"><span>Mix</span><output for="prime-eleven-reverb-mix">25%</output><input id="prime-eleven-reverb-mix" type="range" min="0" max="100" step="1" value="25"></label>
+          <label class="mix-control" for="prime-eleven-reverb-tails"><span>Tails on bypass</span><output for="prime-eleven-reverb-tails">On</output><input id="prime-eleven-reverb-tails" type="checkbox" checked></label>
+          <p class="hint">At 0% mix you hear only the dry input. Enable Tails to let existing reflections fade after bypass.</p>
+        </div>
+        <details><summary>Ranges and model notes</summary>
+          <p class="hint">The HeadRush Prime v5.0 guide shows these controls with example values. This version uses the TabletFX Hall engine, with project defaults and ranges of 0.5–12 s decay, 0–120 ms pre-delay and 0–100% tone and mix.</p>
+        </details>
       </div>
       <div class="effect-parameter-group" aria-label="Reverse Reverb controls">
         <h3>Reverse Reverb · project-authored Fender control-role coverage</h3>

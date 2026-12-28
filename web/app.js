@@ -3710,6 +3710,9 @@ function updatePrimeElevenReverb() {
     `${Math.round(values[3] * 100)}%`;
   c.tails.parentElement.querySelector("output").textContent =
     c.tails.checked ? "On" : "Off";
+  DEFAULT_PARAMETERS.primeElevenReverb = values;
+  const blend = values[3] === 0 ? "Dry only" : c.mixPercent.value + "% wet";
+  document.querySelector("#elv-status").textContent = blend + (c.tails.checked ? " · Tails on" : " · Tails off");
   workletNode?.port.postMessage({ type: "prime-eleven-reverb", value: values });
 }
 for (const [name, control] of Object.entries(primeElevenReverbControls)) {
@@ -6391,47 +6394,10 @@ async function runPrimeElevenReverbBrowserSmokeTest(reference, captureView, capt
     workletNode.port.postMessage({ type: "enable", index: 143, value: enabled });
   };
   const capture = async (label, resetEffects = true) => {
-    workletNode.port.postMessage({ type: "capture-reset" });
     await waitForBrowserSmokeWorkletBarrier(false);
-    Atomics.store(captureView, 0, 0);
-    Atomics.store(captureView, 1, 0);
-    playbackOffset = 0;
-    if (resetEffects) {
-      playButton.click();
-    } else {
-      playTask = startPlayback({ resetChain: false });
-      playTask.catch((error) => setAudioStatus(error.message || String(error), "error"));
-    }
-    await Promise.race([
-      playTask,
-      new Promise((_, reject) => setTimeout(
-        () => reject(new Error(`Timed out starting ${label} playback from the local guitar DI.`)),
-        5000,
-      )),
-    ]);
-    await waitForCapture(captureView, reference.samples.length);
-    stopSource(false);
-    const samples = new Float32Array(captureBuffer).slice(0, reference.samples.length);
-    for (let index = 0; index < samples.length; index += 1) {
-      if (!Number.isFinite(samples[index])) {
-        throw new Error(`${label} produced a non-finite sample at ${index}.`);
-      }
-    }
-    return samples;
+    return captureLocalGuitarForNewEffect(label, reference, captureView, captureBuffer, resetEffects);
   };
-  const measureDifference = (left, right) => {
-    if (left.length !== right.length) {
-      throw new Error(`Capture length mismatch: ${left.length} versus ${right.length}.`);
-    }
-    let peak = 0;
-    let squared = 0;
-    for (let index = 0; index < left.length; index += 1) {
-      const difference = Math.abs(left[index] - right[index]);
-      peak = Math.max(peak, difference);
-      squared += difference * difference;
-    }
-    return { peak, rms: Math.sqrt(squared / Math.max(1, left.length)) };
-  };
+  const measureDifference = measureNewEffectDifference;
 
   await audioContext.resume();
   stopSource(false);
@@ -6483,7 +6449,7 @@ async function runPrimeElevenReverbBrowserSmokeTest(reference, captureView, capt
     const exactDry = await capture("Prime Eleven Reverb exact-dry mix");
     const mixDryDifference = measureDifference(exactDry, dry);
     if (mixDryDifference.peak > 1e-6) {
-      throw new Error(`Mix at 0% must be exact dry; max error was ${mixDryDifference.peak}.`);
+      throw new Error(`Eleven Reverb mix at 0% must be exact dry; max error was ${mixDryDifference.peak}.`);
     }
 
     primeElevenReverbControls.decaySeconds.value = "12";
@@ -6517,7 +6483,10 @@ async function runPrimeElevenReverbBrowserSmokeTest(reference, captureView, capt
     primeElevenReverbControls.mixPercent.value = "75";
     primeElevenReverbControls.tails.checked = true;
     updatePrimeElevenReverb();
+    setEnabled(true);
     const parameterUpdate = await capture("Prime Eleven Reverb changed controls");
+    if (measureDifference(parameterUpdate, dry).rms < 1e-6)
+      throw new Error("Eleven Reverb was dry after changing controls.");
     const parameterDifference = measureDifference(parameterUpdate, wet);
     if (parameterDifference.rms < 1e-6) {
       throw new Error("Prime Eleven Reverb parameter updates did not affect output.");
@@ -6601,15 +6570,7 @@ async function captureLocalGuitarForNewEffect(label, reference, captureView, cap
     // processor preparation takes a different amount of time between runs.
     resetChain: false,
     alignSourceStartOnQuantum: true,
-    beforeSourceScheduled: () => {
-      Atomics.store(captureView, 0, 0);
-      Atomics.store(captureView, 1, 0);
-      workletNode.port.postMessage({
-        type: "capture-reset",
-        startOnInput: true,
-        resetChainAtInput: resetEffects,
-      });
-    },
+    beforeSourceScheduled: () => waitForBrowserSmokeCaptureReset(captureView, resetEffects),
   });
   playTask.catch((error) => setAudioStatus(error.message || String(error), "error"));
   await Promise.race([
@@ -16549,6 +16510,7 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="140"]') ? "#tes-editor" :
     row?.querySelector('input[data-effect="141"]') ? "#acs-editor" :
     row?.querySelector('input[data-effect="142"]') ? "#pbx-editor" :
+    row?.querySelector('input[data-effect="143"]') ? "#elv-editor" :
     row?.querySelector('input[data-effect="121"]') ? "#prm-editor" :
     row?.querySelector('input[data-effect="110"]') ? "#heel-editor" :
     row?.querySelector('input[data-effect="103"]') ? "#eq5-editor" :
@@ -17032,6 +16994,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 140) showSlicerPage(document.querySelector("#tes-editor .editor-pages button"));
   if (effectIndex === 141) showSlicerPage(document.querySelector("#acs-editor .editor-pages button"));
   if (effectIndex === 142) showSlicerPage(document.querySelector("#pbx-editor .editor-pages button"));
+  if (effectIndex === 143) showSlicerPage(document.querySelector("#elv-editor .editor-pages button"));
   if (effectIndex === 131) showSlicerPage(document.querySelector("#tlp-editor .editor-pages button"));
   if (effectIndex === 127) showSlicerPage(document.querySelector("#drm-editor .editor-pages button"));
   if (effectIndex === 100) showSlicerPage(document.querySelector("#cir-editor .editor-pages button"));
@@ -31276,7 +31239,7 @@ function waitForBrowserSmokeWorkletBarrier(expectedActive, effectIndex) {
   });
 }
 
-function waitForBrowserSmokeCaptureReset(captureControl) {
+function waitForBrowserSmokeCaptureReset(captureControl, resetChainAtInput = true) {
   if (!workletNode) {
     return Promise.reject(new Error("Browser smoke worklet is unavailable."));
   }
@@ -31297,7 +31260,7 @@ function waitForBrowserSmokeCaptureReset(captureControl) {
     Atomics.store(captureControl, 1, 0);
     port.addEventListener("message", onMessage);
     port.postMessage({
-      type: "capture-reset", token, startOnInput: true, resetChainAtInput: true,
+      type: "capture-reset", token, startOnInput: true, resetChainAtInput,
     });
   });
 }
@@ -86997,6 +86960,60 @@ async function runPbxRigReview() {
   }
 }
 
+async function runElvRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const c = primeElevenReverbControls;
+    const box = effectsList.querySelector('[data-category="reverb"] input[data-effect="143"]');
+    if (!box || box.checked || DEFAULT_PARAMETERS.primeElevenReverb.join() !== "3,0.55,20,0.25,1")
+      throw new Error("Eleven Reverb defaults");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="143"]').click();
+    if (!rigEditor.contains(c.decaySeconds) || document.activeElement !== c.decaySeconds)
+      throw new Error("Missing inline Eleven Reverb");
+    const review = await startIsolatedRigReview(box);
+    const { live, field, enter, params } = review;
+    const fields = Object.values(c).filter(control => control.type === "range").map(field);
+    const page = name => {
+      const id = "elv-" + name;
+      rigEditor.querySelector('[aria-controls="' + id + '"]').click();
+      const panel = document.getElementById(id);
+      if (panel.hidden || rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+          [...panel.querySelectorAll("input, select")].some(input => (input.type === "checkbox" ? input.parentElement : input).offsetHeight < 44))
+        throw new Error("Eleven layout " + name);
+    };
+    page("out");
+    const { metrics = {} } = await checkRigDryMix(review, 143, c.mixPercent, "elv-edit", "3,0.55,20,0.25,1", 3);
+    const status = document.querySelector("#elv-status");
+    c.tails.click();
+    if (status.textContent !== "Dry only · Tails off" || DEFAULT_PARAMETERS.primeElevenReverb[4] !== 0)
+      throw new Error("Missing dry or tails-off state");
+    c.tails.click();
+    page("room");
+    if (field(c.tone).value !== "55") throw new Error("Tone must use percent");
+    enter(c.decaySeconds, "5.25"); enter(c.tone, "73"); enter(c.preDelayMs, "37.5");
+    page("out");
+    const applied = live ? waitForWorkletState("elv-edit", 0.6) : null;
+    enter(c.mixPercent, "60");
+    const expected = "5.25,0.73,37.5,0.6,1";
+    if (DEFAULT_PARAMETERS.primeElevenReverb.join() !== expected || status.textContent !== "60% wet · Tails on")
+      throw new Error("Eleven Reverb mapping");
+    await checkRigRepeats(review, applied, metrics, 143, expected);
+    if (live) metrics.tail = await checkRigLiveBypass(review, 143, true);
+    else if (params.has("room")) page("room");
+    else if (params.has("dry")) { enter(c.mixPercent, "0"); c.tails.click(); }
+    else if (params.has("long")) {
+      page("room"); enter(c.decaySeconds, "12"); enter(c.preDelayMs, "120");
+    }
+    await finishRigAudioReview(review, applied, expected, 143, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -92880,6 +92897,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-elv") {
+  void runElvRigReview();
 } else if (selftestMode === "rig-pbx") {
   void runPbxRigReview();
 } else if (selftestMode === "rig-acs") {
