@@ -4165,6 +4165,12 @@ browser/native comparisons; and `make windows-cross-build` compiled all 87
 MinGW targets. Listening and physical device checks remain manual. No Line 6 or
 Z.Vex algorithm, settings, or sound parity is claimed.
 
+## Multi-Delay native scene recall (UI-14d82b)
+
+At 48 kHz stereo in 128-frame callbacks, the six routing modes matched the standalone effect within 10⁻⁶ outside crossfades on prerecorded Guitar-TECHS DI. The switch test checked samples against the dry/wet bounds during both handoffs and detected no callback allocations. These comparisons use 3, 5, 7 and 11 ms lines, 60% Mix and a +10 point global offset. Parameter lookup and delay allocation happen during graph preparation. This adds no sample format conversion.
+
+With Comb off, Series needs a 26 ms lead (1,248 frames). The drain test accepted twice that lead plus 128 quiet frames and the tail ramp, and rejected one frame less. This tests admission of a drain request, not the full decay time of feedback. Windows cross-compilation passed. Device latency and live Windows audio remain unverified.
+
 ## Vibe preset recall (UI-14d81)
 
 Chrome at 48 kHz and 128 frames reported 224 bytes. After recall, 4 Hz tremolo averaged 0.19% over 200 callbacks with a 37.5% peak. The 6 Hz window read zero at timer resolution. With Depth zero, Trem 80%, Spread 180° and Level 0.9, relative stereo errors were below 8.37 × 10⁻⁶ at 4 Hz and 3.68 × 10⁻⁶ at 6 Hz. Both transition windows contained finite nonzero blocks and bypass matched dry. Native graphs matched standalone processing with 65% phase depth in both modes. Device latency remains unmeasured.

@@ -4,6 +4,7 @@
 #include "tabletfx/effects.hpp"
 #include "tabletfx/effects/shuffling_looper.hpp"
 #include "tabletfx/effects/ten_tap_delay.hpp"
+#include "tabletfx/effects/multi_delay.hpp"
 #include "tabletfx/effects/vibe.hpp"
 #include "tabletfx/effects/pugilist.hpp"
 #include "tabletfx/effects/de_esser.hpp"
@@ -84,6 +85,7 @@
 #include <memory>
 #include <span>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -605,6 +607,116 @@ bool only_parameters(const preset::Stage& stage,
         }
     }
     return true;
+}
+
+// Called off the audio thread after document and merged-scene validation.
+// Keep dormant settings and convert percentages only at the DSP boundary.
+MultiDelayParameters multi_delay_parameters(const preset::Stage& stage) {
+    std::unordered_map<std::string_view, double> values;
+    values.reserve(stage.parameters.size());
+    for (const auto& param : stage.parameters)
+        values.emplace(param.id, std::get<double>(param.value));
+    const auto get = [&](std::string_view key) { return static_cast<float>(values.at(key)); };
+    const auto index = [&](std::string_view key) { return static_cast<unsigned>(values.at(key)); };
+    const auto pct = [&](std::string_view key) { return static_cast<float>(values.at(key) / 100.0); };
+    MultiDelayParameters p;
+    p.topology = static_cast<MultiDelayTopology>(index("topology"));
+    p.input_select = static_cast<MultiDelayInputSelect>(index("input_select"));
+    p.tempo_bpm = get("tempo");
+    p.series_feedback = pct("series_feedback");
+    p.series_feedback_send = index("series_send");
+    p.series_feedback_return = index("series_return");
+    p.master_time = pct("diffusor_master_time");
+    p.master_feedback = pct("diffusor_master_feedback");
+    p.motor_speed = get("motor_speed");
+    p.diffusor_filter_frequency_hz = {get("diffusor_frequency_left"), get("diffusor_frequency_right")};
+    p.diffusor_filter_q = {get("diffusor_q_left"), get("diffusor_q_right")};
+    p.diffusor_master_filter_frequency_scale = get("diffusor_master_frequency");
+    p.diffusor_master_filter_q_scale = get("diffusor_master_q");
+    p.diffusor_stereo_spread = pct("diffusor_stereo_spread");
+    p.diffusor_swell_enabled = index("diffusor_swell_enabled") != 0;
+    p.diffusor_swell_threshold_db = get("diffusor_swell_threshold");
+    p.diffusor_swell_attack_ms = get("diffusor_swell_attack");
+    p.diffusor_swell_release_ms = get("diffusor_swell_release");
+    p.mix = pct("mix");
+    p.level_db = get("level");
+    p.kill_dry = index("kill_dry_enabled") != 0;
+    p.global_mix_enabled = index("global_mix_enabled") != 0;
+    p.global_mix_offset = pct("global_mix_offset");
+    p.input_gain_db = get("input_gain");
+    p.echo_drive_enabled = index("echo_drive_enabled") != 0;
+    p.echo_drive_db = get("echo_drive_db");
+    p.ducker_threshold_db = get("ducker_threshold");
+    p.ducker_attenuation_db = get("ducker_attenuation");
+    p.ducker_release_ms = get("ducker_release");
+    p.low_cut_hz = get("low_cut");
+    p.low_cut_slope_db_per_octave = index("low_cut_slope");
+    p.high_cut_hz = get("high_cut");
+    p.high_cut_slope_db_per_octave = index("high_cut_slope");
+    p.master_filter_frequency_scale = get("bandpass_master_frequency");
+    p.master_filter_q_scale = get("bandpass_master_q");
+    p.master_chorus_rate_scale = get("chorus_master_rate");
+    p.master_chorus_depth_scale = get("chorus_master_depth");
+    p.master_ring_mod_frequency_scale = get("ring_mod_master_frequency");
+    p.master_ring_mod_mix = pct("ring_mod_master_mix");
+    p.comb_type = static_cast<MultiDelayCombType>(index("comb_type"));
+    p.master_comb_time_scale = get("comb_master_time");
+    p.master_comb_depth = pct("comb_master_depth");
+    const auto lfo = [&](const std::string& prefix, auto& target) {
+        target.waveform = static_cast<MultiDelayLfoWaveform>(index(prefix + "waveform"));
+        target.phase_degrees = get(prefix + "phase_degrees");
+        target.tempo_sync = index(prefix + "rate_mode") != 0;
+        target.rate_hz = get(prefix + "rate_hz");
+        target.division = static_cast<DelayDivision>(index(prefix + "division"));
+    };
+    lfo("diff_lfo_", p.diffusor_filter_lfo);
+    p.diffusor_filter_lfo.depth_octaves = get("diff_lfo_depth_octaves");
+    lfo("band_lfo_", p.bandpass_lfo);
+    p.bandpass_lfo.depth_octaves = get("band_lfo_depth_octaves");
+    for (std::size_t i = 0; i < p.time_lfo.size(); ++i) {
+        const auto prefix = "lfo" + std::to_string(i + 1) + "_";
+        lfo(prefix, p.time_lfo[i]);
+        p.time_lfo[i].depth_ms = get(prefix + "depth_ms");
+    }
+    for (std::size_t i = 0; i < multi_delay_line_count; ++i) {
+        const auto line = "line" + std::to_string(i + 1) + "_";
+        p.time_mode[i] = static_cast<DelayTimeMode>(index(line + "time_mode"));
+        p.time_ms[i] = get(line + "time_ms");
+        p.division[i] = static_cast<DelayDivision>(index(line + "division"));
+        p.feedback[i] = pct(line + "feedback");
+        p.cross_feedback[i] = pct(line + "cross_feedback");
+        p.level[i] = pct(line + "level");
+        p.pan[i] = pct(line + "pan");
+        p.ring_mod_frequency_hz[i] = get(line + "ring_mod_frequency_hz");
+        p.ring_mod_mix[i] = pct(line + "ring_mod_mix");
+        p.bandpass_frequency_hz[i] = get(line + "bandpass_frequency_hz");
+        p.bandpass_q[i] = get(line + "bandpass_q");
+        p.chorus_lfo[i].rate_hz = get(line + "chorus_rate_hz");
+        p.chorus_lfo[i].depth_ms = get(line + "chorus_depth_ms");
+        p.comb_time_ms[i] = get(line + "comb_time_ms");
+        p.comb_feedback[i] = pct(line + "comb_feedback");
+    }
+    return p;
+}
+
+std::size_t multi_delay_lead(const MultiDelay& delay, float rate) {
+    const auto p = delay.parameters();
+    const bool cumulative = p.topology == MultiDelayTopology::quad_series ||
+                            p.topology == MultiDelayTopology::quad_diffusor;
+    float modulation_ms = 0;
+    for (const auto& lfo : p.time_lfo) modulation_ms += lfo.depth_ms;
+    std::size_t lead = 0;
+    for (std::size_t i = 0; i < multi_delay_line_count; ++i) {
+        float extra_ms = modulation_ms + p.chorus_lfo[i].depth_ms * p.master_chorus_depth_scale;
+        if ((p.topology == MultiDelayTopology::quad_parallel ||
+             p.topology == MultiDelayTopology::quad_series) &&
+            p.master_comb_depth > 0 && p.comb_feedback[i] != 0)
+            extra_ms += p.comb_time_ms[i] * p.master_comb_time_scale;
+        const auto frames = delay.delay_samples(i) +
+            static_cast<std::size_t>(std::ceil(extra_ms * rate / 1000.0));
+        lead = cumulative ? lead + frames : std::max(lead, frames);
+    }
+    return lead;
 }
 
 bool resolve_scene(const preset::PresetDocument& document,
@@ -1440,6 +1552,12 @@ struct PresetGraphRuntime::Impl final {
                     !parameter_value(stage, "level_db", 0, -24, 12, am.level_db, error))
                     return nullptr;
                 effect = std::make_unique<effects::AmRingMod>(sample_rate_hz, channels, am);
+            } else if (stage.effect_id == "multi-delay") {
+                const auto p = multi_delay_parameters(stage);
+                auto delay = std::make_unique<MultiDelay>(sample_rate_hz, multi_delay_max_time_ms, p);
+                if (stage.enabled && p.mix + (p.global_mix_enabled ? p.global_mix_offset : 0.0F) > 0)
+                    graph->enabled_delay_tail_lead_frames += multi_delay_lead(*delay, sample_rate_hz);
+                effect = std::move(delay);
             } else if (stage.effect_id == "vibe") {
                 VibeParameters p;
                 float stage_count, mode, division;

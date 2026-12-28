@@ -8,6 +8,7 @@
 #include "tabletfx/effects/multiband_compressor.hpp"
 #include "tabletfx/effects.hpp"
 #include "tabletfx/effects/ten_tap_delay.hpp"
+#include "tabletfx/effects/multi_delay.hpp"
 #include "tabletfx/effects/vibe.hpp"
 #include "tabletfx/effects/pugilist.hpp"
 #include "tabletfx/effects/de_esser.hpp"
@@ -401,6 +402,109 @@ void check_external_right(Stage block, Compressor reference) {
         require(output.back() > 0.009F, "Key opens gate on quiet left input");
     else
         require(output.back() < 0.009F, "Key compresses quiet left input");
+}
+
+void test_multi_delay_preset() {
+    auto base = stage("stage.drive", "multi-delay", false, {
+        number("topology", 0), number("tempo", 120), number("series_feedback", -32),
+        number("series_send", 3), number("series_return", 0),
+        number("diffusor_master_time", 100), number("diffusor_master_feedback", 50),
+        number("diffusor_frequency_left", 1000), number("diffusor_frequency_right", 1000),
+        number("diffusor_q_left", 1), number("diffusor_q_right", 0),
+        number("diffusor_master_frequency", 1), number("diffusor_master_q", 1),
+        number("diffusor_stereo_spread", 0), number("diff_lfo_waveform", 0),
+        number("diff_lfo_phase_degrees", 90), number("diff_lfo_rate_mode", 0),
+        number("diff_lfo_rate_hz", 0.5), number("diff_lfo_division", 4),
+        number("diff_lfo_depth_octaves", 0), number("diffusor_swell_enabled", 0),
+        number("diffusor_swell_threshold", -70), number("diffusor_swell_attack", 400),
+        number("diffusor_swell_release", 15), number("motor_speed", 0.8), number("mix", 60),
+        number("level", 0), number("kill_dry_enabled", 0), number("global_mix_enabled", 1),
+        number("global_mix_offset", 10), number("input_select", 0), number("input_gain", 0),
+        number("echo_drive_enabled", 1), number("echo_drive_db", 6),
+        number("ducker_threshold", -30), number("ducker_attenuation", 0),
+        number("ducker_release", 250), number("low_cut", 20), number("low_cut_slope", 18),
+        number("high_cut", 20000), number("high_cut_slope", 6),
+        number("bandpass_master_frequency", 1), number("bandpass_master_q", 1),
+        number("band_lfo_waveform", 0), number("band_lfo_phase_degrees", 90),
+        number("band_lfo_rate_mode", 0), number("band_lfo_rate_hz", 0.5),
+        number("band_lfo_division", 4), number("band_lfo_depth_octaves", 0),
+        number("lfo1_waveform", 0), number("lfo1_phase_degrees", 90),
+        number("lfo1_rate_mode", 0), number("lfo1_rate_hz", 0.5), number("lfo1_division", 4),
+        number("lfo1_depth_ms", 0), number("lfo2_waveform", 0),
+        number("lfo2_phase_degrees", 90), number("lfo2_rate_mode", 0),
+        number("lfo2_rate_hz", 0.5), number("lfo2_division", 4), number("lfo2_depth_ms", 0),
+        number("chorus_master_rate", 1), number("chorus_master_depth", 1),
+        number("ring_mod_master_frequency", 1), number("ring_mod_master_mix", 50),
+        number("comb_type", 0), number("comb_master_time", 1), number("comb_master_depth", 30),
+        number("line1_time_mode", 0), number("line1_time_ms", 3), number("line1_division", 4),
+        number("line1_feedback", 32), number("line1_cross_feedback", 0),
+        number("line1_level", 100), number("line1_pan", 10),
+        number("line1_ring_mod_frequency_hz", 440), number("line1_ring_mod_mix", 80),
+        number("line1_bandpass_frequency_hz", 1000), number("line1_bandpass_q", 1),
+        number("line1_chorus_rate_hz", 0.5), number("line1_chorus_depth_ms", 0),
+        number("line1_comb_time_ms", 2), number("line1_comb_feedback", 50),
+        number("line2_time_mode", 0), number("line2_time_ms", 5), number("line2_division", 3),
+        number("line2_feedback", 0), number("line2_cross_feedback", -20),
+        number("line2_level", -50), number("line2_pan", 35),
+        number("line2_ring_mod_frequency_hz", 440), number("line2_ring_mod_mix", 0),
+        number("line2_bandpass_frequency_hz", 1000), number("line2_bandpass_q", 1),
+        number("line2_chorus_rate_hz", 0.5), number("line2_chorus_depth_ms", 0),
+        number("line2_comb_time_ms", 2), number("line2_comb_feedback", 50),
+        number("line3_time_mode", 0), number("line3_time_ms", 7), number("line3_division", 2),
+        number("line3_feedback", 0), number("line3_cross_feedback", 0),
+        number("line3_level", 100), number("line3_pan", 65),
+        number("line3_ring_mod_frequency_hz", 440), number("line3_ring_mod_mix", 0),
+        number("line3_bandpass_frequency_hz", 1000), number("line3_bandpass_q", 1),
+        number("line3_chorus_rate_hz", 0.5), number("line3_chorus_depth_ms", 0),
+        number("line3_comb_time_ms", 2), number("line3_comb_feedback", 50),
+        number("line4_time_mode", 0), number("line4_time_ms", 11), number("line4_division", 0),
+        number("line4_feedback", 0), number("line4_cross_feedback", 0),
+        number("line4_level", 100), number("line4_pan", 100),
+        number("line4_ring_mod_frequency_hz", 440), number("line4_ring_mod_mix", 0),
+        number("line4_bandpass_frequency_hz", 1000), number("line4_bandpass_q", 1),
+        number("line4_chorus_rate_hz", 0.5), number("line4_chorus_depth_ms", 0),
+        number("line4_comb_time_ms", 2), number("line4_comb_feedback", 50),
+    });
+    tabletfx::MultiDelayParameters p;
+    p.time_ms = {3, 5, 7, 11};
+    p.input_select = tabletfx::MultiDelayInputSelect::left;
+    p.feedback[0] = 0.32F;
+    p.cross_feedback[1] = -0.2F;
+    p.level[1] = -0.5F;
+    p.pan[3] = 1;
+    p.series_feedback = -0.32F;
+    p.master_filter_q_scale = 1;
+    p.diffusor_filter_q[0] = 1;
+    p.motor_speed = 0.8F;
+    p.low_cut_slope_db_per_octave = 18;
+    p.mix = 0.6F;
+    p.global_mix_enabled = true;
+    p.global_mix_offset = 0.1F;
+    p.echo_drive_enabled = true;
+    p.master_ring_mod_mix = 0.5F;
+    p.ring_mod_mix[0] = 0.8F;
+    p.master_comb_depth = 0.3F;
+    for (unsigned mode = 0; mode < 6; ++mode) {
+        p.topology = static_cast<tabletfx::MultiDelayTopology>(mode);
+        check_drive_preset(base, number("topology", mode),
+                           tabletfx::MultiDelay(48000, 2000, p), 0, 60);
+    }
+
+    // Series accumulates all four times. A longest-line-only guard cuts it short.
+    base.enabled = true;
+    base.parameters.front() = number("topology", 1);
+    for (auto& param : base.parameters)
+        if (param.id == "comb_master_depth") param.value = 0.0;
+    PresetGraphRuntime runtime;
+    std::string error;
+    const auto source = document("preset.series", {base});
+    require(runtime.configure(48000, 2, 128, error) && runtime.load_initial(source, {}, error),
+            "Load series delay");
+    constexpr auto minimum = 2 * 26 * 48 + 128 + RealtimeEffectGraphSwitcher::kTailRampFrames;
+    require(!runtime.request(source, {}, GraphTailPolicy::drain(minimum - 1, 128), error),
+            "Reject a short series drain");
+    require(runtime.request(source, {}, GraphTailPolicy::drain(minimum, 128), error),
+            "Accept a complete series drain");
 }
 
 void test_shuffle_preset() {
@@ -5031,6 +5135,7 @@ int main() {
         test_three_band_drive_preset_stage_round_trip_and_gapless_switch();
         test_three_band_drive_custom_fir_loads_from_preset_and_scene();
         test_bass_attack_softener_saved_scene_switch_is_gapless();
+        test_multi_delay_preset();
         test_shuffle_preset();
         test_phrase_preset();
         test_drive_presets();
