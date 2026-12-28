@@ -14815,6 +14815,10 @@ function commitBrowserPresetState(state) {
     });
     update(false);
   }
+  if (numeric.feedbackGenerator) {
+    feedbackGeneratorControls.forEach((control, i) => { control.value = String(numeric.feedbackGenerator[i]); });
+    updateFeedbackGenerator(false);
+  }
   if (numeric.pitchFeedbackDelay) {
     pitchFeedbackDelayControls.forEach((control, i) => { control.value = String(numeric.pitchFeedbackDelay[i]); });
     updatePitchFeedbackDelay(false);
@@ -29246,7 +29250,7 @@ function updateFeedbackGenerator(event) {
     `${Math.round(values[5] * 100)}%`;
   feedbackGeneratorControls[6].parentElement.querySelector("output").value =
     `${Math.round(values[6])} dBFS`;
-  if (workletNode && (changed || !event)) {
+  if (event !== false && workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "feedback-generator", value: values });
   }
 }
@@ -92249,6 +92253,11 @@ async function runSustainRigReview() {
         mismatch = Math.max(mismatch, Math.abs(left - right));
       }
       if (!(peak > 1e-5 && mismatch < 1e-6)) throw new Error("Generated sustain missing or split.");
+      rigSave.open = true;
+      const ids = updateRigSave();
+      rigSave.open = false;
+      if (ids.join() !== "56") throw new Error("Feedback Generator missing from Save rig.");
+      const mixed = captureRigPreset("Octave with dry guitar", ids);
       const isolated = waitForWorkletState("sustain-edit", null);
       choose(4, 1);
       const ack = await isolated;
@@ -92260,6 +92269,7 @@ async function runSustainRigReview() {
         energy += review.samples[i] ** 2;
       }
       if (!(energy > 1e-6 && Number.isFinite(energy))) throw new Error("Silent generated voice.");
+      const solo = captureRigPreset("Octave only", ids);
       const muted = waitForWorkletState("sustain-edit", 0);
       enter(c[1], "0");
       const silence = (await muted).offset;
@@ -92275,6 +92285,33 @@ async function runSustainRigReview() {
       await waitForCapture(review.counts, resumed + 8192);
       if (!review.samples.subarray(resumed, resumed + 8192).some(value => Math.abs(value) > 1e-5)) {
         throw new Error("Sustain did not resume after intentional mute.");
+      }
+      choose(4, 0);
+      enter(c[5], "30");
+      choose(0, 7);
+      for (const doc of [mixed, solo, mixed]) {
+        const kill = doc === solo;
+        stageBrowserPresetDocument(doc, "", true);
+        const result = await applyBrowserPresetSelection();
+        const start = result?.captureSampleCount;
+        if (!result?.accepted || !Number.isInteger(start) || start < 2048 || start % 256 ||
+            DEFAULT_PARAMETERS.feedbackGenerator.join() !== (kill ? "2,0.65,25,750,1,0.8,-65" : expected) ||
+            c[5].parentElement.hidden !== kill || field(c[5]).value !== "80" ||
+            !state.textContent.includes(kill ? "Generated sustain only" : "Dry guitar and generated sustain"))
+          throw new Error("Lost feedback routing on recall of " + doc.name);
+        await checkFilterRecallAudio(review, start);
+        await waitForCapture(review.counts, start + 24000);
+        await waitForCapture(review.inputCounts, start + 24000);
+        let generated = 0;
+        for (let i = start + 8192; i < start + 24000; i += 2) {
+          const dry = kill ? 0 : 0.8;
+          const left = review.samples[i] - dry * review.dry[i];
+          const right = review.samples[i + 1] - dry * review.dry[i + 1];
+          if (Math.abs(left - right) > 1e-6) throw new Error("Recalled oscillator split.");
+          generated += left ** 2;
+        }
+        if (!(generated > 1e-6 && Number.isFinite(generated))) throw new Error("Missing recalled sustain.");
+        metrics[kill ? "soloRms" : "mixedVoiceRms"] = Math.sqrt(generated / 7904);
       }
       Object.assign(metrics, { peak, mismatch, bypassError: await checkRigLiveBypass(review, 56) });
     } else if (params.has("tracking")) page("tracking");

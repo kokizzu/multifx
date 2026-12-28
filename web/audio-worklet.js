@@ -4564,6 +4564,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           this.enabled[tremoloIndex] = requested[tremoloIndex];
           changedCount++;
         }
+        if (numeric.feedbackGenerator) this.configureFeedbackGenerator(numeric.feedbackGenerator);
         if (numeric.pitchFeedbackDelay) this.configurePitchFeedbackDelay(numeric.pitchFeedbackDelay);
         if (numeric.grainDelay) this.configureGrainDelay(numeric.grainDelay);
         if (numeric.noteGenerator) this.configureNoteGenerator(numeric.noteGenerator);

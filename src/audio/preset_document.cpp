@@ -1237,6 +1237,7 @@ bool is_numeric_stage(std::string_view id) {
            id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive" ||
            id == "three-band-parametric-eq" || id == "am-ring-mod" ||
            id == "auto-swell" ||
+           id == "feedback-generator" ||
            id == "pitch-feedback-delay" ||
            id == "grain-delay" ||
            id == "note-generator" ||
@@ -1289,6 +1290,18 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
         }
         return false;
     };
+    if (id == "feedback-generator") {
+        if (count != 7U ||
+            !control("interval_type", 0, 7, 1) ||
+            !control("feedback_gain", 0, 1, 0.01) ||
+            !control("attack_ms", 0, 2000, 1) ||
+            !control("release_ms", 0, 5000, 1) ||
+            !control("dry_kill", 0, 1, 1) ||
+            !control("dry_level", 0, 1, 0.01) ||
+            !control("silence_threshold_db", -90, 0, 1))
+            return fail(error, "invalid feedback generator controls");
+        return true;
+    }
     if (id == "pitch-feedback-delay") {
         if (count != 4U || !control("time_ms", 40, 6000, 1) ||
             !control("feedback", 0, 0.95, 0.01) || !control("mix", 0, 1, 0.01) ||

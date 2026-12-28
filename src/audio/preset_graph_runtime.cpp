@@ -2,6 +2,7 @@
 
 #include "tabletfx/audio/input_calibration_profile.hpp"
 #include "tabletfx/effects.hpp"
+#include "tabletfx/effects/feedback_generator.hpp"
 #include "tabletfx/effects/pitch_feedback_delay.hpp"
 #include "tabletfx/effects/grain_delay.hpp"
 #include "tabletfx/effects/note_generator.hpp"
@@ -1423,6 +1424,20 @@ struct PresetGraphRuntime::Impl final {
                     !parameter_value(stage, "level_db", 0, -24, 12, am.level_db, error))
                     return nullptr;
                 effect = std::make_unique<effects::AmRingMod>(sample_rate_hz, channels, am);
+            } else if (stage.effect_id == "feedback-generator") {
+                effects::FeedbackGeneratorParameters p;
+                float interval_type, dry_kill;
+                if (!parameter_value(stage, "interval_type", 1, 0, 7, interval_type, error) ||
+                    !parameter_value(stage, "feedback_gain", 0.35, 0, 1, p.feedback_gain, error) ||
+                    !parameter_value(stage, "attack_ms", 15, 0, 2000, p.attack_ms, error) ||
+                    !parameter_value(stage, "release_ms", 600, 0, 5000, p.release_ms, error) ||
+                    !parameter_value(stage, "dry_kill", 0, 0, 1, dry_kill, error) ||
+                    !parameter_value(stage, "dry_level", 1, 0, 1, p.dry_level, error) ||
+                    !parameter_value(stage, "silence_threshold_db", -48, -90, 0, p.silence_threshold_db, error))
+                    return nullptr;
+                p.type = static_cast<effects::FeedbackGeneratorType>(static_cast<unsigned>(interval_type));
+                p.dry_kill = static_cast<effects::FeedbackGeneratorDryKill>(static_cast<unsigned>(dry_kill));
+                effect = std::make_unique<effects::FeedbackGenerator>(sample_rate_hz, channels, p);
             } else if (stage.effect_id == "pitch-feedback-delay") {
                 PitchFeedbackDelayParameters p;
                 if (!parameter_value(stage, "time_ms", 350, 40, 6000, p.time_ms, error) ||

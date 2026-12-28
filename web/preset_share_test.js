@@ -519,7 +519,14 @@ function delayRig() {
       time_ms: 6000, feedback: 0.95, mix: 0.65, pitch_semitones: -4.5,
     }).map(([id, value]) => ({ id, type: "number", value })),
   };
-  rig.stages = [filtered, sweep, formant, dimension, triple, resonator, harmony, arp, tone, grain, pitchDelay];
+  const sustain = {
+    id: "stage.sustain", effect_id: "feedback-generator", effect_version: 1, enabled: false,
+    parameters: Object.entries({
+      interval_type: 2, feedback_gain: 0.65, attack_ms: 25, release_ms: 750,
+      dry_kill: 1, dry_level: 0.8, silence_threshold_db: -65,
+    }).map(([id, value]) => ({ id, type: "number", value })),
+  };
+  rig.stages = [filtered, sweep, formant, dimension, triple, resonator, harmony, arp, tone, grain, pitchDelay, sustain];
   rig.scenes[0].overrides = [
     { stage_id: filtered.id, enabled: true, parameters: [{ id: "high_cut_hz", type: "number", value: 3200 }] },
     { stage_id: sweep.id, enabled: true, parameters: [{ id: "sweep_rate_mode", type: "number", value: 0 }] },
@@ -532,6 +539,7 @@ function delayRig() {
     { stage_id: tone.id, enabled: true, parameters: [{ id: "voice_count", type: "number", value: 3 }] },
     { stage_id: grain.id, enabled: true, parameters: [{ id: "pitch_semitones", type: "number", value: 24 }] },
     { stage_id: pitchDelay.id, enabled: true, parameters: [{ id: "time_ms", type: "number", value: 40 }] },
+    { stage_id: sustain.id, enabled: true, parameters: [{ id: "dry_kill", type: "number", value: 0 }] },
   ];
   return rig;
 }

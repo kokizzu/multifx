@@ -6,6 +6,19 @@ import {
   canApplyPresetProcessOrder, numericStageControls,
 } from "./preset_process_order.mjs";
 
+test("Feedback Generator keeps the hidden dry level and requires discrete interval and kill settings", () => {
+  const id = "feedback-generator";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 56);
+  const defaults = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS[id]).map(([k, v]) => [k, v.defaultValue]));
+  assert.deepEqual(numericStageControls({ [id]: defaults }).feedbackGenerator, [1, 0.35, 15, 600, 0, 1, -48]);
+  const values = { ...defaults, interval_type: 7, dry_kill: 1, dry_level: 0.8 };
+  assert.ok(validNumericStage(id, values));
+  assert.deepEqual(numericStageControls({ [id]: values }).feedbackGenerator, [7, 0.35, 15, 600, 1, 0.8, -48]);
+  for (const edit of [{ interval_type: 1.5 }, { interval_type: 8 }, { dry_kill: 0.5 }, { dry_level: 1.01 },
+      { attack_ms: 2001 }, { release_ms: 5001 }, { feedback_gain: 0.345 }, { silence_threshold_db: -91 }])
+    assert.ok(!validNumericStage(id, { ...values, ...edit }));
+});
+
 test("Pitch Feedback Delay preserves half steps and six-second echoes", () => {
   const id = "pitch-feedback-delay";
   assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 55);

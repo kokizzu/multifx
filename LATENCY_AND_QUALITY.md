@@ -4165,6 +4165,10 @@ browser/native comparisons; and `make windows-cross-build` compiled all 87
 MinGW targets. Listening and physical device checks remain manual. No Line 6 or
 Z.Vex algorithm, settings, or sound parity is claimed.
 
+## Feedback Generator preset recall (UI-14d67)
+
+Chrome at 48 kHz and 128 frames reported 1,024,660 bytes. Defaults averaged 2.73% over 192 callbacks. Octave up at 65% generated and 80% dry averaged 4.18% over 377 callbacks. Both peaked at 37.5% with coarse browser timing. The recalled oscillator RMS was 0.4391 solo and 0.4582 after subtracting the dry contribution on return. Bypass error was zero. Native stereo scene changes matched the reference with Dry Kill on and off. Presets store controls only. A fresh tracker needs a note and a 1,024-sample analysis frame (21.3 ms at 48 kHz) before the generated voice responds. Dry Kill can therefore leave silence during acquisition.
+
 ## Pitch Feedback Delay preset recall (UI-14d66)
 
 Chrome at 48 kHz and 128 frames reported 2,795,728 bytes. Defaults averaged 24.74% over 194 callbacks. With 180 ms, 50% feedback, 65% mix and −4.5 semitones per repeat the mean was 23.04% over 376 callbacks. Both peaked at 75% with coarse browser timing. After recall the wet RMS measured 0.03041 per channel and bypass error was zero. The existing delay compensates for shifter latency when targeting repeat peaks. Native impulse timing and stereo scene transitions passed. These measurements exclude device latency.

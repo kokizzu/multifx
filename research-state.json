@@ -19889,6 +19889,7 @@
       "preset_pedal_wah": "UI-14d42 verified five Pedal wah values, native scene override and Linux sharing. 34 types in 18 slots. Continue extending coverage.",
       "preset_bass_graphic_eq": "UI-14d43 verified four- and seven-band Bass graphic EQ scenes, hidden gains and Linux sharing. 35 types in 18 slots. Continue extending coverage.",
       "preset_five_band_eq": "UI-14d44 verified five-band parametric EQ settings, disabled-band solo, native scenes and Linux interchange. 36 types in 18 slots. Continue extending coverage.",
+      "preset_feedback_generator": "UI-14d67 verified seven controls, hidden dry recall, mono generated voice across stereo channels, intentional mute and scene Dry Kill override. 59 types in 18 slots.",
       "preset_pitch_feedback_delay": "UI-14d66 verified four controls, dry-to-wet echo preview recovery, 95% feedback, stereo repeats, bypass and browser/Linux sharing. 58 types in 18 slots.",
       "preset_grain_delay": "UI-14d65 verified seven settings, limited grain recovery, pitch scene override, stereo repeats and bypass. 57 types in 18 slots.",
       "preset_note_generator": "UI-14d64 verified three stored voice slots, scene voice count, 440 Hz recall, dry bypass and pre-Apply warning. 56 types in 18 slots.",

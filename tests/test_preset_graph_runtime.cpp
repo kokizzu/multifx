@@ -7,6 +7,7 @@
 #include "tabletfx/effects/grunt_boost.hpp"
 #include "tabletfx/effects/multiband_compressor.hpp"
 #include "tabletfx/effects.hpp"
+#include "tabletfx/effects/feedback_generator.hpp"
 #include "tabletfx/effects/pitch_feedback_delay.hpp"
 #include "tabletfx/effects/grain_delay.hpp"
 #include "tabletfx/effects/note_generator.hpp"
@@ -453,6 +454,19 @@ void test_drive_presets() {
         number("cutoff_hz", 317), tabletfx::HighPassFilter(48000, 2, 317));
     check_drive_preset(stage("stage.drive", "low-pass", false, {number("cutoff_hz", 12000)}),
         number("cutoff_hz", 1357), tabletfx::LowPassFilter(48000, 2, 1357));
+    const auto sustain = stage("stage.drive", "feedback-generator", false, {
+        number("interval_type", 2), number("feedback_gain", 0.65), number("attack_ms", 25),
+        number("release_ms", 750), number("dry_kill", 1), number("dry_level", 0.8),
+        number("silence_threshold_db", -65),
+    });
+    for (unsigned kill : {0U, 1U}) {
+        tabletfx::effects::FeedbackGeneratorParameters p{
+            tabletfx::effects::FeedbackGeneratorType::OctaveUp, 0.65F, 25, 750,
+            static_cast<tabletfx::effects::FeedbackGeneratorDryKill>(kill), 0.8F, -65};
+        check_drive_preset(sustain, number("dry_kill", kill),
+                           tabletfx::effects::FeedbackGenerator(48000, 2, p), 0, 100);
+    }
+
     const auto pitch_delay = stage("stage.drive", "pitch-feedback-delay", false, {
         number("time_ms", 6000), number("feedback", 0.95), number("mix", 0.65),
         number("pitch_semitones", -4.5),
