@@ -68,6 +68,7 @@
 #include "tabletfx/nam/model_runtime.hpp"
 #include "tabletfx/wav.hpp"
 #include "preset_graph_test_support.hpp"
+#include "preset_instrument_fixtures.hpp"
 
 #include <algorithm>
 #include <array>
@@ -1884,6 +1885,36 @@ void test_mono_guitar_synth_preset_scene_round_trip_and_gapless_switch() {
                 fm.load_initial(organ_preset, "scene.organ-v2", error),
                 "four-operator FM voice loads in a native synth scene");
     }
+
+    auto four_operator = document("preset.mono-guitar-synth-v3", {
+        tabletfx::audio::preset::fixtures::mono_guitar_synth_v3_stage()});
+    Scene fm_scene;
+    fm_scene.id = "scene.fm-bell-feedback";
+    fm_scene.name = "FM Bell Feedback";
+    fm_scene.overrides.push_back(SceneOverride{
+        "stage.mono-synth", true,
+        {choice("fm_algorithm", "routing-11"), number("fm_index", 1.5),
+         number("fm_op4_feedback", 0.4)}});
+    four_operator.scenes.push_back(fm_scene);
+    PresetGraphRuntime fm_runtime;
+    require(validate(four_operator, error) &&
+                fm_runtime.configure(48000.0F, 2U, 128U, error) &&
+                fm_runtime.load_initial(four_operator,
+                                        "scene.fm-bell-feedback", error),
+            "Mono Guitar Synth v3 routing and feedback scene loads natively");
+    double fm_output_energy = 0.0;
+    bool fm_output_finite = true;
+    for (std::size_t block = 0U; block < 32U; ++block) {
+        fill_input();
+        require(fm_runtime.process(input, output),
+                "Mono Guitar Synth v3 processes prerecorded guitar");
+        for (const float sample : output) {
+            fm_output_finite = fm_output_finite && std::isfinite(sample);
+            fm_output_energy += static_cast<double>(sample) * sample;
+        }
+    }
+    require(fm_output_finite && fm_output_energy > 0.01,
+            "Mono Guitar Synth v3 scene produces finite audible guitar output");
 }
 
 void test_clean_boost_controller_assignment_loads() {

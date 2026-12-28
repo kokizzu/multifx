@@ -249,6 +249,25 @@ void test_browser_instrument_share() {
         scene.overrides[1].stage_id = "stage-2";
         expect(imported == expected, "Browser order, synth, bypass and scene values round trip");
     }
+    auto fm_v3 = source;
+    fm_v3.stages[1] = fixtures::mono_guitar_synth_v3_stage();
+    fm_v3.scenes.front().overrides[1].parameters = {
+        {"fm_algorithm", ParameterType::choice, std::string{"routing-12"}},
+        {"fm_op4_feedback", ParameterType::number, 0.5}};
+    PresetDocument imported_fm;
+    auto expected_fm = fm_v3;
+    expected_fm.id = "shared-preset";
+    expected_fm.name = "Shared preset";
+    for (std::size_t i = 0; i < expected_fm.stages.size(); ++i)
+        expected_fm.stages[i].id = "stage-" + std::to_string(i + 1);
+    expected_fm.scenes.front().id = "scene-1";
+    expected_fm.scenes.front().name = "Scene 1";
+    expected_fm.scenes.front().overrides[0].stage_id = "stage-1";
+    expected_fm.scenes.front().overrides[1].stage_id = "stage-2";
+    expect(tabletfx::audio::preset_share::serialize(fm_v3, text, error) &&
+               tabletfx::audio::preset_share::parse(text, imported_fm, error) &&
+               imported_fm == expected_fm,
+           "Browser share preserves Mono Guitar Synth v3 routing and operator controls");
     auto bad = source;
     std::swap(bad.stages[1], bad.stages[2]);
     expect(!tabletfx::audio::preset_share::serialize(bad, text, error), "Reject cross-pass order");

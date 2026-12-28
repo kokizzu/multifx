@@ -1060,7 +1060,9 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                     drive_keyboard_waits: bool = False,
                     file_input_steps: list[tuple[str, Path]] | None = None,
                     fake_media_devices: bool = True,
-                    fake_audio_capture_path: Path | None = None) -> tuple[dict, str]:
+                    fake_audio_capture_path: Path | None = None,
+                    audio_file_path: Path | None = None,
+                    audio_file_selector: str = "#audio-file") -> tuple[dict, str]:
     command = [
         chrome, "--headless=new", "--no-first-run", "--no-default-browser-check",
         "--no-sandbox", "--disable-dev-shm-usage", "--autoplay-policy=no-user-gesture-required",
@@ -1127,7 +1129,7 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
             file_input_steps = file_input_steps or []
             file_input_index = 0
 
-            def select_file(path: Path) -> None:
+            def select_file(path: Path, selector: str = "#nam-file") -> None:
                 nonlocal command_id
                 document = cdp_call(sock, stream, command_id, "DOM.getDocument")
                 command_id += 1
@@ -1136,17 +1138,19 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                     raise RuntimeError("Chrome DevTools did not expose the local file-input document.")
                 query = cdp_call(sock, stream, command_id, "DOM.querySelector", {
                     "nodeId": root_node_id,
-                    "selector": "#nam-file",
+                    "selector": selector,
                 })
                 command_id += 1
                 node_id = query.get("result", {}).get("nodeId")
                 if not node_id:
-                    raise RuntimeError("Chrome DevTools could not find the NAM test file input.")
+                    raise RuntimeError(f"Chrome DevTools could not find file input {selector!r}.")
                 cdp_call(sock, stream, command_id, "DOM.setFileInputFiles", {
                     "files": [str(path)],
                     "nodeId": node_id,
                 })
                 command_id += 1
+                if selector != "#nam-file":
+                    return
                 state = cdp_call(sock, stream, command_id, "Runtime.evaluate", {
                     "expression": (
                         "(()=>{const input=document.querySelector('#nam-file');"
@@ -1288,6 +1292,41 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                         f"app module diagnostic: {diagnostic}; "
                         f"live controls: {json.dumps({key: result.get(key) for key in ('shufflingLooper', 'oneSwitch', 'oneSwitchButton')})}",
                     }
+            if audio_file_path is not None:
+                select_file(audio_file_path, audio_file_selector)
+                cdp_call(sock, stream, command_id, "Runtime.evaluate", {
+                    "expression": (
+                        "document.querySelector(" + json.dumps(audio_file_selector) +
+                        ")?.dispatchEvent(new Event('change',{bubbles:true}))"
+                    ),
+                    "returnByValue": True,
+                })
+                command_id += 1
+                ready_deadline = time.monotonic() + 15
+                audio_ready_state = {}
+                while time.monotonic() < ready_deadline:
+                    ready = cdp_call(sock, stream, command_id, "Runtime.evaluate", {
+                        "expression": (
+                            "(()=>{const input=document.querySelector(" + json.dumps(audio_file_selector) +
+                            ");const play=document.querySelector('#play-button');"
+                            "const status=document.querySelector('#audio-status');"
+                            "return {files:input?.files?.length||0,name:input?.files?.[0]?.name||'',"
+                            "playDisabled:play?.disabled,status:status?.textContent||'',state:status?.dataset.state||''}})()"
+                        ),
+                        "returnByValue": True,
+                    })
+                    command_id += 1
+                    audio_ready_state = ready.get("result", {}).get("result", {}).get("value", {})
+                    if (audio_ready_state.get("files", 0) and
+                            not audio_ready_state.get("playDisabled", True) and
+                            audio_ready_state.get("state") == "ready"):
+                        break
+                    time.sleep(0.05)
+                else:
+                    raise RuntimeError(
+                        "Chrome did not decode and enable the selected local audio file: "
+                        + json.dumps(audio_ready_state)
+                    )
             if result.get("status") in ("passed", "failed") and post_test_expression:
                 response = cdp_call(sock, stream, command_id, "Runtime.evaluate", {
                     "expression": post_test_expression,
@@ -4816,7 +4855,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             "row.querySelector('.effect-category-tag')?.textContent.trim()==='Synth',"
             "'Mono Guitar Synth is missing from the Synth picker category');"
             "const expected=[4,1,0.8,-72,8,180,8,1,4,0,120,100,5,180,"
-            "0,4,7,12,0,0,0,0,0,0,0,0,0,0,0,0];"
+            "0,4,7,12,0,0,0,0,0,0,0,0,0,0,0,0,"
+            "0,1,1,2,3,4,1,0.75,0.5,0.25,0,0,0,0];"
             "const configControls=["
             "'#mono-guitar-synth-waveform','#mono-guitar-synth-mix',"
             "'#mono-guitar-synth-level','#mono-guitar-synth-gate-threshold-db',"
@@ -4825,16 +4865,19 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             "'#mono-guitar-synth-arp-steps','#mono-guitar-synth-arp-division',"
             "'#mono-guitar-synth-arp-tempo-bpm','#mono-guitar-synth-arp-gate-percent',"
             "'#mono-guitar-synth-arp-release-ms','#mono-guitar-synth-arp-free-step-ms',"
-            "...Array.from({length:16},(_,index)=>'#mono-guitar-synth-arp-step-'+(index+1))"
+            "...Array.from({length:16},(_,index)=>'#mono-guitar-synth-arp-step-'+(index+1)),"
+            "'#mono-guitar-synth-fm-algorithm','#mono-guitar-synth-fm-index',"
+            "...Array.from({length:4},(_,index)=>'#mono-guitar-synth-fm-op'+(index+1)+'-ratio'),"
+            "...Array.from({length:4},(_,index)=>'#mono-guitar-synth-fm-op'+(index+1)+'-level'),"
+            "...Array.from({length:4},(_,index)=>'#mono-guitar-synth-fm-op'+(index+1)+'-feedback')"
             "].map(selector=>document.querySelector(selector));"
-            "assert(configControls.length===30&&configControls.every(Boolean),"
-            "'Mono Guitar Synth arpeggiator controls are incomplete');"
+            "assert(configControls.length===44&&configControls.every(Boolean),"
+            "'Mono Guitar Synth controls are incomplete');"
             "const portPrototype=MessagePort.prototype,originalPost=portPrototype.postMessage;"
-            "let postedConfig=null;"
-            "portPrototype.postMessage=function(message,...transfer){"
+            "let postedConfig=null;portPrototype.postMessage=function(message,...transfer){"
             "if(message?.type==='mono-guitar-synth')postedConfig=Array.from(message.value||[]);"
             "return originalPost.call(this,message,...transfer)};"
-            "try{for(const box of document.querySelectorAll('[data-effect]')){"
+            "for(const box of document.querySelectorAll('[data-effect]')){"
             "box.checked=Number(box.dataset.effect)===effectIndex;"
             "box.dispatchEvent(new Event('change',{bubbles:true}))}"
             "for(let index=0;index<configControls.length;index++){"
@@ -4843,9 +4886,6 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             "else control.value=String(value);"
             "control.dispatchEvent(new Event('input',{bubbles:true}));"
             "control.dispatchEvent(new Event('change',{bubbles:true}))}"
-            "}finally{portPrototype.postMessage=originalPost}"
-            "assert(JSON.stringify(postedConfig)===JSON.stringify(expected),"
-            "'The Play test did not send the expected arpeggiator-enabled 30-value config to the AudioWorklet');"
             "assert(configControls[7].checked&&configControls[9].value==='0'&&"
             "configControls[13].value==='180','Arpeggiator mode is not enabled with the intended step rate');"
             "assert(configControls[0].value==='4'&&"
@@ -4855,14 +4895,22 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             "const audioStatus=document.querySelector('#audio-status');"
             "const inputBar=document.querySelector('#input-peak-bar'),outputBar=document.querySelector('#output-peak-bar');"
             "assert(play&&!play.disabled&&stop&&audioStatus&&inputBar&&outputBar,"
-            "'The local guitar fixture or Play/meter controls are not ready');"
+            "'The local guitar fixture or Play/meter controls are not ready: '+JSON.stringify({"
+            "play:Boolean(play),playDisabled:play?.disabled,stop:Boolean(stop),status:Boolean(audioStatus),"
+            "inputMeter:Boolean(inputBar),outputMeter:Boolean(outputBar),statusText:audioStatus?.textContent}));"
             "await new Promise(resolve=>setTimeout(resolve,250));"
             "play.click();const startedAt=performance.now();let started=false,finished=false;"
             "let inputPeak=0,outputPeak=0,outputRmsDb=-120,observations=0;"
+            "let monoResource=null;"
             "while(performance.now()-startedAt<6500){"
             "const elapsed=performance.now()-startedAt;"
             "if(audioStatus.textContent.trim()==='Playing processed chain')started=true;"
+            "if(started&&postedConfig===null)configControls[0].dispatchEvent(new Event('input',{bubbles:true}));"
             "if(started&&elapsed>450){inputPeak=Math.max(inputPeak,inputBar.value);"
+            "const row=[...document.querySelectorAll('#load-rows tr')].find(candidate=>"
+            "candidate.cells[0]?.textContent.trim().startsWith('Mono Guitar Synth'));"
+            "if(row)monoResource={averagePct:row.cells[1]?.textContent.trim()||'—',"
+            "peakPct:row.cells[2]?.textContent.trim()||'—',state:row.cells[3]?.textContent.trim()||'—'};"
             "outputPeak=Math.max(outputPeak,outputBar.value);"
             "const rmsText=document.querySelector('#output-rms-value')?.textContent??'';"
             "const rmsValue=Number.parseFloat(rmsText.replace(/[^0-9.+-]/g,''));"
@@ -4870,15 +4918,66 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             "observations++}"
             "if(started&&audioStatus.textContent.trim()==='Playback finished'){finished=true;break}"
             "await new Promise(resolve=>setTimeout(resolve,50))}"
+            "portPrototype.postMessage=originalPost;"
             "assert(started&&finished,'The normal Play path did not finish the prerecorded guitar fixture');"
+            "assert(JSON.stringify(postedConfig)===JSON.stringify(expected),"
+            "'The normal Play path did not send the selected v3 synth config to the AudioWorklet: '+"
+            "JSON.stringify({expected,postedConfig}));"
             "assert(inputPeak>0.001,'The prerecorded guitar DI produced no measurable Play input');"
             "assert(outputPeak>0.001,`Mono Guitar Synth produced no audible metered output with arp enabled (peak ${outputPeak})`);"
             "assert(outputRmsDb>-45,`Mono Guitar Synth Play output remained too quiet (best sampled RMS ${outputRmsDb} dBFS)`);"
+            "assert(monoResource&&monoResource.state!=='—',"
+            "'The browser resource table did not report Mono Guitar Synth state memory: '+JSON.stringify(monoResource));"
+            "assert(!window.crossOriginIsolated||(monoResource.averagePct!=='—'&&monoResource.peakPct!=='—'),"
+            "'Cross-origin-isolated browser did not report per-effect callback load: '+JSON.stringify(monoResource));"
+            "const createModule=(await import('/build/web/tabletfx_wasm.js')).default;"
+            "const module=await createModule();const memoryChain=module._tf_chain_create(48000,2,128);"
+            "assert(memoryChain,'Could not create an isolated WASM chain for synth memory reporting');"
+            "let wasmStateBytes=0;try{wasmStateBytes=module._tf_chain_effect_memory_bytes(memoryChain,effectIndex)}"
+            "finally{module._tf_chain_destroy(memoryChain)}"
+            "assert(wasmStateBytes>0,'The WASM chain did not report Mono Guitar Synth state memory');"
+            "const fmExpected=expected.slice();fmExpected[0]=9;fmExpected[30]=11;fmExpected[31]=1.7;"
+            "fmExpected[32]=1;fmExpected[33]=1.5;fmExpected[34]=2;fmExpected[35]=3;"
+            "fmExpected[36]=0.9;fmExpected[37]=0.7;fmExpected[38]=0.5;fmExpected[39]=0.3;"
+            "fmExpected[40]=0.1;fmExpected[41]=0.2;fmExpected[42]=0.3;fmExpected[43]=0.4;"
+            "postedConfig=null;portPrototype.postMessage=function(message,...transfer){"
+            "if(message?.type==='mono-guitar-synth')postedConfig=Array.from(message.value||[]);"
+            "return originalPost.call(this,message,...transfer)};"
+            "try{for(let index=0;index<configControls.length;index++){"
+            "const control=configControls[index],value=fmExpected[index];"
+            "if(control.type==='checkbox')control.checked=Boolean(value);"
+            "else if(index===30)control.value='routing-'+(value+1);"
+            "else control.value=String(value);"
+            "control.dispatchEvent(new Event('input',{bubbles:true}));"
+            "control.dispatchEvent(new Event('change',{bubbles:true}))}"
+            "}finally{portPrototype.postMessage=originalPost}"
+            "assert(JSON.stringify(postedConfig)===JSON.stringify(fmExpected),"
+            "'The AudioWorklet did not receive all configurable four-operator FM controls');"
+            "assert(!document.querySelector('#mono-guitar-synth-fm-controls').hidden&&"
+            "configControls[30].parentElement.querySelector('output').value==='Routing 12',"
+            "'The four-operator FM panel or routing label did not update');"
+            "play.click();const fmStartedAt=performance.now();let fmStarted=false,fmFinished=false;"
+            "let fmOutputPeak=0,fmOutputRmsDb=-120;"
+            "while(performance.now()-fmStartedAt<6500){"
+            "const elapsed=performance.now()-fmStartedAt;"
+            "if(audioStatus.textContent.trim()==='Playing processed chain')fmStarted=true;"
+            "if(fmStarted&&elapsed>450){fmOutputPeak=Math.max(fmOutputPeak,outputBar.value);"
+            "const rmsText=document.querySelector('#output-rms-value')?.textContent??'';"
+            "const rmsValue=Number.parseFloat(rmsText.replace(/[^0-9.+-]/g,''));"
+            "if(Number.isFinite(rmsValue))fmOutputRmsDb=Math.max(fmOutputRmsDb,rmsValue)}"
+            "if(fmStarted&&audioStatus.textContent.trim()==='Playback finished'){fmFinished=true;break}"
+            "await new Promise(resolve=>setTimeout(resolve,50))}"
+            "assert(fmStarted&&fmFinished,'Four-operator FM did not finish through the normal Play path');"
+            "assert(fmOutputPeak>0.001&&fmOutputRmsDb>-45,"
+            "`Four-operator FM produced no audible Play output (peak ${fmOutputPeak}, RMS ${fmOutputRmsDb} dBFS)`);"
             "return JSON.stringify({passed:true,effect:'Mono Guitar Synth',effectIndex,"
             "category:'Synth',playPath:'normal browser Play button',input:'linked prerecorded stereo guitar DI',"
             "arpeggiator:{enabled:true,steps:4,division:'Free',freeStepMs:180,"
             "gatePercent:100,semitones:[0,4,7,12]},framesSeconds:3,"
-            "inputPeak,outputPeak,outputRmsDb,"
+            "inputPeak,outputPeak,outputRmsDb,fourOperatorFm:{algorithm:'routing-12',"
+            "operatorRatios:fmExpected.slice(32,36),operatorLevels:fmExpected.slice(36,40),"
+            "feedback:fmExpected.slice(40,44),outputPeak:fmOutputPeak,outputRmsDb:fmOutputRmsDb},"
+            "browserResource:{crossOriginIsolated:Boolean(window.crossOriginIsolated),effectStateBytes:wasmStateBytes,...monoResource},"
             "meterObservations:observations,playbackStatus:audioStatus.textContent.trim()})"
             "})()"
         )
@@ -4949,6 +5048,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                     if fractal_multitap_capacity_only else "stereoTapeEcho"
                 ),
                 fake_audio_capture_path=input_path if session_recorder_only else None,
+                audio_file_path=input_path if mono_guitar_synth_arpeggiator_only else None,
             )
         finally:
             server.shutdown()

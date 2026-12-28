@@ -144,6 +144,9 @@ constexpr std::array<std::string_view, 5U> kMonoGuitarSynthV1Waveforms{
     "sine", "triangle", "sawtooth", "square", "pwm"};
 constexpr std::array<std::string_view, 9U> kMonoGuitarSynthV2Waveforms{
     "sine", "triangle", "sawtooth", "square", "pwm", "organ", "fm-keys", "fm-bass", "fm-bell"};
+constexpr std::array<std::string_view, 10U> kMonoGuitarSynthV3Waveforms{
+    "sine", "triangle", "sawtooth", "square", "pwm", "organ",
+    "fm-keys", "fm-bass", "fm-bell", "fm-four-operator"};
 constexpr std::array<std::string_view, 14U> kMonoGuitarSynthDivisions{
     "free", "whole", "half", "dotted-half", "quarter",
     "dotted-quarter", "quarter-triplet", "eighth", "dotted-eighth",
@@ -163,6 +166,28 @@ constexpr std::array<std::string_view, 30U> kMonoGuitarSynthParameters{
     "arp_step_12_semitones", "arp_step_13_semitones",
     "arp_step_14_semitones", "arp_step_15_semitones",
     "arp_step_16_semitones"};
+constexpr std::array<std::string_view, 44U> kMonoGuitarSynthV3Parameters{
+    "waveform", "mix", "level", "gate_threshold_db", "attack_ms",
+    "release_ms", "portamento_ms", "arpeggiator_enabled",
+    "arpeggiator_steps", "arpeggiator_division", "arpeggiator_tempo_bpm",
+    "arpeggiator_gate_percent", "arpeggiator_release_ms",
+    "arpeggiator_free_step_ms", "arp_step_1_semitones",
+    "arp_step_2_semitones", "arp_step_3_semitones",
+    "arp_step_4_semitones", "arp_step_5_semitones",
+    "arp_step_6_semitones", "arp_step_7_semitones",
+    "arp_step_8_semitones", "arp_step_9_semitones",
+    "arp_step_10_semitones", "arp_step_11_semitones",
+    "arp_step_12_semitones", "arp_step_13_semitones",
+    "arp_step_14_semitones", "arp_step_15_semitones",
+    "arp_step_16_semitones", "fm_algorithm", "fm_index",
+    "fm_op1_ratio", "fm_op2_ratio", "fm_op3_ratio", "fm_op4_ratio",
+    "fm_op1_level", "fm_op2_level", "fm_op3_level", "fm_op4_level",
+    "fm_op1_feedback", "fm_op2_feedback", "fm_op3_feedback",
+    "fm_op4_feedback"};
+constexpr std::array<std::string_view, 12U> kMonoGuitarSynthFmAlgorithms{
+    "routing-1", "routing-2", "routing-3", "routing-4", "routing-5",
+    "routing-6", "routing-7", "routing-8", "routing-9", "routing-10",
+    "routing-11", "routing-12"};
 constexpr std::array<std::string_view, 1U> kToneTiltParameters{"gain_db"};
 constexpr std::array<std::string_view, 6U> kBassAttackSoftenerParameters{
     "sensitivity", "softening", "tone_hz", "mix", "level_db",
@@ -1131,24 +1156,36 @@ struct PresetGraphRuntime::Impl final {
                 !(stage.effect_id == "three-band-drive" &&
                   stage.effect_version == 2U) &&
                 !(stage.effect_id == "mono-guitar-synth" &&
-                  stage.effect_version == 2U)) {
+                  (stage.effect_version == 2U ||
+                   stage.effect_version == 3U))) {
                 error = "unsupported effect version for '" + stage.effect_id + "'";
                 return nullptr;
             }
             std::unique_ptr<Effect> effect;
             if (stage.effect_id == "mono-guitar-synth") {
                 const bool version_two = stage.effect_version == 2U;
-                const auto waveforms = version_two
+                const bool version_three = stage.effect_version == 3U;
+                const auto waveforms = version_three
                     ? std::span<const std::string_view>(
-                          kMonoGuitarSynthV2Waveforms)
+                          kMonoGuitarSynthV3Waveforms)
+                    : version_two
+                        ? std::span<const std::string_view>(
+                              kMonoGuitarSynthV2Waveforms)
+                        : std::span<const std::string_view>(
+                              kMonoGuitarSynthV1Waveforms);
+                const auto parameter_ids = version_three
+                    ? std::span<const std::string_view>(
+                          kMonoGuitarSynthV3Parameters)
                     : std::span<const std::string_view>(
-                          kMonoGuitarSynthV1Waveforms);
-                if ((stage.effect_version != 1U && !version_two) ||
-                    stage.parameters.size() !=
-                        kMonoGuitarSynthParameters.size() ||
-                    !only_parameters(stage, kMonoGuitarSynthParameters, error)) {
+                          kMonoGuitarSynthParameters);
+                if ((stage.effect_version != 1U && !version_two &&
+                     !version_three) ||
+                    stage.parameters.size() != parameter_ids.size() ||
+                    !only_parameters(stage, parameter_ids, error)) {
                     if (error.empty()) {
-                        error = "Mono Guitar Synth requires a supported complete 30-parameter state";
+                        error = version_three
+                            ? "Mono Guitar Synth v3 requires all 44 parameters"
+                            : "Mono Guitar Synth v1/v2 requires all 30 parameters";
                     }
                     return nullptr;
                 }
@@ -1232,6 +1269,42 @@ struct PresetGraphRuntime::Impl final {
                                          step, error)) return nullptr;
                     parameters.arpeggiator_semitone_steps[step_index] =
                         static_cast<int>(step);
+                }
+                if (version_three) {
+                    std::string algorithm;
+                    if (!choice_value(stage, "fm_algorithm", "routing-1",
+                                      kMonoGuitarSynthFmAlgorithms, algorithm,
+                                      error) ||
+                        !parameter_value(stage, "fm_index", 1.0, 0.0, 4.0,
+                                         parameters.fm_index, error)) {
+                        return nullptr;
+                    }
+                    parameters.fm_algorithm = static_cast<std::uint8_t>(
+                        std::distance(kMonoGuitarSynthFmAlgorithms.begin(),
+                            std::find(kMonoGuitarSynthFmAlgorithms.begin(),
+                                      kMonoGuitarSynthFmAlgorithms.end(),
+                                      algorithm)));
+                    for (std::size_t op = 0U; op < 4U; ++op) {
+                        const std::string prefix =
+                            "fm_op" + std::to_string(op + 1U) + "_";
+                        if (!parameter_value(
+                                stage, prefix + "ratio",
+                                parameters.fm_operator_ratios[op],
+                                0.25, 8.0,
+                                parameters.fm_operator_ratios[op], error) ||
+                            !parameter_value(
+                                stage, prefix + "level",
+                                parameters.fm_operator_levels[op],
+                                0.0, 1.0,
+                                parameters.fm_operator_levels[op], error) ||
+                            !parameter_value(
+                                stage, prefix + "feedback",
+                                parameters.fm_operator_feedback[op],
+                                0.0, 0.75,
+                                parameters.fm_operator_feedback[op], error)) {
+                            return nullptr;
+                        }
+                    }
                 }
                 effect = std::make_unique<
                     tabletfx::effects::MonoGuitarSynth>(sample_rate_hz,

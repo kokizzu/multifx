@@ -305,8 +305,38 @@ note changes. It does not inherit the standalone instrument's keyboard/MIDI
 expression, polyphony, feedback matrix, or patch compatibility. Native offline
 and Windows hosts accept
 `--mono-guitar-synth-waveform fm-keys`, `fm-bass` or `fm-bell` with the synth
-enabled. These extend the v2 waveform choices. Update older readers before
-sharing FM presets. Existing choices keep their numbers and v1 stays unchanged.
+enabled. New Mono Guitar Synth state v3 adds **Four-op FM** as waveform 9,
+inside this same Synth block. It has twelve project-authored fixed operator
+routings, an FM index, four operator frequency ratios and levels, and four
+self-feedback controls. Defaults are Routing 1, ratios 1:2:3:4, levels
+100/75/50/25%, index 1, and zero feedback. The controls have bounded ranges:
+ratios 0.25–8, levels 0–100%, index 0–4, and feedback 0–75%. The new FM mode
+uses fixed per-instance state and the existing single-note tracker and common
+note envelope; it does not add per-operator envelopes, a spectrum editor,
+filters, LFO, keyboard/MIDI, chord tracking, imported patches, or ASD.4OP
+algorithm parity. State setup and the 256-frame graph transition stay outside
+the sample loop; the effect adds zero fixed audio latency and performs no
+per-effect ADC/DAC or integer/float conversion. Existing Saw and FM Keys/Bass/
+Bell settings retain their numbers, and preset v1/v2 data stays readable.
+Older readers must be updated before sharing v3 FM presets.
+
+The focused browser Play test used a local 48 kHz stereo Guitar-TECHS DI and
+checked the 44-value v3 worklet message, audible arpeggiated output, and FM
+Routing 12 playback. The FM output measured −11.4 dBFS RMS. The browser's
+WASM effect-state query reported 1,022,628 B (998.7 KiB), 3.589% average and
+37.500% peak of the observed callback budget; this short HeadlessChrome run is
+not a sustained device measurement. Exact native `memory_bytes()` was
+1,027,400 B. On a Ryzen 9 5950X
+Release build, an isolated 48 kHz stereo/128-frame benchmark (2.667 ms budget,
+20,000 measured callbacks after 3,000 warm-ups) measured FM Routing 12 at
+2.3280% mean CPU, 4.1625/4.6500/5.4000/8.0250/21.1125% p50/p95/p99/p99.9/max,
+and the Routing 12↔5 256-frame reconfiguration case at 2.6353% mean and
+4.1625/5.8500/7.4625/10.2750/21.4125%. Both reported zero CPU deadline misses
+and zero process allocations. The 21.33 ms note response is the existing
+1,024-sample pitch-analysis span, not added effect latency. These desktop and
+browser measurements are not device timing guarantees. Keep human listening,
+physical processor comparison, and sustained Android/Linux/Windows device
+timing open.
 
 ### PitchLab 1.1.0 comparison
 

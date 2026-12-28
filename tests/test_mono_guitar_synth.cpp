@@ -263,6 +263,89 @@ void test_four_operator_voices() {
     std::printf("Tracked FM state: %zu bytes\n", bytes);
 }
 
+void test_configurable_four_operator_mode() {
+    constexpr std::size_t kFrames = 8192U;
+    std::array<float, kFrames> guitar{};
+    std::array<float, kFrames> reference{};
+    fill_sine(guitar, 220.0F, 0.25F);
+    auto config = clean_synth_config();
+    config.waveform = MonoGuitarSynthWaveform::FmFourOperator;
+    config.fm_index = 2.25F;
+    config.fm_operator_ratios = {1.0F, 1.5F, 2.0F, 3.0F};
+    config.fm_operator_levels = {1.0F, 0.75F, 0.5F, 0.25F};
+    config.fm_operator_feedback = {0.1F, 0.2F, 0.3F, 0.4F};
+    const std::size_t bytes = oscillator_test.memory_bytes();
+    std::array<float, 12U> signatures{};
+    for (std::uint8_t algorithm = 0U; algorithm < signatures.size(); ++algorithm) {
+        config.fm_algorithm = algorithm;
+        oscillator_test.configure(config);
+        oscillator_test.reset();
+        auto audio = guitar;
+        allocation_count.store(0U, std::memory_order_relaxed);
+        oscillator_test.process(audio, 1U);
+        assert(allocation_count.load(std::memory_order_relaxed) == 0U);
+        require_finite(audio);
+        const auto steady = std::span<const float>(audio).subspan(4096U);
+        const auto stats = wave_stats(steady);
+        assert(stats.rms > 0.01F && stats.peak <= 0.81F);
+        signatures[algorithm] = estimate_harmonic_amplitude(
+            steady, kSampleRate, 220.0F) +
+            0.7F * estimate_harmonic_amplitude(
+                steady, kSampleRate, 440.0F) +
+            0.4F * estimate_harmonic_amplitude(
+                steady, kSampleRate, 660.0F) +
+            0.2F * estimate_harmonic_amplitude(
+                steady, kSampleRate, 880.0F);
+        assert(oscillator_test.memory_bytes() == bytes);
+        if (algorithm == 0U) {
+            reference = audio;
+        } else {
+            double difference = 0.0;
+            for (std::size_t frame = 4096U; frame < kFrames; ++frame) {
+                const double delta = static_cast<double>(audio[frame]) -
+                                     static_cast<double>(reference[frame]);
+                difference += std::abs(delta);
+            }
+            assert(difference > 1.0);
+        }
+    }
+    for (std::size_t left = 0U; left < signatures.size(); ++left) {
+        for (std::size_t right = left + 1U; right < signatures.size(); ++right) {
+            assert(std::abs(signatures[left] - signatures[right]) > 1.0e-5F);
+        }
+    }
+
+    config.fm_algorithm = 255U;
+    config.fm_index = 20.0F;
+    config.fm_operator_ratios = {-1.0F, 0.0F, 100.0F, 1.0F};
+    config.fm_operator_levels = {-1.0F, 0.5F, 1.5F, 0.25F};
+    config.fm_operator_feedback = {-1.0F, 0.5F, 1.0F, 0.75F};
+    oscillator_test.configure(config);
+    assert(oscillator_test.config().fm_algorithm == 11U);
+    assert(oscillator_test.config().fm_index == 4.0F);
+    assert((oscillator_test.config().fm_operator_ratios ==
+            std::array<float, 4U>{0.25F, 0.25F, 8.0F, 1.0F}));
+    assert((oscillator_test.config().fm_operator_levels ==
+            std::array<float, 4U>{0.0F, 0.5F, 1.0F, 0.25F}));
+    assert((oscillator_test.config().fm_operator_feedback ==
+            std::array<float, 4U>{0.0F, 0.5F, 0.75F, 0.75F}));
+
+    config.fm_algorithm = 4U;
+    config.fm_index = 1.5F;
+    config.fm_operator_ratios = {1.0F, 2.0F, 3.0F, 4.0F};
+    config.fm_operator_levels = {1.0F, 0.75F, 0.5F, 0.25F};
+    config.fm_operator_feedback = {0.0F, 0.0F, 0.0F, 0.0F};
+    oscillator_test.configure(config);
+    oscillator_test.reset();
+    auto first = guitar;
+    oscillator_test.process(first, 1U);
+    oscillator_test.reset();
+    auto repeated = guitar;
+    oscillator_test.process(repeated, 1U);
+    assert(first == repeated);
+    std::printf("Configurable four-operator state: %zu bytes\n", bytes);
+}
+
 void test_organ_partial_mode_and_nyquist_bounds() {
     constexpr std::size_t kFrames = 48000U;
     constexpr std::size_t kAnalysisStart = 24000U;
@@ -720,6 +803,7 @@ int main() {
     test_oscillator_waveforms_and_tuning();
     test_pwm_waveform_modulates_pulse_width_without_changing_tuning();
     test_four_operator_voices();
+    test_configurable_four_operator_mode();
     test_organ_partial_mode_and_nyquist_bounds();
     test_envelope_gate_attack_and_release();
     test_silence_noise_and_finite_recovery();

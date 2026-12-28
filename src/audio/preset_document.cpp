@@ -1117,20 +1117,29 @@ bool validate_three_band_drive_stage(const Stage& stage,
 
 bool validate_mono_guitar_synth_stage(const Stage& stage,
                                       std::string& error) {
-    if (stage.effect_version != 1U && stage.effect_version != 2U) {
+    if (stage.effect_version != 1U && stage.effect_version != 2U &&
+        stage.effect_version != 3U) {
         return fail(error, "unsupported Mono Guitar Synth stage effect version");
     }
-    if (stage.parameters.size() != 30U) {
+    const bool version_three = stage.effect_version == 3U;
+    if (stage.parameters.size() != (version_three ? 44U : 30U)) {
         return fail(error,
-                    "Mono Guitar Synth requires exactly 30 parameters");
+                    version_three
+                        ? "Mono Guitar Synth v3 requires exactly 44 parameters"
+                        : "Mono Guitar Synth v1/v2 requires exactly 30 parameters");
     }
     constexpr std::array<std::string_view, 5U> v1_waveforms{
         "sine", "triangle", "sawtooth", "square", "pwm"};
     constexpr std::array<std::string_view, 9U> v2_waveforms{
         "sine", "triangle", "sawtooth", "square", "pwm", "organ", "fm-keys", "fm-bass", "fm-bell"};
-    const auto waveforms = stage.effect_version == 2U
-        ? std::span<const std::string_view>(v2_waveforms)
-        : std::span<const std::string_view>(v1_waveforms);
+    constexpr std::array<std::string_view, 10U> v3_waveforms{
+        "sine", "triangle", "sawtooth", "square", "pwm", "organ",
+        "fm-keys", "fm-bass", "fm-bell", "fm-four-operator"};
+    const auto waveforms = version_three
+        ? std::span<const std::string_view>(v3_waveforms)
+        : stage.effect_version == 2U
+            ? std::span<const std::string_view>(v2_waveforms)
+            : std::span<const std::string_view>(v1_waveforms);
     constexpr std::array<std::string_view, 14U> divisions{
         "free", "whole", "half", "dotted-half", "quarter",
         "dotted-quarter", "quarter-triplet", "eighth", "dotted-eighth",
@@ -1145,6 +1154,10 @@ bool validate_mono_guitar_synth_stage(const Stage& stage,
         "arp_step_11_semitones", "arp_step_12_semitones",
         "arp_step_13_semitones", "arp_step_14_semitones",
         "arp_step_15_semitones", "arp_step_16_semitones"};
+    constexpr std::array<std::string_view, 12U> fm_algorithms{
+        "routing-1", "routing-2", "routing-3", "routing-4", "routing-5",
+        "routing-6", "routing-7", "routing-8", "routing-9", "routing-10",
+        "routing-11", "routing-12"};
     const auto number = [&](std::string_view id, double minimum,
                             double maximum, bool integer = false) {
         const Parameter* parameter = find_parameter(stage, id);
@@ -1197,6 +1210,20 @@ bool validate_mono_guitar_synth_stage(const Stage& stage,
     }
     for (const std::string_view id : step_ids) {
         if (!number(id, -24.0, 24.0, true)) return false;
+    }
+    if (version_three) {
+        if (!choice("fm_algorithm", fm_algorithms) ||
+            !number("fm_index", 0.0, 4.0)) {
+            return false;
+        }
+        for (std::size_t op = 1U; op <= 4U; ++op) {
+            const std::string prefix = "fm_op" + std::to_string(op) + "_";
+            if (!number(prefix + "ratio", 0.25, 8.0) ||
+                !number(prefix + "level", 0.0, 1.0) ||
+                !number(prefix + "feedback", 0.0, 0.75)) {
+                return false;
+            }
+        }
     }
     return true;
 }
@@ -3534,6 +3561,11 @@ bool parse(std::string_view json_text, PresetDocument& document,
         }
         if (stage.effect_id == "poly-pitch" && !is_v13) {
             return fail(error, "Poly Pitch requires preset schema v13");
+        }
+        if (stage.effect_id == "mono-guitar-synth" &&
+            stage.effect_version == 3U && !is_v13) {
+            return fail(error,
+                        "Mono Guitar Synth v3 requires preset schema v13");
         }
         if (stage.effect_id == "multiband-compressor") {
             if (is_v11_or_later) {

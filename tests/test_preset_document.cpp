@@ -1353,6 +1353,29 @@ void test_mono_guitar_synth_stage_schema_round_trip_and_validation() {
     expect(validate(v2_pwm, error),
            "Mono Guitar Synth v2 preserves existing waveform choices");
 
+    auto four_operator_v3 = minimal_document();
+    four_operator_v3.stages = {tabletfx::audio::preset::fixtures::
+        mono_guitar_synth_v3_stage()};
+    four_operator_v3.scenes.push_back(Scene{
+        "scene.fm-routing", "FM routing",
+        {SceneOverride{
+            "stage.mono-synth", true,
+            {Parameter{"fm_algorithm", ParameterType::choice,
+                       std::string{"routing-12"}},
+             Parameter{"fm_op4_feedback", ParameterType::number, 0.5}}}}});
+    PresetDocument decoded_fm;
+    std::string fm_json;
+    expect(validate(four_operator_v3, error) &&
+               serialize(four_operator_v3, fm_json, error) &&
+               parse(fm_json, decoded_fm, error) &&
+               decoded_fm == four_operator_v3,
+           "Mono Guitar Synth v3 routing and operator controls round-trip");
+
+    auto fm_before_schema_v13 = four_operator_v3;
+    fm_before_schema_v13.schema_version = 12U;
+    expect(!validate(fm_before_schema_v13, error),
+           "Mono Guitar Synth v3 requires preset schema v13");
+
     auto missing_parameter = document;
     missing_parameter.stages.front().parameters.pop_back();
     missing_parameter.scenes.clear();

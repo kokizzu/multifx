@@ -1424,6 +1424,71 @@ async function run() {
         (override) => override.stage_id === parsedMonoGuitarSynthV2.id,
       )?.parameters.find((parameter) => parameter.id === "waveform")?.value === "organ",
     "Mono Guitar Synth v2 shares should preserve the project-authored additive-organ base and scene waveform.");
+    const monoGuitarSynthV3Preset = clone(presetV12);
+    monoGuitarSynthV3Preset.schema_version = 13;
+    const monoGuitarSynthV3Stage = monoGuitarSynthV3Preset.stages.find(
+      (stage) => stage.effect_id === "mono-guitar-synth",
+    );
+    monoGuitarSynthV3Stage.effect_version = 3;
+    monoGuitarSynthV3Stage.parameters.find(
+      (parameter) => parameter.id === "waveform",
+    ).value = "fm-four-operator";
+    monoGuitarSynthV3Stage.parameters.push(
+      { id: "fm_algorithm", type: "choice", value: "routing-12" },
+      { id: "fm_index", type: "number", value: 1.5 },
+      ...[1, 2, 3, 4].map((value, index) => ({
+        id: `fm_op${index + 1}_ratio`, type: "number", value,
+      })),
+      ...[1, 0.75, 0.5, 0.25].map((value, index) => ({
+        id: `fm_op${index + 1}_level`, type: "number", value,
+      })),
+      ...[0, 0, 0, 0.4].map((value, index) => ({
+        id: `fm_op${index + 1}_feedback`, type: "number", value,
+      })),
+    );
+    monoGuitarSynthV3Preset.scenes[0].overrides.find(
+      (override) => override.stage_id === monoGuitarSynthV3Stage.id,
+    ).parameters.push(
+      { id: "fm_algorithm", type: "choice", value: "routing-10" },
+      { id: "fm_op4_feedback", type: "number", value: 0.3 },
+    );
+    const monoGuitarSynthV3Share = buildPortablePresetShare(
+      monoGuitarSynthV3Preset,
+    );
+    const monoGuitarSynthV3Parsed = parsePortablePresetShare(
+      monoGuitarSynthV3Share.text,
+    );
+    const parsedMonoGuitarSynthV3 = monoGuitarSynthV3Parsed.stages.find(
+      (stage) => stage.effect_id === "mono-guitar-synth",
+    );
+    const parsedMonoGuitarSynthV3Values = new Map(
+      parsedMonoGuitarSynthV3.parameters.map((parameter) =>
+        [parameter.id, parameter.value]),
+    );
+    const parsedMonoGuitarSynthV3Scene =
+      monoGuitarSynthV3Parsed.scenes[0].overrides.find(
+        (override) => override.stage_id === parsedMonoGuitarSynthV3.id,
+      );
+    assert(parsedMonoGuitarSynthV3.effect_version === 3 &&
+      parsedMonoGuitarSynthV3.parameters.length === 44 &&
+      parsedMonoGuitarSynthV3Values.get("waveform") === "fm-four-operator" &&
+      parsedMonoGuitarSynthV3Values.get("fm_algorithm") === "routing-12" &&
+      parsedMonoGuitarSynthV3Values.get("fm_op4_feedback") === 0.4 &&
+      parsedMonoGuitarSynthV3Scene.parameters.find((parameter) =>
+        parameter.id === "fm_algorithm")?.value === "routing-10" &&
+      parsedMonoGuitarSynthV3Scene.parameters.find((parameter) =>
+        parameter.id === "fm_op4_feedback")?.value === 0.3,
+    "Mono Guitar Synth v3 shares should preserve all 44 controls and scene overrides.");
+    const monoGuitarSynthV3BeforeSchema13 = clone(monoGuitarSynthV3Preset);
+    monoGuitarSynthV3BeforeSchema13.schema_version = 12;
+    let v3BeforeSchema13Rejected = false;
+    try {
+      buildPortablePresetShare(monoGuitarSynthV3BeforeSchema13);
+    } catch {
+      v3BeforeSchema13Rejected = true;
+    }
+    assert(v3BeforeSchema13Rejected,
+      "Mono Guitar Synth v3 shares must require preset schema v13.");
     const organInMonoGuitarSynthV1 = clone(presetV11);
     const legacyMonoGuitarSynth = organInMonoGuitarSynthV1.stages.find(
       (stage) => stage.effect_id === "mono-guitar-synth",

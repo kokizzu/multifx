@@ -701,6 +701,7 @@ function defaultOutputDspSettings() {
 const MONO_GUITAR_SYNTH_DEFAULT_VALUES = Object.freeze([
   2, 0.75, 0.6, -54, 8, 180, 8, 0, 4, 7, 120, 80, 5, 250,
   0, 4, 7, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+  0, 1, 1, 2, 3, 4, 1, 0.75, 0.5, 0.25, 0, 0, 0, 0,
 ]);
 const DEFAULT_PARAMETERS = {
   volumePan: [1, -96, 0, 0, 0, 0, -100, 100, 0, 0, 0],
@@ -1852,6 +1853,14 @@ const monoGuitarSynthControls = [
   document.querySelector("#mono-guitar-synth-arp-free-step-ms"),
   ...Array.from({ length: 16 }, (_, index) =>
     document.querySelector("#mono-guitar-synth-arp-step-" + (index + 1))),
+  document.querySelector("#mono-guitar-synth-fm-algorithm"),
+  document.querySelector("#mono-guitar-synth-fm-index"),
+  ...Array.from({ length: 4 }, (_, index) =>
+    document.querySelector(`#mono-guitar-synth-fm-op${index + 1}-ratio`)),
+  ...Array.from({ length: 4 }, (_, index) =>
+    document.querySelector(`#mono-guitar-synth-fm-op${index + 1}-level`)),
+  ...Array.from({ length: 4 }, (_, index) =>
+    document.querySelector(`#mono-guitar-synth-fm-op${index + 1}-feedback`)),
 ];
 const noteGeneratorControls = [
   document.querySelector("#note-generator-voice-count"),
@@ -7651,7 +7660,7 @@ async function runBassAttackSoftenerBrowserSmokeTest(reference, captureView, cap
     const persistedBassParameters = persistenceRoundTrip?.parameters?.[
       "bass-attack-softener"
     ];
-    if (EFFECT_SCENE_SCHEMA_VERSION !== 25 ||
+    if (EFFECT_SCENE_SCHEMA_VERSION !== 26 ||
         persistenceRoundTrip?.source_schema_version !== 22 ||
         persistedBassParameters?.sensitivity !== 4 ||
         persistedBassParameters?.softening !== 1 ||
@@ -11315,12 +11324,13 @@ function enabledEffects() {
   return [...document.querySelectorAll("[data-effect]")].map((box) => box.checked);
 }
 
-const EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v21";
+const EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v22";
 const LEGACY_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v10";
 const OLDER_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v6";
 const SECOND_OLDER_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v5";
 const OLDEST_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v1";
 const LEGACY_EFFECT_SCENE_STORAGE_KEYS = [
+  "tabletfx.effect-scenes.v21",
   "tabletfx.effect-scenes.v20",
   "tabletfx.effect-scenes.v19",
   "tabletfx.effect-scenes.v18",
@@ -11343,7 +11353,7 @@ const LEGACY_EFFECT_SCENE_STORAGE_KEYS = [
   OLDEST_EFFECT_SCENE_STORAGE_KEY,
 ];
 const EFFECT_SCENE_SLOT_COUNT = 8;
-const EFFECT_SCENE_SCHEMA_VERSION = 25;
+const EFFECT_SCENE_SCHEMA_VERSION = 26;
 const MAX_EFFECT_SCENE_IMPORT_BYTES = 131072;
 const GRUNT_BOOST_SCENE_EFFECT_ID = "grunt-boost-project-authored";
 const GRUNT_BOOST_SCENE_PARAMETER_ID = "gain_db";
@@ -11366,10 +11376,15 @@ const PICK_BURST_PARAMETER_IDS = [
   "threshold_db", "decay_ms", "power", "tone_hz", "mix", "level_db",
 ];
 const MONO_GUITAR_SYNTH_WAVEFORM_NAMES = [
-  "sine", "triangle", "sawtooth", "square", "pwm", "organ", "fm-keys", "fm-bass", "fm-bell",
+  "sine", "triangle", "sawtooth", "square", "pwm", "organ", "fm-keys", "fm-bass", "fm-bell", "fm-four-operator",
 ];
 const MONO_GUITAR_SYNTH_V1_WAVEFORM_NAMES =
   MONO_GUITAR_SYNTH_WAVEFORM_NAMES.slice(0, 5);
+const MONO_GUITAR_SYNTH_V2_WAVEFORM_NAMES =
+  MONO_GUITAR_SYNTH_WAVEFORM_NAMES.slice(0, 9);
+const MONO_GUITAR_SYNTH_FM_ALGORITHM_NAMES = Array.from(
+  { length: 12 }, (_, index) => `routing-${index + 1}`,
+);
 const MONO_GUITAR_SYNTH_ARPEGGIATOR_DIVISION_NAMES = [
   "free", "whole", "half", "dotted-half", "quarter", "dotted-quarter",
   "quarter-triplet", "eighth", "dotted-eighth", "eighth-triplet",
@@ -11382,6 +11397,13 @@ const MONO_GUITAR_SYNTH_PARAMETER_IDS = [
   "arpeggiator_release_ms", "arpeggiator_free_step_ms",
   ...Array.from({ length: 16 }, (_, index) =>
     `arp_step_${index + 1}_semitones`),
+];
+const MONO_GUITAR_SYNTH_V3_PARAMETER_IDS = [
+  ...MONO_GUITAR_SYNTH_PARAMETER_IDS,
+  "fm_algorithm", "fm_index",
+  ...Array.from({ length: 4 }, (_, index) => `fm_op${index + 1}_ratio`),
+  ...Array.from({ length: 4 }, (_, index) => `fm_op${index + 1}_level`),
+  ...Array.from({ length: 4 }, (_, index) => `fm_op${index + 1}_feedback`),
 ];
 const THREE_BAND_DRIVE_POST_EQ_PARAMETER_IDS = [
   "post_eq_80_hz_db", "post_eq_180_hz_db", "post_eq_400_hz_db",
@@ -11988,9 +12010,11 @@ function monoGuitarSynthParameterSchemas(
   const choice = (choices, id) => ({
     type: "choice", choices, defaultValue: defaults[id],
   });
-  const waveformNames = schemaVersion >= 21 || stageVersion === 2
+  const waveformNames = stageVersion === 3
     ? MONO_GUITAR_SYNTH_WAVEFORM_NAMES
-    : MONO_GUITAR_SYNTH_V1_WAVEFORM_NAMES;
+    : schemaVersion >= 21 || stageVersion === 2
+      ? MONO_GUITAR_SYNTH_V2_WAVEFORM_NAMES
+      : MONO_GUITAR_SYNTH_V1_WAVEFORM_NAMES;
   const schemas = {
     waveform: choice(waveformNames, "waveform"),
     mix: number(0, 1, "mix"),
@@ -12012,20 +12036,44 @@ function monoGuitarSynthParameterSchemas(
   for (const id of MONO_GUITAR_SYNTH_PARAMETER_IDS.slice(14)) {
     schemas[id] = number(-24, 24, id, true);
   }
+  if (stageVersion === 3) {
+    schemas.fm_algorithm = choice(
+      MONO_GUITAR_SYNTH_FM_ALGORITHM_NAMES, "fm_algorithm",
+    );
+    schemas.fm_index = number(0, 4, "fm_index");
+    for (let operator = 1; operator <= 4; operator += 1) {
+      schemas[`fm_op${operator}_ratio`] = number(
+        0.25, 8, `fm_op${operator}_ratio`,
+      );
+      schemas[`fm_op${operator}_level`] = number(
+        0, 1, `fm_op${operator}_level`,
+      );
+      schemas[`fm_op${operator}_feedback`] = number(
+        0, 0.75, `fm_op${operator}_feedback`,
+      );
+    }
+  }
   return schemas;
 }
 
 function validateSavedMonoGuitarSynthSceneParameters(
   parameters, sourceSchemaVersion = EFFECT_SCENE_SCHEMA_VERSION,
 ) {
+  const keys = isPlainRecord(parameters) ? Object.keys(parameters) : [];
+  const versionThree = keys.length === MONO_GUITAR_SYNTH_V3_PARAMETER_IDS.length;
+  const parameterIds = versionThree
+    ? MONO_GUITAR_SYNTH_V3_PARAMETER_IDS
+    : MONO_GUITAR_SYNTH_PARAMETER_IDS;
   if (!isPlainRecord(parameters) ||
-      Object.keys(parameters).length !== MONO_GUITAR_SYNTH_PARAMETER_IDS.length ||
-      MONO_GUITAR_SYNTH_PARAMETER_IDS.some((id) =>
+      keys.length !== parameterIds.length ||
+      parameterIds.some((id) =>
         !Object.prototype.hasOwnProperty.call(parameters, id))) {
-    throw new Error("Saved Mono Guitar Synth parameters must contain all 30 controls.");
+    throw new Error(`Saved Mono Guitar Synth parameters must contain all ${parameterIds.length} controls.`);
   }
-  const schemas = monoGuitarSynthParameterSchemas(sourceSchemaVersion);
-  for (const id of MONO_GUITAR_SYNTH_PARAMETER_IDS) {
+  const schemas = monoGuitarSynthParameterSchemas(
+    sourceSchemaVersion, versionThree ? 3 : sourceSchemaVersion >= 21 ? 2 : 1,
+  );
+  for (const id of parameterIds) {
     const schema = schemas[id];
     const value = parameters[id];
     if (schema.type === "choice") {
@@ -12042,15 +12090,18 @@ function validateSavedMonoGuitarSynthSceneParameters(
       throw new Error(`Saved Mono Guitar Synth '${id}' is outside its supported range.`);
     }
   }
-  return Object.fromEntries(MONO_GUITAR_SYNTH_PARAMETER_IDS.map((id) =>
+  return Object.fromEntries(parameterIds.map((id) =>
     [id, parameters[id]]));
 }
 
 function monoGuitarSynthSceneParameterObject(
   values = MONO_GUITAR_SYNTH_DEFAULT_VALUES,
 ) {
-  const normalized = Array.isArray(values) && values.length === 30
-    ? values : MONO_GUITAR_SYNTH_DEFAULT_VALUES;
+  const normalized = Array.isArray(values) && values.length === 44
+    ? values
+    : Array.isArray(values) && values.length === 30
+      ? [...values, ...MONO_GUITAR_SYNTH_DEFAULT_VALUES.slice(30)]
+      : MONO_GUITAR_SYNTH_DEFAULT_VALUES;
   return {
     waveform: MONO_GUITAR_SYNTH_WAVEFORM_NAMES[normalized[0]] || "sawtooth",
     mix: Number(normalized[1]),
@@ -12070,6 +12121,19 @@ function monoGuitarSynthSceneParameterObject(
     ...Object.fromEntries(MONO_GUITAR_SYNTH_PARAMETER_IDS.slice(14).map(
       (id, index) => [id, Number(normalized[index + 14])],
     )),
+    fm_algorithm: MONO_GUITAR_SYNTH_FM_ALGORITHM_NAMES[
+      Math.max(0, Math.min(11, Math.round(normalized[30])))
+    ],
+    fm_index: Number(normalized[31]),
+    ...Object.fromEntries(Array.from({ length: 4 }, (_, index) => [
+      `fm_op${index + 1}_ratio`, Number(normalized[32 + index]),
+    ])),
+    ...Object.fromEntries(Array.from({ length: 4 }, (_, index) => [
+      `fm_op${index + 1}_level`, Number(normalized[36 + index]),
+    ])),
+    ...Object.fromEntries(Array.from({ length: 4 }, (_, index) => [
+      `fm_op${index + 1}_feedback`, Number(normalized[40 + index]),
+    ])),
   };
 }
 
@@ -12079,7 +12143,7 @@ function monoGuitarSynthValuesFromSceneParameters(
   const checked = validateSavedMonoGuitarSynthSceneParameters(
     parameters, sourceSchemaVersion,
   );
-  return [
+  const baseValues = [
     MONO_GUITAR_SYNTH_WAVEFORM_NAMES.indexOf(checked.waveform),
     checked.mix, checked.level, checked.gate_threshold_db, checked.attack_ms,
     checked.release_ms, checked.portamento_ms,
@@ -12090,6 +12154,20 @@ function monoGuitarSynthValuesFromSceneParameters(
     checked.arpeggiator_tempo_bpm, checked.arpeggiator_gate_percent,
     checked.arpeggiator_release_ms, checked.arpeggiator_free_step_ms,
     ...MONO_GUITAR_SYNTH_PARAMETER_IDS.slice(14).map((id) => checked[id]),
+  ];
+  if (checked.fm_algorithm === undefined) {
+    return [...baseValues, ...MONO_GUITAR_SYNTH_DEFAULT_VALUES.slice(30)];
+  }
+  return [
+    ...baseValues,
+    MONO_GUITAR_SYNTH_FM_ALGORITHM_NAMES.indexOf(checked.fm_algorithm),
+    checked.fm_index,
+    ...Array.from({ length: 4 }, (_, index) =>
+      checked[`fm_op${index + 1}_ratio`]),
+    ...Array.from({ length: 4 }, (_, index) =>
+      checked[`fm_op${index + 1}_level`]),
+    ...Array.from({ length: 4 }, (_, index) =>
+      checked[`fm_op${index + 1}_feedback`]),
   ];
 }
 
@@ -12890,8 +12968,9 @@ function browserPresetParameterValues(effectId, parameters, label,
   }
   if (effectId === MONO_GUITAR_SYNTH_SCENE_EFFECT_ID &&
       (schemaVersion < 11 ||
-       (stageVersion !== 1 && stageVersion !== 2))) {
-    throw new Error(`${label} Mono Guitar Synth requires preset schema v11 or later and stage version 1 or 2.`);
+       (stageVersion !== 1 && stageVersion !== 2 &&
+        !(stageVersion === 3 && schemaVersion >= 13)))) {
+    throw new Error(`${label} Mono Guitar Synth requires v1/v2 at schema v11+ or v3 at schema v13+.`);
   }
   if (effectId === BASS_ATTACK_SOFTENER_SCENE_EFFECT_ID &&
       (schemaVersion < 11 || stageVersion !== 1)) {
@@ -13120,8 +13199,8 @@ function browserPresetParameterValues(effectId, parameters, label,
     }
   }
   if (effectId === MONO_GUITAR_SYNTH_SCENE_EFFECT_ID && includeDefaults &&
-      parameters.length > 0 && seen.size !== MONO_GUITAR_SYNTH_PARAMETER_IDS.length) {
-    throw new Error(`${label} Mono Guitar Synth v1 requires all 30 controls.`);
+      parameters.length > 0 && seen.size !== Object.keys(schemas).length) {
+    throw new Error(`${label} Mono Guitar Synth v${stageVersion} requires all ${Object.keys(schemas).length} controls.`);
   }
   return values;
 }
@@ -13274,8 +13353,9 @@ function parseBrowserPresetDocument(documentText) {
         ? stage.effect_version === 1 ||
           (stage.effect_version === 2 && documentValue.schema_version >= 11)
       : isMonoGuitarSynthStage
-        ? (stage.effect_version === 1 || stage.effect_version === 2) &&
-          documentValue.schema_version >= 11
+        ? ((stage.effect_version === 1 || stage.effect_version === 2) &&
+           documentValue.schema_version >= 11) ||
+          (stage.effect_version === 3 && documentValue.schema_version >= 13)
       : isBassAttackSoftenerStage
         ? stage.effect_version === 1 && documentValue.schema_version >= 11
       : isPickBurstStage
@@ -13306,9 +13386,10 @@ function parseBrowserPresetDocument(documentText) {
       ).asset;
       referencedNamAssetIds.add(namAsset.id);
     } else {
-      if (isMonoGuitarSynthStage && stage.parameters.length !== 30) {
+      if (isMonoGuitarSynthStage && stage.parameters.length !==
+          (stage.effect_version === 3 ? 44 : 30)) {
         throw new Error(
-          `Preset stage '${stage.id}' Mono Guitar Synth v${stage.effect_version} requires all 30 controls.`,
+          `Preset stage '${stage.id}' Mono Guitar Synth v${stage.effect_version} requires all ${stage.effect_version === 3 ? 44 : 30} controls.`,
         );
       }
       if (isBassAttackSoftenerStage &&
@@ -17997,7 +18078,8 @@ function captureRigPreset(name, indices) {
     else if (effect === THREE_BAND_DRIVE_SCENE_EFFECT_ID) delete values.custom_cabinet_ir_enabled;
     return {
       id: "stage." + effect, effect_id: effect, enabled: enabled[index],
-      effect_version: fir || ["mono-guitar-synth", "multiband-compressor", "delay"].includes(effect) ? 2 : 1,
+      effect_version: fir ? 2 : effect === "mono-guitar-synth" ? 3 :
+        ["multiband-compressor", "delay"].includes(effect) ? 2 : 1,
       ...(fir ? {
         cabinet_fir_coefficients: Array.from(fir.coefficients),
         cabinet_fir_sample_rate_hz: fir.sampleRateHz,
@@ -28828,8 +28910,11 @@ for (const control of pitchArpeggiatorControls) {
 updatePitchArpeggiator();
 
 function updateMonoGuitarSynth(post = true) {
-  const values = monoGuitarSynthControls.map((control) =>
-    control.type === "checkbox" ? Number(control.checked) : Number(control.value));
+  const values = monoGuitarSynthControls.map((control, index) =>
+    control.type === "checkbox" ? Number(control.checked)
+      : index === 30
+        ? Math.max(0, MONO_GUITAR_SYNTH_FM_ALGORITHM_NAMES.indexOf(control.value))
+        : Number(control.value));
   const changed = values.some((value, i) => value !== DEFAULT_PARAMETERS.monoGuitarSynth[i]);
   DEFAULT_PARAMETERS.monoGuitarSynth = values;
   const enabled = Boolean(values[7]);
@@ -28839,11 +28924,14 @@ function updateMonoGuitarSynth(post = true) {
     showSlicerPage(document.querySelector('[aria-controls="mono-arp"]'));
   }
   document.querySelector("#mono-clock").hidden = !enabled;
+  document.querySelector("#mono-guitar-synth-fm-controls").hidden = values[0] !== 9;
   syncArpeggiatorPages("mono", values[8], values[9], values[10], values[13]);
   if (!enabled) document.querySelector("#mono-duration").textContent = "Turn on the arpeggiator to edit timing and steps.";
   document.querySelector("#mono-wave-hint").textContent = values[0] === 4 ?
     "PWM sweeps the pulse width from 30% to 70% at 0.5 Hz." : values[0] === 5 ?
     "Organ layers harmonics of one tracked note. Play single notes." :
+    values[0] === 9 ?
+    "Four-operator FM uses one tracked guitar note. Operator count does not add chord tracking." :
     values[0] >= 6 ? [
       "FM Keys · Two pairs (2 → 1 and 4 → 3). Pick harder for more tine attack.",
       "FM Bass · A single stack (4 → 3 → 2 → 1). Play low single notes.",
@@ -28851,7 +28939,7 @@ function updateMonoGuitarSynth(post = true) {
     ][values[0] - 6] :
     "Play single notes. Open Arp to sequence semitone shifts.";
   const waveformNames = [
-    "Sine", "Triangle", "Saw", "Square", "PWM", "Additive organ", "FM Keys", "FM Bass", "FM Bell",
+    "Sine", "Triangle", "Saw", "Square", "PWM", "Additive organ", "FM Keys", "FM Bass", "FM Bell", "Four-op FM",
   ];
   const divisionNames = [
     "Free", "Whole", "Half", "Dotted half", "Quarter", "Dotted quarter",
@@ -28897,6 +28985,18 @@ function updateMonoGuitarSynth(post = true) {
   }
   monoGuitarSynthControls[10].parentElement.hidden = values[9] === 0;
   monoGuitarSynthControls[13].parentElement.hidden = values[9] !== 0;
+  monoGuitarSynthControls[30].parentElement.querySelector("output").value =
+    `Routing ${values[30] + 1}`;
+  monoGuitarSynthControls[31].parentElement.querySelector("output").value =
+    `${values[31].toFixed(2)}×`;
+  for (let operator = 0; operator < 4; operator += 1) {
+    monoGuitarSynthControls[32 + operator].parentElement.querySelector("output").value =
+      `${values[32 + operator].toFixed(2)}×`;
+    monoGuitarSynthControls[36 + operator].parentElement.querySelector("output").value =
+      `${Math.round(values[36 + operator] * 100)}%`;
+    monoGuitarSynthControls[40 + operator].parentElement.querySelector("output").value =
+      `${Math.round(values[40 + operator] * 100)}%`;
+  }
   for (let step = 0; step < 16; step += 1) {
     monoGuitarSynthControls[14 + step].parentElement.hidden = step >= values[8];
     const semitones = Math.round(values[14 + step]);
@@ -28909,12 +29009,17 @@ function updateMonoGuitarSynth(post = true) {
 }
 
 function setMonoGuitarSynthUi(values, post = true) {
-  if (!Array.isArray(values) || values.length !== monoGuitarSynthControls.length) {
-    throw new Error("Mono Guitar Synth UI requires all 30 controls.");
+  if (!Array.isArray(values) || (values.length !== 30 && values.length !== 44)) {
+    throw new Error("Mono Guitar Synth UI requires all v1/v2 or v3 controls.");
   }
-  values.forEach((value, index) => {
+  const normalized = values.length === 44
+    ? values : [...values, ...MONO_GUITAR_SYNTH_DEFAULT_VALUES.slice(30)];
+  normalized.forEach((value, index) => {
     if (monoGuitarSynthControls[index].type === "checkbox") {
       monoGuitarSynthControls[index].checked = Boolean(value);
+    } else if (index === 30) {
+      monoGuitarSynthControls[index].value =
+        MONO_GUITAR_SYNTH_FM_ALGORITHM_NAMES[Math.max(0, Math.min(11, Math.round(value)))];
     } else {
       monoGuitarSynthControls[index].value = String(value);
     }
@@ -75899,11 +76004,12 @@ async function runBrowserSelfTest() {
     const defaultMonoGuitarSynth = [...DEFAULT_PARAMETERS.monoGuitarSynth];
     const expectedMonoGuitarSynthDefaults = [2, 0.75, 0.6, -54, 8, 180, 8,
       0, 4, 7, 120, 80, 5, 250, 0, 4, 7, 12,
-      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-    if (defaultMonoGuitarSynth.length !== 30 ||
+      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+      0, 1, 1, 2, 3, 4, 1, 0.75, 0.5, 0.25, 0, 0, 0, 0];
+    if (defaultMonoGuitarSynth.length !== 44 ||
         JSON.stringify(defaultMonoGuitarSynth) !==
           JSON.stringify(expectedMonoGuitarSynthDefaults) ||
-        monoGuitarSynthControls.length !== 30 ||
+        monoGuitarSynthControls.length !== 44 ||
         monoGuitarSynthControls[7].checked ||
         monoGuitarSynthControls[8].value !== "4" ||
         monoGuitarSynthControls[9].value !== "7" ||
@@ -75915,7 +76021,7 @@ async function runBrowserSelfTest() {
         monoGuitarSynthControls[13].value !== "250" ||
         monoGuitarSynthControls[10].disabled ||
         !monoGuitarSynthControls[13].disabled) {
-      throw new Error("Mono Guitar Synth arpeggiator must start disabled with the exact project defaults and 30-value contract.");
+      throw new Error("Mono Guitar Synth arpeggiator must start disabled with the exact project defaults and 44-value v3 contract.");
     }
     const originalMonoGuitarSynthWorklet = workletNode;
     const monoGuitarSynthMessages = [];
@@ -75941,8 +76047,9 @@ async function runBrowserSelfTest() {
       const update = monoGuitarSynthMessages.at(-1);
       const expectedMonoGuitarSynth = [3, 0.4, 0.6, -36, 8, 180, 24,
         1, 5, 0, 300, 55, 12, 700, -3, 5, 11, 12,
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 24];
-      if (DEFAULT_PARAMETERS.monoGuitarSynth.length !== 30 ||
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 24,
+        0, 1, 1, 2, 3, 4, 1, 0.75, 0.5, 0.25, 0, 0, 0, 0];
+      if (DEFAULT_PARAMETERS.monoGuitarSynth.length !== 44 ||
           JSON.stringify(DEFAULT_PARAMETERS.monoGuitarSynth) !==
             JSON.stringify(expectedMonoGuitarSynth) ||
           update?.type !== "mono-guitar-synth" ||
@@ -75956,7 +76063,7 @@ async function runBrowserSelfTest() {
           monoGuitarSynthControls[13].parentElement.querySelector("output").value !== "700 ms" ||
           monoGuitarSynthControls[14].parentElement.querySelector("output").value !== "-3 semitones" ||
           monoGuitarSynthControls[17].parentElement.querySelector("output").value !== "+12 semitones") {
-        throw new Error("Mono Guitar Synth controls must expose and send the exact 30-value arpeggiator configuration in worklet order.");
+        throw new Error("Mono Guitar Synth controls must expose and send the exact 44-value v3 arpeggiator configuration in worklet order.");
       }
       monoGuitarSynthControls[0].value = "4";
       monoGuitarSynthControls[0].dispatchEvent(new Event("input", { bubbles: true }));
@@ -91804,7 +91911,7 @@ async function runRigShareReview() {
     const pack = JSON.parse(text);
     const expected = parseEffectSceneDocument(JSON.parse(serializeEffectSceneLibrary()));
     expected[0].name = "Scene 1";
-    if (text.includes("file private") || pack.schemaVersion !== 25 ||
+    if (text.includes("file private") || pack.schemaVersion !== 26 ||
         pack.slots[7].drives.overdrive[2] !== 0.62 ||
         JSON.stringify(pack.slots) !== JSON.stringify(expected))
       throw new Error("Incomplete scene package");

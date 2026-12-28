@@ -19,6 +19,30 @@ constexpr std::array<unsigned, 6U> kOrganPartialNumbers{1U, 2U, 3U, 4U,
                                                         6U, 8U};
 constexpr std::array<float, 6U> kOrganPartialWeights{
     0.52F, 0.20F, 0.12F, 0.08F, 0.05F, 0.03F};
+constexpr std::array<float, 4U> kDefaultFmRatios{
+    1.0F, 2.0F, 3.0F, 4.0F};
+constexpr std::array<float, 4U> kDefaultFmLevels{
+    1.0F, 0.75F, 0.5F, 0.25F};
+
+struct FourOperatorRouting {
+    std::array<std::uint8_t, 4U> modulators{};
+    std::uint8_t carriers = 1U;
+};
+
+constexpr std::array<FourOperatorRouting, 12U> kFourOperatorRoutings{{
+    {{{2U, 4U, 8U, 0U}}, 1U},
+    {{{2U, 0U, 8U, 0U}}, 5U},
+    {{{14U, 0U, 0U, 0U}}, 1U},
+    {{{6U, 8U, 0U, 0U}}, 1U},
+    {{{6U, 0U, 8U, 0U}}, 1U},
+    {{{2U, 12U, 0U, 0U}}, 1U},
+    {{{10U, 4U, 0U, 0U}}, 1U},
+    {{{14U, 0U, 8U, 0U}}, 1U},
+    {{{14U, 8U, 0U, 0U}}, 1U},
+    {{{2U, 4U, 8U, 0U}}, 5U},
+    {{{2U, 4U, 8U, 0U}}, 9U},
+    {{{0U, 0U, 0U, 0U}}, 15U},
+}};
 
 constexpr float sine_quarter_cycle(float turns) noexcept {
     const float x = turns * 2.0F * kPi;
@@ -117,7 +141,12 @@ bool same_config(const MonoGuitarSynthConfig& left,
            left.arpeggiator_gate_percent == right.arpeggiator_gate_percent &&
            left.arpeggiator_release_ms == right.arpeggiator_release_ms &&
            left.arpeggiator_free_step_ms ==
-               right.arpeggiator_free_step_ms;
+               right.arpeggiator_free_step_ms &&
+           left.fm_algorithm == right.fm_algorithm &&
+           left.fm_operator_ratios == right.fm_operator_ratios &&
+           left.fm_operator_levels == right.fm_operator_levels &&
+           left.fm_index == right.fm_index &&
+           left.fm_operator_feedback == right.fm_operator_feedback;
 }
 
 }  // namespace
@@ -158,7 +187,7 @@ float MonoGuitarSynth::bounded(float value, float fallback,
 bool MonoGuitarSynth::valid_waveform(
     MonoGuitarSynthWaveform waveform) noexcept {
     return static_cast<unsigned>(waveform) <=
-           static_cast<unsigned>(MonoGuitarSynthWaveform::FmBell);
+           static_cast<unsigned>(MonoGuitarSynthWaveform::FmFourOperator);
 }
 
 bool MonoGuitarSynth::valid_division(
@@ -233,6 +262,18 @@ void MonoGuitarSynth::configure(
         config_.arpeggiator_release_ms, 5.0F, 1.0F, 100.0F);
     config_.arpeggiator_free_step_ms = bounded(
         config_.arpeggiator_free_step_ms, 250.0F, 10.0F, 2000.0F);
+    config_.fm_algorithm = std::min<std::uint8_t>(config_.fm_algorithm, 11U);
+    for (std::size_t op = 0U; op < config_.fm_operator_ratios.size(); ++op) {
+        config_.fm_operator_ratios[op] = bounded(
+            config_.fm_operator_ratios[op], kDefaultFmRatios[op],
+            0.25F, 8.0F);
+        config_.fm_operator_levels[op] = bounded(
+            config_.fm_operator_levels[op], kDefaultFmLevels[op],
+            0.0F, 1.0F);
+        config_.fm_operator_feedback[op] = bounded(
+            config_.fm_operator_feedback[op], 0.0F, 0.0F, 0.75F);
+    }
+    config_.fm_index = bounded(config_.fm_index, 1.0F, 0.0F, 4.0F);
     for (std::size_t step = 0U;
          step < config_.arpeggiator_semitone_steps.size(); ++step) {
         const int semitones = std::clamp(
@@ -293,6 +334,8 @@ void MonoGuitarSynth::reset() noexcept {
     arpeggiator_envelope_ = config_.arpeggiator_enabled ? 0.0F : 1.0F;
     current_frequency_hz_ = 0.0F;
     phase_ = 0.0;
+    fm_operator_phases_.fill(0.0);
+    fm_feedback_state_.fill(0.0F);
     pwm_phase_ = 0.0F;
     arpeggiator_step_ = 0U;
     arpeggiator_elapsed_samples_ = 0.0;
@@ -380,6 +423,9 @@ float MonoGuitarSynth::oscillator_sample() noexcept {
         case MonoGuitarSynthWaveform::FmBell:
             sample = fm_voice(config_.waveform, phase, increment, input_level_);
             break;
+        case MonoGuitarSynthWaveform::FmFourOperator:
+            sample = four_operator_sample(increment);
+            break;
         case MonoGuitarSynthWaveform::AdditiveOrgan: {
             for (std::size_t partial = 0U;
                  partial < kOrganPartialNumbers.size(); ++partial) {
@@ -403,6 +449,50 @@ float MonoGuitarSynth::oscillator_sample() noexcept {
         return 0.0F;
     }
     return std::clamp(sample, -1.0F, 1.0F);
+}
+
+float MonoGuitarSynth::four_operator_sample(
+    float carrier_increment) noexcept {
+    const FourOperatorRouting& routing =
+        kFourOperatorRoutings[config_.fm_algorithm];
+    std::array<float, 4U> operators{};
+    const float input_depth =
+        std::clamp(0.35F + 3.0F * input_level_, 0.35F, 1.0F) *
+        std::clamp((0.06F - carrier_increment) * 30.0F, 0.0F, 1.0F);
+    for (std::size_t reverse = 0U; reverse < operators.size(); ++reverse) {
+        const std::size_t op = operators.size() - reverse - 1U;
+        float modulation = fm_feedback_state_[op] *
+                           config_.fm_operator_feedback[op];
+        for (std::size_t source = op + 1U; source < operators.size(); ++source) {
+            const std::uint8_t source_bit = static_cast<std::uint8_t>(1U << source);
+            if ((routing.modulators[op] & source_bit) != 0U) {
+                modulation += operators[source];
+            }
+        }
+        double phase = fm_operator_phases_[op] +
+            static_cast<double>(modulation * config_.fm_index * input_depth);
+        phase -= std::floor(phase);
+        const float phase_increment = std::clamp(
+            carrier_increment * config_.fm_operator_ratios[op],
+            0.0F, 0.45F);
+        operators[op] = organ_sine_lookup(static_cast<float>(phase)) *
+                        config_.fm_operator_levels[op];
+        fm_feedback_state_[op] = operators[op];
+        fm_operator_phases_[op] += static_cast<double>(phase_increment);
+        fm_operator_phases_[op] -= std::floor(fm_operator_phases_[op]);
+    }
+
+    float carriers = 0.0F;
+    std::size_t carrier_count = 0U;
+    for (std::size_t op = 0U; op < operators.size(); ++op) {
+        if ((routing.carriers & static_cast<std::uint8_t>(1U << op)) != 0U) {
+            carriers += operators[op];
+            ++carrier_count;
+        }
+    }
+    if (carrier_count == 0U) return 0.0F;
+    return std::clamp(
+        carriers / std::sqrt(static_cast<float>(carrier_count)), -1.0F, 1.0F);
 }
 
 float MonoGuitarSynth::finite_output(double sample) noexcept {

@@ -1257,6 +1257,25 @@ bool test_live_host_option_parser() {
                     tabletfx::effects::MonoGuitarSynthWaveform::FmKeys,
                 "select FM Keys from Windows host CLI")) return false;
 
+    constexpr std::array<std::string_view, 14U> four_operator_fm_args{
+        "--effect", "mono-guitar-synth",
+        "--mono-guitar-synth-waveform", "fm-four-operator",
+        "--mono-guitar-synth-fm-algorithm", "12",
+        "--mono-guitar-synth-fm-index", "1.5",
+        "--mono-guitar-synth-fm-op4-ratio", "3.5",
+        "--mono-guitar-synth-fm-op2-level", "0.8",
+        "--mono-guitar-synth-fm-op3-feedback", "0.5"};
+    if (!expect(parse_wasapi_live_host_options(
+                    four_operator_fm_args, options, error) &&
+                    options.mono_guitar_synth.waveform ==
+                        tabletfx::effects::MonoGuitarSynthWaveform::FmFourOperator &&
+                    options.mono_guitar_synth.fm_algorithm == 11U &&
+                    options.mono_guitar_synth.fm_index == 1.5F &&
+                    options.mono_guitar_synth.fm_operator_ratios[3] == 3.5F &&
+                    options.mono_guitar_synth.fm_operator_levels[1] == 0.8F &&
+                    options.mono_guitar_synth.fm_operator_feedback[2] == 0.5F,
+                "configure four-operator FM from the Windows host CLI")) return false;
+
     constexpr std::array<std::string_view, 4U> invalid_synth_waveform_args{
         "--effect", "mono-guitar-synth",
         "--mono-guitar-synth-waveform", "noise"};

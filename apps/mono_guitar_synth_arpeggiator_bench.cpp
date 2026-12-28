@@ -191,6 +191,23 @@ int main() {
     passed = measure("additive-organ-6-partial-nyquist-guarded",
                      additive_organ) && passed;
 
+    auto four_op_fm = base;
+    four_op_fm.waveform = MonoGuitarSynthWaveform::FmFourOperator;
+    four_op_fm.fm_algorithm = 11U;
+    four_op_fm.fm_index = 1.7F;
+    four_op_fm.fm_operator_ratios = {1.0F, 1.5F, 2.0F, 3.0F};
+    four_op_fm.fm_operator_levels = {0.9F, 0.7F, 0.5F, 0.3F};
+    four_op_fm.fm_operator_feedback = {0.1F, 0.2F, 0.3F, 0.4F};
+    passed = measure("four-op-fm-routing-12", four_op_fm) && passed;
+
+    auto alternate_four_op_fm = four_op_fm;
+    alternate_four_op_fm.fm_algorithm = 4U;
+    alternate_four_op_fm.fm_index = 2.4F;
+    alternate_four_op_fm.fm_operator_ratios = {0.5F, 1.0F, 2.5F, 4.0F};
+    alternate_four_op_fm.fm_operator_feedback = {0.0F, 0.1F, 0.2F, 0.3F};
+    passed = measure("four-op-fm-256frame-routing-transition", four_op_fm,
+                     &alternate_four_op_fm) && passed;
+
     auto arp = base;
     arp.arpeggiator_enabled = true;
     passed = measure("four-step-120bpm-eighth", arp) && passed;

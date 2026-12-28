@@ -64,7 +64,10 @@ constexpr std::array<std::string_view, 7U> kExtraEffects{
 
 bool supported_version(std::string_view id, std::uint64_t version, std::uint32_t schema) {
     if (id == "multiband-compressor") return version == (schema < 11U ? 1U : 2U);
-    if (id == "mono-guitar-synth") return schema >= 11U && (version == 1U || version == 2U);
+    if (id == "mono-guitar-synth") {
+        return (schema >= 11U && (version == 1U || version == 2U)) ||
+               (schema >= 13U && version == 3U);
+    }
     if (id == "delay") return version == 1U || version == 2U;
     if (id == "three-band-drive" && version == 2U) return schema >= 11U;
     if (id == "bass-attack-softener" && schema < 11U) return false;

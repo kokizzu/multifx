@@ -21,6 +21,7 @@ enum class MonoGuitarSynthWaveform : std::uint8_t {
     FmKeys,
     FmBass,
     FmBell,
+    FmFourOperator,
 };
 
 enum class MonoGuitarSynthDivision : std::uint8_t {
@@ -60,9 +61,14 @@ struct MonoGuitarSynthConfig {
     float arpeggiator_gate_percent = 80.0F; // Project bounds: [5, 100]%.
     float arpeggiator_release_ms = 5.0F; // Step note-off release, [1, 100] ms.
     float arpeggiator_free_step_ms = 250.0F; // Free-time step, [10, 2000] ms.
+    std::uint8_t fm_algorithm = 0U; // Project routing layout, [0, 11].
+    std::array<float, 4U> fm_operator_ratios{1.0F, 2.0F, 3.0F, 4.0F};
+    std::array<float, 4U> fm_operator_levels{1.0F, 0.75F, 0.5F, 0.25F};
+    float fm_index = 1.0F; // Project modulation depth, [0, 4].
+    std::array<float, 4U> fm_operator_feedback{}; // Per-operator, [0, 0.75].
 };
 
-// Project-authored, one-oscillator guitar synth. The input detector is strictly
+// Project-authored, monophonic guitar synth. The input detector is strictly
 // monophonic and uses DiatonicHarmonizer's raw detected-input-frequency API;
 // it does not infer polyphony from the detector's polyphonic audio shifter.
 //
@@ -142,6 +148,7 @@ private:
         MonoGuitarSynthWaveform waveform) noexcept;
     [[nodiscard]] float time_coefficient(float milliseconds) const noexcept;
     [[nodiscard]] float oscillator_sample() noexcept;
+    [[nodiscard]] float four_operator_sample(float carrier_increment) noexcept;
     [[nodiscard]] static bool valid_division(
         MonoGuitarSynthDivision division) noexcept;
     [[nodiscard]] static double division_multiplier(
@@ -174,6 +181,8 @@ private:
     float arpeggiator_release_coefficient_ = 0.0184F;
     float arpeggiator_envelope_ = 1.0F;
     double phase_ = 0.0;
+    std::array<double, 4U> fm_operator_phases_{};
+    std::array<float, 4U> fm_feedback_state_{};
     float pwm_phase_ = 0.0F;
     std::uint8_t arpeggiator_step_ = 0;
     std::uint16_t last_channels_ = 0U;

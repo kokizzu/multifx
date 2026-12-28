@@ -5718,7 +5718,7 @@ public:
 
     void configure_mono_guitar_synth(const float* values,
                                      std::uint32_t value_count) noexcept {
-        constexpr std::uint32_t kParameterCount = 30U;
+        constexpr std::uint32_t kParameterCount = 44U;
         if (values == nullptr || value_count != kParameterCount) {
             return;
         }
@@ -5732,7 +5732,8 @@ public:
         tabletfx::effects::MonoGuitarSynthConfig config;
         using Waveform = tabletfx::effects::MonoGuitarSynthWaveform;
         config.waveform = static_cast<Waveform>(
-            selector(values[0], static_cast<std::uint32_t>(Waveform::FmBell)));
+            selector(values[0], static_cast<std::uint32_t>(
+                Waveform::FmFourOperator)));
         config.mix = values[1];
         config.level = values[2];
         config.gate_threshold_db = values[3];
@@ -5758,6 +5759,14 @@ public:
                 ? static_cast<int>(std::lround(
                       std::clamp(requested, -24.0F, 24.0F)))
                 : 0;
+        }
+        config.fm_algorithm = static_cast<std::uint8_t>(
+            selector(values[30U], 11U));
+        config.fm_index = values[31U];
+        for (std::size_t op = 0U; op < 4U; ++op) {
+            config.fm_operator_ratios[op] = values[32U + op];
+            config.fm_operator_levels[op] = values[36U + op];
+            config.fm_operator_feedback[op] = values[40U + op];
         }
         static_cast<tabletfx::effects::MonoGuitarSynth*>(effects_[52].effect.get())
             ->configure(config);

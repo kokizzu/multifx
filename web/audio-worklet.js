@@ -757,8 +757,11 @@ function validOutputDspSettings(settings, channels) {
 }
 
 const MONO_GUITAR_SYNTH_WAVEFORMS = [
-  "sine", "triangle", "sawtooth", "square", "pwm", "organ", "fm-keys", "fm-bass", "fm-bell",
+  "sine", "triangle", "sawtooth", "square", "pwm", "organ", "fm-keys", "fm-bass", "fm-bell", "fm-four-operator",
 ];
+const MONO_GUITAR_SYNTH_FM_ALGORITHMS = Array.from(
+  { length: 12 }, (_, index) => `routing-${index + 1}`,
+);
 const MONO_GUITAR_SYNTH_DIVISIONS = [
   "free", "whole", "half", "dotted-half", "quarter", "dotted-quarter",
   "quarter-triplet", "eighth", "dotted-eighth", "eighth-triplet",
@@ -773,6 +776,13 @@ const MONO_GUITAR_SYNTH_PARAMETER_KEYS = [
   "arpeggiator_release_ms", "arpeggiator_free_step_ms",
   ...MONO_GUITAR_SYNTH_STEP_IDS,
 ];
+const MONO_GUITAR_SYNTH_V3_PARAMETER_KEYS = [
+  ...MONO_GUITAR_SYNTH_PARAMETER_KEYS,
+  "fm_algorithm", "fm_index",
+  ...Array.from({ length: 4 }, (_, index) => `fm_op${index + 1}_ratio`),
+  ...Array.from({ length: 4 }, (_, index) => `fm_op${index + 1}_level`),
+  ...Array.from({ length: 4 }, (_, index) => `fm_op${index + 1}_feedback`),
+];
 const MONO_GUITAR_SYNTH_PARAMETER_RANGES = [
   ["mix", 0, 1], ["level", 0, 2],
   ["gate_threshold_db", -90, 0], ["attack_ms", 0, 2000],
@@ -784,17 +794,41 @@ const MONO_GUITAR_SYNTH_PARAMETER_RANGES = [
   ["arpeggiator_free_step_ms", 10, 2000],
   ...MONO_GUITAR_SYNTH_STEP_IDS.map((id) => [id, -24, 24]),
 ];
+const MONO_GUITAR_SYNTH_V3_PARAMETER_RANGES = [
+  ...MONO_GUITAR_SYNTH_PARAMETER_RANGES,
+  ["fm_index", 0, 4],
+  ...Array.from({ length: 4 }, (_, index) => {
+    const operator = index + 1;
+    return [
+      [`fm_op${operator}_ratio`, 0.25, 8],
+      [`fm_op${operator}_level`, 0, 1],
+      [`fm_op${operator}_feedback`, 0, 0.75],
+    ];
+  }).flat(),
+];
 
 function monoGuitarSynthValuesFromPresetParameters(parameters) {
+  const versionThree = parameters !== null && typeof parameters === "object" &&
+    !Array.isArray(parameters) &&
+    Object.keys(parameters).length === MONO_GUITAR_SYNTH_V3_PARAMETER_KEYS.length;
+  const keys = versionThree
+    ? MONO_GUITAR_SYNTH_V3_PARAMETER_KEYS : MONO_GUITAR_SYNTH_PARAMETER_KEYS;
+  const waveforms = versionThree
+    ? MONO_GUITAR_SYNTH_WAVEFORMS : MONO_GUITAR_SYNTH_WAVEFORMS.slice(0, 9);
   if (parameters === null || typeof parameters !== "object" ||
       Array.isArray(parameters) ||
-      Object.keys(parameters).length !== MONO_GUITAR_SYNTH_PARAMETER_KEYS.length ||
-      MONO_GUITAR_SYNTH_PARAMETER_KEYS.some((key) =>
+      Object.keys(parameters).length !== keys.length ||
+      keys.some((key) =>
         !Object.prototype.hasOwnProperty.call(parameters, key)) ||
-      !MONO_GUITAR_SYNTH_WAVEFORMS.includes(parameters.waveform) ||
+      !waveforms.includes(parameters.waveform) ||
       typeof parameters.arpeggiator_enabled !== "boolean" ||
       !MONO_GUITAR_SYNTH_DIVISIONS.includes(parameters.arpeggiator_division) ||
-      !MONO_GUITAR_SYNTH_PARAMETER_RANGES.every(([key, minimum, maximum]) => {
+      (versionThree && !MONO_GUITAR_SYNTH_FM_ALGORITHMS.includes(
+        parameters.fm_algorithm,
+      )) ||
+      !(versionThree
+        ? MONO_GUITAR_SYNTH_V3_PARAMETER_RANGES
+        : MONO_GUITAR_SYNTH_PARAMETER_RANGES).every(([key, minimum, maximum]) => {
         const value = parameters[key];
         return typeof value === "number" && Number.isFinite(value) &&
           value >= minimum && value <= maximum &&
@@ -804,7 +838,7 @@ function monoGuitarSynthValuesFromPresetParameters(parameters) {
       })) {
     return null;
   }
-  return [
+  const values = [
     MONO_GUITAR_SYNTH_WAVEFORMS.indexOf(parameters.waveform),
     parameters.mix,
     parameters.level,
@@ -821,6 +855,19 @@ function monoGuitarSynthValuesFromPresetParameters(parameters) {
     parameters.arpeggiator_free_step_ms,
     ...MONO_GUITAR_SYNTH_STEP_IDS.map((key) => parameters[key]),
   ];
+  return versionThree
+    ? [
+      ...values,
+      MONO_GUITAR_SYNTH_FM_ALGORITHMS.indexOf(parameters.fm_algorithm),
+      parameters.fm_index,
+      ...Array.from({ length: 4 }, (_, index) =>
+        parameters[`fm_op${index + 1}_ratio`]),
+      ...Array.from({ length: 4 }, (_, index) =>
+        parameters[`fm_op${index + 1}_level`]),
+      ...Array.from({ length: 4 }, (_, index) =>
+        parameters[`fm_op${index + 1}_feedback`]),
+    ]
+    : [...values, 0, 1, 1, 2, 3, 4, 1, 0.75, 0.5, 0.25, 0, 0, 0, 0];
 }
 
 class TabletFxProcessor extends AudioWorkletProcessor {

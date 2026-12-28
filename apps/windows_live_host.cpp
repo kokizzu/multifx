@@ -88,7 +88,12 @@ void print_usage(const char* executable) {
                  " [--pick-burst-level-db -24..12]"
                  " [--rhythm-tap-input-gain-db -24..12]"
                  " [--rhythm-tap-balance-percent -100..100]"
-                 " [--mono-guitar-synth-waveform sine|triangle|saw|pulse|square|pwm|organ|fm-keys|fm-bass|fm-bell]"
+                 " [--mono-guitar-synth-waveform sine|triangle|saw|pulse|square|pwm|organ|fm-keys|fm-bass|fm-bell|fm-four-operator]"
+                 " [--mono-guitar-synth-fm-algorithm 1..12]"
+                 " [--mono-guitar-synth-fm-index 0..4]"
+                 " [--mono-guitar-synth-fm-opN-ratio 0.25..8]"
+                 " [--mono-guitar-synth-fm-opN-level 0..1]"
+                 " [--mono-guitar-synth-fm-opN-feedback 0..0.75]"
                  " [--mono-guitar-synth-arpeggiator on|off]"
                  " [--fractal-three-voice-synth-tracking-mode guitar|bass]"
                  " [--fractal-three-voice-synth-output-level-db -24..12]"
@@ -576,6 +581,11 @@ void print_usage(const char* executable) {
                  "--mono-guitar-synth-waveform pwm\n"
               << "Example: --effect mono-guitar-synth "
                  "--mono-guitar-synth-waveform organ\n"
+              << "Example: --effect mono-guitar-synth "
+                 "--mono-guitar-synth-waveform fm-four-operator "
+                 "--mono-guitar-synth-fm-algorithm 12 "
+                 "--mono-guitar-synth-fm-index 1.5 "
+                 "--mono-guitar-synth-fm-op4-feedback 0.2\n"
               << "Output EQ is separate from the selected effect and defaults bypassed. "
                  "Band types: peak, high-pass, low-pass, high-shelf, low-shelf; "
                  "assignments: stereo, left, right. Gain: -12..12 dB, frequency: "
@@ -1200,6 +1210,7 @@ int main(int argc, char** argv) {
                 case Waveform::FmKeys: return "fm-keys";
                 case Waveform::FmBass: return "fm-bass";
                 case Waveform::FmBell: return "fm-bell";
+                case Waveform::FmFourOperator: return "fm-four-operator";
             }
             return "saw";
         }();

@@ -1713,9 +1713,11 @@ Options parse_options(int argc, char** argv, int first) {
                     parameters.waveform = Waveform::FmBass;
                 } else if (value == "fm-bell") {
                     parameters.waveform = Waveform::FmBell;
+                } else if (value == "fm-four-operator") {
+                    parameters.waveform = Waveform::FmFourOperator;
                 }
                 else throw std::invalid_argument(
-                    "Mono guitar synth waveform must be sine, triangle, sawtooth, pulse, square, pwm, organ, fm-keys, fm-bass, or fm-bell");
+                    "Mono guitar synth waveform must be sine, triangle, sawtooth, pulse, square, pwm, organ, fm-keys, fm-bass, fm-bell, or fm-four-operator");
             } else if (setting == "arpeggiator") {
                 if (value == "on" || value == "true" || value == "1") {
                     parameters.arpeggiator_enabled = true;
@@ -1738,9 +1740,55 @@ Options parse_options(int argc, char** argv, int first) {
                 }
                 parameters.arpeggiator_enabled = true;
             } else {
+                if (setting == "fm-algorithm") {
+                    const std::uint32_t algorithm =
+                        parse_unsigned_integer(key, argv[i]);
+                    if (algorithm < 1U || algorithm > 12U) {
+                        throw std::invalid_argument(
+                            "Mono Guitar Synth FM algorithm must be 1 through 12");
+                    }
+                    parameters.fm_algorithm = static_cast<std::uint8_t>(
+                        algorithm - 1U);
+                    continue;
+                }
                 const float number = parse_float(key, argv[i]);
                 if (setting == "mix") parameters.mix = number;
                 else if (setting == "level") parameters.level = number;
+                else if (setting == "fm-index") {
+                    if (number < 0.0F || number > 4.0F) {
+                        throw std::invalid_argument(
+                            "Mono Guitar Synth FM index must be within 0..4");
+                    }
+                    parameters.fm_index = number;
+                } else if (setting.starts_with("fm-op") &&
+                           setting.size() >= 8U &&
+                           setting[5] >= '1' && setting[5] <= '4') {
+                    const std::size_t op =
+                        static_cast<std::size_t>(setting[5] - '1');
+                    if (setting.ends_with("-ratio")) {
+                        if (number < 0.25F || number > 8.0F) {
+                            throw std::invalid_argument(
+                                "Mono Guitar Synth FM operator ratio must be within 0.25..8");
+                        }
+                        parameters.fm_operator_ratios[op] = number;
+                    } else if (setting.ends_with("-level")) {
+                        if (number < 0.0F || number > 1.0F) {
+                            throw std::invalid_argument(
+                                "Mono Guitar Synth FM operator level must be within 0..1");
+                        }
+                        parameters.fm_operator_levels[op] = number;
+                    } else if (setting.ends_with("-feedback")) {
+                        if (number < 0.0F || number > 0.75F) {
+                            throw std::invalid_argument(
+                                "Mono Guitar Synth FM operator feedback must be within 0..0.75");
+                        }
+                        parameters.fm_operator_feedback[op] = number;
+                    } else {
+                        throw std::invalid_argument(
+                            "Unknown Mono Guitar Synth FM operator setting: " +
+                            std::string(key));
+                    }
+                }
                 else if (setting == "gate-threshold-db") {
                     parameters.gate_threshold_db = number;
                 } else if (setting == "attack-ms") parameters.attack_ms = number;
@@ -7538,7 +7586,9 @@ void print_usage() {
                   " [--pitch-arpeggiator-amplitude-alpha 0..1]"
                   " [--pitch-arpeggiator-pan-shape center|left-to-right|right-to-left|ping-pong]"
                   " [--pitch-arpeggiator-pan-alpha 0..1]"
-                  " [--mono-guitar-synth] [--mono-guitar-synth-waveform sine|triangle|sawtooth|pulse|square|pwm|organ|fm-keys|fm-bass|fm-bell]"
+                  " [--mono-guitar-synth] [--mono-guitar-synth-waveform sine|triangle|sawtooth|pulse|square|pwm|organ|fm-keys|fm-bass|fm-bell|fm-four-operator]"
+                  " [--mono-guitar-synth-fm-algorithm 1..12] [--mono-guitar-synth-fm-index 0..4]"
+                  " [--mono-guitar-synth-fm-opN-ratio 0.25..8] [--mono-guitar-synth-fm-opN-level 0..1] [--mono-guitar-synth-fm-opN-feedback 0..0.75]"
                   " [--mono-guitar-synth-mix 0..1] [--mono-guitar-synth-level 0..2]"
                   " [--mono-guitar-synth-gate-threshold-db -90..0]"
                   " [--mono-guitar-synth-attack-ms 0..2000] [--mono-guitar-synth-release-ms 0..5000]"

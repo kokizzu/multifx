@@ -2521,6 +2521,30 @@ def check_mono_guitar_synth(executable: Path) -> None:
                 raise AssertionError(f"Invalid or duplicate {waveform} render")
             voices.append(samples)
 
+        fm_four_operator_output = organ_output.with_name("fm-four-operator.wav")
+        fm_four_operator_options = list(organ_result.args)
+        fm_four_operator_options[fm_four_operator_options.index("organ")] = \
+            "fm-four-operator"
+        fm_four_operator_options.extend([
+            "--mono-guitar-synth-fm-algorithm", "12",
+            "--mono-guitar-synth-fm-index", "1.5",
+            "--mono-guitar-synth-fm-op1-ratio", "1",
+            "--mono-guitar-synth-fm-op2-ratio", "2.5",
+            "--mono-guitar-synth-fm-op3-level", "0.6",
+            "--mono-guitar-synth-fm-op4-feedback", "0.4",
+        ])
+        fm_four_operator_options[3] = str(fm_four_operator_output)
+        fm_four_operator_result = subprocess.run(
+            fm_four_operator_options, capture_output=True, text=True, check=True)
+        if "processors=1" not in fm_four_operator_result.stdout:
+            raise AssertionError("Four-operator FM did not enable one processor")
+        fm_four_operator_samples = struct.unpack(
+            f"<{frame_count}f", fm_four_operator_output.read_bytes()[44:])
+        if not all(map(math.isfinite, fm_four_operator_samples)) or \
+                max(map(abs, fm_four_operator_samples)) < 0.01 or \
+                fm_four_operator_samples in voices:
+            raise AssertionError("Invalid or duplicate four-operator FM render")
+
         arpeggiated = subprocess.run(
             [str(executable), "render", str(source), str(arpeggiated_output),
              "--mono-guitar-synth", "--mono-guitar-synth-waveform", "sine",

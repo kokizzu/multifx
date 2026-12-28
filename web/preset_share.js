@@ -45,6 +45,25 @@ const MONO_GUITAR_SYNTH_V2_PARAMETER_SCHEMA = Object.freeze({
     ...MONO_GUITAR_SYNTH_PARAMETER_SCHEMA.waveform.choices, "organ", "fm-keys", "fm-bass", "fm-bell",
   ] },
 });
+const MONO_GUITAR_SYNTH_V3_PARAMETER_SCHEMA = Object.freeze({
+  ...MONO_GUITAR_SYNTH_V2_PARAMETER_SCHEMA,
+  waveform: { type: "choice", choices: [
+    ...MONO_GUITAR_SYNTH_V2_PARAMETER_SCHEMA.waveform.choices,
+    "fm-four-operator",
+  ] },
+  fm_algorithm: { type: "choice", choices: Array.from(
+    { length: 12 }, (_, index) => `routing-${index + 1}`,
+  ) },
+  fm_index: { type: "number", minimum: 0, maximum: 4 },
+  ...Object.fromEntries(Array.from({ length: 4 }, (_, index) => {
+    const operator = index + 1;
+    return [
+      [`fm_op${operator}_ratio`, { type: "number", minimum: 0.25, maximum: 8 }],
+      [`fm_op${operator}_level`, { type: "number", minimum: 0, maximum: 1 }],
+      [`fm_op${operator}_feedback`, { type: "number", minimum: 0, maximum: 0.75 }],
+    ];
+  }).flat()),
+});
 const BASS_ATTACK_SOFTENER_PARAMETER_SCHEMA = Object.freeze({
   sensitivity: { type: "number", minimum: 0.25, maximum: 4 },
   softening: { type: "number", minimum: 0, maximum: 1 },
@@ -65,15 +84,17 @@ const PICK_BURST_PARAMETER_SCHEMA = Object.freeze({
 function validateMonoGuitarSynthParameters(
   parameters, label, partial = false, stageVersion = 1,
 ) {
-  if (stageVersion !== 1 && stageVersion !== 2) {
+  if (stageVersion !== 1 && stageVersion !== 2 && stageVersion !== 3) {
     throw new Error(`${label} has an unsupported Mono Guitar Synth version.`);
   }
-  const schemas = stageVersion === 2
-    ? MONO_GUITAR_SYNTH_V2_PARAMETER_SCHEMA
-    : MONO_GUITAR_SYNTH_PARAMETER_SCHEMA;
+  const schemas = stageVersion === 3
+    ? MONO_GUITAR_SYNTH_V3_PARAMETER_SCHEMA
+    : stageVersion === 2
+      ? MONO_GUITAR_SYNTH_V2_PARAMETER_SCHEMA
+      : MONO_GUITAR_SYNTH_PARAMETER_SCHEMA;
   if (!Array.isArray(parameters) ||
-      (!partial && parameters.length !== 30)) {
-    throw new Error(`${label} Mono Guitar Synth v${stageVersion} requires all 30 controls.`);
+      (!partial && parameters.length !== Object.keys(schemas).length)) {
+    throw new Error(`${label} Mono Guitar Synth v${stageVersion} requires all ${Object.keys(schemas).length} controls.`);
   }
   requireParameterList(parameters, label, true);
   for (const parameter of parameters) {
@@ -559,8 +580,9 @@ function validatePresetShape(preset) {
        (stage.effect_version === 2 && preset.schema_version >= 11));
     const validMonoGuitarSynthVersion =
       stage.effect_id === "mono-guitar-synth" &&
-      (stage.effect_version === 1 || stage.effect_version === 2) &&
-      preset.schema_version >= 11;
+      (((stage.effect_version === 1 || stage.effect_version === 2) &&
+        preset.schema_version >= 11) ||
+       (stage.effect_version === 3 && preset.schema_version >= 13));
     const validBassAttackSoftenerVersion =
       stage.effect_id === "bass-attack-softener" &&
       stage.effect_version === 1 && preset.schema_version >= 11;

@@ -547,6 +547,7 @@ bool parse_wasapi_live_host_options(
     bool has_active_band = false;
     bool arpeggiator_option_seen = false;
     bool synth_waveform_option_seen = false;
+    bool synth_fm_option_seen = false;
     bool guitar_eq_option_seen = false;
     bool shelf_tilt_option_seen = false;
     bool shelf_tilt_frequency_seen = false;
@@ -4047,12 +4048,85 @@ bool parse_wasapi_live_host_options(
                 parsed.mono_guitar_synth.waveform = Waveform::FmBass;
             } else if (waveform == "fm-bell") {
                 parsed.mono_guitar_synth.waveform = Waveform::FmBell;
+            } else if (waveform == "fm-four-operator") {
+                parsed.mono_guitar_synth.waveform = Waveform::FmFourOperator;
             } else {
                 error = "--mono-guitar-synth-waveform must be sine, triangle, "
-                        "saw, pulse, square, pwm, organ, fm-keys, fm-bass, or fm-bell";
+                        "saw, pulse, square, pwm, organ, fm-keys, fm-bass, fm-bell, or fm-four-operator";
                 return false;
             }
             synth_waveform_option_seen = true;
+            continue;
+        }
+        if (option == "--mono-guitar-synth-fm-algorithm") {
+            unsigned algorithm = 0U;
+            if (argument >= arguments.size() ||
+                !parse_unsigned(arguments[argument++], algorithm) ||
+                algorithm < 1U || algorithm > 12U) {
+                error = "--mono-guitar-synth-fm-algorithm must be within 1..12";
+                return false;
+            }
+            parsed.mono_guitar_synth.fm_algorithm =
+                static_cast<std::uint8_t>(algorithm - 1U);
+            synth_fm_option_seen = true;
+            continue;
+        }
+        if (option == "--mono-guitar-synth-fm-index" ||
+            option == "--mono-guitar-synth-fm-op1-ratio" ||
+            option == "--mono-guitar-synth-fm-op2-ratio" ||
+            option == "--mono-guitar-synth-fm-op3-ratio" ||
+            option == "--mono-guitar-synth-fm-op4-ratio" ||
+            option == "--mono-guitar-synth-fm-op1-level" ||
+            option == "--mono-guitar-synth-fm-op2-level" ||
+            option == "--mono-guitar-synth-fm-op3-level" ||
+            option == "--mono-guitar-synth-fm-op4-level" ||
+            option == "--mono-guitar-synth-fm-op1-feedback" ||
+            option == "--mono-guitar-synth-fm-op2-feedback" ||
+            option == "--mono-guitar-synth-fm-op3-feedback" ||
+            option == "--mono-guitar-synth-fm-op4-feedback") {
+            float value = 0.0F;
+            if (argument >= arguments.size() ||
+                !parse_float(arguments[argument++], value)) {
+                error = std::string(option) + " requires a finite numeric value";
+                return false;
+            }
+            if (option == "--mono-guitar-synth-fm-index") {
+                if (value < 0.0F || value > 4.0F) {
+                    error = "--mono-guitar-synth-fm-index must be within 0..4";
+                    return false;
+                }
+                parsed.mono_guitar_synth.fm_index = value;
+            } else {
+                std::size_t operator_index = 0U;
+                const std::array<std::string_view, 4U> suffixes{
+                    "op1-", "op2-", "op3-", "op4-"};
+                for (std::size_t index = 0U; index < suffixes.size(); ++index) {
+                    if (option.find(suffixes[index]) != std::string_view::npos) {
+                        operator_index = index;
+                        break;
+                    }
+                }
+                if (option.ends_with("-ratio")) {
+                    if (value < 0.25F || value > 8.0F) {
+                        error = std::string(option) + " must be within 0.25..8";
+                        return false;
+                    }
+                    parsed.mono_guitar_synth.fm_operator_ratios[operator_index] = value;
+                } else if (option.ends_with("-level")) {
+                    if (value < 0.0F || value > 1.0F) {
+                        error = std::string(option) + " must be within 0..1";
+                        return false;
+                    }
+                    parsed.mono_guitar_synth.fm_operator_levels[operator_index] = value;
+                } else {
+                    if (value < 0.0F || value > 0.75F) {
+                        error = std::string(option) + " must be within 0..0.75";
+                        return false;
+                    }
+                    parsed.mono_guitar_synth.fm_operator_feedback[operator_index] = value;
+                }
+            }
+            synth_fm_option_seen = true;
             continue;
         }
         if (option == "--mono-guitar-synth-arpeggiator") {
@@ -4691,6 +4765,11 @@ bool parse_wasapi_live_host_options(
         parsed.selected_effect != WasapiLiveEffectId::mono_guitar_synth) {
         error = "--mono-guitar-synth-waveform requires "
                 "--effect mono-guitar-synth";
+        return false;
+    }
+    if (synth_fm_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::mono_guitar_synth) {
+        error = "Mono Guitar Synth FM options require --effect mono-guitar-synth";
         return false;
     }
     if (grunt_boost_option_seen &&

@@ -46,6 +46,30 @@ inline Stage mono_guitar_synth_stage() {
     return synth;
 }
 
+inline Stage mono_guitar_synth_v3_stage() {
+    Stage synth = mono_guitar_synth_stage();
+    synth.effect_version = 3U;
+    synth.parameters.front().value = std::string("fm-four-operator");
+    synth.parameters.insert(synth.parameters.end(), {
+        Parameter{"fm_algorithm", ParameterType::choice,
+                  std::string("routing-1")},
+        Parameter{"fm_index", ParameterType::number, 1.0},
+        Parameter{"fm_op1_ratio", ParameterType::number, 1.0},
+        Parameter{"fm_op2_ratio", ParameterType::number, 2.0},
+        Parameter{"fm_op3_ratio", ParameterType::number, 3.0},
+        Parameter{"fm_op4_ratio", ParameterType::number, 4.0},
+        Parameter{"fm_op1_level", ParameterType::number, 1.0},
+        Parameter{"fm_op2_level", ParameterType::number, 0.75},
+        Parameter{"fm_op3_level", ParameterType::number, 0.5},
+        Parameter{"fm_op4_level", ParameterType::number, 0.25},
+        Parameter{"fm_op1_feedback", ParameterType::number, 0.0},
+        Parameter{"fm_op2_feedback", ParameterType::number, 0.0},
+        Parameter{"fm_op3_feedback", ParameterType::number, 0.0},
+        Parameter{"fm_op4_feedback", ParameterType::number, 0.0},
+    });
+    return synth;
+}
+
 inline Stage bass_attack_softener_stage() {
     Stage result;
     result.id = "stage.bass-softener";
