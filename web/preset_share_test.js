@@ -427,6 +427,21 @@ threeBandFirScene.parameters.push({
   id: "custom_cabinet_ir_enabled", type: "boolean", value: true,
 });
 
+function delayRig() {
+  const rig = clone(presetV12);
+  const filtered = {
+    id: "stage.filtered", effect_id: "filtered-delay", effect_version: 1, enabled: true,
+    parameters: Object.entries({ time_ms: 417, feedback: 0.42, mix: 0.35, low_cut_hz: 240,
+      high_cut_hz: 4500, time_mode: 1, tempo_bpm: 120, division: 13,
+    }).map(([id, value]) => ({ id, type: "number", value })),
+  };
+  rig.stages = [filtered];
+  rig.scenes[0].overrides = [
+    { stage_id: filtered.id, enabled: true, parameters: [{ id: "high_cut_hz", type: "number", value: 3200 }] },
+  ];
+  return rig;
+}
+
 function dynamicsRig() {
   const rig = clone(presetV12);
   const gate = {
@@ -668,10 +683,11 @@ function instrumentShare() {
 
 async function run() {
   const mode = location.search;
-  if (mode === "?export" || mode === "?export-dynamics" || mode === "?import") {
+  if (mode === "?export" || mode === "?export-dynamics" || mode === "?export-delays" || mode === "?import") {
     try {
       const text = mode === "?export" ? instrumentShare()
         : mode === "?export-dynamics" ? buildPortablePresetShare(dynamicsRig()).text
+        : mode === "?export-delays" ? buildPortablePresetShare(delayRig()).text
         : decodeURIComponent(location.hash.slice(1));
       result.textContent = mode === "?import" ? JSON.stringify(parsePortablePresetShare(text)) : text;
       result.dataset.status = "passed";
@@ -682,6 +698,10 @@ async function run() {
     return;
   }
   try {
+    const delays = parsePortablePresetShare(buildPortablePresetShare(delayRig()).text);
+    assert(delays.stages[0].parameters.find(p => p.id === "time_ms").value === 417 &&
+      delays.stages[0].parameters.find(p => p.id === "division").value === 13 &&
+      delays.scenes[0].overrides[0].parameters[0].value === 3200, "Lost filtered delay timing or scene");
     const dynamics = dynamicsRig();
     const gateShare = parsePortablePresetShare(buildPortablePresetShare(dynamics).text);
     assert(gateShare.stages[0].effect_id === "low-pass" &&

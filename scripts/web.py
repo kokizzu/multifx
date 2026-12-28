@@ -2496,7 +2496,7 @@ def scene_share_browser_test() -> None:
 
 def check_linux_share(chrome: str, directory: Path, url: str) -> None:
     # Each import needs a fresh Chrome profile and DevToolsActivePort.
-    for mode in ("export", "export-dynamics"):
+    for mode in ("export", "export-dynamics", "export-delays"):
         check_share_fixture(chrome, directory / mode, url, mode)
 
 
@@ -2528,6 +2528,9 @@ def check_share_fixture(chrome: str, directory: Path, url: str, mode: str) -> No
             controls[key] = struct.unpack("f", struct.pack("f", controls[key]))[0]
     if restored != expected:
         raise AssertionError("Browser/native round trip changed the instrument rig")
+    if mode == "export-delays":
+        print("Browser → Linux → browser passed: Filtered Delay and scene")
+        return
     if mode == "export-dynamics":
         print("Browser → Linux → browser passed: Low-pass, High-pass, Noise Gate, boost, pedal wah, bass EQ, five-band EQ, notch, Bit Crusher, Harmonic Resonator, Auto Swell, Rotary Speaker, Ring Modulator, Rhythmic Slicer, Step Filter, Reverse Delay, Ducking Delay, Modulated Delay and scene")
         return

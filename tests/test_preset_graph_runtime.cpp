@@ -442,6 +442,23 @@ void test_drive_presets() {
         number("cutoff_hz", 317), tabletfx::HighPassFilter(48000, 2, 317));
     check_drive_preset(stage("stage.drive", "low-pass", false, {number("cutoff_hz", 12000)}),
         number("cutoff_hz", 1357), tabletfx::LowPassFilter(48000, 2, 1357));
+    auto filtered = stage("stage.drive", "filtered-delay", false, {
+        number("time_ms", 5), number("feedback", 0.42), number("mix", 0.35),
+        number("low_cut_hz", 240), number("high_cut_hz", 4500), number("time_mode", 0),
+        number("tempo_bpm", 300), number("division", 13)});
+    for (unsigned mode : {0U, 1U}) {
+        check_drive_preset(filtered, number("time_mode", mode),
+            tabletfx::FilteredDelay(48000, 2, 2000, {5, 0.42F, 0.35F, 240, 4500,
+                static_cast<tabletfx::DelayTimeMode>(mode), 300, tabletfx::DelayDivision::sixty_fourth}));
+    }
+    {
+        PresetGraphRuntime low_rate;
+        std::string reason;
+        filtered.enabled = true;
+        require(low_rate.configure(8000, 2, 128, reason) &&
+                !low_rate.load_initial(document("preset.filtered", {filtered}), {}, reason) &&
+                reason.find("Filtered Delay high cut") != std::string::npos, "Reject out-of-band repeat filter");
+    }
     const auto modulated = stage("stage.drive", "modulated-delay", false, {
         number("time_ms", 10), number("feedback", 0.38), number("mix", 0.54),
         number("rate_hz", 1.25), number("depth_ms", 14), number("waveform", 0),

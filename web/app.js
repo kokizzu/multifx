@@ -14810,6 +14810,13 @@ function commitBrowserPresetState(state) {
     });
     update(false);
   }
+  if (numeric.filteredDelay) {
+    [filteredDelayTime, filteredDelayFeedback, filteredDelayMix, filteredDelayLowCut, filteredDelayHighCut,
+      filteredDelayTimeMode, filteredDelayTempoBpm, filteredDelayDivision].forEach((control, i) => {
+      control.value = String(numeric.filteredDelay[i] * (i === 1 || i === 2 ? 100 : 1));
+    });
+    updateFilteredDelay(false);
+  }
   if (numeric.modulatedDelay) restoreModulatedDelay(numeric.modulatedDelay);
   if (numeric.duckingDelay) restoreDuckingDelay(numeric.duckingDelay);
   if (numeric.reverseDelay) restoreReverseDelay(numeric.reverseDelay);
@@ -32098,7 +32105,7 @@ function updateFilteredDelay(event) {
   duration.textContent = requested > 2000 ? "2000 ms (limited)" : Number(requested.toFixed(2)) + " ms";
   const changed = values.some((value, index) => value !== DEFAULT_PARAMETERS.filteredDelay[index]);
   DEFAULT_PARAMETERS.filteredDelay = values;
-  if (workletNode && (changed || !event)) workletNode.port.postMessage({ type: "filtered-delay", value: values });
+  if (event !== false && workletNode && (changed || !event)) workletNode.port.postMessage({ type: "filtered-delay", value: values });
 }
 
 const sweepEditorControls = document.querySelectorAll("#sweep-editor input, #sweep-editor select");
@@ -93048,7 +93055,44 @@ async function runFilteredRigReview() {
     if (fields.length !== 6 || DEFAULT_PARAMETERS.filteredDelay.join() !== "417,0.42,0.35,240,4500,1,20,0") {
       throw new Error("Lost repeat settings.");
     }
-    if (params.has("free")) choose(filteredDelayTimeMode, "0");
+    if (live) {
+      enter(filteredDelayTempoBpm, "120");
+      choose(filteredDelayDivision, "13");
+      rigSave.open = true;
+      const ids = updateRigSave();
+      rigSave.open = false;
+      if (ids.join() !== "41") throw new Error("Filtered Delay missing from Save rig");
+      const preset = captureRigPreset("Filtered repeats", ids);
+      choose(filteredDelayTimeMode, "0");
+      enter(filteredDelayTime, "180");
+      page("repeats");
+      enter(filteredDelayLowCut, "80");
+      enter(filteredDelayHighCut, "9000");
+      enter(filteredDelayFeedback, "0");
+      const dry = waitForWorkletState("filtered-edit", 0);
+      enter(filteredDelayMix, "0");
+      await waitForCapture(review.counts, (await dry).offset + 8192);
+      stageBrowserPresetDocument(preset, "", true);
+      const result = await applyBrowserPresetSelection();
+      const start = result?.captureSampleCount;
+      if (!result?.accepted || !Number.isInteger(start) || start < 2048 || start % 256 ||
+          DEFAULT_PARAMETERS.filteredDelay.join() !== "417,0.42,0.35,240,4500,1,120,13" ||
+          field(filteredDelayLowCut).value !== "240" || field(filteredDelayHighCut).value !== "4500" ||
+          !field(filteredDelayTime).disabled || field(filteredDelayTime).value !== "417" ||
+          field(filteredDelayTempoBpm).disabled || duration.hidden || duration.textContent !== "31.25 ms")
+        throw new Error("Filtered repeat settings lost on recall");
+      await checkFilterRecallAudio(review, start);
+      await waitForCapture(review.counts, start + 32768);
+      await waitForCapture(review.inputCounts, start + 32768);
+      metrics.wetRms = [0, 1].map(channel => {
+        let energy = 0;
+        for (let i = start + 16384 + channel; i < start + 32768; i += 2)
+          energy += (review.samples[i] - 0.65 * review.dry[i]) ** 2;
+        return Math.sqrt(energy / 8192);
+      });
+      if (!metrics.wetRms.every(v => Number.isFinite(v) && v > 1e-5)) throw new Error("Missing filtered repeats");
+      metrics.bypass = await checkRigLiveBypass(review, 41);
+    } else if (params.has("free")) choose(filteredDelayTimeMode, "0");
     if (params.has("short")) {
       enter(filteredDelayTempoBpm, "120");
       choose(filteredDelayDivision, "13");
@@ -93058,7 +93102,7 @@ async function runFilteredRigReview() {
         fields.some(input => !input || (input.offsetWidth && (input.disabled || input.offsetHeight < 44)))) {
       throw new Error("Filtered Delay layout failed.");
     }
-    await finishRigAudioReview(review, applied, expected, 41, fields);
+    await finishRigAudioReview(review, applied, expected, 41, fields, true);
     if (live) testResult.textContent = JSON.stringify({ expected, offset: (await applied).offset, metrics });
   } catch (error) {
     testResult.dataset.status = "failed";

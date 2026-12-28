@@ -1414,6 +1414,25 @@ struct PresetGraphRuntime::Impl final {
                     !parameter_value(stage, "level_db", 0, -24, 12, am.level_db, error))
                     return nullptr;
                 effect = std::make_unique<effects::AmRingMod>(sample_rate_hz, channels, am);
+            } else if (stage.effect_id == "filtered-delay") {
+                FilteredDelayParameters p;
+                float time_mode, division;
+                if (!parameter_value(stage, "time_ms", 350, 1, 2000, p.time_ms, error) ||
+                    !parameter_value(stage, "feedback", 0.25, 0, 0.95, p.feedback, error) ||
+                    !parameter_value(stage, "mix", 0.25, 0, 1, p.mix, error) ||
+                    !parameter_value(stage, "low_cut_hz", 120, 20, 1000, p.low_cut_hz, error) ||
+                    !parameter_value(stage, "high_cut_hz", 6000, 2000, 20000, p.high_cut_hz, error) ||
+                    !parameter_value(stage, "time_mode", 0, 0, 1, time_mode, error) ||
+                    !parameter_value(stage, "tempo_bpm", 120, 20, 300, p.tempo_bpm, error) ||
+                    !parameter_value(stage, "division", 4, 0, 13, division, error))
+                    return nullptr;
+                if (p.high_cut_hz > sample_rate_hz * 0.45F) {
+                    error = "Filtered Delay high cut exceeds the supported range at this sample rate";
+                    return nullptr;
+                }
+                p.time_mode = static_cast<DelayTimeMode>(static_cast<unsigned>(time_mode));
+                p.division = static_cast<DelayDivision>(static_cast<unsigned>(division));
+                effect = std::make_unique<FilteredDelay>(sample_rate_hz, channels, 2000.0F, p);
             } else if (stage.effect_id == "modulated-delay") {
                 ModulatedDelayParameters p;
                 float waveform;

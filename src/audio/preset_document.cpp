@@ -1237,6 +1237,7 @@ bool is_numeric_stage(std::string_view id) {
            id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive" ||
            id == "three-band-parametric-eq" || id == "am-ring-mod" ||
            id == "auto-swell" ||
+           id == "filtered-delay" ||
            id == "modulated-delay" ||
            id == "ducking-delay" ||
            id == "reverse-delay" ||
@@ -1278,6 +1279,19 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
         }
         return false;
     };
+    if (id == "filtered-delay") {
+        if (count != 8U ||
+            !control("time_ms", 1, 2000, 1) ||
+            !control("feedback", 0, 0.95, 0.01) ||
+            !control("mix", 0, 1, 0.01) ||
+            !control("low_cut_hz", 20, 1000, 1) ||
+            !control("high_cut_hz", 2000, 20000, 10) ||
+            !control("time_mode", 0, 1, 1) ||
+            !control("tempo_bpm", 20, 300, 1) ||
+            !control("division", 0, 13, 1))
+            return fail(error, "invalid filtered delay controls");
+        return true;
+    }
     if (id == "modulated-delay") {
         if (count != 8U ||
             !control("time_ms", 1, 2000, 1) ||

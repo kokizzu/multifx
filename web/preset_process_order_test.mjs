@@ -6,6 +6,18 @@ import {
   canApplyPresetProcessOrder,
 } from "./preset_process_order.mjs";
 
+test("Filtered Delay retains free time alongside sync and validates repeat filters", () => {
+  const id = "filtered-delay";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 41);
+  const defaults = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS[id]).map(([k, v]) => [k, v.defaultValue]));
+  assert.deepEqual(Object.values(defaults), [350, 0.25, 0.25, 120, 6000, 0, 120, 4]);
+  for (let division = 0; division <= 13; division++)
+    assert.ok(validNumericStage(id, { ...defaults, time_ms: 417, time_mode: 1, division }));
+  for (const edit of [{ time_ms: 0 }, { feedback: 0.96 }, { low_cut_hz: 19 }, { high_cut_hz: 1990 },
+      { high_cut_hz: 4501 }, { time_mode: 0.5 }, { tempo_bpm: 301 }, { division: 14 }])
+    assert.ok(!validNumericStage(id, { ...defaults, ...edit }));
+});
+
 test("Modulated Delay preserves requested depth and inactive trigger settings", () => {
   const id = "modulated-delay";
   assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 40);
