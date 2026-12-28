@@ -16537,6 +16537,7 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="145"]') ? "#bpp-editor" :
     row?.querySelector('input[data-effect="146"]') ? "#csh-editor" :
     row?.querySelector('input[data-effect="147"]') ? "#pbd-editor" :
+    row?.querySelector('input[data-effect="148"]') ? "#fbk-editor" :
     row?.querySelector('input[data-effect="121"]') ? "#prm-editor" :
     row?.querySelector('input[data-effect="110"]') ? "#heel-editor" :
     row?.querySelector('input[data-effect="103"]') ? "#eq5-editor" :
@@ -17024,6 +17025,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 144) showSlicerPage(document.querySelector("#rrv-editor .editor-pages button"));
   if (effectIndex === 145) showSlicerPage(document.querySelector("#bpp-editor .editor-pages button"));
   if (effectIndex === 146) showSlicerPage(document.querySelector("#csh-editor .editor-pages button"));
+  if (effectIndex === 148) showSlicerPage(document.querySelector("#fbk-editor .editor-pages button"));
   if (effectIndex === 131) showSlicerPage(document.querySelector("#tlp-editor .editor-pages button"));
   if (effectIndex === 127) showSlicerPage(document.querySelector("#drm-editor .editor-pages button"));
   if (effectIndex === 100) showSlicerPage(document.querySelector("#cir-editor .editor-pages button"));
@@ -27773,6 +27775,12 @@ function updateFeedbacker() {
     "Two octaves + third", "Two octaves + fifth", "Two octaves + seventh",
     "Mid to low", "High to low", "Random onset", "Random trigger",
   ];
+  const dry = feedbackerControls[5];
+  dry.disabled = values[4] !== 0;
+  dry.parentElement.hidden = dry.disabled;
+  const dryState = [Math.round(values[5] * 100) + "% dry", "Dry muted while active",
+    "Dry muted even in bypass"][values[4]];
+  document.querySelector("#fbk-status").textContent = typeNames[values[0]] + " · " + dryState;
   feedbackerControls[0].parentElement.querySelector("output").value =
     typeNames[values[0]] || "Unison";
   feedbackerControls[1].parentElement.querySelector("output").value =
@@ -27799,8 +27807,7 @@ function updateFeedbacker() {
 }
 
 for (const control of feedbackerControls) {
-  control.addEventListener("input", updateFeedbacker);
-  control.addEventListener("change", updateFeedbacker);
+  control.addEventListener(control.type === "range" ? "input" : "change", updateFeedbacker);
 }
 feedbackerRetrigger.addEventListener("click", () => {
   workletNode?.port.postMessage({ type: "feedbacker-retrigger" });
@@ -87298,6 +87305,76 @@ async function runPbdRigReview() {
   }
 }
 
+async function runFbkRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const c = feedbackerControls;
+    const box = effectsList.querySelector('[data-category="dynamics"] input[data-effect="148"]');
+    if (!box || box.checked || DEFAULT_PARAMETERS.feedbacker.join() !== "1,0.18,35,750,0,0.85,-54,-32,12,0")
+      throw new Error("Feedbacker defaults");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="148"]').click();
+    if (!rigEditor.contains(c[0]) || document.activeElement !== c[0])
+      throw new Error("Missing inline Feedbacker");
+    const review = await startIsolatedRigReview(box);
+    const { live, field, enter, params } = review;
+    const fields = Object.values(c).filter(control => control.type === "range").map(field);
+    const page = name => {
+      const id = "fbk-" + name;
+      rigEditor.querySelector('[aria-controls="' + id + '"]').click();
+      const panel = document.getElementById(id);
+      if (panel.hidden || rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+          [...panel.querySelectorAll("input, select, button")].some(input => !input.closest("[hidden]") && input.offsetHeight < 44))
+        throw new Error("Feedbacker layout " + name);
+    };
+    const choose = (index, value) => {
+      c[index].value = String(value);
+      c[index].dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const status = document.querySelector("#fbk-status");
+    page("voice");
+    if (field(c[1]).value !== "18" || !rigEditor.contains(feedbackerRetrigger))
+      throw new Error("Feedbacker gain or retrigger");
+    choose(0, 11);
+    page("shape"); enter(c[2], "20"); enter(c[3], "900");
+    page("track"); enter(c[6], "-72"); enter(c[7], "-50"); enter(c[8], "36");
+    page("dry");
+    if (field(c[5]).value !== "85") throw new Error("Dry percent");
+    enter(c[5], "70");
+    choose(4, 2);
+    if (field(c[5]).offsetWidth || !status.textContent.includes("muted even in bypass"))
+      throw new Error("Always warning");
+    choose(4, 1);
+    if (field(c[5]).offsetWidth || !status.textContent.includes("muted while active"))
+      throw new Error("Dry Kill On");
+    choose(4, 0);
+    if (!field(c[5]).offsetWidth || field(c[5]).value !== "70") throw new Error("Dry level lost");
+    choose(9, 1);
+    page("voice");
+    const applied = live ? waitForWorkletState("fbk-edit", 0.4) : null;
+    enter(c[1], "40");
+    const expected = "11,0.4,20,900,0,0.7,-72,-50,36,1";
+    if (DEFAULT_PARAMETERS.feedbacker.join() !== expected) throw new Error("Feedbacker mapping");
+    const triggered = live ? waitForWorkletState("fbk-trigger", null) : null;
+    feedbackerRetrigger.click();
+    const metrics = {};
+    if (live && (await triggered).offset < (await applied).offset) throw new Error("Retrigger order");
+    await checkRigRepeats(review, applied, metrics, 148, expected);
+    if (live) Object.assign(metrics, { bytes: effectMemory[148], tail: await checkRigLiveBypass(review, 148, true) });
+    else if (params.has("always")) { page("dry"); choose(4, 2); }
+    else if (params.has("track")) page("track");
+    else if (params.has("shape")) page("shape");
+    else if (params.has("dry")) page("dry");
+    else if (params.has("long")) choose(0, 7);
+    await finishRigAudioReview(review, applied, expected, 148, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -93181,6 +93258,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-fbk") {
+  void runFbkRigReview();
 } else if (selftestMode === "rig-pbd") {
   void runPbdRigReview();
 } else if (selftestMode === "rig-csh") {

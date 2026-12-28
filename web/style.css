@@ -641,9 +641,12 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 #tlp-editor .tlp-transport [data-glooper-command="finish"] { grid-column: span 2; }
 #tlp-editor .tlp-transport [data-glooper-command="clear"] { color: #ffce94; }
 #tlp-editor > .gain-controls { margin-top: 12px; }
-#tlp-editor output[aria-live], #ldr-status, #pbd-status, #csh-status, #bpp-status, #rrv-status, #elv-status, #pbx-status, #acs-status, #tes-status, #ccx-status, #cex-status, #dbl-status, #hsp-status, #nlr-status, #rat-status, #tsf-status, #flr-status, #prime-drum-machine-status, #euc-status, #ess-status, #prm-status, #c3d-status { color: #87e6ce; font-weight: 700; margin: 12px 0; }
-#tlp-editor output[aria-live], #ldr-status, #pbd-status, #csh-status, #bpp-status, #rrv-status, #elv-status, #pbx-status, #acs-status, #tes-status, #ccx-status, #cex-status, #dbl-status, #hsp-status, #nlr-status, #rat-status, #tsf-status, #flr-status, #prime-drum-machine-status, #euc-status, #ess-status, #prm-status { text-wrap: balance; }
-#pbd-editor summary, #csh-editor summary, #bpp-editor summary, #rrv-editor summary, #elv-editor summary, #pbx-editor summary, #acs-editor summary, #tes-editor summary, #ccx-editor summary, #cex-editor summary, #dbl-editor summary, #hsp-editor summary, #nlr-editor summary, #rat-editor summary, #tsf-editor summary, #flr-editor summary, #prm-editor summary, #c3d-editor summary { min-height: 44px; cursor: pointer; }
+#tlp-editor output[aria-live], #ldr-status, #fbk-status, #pbd-status, #csh-status, #bpp-status, #rrv-status, #elv-status, #pbx-status, #acs-status, #tes-status, #ccx-status, #cex-status, #dbl-status, #hsp-status, #nlr-status, #rat-status, #tsf-status, #flr-status, #prime-drum-machine-status, #euc-status, #ess-status, #prm-status, #c3d-status { color: #87e6ce; font-weight: 700; margin: 12px 0; }
+#tlp-editor output[aria-live], #ldr-status, #fbk-status, #pbd-status, #csh-status, #bpp-status, #rrv-status, #elv-status, #pbx-status, #acs-status, #tes-status, #ccx-status, #cex-status, #dbl-status, #hsp-status, #nlr-status, #rat-status, #tsf-status, #flr-status, #prime-drum-machine-status, #euc-status, #ess-status, #prm-status { text-wrap: balance; }
+#fbk-editor summary, #pbd-editor summary, #csh-editor summary, #bpp-editor summary, #rrv-editor summary, #elv-editor summary, #pbx-editor summary, #acs-editor summary, #tes-editor summary, #ccx-editor summary, #cex-editor summary, #dbl-editor summary, #hsp-editor summary, #nlr-editor summary, #rat-editor summary, #tsf-editor summary, #flr-editor summary, #prm-editor summary, #c3d-editor summary { min-height: 44px; cursor: pointer; }
+#fbk-editor label[hidden], #fbk-editor label:has(select) output { display: none; }
+#feedbacker-retrigger { min-height: 44px; grid-column: 1 / -1; }
+#rig-editor:has(#fbk-editor) { scroll-margin-top: 64px; }
 #pbd-editor output[hidden] { display: none; }
 #rig-editor:has(#pbd-editor) { scroll-margin-top: 64px; }
 #csh-editor :is(#csh-map1, #csh-map2):not([hidden]) {
@@ -661,10 +664,10 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
   #csh-editor :is(#csh-map1, #csh-map2):not([hidden]) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }
 #csh-editor label[hidden], #bpp-editor label[hidden] { display: none; }
-#pbd-editor select, #csh-editor select, #bpp-editor select { width: 100%; min-height: 44px; }
-#pbd-editor .mix-control:has(select), #csh-editor .mix-control:has(select), #bpp-editor .mix-control:has(select) { grid-template-columns: minmax(0, 1fr); }
-#csh-editor .editor-pages, #bpp-editor .editor-pages, #rrv-editor .editor-pages, #elv-editor .editor-pages, #pbx-editor .editor-pages, #acs-editor .editor-pages { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
-#csh-editor .hint, #bpp-editor .hint, #rrv-editor .hint, #elv-editor .hint, #pbx-editor .hint, #acs-editor .hint { grid-column: 1 / -1; }
+#fbk-editor select, #pbd-editor select, #csh-editor select, #bpp-editor select { width: 100%; min-height: 44px; }
+#fbk-editor .mix-control:has(select), #pbd-editor .mix-control:has(select), #csh-editor .mix-control:has(select), #bpp-editor .mix-control:has(select) { grid-template-columns: minmax(0, 1fr); }
+#fbk-editor .editor-pages, #csh-editor .editor-pages, #bpp-editor .editor-pages, #rrv-editor .editor-pages, #elv-editor .editor-pages, #pbx-editor .editor-pages, #acs-editor .editor-pages { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+#fbk-editor .hint, #csh-editor .hint, #bpp-editor .hint, #rrv-editor .hint, #elv-editor .hint, #pbx-editor .hint, #acs-editor .hint { grid-column: 1 / -1; }
 #csh-editor label:has(input[type="checkbox"]), #bpp-editor label:has(input[type="checkbox"]), #rrv-editor label:has(input[type="checkbox"]), #elv-editor label:has(input[type="checkbox"]) { display: flex; align-items: center; gap: 8px; min-height: 44px; }
 #csh-editor input[type="checkbox"], #bpp-editor input[type="checkbox"], #rrv-editor input[type="checkbox"], #elv-editor input[type="checkbox"] { width: 24px; height: 24px; flex-shrink: 0; }
 #acs-targets { color: #87e6ce; }
