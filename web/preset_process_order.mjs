@@ -26,6 +26,7 @@ export const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
   "fet-compressor": 24,
   "guitar-graphic-eq": 25,
   "bass-graphic-eq": 26,
+  "sweep-delay": 42,
   "filtered-delay": 41,
   "modulated-delay": 40,
   "ducking-delay": 39,
@@ -67,6 +68,7 @@ export const NUMERIC_KEYS = Object.freeze({
   "treble-booster": "trebleBooster",
   wah: "wah",
   "bass-graphic-eq": "bassGraphicEQ",
+  "sweep-delay": "sweepDelay",
   "filtered-delay": "filteredDelay",
   "modulated-delay": "modulatedDelay",
   "ducking-delay": "duckingDelay",
@@ -97,6 +99,21 @@ export const NUMERIC_KEYS = Object.freeze({
 // Insertion order is the control and WASM setter order.
 const fiveBandShapes = [[0, 1, 3, 5, 6], [0, 1, 5, 6], [0, 5], [0, 2, 5, 7], [0, 2, 4, 5, 7]];
 export const NUMERIC_SCHEMAS = Object.freeze({
+  "sweep-delay": {
+    time_ms: { ...numeric(1, 2000, 350), step: 1 },
+    feedback: { ...numeric(0, 0.95, 0.25), step: 0.01 },
+    mix: { ...numeric(0, 1, 0.25), step: 0.01 },
+    start_hz: { ...numeric(20, 18000, 250), step: 10 },
+    stop_hz: { ...numeric(20, 18000, 6000), step: 10 },
+    resonance_q: { ...numeric(0.5, 12, 1.2), step: 0.1 },
+    rate_hz: { ...numeric(0.05, 10, 0.5), step: 0.01 },
+    waveform: { ...numeric(0, 2, 0), step: 1 },
+    phase_degrees: { ...numeric(0, 360, 90), step: 1 },
+    filter_type: { ...numeric(0, 2, 1), step: 1 },
+    sweep_rate_mode: { ...numeric(0, 1, 0), step: 1 },
+    sweep_tempo_bpm: { ...numeric(20, 300, 120), step: 1 },
+    sweep_tempo_division: { ...numeric(0, 13, 4), step: 1 },
+  },
   "filtered-delay": {
     time_ms: { ...numeric(1, 2000, 350), step: 1 },
     feedback: { ...numeric(0, 0.95, 0.25), step: 0.01 },
@@ -420,7 +437,7 @@ export function validNumericStage(id, values) {
   if (!Object.hasOwn(NUMERIC_SCHEMAS, id) || !values ||
       typeof values !== "object" || Array.isArray(values)) return false;
   const schema = NUMERIC_SCHEMAS[id];
-  if (["phaser", "tremolo", "wah", "filtered-delay", "modulated-delay", "ducking-delay", "reverse-delay", "step-filter", "rhythmic-slicer", "ring-mod", "rotary-speaker", "harmonic-resonator", "bit-crusher", "notch-filter", "five-band-parametric-eq", "bass-graphic-eq", "high-pass", "low-pass", "auto-swell", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor"].includes(id)) {
+  if (["phaser", "tremolo", "wah", "sweep-delay", "filtered-delay", "modulated-delay", "ducking-delay", "reverse-delay", "step-filter", "rhythmic-slicer", "ring-mod", "rotary-speaker", "harmonic-resonator", "bit-crusher", "notch-filter", "five-band-parametric-eq", "bass-graphic-eq", "high-pass", "low-pass", "auto-swell", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor"].includes(id)) {
     for (const [key, spec] of Object.entries(schema)) {
       if (!Number.isFinite(values[key])) return false;
       const ticks = (values[key] - spec.minimum) / spec.step;

@@ -435,9 +435,17 @@ function delayRig() {
       high_cut_hz: 4500, time_mode: 1, tempo_bpm: 120, division: 13,
     }).map(([id, value]) => ({ id, type: "number", value })),
   };
-  rig.stages = [filtered];
+  const sweep = {
+    id: "stage.sweep", effect_id: "sweep-delay", effect_version: 1, enabled: true,
+    parameters: Object.entries({ time_ms: 420, feedback: 0.25, mix: 0.35, start_hz: 4800, stop_hz: 300,
+      resonance_q: 2.5, rate_hz: 1.25, waveform: 1, phase_degrees: 180, filter_type: 2,
+      sweep_rate_mode: 1, sweep_tempo_bpm: 100, sweep_tempo_division: 2,
+    }).map(([id, value]) => ({ id, type: "number", value })),
+  };
+  rig.stages = [filtered, sweep];
   rig.scenes[0].overrides = [
     { stage_id: filtered.id, enabled: true, parameters: [{ id: "high_cut_hz", type: "number", value: 3200 }] },
+    { stage_id: sweep.id, enabled: true, parameters: [{ id: "sweep_rate_mode", type: "number", value: 0 }] },
   ];
   return rig;
 }
@@ -702,6 +710,10 @@ async function run() {
     assert(delays.stages[0].parameters.find(p => p.id === "time_ms").value === 417 &&
       delays.stages[0].parameters.find(p => p.id === "division").value === 13 &&
       delays.scenes[0].overrides[0].parameters[0].value === 3200, "Lost filtered delay timing or scene");
+    assert(delays.stages[1].parameters.find(p => p.id === "start_hz").value === 4800 &&
+      delays.stages[1].parameters.find(p => p.id === "stop_hz").value === 300 &&
+      delays.stages[1].parameters.find(p => p.id === "rate_hz").value === 1.25 &&
+      delays.scenes[0].overrides[1].parameters[0].value === 0, "Lost descending sweep or free rate");
     const dynamics = dynamicsRig();
     const gateShare = parsePortablePresetShare(buildPortablePresetShare(dynamics).text);
     assert(gateShare.stages[0].effect_id === "low-pass" &&

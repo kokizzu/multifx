@@ -1414,6 +1414,32 @@ struct PresetGraphRuntime::Impl final {
                     !parameter_value(stage, "level_db", 0, -24, 12, am.level_db, error))
                     return nullptr;
                 effect = std::make_unique<effects::AmRingMod>(sample_rate_hz, channels, am);
+            } else if (stage.effect_id == "sweep-delay") {
+                SweepDelayParameters p;
+                float waveform, filter_type, sweep_rate_mode, sweep_tempo_division;
+                if (!parameter_value(stage, "time_ms", 350, 1, 2000, p.time_ms, error) ||
+                    !parameter_value(stage, "feedback", 0.25, 0, 0.95, p.feedback, error) ||
+                    !parameter_value(stage, "mix", 0.25, 0, 1, p.mix, error) ||
+                    !parameter_value(stage, "start_hz", 250, 20, 18000, p.start_hz, error) ||
+                    !parameter_value(stage, "stop_hz", 6000, 20, 18000, p.stop_hz, error) ||
+                    !parameter_value(stage, "resonance_q", 1.2, 0.5, 12, p.resonance_q, error) ||
+                    !parameter_value(stage, "rate_hz", 0.5, 0.05, 10, p.rate_hz, error) ||
+                    !parameter_value(stage, "waveform", 0, 0, 2, waveform, error) ||
+                    !parameter_value(stage, "phase_degrees", 90, 0, 360, p.phase_degrees, error) ||
+                    !parameter_value(stage, "filter_type", 1, 0, 2, filter_type, error) ||
+                    !parameter_value(stage, "sweep_rate_mode", 0, 0, 1, sweep_rate_mode, error) ||
+                    !parameter_value(stage, "sweep_tempo_bpm", 120, 20, 300, p.sweep_tempo_bpm, error) ||
+                    !parameter_value(stage, "sweep_tempo_division", 4, 0, 13, sweep_tempo_division, error))
+                    return nullptr;
+                if (std::max(p.start_hz, p.stop_hz) > sample_rate_hz * 0.45F) {
+                    error = "Sweep Delay cutoff exceeds the supported range at this sample rate";
+                    return nullptr;
+                }
+                p.waveform = static_cast<SweepDelayWaveform>(static_cast<unsigned>(waveform));
+                p.filter_type = static_cast<SweepDelayFilterType>(static_cast<unsigned>(filter_type));
+                p.sweep_rate_mode = static_cast<DelayTimeMode>(static_cast<unsigned>(sweep_rate_mode));
+                p.sweep_tempo_division = static_cast<DelayDivision>(static_cast<unsigned>(sweep_tempo_division));
+                effect = std::make_unique<SweepDelay>(sample_rate_hz, channels, 2000.0F, p);
             } else if (stage.effect_id == "filtered-delay") {
                 FilteredDelayParameters p;
                 float time_mode, division;

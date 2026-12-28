@@ -14810,6 +14810,14 @@ function commitBrowserPresetState(state) {
     });
     update(false);
   }
+  if (numeric.sweepDelay) {
+    [sweepDelayTime, sweepDelayFeedback, sweepDelayMix, sweepDelayStart, sweepDelayStop,
+      sweepDelayResonance, sweepDelayRate, sweepDelayWaveform, sweepDelayPhase, sweepDelayFilterType,
+      sweepDelayRateMode, sweepDelayTempoBpm, sweepDelayDivision].forEach((control, i) => {
+      control.value = String(numeric.sweepDelay[i] * (i === 1 || i === 2 ? 100 : 1));
+    });
+    updateSweepDelay(false);
+  }
   if (numeric.filteredDelay) {
     [filteredDelayTime, filteredDelayFeedback, filteredDelayMix, filteredDelayLowCut, filteredDelayHighCut,
       filteredDelayTimeMode, filteredDelayTempoBpm, filteredDelayDivision].forEach((control, i) => {
@@ -32155,7 +32163,7 @@ function updateSweepDelay(event) {
   document.getElementById("sweep-speed").value = Number(hz.toFixed(3)) + " Hz";
   const changed = values.some((value, index) => value !== DEFAULT_PARAMETERS.sweepDelay[index]);
   DEFAULT_PARAMETERS.sweepDelay = values;
-  if (workletNode && (changed || !event)) workletNode.port.postMessage({ type: "sweep-delay", value: values });
+  if (event !== false && workletNode && (changed || !event)) workletNode.port.postMessage({ type: "sweep-delay", value: values });
 }
 
 for (const controls of [studioCompressorControls, opticalCompressorControls,
@@ -92995,14 +93003,52 @@ async function runSweepRigReview() {
     const target = "420,0.25,0.35,4800,300,2.5,1.25,1,180,2,1,100,2";
     if (fields.length !== 9 || DEFAULT_PARAMETERS.sweepDelay.join() !== target) throw new Error("Lost sweep edits.");
     await checkRigRepeats(review, repeats, metrics, 42, target);
-    if (params.has("filter")) page("filter");
+    if (live) {
+      rigSave.open = true;
+      const ids = updateRigSave();
+      rigSave.open = false;
+      if (ids.join() !== "42") throw new Error("Sweep Delay missing from Save rig");
+      const preset = captureRigPreset("Descending highpass", ids);
+      enter(sweepDelayTime, "180");
+      page("filter");
+      choose(sweepDelayFilterType, "0");
+      enter(sweepDelayStart, "250");
+      enter(sweepDelayStop, "6000");
+      page("motion");
+      choose(sweepDelayRateMode, "0");
+      enter(sweepDelayRate, "0.5");
+      page("time");
+      const dry = waitForWorkletState("sweep-edit", 0);
+      enter(sweepDelayMix, "0");
+      await waitForCapture(review.counts, (await dry).offset + 8192);
+      stageBrowserPresetDocument(preset, "", true);
+      const result = await applyBrowserPresetSelection();
+      const start = result?.captureSampleCount;
+      if (!result?.accepted || !Number.isInteger(start) || start < 2048 || start % 256 ||
+          DEFAULT_PARAMETERS.sweepDelay.join() !== target || field(sweepDelayTime).value !== "420" ||
+          field(sweepDelayStart).value !== "4800" || field(sweepDelayStop).value !== "300" ||
+          !field(sweepDelayRate).disabled || field(sweepDelayRate).value !== "1.25" ||
+          field(sweepDelayTempoBpm).disabled || speed.textContent !== "0.833 Hz")
+        throw new Error("Sweep timing or direction lost on recall");
+      await checkFilterRecallAudio(review, start);
+      await waitForCapture(review.counts, start + 72000);
+      await waitForCapture(review.inputCounts, start + 72000);
+      metrics.wetRms = [0, 1].map(channel => {
+        let energy = 0;
+        for (let i = start + 48000 + channel; i < start + 72000; i += 2)
+          energy += (review.samples[i] - 0.65 * review.dry[i]) ** 2;
+        return Math.sqrt(energy / 12000);
+      });
+      if (!metrics.wetRms.every(v => Number.isFinite(v) && v > 1e-5)) throw new Error("Missing swept repeats");
+      metrics.bypass = await checkRigLiveBypass(review, 42);
+    } else if (params.has("filter")) page("filter");
     if (params.has("sync") || params.has("free")) page("motion");
     if (params.has("free")) choose(sweepDelayRateMode, "0");
     if (rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
         fields.some(input => !input || (input.offsetWidth && (input.disabled || input.offsetHeight < 44)))) {
       throw new Error("Sweep layout failed.");
     }
-    await finishRigAudioReview(review, applied, expected, 42, fields);
+    await finishRigAudioReview(review, applied, expected, 42, fields, true);
     if (live) testResult.textContent = JSON.stringify({ expected, offset: (await applied).offset, metrics });
   } catch (error) {
     testResult.dataset.status = "failed";

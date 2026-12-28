@@ -1237,6 +1237,7 @@ bool is_numeric_stage(std::string_view id) {
            id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive" ||
            id == "three-band-parametric-eq" || id == "am-ring-mod" ||
            id == "auto-swell" ||
+           id == "sweep-delay" ||
            id == "filtered-delay" ||
            id == "modulated-delay" ||
            id == "ducking-delay" ||
@@ -1279,6 +1280,24 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
         }
         return false;
     };
+    if (id == "sweep-delay") {
+        if (count != 13U ||
+            !control("time_ms", 1, 2000, 1) ||
+            !control("feedback", 0, 0.95, 0.01) ||
+            !control("mix", 0, 1, 0.01) ||
+            !control("start_hz", 20, 18000, 10) ||
+            !control("stop_hz", 20, 18000, 10) ||
+            !control("resonance_q", 0.5, 12, 0.1) ||
+            !control("rate_hz", 0.05, 10, 0.01) ||
+            !control("waveform", 0, 2, 1) ||
+            !control("phase_degrees", 0, 360, 1) ||
+            !control("filter_type", 0, 2, 1) ||
+            !control("sweep_rate_mode", 0, 1, 1) ||
+            !control("sweep_tempo_bpm", 20, 300, 1) ||
+            !control("sweep_tempo_division", 0, 13, 1))
+            return fail(error, "invalid sweep delay controls");
+        return true;
+    }
     if (id == "filtered-delay") {
         if (count != 8U ||
             !control("time_ms", 1, 2000, 1) ||

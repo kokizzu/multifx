@@ -442,6 +442,26 @@ void test_drive_presets() {
         number("cutoff_hz", 317), tabletfx::HighPassFilter(48000, 2, 317));
     check_drive_preset(stage("stage.drive", "low-pass", false, {number("cutoff_hz", 12000)}),
         number("cutoff_hz", 1357), tabletfx::LowPassFilter(48000, 2, 1357));
+    auto sweep = stage("stage.drive", "sweep-delay", false, {
+        number("time_ms", 5), number("feedback", 0.25), number("mix", 0.35),
+        number("start_hz", 4800), number("stop_hz", 300), number("resonance_q", 2.5),
+        number("rate_hz", 1.25), number("waveform", 1), number("phase_degrees", 180),
+        number("filter_type", 2), number("sweep_rate_mode", 0), number("sweep_tempo_bpm", 300),
+        number("sweep_tempo_division", 13)});
+    for (unsigned mode : {0U, 1U}) {
+        check_drive_preset(sweep, number("sweep_rate_mode", mode),
+            tabletfx::SweepDelay(48000, 2, 2000, {5, 0.25F, 0.35F, 4800, 300, 2.5F, 1.25F,
+                tabletfx::SweepDelayWaveform::triangle, 180, tabletfx::SweepDelayFilterType::highpass,
+                static_cast<tabletfx::DelayTimeMode>(mode), 300, tabletfx::DelayDivision::sixty_fourth}));
+    }
+    {
+        PresetGraphRuntime low_rate;
+        std::string reason;
+        sweep.enabled = true;
+        require(low_rate.configure(8000, 2, 128, reason) &&
+                !low_rate.load_initial(document("preset.sweep", {sweep}), {}, reason) &&
+                reason.find("Sweep Delay cutoff") != std::string::npos, "Reject out-of-band sweep start");
+    }
     auto filtered = stage("stage.drive", "filtered-delay", false, {
         number("time_ms", 5), number("feedback", 0.42), number("mix", 0.35),
         number("low_cut_hz", 240), number("high_cut_hz", 4500), number("time_mode", 0),

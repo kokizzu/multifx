@@ -6,6 +6,18 @@ import {
   canApplyPresetProcessOrder,
 } from "./preset_process_order.mjs";
 
+test("Sweep Delay allows descending motion and retains free rate during sync", () => {
+  const id = "sweep-delay";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 42);
+  const defaults = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS[id]).map(([k, v]) => [k, v.defaultValue]));
+  assert.deepEqual(Object.values(defaults), [350, 0.25, 0.25, 250, 6000, 1.2, 0.5, 0, 90, 1, 0, 120, 4]);
+  assert.ok(validNumericStage(id, { ...defaults, time_ms: 420, start_hz: 4800, stop_hz: 300, rate_hz: 1.25,
+    sweep_rate_mode: 1, sweep_tempo_bpm: 300, sweep_tempo_division: 13 }));
+  for (const edit of [{ time_ms: 0 }, { waveform: 3 }, { start_hz: 4811 }, { stop_hz: 18010 }, { phase_degrees: 361 },
+      { filter_type: 1.5 }, { resonance_q: 2.51 }, { rate_hz: 10.01 }, { sweep_tempo_division: 14 }])
+    assert.ok(!validNumericStage(id, { ...defaults, ...edit }));
+});
+
 test("Filtered Delay retains free time alongside sync and validates repeat filters", () => {
   const id = "filtered-delay";
   assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 41);

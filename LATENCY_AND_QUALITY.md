@@ -4165,6 +4165,10 @@ browser/native comparisons; and `make windows-cross-build` compiled all 87
 MinGW targets. Listening and physical device checks remain manual. No Line 6 or
 Z.Vex algorithm, settings, or sound parity is claimed.
 
+## Sweep Delay preset recall
+
+Chrome at 48 kHz stereo and 128 frames reported 768,292 B and a coarse 0.30% wet average over 376 callbacks (37.5% peak). Earlier isolated Linux p95 was 0.4046% of the callback budget. Dry audio stays immediate. Recall restored a 420 ms echo, 35% mix and a descending high-pass sweep at half notes, 100 BPM. All 40 blocks around recall were finite and nonzero with the same source and worklet. Wet RMS was 0.00144 left and 0.00094 right. Bypass error was zero. Native scenes matched the standalone processor at 1.25 Hz free and 80 Hz synced without callback allocations. The native graph rejects either endpoint above 45% of sample rate.
+
 ## Filtered Delay preset recall
 
 Chrome at 48 kHz stereo and 128 frames reported 768,708 B. The timer could not resolve the dry cost over 192 callbacks. Earlier isolated Linux p95 was 0.1200% of the callback budget. Dry audio stays immediate. Recall restored 31.25 ms sync with 417 ms stored manual time, 42% feedback, 35% mix and 240–4500 Hz repeat filtering. All 40 blocks around recall were finite and nonzero with the same source and worklet. Both channels had wet audio and bypass matched dry within 0.000001. Native scenes matched the standalone processor in free and synced modes without callback allocations. The native graph rejects high cuts above 45% of sample rate.
