@@ -1278,6 +1278,8 @@ const blockMixPercent = document.querySelector("#block-mix-percent");
 const blockMixPercentValue = document.querySelector("#block-mix-percent-value");
 const effectsList = document.querySelector("#effects-list");
 const effectCatalog = document.querySelector("#effect-catalog");
+const catalogPresetOnly = document.getElementById("catalog-preset-only");
+const catalogReset = document.getElementById("catalog-reset");
 const activeRigCount = document.querySelector("#active-rig-count");
 const activeRigEffects = document.querySelector("#active-rig-effects");
 const rigBypassed = document.getElementById("rig-bypassed");
@@ -16233,11 +16235,22 @@ function updateEffectBrowser() {
   for (const row of rows) {
     const matchesCategory = category === "all" || row.dataset.category === category;
     const matchesQuery = !query || row.textContent.toLocaleLowerCase().includes(query);
-    row.hidden = !(matchesCategory && matchesQuery);
+    const supported = !catalogPresetOnly.checked ||
+      rigPresetIds.has(Number(row.querySelector("input[data-effect]").dataset.effect));
+    row.hidden = !(matchesCategory && matchesQuery && supported);
     if (!row.hidden) visibleCount += 1;
   }
 
-  effectCount.value = `${visibleCount} of ${rows.length}`;
+  const note = document.getElementById("catalog-preset-note");
+  note.hidden = !catalogPresetOnly.checked;
+  if (!note.hidden) setLocalizedStatus(note, appLocaleCatalog, "rig.catalog.note", { limit: PRESET_STAGE_LIMIT });
+  catalogReset.hidden = !catalogPresetOnly.checked && category === "all" && !effectSearch.value;
+  const total = catalogPresetOnly.checked ? rigPresetIds.size : rows.length;
+  setLocalizedStatus(document.getElementById("catalog-matches"), appLocaleCatalog, "rig.catalog.matches",
+    { count: visibleCount, total });
+  setLocalizedStatus(document.getElementById("catalog-jump-label"), appLocaleCatalog,
+    catalogPresetOnly.checked ? "rig.catalog.jumpPreset" : "rig.catalog.jump");
+  setLocalizedStatus(effectCount, appLocaleCatalog, "rig.catalog.count", { count: visibleCount, total });
   effectsEmpty.hidden = visibleCount !== 0;
 }
 
@@ -17993,6 +18006,10 @@ activeRigEffects?.addEventListener("click", (event) => {
     effectIndex === 74 ? pitchSequenceRun :
     effectIndex === 75 ? rhythmTapRepeatCount :
     parameterControl ?? row.querySelector("input[data-effect]");
+  if (row.hidden && row.contains(focusTarget)) {
+    catalogPresetOnly.checked = false;
+    updateEffectBrowser();
+  }
   for (let parent = focusTarget?.parentElement; parent; parent = parent.parentElement) {
     if (parent instanceof HTMLDetailsElement) parent.open = true;
   }
@@ -23498,6 +23515,14 @@ for (const control of multiDelayControls) {
 }
 updateMultiDelayOptions();
 
+catalogPresetOnly.addEventListener("change", updateEffectBrowser);
+catalogReset.addEventListener("click", () => {
+  effectCategoryFilter.value = "all";
+  effectSearch.value = "";
+  catalogPresetOnly.checked = false;
+  updateEffectBrowser();
+  catalogPresetOnly.focus();
+});
 effectCategoryFilter.addEventListener("change", updateEffectBrowser);
 effectSearch.addEventListener("input", updateEffectBrowser);
 updateEffectBrowser();
@@ -93952,6 +93977,54 @@ async function runBoostRigReview() {
   }
 }
 
+async function runCatalogPresetReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const filter = document.getElementById("catalog-preset-only");
+    const reset = document.getElementById("catalog-reset");
+    const visible = () => rigChangeEffectRows().filter(item => !item.row.hidden).map(item => item.index);
+    const initial = visible();
+    const snapshot = () => JSON.stringify([rigSignalOrder, enabledEffects(), DEFAULT_PARAMETERS]);
+    const before = snapshot();
+    if (!filter || filter.checked || !reset) throw new Error("No opt-in preset support filter");
+    const search = text => {
+      effectSearch.value = text;
+      effectSearch.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    filter.click();
+    const supported = visible();
+    if (effectCount.value !== supported.length + " of " + supported.length)
+      throw new Error("Inconsistent catalog totals");
+    document.querySelector(".catalog-jump").click();
+    await new Promise(resolve => requestAnimationFrame(resolve));
+    if (document.activeElement.id !== "effect-catalog-title") throw new Error("Missing results focus");
+    if (supported.length !== rigPresetIds.size || supported.some(id => !rigPresetIds.has(id)))
+      throw new Error("Preset filter diverged from capture support");
+    effectCategoryFilter.value = "drive";
+    effectCategoryFilter.dispatchEvent(new Event("change", { bubbles: true }));
+    search("treble booster");
+    if (visible().join() !== "161") throw new Error("Category and preset search did not intersect");
+    search("tremolo");
+    if (visible().length || effectsEmpty.hidden || !reset.offsetWidth) throw new Error("Empty search recovery missing");
+    reset.click();
+    if (filter.checked || effectSearch.value || effectCategoryFilter.value !== "all" ||
+        visible().join() !== initial.join() || !effectsEmpty.hidden || document.activeElement !== filter)
+      throw new Error("Catalog reset or focus failed");
+    filter.click();
+    if (new URLSearchParams(location.search).has("empty")) search("tremolo");
+    const panel = filter.closest("section");
+    if (snapshot() !== before || panel.scrollWidth > panel.clientWidth + 1 ||
+        filter.closest("label").offsetHeight < 44 || reset.offsetHeight < 44)
+      throw new Error("Filtering changed the rig or failed layout");
+    testResult.textContent = JSON.stringify({ total: initial.length, supported: supported.length });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.textContent = error.message;
+    testResult.dataset.status = "failed";
+  }
+}
+
 async function runInlineRigReview() {
   testResult.hidden = false;
   try {
@@ -96369,6 +96442,9 @@ async function runUIWorkspaceBrowserSelfTest() {
       '[data-exact-value-for="pick-burst-threshold-db"]',
     );
     const selectedPickBurstChip = activeRigEffects.querySelector('[data-focus-effect="167"]');
+    const chips = [...activeRigEffects.querySelectorAll("[data-focus-effect]")];
+    const expectedPickLabel = `${chips.indexOf(selectedPickBurstChip) + 1}/${chips.length} · ` +
+      `${appLocaleCatalog.get("rig.active.edit")}: ${selectedPickBurstChip?.title}`;
     const originalPickBurstThreshold = pickBurstThreshold.value;
     const originalPickBurstOutput = pickBurstThreshold.parentElement.querySelector("output")?.textContent;
     const selectedPickBurstStyle = selectedPickBurstChip && getComputedStyle(selectedPickBurstChip);
@@ -96398,7 +96474,7 @@ async function runUIWorkspaceBrowserSelfTest() {
         selectedPickBurstChip?.tagName !== "BUTTON" ||
         selectedPickBurstChip?.getAttribute("role") !== null ||
         activeRigEffects.getAttribute("role") !== "group" ||
-        !selectedPickBurstChip?.getAttribute("aria-label")?.startsWith("Edit this effect’s controls:") ||
+        selectedPickBurstChip?.getAttribute("aria-label") !== expectedPickLabel ||
         selectedPickBurstStyle?.borderTopColor !== "rgb(106, 215, 189)" ||
         !selectedPickBurstStyle?.boxShadow.includes("inset")) {
       throw new Error(`Selecting Pick Burst did not reveal and focus its first control as the current block: ${JSON.stringify({
@@ -97041,6 +97117,8 @@ if (selftestMode === "practice-position") {
   void runTreblePresetReview();
 } else if (selftestMode === "rig-boost") {
   void runBoostRigReview();
+} else if (selftestMode === "rig-catalog") {
+  void runCatalogPresetReview();
 } else if (selftestMode === "rig-inline") {
   void runInlineRigReview();
 } else if (selftestMode === "rig-texture") {

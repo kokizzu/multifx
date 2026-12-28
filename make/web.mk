@@ -685,6 +685,10 @@ web-test-rig-treble: web-js-check
 web-test-rig-boost: web-js-check
 	$(PYTHON) scripts/web.py test-rig-boost
 
+.PHONY: web-test-rig-catalog
+web-test-rig-catalog: web-js-check
+	$(PYTHON) scripts/web.py test-rig-catalog
+
 .PHONY: web-test-rig-inline
 web-test-rig-inline: web-js-check
 	$(PYTHON) scripts/web.py test-rig-inline

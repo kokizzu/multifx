@@ -318,7 +318,10 @@
         <label for="effect-search"><span data-locale-key="processor.search">Search processors</span>
           <input id="effect-search" type="search" placeholder="e.g. chorus, compressor" data-locale-placeholder="processor.searchPlaceholder" autocomplete="off" aria-controls="effects-list">
         </label>
-          <output id="effect-count" class="effect-count" aria-live="polite">101 of 101</output>
+        <a class="catalog-jump" href="#effect-catalog-title">
+          <span id="catalog-jump-label" data-locale-key="rig.catalog.jump">View results</span>
+          <output id="effect-count" class="effect-count" aria-live="off"></output>
+        </a>
       </div>
       <p id="effects-browse-note" class="effects-browse-note" data-locale-key="processor.browseNote">Browse by effect type or name. Filtering keeps the current signal-chain order and settings.</p>
       <section class="active-rig-overview" aria-labelledby="active-rig-title">
@@ -499,10 +502,18 @@
       <section class="effect-catalog-panel" aria-labelledby="effect-catalog-title">
         <div class="effect-catalog-heading">
           <div>
-            <h3 id="effect-catalog-title" data-locale-key="rig.catalog.title">Effect catalog</h3>
+            <h3 id="effect-catalog-title" tabindex="-1" data-locale-key="rig.catalog.title">Effect catalog</h3>
             <p data-locale-key="rig.catalog.description">Turn a block on at its built-in position; clear its checkbox to bypass it. This catalog does not reorder the chain.</p>
           </div>
         </div>
+        <div class="catalog-filters">
+          <label><input id="catalog-preset-only" type="checkbox" aria-controls="effects-list" aria-describedby="catalog-preset-note">
+            <span data-locale-key="rig.catalog.presetOnly">Only blocks supported by Save rig</span>
+          </label>
+          <button type="button" class="button" id="catalog-reset" data-locale-key="rig.catalog.reset">Clear filters</button>
+        </div>
+        <p id="catalog-preset-note" class="hint" hidden></p>
+        <output id="catalog-matches" aria-live="polite"></output>
         <div id="effect-catalog"></div>
       </section>
       <details id="rig-advanced-settings" class="rig-advanced-settings">
@@ -1074,7 +1085,7 @@
         <label class="effect-row" data-category="instrument-simulation"><input type="checkbox" data-effect="166"><span class="effect-number">167</span><span class="effect-name">Bass Attack Softener · project-authored</span><span class="effect-default">1.5x sensitivity · 45% attack softening · 4.5 kHz tone · 50% mix · disabled by default</span><span class="effect-category-tag">Instrument simulation</span></label>
         <label class="effect-row" data-category="special" data-effect-descriptor="pick-burst"><input type="checkbox" data-effect="167"><span class="effect-number">168</span><span class="effect-name">Pick Burst · project-authored triggered noise burst</span><span class="effect-default">−24 dBFS trigger · 260 ms decay · 35% power · 20% mix · disabled by default</span><span class="effect-category-tag">Special</span></label>
       </div>
-      <p id="effects-empty" class="effects-empty" hidden>No processors match this search.</p>
+      <p id="effects-empty" class="effects-empty" data-locale-key="rig.catalog.empty" hidden>No matching blocks. Clear filters to show all effects.</p>
       <section id="poly-pitch-editor" class="effect-parameter-group paged-editor" aria-label="Poly Pitch controls">
         <h3>Poly Pitch</h3>
         <div class="editor-pages" role="group" aria-label="Pitch parameters">

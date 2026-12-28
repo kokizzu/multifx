@@ -477,7 +477,8 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 }
 .effect-scene-file-controls { display: flex; gap: 8px; }
 .effect-scene-file-controls .button { min-width: 110px; }
-.effect-count { align-self: end; padding: 0 2px 11px; color: #8fe2cb; font-size: 0.74rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.catalog-jump { display: flex; align-items: center; gap: 8px; min-height: 44px; color: #8fe2cb; font-size: .84rem; }
+.effect-count { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .effects-browse-note, .effects-empty { margin: 7px 0 10px; color: #8999ac; font-size: 0.72rem; line-height: 1.45; }
 .effects-empty { padding: 18px; border: 1px dashed #344354; border-radius: 10px; text-align: center; }
 .effects-list { display: grid; gap: 7px; }
@@ -590,6 +591,12 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .rig-change-status { min-height: 1.2em; color: #9daabc; font-size: 0.7rem; line-height: 1.45; }
 .rig-change-status[data-state="active"] { color: #92e2cc; }
 .rig-change-status[data-state="error"] { color: #ffb2aa; }
+.catalog-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 14px; margin-top: 10px; }
+.catalog-filters label { display: flex; align-items: center; min-height: 44px; gap: 9px; color: #dce5ef; font-size: .88rem; cursor: pointer; }
+.catalog-filters input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: #6ad7bd; }
+.catalog-filters button { min-height: 44px; margin-left: auto; }
+#catalog-preset-note { margin: 6px 0; line-height: 1.45; }
+#catalog-matches { display: block; margin-top: 8px; color: #8fe2cb; font-size: .84rem; }
 .effect-catalog-panel > #effect-catalog { margin-top: 11px; }
 .rig-advanced-settings > summary { color: #dce5ef; font-size: 0.82rem; font-weight: 700; cursor: pointer; }
 .rig-advanced-settings > summary:focus-visible { outline: 2px solid #6ad7bd; outline-offset: 3px; }
@@ -1356,7 +1363,7 @@ code { padding: 2px 5px; border-radius: 5px; background: #222b38; color: #d7e2ee
   .effect-scene-controls output { padding: 0; }
   .effect-scene-file-controls { display: grid; grid-template-columns: 1fr 1fr; }
   .effect-scene-file-controls .button { min-width: 0; }
-  .effect-count { justify-self: end; padding-bottom: 0; }
+  .catalog-jump { justify-self: end; }
   .effect-row { grid-template-columns: 18px 22px minmax(0, 1fr) auto; grid-template-rows: auto auto; gap: 5px 9px; min-height: 62px; padding: 9px; }
   .effect-row input { grid-column: 1; grid-row: 1 / span 2; }
   .effect-number { grid-column: 2; grid-row: 1 / span 2; }
