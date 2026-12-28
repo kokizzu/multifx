@@ -1,4 +1,5 @@
 import { inspectPcm16WavBlob } from "./session_recorder_wav.mjs";
+import { validateToneRig } from "./session_tone_snapshot.mjs";
 
 const FORMAT = "multifx.session-take";
 const VERSION_WITH_TONE = 1;
@@ -123,7 +124,7 @@ function validateToneSnapshotText(toneSnapshotText, expected) {
   assertInteger(snapshot.effect_catalog.version, "Effect catalog version", 1, 1000);
   assertInteger(snapshot.effect_catalog.slot_count, "Effect slot count", 1, 256);
   assertExactFields(snapshot.tone, ["enabled_effect_slots", "output_dsp", "scope"], [
-    "clean_boost_db", "parameters",
+    "clean_boost_db", "parameters", "rig_order", "drives",
   ], "Tone settings");
   if (snapshot.tone.scope !== "browser-supported-scene-fields" ||
       !Array.isArray(snapshot.tone.enabled_effect_slots) ||
@@ -131,6 +132,7 @@ function validateToneSnapshotText(toneSnapshotText, expected) {
       snapshot.tone.enabled_effect_slots.some((enabled) => typeof enabled !== "boolean")) {
     throw new TypeError("Tone snapshot settings are malformed.");
   }
+  validateToneRig(snapshot.tone);
   assertRecord(snapshot.tone.output_dsp, "Tone snapshot output DSP");
   if (Object.hasOwn(snapshot.tone, "clean_boost_db") &&
       (typeof snapshot.tone.clean_boost_db !== "number" ||

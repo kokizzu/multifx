@@ -1,4 +1,5 @@
 import test from "node:test";
+import { activeRigSignalOrder } from "../web/preset_process_order.mjs";
 import assert from "node:assert/strict";
 
 import {
@@ -62,6 +63,41 @@ function snapshotText(value = scene()) {
     scene: value,
   });
 }
+
+test("preserves a reordered drive rig and recent voices without private fields", () => {
+  const input = scene();
+  input.rigOrder = activeRigSignalOrder([9, 6]);
+  input.enabled = input.rigOrder.map(id => id === 9 || id === 6);
+  input.drives = {
+    overdrive: [0.15, -3, 0.35], midOverdrive: [0.18, 6, -4, 0.4],
+    highGainDistortion: [0.75, 100, 9000, 5200, -9, 1], roundFuzz: [0.55, -6, 0.85], drive: [3],
+  };
+  input.parameters["mono-guitar-synth"] = { waveform: "fm-bell", arp_step_16_semitones: -12 };
+  input.parameters["pick-burst"] = { power: 0.5, decay_ms: 150 };
+  input.parameters["bass-attack-softener"] = { tone_hz: 800, softening: 0.2 };
+  const expected = structuredClone(input);
+  input.parameters["mono-guitar-synth"].model_path = "/private/model";
+  const start = snapshotText(input);
+  input.drives.drive[0] = 17;
+  input.rigOrder.reverse();
+  const text = completeSessionToneSnapshot(start, {
+    frames: 100, sampleRate: 48000, dryChannels: 2, channels: 2, droppedFrames: 0,
+  });
+  const parse = value => parseSessionToneSnapshotForApply(value, {
+    id: SESSION_TONE_EFFECT_CATALOG_ID, version: SESSION_TONE_EFFECT_CATALOG_VERSION,
+    slotCount: input.enabled.length, sceneSchemaVersion: 25,
+  });
+  const restored = parse(text);
+  assert.deepEqual(restored.parameters, expected.parameters);
+  assert.deepEqual(restored.drives, expected.drives);
+  assert.deepEqual(restored.rigOrder, expected.rigOrder);
+  for (const change of [tone => tone.rig_order.reverse(), tone => tone.drives.drive.push(2),
+    tone => { tone.drives.drive[0] = 999; }]) {
+    const bad = JSON.parse(text);
+    change(bad.tone);
+    assert.throws(() => parse(JSON.stringify(bad)));
+  }
+});
 
 test("pairs an immutable recording-start tone snapshot with exact take dimensions", () => {
   const captured = scene();

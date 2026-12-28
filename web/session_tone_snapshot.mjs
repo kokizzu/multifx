@@ -1,3 +1,6 @@
+import { rigProcessOrder } from "./preset_process_order.mjs";
+import { validDriveScene } from "./scene_drives.mjs";
+
 const FORMAT = "multifx.session-tone-snapshot";
 const VERSION = 1;
 export const SESSION_TONE_EFFECT_CATALOG_ID = "multifx.browser-effect-slots";
@@ -13,6 +16,12 @@ const SAFE_KEYS = new Set([
   "wobble_enabled", "crossover_enabled", "diffuse_enabled", "gain_db",
   "grunt-boost-project-authored", "dattorro-reverb", "envelope-wah",
   "multiband-compressor", "three-band-drive",
+  "bass-attack-softener", "softening", "tone_hz", "pick-burst", "decay_ms", "power",
+  "mono-guitar-synth", "waveform", "level", "gate_threshold_db", "portamento_ms",
+  "arpeggiator_enabled", "arpeggiator_steps", "arpeggiator_division",
+  "arpeggiator_tempo_bpm", "arpeggiator_gate_percent", "arpeggiator_release_ms",
+  "arpeggiator_free_step_ms",
+  ...Array.from({ length: 16 }, (_, i) => `arp_step_${i + 1}_semitones`),
   "sensitivity", "minimum_hz", "maximum_hz", "resonance_q", "level_db",
   "attack_ms", "release_ms", "smoothing_ms", "direction", "filter_mode",
   "voicing", "compressor", "threshold_db", "ratio", "knee_db", "makeup_db",
@@ -91,6 +100,14 @@ function copySetting(value, label = "setting", strict = false, depth = 0) {
   return copy;
 }
 
+export function validateToneRig(tone) {
+  if (Object.hasOwn(tone, "rig_order") &&
+      (!rigProcessOrder(tone.rig_order) || tone.rig_order.length !== tone.enabled_effect_slots.length))
+    throw new TypeError("Invalid recording-start block order.");
+  if (Object.hasOwn(tone, "drives") && !validDriveScene(tone.drives))
+    throw new TypeError("Invalid recording-start drive settings.");
+}
+
 /** Validate an imported start-tone snapshot against this exact browser catalog. */
 export function parseSessionToneSnapshotForApply(snapshotText, expectedCatalog) {
   if (typeof snapshotText !== "string" || snapshotText.length < 2 ||
@@ -138,7 +155,7 @@ export function parseSessionToneSnapshotForApply(snapshotText, expectedCatalog) 
     throw new TypeError("Tone snapshot effect catalog is unsupported by this browser.");
   }
   exactFields(snapshot.tone, ["enabled_effect_slots", "output_dsp", "scope"], [
-    "clean_boost_db", "parameters",
+    "clean_boost_db", "parameters", "rig_order", "drives",
   ], "Tone settings");
   if (snapshot.tone.scope !== "browser-supported-scene-fields" ||
       !Array.isArray(snapshot.tone.enabled_effect_slots) ||
@@ -178,6 +195,9 @@ export function parseSessionToneSnapshotForApply(snapshotText, expectedCatalog) 
   };
   if (cleanBoostDb !== undefined) scene.cleanBoostDb = cleanBoostDb;
   if (parameters !== undefined) scene.parameters = parameters;
+  validateToneRig(snapshot.tone);
+  if (snapshot.tone.rig_order) scene.rigOrder = snapshot.tone.rig_order;
+  if (snapshot.tone.drives) scene.drives = snapshot.tone.drives;
   return scene;
 }
 
@@ -216,6 +236,9 @@ export function createSessionToneSnapshot({
     output_dsp: copySetting(scene.outputDsp, "outputDsp"),
     scope: "browser-supported-scene-fields",
   };
+  if (Object.hasOwn(scene, "rigOrder")) tone.rig_order = scene.rigOrder;
+  if (Object.hasOwn(scene, "drives")) tone.drives = scene.drives;
+  validateToneRig(tone);
   if (Object.hasOwn(scene, "cleanBoostDb")) tone.clean_boost_db = scene.cleanBoostDb;
   if (Object.hasOwn(scene, "parameters")) {
     tone.parameters = copySetting(scene.parameters, "parameters");

@@ -15515,9 +15515,18 @@ function captureCurrentEffectScene(name) {
   };
 }
 
+function captureDriveScene() {
+  return Object.fromEntries(Object.keys(driveSceneControls()).map(key =>
+    [key, key === "drive" ? [DEFAULT_PARAMETERS.drive] : DEFAULT_PARAMETERS[key].slice()]));
+}
+
 function createRecordingToneSnapshot(takeId, capturedAt) {
   const slots = emptyEffectSceneSlots();
-  slots[0] = captureCurrentEffectScene("Recording start");
+  slots[0] = {
+    ...captureCurrentEffectScene("Recording start"),
+    rigOrder: rigSignalOrder.slice(),
+    drives: captureDriveScene(),
+  };
   const [scene] = parseEffectSceneDocument({
     schemaVersion: EFFECT_SCENE_SCHEMA_VERSION,
     slots,
@@ -15575,8 +15584,7 @@ function saveSelectedEffectScene() {
     return;
   }
   const slots = effectSceneStorage.slots.slice();
-  const drives = Object.fromEntries(Object.keys(driveSceneControls()).map(key =>
-    [key, key === "drive" ? [DEFAULT_PARAMETERS.drive] : DEFAULT_PARAMETERS[key].slice()]));
+  const drives = captureDriveScene();
   if (!validDriveScene(drives)) {
     setLocalizedStatus(effectSceneStatus, appLocaleCatalog, "scene.status.notAppliedParameters");
     return;
@@ -58725,6 +58733,13 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
   Atomics.store(captureInputView, 1, 0);
 
   const startingEnabledMask = enabledEffects();
+  const originalSynth = DEFAULT_PARAMETERS.monoGuitarSynth.slice();
+  const bell = originalSynth.slice();
+  bell[0] = 8;
+  setMonoGuitarSynthUi(bell);
+  const startingTone = captureCurrentEffectScene("Recording start");
+  const startingDrives = captureDriveScene();
+  const startingOrder = rigSignalOrder.slice();
   playbackOffset = 0;
   if (playButton.disabled) {
     throw new Error("The local-guitar Play control is still disabled before recorder playback.");
@@ -58847,6 +58862,16 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
   if (!snapshotResponse.ok) throw new Error("The session tone sidecar could not be read back.");
   const snapshotText = await snapshotResponse.text();
   const toneSnapshot = JSON.parse(snapshotText);
+  if (JSON.stringify(toneSnapshot.tone.rig_order) !== JSON.stringify(startingOrder) ||
+      JSON.stringify(toneSnapshot.tone.drives) !== JSON.stringify(startingDrives) ||
+      toneSnapshot.tone.parameters["mono-guitar-synth"]?.waveform !== "fm-bell" ||
+      Object.entries(startingTone.parameters).some(([id, values]) =>
+        Object.entries(values).some(([key, value]) =>
+          JSON.stringify(toneSnapshot.tone.parameters[id]?.[key]) !== JSON.stringify(value))))
+    throw new Error("Recording-start tone lost block order, drives or supported scene parameters.");
+  setMonoGuitarSynthUi(originalSynth);
+  softDrive.value = startingDrives.drive[0] === 7 ? "8" : "7";
+  softDrive.dispatchEvent(new Event("input", { bubbles: true }));
   if (toneSnapshot.take_id !== toneIdMatch[1] ||
       toneSnapshot.snapshot_kind !== "recording-start" ||
       toneSnapshot.audio.sample_rate_hz !== result.sampleRate ||
@@ -59096,12 +59121,18 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
     beforeApplyCaptureCount - captureWindowSamples, captureWindowSamples,
   );
   if (!activeSource || DEFAULT_PARAMETERS.cleanBoostDb !== 12 ||
+      DEFAULT_PARAMETERS.drive === startingDrives.drive[0] ||
+      DEFAULT_PARAMETERS.monoGuitarSynth[0] !== originalSynth[0] ||
       workletNode !== originalNode || beforeApplyRms <= 1e-4) {
     throw new Error("The imported snapshot changed live tone state before the explicit apply click.");
   }
   sessionRecordToneApplyButton.click();
   await sessionRecordToneApplyTask;
   const toneApplyResult = sessionRecordToneApplyResult;
+  if (DEFAULT_PARAMETERS.monoGuitarSynth[0] !== 8 ||
+      JSON.stringify(captureDriveScene()) !== JSON.stringify(startingDrives) ||
+      JSON.stringify(rigSignalOrder) !== JSON.stringify(startingOrder))
+    throw new Error("Explicit tone apply lost FM Bell, drive settings or block order.");
   if (!toneApplyResult?.applied || !toneApplyResult.result?.accepted ||
       toneApplyResult.result.captureSampleCount < beforeApplyCaptureCount ||
       toneApplyResult.result.captureSampleCount % reference.channels !== 0 ||
@@ -59399,6 +59430,7 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
   globalBypass.checked = originalGlobalBypass;
   inputMute.checked = originalInputMute;
   setCleanBoostUi(originalCleanBoostDb);
+  setMonoGuitarSynthUi(originalSynth);
   originalNode.port.postMessage({
     type: "global-bypass", value: originalGlobalBypass,
   });

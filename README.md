@@ -779,6 +779,15 @@ Public main was rechecked on 2026-12-22 and still equals the pinned `d1c6c58d9d4
 
 ### Browser recording-start tone snapshot apply
 
+New browser recordings include the rig order, all five drive settings,
+Mono Guitar Synth (including FM and the arpeggiator), Bass Attack Softener
+and Pick Burst in the tone JSON. Import leaves the live rig alone until
+you choose **Apply supported start tone**. Earlier snapshots lack some
+of these settings. Update older readers before importing new bundles
+because strict readers may reject the added `rig_order` and `drives`
+fields. This describes the starting scene only. Later knob movements
+are audible in the processed WAV.
+
 An imported four-file take bundle can expose **Apply supported start tone** only
 when its recording-start sidecar validates against the exact current browser
 effect-catalog ID, version, slot count, scene schema, and strict supported-field
