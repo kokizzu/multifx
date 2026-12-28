@@ -462,6 +462,12 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 }
 .active-rig-block-name { min-width: 0; overflow-wrap: anywhere; font-size: 0.8rem; font-weight: 680; }
 .active-rig-empty { margin: 0; color: #8999ac; font-size: 0.74rem; }
+#rig-bypassed { margin-top: 12px; }
+#rig-bypassed h4 { margin: 0 0 6px; font-size: .8rem; color: #b6c4d5; }
+#rig-bypassed-list { display: flex; flex-wrap: wrap; gap: 6px; }
+#rig-bypassed-list button { min-height: 44px; max-width: 100%; padding: 7px 10px; border: 1px dashed #8396aa; border-radius: 9px; color: #e1ebf8; background: #1b2330; font: inherit; font-size: .82rem; cursor: pointer; overflow-wrap: anywhere; text-align: left; }
+#rig-bypassed-list button:focus-visible { outline: 2px solid #ffdc87; outline-offset: 2px; }
+#rig-bypassed-list button:disabled { opacity: .65; cursor: default; }
 #rig-editor { margin-top: 12px; scroll-margin-top: 64px; border-top: 1px solid #315448; }
 .rig-editor-actions { display: flex; justify-content: space-between; gap: 6px; padding: 8px 0; }
 .rig-editor-actions button { min-height: 44px; }

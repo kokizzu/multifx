@@ -19854,6 +19854,17 @@
   ],
   "active_goal_checkpoints": [
     {
+      "name": "Direct rig bypass and return — UI-14c166",
+      "date": "2026-12-28",
+      "category": "flagship browser UI flow review",
+      "feature": "Return one or more directly bypassed blocks in applied order using the existing enable path.",
+      "verification": {
+        "automated": "Chrome active-rig-switch, rig-order and rig-scene-order passed. Minimum 128-frame RMS after return was 0.01589 across eight stereo DI blocks. Same source and Worklet. Restored Clean Boost at +12 dB before Studio Compressor.",
+        "visual_review": "320x690, 800x650, 1280x690 showed distinct actions for two bypassed blocks. Enabled count excluded both."
+      },
+      "remaining": ["Save current rig still excludes bypassed stages"]
+    },
+    {
       "name": "Adjacent block navigation — UI-14c164",
       "boundaries": "UI-14c165 keeps position visible for immovable and solo blocks. Chrome web-test-rig-move verified Input Trim, Peak limiter and isolated Clean Boost. Reviewed first or last at 320x690, 800x650 and 1280x650.",
       "date": "2026-12-28",
