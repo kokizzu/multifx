@@ -26,6 +26,7 @@ export const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
   "fet-compressor": 24,
   "guitar-graphic-eq": 25,
   "bass-graphic-eq": 26,
+  "pitch-arpeggiator": 51,
   "diatonic-harmonizer": 50,
   "four-band-resonator": 49,
   "triple-double-chorus": 48,
@@ -73,6 +74,7 @@ export const NUMERIC_KEYS = Object.freeze({
   "treble-booster": "trebleBooster",
   wah: "wah",
   "bass-graphic-eq": "bassGraphicEQ",
+  "pitch-arpeggiator": "pitchArpeggiator",
   "diatonic-harmonizer": "diatonicHarmonizer",
   "four-band-resonator": "fourBandResonator",
   "triple-double-chorus": "tripleDoubleChorus",
@@ -109,6 +111,39 @@ export const NUMERIC_KEYS = Object.freeze({
 // Insertion order is the control and WASM setter order.
 const fiveBandShapes = [[0, 1, 3, 5, 6], [0, 1, 5, 6], [0, 5], [0, 2, 5, 7], [0, 2, 4, 5, 7]];
 export const NUMERIC_SCHEMAS = Object.freeze({
+  "pitch-arpeggiator": {
+    run: { ...numeric(0, 1, 1), step: 1 },
+    mix: { ...numeric(0, 1, 1), step: 0.01 },
+    output_level: { ...numeric(0, 2, 1), step: 0.01 },
+    key: { ...numeric(0, 11, 0), step: 1 },
+    scale: { ...numeric(0, 12, 0), step: 1 },
+    steps: { ...numeric(1, 16, 4), step: 1 },
+    repeats: { ...numeric(0, 64, 0), step: 1 },
+    step_division: { ...numeric(0, 13, 7), step: 1 },
+    tempo_bpm: { ...numeric(30, 300, 120), step: 1 },
+    free_step_ms: { ...numeric(10, 2000, 250), step: 1 },
+    amplitude_shape: { ...numeric(0, 3, 0), step: 1 },
+    amplitude_alpha: { ...numeric(0, 1, 0), step: 0.01 },
+    pan_shape: { ...numeric(0, 3, 0), step: 1 },
+    pan_alpha: { ...numeric(0, 1, 0), step: 0.01 },
+    step_1: { ...numeric(-24, 24, 0), step: 1 },
+    step_2: { ...numeric(-24, 24, 2), step: 1 },
+    step_3: { ...numeric(-24, 24, 4), step: 1 },
+    step_4: { ...numeric(-24, 24, 7), step: 1 },
+    step_5: { ...numeric(-24, 24, 0), step: 1 },
+    step_6: { ...numeric(-24, 24, 0), step: 1 },
+    step_7: { ...numeric(-24, 24, 0), step: 1 },
+    step_8: { ...numeric(-24, 24, 0), step: 1 },
+    step_9: { ...numeric(-24, 24, 0), step: 1 },
+    step_10: { ...numeric(-24, 24, 0), step: 1 },
+    step_11: { ...numeric(-24, 24, 0), step: 1 },
+    step_12: { ...numeric(-24, 24, 0), step: 1 },
+    step_13: { ...numeric(-24, 24, 0), step: 1 },
+    step_14: { ...numeric(-24, 24, 0), step: 1 },
+    step_15: { ...numeric(-24, 24, 0), step: 1 },
+    step_16: { ...numeric(-24, 24, 0), step: 1 },
+    trigger_threshold_dbfs: { ...numeric(-90, 0, -90), step: 1 },
+  },
   "diatonic-harmonizer": {
     mix: { ...numeric(0, 1, 0.35), step: 0.01 },
     pitch_interval: { ...numeric(-7, 14, 2), step: 1 },
@@ -545,7 +580,7 @@ export function validNumericStage(id, values) {
   if (!Object.hasOwn(NUMERIC_SCHEMAS, id) || !values ||
       typeof values !== "object" || Array.isArray(values)) return false;
   const schema = NUMERIC_SCHEMAS[id];
-  if (["phaser", "tremolo", "wah", "diatonic-harmonizer", "four-band-resonator", "triple-double-chorus", "dimension-chorus", "formant-filter", "sweep-delay", "filtered-delay", "modulated-delay", "ducking-delay", "reverse-delay", "step-filter", "rhythmic-slicer", "ring-mod", "rotary-speaker", "harmonic-resonator", "bit-crusher", "notch-filter", "five-band-parametric-eq", "bass-graphic-eq", "high-pass", "low-pass", "auto-swell", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor"].includes(id)) {
+  if (["phaser", "tremolo", "wah", "pitch-arpeggiator", "diatonic-harmonizer", "four-band-resonator", "triple-double-chorus", "dimension-chorus", "formant-filter", "sweep-delay", "filtered-delay", "modulated-delay", "ducking-delay", "reverse-delay", "step-filter", "rhythmic-slicer", "ring-mod", "rotary-speaker", "harmonic-resonator", "bit-crusher", "notch-filter", "five-band-parametric-eq", "bass-graphic-eq", "high-pass", "low-pass", "auto-swell", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor"].includes(id)) {
     for (const [key, spec] of Object.entries(schema)) {
       if (!Number.isFinite(values[key])) return false;
       const ticks = (values[key] - spec.minimum) / spec.step;

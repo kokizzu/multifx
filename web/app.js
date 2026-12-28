@@ -14811,6 +14811,13 @@ function commitBrowserPresetState(state) {
     });
     update(false);
   }
+  if (numeric.pitchArpeggiator) {
+    pitchArpeggiatorControls.forEach((control, i) => {
+      if (i === 0) control.checked = Boolean(numeric.pitchArpeggiator[i]);
+      else control.value = String(numeric.pitchArpeggiator[i]);
+    });
+    updatePitchArpeggiator(false);
+  }
   if (numeric.diatonicHarmonizer) {
     diatonicHarmonizerControls.forEach((control, i) => {
       control.value = String(numeric.diatonicHarmonizer[i]);
@@ -28505,7 +28512,7 @@ function updatePitchArpeggiator(event) {
   }
   pitchArpeggiatorControls[30].parentElement.querySelector("output").value =
     triggerThreshold <= -90 ? "Manual Run" : `${Math.round(triggerThreshold)} dBFS`;
-  if (workletNode && (changed || !event)) {
+  if (event !== false && workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "pitch-arpeggiator", value: values });
   }
 }
@@ -89402,7 +89409,10 @@ async function checkFilterRecallAudio(review, start, latencyFrames = 0) {
       energy += review.samples[i] ** 2;
       if (block >= start + 4096) difference += (review.samples[i] - review.dry[i - 2 * latencyFrames]) ** 2;
     }
-    if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Filter recall gap");
+    if (!(energy > 0 && Number.isFinite(energy))) {
+      const dryPower = review.dry.subarray(block, block + 256).reduce((sum, v) => sum + v * v, 0);
+      throw new Error(`Recall gap at ${start} + ${block - start} samples, input power ${dryPower}, output ${energy}`);
+    }
   }
   if (!(difference > 1e-6) || activeSource !== review.source || workletNode !== review.node)
     throw new Error("Filter recall lost processing or restarted playback");
@@ -92692,6 +92702,53 @@ async function runArpRigReview() {
       }
       if (!(left > 1e-5 && right > 1e-5)) throw new Error("Ping-pong did not cross center.");
       Object.assign(metrics, { left, right, rate: audioContext.sampleRate });
+      rigSave.open = true;
+      const ids = updateRigSave();
+      rigSave.open = false;
+      if (ids.join() !== "51") throw new Error("Arpeggiator missing from Save rig.");
+      const synced = captureRigPreset("Four synced", ids);
+      page("time");
+      choose(7, 0);
+      c[0].click();
+      // Keep this DI below threshold to exercise the waiting state with
+      // Triangle and Ping-pong selected, regardless of callback timing.
+      enter(c[30], "0");
+      page("steps");
+      enter(c[5], "16");
+      page("bank-3");
+      enter(c[29], "12");
+      const triggered = captureRigPreset("Sixteen auto", ids);
+      const free = DEFAULT_PARAMETERS.pitchArpeggiator.join();
+      const recall = async doc => {
+        stageBrowserPresetDocument(doc, "", true);
+        const result = await applyBrowserPresetSelection();
+        const start = result?.captureSampleCount;
+        if (!result?.accepted || !Number.isInteger(start) || start < 2048 || start % 256)
+          throw new Error("Failed arp recall for " + doc.name);
+        if (!rigEditor.contains(c[3]))
+          activeRigEffects.querySelector('[data-focus-effect="51"]').click();
+        if (!rigEditor.contains(c[3])) throw new Error("Cannot reopen recalled arpeggiator.");
+        const sync = doc === synced;
+        if (DEFAULT_PARAMETERS.pitchArpeggiator.join() !== (sync ? expected : free) ||
+            c[0].checked !== sync || c[0].disabled === sync || c[9].parentElement.hidden !== sync ||
+            field(c[29]).value !== (sync ? "-24" : "12") ||
+            rigEditor.querySelector('[aria-controls="arp-bank-3"]').disabled !== sync ||
+            !document.getElementById("arp-duration").textContent.includes(sync ? "1.20 s" : "2.80 s"))
+          throw new Error("Lost Run, hidden steps or timing on " + doc.name);
+        await checkFilterRecallAudio(review, start, 256);
+        return start;
+      };
+      await recall(synced);
+      const waiting = await recall(triggered);
+      for (let i = waiting + 4096; i < waiting + 8192; i += 2)
+        if (Math.abs(review.samples[i] - review.samples[i + 1]) > 1e-6)
+          throw new Error("Waiting sequence panned the monitor voice.");
+      metrics.bypass = await checkRigLiveBypass(review, 51);
+      const start = await recall(synced);
+      for (let i = start; i < start + 512; ++i)
+        if (Math.abs(review.samples[i] - review.dry[i]) > 1e-6)
+          throw new Error("Arpeggiator dropped a channel on activation");
+      metrics.returnBypass = await checkRigLiveBypass(review, 51);
     }
     if (params.has("steps")) {
       page("steps");
@@ -92702,9 +92759,10 @@ async function runArpRigReview() {
       page("time");
       enter(c[30], "-36");
     }
+    if (params.has("short")) page("steps");
     if (params.has("manual")) page("time");
     if (params.has("shape")) page("shape");
-    await finishRigAudioReview(review, applied, expected, 51, fields);
+    await finishRigAudioReview(review, applied, expected, 51, fields, true);
     if (live) testResult.textContent = JSON.stringify(metrics);
   } catch (error) {
     testResult.dataset.status = "failed";

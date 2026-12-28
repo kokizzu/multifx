@@ -657,6 +657,41 @@ int main() {
         test_amplitude_pan_shapes_and_bounds();
         test_irregular_blocks_and_finite_recovery();
         test_process_performs_no_allocations();
+        for (const float threshold : {-90.0F, 0.0F}) {
+            tabletfx::effects::PitchArpeggiatorParameters idle;
+            idle.trigger_threshold_dbfs = threshold;
+            idle.run = threshold == 0;
+            idle.mix = 0;
+            idle.amplitude_shape = tabletfx::effects::PitchArpeggiatorAmplitudeShape::Triangle;
+            idle.pan_shape = tabletfx::effects::PitchArpeggiatorPanShape::PingPong;
+            pitch_effect.configure(idle);
+            pitch_effect.reset();
+            std::array<float, 1024> signal{};
+            signal.fill(0.25F);
+            pitch_effect.process(signal, 2);
+            for (std::size_t i = 512; i < signal.size(); ++i)
+                require(std::abs(signal[i] - 0.25F * std::sqrt(0.5F)) < 1e-6F,
+                        "Stopped or waiting sequence silenced the unshifted voice");
+        }
+        // A cold switch must carry both input channels until the linked
+        // tracker and pan stage can supply the new voice.
+        pitch_effect.configure({});
+        pitch_effect.reset();
+        pitch_effect.begin_live_activation();
+        std::array<float, 128> audio{};
+        for (unsigned block = 0; block < 10; ++block) {
+            for (unsigned i = 0; i < audio.size(); i += 2) {
+                audio[i] = 0.25F;
+                audio[i + 1] = -0.125F;
+            }
+            pitch_effect.process(audio, 2);
+            for (unsigned i = 0; i < audio.size(); i += 2) {
+                if (block < 4) require(audio[i] == 0.25F && audio[i + 1] == -0.125F,
+                                       "Cold activation lost stereo input");
+                if (block >= 8) require(std::abs(audio[i] - audio[i + 1]) < 1e-6F,
+                                        "Activation did not converge to center");
+            }
+        }
     } catch (const std::exception& error) {
         std::fprintf(stderr, "TEST FAILURE: %s\n", error.what());
         return 1;

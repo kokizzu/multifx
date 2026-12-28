@@ -256,6 +256,13 @@ void PitchArpeggiator::update_trigger_gate(
 }
 
 void PitchArpeggiator::update_shape_controls() noexcept {
+    // At rest the sequence has no phase. Applying phase zero here mutes
+    // Triangle/RampUp and hard-pans the unshifted monitor signal.
+    if (!running_) {
+        current_amplitude_ = 1.0F;
+        current_pan_ = 0.0F;
+        return;
+    }
     const float phase = static_cast<float>(normalized_cycle_phase());
     const float amp_phase = eased(phase, parameters_.amplitude_alpha);
     const float pan_phase = eased(phase, parameters_.pan_alpha);
@@ -384,6 +391,7 @@ void PitchArpeggiator::stop() noexcept {
 
 void PitchArpeggiator::reset() noexcept {
     tracker_.reset();
+    activation_remaining_ = 0;
     const bool auto_trigger =
         parameters_.trigger_threshold_dbfs > kTriggerDisabledDbfs;
     trigger_envelope_ = 0.0F;
@@ -407,6 +415,8 @@ void PitchArpeggiator::process(std::span<float> interleaved,
         update_trigger_gate(
             std::span<const float>(interleaved.data() + offset, channels));
         update_shape_controls();
+        const float left = interleaved[offset];
+        const float right = channels == 2U ? interleaved[offset + 1] : left;
         tracker_.process(interleaved.subspan(offset, channels), channels);
 
         if (channels == 1U) {
@@ -429,6 +439,16 @@ void PitchArpeggiator::process(std::span<float> interleaved,
                 mono * gain * std::cos(angle));
             interleaved[offset + 1U] = finite_output(
                 mono * gain * std::sin(angle));
+        }
+        if (activation_remaining_) {
+            // Blend after the mono fold so startup retains the incoming stereo image.
+            const float wet = 1.0F - static_cast<float>(std::min(activation_remaining_, activation_window_)) /
+                                     static_cast<float>(activation_window_);
+            for (std::size_t channel = 0; channel < channels; ++channel) {
+                float& output = interleaved[offset + channel];
+                output = std::lerp(finite_output(channel ? right : left), output, wet);
+            }
+            --activation_remaining_;
         }
         advance_sequence();
     }

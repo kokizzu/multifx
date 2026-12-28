@@ -7,6 +7,7 @@
 #include "tabletfx/effects/grunt_boost.hpp"
 #include "tabletfx/effects/multiband_compressor.hpp"
 #include "tabletfx/effects.hpp"
+#include "tabletfx/effects/pitch_arpeggiator.hpp"
 #include "tabletfx/effects/diatonic_harmonizer.hpp"
 #include "tabletfx/effects/four_band_resonator.hpp"
 #include "tabletfx/effects/triple_double_chorus.hpp"
@@ -448,6 +449,31 @@ void test_drive_presets() {
         number("cutoff_hz", 317), tabletfx::HighPassFilter(48000, 2, 317));
     check_drive_preset(stage("stage.drive", "low-pass", false, {number("cutoff_hz", 12000)}),
         number("cutoff_hz", 1357), tabletfx::LowPassFilter(48000, 2, 1357));
+    auto arp_stage = stage("stage.drive", "pitch-arpeggiator", false, {
+        number("run", 1), number("mix", 0.65), number("output_level", 0.9),
+        number("key", 7), number("scale", 2), number("steps", 4), number("repeats", 0),
+        number("step_division", 7), number("tempo_bpm", 100), number("free_step_ms", 10),
+        number("amplitude_shape", 3), number("amplitude_alpha", 0.4),
+        number("pan_shape", 3), number("pan_alpha", 0.7), number("trigger_threshold_dbfs", -90)});
+    tabletfx::effects::PitchArpeggiatorParameters arp;
+    arp.run = true;
+    arp.mix = 0.65F;
+    arp.output_level = 0.9F;
+    arp.key = 7;
+    arp.scale = tabletfx::effects::DiatonicScale::Dorian;
+    arp.step_division = tabletfx::effects::PitchArpeggiatorDivision::Free;
+    arp.tempo_bpm = 100;
+    arp.free_step_ms = 10;
+    arp.amplitude_shape = tabletfx::effects::PitchArpeggiatorAmplitudeShape::Triangle;
+    arp.amplitude_alpha = 0.4F;
+    arp.pan_shape = tabletfx::effects::PitchArpeggiatorPanShape::PingPong;
+    arp.pan_alpha = 0.7F;
+    arp.stage_shift_scale_degrees[15] = -24;
+    for (std::size_t i = 0; i < 16; ++i)
+        arp_stage.parameters.push_back(number("step_" + std::to_string(i + 1), arp.stage_shift_scale_degrees[i]));
+    auto reference_arp = std::make_unique<tabletfx::effects::PitchArpeggiator>(48000, arp);
+    reference_arp->begin_live_activation();
+    check_drive_preset(arp_stage, number("step_division", 0), *reference_arp, 2);
     const auto harmony = stage("stage.drive", "diatonic-harmonizer", false, {
         number("mix", 0.65), number("pitch_interval", 14), number("key", 7),
         number("scale", 13), number("tone_hz", 6500), number("delay_ms", 0),

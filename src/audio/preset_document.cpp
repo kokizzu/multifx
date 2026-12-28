@@ -1237,6 +1237,7 @@ bool is_numeric_stage(std::string_view id) {
            id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive" ||
            id == "three-band-parametric-eq" || id == "am-ring-mod" ||
            id == "auto-swell" ||
+           id == "pitch-arpeggiator" ||
            id == "diatonic-harmonizer" ||
            id == "four-band-resonator" ||
            id == "triple-double-chorus" ||
@@ -1285,6 +1286,29 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
         }
         return false;
     };
+    if (id == "pitch-arpeggiator") {
+        if (count != 31U ||
+            !control("run", 0, 1, 1) ||
+            !control("mix", 0, 1, 0.01) ||
+            !control("output_level", 0, 2, 0.01) ||
+            !control("key", 0, 11, 1) ||
+            !control("scale", 0, 12, 1) ||
+            !control("steps", 1, 16, 1) ||
+            !control("repeats", 0, 64, 1) ||
+            !control("step_division", 0, 13, 1) ||
+            !control("tempo_bpm", 30, 300, 1) ||
+            !control("free_step_ms", 10, 2000, 1) ||
+            !control("amplitude_shape", 0, 3, 1) ||
+            !control("amplitude_alpha", 0, 1, 0.01) ||
+            !control("pan_shape", 0, 3, 1) ||
+            !control("pan_alpha", 0, 1, 0.01) ||
+            !control("trigger_threshold_dbfs", -90, 0, 1))
+            return fail(error, "invalid pitch arpeggiator controls");
+        for (unsigned i = 1; i <= 16; ++i)
+            if (!control("step_" + std::to_string(i), -24, 24, 1))
+                return fail(error, "invalid pitch arpeggiator step");
+        return true;
+    }
     if (id == "diatonic-harmonizer") {
         if (count != 18U ||
             !control("mix", 0, 1, 0.01) ||

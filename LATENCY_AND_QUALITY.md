@@ -4165,6 +4165,25 @@ browser/native comparisons; and `make windows-cross-build` compiled all 87
 MinGW targets. Listening and physical device checks remain manual. No Line 6 or
 Z.Vex algorithm, settings, or sound parity is claimed.
 
+## Pitch Arpeggiator preset recall (UI-14d63)
+
+At 48 kHz stereo and 128 frames, a switch into the waiting state at 0 dBFS
+reproduced a silent block with input power 1.65. Triangle at phase zero muted
+the voice. Idle shapes now use unity amplitude and center pan. Chrome verified
+nonzero output through three recalls, equal waiting channels, zero bypass error
+and the initial 256 stereo frames matching input within 1e-6 on reactivation.
+A second 256 frames blend into the linked voice. Steady dry alignment remains
+256 frames (5.33 ms) with about 26.7 ms pitch-control latency before host I/O.
+
+For UI-14d63b use G Dorian, 65% Mix, 90% Level, shifts +3/+2/+4/+7,
+infinite eighth notes at 100 BPM, manual Run, Triangle 40% and Ping-pong 70%.
+The browser reported 1,022,460 bytes (+16 bytes for activation state).
+UI-14c63 measured 24.66% mean / 75% peak over 368 callbacks. The first build
+here measured 24.06% / 75% over 374. The final functional check measured
+26.03% / 187.5% over 376. This exceeded the deadline. Sustained performance
+and attribution remain open until a quiet-host comparison. The preset setter
+reuses the WASM input buffer between callbacks instead of allocating per edit.
+
 ## Diatonic Harmonizer preset recall
 
 Cold activation during browser playback and replacement of a native preset graph

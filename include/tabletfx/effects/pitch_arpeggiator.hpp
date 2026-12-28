@@ -126,6 +126,11 @@ public:
     // pitch tracker warm and produces the unshifted, latency-matched signal.
     void stop() noexcept;
     void reset() noexcept override;
+    // Only on a cold switch during playback, never an initial render.
+    void begin_live_activation() noexcept {
+        activation_window_ = tracker_.latency_samples();
+        activation_remaining_ = 2 * activation_window_;
+    }
 
     void process(std::span<float> interleaved,
                  std::uint16_t channels) noexcept override;
@@ -191,6 +196,8 @@ private:
 
     float sample_rate_ = 48000.0F;
     DiatonicHarmonizer tracker_;
+    std::size_t activation_window_ = 0;
+    std::size_t activation_remaining_ = 0;
     DiatonicHarmonizerConfig tracker_config_{};
     PitchArpeggiatorParameters parameters_{};
     double step_duration_samples_ = 12000.0;

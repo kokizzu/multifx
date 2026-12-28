@@ -488,7 +488,17 @@ function delayRig() {
       note_1: 0, note_2: 2, note_3: 4, note_4: 5, note_5: 7, note_6: 10, note_7: 0, note_8: 0,
     }).map(([id, value]) => ({ id, type: "number", value })),
   };
-  rig.stages = [filtered, sweep, formant, dimension, triple, resonator, harmony];
+  const arp = {
+    id: "stage.arp", effect_id: "pitch-arpeggiator", effect_version: 1, enabled: true,
+    parameters: Object.entries({
+      run: 1, mix: 0.65, output_level: 0.9, key: 7, scale: 2, steps: 4, repeats: 0,
+      step_division: 7, tempo_bpm: 100, free_step_ms: 175, amplitude_shape: 3,
+      amplitude_alpha: 0.4, pan_shape: 3, pan_alpha: 0.7, trigger_threshold_dbfs: -90,
+      step_1: 3, step_2: 2, step_3: 4, step_4: 7, step_5: 0, step_6: 0, step_7: 0, step_8: 0,
+      step_9: 0, step_10: 0, step_11: 0, step_12: 0, step_13: 0, step_14: 0, step_15: 0, step_16: -24,
+    }).map(([id, value]) => ({ id, type: "number", value })),
+  };
+  rig.stages = [filtered, sweep, formant, dimension, triple, resonator, harmony, arp];
   rig.scenes[0].overrides = [
     { stage_id: filtered.id, enabled: true, parameters: [{ id: "high_cut_hz", type: "number", value: 3200 }] },
     { stage_id: sweep.id, enabled: true, parameters: [{ id: "sweep_rate_mode", type: "number", value: 0 }] },
@@ -497,6 +507,7 @@ function delayRig() {
     { stage_id: triple.id, enabled: true, parameters: [{ id: "manual_switch", type: "number", value: 1 }] },
     { stage_id: resonator.id, enabled: true, parameters: [{ id: "mode", type: "number", value: 1 }] },
     { stage_id: harmony.id, enabled: true, parameters: [{ id: "note_6", type: "number", value: 11 }] },
+    { stage_id: arp.id, enabled: true, parameters: [{ id: "steps", type: "number", value: 16 }] },
   ];
   return rig;
 }
@@ -775,6 +786,8 @@ async function run() {
       delays.scenes[0].overrides[5].parameters[0].value === 1, "Lost Resonator tuning or scene");
     assert(delays.stages[6].parameters.find(p => p.id === "note_6").value === 10 &&
       delays.scenes[0].overrides[6].parameters[0].value === 11, "Lost harmony custom note or scene");
+    assert(delays.stages[7].parameters.find(p => p.id === "step_16").value === -24 &&
+      delays.scenes[0].overrides[7].parameters[0].value === 16, "Lost dormant arp bank or scene length");
     const dynamics = dynamicsRig();
     const gateShare = parsePortablePresetShare(buildPortablePresetShare(dynamics).text);
     assert(gateShare.stages[0].effect_id === "low-pass" &&

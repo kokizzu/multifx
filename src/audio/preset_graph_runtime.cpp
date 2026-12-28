@@ -2,6 +2,7 @@
 
 #include "tabletfx/audio/input_calibration_profile.hpp"
 #include "tabletfx/effects.hpp"
+#include "tabletfx/effects/pitch_arpeggiator.hpp"
 #include "tabletfx/effects/diatonic_harmonizer.hpp"
 #include "tabletfx/effects/four_band_resonator.hpp"
 #include "tabletfx/effects/triple_double_chorus.hpp"
@@ -1419,6 +1420,42 @@ struct PresetGraphRuntime::Impl final {
                     !parameter_value(stage, "level_db", 0, -24, 12, am.level_db, error))
                     return nullptr;
                 effect = std::make_unique<effects::AmRingMod>(sample_rate_hz, channels, am);
+            } else if (stage.effect_id == "pitch-arpeggiator") {
+                effects::PitchArpeggiatorParameters p;
+                float run, key, scale, steps, repeats, step_division, amplitude_shape, pan_shape;
+                if (!parameter_value(stage, "run", 1, 0, 1, run, error) ||
+                    !parameter_value(stage, "mix", 1, 0, 1, p.mix, error) ||
+                    !parameter_value(stage, "output_level", 1, 0, 2, p.output_level, error) ||
+                    !parameter_value(stage, "key", 0, 0, 11, key, error) ||
+                    !parameter_value(stage, "scale", 0, 0, 12, scale, error) ||
+                    !parameter_value(stage, "steps", 4, 1, 16, steps, error) ||
+                    !parameter_value(stage, "repeats", 0, 0, 64, repeats, error) ||
+                    !parameter_value(stage, "step_division", 7, 0, 13, step_division, error) ||
+                    !parameter_value(stage, "tempo_bpm", 120, 30, 300, p.tempo_bpm, error) ||
+                    !parameter_value(stage, "free_step_ms", 250, 10, 2000, p.free_step_ms, error) ||
+                    !parameter_value(stage, "amplitude_shape", 0, 0, 3, amplitude_shape, error) ||
+                    !parameter_value(stage, "amplitude_alpha", 0, 0, 1, p.amplitude_alpha, error) ||
+                    !parameter_value(stage, "pan_shape", 0, 0, 3, pan_shape, error) ||
+                    !parameter_value(stage, "pan_alpha", 0, 0, 1, p.pan_alpha, error) ||
+                    !parameter_value(stage, "trigger_threshold_dbfs", -90, -90, 0, p.trigger_threshold_dbfs, error))
+                    return nullptr;
+                p.run = run != 0;
+                p.key = static_cast<int>(key);
+                p.scale = static_cast<effects::DiatonicScale>(static_cast<unsigned>(scale));
+                p.steps = static_cast<std::uint8_t>(steps);
+                p.repeats = static_cast<std::uint8_t>(repeats);
+                p.step_division = static_cast<effects::PitchArpeggiatorDivision>(static_cast<unsigned>(step_division));
+                p.amplitude_shape = static_cast<effects::PitchArpeggiatorAmplitudeShape>(static_cast<unsigned>(amplitude_shape));
+                p.pan_shape = static_cast<effects::PitchArpeggiatorPanShape>(static_cast<unsigned>(pan_shape));
+                for (std::size_t i = 0; i < p.stage_shift_scale_degrees.size(); ++i) {
+                    float shift;
+                    if (!parameter_value(stage, "step_" + std::to_string(i + 1), 0, -24, 24, shift, error))
+                        return nullptr;
+                    p.stage_shift_scale_degrees[i] = static_cast<int>(shift);
+                }
+                auto arp = std::make_unique<effects::PitchArpeggiator>(sample_rate_hz, p);
+                if (stage.enabled && active) arp->begin_live_activation();
+                effect = std::move(arp);
             } else if (stage.effect_id == "diatonic-harmonizer") {
                 effects::DiatonicHarmonizerConfig p;
                 float pitch_interval, key, scale, tap_division, note_count;

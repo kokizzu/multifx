@@ -1492,8 +1492,10 @@ public:
             if (enabled && !effects_[index].enabled && frames_ != 0)
                 harmony->begin_live_activation();
         }
-        if (index == 51U && effects_[index].enabled && !enabled) {
-            effects_[index].effect->reset();
+        if (index == 51U && effects_[index].enabled != enabled) {
+            auto* arp = static_cast<tabletfx::effects::PitchArpeggiator*>(effects_[index].effect.get());
+            if (!enabled) arp->reset();
+            else if (frames_ != 0) arp->begin_live_activation();
         }
         if (index == 52U && effects_[index].enabled && !enabled) {
             effects_[index].effect->reset();

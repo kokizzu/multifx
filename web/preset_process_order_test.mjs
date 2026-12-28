@@ -6,6 +6,19 @@ import {
   canApplyPresetProcessOrder, numericStageControls,
 } from "./preset_process_order.mjs";
 
+test("Pitch Arpeggiator preserves inactive banks and manual timing under sync", () => {
+  const id = "pitch-arpeggiator";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 51);
+  const defaults = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS[id]).map(([k, v]) => [k, v.defaultValue]));
+  const values = { ...defaults, step_16: -24, free_step_ms: 175, trigger_threshold_dbfs: -36 };
+  assert.ok(validNumericStage(id, values));
+  assert.deepEqual(numericStageControls({ [id]: values }).pitchArpeggiator,
+    [1, 1, 1, 0, 0, 4, 0, 7, 120, 175, 0, 0, 0, 0, 0, 2, 4, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -24, -36]);
+  for (const edit of [{ step_16: 25 }, { step_1: 0.5 }, { run: 0.5 }, { scale: 13 }, { repeats: 65 },
+      { step_division: 14 }, { steps: 0 }, { trigger_threshold_dbfs: -91 }, { pan_alpha: 0.555 }])
+    assert.ok(!validNumericStage(id, { ...values, ...edit }));
+});
+
 test("Diatonic recall rejects unordered, fractional and stale custom notes", () => {
   const id = "diatonic-harmonizer";
   assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 50);
