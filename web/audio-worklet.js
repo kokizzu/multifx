@@ -6505,6 +6505,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       }
     } else if (message.type === "ladder-filter" && this.ready) {
       this.module._tf_chain_set_ladder_filter(this.chain, ...message.value);
+      if (this.captureControl) this.port.postMessage({
+        type: "ldr-edit", value: message.value[10], settings: message.value, offset: this.captureOffset,
+      });
     } else if (message.type === "glooper-command" && this.ready) {
       const accepted = this.module._tf_chain_glooper_command(
         this.chain, Number(message.lane), Number(message.command),

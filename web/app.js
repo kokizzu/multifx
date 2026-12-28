@@ -16377,6 +16377,7 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="122"]') ? "#frs-editor" :
     row?.querySelector('input[data-effect="124"]') ? "#ess-editor" :
     row?.querySelector('input[data-effect="125"]') ? "#euc-editor" :
+    row?.querySelector('input[data-effect="132"]') ? "#ldr-editor" :
     row?.querySelector('input[data-effect="131"]') ? "#tlp-editor" :
     row?.querySelector('input[data-effect="127"]') ? "#drm-editor" :
     row?.querySelector('input[data-effect="129"]') ? "#flr-editor" :
@@ -16855,6 +16856,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 122) showSlicerPage(document.querySelector("#frs-editor .editor-pages button"));
   if (effectIndex === 124) showSlicerPage(document.querySelector("#ess-editor .editor-pages button"));
   if (effectIndex === 125) showSlicerPage(document.querySelector("#euc-editor .editor-pages button"));
+  if (effectIndex === 132) showSlicerPage(document.querySelector("#ldr-editor .editor-pages button"));
   if (effectIndex === 131) showSlicerPage(document.querySelector("#tlp-editor .editor-pages button"));
   if (effectIndex === 127) showSlicerPage(document.querySelector("#drm-editor .editor-pages button"));
   if (effectIndex === 100) showSlicerPage(document.querySelector("#cir-editor .editor-pages button"));
@@ -20248,6 +20250,8 @@ async function getAudioContext() {
   };
   document.querySelector("#sample-rate").textContent = `${audioContext.sampleRate} Hz`;
   refreshEffectDescriptorParameterBounds(audioContext.sampleRate);
+  setLadderBounds(audioContext.sampleRate);
+  updateLadderFilter();
   updateFourOscReadout(DEFAULT_PARAMETERS.fourOscGenerator);
   updateEnhancer();
   updateHarmonicTremolo();
@@ -26042,13 +26046,41 @@ for (const control of muffFuzzControls) {
   control.addEventListener("change", updateMuffFuzz);
 }
 
-function updateLadderFilter() {
+function setLadderBounds(sampleRate) {
+  const ceiling = Math.floor((sampleRate * 0.2) / 10) * 10;
+  for (const i of [4, 5, 6]) {
+    const control = ladderFilterControls[i];
+    control.min = i === 4 ? "20" : "100";
+    control.max = String(Math.min(i === 4 ? 18000 : 10000, ceiling));
+    const editor = activeRigExactValueControls.get(control);
+    if (editor) syncActiveRigExactValueEditor(control, editor);
+  }
+}
+
+function updateLadderFilter(event) {
   const values = ladderFilterControls.map((control) => Number(control.value));
   values[0] = Math.round(values[0]);
   values[1] = Math.round(values[1]);
   values[2] = Math.round(values[2]);
   values[3] = Math.round(values[3]);
+  const changed = values.some((value, i) => value !== DEFAULT_PARAMETERS.ladderFilter[i]);
   DEFAULT_PARAMETERS.ladderFilter = values;
+  const c = ladderFilterControls;
+  const source = values[2];
+  const show = (index, visible) => { c[index].parentElement.hidden = !visible; };
+  show(4, source === 0);
+  for (const i of [5, 6, 18]) show(i, source !== 0);
+  show(9, values[0] === 0);
+  for (const i of [3, 11, 12]) show(i, source === 1);
+  show(13, source === 1 && values[3] === 2);
+  for (const i of [14, 15, 16, 17]) show(i, source === 2);
+  const motion = document.querySelector('[aria-controls="ldr-motion"]');
+  motion.hidden = source === 0;
+  if (motion.hidden && motion.getAttribute("aria-pressed") === "true")
+    showSlicerPage(document.querySelector('[aria-controls="ldr-filter"]'));
+  const sweep = source ? `${values[5]}\u00a0→\u00a0${values[6]}` : values[4];
+  document.querySelector("#ldr-status").textContent =
+    `${c[0].selectedOptions[0].text} · ${["Static", "LFO", "Touch"][source]} · ${sweep}\u00a0Hz`;
   const displays = [
     [`#ladder-filter-cutoff-hz-value`, `${Math.round(values[4])} Hz`],
     [`#ladder-filter-start-hz-value`, `${Math.round(values[5])} Hz`],
@@ -26070,11 +26102,13 @@ function updateLadderFilter() {
   for (const [selector, value] of displays) {
     document.querySelector(selector).value = value;
   }
-  if (workletNode) {
+  if (workletNode && (!event || changed)) {
     workletNode.port.postMessage({ type: "ladder-filter", value: values });
   }
 }
 
+for (const i of [9, 10, 12]) ladderFilterControls[i].dataset.exactScale = "100";
+setLadderBounds(audioContext?.sampleRate ?? 48000);
 for (const control of ladderFilterControls) {
   control.addEventListener("input", updateLadderFilter);
   control.addEventListener("change", updateLadderFilter);
@@ -55495,9 +55529,13 @@ async function runLadderFilterBrowserSmokeTest(reference, captureView, captureBu
     workletNode.port.postMessage({ type: "test-effect-memory", token, index: effectIndex });
   });
   const renderPlayCapture = async () => {
-    stopSource(false);
+    await stopBrowserSmokePlaybackAndWait();
+    const first = decodedAudio.getChannelData(0).findIndex(sample => Math.abs(sample) > 1e-6);
+    const count = Math.min(reference.samples.length, (decodedAudio.length - first) * reference.channels);
+    if (first < 0 || count < audioContext.sampleRate * 0.1 * reference.channels)
+      throw new Error("Insufficient guitar input for aligned Ladder Filter captures.");
     workletNode.port.postMessage({ type: "reset" });
-    workletNode.port.postMessage({ type: "capture-reset" });
+    workletNode.port.postMessage({ type: "capture-reset", startOnInput: true, resetChainAtInput: true });
     await waitForBarrier();
     Atomics.store(captureView, 0, 0);
     Atomics.store(captureView, 1, 0);
@@ -55510,9 +55548,9 @@ async function runLadderFilterBrowserSmokeTest(reference, captureView, captureBu
         5000,
       )),
     ]);
-    await waitForCapture(captureView, reference.samples.length);
-    stopSource(false);
-    return new Float32Array(captureBuffer).slice(0, reference.samples.length);
+    await waitForCapture(captureView, count);
+    await stopBrowserSmokePlaybackAndWait();
+    return new Float32Array(captureBuffer, 0, count).slice();
   };
   try {
     await processorReady;
@@ -55520,12 +55558,12 @@ async function runLadderFilterBrowserSmokeTest(reference, captureView, captureBu
         reference.channels !== decodedAudio.numberOfChannels || !row ||
         row.dataset.category !== "filter" ||
         row.querySelector(".effect-category-tag")?.textContent.trim() !== "Filters & wah" ||
-        document.querySelectorAll(".effect-row").length !== 133 ||
+        document.querySelectorAll(".effect-row").length !== EFFECT_NAMES.length ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Ladder Filter / Touch-Ladder · project-authored") ||
         DEFAULT_PARAMETERS.ladderFilter.join(",") !==
           "0,1,0,0,1000,220,2400,0.2,0,0,1,0.5,0,50,0.5,5,80,0.2,5,10" ||
         previousEffectState[effectIndex]) {
-      throw new Error("Ladder Filter browser test requires the categorized 133-effect picker, disabled default, and local prerecorded guitar DI.");
+      throw new Error("Ladder Filter browser test requires the current categorized picker, disabled default, and local prerecorded guitar DI.");
     }
     await audioContext.resume();
     effectCategoryFilter.value = "filter";
@@ -86094,6 +86132,87 @@ async function runTlpRigReview() {
   }
 }
 
+async function runLdrRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const c = ladderFilterControls;
+    const box = effectsList.querySelector('[data-category="filter"] input[data-effect="132"]');
+    if (!box || box.checked || DEFAULT_PARAMETERS.ladderFilter.join() !== "0,1,0,0,1000,220,2400,0.2,0,0,1,0.5,0,50,0.5,5,80,0.2,5,10")
+      throw new Error("Ladder Filter defaults");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="132"]').click();
+    if (!rigEditor.contains(c[0]) || document.activeElement !== c[0]) throw new Error("Missing inline Ladder Filter");
+    const review = await startIsolatedRigReview(box);
+    const { live, field, enter, params } = review;
+    const fields = c.slice(4).map(field);
+    const page = name => rigEditor.querySelector('[aria-controls="ldr-' + name + '"]').click();
+    const choose = (i, value) => {
+      if (!c[i].offsetHeight) throw new Error("Missing " + c[i].id);
+      c[i].value = value;
+      c[i].dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    if (field(c[4]).max !== "9600" || c[5].offsetHeight || !c[4].offsetHeight)
+      throw new Error("Static cutoff limits");
+    enter(c[4], "18000");
+    choose(1, "0");
+    page("output");
+    enter(c[9], "40");
+    page("filter");
+    choose(0, "1");
+    page("output");
+    if (c[9].offsetHeight) throw new Error("Band-pass bass compensation");
+    page("filter");
+    choose(2, "1");
+    if (c[4].offsetHeight || !c[5].offsetHeight) throw new Error("Sweep controls");
+    enter(c[5], "20");
+    enter(c[6], "12000");
+    page("motion");
+    if (c[13].offsetHeight || c[14].offsetHeight) throw new Error("Sine controls");
+    choose(3, "2");
+    enter(c[13], "30");
+    enter(c[12], "25");
+    enter(c[11], "2");
+    page("filter");
+    choose(2, "2");
+    page("motion");
+    if (c[3].offsetHeight || c[13].offsetHeight) throw new Error("Touch controls");
+    enter(c[14], "0.8");
+    enter(c[15], "8");
+    enter(c[16], "140");
+    enter(c[17], "0.4");
+    enter(c[18], "3");
+    page("output");
+    enter(c[7], "0.6");
+    enter(c[8], "4");
+    enter(c[19], "8");
+    const applied = live ? waitForWorkletState("ldr-edit", 0.7) : null;
+    enter(c[10], "70");
+    const expected = "1,0,2,2,9600,100,9600,0.6,4,0.4,0.7,2,0.25,30,0.8,8,140,0.4,3,8";
+    if (DEFAULT_PARAMETERS.ladderFilter.join() !== expected) throw new Error("Ladder mapping");
+    const metrics = {};
+    await checkRigRepeats(review, applied, metrics, 132, expected);
+    if (live) Object.assign(metrics, { bytes: effectMemory[132], bypass: await checkRigLiveBypass(review, 132) });
+    else if (params.has("touch")) page("motion");
+    else {
+      page("filter");
+      choose(0, "0");
+      choose(2, params.has("lfo") ? "1" : "0");
+      if (params.has("lfo")) page("motion");
+      if (params.has("output")) {
+        page("output");
+        if (field(c[9]).value !== "40") throw new Error("Lost bass compensation");
+      }
+    }
+    if (rigEditor.scrollWidth > rigEditor.clientWidth + 1) throw new Error("Ladder overflow");
+    await finishRigAudioReview(review, applied, expected, 132, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -91977,6 +92096,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-ldr") {
+  void runLdrRigReview();
 } else if (selftestMode === "rig-tlp") {
   void runTlpRigReview();
 } else if (selftestMode === "rig-tsf") {
