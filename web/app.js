@@ -16162,6 +16162,10 @@ async function finishRigChangePreview(keep) {
 }
 
 function* activeRigParameters(row) {
+  if (row?.querySelector('input[data-effect="116"]')) {
+    yield { control: document.querySelector('#c3d-modes [aria-pressed="true"]'), key: "mode", kind: "choice" };
+    return;
+  }
   if (row?.querySelector('input[data-effect="100"]')) {
     yield { control: document.querySelector("#cir-editor .editor-pages button"), key: "file", kind: "choice" };
     for (const control of [cabinetIrHpfHz, cabinetIrLpfHz]) yield { control, key: control.id };
@@ -26457,8 +26461,19 @@ for (const control of [dimensionChorusVersion, dimensionChorusMode,
   control.addEventListener("change", updateDimensionChorus);
 }
 
-function updateToneMasterPro3DChorus() {
+const chorus3dButtons = [...document.querySelectorAll("#c3d-modes button")];
+// Project values from ToneMasterPro3DChorus::parameters_for_mode.
+const chorus3dVoicings = [
+  "0.45 Hz · 11–12.5 ms · 20% mix",
+  "0.65 Hz · 9–13 ms · 28% mix",
+  "0.85 Hz · 7–15 ms · 36% mix",
+  "1.2 Hz · 5–17 ms · 44% mix",
+];
+function updateToneMasterPro3DChorus(event) {
   const mode = Math.max(0, Math.min(3, Number(toneMasterPro3DChorusMode.value) || 0));
+  chorus3dButtons.forEach((button, index) => button.setAttribute("aria-pressed", String(index === mode)));
+  document.querySelector("#c3d-status").textContent = chorus3dVoicings[mode];
+  if (event && DEFAULT_PARAMETERS.toneMasterPro3DChorus === mode) return;
   DEFAULT_PARAMETERS.toneMasterPro3DChorus = mode;
   if (workletNode) {
     workletNode.port.postMessage({ type: "tone-master-pro-3d-chorus", value: mode });
@@ -26467,6 +26482,11 @@ function updateToneMasterPro3DChorus() {
 
 toneMasterPro3DChorusMode.addEventListener("input", updateToneMasterPro3DChorus);
 toneMasterPro3DChorusMode.addEventListener("change", updateToneMasterPro3DChorus);
+chorus3dButtons.forEach((button, mode) => button.addEventListener("click", () => {
+  toneMasterPro3DChorusMode.value = String(mode);
+  toneMasterPro3DChorusMode.dispatchEvent(new Event("change", { bubbles: true }));
+}));
+updateToneMasterPro3DChorus();
 
 function updateFractalSurroundDelay() {
   const values = fractalSurroundDelayControls.map((control) => Number(control.value));
@@ -85260,6 +85280,66 @@ async function runFdhRigReview() {
   }
 }
 
+async function runC3dRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="modulation"] input[data-effect="116"]');
+    const open = () => activeRigEffects.querySelector('[data-focus-effect="116"]').click();
+    if (!box || box.checked || DEFAULT_PARAMETERS.toneMasterPro3DChorus !== 0) throw new Error("3D Chorus defaults");
+    box.click();
+    open();
+    const buttons = [...rigEditor.querySelectorAll("#c3d-modes button")];
+    if (buttons.length !== 4 || document.activeElement !== buttons[0]) throw new Error("Missing inline 3D modes");
+    const check = mode => {
+      if (buttons.some((b, i) => b.getAttribute("aria-pressed") !== String(i === mode) ||
+          b.offsetHeight < 44 || b.scrollWidth > b.clientWidth + 1) ||
+          rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+          Number(toneMasterPro3DChorusMode.value) !== mode ||
+          DEFAULT_PARAMETERS.toneMasterPro3DChorus !== mode ||
+          !document.querySelector("#c3d-status").textContent.includes([20, 28, 36, 44][mode] + "%"))
+        throw new Error("Mode selection or layout " + mode);
+    };
+    check(0);
+    buttons[2].click();
+    document.querySelector("#rig-editor-close").click();
+    open();
+    if (document.activeElement !== buttons[2]) throw new Error("Lost current mode on reopen");
+    buttons[0].click();
+    const review = await startIsolatedRigReview(box);
+    const { live, params, samples, counts } = review;
+    const metrics = {};
+    let applied;
+    for (const mode of [1, 2, 3, 0]) {
+      applied = live ? waitForWorkletState("c3d-edit", mode) : null;
+      buttons[mode].click();
+      check(mode);
+      if (!live) continue;
+      const { offset } = await applied;
+      await waitForCapture(counts, offset + 8192);
+      for (let i = offset - 2048; i < offset + 8192; i += 256) {
+        for (const channel of [0, 1]) {
+          let energy = 0;
+          for (let j = i + channel; j < i + 256; j += 2) energy += samples[j] ** 2;
+          if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Silent or invalid mode switch " + mode);
+        }
+      }
+    }
+    await checkRigRepeats(review, applied, metrics, 116, "0");
+    if (live) Object.assign(metrics, { bytes: effectMemory[116], bypass: await checkRigLiveBypass(review, 116) });
+    else {
+      const mode = Number(params.get("mode"));
+      buttons[mode].click();
+      check(mode);
+    }
+    await finishRigAudioReview(review, applied, "0", 116, [], true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -91143,6 +91223,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-c3d") {
+  void runC3dRigReview();
 } else if (selftestMode === "rig-fdh") {
   void runFdhRigReview();
 } else if (selftestMode === "rig-speq") {

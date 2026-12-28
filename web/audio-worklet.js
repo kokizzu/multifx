@@ -6611,6 +6611,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.module._tf_chain_set_tone_master_pro_3d_chorus(
         this.chain, message.value,
       );
+      if (this.captureControl) this.port.postMessage({ type: "c3d-edit", value: message.value,
+        settings: [message.value], offset: this.captureOffset });
     } else if (message.type === "fractal-surround-delay" && this.ready &&
         Array.isArray(message.value) && message.value.length === 12) {
       this.module._tf_chain_set_fractal_surround_delay(

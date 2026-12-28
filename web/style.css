@@ -615,6 +615,13 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 @container (width < 344px) {
   #speq-editor .editor-pages { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
+#c3d-modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
+#c3d-modes button { padding: 12px 4px; border-radius: 8px; border: 1px solid #41536a; }
+#c3d-modes button[aria-pressed="false"] { background: #202b39; color: #e7edf4; }
+#c3d-modes span { display: block; font-size: 14px; margin-top: 4px; }
+#c3d-modes button[aria-pressed="true"] { background: #69d4be; color: #102127; font-weight: 800; }
+#c3d-status { color: #87e6ce; font-weight: 700; margin: 12px 0; }
+#c3d-editor summary { min-height: 44px; cursor: pointer; }
 #fdh-editor .editor-pages { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
 #fdh-editor h4 { margin: 4px 0; grid-column: 1 / -1; }
 #fdh-editor input[type="checkbox"] { width: 44px; }

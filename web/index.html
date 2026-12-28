@@ -4418,9 +4418,16 @@
           <p class="hint">Version C and D and the ten modes follow Dimension W control labels. Paired modes select a single project-designed profile. Level adjusts the whole output from −24 to +12 dB.</p>
         </details>
       </div>
-      <div class="effect-parameter-group" aria-label="Tone Master Pro 3D Chorus controls">
-        <h3>3D Chorus · project-authored modes</h3>
-        <label class="mix-control" for="tone-master-pro-3d-chorus-mode">
+      <div id="c3d-editor" class="effect-parameter-group" aria-label="Tone Master Pro 3D Chorus controls">
+        <h3>3D Chorus</h3>
+        <div id="c3d-modes" role="group" aria-label="3D Chorus mode">
+          <button type="button" aria-pressed="true">Mode 1<span>Subtle</span></button>
+          <button type="button" aria-pressed="false">Mode 2<span>Light</span></button>
+          <button type="button" aria-pressed="false">Mode 3<span>Deep</span></button>
+          <button type="button" aria-pressed="false">Mode 4<span>Pronounced</span></button>
+        </div>
+        <p id="c3d-status" role="status"></p>
+        <label hidden>
           <span>Mode · project-authored voicing</span>
           <select id="tone-master-pro-3d-chorus-mode">
             <option value="0" selected>Mode 1 · subtle</option>
@@ -4429,7 +4436,9 @@
             <option value="3">Mode 4 · pronounced</option>
           </select>
         </label>
+        <details><summary>About these voicings</summary>
         <p class="hint">Fender’s Tone Master Pro Model Guide v1.1.100 / Rev. A, printed p. 42, describes four Mode buttons ranging from subtle to extreme but does not publish mode names, response curves, numeric values, stereo behavior, DSP, or latency. These four project-authored chorus voicings use one modulated delay voice with increasing depth and mix; Mode 1 is the conservative default. This is not Fender’s mode mapping or sound parity.</p>
+        </details>
       </div>
       <div class="effect-parameter-group" aria-label="Fractal FM9-family Surround Delay controls">
         <h3>Surround Delay · project-authored FM9-family controls</h3>

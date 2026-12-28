@@ -1,6 +1,10 @@
 .PHONY: test-euclidean-delay web-test-euclidean-delay bench-euclidean-delay
 .PHONY: test-stereo-correlation-meter
 .PHONY: test-euclidean-delay web-test-euclidean-delay bench-euclidean-delay
+.PHONY: test-tone-master-pro-3d-chorus
+test-tone-master-pro-3d-chorus:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_tone_master_pro_3d_chorus_tests --test-filter '^tabletfx_tone_master_pro_3d_chorus_tests$$' --verbose
+
 .PHONY: test-auto-pan
 test-auto-pan:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_auto_pan_tests --test-filter '^tabletfx_auto_pan_tests$$' --verbose
