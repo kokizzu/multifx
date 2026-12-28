@@ -6668,6 +6668,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       });
     } else if (message.type === "fractal-chromatic-pitch" && this.ready) {
       this.configureFractalChromaticPitch(message.value);
+      if (this.captureControl) this.port.postMessage({ type: "fchr-edit", value: message.value[30],
+        settings: message.value, offset: this.captureOffset });
     } else if (message.type === "fractal-diatonic-harmonizer" && this.ready) {
       this.configureFractalDiatonicHarmonizer(message.value);
     } else if (message.type === "fractal-custom-shifter" && this.ready) {

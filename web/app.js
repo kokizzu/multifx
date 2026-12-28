@@ -10422,6 +10422,7 @@ function bytesLabel(bytes) {
 
 function updateSessionRecorderButtons() {
   syncPhraseTransport();
+  fractalChromaticPitchProfileControl.disabled = Boolean(activeSource);
   cabinetIrFileInput.disabled = Boolean(activeSource);
   document.querySelector("#cir-action").textContent =
     activeSource ? "Stop playback to change IR" : "Open a Cabinet IR WAV";
@@ -16364,6 +16365,7 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="108"]') ? "#osc4-editor" :
     row?.querySelector('input[data-effect="109"]') ? "#pdet-editor" :
     row?.querySelector('input[data-effect="111"]') ? "#mutant-editor" :
+    row?.querySelector('input[data-effect="112"]') ? "#fchr-editor" :
     row?.querySelector('input[data-effect="110"]') ? "#heel-editor" :
     row?.querySelector('input[data-effect="103"]') ? "#eq5-editor" :
     row?.querySelector('input[data-effect="66"]') ? "#tentap-editor" :
@@ -16828,6 +16830,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 108) showSlicerPage(document.querySelector("#osc4-editor .editor-pages button"));
   if (effectIndex === 109) showSlicerPage(document.querySelector("#pdet-editor .editor-pages button"));
   if (effectIndex === 111) showSlicerPage(document.querySelector("#mutant-editor .editor-pages button"));
+  if (effectIndex === 112) showSlicerPage(document.querySelector("#fchr-editor .editor-pages button"));
   if (effectIndex === 100) showSlicerPage(document.querySelector("#cir-editor .editor-pages button"));
   if (effectIndex === 66) showSlicerPage(document.querySelector("#tentap-editor .editor-pages button"));
   if (effectIndex === 68) showSlicerPage(document.querySelector("#mega-editor .editor-pages button"));
@@ -24317,6 +24320,8 @@ let fractalChromaticPitchAppliedProfile = "1";
 for (let voice = 0; voice < fractalChromaticPitchDefaults.length; voice += 1) {
   const group = document.createElement("div");
   group.className = "gain-controls fractal-chromatic-voice";
+  group.id = "fchr-v" + (voice + 1);
+  group.hidden = true;
   group.setAttribute("aria-label", `Fractal Chromatic voice ${voice + 1}`);
   const heading = document.createElement("h4");
   heading.textContent = `Voice ${voice + 1}`;
@@ -24325,6 +24330,7 @@ for (let voice = 0; voice < fractalChromaticPitchDefaults.length; voice += 1) {
     const definition = fractalChromaticPitchParameters[parameter];
     const control = document.createElement(definition.options ? "select" : "input");
     const id = `fractal-chromatic-voice-${voice + 1}-${parameter}`;
+    if ([2, 3, 5].includes(parameter)) control.dataset.exactScale = "100";
     control.id = id;
     if (definition.options) {
       for (const [value, label] of definition.options) {
@@ -24374,7 +24380,7 @@ for (let voice = 0; voice < fractalChromaticPitchDefaults.length; voice += 1) {
   fractalChromaticPitchControlsContainer.append(group);
 }
 
-function updateFractalChromaticPitch() {
+function updateFractalChromaticPitch(event) {
   if (activeSource &&
       fractalChromaticPitchProfileControl.value !==
         fractalChromaticPitchAppliedProfile) {
@@ -24429,6 +24435,30 @@ function updateFractalChromaticPitch() {
     !fractalChromaticPitchSharedControls[14].checked;
   fractalChromaticPitchSharedControls[21].disabled =
     !fractalChromaticPitchSharedControls[20].checked;
+  const changed = values.some((value, i) => value !== DEFAULT_PARAMETERS.fractalChromaticPitch[i]);
+  const wet = Math.max(0, Math.min(100, Math.round(sharedValues[2] * 100) +
+    (sharedValues[20] ? sharedValues[21] : 0)));
+  document.querySelector("#fchr-status").textContent =
+    `${["Dual", "Quad", "Quad Delay"][sharedValues[0]]} · ${wet}% wet · ${sharedValues[16] ? 0 : 100 - wet}% dry`;
+  for (let voice = 0; voice < 4; voice++) {
+    const id = "fchr-v" + (voice + 1);
+    const button = document.querySelector('[aria-controls="' + id + '"]');
+    button.hidden = dualMode && voice >= 2;
+    if (button.hidden && button.getAttribute("aria-pressed") === "true")
+      showSlicerPage(document.querySelector('[aria-controls="fchr-setup"]'));
+    const beats = voiceValues[voice * 7 + 6];
+    const delay = beats ? 60000 * beats / sharedValues[5] : voiceValues[voice * 7 + 4];
+    document.querySelector("#" + id + " h4").textContent =
+      `Voice ${voice + 1} · ${Math.round(Math.min(2000, delay * sharedValues[11]))} ms delay`;
+    fractalChromaticPitchControls[voice * 7 + 4].parentElement.hidden = beats > 0;
+    const feedback = fractalChromaticPitchControls[voice * 7 + 5];
+    feedback.parentElement.hidden = feedback.disabled;
+  }
+  fractalChromaticPitchSharedControls[4].parentElement.hidden = sharedValues[6] > 0;
+  for (const i of [9, 15, 21]) {
+    const control = fractalChromaticPitchSharedControls[i];
+    control.parentElement.hidden = control.disabled;
+  }
   DEFAULT_PARAMETERS.fractalChromaticPitch = values;
   fractalChromaticPitchControls.forEach((control, index) => {
     const output = control.parentElement.querySelector("output");
@@ -24439,7 +24469,7 @@ function updateFractalChromaticPitch() {
     const output = control.parentElement.querySelector("output");
     if (output) output.value = fractalChromaticPitchSharedFormats[index](sharedValues[index]);
   });
-  if (workletNode) {
+  if (workletNode && (!event || changed)) {
     workletNode.port.postMessage({
       type: "fractal-chromatic-pitch",
       value: values,
@@ -53999,14 +54029,15 @@ async function runFractalChromaticPitchBrowserSmokeTest(reference, captureView, 
     if (!checkbox.checked) throw new Error("Fractal Chromatic picker row did not enable from its click handler.");
 
     const capture = async () => {
-      workletNode.port.postMessage({ type: "reset" });
-      workletNode.port.postMessage({ type: "capture-reset" });
-      Atomics.store(captureView, 0, 0);
-      Atomics.store(captureView, 1, 0);
+      // Compare THRU and MUTE FX IN over the same guitar frames.
+      await waitForBrowserSmokeCaptureReset(captureView);
       playbackOffset = 0;
+      const previousTask = playTask;
       playButton.click();
+      if (playTask === previousTask) throw new Error("Chromatic Play did not start.");
+      await playTask;
       await waitForCapture(captureView, reference.samples.length);
-      stopSource(false);
+      await stopBrowserSmokePlaybackAndWait();
       return new Float32Array(captureBuffer).slice(0, reference.samples.length);
     };
     if (new URLSearchParams(location.search).get("selftest") ===
@@ -84847,6 +84878,85 @@ async function runMutantRigReview() {
   }
 }
 
+async function runFchrRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const s = fractalChromaticPitchSharedControls;
+    const c = fractalChromaticPitchControls;
+    const m = fractalChromaticPitchMixControls;
+    const box = effectsList.querySelector('[data-category="pitch"] input[data-effect="112"]');
+    const expected = [...DEFAULT_PARAMETERS.fractalChromaticPitch];
+    if (!box || box.checked || expected.length !== 56 || expected[50] !== 1 ||
+        s[0].value !== "quad" || !c[5].disabled) throw new Error("Chromatic defaults " + expected);
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="112"]').click();
+    if (!rigEditor.contains(s[0]) || document.activeElement !== s[0]) throw new Error("Missing inline Chromatic.");
+    const button = name => rigEditor.querySelector('[aria-controls="fchr-' + name + '"]');
+    const page = name => {
+      button(name).click();
+      if (button(name).offsetHeight < 44 || rigEditor.scrollWidth > rigEditor.clientWidth + 1)
+        throw new Error("Chromatic layout " + name);
+    };
+    const choose = (control, value) => {
+      control.value = value;
+      control.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    choose(s[0], "dual");
+    if (!button("v3").hidden || !button("v4").hidden || c[5].disabled) throw new Error("Dual routing");
+    choose(s[0], "quad-delay");
+    page("v4");
+    choose(c[27], "0.5");
+    if (c[26].disabled || c[25].offsetWidth || !document.querySelector("#fchr-v4").textContent.includes("250 ms"))
+      throw new Error("Beat delay");
+    choose(c[27], "16");
+    if (!document.querySelector("#fchr-v4").textContent.includes("2000 ms")) throw new Error("Delay cap");
+    choose(c[27], "0");
+    page("setup");
+    choose(s[0], "quad");
+    for (const [name, index] of [["tone", 14], ["mix", 20]]) {
+      page(name);
+      s[index].click();
+      if (!s[index + 1].offsetWidth) throw new Error(name + " missing dependent");
+      s[index].click();
+      if (s[index + 1].offsetWidth) throw new Error(name + " stale dependent");
+    }
+    const review = await startIsolatedRigReview(box);
+    const { live, params, enter, field } = review;
+    const fields = [...s, ...c, ...m].filter(control => control.type === "range").map(field);
+    if (live && !fractalChromaticPitchProfileControl.disabled) throw new Error("Profile unlocked");
+    page("v4");
+    enter(c[21], "-7");
+    enter(c[23], "30");
+    enter(c[24], "50");
+    enter(m[3], "80");
+    expected[21] = -7;
+    expected[23] = 0.3;
+    expected[24] = 0.5;
+    expected[49] = 0.8;
+    page("mix");
+    const applied = live ? waitForWorkletState("fchr-edit", 0.45) : null;
+    enter(s[2], "45");
+    expected[30] = 0.45;
+    if (DEFAULT_PARAMETERS.fractalChromaticPitch.join() !== expected.join()) throw new Error("Voice isolation");
+    const metrics = {};
+    await checkRigRepeats(review, applied, metrics, 112, expected.join());
+    if (live) {
+      Object.assign(metrics, { bytes: effectMemory[112], bypass: await checkRigLiveBypass(review, 112) });
+    } else if (params.has("delay")) {
+      choose(s[0], "quad-delay");
+      page("v4");
+      choose(c[27], "0.5");
+    } else if (params.has("setup")) page("setup");
+    else if (params.has("dual")) { choose(s[0], "dual"); page("v1"); }
+    await finishRigAudioReview(review, applied, expected.join(), 112, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -90730,6 +90840,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-fchr") {
+  void runFchrRigReview();
 } else if (selftestMode === "rig-mutant") {
   void runMutantRigReview();
 } else if (selftestMode === "rig-heel") {
