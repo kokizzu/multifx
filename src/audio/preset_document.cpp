@@ -1237,6 +1237,7 @@ bool is_numeric_stage(std::string_view id) {
            id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive" ||
            id == "three-band-parametric-eq" || id == "am-ring-mod" ||
            id == "auto-swell" ||
+           id == "resonant-delay" ||
            id == "enhancer" ||
            id == "phrase-looper" ||
            id == "convolution-reverb" ||
@@ -1294,6 +1295,13 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
         }
         return false;
     };
+    if (id == "resonant-delay") {
+        if (count != 5U || !control("time_ms", 1, 2000, 1) ||
+            !control("feedback", 0, 0.95, 0.01) || !control("center_hz", 50, 8000, 1) ||
+            !control("resonance_q", 0.5, 12, 0.1) || !control("mix", 0, 1, 0.01))
+            return fail(error, "invalid resonant delay settings");
+        return true;
+    }
     if (id == "enhancer") {
         if (count != 17U ||
             !control("mode", 0, 3, 1) ||

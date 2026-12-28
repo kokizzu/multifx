@@ -19889,6 +19889,7 @@
       "preset_pedal_wah": "UI-14d42 verified five Pedal wah values, native scene override and Linux sharing. 34 types in 18 slots. Continue extending coverage.",
       "preset_bass_graphic_eq": "UI-14d43 verified four- and seven-band Bass graphic EQ scenes, hidden gains and Linux sharing. 35 types in 18 slots. Continue extending coverage.",
       "preset_five_band_eq": "UI-14d44 verified five-band parametric EQ settings, disabled-band solo, native scenes and Linux interchange. 36 types in 18 slots. Continue extending coverage.",
+      "preset_resonant_delay": "UI-14d72 verified five controls, single echo and filtered feedback recall on stereo guitar, native scene-sized rings and portable interchange. 64 types in 18 slots. Hardware and listening open.",
       "preset_enhancer": "UI-14d71 verified 17 settings, native Modern, Classic, Stereoizer and ADT Spread, live Classic to ADT recall and portable mode override. 63 types in 18 slots. Mono native buffers pass through.",
       "preset_phrase_looper": "UI-14d70 verified 13 settings, stopped browser recall with Auto Record disarmed, separate loop slots and native graph transport. 62 types in 18 slots. No recorded audio in presets or native cross-graph transfer.",
       "preset_convolution_reverb": "UI-14d69 verified five controls, local SHA-256 matching, stopped clearing and IR-free portable recall. 61 types in 18 slots. Native presets require a compatible WAV. Hot IR swaps and cross-rig tails remain open.",

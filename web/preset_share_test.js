@@ -557,7 +557,13 @@ function delayRig() {
       adt_spread_crossover_enabled: 1, adt_spread_diffuse_enabled: 0,
     }).map(([id, value]) => ({ id, type: "number", value })),
   };
-  rig.stages = [filtered, sweep, formant, dimension, triple, resonator, harmony, arp, tone, grain, pitchDelay, sustain, shimmer, convolution, phrase, enhancer];
+  const resonant = {
+    id: "stage.resonant", effect_id: "resonant-delay", effect_version: 1, enabled: true,
+    parameters: Object.entries({
+      time_ms: 125, feedback: 0.45, center_hz: 1200, resonance_q: 3.5, mix: 0.65,
+    }).map(([id, value]) => ({ id, type: "number", value })),
+  };
+  rig.stages = [filtered, sweep, formant, dimension, triple, resonator, harmony, arp, tone, grain, pitchDelay, sustain, shimmer, convolution, phrase, enhancer, resonant];
   rig.scenes[0].overrides = [
     { stage_id: filtered.id, enabled: true, parameters: [{ id: "high_cut_hz", type: "number", value: 3200 }] },
     { stage_id: sweep.id, enabled: true, parameters: [{ id: "sweep_rate_mode", type: "number", value: 0 }] },
@@ -575,6 +581,7 @@ function delayRig() {
     { stage_id: convolution.id, enabled: true, parameters: [{ id: "tails", type: "number", value: 0 }] },
     { stage_id: phrase.id, enabled: true, parameters: [{ id: "speed", type: "number", value: 2 }] },
     { stage_id: enhancer.id, enabled: true, parameters: [{ id: "mode", type: "number", value: 1 }] },
+    { stage_id: resonant.id, enabled: true, parameters: [{ id: "feedback", type: "number", value: 0 }] },
   ];
   return rig;
 }

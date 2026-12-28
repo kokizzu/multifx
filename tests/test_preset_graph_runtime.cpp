@@ -7,6 +7,7 @@
 #include "tabletfx/effects/grunt_boost.hpp"
 #include "tabletfx/effects/multiband_compressor.hpp"
 #include "tabletfx/effects.hpp"
+#include "tabletfx/effects/resonant_delay.hpp"
 #include "tabletfx/effects/enhancer.hpp"
 #include "tabletfx/effects/shimmer_reverb.hpp"
 #include "tabletfx/effects/feedback_generator.hpp"
@@ -503,6 +504,16 @@ void test_drive_presets() {
         number("cutoff_hz", 317), tabletfx::HighPassFilter(48000, 2, 317));
     check_drive_preset(stage("stage.drive", "low-pass", false, {number("cutoff_hz", 12000)}),
         number("cutoff_hz", 1357), tabletfx::LowPassFilter(48000, 2, 1357));
+    const auto resonant_delay = stage("stage.drive", "resonant-delay", false, {
+        number("time_ms", 125), number("feedback", 0.45), number("center_hz", 1200),
+        number("resonance_q", 3.5), number("mix", 0.65),
+    });
+    for (const double feedback : {0.0, 0.45}) {
+        tabletfx::ResonantDelayParameters p{125, static_cast<float>(feedback), 1200, 3.5F, 0.65F};
+        check_drive_preset(resonant_delay, number("feedback", feedback),
+                           tabletfx::ResonantDelay(48000, 2, 2000, p), 0, 160);
+    }
+
     const auto enhancer = stage("stage.drive", "enhancer", false, {
         number("mode", 0), number("width", 1.25), number("depth", 0.4),
         number("low_cut_hz", 1500), number("high_cut_hz", 1000), number("classic_delay_ms", 9.5),

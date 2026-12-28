@@ -14823,6 +14823,10 @@ function commitBrowserPresetState(state) {
     });
     update(false);
   }
+  if (numeric.resonantDelay) {
+    resonantDelayControls.forEach((control, i) => { control.value = String(numeric.resonantDelay[i]); });
+    updateResonantDelay(false);
+  }
   if (numeric.enhancer) {
     enhancerControls.forEach((control, i) => { control.value = String(numeric.enhancer[i]); });
     updateEnhancer(false);
@@ -29176,7 +29180,7 @@ function updateResonantDelay(event) {
   resonantDelayControls[2].parentElement.querySelector("output").value = Math.round(values[2]) + " Hz";
   resonantDelayControls[3].parentElement.querySelector("output").value = values[3].toFixed(1) + " Q";
   resonantDelayControls[4].parentElement.querySelector("output").value = Math.round(values[4] * 100) + "%";
-  if (workletNode && (changed || !event)) {
+  if (event !== false && workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "resonant-delay", value: values });
   }
 }
@@ -91731,12 +91735,56 @@ async function runResonantDelayRigReview() {
     enter(c[4], "65");
     const expected = "125,0.45,1200,3.5,0.65";
     if (!hint.textContent.includes("125 ms") || DEFAULT_PARAMETERS.resonantDelay.join() !== expected) throw new Error("Repeat settings missed.");
-    await checkDelayRigOutput(review, applied, metrics, 62, expected, 0.65);
-    if (live) metrics.repeatError = checkEcho((await applied).offset, 0.45, 0.65);
-    if (!live && params.has("single")) {
-      enter(c[1], "0");
-      enter(c[4], "100");
-    } else if (!live && params.has("dry")) enter(c[4], "0");
+    if (live) {
+      await applied;
+      rigSave.open = true;
+      const ids = updateRigSave();
+      rigSave.open = false;
+      if (ids.join() !== "62") throw new Error("Resonant Delay missing from Save rig.");
+      const preset = captureRigPreset("Filtered quarter", ids);
+      preset.scenes.push({ id: "scene.once", name: "Single echo", overrides: [{
+        stage_id: preset.stages[0].id, enabled: true,
+        parameters: [{ id: "feedback", type: "number", value: 0 }],
+      }] });
+      const muted = waitForWorkletState("resonant-delay-edit", 0);
+      enter(c[0], "350");
+      enter(c[2], "800");
+      enter(c[3], "2");
+      enter(c[4], "0");
+      await muted;
+      stageBrowserPresetDocument(parseBrowserPresetDocument(JSON.stringify(preset)), "", true);
+      for (const scene of ["scene.once", ""]) {
+        browserPresetScene.value = scene;
+        const result = await applyBrowserPresetSelection();
+        const offset = result?.captureSampleCount;
+        if (!result?.accepted || !Number.isInteger(offset) || offset < 2048 || offset % 256 ||
+            DEFAULT_PARAMETERS.resonantDelay.join() !== (scene ? "125,0,1200,3.5,0.65" : expected) ||
+            fields.map(input => input.value).join() !== (scene ? "125,0,1200,3.5,65" : "125,45,1200,3.5,65") ||
+            !hint.textContent.includes(scene ? "One filtered echo" : "Filtered repeats"))
+          throw new Error("Resonant delay recall failed: " + browserPresetStatus.textContent);
+        await checkFilterRecallAudio(review, offset);
+        if (scene) {
+          await waitForCapture(counts, offset + 48000);
+          await waitForCapture(inputCounts, offset + 48000);
+          metrics.sceneError = checkEcho(offset, 0, 0.65);
+        } else {
+          const recalled = { offset, settings: DEFAULT_PARAMETERS.resonantDelay };
+          await checkDelayRigOutput(review, recalled, metrics, 62, expected, 0.65);
+          metrics.repeatError = checkEcho(offset, 0.45, 0.65);
+        }
+      }
+    }
+    if (!live) {
+      if (params.has("single")) {
+        enter(c[1], "0");
+        enter(c[4], "100");
+      } else if (params.has("dry")) enter(c[4], "0");
+      const saved = captureRigPreset("Filter recall", [62]);
+      enter(c[0], "350");
+      stageBrowserPresetDocument(saved, "", true);
+      if (!(await applyBrowserPresetSelection())?.accepted || fields[0].value !== "125")
+        throw new Error("Stopped recall did not restore the time.");
+    }
     await finishRigAudioReview(review, applied, expected, 62, fields, true);
     if (live) testResult.textContent = JSON.stringify(metrics);
   } catch (error) {

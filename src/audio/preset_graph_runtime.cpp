@@ -2,6 +2,7 @@
 
 #include "tabletfx/audio/input_calibration_profile.hpp"
 #include "tabletfx/effects.hpp"
+#include "tabletfx/effects/resonant_delay.hpp"
 #include "tabletfx/effects/enhancer.hpp"
 #include "tabletfx/effects/looper.hpp"
 #include "tabletfx/effects/convolution_reverb.hpp"
@@ -1429,6 +1430,19 @@ struct PresetGraphRuntime::Impl final {
                     !parameter_value(stage, "level_db", 0, -24, 12, am.level_db, error))
                     return nullptr;
                 effect = std::make_unique<effects::AmRingMod>(sample_rate_hz, channels, am);
+            } else if (stage.effect_id == "resonant-delay") {
+                ResonantDelayParameters p;
+                if (!parameter_value(stage, "time_ms", 350, 1, 2000, p.time_ms, error) ||
+                    !parameter_value(stage, "feedback", 0.35, 0, 0.95, p.feedback, error) ||
+                    !parameter_value(stage, "center_hz", 800, 50, 8000, p.center_hz, error) ||
+                    !parameter_value(stage, "resonance_q", 2, 0.5, 12, p.resonance_q, error) ||
+                    !parameter_value(stage, "mix", 0.25, 0, 1, p.mix, error)) return nullptr;
+                // Each scene gets a prepared ring sized for its own delay.
+                if (stage.enabled && p.mix > 0) {
+                    graph->enabled_delay_tail_lead_frames += static_cast<std::size_t>(
+                        std::ceil(static_cast<double>(sample_rate_hz) * p.time_ms / 1000.0));
+                }
+                effect = std::make_unique<ResonantDelay>(sample_rate_hz, channels, p.time_ms, p);
             } else if (stage.effect_id == "enhancer") {
                 EnhancerParameters p;
                 float mode, phase, wobble, crossover, diffuse;

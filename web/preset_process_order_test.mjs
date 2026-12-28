@@ -6,6 +6,17 @@ import {
   canApplyPresetProcessOrder, numericStageControls,
 } from "./preset_process_order.mjs";
 
+test("Resonant Delay stores filter settings even with feedback off", () => {
+  const id = "resonant-delay";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 62);
+  const defaults = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS[id]).map(([k, v]) => [k, v.defaultValue]));
+  assert.deepEqual(numericStageControls({ [id]: defaults }).resonantDelay, [350, 0.35, 800, 2, 0.25]);
+  assert.ok(validNumericStage(id, { ...defaults, feedback: 0, mix: 1, resonance_q: 3.5 }));
+  for (const edit of [{ time_ms: 125.5 }, { feedback: 0.96 }, { center_hz: 49 },
+      { resonance_q: 3.55 }, { mix: 0.555 }])
+    assert.ok(!validNumericStage(id, { ...defaults, ...edit }));
+});
+
 test("Stereo Enhancer keeps dormant ADT settings and independent requested cutoffs", () => {
   const id = "enhancer";
   assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 61);
