@@ -1,4 +1,4 @@
-import { PRESET_STAGE_LIMIT, validOverdrive, BROWSER_PRESET_EFFECT_INDEX as BROWSER_EFFECT_ORDER } from "./preset_process_order.mjs";
+import { PRESET_STAGE_LIMIT, checkDriveStage, BROWSER_PRESET_EFFECT_INDEX as BROWSER_EFFECT_ORDER } from "./preset_process_order.mjs";
 import { createLocaleCatalog } from "./localization.mjs";
 import { validateBrowserPresetControllerAssignments } from "./preset_edit_snapshot.mjs";
 import {
@@ -589,13 +589,11 @@ function validatePresetShape(preset) {
     } else if (stage.effect_id === "bass-attack-softener") {
       validateBassAttackSoftenerParameters(stage.parameters,
         `Preset stage ${index + 1}`);
-    } else if (stage.effect_id === "transparent-overdrive") {
-      if (!validOverdrive(Object.fromEntries(stage.parameters.map(p => [p.id, p.value]))))
-        throw new Error("Invalid Transparent Overdrive stage.");
     } else if (stage.effect_id === "pick-burst") {
       validatePickBurstParameters(stage.parameters,
         `Preset stage ${index + 1}`);
     }
+    checkDriveStage(stage);
     stageIds.add(stage.id);
     stagesById.set(stage.id, stage);
     effectIds.add(stage.effect_id);
@@ -648,9 +646,7 @@ function validatePresetShape(preset) {
         validateBassAttackSoftenerParameters(override.parameters,
           `Preset scene ${index + 1} override`, true);
       }
-      if (baseStage.effect_id === "transparent-overdrive" &&
-          !validOverdrive(Object.fromEntries(override.parameters.map(p => [p.id, p.value])), true))
-        throw new Error("Invalid Transparent Overdrive override.");
+      checkDriveStage(baseStage, override.parameters);
       if (baseStage.effect_id === "pick-burst") {
         validatePickBurstParameters(override.parameters,
           `Preset scene ${index + 1} override`, true);

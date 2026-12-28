@@ -1,7 +1,7 @@
 import createWasmModule from "../build/web/tabletfx_wasm.js";
 import { validDriveScene } from "./scene_drives.mjs";
 import { ChromaticTransfer } from "./chromatic_transfer.mjs";
-import { validOverdrive } from "./preset_process_order.mjs";
+import { validPresetDrive, DRIVE_KEYS, BROWSER_PRESET_EFFECT_INDEX, presetDriveControls } from "./preset_process_order.mjs";
 import {
   abortSessionRecorderBlock,
   completeSessionRecorderBlock,
@@ -3967,10 +3967,12 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       const monoGuitarSynthParameters = stageParameters?.["mono-guitar-synth"];
       const bassAttackSoftenerParameters =
         stageParameters?.["bass-attack-softener"];
-      const drive = stageParameters?.["transparent-overdrive"];
-      const driveValid = drive === undefined
-        ? !requested?.[10] && !requestedProcessOrder?.stageOrder.includes(10)
-        : validOverdrive(drive);
+      const driveValid = Object.keys(DRIVE_KEYS).every(id => {
+        const index = BROWSER_PRESET_EFFECT_INDEX[id];
+        return stageParameters?.[id] === undefined
+          ? !requested?.[index] && !requestedProcessOrder?.stageOrder.includes(index)
+          : validPresetDrive(id, stageParameters[id]);
+      });
       const pickBurstParameters = stageParameters?.["pick-burst"];
       const toneTiltGainDb = hasObject(toneTiltParameters)
         ? toneTiltParameters.gain_db : Number.NaN;
@@ -4135,7 +4137,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         ? Object.fromEntries(Object.entries(stageParameters).filter(
           ([key]) => key !== "mono-guitar-synth" &&
             key !== "bass-attack-softener" && key !== "pick-burst" &&
-            key !== "transparent-overdrive",
+            !Object.hasOwn(DRIVE_KEYS, key),
         )) : stageParameters;
       const stageParameterShapeValid =
         hasExactKeys(stageParametersWithoutOptionalSynthEffects,
@@ -4554,8 +4556,13 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           this.configureMultiband(multibandCompressorValues);
         }
       }
-      if (accepted && drive) {
-        this.module._tf_chain_set_overdrive(this.chain, drive.drive, drive.level_db, drive.mix);
+      if (accepted) {
+        const drives = presetDriveControls(stageParameters);
+        if (drives.overdrive) this.module._tf_chain_set_overdrive(this.chain, ...drives.overdrive);
+        if (drives.midOverdrive) this.module._tf_chain_set_mid_overdrive(this.chain, ...drives.midOverdrive);
+        if (drives.highGainDistortion) this.module._tf_chain_set_high_gain_distortion(this.chain, ...drives.highGainDistortion);
+        if (drives.roundFuzz) this.module._tf_chain_set_round_fuzz(this.chain, ...drives.roundFuzz);
+        if (drives.drive) this.module._tf_chain_edit_drive(this.chain, drives.drive[0]);
       }
       if (accepted && hasStageOrder) {
         this.rigOrder = activeRigSignalOrder(message.stageOrder);

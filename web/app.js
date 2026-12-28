@@ -1,4 +1,4 @@
-import { PRESET_STAGE_LIMIT, OVERDRIVE_SCHEMA } from "./preset_process_order.mjs";
+import { PRESET_STAGE_LIMIT, DRIVE_SCHEMAS, DRIVE_KEYS, checkDriveStage, presetDriveControls } from "./preset_process_order.mjs";
 import { decodeAiff, decodePcmWave, decodeCabinetIrWave } from "./wav_decoder.js";
 import { validDriveScene } from "./scene_drives.mjs";
 import { connectSceneShare } from "./scene_share.js";
@@ -12861,7 +12861,7 @@ function browserPresetParameterValues(effectId, parameters, label,
       makeup_db: { type: "number", minimum: -12, maximum: 18, defaultValue: 0 },
       mix: { type: "number", minimum: 0, maximum: 1, defaultValue: 1 },
     }
-    : effectId === "transparent-overdrive" ? OVERDRIVE_SCHEMA
+    : Object.hasOwn(DRIVE_SCHEMAS, effectId) ? DRIVE_SCHEMAS[effectId]
     : effectId === "clean-boost"
     ? { gain_db: { type: "number", minimum: 0, maximum: 24, defaultValue: 0 } }
     : effectId === GRUNT_BOOST_SCENE_EFFECT_ID
@@ -13254,8 +13254,7 @@ function parseBrowserPresetDocument(documentText) {
           `Preset stage '${stage.id}' Delay v2 requires stereo_wet_width.`,
         );
       }
-      if (stage.effect_id === "transparent-overdrive" && stage.parameters?.length !== 3)
-        throw new Error("Transparent Overdrive requires drive, level_db and mix.");
+      checkDriveStage(stage);
       browserPresetParameterValues(
         stage.effect_id, stage.parameters, `Preset stage '${stage.id}'`,
         true, documentValue.schema_version, stage.effect_version,
@@ -13325,6 +13324,7 @@ function parseBrowserPresetDocument(documentText) {
         `Preset scene '${scene.id}' override`, false,
         documentValue.schema_version, baseStage.effect_version,
       );
+      checkDriveStage(baseStage, override.parameters);
       if (baseStage.effect_id === THREE_BAND_DRIVE_SCENE_EFFECT_ID &&
           baseStage.effect_version === 2 &&
           baseStage.cabinet_fir_coefficients.length === 0 &&
@@ -13547,7 +13547,7 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
         envelopeWahSceneParameterObjectFromArray(
           envelopeWahValuesFromSceneParameters(stage.parameters),
         );
-    } else if (stage.effect_id === "transparent-overdrive") {
+    } else if (Object.hasOwn(DRIVE_SCHEMAS, stage.effect_id)) {
       stageParameters[stage.effect_id] = { ...stage.parameters };
     } else if (stage.effect_id === GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID) {
       stageParameters[GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID] = {
@@ -13657,11 +13657,10 @@ function browserPresetEditableSnapshot(includeLiveControllers = false) {
   const parametersByEffect = {
     compressor: scene.parameters[STUDIO_COMPRESSOR_SCENE_EFFECT_ID],
     "clean-boost": { gain_db: scene.cleanBoostDb },
-    "transparent-overdrive": {
-      drive: DEFAULT_PARAMETERS.overdrive[0],
-      level_db: DEFAULT_PARAMETERS.overdrive[1],
-      mix: DEFAULT_PARAMETERS.overdrive[2],
-    },
+    ...Object.fromEntries(Object.entries(DRIVE_KEYS).map(([id, key]) => {
+      const values = key === "drive" ? [DEFAULT_PARAMETERS.drive] : DEFAULT_PARAMETERS[key];
+      return [id, Object.fromEntries(Object.keys(DRIVE_SCHEMAS[id]).map((k, i) => [k, values[i]]))];
+    })),
     delay: scene.parameters[STANDARD_DELAY_SCENE_EFFECT_ID],
     [GRUNT_BOOST_SCENE_EFFECT_ID]: scene.parameters[GRUNT_BOOST_SCENE_EFFECT_ID],
     [DATTORRO_SCENE_EFFECT_ID]: scene.parameters[DATTORRO_SCENE_EFFECT_ID],
@@ -14760,8 +14759,7 @@ function commitBrowserPresetState(state) {
     box.checked = state.enabled[index];
   });
   setCleanBoostUi(state.stageParameters["clean-boost"].gain_db);
-  const drive = state.stageParameters["transparent-overdrive"];
-  if (drive) restoreDriveSceneUi({ overdrive: [drive.drive, drive.level_db, drive.mix] });
+  restoreDriveSceneUi(presetDriveControls(state.stageParameters));
   setBrowserPresetDelayUi(state.stageParameters.delay);
   setGruntBoostUi(state.stageParameters[GRUNT_BOOST_SCENE_EFFECT_ID].gain_db);
   setDattorroReverbUi(state.stageParameters[DATTORRO_SCENE_EFFECT_ID], false);
@@ -17391,7 +17389,8 @@ function updateRigSave() {
     ? included.map(title).join(" → ") : appLocaleCatalog.get("rig.capture.empty");
   document.getElementById("rig-save-excluded").textContent = excluded.join(", ");
   document.getElementById("rig-save-warning").hidden = !excluded.length;
-  document.getElementById("rig-drive-scene").hidden = !active.some(id => id >= 11 && id <= 14);
+  document.getElementById("rig-drive-scene").hidden =
+    !included.some(id => Object.hasOwn(DRIVE_KEYS, rigPresetIds.get(id)));
   rigSaveAccept.parentElement.hidden = !excluded.length || !included.length;
   const busy = rigChangeBusy || Boolean(rigChangePreview) || sceneRecallBusy;
   if (busy) setLocalizedStatus(rigSaveStatus, appLocaleCatalog, "rig.capture.busy");
@@ -89464,6 +89463,17 @@ async function runDrivePresetReview() {
     edit(overdriveDrive, 0.5);
     edit(overdriveLevel, -4.5);
     edit(overdriveMix, 0.62);
+    for (const id of [11, 12, 13, 14])
+      effectsList.querySelector('[data-effect="' + id + '"]').click();
+    // Zero wet mixes isolate the three output trims before Soft Drive.
+    const settings = [[midOverdriveBoost, 8.5], [midOverdriveMix, 0], [midOverdriveLevel, -2],
+      [highGainPreHighCut, 1200], [highGainMix, 0], [highGainLevel, -3],
+      [roundFuzzAmount, 0.74], [roundFuzzMix, 0], [roundFuzzLevel, -4], [softDrive, 5.5]];
+    for (const [control, value] of settings) edit(control, value);
+    if (updateRigSave().join() !== "10,11,12,13,14" || rigSaveButton.disabled ||
+        !document.getElementById("rig-save-warning").hidden)
+      throw new Error("Incomplete drive capture");
+    document.getElementById("rig-save-name").value = "Five drives";
     rigSaveButton.click();
     for (let n = 0; n < 300 && savingRig; n++)
       await new Promise(resolve => setTimeout(resolve, 10));
@@ -89482,7 +89492,8 @@ async function runDrivePresetReview() {
       db.close();
     }
     const { buildBrowserPresetDiagnosticSummary } = await import("./preset_diagnostic.js");
-    if (buildBrowserPresetDiagnosticSummary(preset)?.stages[0]?.effect_id !== "transparent-overdrive")
+    if (buildBrowserPresetDiagnosticSummary(preset)?.stages.map(s => s.effect_id).join()
+        !== Object.keys(DRIVE_KEYS).join())
       throw new Error("Drive missing from diagnostic summary");
     const { buildPortablePresetShare, parsePortablePresetShare } = await import("./preset_share.js");
     const portable = parsePortablePresetShare(buildPortablePresetShare(preset).text);
@@ -89503,6 +89514,16 @@ async function runDrivePresetReview() {
       try { parse(bad); } catch { rejected = true; }
       if (!rejected) throw new Error("Accepted invalid drive");
     }
+    const conflict = structuredClone(withScene);
+    conflict.scenes[0].overrides.push({ stage_id: preset.stages[2].id,
+      parameters: [{ id: "pre_low_cut_hz", type: "number", value: 900 }] });
+    for (const parse of [value => parseBrowserPresetDocument(JSON.stringify(value)),
+      buildPortablePresetShare, buildBrowserPresetDiagnosticSummary]) {
+      let rejected = false;
+      try { parse(conflict); } catch { rejected = true; }
+      if (!rejected) throw new Error("Conflicting cut frequencies accepted");
+    }
+    for (const [control] of settings) edit(control, control.max);
     edit(overdriveDrive, 0);
     edit(overdriveLevel, 0);
     edit(overdriveMix, 0);
@@ -89510,6 +89531,8 @@ async function runDrivePresetReview() {
     const result = await applyBrowserPresetSelection();
     if (!result?.accepted || DEFAULT_PARAMETERS.overdrive.join() !== "0.5,-4.5,0.62")
       throw new Error("Drive preset recall failed " + browserPresetStatus.textContent);
+    for (const [control, value] of settings)
+      if (Number(control.value) !== value) throw new Error("Lost drive setting " + control.id);
     let error = 0;
     if (review.live) {
       const offset = result.captureSampleCount;
@@ -89520,7 +89543,8 @@ async function runDrivePresetReview() {
         const dry = review.dry[i];
         const x = dry * 4;
         const clip = Math.abs(x) >= 3 ? Math.sign(x) : x * (27 + x*x) / (27 + 9*x*x);
-        const expected = (dry + (clip - dry) * 0.62) * 10 ** (-4.5 / 20);
+        const trimmed = (dry + (clip - dry) * 0.62) * 10 ** (-13.5 / 20);
+        const expected = Math.tanh(trimmed * 5.5) / Math.tanh(5.5);
         error = Math.max(error, Math.abs(review.samples[i] - expected));
         peak = Math.max(peak, Math.abs(expected));
       }
@@ -89629,16 +89653,16 @@ async function runCaptureRigReview() {
     rigEarlier.click();
     await rigChangeTask;
     document.getElementById("rig-editor-close").click();
-    toggle(11);
+    toggle(15);
     const opened = new Promise(resolve => panel.addEventListener("toggle", resolve, { once: true }));
     panel.querySelector("summary").click();
     await opened;
     name.value = "Boost first";
-    if (!save.disabled || !panel.textContent.toLowerCase().includes("mid-focused overdrive"))
+    if (!save.disabled || !panel.textContent.toLowerCase().includes("tremolo"))
       throw new Error("Missing omitted block warning " + panel.textContent.slice(-260));
     check.click();
-    toggle(11);
-    toggle(11);
+    toggle(15);
+    toggle(15);
     if (check.checked || !save.disabled) throw new Error("Stale partial save approval");
     check.click();
     const review = await startRigAudioReview();
@@ -89661,13 +89685,13 @@ async function runCaptureRigReview() {
         const preset = parseBrowserPresetDocument(JSON.stringify(record.preset));
         const state = resolveBrowserPresetState(preset, "", enabledEffects());
         if (preset.name !== name.value || state.stageOrder.join() !== "9,6" ||
-            state.stageParameters["clean-boost"].gain_db !== 8 || state.enabled[11])
+            state.stageParameters["clean-boost"].gain_db !== 8 || state.enabled[15])
           throw new Error("Saved rig lost order, gain or exclusion");
       } finally {
         db.close();
       }
       await stopBrowserSmokePlaybackAndWait();
-      toggle(11);
+      toggle(15);
       if (!check.parentElement.hidden || save.disabled) throw new Error("Obsolete omission notice");
       const all = Object.values(BROWSER_PRESET_EFFECT_INDEX);
       const complete = captureRigPreset("All", all);
@@ -89889,7 +89913,7 @@ async function runDriveScenesRigReview() {
     midDrive.click();
     updateRigSave();
     const link = document.getElementById("rig-drive-scene");
-    if (link.hidden) throw new Error("Missing scene shortcut");
+    if (!link.getClientRects().length) throw new Error("Missing scene shortcut");
     link.click();
     if (document.activeElement !== effectSceneName) throw new Error("Scene shortcut lost focus");
     midDrive.click();

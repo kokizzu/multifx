@@ -4,6 +4,10 @@ export const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
   "envelope-wah": 8,
   "clean-boost": 9,
   "transparent-overdrive": 10,
+  "mid-focused-overdrive": 11,
+  "high-gain-distortion": 12,
+  "round-fuzz": 13,
+  "soft-drive": 14,
   delay: 21,
   "guitar-graphic-eq": 25,
   "tone-tilt": 27,
@@ -16,18 +20,59 @@ export const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
 });
 
 export const PRESET_STAGE_LIMIT = Object.keys(BROWSER_PRESET_EFFECT_INDEX).length;
-export const OVERDRIVE_SCHEMA = Object.freeze({
-  drive: { type: "number", minimum: 0, maximum: 0.5, defaultValue: 0.15 },
-  level_db: { type: "number", minimum: -24, maximum: 12, defaultValue: -3 },
-  mix: { type: "number", minimum: 0, maximum: 1, defaultValue: 0.35 },
+const numeric = (minimum, maximum, defaultValue) =>
+  ({ type: "number", minimum, maximum, defaultValue });
+export const DRIVE_KEYS = Object.freeze({
+  "transparent-overdrive": "overdrive",
+  "mid-focused-overdrive": "midOverdrive",
+  "high-gain-distortion": "highGainDistortion",
+  "round-fuzz": "roundFuzz",
+  "soft-drive": "drive",
 });
 
-export function validOverdrive(values, partial = false) {
-  return values !== null && typeof values === "object" && !Array.isArray(values) &&
-    (partial || Object.keys(values).length === 3) &&
-    Object.entries(values).every(([key, value]) => Object.hasOwn(OVERDRIVE_SCHEMA, key) &&
-      Number.isFinite(value) && value >= OVERDRIVE_SCHEMA[key].minimum &&
-      value <= OVERDRIVE_SCHEMA[key].maximum);
+// Insertion order is the control and WASM setter order.
+export const DRIVE_SCHEMAS = Object.freeze({
+  "transparent-overdrive": {
+    drive: numeric(0, 0.5, 0.15), level_db: numeric(-24, 12, -3), mix: numeric(0, 1, 0.35),
+  },
+  "mid-focused-overdrive": {
+    drive: numeric(0, 0.5, 0.18), mid_boost_db: numeric(0, 12, 6),
+    level_db: numeric(-24, 12, -4), mix: numeric(0, 1, 0.4),
+  },
+  "high-gain-distortion": {
+    drive: numeric(0, 1, 0.75), pre_low_cut_hz: numeric(20, 1000, 100),
+    pre_high_cut_hz: numeric(1000, 18000, 9000), post_tone_hz: numeric(500, 18000, 5200),
+    level_db: numeric(-24, 12, -9), mix: numeric(0, 1, 1),
+  },
+  "round-fuzz": {
+    fuzz: numeric(0, 1, 0.55), level_db: numeric(-24, 12, -6), mix: numeric(0, 1, 0.85),
+  },
+  "soft-drive": { drive: numeric(1, 20, 3) },
+});
+
+export function validPresetDrive(id, values) {
+  if (!Object.hasOwn(DRIVE_SCHEMAS, id) || !values ||
+      typeof values !== "object" || Array.isArray(values)) return false;
+  const schema = DRIVE_SCHEMAS[id];
+  return Object.keys(values).length === Object.keys(schema).length &&
+    Object.entries(values).every(([key, value]) => Object.hasOwn(schema, key) &&
+      Number.isFinite(value) && value >= schema[key].minimum && value <= schema[key].maximum) &&
+    (id !== "high-gain-distortion" || values.pre_high_cut_hz >= 1.5 * values.pre_low_cut_hz);
+}
+
+export function checkDriveStage(stage, overrides = []) {
+  if (!Object.hasOwn(DRIVE_SCHEMAS, stage.effect_id)) return;
+  const values = Object.fromEntries([...stage.parameters, ...overrides].map(p => [p.id, p.value]));
+  if (stage.effect_version !== 1 || !validPresetDrive(stage.effect_id, values))
+    throw new Error("Invalid drive preset settings for " + stage.effect_id);
+}
+
+export function presetDriveControls(parameters) {
+  const controls = {};
+  for (const [id, key] of Object.entries(DRIVE_KEYS)) {
+    if (parameters[id]) controls[key] = Object.keys(DRIVE_SCHEMAS[id]).map(k => parameters[id][k]);
+  }
+  return controls;
 }
 
 const PRESET_STAGE_INDEX_SET = new Set(

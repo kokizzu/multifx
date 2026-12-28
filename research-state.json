@@ -19854,6 +19854,17 @@
   ],
   "active_goal_checkpoints": [
     {
+      "name": "Five-drive browser presets — UI-14d17",
+      "date": "2026-12-28",
+      "category": "flagship browser UI flow review",
+      "feature": "Save and restore five drive blocks in signal order. The scene shortcut is independent of the omitted-block warning. Browser captures now cover 18 effects.",
+      "verification": {
+        "automated": "Chrome rig capture, scene drives, preset share and drive preset passed. IndexedDB save, portable round trip, merged-filter rejection and live recall. Peak difference below 6e-8 over 4096 settled samples using Transparent, three dry trims and Soft Drive. Native tests cover each wet algorithm separately.",
+        "visual_review": "320x690, 800x650 and 1280x700 showed all five names in order, scene shortcut, preset name, save action and changed-copy notice without clipping."
+      },
+      "remaining": ["Broader effect coverage", "Quiet-host replacement checks"]
+    },
+    {
       "name": "Native drive preset parity — UI-14d16",
       "date": "2026-12-28",
       "category": "preset compatibility",
