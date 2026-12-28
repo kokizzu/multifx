@@ -3282,7 +3282,28 @@ function updateDynamicBloom() {
     Number(c.diffusion.value) / 100, Number(c.mix.value) / 100,
     Number(c.level.value), Number(c.trails.checked),
   ];
+  const decayField = activeRigExactValueControls.get(c.decay);
+  if (decayField) decayField.disabled = c.decay.disabled;
+  const decay = c.infinite.checked ? "Infinity" : values[0].toFixed(1) + "\u00a0s";
+  document.querySelector("#dbl-status").textContent =
+    `${c.rise.selectedOptions[0].textContent} rise · ${decay} · Trails ${c.trails.checked ? "on" : "off"}`;
+  // Match DynamicBloomReverb::configure, including rejection of crossed cuts.
+  for (const index of [12, 13]) if (values[index] > 0) values[index] = Math.max(20, values[index]);
+  const crossed = values[13] > 0 && values[12] >= values[13];
+  const previous = DEFAULT_PARAMETERS.dynamicBloom;
+  const cutsChanged = values[12] !== previous[12] || values[13] !== previous[13];
+  if (crossed) [values[12], values[13]] = previous.slice(12, 14);
+  c.lowCut.value = values[12];
+  c.highCut.value = values[13];
+  // A number edit fires both input and change. Keep the warning through the second event.
+  if (cutsChanged) {
+    document.querySelector("#dbl-cuts").textContent = crossed
+      ? "Cuts unchanged. Low Cut must be below High Cut."
+      : "Zero disables a cut. Enabled cuts start at 20 Hz.";
+  }
   DEFAULT_PARAMETERS.dynamicBloom = values;
+  c.infinite.parentElement.querySelector("output").value = c.infinite.checked ? "On" : "Off";
+  c.trails.parentElement.querySelector("output").value = c.trails.checked ? "On" : "Off";
   const show = (control, value) => {
     const output = control.parentElement.querySelector("output");
     if (output) output.value = value;
@@ -4637,9 +4658,12 @@ async function runDynamicBloomBrowserSmokeTest(
     workletNode.port.start();
   });
   updateDynamicBloom();
+  let sequence = 0;
   const capture = async (bypassAtFrame = null) => {
+    await stopBrowserSmokePlaybackAndWait();
     workletNode.port.postMessage({ type: "reset" });
-    workletNode.port.postMessage({ type: "capture-reset" });
+    workletNode.port.postMessage({ type: "capture-reset", startOnInput: true, resetChainAtInput: true });
+    await waitForWorkletBarrier(workletNode.port, `dynamic-bloom-${++sequence}`);
     Atomics.store(captureView, 0, 0);
     Atomics.store(captureView, 1, 0);
     playbackOffset = 0;
@@ -4679,7 +4703,7 @@ async function runDynamicBloomBrowserSmokeTest(
       }
     }
     await waitForCapture(captureView, reference.samples.length);
-    stopSource(false);
+    await stopBrowserSmokePlaybackAndWait();
     return new Float32Array(captureBuffer).slice();
   };
   const dry = await capture();
@@ -4719,21 +4743,22 @@ async function runDynamicBloomBrowserSmokeTest(
   }
 
   const tailStartFrame = 48000;
-  if (reference.frames <= tailStartFrame) {
-    throw new Error("Dynamic Bloom fixture must include at least one second for its tail/bypass check.");
+  const tailCheckStart = tailStartFrame + 256; // Allow the bypass fade to finish.
+  if (reference.frames <= tailCheckStart || measure(dry, dry, tailStartFrame, reference.frames).peak > 1e-6) {
+    throw new Error("Dynamic Bloom fixture requires silence after frame 48000.");
   }
   dynamicBloomControls.trails.checked = true;
   updateDynamicBloom();
   effectInput.checked = true;
   workletNode.port.postMessage({ type: "enable", index: 137, value: true });
   const trailsOn = await capture(tailStartFrame);
-  const trailsOnTail = measure(trailsOn, dry, tailStartFrame, reference.frames);
+  const trailsOnTail = measure(trailsOn, dry, tailCheckStart, reference.frames);
   dynamicBloomControls.trails.checked = false;
   updateDynamicBloom();
   effectInput.checked = true;
   workletNode.port.postMessage({ type: "enable", index: 137, value: true });
   const trailsOff = await capture(tailStartFrame);
-  const trailsOffTail = measure(trailsOff, dry, tailStartFrame, reference.frames);
+  const trailsOffTail = measure(trailsOff, dry, tailCheckStart, reference.frames);
   dynamicBloomControls.trails.checked = true;
   dynamicBloomControls.mix.value = "25";
   updateDynamicBloom();
@@ -16410,6 +16435,7 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="134"]') ? "#rat-editor" :
     row?.querySelector('input[data-effect="135"]') ? "#nlr-editor" :
     row?.querySelector('input[data-effect="136"]') ? "#hsp-editor" :
+    row?.querySelector('input[data-effect="137"]') ? "#dbl-editor" :
     row?.querySelector('input[data-effect="121"]') ? "#prm-editor" :
     row?.querySelector('input[data-effect="110"]') ? "#heel-editor" :
     row?.querySelector('input[data-effect="103"]') ? "#eq5-editor" :
@@ -16686,7 +16712,7 @@ function renderActiveRigExactValueEditors(row) {
     )}`);
     editor.title = editor.getAttribute("aria-label");
     editor.hidden = false;
-    if (control.closest("#hsp-editor, #cir-editor, #sf-editor, #vp-editor, #sfd-editor, #pan-editor, #tzf-editor, #rotary-editor, #ring-editor, #slicer-editor, #step-filter-editor")) editor.disabled = control.disabled;
+    if (control.closest("#dbl-editor, #hsp-editor, #cir-editor, #sf-editor, #vp-editor, #sfd-editor, #pan-editor, #tzf-editor, #rotary-editor, #ring-editor, #slicer-editor, #step-filter-editor")) editor.disabled = control.disabled;
     label.classList.add("has-exact-value");
     syncActiveRigExactValueEditor(control, editor);
   }
@@ -16887,6 +16913,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 132) showSlicerPage(document.querySelector("#ldr-editor .editor-pages button"));
   if (effectIndex === 135) showSlicerPage(document.querySelector("#nlr-editor .editor-pages button"));
   if (effectIndex === 136) showSlicerPage(document.querySelector("#hsp-editor .editor-pages button"));
+  if (effectIndex === 137) showSlicerPage(document.querySelector("#dbl-editor .editor-pages button"));
   if (effectIndex === 131) showSlicerPage(document.querySelector("#tlp-editor .editor-pages button"));
   if (effectIndex === 127) showSlicerPage(document.querySelector("#drm-editor .editor-pages button"));
   if (effectIndex === 100) showSlicerPage(document.querySelector("#cir-editor .editor-pages button"));
@@ -86430,6 +86457,83 @@ async function runHspRigReview() {
   }
 }
 
+async function runDblRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const c = dynamicBloomControls;
+    const box = effectsList.querySelector('[data-category="reverb"] input[data-effect="137"]');
+    if (!box || box.checked || DEFAULT_PARAMETERS.dynamicBloom.join() !== "2.4,0,1,0.65,-24,8,180,12,8000,0.35,250,0,0,0,0.75,0.25,0,1")
+      throw new Error("Dynamic Bloom defaults");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="137"]').click();
+    if (!rigEditor.contains(c.decay) || document.activeElement !== c.decay)
+      throw new Error("Missing inline Dynamic Bloom");
+    const review = await startIsolatedRigReview(box);
+    const { live, field, enter, params } = review;
+    const fields = Object.values(c).filter(control => control.type === "range").map(field);
+    const page = name => {
+      const id = "dbl-" + name;
+      rigEditor.querySelector('[aria-controls="' + id + '"]').click();
+      const panel = document.getElementById(id);
+      if (panel.hidden || rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+          [...panel.querySelectorAll("input, select")].some(input => input.offsetHeight < 44))
+        throw new Error("Bloom layout " + name);
+    };
+    page("rise");
+    enter(c.decay, "4.5");
+    c.infinite.click();
+    if (!field(c.decay).disabled || !c.decay.disabled) throw new Error("Infinity left decay editable");
+    c.infinite.click();
+    if (field(c.decay).disabled || field(c.decay).value !== "4.5") throw new Error("Lost decay");
+    c.rise.value = "2";
+    c.rise.dispatchEvent(new Event("change", { bubbles: true }));
+    enter(c.predelay, "20");
+    page("duck");
+    enter(c.duckAmount, "55"); enter(c.duckThreshold, "-35.5");
+    enter(c.duckAttack, "15.5"); enter(c.duckRelease, "240");
+    page("space");
+    enter(c.damping, "9000"); enter(c.motRate, "1.25"); enter(c.diffusion, "85");
+    page("eq");
+    enter(c.lowFrequency, "300"); enter(c.lowGain, "-3");
+    enter(c.lowCut, "5");
+    if (field(c.lowCut).value !== "20") throw new Error("Cut below DSP minimum");
+    enter(c.lowCut, "90"); enter(c.highCut, "9000");
+    enter(c.lowCut, "10000"); enter(c.highCut, "50");
+    if (!document.querySelector("#dbl-cuts").textContent.includes("unchanged") ||
+        field(c.lowCut).value !== "90" || field(c.highCut).value !== "9000")
+      throw new Error("Crossed cuts diverged from DSP");
+    page("out");
+    c.trails.click();
+    const status = document.querySelector("#dbl-status");
+    if (!status.textContent.includes("Trails off")) throw new Error("Missing trails state");
+    c.trails.click();
+    enter(c.level, "-2");
+    const applied = live ? waitForWorkletState("dbl-edit", 0.45) : null;
+    enter(c.mix, "45");
+    const expected = "4.5,0,2,0.55,-35.5,15.5,240,20,9000,1.25,300,-3,90,9000,0.85,0.45,-2,1";
+    if (DEFAULT_PARAMETERS.dynamicBloom.join() !== expected || !status.textContent.includes("Long"))
+      throw new Error("Dynamic Bloom settings");
+    const metrics = {};
+    await checkRigRepeats(review, applied, metrics, 137, expected);
+    if (live) Object.assign(metrics, { bytes: effectMemory[137], tail: await checkRigLiveBypass(review, 137, true) });
+    else if (params.has("rise")) {
+      page("rise"); c.infinite.click();
+    } else if (params.has("duck")) page("duck");
+    else if (params.has("space")) page("space");
+    else if (params.has("eq")) {
+      page("eq"); enter(c.highCut, "75");
+      if (!document.querySelector("#dbl-cuts").textContent.includes("unchanged"))
+        throw new Error("Lost cut warning");
+    } else if (params.has("off")) c.trails.click();
+    await finishRigAudioReview(review, applied, expected, 137, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -92313,6 +92417,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-dbl") {
+  void runDblRigReview();
 } else if (selftestMode === "rig-hsp") {
   void runHspRigReview();
 } else if (selftestMode === "rig-nlr") {

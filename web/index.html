@@ -4224,29 +4224,49 @@
         <p class="hint">Line 6’s current effects reference describes Heliosphere (Mono/Stereo) as a Line 6 Original delay with reverb injected into the feedback loop, and names Time, Feedback, Rate, Depth, Mix, Level, stereo Scale, Rev Mix, Rev Decay, Headroom, and Trails. Line 6 documents switching Time between milliseconds/seconds and note values. This project provides milliseconds and project-authored note sync; it does not claim Line 6 settings or sound parity. Official pages do not publish parameter ranges/defaults or the algorithm topology beyond reverb in the feedback loop. Every value, range, modulation shape, reverb network, and sound here is project-authored. <a href="https://line6.com/software/index.html">Line 6 effects reference</a> · <a href="https://line6.com/helix-stadium-models/">Stadium model list</a>.</p>
         </details>
       </div>
-      <div class="effect-parameter-group" aria-label="Dynamic Bloom Reverb controls">
-        <h3>Dynamic Bloom Reverb · project-authored</h3>
-        <p class="hint">Helix/HX 3.70/3.71 documents Dynamic Bloom controls named Decay, Damping, Mot Rate, Rise Time, Mix, Low Freq/Low Gain, Low/High Cut, Ducking, Level, and Trails. Its published ranges are Decay 0.1–45 s or Infinity, Rise Time Short/Medium/Long (Medium default), and Mix endpoints; ducking applies to feedback. Helix Stadium’s model catalogue lists Dynamic Bloom as a Mono/Stereo Line 6 Original first appearing in firmware 1.0, but publishes no Stadium parameter table. The controls below use project-authored numeric ranges/defaults and a project-authored feedback network; no Stadium settings, DSP topology, or sound parity is claimed. Line 6 does not publish current Stadium control applicability for this model. <a href="https://line6.com/support/page/kb/effects-controllers/helix/helixhx-370371-release-notes-r1052/">Helix/HX 3.70/3.71 release notes</a> · <a href="https://line6.com/helix-stadium-models/">Helix Stadium model catalogue</a>.</p>
-        <div class="gain-controls">
-          <label class="mix-control" for="dynamic-bloom-decay-s"><span>Decay · family guide 0.1–45 s or Infinity</span><output for="dynamic-bloom-decay-s">2.4 s</output><input id="dynamic-bloom-decay-s" type="range" min="0.1" max="45" step="0.1" value="2.4"></label>
-          <label class="slicer-sync" for="dynamic-bloom-infinite"><input id="dynamic-bloom-infinite" type="checkbox"><span>Infinity · family guide option</span></label>
-          <label class="mix-control" for="dynamic-bloom-rise"><span>Rise Time · family guide choices</span><select id="dynamic-bloom-rise"><option value="0">Short</option><option value="1" selected>Medium</option><option value="2">Long</option></select></label>
-          <label class="mix-control" for="dynamic-bloom-duck-amount"><span>Ducking · project range 0–100% (feedback)</span><output for="dynamic-bloom-duck-amount">65%</output><input id="dynamic-bloom-duck-amount" type="range" min="0" max="100" step="1" value="65"></label>
-          <label class="mix-control" for="dynamic-bloom-duck-threshold-db"><span>Ducking threshold · project range −60…−6 dBFS</span><output for="dynamic-bloom-duck-threshold-db">−24.0 dBFS</output><input id="dynamic-bloom-duck-threshold-db" type="range" min="-60" max="-6" step="0.1" value="-24"></label>
-          <label class="mix-control" for="dynamic-bloom-duck-attack-ms"><span>Ducking attack · project range 0.1–100 ms</span><output for="dynamic-bloom-duck-attack-ms">8.0 ms</output><input id="dynamic-bloom-duck-attack-ms" type="range" min="0.1" max="100" step="0.1" value="8"></label>
-          <label class="mix-control" for="dynamic-bloom-duck-release-ms"><span>Ducking release · project range 5–2,000 ms</span><output for="dynamic-bloom-duck-release-ms">180 ms</output><input id="dynamic-bloom-duck-release-ms" type="range" min="5" max="2000" step="1" value="180"></label>
-          <label class="mix-control" for="dynamic-bloom-predelay-ms"><span>Predelay · project range 0–200 ms</span><output for="dynamic-bloom-predelay-ms">12 ms</output><input id="dynamic-bloom-predelay-ms" type="range" min="0" max="200" step="1" value="12"></label>
-          <label class="mix-control" for="dynamic-bloom-damping-hz"><span>Damping · project range 500–18,000 Hz</span><output for="dynamic-bloom-damping-hz">8,000 Hz</output><input id="dynamic-bloom-damping-hz" type="range" min="500" max="18000" step="10" value="8000"></label>
-          <label class="mix-control" for="dynamic-bloom-mot-rate-hz"><span>Mot Rate · project range 0–10 Hz</span><output for="dynamic-bloom-mot-rate-hz">0.35 Hz</output><input id="dynamic-bloom-mot-rate-hz" type="range" min="0" max="10" step="0.01" value="0.35"></label>
-          <label class="mix-control" for="dynamic-bloom-low-freq-hz"><span>Low Freq · project range 20–20,000 Hz</span><output for="dynamic-bloom-low-freq-hz">250 Hz</output><input id="dynamic-bloom-low-freq-hz" type="range" min="20" max="20000" step="1" value="250"></label>
-          <label class="mix-control" for="dynamic-bloom-low-gain-db"><span>Low Gain · project range −12…+12 dB</span><output for="dynamic-bloom-low-gain-db">0.0 dB</output><input id="dynamic-bloom-low-gain-db" type="range" min="-12" max="12" step="0.1" value="0"></label>
-          <label class="mix-control" for="dynamic-bloom-low-cut-hz"><span>Low Cut · project range off or 20–20,000 Hz</span><output for="dynamic-bloom-low-cut-hz">Off</output><input id="dynamic-bloom-low-cut-hz" type="range" min="0" max="20000" step="1" value="0"></label>
-          <label class="mix-control" for="dynamic-bloom-high-cut-hz"><span>High Cut · project range off or 20–20,000 Hz</span><output for="dynamic-bloom-high-cut-hz">Off</output><input id="dynamic-bloom-high-cut-hz" type="range" min="0" max="20000" step="1" value="0"></label>
-          <label class="mix-control" for="dynamic-bloom-diffusion"><span>Diffusion · project range 0–100%</span><output for="dynamic-bloom-diffusion">75%</output><input id="dynamic-bloom-diffusion" type="range" min="0" max="100" step="1" value="75"></label>
-          <label class="mix-control" for="dynamic-bloom-mix"><span>Mix · family guide: 0% no reverb, 100% no dry</span><output for="dynamic-bloom-mix">25%</output><input id="dynamic-bloom-mix" type="range" min="0" max="100" step="1" value="25"></label>
-          <label class="mix-control" for="dynamic-bloom-level-db"><span>Level · project range −24…+12 dB</span><output for="dynamic-bloom-level-db">0.0 dB</output><input id="dynamic-bloom-level-db" type="range" min="-24" max="12" step="0.1" value="0"></label>
-          <label class="slicer-sync" for="dynamic-bloom-trails"><input id="dynamic-bloom-trails" type="checkbox" checked><span>Trails on bypass · project behavior</span></label>
+      <div id="dbl-editor" class="effect-parameter-group paged-editor" aria-label="Dynamic Bloom Reverb controls">
+        <h3>Dynamic Bloom Reverb</h3>
+        <p id="dbl-status" role="status">Medium rise · 2.4&nbsp;s · Trails on</p>
+        <div class="editor-pages" role="group" aria-label="Dynamic Bloom parameters">
+          <button type="button" aria-pressed="true" aria-controls="dbl-rise">Rise</button>
+          <button type="button" aria-pressed="false" aria-controls="dbl-duck">Duck</button>
+          <button type="button" aria-pressed="false" aria-controls="dbl-space">Space</button>
+          <button type="button" aria-pressed="false" aria-controls="dbl-eq">EQ</button>
+          <button type="button" aria-pressed="false" aria-controls="dbl-out">Out</button>
         </div>
+        <div id="dbl-rise" class="gain-controls">
+          <label class="mix-control" for="dynamic-bloom-decay-s"><span>Decay</span><output for="dynamic-bloom-decay-s">2.4 s</output><input id="dynamic-bloom-decay-s" type="range" min="0.1" max="45" step="0.1" value="2.4"></label>
+          <label class="mix-control" for="dynamic-bloom-infinite"><span>Infinity</span><output for="dynamic-bloom-infinite">Off</output><input id="dynamic-bloom-infinite" type="checkbox"></label>
+          <label class="mix-control" for="dynamic-bloom-rise"><span>Rise Time</span><select id="dynamic-bloom-rise"><option value="0">Short</option><option value="1" selected>Medium</option><option value="2">Long</option></select></label>
+          <label class="mix-control" for="dynamic-bloom-predelay-ms"><span>Predelay</span><output for="dynamic-bloom-predelay-ms">12 ms</output><input id="dynamic-bloom-predelay-ms" type="range" min="0" max="200" step="1" value="12"></label>
+        </div>
+        <div id="dbl-duck" class="gain-controls" hidden>
+          <label class="mix-control" for="dynamic-bloom-duck-amount"><span>Ducking</span><output for="dynamic-bloom-duck-amount">65%</output><input id="dynamic-bloom-duck-amount" type="range" min="0" max="100" step="1" value="65"></label>
+          <label class="mix-control" for="dynamic-bloom-duck-threshold-db"><span>Threshold</span><output for="dynamic-bloom-duck-threshold-db">−24.0 dBFS</output><input id="dynamic-bloom-duck-threshold-db" type="range" min="-60" max="-6" step="0.1" value="-24"></label>
+          <label class="mix-control" for="dynamic-bloom-duck-attack-ms"><span>Attack</span><output for="dynamic-bloom-duck-attack-ms">8.0 ms</output><input id="dynamic-bloom-duck-attack-ms" type="range" min="0.1" max="100" step="0.1" value="8"></label>
+          <label class="mix-control" for="dynamic-bloom-duck-release-ms"><span>Release</span><output for="dynamic-bloom-duck-release-ms">180 ms</output><input id="dynamic-bloom-duck-release-ms" type="range" min="5" max="2000" step="1" value="180"></label>
+          <p class="hint">Playing above the threshold reduces reverb feedback.</p>
+        </div>
+        <div id="dbl-space" class="gain-controls" hidden>
+          <label class="mix-control" for="dynamic-bloom-damping-hz"><span>Damping</span><output for="dynamic-bloom-damping-hz">8,000 Hz</output><input id="dynamic-bloom-damping-hz" type="range" min="500" max="18000" step="10" value="8000"></label>
+          <label class="mix-control" for="dynamic-bloom-mot-rate-hz"><span>Motion rate</span><output for="dynamic-bloom-mot-rate-hz">0.35 Hz</output><input id="dynamic-bloom-mot-rate-hz" type="range" min="0" max="10" step="0.01" value="0.35"></label>
+          <label class="mix-control" for="dynamic-bloom-diffusion"><span>Diffusion</span><output for="dynamic-bloom-diffusion">75%</output><input id="dynamic-bloom-diffusion" type="range" min="0" max="100" step="1" value="75"></label>
+        </div>
+        <div id="dbl-eq" class="gain-controls" hidden>
+          <label class="mix-control" for="dynamic-bloom-low-freq-hz"><span>Low Freq</span><output for="dynamic-bloom-low-freq-hz">250 Hz</output><input id="dynamic-bloom-low-freq-hz" type="range" min="20" max="20000" step="1" value="250"></label>
+          <label class="mix-control" for="dynamic-bloom-low-gain-db"><span>Low Gain</span><output for="dynamic-bloom-low-gain-db">0.0 dB</output><input id="dynamic-bloom-low-gain-db" type="range" min="-12" max="12" step="0.1" value="0"></label>
+          <label class="mix-control" for="dynamic-bloom-low-cut-hz"><span>Low Cut</span><output for="dynamic-bloom-low-cut-hz">Off</output><input id="dynamic-bloom-low-cut-hz" type="range" min="0" max="20000" step="1" value="0"></label>
+          <label class="mix-control" for="dynamic-bloom-high-cut-hz"><span>High Cut</span><output for="dynamic-bloom-high-cut-hz">Off</output><input id="dynamic-bloom-high-cut-hz" type="range" min="0" max="20000" step="1" value="0"></label>
+          <p class="hint" id="dbl-cuts" role="status">Zero disables a cut. Low Cut must be below High Cut.</p>
+        </div>
+        <div id="dbl-out" class="gain-controls" hidden>
+          <label class="mix-control" for="dynamic-bloom-mix"><span>Mix</span><output for="dynamic-bloom-mix">25%</output><input id="dynamic-bloom-mix" type="range" min="0" max="100" step="1" value="25"></label>
+          <label class="mix-control" for="dynamic-bloom-level-db"><span>Level</span><output for="dynamic-bloom-level-db">0.0 dB</output><input id="dynamic-bloom-level-db" type="range" min="-24" max="12" step="0.1" value="0"></label>
+          <label class="mix-control" for="dynamic-bloom-trails"><span>Trails on bypass</span><output for="dynamic-bloom-trails">On</output><input id="dynamic-bloom-trails" type="checkbox" checked></label>
+        </div>
+        <details><summary>Rise and model notes</summary>
+        <p class="hint">Helix/HX 3.70/3.71 documents Dynamic Bloom controls named Decay, Damping, Mot Rate, Rise Time, Mix, Low Freq/Low Gain, Low/High Cut, Ducking, Level, and Trails. Its published ranges are Decay 0.1–45 s or Infinity, Rise Time Short/Medium/Long (Medium default), and Mix endpoints; ducking applies to feedback. Helix Stadium’s model catalogue lists Dynamic Bloom as a Mono/Stereo Line 6 Original first appearing in firmware 1.0, but publishes no Stadium parameter table. These controls use project-authored numeric ranges/defaults and a project-authored feedback network; no Stadium settings, DSP topology, or sound parity is claimed. Line 6 does not publish current Stadium control applicability for this model. <a href="https://line6.com/support/page/kb/effects-controllers/helix/helixhx-370371-release-notes-r1052/">Helix/HX 3.70/3.71 release notes</a> · <a href="https://line6.com/helix-stadium-models/">Helix Stadium model catalogue</a>.</p>
+        </details>
       </div>
       <div class="effect-parameter-group" aria-label="Crystal Echoes controls">
         <h3>Crystal Echoes · project-authored Fractal-inspired pitch delay</h3>
