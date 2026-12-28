@@ -16533,7 +16533,9 @@ function* activeRigParameters(row) {
     }
     return;
   }
-  const pagedEditor = row?.querySelector('input[data-effect="51"]') ? "#arp-editor" :
+  const pagedEditor = row?.querySelector('input[data-effect="7"]') ? "#wah-editor" :
+    row?.querySelector('input[data-effect="8"]') ? "#touch-wah-editor" :
+    row?.querySelector('input[data-effect="51"]') ? "#arp-editor" :
     row?.querySelector('input[data-effect="52"]') ? "#mono-editor" :
     row?.querySelector('input[data-effect="53"]') ? "#note-editor" :
     row?.querySelector('input[data-effect="54"]') ? "#grain-editor" :
@@ -17036,6 +17038,8 @@ activeRigEffects?.addEventListener("click", (event) => {
   effectSearch.value = "";
   updateEffectBrowser();
   renderActiveRigOverview();
+  if (effectIndex === 7) showSlicerPage(document.querySelector("#wah-editor .editor-pages button"));
+  if (effectIndex === 8) showSlicerPage(document.querySelector("#touch-wah-editor .editor-pages button"));
   if (effectIndex === 15) showSlicerPage(document.querySelector("#tremolo-editor .editor-pages button"));
   if (effectIndex === 16) showSlicerPage(document.querySelector("#chorus-editor .editor-pages button"));
   if (effectIndex === 17) showSlicerPage(document.querySelector("#flanger-editor .editor-pages button"));
@@ -24473,6 +24477,12 @@ function updateEnvelopeWah(markCustom = true, notifyWorklet = true) {
   touchWahAttackValue.value = `${touchWahAttack.value} ms`;
   touchWahReleaseValue.value = `${touchWahRelease.value} ms`;
   touchWahSmoothingValue.value = `${touchWahSmoothing.value} ms`;
+  if (!markCustom) {
+    for (const control of document.querySelectorAll('#touch-wah-editor input[type="range"]')) {
+      const field = activeRigExactValueControls.get(control);
+      if (field) syncActiveRigExactValueEditor(control, field);
+    }
+  }
   if (notifyWorklet && workletNode) {
     workletNode.port.postMessage({ type: "envelope-wah", value: values });
   }
@@ -80874,15 +80884,14 @@ async function checkLiveSceneSwitch(button, perform = false) {
 }
 
 function checkUnmappedRigFallback() {
-  // All default-on blocks now have editors. Exercise an unmapped catalog
-  // block explicitly, then restore the user's original bypass state.
-  const row = [...effectsList.querySelectorAll(".effect-row")].find(item =>
-    !firstVisibleEffectParameterControl(item));
-  if (!row) return false;
+  // Simulate a block with no available controls now that the catalog is mapped.
+  const row = effectsList.querySelector('input[data-effect="7"]').closest(".effect-row");
+  const controls = [...activeRigParameters(row)].map(({ control }) => control).filter(c => !c.disabled);
   const checkbox = row.querySelector("input[data-effect]");
   const wasEnabled = checkbox.checked;
   try {
     if (!wasEnabled) checkbox.click();
+    for (const control of controls) control.disabled = true;
     activeRigEffects.querySelector('[data-focus-effect="' + checkbox.dataset.effect + '"]').click();
     if (effectCategoryFilter.value !== row.dataset.category ||
         effectSearch.value !== "" || document.activeElement !== checkbox) {
@@ -80890,6 +80899,7 @@ function checkUnmappedRigFallback() {
     }
     return true;
   } finally {
+    for (const control of controls) control.disabled = false;
     if (!wasEnabled && checkbox.checked) checkbox.click();
   }
 }
@@ -87831,6 +87841,80 @@ async function runCutsRigReview() {
   }
 }
 
+async function runWahRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const params = new URLSearchParams(location.search);
+    const metrics = {};
+    let review;
+    const order = params.has("pedal") ? [8, 7] : [7, 8];
+    for (const id of order) {
+      const pedal = id === 7;
+      const box = effectsList.querySelector('[data-category="filter"] input[data-effect="' + id + '"]');
+      if (!box || box.checked) throw new Error("Wah should start bypassed");
+      box.click();
+      activeRigEffects.querySelector('[data-focus-effect="' + id + '"]').click();
+      const first = pedal ? wahPosition : touchWahVoicing;
+      if (!rigEditor.contains(first) || document.activeElement !== first)
+        throw new Error("Missing inline wah " + id);
+      const pages = [...rigEditor.querySelectorAll(".editor-pages button")];
+      const fields = [...rigEditor.querySelectorAll(".effect-exact-value")];
+      if (fields.length !== (pedal ? 5 : 8) || pages.length !== (pedal ? 2 : 3))
+        throw new Error("Incomplete wah pages");
+      const settings = () => (pedal ? DEFAULT_PARAMETERS.wah : DEFAULT_PARAMETERS.envelopeWah).join();
+      if (settings() !== (pedal ? "0.5,350,2200,4,0" : "0.5,350,2200,4,0,5,80,5,0,1,0"))
+        throw new Error("Unexpected wah defaults");
+      review ??= await startIsolatedRigReview(box);
+      const { live, enter, field } = review;
+      for (const page of pages) {
+        page.click();
+        const group = document.getElementById(page.getAttribute("aria-controls"));
+        if (!group.offsetWidth || rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+            [...group.querySelectorAll("input, select")].some(input => input.offsetHeight < 44))
+          throw new Error("Wah layout " + group.id);
+      }
+      pages[0].click();
+      if (!pedal) {
+        touchWahVoicing.value = "classic-funk";
+        touchWahVoicing.dispatchEvent(new Event("change", { bubbles: true }));
+        if (field(touchWahMinimum).value !== "260" || field(touchWahRelease).value !== "160")
+          throw new Error("Stale voice values");
+        touchWahDirection.value = "down";
+        touchWahDirection.dispatchEvent(new Event("change", { bubbles: true }));
+        if (touchWahVoicing.value !== "custom") throw new Error("Expected custom voice");
+      }
+      const applied = live ? waitForWorkletState(pedal ? "wah-edit" : "envelope-wah-edit", pedal ? 0.73 : 0.68) : null;
+      enter(pedal ? wahPosition : touchWahSensitivity, pedal ? "73" : "0.68");
+      const expected = pedal ? "0.73,350,2200,4,0" : "0.68,260,3175,3.8,0,1.5,160,2,1,1,0";
+      if (settings() !== expected) throw new Error("Wah controls " + settings());
+      if (!live && params.has("range")) pages[1].click();
+      if (!live && params.has("feel")) pages.at(-1).click();
+      const result = metrics[id] = {};
+      await checkRigRepeats(review, applied, result, id, expected);
+      if (live) {
+        result.bytes = effectMemory[id];
+        result.bypassError = await checkRigLiveBypass(review, id);
+      } else if (order[0] === id) {
+        activeRigEffects.querySelector('[data-bypass-effect="' + id + '"]').click();
+      }
+      if (id === order[1]) {
+        await finishRigAudioReview(review, applied, expected, id, fields, true);
+      } else if (live && (fields.some(field => !field.hidden) || (await applied).settings.join() !== expected ||
+                 activeSource !== review.source || workletNode !== review.node)) {
+        throw new Error("First wah failed to bypass without restarting");
+      }
+    }
+    if (document.documentElement.scrollWidth > visualViewport.width + 1)
+      throw new Error("Rig page overflows the viewport");
+    testResult.textContent = JSON.stringify(metrics, null, 2);
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -90996,7 +91080,7 @@ async function runInlineRigReview() {
       // Let Chrome answer automation requests during the catalog traversal.
       if (mapped % 10 === 0) await new Promise(resolve => setTimeout(resolve, 0));
     }
-    if (mapped < 107) throw new Error("Missing mapped editor coverage: " + mapped);
+    if (mapped < 168 || unmapped.length) throw new Error("Missing inline editors: " + unmapped.join());
     for (const id of [123, 126]) if (!check(id).checked) check(id).click();
     block(126).click();
     const dock = document.querySelector("#rig-editor");
@@ -93713,6 +93797,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-wah") {
+  void runWahRigReview();
 } else if (selftestMode === "rig-cuts") {
   void runCutsRigReview();
 } else if (selftestMode === "rig-bas") {

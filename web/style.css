@@ -646,6 +646,7 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 #bas-editor summary, #mbd-editor summary, #tbt-editor summary, #tsd-editor summary, #shv-editor summary, #fbk-editor summary, #pbd-editor summary, #csh-editor summary, #bpp-editor summary, #rrv-editor summary, #elv-editor summary, #pbx-editor summary, #acs-editor summary, #tes-editor summary, #ccx-editor summary, #cex-editor summary, #dbl-editor summary, #hsp-editor summary, #nlr-editor summary, #rat-editor summary, #tsf-editor summary, #flr-editor summary, #prm-editor summary, #c3d-editor summary { min-height: 44px; cursor: pointer; }
 #tbt-editor label:has(select) output, #tbt-editor label[hidden], #shv-editor label:has(select) output, #fbk-editor label[hidden], #fbk-editor label:has(select) output { display: none; }
 #feedbacker-retrigger { min-height: 44px; grid-column: 1 / -1; }
+#browser-test-result { white-space: pre-wrap; overflow-wrap: anywhere; }
 .cutoff-editor .mix-control { width: 100%; }
 .cutoff-actions { display: flex; gap: 6px; margin: 10px 0; }
 .cutoff-actions button { flex: 1; padding: 4px; min-height: 44px; white-space: normal; }
