@@ -993,7 +993,7 @@ inspect-publish-checkpoint:
 
 .PHONY: test-mutant-filter web-test-mutant-filter
 test-mutant-filter:
-	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_mutant_filter_tests
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_mutant_filter_tests --test-filter '^tabletfx_mutant_filter_tests$$' --verbose
 
 web-test-mutant-filter: web-build
 	$(PYTHON) scripts/web.py test-mutant-filter

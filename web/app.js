@@ -16363,6 +16363,7 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="107"]') ? "#uvibe-editor" :
     row?.querySelector('input[data-effect="108"]') ? "#osc4-editor" :
     row?.querySelector('input[data-effect="109"]') ? "#pdet-editor" :
+    row?.querySelector('input[data-effect="111"]') ? "#mutant-editor" :
     row?.querySelector('input[data-effect="110"]') ? "#heel-editor" :
     row?.querySelector('input[data-effect="103"]') ? "#eq5-editor" :
     row?.querySelector('input[data-effect="66"]') ? "#tentap-editor" :
@@ -16826,6 +16827,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 107) showSlicerPage(document.querySelector("#uvibe-editor .editor-pages button"));
   if (effectIndex === 108) showSlicerPage(document.querySelector("#osc4-editor .editor-pages button"));
   if (effectIndex === 109) showSlicerPage(document.querySelector("#pdet-editor .editor-pages button"));
+  if (effectIndex === 111) showSlicerPage(document.querySelector("#mutant-editor .editor-pages button"));
   if (effectIndex === 100) showSlicerPage(document.querySelector("#cir-editor .editor-pages button"));
   if (effectIndex === 66) showSlicerPage(document.querySelector("#tentap-editor .editor-pages button"));
   if (effectIndex === 68) showSlicerPage(document.querySelector("#mega-editor .editor-pages button"));
@@ -24218,14 +24220,15 @@ for (const control of [touchWahSensitivity, touchWahDirection, touchWahMinimum,
 }
 touchWahVoicing.addEventListener("change", () => applyEnvelopeWahVoicing());
 
-function updateMutantFilter() {
+function updateMutantFilter(event) {
   const values = mutantFilterControls.map((control) => Number(control.value));
   values[0] = Math.round(values[0]);
   values[9] = values[9] >= 0.5 ? 1 : 0;
+  const changed = values.some((v, i) => v !== DEFAULT_PARAMETERS.mutantFilter[i]);
   DEFAULT_PARAMETERS.mutantFilter = values;
   const formatters = [
     null,
-    (value) => value.toFixed(2),
+    (value) => `${Math.round(value * 100)}%`,
     (value) => `${Math.round(value)} Hz`,
     (value) => `${Math.round(value)} Hz`,
     (value) => value.toFixed(1),
@@ -24239,7 +24242,13 @@ function updateMutantFilter() {
     const output = control.parentElement.querySelector("output");
     if (output && formatters[index]) output.value = formatters[index](values[index]);
   });
-  if (workletNode) {
+  const [low, high] = values.slice(2, 4);
+  const threshold = Number((18 + 42 * values[1]).toFixed(2));
+  document.querySelector("#mutant-mode").textContent = mutantFilterControls[0].selectedOptions[0].text;
+  document.querySelector("#mutant-range").textContent = values[9]
+    ? `${high} → ${low} Hz` : `${low} → ${high} Hz`;
+  document.querySelector("#mutant-threshold").textContent = `Threshold −${threshold} dBFS`;
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "mutant-filter", value: values });
   }
 }
@@ -55430,14 +55439,15 @@ async function runMutantFilterBrowserSmokeTest(reference, captureView, captureBu
           configured[4] !== 5.5 || configured[9] !== 0) {
         throw new Error("Mutant Filter project controls did not produce the expected WASM parameter vector.");
       }
-      workletNode.port.postMessage({ type: "reset" });
-      workletNode.port.postMessage({ type: "capture-reset" });
-      Atomics.store(captureView, 0, 0);
-      Atomics.store(captureView, 1, 0);
+      // Arm capture at the first input frame so a previous mode cannot supply stale samples.
+      await waitForBrowserSmokeCaptureReset(captureView);
       playbackOffset = 0;
+      const previousTask = playTask;
       playButton.click();
+      if (playTask === previousTask) throw new Error("Mutant Filter Play did not start.");
+      await playTask;
       await waitForCapture(captureView, reference.samples.length);
-      stopSource(false);
+      await stopBrowserSmokePlaybackAndWait();
       captures.push(new Float32Array(captureBuffer).slice(0, reference.samples.length));
     }
 
@@ -84764,6 +84774,79 @@ async function runHeelRigReview() {
   }
 }
 
+async function runMutantRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const c = mutantFilterControls;
+    const box = effectsList.querySelector('[data-category="filter"] input[data-effect="111"]');
+    if (!box || box.checked || DEFAULT_PARAMETERS.mutantFilter.join() !==
+        "1,0.5,350,2200,4,0,5,80,5,0") throw new Error("Mutant Filter defaults.");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="111"]').click();
+    if (!rigEditor.contains(c[0]) || document.activeElement !== c[0]) throw new Error("Missing inline Mutant Filter.");
+    const review = await startIsolatedRigReview(box);
+    const { live, params, enter, field, samples, dry } = review;
+    const fields = c.filter(control => control.type === "range").map(field);
+    const page = name => {
+      const button = rigEditor.querySelector('[aria-controls="mutant-' + name + '"]');
+      button.click();
+      if (button.offsetHeight < 44 || rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+          fields.some(f => f.offsetWidth && f.offsetHeight < 44)) throw new Error("Mutant Filter layout " + name);
+    };
+    const choose = (i, value) => {
+      c[i].value = String(value);
+      c[i].dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const status = document.querySelector("#mutant-status");
+    const readout = (range, threshold) => {
+      if (!status.textContent.includes(range) || !status.textContent.includes(threshold)) throw new Error(status.textContent);
+    };
+    page("sweep");
+    readout("350 → 2200 Hz", "−39 dBFS");
+    enter(c[2], "100");
+    enter(c[3], "5000");
+    readout("200 → 4000 Hz", "−39 dBFS");
+    choose(0, 0);
+    enter(c[2], "300");
+    enter(c[3], "2800");
+    page("feel");
+    enter(c[1], "75");
+    enter(c[6], "12");
+    enter(c[7], "150");
+    enter(c[8], "8");
+    readout("300 → 2800 Hz", "−49.5 dBFS");
+    page("output");
+    enter(c[4], "3.5");
+    enter(c[5], "-3");
+    page("sweep");
+    choose(0, 2);
+    const applied = live ? waitForWorkletState("mutant-edit", 1) : null;
+    choose(9, 1);
+    readout("2800 → 300 Hz", "−49.5 dBFS");
+    const expected = "2,0.75,300,2800,3.5,-3,12,150,8,1";
+    if (DEFAULT_PARAMETERS.mutantFilter.join() !== expected) throw new Error("Filter settings.");
+    const metrics = {};
+    await checkRigRepeats(review, applied, metrics, 111, expected);
+    if (live) {
+      const { offset } = await applied;
+      for (let i = offset; i < offset + 96000; i += 256) {
+        let energy = 0;
+        for (let j = i; j < i + 256; j++) energy += samples[j] ** 2;
+        if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Invalid sweep block.");
+      }
+      Object.assign(metrics, { bytes: effectMemory[111], bypass: await checkRigLiveBypass(review, 111) });
+    } else if (params.has("feel")) page("feel");
+    else if (params.has("output")) page("output");
+    else if (params.has("up")) { choose(0, 1); choose(9, 0); }
+    await finishRigAudioReview(review, applied, expected, 111, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -90647,6 +90730,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-mutant") {
+  void runMutantRigReview();
 } else if (selftestMode === "rig-heel") {
   void runHeelRigReview();
 } else if (selftestMode === "rig-pdet") {

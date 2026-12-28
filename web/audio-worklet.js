@@ -6663,6 +6663,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       });
     } else if (message.type === "mutant-filter" && this.ready) {
       this.configureMutantFilter(message.value);
+      if (this.captureControl) this.port.postMessage({
+        type: "mutant-edit", value: message.value[9], settings: message.value, offset: this.captureOffset,
+      });
     } else if (message.type === "fractal-chromatic-pitch" && this.ready) {
       this.configureFractalChromaticPitch(message.value);
     } else if (message.type === "fractal-diatonic-harmonizer" && this.ready) {
