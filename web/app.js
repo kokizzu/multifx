@@ -16540,6 +16540,7 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="148"]') ? "#fbk-editor" :
     row?.querySelector('input[data-effect="152"]') ? "#tsd-editor" :
     row?.querySelector('input[data-effect="154"]') ? "#tbt-editor" :
+    row?.querySelector('input[data-effect="163"]') ? "#mbd-editor" :
     row?.querySelector('input[data-effect="149"]') ? "#shv-editor" :
     row?.querySelector('input[data-effect="121"]') ? "#prm-editor" :
     row?.querySelector('input[data-effect="110"]') ? "#heel-editor" :
@@ -17030,6 +17031,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 146) showSlicerPage(document.querySelector("#csh-editor .editor-pages button"));
   if (effectIndex === 148) showSlicerPage(document.querySelector("#fbk-editor .editor-pages button"));
   if (effectIndex === 149) showSlicerPage(document.querySelector("#shv-editor .editor-pages button"));
+  if (effectIndex === 163) showSlicerPage(document.querySelector("#mbd-editor .editor-pages button"));
   if (effectIndex === 131) showSlicerPage(document.querySelector("#tlp-editor .editor-pages button"));
   if (effectIndex === 127) showSlicerPage(document.querySelector("#drm-editor .editor-pages button"));
   if (effectIndex === 100) showSlicerPage(document.querySelector("#cir-editor .editor-pages button"));
@@ -25574,6 +25576,15 @@ function updateThreeBandDrive(post = true) {
     index >= 13 ? Number(control.value)
       : index >= 7 ? Number(control.checked) : Number(control.value));
   DEFAULT_PARAMETERS.threeBandDrive = values;
+  const upper = activeRigExactValueControls.get(threeBandDriveControls[1]);
+  if (upper) syncActiveRigExactValueEditor(threeBandDriveControls[1], upper);
+  const solo = values.slice(10, 13).some(Boolean);
+  const audible = ["Low", "Mid", "High"].filter((_, i) =>
+    !values[7 + i] && (!solo || values[10 + i]));
+  const bands = !audible.length ? "No bands · Check Mixer" :
+    (solo ? "Solo " : "") + (audible.length === 3 ? "All bands" : audible.join(" + "));
+  document.querySelector("#mbd-status").textContent = bands +
+    (values[15] === 4 ? " · 4× (+12 frames)" : " · 1×");
   threeBandDriveControls[0].parentElement.querySelector("output").value =
     `${values[0].toFixed(0)} Hz`;
   threeBandDriveControls[1].parentElement.querySelector("output").value =
@@ -41806,7 +41817,7 @@ async function runThreeBandDriveBrowserSmokeTest(
     const irActive = await captureLocal(true, neutral);
     const irDifferenceRms = differenceRms(irActive, irBypassed);
     const updatedIrLatencyVisible =
-      threeBandDriveCabinetIrStatus.value.includes("1 frames (0.021 ms)");
+      threeBandDriveCabinetIrStatus.value.includes("target 1 frame (0.021 ms)");
     const irMemoryBeforeSwitches = await readMemory();
     await setBlockMix(cabinetIrOnly ? 100 : 50);
     const irSwitched = await captureBothSwitches(firstSampleCount, secondSampleCount);
@@ -81578,7 +81589,7 @@ async function checkRigRepeats(review, repeats, metrics, id, target, latencyFram
   }
 }
 
-async function checkRigLiveBypass({ counts, inputCounts, samples, dry }, id, expectTail = false) {
+async function checkRigLiveBypass({ counts, inputCounts, samples, dry }, id, expectTail = false, latencyFrames = 0) {
   const before = Atomics.load(counts, 0);
   activeRigEffects.querySelector(`[data-bypass-effect="${id}"]`).click();
   const state = waitForWorkletState("enabled-state", null);
@@ -81592,7 +81603,7 @@ async function checkRigLiveBypass({ counts, inputCounts, samples, dry }, id, exp
     let power = 0;
     for (let j = i; j < i + 256; j++) {
       power += samples[j] ** 2;
-      if (j >= after + 2048) error = Math.max(error, Math.abs(samples[j] - dry[j]));
+      if (j >= after + 2048) error = Math.max(error, Math.abs(samples[j] - dry[j - 2 * latencyFrames]));
     }
     if (!(power > 0 && Number.isFinite(power))) throw new Error("Invalid bypass block.");
   }
@@ -87528,6 +87539,77 @@ async function runTbtRigReview() {
   }
 }
 
+async function runMbdRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const c = threeBandDriveControls;
+    const box = effectsList.querySelector('[data-category="drive"] input[data-effect="163"]');
+    if (!box || box.checked || DEFAULT_PARAMETERS.threeBandDrive.join() !== "180,2500,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0")
+      throw new Error("Three-Band Drive defaults");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="163"]').click();
+    if (!rigEditor.contains(c[2]) || document.activeElement !== c[2])
+      throw new Error("Missing inline Three-Band Drive");
+    const review = await startIsolatedRigReview(box);
+    const { live, field, enter, params } = review;
+    const fields = c.filter(control => control.type === "range").map(field);
+    const status = document.querySelector("#mbd-status");
+    const page = name => {
+      const id = "mbd-" + name;
+      rigEditor.querySelector('[aria-controls="' + id + '"]').click();
+      const panel = document.getElementById(id);
+      if (!panel.offsetWidth || rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+          [...panel.querySelectorAll("input, select, button")].some(input =>
+            (input.type === "checkbox" ? input.parentElement : input).offsetHeight < 44))
+        throw new Error("Drive layout " + name);
+    };
+    const choose = (index, value) => {
+      c[index].value = value;
+      c[index].dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    page("drive");
+    enter(c[2], "1.5"); enter(c[3], "0.8");
+    choose(13, "2"); choose(14, "4");
+    page("split");
+    enter(c[1], "300"); enter(c[0], "425");
+    if (field(c[1]).value !== "530") throw new Error("Stale crossover field");
+    enter(c[1], "2900");
+    page("mix");
+    enter(c[4], "-1"); enter(c[5], "1"); enter(c[6], "-2");
+    c[11].click(); c[8].click();
+    if (!status.textContent.includes("No bands")) throw new Error("Silent solo missed");
+    c[8].click(); c[11].click();
+    page("bass");
+    enter(c[16], "-2"); enter(c[19], "3");
+    page("treble");
+    enter(c[22], "-1");
+    page("cab");
+    if (!threeBandDriveCabinetIrFile.offsetHeight || !threeBandDriveCabinetIrStatus.offsetHeight)
+      throw new Error("Cabinet unavailable");
+    page("split");
+    const applied = live ? waitForWorkletState("mbd-edit", 4) : null;
+    choose(15, "4");
+    const expected = "425,2900,1.5,0.8,-1,1,-2,0,0,0,0,0,0,2,4,4,-2,0,0,3,0,0,-1";
+    if (!status.textContent.includes("12 frames") || DEFAULT_PARAMETERS.threeBandDrive.join() !== expected)
+      throw new Error("Drive quality or mapping");
+    const metrics = {};
+    await checkRigRepeats(review, applied, metrics, 163, expected, 12);
+    if (live) {
+      metrics.bytes = effectMemory[163];
+      metrics.bypassError = await checkRigLiveBypass(review, 163, false, 12);
+    } else {
+      for (const name of ["drive", "mix", "bass", "treble", "cab"]) if (params.has(name)) page(name);
+      if (params.has("mix")) { c[11].click(); c[8].click(); }
+    }
+    await finishRigAudioReview(review, applied, expected, 163, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -93411,6 +93493,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-mbd") {
+  void runMbdRigReview();
 } else if (selftestMode === "rig-tbt") {
   void runTbtRigReview();
 } else if (selftestMode === "rig-tsd") {

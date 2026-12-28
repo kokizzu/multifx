@@ -6915,6 +6915,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       }
     } else if (message.type === "three-band-drive" && this.ready) {
       this.configureThreeBandDrive(message.value);
+      if (this.captureControl) this.port.postMessage({
+        type: "mbd-edit", value: message.value[15], settings: message.value, offset: this.captureOffset,
+      });
       this.port.postMessage({
         type: "three-band-drive-latency",
         tapCount: this.threeBandDriveCabinetIRTapCount,

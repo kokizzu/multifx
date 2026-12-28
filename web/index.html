@@ -1439,43 +1439,67 @@
         </div>
         <p class="hint" data-treble-booster-note>The XRecer XR1 Effects List names Treble Booster and gives Dallas Rangemaster as its reference, but publishes no model-specific controls, ranges, defaults, DSP, or latency. The high-pass filter, boost, level, mix, smoothing, and all numeric settings here are project-authored; this is not an analog circuit model and no Rangemaster or XR1 DSP or sound parity is claimed. <a href="https://wiki.xrecer.com/docs/effect-list/index.html" target="_blank" rel="noreferrer">XRecer XR1 Effects List</a>.</p>
       </div>
-      <div class="effect-parameter-group" aria-label="Three-Band Drive project-authored controls">
-        <h3>Three-Band Drive · project-authored partial 1x/4x design</h3>
-        <div class="gain-controls">
-          <label class="mix-control" for="three-band-drive-low-mid-hz"><span>Low / mid crossover · project range 40–1,000 Hz</span><output for="three-band-drive-low-mid-hz">180 Hz</output><input id="three-band-drive-low-mid-hz" type="range" min="40" max="1000" step="1" value="180"></label>
-          <label class="mix-control" for="three-band-drive-mid-high-hz"><span>Mid / high crossover · project range 140–19,000 Hz</span><output for="three-band-drive-mid-high-hz">2,500 Hz</output><input id="three-band-drive-mid-high-hz" type="range" min="140" max="19000" step="10" value="2500"></label>
-          <label class="mix-control" for="three-band-drive-mid-drive"><span>Mid-band drive · project range 0–4</span><output for="three-band-drive-mid-drive">0.00</output><input id="three-band-drive-mid-drive" type="range" min="0" max="4" step="0.01" value="0"></label>
-          <label class="mix-control" for="three-band-drive-high-drive"><span>High-band drive · project range 0–4</span><output for="three-band-drive-high-drive">0.00</output><input id="three-band-drive-high-drive" type="range" min="0" max="4" step="0.01" value="0"></label>
-          <label class="mix-control" for="three-band-drive-mid-character"><span>Mid-band voice · project-authored</span><select id="three-band-drive-mid-character"><option value="0" selected>Soft</option><option value="1">Tube</option><option value="2">Grind</option><option value="3">Fuzz</option></select></label>
-          <label class="mix-control" for="three-band-drive-high-character"><span>High-band voice · project-authored</span><select id="three-band-drive-high-character"><option value="0" selected>Soft</option><option value="1">Tube</option><option value="4">Fizz</option></select></label>
-          <label class="mix-control" for="three-band-drive-oversampling"><span>Drive processing quality · project-authored</span><select id="three-band-drive-oversampling"><option value="1" selected>1x · lowest latency</option><option value="4">4x · less aliasing</option></select></label>
-          <label class="mix-control" for="three-band-drive-low-level-db"><span>Low level · project range −24…+12 dB</span><output for="three-band-drive-low-level-db">0.0 dB</output><input id="three-band-drive-low-level-db" type="range" min="-24" max="12" step="0.1" value="0"></label>
-          <label class="mix-control" for="three-band-drive-mid-level-db"><span>Mid level · project range −24…+12 dB</span><output for="three-band-drive-mid-level-db">0.0 dB</output><input id="three-band-drive-mid-level-db" type="range" min="-24" max="12" step="0.1" value="0"></label>
-          <label class="mix-control" for="three-band-drive-high-level-db"><span>High level · project range −24…+12 dB</span><output for="three-band-drive-high-level-db">0.0 dB</output><input id="three-band-drive-high-level-db" type="range" min="-24" max="12" step="0.1" value="0"></label>
-          <label class="mix-control" for="three-band-drive-post-eq-0"><span>Post-EQ · 80 Hz · project range −12…+12 dB</span><output for="three-band-drive-post-eq-0">0.0 dB</output><input id="three-band-drive-post-eq-0" type="range" min="-12" max="12" step="0.1" value="0"></label>
-          <label class="mix-control" for="three-band-drive-post-eq-1"><span>Post-EQ · 180 Hz · project range −12…+12 dB</span><output for="three-band-drive-post-eq-1">0.0 dB</output><input id="three-band-drive-post-eq-1" type="range" min="-12" max="12" step="0.1" value="0"></label>
-          <label class="mix-control" for="three-band-drive-post-eq-2"><span>Post-EQ · 400 Hz · project range −12…+12 dB</span><output for="three-band-drive-post-eq-2">0.0 dB</output><input id="three-band-drive-post-eq-2" type="range" min="-12" max="12" step="0.1" value="0"></label>
-          <label class="mix-control" for="three-band-drive-post-eq-3"><span>Post-EQ · 800 Hz · project range −12…+12 dB</span><output for="three-band-drive-post-eq-3">0.0 dB</output><input id="three-band-drive-post-eq-3" type="range" min="-12" max="12" step="0.1" value="0"></label>
-          <label class="mix-control" for="three-band-drive-post-eq-4"><span>Post-EQ · 1,600 Hz · project range −12…+12 dB</span><output for="three-band-drive-post-eq-4">0.0 dB</output><input id="three-band-drive-post-eq-4" type="range" min="-12" max="12" step="0.1" value="0"></label>
-          <label class="mix-control" for="three-band-drive-post-eq-5"><span>Post-EQ · 3,000 Hz · project range −12…+12 dB</span><output for="three-band-drive-post-eq-5">0.0 dB</output><input id="three-band-drive-post-eq-5" type="range" min="-12" max="12" step="0.1" value="0"></label>
-          <label class="mix-control" for="three-band-drive-post-eq-6"><span>Post-EQ · 5,000 Hz · project range −12…+12 dB</span><output for="three-band-drive-post-eq-6">0.0 dB</output><input id="three-band-drive-post-eq-6" type="range" min="-12" max="12" step="0.1" value="0"></label>
+      <div id="mbd-editor" class="paged-editor effect-parameter-group" aria-label="Three-Band Drive project-authored controls">
+        <h3>Three-Band Drive</h3>
+        <p role="status" id="mbd-status">All bands · 1×</p>
+        <div class="editor-pages" role="group" aria-label="Three-Band Drive pages">
+          <button type="button" aria-controls="mbd-drive" aria-pressed="true">Drive</button>
+          <button type="button" aria-controls="mbd-split" aria-pressed="false">Split</button>
+          <button type="button" aria-controls="mbd-mix" aria-pressed="false">Mixer</button>
+          <button type="button" aria-controls="mbd-bass" aria-pressed="false">EQ 1–4</button>
+          <button type="button" aria-controls="mbd-treble" aria-pressed="false">EQ 5–7</button>
+          <button type="button" aria-controls="mbd-cab" aria-pressed="false">Cab</button>
         </div>
-        <div class="effect-scene-controls" aria-label="Three-band mute and solo controls">
-          <label for="three-band-drive-low-mute"><input id="three-band-drive-low-mute" type="checkbox"> Mute low</label>
-          <label for="three-band-drive-mid-mute"><input id="three-band-drive-mid-mute" type="checkbox"> Mute mid</label>
-          <label for="three-band-drive-high-mute"><input id="three-band-drive-high-mute" type="checkbox"> Mute high</label>
-          <label for="three-band-drive-low-solo"><input id="three-band-drive-low-solo" type="checkbox"> Solo low</label>
-          <label for="three-band-drive-mid-solo"><input id="three-band-drive-mid-solo" type="checkbox"> Solo mid</label>
-          <label for="three-band-drive-high-solo"><input id="three-band-drive-high-solo" type="checkbox"> Solo high</label>
+        <div id="mbd-drive" class="gain-controls">
+          <label class="mix-control" for="three-band-drive-mid-drive"><span>Mid-band drive</span><output for="three-band-drive-mid-drive">0.00</output><input id="three-band-drive-mid-drive" type="range" min="0" max="4" step="0.01" value="0"></label>
+          <label class="mix-control" for="three-band-drive-high-drive"><span>High-band drive</span><output for="three-band-drive-high-drive">0.00</output><input id="three-band-drive-high-drive" type="range" min="0" max="4" step="0.01" value="0"></label>
+          <label class="mix-control" for="three-band-drive-mid-character"><span>Mid-band voice</span><select id="three-band-drive-mid-character"><option value="0" selected>Soft</option><option value="1">Tube</option><option value="2">Grind</option><option value="3">Fuzz</option></select></label>
+          <label class="mix-control" for="three-band-drive-high-character"><span>High-band voice</span><select id="three-band-drive-high-character"><option value="0" selected>Soft</option><option value="1">Tube</option><option value="4">Fizz</option></select></label>
+          <p class="hint">Low stays clean. Set band levels, mute and solo in Mixer.</p>
         </div>
-        <div class="effect-scene-controls" aria-label="Three-band custom cabinet impulse response">
+        <div id="mbd-split" class="gain-controls" hidden>
+          <label class="mix-control" for="three-band-drive-low-mid-hz"><span>Low / mid</span><output for="three-band-drive-low-mid-hz">180 Hz</output><input id="three-band-drive-low-mid-hz" type="range" min="40" max="1000" step="1" value="180"></label>
+          <label class="mix-control" for="three-band-drive-mid-high-hz"><span>Mid / high</span><output for="three-band-drive-mid-high-hz">2,500 Hz</output><input id="three-band-drive-mid-high-hz" type="range" min="140" max="19000" step="10" value="2500"></label>
+          <label class="mix-control" for="three-band-drive-oversampling"><span>Oversampling</span><select id="three-band-drive-oversampling"><option value="1" selected>1x · lowest latency</option><option value="4">4x · less aliasing</option></select></label>
+          <p class="hint">Crossovers stay at least 100 Hz apart. 4× adds 12 frames before any cabinet delay.</p>
+        </div>
+        <div id="mbd-mix" class="gain-controls" hidden>
+          <label class="mix-control" for="three-band-drive-low-level-db"><span>Low level</span><output for="three-band-drive-low-level-db">0.0 dB</output><input id="three-band-drive-low-level-db" type="range" min="-24" max="12" step="0.1" value="0"></label>
+          <label class="mix-control" for="three-band-drive-mid-level-db"><span>Mid level</span><output for="three-band-drive-mid-level-db">0.0 dB</output><input id="three-band-drive-mid-level-db" type="range" min="-24" max="12" step="0.1" value="0"></label>
+          <label class="mix-control" for="three-band-drive-high-level-db"><span>High level</span><output for="three-band-drive-high-level-db">0.0 dB</output><input id="three-band-drive-high-level-db" type="range" min="-24" max="12" step="0.1" value="0"></label>
+          <div class="band-switches">
+            <label for="three-band-drive-low-mute"><input id="three-band-drive-low-mute" type="checkbox"> Mute low</label>
+            <label for="three-band-drive-low-solo"><input id="three-band-drive-low-solo" type="checkbox"> Solo low</label>
+            <label for="three-band-drive-mid-mute"><input id="three-band-drive-mid-mute" type="checkbox"> Mute mid</label>
+            <label for="three-band-drive-mid-solo"><input id="three-band-drive-mid-solo" type="checkbox"> Solo mid</label>
+            <label for="three-band-drive-high-mute"><input id="three-band-drive-high-mute" type="checkbox"> Mute high</label>
+            <label for="three-band-drive-high-solo"><input id="three-band-drive-high-solo" type="checkbox"> Solo high</label>
+          </div>
+        </div>
+        <div id="mbd-bass" class="gain-controls" hidden>
+          <label class="mix-control" for="three-band-drive-post-eq-0"><span>80 Hz</span><output for="three-band-drive-post-eq-0">0.0 dB</output><input id="three-band-drive-post-eq-0" type="range" min="-12" max="12" step="0.1" value="0"></label>
+          <label class="mix-control" for="three-band-drive-post-eq-1"><span>180 Hz</span><output for="three-band-drive-post-eq-1">0.0 dB</output><input id="three-band-drive-post-eq-1" type="range" min="-12" max="12" step="0.1" value="0"></label>
+          <label class="mix-control" for="three-band-drive-post-eq-2"><span>400 Hz</span><output for="three-band-drive-post-eq-2">0.0 dB</output><input id="three-band-drive-post-eq-2" type="range" min="-12" max="12" step="0.1" value="0"></label>
+          <label class="mix-control" for="three-band-drive-post-eq-3"><span>800 Hz</span><output for="three-band-drive-post-eq-3">0.0 dB</output><input id="three-band-drive-post-eq-3" type="range" min="-12" max="12" step="0.1" value="0"></label>
+        </div>
+        <div id="mbd-treble" class="gain-controls" hidden>
+          <label class="mix-control" for="three-band-drive-post-eq-4"><span>1,600 Hz</span><output for="three-band-drive-post-eq-4">0.0 dB</output><input id="three-band-drive-post-eq-4" type="range" min="-12" max="12" step="0.1" value="0"></label>
+          <label class="mix-control" for="three-band-drive-post-eq-5"><span>3,000 Hz</span><output for="three-band-drive-post-eq-5">0.0 dB</output><input id="three-band-drive-post-eq-5" type="range" min="-12" max="12" step="0.1" value="0"></label>
+          <label class="mix-control" for="three-band-drive-post-eq-6"><span>5,000 Hz</span><output for="three-band-drive-post-eq-6">0.0 dB</output><input id="three-band-drive-post-eq-6" type="range" min="-12" max="12" step="0.1" value="0"></label>
+        </div>
+        <div id="mbd-cab" class="gain-controls" hidden>
           <label for="three-band-drive-cabinet-ir-file">Custom cabinet FIR · mono WAV at current audio rate · up to 512 taps<input id="three-band-drive-cabinet-ir-file" type="file" accept=".wav,audio/wav"></label>
           <button id="three-band-drive-cabinet-ir-clear" type="button" disabled>Clear staged FIR</button>
           <button id="three-band-drive-cabinet-ir-attach" type="button" disabled>Attach staged FIR to loaded v2 preset</button>
           <output id="three-band-drive-cabinet-ir-status" aria-live="polite">No custom FIR staged; the default sound is unchanged.</output>
+          <details><summary>WAV and preset requirements</summary>
+            <p class="hint" data-three-band-drive-ir-note>Imports stay in this browser session and are applied when a new audio chain starts after playback has stopped. The file must be mono PCM16/24/32 or float32 WAV with an exact sample-rate match. No resampling, normalization, trimming, or upload. Attach to a loaded Three-Band Drive v2 preset, then use Save as new local copy to keep it; the portable preset-share flow can export that saved copy. The FIR affects the shaped Mid+High sum; its integer group delay is aligned at the fixed 180 Hz reference, not across every frequency.</p>
+          </details>
         </div>
-        <p class="hint" data-three-band-drive-ir-note>Imports stay in this browser session and are applied when a new audio chain starts after playback has stopped. The file must be mono PCM16/24/32 or float32 WAV with an exact sample-rate match. No resampling, normalization, trimming, or upload. Attach to a loaded Three-Band Drive v2 preset, then use Save as new local copy to keep it; the portable preset-share flow can export that saved copy. The FIR affects the shaped Mid+High sum; its integer group delay is aligned at the fixed 180 Hz reference, not across every frequency.</p>
-        <p class="hint" data-three-band-drive-note>This project-authored partial three-band drive exposes clean Low, selectable Mid Soft/Tube/Grind/Fuzz and High Soft/Tube/Fizz voices, per-band level/mute/solo, and a flat-default seven-band post-EQ at 80/180/400/800/1,600/3,000/5,000 Hz (±12 dB, project-selected Q 0.707, smoothed over 10 ms). The 1x default adds no fixed latency; optional 4x uses a 17-tap linear-phase oversampler, adds 12 frames (0.25 ms at 48 kHz), and crossfades quality changes over 10 ms. Custom FIR import is optional and off by default; browser schema-v11 preset copies and portable preset shares can preserve an explicitly attached FIR, while Android/Linux controls remain open. Processing stays in the shared Float32 chain after one input decode and before one final output encode, with no per-effect ADC/DAC conversion. This is not ToneGrid TRI-DRIVE parity; no vendor DSP, circuit behavior, or sound match is claimed.</p>
+        <details><summary>Ranges and model notes</summary>
+          <p class="hint">Drive 0–4, crossovers 40–1,000 and 140–19,000 Hz, levels −24 to +12 dB.</p>
+          <p class="hint" data-three-band-drive-note>This project-authored partial three-band drive exposes clean Low, selectable Mid Soft/Tube/Grind/Fuzz and High Soft/Tube/Fizz voices, per-band level/mute/solo, and a flat-default seven-band post-EQ at 80/180/400/800/1,600/3,000/5,000 Hz (±12 dB, project-selected Q 0.707, smoothed over 10 ms). The 1x default adds no fixed latency; optional 4x uses a 17-tap linear-phase oversampler, adds 12 frames (0.25 ms at 48 kHz), and crossfades quality changes over 10 ms. Custom FIR import is optional and off by default; browser schema-v11 preset copies and portable preset shares can preserve an explicitly attached FIR, while Android/Linux controls remain open. Processing stays in the shared Float32 chain after one input decode and before one final output encode, with no per-effect ADC/DAC conversion. This is not ToneGrid TRI-DRIVE parity; no vendor DSP, circuit behavior, or sound match is claimed.</p>
+        </details>
       </div>
       <div class="effect-parameter-group" aria-label="Reel Distorted project-authored controls">
         <h3>Reel Distorted · project-authored</h3>
