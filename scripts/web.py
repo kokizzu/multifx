@@ -1413,9 +1413,14 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                         "expression": (
                             "(()=>{const target=document.querySelector(" +
                             json.dumps(review_selector) +
-                            ");if(!target)return false;target.scrollIntoView({block:'start'});"
+                            ");if(!target)return false;"
+                            "const root=document.documentElement;"
+                            "const previousScrollBehavior=root.style.scrollBehavior;"
+                            "root.style.scrollBehavior='auto';"
+                            "target.scrollIntoView({block:'start'});"
                             "const nav=document.querySelector('.workspace-nav');"
                             "window.scrollBy(0,-Math.ceil((nav?.getBoundingClientRect().height||0)+64));"
+                            "root.style.scrollBehavior=previousScrollBehavior;"
                             "return true})()"
                         ),
                         "returnByValue": True,

@@ -12,6 +12,14 @@ const MONO_GUITAR_SYNTH_PARAMETER_IDS = new Set([
   ...Array.from({ length: 16 }, (_, index) =>
     `arp_step_${index + 1}_semitones`),
 ]);
+const MONO_GUITAR_SYNTH_V3_PARAMETER_IDS = new Set([
+  ...MONO_GUITAR_SYNTH_PARAMETER_IDS,
+  "fm_algorithm", "fm_index",
+  ...Array.from({ length: 4 }, (_, index) => [
+    `fm_op${index + 1}_ratio`, `fm_op${index + 1}_level`,
+    `fm_op${index + 1}_feedback`,
+  ]).flat(),
+]);
 const MONO_GUITAR_SYNTH_BOOLEAN_PARAMETERS = new Set([
   "arpeggiator_enabled",
 ]);
@@ -180,6 +188,16 @@ const PARAMETER_RANGES = Object.freeze({
     ...Object.fromEntries(Array.from({ length: 16 }, (_, index) => [
       `arp_step_${index + 1}_semitones`, [-24, 24],
     ])),
+    fm_index: [0, 4],
+    ...Object.fromEntries(Array.from({ length: 4 }, (_, index) => [
+      `fm_op${index + 1}_ratio`, [0.25, 8],
+    ])),
+    ...Object.fromEntries(Array.from({ length: 4 }, (_, index) => [
+      `fm_op${index + 1}_level`, [0, 1],
+    ])),
+    ...Object.fromEntries(Array.from({ length: 4 }, (_, index) => [
+      `fm_op${index + 1}_feedback`, [0, 0.75],
+    ])),
   },
   "bass-attack-softener": {
     sensitivity: [0.25, 4], softening: [0, 1], tone_hz: [800, 18000],
@@ -246,6 +264,9 @@ const CHOICE_VALUES = Object.freeze({
     "quarter-triplet", "eighth", "dotted-eighth", "eighth-triplet",
     "sixteenth", "dotted-sixteenth", "sixteenth-triplet", "thirty-second",
   ]),
+  fm_algorithm: new Set(Array.from(
+    { length: 12 }, (_, index) => `routing-${index + 1}`,
+  )),
 });
 const THREE_BAND_DRIVE_BOOLEAN_PARAMETERS = new Set([
   "low_mute", "mid_mute", "high_mute", "low_solo", "mid_solo",
@@ -387,13 +408,17 @@ function copyParameter(effectId, parameter, schemaVersion, stageVersion = 1) {
   const threeBandDriveFirEnable = effectId === "three-band-drive" &&
     stageVersion === 2 && parameter.id === "custom_cabinet_ir_enabled";
   const monoGuitarSynth = effectId === "mono-guitar-synth";
+  const monoGuitarSynthV3Parameter = monoGuitarSynth &&
+    schemaVersion >= 13 && stageVersion === 3 &&
+    MONO_GUITAR_SYNTH_V3_PARAMETER_IDS.has(parameter.id);
   const bassAttackSoftener = effectId === "bass-attack-softener";
   const pickBurst = effectId === "pick-burst";
   const polyPitch = effectId === "poly-pitch";
   if (monoGuitarSynth &&
       (schemaVersion < 11 ||
-       (stageVersion !== 1 && stageVersion !== 2))) {
-    throw new Error("Mono Guitar Synth parameters require native preset schema v11 and stage version 1 or 2.");
+       (stageVersion !== 1 && stageVersion !== 2 &&
+        !(schemaVersion >= 13 && stageVersion === 3)))) {
+    throw new Error("Mono Guitar Synth parameters require native preset schema v11 and stage version 1 or 2, or schema v13 and stage version 3.");
   }
   if (bassAttackSoftener &&
       (schemaVersion < 11 || stageVersion !== 1)) {
@@ -406,6 +431,7 @@ function copyParameter(effectId, parameter, schemaVersion, stageVersion = 1) {
     throw new Error("Poly Pitch parameters require native preset schema v13 and stage version 1.");
   }
   if ((!EFFECT_PARAMETERS[effectId]?.has(parameter.id) &&
+       !monoGuitarSynthV3Parameter &&
        !multibandV2Parameter && !threeBandDriveFirEnable) ||
       typeof parameter.id !== "string" || !ID_PATTERN.test(parameter.id)) {
     throw new Error("Preset contains an unsupported diagnostic parameter.");
@@ -436,7 +462,12 @@ function copyParameter(effectId, parameter, schemaVersion, stageVersion = 1) {
     const v2Waveform = effectId === "mono-guitar-synth" &&
       parameter.id === "waveform" && stageVersion === 2 &&
       ["organ", "fm-keys", "fm-bass", "fm-bell"].includes(parameter.value);
-    if (!allowed || (!allowed.has(parameter.value) && !v2Waveform)) {
+    const v3Waveform = effectId === "mono-guitar-synth" &&
+      parameter.id === "waveform" && stageVersion === 3 &&
+      ["organ", "fm-keys", "fm-bass", "fm-bell", "fm-four-operator"]
+        .includes(parameter.value);
+    if (!allowed || (!allowed.has(parameter.value) &&
+        !v2Waveform && !v3Waveform)) {
       throw new Error("Preset contains an unsupported diagnostic choice.");
     }
     return { id: parameter.id, type: "choice", value: parameter.value };
@@ -510,16 +541,19 @@ function validateMonoGuitarSynthParameters(
 ) {
   if (effectId !== "mono-guitar-synth") return;
   if (schemaVersion < 11 ||
-      (stageVersion !== 1 && stageVersion !== 2) ||
+      (stageVersion !== 1 && stageVersion !== 2 &&
+       !(schemaVersion >= 13 && stageVersion === 3)) ||
       !Array.isArray(parameters)) {
-    throw new Error(`${label} Mono Guitar Synth requires native preset schema v11 and stage version 1 or 2.`);
+    throw new Error(`${label} Mono Guitar Synth requires native preset schema v11 and stage version 1 or 2, or schema v13 and stage version 3.`);
   }
+  const expectedParameterIds = stageVersion === 3
+    ? MONO_GUITAR_SYNTH_V3_PARAMETER_IDS : MONO_GUITAR_SYNTH_PARAMETER_IDS;
   const ids = parameters.map(({ id }) => id);
   const seen = new Set(ids);
   if (seen.size !== ids.length || ids.some((id) =>
-    !MONO_GUITAR_SYNTH_PARAMETER_IDS.has(id)) ||
-    (!allowPartial && (seen.size !== MONO_GUITAR_SYNTH_PARAMETER_IDS.size ||
-      [...MONO_GUITAR_SYNTH_PARAMETER_IDS].some((id) => !seen.has(id))))) {
+    !expectedParameterIds.has(id)) ||
+    (!allowPartial && (seen.size !== expectedParameterIds.size ||
+      [...expectedParameterIds].some((id) => !seen.has(id))))) {
     throw new Error(`${label} Mono Guitar Synth parameters do not match the supported schema.`);
   }
   const waveform = parameters.find((parameter) => parameter.id === "waveform");
@@ -878,7 +912,9 @@ function normalizeSummary(value) {
                !(stage.effect_version === 2 &&
                  value.source_schema_version >= 11)) || hasModelQuality
           : stage.effect_id === "mono-guitar-synth"
-            ? (stage.effect_version !== 1 && stage.effect_version !== 2) ||
+            ? (stage.effect_version !== 1 && stage.effect_version !== 2 &&
+               !(stage.effect_version === 3 &&
+                 value.source_schema_version >= 13)) ||
               value.source_schema_version < 11 ||
               hasModelQuality
           : stage.effect_id === "bass-attack-softener"

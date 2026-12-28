@@ -688,7 +688,7 @@
         </div>
       </section>
       <section class="effect-parameter-group" aria-labelledby="browser-preset-title">
-        <h3 id="browser-preset-title" data-locale-key="preset.import.title">Versioned preset import · native format v2–v12</h3>
+        <h3 id="browser-preset-title" data-locale-key="preset.import.title">Versioned preset import · native format v2–v13</h3>
         <div class="effect-scene-controls browser-preset-editor-controls">
           <label for="browser-preset-file"><span data-locale-key="preset.import.fileLabel">Preset JSON</span>
             <input id="browser-preset-file" type="file" accept="application/json,.json">
@@ -749,7 +749,7 @@
           <output id="browser-preset-status" role="status" aria-live="polite" data-locale-key="preset.import.initialStatus">Choose a local Multifx preset JSON file.</output>
         </div>
         <p class="hint" data-locale-key="preset.edit.stageHelp">A new built-in stage starts bypassed with native defaults. Move stages earlier or later within their browser processing pass; stages cannot cross the pipeline boundary, and NAM stages stay last. Removing a stage clears its scene overrides, controller assignments and unused asset references. The two final NAM stages can be swapped while keeping their stable-ID settings together. Stage-order changes apply while playback is stopped; other accepted effect changes use the existing 256-frame transitions. Save the copy locally to keep edits.</p>
-        <p id="browser-preset-note-1" class="hint" data-locale-key="preset.import.help.1">This browser imports a bounded native v2–v12 preset subset: stereo serial routing, balanced quality without oversampling, supported Compressor, Envelope Wah, Clean Boost, Delay, Guitar Graphic EQ, Multiband Compressor, Grunt Boost, Dattorro Reverb, and up to two final NAM stages, with built-in order editable within each processing pass.</p>
+        <p id="browser-preset-note-1" class="hint" data-locale-key="preset.import.help.1">This browser imports a bounded native v2–v13 preset subset: stereo serial routing, balanced quality without oversampling, supported Compressor, Envelope Wah, Clean Boost, Delay, Guitar Graphic EQ, Multiband Compressor, Grunt Boost, Dattorro Reverb, Mono Guitar Synth v1–v3, Poly Pitch, and up to two final NAM stages, with built-in order editable within each processing pass.</p>
         <p id="browser-preset-note-2" class="hint" data-locale-key="preset.import.help.2">Native schema v10 carries the three Multiband Compressor harmonic modes; v1–v9 migrate them to Clean. Schema v9 carries MBC Mix (v1–v8 default to 100% wet); v8 carries Peak Maximize; v7 adds per-NAM Tone Tilt; v6 adds separate post-chain Stereo Spread alongside output modulation, delay, and reverb.</p>
         <p id="browser-preset-note-3" class="hint" data-locale-key="preset.import.help.3">A NAM stage stores only a safe relative model reference and exact SHA-256, never model bytes; select that exact local file separately. Preset controller assignments are limited to Clean Boost and Grunt Boost gain; unsupported parameters and external assets are rejected. Portable preset shares still omit controller assignments. Older schemas migrate newer settings to neutral/off defaults.</p>
         <p id="browser-preset-note-4" class="hint" data-locale-key="preset.import.help.4">Unsupported stages/settings are rejected before audio changes. Apply updates the existing Float32 WASM chain with one worklet message; switches keep their 256-frame fades and controls keep existing ramps.</p>
@@ -759,7 +759,7 @@
           <p class="hint" data-locale-key="preset.share.intro">Preview current edits before downloading. Private names and IDs are replaced.</p>
           <details class="share-format-notes">
             <summary data-locale-key="preset.share.notes">What the file includes</summary>
-            <p class="hint" data-locale-key="preset.share.help.1">After a supported native v2–v12 preset passes the browser importer, prepare a portable file containing its supported graph, stage parameters, and scenes. Private preset/stage/scene names and IDs are replaced.</p>
+            <p class="hint" data-locale-key="preset.share.help.1">After a supported native v2–v13 preset passes the browser importer, prepare a portable file containing its supported graph, stage parameters, and scenes. Private preset/stage/scene names and IDs are replaced.</p>
             <p class="hint" data-locale-key="preset.share.help.2">The package records schema and effect versions, contains no external assets or controller assignments, and must pass the browser validator on import. NAM stages and their per-model Tone Tilt stay local because portable shares exclude external model assets.</p>
             <p class="hint" data-locale-key="preset.share.help.3">Review the exact JSON before download. Import only loads the preset for review; it does not apply it or change audio. This transfers the browser-supported preset subset, not native host/library attachments.</p>
           </details>

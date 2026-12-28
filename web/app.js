@@ -83373,7 +83373,7 @@ async function startRigAudioReview(captureInput = null, prepareAudio = null) {
   return { params, enter, field, live, counts, samples, source, node };
 }
 
-async function finishRigAudioReview({ live, counts, samples, source, node }, applied, expected, id, fields, alreadyBypassed = false, afterStop = null) {
+async function finishRigAudioReview({ live, counts, samples, source, node }, applied, expected, id, fields, alreadyBypassed = false, afterStop = null, markPassed = true) {
   let offset = null;
   if (live) {
     const ack = await applied;
@@ -83391,8 +83391,10 @@ async function finishRigAudioReview({ live, counts, samples, source, node }, app
     if (fields.some(input => !input.hidden)) throw new Error("Bypass left fields visible.");
     if (afterStop) await afterStop();
   }
-  testResult.textContent = JSON.stringify({ expected, offset });
-  testResult.dataset.status = "passed";
+  if (markPassed) {
+    testResult.textContent = JSON.stringify({ expected, offset });
+    testResult.dataset.status = "passed";
+  }
 }
 
 async function runHallRigReview({ id, name, controls, defaults, edits, expected, dwellText }) {
@@ -94061,8 +94063,207 @@ async function runMonoSynthRigReview() {
     }
     if (params.has("track")) page("track");
     if (params.has("arp")) page("arp");
-    await finishRigAudioReview(review, applied, expected, 52, fields);
-    if (live) testResult.textContent = JSON.stringify(metrics);
+    await finishRigAudioReview(review, applied, expected, 52, fields, false, null, false);
+    if (!enabledEffects()[52]) {
+      const resumeSynth = rigBypassedList.querySelector('[data-resume-block="52"]');
+      if (!resumeSynth) throw new Error("The bypassed Mono Guitar Synth could not be restored for Save current rig.");
+      resumeSynth.click();
+    }
+    const focusSynth = activeRigEffects.querySelector('[data-focus-effect="52"]');
+    if (!focusSynth) throw new Error("The resumed Mono Guitar Synth is missing from the active rig.");
+    focusSynth.click();
+    page("voice");
+    choose(0, 9);
+    choose(30, "routing-12");
+    enter(c[31], "1.5");
+    enter(c[35], "3.5");
+    enter(c[39], "0.65");
+    enter(c[43], "0.4");
+    const savePanel = document.getElementById("rig-save");
+    if (!savePanel.open) savePanel.querySelector("summary").click();
+    const savedIndices = updateRigSave();
+    const saveName = document.getElementById("rig-save-name");
+    const saveButton = document.getElementById("rig-save-button");
+    const saveStatus = document.getElementById("rig-save-status");
+    const waitForLocalCopy = async (condition, label) => {
+      const deadline = performance.now() + 5000;
+      while (!condition() && performance.now() < deadline)
+        await new Promise(resolve => setTimeout(resolve, 10));
+      if (!condition()) throw new Error("Timed out waiting for " + label + ".");
+    };
+    if (!savedIndices.includes(52) || !saveName || !saveButton || !saveStatus ||
+        saveButton.disabled) {
+      throw new Error("The enabled Mono Guitar Synth was not available in Save current rig.");
+    }
+    if (browserPresetDocument) throw new Error("The local-save fixture must start with no staged copy.");
+    saveName.value = "Four-op FM v3 local copy";
+    saveName.dispatchEvent(new Event("input", { bubbles: true }));
+    saveButton.click();
+    await waitForLocalCopy(() => !savingRig && saveStatus.dataset.localeMessageKey === "rig.capture.saved",
+      "the locally saved Four-op FM copy");
+    const librarySelect = document.getElementById("preset-library-select");
+    const savedId = librarySelect.value;
+    const read = request => new Promise((resolve, reject) => {
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const db = await read(indexedDB.open("multifx-browser-preset-library"));
+    let localPreset;
+    try {
+      const record = await read(db.transaction("presets").objectStore("presets").get(savedId));
+      localPreset = parseBrowserPresetDocument(JSON.stringify(record?.preset));
+    } finally {
+      db.close();
+    }
+    const localStage = localPreset.stages.find(stage => stage.effect_id === "mono-guitar-synth");
+    const localValues = Object.fromEntries(localStage?.parameters.map(parameter =>
+      [parameter.id, parameter.value]) || []);
+    if (!savedId || localPreset.schema_version !== 13 || localStage?.effect_version !== 3 ||
+        localStage.parameters.length !== 44 || localValues.waveform !== "fm-four-operator" ||
+        localValues.fm_algorithm !== "routing-12" || localValues.fm_index !== 1.5 ||
+        localValues.fm_op4_ratio !== 3.5 || localValues.fm_op4_level !== 0.65 ||
+        localValues.fm_op4_feedback !== 0.4) {
+      throw new Error("IndexedDB Save current rig did not preserve the complete Mono Guitar Synth v3 state.");
+    }
+    choose(0, 0);
+    const beforeOpen = [...DEFAULT_PARAMETERS.monoGuitarSynth];
+    const sourceBeforeOpen = activeSource;
+    const workletBeforeOpen = workletNode;
+    if (!presetWorkspaceLink) throw new Error("The visible Presets workspace link is missing.");
+    presetWorkspaceLink.click();
+    await waitForLocalCopy(() => presetToolsDisclosure?.open === true &&
+      document.getElementById("preset-library-title")?.getClientRects().length > 0,
+    "the visible Presets workspace and local library");
+    let applyDisabledAtLoad = null;
+    const recordApplyStateAtLoad = event => {
+      if (event.detail?.preset?.id === savedId)
+        applyDisabledAtLoad = browserPresetApplyButton.disabled;
+    };
+    window.addEventListener("multifx-browser-preset-loaded", recordApplyStateAtLoad);
+    document.getElementById("preset-library-open").click();
+    await waitForLocalCopy(() => browserPresetDocument?.id === savedId &&
+      document.getElementById("preset-library-status")?.textContent
+        .startsWith("Preset opened for review."),
+      "the Four-op FM local copy opened for review");
+    window.removeEventListener("multifx-browser-preset-loaded", recordApplyStateAtLoad);
+    const reopenedStage = browserPresetDocument.stages.find(
+      stage => stage.effect_id === "mono-guitar-synth");
+    const reopenedState = resolveBrowserPresetState(browserPresetDocument, "", enabledEffects());
+    const presetWorkflowPanels = ["#browser-preset-title", "#preset-library-title"]
+      .map(selector => document.querySelector(selector)?.closest(".effect-parameter-group"));
+    const presetPanelWidths = presetWorkflowPanels.map(panel => ({
+      client: panel?.clientWidth ?? 0,
+      scroll: panel?.scrollWidth ?? 0,
+    }));
+    const fretboardWrap = document.getElementById("jam-fretboard-wrap");
+    const previousFretboardScrollLeft = fretboardWrap?.scrollLeft ?? 0;
+    if (fretboardWrap) fretboardWrap.scrollLeft = previousFretboardScrollLeft + 80;
+    const fretboardHorizontalScrollAvailable = Boolean(fretboardWrap) &&
+      fretboardWrap.scrollLeft > previousFretboardScrollLeft;
+    if (fretboardWrap) fretboardWrap.scrollLeft = previousFretboardScrollLeft;
+    const pageHorizontalOverflowCandidates = [...document.body.querySelectorAll("*")]
+      .filter(element => {
+        const bounds = element.getBoundingClientRect();
+        return bounds.width > 0 && bounds.right > innerWidth + 8 &&
+          !element.closest("#jam-fretboard-wrap");
+      })
+      .map(element => {
+        const bounds = element.getBoundingClientRect();
+        return {
+          tag: element.tagName,
+          id: element.id,
+          className: typeof element.className === "string" ? element.className : "",
+          right: Math.round(bounds.right),
+          scrollWidth: element.scrollWidth,
+          clientWidth: element.clientWidth,
+        };
+      })
+      .sort((left, right) => right.right - left.right)
+      .slice(0, 8);
+    const pageLayout = {
+      viewportWidth: innerWidth,
+      documentScrollWidth: document.documentElement.scrollWidth,
+      pageContentFits: document.documentElement.scrollWidth <= innerWidth + 1,
+      pageHorizontalOverflowCandidates,
+      fretboardHorizontalScrollAvailable,
+      fretboardPanelWidth: fretboardWrap?.closest(".panel")?.clientWidth ?? 0,
+      fretboardWrapClientWidth: fretboardWrap?.clientWidth ?? 0,
+      fretboardWrapScrollWidth: fretboardWrap?.scrollWidth ?? 0,
+      fretboardContentFits: fretboardWrap
+        ? fretboardWrap.scrollWidth <= fretboardWrap.clientWidth : false,
+      fretboardWrapOverflowX: fretboardWrap
+        ? getComputedStyle(fretboardWrap).overflowX : "missing",
+    };
+    const openReview = {
+      versionThreeStage: reopenedStage?.effect_version === 3 &&
+        reopenedStage.parameters.length === 44,
+      fourOperatorDraft: reopenedState.stageParameters["mono-guitar-synth"]?.waveform ===
+        "fm-four-operator",
+      liveDefaultsUnchanged: DEFAULT_PARAMETERS.monoGuitarSynth.join() === beforeOpen.join(),
+      liveWaveformUnchanged: monoGuitarSynthControls[0].value === "0",
+      sourceIdentityUnchanged: activeSource === sourceBeforeOpen,
+      workletIdentityUnchanged: workletNode === workletBeforeOpen,
+      visiblePresetsWorkspace: location.hash === "#browser-preset-title" &&
+        document.getElementById("preset-library-title")?.getClientRects().length > 0,
+      presetPanelsFit: presetWorkflowPanels.every(panel => panel &&
+        panel.clientWidth > 0 && panel.scrollWidth <= panel.clientWidth + 1),
+      presetPanelWidths,
+      fretboardRemainsUsable: pageLayout.fretboardContentFits ||
+        (pageLayout.fretboardWrapOverflowX === "auto" &&
+         pageLayout.fretboardHorizontalScrollAvailable),
+      pageContentFits: pageLayout.pageContentFits,
+      pageLayoutRecorded: pageLayout.viewportWidth > 0,
+      pageLayout,
+      touchSizedOpenAndApply: [document.getElementById("preset-library-open"),
+        browserPresetApplyButton].every(button =>
+        button && button.getBoundingClientRect().height >= 44),
+      explicitApplyEnabledAtLoad: applyDisabledAtLoad === false,
+      explicitApplyEnabled: !browserPresetApplyButton.disabled,
+      libraryOpenStatus: document.getElementById("preset-library-status")?.textContent,
+      presetImportStatus: browserPresetStatus.value,
+    };
+    if (Object.values(openReview).some(value => !value)) {
+      throw new Error("Opening the local v3 copy must prepare review without changing live audio: " +
+        JSON.stringify(openReview));
+    }
+    let appliedPresetResult = null;
+    const recordAppliedPreset = event => {
+      if (event.data?.type === "versioned-preset-applied")
+        appliedPresetResult = event.data;
+    };
+    workletBeforeOpen.port.addEventListener("message", recordAppliedPreset);
+    browserPresetApplyButton.click();
+    await waitForLocalCopy(() => browserPresetStatus.value.includes(
+      "256-frame effect fades"), "the explicit local preset Apply");
+    workletBeforeOpen.port.removeEventListener("message", recordAppliedPreset);
+    if (!appliedPresetResult?.accepted || workletNode !== workletBeforeOpen ||
+        activeSource !== sourceBeforeOpen || monoGuitarSynthControls[0].value !== "9" ||
+        monoGuitarSynthControls[30].value !== "routing-12" ||
+        DEFAULT_PARAMETERS.monoGuitarSynth[31] !== 1.5 ||
+        DEFAULT_PARAMETERS.monoGuitarSynth[35] !== 3.5 ||
+        DEFAULT_PARAMETERS.monoGuitarSynth[39] !== 0.65 ||
+        DEFAULT_PARAMETERS.monoGuitarSynth[43] !== 0.4) {
+      throw new Error("Explicit Apply must install the reviewed Four-op FM v3 copy into the existing Worklet: " +
+        JSON.stringify({
+          applyAccepted: appliedPresetResult?.accepted ?? false,
+          workletIdentityUnchanged: workletNode === workletBeforeOpen,
+          sourceIdentityUnchanged: activeSource === sourceBeforeOpen,
+          waveform: monoGuitarSynthControls[0].value,
+          routing: monoGuitarSynthControls[30].value,
+          fmIndex: DEFAULT_PARAMETERS.monoGuitarSynth[31],
+          op4Ratio: DEFAULT_PARAMETERS.monoGuitarSynth[35],
+          op4Level: DEFAULT_PARAMETERS.monoGuitarSynth[39],
+          op4Feedback: DEFAULT_PARAMETERS.monoGuitarSynth[43],
+          status: browserPresetStatus.value,
+        }));
+    }
+    testResult.textContent = JSON.stringify({
+      ...(live ? metrics : {}), localPresetVersion: 3, localParameterCount: 44,
+      localCopyOpenedForReview: true, explicitApplyRequired: true,
+      localCopyExplicitlyApplied: true,
+      pageLayout,
+    });
+    testResult.dataset.status = "passed";
   } catch (error) {
     testResult.dataset.status = "failed";
     testResult.textContent = error.message;

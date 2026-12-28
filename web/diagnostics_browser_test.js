@@ -266,6 +266,64 @@ async function run() {
         (parameter) => parameter.id === "waveform",
       )?.value === "organ",
     "Native-v11 diagnostic summaries should preserve the versioned additive-organ waveform in the base stage and scene override.");
+    const monoGuitarSynthV3PresetForSummary =
+      structuredClone(monoGuitarSynthV2PresetForSummary);
+    monoGuitarSynthV3PresetForSummary.schema_version = 13;
+    monoGuitarSynthV3PresetForSummary.stages[0].effect_version = 3;
+    monoGuitarSynthV3PresetForSummary.stages[0].parameters.find(
+      (parameter) => parameter.id === "waveform",
+    ).value = "fm-four-operator";
+    monoGuitarSynthV3PresetForSummary.stages[0].parameters.push(
+      { id: "fm_algorithm", type: "choice", value: "routing-12" },
+      { id: "fm_index", type: "number", value: 1.5 },
+      ...[1, 2, 3, 3.5].map((value, index) => ({
+        id: `fm_op${index + 1}_ratio`, type: "number", value,
+      })),
+      ...[1, 0.75, 0.5, 0.65].map((value, index) => ({
+        id: `fm_op${index + 1}_level`, type: "number", value,
+      })),
+      ...[0, 0, 0, 0.4].map((value, index) => ({
+        id: `fm_op${index + 1}_feedback`, type: "number", value,
+      })),
+    );
+    monoGuitarSynthV3PresetForSummary.scenes[0].overrides[0].parameters.push(
+      { id: "fm_algorithm", type: "choice", value: "routing-10" },
+      { id: "fm_op4_feedback", type: "number", value: 0.3 },
+    );
+    const monoGuitarSynthV3Summary = buildBrowserPresetDiagnosticSummary(
+      monoGuitarSynthV3PresetForSummary,
+    );
+    const monoSynthV3SummaryParameters = new Map(
+      monoGuitarSynthV3Summary.stages[0].parameters.map((parameter) =>
+        [parameter.id, parameter.value]),
+    );
+    assert(monoGuitarSynthV3Summary.source_schema_version === 13 &&
+      monoGuitarSynthV3Summary.stages[0].effect_version === 3 &&
+      monoSynthV3SummaryParameters.size === 44 &&
+      monoSynthV3SummaryParameters.get("waveform") === "fm-four-operator" &&
+      monoSynthV3SummaryParameters.get("fm_algorithm") === "routing-12" &&
+      monoSynthV3SummaryParameters.get("fm_index") === 1.5 &&
+      monoSynthV3SummaryParameters.get("fm_op4_ratio") === 3.5 &&
+      monoSynthV3SummaryParameters.get("fm_op4_level") === 0.65 &&
+      monoSynthV3SummaryParameters.get("fm_op4_feedback") === 0.4 &&
+      monoGuitarSynthV3Summary.scenes[0].overrides[0].parameters.find(
+        (parameter) => parameter.id === "fm_algorithm",
+      )?.value === "routing-10" &&
+      monoGuitarSynthV3Summary.scenes[0].overrides[0].parameters.find(
+        (parameter) => parameter.id === "fm_op4_feedback",
+      )?.value === 0.3,
+    "Native-v13 diagnostics should preserve all 44 Mono Guitar Synth v3 controls and scene overrides.");
+    const monoGuitarSynthV3BeforeSchema13 =
+      structuredClone(monoGuitarSynthV3PresetForSummary);
+    monoGuitarSynthV3BeforeSchema13.schema_version = 12;
+    let v3BeforeSchema13SummaryRejected = false;
+    try {
+      buildBrowserPresetDiagnosticSummary(monoGuitarSynthV3BeforeSchema13);
+    } catch {
+      v3BeforeSchema13SummaryRejected = true;
+    }
+    assert(v3BeforeSchema13SummaryRejected,
+      "Native-v13 diagnostics must reject the Mono Guitar Synth v3 stage in schema v12.");
     const organInMonoGuitarSynthV1 =
       structuredClone(monoGuitarSynthPresetForSummary);
     organInMonoGuitarSynthV1.stages[0].parameters.find(
