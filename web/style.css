@@ -242,6 +242,7 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 :is(#slicer-editor, #step-filter-editor) { scroll-margin-top: 64px; }
 :is(#slicer-editor, #step-filter-editor, #tremolo-editor, #chorus-editor, #flanger-editor, #phaser-editor) [hidden] { display: none; }
 :is(#tremolo-editor, #chorus-editor, #flanger-editor, #phaser-editor) summary { padding: 12px 0; cursor: pointer; }
+.ring-notes > summary { min-height: 44px; padding: 12px 0; cursor: pointer; color: #a9c1df; font-size: 0.875rem; }
 :is(#tremolo-editor, #chorus-editor, #flanger-editor, #phaser-editor) .toggle-control:not([hidden]) { display: flex; align-items: center; gap: 8px; }
 #flanger-editor .editor-pages button[hidden] { display: none; }
 :is(#slicer-editor, #step-filter-editor) .slicer-global-controls { grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: 6px 16px; }

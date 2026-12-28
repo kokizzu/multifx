@@ -6,6 +6,18 @@ import {
   canApplyPresetProcessOrder,
 } from "./preset_process_order.mjs";
 
+test("Ring Modulator preserves a static fallback and discrete tracking settings", () => {
+  const id = "ring-mod";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 34);
+  const defaults = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS[id]).map(([k, v]) => [k, v.defaultValue]));
+  assert.deepEqual(Object.values(defaults), [0, 440, 1, 20000, 1, 0, 0]);
+  assert.ok(validNumericStage(id, { ...defaults, type: 2, frequency_hz: 713, frequency_multiplier: 1.25,
+    high_cut_hz: 8200, mix: 0.64, pitch_tracking: 1, tracking_mode: 1 }));
+  for (const edit of [{ type: 3 }, { type: 0.5 }, { frequency_hz: 1 }, { frequency_multiplier: 0.249 },
+      { high_cut_hz: 8205 }, { mix: 1.01 }, { pitch_tracking: 0.5 }, { tracking_mode: 2 }])
+    assert.ok(!validNumericStage(id, { ...defaults, ...edit }));
+});
+
 test("Rotary Speaker keeps free rate, tempo sync and signed width across all four pages", () => {
   const id = "rotary-speaker";
   assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 33);

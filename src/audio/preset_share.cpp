@@ -22,12 +22,13 @@ using Json = nlohmann::json;
 constexpr std::size_t kMaxShareBytes = 1024U * 1024U;
 constexpr std::size_t kMaxJsonDepth = 32U;
 // Filters precede the pitch tap. Remaining blocks stay in their DSP pass.
-constexpr std::array<std::string_view, 34U> kPipelineEffects{
+constexpr std::array<std::string_view, 35U> kPipelineEffects{
     "harmonic-resonator",
     "bit-crusher",
     "notch-filter",
     "five-band-parametric-eq",
     "high-pass", "low-pass",
+    "ring-mod",
     "rotary-speaker",
     "auto-swell",
     "noise-gate",

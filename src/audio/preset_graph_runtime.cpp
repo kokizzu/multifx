@@ -6,6 +6,7 @@
 #include "tabletfx/effects/five_band_eq.hpp"
 #include "tabletfx/effects/auto_swell.hpp"
 #include "tabletfx/effects/bit_crusher.hpp"
+#include "tabletfx/effects/ring_modulator.hpp"
 #include "tabletfx/effects/rotary_speaker.hpp"
 #include "tabletfx/effects/harmonic_resonator.hpp"
 #include "tabletfx/effects/notch_filter.hpp"
@@ -1408,6 +1409,21 @@ struct PresetGraphRuntime::Impl final {
                     !parameter_value(stage, "level_db", 0, -24, 12, am.level_db, error))
                     return nullptr;
                 effect = std::make_unique<effects::AmRingMod>(sample_rate_hz, channels, am);
+            } else if (stage.effect_id == "ring-mod") {
+                RingModulatorParameters p;
+                float type, tracking, mode;
+                if (!parameter_value(stage, "type", 0, 0, 2, type, error) ||
+                    !parameter_value(stage, "frequency_hz", 440, 2, 2000, p.frequency_hz, error) ||
+                    !parameter_value(stage, "frequency_multiplier", 1, 0.25, 4, p.frequency_multiplier, error) ||
+                    !parameter_value(stage, "high_cut_hz", 20000, 20, 20000, p.high_cut_hz, error) ||
+                    !parameter_value(stage, "mix", 1, 0, 1, p.mix, error) ||
+                    !parameter_value(stage, "pitch_tracking", 0, 0, 1, tracking, error) ||
+                    !parameter_value(stage, "tracking_mode", 0, 0, 1, mode, error))
+                    return nullptr;
+                p.type = static_cast<RingModulatorType>(static_cast<unsigned>(type));
+                p.pitch_tracking = tracking != 0;
+                p.tracking_mode = mode != 0 ? RingModulatorTrackingMode::bass : RingModulatorTrackingMode::guitar;
+                effect = std::make_unique<RingModulator>(sample_rate_hz, channels, p);
             } else if (stage.effect_id == "rotary-speaker") {
                 RotarySpeakerParameters p;
                 float sync, speed, input;

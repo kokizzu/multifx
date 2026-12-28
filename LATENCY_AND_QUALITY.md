@@ -4165,6 +4165,10 @@ browser/native comparisons; and `make windows-cross-build` compiled all 87
 MinGW targets. Listening and physical device checks remain manual. No Line 6 or
 Z.Vex algorithm, settings, or sound parity is claimed.
 
+## Ring Modulator preset recall
+
+Chrome at 48 kHz stereo with 128-frame blocks reported 4,972 B for SSB Down with Bass tracking. Two runs averaged 2.194% and 1.751% of the callback budget over 376 and 364 callbacks, both peaking at 37.5% with coarse timing. With Mix at zero, captured input matched SSB Down after 31 frames (0.646 ms) and Classic after zero frames. Bypass error was zero. All 40 blocks around recall from Classic to tracked SSB Down had finite nonzero energy without restarting playback. Native scene tests matched Classic and both sidebands without callback allocation. The tracking analysis window affects response separately from this audio delay.
+
 ## Rotary Speaker preset recall
 
 Chrome at 48 kHz stereo with 128-frame blocks reported 1,216 B of active state and an average 0.499% of the callback budget over 376 callbacks, peak 37.5% with coarse timing. Bypass error was zero. From dry playback, recalling Fast at 132 BPM, 0.75 beats per rotation and 72% mix kept the source and worklet running. All 40 captured blocks around recall had finite nonzero energy. Native speed scene switching matched the standalone processor without callback allocation. This check measures digital continuity only. Rotor acceleration and wet Doppler modulation remain part of the sound.

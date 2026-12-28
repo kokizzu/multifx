@@ -14809,6 +14809,19 @@ function commitBrowserPresetState(state) {
     });
     update(false);
   }
+  if (numeric.ringModulator) {
+    const [type, frequency, multiplier, highCut, mix, tracking, mode] = numeric.ringModulator;
+    ringModType.value = String(type);
+    ringModPitchTracking.checked = Boolean(tracking);
+    ringModTrackingMode.value = String(mode);
+    const values = [frequency, multiplier, highCut, mix * 100];
+    ringModRanges.forEach((control, i) => {
+      control.value = String(values[i]);
+      const field = activeRigExactValueControls.get(control);
+      if (field) syncActiveRigExactValueEditor(control, field);
+    });
+    updateRingModulator(false);
+  }
   if (numeric.rotarySpeaker) {
     rotarySpeakerControls.forEach((control, i) => {
       const value = numeric.rotarySpeaker[i];
@@ -30611,7 +30624,8 @@ function updateRotarySpeaker(post = true) {
   }
 }
 
-function updateRingModulator() {
+const ringModRanges = [ringModFrequency, ringModMultiplier, ringModHighCut, ringModMix];
+function updateRingModulator(post = true) {
   const values = [
     Number(ringModType.value),
     Number(ringModFrequency.value),
@@ -30631,7 +30645,7 @@ function updateRingModulator() {
   ringModPitchTracking.parentElement.querySelector("output").value =
     ringModPitchTracking.checked ? "On" : "Off";
   DEFAULT_PARAMETERS.ringModulator = values;
-  if (workletNode) {
+  if (post && workletNode) {
     workletNode.port.postMessage({ type: "ring-modulator", value: values });
   }
 }
@@ -32148,7 +32162,7 @@ for (const input of [rotaryTempoSync, rotarySpeed, rotaryInputSelect]) {
 ringModType.addEventListener("change", updateRingModulator);
 ringModPitchTracking.addEventListener("change", updateRingModulator);
 ringModTrackingMode.addEventListener("change", updateRingModulator);
-for (const input of [ringModFrequency, ringModMultiplier, ringModHighCut, ringModMix]) {
+for (const input of ringModRanges) {
   input.addEventListener("input", updateRingModulator);
   input.addEventListener("change", updateRingModulator);
 }
@@ -89264,7 +89278,7 @@ async function checkCutRecall(review, id, control, expected) {
   await checkFilterRecallAudio(review, start);
 }
 
-async function checkFilterRecallAudio(review, start) {
+async function checkFilterRecallAudio(review, start, latencyFrames = 0) {
   await waitForCapture(review.counts, start + 8192);
   await waitForCapture(review.inputCounts, start + 8192);
   let difference = 0;
@@ -89272,7 +89286,7 @@ async function checkFilterRecallAudio(review, start) {
     let energy = 0;
     for (let i = block; i < block + 256; ++i) {
       energy += review.samples[i] ** 2;
-      if (block >= start + 4096) difference += (review.samples[i] - review.dry[i]) ** 2;
+      if (block >= start + 4096) difference += (review.samples[i] - review.dry[i - 2 * latencyFrames]) ** 2;
     }
     if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Filter recall gap");
   }
@@ -95875,27 +95889,8 @@ async function runRingRigReview() {
     }
     if (document.activeElement !== ringModType || DEFAULT_PARAMETERS.ringModulator.join() !== "0,440,1,20000,1,0,0" ||
         fields.map(field => field.value).join() !== "440,1,20000,100") throw new Error("Ring defaults or focus changed.");
-    const params = new URLSearchParams(location.search);
-    const live = params.has("review");
-    const counts = new Int32Array(new SharedArrayBuffer(8));
-    const samples = new Float32Array(new SharedArrayBuffer(48000 * 2 * 4 * 4));
-    if (live) {
-      const response = await fetch("/testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav");
-      if (!response.ok) throw new Error("Missing stereo DI.");
-      await loadFile(new File([await response.arrayBuffer()], "ring.wav"),
-        { captureBuffer: samples.buffer, captureControl: counts.buffer });
-      await startPlayback({ beforeSourceScheduled: () => waitForBrowserSmokeCaptureReset(counts) });
-      await waitForCapture(counts, 48000);
-    }
-    const source = activeSource;
-    const node = workletNode;
-    const field = control => activeRigExactValueControls.get(control);
-    const enter = (control, value) => {
-      const input = field(control);
-      if (input.disabled || !input.offsetWidth) throw new Error("Unavailable " + control.id);
-      input.value = value;
-      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-    };
+    const review = await startIsolatedRigReview(box);
+    const { live, enter } = review;
     const choose = (control, value) => {
       control.value = value;
       control.dispatchEvent(new Event("change", { bubbles: true }));
@@ -95923,24 +95918,54 @@ async function runRingRigReview() {
     if (panel.scrollWidth > panel.clientWidth + 1 || fields.some(input => input.offsetHeight < 44)) {
       throw new Error("Ring controls too small or overflowing.");
     }
-    let offset = null;
+    const notes = panel.querySelector("details");
+    const summary = notes?.querySelector("summary");
+    if (!summary || notes.open || summary.offsetHeight < 44) throw new Error("Ring notes need a compact toggle.");
+    summary.click();
+    if (!notes.open || !notes.querySelector("a")?.offsetWidth || panel.scrollWidth > panel.clientWidth + 1)
+      throw new Error("Ring reference unavailable.");
+    summary.click();
+    const metrics = { bytes: effectMemory[34] };
+    await checkRigRepeats(review, applied, metrics, 34, expected, 31);
     if (live) {
-      const ack = await applied;
-      offset = ack.offset;
-      if (ack.settings.join() !== expected || offset < 2048 || offset % 256) throw new Error("WASM edit missed.");
-      await waitForCapture(counts, offset + 2048);
-      if (!source || activeSource !== source || workletNode !== node) throw new Error("Playback restarted.");
-      for (let i = offset - 2048; i < offset + 2048; i += 256) {
+      rigSave.open = true;
+      const ids = updateRigSave();
+      rigSave.open = false;
+      if (ids.join() !== "34") throw new Error("Ring Modulator missing from Save rig");
+      const preset = captureRigPreset("Tracked SSB Down", ids);
+      ringModPitchTracking.click();
+      enter(ringModFrequency, "440");
+      choose(ringModTrackingMode, "0");
+      const dry = waitForWorkletState("ring-edit", 0);
+      enter(ringModMix, "0");
+      const checkDry = async (ack, delay) => {
+        const end = ack.offset + 8192;
+        await waitForCapture(review.counts, end);
+        await waitForCapture(review.inputCounts, end);
         let energy = 0;
-        for (let j = i; j < i + 256; j++) energy += samples[j] ** 2;
-        if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Invalid ring block.");
-      }
-      stopButton.click();
-      activeRigEffects.querySelector('[data-bypass-effect="34"]').click();
-      if (fields.some(input => !input.hidden)) throw new Error("Bypass left fields visible.");
+        for (let i = end - 4096; i < end; ++i) {
+          energy += review.samples[i] ** 2;
+          if (Math.abs(review.samples[i] - review.dry[i - 2 * delay]) > 1e-6)
+            throw new Error("Ring dry latency mismatch at " + delay + " frames");
+        }
+        if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Missing dry audio");
+      };
+      await checkDry(await dry, 31);
+      const classic = waitForWorkletState("ring-edit", 0);
+      choose(ringModType, "0");
+      await checkDry(await classic, 0);
+      stageBrowserPresetDocument(preset, "", true);
+      const result = await applyBrowserPresetSelection();
+      const start = result?.captureSampleCount;
+      if (!result?.accepted || !Number.isInteger(start) || start < 2048 || start % 256 ||
+          DEFAULT_PARAMETERS.ringModulator.join() !== expected || !fields[0].disabled ||
+          fields.map(field => field.value).join() !== "713,1.25,8200,64")
+        throw new Error("Ring recall lost tracking or fallback");
+      await checkFilterRecallAudio(review, start, 31);
+      metrics.bypass = await checkRigLiveBypass(review, 34);
     }
-    testResult.textContent = JSON.stringify({ expected, offset });
-    testResult.dataset.status = "passed";
+    await finishRigAudioReview(review, applied, expected, 34, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
   } catch (error) {
     testResult.dataset.status = "failed";
     testResult.textContent = error.message;

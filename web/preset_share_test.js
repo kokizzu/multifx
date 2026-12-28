@@ -460,6 +460,12 @@ function dynamicsRig() {
     }).map(([key, value]) => ({ id: `band_${i + 1}_${key}`, type: "number", value }))),
   };
   five.parameters.push({ id: "solo_band", type: "number", value: 0 });
+  const ring = {
+    id: "stage.ring", effect_id: "ring-mod", effect_version: 1, enabled: true,
+    parameters: Object.entries({ type: 2, frequency_hz: 713, frequency_multiplier: 1.25,
+      high_cut_hz: 8200, mix: 0.64, pitch_tracking: 0, tracking_mode: 1 })
+      .map(([id, value]) => ({ id, type: "number", value })),
+  };
   const rotary = {
     id: "stage.rotary", effect_id: "rotary-speaker", effect_version: 1, enabled: true,
     parameters: Object.entries({
@@ -494,7 +500,7 @@ function dynamicsRig() {
     parameters: Object.entries({ frequency_hz: 713, q: 6.25, mix: 0.72 })
       .map(([id, value]) => ({ id, type: "number", value })),
   };
-  rig.stages = [cut("low-pass", 1357), cut("high-pass", 317), gate, clone(presetV3.stages[0]), wah, bass, five, notch, crusher, bank, swell, rotary];
+  rig.stages = [cut("low-pass", 1357), cut("high-pass", 317), gate, clone(presetV3.stages[0]), wah, bass, five, notch, crusher, bank, swell, rotary, ring];
   rig.scenes[0].overrides = [{ stage_id: gate.id, enabled: true,
     parameters: [{ id: "external_right", type: "number", value: 1 }] },
     { stage_id: wah.id, enabled: true, parameters: [{ id: "position", type: "number", value: 0.21 }] },
@@ -504,7 +510,8 @@ function dynamicsRig() {
     { stage_id: crusher.id, enabled: true, parameters: [{ id: "bit_depth", type: "number", value: 16 }] },
     { stage_id: bank.id, enabled: true, parameters: [{ id: "root_frequency_hz", type: "number", value: 110 }] },
     { stage_id: swell.id, enabled: true, parameters: [{ id: "external_right", type: "number", value: 1 }] },
-    { stage_id: rotary.id, enabled: true, parameters: [{ id: "speed", type: "number", value: 1 }] }];
+    { stage_id: rotary.id, enabled: true, parameters: [{ id: "speed", type: "number", value: 1 }] },
+    { stage_id: ring.id, enabled: true, parameters: [{ id: "pitch_tracking", type: "number", value: 1 }] }];
   return rig;
 }
 
@@ -662,6 +669,9 @@ async function run() {
     assert(gateShare.stages[11].parameters.find(p => p.id === "tempo_bpm").value === 132 &&
       gateShare.stages[11].parameters.find(p => p.id === "stereo_spread").value === -0.75 &&
       gateShare.scenes[0].overrides[8].parameters[0].value === 1, "Lost rotary tempo, spread or speed scene");
+    assert(gateShare.stages[12].parameters.find(p => p.id === "frequency_hz").value === 713 &&
+      gateShare.stages[12].parameters.find(p => p.id === "type").value === 2 &&
+      gateShare.scenes[0].overrides[9].parameters[0].value === 1, "Lost ring fallback, mode or tracking scene");
     [dynamics.stages[2], dynamics.stages[3]] = [dynamics.stages[3], dynamics.stages[2]];
     let invalidOrder = false;
     try { buildPortablePresetShare(dynamics); } catch { invalidOrder = true; }

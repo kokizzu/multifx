@@ -1237,6 +1237,7 @@ bool is_numeric_stage(std::string_view id) {
            id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive" ||
            id == "three-band-parametric-eq" || id == "am-ring-mod" ||
            id == "auto-swell" ||
+           id == "ring-mod" ||
            id == "rotary-speaker" ||
            id == "harmonic-resonator" ||
            id == "bit-crusher" ||
@@ -1272,6 +1273,14 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
         }
         return false;
     };
+    if (id == "ring-mod") {
+        if (count != 7U || !control("type", 0, 2, 1) ||
+            !control("frequency_hz", 2, 2000, 1) || !control("frequency_multiplier", 0.25, 4, 0.01) ||
+            !control("high_cut_hz", 20, 20000, 10) || !control("mix", 0, 1, 0.01) ||
+            !control("pitch_tracking", 0, 1, 1) || !control("tracking_mode", 0, 1, 1))
+            return fail(error, "invalid ring modulator settings");
+        return true;
+    }
     if (id == "rotary-speaker") {
         if (count != 23U ||
             !control("rate_hz", 0.1, 10, 0.01) ||

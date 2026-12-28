@@ -26,6 +26,7 @@ export const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
   "fet-compressor": 24,
   "guitar-graphic-eq": 25,
   "bass-graphic-eq": 26,
+  "ring-mod": 34,
   "rotary-speaker": 33,
   "harmonic-resonator": 44,
   "bit-crusher": 46,
@@ -60,6 +61,7 @@ export const NUMERIC_KEYS = Object.freeze({
   "treble-booster": "trebleBooster",
   wah: "wah",
   "bass-graphic-eq": "bassGraphicEQ",
+  "ring-mod": "ringModulator",
   "rotary-speaker": "rotarySpeaker",
   "harmonic-resonator": "harmonicResonator",
   "bit-crusher": "bitCrusher",
@@ -83,6 +85,15 @@ export const NUMERIC_KEYS = Object.freeze({
 // Insertion order is the control and WASM setter order.
 const fiveBandShapes = [[0, 1, 3, 5, 6], [0, 1, 5, 6], [0, 5], [0, 2, 5, 7], [0, 2, 4, 5, 7]];
 export const NUMERIC_SCHEMAS = Object.freeze({
+  "ring-mod": {
+    type: { ...numeric(0, 2, 0), step: 1 },
+    frequency_hz: { ...numeric(2, 2000, 440), step: 1 },
+    frequency_multiplier: { ...numeric(0.25, 4, 1), step: 0.01 },
+    high_cut_hz: { ...numeric(20, 20000, 20000), step: 10 },
+    mix: { ...numeric(0, 1, 1), step: 0.01 },
+    pitch_tracking: { ...numeric(0, 1, 0), step: 1 },
+    tracking_mode: { ...numeric(0, 1, 0), step: 1 },
+  },
   "rotary-speaker": {
     rate_hz: { ...numeric(0.1, 10, 6), step: 0.01 },
     tempo_sync: { ...numeric(0, 1, 0), step: 1 },
@@ -315,7 +326,7 @@ export function validNumericStage(id, values) {
   if (!Object.hasOwn(NUMERIC_SCHEMAS, id) || !values ||
       typeof values !== "object" || Array.isArray(values)) return false;
   const schema = NUMERIC_SCHEMAS[id];
-  if (["phaser", "tremolo", "wah", "rotary-speaker", "harmonic-resonator", "bit-crusher", "notch-filter", "five-band-parametric-eq", "bass-graphic-eq", "high-pass", "low-pass", "auto-swell", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor"].includes(id)) {
+  if (["phaser", "tremolo", "wah", "ring-mod", "rotary-speaker", "harmonic-resonator", "bit-crusher", "notch-filter", "five-band-parametric-eq", "bass-graphic-eq", "high-pass", "low-pass", "auto-swell", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor"].includes(id)) {
     for (const [key, spec] of Object.entries(schema)) {
       if (!Number.isFinite(values[key])) return false;
       const ticks = (values[key] - spec.minimum) / spec.step;

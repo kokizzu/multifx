@@ -21,6 +21,7 @@
 #include "tabletfx/effects/five_band_eq.hpp"
 #include "tabletfx/effects/auto_swell.hpp"
 #include "tabletfx/effects/bit_crusher.hpp"
+#include "tabletfx/effects/ring_modulator.hpp"
 #include "tabletfx/effects/rotary_speaker.hpp"
 #include "tabletfx/effects/harmonic_resonator.hpp"
 #include "tabletfx/effects/notch_filter.hpp"
@@ -436,6 +437,23 @@ void test_drive_presets() {
         number("cutoff_hz", 317), tabletfx::HighPassFilter(48000, 2, 317));
     check_drive_preset(stage("stage.drive", "low-pass", false, {number("cutoff_hz", 12000)}),
         number("cutoff_hz", 1357), tabletfx::LowPassFilter(48000, 2, 1357));
+    for (unsigned mode = 0; mode < 3; ++mode) {
+        tabletfx::RingModulatorParameters ring;
+        ring.type = static_cast<tabletfx::RingModulatorType>(mode);
+        ring.frequency_hz = 713;
+        ring.frequency_multiplier = 1.25F;
+        ring.high_cut_hz = 8200;
+        ring.mix = 0.64F;
+        ring.pitch_tracking = mode == 2;
+        ring.tracking_mode = tabletfx::RingModulatorTrackingMode::bass;
+        tabletfx::RingModulator reference(48000, 2, ring);
+        require(reference.latency_samples() == (mode ? 31U : 0U), "Ring mode latency");
+        check_drive_preset(stage("stage.drive", "ring-mod", false, {
+            number("type", 0), number("frequency_hz", 713), number("frequency_multiplier", 1.25),
+            number("high_cut_hz", 8200), number("mix", 0.64),
+            number("pitch_tracking", mode == 2 ? 1 : 0), number("tracking_mode", 1)}),
+            number("type", mode), reference);
+    }
     tabletfx::RotarySpeakerParameters rotary;
     rotary.tempo_sync = true;
     rotary.tempo_bpm = 132;
