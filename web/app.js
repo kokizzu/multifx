@@ -18483,11 +18483,13 @@ function syncPhraseTransport() {
   const state = lastLooperStatusMessage?.state ?? 0;
   const guide = document.getElementById("phrase-guide");
   looperStatus.hidden = !activeSource && Boolean(lastLooperStatusMessage?.state);
-  guide.textContent = !activeSource ? "Start processed audio before recording." :
+  guide.textContent = !activeSource && lastLooperStatusMessage?.frames
+    ? "Main Play clears the take. Stop the loop and use Slots → Save Slot first." :
+    !activeSource ? "Start processed audio before recording." :
     state === 1 ? "Stop finishes the take. Then tap Play." :
     state === 4 ? "Tap Finish replacement on Edit to keep the take." :
     state === 2 || state === 3 ? "Stop ends the loop and keeps the source playing." :
-    lastLooperStatusMessage?.frames ? "Play repeats the take. Record replaces it." :
+    lastLooperStatusMessage?.frames ? "Play repeats the take. Record replaces it. Use Slots → Save Slot to keep it." :
     `Record up to ${(192000 / (audioContext?.sampleRate || 48000)).toFixed(1)} s at normal speed. Stop finishes the take.`;
   for (const pad of document.querySelectorAll("#phrase-editor .phrase-pads button")) {
     const current = [3, 0, 1, 2, 0][state] === Number(pad.dataset.looperCommand);
@@ -91986,6 +91988,47 @@ async function runPhraseRigReview() {
       if (take.frames < 24000) throw new Error("Short recording.");
       metrics.frames = take.frames;
       metrics.bytes = take.effectMemoryBytes;
+      if (params.has("slotReview")) {
+        page("slots");
+        const slot = 8;
+        if (await readPhraseLoopSlot(slot)) throw new Error("Review requires an empty slot.");
+        looperSlotSelect.value = String(slot);
+        const useSlot = async (control, verb) => {
+          control.click();
+          for (let n = 0; n < 300 && control.disabled; n++)
+            await new Promise(resolve => setTimeout(resolve, 10));
+          if (!looperSlotStatus.value.startsWith(verb + " slot 8 · " + take.frames + " frames"))
+            throw new Error(looperSlotStatus.value);
+        };
+        stopButton.click();
+        if (!document.getElementById("phrase-guide").textContent.includes("Main Play clears"))
+          throw new Error("Missing restart warning.");
+        try {
+          await useSlot(looperSlotSaveButton, "Saved");
+          const saved = new Uint8Array((await readPhraseLoopSlot(slot)).wav);
+          playButton.click();
+          await playTask;
+          await waitForLooperStatus("Stopped · no loop");
+          if (review.node !== workletNode || !activeSource || review.source === activeSource)
+            throw new Error("Expected a new source on the same processor.");
+          review.source = activeSource;
+          await useSlot(looperSlotLoadButton, "Loaded");
+          const restored = await requestLooperSlotMessage("looper-slot-export");
+          const wav = new Uint8Array(encodePhraseLoopWav(new Float32Array(restored.samples),
+            restored.sampleRate, restored.channels));
+          if (saved.length !== wav.length || saved.some((byte, i) => byte !== wav[i]))
+            throw new Error("Restored loop differs from the saved WAV.");
+          metrics.restoredBytes = wav.length;
+          await command(1, 2);
+          metrics.reloaded = await check(true, 16384);
+          await command(3, 0);
+          if (!document.getElementById("phrase-guide").textContent.includes("Save Slot") ||
+              !document.getElementById("phrase-slots").innerText.includes("Save rig"))
+            throw new Error("No take preservation guidance.");
+        } finally {
+          await deletePhraseLoopSlot(slot);
+        }
+      }
       await command(1, 2);
       const start = Atomics.load(stats, 0);
       metrics.play = await check(true, 96000);
