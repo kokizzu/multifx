@@ -3088,6 +3088,8 @@ const ratchetTime = document.querySelector("#ratchet-time-ms");
 const ratchetOperation = document.querySelector("#ratchet-operation");
 const ratchetFxLevel = document.querySelector("#ratchet-fx-level");
 const ratchetLevel = document.querySelector("#ratchet-level");
+ratchetFxLevel.dataset.exactScale = "100";
+ratchetLevel.dataset.exactScale = "100";
 function updateRatchet() {
   const values = [
     Number(ratchetTime.value) / 1000,
@@ -3095,6 +3097,9 @@ function updateRatchet() {
     Number(ratchetLevel.value),
     Number(ratchetOperation.value),
   ];
+  const mode = ["Dry + loop", "Loop only", "Output muted"][values[3]];
+  document.querySelector("#rat-status").textContent =
+    mode + " · Change Time to recapture. Bypass to release.";
   DEFAULT_PARAMETERS.ratchet = values;
   ratchetTime.parentElement.querySelector("output").value =
     `${Math.round(Number(ratchetTime.value))} ms`;
@@ -3979,9 +3984,16 @@ async function runRatchetBrowserSmokeTest(reference, captureView, captureBuffer)
     box.checked = enabled;
     workletNode.port.postMessage({ type: "enable", index, value: enabled });
   }
+  let sequence = 0;
   const capture = async () => {
+    await stopBrowserSmokePlaybackAndWait();
+    const first = decodedAudio.getChannelData(0).findIndex(sample => Math.abs(sample) > 1e-6);
+    const count = Math.min(reference.samples.length, (decodedAudio.length - first) * reference.channels);
+    if (first < 0 || count < audioContext.sampleRate * 0.1 * reference.channels)
+      throw new Error("Insufficient guitar input for aligned Ratchet captures.");
     workletNode.port.postMessage({ type: "reset" });
-    workletNode.port.postMessage({ type: "capture-reset" });
+    workletNode.port.postMessage({ type: "capture-reset", startOnInput: true, resetChainAtInput: true });
+    await waitForWorkletBarrier(workletNode.port, `ratchet-${++sequence}`);
     Atomics.store(captureView, 0, 0);
     Atomics.store(captureView, 1, 0);
     playbackOffset = 0;
@@ -3989,12 +4001,13 @@ async function runRatchetBrowserSmokeTest(reference, captureView, captureBuffer)
     await Promise.race([
       playTask,
       new Promise((_, reject) => setTimeout(
-        () => reject(new Error("Timed out starting Ratchet playback.")), 5000,
+        () => reject(new Error("Timed out starting Ratchet Play from the local guitar DI.")),
+        5000,
       )),
     ]);
-    await waitForCapture(captureView, reference.samples.length);
-    stopSource(false);
-    return new Float32Array(captureBuffer).slice();
+    await waitForCapture(captureView, count);
+    await stopBrowserSmokePlaybackAndWait();
+    return new Float32Array(captureBuffer, 0, count).slice();
   };
   const dryReference = await capture();
   for (const box of document.querySelectorAll("[data-effect]")) {
@@ -4077,7 +4090,7 @@ async function runRatchetBrowserSmokeTest(reference, captureView, captureBuffer)
     pickerId: 134,
     displayNumber: 135,
     category: "Delay",
-    frames: reference.frames,
+    frames: dryReference.length / reference.channels,
     projectParameters: [...DEFAULT_PARAMETERS.ratchet],
     normalPeak: normalMetrics.peak,
     normalDryDifferenceRms: normalMetrics.differenceRms,
@@ -16382,6 +16395,7 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="127"]') ? "#drm-editor" :
     row?.querySelector('input[data-effect="129"]') ? "#flr-editor" :
     row?.querySelector('input[data-effect="130"]') ? "#tsf-editor" :
+    row?.querySelector('input[data-effect="134"]') ? "#rat-editor" :
     row?.querySelector('input[data-effect="121"]') ? "#prm-editor" :
     row?.querySelector('input[data-effect="110"]') ? "#heel-editor" :
     row?.querySelector('input[data-effect="103"]') ? "#eq5-editor" :
@@ -86213,6 +86227,61 @@ async function runLdrRigReview() {
   }
 }
 
+async function runRatRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="delay"] input[data-effect="134"]');
+    if (!box || box.checked || DEFAULT_PARAMETERS.ratchet.join() !== "0.125,0.5,1,0")
+      throw new Error("Ratchet defaults");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="134"]').click();
+    if (!rigEditor.contains(ratchetTime) || document.activeElement !== ratchetTime)
+      throw new Error("Missing inline Ratchet");
+    const review = await startIsolatedRigReview(box);
+    const { live, field, enter, params, counts, samples } = review;
+    const fields = [ratchetTime, ratchetFxLevel, ratchetLevel].map(field);
+    if (fields.map(f => f.value).join() !== "125,50,100" || fields.some(f => f.offsetHeight < 44) ||
+        rigEditor.scrollWidth > rigEditor.clientWidth + 1) throw new Error("Ratchet units or layout");
+    const mode = value => {
+      ratchetOperation.value = value;
+      ratchetOperation.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    enter(ratchetTime, "100");
+    enter(ratchetFxLevel, "75");
+    const switched = live ? waitForWorkletState("rat-edit", 1) : null;
+    mode("1");
+    if (live) await waitForCapture(counts, (await switched).offset + 28800);
+    const applied = live ? waitForWorkletState("rat-edit", 0.8) : null;
+    enter(ratchetLevel, "80");
+    const expected = "0.1,0.75,0.8,1";
+    if (DEFAULT_PARAMETERS.ratchet.join() !== expected) throw new Error("Ratchet mapping");
+    const metrics = {};
+    await checkRigRepeats(review, applied, metrics, 134, expected);
+    if (live) {
+      const { offset } = await applied;
+      // One 100 ms stereo period at 48 kHz. A level edit must preserve loop phase.
+      let peak = 0;
+      for (let i = offset; i < offset + 9600; i++) {
+        peak = Math.max(peak, Math.abs(samples[i]));
+        if (Math.abs(samples[i] - 0.8 * samples[i - 9600]) > 1e-6)
+          throw new Error("Level edit interrupted Ratchet loop");
+      }
+      if (!(peak > 0)) throw new Error("Silent Ratchet loop");
+      Object.assign(metrics, { peak, bytes: effectMemory[134], bypass: await checkRigLiveBypass(review, 134) });
+    } else if (params.has("max")) {
+      enter(ratchetTime, "2001"); enter(ratchetLevel, "201"); mode("2");
+      if (fields[0].value !== "2000" || fields[2].value !== "200") throw new Error("Ratchet limits");
+    } else if (params.has("normal")) mode("0");
+    else if (params.has("min")) enter(ratchetTime, "1");
+    await finishRigAudioReview(review, applied, expected, 134, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -92096,6 +92165,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-rat") {
+  void runRatRigReview();
 } else if (selftestMode === "rig-ldr") {
   void runLdrRigReview();
 } else if (selftestMode === "rig-tlp") {

@@ -9024,7 +9024,9 @@ public:
         if (values == nullptr) return;
         std::copy_n(values, ratchet_parameters_.size(), ratchet_parameters_.data());
         if (!ratchet_) return;
-        if (!ratchet_->set_time_seconds(values[0])) return;
+        // The time setter re-arms capture. Level and mode edits must keep the loop.
+        if (values[0] != ratchet_->parameters().time_seconds &&
+            !ratchet_->set_time_seconds(values[0])) return;
         ratchet_->set_fx_level(values[1]);
         ratchet_->set_level(values[2]);
         const float operation = std::isfinite(values[3])

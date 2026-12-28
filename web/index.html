@@ -4141,15 +4141,18 @@
           <label class="mix-control" for="stereo-harmonic-tremolo-smoothing-ms"><span>Parameter smoothing</span><output for="stereo-harmonic-tremolo-smoothing-ms">10.0 ms</output><input id="stereo-harmonic-tremolo-smoothing-ms" data-effect-descriptor="stereo-harmonic-tremolo" data-effect-parameter="smoothing_ms" type="range" min="0" max="100" step="1" value="10"></label>
         </div>
       </div>
-      <div class="effect-parameter-group" aria-label="Ratchet controls">
+      <div id="rat-editor" class="effect-parameter-group paged-editor" aria-label="Ratchet controls">
         <h3>Ratchet Buffer Sampler · project-authored</h3>
-        <p class="hint">Line 6 describes Ratchet as capturing a short snippet after the block is enabled and repeating it until bypass. Helix/HX 3.15 documents Time examples 1/1, 1/16, and 1/32; Operation Normal, Dry Kill, and Mute All; FX Level and Level. Normal is the documented default. The Stadium model list identifies Ratchet as Mono/Stereo, first appearing in 1.0. This project uses a 1–2,000 ms duration slider (the listed note examples correspond to 2,000, 125, and 62.5 ms at 120 BPM), FX Level 0–100%, Level 0–200%, with project defaults 125 ms / 50% / 100%. Numeric ranges and those numeric defaults are not published Line 6 settings, and the buffer playback is a project-authored implementation, not Line 6 DSP parity. <a href="https://kb.line6.com/helix-3-15-release-notes">Helix/HX 3.15 Release Notes</a> · <a href="https://line6.com/helix-stadium-models/">Helix Stadium Models</a>.</p>
+        <p id="rat-status" role="status">Dry + loop · Change Time to recapture. Bypass to release.</p>
         <div class="gain-controls">
           <label class="mix-control" for="ratchet-time-ms"><span>Time</span><output for="ratchet-time-ms">125 ms</output><input id="ratchet-time-ms" type="range" min="1" max="2000" step="1" value="125"></label>
           <label class="mix-control" for="ratchet-operation"><span>Operation</span><select id="ratchet-operation"><option value="0" selected>Normal</option><option value="1">Dry Kill</option><option value="2">Mute All</option></select></label>
           <label class="mix-control" for="ratchet-fx-level"><span>FX Level</span><output for="ratchet-fx-level">50%</output><input id="ratchet-fx-level" type="range" min="0" max="1" step="0.01" value="0.5"></label>
           <label class="mix-control" for="ratchet-level"><span>Level</span><output for="ratchet-level">100%</output><input id="ratchet-level" type="range" min="0" max="2" step="0.01" value="1"></label>
         </div>
+        <details><summary>Timing and model notes</summary>
+        <p class="hint">Line 6 describes Ratchet as capturing a short snippet after the block is enabled and repeating it until bypass. Helix/HX 3.15 documents Time examples 1/1, 1/16, and 1/32; Operation Normal, Dry Kill, and Mute All; FX Level and Level. Normal is the documented default. The Stadium model list identifies Ratchet as Mono/Stereo, first appearing in 1.0. This project uses a 1–2,000 ms duration slider (the listed note examples correspond to 2,000, 125, and 62.5 ms at 120 BPM), FX Level 0–100%, Level 0–200%, with project defaults 125 ms / 50% / 100%. Numeric ranges and those numeric defaults are not published Line 6 settings, and the buffer playback is a project-authored implementation, not Line 6 DSP parity. <a href="https://kb.line6.com/helix-3-15-release-notes">Helix/HX 3.15 Release Notes</a> · <a href="https://line6.com/helix-stadium-models/">Helix Stadium Models</a>.</p>
+        </details>
       </div>
       <div class="effect-parameter-group" aria-label="Nonlinear Reverb controls">
         <h3>Nonlinear Reverb · project-authored</h3>
