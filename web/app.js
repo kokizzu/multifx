@@ -16539,6 +16539,7 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="147"]') ? "#pbd-editor" :
     row?.querySelector('input[data-effect="148"]') ? "#fbk-editor" :
     row?.querySelector('input[data-effect="152"]') ? "#tsd-editor" :
+    row?.querySelector('input[data-effect="154"]') ? "#tbt-editor" :
     row?.querySelector('input[data-effect="149"]') ? "#shv-editor" :
     row?.querySelector('input[data-effect="121"]') ? "#prm-editor" :
     row?.querySelector('input[data-effect="110"]') ? "#heel-editor" :
@@ -25854,6 +25855,16 @@ function updateToneMasterTubeBiasTremolo() {
     division,
   ];
   DEFAULT_PARAMETERS.toneMasterTubeBiasTremolo = values;
+  const synced = controls.tempoSync.checked;
+  controls.speedHz.parentElement.hidden = synced;
+  controls.tapDivision.parentElement.hidden = !synced;
+  controls.tempoBpm.parentElement.hidden = !synced;
+  // Match ToneMasterTubeBiasTremolo::beats_for_division and Tremolo's rate cap.
+  const beats = [4, 3, 2, 1.5, 1, 2/3, 0.75, 0.5, 1/3, 0.375, 0.25, 1/6, 0.125, 0.0625];
+  const rate = synced ? values[4] / (60 * beats[division]) : values[0];
+  const timing = rate > 20 ? "20 Hz limit" : Number(rate.toFixed(3)) + " Hz";
+  document.querySelector("#tbt-status").textContent = values[1] === 0 ?
+    "Level only · Raise Intensity for tremolo" : (synced ? "Synced · " : "Manual · ") + timing;
   controls.speedHz.parentElement.querySelector("output").value = `${Number(values[0].toFixed(2))} Hz`;
   controls.tapDivision.parentElement.querySelector("output").value =
     toneMasterTubeBiasTremoloDivisionNames[division] || "Quarter";
@@ -42351,7 +42362,7 @@ async function runToneMasterTubeBiasTremoloBrowserSmokeTest(reference, captureVi
         row?.dataset.effectDescriptor !== "tone-master-tube-bias-tremolo" ||
         checkbox?.checked || checkbox?.defaultChecked || previousEffectState[effectIndex] ||
         toneMasterTubeBiasTremoloDivisionNames.length !== 14 || controls.length !== 6 ||
-        effectMemory[effectIndex] !== 0 ||
+        !(effectMemory[effectIndex] > 0) ||
         previousParameters.join(",") !== "4,0.55,0,0,120,4") {
       throw new Error(`Tube Bias Tremolo picker/category/default check failed: ${JSON.stringify({
         names: EFFECT_NAMES.length, rows: rows.length, memory: effectMemory.length,
@@ -42496,7 +42507,7 @@ async function runToneMasterTubeBiasTremoloBrowserSmokeTest(reference, captureVi
     const dryRms = measureRms(dry);
     const wetRms = measureRms(wet);
     if (dryRms <= 1e-6 || wetRms <= 1e-6 || differenceRms <= 1e-5 ||
-        activeMemoryBytes <= 0 || activeMemoryBytes > 4096 ||
+        activeMemoryBytes !== effectMemory[effectIndex] || activeMemoryBytes > 4096 ||
         DEFAULT_PARAMETERS.toneMasterTubeBiasTremolo.join(",") !==
           expectedParameters.join(",")) {
       throw new Error(`Tube Bias Tremolo Play, control, or memory check failed (dry RMS=${dryRms}, wet RMS=${wetRms}, dry/wet difference RMS=${differenceRms}, active memory=${activeMemoryBytes} B).`);
@@ -87453,6 +87464,70 @@ async function runTsdRigReview() {
   }
 }
 
+async function runTbtRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('[data-category="modulation"] input[data-effect="154"]');
+    if (!box || box.checked || DEFAULT_PARAMETERS.toneMasterTubeBiasTremolo.join() !== "4,0.55,0,0,120,4")
+      throw new Error("Tube Bias Tremolo defaults");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="154"]').click();
+    const { speedHz, tempoSync, tempoBpm, tapDivision, intensityPercent, levelDb } = toneMasterTubeBiasTremoloControls;
+    if (!rigEditor.contains(speedHz) || document.activeElement !== speedHz)
+      throw new Error("Missing inline Tube Bias Tremolo");
+    const review = await startIsolatedRigReview(box);
+    const { live, field, enter, params } = review;
+    const fields = [speedHz, tempoBpm, intensityPercent, levelDb].map(field);
+    const status = document.querySelector("#tbt-status");
+    const check = (sync, text) => {
+      if (Boolean(speedHz.offsetHeight) === sync || Boolean(tempoBpm.offsetHeight) !== sync ||
+          Boolean(tapDivision.offsetHeight) !== sync || !status.textContent.includes(text) ||
+          rigEditor.scrollWidth > rigEditor.clientWidth + 1 || tempoSync.parentElement.offsetHeight < 44 ||
+          [field(sync ? tempoBpm : speedHz), field(intensityPercent), field(levelDb)].some(
+            input => input.offsetHeight < 44 || !input.getAttribute("aria-label")))
+        throw new Error("Tremolo timing controls " + status.textContent);
+    };
+    const divide = value => {
+      tapDivision.value = value;
+      tapDivision.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    check(false, "4 Hz");
+    enter(speedHz, "6.25");
+    tempoSync.click();
+    check(true, "2 Hz");
+    divide("13");
+    enter(tempoBpm, "300");
+    check(true, "20 Hz limit");
+    divide("7");
+    enter(tempoBpm, "96");
+    check(true, "3.2 Hz");
+    tempoSync.click();
+    check(false, "6.25 Hz");
+    tempoSync.click();
+    check(true, "3.2 Hz");
+    enter(intensityPercent, "0");
+    check(true, "Level only");
+    enter(levelDb, "-2.5");
+    const applied = live ? waitForWorkletState("tbt-edit", 0.73) : null;
+    enter(intensityPercent, "73");
+    const expected = "6.25,0.73,-2.5,1,96,7";
+    if (DEFAULT_PARAMETERS.toneMasterTubeBiasTremolo.join() !== expected)
+      throw new Error("Tremolo settings");
+    const metrics = {};
+    await checkRigRepeats(review, applied, metrics, 154, expected);
+    if (live) metrics.bypassError = await checkRigLiveBypass(review, 154);
+    else if (params.has("manual")) tempoSync.click();
+    else if (params.has("limit")) { divide("13"); enter(tempoBpm, "300"); }
+    else if (params.has("level")) enter(intensityPercent, "0");
+    await finishRigAudioReview(review, applied, expected, 154, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -93336,6 +93411,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-tbt") {
+  void runTbtRigReview();
 } else if (selftestMode === "rig-tsd") {
   void runTsdRigReview();
 } else if (selftestMode === "rig-shv") {
