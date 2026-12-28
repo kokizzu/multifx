@@ -6,6 +6,17 @@ import {
   canApplyPresetProcessOrder,
 } from "./preset_process_order.mjs";
 
+test("independent cuts can swap before the gate but never cross the pitch tap", () => {
+  for (const [id, index, hz] of [["high-pass", 2, 80], ["low-pass", 3, 12000]]) {
+    assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], index);
+    assert.equal(NUMERIC_SCHEMAS[id].cutoff_hz.defaultValue, hz);
+    for (const cutoff_hz of [20, 317, 1357, 21600]) assert.ok(validNumericStage(id, { cutoff_hz }));
+    for (const cutoff_hz of [19, 80.5, 21601]) assert.ok(!validNumericStage(id, { cutoff_hz }));
+  }
+  assert.deepEqual([...buildPresetProcessOrder([3, 2, 4, 6]).pipelineOrder.slice(2, 5)], [3, 2, 4]);
+  for (const order of [[4, 2], [5, 3], [3, 6, 2]]) assert.equal(buildPresetProcessOrder(order), null);
+});
+
 test("noise gate preserves its pitch tap and exact detector settings", () => {
   assert.equal(BROWSER_PRESET_EFFECT_INDEX["noise-gate"], 4);
   const gate = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS["noise-gate"])

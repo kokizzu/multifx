@@ -21,8 +21,9 @@ using Json = nlohmann::json;
 
 constexpr std::size_t kMaxShareBytes = 1024U * 1024U;
 constexpr std::size_t kMaxJsonDepth = 32U;
-// Browser stages can move freely inside each DSP pass, never across passes.
-constexpr std::array<std::string_view, 24U> kPipelineEffects{
+// Filters precede the pitch tap. Remaining blocks stay in their DSP pass.
+constexpr std::array<std::string_view, 26U> kPipelineEffects{
+    "high-pass", "low-pass",
     "noise-gate",
     "pedal-compressor",
     "compressor", "envelope-wah", "clean-boost", "transparent-overdrive",
@@ -273,18 +274,16 @@ bool validate_share_document(const preset::PresetDocument& document,
     stages_by_id.reserve(document.stages.size());
     std::unordered_set<std::string> effect_ids;
     effect_ids.reserve(document.stages.size());
-    bool extra_seen = false;
+    int previous_pass = 0;
     for (const auto& stage : document.stages) {
         const auto& id = stage.effect_id;
-        if (id == "noise-gate" && !effect_ids.empty())
-            return fail(error, "noise gate must precede downstream effects");
-        if (std::find(kExtraEffects.begin(), kExtraEffects.end(), id) != kExtraEffects.end()) {
-            extra_seen = true;
-        } else if (std::find(kPipelineEffects.begin(), kPipelineEffects.end(), id) == kPipelineEffects.end()) {
+        const bool extra = std::find(kExtraEffects.begin(), kExtraEffects.end(), id) != kExtraEffects.end();
+        if (!extra && std::find(kPipelineEffects.begin(), kPipelineEffects.end(), id) == kPipelineEffects.end())
             return fail(error, "preset contains an effect outside the browser share allowlist");
-        } else if (extra_seen) {
-            return fail(error, "a pipeline stage cannot follow an extra stage");
-        }
+        const int pass = (id == "high-pass" || id == "low-pass") ? 0 :
+                         id == "noise-gate" ? 1 : extra ? 3 : 2;
+        if (pass < previous_pass) return fail(error, "preset crosses a browser processing boundary");
+        previous_pass = pass;
         // Native parsing has already migrated older multiband stages to v2.
         if (!effect_ids.insert(id).second ||
             !supported_version(id, stage.effect_version, document.schema_version)) {

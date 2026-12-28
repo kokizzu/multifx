@@ -289,6 +289,17 @@ test("rejects an unknown stage ID without mutating the loaded preset", () => {
   assert.deepEqual(source, original);
 });
 
+test("cutoffs can trade places without crossing the gate or downstream blocks", () => {
+  const rig = fixture();
+  const order = { "high-pass": 2, "low-pass": 3, "noise-gate": 4, compressor: 6 };
+  rig.stages = Object.keys(order).map(id => ({ id, effect_id: id }));
+  const moved = moveBrowserPresetStage(rig, "high-pass", 1, order);
+  assert.equal(moved.stages[0].id, "low-pass");
+  assert.throws(() => moveBrowserPresetStage(moved, "high-pass", 2, order), /cannot cross/);
+  rig.stages.splice(2, 1);
+  assert.throws(() => moveBrowserPresetStage(rig, "compressor", 1, order), /cannot cross/);
+});
+
 test("gate stays ahead of downstream stages in both move directions", () => {
   const rig = fixture();
   const order = { "noise-gate": 4, compressor: 6 };

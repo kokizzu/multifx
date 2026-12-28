@@ -2529,7 +2529,7 @@ def check_share_fixture(chrome: str, directory: Path, url: str, mode: str) -> No
     if restored != expected:
         raise AssertionError("Browser/native round trip changed the instrument rig")
     if mode == "export-dynamics":
-        print("Browser → Linux → browser passed: Noise Gate, boost and external detector scene")
+        print("Browser → Linux → browser passed: Low-pass, High-pass, Noise Gate, boost and external detector scene")
         return
     print("Browser → Linux → browser passed: organ, tilt, delay, parametric EQ, AM Ring Mod, Vibrato, Chorus, Flanger, Phaser, Tremolo, Pedal, Optical and FET compressors, Treble Booster, Mice Distortion, pick burst, cabinet FIR, bass softener and scene")
 

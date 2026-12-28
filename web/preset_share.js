@@ -1,4 +1,4 @@
-import { PRESET_STAGE_LIMIT, checkNumericStage, BROWSER_PRESET_EFFECT_INDEX as BROWSER_EFFECT_ORDER } from "./preset_process_order.mjs";
+import { presetPass, PRESET_STAGE_LIMIT, checkNumericStage, BROWSER_PRESET_EFFECT_INDEX as BROWSER_EFFECT_ORDER } from "./preset_process_order.mjs";
 import { createLocaleCatalog } from "./localization.mjs";
 import { validateBrowserPresetControllerAssignments } from "./preset_edit_snapshot.mjs";
 import {
@@ -538,7 +538,7 @@ function validatePresetShape(preset) {
   const stageIds = new Set();
   const stagesById = new Map();
   const effectIds = new Set();
-  let extraStageSeen = false;
+  let previousPass = 0;
   for (const [index, stage] of preset.stages.entries()) {
     const hasThreeBandDriveFirV2 = stage?.effect_id === "three-band-drive" &&
       stage.effect_version === 2;
@@ -578,8 +578,8 @@ function validatePresetShape(preset) {
          !validPickBurstVersion &&
          !(stage.effect_id === "delay" && stage.effect_version === 2) &&
          stage.effect_version !== expectedEffectVersion) ||
-        (effectIndex === 4 && index !== 0) ||
-        (extraStageSeen && effectIndex < 96)) {
+        // Keep the pitch tap and the two processing passes in signal order.
+        presetPass(effectIndex) < previousPass) {
       throw new Error("Preset stages contain an unsupported, invalid, duplicate, or out-of-order effect.");
     }
     requireParameterList(stage.parameters, `Preset stage ${index + 1}`,
@@ -609,7 +609,7 @@ function validatePresetShape(preset) {
     stageIds.add(stage.id);
     stagesById.set(stage.id, stage);
     effectIds.add(stage.effect_id);
-    if (effectIndex >= 96) extraStageSeen = true;
+    previousPass = presetPass(effectIndex);
   }
 
   const sceneIds = new Set();

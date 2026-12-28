@@ -16,6 +16,7 @@
 #include "tabletfx/effects/flanger.hpp"
 #include "tabletfx/effects/phaser.hpp"
 #include "tabletfx/effects/tremolo.hpp"
+#include "tabletfx/effects/filters.hpp"
 #include "tabletfx/effects/pedal_compressor.hpp"
 #include "tabletfx/effects/optical_compressor.hpp"
 #include "tabletfx/effects/fet_compressor.hpp"
@@ -364,6 +365,10 @@ void check_external_right(Stage block, Compressor reference) {
 }
 
 void test_drive_presets() {
+    check_drive_preset(stage("stage.drive", "high-pass", false, {number("cutoff_hz", 80)}),
+        number("cutoff_hz", 317), tabletfx::HighPassFilter(48000, 2, 317));
+    check_drive_preset(stage("stage.drive", "low-pass", false, {number("cutoff_hz", 12000)}),
+        number("cutoff_hz", 1357), tabletfx::LowPassFilter(48000, 2, 1357));
     const auto gate = stage("stage.drive", "noise-gate", false, {
         number("threshold_db", -60), number("attenuation_db", -96), number("hysteresis_db", 4.5),
         number("attack_ms", 0), number("hold_ms", 40), number("release_ms", 0), number("external_right", 0)});

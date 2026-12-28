@@ -436,7 +436,11 @@ function dynamicsRig() {
       hold_ms: 40, release_ms: 120, external_right: 0,
     }).map(([id, value]) => ({ id, type: "number", value })),
   };
-  rig.stages = [gate, clone(presetV3.stages[0])];
+  const cut = (id, value) => ({
+    id: "stage." + id, effect_id: id, effect_version: 1, enabled: true,
+    parameters: [{ id: "cutoff_hz", type: "number", value }],
+  });
+  rig.stages = [cut("low-pass", 1357), cut("high-pass", 317), gate, clone(presetV3.stages[0])];
   rig.scenes[0].overrides = [{ stage_id: gate.id, enabled: true,
     parameters: [{ id: "external_right", type: "number", value: 1 }] }];
   return rig;
@@ -572,9 +576,11 @@ async function run() {
   try {
     const dynamics = dynamicsRig();
     const gateShare = parsePortablePresetShare(buildPortablePresetShare(dynamics).text);
-    assert(gateShare.stages[0].effect_id === "noise-gate" &&
+    assert(gateShare.stages[0].effect_id === "low-pass" &&
+      gateShare.stages[1].effect_id === "high-pass" &&
+      gateShare.stages[2].effect_id === "noise-gate" &&
       gateShare.scenes[0].overrides[0].parameters[0].value === 1, "Lost gate routing");
-    dynamics.stages.reverse();
+    [dynamics.stages[2], dynamics.stages[3]] = [dynamics.stages[3], dynamics.stages[2]];
     let invalidOrder = false;
     try { buildPortablePresetShare(dynamics); } catch { invalidOrder = true; }
     assert(invalidOrder, "Allowed a gate downstream of boost");

@@ -1245,6 +1245,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         Number(pitchGlobalMix[1] ?? 0),
       );
       const filters = parameters.filters || [80, 12000];
+      this.cutoffs = filters.slice();
       module._tf_chain_set_filters(this.chain, ...filters);
       const pedalCompressor = parameters.pedalCompressor || [0.45, 0.45, 0.25, 0];
       module._tf_chain_set_pedal_compressor(this.chain, ...pedalCompressor);
@@ -4572,6 +4573,11 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           this.enabled[tremoloIndex] = requested[tremoloIndex];
           changedCount++;
         }
+        if (numeric.highPass || numeric.lowPass) {
+          if (numeric.highPass) this.cutoffs[0] = numeric.highPass[0];
+          if (numeric.lowPass) this.cutoffs[1] = numeric.lowPass[0];
+          this.module._tf_chain_set_filters(this.chain, ...this.cutoffs);
+        }
         if (numeric.noiseGate) {
           const detector = numeric.noiseGate.pop();
           this.module._tf_chain_set_noise_gate(this.chain, ...numeric.noiseGate);
@@ -7031,6 +7037,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     } else if (message.type === "brit-viceroy" && this.ready) {
       this.configureBritViceroy(message.value);
     } else if (message.type === "cutoff-edit" && this.ready) {
+      this.cutoffs = message.value.slice();
       this.module._tf_chain_set_filters(this.chain, ...message.value);
       if (this.captureControl) this.port.postMessage({
         type: "cutoff-edit", value: message.value[message.index], settings: message.value,

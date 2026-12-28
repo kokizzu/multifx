@@ -1,4 +1,4 @@
-import { PRESET_STAGE_LIMIT, NUMERIC_SCHEMAS, NUMERIC_KEYS, DRIVE_KEYS, checkNumericStage, numericStageControls, TREMOLO_BEATS } from "./preset_process_order.mjs";
+import { presetPass, PRESET_STAGE_LIMIT, NUMERIC_SCHEMAS, NUMERIC_KEYS, DRIVE_KEYS, checkNumericStage, numericStageControls, TREMOLO_BEATS } from "./preset_process_order.mjs";
 import { decodeAiff, decodePcmWave, decodeCabinetIrWave } from "./wav_decoder.js";
 import { validDriveScene } from "./scene_drives.mjs";
 import { connectSceneShare } from "./scene_share.js";
@@ -13179,7 +13179,7 @@ function parseBrowserPresetDocument(documentText) {
   const effectIds = new Set();
   const referencedNamAssetIds = new Set();
   let namStageCount = 0;
-  let extraStageSeen = false;
+  let previousPass = 0;
   let namStageSeen = false;
   for (const [index, stage] of documentValue.stages.entries()) {
     const threeBandDriveFirV2 = stage?.effect_id ===
@@ -13227,7 +13227,7 @@ function parseBrowserPresetDocument(documentText) {
         ? stage.effect_version === 1 && documentValue.schema_version >= 12
         : stage.effect_version === 1;
     const processingPassInvalid = !isNamStage &&
-      (namStageSeen || (effectIndex === 4 && stagesById.size > 0) || (effectIndex < 96 && extraStageSeen));
+      (namStageSeen || presetPass(effectIndex) < previousPass);
     if (!supportedStageVersion ||
         (isNamStage && stage.effect_version === 2 &&
          documentValue.schema_version < 10) ||
@@ -13240,7 +13240,7 @@ function parseBrowserPresetDocument(documentText) {
       throw new Error("Preset stages require unique supported versions, browser processing-pass order, and final NAM slots.");
     }
     if (isNamStage) namStageSeen = true;
-    else if (effectIndex >= 96) extraStageSeen = true;
+    else previousPass = presetPass(effectIndex);
     if (isNamStage) {
       namStageCount += 1;
       const namAsset = browserPresetNamAsset(
@@ -13678,7 +13678,9 @@ function browserPresetEditableSnapshot(includeLiveControllers = false) {
     compressor: scene.parameters[STUDIO_COMPRESSOR_SCENE_EFFECT_ID],
     "clean-boost": { gain_db: scene.cleanBoostDb },
     ...Object.fromEntries(Object.entries(NUMERIC_KEYS).map(([id, key]) => {
-      const values = key === "phaser" ? phaserPresetControls()
+      const values = key === "highPass" ? [DEFAULT_PARAMETERS.filters[0]]
+        : key === "lowPass" ? [DEFAULT_PARAMETERS.filters[1]]
+        : key === "phaser" ? phaserPresetControls()
         : key === "flanger" ? flangerPresetControls()
         : key === "chorus" ? chorusPresetControls()
         : key === "drive" ? [DEFAULT_PARAMETERS.drive] : DEFAULT_PARAMETERS[key];
@@ -14215,7 +14217,7 @@ function browserPresetStagePass(stage) {
   if (!stage || stage.effect_id === BROWSER_PRESET_NAM_EFFECT_ID) return null;
   const effectIndex = BROWSER_PRESET_EFFECT_INDEX[stage.effect_id];
   if (effectIndex === 4 || !Number.isSafeInteger(effectIndex)) return null;
-  return effectIndex < 96 ? "pipeline" : "extra";
+  return presetPass(effectIndex);
 }
 
 function canMoveBrowserPresetStageTo(stageId, targetIndex) {
@@ -14805,6 +14807,8 @@ function commitBrowserPresetState(state) {
     });
     update(false);
   }
+  if (numeric.highPass) setCutoff(cutoffControls[0], numeric.highPass[0], false);
+  if (numeric.lowPass) setCutoff(cutoffControls[1], numeric.lowPass[0], false);
   if (numeric.noiseGate) {
     noiseGateRanges.forEach((input, i) => {
       input.value = String(numeric.noiseGate[i]);
@@ -17357,7 +17361,7 @@ function updateMoveActions(enabledRows) {
 function mirrorAppliedRigOrder(documentValue, previous, next) {
   if (!documentValue || browserPresetDocument !== documentValue ||
       !browserPresetAppliedBaseline || browserPresetAppliedSceneId === null) return;
-  const stages = documentValue.stages.filter(stage => browserPresetStagePass(stage));
+  const stages = documentValue.stages.filter(stage => browserPresetStagePass(stage) !== null);
   const byIndex = new Map(stages.map(stage => [BROWSER_PRESET_EFFECT_INDEX[stage.effect_id], stage]));
   const order = next.filter(index => byIndex.has(index));
   const matches = (indices, signal) =>
@@ -17370,7 +17374,7 @@ function mirrorAppliedRigOrder(documentValue, previous, next) {
   if (!before) return;
   let index = 0;
   const reordered = { ...documentValue, stages: documentValue.stages.map(stage =>
-    browserPresetStagePass(stage) ? byIndex.get(order[index++]) : stage) };
+    browserPresetStagePass(stage) !== null ? byIndex.get(order[index++]) : stage) };
   browserPresetDocument = reordered;
   const after = captureBrowserPresetHistorySnapshot();
   if (!after) {
@@ -89157,6 +89161,37 @@ async function runBasRigReview() {
   }
 }
 
+async function checkCutRecall(review, id, control, expected) {
+  rigSave.open = true;
+  const ids = updateRigSave();
+  rigSave.open = false;
+  if (!ids.includes(id)) throw new Error("Missing cut in Save rig");
+  const preset = captureRigPreset("Cut recall", ids);
+  const ack = waitForWorkletState("cutoff-edit", 600);
+  review.enter(control, "600");
+  await ack;
+  stageBrowserPresetDocument(preset, "", true);
+  const result = await applyBrowserPresetSelection();
+  const start = result?.captureSampleCount;
+  if (!result?.accepted || !Number.isInteger(start) || start < 2048 || start % 256 ||
+      DEFAULT_PARAMETERS.filters.join() !== expected ||
+      review.field(control).value !== expected.split(",")[id - 2])
+    throw new Error("Cutoff recall changed the pair");
+  await waitForCapture(review.counts, start + 8192);
+  await waitForCapture(review.inputCounts, start + 8192);
+  let difference = 0;
+  for (let block = start - 2048; block < start + 8192; block += 256) {
+    let energy = 0;
+    for (let i = block; i < block + 256; ++i) {
+      energy += review.samples[i] ** 2;
+      if (block >= start + 4096) difference += (review.samples[i] - review.dry[i]) ** 2;
+    }
+    if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Cut recall gap");
+  }
+  if (!(difference > 1e-6) || activeSource !== review.source || workletNode !== review.node)
+    throw new Error("Cut recall lost processing or restarted playback");
+}
+
 async function runCutsRigReview() {
   testResult.hidden = false;
   try {
@@ -89204,6 +89239,7 @@ async function runCutsRigReview() {
       const result = metrics[id] = {};
       await checkRigRepeats(review, applied, result, id, expected);
       if (live) {
+        await checkCutRecall(review, id, control, expected);
         result.bytes = effectMemory[id];
         result.bypassError = await checkRigLiveBypass(review, id);
       } else if (order[0] === id) {

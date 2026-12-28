@@ -1236,6 +1236,7 @@ bool is_numeric_stage(std::string_view id) {
     return id == "transparent-overdrive" || id == "mid-focused-overdrive" ||
            id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive" ||
            id == "three-band-parametric-eq" || id == "am-ring-mod" ||
+           id == "high-pass" || id == "low-pass" ||
            id == "noise-gate" || id == "pedal-compressor" || id == "optical-compressor" || id == "fet-compressor" ||
            id == "tremolo" || id == "phaser" || id == "flanger" || id == "chorus" || id == "vibrato" ||
            id == "mice-distortion" || id == "treble-booster";
@@ -1264,6 +1265,11 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
         }
         return false;
     };
+    if (id == "high-pass" || id == "low-pass") {
+        if (count != 1U || !control("cutoff_hz", 20, 21600, 1))
+            return fail(error, "invalid filter cutoff");
+        return true;
+    }
     if (id == "noise-gate") {
         if (count != 7U || !control("threshold_db", -100, 0, 1) ||
             !control("attenuation_db", -96, 0, 1) || !control("hysteresis_db", 0, 24, 0.5) ||

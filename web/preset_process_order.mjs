@@ -1,4 +1,6 @@
 export const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
+  "high-pass": 2,
+  "low-pass": 3,
   "noise-gate": 4,
   "mono-guitar-synth": 52,
   "am-ring-mod": 83,
@@ -48,6 +50,8 @@ export const NUMERIC_KEYS = Object.freeze({
   "am-ring-mod": "amRingMod",
   "mice-distortion": "miceDistortion",
   "treble-booster": "trebleBooster",
+  "high-pass": "highPass",
+  "low-pass": "lowPass",
   "noise-gate": "noiseGate",
   "pedal-compressor": "pedalCompressor",
   "optical-compressor": "opticalCompressor",
@@ -62,6 +66,8 @@ export const NUMERIC_KEYS = Object.freeze({
 
 // Insertion order is the control and WASM setter order.
 export const NUMERIC_SCHEMAS = Object.freeze({
+  "high-pass": { cutoff_hz: { ...numeric(20, 21600, 80), step: 1 } },
+  "low-pass": { cutoff_hz: { ...numeric(20, 21600, 12000), step: 1 } },
   "noise-gate": {
     threshold_db: { ...numeric(-100, 0, -60), step: 1 },
     attenuation_db: { ...numeric(-96, 0, -72), step: 1 },
@@ -214,7 +220,7 @@ export function validNumericStage(id, values) {
   if (!Object.hasOwn(NUMERIC_SCHEMAS, id) || !values ||
       typeof values !== "object" || Array.isArray(values)) return false;
   const schema = NUMERIC_SCHEMAS[id];
-  if (["phaser", "tremolo", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor"].includes(id)) {
+  if (["phaser", "tremolo", "high-pass", "low-pass", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor"].includes(id)) {
     for (const [key, spec] of Object.entries(schema)) {
       if (!Number.isFinite(values[key])) return false;
       const ticks = (values[key] - spec.minimum) / spec.step;
@@ -260,6 +266,14 @@ const PRESET_STAGE_INDEX_SET = new Set(
   Object.values(BROWSER_PRESET_EFFECT_INDEX),
 );
 
+// The pitch tracker reads the signal after the gate. Moving a stage
+// across that tap changes tracking even when its own settings are unchanged.
+export function presetPass(index) {
+  if (index < 4) return 0;
+  if (index === 4) return 1;
+  return index < 96 ? 2 : 3;
+}
+
 export function buildPresetProcessOrder(
   stageOrder,
   effectCount = 168,
@@ -285,7 +299,8 @@ export function buildPresetProcessOrder(
     }
     seen.add(index);
     if (index < pipelineCount) {
-      if (extraStageSeen || (index === 4 && pipelineStages.length > 0)) return null;
+      if (extraStageSeen || (pipelineStages.length &&
+          presetPass(index) < presetPass(pipelineStages.at(-1)))) return null;
       pipelineStages.push(index);
     } else {
       extraStageSeen = true;

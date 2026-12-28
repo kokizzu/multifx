@@ -1,4 +1,4 @@
-import { PRESET_STAGE_LIMIT } from "./preset_process_order.mjs";
+import { presetPass, PRESET_STAGE_LIMIT } from "./preset_process_order.mjs";
 function clone(value) {
   return structuredClone(value);
 }
@@ -268,8 +268,8 @@ export function moveBrowserPresetStage(documentValue, stageId, targetIndex, effe
   const processingPass = (candidate) => {
     if (candidate?.effect_id === "nam-amp") return "nam";
     if (!Number.isInteger(effectOrder[candidate?.effect_id])) return null;
-    if (candidate.effect_id === "noise-gate") return "gate";
-    return effectOrder[candidate.effect_id] < 96 ? "pipeline" : "extra";
+    // Keep the gate isolated even when moving across an empty pass.
+    return presetPass(effectOrder[candidate.effect_id]);
   };
   const sourceIndex = documentValue.stages.indexOf(stage);
   const sourcePass = processingPass(stage);

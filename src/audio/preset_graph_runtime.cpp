@@ -2,6 +2,7 @@
 
 #include "tabletfx/audio/input_calibration_profile.hpp"
 #include "tabletfx/effects.hpp"
+#include "tabletfx/effects/filters.hpp"
 #include "tabletfx/effects/bass_attack_softener.hpp"
 #include "tabletfx/effects/cabinet_ir.hpp"
 #include "tabletfx/effects/compressor.hpp"
@@ -1184,6 +1185,19 @@ struct PresetGraphRuntime::Impl final {
                                      0.0, 1.0, parameters.mix, error)) return nullptr;
                 effect = std::make_unique<tabletfx::RoundFuzz>(
                     sample_rate_hz, parameters);
+            } else if (stage.effect_id == "high-pass" || stage.effect_id == "low-pass") {
+                const bool high = stage.effect_id == "high-pass";
+                float hz;
+                if (!parameter_value(stage, "cutoff_hz", high ? 80 : 12000, 20, 21600, hz, error))
+                    return nullptr;
+                if (hz > sample_rate_hz * 0.45F) {
+                    error = "Filter cutoff exceeds the supported range at this sample rate";
+                    return nullptr;
+                }
+                if (high)
+                    effect = std::make_unique<HighPassFilter>(sample_rate_hz, channels, hz);
+                else
+                    effect = std::make_unique<LowPassFilter>(sample_rate_hz, channels, hz);
             } else if (stage.effect_id == "noise-gate" ||
                        stage.effect_id == "pedal-compressor" || stage.effect_id == "optical-compressor" ||
                        stage.effect_id == "fet-compressor") {

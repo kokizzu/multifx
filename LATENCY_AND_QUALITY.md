@@ -4165,6 +4165,17 @@ browser/native comparisons; and `make windows-cross-build` compiled all 87
 MinGW targets. Listening and physical device checks remain manual. No Line 6 or
 Z.Vex algorithm, settings, or sound parity is claimed.
 
+## High-pass and Low-pass preset recall
+
+On 48 kHz stereo guitar DI the browser recalled 317 Hz High-pass and
+1357 Hz Low-pass after edits to 600 Hz. Each recall kept the source and
+worklet running with 40 finite, non-silent 128-frame blocks and a wet
+signal distinct from dry. Native scene output matched separate filter
+instances without callback allocations. The existing 256-frame cutoff
+crossfade adds no block of buffering. Earlier isolated Linux p95 costs
+were 0.0375% and 0.0379% respectively. Those figures exclude switching.
+The browser uses 136 bytes of filter state per block.
+
 ## Noise Gate preset recall
 
 Chrome replayed stereo DI with the left channel attenuated. Gate settings
