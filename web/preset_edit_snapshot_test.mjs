@@ -432,7 +432,7 @@ test("rejects NAM insertion when schema, stage count, hash, provenance, or ident
   const source = fixture();
   source.schema_version = 11;
   const full = structuredClone(source);
-  for (let index = full.stages.length; index < 13; index += 1) {
+  for (let index = full.stages.length; index < 14; index += 1) {
     full.stages.push({
       id: `stage-extra-${index}`,
       effect_id: "multiband-compressor",
@@ -448,7 +448,7 @@ test("rejects NAM insertion when schema, stage count, hash, provenance, or ident
   overfull.stages.push(second);
   for (const [documentValue, addition, pattern] of [
     [{ ...source, schema_version: 6 }, { stageId: "stage-nam-2", asset }, /schema/u],
-    [full, { stageId: "stage-nam-2", asset }, /13 stages/u],
+    [full, { stageId: "stage-nam-2", asset }, /14 stages/u],
     [overfull, { stageId: "stage-nam-3", asset }, /two NAM stages/u],
     [source, { stageId: "stage-nam-2", asset: { ...asset, sha256: "bad" } }, /asset/u],
     [source, { stageId: "stage-nam-2", asset: { ...asset, provenance: { ...asset.provenance, license: " " } } }, /provenance/u],

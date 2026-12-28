@@ -1,5 +1,6 @@
 import createWasmModule from "../build/web/tabletfx_wasm.js";
 import { validDriveScene } from "./scene_drives.mjs";
+import { validOverdrive } from "./preset_process_order.mjs";
 import {
   abortSessionRecorderBlock,
   completeSessionRecorderBlock,
@@ -1716,10 +1717,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         parameters, key,
       ));
     const fullShapeRequired =
-      (schemaKind === "preset" && schemaVersion === 11) ||
+      (schemaKind === "preset" && schemaVersion >= 11) ||
       (schemaKind === "scene" && schemaVersion >= 18);
     const fullShapeAllowed = !schemaKind || (
-      schemaKind === "preset" ? schemaVersion === 11
+      schemaKind === "preset" ? schemaVersion >= 11
         : schemaVersion >= 18
     );
     const hasFullShape = hasExactKeys(MULTIBAND_COMPRESSOR_PARAMETER_IDS);
@@ -3970,6 +3971,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       const monoGuitarSynthParameters = stageParameters?.["mono-guitar-synth"];
       const bassAttackSoftenerParameters =
         stageParameters?.["bass-attack-softener"];
+      const drive = stageParameters?.["transparent-overdrive"];
+      const driveValid = drive === undefined
+        ? !requested?.[10] && !requestedProcessOrder?.stageOrder.includes(10)
+        : validOverdrive(drive);
       const pickBurstParameters = stageParameters?.["pick-burst"];
       const toneTiltGainDb = hasObject(toneTiltParameters)
         ? toneTiltParameters.gain_db : Number.NaN;
@@ -4133,7 +4138,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       const stageParametersWithoutOptionalSynthEffects = hasObject(stageParameters)
         ? Object.fromEntries(Object.entries(stageParameters).filter(
           ([key]) => key !== "mono-guitar-synth" &&
-            key !== "bass-attack-softener" && key !== "pick-burst",
+            key !== "bass-attack-softener" && key !== "pick-burst" &&
+            key !== "transparent-overdrive",
         )) : stageParameters;
       const stageParameterShapeValid =
         hasExactKeys(stageParametersWithoutOptionalSynthEffects,
@@ -4150,7 +4156,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           toneTiltAndMultibandAndThreeBandStageParameterKeys);
       const multibandCompressorValid =
         multibandCompressorParameters === undefined
-          ? !(presetSchemaVersion === 11 && Array.isArray(requested) &&
+          ? !(presetSchemaVersion >= 11 && Array.isArray(requested) &&
               requested[MULTIBAND_COMPRESSOR_INDEX] === true)
           : multibandCompressorValues !== null;
       const threeBandDriveRanges = {
@@ -4295,7 +4301,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           !envelopeWahValid || !guitarGraphicEQValid || !toneTiltValid ||
           !multibandCompressorValid || !threeBandDriveValid ||
           !monoGuitarSynthValid || !bassAttackSoftenerValid ||
-          !pickBurstValid)) {
+          !driveValid || !pickBurstValid)) {
         accepted = false;
         failedField = "stageParameters";
       }
@@ -4551,6 +4557,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         if (multibandCompressorValues !== null) {
           this.configureMultiband(multibandCompressorValues);
         }
+      }
+      if (accepted && drive) {
+        this.module._tf_chain_set_overdrive(this.chain, drive.drive, drive.level_db, drive.mix);
       }
       if (accepted && hasStageOrder) {
         this.rigOrder = activeRigSignalOrder(message.stageOrder);

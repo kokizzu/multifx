@@ -1,3 +1,4 @@
+import { PRESET_STAGE_LIMIT } from "./preset_process_order.mjs";
 import { validateBrowserPresetControllerAssignments } from "./preset_edit_snapshot.mjs";
 
 export const PRESET_DIAGNOSTIC_EVENT = "multifx:preset-diagnostic-summary";
@@ -31,6 +32,7 @@ const EFFECT_PARAMETERS = Object.freeze({
     "threshold_db", "ratio", "knee_db", "attack_ms", "release_ms", "makeup_db", "mix",
   ]),
   "clean-boost": new Set(["gain_db"]),
+  "transparent-overdrive": new Set(["drive", "level_db", "mix"]),
   delay: new Set(["time_ms", "feedback", "mix"]),
   "grunt-boost-project-authored": new Set(["gain_db"]),
   "dattorro-reverb": new Set([
@@ -134,6 +136,7 @@ const PARAMETER_RANGES = Object.freeze({
     attack_ms: [0.1, 200], release_ms: [5, 2000], makeup_db: [-12, 18], mix: [0, 1],
   },
   "clean-boost": { gain_db: [0, 24] },
+  "transparent-overdrive": { drive: [0, 0.5], level_db: [-24, 12], mix: [0, 1] },
   delay: { time_ms: [1, 2000], feedback: [0, 0.95], mix: [0, 1] },
   "grunt-boost-project-authored": { gain_db: [0, 20] },
   "dattorro-reverb": {
@@ -790,7 +793,7 @@ function normalizeSummary(value) {
       ![1, 2, 4, 8].includes(value.quality.oversampling)) {
     throw new Error("Preset quality is unsupported.");
   }
-  if (!Array.isArray(value.stages) || value.stages.length > 13 ||
+  if (!Array.isArray(value.stages) || value.stages.length > PRESET_STAGE_LIMIT ||
       !Array.isArray(value.scenes) || value.scenes.length > 16 ||
       !Number.isInteger(value.omitted_parameter_count) ||
       value.omitted_parameter_count < 0 || value.omitted_parameter_count > 4096) {
@@ -917,7 +920,7 @@ function normalizeSummary(value) {
   const scenes = value.scenes.map((scene, index) => {
     const hasOutputDsp = Object.hasOwn(scene, "output_dsp");
     requireExactKeys(scene, hasOutputDsp ? ["slot", "overrides", "output_dsp"] : ["slot", "overrides"], `Preset scene ${index + 1}`);
-    if (scene.slot !== index || !Array.isArray(scene.overrides) || scene.overrides.length > 13 ||
+    if (scene.slot !== index || !Array.isArray(scene.overrides) || scene.overrides.length > PRESET_STAGE_LIMIT ||
         (value.source_schema_version === 2 && hasOutputDsp)) {
       throw new Error("Preset scene summary is unsupported.");
     }

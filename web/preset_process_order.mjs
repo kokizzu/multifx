@@ -3,6 +3,7 @@ export const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
   compressor: 6,
   "envelope-wah": 8,
   "clean-boost": 9,
+  "transparent-overdrive": 10,
   delay: 21,
   "guitar-graphic-eq": 25,
   "tone-tilt": 27,
@@ -14,6 +15,21 @@ export const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
   "pick-burst": 167,
 });
 
+export const PRESET_STAGE_LIMIT = Object.keys(BROWSER_PRESET_EFFECT_INDEX).length;
+export const OVERDRIVE_SCHEMA = Object.freeze({
+  drive: { type: "number", minimum: 0, maximum: 0.5, defaultValue: 0.15 },
+  level_db: { type: "number", minimum: -24, maximum: 12, defaultValue: -3 },
+  mix: { type: "number", minimum: 0, maximum: 1, defaultValue: 0.35 },
+});
+
+export function validOverdrive(values, partial = false) {
+  return values !== null && typeof values === "object" && !Array.isArray(values) &&
+    (partial || Object.keys(values).length === 3) &&
+    Object.entries(values).every(([key, value]) => Object.hasOwn(OVERDRIVE_SCHEMA, key) &&
+      Number.isFinite(value) && value >= OVERDRIVE_SCHEMA[key].minimum &&
+      value <= OVERDRIVE_SCHEMA[key].maximum);
+}
+
 const PRESET_STAGE_INDEX_SET = new Set(
   Object.values(BROWSER_PRESET_EFFECT_INDEX),
 );
@@ -24,7 +40,7 @@ export function buildPresetProcessOrder(
   pipelineCount = 96,
   generatorIndex = 108,
 ) {
-  if (!Array.isArray(stageOrder) || stageOrder.length > 13 ||
+  if (!Array.isArray(stageOrder) || stageOrder.length > PRESET_STAGE_LIMIT ||
       !Number.isSafeInteger(effectCount) || effectCount < pipelineCount ||
       !Number.isSafeInteger(pipelineCount) || pipelineCount < 1 ||
       !Number.isSafeInteger(generatorIndex) || generatorIndex < 0) {

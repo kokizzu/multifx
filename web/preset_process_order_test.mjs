@@ -2,9 +2,21 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   activeRigSignalOrder, moveRigBlock, rigProcessOrder,
-  buildPresetProcessOrder,
+  buildPresetProcessOrder, BROWSER_PRESET_EFFECT_INDEX, PRESET_STAGE_LIMIT, validOverdrive,
   canApplyPresetProcessOrder,
 } from "./preset_process_order.mjs";
+
+test("all fourteen stages fit and overdrive accepts only bounded numeric controls", () => {
+  const indices = Object.values(BROWSER_PRESET_EFFECT_INDEX);
+  assert.equal(PRESET_STAGE_LIMIT, 14);
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX["transparent-overdrive"], 10);
+  assert.deepEqual(Array.from(buildPresetProcessOrder(indices).stageOrder), indices);
+  assert.ok(validOverdrive({ drive: 0.5, level_db: -24, mix: 1 }));
+  assert.ok(validOverdrive({ mix: 0 }, true));
+  for (const invalid of [{ mix: 0 }, { drive: 0, level_db: 13, mix: 1 },
+    { drive: 0, level_db: -24, mix: NaN }, { drive: "0", level_db: 12, mix: 1 }])
+    assert.equal(validOverdrive(invalid), false);
+});
 
 test("keeps the default browser process order and skips the preprocessed generator", () => {
   const result = buildPresetProcessOrder([]);

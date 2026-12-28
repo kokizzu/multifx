@@ -1,3 +1,4 @@
+import { PRESET_STAGE_LIMIT } from "./preset_process_order.mjs";
 function clone(value) {
   return structuredClone(value);
 }
@@ -140,8 +141,8 @@ export function insertBrowserPresetNamStage(documentValue, { stageId, asset }) {
       !/^[A-Za-z0-9][A-Za-z0-9._:-]*$/.test(stageId)) {
     throw new Error("Browser NAM stage-insertion inputs or schema are invalid.");
   }
-  if (documentValue.stages.length >= 13) {
-    throw new Error("Browser presets cannot contain more than 13 stages.");
+  if (documentValue.stages.length >= PRESET_STAGE_LIMIT) {
+    throw new Error(`Browser presets cannot contain more than ${PRESET_STAGE_LIMIT} stages.`);
   }
   const namIndices = [];
   for (let index = 0; index < documentValue.stages.length; index += 1) {
@@ -212,8 +213,8 @@ export function insertBrowserPresetStage(documentValue, stageValue, effectOrder)
       !effectOrder || typeof effectOrder !== "object") {
     throw new Error("Browser preset stage-insertion inputs are invalid.");
   }
-  if (documentValue.stages.length >= 13) {
-    throw new Error("Browser presets cannot contain more than 13 stages.");
+  if (documentValue.stages.length >= PRESET_STAGE_LIMIT) {
+    throw new Error(`Browser presets cannot contain more than ${PRESET_STAGE_LIMIT} stages.`);
   }
   if (!Object.hasOwn(effectOrder, stageValue.effect_id) ||
       !Number.isInteger(effectOrder[stageValue.effect_id])) {

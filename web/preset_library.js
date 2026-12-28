@@ -1,3 +1,4 @@
+import { PRESET_STAGE_LIMIT } from "./preset_process_order.mjs";
 import {
   insertBrowserPresetNamStage,
   validateBrowserPresetControllerAssignments,
@@ -1540,7 +1541,7 @@ export async function initializePresetLibrary() {
         selectedRecordCanAddNamStage = Array.isArray(bindings) &&
           Array.isArray(attachments) && attachments.length === bindings.length &&
           record.preset.schema_version >= 7 &&
-          record.preset.stages.length < 13 && bindings.length < 2;
+          record.preset.stages.length < PRESET_STAGE_LIMIT && bindings.length < 2;
         renderNamAssignmentStages(
           selectedRecordBindings,
           selectedRecordCanAddNamStage,
@@ -1691,7 +1692,7 @@ export async function initializePresetLibrary() {
         ? sourceBindings.find((binding) => binding.stageId === targetStageId)
         : null;
       const sourceCanAddStage = source && Array.isArray(sourceBindings) &&
-        source.preset.schema_version >= 7 && source.preset.stages.length < 13 &&
+        source.preset.schema_version >= 7 && source.preset.stages.length < PRESET_STAGE_LIMIT &&
         sourceBindings.length < 2;
       if (!source || source.id !== item.id ||
           !supportedLoadedPreset(source.preset) ||

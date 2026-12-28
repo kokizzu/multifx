@@ -1,3 +1,4 @@
+import { PRESET_STAGE_LIMIT, validOverdrive, BROWSER_PRESET_EFFECT_INDEX as BROWSER_EFFECT_ORDER } from "./preset_process_order.mjs";
 import { createLocaleCatalog } from "./localization.mjs";
 import { validateBrowserPresetControllerAssignments } from "./preset_edit_snapshot.mjs";
 import {
@@ -10,20 +11,7 @@ const SHARE_FORMAT = "multifx.preset-share";
 const SHARE_SCHEMA_VERSION = 1;
 const MAX_SHARE_BYTES = 1024 * 1024;
 const PRESET_LOADED_EVENT = "multifx-browser-preset-loaded";
-const BROWSER_EFFECT_ORDER = Object.freeze({
-  "mono-guitar-synth": 52,
-  compressor: 6,
-  "envelope-wah": 8,
-  "clean-boost": 9,
-  delay: 21,
-  "guitar-graphic-eq": 25,
-  "multiband-compressor": 45,
-  "grunt-boost-project-authored": 160,
-  "dattorro-reverb": 162,
-  "three-band-drive": 163,
-  "bass-attack-softener": 166,
-  "pick-burst": 167,
-});
+
 const MONO_GUITAR_SYNTH_PARAMETER_SCHEMA = Object.freeze({
   waveform: { type: "choice", choices: [
     "sine", "triangle", "sawtooth", "square", "pwm",
@@ -527,7 +515,7 @@ function validatePresetShape(preset) {
     ["mode", "input_layout", "output_layout"], "Preset routing");
   requireExactKeys(preset.tempo, ["bpm", "sync"], "Preset tempo");
   requireExactKeys(preset.quality, ["profile", "oversampling"], "Preset quality");
-  if (!Array.isArray(preset.stages) || preset.stages.length > 13 ||
+  if (!Array.isArray(preset.stages) || preset.stages.length > PRESET_STAGE_LIMIT ||
       !Array.isArray(preset.assets) || preset.assets.length > 32 ||
       !Array.isArray(preset.controllers) || preset.controllers.length > 64 ||
       !Array.isArray(preset.scenes) || preset.scenes.length > 16) {
@@ -601,6 +589,9 @@ function validatePresetShape(preset) {
     } else if (stage.effect_id === "bass-attack-softener") {
       validateBassAttackSoftenerParameters(stage.parameters,
         `Preset stage ${index + 1}`);
+    } else if (stage.effect_id === "transparent-overdrive") {
+      if (!validOverdrive(Object.fromEntries(stage.parameters.map(p => [p.id, p.value]))))
+        throw new Error("Invalid Transparent Overdrive stage.");
     } else if (stage.effect_id === "pick-burst") {
       validatePickBurstParameters(stage.parameters,
         `Preset stage ${index + 1}`);
@@ -626,7 +617,7 @@ function validatePresetShape(preset) {
         preset.schema_version >= 6);
     }
     if (sceneIds.has(scene.id) || !Array.isArray(scene.overrides) ||
-        scene.overrides.length > 13) {
+        scene.overrides.length > PRESET_STAGE_LIMIT) {
       throw new Error("Preset scene IDs or override counts are invalid.");
     }
     sceneIds.add(scene.id);
@@ -657,6 +648,9 @@ function validatePresetShape(preset) {
         validateBassAttackSoftenerParameters(override.parameters,
           `Preset scene ${index + 1} override`, true);
       }
+      if (baseStage.effect_id === "transparent-overdrive" &&
+          !validOverdrive(Object.fromEntries(override.parameters.map(p => [p.id, p.value])), true))
+        throw new Error("Invalid Transparent Overdrive override.");
       if (baseStage.effect_id === "pick-burst") {
         validatePickBurstParameters(override.parameters,
           `Preset scene ${index + 1} override`, true);
