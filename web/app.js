@@ -17399,6 +17399,9 @@ let savingRig = false;
 let rigSaveSignature = "";
 const rigSaveOmit = document.getElementById("rig-save-omit");
 let rigOmitSignature = "";
+const rigLeaveOut = document.getElementById("rig-save-leave-out");
+const rigRestore = document.getElementById("rig-save-restore");
+const rigOmissions = new Set();
 
 function captureRigPreset(name, indices) {
   const enabled = enabledEffects();
@@ -17452,30 +17455,30 @@ function updateRigSave() {
   const board = overflow ? JSON.stringify(supported.map(id => [id, title(id)])) : "";
   if (board !== rigOmitSignature) {
     rigOmitSignature = board;
+    document.getElementById("rig-save-order").open = !overflow;
     rigSaveOmit.replaceChildren(rigSaveOmit.options[0]);
     if (overflow) for (const id of supported) rigSaveOmit.add(new Option(title(id), String(id)));
     rigSaveOmit.value = "";
-    const choices = [rigSaveOmit];
-    for (let i = 1; i < supported.length - PRESET_STAGE_LIMIT; i++) {
-      const next = rigSaveOmit.cloneNode(true);
-      next.removeAttribute("id");
-      choices.push(next);
-    }
-    document.getElementById("rig-save-choices").replaceChildren(...choices);
+    rigOmissions.clear();
+    rigRestore.replaceChildren();
   }
   document.getElementById("rig-save-capacity").hidden = !overflow;
-  const choices = document.getElementById("rig-save-choices").children;
-  const omitted = new Set();
-  for (const choice of choices) {
-    if (choice.value && !omitted.has(Number(choice.value))) omitted.add(Number(choice.value));
-    else choice.value = "";
-  }
-  if (overflow) for (const [i, choice] of Array.from(choices).entries()) {
-    choice.setAttribute("aria-label", appLocaleCatalog.get("rig.capture.choose") + " " + (i + 1) + "/" + choices.length);
-    for (const option of choice.options)
-      option.disabled = option.value !== "" && option.value !== choice.value && omitted.has(Number(option.value));
-  }
+  const omitted = rigOmissions;
   const included = supported.filter(id => !omitted.has(id));
+  if (overflow) {
+    const remaining = included.length - PRESET_STAGE_LIMIT;
+    rigSaveOmit.disabled = remaining <= 0;
+    document.getElementById("rig-save-choices").hidden = rigSaveOmit.disabled;
+    rigLeaveOut.disabled = rigSaveOmit.disabled || !rigSaveOmit.value;
+    const progress = document.getElementById("rig-save-remaining");
+    if (progress.dataset.count !== String(included.length)) {
+      progress.dataset.count = String(included.length);
+      setLocalizedStatus(progress, appLocaleCatalog, remaining ? "rig.capture.remaining" : "rig.capture.fits",
+        { count: included.length, limit: PRESET_STAGE_LIMIT, remaining });
+    }
+    for (const option of rigSaveOmit.options)
+      option.disabled = option.value !== "" && omitted.has(Number(option.value));
+  }
   const excluded = candidates.filter(id => !rigPresetIds.has(id) || omitted.has(id)).map(title);
   namSlotStates.forEach((slot, i) => {
     if (slot.desiredEnabled) excluded.push("NAM " + (i + 1));
@@ -17524,6 +17527,7 @@ function updateRigSave() {
   else if (rigSaveStatus.dataset.localeMessageKey === "rig.capture.busy")
     setUnlocalizedStatus(rigSaveStatus, "");
   const overLimit = included.length > PRESET_STAGE_LIMIT;
+  rigSaveAccept.disabled = overLimit;
   if (overLimit && !busy) setLocalizedStatus(rigSaveStatus, appLocaleCatalog,
     "rig.capture.limit", { count: included.length, limit: PRESET_STAGE_LIMIT });
   else if (rigSaveStatus.dataset.localeMessageKey === "rig.capture.limit")
@@ -17543,12 +17547,38 @@ document.getElementById("rig-drive-scene").addEventListener("click", event => {
 rigSave.addEventListener("toggle", () => {
   if (!rigSave.open) {
     offeredFir = null;
-    for (const choice of document.getElementById("rig-save-choices").children) choice.value = "";
+    rigOmissions.clear();
+    rigRestore.replaceChildren();
+    rigSaveOmit.value = "";
+    rigSaveAccept.checked = false;
     rigSaveFir.checked = false;
   }
   updateRigSave();
 });
-document.getElementById("rig-save-choices").addEventListener("change", updateRigSave);
+rigSaveOmit.addEventListener("change", () => {
+  rigLeaveOut.disabled = !rigSaveOmit.value || rigSaveOmit.disabled;
+});
+rigLeaveOut.addEventListener("click", () => {
+  const option = rigSaveOmit.selectedOptions[0];
+  if (!option?.value || option.disabled || rigSaveOmit.disabled) return;
+  const id = Number(option.value);
+  rigOmissions.add(id);
+  const restore = document.createElement("button");
+  restore.type = "button";
+  restore.className = "button";
+  restore.dataset.restore = option.value;
+  setLocalizedStatus(restore, appLocaleCatalog, "rig.capture.restore", { name: option.text });
+  restore.addEventListener("click", () => {
+    rigOmissions.delete(id);
+    restore.remove();
+    updateRigSave();
+    rigSaveOmit.focus();
+  });
+  rigRestore.append(restore);
+  rigSaveOmit.value = "";
+  updateRigSave();
+  (rigSaveOmit.disabled ? restore : rigSaveOmit).focus();
+});
 rigSaveFir.addEventListener("change", updateRigSave);
 rigSaveAccept.addEventListener("change", updateRigSave);
 rigSaveName.addEventListener("input", () => {
@@ -90294,29 +90324,42 @@ async function runCaptureRigReview() {
       const omit = document.getElementById("rig-save-omit");
       if (!omit || !omit.offsetWidth || omit.options.length !== all.length + 1)
         throw new Error("No way to fit the preset without editing the live rig");
+      const add = document.getElementById("rig-save-leave-out");
+      const restore = document.getElementById("rig-save-restore");
+      const remaining = document.getElementById("rig-save-remaining");
+      if (!add || !restore || !remaining || panel.querySelectorAll("#rig-save-capacity select").length !== 1)
+        throw new Error("Missing single picker and reversible omissions");
       const choose = value => {
         omit.value = value;
         omit.dispatchEvent(new Event("change", { bubbles: true }));
+        if (add.disabled) throw new Error("Cannot omit " + value);
+        add.click();
       };
-      const options = [...omit.parentElement.children];
       const skip = [20, 21, ...all.filter(id => ![9, 20, 21, 161].includes(id))]
         .slice(0, all.length - PRESET_STAGE_LIMIT);
-      if (options.length !== skip.length) throw new Error("Incorrect omission count");
       const before = captureRigPreset("Compare", updateRigSave().filter(id => !skip.includes(id)));
-      choose("20");
-      const second = omit.nextElementSibling;
-      if (!save.disabled || !second?.querySelector('option[value="20"]').disabled)
-        throw new Error("Two distinct omissions required");
-      for (const [i, option] of options.entries()) {
-        if (!i) continue;
-        option.value = String(skip[i]);
-        option.dispatchEvent(new Event("change", { bubbles: true }));
+      for (const [i, id] of skip.entries()) {
+        choose(String(id));
+        if (!save.disabled || !omit.querySelector('option[value="' + id + '"]').disabled ||
+            restore.childElementCount !== i + 1 || !add.disabled)
+          throw new Error("Duplicate or unapproved omission");
+        if (i < skip.length - 1 && document.activeElement !== omit) throw new Error("Lost picker focus");
       }
-      if (!save.disabled || check.checked || !document.getElementById("rig-save-excluded")
-        .textContent.includes("Three-band parametric EQ")) throw new Error("Missing copy-only warning");
+      const order = document.getElementById("rig-save-order");
+      if (order.open || omit.offsetWidth) throw new Error("Full board still showing picker or full order");
+      order.querySelector("summary").click();
+      if (!order.open || !document.getElementById("rig-save-included").offsetWidth)
+        throw new Error("Signal order unavailable");
+      order.querySelector("summary").click();
+      if (!omit.disabled || remaining.dataset.localeMessageKey !== "rig.capture.fits" ||
+          !restore.contains(document.activeElement) || check.checked ||
+          !document.getElementById("rig-save-excluded").textContent.includes("Three-band parametric EQ"))
+        throw new Error("Missing copy-only warning or recovery focus");
       check.click();
-      choose("9");
-      if (check.checked || !save.disabled) throw new Error("Stale consent after changing omission");
+      restore.querySelector('[data-restore="20"]').click();
+      if (check.checked || !check.disabled || !save.disabled || omit.disabled || document.activeElement !== omit ||
+          remaining.dataset.localeMessageKey !== "rig.capture.remaining")
+        throw new Error("Restore retained approval or lost focus");
       choose("20");
       check.click();
       name.value = "Full board";
@@ -90342,7 +90385,7 @@ async function runCaptureRigReview() {
       if (omit.value || check.checked || !save.disabled || !all.every(id => enabledEffects()[id]))
         throw new Error("Live rig changed or omission survived closing the panel");
       for (const id of skip.slice(0, -1)) toggle(id);
-      if (omit.nextElementSibling || !omit.offsetWidth || omit.value) throw new Error("Expected one omission");
+      if (restore.childElementCount || !omit.offsetWidth || omit.value) throw new Error("Expected one omission");
       choose(String(skip.at(-1)));
       if (updateRigSave().length !== PRESET_STAGE_LIMIT || !save.disabled) throw new Error("Missing consent");
       toggle(skip.at(-1));
@@ -90353,9 +90396,16 @@ async function runCaptureRigReview() {
       for (const id of Object.values(BROWSER_PRESET_EFFECT_INDEX)) if (!enabledEffects()[id]) toggle(id);
       const omit = document.getElementById("rig-save-omit");
       const ids = Object.values(BROWSER_PRESET_EFFECT_INDEX).filter(id => id !== 161);
-      [...omit.parentElement.children].forEach((choice, i) => { choice.value = String(ids[i]); });
-      omit.dispatchEvent(new Event("change", { bubbles: true }));
-      if (!save.disabled || panel.scrollWidth > panel.clientWidth + 1 || omit.offsetHeight < 44)
+      for (const id of ids.slice(0, ids.length + 1 - PRESET_STAGE_LIMIT)) {
+        omit.value = String(id);
+        omit.dispatchEvent(new Event("change", { bubbles: true }));
+        document.getElementById("rig-save-leave-out").click();
+      }
+      if (new URLSearchParams(location.search).has("restore"))
+        document.querySelector("#rig-save-restore button").click();
+      if (!save.disabled || panel.scrollWidth > panel.clientWidth + 1 ||
+          [...document.querySelectorAll("#rig-save-capacity button, #rig-save-omit")]
+            .some(control => control.offsetWidth && control.offsetHeight < 44))
         throw new Error("Full rig layout or approval failed");
     } else if (new URLSearchParams(location.search).has("invalid")) {
       name.value = " ";

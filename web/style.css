@@ -391,8 +391,18 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 #rig-save summary { padding: 14px 0; color: #86e4cb; cursor: pointer; font-weight: 700; }
 #rig-save p { margin: 0 0 12px; line-height: 1.45; overflow-wrap: anywhere; }
 #rig-save-warning { color: #ffcd88; }
-#rig-save-capacity:not([hidden]), #rig-save-choices { display: flex; flex-direction: column; gap: 8px; }
+#rig-save-choices:not([hidden]), #rig-save-restore { display: flex; flex-wrap: wrap; gap: 8px; }
+#rig-save-order summary { min-height: 44px; }
+#rig-save-restore:empty { display: none; }
+#rig-save-capacity button {
+  height: auto; min-height: 44px; max-width: 100%; white-space: normal;
+  overflow-wrap: anywhere; padding: 6px 10px; scroll-margin-top: 68px;
+}
+#rig-save-remaining { color: #91efdb; }
+#rig-save-choices select { flex: 1 1 210px; }
+#rig-save-choices button { flex: 1 0 auto; }
 #rig-save-capacity:not([hidden]) {
+  display: flex; flex-direction: column; gap: 8px;
   scroll-margin-top: 68px;
   margin-bottom: 12px; padding: 12px;
   background: #20313c; border-radius: 8px; line-height: 1.4;

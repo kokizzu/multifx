@@ -343,14 +343,19 @@
           <p class="hint" data-locale-key="rig.capture.help">Saves supported blocks, including bypassed ones, and output DSP. Host controls, NAM, delay sync, scenes and assignments stay out. Your loaded copy stays open.</p>
           <div id="rig-save-capacity" role="group" aria-labelledby="rig-save-copy-note" hidden>
             <span id="rig-save-copy-note" data-locale-key="rig.capture.omit">Choose what to leave out of this copy. Your live rig stays unchanged.</span>
+            <strong id="rig-save-remaining" role="status"></strong>
             <div id="rig-save-choices">
-              <select id="rig-save-omit">
+              <select id="rig-save-omit" aria-labelledby="rig-save-copy-note" aria-describedby="rig-save-remaining">
                 <option value="" data-locale-key="rig.capture.choose">Choose a block</option>
               </select>
+              <button type="button" id="rig-save-leave-out" class="button" data-locale-key="rig.capture.leaveOut" disabled>Leave out</button>
             </div>
+            <div id="rig-save-restore"></div>
           </div>
-          <strong data-locale-key="rig.capture.included">Included in signal order</strong>
-          <p id="rig-save-included"></p>
+          <details id="rig-save-order" open>
+            <summary data-locale-key="rig.capture.included">Included in signal order</summary>
+            <p id="rig-save-included"></p>
+          </details>
           <a id="rig-drive-scene" href="#scene-editor" data-locale-key="scenes.driveLink" hidden>Keep these drive settings in a local scene</a>
           <label hidden><input type="checkbox" id="rig-save-fir"> <span id="rig-save-fir-label"></span></label>
           <div id="rig-save-warning" hidden>
