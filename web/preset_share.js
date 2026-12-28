@@ -578,6 +578,7 @@ function validatePresetShape(preset) {
          !validPickBurstVersion &&
          !(stage.effect_id === "delay" && stage.effect_version === 2) &&
          stage.effect_version !== expectedEffectVersion) ||
+        (effectIndex === 4 && index !== 0) ||
         (extraStageSeen && effectIndex < 96)) {
       throw new Error("Preset stages contain an unsupported, invalid, duplicate, or out-of-order effect.");
     }

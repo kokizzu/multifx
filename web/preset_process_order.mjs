@@ -1,4 +1,5 @@
 export const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
+  "noise-gate": 4,
   "mono-guitar-synth": 52,
   "am-ring-mod": 83,
   "pedal-compressor": 5,
@@ -47,6 +48,7 @@ export const NUMERIC_KEYS = Object.freeze({
   "am-ring-mod": "amRingMod",
   "mice-distortion": "miceDistortion",
   "treble-booster": "trebleBooster",
+  "noise-gate": "noiseGate",
   "pedal-compressor": "pedalCompressor",
   "optical-compressor": "opticalCompressor",
   "fet-compressor": "fetCompressor",
@@ -60,6 +62,15 @@ export const NUMERIC_KEYS = Object.freeze({
 
 // Insertion order is the control and WASM setter order.
 export const NUMERIC_SCHEMAS = Object.freeze({
+  "noise-gate": {
+    threshold_db: { ...numeric(-100, 0, -60), step: 1 },
+    attenuation_db: { ...numeric(-96, 0, -72), step: 1 },
+    hysteresis_db: { ...numeric(0, 24, 3), step: 0.5 },
+    attack_ms: { ...numeric(0, 200, 2), step: 1 },
+    hold_ms: { ...numeric(0, 1000, 20), step: 5 },
+    release_ms: { ...numeric(0, 1000, 80), step: 5 },
+    external_right: { ...numeric(0, 1, 0), step: 1 },
+  },
   "pedal-compressor": {
     sensitivity: { ...numeric(0, 1, 0.45), step: 0.01 },
     sustain: { ...numeric(0, 1, 0.45), step: 0.01 },
@@ -203,7 +214,7 @@ export function validNumericStage(id, values) {
   if (!Object.hasOwn(NUMERIC_SCHEMAS, id) || !values ||
       typeof values !== "object" || Array.isArray(values)) return false;
   const schema = NUMERIC_SCHEMAS[id];
-  if (["phaser", "tremolo", "pedal-compressor", "optical-compressor", "fet-compressor"].includes(id)) {
+  if (["phaser", "tremolo", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor"].includes(id)) {
     for (const [key, spec] of Object.entries(schema)) {
       if (!Number.isFinite(values[key])) return false;
       const ticks = (values[key] - spec.minimum) / spec.step;
@@ -274,7 +285,7 @@ export function buildPresetProcessOrder(
     }
     seen.add(index);
     if (index < pipelineCount) {
-      if (extraStageSeen) return null;
+      if (extraStageSeen || (index === 4 && pipelineStages.length > 0)) return null;
       pipelineStages.push(index);
     } else {
       extraStageSeen = true;

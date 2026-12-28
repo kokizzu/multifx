@@ -13227,7 +13227,7 @@ function parseBrowserPresetDocument(documentText) {
         ? stage.effect_version === 1 && documentValue.schema_version >= 12
         : stage.effect_version === 1;
     const processingPassInvalid = !isNamStage &&
-      (namStageSeen || (effectIndex < 96 && extraStageSeen));
+      (namStageSeen || (effectIndex === 4 && stagesById.size > 0) || (effectIndex < 96 && extraStageSeen));
     if (!supportedStageVersion ||
         (isNamStage && stage.effect_version === 2 &&
          documentValue.schema_version < 10) ||
@@ -13684,7 +13684,7 @@ function browserPresetEditableSnapshot(includeLiveControllers = false) {
         : key === "drive" ? [DEFAULT_PARAMETERS.drive] : DEFAULT_PARAMETERS[key];
       const settings = Object.fromEntries(Object.keys(NUMERIC_SCHEMAS[id]).map((k, i) => [k, values[i]]));
       if (id === "tremolo") settings.division_index = TREMOLO_BEATS.indexOf(values[5]);
-      if (id === "pedal-compressor" || id === "optical-compressor" || id === "fet-compressor")
+      if (id === "noise-gate" || id === "pedal-compressor" || id === "optical-compressor" || id === "fet-compressor")
         settings.external_right = DEFAULT_PARAMETERS[key + "SidechainSource"];
       return [id, settings];
     })),
@@ -14214,7 +14214,7 @@ function renderBrowserPresetStages(documentValue) {
 function browserPresetStagePass(stage) {
   if (!stage || stage.effect_id === BROWSER_PRESET_NAM_EFFECT_ID) return null;
   const effectIndex = BROWSER_PRESET_EFFECT_INDEX[stage.effect_id];
-  if (!Number.isSafeInteger(effectIndex)) return null;
+  if (effectIndex === 4 || !Number.isSafeInteger(effectIndex)) return null;
   return effectIndex < 96 ? "pipeline" : "extra";
 }
 
@@ -14805,6 +14805,16 @@ function commitBrowserPresetState(state) {
     });
     update(false);
   }
+  if (numeric.noiseGate) {
+    noiseGateRanges.forEach((input, i) => {
+      input.value = String(numeric.noiseGate[i]);
+      const field = activeRigExactValueControls.get(input);
+      if (field) syncActiveRigExactValueEditor(input, field);
+    });
+    noiseGateSidechainSourceControl.value = String(numeric.noiseGate[6]);
+    updateNoiseGate(false);
+    updateNoiseGateSidechainSource(false);
+  }
   if (numeric.pedalCompressor) {
     pedalCompRanges.forEach((input, i) => {
       input.value = String(numeric.pedalCompressor[i] * (i === 3 ? 1 : 100));
@@ -14988,9 +14998,9 @@ async function applyBrowserPresetSelection() {
       : "Preset not applied.");
     return null;
   }
-  if (preparedChannels !== 2 && ["pedal-compressor", "optical-compressor", "fet-compressor"].some(
+  if (preparedChannels !== 2 && ["noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor"].some(
     id => state.stageParameters[id]?.external_right === 1)) {
-    setBrowserPresetStatus("Load stereo audio before applying a compressor with External right detection.");
+    setBrowserPresetStatus("Load stereo audio before applying a gate or compressor with External right detection.");
     return null;
   }
   for (let slotIndex = 0; slotIndex < state.namSlots.length; slotIndex += 1) {
@@ -25234,7 +25244,7 @@ for (const control of [volumePosition, volumeMinimum, volumeMaximum, volumeTaper
   control.addEventListener("change", updateVolumePedal);
 }
 
-function updateNoiseGate() {
+function updateNoiseGate(post = true) {
   const values = [
     Number(noiseGateThreshold.value),
     Number(noiseGateAttenuation.value),
@@ -25250,7 +25260,7 @@ function updateNoiseGate() {
   noiseGateAttackValue.value = `${noiseGateAttack.value} ms`;
   noiseGateHoldValue.value = `${noiseGateHold.value} ms`;
   noiseGateReleaseValue.value = `${noiseGateRelease.value} ms`;
-  if (workletNode) workletNode.port.postMessage({ type: "noise-gate", value: values });
+  if (post && workletNode) workletNode.port.postMessage({ type: "noise-gate", value: values });
 }
 
 function updatePrePedalPitch(requestId = null) {
@@ -25285,14 +25295,14 @@ for (const control of noiseGateRanges) {
   control.addEventListener("change", updateNoiseGate);
 }
 
-function updateNoiseGateSidechainSource() {
+function updateNoiseGateSidechainSource(post = true) {
   const source = Number(noiseGateSidechainSourceControl.value);
   const externalOption = noiseGateSidechainSourceControl.querySelector('option[value="1"]');
   if (externalOption) externalOption.disabled = preparedChannels !== 2;
   const selectedSource = source === 1 && preparedChannels === 2 ? 1 : 0;
   noiseGateSidechainSourceControl.value = String(selectedSource);
   DEFAULT_PARAMETERS.noiseGateSidechainSource = selectedSource;
-  if (workletNode) {
+  if (post && workletNode) {
     workletNode.port.postMessage({
       type: "noise-gate-sidechain-source",
       value: selectedSource,
@@ -95909,7 +95919,7 @@ async function runAutoSwellRigReview() {
   }
 }
 
-function startCompressorReview(checkbox) {
+function startDynamicsReview(checkbox) {
   return startIsolatedRigReview(checkbox, audio => {
     // The DI is dual mono. Attenuate the left program in the test buffer
     // so the right detector is distinguishable from the program.
@@ -95918,13 +95928,13 @@ function startCompressorReview(checkbox) {
   });
 }
 
-async function checkCompressorRecall(review, id, detector, ranges, fields) {
+async function checkDynamicsRecall(review, id, detector, ranges, fields) {
   const { counts, samples, source, node, dry, inputCounts } = review;
   const values = () => fields.map(field => field.value).join();
   const expected = values();
   rigSave.open = true;
   const ids = updateRigSave();
-  if (ids.join() !== String(id)) throw new Error("Compressor missing from Save rig");
+  if (ids.join() !== String(id)) throw new Error("Dynamics missing from Save rig");
   const internal = captureRigPreset("Block input", ids);
   detector.value = "1";
   detector.dispatchEvent(new Event("change", { bubbles: true }));
@@ -95949,7 +95959,7 @@ async function checkCompressorRecall(review, id, detector, ranges, fields) {
     const start = result?.captureSampleCount;
     if (!result?.accepted || !Number.isInteger(start) || start < 2048 || start % 256 ||
         values() !== expected || detector.value !== (keyed ? "1" : "0"))
-      throw new Error("Compressor recall lost controls");
+      throw new Error("Dynamics recall lost controls");
     await waitForCapture(counts, start + 8192);
     await waitForCapture(inputCounts, start + 8192);
     let difference = 0, inputDifference = 0;
@@ -95961,7 +95971,7 @@ async function checkCompressorRecall(review, id, detector, ranges, fields) {
         inputDifference += Math.abs(dry[i] - dry[i + 1]);
         difference += Math.abs(samples[i] - samples[i + 1]);
       }
-      if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Compressor recall gap");
+      if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Dynamics recall gap");
     }
     if (activeSource !== source || workletNode !== node || !(inputDifference > 0.001) ||
         (keyed ? difference > 1e-5 : difference < 0.001))
@@ -95988,7 +95998,7 @@ async function runCompressorRigReview(fet) {
     const values = () => fields.map(field => field.value).join();
     if (values() !== defaults || detector.value !== "0" ||
         !detector.options[1].disabled) throw new Error("Compressor defaults changed.");
-    const review = await startCompressorReview(checkbox);
+    const review = await startDynamicsReview(checkbox);
     const { live, counts, samples, source, node } = review;
     if (live && detector.options[1].disabled) throw new Error("Stereo detector unavailable.");
     ranges[0].value = "-29.5";
@@ -96021,7 +96031,7 @@ async function runCompressorRigReview(fet) {
         for (let j = i; j < i + 256; j++) energy += samples[j] ** 2;
         if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Invalid Compressor block.");
       }
-      await checkCompressorRecall(review, id, detector, ranges, fields);
+      await checkDynamicsRecall(review, id, detector, ranges, fields);
       stopButton.click();
       activeRigEffects.querySelector(`[data-bypass-effect="${id}"]`).click();
       if (fields.some(field => !field.hidden)) throw new Error("Bypass left fields visible.");
@@ -96148,7 +96158,7 @@ async function runPedalCompressorReview() {
     const detector = pedalCompressorSidechainSourceControl;
     if (ranges.map(range => range.value).join() !== "45,45,25,0" ||
         detector.value !== "0" || !detector.options[1].disabled) throw new Error("Unexpected defaults.");
-    const review = await startCompressorReview(checkbox);
+    const review = await startDynamicsReview(checkbox);
     const { live, counts, samples, source, node } = review;
     if (live && detector.options[1].disabled) throw new Error("Stereo detector unavailable.");
     const applied = live ? waitForWorkletState("pedal-compressor-applied", -2.5) : null;
@@ -96183,7 +96193,7 @@ async function runPedalCompressorReview() {
         for (let j = i; j < i + 256; j++) energy += samples[j] ** 2;
         if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Invalid compressor block.");
       }
-      await checkCompressorRecall(review, 5, detector, ranges, fields);
+      await checkDynamicsRecall(review, 5, detector, ranges, fields);
       if (DEFAULT_PARAMETERS.pedalCompressor.join() !== expected) throw new Error("Recall lost normalized tuple.");
       stopButton.click();
       activeRigEffects.querySelector('[data-bypass-effect="5"]').click();
@@ -96214,20 +96224,9 @@ async function runRigGateReview() {
     const detector = noiseGateSidechainSourceControl;
     if (inputs.map(input => input.value).join() !== "-60,-72,3,2,20,80" ||
         detector.value !== "0" || !detector.options[1].disabled) throw new Error("Unexpected gate defaults.");
-    const live = new URLSearchParams(location.search).has("review");
-    const captureControl = new SharedArrayBuffer(8);
-    const counts = new Int32Array(captureControl);
-    const captureBuffer = new SharedArrayBuffer(48000 * 2 * 4 * 4);
-    if (live) {
-      const response = await fetch("/testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav");
-      if (!response.ok) throw new Error("Missing stereo DI.");
-      await loadFile(new File([await response.arrayBuffer()], "gate.wav"), { captureBuffer, captureControl });
-      await startPlayback({ beforeSourceScheduled: () => waitForBrowserSmokeCaptureReset(counts) });
-      await waitForCapture(counts, 48000);
-      if (detector.options[1].disabled) throw new Error("Stereo detector unavailable.");
-    }
-    const source = activeSource;
-    const node = workletNode;
+    const review = await startDynamicsReview(checkbox);
+    const { live, counts, samples, source, node } = review;
+    if (live && detector.options[1].disabled) throw new Error("Stereo detector unavailable.");
     const offset = Atomics.load(counts, 0);
     noiseGateThreshold.value = "-74";
     noiseGateThreshold.dispatchEvent(new Event("input", { bubbles: true }));
@@ -96249,7 +96248,6 @@ async function runRigGateReview() {
     if (live) {
       await waitForCapture(counts, offset + 2048);
       if (!source || activeSource !== source || workletNode !== node) throw new Error("Playback restarted.");
-      const samples = new Float32Array(captureBuffer);
       for (let i = offset - 2048; i < offset + 2048; i += 256) {
         let energy = 0;
         for (let j = i; j < i + 256; j++) energy += samples[j] ** 2;
@@ -96260,6 +96258,9 @@ async function runRigGateReview() {
         detector.dispatchEvent(new Event("change", { bubbles: true }));
         if (DEFAULT_PARAMETERS.noiseGateSidechainSource !== Number(value)) throw new Error("Detector mismatch.");
       }
+      await checkDynamicsRecall(review, 4, detector, inputs, fields);
+      if (DEFAULT_PARAMETERS.noiseGate.join() !== "-68,-96,4.5,5,40,120")
+        throw new Error("Recall lost gate settings.");
       stopButton.click();
       activeRigEffects.querySelector('[data-bypass-effect="4"]').click();
       if (fields.some(field => !field.hidden)) throw new Error("Bypass left fields visible.");

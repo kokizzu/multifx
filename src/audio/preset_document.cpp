@@ -1236,7 +1236,7 @@ bool is_numeric_stage(std::string_view id) {
     return id == "transparent-overdrive" || id == "mid-focused-overdrive" ||
            id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive" ||
            id == "three-band-parametric-eq" || id == "am-ring-mod" ||
-           id == "pedal-compressor" || id == "optical-compressor" || id == "fet-compressor" ||
+           id == "noise-gate" || id == "pedal-compressor" || id == "optical-compressor" || id == "fet-compressor" ||
            id == "tremolo" || id == "phaser" || id == "flanger" || id == "chorus" || id == "vibrato" ||
            id == "mice-distortion" || id == "treble-booster";
 }
@@ -1264,6 +1264,14 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
         }
         return false;
     };
+    if (id == "noise-gate") {
+        if (count != 7U || !control("threshold_db", -100, 0, 1) ||
+            !control("attenuation_db", -96, 0, 1) || !control("hysteresis_db", 0, 24, 0.5) ||
+            !control("attack_ms", 0, 200, 1) || !control("hold_ms", 0, 1000, 5) ||
+            !control("release_ms", 0, 1000, 5) || !control("external_right", 0, 1, 1))
+            return fail(error, "invalid Noise Gate settings");
+        return true;
+    }
     if (id == "pedal-compressor") {
         if (count != 5U || !control("sensitivity", 0, 1, 0.01) ||
             !control("sustain", 0, 1, 0.01) || !control("attack", 0, 1, 0.01) ||

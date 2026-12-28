@@ -339,7 +339,7 @@ void check_external_right(Stage block, Compressor reference) {
     require(mono.configure(48000, 1, 128, error) && !mono.load_initial(preset, {}, error),
             "Reject mono external detector");
     require(stereo.configure(48000, 2, 128, error) && stereo.load_initial(preset, {}, error),
-            "Build external right compressor");
+            "Build external right detector");
     std::array<float, 256> input{}, output{}, expected{};
     std::array<float, 128> key{};
     for (int n = 0; n < 32; ++n) {
@@ -357,10 +357,19 @@ void check_external_right(Stage block, Compressor reference) {
         for (std::size_t i = 0; i < output.size(); ++i)
             require(std::abs(output[i] - expected[i]) < 1e-6F, "Key leaked or wrong detector");
     }
-    require(output.back() < 0.009F, "Key compresses quiet left input");
+    if (block.effect_id == "noise-gate")
+        require(output.back() > 0.009F, "Key opens gate on quiet left input");
+    else
+        require(output.back() < 0.009F, "Key compresses quiet left input");
 }
 
 void test_drive_presets() {
+    const auto gate = stage("stage.drive", "noise-gate", false, {
+        number("threshold_db", -60), number("attenuation_db", -96), number("hysteresis_db", 4.5),
+        number("attack_ms", 0), number("hold_ms", 40), number("release_ms", 0), number("external_right", 0)});
+    check_drive_preset(gate, number("threshold_db", 0),
+        tabletfx::NoiseGate(48000, {0, -96, 4.5F, 0, 40, 0}));
+    check_external_right(gate, tabletfx::NoiseGate(48000, {-60, -96, 4.5F, 0, 40, 0}));
     const auto pedal = stage("stage.drive", "pedal-compressor", false, {
         number("sensitivity", 0.42), number("sustain", 0.6), number("attack", 0.35),
         number("level_db", 0), number("external_right", 0)});

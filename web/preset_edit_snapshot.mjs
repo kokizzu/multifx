@@ -268,6 +268,7 @@ export function moveBrowserPresetStage(documentValue, stageId, targetIndex, effe
   const processingPass = (candidate) => {
     if (candidate?.effect_id === "nam-amp") return "nam";
     if (!Number.isInteger(effectOrder[candidate?.effect_id])) return null;
+    if (candidate.effect_id === "noise-gate") return "gate";
     return effectOrder[candidate.effect_id] < 96 ? "pipeline" : "extra";
   };
   const sourceIndex = documentValue.stages.indexOf(stage);

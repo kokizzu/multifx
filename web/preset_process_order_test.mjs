@@ -6,6 +6,18 @@ import {
   canApplyPresetProcessOrder,
 } from "./preset_process_order.mjs";
 
+test("noise gate preserves its pitch tap and exact detector settings", () => {
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX["noise-gate"], 4);
+  const gate = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS["noise-gate"])
+    .map(([key, spec]) => [key, spec.defaultValue]));
+  assert.deepEqual(Object.values(gate), [-60, -72, 3, 2, 20, 80, 0]);
+  assert.ok(validNumericStage("noise-gate", { ...gate, hysteresis_db: 4.5, external_right: 1 }));
+  for (const edit of [{ external_right: 0.5 }, { hold_ms: 38 }, { release_ms: 121 }, { threshold_db: -101 }])
+    assert.ok(!validNumericStage("noise-gate", { ...gate, ...edit }));
+  assert.equal(buildPresetProcessOrder([5, 4]), null);
+  assert.equal(buildPresetProcessOrder([4, 5]).pipelineOrder[4], 4);
+});
+
 test("presets fit eighteen stages and reject out-of-range numeric controls", () => {
   const effects = Object.values(BROWSER_PRESET_EFFECT_INDEX);
   assert.equal(BROWSER_PRESET_EFFECT_INDEX["three-band-parametric-eq"], 20);

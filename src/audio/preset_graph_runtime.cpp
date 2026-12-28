@@ -177,20 +177,20 @@ constexpr std::size_t kMaximumPresetIdentifierBytes = 64U;
 // Only the stages selecting External right should see the detector. Other
 // dynamics in the same chain still listen to their own program input.
 template<class Compressor>
-class KeyedCompressor final : public Effect {
+class KeyedDynamics final : public Effect {
 public:
     template<class Parameters>
-    KeyedCompressor(float rate, Parameters settings, const float* key)
-        : compressor_(rate, settings), key_(key) {}
-    std::string_view id() const noexcept override { return compressor_.id(); }
+    KeyedDynamics(float rate, Parameters settings, const float* key)
+        : processor_(rate, settings), key_(key) {}
+    std::string_view id() const noexcept override { return processor_.id(); }
     std::size_t memory_bytes() const noexcept override { return sizeof(*this); }
-    float gain_reduction_db() const noexcept override { return compressor_.gain_reduction_db(); }
-    void reset() noexcept override { compressor_.reset(); }
+    float gain_reduction_db() const noexcept override { return processor_.gain_reduction_db(); }
+    void reset() noexcept override { processor_.reset(); }
     void process(std::span<float> audio, std::uint16_t channels) noexcept override {
-        compressor_.process_with_detector(audio, channels, {key_, audio.size() / channels}, 1U);
+        processor_.process_with_detector(audio, channels, {key_, audio.size() / channels}, 1U);
     }
 private:
-    Compressor compressor_;
+    Compressor processor_;
     const float* key_;
 };
 
@@ -1184,19 +1184,20 @@ struct PresetGraphRuntime::Impl final {
                                      0.0, 1.0, parameters.mix, error)) return nullptr;
                 effect = std::make_unique<tabletfx::RoundFuzz>(
                     sample_rate_hz, parameters);
-            } else if (stage.effect_id == "pedal-compressor" || stage.effect_id == "optical-compressor" ||
+            } else if (stage.effect_id == "noise-gate" ||
+                       stage.effect_id == "pedal-compressor" || stage.effect_id == "optical-compressor" ||
                        stage.effect_id == "fet-compressor") {
                 float external;
                 if (!parameter_value(stage, "external_right", 0, 0, 1, external, error)) return nullptr;
                 const bool keyed = external != 0 && stage.enabled;
                 if (keyed && channels != 2) {
-                    error = "External right compressor detection requires stereo";
+                    error = "External right detection requires stereo";
                     return nullptr;
                 }
                 if (keyed && graph->right_key.empty()) graph->right_key.resize(max_block_frames);
                 const auto install = [&]<class Compressor>(auto p) {
                     if (keyed)
-                        effect = std::make_unique<KeyedCompressor<Compressor>>(sample_rate_hz, p, graph->right_key.data());
+                        effect = std::make_unique<KeyedDynamics<Compressor>>(sample_rate_hz, p, graph->right_key.data());
                     else
                         effect = std::make_unique<Compressor>(sample_rate_hz, p);
                 };
@@ -1211,7 +1212,17 @@ struct PresetGraphRuntime::Impl final {
                     install.operator()<Compressor>(p);
                     return true;
                 };
-                if (stage.effect_id == "pedal-compressor") {
+                if (stage.effect_id == "noise-gate") {
+                    NoiseGateParameters p;
+                    if (!parameter_value(stage, "threshold_db", -60, -100, 0, p.threshold_db, error) ||
+                        !parameter_value(stage, "attenuation_db", -72, -96, 0, p.attenuation_db, error) ||
+                        !parameter_value(stage, "hysteresis_db", 3, 0, 24, p.hysteresis_db, error) ||
+                        !parameter_value(stage, "attack_ms", 2, 0, 200, p.attack_ms, error) ||
+                        !parameter_value(stage, "hold_ms", 20, 0, 1000, p.hold_ms, error) ||
+                        !parameter_value(stage, "release_ms", 80, 0, 1000, p.release_ms, error))
+                        return nullptr;
+                    install.operator()<NoiseGate>(p);
+                } else if (stage.effect_id == "pedal-compressor") {
                     PedalCompressorParameters p;
                     if (!parameter_value(stage, "sensitivity", 0.45, 0, 1, p.sensitivity, error) ||
                         !parameter_value(stage, "sustain", 0.45, 0, 1, p.sustain, error) ||

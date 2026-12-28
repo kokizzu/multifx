@@ -19884,6 +19884,7 @@
       "preset_tremolo": "UI-14d37 verified Tremolo v1 bypass and re-engagement, native scenes and Linux sharing. 27 types in 18 slots. Continue extending coverage.",
       "preset_optical_fet": "UI-14d38 verified Optical and FET presets, detector source changes and Linux sharing. 29 types in 18 slots. Continue extending coverage.",
       "preset_pedal_compressor": "UI-14d39 verified Pedal Compressor presets, detector recall and 18-stage Linux sharing. 30 types in 18 slots. Continue extending coverage.",
+      "preset_noise_gate": "UI-14d40 verified gate-first portable order, stereo detector recall, separate Linux share fixture and native scenes. 31 types in 18 slots. Continue extending coverage.",
       "preset_omission_review": "UI-14d31 verified 21 to 18 copy, reversible choices, remaining count, consent reset and focus in browser. Screen reader speech and physical devices remain unverified.",
       "catalog_preset_filter": "UI-14b verified preset-only discovery using the Save rig map, category and name filtering, jump and reset. 21 of 168 types at review. Parameter panels below the list remain separate. More preset support needed.",
       "standalone_controls": "UI-14f9 supersedes the visible panel issue in UI-14b. All 168 blocks opened inline without expanding standalone controls. Tuner and pitch have separate access and collapsed warnings. Physical touch and screen reader verification remain open.",

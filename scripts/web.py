@@ -2495,6 +2495,13 @@ def scene_share_browser_test() -> None:
 
 
 def check_linux_share(chrome: str, directory: Path, url: str) -> None:
+    # Each import needs a fresh Chrome profile and DevToolsActivePort.
+    for mode in ("export", "export-dynamics"):
+        check_share_fixture(chrome, directory / mode, url, mode)
+
+
+def check_share_fixture(chrome: str, directory: Path, url: str, mode: str) -> None:
+    directory.mkdir()
     def browser(mode: str, fragment: str = "") -> dict:
         result, _ = run_chrome_page(chrome, directory / mode, url + "?" + mode + fragment,
                                     directory / (mode + ".log"), timeout_seconds=20)
@@ -2502,11 +2509,12 @@ def check_linux_share(chrome: str, directory: Path, url: str) -> None:
             raise RuntimeError(result.get("text"))
         return json.loads(result["text"])
 
+
     host = ROOT / "build/linux-jack-host/tabletfx_linux_jack_host"
     source = directory / "browser.json"
     preset = directory / "native.preset.json"
     returned = directory / "returned.json"
-    original = browser("export")
+    original = browser(mode)
     source.write_text(json.dumps(original), encoding="utf-8")
     subprocess.run([host, "--preset-share-import", source, preset], check=True)
     subprocess.run([host, "--preset-share-export", preset, returned], check=True)
@@ -2520,6 +2528,9 @@ def check_linux_share(chrome: str, directory: Path, url: str) -> None:
             controls[key] = struct.unpack("f", struct.pack("f", controls[key]))[0]
     if restored != expected:
         raise AssertionError("Browser/native round trip changed the instrument rig")
+    if mode == "export-dynamics":
+        print("Browser → Linux → browser passed: Noise Gate, boost and external detector scene")
+        return
     print("Browser → Linux → browser passed: organ, tilt, delay, parametric EQ, AM Ring Mod, Vibrato, Chorus, Flanger, Phaser, Tremolo, Pedal, Optical and FET compressors, Treble Booster, Mice Distortion, pick burst, cabinet FIR, bass softener and scene")
 
 

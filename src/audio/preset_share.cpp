@@ -22,7 +22,8 @@ using Json = nlohmann::json;
 constexpr std::size_t kMaxShareBytes = 1024U * 1024U;
 constexpr std::size_t kMaxJsonDepth = 32U;
 // Browser stages can move freely inside each DSP pass, never across passes.
-constexpr std::array<std::string_view, 23U> kPipelineEffects{
+constexpr std::array<std::string_view, 24U> kPipelineEffects{
+    "noise-gate",
     "pedal-compressor",
     "compressor", "envelope-wah", "clean-boost", "transparent-overdrive",
     "mid-focused-overdrive", "high-gain-distortion", "round-fuzz", "soft-drive",
@@ -275,6 +276,8 @@ bool validate_share_document(const preset::PresetDocument& document,
     bool extra_seen = false;
     for (const auto& stage : document.stages) {
         const auto& id = stage.effect_id;
+        if (id == "noise-gate" && !effect_ids.empty())
+            return fail(error, "noise gate must precede downstream effects");
         if (std::find(kExtraEffects.begin(), kExtraEffects.end(), id) != kExtraEffects.end()) {
             extra_seen = true;
         } else if (std::find(kPipelineEffects.begin(), kPipelineEffects.end(), id) == kPipelineEffects.end()) {

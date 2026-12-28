@@ -4165,6 +4165,17 @@ browser/native comparisons; and `make windows-cross-build` compiled all 87
 MinGW targets. Listening and physical device checks remain manual. No Line 6 or
 Z.Vex algorithm, settings, or sound parity is claimed.
 
+## Noise Gate preset recall
+
+Chrome replayed stereo DI with the left channel attenuated. Gate settings
+recalled at −68 dB threshold, −96 dB attenuation, 4.5 dB hysteresis and
+5/40/120 ms attack/hold/release. Block input → External right → Block input
+kept the same source and worklet. All 40 stereo blocks around each recall
+had finite nonzero energy. Only External right produced matching channels.
+Native processing matched the independent gate instance with no callback
+allocations. The earlier isolated Linux p95 of 0.0390% and 64-byte gate size
+exclude routing and handoff. This test does not measure hardware latency.
+
 ## Pedal compressor preset recall
 
 The live stereo DI test changed 45/45/25% and 0 dB to 42/60/35% and −2.5 dB.

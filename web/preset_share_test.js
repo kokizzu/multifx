@@ -427,6 +427,21 @@ threeBandFirScene.parameters.push({
   id: "custom_cabinet_ir_enabled", type: "boolean", value: true,
 });
 
+function dynamicsRig() {
+  const rig = clone(presetV12);
+  const gate = {
+    id: "stage.gate", effect_id: "noise-gate", effect_version: 1, enabled: true,
+    parameters: Object.entries({
+      threshold_db: -68, attenuation_db: -96, hysteresis_db: 4.5, attack_ms: 5,
+      hold_ms: 40, release_ms: 120, external_right: 0,
+    }).map(([id, value]) => ({ id, type: "number", value })),
+  };
+  rig.stages = [gate, clone(presetV3.stages[0])];
+  rig.scenes[0].overrides = [{ stage_id: gate.id, enabled: true,
+    parameters: [{ id: "external_right", type: "number", value: 1 }] }];
+  return rig;
+}
+
 function instrumentShare() {
   const synth = clone(monoGuitarSynthStage);
   synth.effect_version = 2;
@@ -541,10 +556,12 @@ function instrumentShare() {
 
 async function run() {
   const mode = location.search;
-  if (mode === "?export" || mode === "?import") {
+  if (mode === "?export" || mode === "?export-dynamics" || mode === "?import") {
     try {
-      const text = mode === "?export" ? instrumentShare() : decodeURIComponent(location.hash.slice(1));
-      result.textContent = mode === "?export" ? text : JSON.stringify(parsePortablePresetShare(text));
+      const text = mode === "?export" ? instrumentShare()
+        : mode === "?export-dynamics" ? buildPortablePresetShare(dynamicsRig()).text
+        : decodeURIComponent(location.hash.slice(1));
+      result.textContent = mode === "?import" ? JSON.stringify(parsePortablePresetShare(text)) : text;
       result.dataset.status = "passed";
     } catch (error) {
       result.textContent = error.message;
@@ -553,6 +570,14 @@ async function run() {
     return;
   }
   try {
+    const dynamics = dynamicsRig();
+    const gateShare = parsePortablePresetShare(buildPortablePresetShare(dynamics).text);
+    assert(gateShare.stages[0].effect_id === "noise-gate" &&
+      gateShare.scenes[0].overrides[0].parameters[0].value === 1, "Lost gate routing");
+    dynamics.stages.reverse();
+    let invalidOrder = false;
+    try { buildPortablePresetShare(dynamics); } catch { invalidOrder = true; }
+    assert(invalidOrder, "Allowed a gate downstream of boost");
     const widthRig = parsePortablePresetShare(instrumentShare());
     const report = sanitizeBrowserPresetDiagnosticSummary(buildBrowserPresetDiagnosticSummary(widthRig));
     assert(report.scenes[0].overrides[0].parameters.find(p => p.id === "waveform")?.value === "fm-bell",

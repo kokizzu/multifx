@@ -289,6 +289,18 @@ test("rejects an unknown stage ID without mutating the loaded preset", () => {
   assert.deepEqual(source, original);
 });
 
+test("gate stays ahead of downstream stages in both move directions", () => {
+  const rig = fixture();
+  const order = { "noise-gate": 4, compressor: 6 };
+  rig.stages = [{ id: "comp", effect_id: "compressor" }];
+  const inserted = insertBrowserPresetStage(rig, {
+    id: "gate", effect_id: "noise-gate", enabled: true, parameters: [],
+  }, order);
+  assert.equal(inserted.stages[0].id, "gate");
+  for (const [id, index] of [["gate", 1], ["comp", 0]])
+    assert.throws(() => moveBrowserPresetStage(inserted, id, index, order), /cannot cross/);
+});
+
 test("reorders a stable-ID stage within its processing pass and preserves references", () => {
   const source = fixture();
   source.stages.splice(1, 0, {
