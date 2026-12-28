@@ -99,6 +99,50 @@ async function run() {
     }
     assert(!("assets" in presetSummary) && !("controllers" in presetSummary),
       "Preset summary must not attach asset references or controller/device IDs.");
+    const polyPitchPresetForSummary = structuredClone(privatePreset);
+    polyPitchPresetForSummary.schema_version = 13;
+    polyPitchPresetForSummary.output_dsp.reverb = {
+      enabled: false, mode: "room", time_seconds: 1.5,
+      predelay_ms: 12, color_percent: 40, mix_percent: 15,
+    };
+    polyPitchPresetForSummary.output_dsp.spread = {
+      enabled: false, offset_ms: 0, wobble_percent: 0,
+      crossover_hz: 200, mix_percent: 100, wobble_enabled: false,
+      crossover_enabled: false, diffuse_enabled: false,
+    };
+    polyPitchPresetForSummary.stages = [{
+      id: "stage.private-poly-pitch",
+      effect_id: "poly-pitch",
+      effect_version: 1,
+      enabled: true,
+      parameters: [
+        ["mode", 0], ["pitch_semitones", 7.5],
+        ["expression_target_semitones", -12], ["expression_position_percent", 60],
+        ["mix", 0.7], ["level_db", -1.5], ["global_mix_enabled", 1],
+        ["global_mix_offset_pp", -20], ["pre_drop_pitch_semitones", 7.5],
+        ["pre_drop_mix", 0.7],
+      ].map(([id, value]) => ({ id, type: "number", value })),
+    }];
+    polyPitchPresetForSummary.scenes = [{
+      id: "scene.private-poly-pitch",
+      name: "Drop Tune",
+      overrides: [{
+        stage_id: "stage.private-poly-pitch",
+        enabled: true,
+        parameters: [
+          { id: "mode", type: "number", value: 2 },
+          { id: "pitch_semitones", type: "number", value: -12 },
+          { id: "mix", type: "number", value: 1 },
+          { id: "global_mix_enabled", type: "number", value: 1 },
+        ],
+      }],
+    }];
+    const polyPitchSummary = buildBrowserPresetDiagnosticSummary(polyPitchPresetForSummary);
+    assert(polyPitchSummary.source_schema_version === 13 &&
+      polyPitchSummary.stages[0].effect_id === "poly-pitch" &&
+      polyPitchSummary.scenes[0].overrides[0].parameters.some((parameter) =>
+        parameter.id === "pitch_semitones" && parameter.value === -12),
+    "The diagnostic summary should accept Poly Pitch v13 stages and Drop Tune scenes.");
     const v4PresetForSummary = structuredClone(privatePreset);
     v4PresetForSummary.schema_version = 4;
     v4PresetForSummary.output_dsp.reverb = {

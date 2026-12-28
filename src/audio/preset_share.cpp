@@ -22,7 +22,7 @@ using Json = nlohmann::json;
 constexpr std::size_t kMaxShareBytes = 1024U * 1024U;
 constexpr std::size_t kMaxJsonDepth = 32U;
 // Filters precede the pitch tap. Remaining blocks stay in their DSP pass.
-constexpr std::array<std::string_view, 71U> kPipelineEffects{
+constexpr std::array<std::string_view, 72U> kPipelineEffects{
     "harmonic-resonator",
     "bit-crusher",
     "notch-filter",
@@ -55,7 +55,7 @@ constexpr std::array<std::string_view, 71U> kPipelineEffects{
     "mid-focused-overdrive", "high-gain-distortion", "round-fuzz", "soft-drive",
     "tremolo", "chorus", "flanger", "phaser", "vibrato", "three-band-parametric-eq",
     "am-ring-mod",
-    "delay", "optical-compressor", "fet-compressor", "guitar-graphic-eq", "bass-graphic-eq",
+    "delay", "poly-pitch", "optical-compressor", "fet-compressor", "guitar-graphic-eq", "bass-graphic-eq",
     "tone-tilt", "multiband-compressor", "mono-guitar-synth"};
 constexpr std::array<std::string_view, 7U> kExtraEffects{
     "mice-distortion", "treble-booster",
@@ -69,6 +69,7 @@ bool supported_version(std::string_view id, std::uint64_t version, std::uint32_t
     if (id == "three-band-drive" && version == 2U) return schema >= 11U;
     if (id == "bass-attack-softener" && schema < 11U) return false;
     if (id == "pick-burst" && schema < 12U) return false;
+    if (id == "poly-pitch" && schema < 13U) return false;
     return version == 1U;
 }
 

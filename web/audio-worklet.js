@@ -3970,6 +3970,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       const monoGuitarSynthParameters = stageParameters?.["mono-guitar-synth"];
       const bassAttackSoftenerParameters =
         stageParameters?.["bass-attack-softener"];
+      const polyPitchParameters = stageParameters?.["poly-pitch"];
       const numericStagesValid = Object.keys(NUMERIC_KEYS).every(id => {
         const index = BROWSER_PRESET_EFFECT_INDEX[id];
         return stageParameters?.[id] === undefined
@@ -3984,7 +3985,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         stageParameters?.["multiband-compressor"];
       const presetSchemaVersion = message.schemaVersion;
       const presetSchemaVersionValid = Number.isInteger(presetSchemaVersion) &&
-        presetSchemaVersion >= 2 && presetSchemaVersion <= 12;
+        presetSchemaVersion >= 2 && presetSchemaVersion <= 13;
       const monoGuitarSynthValues = monoGuitarSynthParameters === undefined
         ? null : monoGuitarSynthValuesFromPresetParameters(
           monoGuitarSynthParameters,
@@ -4027,6 +4028,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           return typeof value === "number" && Number.isFinite(value) &&
             value >= minimum && value <= maximum;
         })
+      );
+      const polyPitchValid = polyPitchParameters === undefined || (
+        presetSchemaVersion >= 13 &&
+        validNumericStage("poly-pitch", polyPitchParameters)
       );
       const multibandCompressorValues =
         multibandCompressorParameters === undefined
@@ -4315,7 +4320,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           !envelopeWahValid || !guitarGraphicEQValid || !toneTiltValid ||
           !multibandCompressorValid || !threeBandDriveValid ||
           !monoGuitarSynthValid || !bassAttackSoftenerValid ||
-          !numericStagesValid || !pickBurstValid)) {
+          !numericStagesValid || !pickBurstValid || !polyPitchValid)) {
         accepted = false;
         failedField = "stageParameters";
       }
@@ -4576,6 +4581,22 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       }
       if (accepted) {
         const numeric = numericStageControls(stageParameters);
+        if (numeric.polyPitch) {
+          const [mode, pitch, target, position, mix, level,
+            globalMixEnabled, globalMixOffset] = numeric.polyPitch;
+          if (mode === 1) {
+            this.module._tf_chain_set_pitch_expression(
+              this.chain, target, position / 100,
+            );
+          } else {
+            this.module._tf_chain_set_pitch(this.chain, pitch);
+          }
+          this.module._tf_chain_set_pitch_mix(this.chain, mix);
+          this.module._tf_chain_set_pitch_level(this.chain, level);
+          this.module._tf_chain_set_pitch_global_mix(
+            this.chain, Number(globalMixEnabled && mode !== 2), globalMixOffset,
+          );
+        }
         if (numeric.tremolo) this.module._tf_chain_set_tremolo(this.chain, ...numeric.tremolo);
         if (this.enabled[tremoloIndex] !== requested[tremoloIndex]) {
           this.module._tf_chain_set_enabled(this.chain, tremoloIndex, Number(requested[tremoloIndex]));

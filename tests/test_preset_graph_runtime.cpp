@@ -303,6 +303,123 @@ void test_bass_attack_softener_saved_scene_switch_is_gapless() {
             "Bass Attack Softener scene activates and retires the prior graph");
 }
 
+void test_poly_pitch_preset_scenes_restore_without_silent_blocks() {
+    auto preset = document("preset.poly-pitch", {
+        stage("stage.poly-pitch", "poly-pitch", false, {
+            number("mode", 0.0), number("pitch_semitones", 0.0),
+            number("expression_target_semitones", 12.0),
+            number("expression_position_percent", 0.0),
+            number("mix", 1.0), number("level_db", 0.0),
+            number("global_mix_enabled", 0.0),
+            number("global_mix_offset_pp", 0.0),
+            number("pre_drop_pitch_semitones", 0.0),
+            number("pre_drop_mix", 1.0),
+        })});
+    Scene pedal;
+    pedal.id = "scene.poly-pedal";
+    pedal.name = "Pedal";
+    pedal.overrides.push_back(SceneOverride{
+        "stage.poly-pitch", true,
+        {number("mode", 1.0), number("expression_target_semitones", -7.5),
+         number("expression_position_percent", 62.0), number("mix", 0.35),
+         number("level_db", -3.2), number("global_mix_enabled", 1.0),
+         number("global_mix_offset_pp", 20.0),
+         number("pre_drop_pitch_semitones", -3.5),
+         number("pre_drop_mix", 0.4)}});
+    Scene drop;
+    drop.id = "scene.poly-drop";
+    drop.name = "Drop";
+    drop.overrides.push_back(SceneOverride{
+        "stage.poly-pitch", true,
+        {number("mode", 2.0), number("pitch_semitones", -7.0),
+         number("mix", 1.0), number("global_mix_enabled", 1.0),
+         number("global_mix_offset_pp", -50.0),
+         number("pre_drop_pitch_semitones", -3.5),
+         number("pre_drop_mix", 0.4)}});
+    preset.scenes = {pedal, drop};
+
+    std::string error;
+    require(validate(preset, error),
+            "Poly Pitch static, pedal, and Drop Tune preset states validate: " + error);
+    std::string json;
+    PresetDocument restored;
+    require(serialize(preset, json, error) && parse(json, restored, error) &&
+                restored == preset,
+            "Poly Pitch schema-v13 preset round trips all saved modes: " + error);
+
+    auto invalid = preset;
+    invalid.scenes[1].overrides[0].parameters[1] = number("pitch_semitones", -7.5);
+    require(!validate(invalid, error),
+            "Drop Tune rejects fractional semitones");
+    invalid = preset;
+    invalid.scenes[1].overrides[0].parameters[2] = number("mix", 0.99);
+    require(!validate(invalid, error),
+            "Drop Tune requires fully shifted mix");
+    invalid = preset;
+    invalid.scenes[1].overrides[0].parameters[3] = number("global_mix_enabled", 1.0);
+    require(validate(invalid, error),
+            "Drop Tune preserves the remembered global mix toggle");
+
+    PresetGraphRuntime runtime;
+    require(runtime.configure(48000.0F, 2U, 128U, error) &&
+                runtime.load_initial(restored, {}, error),
+            "Poly Pitch preset creates its prepared native processor: " + error);
+    require(runtime.active_graph_memory_bytes() > 0U,
+            "Poly Pitch graph reports its prepared processor memory");
+    const auto guitar = tabletfx::read_wav(
+        std::filesystem::path(TABLETFX_SOURCE_DIR) /
+        "testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/"
+        "directinput/directinput_01.wav");
+    require(guitar.sample_rate == 48000U && guitar.channels == 2U &&
+                guitar.frames() >= 48000U * 2U,
+            "Poly Pitch preset test requires local prerecorded stereo guitar");
+    std::array<float, 256U> input{};
+    std::array<float, 256U> output{};
+    std::size_t cursor = 48000U * 4U * 2U;
+    bool finite = true;
+    bool every_block_audible = true;
+    double changed_energy = 0.0;
+    for (std::size_t block = 0U; block < 22U; ++block) {
+        if (cursor + input.size() > guitar.interleaved.size()) cursor = 0U;
+        std::copy_n(guitar.interleaved.data() + cursor, input.size(),
+                    input.data());
+        cursor += input.size();
+        if (block == 4U || block == 12U || block == 18U) {
+            const std::string_view scene_id = block == 4U ? pedal.id
+                : block == 12U ? drop.id : std::string_view{};
+            require(runtime.request(restored, scene_id,
+                                    GraphTailPolicy::cut(), error),
+                    "Poly Pitch preset scene prepares before callback: " + error);
+        }
+        const std::size_t allocations_before =
+            allocation_count.load(std::memory_order_relaxed);
+        count_allocations.store(true, std::memory_order_release);
+        const bool processed = runtime.process(input, output);
+        count_allocations.store(false, std::memory_order_release);
+        require(processed && allocation_count.load(std::memory_order_relaxed) ==
+                                 allocations_before,
+                "Poly Pitch preset switching stays allocation-free in callback");
+        double block_energy = 0.0;
+        for (std::size_t index = 0U; index < output.size(); ++index) {
+            finite = finite && std::isfinite(output[index]);
+            block_energy += static_cast<double>(output[index]) * output[index];
+            if (block >= 6U && block < 18U) {
+                changed_energy += std::abs(
+                    static_cast<double>(output[index]) - input[index]);
+            }
+        }
+        every_block_audible = every_block_audible && block_energy > 1.0e-9;
+        if (block == 6U || block == 14U || block == 20U) {
+            require(runtime.reclaim_retired(),
+                    "Poly Pitch preset scene retires after its crossfade");
+        }
+    }
+    require(finite && every_block_audible && changed_energy > 1.0e-4,
+            "Poly Pitch scene recall stays finite, audible, and changes guitar audio");
+    require(runtime.active_scene_id().empty(),
+            "Poly Pitch base preset returns after Drop Tune scene");
+}
+
 template<class Drive>
 void check_drive_preset(Stage base, Parameter edit, Drive&& reference, std::size_t dry_blocks = 0,
                         std::size_t release_block = 10) {
@@ -5286,6 +5403,28 @@ void test_global_input_gate_and_peak_holds_are_gapless() {
             "global gate settings survive an audible preset graph replacement");
 }
 
+void test_poly_pitch_preset_stage_builds_in_native_graph() {
+    const auto pitch = stage("stage.poly-pitch", "poly-pitch", true, {
+        number("mode", 0.0), number("pitch_semitones", 0.0),
+        number("expression_target_semitones", 12.0),
+        number("expression_position_percent", 0.0), number("mix", 1.0),
+        number("level_db", 0.0), number("global_mix_enabled", 0.0),
+        number("global_mix_offset_pp", 0.0),
+        number("pre_drop_pitch_semitones", 0.0),
+        number("pre_drop_mix", 1.0),
+    });
+    const auto preset = document("preset.poly-pitch", {pitch});
+    std::string error;
+    require(validate(preset, error),
+            "Poly Pitch preset controls validate: " + error);
+    PresetGraphRuntime runtime;
+    require(runtime.configure(48000.0F, 2U, 128U, error) &&
+                runtime.load_initial(preset, {}, error),
+            "Poly Pitch creates in the native preset graph: " + error);
+    require(runtime.active_graph_memory_bytes() > 0U,
+            "Poly Pitch preset graph reports allocated shifter state");
+}
+
 } // namespace
 
 void* operator new(std::size_t size) {
@@ -5327,10 +5466,12 @@ int main() {
         test_three_band_drive_preset_stage_round_trip_and_gapless_switch();
         test_three_band_drive_custom_fir_loads_from_preset_and_scene();
         test_bass_attack_softener_saved_scene_switch_is_gapless();
+        test_poly_pitch_preset_scenes_restore_without_silent_blocks();
         test_multi_delay_preset();
         test_shuffle_preset();
         test_phrase_preset();
         test_drive_presets();
+        test_poly_pitch_preset_stage_builds_in_native_graph();
         test_pick_burst_saved_scene_switch_is_gapless();
         test_mono_guitar_synth_preset_scene_round_trip_and_gapless_switch();
         test_unsupported_graph_leaves_active_graph_unchanged();

@@ -56,7 +56,7 @@ def main() -> int:
 
         run(arguments.host, ["--preset-share-import", str(share), str(imported)])
         imported_document = json.loads(imported.read_text(encoding="utf-8"))
-        assert imported_document["schema_version"] == 12
+        assert imported_document["schema_version"] == 13
         assert imported_document["id"] == "shared-preset"
         assert imported_document["name"] == "Shared preset"
 

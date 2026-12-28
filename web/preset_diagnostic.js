@@ -26,6 +26,7 @@ const BASS_ATTACK_SOFTENER_PARAMETER_IDS = new Set([
 const PICK_BURST_PARAMETER_IDS = new Set([
   "threshold_db", "decay_ms", "power", "tone_hz", "mix", "level_db",
 ]);
+const POLY_PITCH_PARAMETER_IDS = new Set(Object.keys(NUMERIC_SCHEMAS["poly-pitch"]));
 const EFFECT_PARAMETERS = Object.freeze({
   "nam-amp": new Set(),
   compressor: new Set([
@@ -388,6 +389,7 @@ function copyParameter(effectId, parameter, schemaVersion, stageVersion = 1) {
   const monoGuitarSynth = effectId === "mono-guitar-synth";
   const bassAttackSoftener = effectId === "bass-attack-softener";
   const pickBurst = effectId === "pick-burst";
+  const polyPitch = effectId === "poly-pitch";
   if (monoGuitarSynth &&
       (schemaVersion < 11 ||
        (stageVersion !== 1 && stageVersion !== 2))) {
@@ -399,6 +401,9 @@ function copyParameter(effectId, parameter, schemaVersion, stageVersion = 1) {
   }
   if (pickBurst && (schemaVersion < 12 || stageVersion !== 1)) {
     throw new Error("Pick Burst parameters require native preset schema v12 and stage version 1.");
+  }
+  if (polyPitch && (schemaVersion < 13 || stageVersion !== 1)) {
+    throw new Error("Poly Pitch parameters require native preset schema v13 and stage version 1.");
   }
   if ((!EFFECT_PARAMETERS[effectId]?.has(parameter.id) &&
        !multibandV2Parameter && !threeBandDriveFirEnable) ||
@@ -565,6 +570,32 @@ function validatePickBurstParameters(
   }
 }
 
+function validatePolyPitchParameters(
+  effectId, parameters, schemaVersion, label, allowPartial = false,
+  stageVersion = 1,
+) {
+  if (effectId !== "poly-pitch") return;
+  if (schemaVersion < 13 || stageVersion !== 1 || !Array.isArray(parameters)) {
+    throw new Error(`${label} Poly Pitch requires native preset schema v13 and stage version 1.`);
+  }
+  const ids = parameters.map(({ id }) => id);
+  const seen = new Set(ids);
+  if (seen.size !== ids.length || ids.some((id) =>
+    !POLY_PITCH_PARAMETER_IDS.has(id)) ||
+    (!allowPartial && (seen.size !== POLY_PITCH_PARAMETER_IDS.size ||
+      [...POLY_PITCH_PARAMETER_IDS].some((id) => !seen.has(id))))) {
+    throw new Error(`${label} Poly Pitch parameters do not match the supported schema.`);
+  }
+  if (seen.size === POLY_PITCH_PARAMETER_IDS.size) {
+    const values = Object.fromEntries(parameters.map(({ id, value }) => [id, value]));
+    if (values.mode === 2 &&
+        (values.pitch_semitones < -12 || values.pitch_semitones > 0 ||
+         !Number.isInteger(values.pitch_semitones) || values.mix !== 1)) {
+      throw new Error(`${label} Drop Tune values are invalid.`);
+    }
+  }
+}
+
 function copyParameters(
   effectId, parameters, budget, label, schemaVersion,
   allowPartialParameters = false, stageVersion = 1,
@@ -607,6 +638,11 @@ function copyParameters(
   validatePickBurstParameters(
     effectId, copied, schemaVersion, label,
     allowPartialParameters && effectId === "pick-burst",
+    stageVersion,
+  );
+  validatePolyPitchParameters(
+    effectId, copied, schemaVersion, label,
+    allowPartialParameters && effectId === "poly-pitch",
     stageVersion,
   );
   return copied;
@@ -783,7 +819,7 @@ function normalizeSummary(value) {
   const allowed = new Set([...required, ...optional]);
   if (Object.keys(value).some((key) => !allowed.has(key)) ||
       required.some((key) => !Object.hasOwn(value, key)) ||
-      ![2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].includes(value.source_schema_version)) {
+      ![2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].includes(value.source_schema_version)) {
     throw new Error("Preset summary version is unsupported.");
   }
 
@@ -851,6 +887,9 @@ function normalizeSummary(value) {
           : stage.effect_id === "pick-burst"
             ? stage.effect_version !== 1 || value.source_schema_version < 12 ||
               hasModelQuality
+          : stage.effect_id === "poly-pitch"
+            ? stage.effect_version !== 1 || value.source_schema_version < 13 ||
+              hasModelQuality
           : stage.effect_version !== 1 || hasModelQuality) ||
         typeof stage.enabled !== "boolean" ||
         stageSlots.has(stage.slot) ||
@@ -880,6 +919,11 @@ function normalizeSummary(value) {
       stage.effect_version,
     );
     validatePickBurstParameters(
+      stage.effect_id, stage.parameters, value.source_schema_version,
+      `Stage ${index + 1}`, value.omitted_parameter_count > 0,
+      stage.effect_version,
+    );
+    validatePolyPitchParameters(
       stage.effect_id, stage.parameters, value.source_schema_version,
       `Stage ${index + 1}`, value.omitted_parameter_count > 0,
       stage.effect_version,
@@ -952,7 +996,8 @@ function normalizeSummary(value) {
           effectId, override.parameters, budget,
           "Scene override", value.source_schema_version,
           effectId === "three-band-drive" || effectId === "mono-guitar-synth" ||
-            effectId === "bass-attack-softener" || effectId === "pick-burst",
+            effectId === "bass-attack-softener" || effectId === "pick-burst" ||
+            effectId === "poly-pitch",
           stages[override.stage_slot].effect_version,
         ),
       };
@@ -1010,6 +1055,19 @@ function normalizeSummary(value) {
           "Scene override merged stage", value.omitted_parameter_count > 0,
           stages[override.stage_slot].effect_version,
         );
+      } else if (effectId === "poly-pitch") {
+        const mergedParameters = new Map(
+          stages[override.stage_slot].parameters.map((parameter) =>
+            [parameter.id, parameter]),
+        );
+        for (const parameter of copied.parameters) {
+          mergedParameters.set(parameter.id, parameter);
+        }
+        validatePolyPitchParameters(
+          effectId, [...mergedParameters.values()], value.source_schema_version,
+          "Scene override merged stage", value.omitted_parameter_count > 0,
+          stages[override.stage_slot].effect_version,
+        );
       }
       if (hasEnabled) copied.enabled = override.enabled;
       if (!hasEnabled && copied.parameters.length === 0) {
@@ -1057,11 +1115,11 @@ function normalizeSummary(value) {
 export function buildBrowserPresetDiagnosticSummary(documentValue) {
   requireRecord(documentValue, "Native preset");
   if (documentValue.format !== "multifx.preset" ||
-      ![2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].includes(documentValue.schema_version) ||
+      ![2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].includes(documentValue.schema_version) ||
       !Array.isArray(documentValue.stages) || !Array.isArray(documentValue.scenes) ||
       !Array.isArray(documentValue.assets) || documentValue.assets.length > MAX_NAM_ASSETS + 1 ||
       !Array.isArray(documentValue.controllers)) {
-    throw new Error("Only validated browser-supported native v2-v12 presets can be summarized.");
+    throw new Error("Only validated browser-supported native v2-v13 presets can be summarized.");
   }
   validateBrowserPresetControllerAssignments(documentValue);
   // Resolve stable source IDs for scene overrides, but only expose redacted
@@ -1141,6 +1199,10 @@ export function buildBrowserPresetDiagnosticSummary(documentValue) {
         stage.effect_id, stage.parameters, documentValue.schema_version,
         `Stage ${index + 1}`, false, stage.effect_version,
       );
+      validatePolyPitchParameters(
+        stage.effect_id, stage.parameters, documentValue.schema_version,
+        `Stage ${index + 1}`, false, stage.effect_version,
+      );
       const summary = {
         slot: index,
         effect_id: stage.effect_id,
@@ -1192,7 +1254,7 @@ export function buildBrowserPresetDiagnosticSummary(documentValue) {
               effectId === "three-band-drive" ||
                 effectId === "mono-guitar-synth" ||
                 effectId === "bass-attack-softener" ||
-                effectId === "pick-burst",
+              effectId === "pick-burst" || effectId === "poly-pitch",
               documentValue.stages[
                 stageSlots.get(override.stage_id)
               ].effect_version,
@@ -1205,6 +1267,11 @@ export function buildBrowserPresetDiagnosticSummary(documentValue) {
             ].effect_version,
           );
           validatePickBurstParameters(
+            effectId, override.parameters, documentValue.schema_version,
+            `Scene ${index + 1} override`, true,
+            documentValue.stages[stageSlots.get(override.stage_id)].effect_version,
+          );
+          validatePolyPitchParameters(
             effectId, override.parameters, documentValue.schema_version,
             `Scene ${index + 1} override`, true,
             documentValue.stages[stageSlots.get(override.stage_id)].effect_version,
@@ -1258,6 +1325,17 @@ export function buildBrowserPresetDiagnosticSummary(documentValue) {
           mergedParameters.set(parameter.id, parameter);
         }
         validatePickBurstParameters(
+          effectId, [...mergedParameters.values()], documentValue.schema_version,
+          `Scene ${index + 1} merged stage`, false, baseStage.effect_version,
+        );
+      } else if (effectId === "poly-pitch") {
+        const baseStage = documentValue.stages[copied.stage_slot];
+        const mergedParameters = new Map(baseStage.parameters.map((parameter) =>
+          [parameter.id, parameter]));
+        for (const parameter of override.parameters) {
+          mergedParameters.set(parameter.id, parameter);
+        }
+        validatePolyPitchParameters(
           effectId, [...mergedParameters.values()], documentValue.schema_version,
           `Scene ${index + 1} merged stage`, false, baseStage.effect_version,
         );

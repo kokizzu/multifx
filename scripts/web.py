@@ -2523,6 +2523,9 @@ def check_share_fixture(chrome: str, directory: Path, url: str, mode: str) -> No
     restored = browser("import", "#" + quote(returned.read_text(encoding="utf-8")))
     # These two non-binary decimals in the fixture use native float32 output controls.
     expected = original["preset"]
+    # The native host writes the currently supported schema on import. Earlier
+    # fixtures remain readable, but their returned documents use schema v13.
+    expected["schema_version"] = 13
     for entry in (expected, expected["scenes"][0]):
         output = entry["output_dsp"]
         for controls, key in ((output["modulation"]["voices"]["phaser"], "rate_hz"),
@@ -2531,7 +2534,7 @@ def check_share_fixture(chrome: str, directory: Path, url: str, mode: str) -> No
     if restored != expected:
         raise AssertionError("Browser/native round trip changed the instrument rig")
     if mode == "export-extended":
-        print("Browser → Linux → browser passed: Auto-Swell Delay, Shuffling Looper, Ten-Tap Delay, Auto-Pan, Megatap Delay, De-Esser, Dual-Engine Distortion, Vibe, Multi-Delay, Porta Preamp, Pitch Sequence, Rhythm Tap Delay and scene")
+        print("Browser → Linux → browser passed: Auto-Swell Delay, Shuffling Looper, Ten-Tap Delay, Auto-Pan, Megatap Delay, De-Esser, Dual-Engine Distortion, Vibe, Multi-Delay, Porta Preamp, Pitch Sequence, Rhythm Tap Delay, Plex Matrix Delay, Poly Pitch Drop Tune and scene")
         return
     if mode == "export-delays":
         print("Browser → Linux → browser passed: Filtered Delay, Sweep Delay, Formant Filter, Dimension Chorus, Triple-Double Chorus, Four-band Resonator, Diatonic Harmonizer, Pitch Arpeggiator, Note Generator, Grain Delay, Pitch Feedback Delay, Feedback Generator, Shimmer Reverb, IR-free Convolution Reverb, Phrase Looper, Stereo Enhancer, Resonant Delay, Harmonic Tremolo and scene")

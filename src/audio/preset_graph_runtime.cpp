@@ -2,6 +2,7 @@
 
 #include "tabletfx/audio/input_calibration_profile.hpp"
 #include "tabletfx/effects.hpp"
+#include "tabletfx/effects/poly_pitch_shifter.hpp"
 #include "tabletfx/effects/shuffling_looper.hpp"
 #include "tabletfx/effects/ten_tap_delay.hpp"
 #include "tabletfx/effects/plex_delay.hpp"
@@ -168,6 +169,11 @@ constexpr std::array<std::string_view, 6U> kBassAttackSoftenerParameters{
     "smoothing_ms"};
 constexpr std::array<std::string_view, 6U> kPickBurstParameters{
     "threshold_db", "decay_ms", "power", "tone_hz", "mix", "level_db"};
+constexpr std::array<std::string_view, 10U> kPolyPitchParameters{
+    "mode", "pitch_semitones", "expression_target_semitones",
+    "expression_position_percent", "mix", "level_db",
+    "global_mix_enabled", "global_mix_offset_pp",
+    "pre_drop_pitch_semitones", "pre_drop_mix"};
 constexpr std::array<std::string_view, 38U> kMultibandCompressorParameters{
     "low_mid_crossover_hz", "mid_high_crossover_hz", "crossover_slope",
     "auto_attack_release", "low_threshold_db", "low_ratio", "low_knee_db",
@@ -1292,6 +1298,68 @@ struct PresetGraphRuntime::Impl final {
                 }
                 effect = std::make_unique<tabletfx::PickBurst>(
                     sample_rate_hz, parameters);
+            } else if (stage.effect_id == "poly-pitch") {
+                if (stage.effect_version != 1U ||
+                    stage.parameters.size() != kPolyPitchParameters.size() ||
+                    !only_parameters(stage, kPolyPitchParameters, error)) {
+                    if (error.empty()) {
+                        error = "Poly Pitch requires a supported complete ten-parameter state";
+                    }
+                    return nullptr;
+                }
+                float mode = 0.0F;
+                float pitch_semitones = 0.0F;
+                float expression_target = 12.0F;
+                float expression_position_percent = 0.0F;
+                float mix = 1.0F;
+                float level_db = 0.0F;
+                float global_mix_enabled = 0.0F;
+                float global_mix_offset_pp = 0.0F;
+                float pre_drop_pitch_semitones = 0.0F;
+                float pre_drop_mix = 1.0F;
+                if (!parameter_value(stage, "mode", 0.0, 0.0, 2.0,
+                                     mode, error) ||
+                    !parameter_value(stage, "pitch_semitones", 0.0,
+                                     -24.0, 24.0, pitch_semitones, error) ||
+                    !parameter_value(stage, "expression_target_semitones",
+                                     12.0, -24.0, 24.0, expression_target,
+                                     error) ||
+                    !parameter_value(stage, "expression_position_percent",
+                                     0.0, 0.0, 100.0,
+                                     expression_position_percent, error) ||
+                    !parameter_value(stage, "mix", 1.0, 0.0, 1.0, mix,
+                                     error) ||
+                    !parameter_value(stage, "level_db", 0.0, -24.0, 12.0,
+                                     level_db, error) ||
+                    !parameter_value(stage, "global_mix_enabled", 0.0,
+                                     0.0, 1.0, global_mix_enabled, error) ||
+                    !parameter_value(stage, "global_mix_offset_pp", 0.0,
+                                     -50.0, 50.0, global_mix_offset_pp,
+                                     error) ||
+                    !parameter_value(stage, "pre_drop_pitch_semitones", 0.0,
+                                     -24.0, 24.0, pre_drop_pitch_semitones,
+                                     error) ||
+                    !parameter_value(stage, "pre_drop_mix", 1.0, 0.0, 1.0,
+                                     pre_drop_mix, error)) {
+                    return nullptr;
+                }
+                auto shifter = std::make_unique<tabletfx::PolyPitchShifter>(
+                    sample_rate_hz, channels, 24.0F,
+                    tabletfx::PolyPitchShifterProfile::BalancedV1);
+                if (mode == 1.0F) {
+                    shifter->set_expression_position(
+                        expression_target,
+                        expression_position_percent * 0.01F);
+                } else {
+                    shifter->set_pitch_semitones(pitch_semitones);
+                }
+                shifter->set_mix(mix);
+                shifter->set_level_db(level_db);
+                shifter->set_global_mix_enabled(
+                    global_mix_enabled != 0.0F && mode != 2.0F);
+                shifter->set_global_mix_offset_percentage_points(
+                    global_mix_offset_pp);
+                effect = std::move(shifter);
             } else if (stage.effect_id == "transparent-overdrive") {
                 tabletfx::TransparentOverdriveParameters parameters;
                 if (!parameter_value(stage, "drive", parameters.drive, 0.0, 0.5,

@@ -526,8 +526,18 @@ function extendedRig() {
         id === "line_8_pitch_detune_cents" ? 23 : spec.defaultValue,
     })),
   };
+  const polyPitch = {
+    id: "stage.poly-pitch", effect_id: "poly-pitch", effect_version: 1, enabled: true,
+    parameters: Object.entries({
+      mode: 2, pitch_semitones: -12, expression_target_semitones: 12,
+      expression_position_percent: 0, mix: 1, level_db: 0,
+      global_mix_enabled: 1, global_mix_offset_pp: -20,
+      pre_drop_pitch_semitones: 7.5, pre_drop_mix: 0.7,
+    }).map(([id, value]) => ({ id, type: "number", value })),
+  };
   const divisions = Array.from({ length: 10 }, (_, i) => ({ id: "interval_" + (i + 1), type: "number", value: i + 1 }));
-  rig.stages = [swell, shuffle, tenTap, pan, mega, deEsser, dual, vibe, multi, porta, sequence, rhythm, plex];
+  rig.schema_version = 13;
+  rig.stages = [swell, shuffle, tenTap, pan, mega, deEsser, dual, vibe, multi, porta, sequence, rhythm, plex, polyPitch];
   rig.scenes[0].overrides = [
     { stage_id: swell.id, enabled: true, parameters: [{ id: "dry", type: "number", value: 1 }] },
     { stage_id: tenTap.id, enabled: true, parameters: [{ id: "tap_count", type: "number", value: 10 }] },
@@ -557,6 +567,9 @@ function extendedRig() {
       { id: "line_8_pitch_shift_semitones", type: "number", value: -12 },
       { id: "line_8_pitch_detune_cents", type: "number", value: 23 },
       { id: "mix_percent", type: "number", value: 63 },
+    ] },
+    { stage_id: polyPitch.id, enabled: true, parameters: [
+      { id: "pitch_semitones", type: "number", value: -7 },
     ] },
   ];
   return rig;
@@ -997,6 +1010,10 @@ async function run() {
       extended.stages[12].parameters.find(p => p.id === "line_8_time_ms").value === 1500 &&
       extended.scenes[0].overrides[12].parameters.find(p => p.id === "line_8_pitch_shift_semitones").value === -12,
       "Lost the eight-line Plex preset or scene settings");
+    assert(extended.schema_version === 13 && extended.stages[13].effect_id === "poly-pitch" &&
+      extended.stages[13].parameters.find(p => p.id === "global_mix_enabled").value === 1 &&
+      extended.scenes[0].overrides[13].parameters[0].value === -7,
+      "Lost Poly Pitch Drop Tune toggle or scene interval");
     assert(extended.stages[10].parameters.find(p => p.id === "mode_16").value === 2 &&
       extended.scenes[0].overrides[10].parameters[0].value === 16, "Lost hidden Freeze or step count");
     assert(extended.stages[9].parameters.find(p => p.id === "gain_1_db").value === 21.5 &&
@@ -2143,9 +2160,44 @@ async function run() {
       window.__presetShareAudioContexts === 0,
     "Preset sharing must not access network services, audio devices, or AudioContext.");
     result.dataset.status = "passed";
+    const polyPitchPreset = clone(presetV3);
+    polyPitchPreset.schema_version = 13;
+    polyPitchPreset.output_dsp = clone(outputDspV6);
+    polyPitchPreset.stages = [{
+      id: "private-poly-pitch-stage",
+      effect_id: "poly-pitch",
+      effect_version: 1,
+      enabled: true,
+      parameters: [
+        ["mode", 2], ["pitch_semitones", -7],
+        ["expression_target_semitones", 12],
+        ["expression_position_percent", 0], ["mix", 1],
+        ["level_db", 0], ["global_mix_enabled", 1],
+        ["global_mix_offset_pp", -20],
+        ["pre_drop_pitch_semitones", -3.5], ["pre_drop_mix", 0.4],
+      ].map(([id, value]) => ({ id, type: "number", value })),
+    }];
+    polyPitchPreset.scenes = [{
+      id: "private-poly-pitch-scene",
+      name: "Drop Practice",
+      overrides: [{
+        stage_id: "private-poly-pitch-stage",
+        enabled: true,
+        parameters: [{ id: "pitch_semitones", type: "number", value: -12 }],
+      }],
+    }];
+    const polyPitchShare = buildPortablePresetShare(polyPitchPreset);
+    const polyPitchImported = parsePortablePresetShare(polyPitchShare.text);
+    assert(polyPitchImported.schema_version === 13 &&
+      polyPitchImported.stages[0].effect_id === "poly-pitch" &&
+      polyPitchImported.stages[0].parameters.find((parameter) =>
+        parameter.id === "global_mix_enabled").value === 1 &&
+      polyPitchImported.scenes[0].overrides[0].parameters[0].value === -12,
+    "Schema-v13 portable share must retain Poly Pitch Drop Tune and scene settings.");
+
     result.textContent = JSON.stringify({
       status: "passed",
-      schema_versions: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+      schema_versions: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13],
       included_stage_count: packageValue.preset.stages.length,
       generated_bytes: new TextEncoder().encode(generatedV3.text).byteLength,
       generation_ms: Number(generationMs.toFixed(3)),

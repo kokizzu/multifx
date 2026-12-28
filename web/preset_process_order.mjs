@@ -22,6 +22,7 @@ export const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
   vibrato: 19,
   "three-band-parametric-eq": 20,
   delay: 21,
+  "poly-pitch": 22,
   "optical-compressor": 23,
   "fet-compressor": 24,
   "guitar-graphic-eq": 25,
@@ -93,6 +94,7 @@ export const DRIVE_KEYS = Object.freeze({
 export const NUMERIC_KEYS = Object.freeze({
   ...DRIVE_KEYS,
   "am-ring-mod": "amRingMod",
+  "poly-pitch": "polyPitch",
   "mice-distortion": "miceDistortion",
   "treble-booster": "trebleBooster",
   wah: "wah",
@@ -248,6 +250,18 @@ function multiDelaySchema() {
 }
 
 export const NUMERIC_SCHEMAS = Object.freeze({
+  "poly-pitch": {
+    mode: { ...numeric(0, 2, 0), step: 1 },
+    pitch_semitones: { ...numeric(-24, 24, 0), step: 0.5 },
+    expression_target_semitones: { ...numeric(-24, 24, 12), step: 0.5 },
+    expression_position_percent: { ...numeric(0, 100, 0), step: 1 },
+    mix: { ...numeric(0, 1, 1), step: 0.01 },
+    level_db: { ...numeric(-24, 12, 0), step: 0.1 },
+    global_mix_enabled: { ...numeric(0, 1, 0), step: 1 },
+    global_mix_offset_pp: { ...numeric(-50, 50, 0), step: 1 },
+    pre_drop_pitch_semitones: { ...numeric(-24, 24, 0), step: 0.5 },
+    pre_drop_mix: { ...numeric(0, 1, 1), step: 0.01 },
+  },
   "multi-delay": multiDelaySchema(),
   "rhythm-tap-delay": {
     tap_count: { ...numeric(1, 10, 4), step: 1 },
@@ -1078,7 +1092,7 @@ export function validNumericStage(id, values) {
   if (id === "rhythm-tap-delay" && values.quantize) {
     for (let i = 1; i <= 10; i++) if (values["interval_" + i] > 16) return false;
   }
-  if (["phaser", "tremolo", "wah", "vibe", "multi-delay", "porta-preamp", "pitch-sequence", "rhythm-tap-delay", "plex-delay", "dual-engine-distortion", "de-esser", "megatap-delay", "auto-pan", "ten-tap-delay", "shuffling-looper", "auto-swell-delay", "harmonic-tremolo", "resonant-delay", "enhancer", "phrase-looper", "convolution-reverb", "shimmer-reverb", "feedback-generator", "pitch-feedback-delay", "grain-delay", "note-generator", "pitch-arpeggiator", "diatonic-harmonizer", "four-band-resonator", "triple-double-chorus", "dimension-chorus", "formant-filter", "sweep-delay", "filtered-delay", "modulated-delay", "ducking-delay", "reverse-delay", "step-filter", "rhythmic-slicer", "ring-mod", "rotary-speaker", "harmonic-resonator", "bit-crusher", "notch-filter", "five-band-parametric-eq", "bass-graphic-eq", "high-pass", "low-pass", "auto-swell", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor"].includes(id)) {
+  if (["poly-pitch", "phaser", "tremolo", "wah", "vibe", "multi-delay", "porta-preamp", "pitch-sequence", "rhythm-tap-delay", "plex-delay", "dual-engine-distortion", "de-esser", "megatap-delay", "auto-pan", "ten-tap-delay", "shuffling-looper", "auto-swell-delay", "harmonic-tremolo", "resonant-delay", "enhancer", "phrase-looper", "convolution-reverb", "shimmer-reverb", "feedback-generator", "pitch-feedback-delay", "grain-delay", "note-generator", "pitch-arpeggiator", "diatonic-harmonizer", "four-band-resonator", "triple-double-chorus", "dimension-chorus", "formant-filter", "sweep-delay", "filtered-delay", "modulated-delay", "ducking-delay", "reverse-delay", "step-filter", "rhythmic-slicer", "ring-mod", "rotary-speaker", "harmonic-resonator", "bit-crusher", "notch-filter", "five-band-parametric-eq", "bass-graphic-eq", "high-pass", "low-pass", "auto-swell", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor"].includes(id)) {
     for (const [key, spec] of Object.entries(schema)) {
       if (!Number.isFinite(values[key])) return false;
       const ticks = (values[key] - spec.minimum) / spec.step;
@@ -1107,6 +1121,9 @@ export function validNumericStage(id, values) {
     if (id === "phaser" && values.minimum_hz > values.maximum_hz) return false;
     if (id === "five-band-parametric-eq" && !fiveBandShapes.every((choices, i) =>
         choices.includes(values[`band_${i + 1}_shape`]))) return false;
+    if (id === "poly-pitch" && values.mode === 2 &&
+        (values.pitch_semitones < -12 || values.pitch_semitones > 0 ||
+         !Number.isInteger(values.pitch_semitones) || values.mix !== 1)) return false;
   }
   if (id === "flanger" && (![values.mode, values.feedback_polarity, values.tap_division,
       values.global_mix_enabled, values.auto_depth, values.lfo_waveform,

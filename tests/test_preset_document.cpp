@@ -209,7 +209,7 @@ std::string legacy_mbc_v10(std::string json) {
     for (const std::string_view parameter_id : v11_only_parameters) {
         strip_parameter_for_legacy_fixture(json, parameter_id);
     }
-    constexpr std::string_view current_schema = "\"schema_version\": 12";
+    constexpr std::string_view current_schema = "\"schema_version\": 13";
     const std::size_t schema = json.find(current_schema);
     if (schema != std::string::npos) {
         json.replace(schema, current_schema.size(), "\"schema_version\": 10");
@@ -291,12 +291,12 @@ void test_dattorro_parameters_and_scene_round_trip() {
     std::string json;
     std::string error;
     expect(serialize(document, json, error),
-           "Dattorro typed parameters and scene serialize as native v12");
-    expect(json.find("\"schema_version\": 12") != std::string::npos,
+           "Dattorro typed parameters and scene serialize as native v13");
+    expect(json.find("\"schema_version\": 13") != std::string::npos,
            "Dattorro preset exports with the current native schema version");
     PresetDocument decoded;
     expect(parse(json, decoded, error),
-           "Dattorro native-v12 parameters and scene import");
+           "Dattorro native-v13 parameters and scene import");
     expect(decoded == document,
            "Room/Plate/Large choice and numeric values survive native-v5 round-trip");
 
@@ -343,11 +343,11 @@ void test_mbc_full_schema_v11_migration_and_validation() {
     const bool serialized = serialize(document, json, error);
     expect(serialized,
            "all 38 typed MBC settings and partial scene overrides serialize");
-    expect(json.find("\"schema_version\": 12") != std::string::npos,
-           "full MBC settings export with native schema v12");
+    expect(json.find("\"schema_version\": 13") != std::string::npos,
+           "full MBC settings export with native schema v13");
     PresetDocument decoded;
     expect(parse(json, decoded, error),
-           "native v12 MBC settings import");
+           "native v13 MBC settings import");
     expect(decoded == document,
            "all MBC base settings and partial scene overrides round-trip exactly");
 
@@ -751,12 +751,12 @@ void test_nam_input_compensation_parameter_and_scene_round_trip() {
     expect(validate(document, error),
            "NAM stage keeps neutral per-model compensation and a scene override");
     expect(serialize(document, json, error),
-           "NAM stage and scene controls serialize as native v12");
-    expect(json.find("\"schema_version\": 12") != std::string::npos,
+           "NAM stage and scene controls serialize as native v13");
+    expect(json.find("\"schema_version\": 13") != std::string::npos,
            "NAM stage exports with the current native preset schema");
     PresetDocument decoded;
     expect(parse(json, decoded, error),
-           "NAM stage and scene controls import from native v12");
+           "NAM stage and scene controls import from native v13");
     expect(decoded == document,
            "base and scene NAM controls survive an exact preset round-trip");
 
@@ -792,7 +792,7 @@ void test_nam_input_compensation_parameter_and_scene_round_trip() {
 
     std::string legacy_v6 = json;
     strip_parameter_for_legacy_fixture(legacy_v6, "tone_tilt_gain_db");
-    const std::string v10_marker = "\"schema_version\": 12";
+    const std::string v10_marker = "\"schema_version\": 13";
     const auto legacy_version = legacy_v6.find(v10_marker);
     expect(legacy_version != std::string::npos,
            "native v10 NAM fixture has a schema marker before legacy conversion");
@@ -977,8 +977,8 @@ void test_output_dsp_round_trip_and_transactional_scene_edit() {
     std::string json;
     expect(serialize(document, json, error),
            "base and scene output DSP settings serialize");
-    expect(json.find("\"schema_version\": 12") != std::string::npos,
-           "separate output spread exports with native schema v12");
+    expect(json.find("\"schema_version\": 13") != std::string::npos,
+           "separate output spread exports with native schema v13");
     PresetDocument decoded;
     expect(parse(json, decoded, error),
            "base and scene output DSP settings parse");
@@ -1034,12 +1034,12 @@ void test_output_dsp_round_trip_and_transactional_scene_edit() {
     v5.output_dsp.reverb.time_seconds = 4.0F;
     std::string v5_json;
     expect(serialize(v5, v5_json, error),
-           "schema-v12 preset serializes before constructing a v5 fixture");
+           "schema-v13 preset serializes before constructing a v5 fixture");
     strip_spread_fields_for_legacy_fixture(v5_json);
-    const std::string current_version = "\"schema_version\": 12";
+    const std::string current_version = "\"schema_version\": 13";
     const auto version_position = v5_json.find(current_version);
     expect(version_position != std::string::npos,
-           "schema-v12 fixture has its version marker");
+           "schema-v13 fixture has its version marker");
     if (version_position != std::string::npos) {
         v5_json.replace(version_position, current_version.size(),
                         "\"schema_version\": 5");
@@ -1054,12 +1054,12 @@ void test_output_dsp_round_trip_and_transactional_scene_edit() {
            "v5 migration preserves Spring and defaults output spread off");
 
     std::string spread_in_v5 = json;
-    const auto schema_marker = spread_in_v5.find("\"schema_version\": 12");
+    const auto schema_marker = spread_in_v5.find("\"schema_version\": 13");
     expect(schema_marker != std::string::npos,
-           "spread fixture includes the schema-v12 marker");
+           "spread fixture includes the schema-v13 marker");
     if (schema_marker != std::string::npos) {
         spread_in_v5.replace(schema_marker,
-                             std::string_view("\"schema_version\": 12").size(),
+                             std::string_view("\"schema_version\": 13").size(),
                              "\"schema_version\": 5");
     }
     expect(!parse(spread_in_v5, decoded, error),
@@ -1077,12 +1077,12 @@ void test_v4_migration_preserves_output_reverb() {
     std::string json;
     std::string error;
     expect(serialize(legacy, json, error),
-           "native-v12 fixture serializes before constructing a v4 migration case");
+           "native-v13 fixture serializes before constructing a v4 migration case");
     strip_spread_fields_for_legacy_fixture(json);
-    const std::string current_version = "\"schema_version\": 12";
+    const std::string current_version = "\"schema_version\": 13";
     const auto version_position = json.find(current_version);
     expect(version_position != std::string::npos,
-           "native-v12 fixture has its version marker");
+           "native-v13 fixture has its version marker");
     if (version_position != std::string::npos) {
         json.replace(version_position, current_version.size(),
                      "\"schema_version\": 4");
@@ -1430,6 +1430,76 @@ void test_bass_attack_softener_stage_schema_round_trip_and_validation() {
            "Bass Attack Softener rejects unsupported effect versions");
 }
 
+void test_poly_pitch_stage_schema_round_trip_and_validation() {
+    auto document = minimal_document();
+    Stage pitch;
+    pitch.id = "stage.poly-pitch";
+    pitch.effect_id = "poly-pitch";
+    pitch.enabled = true;
+    pitch.parameters = {
+        Parameter{"mode", ParameterType::number, 0.0},
+        Parameter{"pitch_semitones", ParameterType::number, 7.5},
+        Parameter{"expression_target_semitones", ParameterType::number, -12.0},
+        Parameter{"expression_position_percent", ParameterType::number, 60.0},
+        Parameter{"mix", ParameterType::number, 0.7},
+        Parameter{"level_db", ParameterType::number, -1.5},
+        Parameter{"global_mix_enabled", ParameterType::number, 1.0},
+        Parameter{"global_mix_offset_pp", ParameterType::number, -20.0},
+        Parameter{"pre_drop_pitch_semitones", ParameterType::number, 7.5},
+        Parameter{"pre_drop_mix", ParameterType::number, 0.7},
+    };
+    document.stages = {pitch};
+    document.scenes.push_back(Scene{
+        "scene.poly-drop", "Drop Tune",
+        {SceneOverride{
+            "stage.poly-pitch", true,
+            {Parameter{"mode", ParameterType::number, 2.0},
+             Parameter{"pitch_semitones", ParameterType::number, -12.0},
+             Parameter{"mix", ParameterType::number, 1.0},
+             Parameter{"global_mix_enabled", ParameterType::number, 0.0}}}}});
+
+    std::string json;
+    std::string error;
+    expect(validate(document, error),
+           "Poly Pitch accepts complete static controls and Drop Tune scene");
+    expect(serialize(document, json, error) &&
+               json.find("\"schema_version\": 13") != std::string::npos,
+           "Poly Pitch serializes in native preset schema v13");
+    PresetDocument decoded;
+    expect(parse(json, decoded, error) && decoded == document,
+           "Poly Pitch base and Drop Tune controls round-trip");
+
+    std::string legacy_v12 = json;
+    const auto current_schema = legacy_v12.find("\"schema_version\": 13");
+    expect(current_schema != std::string::npos,
+           "Poly Pitch fixture includes the current schema marker");
+    if (current_schema != std::string::npos) {
+        legacy_v12.replace(current_schema,
+                           std::string_view("\"schema_version\": 13").size(),
+                           "\"schema_version\": 12");
+    }
+    expect(!parse(legacy_v12, decoded, error),
+           "Poly Pitch requires schema v13");
+
+    auto missing_parameter = document;
+    missing_parameter.stages.front().parameters.pop_back();
+    expect(!validate(missing_parameter, error),
+           "Poly Pitch rejects an incomplete saved state");
+
+    auto invalid_drop = document;
+    invalid_drop.scenes.front().overrides.front().parameters[1].value = -11.5;
+    expect(!validate(invalid_drop, error),
+           "Drop Tune rejects fractional semitone intervals");
+    invalid_drop = document;
+    invalid_drop.scenes.front().overrides.front().parameters[2].value = 0.99;
+    expect(!validate(invalid_drop, error),
+           "Drop Tune requires fully shifted mix");
+    invalid_drop = document;
+    invalid_drop.scenes.front().overrides.front().parameters[3].value = 1.0;
+    expect(validate(invalid_drop, error),
+           "Drop Tune preserves the hidden Global Mix toggle for exit recall");
+}
+
 using tabletfx::audio::preset::fixtures::pick_burst_stage;
 
 void test_pick_burst_stage_schema_round_trip_and_validation() {
@@ -1451,19 +1521,31 @@ void test_pick_burst_stage_schema_round_trip_and_validation() {
     expect(validate(document, error),
            "Pick Burst v1 keeps its complete disabled defaults in the current schema");
     expect(serialize(document, json, error),
-           "Pick Burst base and scene controls serialize as native schema v12");
-    expect(json.find("\"schema_version\": 12") != std::string::npos,
-           "Pick Burst is published only in native schema v12");
+           "Pick Burst base and scene controls serialize as native schema v13");
+    expect(json.find("\"schema_version\": 13") != std::string::npos,
+           "Pick Burst remains available in current native schema v13");
     PresetDocument decoded;
     expect(parse(json, decoded, error) && decoded == document,
            "Pick Burst enabled state and all six controls round-trip");
 
+    std::string legacy_v12 = json;
+    const auto current_schema = legacy_v12.find("\"schema_version\": 13");
+    expect(current_schema != std::string::npos,
+           "Pick Burst fixture has the current native schema marker");
+    if (current_schema != std::string::npos) {
+        legacy_v12.replace(current_schema,
+                           std::string_view("\"schema_version\": 13").size(),
+                           "\"schema_version\": 12");
+    }
+    expect(parse(legacy_v12, decoded, error) && decoded == document,
+           "native v12 Pick Burst presets remain compatible with v13");
+
     std::string legacy_v11 = json;
-    const auto schema_v12 = legacy_v11.find("\"schema_version\": 12");
-    expect(schema_v12 != std::string::npos,
-           "Pick Burst fixture has the native schema v12 marker");
-    if (schema_v12 != std::string::npos) {
-        legacy_v11.replace(schema_v12, std::string_view("\"schema_version\": 12").size(),
+    const auto pick_burst_schema = legacy_v11.find("\"schema_version\": 13");
+    expect(pick_burst_schema != std::string::npos,
+           "Pick Burst fixture has the current native schema marker");
+    if (pick_burst_schema != std::string::npos) {
+        legacy_v11.replace(pick_burst_schema, std::string_view("\"schema_version\": 13").size(),
                            "\"schema_version\": 11");
     }
     expect(!parse(legacy_v11, decoded, error),
@@ -1473,19 +1555,19 @@ void test_pick_burst_stage_schema_round_trip_and_validation() {
     std::string compatible_json;
     expect(serialize(compatible, compatible_json, error),
            "current schema preset serializes before the v11 migration check");
-    const auto compatible_schema = compatible_json.find("\"schema_version\": 12");
+    const auto compatible_schema = compatible_json.find("\"schema_version\": 13");
     expect(compatible_schema != std::string::npos,
            "compatible fixture has the current schema marker");
     if (compatible_schema != std::string::npos) {
         compatible_json.replace(
             compatible_schema,
-            std::string_view("\"schema_version\": 12").size(),
+            std::string_view("\"schema_version\": 13").size(),
             "\"schema_version\": 11");
     }
     expect(parse(compatible_json, decoded, error) &&
                decoded.schema_version == kCurrentSchemaVersion &&
                decoded.id == compatible.id,
-           "native schema v11 presets migrate to v12 without losing identity");
+           "native schema v11 presets migrate to v13 without losing identity");
 
     auto missing_parameter = document;
     missing_parameter.stages.front().parameters.pop_back();
@@ -2445,6 +2527,7 @@ int main() {
     test_mbc_full_schema_v11_migration_and_validation();
     test_mono_guitar_synth_stage_schema_round_trip_and_validation();
     test_bass_attack_softener_stage_schema_round_trip_and_validation();
+    test_poly_pitch_stage_schema_round_trip_and_validation();
     test_pick_burst_stage_schema_round_trip_and_validation();
     test_three_band_drive_stage_schema_round_trip_and_validation();
     test_three_band_drive_v2_custom_ir_persistence_and_validation();

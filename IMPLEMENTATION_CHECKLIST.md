@@ -14,6 +14,22 @@ Keep the picker categorized by effect type and preserve stable IDs and existing 
 
 Project-wide completion remains open until documented high-priority gaps are either implemented and validated or explicitly marked as unsupported/documentation-limited, leaving only manual listening, physical-device comparison, and target-device runtime/timing checks.
 
+## ASD.4OP-inspired four-operator FM synth effect
+
+- [ ] Treat ASD.4OP as a behavioral and feature reference. Its public repository describes a four-operator FM instrument with 12 operator-routing algorithms, feedback per operator, user-drawn harmonics, per-operator envelopes, and keyboard/MIDI expression. Its README declares GPL-3.0-or-later; do not copy its code, bundled presets, UI assets, or assume the standalone instrument is already an audio-driven guitar effect.
+- [ ] Specify a project-authored guitar-effect signal path and controls before implementation. Keep ordinary guitar pickup input as the effect input, document whether pitch tracking is monophonic or polyphonic, and separate operator count from input-note polyphony. Preserve a sane bypassed/default state and fit the categorized effect picker.
+- [ ] Implement one independent project-authored four-operator FM engine across browser/WASM, native Linux, Android, and Windows. Keep setup/state allocation off the callback, use bounded fixed storage, preserve the shared float32 chain and one endpoint conversion, and make enable/bypass/mode transitions gapless.
+- [ ] Add focused audio/default/range/reset/continuity/no-allocation tests and measure native/WASM memory, fixed latency, and isolated callback p50/p95/p99/p99.9/max plus deadline misses. Exercise real local prerecorded guitar audio through browser Play and the Windows cross-build/host path.
+- [ ] Update the README's inspiration record with the exact upstream revision and license qualification. Keep physical listening and target-device checks as manual items after automated acceptance.
+
+## Browser Poly Pitch preset and scene recall — UI-14d87 (2026-12-29)
+
+- [x] Add schema-v13 preset and scene support for all ten Poly Pitch controls, including Static, Pedal Shifter, Drop Tune, and the remembered Global Mix checkbox. Drop Tune keeps the checkbox state in the document while the native and Worklet DSP paths force effective Global Mix off.
+- [x] Pass `make -s test-preset-document test-preset-graph-runtime test-preset-share`, browser preset/library/edit/process-order/diagnostic suites, and `web-test-rig-poly-pitch` with local prerecorded stereo Guitar-TECHS DI. Preset recall retains all three modes, static settings after Drop Tune, continuous source/Worklet identity, and non-silent transitions. Linux browser/native share passes with Poly Pitch and scene intervals; Windows MinGW cross-build plus the Windows preset-host and share CLI checks pass under Wine.
+- [x] Measure the isolated browser/WASM Poly Pitch stage at 48 kHz stereo / 128 frames over 67 callbacks: 491,620 B reported effect state, 16.23% average and 37.5% peak of the browser callback budget. This HeadlessChrome result is a noisy host measurement, not a target-device guarantee. The preset/scene work adds no new processor or algorithm latency; the existing shifter retains its 256-sample / 5.333 ms buffering.
+- [x] Visually review the normal selected-block flow at 320×780, 800×650, and 1280×800. The mode, expression target, position, Mix/level page, block actions, and effect-change controls remain visible and usable without horizontal overflow; all review images were marked `-revied` and removed from temporary storage.
+- [ ] Continue the UI-14d preset/scene review with the next catalogue-order effect; keep the UI-14d parent open. Human listening, physical hardware, and sustained device timing remain manual.
+
 ## Browser preset navigation into import/edit — UI-14d1 (2026-12-26)
 
 - [x] Point the Presets workspace navigation at the first versioned preset import/edit section. Keep the local library later in the same workflow; do not change preset state or audio behavior.

@@ -6,6 +6,59 @@ import {
   canApplyPresetProcessOrder, numericStageControls, plexDelayPresetParameters,
 } from "./preset_process_order.mjs";
 
+test("Poly Pitch preset keeps static, pedal, and Drop Tune controls typed", () => {
+  const id = "poly-pitch";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 22);
+  const schema = NUMERIC_SCHEMAS[id];
+  const defaults = Object.fromEntries(
+    Object.entries(schema).map(([key, spec]) => [key, spec.defaultValue]),
+  );
+  assert.deepEqual(numericStageControls({ [id]: defaults }).polyPitch,
+    [0, 0, 12, 0, 1, 0, 0, 0, 0, 1]);
+  assert.equal(validNumericStage(id, defaults), true);
+  const pedal = {
+    ...defaults,
+    mode: 1,
+    expression_target_semitones: -7.5,
+    expression_position_percent: 62,
+    mix: 0.35,
+    level_db: -3.2,
+    global_mix_enabled: 1,
+    global_mix_offset_pp: 20,
+  };
+  assert.equal(validNumericStage(id, pedal), true);
+  assert.deepEqual(numericStageControls({ [id]: pedal }).polyPitch,
+    [1, 0, -7.5, 62, 0.35, -3.2, 1, 20, 0, 1]);
+  const drop = {
+    ...defaults,
+    mode: 2,
+    pitch_semitones: -7,
+    mix: 1,
+    global_mix_enabled: 1,
+    global_mix_offset_pp: -20,
+    pre_drop_pitch_semitones: -3.5,
+    pre_drop_mix: 0.4,
+  };
+  assert.equal(validNumericStage(id, drop), true);
+  assert.deepEqual(numericStageControls({ [id]: drop }).polyPitch,
+    [2, -7, 12, 0, 1, 0, 1, -20, -3.5, 0.4]);
+  for (const edit of [
+    { mode: 3 }, { pitch_semitones: 24.5 },
+    { expression_target_semitones: -24.5 },
+    { expression_position_percent: 100.5 }, { mix: 1.01 },
+    { level_db: 12.1 }, { global_mix_enabled: 0.5 },
+    { global_mix_offset_pp: 50.5 },
+  ]) {
+    assert.equal(validNumericStage(id, { ...defaults, ...edit }), false);
+  }
+  for (const edit of [
+    { pitch_semitones: -7.5 }, { pitch_semitones: -12.5 },
+    { pitch_semitones: 0.5 }, { mix: 0.99 },
+  ]) {
+    assert.equal(validNumericStage(id, { ...drop, ...edit }), false);
+  }
+});
+
 test("Plex Matrix Delay retains every line and advanced setting through preset scenes", () => {
   const id = "plex-delay";
   assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 76);

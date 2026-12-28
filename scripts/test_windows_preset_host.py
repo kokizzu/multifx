@@ -134,6 +134,59 @@ def write_nam_preset(path: Path) -> None:
     )
 
 
+def write_poly_pitch_preset(path: Path) -> None:
+    parameters = [
+        ("mode", 0), ("pitch_semitones", 7.5),
+        ("expression_target_semitones", -12),
+        ("expression_position_percent", 60), ("mix", 0.7),
+        ("level_db", -1.5), ("global_mix_enabled", 1),
+        ("global_mix_offset_pp", -20),
+        ("pre_drop_pitch_semitones", 7.5), ("pre_drop_mix", 0.7),
+    ]
+    path.write_text(json.dumps({
+        "format": "multifx.preset", "schema_version": 13,
+        "id": "preset.poly-pitch-host-smoke", "name": "Poly Pitch host smoke",
+        "revision": 1,
+        "routing": {"mode": "serial", "input_layout": "stereo",
+                    "output_layout": "stereo"},
+        "tempo": {"bpm": 120, "sync": False},
+        "quality": {"profile": "balanced", "oversampling": 1},
+        "output_dsp": {
+            "modulation": {"enabled": False, "type": "chorus", "voices": {
+                "chorus": {"rate_hz": 1, "depth_percent": 35, "level_percent": 35},
+                "tremolo": {"rate_hz": 4, "depth_percent": 55, "level_percent": 100},
+                "phaser": {"rate_hz": 0.6, "depth_percent": 55, "level_percent": 65},
+                "flanger": {"rate_hz": 0.25, "depth_percent": 35, "level_percent": 35},
+            }},
+            "delay": {"enabled": False, "time_ms": 320,
+                      "feedback_percent": 25, "mix_percent": 18},
+            "reverb": {"enabled": False, "mode": "room", "time_seconds": 1.5,
+                       "predelay_ms": 12, "color_percent": 40, "mix_percent": 15},
+            "spread": {"enabled": False, "offset_ms": 0,
+                       "wobble_percent": 0, "crossover_hz": 200,
+                       "mix_percent": 100, "wobble_enabled": False,
+                       "crossover_enabled": False, "diffuse_enabled": False},
+        },
+        "stages": [{
+            "id": "stage.poly-pitch", "effect_id": "poly-pitch",
+            "effect_version": 1, "enabled": True,
+            "parameters": [{"id": key, "type": "number", "value": value}
+                           for key, value in parameters],
+        }],
+        "assets": [], "controllers": [],
+        "scenes": [{
+            "id": "scene.drop", "name": "Drop Tune",
+            "overrides": [{"stage_id": "stage.poly-pitch", "enabled": True,
+                           "parameters": [
+                               {"id": "mode", "type": "number", "value": 2},
+                               {"id": "pitch_semitones", "type": "number", "value": -12},
+                               {"id": "mix", "type": "number", "value": 1},
+                               {"id": "global_mix_enabled", "type": "number", "value": 1},
+                           ]}],
+        }],
+    }), encoding="utf-8")
+
+
 def write_parameter_preset(path: Path) -> None:
     drive_parameters: list[dict[str, object]] = [
         {"id": "low_mid_crossover_hz", "type": "number", "value": 220},
@@ -229,6 +282,41 @@ def write_parameter_preset(path: Path) -> None:
         ),
         encoding="utf-8",
     )
+
+
+def test_poly_pitch_preset_save_as(
+    wine: str, environment: dict[str, str], root: Path,
+) -> bool:
+    source = root / "poly-pitch-source.preset.json"
+    destination = root / "poly-pitch-edited.preset.json"
+    write_poly_pitch_preset(source)
+    source_bytes = source.read_bytes()
+    result = subprocess.run(
+        [wine, str(EXE), "--preset", wine_path(source),
+         "--set-stage-parameter", "stage.poly-pitch", "pitch_semitones", "12",
+         "--set-scene-parameter", "scene.drop", "stage.poly-pitch",
+         "pitch_semitones", "-11", "--save-as", wine_path(destination)],
+        cwd=ROOT, env=environment, capture_output=True, text=True, check=False,
+    )
+    if result.returncode != 0 or "Saved 2 typed preset parameter edit(s)" not in result.stdout:
+        print("Windows Poly Pitch preset Save As failed", file=sys.stderr)
+        print(result.stdout, end="")
+        print(result.stderr, end="", file=sys.stderr)
+        return False
+    if source.read_bytes() != source_bytes or not destination.is_file():
+        print("Windows Poly Pitch Save As changed its source or missed its output", file=sys.stderr)
+        return False
+    saved = json.loads(destination.read_text(encoding="utf-8"))
+    stage = saved["stages"][0]
+    base = {parameter["id"]: parameter["value"] for parameter in stage["parameters"]}
+    override = saved["scenes"][0]["overrides"][0]
+    scene = {parameter["id"]: parameter["value"] for parameter in override["parameters"]}
+    if (saved.get("schema_version") != 13 or stage.get("effect_id") != "poly-pitch" or
+            base.get("pitch_semitones") != 12 or scene.get("pitch_semitones") != -11 or
+            scene.get("global_mix_enabled") != 1):
+        print("Windows Poly Pitch base/Drop Tune state did not survive native preset Save As", file=sys.stderr)
+        return False
+    return True
 
 
 def test_parameter_save_as(wine: str, environment: dict[str, str], root: Path) -> bool:
@@ -1413,6 +1501,8 @@ def main() -> int:
         wine_source_preset = "Z:" + str(source_preset).replace("/", "\\")
         if not test_parameter_save_as(wine, environment, Path(prefix)):
             return 1
+        if not test_poly_pitch_preset_save_as(wine, environment, Path(prefix)):
+            return 1
         if not test_scene_creation_save_as(wine, environment, Path(prefix)):
             return 1
         if not run_case(
@@ -1424,11 +1514,14 @@ def main() -> int:
             "stderr",
         ):
             return 1
+        share_source_preset = Path(prefix) / "poly-pitch-share-source.json"
+        write_poly_pitch_preset(share_source_preset)
+        wine_share_source_preset = wine_path(share_source_preset)
         share_file = Path(prefix) / "portable-preset-share.json"
         imported_share = Path(prefix) / "imported-shared-preset.json"
         if not run_case(
             wine, environment,
-            ["--preset-share-export", wine_source_preset,
+            ["--preset-share-export", wine_share_source_preset,
              wine_path(share_file)],
             0, ("Exported portable preset share to",), "stdout",
         ):
@@ -1453,8 +1546,10 @@ def main() -> int:
             imported_share.read_text(encoding="utf-8")
         )
         if (
-            imported_share_document.get("schema_version") != 11
+            imported_share_document.get("schema_version") != 13
             or imported_share_document.get("id") != "shared-preset"
+            or imported_share_document.get("stages", [{}])[0].get("effect_id") != "poly-pitch"
+            or imported_share_document.get("stages", [{}])[0].get("parameters", [{}])[6].get("value") != 1
         ):
             print("Windows preset-share import did not write a current sanitized preset", file=sys.stderr)
             return 1

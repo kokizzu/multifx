@@ -1279,6 +1279,7 @@ bool is_numeric_stage(std::string_view id) {
            id == "notch-filter" ||
            id == "five-band-parametric-eq" ||
            id == "bass-graphic-eq" ||
+           id == "poly-pitch" ||
            id == "wah" || id == "high-pass" || id == "low-pass" ||
            id == "noise-gate" || id == "pedal-compressor" || id == "optical-compressor" || id == "fet-compressor" ||
            id == "tremolo" || id == "phaser" || id == "flanger" || id == "chorus" || id == "vibrato" ||
@@ -1309,6 +1310,27 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
         }
         return false;
     };
+    if (id == "poly-pitch") {
+        if (count != 10U ||
+            !control("mode", 0.0, 2.0, 1.0) ||
+            !control("pitch_semitones", -24.0, 24.0, 0.5) ||
+            !control("expression_target_semitones", -24.0, 24.0, 0.5) ||
+            !control("expression_position_percent", 0.0, 100.0, 1.0) ||
+            !control("mix", 0.0, 1.0, 0.01) ||
+            !control("level_db", -24.0, 12.0, 0.1) ||
+            !control("global_mix_enabled", 0.0, 1.0, 1.0) ||
+            !control("global_mix_offset_pp", -50.0, 50.0, 1.0) ||
+            !control("pre_drop_pitch_semitones", -24.0, 24.0, 0.5) ||
+            !control("pre_drop_mix", 0.0, 1.0, 0.01)) {
+            return fail(error, "invalid Poly Pitch controls");
+        }
+        if (in_range("mode", 2.0, 2.0) &&
+            (!control("pitch_semitones", -12.0, 0.0, 1.0) ||
+             !in_range("mix", 1.0, 1.0))) {
+            return fail(error, "Drop Tune requires -12 to 0 whole semitones and 100% shifted");
+        }
+        return true;
+    }
     if (id == "plex-delay") {
         if (count != kPlexDelayParameters ||
             !control("pitch_mode", 0, 2, 1) ||
@@ -3450,14 +3472,16 @@ bool parse(std::string_view json_text, PresetDocument& document,
     const bool is_v10 = version == 10U;
     const bool is_v11 = version == 11U;
     const bool is_v12 = version == 12U;
-    const bool is_v11_or_later = is_v11 || is_v12;
+    const bool is_v13 = version == 13U;
+    const bool is_v11_or_later = is_v11 || is_v12 || is_v13;
     const bool has_output_reverb =
         is_v4 || is_v5 || is_v6 || is_v7 || is_v8 || is_v9 || is_v10 ||
         is_v11_or_later;
     const bool has_spread =
         is_v6 || is_v7 || is_v8 || is_v9 || is_v10 || is_v11_or_later;
     if (!is_v1 && !is_v2 && !is_v3 && !is_v4 && !is_v5 && !is_v6 &&
-        !is_v7 && !is_v8 && !is_v9 && !is_v10 && !is_v11 && !is_v12) {
+        !is_v7 && !is_v8 && !is_v9 && !is_v10 && !is_v11 && !is_v12 &&
+        !is_v13) {
         return fail(error, "preset schema version is unsupported");
     }
     const bool known_root_keys = is_v1
@@ -3505,8 +3529,11 @@ bool parse(std::string_view json_text, PresetDocument& document,
                     Parameter{"tone_tilt_gain_db", ParameterType::number, 0.0});
             }
         }
-        if (stage.effect_id == "pick-burst" && !is_v12) {
+        if (stage.effect_id == "pick-burst" && !is_v12 && !is_v13) {
             return fail(error, "Pick Burst requires preset schema v12");
+        }
+        if (stage.effect_id == "poly-pitch" && !is_v13) {
+            return fail(error, "Poly Pitch requires preset schema v13");
         }
         if (stage.effect_id == "multiband-compressor") {
             if (is_v11_or_later) {

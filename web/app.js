@@ -12901,6 +12901,10 @@ function browserPresetParameterValues(effectId, parameters, label,
       (schemaVersion < 12 || stageVersion !== 1)) {
     throw new Error(`${label} Pick Burst requires preset schema v12 or later and stage version 1.`);
   }
+  if (effectId === "poly-pitch" &&
+      (schemaVersion < 13 || stageVersion !== 1)) {
+    throw new Error(`${label} Poly Pitch requires preset schema v13 or later and stage version 1.`);
+  }
   const schemas = effectId === MONO_GUITAR_SYNTH_SCENE_EFFECT_ID
     ? monoGuitarSynthParameterSchemas(schemaVersion, stageVersion)
     : effectId === BASS_ATTACK_SOFTENER_SCENE_EFFECT_ID
@@ -13162,12 +13166,12 @@ function parseBrowserPresetDocument(documentText) {
     "tempo", "quality", "stages", "assets", "controllers", "scenes",
   ], ["output_dsp"]);
   if (documentValue.format !== "multifx.preset" ||
-      ![2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].includes(documentValue.schema_version)) {
-    throw new Error("Browser preset import supports native schema versions 2 through 12.");
+      ![2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].includes(documentValue.schema_version)) {
+    throw new Error("Browser preset import supports native schema versions 2 through 13.");
   }
   if (documentValue.schema_version >= 3 &&
       !Object.prototype.hasOwnProperty.call(documentValue, "output_dsp")) {
-    throw new Error("Native schema v3 through v12 presets must include output_dsp settings.");
+    throw new Error("Native schema v3 through v13 presets must include output_dsp settings.");
   }
   if (documentValue.schema_version === 2 &&
       Object.prototype.hasOwnProperty.call(documentValue, "output_dsp")) {
@@ -13259,6 +13263,7 @@ function parseBrowserPresetDocument(documentText) {
       stage.effect_id === BASS_ATTACK_SOFTENER_SCENE_EFFECT_ID;
     const isPickBurstStage =
       stage.effect_id === PICK_BURST_SCENE_EFFECT_ID;
+    const isPolyPitchStage = stage.effect_id === "poly-pitch";
     const supportedStageVersion = isNamStage
       ? stage.effect_version === 1 || stage.effect_version === 2
       : isMultibandStage
@@ -13275,6 +13280,8 @@ function parseBrowserPresetDocument(documentText) {
         ? stage.effect_version === 1 && documentValue.schema_version >= 11
       : isPickBurstStage
         ? stage.effect_version === 1 && documentValue.schema_version >= 12
+      : isPolyPitchStage
+        ? stage.effect_version === 1 && documentValue.schema_version >= 13
         : stage.effect_version === 1;
     const processingPassInvalid = !isNamStage &&
       (namStageSeen || presetPass(effectIndex) < previousPass);
@@ -13735,6 +13742,7 @@ function browserPresetEditableSnapshot(includeLiveControllers = false) {
         return [id, plexDelayPresetParameters(DEFAULT_PARAMETERS.plexDelay)];
       const values = key === "fiveBandEq"
         ? [...DEFAULT_PARAMETERS.fiveBandEq, ...DEFAULT_PARAMETERS.fiveBandEqBandEnabled.map(Number)]
+        : key === "polyPitch" ? polyPitchPresetControls()
         : key === "highPass" ? [DEFAULT_PARAMETERS.filters[0]]
         : key === "lowPass" ? [DEFAULT_PARAMETERS.filters[1]]
         : key === "diatonicHarmonizer" ? [...DEFAULT_PARAMETERS.diatonicHarmonizer, ...DEFAULT_PARAMETERS.diatonicHarmonizerCustomScale]
@@ -14859,6 +14867,7 @@ function commitBrowserPresetState(state) {
   setCleanBoostUi(state.stageParameters["clean-boost"].gain_db);
   const numeric = numericStageControls(state.stageParameters);
   restoreDriveSceneUi(numeric);
+  if (numeric.polyPitch) restorePolyPitchPreset(numeric.polyPitch);
   for (const [values, controls, update] of [
     [numeric.vibrato, vibratoControls, updateVibrato],
     [numeric.miceDistortion, miceDistortionControls, updateMiceDistortion],
@@ -17999,7 +18008,7 @@ function captureRigPreset(name, indices) {
     };
   });
   return parseBrowserPresetDocument(JSON.stringify({
-    format: "multifx.preset", schema_version: 12, id: "rig.capture", name, revision: 1,
+    format: "multifx.preset", schema_version: 13, id: "rig.capture", name, revision: 1,
     routing: { mode: "serial", input_layout: "stereo", output_layout: "stereo" },
     tempo: { bpm: Number(projectTempoBpm.value), sync: false },
     quality: { profile: "balanced", oversampling: 1 },
@@ -25488,6 +25497,27 @@ const polyPitchControls = [pitchMode, pitchSemitones, pitchExpressionTarget, pit
 let beforeDropTune = null;
 let lastDropInterval = null;
 
+function polyPitchPresetControls() {
+  const mode = ["static", "pedal-shifter", "drop-tune"].indexOf(pitchMode.value);
+  const dropTune = mode === 2;
+  const preDrop = dropTune && beforeDropTune ? beforeDropTune : {
+    shift: pitchSemitones.value,
+    mix: pitchMix.value,
+  };
+  return [
+    mode,
+    Number(pitchSemitones.value),
+    Number(pitchExpressionTarget.value),
+    Number(pitchExpressionPosition.value),
+    Number(pitchMix.value) / 100,
+    Number(pitchLevelDb.value),
+    Number(pitchGlobalMixEnabled.checked),
+    Number(pitchGlobalMixOffset.value),
+    Number(preDrop.shift),
+    Number(preDrop.mix) / 100,
+  ];
+}
+
 function syncPolyPitchEditor() {
   const pedal = pitchMode.value === "pedal-shifter";
   const drop = pitchMode.value === "drop-tune";
@@ -25510,6 +25540,52 @@ function syncPolyPitchEditor() {
     (pitchGlobalMixEnabled.checked && !drop ? Number(pitchGlobalMixOffset.value) : 0)));
   document.getElementById("pitch-blend-summary").textContent =
     `${mix}% shifted / ${100 - mix}% original · 256 frames aligned`;
+}
+
+function restorePolyPitchPreset(values) {
+  const mode = ["static", "pedal-shifter", "drop-tune"][values[0]];
+  const dropTune = mode === "drop-tune";
+  const pedal = mode === "pedal-shifter";
+  pitchMode.value = mode;
+  pitchExpressionTarget.value = String(values[2]);
+  pitchExpressionPosition.value = String(values[3]);
+  pitchMix.value = String(Math.round(values[4] * 100));
+  pitchLevelDb.value = String(values[5]);
+  pitchGlobalMixEnabled.checked = Boolean(values[6]);
+  pitchGlobalMixOffset.value = String(values[7]);
+  beforeDropTune = dropTune ? {
+    shift: String(values[8]),
+    mix: String(Math.round(values[9] * 100)),
+  } : null;
+  lastDropInterval = dropTune ? String(values[1]) : null;
+  pitchSemitones.min = dropTune ? "-12" : "-24";
+  pitchSemitones.max = dropTune ? "0" : "24";
+  pitchSemitones.step = dropTune ? "1" : "0.5";
+  pitchSemitones.value = String(values[1]);
+  pitchSemitonesLabel.textContent = dropTune ? "Drop (st)" : "Transpose";
+  pitchSemitones.disabled = pedal;
+  pitchExpressionTarget.disabled = !pedal;
+  pitchExpressionPosition.disabled = !pedal;
+  pitchMix.disabled = dropTune;
+  pitchSemitonesValue.value = dropTune
+    ? `${values[1]} st`
+    : `${values[1] > 0 ? "+" : ""}${Number(values[1]).toFixed(1)} semitones`;
+  pitchExpressionTargetValue.value =
+    `${values[2] > 0 ? "+" : ""}${Number(values[2]).toFixed(1)} semitones`;
+  pitchExpressionPositionValue.value = `${values[3]}%`;
+  pitchMixValue.value = `${Math.round(values[4] * 100)}%`;
+  pitchLevelDbValue.value = `${Number(values[5]).toFixed(1)} dB`;
+  pitchGlobalMixOffsetValue.value = `${values[7]} pp`;
+  DEFAULT_PARAMETERS.pitchSemitones = Number(values[1]);
+  DEFAULT_PARAMETERS.pitchExpression = {
+    enabled: pedal,
+    targetSemitones: Number(values[2]),
+    position: Number(values[3]) / 100,
+  };
+  DEFAULT_PARAMETERS.pitchMix = Number(values[4]);
+  DEFAULT_PARAMETERS.pitchLevelDb = Number(values[5]);
+  DEFAULT_PARAMETERS.pitchGlobalMix = [Number(values[6] && !dropTune), Number(values[7])];
+  syncPolyPitchEditor();
 }
 
 pitchSemitones.addEventListener("input", () => {
@@ -95135,6 +95211,26 @@ async function runPolyPitchRigReview() {
     pitchGlobalMixEnabled.click();
     enter(pitchGlobalMixOffset, "-20");
     if (!panel.textContent.includes("50% shifted")) throw new Error("Incorrect pitch blend.");
+    let metrics = null;
+    if (live) {
+      const firstSequence = Atomics.load(stats, 0);
+      const firstCaptureSample = Atomics.load(counts, 0);
+      await waitForCapture(counts, firstCaptureSample + 16384);
+      const load = readLoadWindow(firstSequence);
+      if (!load || load.count < 60 || !(effectMemory[22] > 0)) {
+        throw new Error("Poly Pitch resource telemetry is unavailable.");
+      }
+      const averagePercent = load.sums[22] / load.count;
+      const peakPercent = load.peaks[22];
+      if (!Number.isFinite(averagePercent) || !Number.isFinite(peakPercent) ||
+          averagePercent < 0 || peakPercent < 0) {
+        throw new Error("Poly Pitch resource telemetry is invalid.");
+      }
+      metrics = {
+        bytes: effectMemory[22], callbacks: load.count, frames: load.blockFrames,
+        rate: load.sampleRate, averagePercent, peakPercent,
+      };
+    }
     page("shift");
     mode("pedal-shifter");
     if (field(pitchSemitones).offsetWidth) throw new Error("Static shift visible in pedal mode.");
@@ -95157,12 +95253,76 @@ async function runPolyPitchRigReview() {
     mode("drop-tune");
     if (field(pitchSemitones).value !== "-12") throw new Error("Drop interval lost on re-entry.");
     mode("pedal-shifter");
+    if (live) {
+      rigSave.open = true;
+      const ids = updateRigSave();
+      rigSave.open = false;
+      if (ids.join() !== "22") throw new Error("Poly Pitch missing from Save rig");
+
+      const capture = name => captureRigPreset(name, ids);
+      mode("static");
+      enter(pitchSemitones, "7.5");
+      page("blend");
+      enter(pitchMix, "70");
+      if (!pitchGlobalMixEnabled.checked) pitchGlobalMixEnabled.click();
+      enter(pitchGlobalMixOffset, "-20");
+      const staticPreset = capture("Static pitch");
+
+      page("shift");
+      mode("pedal-shifter");
+      enter(pitchExpressionTarget, "-12");
+      enter(pitchExpressionPosition, "60");
+      const pedalPreset = capture("Pedal shifter");
+
+      mode("drop-tune");
+      enter(pitchSemitones, "-12");
+      const dropPreset = capture("Drop Tune");
+      for (const [preset, modeValue, pitch, target, position, mix, globalMix] of [
+        [staticPreset, "static", 7.5, -12, 0.6, 0.7, 1],
+        [pedalPreset, "pedal-shifter", 7.5, -12, 0.6, 0.7, 1],
+        [dropPreset, "drop-tune", -12, -12, 0.6, 1, 1],
+      ]) {
+        const parsed = parseBrowserPresetDocument(JSON.stringify(preset));
+        stageBrowserPresetDocument(parsed, "", true);
+        const recalled = await applyBrowserPresetSelection();
+        const start = recalled?.captureSampleCount;
+        if (!recalled?.accepted || !Number.isInteger(start) || start < 2048 || start % 256 ||
+            pitchMode.value !== modeValue || Number(pitchSemitones.value) !== pitch ||
+            Number(pitchExpressionTarget.value) !== target ||
+            Number(pitchExpressionPosition.value) / 100 !== position ||
+            Math.abs(Number(pitchMix.value) / 100 - mix) > 1e-9 ||
+            Number(pitchGlobalMixEnabled.checked) !== globalMix) {
+          throw new Error("Poly Pitch preset recall lost its mode or controls: " +
+            JSON.stringify({ accepted: recalled?.accepted, mode: pitchMode.value,
+              pitch: pitchSemitones.value, target: pitchExpressionTarget.value,
+              position: pitchExpressionPosition.value, mix: pitchMix.value,
+              global_mix: Number(pitchGlobalMixEnabled.checked), expected: {
+                modeValue, pitch, target, position, mix, globalMix,
+              }, saved: preset.stages?.[0]?.parameters,
+              active: DEFAULT_PARAMETERS.pitchSemitones }));
+        }
+        if (modeValue === "drop-tune" && DEFAULT_PARAMETERS.pitchGlobalMix[0] !== 0) {
+          throw new Error("Drop Tune applied the remembered Global Mix toggle to audio");
+        }
+        await checkFilterRecallAudio(review, start);
+      }
+      mode("static");
+      if (Number(pitchSemitones.value) !== 7.5 || Number(pitchMix.value) !== 70 ||
+          !pitchGlobalMixEnabled.checked || Number(pitchGlobalMixOffset.value) !== -20) {
+        throw new Error("Drop Tune recall lost the prior static pitch controls");
+      }
+    }
+    mode("pedal-shifter");
     const applied = live ? waitForWorkletState("pitch-pedal-edit", 0.5) : null;
+    enter(pitchExpressionTarget, "-12");
     enter(pitchExpressionPosition, "50");
     if (params.has("drop")) mode("drop-tune");
     if (params.has("blend")) page("blend");
     if (params.has("static")) mode("static");
     await finishRigAudioReview(review, applied, "-12,0.5", 22, fields);
+    if (live) {
+      testResult.textContent = JSON.stringify({ expected: "-12,0.5", offset: (await applied).offset, metrics });
+    }
   } catch (error) {
     testResult.dataset.status = "failed";
     testResult.textContent = error.message;

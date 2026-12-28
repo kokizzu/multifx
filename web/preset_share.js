@@ -507,8 +507,8 @@ function validatePresetShape(preset) {
     "tempo", "quality", "stages", "assets", "controllers", "scenes",
   ], ["output_dsp"], "Preset document");
   if (preset.format !== "multifx.preset" ||
-      ![2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].includes(preset.schema_version)) {
-    throw new Error("Preset sharing supports native schema versions 2 through 12.");
+      ![2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].includes(preset.schema_version)) {
+    throw new Error("Preset sharing supports native schema versions 2 through 13.");
   }
   if ((preset.schema_version >= 3) !== Object.hasOwn(preset, "output_dsp")) {
     throw new Error("Preset output DSP fields do not match its schema version.");
@@ -566,6 +566,8 @@ function validatePresetShape(preset) {
       stage.effect_version === 1 && preset.schema_version >= 11;
     const validPickBurstVersion = stage.effect_id === "pick-burst" &&
       stage.effect_version === 1 && preset.schema_version >= 12;
+    const validPolyPitchVersion = stage.effect_id === "poly-pitch" &&
+      stage.effect_version === 1 && preset.schema_version >= 13;
     if (!Number.isSafeInteger(stage.effect_version) || stage.effect_version < 1 ||
         typeof stage.enabled !== "boolean" || stageIds.has(stage.id) ||
         effectIds.has(stage.effect_id) || !Number.isSafeInteger(effectIndex) ||
@@ -574,10 +576,12 @@ function validatePresetShape(preset) {
         (stage.effect_id === "bass-attack-softener" &&
          !validBassAttackSoftenerVersion) ||
         (stage.effect_id === "pick-burst" && !validPickBurstVersion) ||
+        (stage.effect_id === "poly-pitch" && !validPolyPitchVersion) ||
         (!validThreeBandDriveVersion &&
          !validMonoGuitarSynthVersion &&
          !validBassAttackSoftenerVersion &&
          !validPickBurstVersion &&
+         !validPolyPitchVersion &&
          !(stage.effect_id === "delay" && stage.effect_version === 2) &&
          stage.effect_version !== expectedEffectVersion) ||
         // Keep the pitch tap and the two processing passes in signal order.
