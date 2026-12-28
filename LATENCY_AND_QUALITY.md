@@ -4165,6 +4165,15 @@ browser/native comparisons; and `make windows-cross-build` compiled all 87
 MinGW targets. Listening and physical device checks remain manual. No Line 6 or
 Z.Vex algorithm, settings, or sound parity is claimed.
 
+## Triple-Double Chorus preset recall
+
+At 48 kHz stereo with 128-frame callbacks, Wide averaged 0.50% of the browser
+callback budget over 376 callbacks (37.5% peak, 98,436 bytes, zero bypass error).
+Wide stereo and Manual mono each kept 40 consecutive blocks finite and nonzero
+across recall on the same source and worklet. After settling, only Wide stereo
+had a difference between channels. The existing immediate dry path and fixed
+72% dry blend are unchanged. This short check does not measure device latency.
+
 ## Dimension Chorus preset recall
 
 Chrome at 48 kHz stereo and 128 frames reported 11,680 B and a coarse 0.10% wet average over 376 callbacks (37.5% peak). Earlier isolated Linux p95 was 0.0559% of the callback budget. Dry audio stays immediate. Recall restored D with 3+4 at 65% mix and −3 dB, then C with 3 at 50% and 0 dB. Each switch kept the same source and worklet with 40 finite nonzero blocks around recall. Bypass error was zero. Native scenes matched the standalone processor for both versions in modes 3 and 3+4 without callback allocations.

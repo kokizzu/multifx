@@ -14810,6 +14810,13 @@ function commitBrowserPresetState(state) {
     });
     update(false);
   }
+  if (numeric.tripleDoubleChorus) {
+    [tripleDoubleChorusPresetSwitch, tripleDoubleChorusManualSwitch, tripleDoubleChorusRate,
+      tripleDoubleChorusLeftDepth, tripleDoubleChorusCenterDepth, tripleDoubleChorusRightDepth,
+      tripleDoubleChorusFeedback, tripleDoubleChorusSparkle, tripleDoubleChorusStereoSwitch]
+      .forEach((control, i) => { control.value = String(numeric.tripleDoubleChorus[i]); });
+    updateTripleDoubleChorus(false);
+  }
   if (numeric.dimensionChorus) {
     const [version, mode, mix, level] = numeric.dimensionChorus;
     dimensionChorusVersion.value = String(version);
@@ -28282,7 +28289,7 @@ function updateTripleDoubleChorus(event) {
   tripleDoubleChorusRightDepthValue.value = `${Number(tripleDoubleChorusRightDepth.value).toFixed(1)} ms`;
   tripleDoubleChorusFeedbackValue.value = Number(tripleDoubleChorusFeedback.value).toFixed(2);
   tripleDoubleChorusSparkleValue.value = `${Math.round(Number(tripleDoubleChorusSparkle.value) * 100)}%`;
-  if (workletNode && (changed || !event)) {
+  if (event !== false && workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "triple-double-chorus", value: values });
   }
 }
@@ -92914,12 +92921,42 @@ async function runTripleRigReview() {
     const metrics = { bytes: effectMemory[48] };
     if (DEFAULT_PARAMETERS.tripleDoubleChorus.join() !== expected) throw new Error("Manual edits lost.");
     await checkRigRepeats(review, applied, metrics, 48, expected);
-    if (!params.has("wide")) manual.click();
+    if (live) {
+      rigSave.open = true;
+      const ids = updateRigSave();
+      rigSave.open = false;
+      if (ids.join() !== "48") throw new Error("Triple-Double missing from Save rig.");
+      const spread = captureRigPreset("Wide stereo", ids);
+      await selectProfile(manual, 2);
+      enter(tripleDoubleChorusRate, "2");
+      enter(tripleDoubleChorusSparkle, "33");
+      await route(0);
+      const summed = captureRigPreset("Manual mono", ids);
+      const manualSettings = DEFAULT_PARAMETERS.tripleDoubleChorus.join();
+      for (const doc of [spread, summed]) {
+        const stereo = doc === spread;
+        stageBrowserPresetDocument(doc, "", true);
+        const result = await applyBrowserPresetSelection();
+        const start = result?.captureSampleCount;
+        if (!result?.accepted || !Number.isInteger(start) || start < 2048 || start % 256 ||
+            DEFAULT_PARAMETERS.tripleDoubleChorus.join() !== (stereo ? expected : manualSettings) ||
+            (stereo ? wide : manual).ariaPressed !== "true" ||
+            document.getElementById("triple-manual").hidden !== stereo ||
+            field(tripleDoubleChorusSparkle).value !== (stereo ? "65" : "33"))
+          throw new Error("Incorrect Triple-Double recall for " + doc.name);
+        await checkFilterRecallAudio(review, start);
+        let width = 0;
+        for (let i = start + 4096; i < start + 8192; i += 2)
+          width += (review.samples[i] - review.samples[i + 1]) ** 2;
+        if (stereo ? !(width > 1e-6) : width !== 0) throw new Error("Wrong recalled output width.");
+      }
+      metrics.bypass = await checkRigLiveBypass(review, 48);
+    } else if (!params.has("wide")) manual.click();
     if (params.has("depth")) rigEditor.querySelector('[aria-controls="triple-depth"]').click();
     if (rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
         [classic, wide, manual, tripleDoubleChorusStereoSwitch, ...fields].some(input =>
           input.offsetWidth && (input.disabled || input.offsetHeight < 44))) throw new Error("Triple-Double layout failed.");
-    await finishRigAudioReview(review, applied, expected, 48, fields);
+    await finishRigAudioReview(review, applied, expected, 48, fields, true);
     if (live) testResult.textContent = JSON.stringify(metrics);
   } catch (error) {
     testResult.dataset.status = "failed";

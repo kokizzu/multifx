@@ -4573,6 +4573,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           this.enabled[tremoloIndex] = requested[tremoloIndex];
           changedCount++;
         }
+        if (numeric.tripleDoubleChorus) this.module._tf_chain_set_triple_double_chorus(this.chain, ...numeric.tripleDoubleChorus);
         if (numeric.dimensionChorus) this.module._tf_chain_set_dimension_chorus(this.chain, ...numeric.dimensionChorus);
         if (numeric.formantFilter) this.module._tf_chain_set_formant_filter(this.chain, ...numeric.formantFilter);
         if (numeric.sweepDelay) this.module._tf_chain_set_sweep_delay(this.chain, ...numeric.sweepDelay);

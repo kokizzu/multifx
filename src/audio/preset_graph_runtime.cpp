@@ -2,6 +2,7 @@
 
 #include "tabletfx/audio/input_calibration_profile.hpp"
 #include "tabletfx/effects.hpp"
+#include "tabletfx/effects/triple_double_chorus.hpp"
 #include "tabletfx/effects/dimension_chorus.hpp"
 #include "tabletfx/effects/formant_filter.hpp"
 #include "tabletfx/effects/filters.hpp"
@@ -1416,6 +1417,26 @@ struct PresetGraphRuntime::Impl final {
                     !parameter_value(stage, "level_db", 0, -24, 12, am.level_db, error))
                     return nullptr;
                 effect = std::make_unique<effects::AmRingMod>(sample_rate_hz, channels, am);
+            } else if (stage.effect_id == "triple-double-chorus") {
+                effects::TripleDoubleChorusConfig p;
+                float preset_switch, manual_switch, stereo_switch;
+                if (!parameter_value(stage, "preset_switch", 0, 0, 1, preset_switch, error) ||
+                    !parameter_value(stage, "manual_switch", 0, 0, 1, manual_switch, error) ||
+                    !parameter_value(stage, "rate_hz", 0.8, 0.05, 8, p.rate_hz, error) ||
+                    !parameter_value(stage, "left_depth_ms", 7, 0, 20, p.left_depth_ms, error) ||
+                    !parameter_value(stage, "center_depth_ms", 5, 0, 20, p.center_depth_ms, error) ||
+                    !parameter_value(stage, "right_depth_ms", 8, 0, 20, p.right_depth_ms, error) ||
+                    !parameter_value(stage, "feedback", 0.1, -0.8, 0.8, p.feedback, error) ||
+                    !parameter_value(stage, "sparkle", 0.2, 0, 1, p.sparkle, error) ||
+                    !parameter_value(stage, "stereo_switch", 1, 0, 1, stereo_switch, error))
+                    return nullptr;
+                p.preset_switch = preset_switch != 0;
+                p.manual_switch = manual_switch != 0;
+                p.stereo_switch = stereo_switch != 0;
+                auto chorus = std::make_unique<effects::TripleDoubleChorus>(sample_rate_hz);
+                chorus->configure(p);
+                chorus->reset();
+                effect = std::move(chorus);
             } else if (stage.effect_id == "dimension-chorus") {
                 DimensionChorusParameters p;
                 float version, mode;

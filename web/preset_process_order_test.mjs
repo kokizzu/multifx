@@ -6,6 +6,18 @@ import {
   canApplyPresetProcessOrder, numericStageControls,
 } from "./preset_process_order.mjs";
 
+test("Triple-Double Chorus preserves hidden manual values and independent routing", () => {
+  const id = "triple-double-chorus";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 48);
+  const defaults = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS[id]).map(([k, v]) => [k, v.defaultValue]));
+  assert.deepEqual(numericStageControls({ [id]: defaults }).tripleDoubleChorus, [0, 0, 0.8, 7, 5, 8, 0.1, 0.2, 1]);
+  const values = { ...defaults, preset_switch: 1, stereo_switch: 0, sparkle: 0.65, feedback: -0.2 };
+  assert.ok(validNumericStage(id, values));
+  assert.deepEqual(numericStageControls({ [id]: values }).tripleDoubleChorus, [1, 0, 0.8, 7, 5, 8, -0.2, 0.65, 0]);
+  for (const edit of [{ manual_switch: 0.5 }, { rate_hz: 0 }, { sparkle: 65 }, { left_depth_ms: 2.25 }])
+    assert.ok(!validNumericStage(id, { ...defaults, ...edit }));
+});
+
 test("Dimension Chorus keeps C/D and ten distinct single or paired modes", () => {
   const id = "dimension-chorus";
   assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 47);

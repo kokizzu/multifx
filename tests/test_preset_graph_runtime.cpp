@@ -7,6 +7,7 @@
 #include "tabletfx/effects/grunt_boost.hpp"
 #include "tabletfx/effects/multiband_compressor.hpp"
 #include "tabletfx/effects.hpp"
+#include "tabletfx/effects/triple_double_chorus.hpp"
 #include "tabletfx/effects/dimension_chorus.hpp"
 #include "tabletfx/effects/formant_filter.hpp"
 #include "tabletfx/effects/high_gain_distortion.hpp"
@@ -444,6 +445,16 @@ void test_drive_presets() {
         number("cutoff_hz", 317), tabletfx::HighPassFilter(48000, 2, 317));
     check_drive_preset(stage("stage.drive", "low-pass", false, {number("cutoff_hz", 12000)}),
         number("cutoff_hz", 1357), tabletfx::LowPassFilter(48000, 2, 1357));
+    for (bool stereo : {false, true}) {
+        tabletfx::effects::TripleDoubleChorus reference(48000);
+        reference.configure({true, true, 1.25F, 10, 6, 14, -0.2F, 0.65F, stereo});
+        reference.reset();
+        check_drive_preset(stage("stage.drive", "triple-double-chorus", false, {
+            number("preset_switch", 1), number("manual_switch", 0), number("rate_hz", 1.25),
+            number("left_depth_ms", 10), number("center_depth_ms", 6), number("right_depth_ms", 14),
+            number("feedback", -0.2), number("sparkle", 0.65), number("stereo_switch", stereo)}),
+            number("manual_switch", 1), std::move(reference));
+    }
     for (unsigned version : {0U, 1U}) {
         const auto dimension = stage("stage.drive", "dimension-chorus", false, {
             number("version", version), number("mode", 0), number("mix", 0.65), number("level_db", -3.5)});
