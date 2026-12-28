@@ -16376,6 +16376,7 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="117"]') ? "#fsd-editor" :
     row?.querySelector('input[data-effect="122"]') ? "#frs-editor" :
     row?.querySelector('input[data-effect="124"]') ? "#ess-editor" :
+    row?.querySelector('input[data-effect="125"]') ? "#euc-editor" :
     row?.querySelector('input[data-effect="121"]') ? "#prm-editor" :
     row?.querySelector('input[data-effect="110"]') ? "#heel-editor" :
     row?.querySelector('input[data-effect="103"]') ? "#eq5-editor" :
@@ -16848,6 +16849,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 117) showSlicerPage(document.querySelector("#fsd-editor .editor-pages button"));
   if (effectIndex === 122) showSlicerPage(document.querySelector("#frs-editor .editor-pages button"));
   if (effectIndex === 124) showSlicerPage(document.querySelector("#ess-editor .editor-pages button"));
+  if (effectIndex === 125) showSlicerPage(document.querySelector("#euc-editor .editor-pages button"));
   if (effectIndex === 100) showSlicerPage(document.querySelector("#cir-editor .editor-pages button"));
   if (effectIndex === 66) showSlicerPage(document.querySelector("#tentap-editor .editor-pages button"));
   if (effectIndex === 68) showSlicerPage(document.querySelector("#mega-editor .editor-pages button"));
@@ -30112,7 +30114,7 @@ function sendPrimeDrumMachineCommand(control, value = 1) {
   }
 }
 
-function updateEuclideanDelay() {
+function updateEuclideanDelay(event) {
   const steps = Math.max(1, Math.min(16, Math.round(
     Number(euclideanDelayControls[1].value),
   )));
@@ -30139,9 +30141,9 @@ function updateEuclideanDelay() {
   ];
   const formats = [
     (value) => `${Math.round(value)} ms`,
-    null,
-    null,
-    null,
+    String,
+    String,
+    String,
     (value) => `${Math.round(value * 100)}%`,
     (value) => `${Math.round(value * 100)}%`,
     (value) => `${value.toFixed(1)} dB`,
@@ -30153,8 +30155,32 @@ function updateEuclideanDelay() {
     const output = control.parentElement.querySelector("output");
     if (output && formats[index]) output.value = formats[index](values[index]);
   });
+  const previous = DEFAULT_PARAMETERS.euclideanDelay;
+  const preview = document.querySelector("#euc-preview");
+  if (!preview.childElementCount || [1, 2, 3].some(i => values[i] !== previous[i])) {
+    const [, , pulses, rotation] = values;
+    const hits = [];
+    // Match EuclideanDelay::euclidean_hit, with one-based step labels.
+    preview.replaceChildren(...Array.from({ length: steps }, (_, i) => {
+      const cell = document.createElement("span");
+      const step = (i + steps - rotation) % steps;
+      if ((step * pulses) % steps < pulses) {
+        cell.className = "hit";
+        hits.push(i + 1);
+      }
+      return cell;
+    }));
+    preview.setAttribute("aria-label", hits.length ? "Pulse steps: " + hits.join(", ") : "No pulses");
+  }
+  for (const control of euclideanDelayControls.slice(2, 4)) {
+    const editor = activeRigExactValueControls.get(control);
+    if (editor) syncActiveRigExactValueEditor(control, editor);
+  }
+  document.querySelector("#euc-status").textContent =
+    `${values[2]} of ${steps} · ${values[0] * steps} ms cycle · ${values[9] ? "Trails on" : "Trails off"}`;
+  const changed = values.some((value, i) => value !== previous[i]);
   DEFAULT_PARAMETERS.euclideanDelay = values;
-  if (workletNode) {
+  if (workletNode && (!event || changed)) {
     workletNode.port.postMessage({ type: "euclidean-delay", value: values });
   }
 }
@@ -30537,6 +30563,8 @@ for (const control of essexVibeControls) {
   control.addEventListener("change", updateEssexVibe);
 }
 updateEssexVibe();
+euclideanDelayControls[4].dataset.exactScale = "100";
+updateEuclideanDelay();
 for (const control of euclideanDelayControls) {
   control.addEventListener("input", updateEuclideanDelay);
   control.addEventListener("change", updateEuclideanDelay);
@@ -85665,6 +85693,82 @@ async function runEssRigReview() {
   }
 }
 
+async function runEucRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const c = euclideanDelayControls;
+    const box = effectsList.querySelector('[data-category="delay"] input[data-effect="125"]');
+    if (!box || box.checked || DEFAULT_PARAMETERS.euclideanDelay.join() !== "125,8,3,0,0.25,0.25,0,20,20000,0")
+      throw new Error("Euclidean defaults");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="125"]').click();
+    if (!rigEditor.contains(c[0]) || document.activeElement !== c[0]) throw new Error("Missing inline Euclidean");
+    const review = await startIsolatedRigReview(box);
+    const { live, field, enter, params } = review;
+    const fields = c.slice(0, 9).map(field);
+    const page = name => rigEditor.querySelector('[aria-controls="euc-' + name + '"]').click();
+    const check = pattern => {
+      const preview = document.querySelector("#euc-preview");
+      const visible = [...preview.children].map(cell => cell.classList.contains("hit") ? "1" : "0").join("");
+      if (visible !== pattern || fields[2].max !== String(pattern.length) ||
+          fields[3].max !== String(pattern.length - 1) ||
+          fields.slice(1, 4).some((f, i) => f.value !== c[i + 1].value ||
+            f.value !== c[i + 1].parentElement.querySelector("output").value))
+        throw new Error("Euclidean pattern or bounds " + pattern);
+    };
+    check("10010010");
+    enter(c[3], "1");
+    check("01001001");
+    enter(c[1], "1");
+    check("1");
+    enter(c[2], "0");
+    check("0");
+    enter(c[1], "8");
+    enter(c[2], "3");
+    enter(c[3], "1");
+    enter(c[0], "100");
+    check("01001001");
+    page("tone");
+    enter(c[7], "100");
+    enter(c[8], "6000");
+    page("mix");
+    enter(c[4], "40");
+    enter(c[6], "-1");
+    c[9].click();
+    const applied = live ? waitForWorkletState("euc-edit", 0.45) : null;
+    enter(c[5], "45");
+    const expected = "100,8,3,1,0.4,0.45,-1,100,6000,1";
+    if (DEFAULT_PARAMETERS.euclideanDelay.join() !== expected) throw new Error("Euclidean units");
+    const metrics = {};
+    await checkRigRepeats(review, applied, metrics, 125, expected);
+    if (live) {
+      // The short bypass window can fall entirely inside a rhythmic rest.
+      page("pattern");
+      enter(c[2], "8");
+      check("11111111");
+      await waitForCapture(review.counts, Atomics.load(review.counts, 0) + 28800);
+      metrics.bytes = effectMemory[125];
+      metrics.tail = await checkRigLiveBypass(review, 125, true);
+    }
+    else if (params.has("tone")) page("tone");
+    else if (!params.has("mix")) {
+      page("pattern");
+      if (params.has("wide")) {
+        enter(c[1], "16");
+        enter(c[2], "5");
+        check("0100010010010010");
+      }
+    }
+    if (rigEditor.scrollWidth > rigEditor.clientWidth + 1) throw new Error("Editor overflow");
+    await finishRigAudioReview(review, applied, expected, 125, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -91548,6 +91652,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-euc") {
+  void runEucRigReview();
 } else if (selftestMode === "rig-ess") {
   void runEssRigReview();
 } else if (selftestMode === "rig-frs") {

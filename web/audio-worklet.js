@@ -6399,6 +6399,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       });
     } else if (message.type === "euclidean-delay" && this.ready) {
       this.configureEuclideanDelay(message.value);
+      if (this.captureControl) this.port.postMessage({
+        type: "euc-edit", value: message.value[5], settings: message.value, offset: this.captureOffset,
+      });
     } else if (message.type === "synth-texture-reverb" && this.ready) {
       this.configureSynthTextureReverb(message.value);
       if (this.captureControl) {
