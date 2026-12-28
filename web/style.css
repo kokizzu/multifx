@@ -338,6 +338,8 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 #rig-save summary { padding: 14px 0; color: #86e4cb; cursor: pointer; font-weight: 700; }
 #rig-save p { margin: 0 0 12px; line-height: 1.45; overflow-wrap: anywhere; }
 #rig-save-warning { color: #ffcd88; }
+#rig-drive-scene:not([hidden]) { display: inline-flex; align-items: center; min-height: 44px; color: #8fe2cb; }
+#scene-editor { scroll-margin-top: 68px; }
 #rig-save > label:not([hidden]) { display: flex; align-items: center; min-height: 44px; gap: 8px; }
 #rig-save-accept { width: 20px; height: 20px; flex: none; }
 .rig-save-actions { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }

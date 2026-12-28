@@ -1,4 +1,5 @@
 import createWasmModule from "../build/web/tabletfx_wasm.js";
+import { validDriveScene } from "./scene_drives.mjs";
 import {
   abortSessionRecorderBlock,
   completeSessionRecorderBlock,
@@ -4644,7 +4645,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       );
       const sourceSchemaVersionValid = !hasSourceSchemaVersion ||
         (Number.isInteger(sourceSchemaVersion) &&
-         sourceSchemaVersion >= 1 && sourceSchemaVersion <= 24);
+         sourceSchemaVersion >= 1 && sourceSchemaVersion <= 25);
       let parametersValid = sourceSchemaVersionValid && !hasParameters;
       if (sourceSchemaVersionValid && hasParameters &&
           message.type === "apply-effect-scene" &&
@@ -5040,8 +5041,14 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       let changedCount = 0;
       let rollbackSucceeded = true;
       const sceneOrder = message.rigOrder === undefined ? null : rigProcessOrder(message.rigOrder);
+      if (accepted && message.drives !== undefined &&
+          (message.type !== "apply-effect-scene" || sourceSchemaVersion !== 25 ||
+           !validDriveScene(message.drives))) {
+        accepted = false;
+        failedField = "parameters";
+      }
       if (accepted && message.rigOrder !== undefined &&
-          (message.type !== "apply-effect-scene" || sourceSchemaVersion !== 24 ||
+          (message.type !== "apply-effect-scene" || ![24, 25].includes(sourceSchemaVersion) ||
            this.rigMove || !canApplyPresetProcessOrder({
              pipelineOrder: this.pipelineProcessOrder, extraOrder: this.extraProcessOrder,
            }, sceneOrder, this.active))) {
@@ -5212,6 +5219,14 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       }
       if (accepted && hasPickBurstParameters) {
         this.module._tf_chain_set_pick_burst(this.chain, ...pickBurstValues);
+      }
+      if (accepted && message.drives) {
+        const drives = message.drives;
+        this.module._tf_chain_set_overdrive(this.chain, ...drives.overdrive);
+        this.module._tf_chain_set_mid_overdrive(this.chain, ...drives.midOverdrive);
+        this.module._tf_chain_set_high_gain_distortion(this.chain, ...drives.highGainDistortion);
+        this.module._tf_chain_set_round_fuzz(this.chain, ...drives.roundFuzz);
+        this.module._tf_chain_edit_drive(this.chain, drives.drive[0]);
       }
       if (accepted && sceneOrder) {
         this.rigOrder = message.rigOrder;

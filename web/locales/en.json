@@ -211,6 +211,8 @@
     "mapping.reset": "Reset switch order",
     "scenes.manage": "Manage scenes",
     "scenes.scope": "What a scene stores",
+    "scenes.driveLink": "Keep these drive settings in a local scene",
+    "scenes.drives": "Local scenes also store Transparent Overdrive, Mid-focused Overdrive, High-gain Distortion, Round Fuzz and Soft Drive controls. Older scenes leave these controls unchanged.",
     "scenes.last": "Last recalled",
     "scenes.wait": "Finish the effect preview before recalling a scene.",
     "skins.title": "Personalize effect-row skins",

@@ -211,6 +211,8 @@
     "mapping.reset": "Pulihkan urutan tombol",
     "scenes.manage": "Kelola scene",
     "scenes.scope": "Isi scene yang disimpan",
+    "scenes.driveLink": "Simpan pengaturan drive ini dalam scene lokal",
+    "scenes.drives": "Scene lokal juga menyimpan kontrol Transparent Overdrive, Mid-focused Overdrive, High-gain Distortion, Round Fuzz, dan Soft Drive. Scene lama tidak mengubah kontrol ini.",
     "scenes.last": "Terakhir dimuat",
     "scenes.wait": "Selesaikan pratinjau efek sebelum memuat scene.",
     "skins.title": "Sesuaikan tampilan baris efek",

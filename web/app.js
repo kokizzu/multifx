@@ -1,4 +1,5 @@
 import { decodeAiff, decodePcmWave, decodeCabinetIrWave } from "./wav_decoder.js";
+import { validDriveScene } from "./scene_drives.mjs";
 import {
   decodePhraseLoopWav,
   deletePhraseLoopSlot,
@@ -7607,7 +7608,7 @@ async function runBassAttackSoftenerBrowserSmokeTest(reference, captureView, cap
     const persistedBassParameters = persistenceRoundTrip?.parameters?.[
       "bass-attack-softener"
     ];
-    if (EFFECT_SCENE_SCHEMA_VERSION !== 24 ||
+    if (EFFECT_SCENE_SCHEMA_VERSION !== 25 ||
         persistenceRoundTrip?.source_schema_version !== 22 ||
         persistedBassParameters?.sensitivity !== 4 ||
         persistedBassParameters?.softening !== 1 ||
@@ -11275,7 +11276,7 @@ const LEGACY_EFFECT_SCENE_STORAGE_KEYS = [
   OLDEST_EFFECT_SCENE_STORAGE_KEY,
 ];
 const EFFECT_SCENE_SLOT_COUNT = 8;
-const EFFECT_SCENE_SCHEMA_VERSION = 24;
+const EFFECT_SCENE_SCHEMA_VERSION = 25;
 const MAX_EFFECT_SCENE_IMPORT_BYTES = 131072;
 const GRUNT_BOOST_SCENE_EFFECT_ID = "grunt-boost-project-authored";
 const GRUNT_BOOST_SCENE_PARAMETER_ID = "gain_db";
@@ -12352,7 +12353,7 @@ function emptyEffectSceneSlots() {
 
 function parseEffectSceneDocument(parsed) {
   if (!isPlainRecord(parsed) ||
-      ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
+      ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
       !Array.isArray(parsed.slots) ||
       parsed.slots.length !== EFFECT_SCENE_SLOT_COUNT) {
     throw new Error("Saved scenes use an unsupported format; existing data was left untouched.");
@@ -12394,6 +12395,11 @@ function parseEffectSceneDocument(parsed) {
         )
         : defaultOutputDspSettings(),
     };
+    if (Object.hasOwn(scene, "drives")) {
+      if (sourceSchemaVersion < 25 || !validDriveScene(scene.drives))
+        throw new Error("Invalid drive scene settings.");
+      result.drives = structuredClone(scene.drives);
+    }
     if (Object.hasOwn(scene, "rigOrder")) {
       if (sourceSchemaVersion < 24 || !rigProcessOrder(scene.rigOrder))
         throw new Error("Invalid saved block order.");
@@ -15499,6 +15505,29 @@ function createRecordingToneSnapshot(takeId, capturedAt) {
   });
 }
 
+function driveSceneControls() {
+  return {
+    overdrive: [[overdriveDrive, overdriveLevel, overdriveMix], updateOverdrive],
+    midOverdrive: [[midOverdriveDrive, midOverdriveBoost, midOverdriveLevel, midOverdriveMix], updateMidOverdrive],
+    highGainDistortion: [[highGainDrive, highGainPreLowCut, highGainPreHighCut,
+      highGainPostTone, highGainLevel, highGainMix], updateHighGainDistortion],
+    roundFuzz: [[roundFuzzAmount, roundFuzzLevel, roundFuzzMix], updateRoundFuzz],
+    drive: [[softDrive], updateSoftDrive],
+  };
+}
+
+function restoreDriveSceneUi(drives) {
+  if (!drives) return;
+  for (const [key, [controls, update]] of Object.entries(driveSceneControls())) {
+    controls.forEach((control, index) => {
+      control.value = String(drives[key][index]);
+      const field = activeRigExactValueControls.get(control);
+      if (field) syncActiveRigExactValueEditor(control, field);
+    });
+    update(false); // Worklet already accepted the whole scene in one message.
+  }
+}
+
 function saveSelectedEffectScene() {
   if (rigChangePreview || rigChangeBusy) {
     setRigChangeStatus("rig.change.status.finishFirst", {}, "error");
@@ -15516,7 +15545,13 @@ function saveSelectedEffectScene() {
     return;
   }
   const slots = effectSceneStorage.slots.slice();
-  slots[index] = { ...captureCurrentEffectScene(name), rigOrder: rigSignalOrder.slice() };
+  const drives = Object.fromEntries(Object.keys(driveSceneControls()).map(key =>
+    [key, key === "drive" ? [DEFAULT_PARAMETERS.drive] : DEFAULT_PARAMETERS[key].slice()]));
+  if (!validDriveScene(drives)) {
+    setLocalizedStatus(effectSceneStatus, appLocaleCatalog, "scene.status.notAppliedParameters");
+    return;
+  }
+  slots[index] = { ...captureCurrentEffectScene(name), rigOrder: rigSignalOrder.slice(), drives };
   try {
     localStorage.setItem(EFFECT_SCENE_STORAGE_KEY, JSON.stringify({
       schemaVersion: EFFECT_SCENE_SCHEMA_VERSION,
@@ -15750,6 +15785,7 @@ async function loadSelectedEffectScene(sceneOverride = null) {
         savedPickBurstParameters ?? pickBurstSceneParameterObject(),
       ), false,
     );
+    restoreDriveSceneUi(scene.drives);
     if (scene.rigOrder) rigSignalOrder = scene.rigOrder.slice();
     setLocalizedStatus(effectSceneStatus, appLocaleCatalog,
       "scene.status.loadedPending", { name: scene.name });
@@ -15764,6 +15800,7 @@ async function loadSelectedEffectScene(sceneOverride = null) {
     requestId,
     source_schema_version: scene.source_schema_version,
     rigOrder: scene.rigOrder,
+    drives: scene.drives,
     enabled: scene.enabled,
     outputDsp: scene.outputDsp || defaultOutputDspSettings(),
   };
@@ -15820,6 +15857,7 @@ async function loadSelectedEffectScene(sceneOverride = null) {
     }
     return { scene, applied: false, result };
   }
+  restoreDriveSceneUi(scene.drives);
   if (scene.rigOrder) rigSignalOrder = scene.rigOrder.slice();
   if (scene.cleanBoostDb !== undefined) setCleanBoostUi(scene.cleanBoostDb);
   setOutputDspUi(scene.outputDsp || defaultOutputDspSettings(), false);
@@ -17309,6 +17347,7 @@ function updateRigSave() {
     ? included.map(title).join(" → ") : appLocaleCatalog.get("rig.capture.empty");
   document.getElementById("rig-save-excluded").textContent = excluded.join(", ");
   document.getElementById("rig-save-warning").hidden = !excluded.length;
+  document.getElementById("rig-drive-scene").hidden = !active.some(id => id >= 10 && id <= 14);
   rigSaveAccept.parentElement.hidden = !excluded.length || !included.length;
   const busy = rigChangeBusy || Boolean(rigChangePreview) || sceneRecallBusy;
   if (busy) setLocalizedStatus(rigSaveStatus, appLocaleCatalog, "rig.capture.busy");
@@ -17319,6 +17358,13 @@ function updateRigSave() {
   return included;
 }
 
+document.getElementById("rig-drive-scene").addEventListener("click", event => {
+  event.preventDefault();
+  const editor = document.getElementById("scene-editor");
+  editor.open = true;
+  editor.scrollIntoView({ block: "start" });
+  effectSceneName.focus({ preventScroll: true });
+});
 rigSave.addEventListener("toggle", updateRigSave);
 rigSaveAccept.addEventListener("change", updateRigSave);
 rigSaveButton.addEventListener("click", async () => {
@@ -25682,14 +25728,14 @@ cleanBoostVoiceControl.addEventListener("change", () => {
   if (workletNode) workletNode.port.postMessage({ type: "clean-boost", value });
 });
 
-function updateOverdrive() {
+function updateOverdrive(send = true) {
   const values = [Number(overdriveDrive.value), Number(overdriveLevel.value),
     Number(overdriveMix.value)];
   DEFAULT_PARAMETERS.overdrive = values;
   overdriveDriveValue.value = Number(overdriveDrive.value).toFixed(2);
   overdriveLevelValue.value = `${Number(overdriveLevel.value).toFixed(1)} dB`;
   overdriveMixValue.value = `${Math.round(Number(overdriveMix.value) * 100)}%`;
-  if (workletNode) workletNode.port.postMessage({ type: "overdrive", value: values });
+  if (send && workletNode) workletNode.port.postMessage({ type: "overdrive", value: values });
 }
 
 for (const control of [overdriveDrive, overdriveLevel, overdriveMix]) {
@@ -25697,7 +25743,7 @@ for (const control of [overdriveDrive, overdriveLevel, overdriveMix]) {
   control.addEventListener("change", updateOverdrive);
 }
 
-function updateMidOverdrive() {
+function updateMidOverdrive(send = true) {
   const values = [Number(midOverdriveDrive.value), Number(midOverdriveBoost.value),
     Number(midOverdriveLevel.value), Number(midOverdriveMix.value)];
   DEFAULT_PARAMETERS.midOverdrive = values;
@@ -25705,7 +25751,7 @@ function updateMidOverdrive() {
   midOverdriveBoostValue.value = `${Number(midOverdriveBoost.value).toFixed(1)} dB`;
   midOverdriveLevelValue.value = `${Number(midOverdriveLevel.value).toFixed(1)} dB`;
   midOverdriveMixValue.value = `${Math.round(Number(midOverdriveMix.value) * 100)}%`;
-  if (workletNode) workletNode.port.postMessage({ type: "mid-overdrive", value: values });
+  if (send && workletNode) workletNode.port.postMessage({ type: "mid-overdrive", value: values });
 }
 
 for (const control of [midOverdriveDrive, midOverdriveBoost,
@@ -25714,7 +25760,7 @@ for (const control of [midOverdriveDrive, midOverdriveBoost,
   control.addEventListener("change", updateMidOverdrive);
 }
 
-function updateHighGainDistortion() {
+function updateHighGainDistortion(send = true) {
   // Round up to the next slider step so DSP never silently raises the high cut.
   const step = Number(highGainPreHighCut.step);
   const minimum = step * Math.ceil(1.5 * Number(highGainPreLowCut.value) / step);
@@ -25733,7 +25779,7 @@ function updateHighGainDistortion() {
   highGainPostToneValue.value = `${Math.round(Number(highGainPostTone.value))} Hz`;
   highGainLevelValue.value = `${Number(highGainLevel.value).toFixed(1)} dB`;
   highGainMixValue.value = `${Math.round(Number(highGainMix.value) * 100)}%`;
-  if (workletNode) workletNode.port.postMessage({ type: "high-gain-distortion", value: values });
+  if (send && workletNode) workletNode.port.postMessage({ type: "high-gain-distortion", value: values });
 }
 
 for (const control of [highGainDrive, highGainPreLowCut, highGainPreHighCut,
@@ -26729,24 +26775,24 @@ for (const control of manualThruZeroFlangerControls) {
 }
 updateManualThruZeroFlanger();
 
-function updateSoftDrive() {
+function updateSoftDrive(send = true) {
   const value = Number(softDrive.value);
   softDriveValue.value = value.toFixed(1) + "×";
   if (DEFAULT_PARAMETERS.drive === value) return;
   DEFAULT_PARAMETERS.drive = value;
-  if (workletNode) workletNode.port.postMessage({ type: "soft-drive", value });
+  if (send && workletNode) workletNode.port.postMessage({ type: "soft-drive", value });
 }
 softDrive.addEventListener("input", updateSoftDrive);
 softDrive.addEventListener("change", updateSoftDrive);
 
-function updateRoundFuzz() {
+function updateRoundFuzz(send = true) {
   const values = [Number(roundFuzzAmount.value), Number(roundFuzzLevel.value),
     Number(roundFuzzMix.value)];
   DEFAULT_PARAMETERS.roundFuzz = values;
   roundFuzzAmountValue.value = Number(roundFuzzAmount.value).toFixed(2);
   roundFuzzLevelValue.value = `${Number(roundFuzzLevel.value).toFixed(1)} dB`;
   roundFuzzMixValue.value = `${Math.round(Number(roundFuzzMix.value) * 100)}%`;
-  if (workletNode) workletNode.port.postMessage({ type: "round-fuzz", value: values });
+  if (send && workletNode) workletNode.port.postMessage({ type: "round-fuzz", value: values });
 }
 
 for (const control of [roundFuzzAmount, roundFuzzLevel, roundFuzzMix]) {
@@ -69764,6 +69810,7 @@ async function runStandardDelayStereoWetWidthBrowserSmokeTest(
     const organSceneInLegacyV20 = structuredClone(savedScenes.slots[7]);
     organSceneInLegacyV20.source_schema_version = 20;
     delete organSceneInLegacyV20.rigOrder;
+    delete organSceneInLegacyV20.drives;
     let organInLegacyV20Rejected = false;
     try {
       parseEffectSceneDocument({
@@ -69782,6 +69829,7 @@ async function runStandardDelayStereoWetWidthBrowserSmokeTest(
     legacyV19Document.slots[0] = structuredClone(savedScenes.slots[7]);
     legacyV19Document.slots[0].source_schema_version = 19;
     delete legacyV19Document.slots[0].rigOrder;
+    delete legacyV19Document.slots[0].drives;
     delete legacyV19Document.slots[0].parameters[
       MONO_GUITAR_SYNTH_SCENE_EFFECT_ID
     ];
@@ -88716,6 +88764,7 @@ async function runSceneOrderRigReview() {
     const legacy = JSON.parse(exported);
     legacy.schemaVersion = legacy.slots[0].source_schema_version = 23;
     delete legacy.slots[0].rigOrder;
+    delete legacy.slots[0].drives;
     const oldScene = parseEffectSceneDocument(legacy)[0];
     const before = rigSignalOrder.join();
     await loadSelectedEffectScene(oldScene);
@@ -89165,6 +89214,89 @@ async function runCaptureRigReview() {
         throw new Error("Rig save failed or replaced the separate loaded preset");
     }
     testResult.textContent = JSON.stringify({ live: review.live, supported: Object.keys(BROWSER_PRESET_EFFECT_INDEX).length });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
+async function runDriveScenesRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    if (effectSceneStorage.error || effectSceneStorage.slots.some(Boolean))
+      throw new Error("Scene review needs an empty library");
+    const box = effectsList.querySelector('[data-effect="10"]');
+    box.click();
+    const review = await startIsolatedRigReview(box);
+    rigSave.open = true;
+    updateRigSave();
+    const link = document.getElementById("rig-drive-scene");
+    if (link.hidden) throw new Error("Missing scene shortcut");
+    link.click();
+    if (document.activeElement !== effectSceneName) throw new Error("Scene shortcut lost focus");
+    const edits = [
+      [overdriveDrive, 0.5], [overdriveLevel, -4.5], [overdriveMix, 0.62],
+      [midOverdriveBoost, 8.5], [highGainPostTone, 6000], [roundFuzzMix, 0.74], [softDrive, 5.5],
+    ];
+    const edit = (input, value) => {
+      input.value = String(value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    for (const [input, value] of edits) edit(input, value);
+    effectSceneName.value = "Lead drive";
+    effectSceneSaveButton.click();
+    const exported = serializeEffectSceneLibrary();
+    importEffectSceneLibrary(exported);
+    for (const [input] of edits) edit(input, input.min);
+    if (review.live) await waitForCapture(review.counts, Atomics.load(review.counts, 0) + 4096);
+    const applied = await loadSelectedEffectScene();
+    if (!applied || edits.some(([input, value]) => Number(input.value) !== value) ||
+        overdriveMixValue.value !== "62%" || softDriveValue.value !== "5.5×")
+      throw new Error("Drive recall lost controls " + effectSceneStatus.textContent);
+    let error = 0;
+    if (review.live) {
+      const offset = applied.result.captureSampleCount;
+      await waitForCapture(review.counts, offset + 8192);
+      await waitForCapture(review.inputCounts, offset + 8192);
+      let peak = 0;
+      for (let i = offset + 4096; i < offset + 8192; ++i) {
+        const dry = review.dry[i];
+        const x = dry * 4;
+        const clip = Math.abs(x) >= 3 ? Math.sign(x) : x * (27 + x*x) / (27 + 9*x*x);
+        const expected = (dry + (clip - dry) * 0.62) * 10 ** (-4.5 / 20);
+        error = Math.max(error, Math.abs(review.samples[i] - expected));
+        peak = Math.max(peak, Math.abs(expected));
+      }
+      if (!applied.applied || !(error < 1e-5 && peak > 1e-4) ||
+          review.node !== workletNode || review.source !== activeSource)
+        throw new Error("Incorrect drive output " + error);
+    }
+    if (review.live) {
+      const invalidScene = JSON.parse(exported).slots[0];
+      invalidScene.drives.highGainDistortion[1] = 1000;
+      invalidScene.drives.highGainDistortion[2] = 1000;
+      invalidScene.enabled[10] = false;
+      const rejected = await loadSelectedEffectScene(invalidScene);
+      if (rejected.result.accepted || rejected.result.changedCount || !box.checked)
+        throw new Error("Invalid filter pair changed the live chain");
+    }
+    const legacy = JSON.parse(exported);
+    legacy.schemaVersion = legacy.slots[0].source_schema_version = 24;
+    delete legacy.slots[0].drives;
+    if (parseEffectSceneDocument(legacy)[0].drives) throw new Error("Legacy scene gained drives");
+    const bad = JSON.parse(exported);
+    const prior = localStorage.getItem(EFFECT_SCENE_STORAGE_KEY);
+    for (const values of [[0.51, 0, 1], [0.2, 0.25, 1], [0, 0], ["0", 0, 1]]) {
+      bad.slots[0].drives.overdrive = values;
+      let rejected = false;
+      try { importEffectSceneLibrary(JSON.stringify(bad)); } catch { rejected = true; }
+      if (!rejected || localStorage.getItem(EFFECT_SCENE_STORAGE_KEY) !== prior)
+        throw new Error("Invalid drive settings changed storage");
+    }
+    activeRigEffects.querySelector('[data-focus-effect="10"]').click();
+    testResult.textContent = JSON.stringify({ error, live: review.live, drives: 5 });
     testResult.dataset.status = "passed";
   } catch (error) {
     testResult.dataset.status = "failed";
@@ -95061,6 +95193,8 @@ if (selftestMode === "practice-position") {
   void runDragRigReview();
 } else if (selftestMode === "rig-move") {
   void runMoveRigReview();
+} else if (selftestMode === "rig-scene-drives") {
+  void runDriveScenesRigReview();
 } else if (selftestMode === "rig-capture") {
   void runCaptureRigReview();
 } else if (selftestMode === "rig-saved") {

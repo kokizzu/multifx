@@ -6,6 +6,7 @@ web-check-preset-library-syntax:
 	$(NODE) --check --input-type=module < web/app.js
 	$(NODE) --check --input-type=module < web/preset_edit_snapshot.mjs
 	$(NODE) --check --input-type=module < web/preset_process_order.mjs
+	$(NODE) --check --input-type=module < web/scene_drives.mjs
 	$(NODE) --check --input-type=module < web/audio-worklet.js
 	$(NODE) --check --input-type=module < web/preset_library.js
 	$(NODE) --check --input-type=module < web/preset_share.js
