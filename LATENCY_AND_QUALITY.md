@@ -4165,6 +4165,10 @@ browser/native comparisons; and `make windows-cross-build` compiled all 87
 MinGW targets. Listening and physical device checks remain manual. No Line 6 or
 Z.Vex algorithm, settings, or sound parity is claimed.
 
+## Grain Delay preset recall (UI-14d65)
+
+Chrome at 48 kHz and 128 frames reported 895,044 bytes. Default settings averaged 0.78% over 192 callbacks. At 180 ms, 35% feedback, 65% mix, 120 ms grains, four overlaps, −7.5 semitones and 30 ms spray, the mean was 0.90% over 376 callbacks. Both peaked at 37.5% with coarse browser timing. Recalled wet RMS was 0.02183 on each channel. Bypass error was zero. The unchanged delay adds no new buffering for preset support. Native stereo guitar playback matched the reference through delayed repeats at −7.5 and +24 semitones with no callback allocations or dropout in the tested switches. Device latency remains unmeasured.
+
 ## Note Generator preset recall (UI-14d64)
 
 Chrome measured 440 Hz before and after recall, RMS 0.14142 and zero bypass error. Removing the generator restored guitar. The unchanged oscillator needs no pitch detection or extra buffering. The 160-byte block measured below browser timer resolution over 376 callbacks. Keep UI-14c65's 0.10% mean and 37.5% peak as a timing reference. This does not measure device latency.

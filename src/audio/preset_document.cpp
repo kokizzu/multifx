@@ -1237,6 +1237,7 @@ bool is_numeric_stage(std::string_view id) {
            id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive" ||
            id == "three-band-parametric-eq" || id == "am-ring-mod" ||
            id == "auto-swell" ||
+           id == "grain-delay" ||
            id == "note-generator" ||
            id == "pitch-arpeggiator" ||
            id == "diatonic-harmonizer" ||
@@ -1287,6 +1288,18 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
         }
         return false;
     };
+    if (id == "grain-delay") {
+        if (count != 7U ||
+            !control("time_ms", 20, 2000, 1) ||
+            !control("feedback", 0, 0.9, 0.01) ||
+            !control("mix", 0, 1, 0.01) ||
+            !control("grain_size_ms", 10, 250, 1) ||
+            !control("overlap", 1, 4, 1) ||
+            !control("pitch_semitones", -24, 24, 0.5) ||
+            !control("spray_ms", 0, 100, 1))
+            return fail(error, "invalid grain delay controls");
+        return true;
+    }
     if (id == "note-generator") {
         if (count != 14U || !control("voice_count", 1, 3, 1) ||
             !control("output_level", 0, 1, 0.01))

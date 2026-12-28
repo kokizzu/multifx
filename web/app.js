@@ -14815,6 +14815,10 @@ function commitBrowserPresetState(state) {
     });
     update(false);
   }
+  if (numeric.grainDelay) {
+    grainDelayControls.forEach((control, i) => { control.value = String(numeric.grainDelay[i]); });
+    updateGrainDelay(false);
+  }
   if (numeric.noteGenerator) {
     noteGeneratorControls.forEach((control, i) => { control.value = String(numeric.noteGenerator[i]); });
     updateNoteGenerator(false);
@@ -29099,7 +29103,7 @@ function updateGrainDelay(event) {
   grainDelayControls[5].parentElement.querySelector("output").value =
     `${values[5] > 0 ? "+" : ""}${values[5]} semitones`;
   grainDelayControls[6].parentElement.querySelector("output").value = `${Math.round(values[6])} ms`;
-  if (workletNode && (changed || !event)) {
+  if (event !== false && workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "grain-delay", value: values });
   }
 }
@@ -92375,7 +92379,41 @@ async function runGrainRigReview() {
     const applied = live ? waitForWorkletState("grain-edit", 0.65) : null;
     enter(c[2], "65");
     const expected = "180,0.35,0.65,120,4,-7.5,30";
-    await checkDelayRigOutput(review, applied, metrics, 54, expected, 0.65);
+    await checkRigRepeats(review, applied, metrics, 54, expected);
+    if (live) {
+      rigSave.open = true;
+      const ids = updateRigSave();
+      rigSave.open = false;
+      if (ids.join() !== "54") throw new Error("Grain Delay missing from Save rig.");
+      const preset = captureRigPreset("Scattered grains", ids);
+      enter(c[0], "20");
+      page("texture");
+      enter(c[5], "24");
+      if (!timing.classList.contains("limited")) throw new Error("Expected a limited grain.");
+      page("delay");
+      const dry = waitForWorkletState("grain-edit", 0);
+      enter(c[2], "0");
+      await dry;
+      stageBrowserPresetDocument(preset, "", true);
+      const result = await applyBrowserPresetSelection();
+      const start = result?.captureSampleCount;
+      if (!result?.accepted || !Number.isInteger(start) || start < 2048 || start % 256 ||
+          DEFAULT_PARAMETERS.grainDelay.join() !== expected || timing.classList.contains("limited") ||
+          !timing.textContent.includes("30 ms") || fields[5].value !== "-7.5")
+        throw new Error("Grain Delay settings or timing lost on recall.");
+      await checkFilterRecallAudio(review, start);
+      await waitForCapture(review.counts, start + 72000);
+      await waitForCapture(review.inputCounts, start + 72000);
+      metrics.recalledWetRms = [0, 1].map(channel => {
+        let energy = 0;
+        for (let i = start + 48000 + channel; i < start + 72000; i += 2)
+          energy += (review.samples[i] - 0.35 * review.dry[i]) ** 2;
+        return Math.sqrt(energy / 12000);
+      });
+      if (!metrics.recalledWetRms.every(rms => rms > 1e-5 && Number.isFinite(rms)))
+        throw new Error("Missing recalled grains.");
+      metrics.bypassError = await checkRigLiveBypass(review, 54);
+    }
     if (params.has("limit")) {
       enter(c[0], "20");
       page("texture");

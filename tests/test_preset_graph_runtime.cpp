@@ -7,6 +7,7 @@
 #include "tabletfx/effects/grunt_boost.hpp"
 #include "tabletfx/effects/multiband_compressor.hpp"
 #include "tabletfx/effects.hpp"
+#include "tabletfx/effects/grain_delay.hpp"
 #include "tabletfx/effects/note_generator.hpp"
 #include "tabletfx/effects/pitch_arpeggiator.hpp"
 #include "tabletfx/effects/diatonic_harmonizer.hpp"
@@ -286,7 +287,8 @@ void test_bass_attack_softener_saved_scene_switch_is_gapless() {
 }
 
 template<class Drive>
-void check_drive_preset(Stage base, Parameter edit, Drive&& reference, std::size_t dry_blocks = 0) {
+void check_drive_preset(Stage base, Parameter edit, Drive&& reference, std::size_t dry_blocks = 0,
+                        std::size_t release_block = 10) {
     auto preset = document("preset.drive", {base});
     Scene lead;
     lead.id = "scene.lead";
@@ -306,12 +308,12 @@ void check_drive_preset(Stage base, Parameter edit, Drive&& reference, std::size
         "directinput/directinput_01.wav");
     constexpr std::size_t offset = 48000U * 4U * 2U;
     require(guitar.channels == 2 && guitar.sample_rate == 48000 &&
-            guitar.interleaved.size() >= offset + 4096, "Stereo drive fixture");
+            guitar.interleaved.size() >= offset + (release_block + 6) * 256, "Stereo drive fixture");
     std::array<float, 256> input{}, output{};
-    for (std::size_t block = 0; block < 16; ++block) {
+    for (std::size_t block = 0; block < release_block + 6; ++block) {
         std::copy_n(guitar.interleaved.data() + offset + block * input.size(),
                     input.size(), input.data());
-        if (block == 2 || block == 10) {
+        if (block == 2 || block == release_block) {
             require(runtime.request(restored, block == 2 ? lead.id : "",
                                     GraphTailPolicy::cut(), error), "Request drive scene");
         }
@@ -327,8 +329,8 @@ void check_drive_preset(Stage base, Parameter edit, Drive&& reference, std::size
             else require(wet != input, "Non-silent drive reference");
         }
         for (std::size_t i = 0; i < input.size(); ++i) {
-            const bool fading = (block >= 2 && block < 4) || (block >= 10 && block < 12);
-            const float target = block >= 4 && block < 10 ? wet[i] : input[i];
+            const bool fading = (block >= 2 && block < 4) || (block >= release_block && block < release_block + 2);
+            const float target = block >= 4 && block < release_block ? wet[i] : input[i];
             if (fading) {
                 require(output[i] >= std::min(input[i], wet[i]) - 1e-6F &&
                         output[i] <= std::max(input[i], wet[i]) + 1e-6F,
@@ -337,7 +339,7 @@ void check_drive_preset(Stage base, Parameter edit, Drive&& reference, std::size
                 require(std::abs(output[i] - target) < 1e-6F, "Sample-aligned drive or bypass");
             }
         }
-        if (block == 4 || block == 12) require(runtime.reclaim_retired(), "Retire drive graph");
+        if (block == 4 || block == release_block + 2) require(runtime.reclaim_retired(), "Retire drive graph");
     }
     auto bad = preset;
     bad.stages[0].parameters.pop_back();
@@ -450,6 +452,16 @@ void test_drive_presets() {
         number("cutoff_hz", 317), tabletfx::HighPassFilter(48000, 2, 317));
     check_drive_preset(stage("stage.drive", "low-pass", false, {number("cutoff_hz", 12000)}),
         number("cutoff_hz", 1357), tabletfx::LowPassFilter(48000, 2, 1357));
+    const auto grain = stage("stage.drive", "grain-delay", false, {
+        number("time_ms", 20), number("feedback", 0.35), number("mix", 0.65),
+        number("grain_size_ms", 120), number("overlap", 4), number("pitch_semitones", -7.5),
+        number("spray_ms", 30),
+    });
+    for (float pitch : {-7.5F, 24.0F}) {
+        tabletfx::GrainDelayParameters p{20, 0.35F, 0.65F, 120, 4, pitch, 30};
+        check_drive_preset(grain, number("pitch_semitones", pitch), tabletfx::GrainDelay(48000, 2, p), 0, 100);
+    }
+
     const auto generator = stage("stage.drive", "note-generator", false, {
         number("voice_count", 2), number("output_level", 0.4),
         number("voice_1_waveform", 0), number("voice_1_note_number", 57),

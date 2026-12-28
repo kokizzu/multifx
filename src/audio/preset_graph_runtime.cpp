@@ -2,6 +2,7 @@
 
 #include "tabletfx/audio/input_calibration_profile.hpp"
 #include "tabletfx/effects.hpp"
+#include "tabletfx/effects/grain_delay.hpp"
 #include "tabletfx/effects/note_generator.hpp"
 #include "tabletfx/effects/pitch_arpeggiator.hpp"
 #include "tabletfx/effects/diatonic_harmonizer.hpp"
@@ -1421,6 +1422,19 @@ struct PresetGraphRuntime::Impl final {
                     !parameter_value(stage, "level_db", 0, -24, 12, am.level_db, error))
                     return nullptr;
                 effect = std::make_unique<effects::AmRingMod>(sample_rate_hz, channels, am);
+            } else if (stage.effect_id == "grain-delay") {
+                GrainDelayParameters p;
+                float overlap;
+                if (!parameter_value(stage, "time_ms", 350, 20, 2000, p.time_ms, error) ||
+                    !parameter_value(stage, "feedback", 0.25, 0, 0.9, p.feedback, error) ||
+                    !parameter_value(stage, "mix", 0.25, 0, 1, p.mix, error) ||
+                    !parameter_value(stage, "grain_size_ms", 80, 10, 250, p.grain_size_ms, error) ||
+                    !parameter_value(stage, "overlap", 2, 1, 4, overlap, error) ||
+                    !parameter_value(stage, "pitch_semitones", 0, -24, 24, p.pitch_semitones, error) ||
+                    !parameter_value(stage, "spray_ms", 0, 0, 100, p.spray_ms, error))
+                    return nullptr;
+                p.overlap = static_cast<std::uint8_t>(overlap);
+                effect = std::make_unique<GrainDelay>(sample_rate_hz, channels, p);
             } else if (stage.effect_id == "note-generator") {
                 effects::NoteGeneratorParameters p;
                 float voices;

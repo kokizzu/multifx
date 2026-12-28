@@ -6,6 +6,18 @@ import {
   canApplyPresetProcessOrder, numericStageControls,
 } from "./preset_process_order.mjs";
 
+test("Grain Delay stores half-semitones and discrete overlap in DSP order", () => {
+  const id = "grain-delay";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 54);
+  const defaults = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS[id]).map(([k, v]) => [k, v.defaultValue]));
+  assert.deepEqual(numericStageControls({ [id]: defaults }).grainDelay, [350, 0.25, 0.25, 80, 2, 0, 0]);
+  const values = { ...defaults, pitch_semitones: -7.5, spray_ms: 100, overlap: 4 };
+  assert.ok(validNumericStage(id, values));
+  for (const edit of [{ time_ms: 19 }, { feedback: 0.91 }, { mix: 0.255 }, { grain_size_ms: 251 },
+      { overlap: 1.5 }, { pitch_semitones: 0.25 }, { spray_ms: 101 }])
+    assert.ok(!validNumericStage(id, { ...values, ...edit }));
+});
+
 test("Note Generator keeps muted oscillators and limits shares to the three-voice editor", () => {
   const id = "note-generator";
   assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 53);
