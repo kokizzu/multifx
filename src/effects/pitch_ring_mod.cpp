@@ -42,8 +42,9 @@ void PitchRingMod::configure(PitchRingModParameters parameters) noexcept {
     output_gain_ = std::pow(10.0F, parameters_.level_db / 20.0F);
     if (!has_tracked_pitch_) {
         tracked_pitch_hz_ = parameters_.fallback_pitch_hz;
-        update_carrier();
     }
+    // Retune the current note without waiting for another tracker window.
+    update_carrier();
 }
 
 void PitchRingMod::reset() noexcept {

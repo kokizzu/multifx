@@ -167,6 +167,12 @@ void test_monophonic_tracking_warmup_and_ring_sidebands() {
 
     PitchRingModParameters doubled_parameters = parameters;
     doubled_parameters.carrier_ratio = 2.0F;
+    const float locked_pitch = effect.tracked_pitch_hz();
+    effect.configure(doubled_parameters);
+    require(effect.has_tracked_pitch() &&
+                effect.tracked_pitch_hz() == locked_pitch &&
+                effect.carrier_frequency_hz() == 2.0F * locked_pitch,
+            "live ratio edit did not retune the locked carrier immediately");
     PitchRingMod doubled(kSampleRate, 1U, doubled_parameters);
     std::vector<float> audio(48000U, 0.0F);
     fill_sine(audio, 220.0, kSampleRate, 0.4, 1U);
