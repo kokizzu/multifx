@@ -2752,13 +2752,23 @@
         <p class="hint">The XR1 User Manual V1.1.0 (November 2026) documents per-band Assign, Type (Peak/HP/LP/Hi-Shelf/Lo-Shelf), Gain, Freq, Q, and Bypass, plus master Bypass and Reset. It does not publish numeric ranges/defaults, filter topology, or bus-routing details. These project-selected controls use ±12 dB, 20–20,000 Hz (capped at 0.45 × sample rate), Q 0.25–10, and Stereo/Left/Right assignments. This processor occupies one project signal-chain slot; it does not apply across presets or reproduce XR1 output-bus or dry-DI routing. Dry DI is outside its scope.</p>
         </details>
       </div>
-      <div class="effect-parameter-group" aria-label="7-Band Parametric EQ controls">
-        <h3>7-Band Parametric EQ · Helix Stadium role reference</h3>
-        <p class="hint">Line 6 identifies a mono/stereo Parametric EQ in Stadium 1.0, and its Native FAQ describes a seven-band parametric EQ with per-band bypass and adjustable filter slopes. The current live Owner's Manual selector says v1.4 Rev D, but its public pages do not expose this model's complete parameter table. Bell/low-cut/high-cut shapes, the 20–20,000 Hz frequency range, ±18 dB gain, Q, 6–36 dB/oct slope steps, defaults, and filter design here are project-authored choices, not Line 6 settings or DSP parity. The default curve is neutral. Configuration happens outside audio processing; the processor has fixed state, no process-time allocation, and zero fixed delay.</p>
-        <div class="gain-controls">
-          <button id="stadium-seven-band-peq-reset" type="button">Reset to project defaults</button>
+      <div id="speq-editor" class="effect-parameter-group paged-editor" aria-label="7-Band Parametric EQ controls">
+        <h3>7-Band Parametric EQ</h3>
+        <p id="speq-status" role="status"></p>
+        <div class="editor-pages" aria-label="Parametric EQ bands">
+          <button type="button" aria-controls="speq-1" aria-pressed="true">B1<span></span></button>
+          <button type="button" aria-controls="speq-2" aria-pressed="false">B2<span></span></button>
+          <button type="button" aria-controls="speq-3" aria-pressed="false">B3<span></span></button>
+          <button type="button" aria-controls="speq-4" aria-pressed="false">B4<span></span></button>
+          <button type="button" aria-controls="speq-5" aria-pressed="false">B5<span></span></button>
+          <button type="button" aria-controls="speq-6" aria-pressed="false">B6<span></span></button>
+          <button type="button" aria-controls="speq-7" aria-pressed="false">B7<span></span></button>
         </div>
-        <div id="stadium-seven-band-peq-bands" class="gain-controls"></div>
+        <div id="stadium-seven-band-peq-bands"></div>
+        <button class="button" id="stadium-seven-band-peq-reset" type="button">Reset all seven bands</button>
+        <details><summary>Filter ranges and Stadium reference</summary>
+        <p class="hint">Line 6 identifies a mono/stereo Parametric EQ in Stadium 1.0, and its Native FAQ describes a seven-band parametric EQ with per-band bypass and adjustable filter slopes. The current live Owner's Manual selector says v1.4 Rev D, but its public pages do not expose this model's complete parameter table. Bell/low-cut/high-cut shapes, the 20–20,000 Hz frequency range, ±18 dB gain, Q, 6–36 dB/oct slope steps, defaults, and filter design here are project-authored choices, not Line 6 settings or DSP parity. The default curve is neutral. Configuration happens outside audio processing; the processor has fixed state, no process-time allocation, and zero fixed delay.</p>
+        </details>
       </div>
       <div id="optrem-editor" class="effect-parameter-group paged-editor" aria-label="Optical Tremolo controls">
         <h3>Optical Tremolo</h3>

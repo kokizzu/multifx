@@ -16367,6 +16367,7 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="111"]') ? "#mutant-editor" :
     row?.querySelector('input[data-effect="112"]') ? "#fchr-editor" :
     row?.querySelector('input[data-effect="113"]') ? "#xeq-editor" :
+    row?.querySelector('input[data-effect="114"]') ? "#speq-editor" :
     row?.querySelector('input[data-effect="110"]') ? "#heel-editor" :
     row?.querySelector('input[data-effect="103"]') ? "#eq5-editor" :
     row?.querySelector('input[data-effect="66"]') ? "#tentap-editor" :
@@ -16833,6 +16834,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 111) showSlicerPage(document.querySelector("#mutant-editor .editor-pages button"));
   if (effectIndex === 112) showSlicerPage(document.querySelector("#fchr-editor .editor-pages button"));
   if (effectIndex === 113) showSlicerPage(document.querySelector("#xeq-editor .editor-pages button"));
+  if (effectIndex === 114) showSlicerPage(document.querySelector("#speq-editor .editor-pages button"));
   if (effectIndex === 100) showSlicerPage(document.querySelector("#cir-editor .editor-pages button"));
   if (effectIndex === 66) showSlicerPage(document.querySelector("#tentap-editor .editor-pages button"));
   if (effectIndex === 68) showSlicerPage(document.querySelector("#mega-editor .editor-pages button"));
@@ -18942,11 +18944,12 @@ function buildStadiumSevenBandPeqControls() {
   const controls = [];
   for (let band = 0; band < 7; band += 1) {
     const offset = band * 6;
-    const details = document.createElement("details");
-    details.className = "resonator-band-controls";
-    const summary = document.createElement("summary");
-    summary.textContent = `Band ${band + 1}`;
-    details.append(summary);
+    const group = document.createElement("fieldset");
+    group.id = "speq-" + (band + 1);
+    group.hidden = band !== 0;
+    const legend = document.createElement("legend");
+    legend.textContent = `Band ${band + 1}`;
+    group.append(legend);
     const row = document.createElement("div");
     row.className = "gain-controls";
 
@@ -18981,6 +18984,9 @@ function buildStadiumSevenBandPeqControls() {
       const output = document.createElement("output");
       const input = document.createElement("input");
       input.type = "range";
+      input.id = group.id + "-" + title.toLowerCase();
+      label.htmlFor = input.id;
+      output.setAttribute("for", input.id);
       input.min = String(min);
       input.max = String(max);
       input.step = String(step);
@@ -18991,21 +18997,21 @@ function buildStadiumSevenBandPeqControls() {
     };
 
     const frequency = rangeControl(
-      "Frequency · project range 20–20,000 Hz", 20, 20000, 1,
+      "Frequency", 20, 20000, 1,
       parameters[offset + 2], "Hz", 0,
     );
     const gain = rangeControl(
-      "Gain · project range −18…+18 dB", -18, 18, 0.1,
+      "Gain", -18, 18, 0.1,
       parameters[offset + 3], "dB", 1,
     );
     const q = rangeControl(
-      "Q · project range 0.25–10", 0.25, 10, 0.01,
-      parameters[offset + 4], "Q", 2,
+      "Q", 0.25, 10, 0.001,
+      parameters[offset + 4], "Q", 3,
     );
     const slopeLabel = document.createElement("label");
     slopeLabel.className = "mix-control";
     const slopeText = document.createElement("span");
-    slopeText.textContent = "Cut slope · project choice";
+    slopeText.textContent = "Cut slope";
     const slope = document.createElement("select");
     for (let value = 6; value <= 36; value += 6) {
       const option = document.createElement("option");
@@ -19017,12 +19023,12 @@ function buildStadiumSevenBandPeqControls() {
     slopeLabel.append(slopeText, slope);
 
     row.append(
-      enabledLabel, shapeLabel,
+      shapeLabel, enabledLabel,
       frequency.input.parentElement, gain.input.parentElement,
       q.input.parentElement, slopeLabel,
     );
-    details.append(row);
-    stadiumSevenBandPeqContainer.append(details);
+    group.append(row);
+    stadiumSevenBandPeqContainer.append(group);
     controls.push({ enabled, shape, frequency, gain, q, slope });
   }
   return controls;
@@ -19090,9 +19096,10 @@ function updateXR1GlobalEQOptions(event) {
   }
 }
 
-function updateStadiumSevenBandPeqOptions() {
+function updateStadiumSevenBandPeqOptions(event) {
   const values = [];
-  for (const controls of stadiumSevenBandPeqControls) {
+  let active = 0;
+  for (const [index, controls] of stadiumSevenBandPeqControls.entries()) {
     const bandValues = [
       Number(controls.enabled.checked),
       Number(controls.shape.value),
@@ -19104,10 +19111,26 @@ function updateStadiumSevenBandPeqOptions() {
     values.push(...bandValues);
     controls.frequency.output.textContent = `${bandValues[2].toFixed(0)} Hz`;
     controls.gain.output.textContent = `${bandValues[3].toFixed(1)} dB`;
-    controls.q.output.textContent = `${bandValues[4].toFixed(2)} Q`;
+    controls.q.output.textContent = bandValues[4].toFixed(3);
+    const [enabled, shape, hz, gain] = bandValues;
+    if (enabled && (shape || gain)) active++;
+    controls.gain.input.parentElement.hidden = shape !== 0;
+    controls.q.input.parentElement.hidden = shape !== 0;
+    controls.slope.parentElement.hidden = shape === 0;
+    const tab = document.querySelector('[aria-controls="speq-' + (index + 1) + '"]');
+    tab.querySelector("span").textContent = !enabled ? "Off" :
+      hz >= 1000 ? Number((hz / 1000).toFixed(1)) + "k" : String(hz);
+    tab.setAttribute("aria-label", `Band ${index + 1}, ${hz} Hz, ${enabled ? controls.shape.selectedOptions[0].textContent : "off"}`);
+    for (const { input } of [controls.frequency, controls.gain, controls.q]) {
+      const field = activeRigExactValueControls.get(input);
+      if (field) syncActiveRigExactValueEditor(input, field);
+    }
   }
+  document.querySelector("#speq-status").textContent = active ?
+    `${active} of 7 shaping the sound` : "Flat · no filtering";
+  const changed = values.some((value, i) => value !== DEFAULT_PARAMETERS.stadiumSevenBandPeq[i]);
   DEFAULT_PARAMETERS.stadiumSevenBandPeq = values;
-  if (workletNode) {
+  if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "stadium-seven-band-peq", value: values });
   }
 }
@@ -85060,6 +85083,85 @@ async function runXeqRigReview() {
   }
 }
 
+async function runSpeqRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const bands = stadiumSevenBandPeqControls;
+    const box = effectsList.querySelector('[data-category="eq"] input[data-effect="114"]');
+    const defaults = [63, 160, 400, 1000, 2500, 6300, 12500].flatMap(hz => [1, 0, hz, 0, 0.707, 12]);
+    const settings = () => DEFAULT_PARAMETERS.stadiumSevenBandPeq.join();
+    if (!box || box.checked || settings() !== defaults.join()) throw new Error("Seven-band defaults " + settings());
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="114"]').click();
+    if (!rigEditor.contains(bands[0].shape) || document.activeElement !== bands[0].shape)
+      throw new Error("Missing inline seven-band shape focus");
+    const select = (control, value) => {
+      control.value = String(value);
+      control.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const page = n => {
+      const button = rigEditor.querySelector('[aria-controls="speq-' + n + '"]');
+      button.click();
+      if (button.offsetWidth < 44 || button.offsetHeight < 44 || !bands[n - 1].shape.offsetWidth ||
+          rigEditor.scrollWidth > rigEditor.clientWidth + 1) throw new Error("PEQ layout " + n);
+      return bands[n - 1];
+    };
+    for (let n = 1; n <= 7; n++) {
+      const band = page(n);
+      if (band.slope.offsetWidth || !band.gain.input.offsetWidth || !band.q.input.offsetWidth)
+        throw new Error("Bell controls");
+      select(band.shape, n % 2 + 1);
+      if (!band.slope.offsetWidth || band.gain.input.offsetWidth || band.q.input.offsetWidth)
+        throw new Error("Cut controls");
+      select(band.slope, 36);
+      band.enabled.click();
+      if (DEFAULT_PARAMETERS.stadiumSevenBandPeq[(n - 1) * 6] !== 0) throw new Error("Band bypass");
+    }
+    stadiumSevenBandPeqResetButton.click();
+    if (settings() !== defaults.join()) throw new Error("PEQ reset");
+    const review = await startIsolatedRigReview(box);
+    const { live, params, field, enter } = review;
+    const fields = bands.flatMap(band => [band.gain, band.frequency, band.q].map(item => field(item.input)));
+    const low = page(1);
+    enter(low.frequency.input, "85");
+    select(low.shape, 1);
+    select(low.slope, 24);
+    defaults.splice(0, 6, 1, 1, 85, 0, 0.707, 24);
+    const mid = page(4);
+    enter(mid.frequency.input, "930");
+    enter(mid.q.input, "1.125");
+    const applied = live ? waitForWorkletState("speq-edit", 6) : null;
+    enter(mid.gain.input, "6");
+    defaults.splice(20, 3, 930, 6, 1.125);
+    if (settings() !== defaults.join()) throw new Error("PEQ isolation " + settings());
+    const metrics = {};
+    await checkRigRepeats(review, applied, metrics, 114, defaults.join());
+    if (live) {
+      mid.enabled.click();
+      const flat = waitForWorkletState("speq-edit", 0);
+      stadiumSevenBandPeqResetButton.click();
+      const { offset } = await flat;
+      await waitForCapture(review.counts, offset + 8192);
+      await waitForCapture(review.inputCounts, offset + 8192);
+      for (let i = offset + 4096; i < offset + 8192; i++) {
+        if (review.samples[i] !== review.dry[i]) throw new Error("Reset changed dry audio");
+      }
+      const restored = waitForWorkletState("speq-edit", 6);
+      enter(mid.gain.input, "6");
+      await waitForCapture(review.counts, (await restored).offset + 4096);
+      Object.assign(metrics, { bytes: effectMemory[114], bypass: await checkRigLiveBypass(review, 114) });
+    } else if (params.has("low")) page(1);
+    else if (params.has("off")) mid.enabled.click();
+    else if (params.has("reset")) { page(7); stadiumSevenBandPeqResetButton.click(); }
+    await finishRigAudioReview(review, applied, defaults.join(), 114, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -90943,6 +91045,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-speq") {
+  void runSpeqRigReview();
 } else if (selftestMode === "rig-xeq") {
   void runXeqRigReview();
 } else if (selftestMode === "rig-fchr") {

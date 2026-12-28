@@ -6871,6 +6871,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.configureXR1GlobalOutputEQ(message.value);
     } else if (message.type === "stadium-seven-band-peq" && this.ready) {
       this.configureStadiumSevenBandPeq(message.value);
+      if (this.captureControl) this.port.postMessage({ type: "speq-edit", value: message.value[21],
+        settings: message.value, offset: this.captureOffset });
     } else if (message.type === "optical-tremolo" && this.ready) {
       this.configureOpticalTremolo(message.value);
       if (this.captureControl) this.port.postMessage({
