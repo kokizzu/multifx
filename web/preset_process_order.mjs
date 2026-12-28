@@ -9,6 +9,7 @@ export const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
   "high-gain-distortion": 12,
   "round-fuzz": 13,
   "soft-drive": 14,
+  vibrato: 19,
   "three-band-parametric-eq": 20,
   delay: 21,
   "guitar-graphic-eq": 25,
@@ -39,11 +40,17 @@ export const NUMERIC_KEYS = Object.freeze({
   "am-ring-mod": "amRingMod",
   "mice-distortion": "miceDistortion",
   "treble-booster": "trebleBooster",
+  vibrato: "vibrato",
   "three-band-parametric-eq": "eq",
 });
 
 // Insertion order is the control and WASM setter order.
 export const NUMERIC_SCHEMAS = Object.freeze({
+  vibrato: {
+    rate_hz: { ...numeric(0.1, 10, 5), step: 0.1 },
+    depth_ms: { ...numeric(0, 1.5, 0.35), step: 0.01 },
+    mix: { ...numeric(0, 1, 1), step: 0.01 },
+  },
   "mice-distortion": {
     distortion: { ...numeric(0, 1, 0.35), step: 0.01 },
     filter: { ...numeric(0, 1, 0.25), step: 0.01 },

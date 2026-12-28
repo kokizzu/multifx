@@ -12,6 +12,7 @@
 #include "tabletfx/effects/overdrive.hpp"
 #include "tabletfx/effects/round_fuzz.hpp"
 #include "tabletfx/effects/treble_booster.hpp"
+#include "tabletfx/effects/vibrato.hpp"
 #include "tabletfx/effects/am_ring_mod.hpp"
 #include "tabletfx/effects/three_band_eq.hpp"
 #include "tabletfx/effects/shelf_tilt_eq.hpp"
@@ -322,6 +323,9 @@ void check_drive_preset(Stage base, Parameter edit, Drive reference) {
 }
 
 void test_drive_presets() {
+    check_drive_preset(stage("stage.drive", "vibrato", false, {
+        number("rate_hz", 6.2), number("depth_ms", 0.42), number("mix", 1)}),
+        number("mix", 0.65), tabletfx::Vibrato(48000.0F, 2U, {6.2F, 0.42F, 0.65F}));
     check_drive_preset(stage("stage.drive", "mice-distortion", false, {
         number("distortion", 0.6), number("filter", 0.4), number("volume_db", -6),
         number("mix", 1), number("smoothing_ms", 15)}),

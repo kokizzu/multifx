@@ -9,6 +9,8 @@ import {
 test("presets fit eighteen stages and reject out-of-range numeric controls", () => {
   const effects = Object.values(BROWSER_PRESET_EFFECT_INDEX);
   assert.equal(BROWSER_PRESET_EFFECT_INDEX["three-band-parametric-eq"], 20);
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX.vibrato, 19);
+  assert.deepEqual(Object.values(NUMERIC_SCHEMAS.vibrato).map(s => s.defaultValue), [5, 0.35, 1]);
   assert.equal(BROWSER_PRESET_EFFECT_INDEX["mice-distortion"], 151);
   assert.deepEqual(Object.values(NUMERIC_SCHEMAS["mice-distortion"]).map(s => s.defaultValue), [0.35, 0.25, 0, 1, 10]);
   assert.deepEqual(Array.from(buildPresetProcessOrder([6, 161, 151]).stageOrder), [6, 161, 151]);

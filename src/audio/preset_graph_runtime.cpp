@@ -15,6 +15,7 @@
 #include "tabletfx/effects/overdrive.hpp"
 #include "tabletfx/effects/round_fuzz.hpp"
 #include "tabletfx/effects/treble_booster.hpp"
+#include "tabletfx/effects/vibrato.hpp"
 #include "tabletfx/effects/am_ring_mod.hpp"
 #include "tabletfx/effects/three_band_eq.hpp"
 #include "tabletfx/nam/model_inspector.hpp"
@@ -1147,6 +1148,13 @@ struct PresetGraphRuntime::Impl final {
                                      0.0, 1.0, parameters.mix, error)) return nullptr;
                 effect = std::make_unique<tabletfx::RoundFuzz>(
                     sample_rate_hz, parameters);
+            } else if (stage.effect_id == "vibrato") {
+                VibratoParameters vibrato;
+                if (!parameter_value(stage, "rate_hz", 5, 0.1, 10, vibrato.rate_hz, error) ||
+                    !parameter_value(stage, "depth_ms", 0.35, 0, 1.5, vibrato.depth_ms, error) ||
+                    !parameter_value(stage, "mix", 1, 0, 1, vibrato.mix, error))
+                    return nullptr;
+                effect = std::make_unique<Vibrato>(sample_rate_hz, channels, vibrato);
             } else if (stage.effect_id == "mice-distortion") {
                 MiceDistortionParameters mice;
                 if (!parameter_value(stage, "distortion", 0.35, 0, 1, mice.distortion, error) ||

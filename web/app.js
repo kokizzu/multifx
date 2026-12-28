@@ -14779,6 +14779,7 @@ function commitBrowserPresetState(state) {
   const numeric = numericStageControls(state.stageParameters);
   restoreDriveSceneUi(numeric);
   for (const [values, controls, update] of [
+    [numeric.vibrato, vibratoControls, updateVibrato],
     [numeric.miceDistortion, miceDistortionControls, updateMiceDistortion],
     [numeric.trebleBooster, trebleBoosterControls, updateTrebleBooster],
   ]) {
@@ -29375,14 +29376,14 @@ function updatePeq(post = true) {
 for (const control of peqControls) control.addEventListener("input", updatePeq);
 updatePeq();
 
-function updateVibrato() {
+function updateVibrato(post = true) {
   const values = [Number(vibratoRate.value), Number(vibratoDepth.value),
     Number(vibratoMix.value)];
   DEFAULT_PARAMETERS.vibrato = values;
   vibratoRateValue.value = `${Number(vibratoRate.value).toFixed(1)} Hz`;
   vibratoDepthValue.value = `${Number(vibratoDepth.value).toFixed(2)} ms`;
   vibratoMixValue.value = `${Math.round(Number(vibratoMix.value) * 100)}%`;
-  if (workletNode) workletNode.port.postMessage({ type: "vibrato", value: values });
+  if (post && workletNode) workletNode.port.postMessage({ type: "vibrato", value: values });
 }
 
 const vibratoControls = [vibratoRate, vibratoDepth, vibratoMix];
@@ -93302,6 +93303,18 @@ async function runVibratoRigReview() {
     const expected = "6.2,0,0.65";
     if (DEFAULT_PARAMETERS.vibrato.join() !== expected || vibratoMixValue.value !== "65%" ||
         vibratoDepthValue.value !== "0.00 ms" || vibratoRateValue.value !== "6.2 Hz") throw new Error("Stale Vibrato values.");
+    rigSave.open = true;
+    const ids = updateRigSave();
+    if (ids.join() !== "19") throw new Error("Vibrato missing from Save rig");
+    const fixedPreset = captureRigPreset("Fixed Vibrato", ids);
+    const recall = async () => {
+      stageBrowserPresetDocument(fixedPreset, "", true);
+      const result = await applyBrowserPresetSelection();
+      if (!result?.accepted || DEFAULT_PARAMETERS.vibrato.join() !== expected ||
+          fields.map(field => field.value).join() !== "6.2,0,65")
+        throw new Error("Vibrato preset lost settings");
+      return result.captureSampleCount;
+    };
     if (live) {
       const { offset } = await applied;
       await waitForCapture(counts, offset + 4096);
@@ -93339,8 +93352,27 @@ async function runVibratoRigReview() {
         }
         if (!(difference > 1e-6)) throw new Error("Vibrato depth edit had no audible-path effect.");
       }
+      const recalled = await recall();
+      await waitForCapture(counts, recalled + 4096);
+      await waitForCapture(inputCounts, recalled + 4096);
+      let peakError = 0;
+      for (let block = recalled - 512; block < recalled + 4096; block += 256) {
+        let energy = 0;
+        for (let i = block; i < block + 256; ++i) {
+          energy += samples[i] ** 2;
+          if (i < recalled + 2 * ramp) continue;
+          const j = i - 2 * Math.floor(delay);
+          const wet = dry[j] * (1 - fraction) + dry[j - 2] * fraction;
+          peakError = Math.max(peakError, Math.abs(samples[i] - 0.35 * dry[i] - 0.65 * wet));
+        }
+        if (!(energy > 0 && Number.isFinite(energy))) throw new Error("Gap across Vibrato recall");
+      }
+      if (!(peakError < 1e-5)) throw new Error("Vibrato recall error " + peakError);
       await finishRigAudioReview(review, moving, "6.2,0.42,0.65", 19, fields);
+      testResult.textContent = JSON.stringify({ peakError, delay, ramp, bytes: effectMemory[19] });
     } else {
+      enter(vibratoDepth, "0.42");
+      await recall();
       if (!params.has("fixed")) enter(vibratoDepth, "0.42");
       await finishRigAudioReview(review, null, DEFAULT_PARAMETERS.vibrato.join(), 19, fields);
     }

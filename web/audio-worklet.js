@@ -4558,6 +4558,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       }
       if (accepted) {
         const numeric = numericStageControls(stageParameters);
+        if (numeric.vibrato) this.module._tf_chain_set_vibrato(this.chain, ...numeric.vibrato);
         if (numeric.eq) this.module._tf_chain_set_eq(this.chain, ...numeric.eq);
         if (numeric.amRingMod) this.configureAmRingMod(numeric.amRingMod);
         if (numeric.miceDistortion) this.configureMiceDistortion(numeric.miceDistortion);

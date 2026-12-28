@@ -4165,6 +4165,10 @@ browser/native comparisons; and `make windows-cross-build` compiled all 87
 MinGW targets. Listening and physical device checks remain manual. No Line 6 or
 Z.Vex algorithm, settings, or sound parity is claimed.
 
+## Vibrato preset recall
+
+At 48 kHz, recalling zero depth from 0.42 ms at 6.2 Hz and 65% wet retained the 96-frame center delay. After the 480-frame smoothing interval, the browser output matched the expected dry/delayed blend within 2.2e−8 on stereo Guitar-TECHS DI. All 18 inspected 128-frame blocks around recall had finite, nonzero energy. The same player and worklet stayed active. WASM reported 1,664 B of effect state. This is a focused transition check, with device timing still open.
+
 ## XRecer XR1 Mice Distortion — project-authored effect (2026-12-06)
 
 Preset recall on 48 kHz stereo Guitar-TECHS DI kept the same source and worklet. After allowing 2,048 frames for the 15 ms ramp and reference warmup, peak absolute error against the soft clip and one-pole reference was below 7.3e−8 per channel. Bypass error was zero. This check covers settled samples and does not measure switch latency or worst-case callback load.
