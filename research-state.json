@@ -19854,6 +19854,17 @@
   ],
   "active_goal_checkpoints": [
     {
+      "name": "Active rig keyboard navigation — UI-14f7",
+      "date": "2026-12-28",
+      "category": "flagship browser UI flow review",
+      "feature": "Follow applied signal order without moving blocks. Retain focus through refresh and editor return.",
+      "verification": {
+        "automated": "web-test-rig-order, web-test-active-rig-switch, web-test-rig-move and test-localization passed.",
+        "visual_review": "Clean Boost keyboard outline at 320x690, 800x650 and 1280x700. Bring the isolated Chrome capture tab forward to observe real CSS focus."
+      },
+      "remaining": ["Screen reader and physical keyboard acceptance"]
+    },
+    {
       "name": "PitchLab 1.1.0 fixed harmony and browser gaps — UI-14c122a/b",
       "date": "2026-12-28",
       "category": "pitch",

@@ -438,6 +438,8 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .active-rig-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 8px; margin-top: 12px; }
 .active-rig-block { display: inline-flex; flex: 1; min-width: 0; align-items: center; gap: 8px; min-height: 44px; padding: 7px 10px; border: 1px solid #2b6557; border-radius: 9px; color: #dcefe8; background: #172820; text-align: left; cursor: pointer; }
 .active-rig-block:hover, .active-rig-block:focus-visible { border-color: #6ad7bd; background: #203b30; outline: 2px solid #6ad7bd; outline-offset: 2px; }
+.active-rig-block { scroll-margin: 68px 0 8px; }
+.active-rig-block:focus { outline: 3px solid #ffdc87; outline-offset: 1px; }
 .active-rig-block[aria-pressed="true"] { border-color: #6ad7bd; background: #203b30; box-shadow: inset 0 0 0 1px #6ad7bd; }
 .active-rig-slot { display: flex; min-width: 0; align-items: stretch; gap: 4px; }
 .active-rig-bypass { min-height: 44px; padding: 6px 9px; border: 1px solid #506071; border-radius: 9px; color: #cbd7e3; background: #202a35; font: inherit; font-size: 0.76rem; font-weight: 700; cursor: pointer; }

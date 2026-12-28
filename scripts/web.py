@@ -1225,6 +1225,11 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                     keyboard = {
                         "waiting-for-tab": ("Tab", "Tab", 9),
                         "waiting-for-escape": ("Escape", "Escape", 27),
+                        "rig-home": ("Home", "Home", 36),
+                        "rig-end": ("End", "End", 35),
+                        "rig-left": ("ArrowLeft", "ArrowLeft", 37),
+                        "rig-right": ("ArrowRight", "ArrowRight", 39),
+                        "rig-open": ("Enter", "Enter", 13),
                     }
                     status = result.get("status")
                     if (("selftest=rig-scene-order&" in url and status == "reload-scene") or
@@ -1249,6 +1254,7 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                                 "type": event_type,
                                 "key": key,
                                 "code": code,
+                                "text": "\r" if key == "Enter" and event_type == "keyDown" else "",
                                 "windowsVirtualKeyCode": virtual_key,
                                 "nativeVirtualKeyCode": virtual_key,
                             })
@@ -1544,6 +1550,9 @@ def capture_ui_review(url: str, output: Path, width: int, height: int,
                 "deviceScaleFactor": 1,
                 "mobile": mobile,
             })
+            command_id += 1
+            # The capture tab can be in the background, suppressing CSS focus rings.
+            cdp_call(sock, stream, command_id, "Page.bringToFront")
             command_id += 1
             cdp_call(sock, stream, command_id, "Page.navigate", {"url": url})
             command_id += 1
@@ -3069,6 +3078,7 @@ def switch_browser_test(mode: str) -> None:
                 url,
                 temp_dir / "chrome-stderr.log",
                 timeout_seconds=20,
+                drive_keyboard_waits=mode == "rig-order",
             )
             print(json.dumps(result, indent=2))
             if chrome_log:

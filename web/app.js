@@ -17470,6 +17470,7 @@ function renderActiveRigOverview() {
     ? "rig.active.enabled.one"
     : "rig.active.enabled.many";
   activeRigCount.value = `${enabledRows.length} ${appLocaleCatalog.get(countKey)}`;
+  const focused = activeRigEffects.contains(document.activeElement) ? document.activeElement.dataset : null;
   activeRigEffects.replaceChildren();
   if (!enabledRows.length) {
     const empty = document.createElement("p");
@@ -17490,6 +17491,7 @@ function renderActiveRigOverview() {
     button.className = "active-rig-block";
     button.type = "button";
     button.dataset.focusEffect = checkbox.dataset.effect;
+    button.setAttribute("aria-keyshortcuts", "ArrowLeft ArrowRight Home End");
     const effectIndex = Number(checkbox.dataset.effect);
     const selected = effectIndex === activeRigSelectedEffectIndex;
     const hasMappedControls = firstVisibleEffectParameterControl(row) !== null;
@@ -17525,9 +17527,33 @@ function renderActiveRigOverview() {
     }
     slot.append(button, bypass);
     activeRigEffects.append(slot);
+    if (focused?.focusEffect === checkbox.dataset.effect) button.focus({ preventScroll: true });
+    if (focused?.bypassEffect === checkbox.dataset.effect && !bypass.disabled)
+      bypass.focus({ preventScroll: true });
   }
   updateRigChangeControls(enabledRows);
 }
+
+// Follow the applied order. Tab still reaches bypass, Enter opens the editor.
+activeRigEffects.addEventListener("keydown", event => {
+  if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey ||
+      event.metaKey || event.shiftKey || rigDrag) return;
+  const block = event.target.closest("[data-focus-effect]");
+  if (!block) return;
+  const blocks = [...activeRigEffects.querySelectorAll("[data-focus-effect]")];
+  const index = blocks.indexOf(block);
+  let next;
+  switch (event.key) {
+    case "ArrowLeft": next = Math.max(0, index - 1); break;
+    case "ArrowRight": next = Math.min(blocks.length - 1, index + 1); break;
+    case "Home": next = 0; break;
+    case "End": next = blocks.length - 1; break;
+    default: return;
+  }
+  event.preventDefault();
+  blocks[next].focus({ preventScroll: true });
+  blocks[next].scrollIntoView({ block: "nearest", behavior: "instant" });
+});
 
 activeRigEffects?.addEventListener("click", (event) => {
   const bypass = event.target.closest("[data-bypass-effect]");
@@ -88789,6 +88815,40 @@ async function runOrderRigReview() {
     if (order() !== "108,0,1,9,6,166,94,95") throw new Error("Re-enable lost preset order");
     if ([...rigChangeSource.options].slice(1).map(option => option.value).join() !== order())
       throw new Error("Replacement picker order differs from rig");
+    const current = order();
+    const block = id => activeRigEffects.querySelector('[data-focus-effect="' + id + '"]');
+    const step = async (status, key, reached) => {
+      if (review.live) {
+        testResult.dataset.status = status;
+        const deadline = performance.now() + 1800;
+        while (!reached() && performance.now() < deadline)
+          await new Promise(resolve => setTimeout(resolve, 20));
+      } else {
+        document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+      }
+      if (!reached() || order() !== current) throw new Error("Keyboard navigation failed " + key);
+    };
+    block(9).focus();
+    await step("rig-right", "ArrowRight", () => document.activeElement === block(6));
+    await step("rig-left", "ArrowLeft", () => document.activeElement === block(9));
+    await step("rig-end", "End", () => document.activeElement === block(95));
+    await step("rig-home", "Home", () => document.activeElement === block(108));
+    if (activeRigSelectedEffectIndex !== null) throw new Error("Navigation selected a block");
+    const modified = new KeyboardEvent("keydown", { key: "ArrowRight", ctrlKey: true,
+      bubbles: true, cancelable: true });
+    if (!block(108).dispatchEvent(modified) || document.activeElement !== block(108))
+      throw new Error("Modified arrow intercepted");
+    if (review.live) {
+      block(9).focus();
+      await step("rig-open", "Enter", () => rigEditor.contains(document.activeElement));
+      await step("waiting-for-escape", "Escape", () => document.activeElement === block(9));
+    } else {
+      block(9).focus();
+    }
+    renderActiveRigOverview();
+    if (document.activeElement !== block(9) || getComputedStyle(block(9)).outlineStyle === "none")
+      throw new Error("Lost block focus on refresh " + [document.activeElement.dataset.focusEffect,
+        document.hasFocus(), getComputedStyle(block(9)).outlineStyle].join("/"));
     testResult.textContent = JSON.stringify({ order: order(), levels });
     testResult.dataset.status = "passed";
   } catch (error) {
