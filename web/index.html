@@ -3225,18 +3225,30 @@
           <p class="help-text" data-plex-verb-note>Project-authored four-line feedback network. Fractal Plex Verb documents Reverb Size and Decay Time roles, but its numeric bounds, defaults, and topology are unpublished.</p>
         </details>
       </div>
-      <div class="effect-parameter-group" aria-label="Project Shimmer Verb controls">
-        <h3>Shimmer Verb · project-authored control roles</h3>
-        <p class="help-text" data-shimmer-verb-note>Fractal's November 2026 Blocks Guide documents pitch voices, feedback position, and a 200 Hz–20 kHz Pitch High Cut; it does not publish the reverb voice-shift bounds. This project-authored four-line reverb offers octave-up or octave-down granule feedback, with its own ranges and defaults. It does not claim Fractal algorithm, DSP, control, or sound parity.</p>
-        <div class="gain-controls">
-          <label class="mix-control" for="shimmer-verb-size"><span>Reverb Size · project range 0.5–2.0×</span><output id="shimmer-verb-size-value" for="shimmer-verb-size">1.00×</output><input id="shimmer-verb-size" type="range" min="0.5" max="2" step="0.01" value="1"></label>
-          <label class="mix-control" for="shimmer-verb-decay-seconds"><span>Decay Time · project range 0.2–12 s</span><output id="shimmer-verb-decay-value" for="shimmer-verb-decay-seconds">3.00 s</output><input id="shimmer-verb-decay-seconds" type="range" min="0.2" max="12" step="0.01" value="3"></label>
-          <label class="mix-control" for="shimmer-verb-intensity"><span>Shimmer Intensity · documented range 0–10</span><output id="shimmer-verb-intensity-value" for="shimmer-verb-intensity">3.0</output><input id="shimmer-verb-intensity" type="range" min="0" max="10" step="0.1" value="3"></label>
-          <label class="mix-control" for="shimmer-verb-direction"><span>Direction · project grain-read behavior</span><output id="shimmer-verb-direction-value" for="shimmer-verb-direction">Forward</output><select id="shimmer-verb-direction"><option value="0">Forward</option><option value="1">Reverse</option></select></label>
-          <label class="mix-control" for="shimmer-verb-mix-percent"><span>Mix · project range 0–100%</span><output id="shimmer-verb-mix-value" for="shimmer-verb-mix-percent">0%</output><input id="shimmer-verb-mix-percent" type="range" min="0" max="100" step="1" value="0"></label>
-          <label class="mix-control" for="shimmer-verb-pitch-shift"><span>Pitch Shift · project choices</span><output id="shimmer-verb-pitch-shift-value" for="shimmer-verb-pitch-shift">Octave up</output><select id="shimmer-verb-pitch-shift"><option value="0">Octave up (+12 semitones)</option><option value="1">Octave down (−12 semitones)</option></select></label>
-          <label class="mix-control" for="shimmer-verb-spillover"><span>Tails on bypass</span><output for="shimmer-verb-spillover">Off</output><input id="shimmer-verb-spillover" type="checkbox"></label>
+      <div id="shv-editor" class="effect-parameter-group paged-editor" aria-label="Project Shimmer Verb controls">
+        <h3>Shimmer Verb</h3>
+        <p id="shv-status" role="status">Dry only · Raise Mix to hear reverb</p>
+        <div class="editor-pages" role="group" aria-label="Shimmer Verb parameters">
+          <button type="button" aria-pressed="true" aria-controls="shv-space">Space</button>
+          <button type="button" aria-pressed="false" aria-controls="shv-pitch">Pitch</button>
         </div>
+        <div id="shv-space" class="gain-controls">
+          <label class="mix-control" for="shimmer-verb-mix-percent"><span>Mix</span><output id="shimmer-verb-mix-value" for="shimmer-verb-mix-percent">0%</output><input id="shimmer-verb-mix-percent" type="range" min="0" max="100" step="1" value="0"></label>
+          <label class="mix-control" for="shimmer-verb-size"><span>Reverb Size</span><output id="shimmer-verb-size-value" for="shimmer-verb-size">1.00×</output><input id="shimmer-verb-size" type="range" min="0.5" max="2" step="0.01" value="1"></label>
+          <label class="mix-control" for="shimmer-verb-decay-seconds"><span>Decay Time</span><output id="shimmer-verb-decay-value" for="shimmer-verb-decay-seconds">3.00 s</output><input id="shimmer-verb-decay-seconds" type="range" min="0.2" max="12" step="0.01" value="3"></label>
+          <label class="mix-control" for="shimmer-verb-spillover"><span>Tails on bypass</span><output for="shimmer-verb-spillover">Off</output><input id="shimmer-verb-spillover" type="checkbox"></label>
+          <p class="hint">Enable Tails to let the reverb fade after bypass.</p>
+        </div>
+        <div id="shv-pitch" class="gain-controls" hidden>
+          <label class="mix-control" for="shimmer-verb-intensity"><span>Intensity</span><output id="shimmer-verb-intensity-value" for="shimmer-verb-intensity">3.0</output><input id="shimmer-verb-intensity" type="range" min="0" max="10" step="0.1" value="3"></label>
+          <label class="mix-control" for="shimmer-verb-pitch-shift"><span>Pitch Shift</span><output id="shimmer-verb-pitch-shift-value" for="shimmer-verb-pitch-shift">Octave up</output><select id="shimmer-verb-pitch-shift"><option value="0">Octave up (+12 semitones)</option><option value="1">Octave down (−12 semitones)</option></select></label>
+          <label class="mix-control" for="shimmer-verb-direction"><span>Direction</span><output id="shimmer-verb-direction-value" for="shimmer-verb-direction">Forward</output><select id="shimmer-verb-direction"><option value="0">Forward</option><option value="1">Reverse</option></select></label>
+          <p class="hint">Pitch Shift sets the octave. Direction changes how the grains play. Set Intensity to zero for plain reverb.</p>
+        </div>
+        <details><summary>Ranges and model notes</summary>
+          <p class="hint">Mix spans 0–100%, Size 0.5–2×, Decay 0.2–12 seconds and Intensity 0–10.</p>
+          <p class="help-text" data-shimmer-verb-note>Fractal's November 2026 Blocks Guide documents pitch voices, feedback position, and a 200 Hz–20 kHz Pitch High Cut; it does not publish the reverb voice-shift bounds. This project-authored four-line reverb offers octave-up or octave-down granule feedback, with its own ranges and defaults. It does not claim Fractal algorithm, DSP, control, or sound parity.</p>
+        </details>
       </div>
       <div class="effect-parameter-group" aria-label="Project XR1 Wow Flutter controls">
         <h3>Wow Flutter · project-authored controls</h3>

@@ -16538,6 +16538,7 @@ function* activeRigParameters(row) {
     row?.querySelector('input[data-effect="146"]') ? "#csh-editor" :
     row?.querySelector('input[data-effect="147"]') ? "#pbd-editor" :
     row?.querySelector('input[data-effect="148"]') ? "#fbk-editor" :
+    row?.querySelector('input[data-effect="149"]') ? "#shv-editor" :
     row?.querySelector('input[data-effect="121"]') ? "#prm-editor" :
     row?.querySelector('input[data-effect="110"]') ? "#heel-editor" :
     row?.querySelector('input[data-effect="103"]') ? "#eq5-editor" :
@@ -17026,6 +17027,7 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (effectIndex === 145) showSlicerPage(document.querySelector("#bpp-editor .editor-pages button"));
   if (effectIndex === 146) showSlicerPage(document.querySelector("#csh-editor .editor-pages button"));
   if (effectIndex === 148) showSlicerPage(document.querySelector("#fbk-editor .editor-pages button"));
+  if (effectIndex === 149) showSlicerPage(document.querySelector("#shv-editor .editor-pages button"));
   if (effectIndex === 131) showSlicerPage(document.querySelector("#tlp-editor .editor-pages button"));
   if (effectIndex === 127) showSlicerPage(document.querySelector("#drm-editor .editor-pages button"));
   if (effectIndex === 100) showSlicerPage(document.querySelector("#cir-editor .editor-pages button"));
@@ -24294,6 +24296,11 @@ function updateShimmerVerb() {
     Number(shimmerVerbMix.value), Number(shimmerVerbPitchShift.value),
     shimmerVerbSpillover.checked ? 1 : 0];
   DEFAULT_PARAMETERS.shimmerVerb = values;
+  const pitch = values[5] ? "−12 st" : "+12 st";
+  const texture = values[2] === 0 ? "Reverb only" :
+    pitch + " · " + (values[3] ? "Reverse" : "Forward");
+  document.querySelector("#shv-status").textContent = values[4] === 0 ?
+    "Dry only · Raise Mix to hear reverb" : values[4] + "% wet · " + texture;
   shimmerVerbSizeValue.value = `${Number(shimmerVerbSize.value).toFixed(2)}×`;
   shimmerVerbDecayValue.value = `${Number(shimmerVerbDecay.value).toFixed(2)} s`;
   shimmerVerbIntensityValue.value = Number(shimmerVerbIntensity.value).toFixed(1);
@@ -24310,10 +24317,8 @@ function updateShimmerVerb() {
 }
 
 for (const control of shimmerVerbControls) {
-  control.addEventListener("input", updateShimmerVerb);
-  control.addEventListener("change", updateShimmerVerb);
+  control.addEventListener(control.type === "range" ? "input" : "change", updateShimmerVerb);
 }
-shimmerVerbSpillover.addEventListener("input", updateShimmerVerb);
 shimmerVerbSpillover.addEventListener("change", updateShimmerVerb);
 updateShimmerVerb();
 
@@ -52103,9 +52108,14 @@ async function runProjectShimmerVerbBrowserSmokeTest(reference, captureView, cap
         shimmerVerbSpillover.checked ||
         JSON.stringify(previousParameters) !== "[1,3,3,0,0,0,0]" ||
         JSON.stringify(shimmerVerbControls.map((control) => Number(control.value))) !== "[1,3,3,0,0,0]" ||
-        effectMemory[effectIndex] !== 0 ||
+        !(effectMemory[effectIndex] > 0 && effectMemory[effectIndex] <= 1000000) ||
         !note.includes("does not claim Fractal algorithm, DSP, control, or sound parity")) {
-      throw new Error("Project Shimmer Verb picker, defaults, disabled state, or non-parity qualification is invalid.");
+      throw new Error("Shimmer Verb initial state mismatch " + JSON.stringify({
+        category: row?.dataset.category, tag: row?.querySelector(".effect-category-tag")?.textContent.trim(),
+        name: EFFECT_NAMES[effectIndex], enabled: previousEffectState[effectIndex],
+        values: shimmerVerbControls.map(control => control.value), tails: shimmerVerbSpillover.checked,
+        previousParameters, memory: effectMemory[effectIndex], noteLength: note.length,
+      }));
     }
     for (const [control, minimum, maximum, step] of [
       [shimmerVerbSize, "0.5", "2", "0.01"],
@@ -52148,34 +52158,9 @@ async function runProjectShimmerVerbBrowserSmokeTest(reference, captureView, cap
       await waitForWorkletBarrier(
         workletNode.port, `project-shimmer-verb-config-${++barrierSequence}`,
       );
-      workletNode.port.postMessage({ type: "reset" });
-      workletNode.port.postMessage({ type: "capture-reset" });
-      await waitForWorkletBarrier(
-        workletNode.port, `project-shimmer-verb-reset-${barrierSequence}`,
+      return captureLocalGuitarForNewEffect(
+        "Project Shimmer Verb " + mode, reference, captureView, captureBuffer,
       );
-      Atomics.store(captureView, 0, 0);
-      Atomics.store(captureView, 1, 0);
-      playbackOffset = 0;
-      playButton.click();
-      await Promise.race([
-        playTask,
-        new Promise((_, reject) => setTimeout(
-          () => reject(new Error("Timed out starting Project Shimmer Verb local-audio playback.")),
-          5000,
-        )),
-      ]);
-      await waitForCapture(captureView, reference.samples.length);
-      stopSource(false);
-      const output = new Float32Array(captureBuffer).slice();
-      if (output.length !== reference.samples.length) {
-        throw new Error("Project Shimmer Verb capture has the wrong sample count.");
-      }
-      for (let index = 0; index < output.length; index += 1) {
-        if (!Number.isFinite(output[index])) {
-          throw new Error(`Project Shimmer Verb output is nonfinite at sample ${index}.`);
-        }
-      }
-      return output;
     };
     const measure = (samples) => {
       let squares = 0;
@@ -52240,7 +52225,7 @@ async function runProjectShimmerVerbBrowserSmokeTest(reference, captureView, cap
       workletNode.port.postMessage({ type: "test-effect-memory", token, index: effectIndex });
     });
     if (wetMetrics.rms <= 1e-6 || replayMetrics.rms <= 1e-6 ||
-        pitchChoiceDifferenceRms <= 1e-5 ||
+        pitchChoiceDifferenceRms <= 1e-5 || activeEffectStateBytes !== effectMemory[effectIndex] ||
         !(activeEffectStateBytes > 0 && activeEffectStateBytes <= 1000000)) {
       throw new Error(`Project Shimmer Verb wet Play/capture, pitch-choice difference, or memory failed (wet=${JSON.stringify(wetMetrics)}, replay=${JSON.stringify(replayMetrics)}, pitchDifferenceRms=${pitchChoiceDifferenceRms}, memory=${activeEffectStateBytes}).`);
     }
@@ -87375,6 +87360,67 @@ async function runFbkRigReview() {
   }
 }
 
+async function runShvRigReview() {
+  testResult.hidden = false;
+  try {
+    await processorReady;
+    const c = shimmerVerbControls;
+    const box = effectsList.querySelector('[data-category="reverb"] input[data-effect="149"]');
+    if (!box || box.checked || DEFAULT_PARAMETERS.shimmerVerb.join() !== "1,3,3,0,0,0,0")
+      throw new Error("Shimmer Verb defaults");
+    box.click();
+    activeRigEffects.querySelector('[data-focus-effect="149"]').click();
+    if (!rigEditor.contains(shimmerVerbMix) || document.activeElement !== shimmerVerbMix)
+      throw new Error("Missing inline Shimmer Verb");
+    const review = await startIsolatedRigReview(box);
+    const { live, field, enter, params } = review;
+    const fields = c.filter(control => control.type === "range").map(field);
+    const page = name => {
+      const id = "shv-" + name;
+      rigEditor.querySelector('[aria-controls="' + id + '"]').click();
+      const panel = document.getElementById(id);
+      if (panel.hidden || rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+          [...panel.querySelectorAll("input, select")].some(input => (input.type === "checkbox" ? input.parentElement : input).offsetHeight < 44))
+        throw new Error("Shimmer Verb layout " + name);
+    };
+    const status = document.querySelector("#shv-status");
+    page("space");
+    if (!status.textContent.includes("Dry only")) throw new Error("Silent mix not explained");
+    if (live) {
+      await waitForCapture(review.inputCounts, 48000);
+      for (let i = 8192; i < 48000; i++)
+        if (review.samples[i] !== review.dry[i]) throw new Error("Shimmer default changed dry signal");
+    }
+    enter(shimmerVerbSize, "1.35"); enter(shimmerVerbDecay, "5.25");
+    shimmerVerbSpillover.click();
+    enter(shimmerVerbMix, "50");
+    page("pitch");
+    enter(shimmerVerbIntensity, "0");
+    if (!status.textContent.includes("Reverb only")) throw new Error("Zero intensity state");
+    for (const choice of [shimmerVerbPitchShift, shimmerVerbDirection]) {
+      choice.value = "1";
+      choice.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    const applied = live ? waitForWorkletState("shv-edit", 7.5) : null;
+    enter(shimmerVerbIntensity, "7.5");
+    const expected = "1.35,5.25,7.5,1,50,1,1";
+    if (DEFAULT_PARAMETERS.shimmerVerb.join() !== expected ||
+        status.textContent !== "50% wet · −12 st · Reverse")
+      throw new Error("Shimmer Verb mapping");
+    const metrics = {};
+    await checkRigRepeats(review, applied, metrics, 149, expected);
+    if (live) Object.assign(metrics, { bytes: effectMemory[149], tail: await checkRigLiveBypass(review, 149, true) });
+    else if (params.has("space")) page("space");
+    else if (params.has("dry")) { page("space"); enter(shimmerVerbMix, "0"); }
+    else if (params.has("plain")) enter(shimmerVerbIntensity, "0");
+    await finishRigAudioReview(review, applied, expected, 149, fields, true);
+    if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
 async function runTenTapRigReview() {
   testResult.hidden = false;
   try {
@@ -93258,6 +93304,8 @@ if (selftestMode === "practice-position") {
   void runHighGainRigReview();
 } else if (selftestMode === "rig-shuffle") {
   void runShuffleRigReview();
+} else if (selftestMode === "rig-shv") {
+  void runShvRigReview();
 } else if (selftestMode === "rig-fbk") {
   void runFbkRigReview();
 } else if (selftestMode === "rig-pbd") {

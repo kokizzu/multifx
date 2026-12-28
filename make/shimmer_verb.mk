@@ -11,6 +11,10 @@ bench-project-shimmer-verb:
 web-test-project-shimmer-verb: test-project-shimmer-verb web-build
 	$(PYTHON) scripts/web.py test-project-shimmer-verb
 
+.PHONY: web-smoke-project-shimmer-verb
+web-smoke-project-shimmer-verb:
+	$(PYTHON) scripts/web.py test-project-shimmer-verb
+
 .PHONY: isolated-project-shimmer-verb-plan isolated-project-shimmer-verb-publish
 isolated-project-shimmer-verb-plan:
 	$(PYTHON) scripts/publish_isolated_checkpoint.py plan project-shimmer-verb
