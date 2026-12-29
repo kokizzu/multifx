@@ -57,7 +57,8 @@ PYTHON ?= python3
 	plan-ui14f42-loop-route-checkpoint test-ui14f42-loop-route-checkpoint apply-ui14f42-loop-route-checkpoint verify-ui14f42-loop-route-checkpoint \
 	plan-ui14f43-compact-loop-route-checkpoint test-ui14f43-compact-loop-route-checkpoint apply-ui14f43-compact-loop-route-checkpoint verify-ui14f43-compact-loop-route-checkpoint \
 	plan-ui14f44-compact-preset-checkpoint test-ui14f44-compact-preset-checkpoint apply-ui14f44-compact-preset-checkpoint verify-ui14f44-compact-preset-checkpoint \
-	plan-ui14f45-compact-scene-checkpoint test-ui14f45-compact-scene-checkpoint apply-ui14f45-compact-scene-checkpoint verify-ui14f45-compact-scene-checkpoint
+	plan-ui14f45-compact-scene-checkpoint test-ui14f45-compact-scene-checkpoint apply-ui14f45-compact-scene-checkpoint verify-ui14f45-compact-scene-checkpoint \
+	plan-ui14f46-compact-scene-library-checkpoint test-ui14f46-compact-scene-library-checkpoint apply-ui14f46-compact-scene-library-checkpoint verify-ui14f46-compact-scene-library-checkpoint
 
 DATA_DIR ?= auto
 FIXTURE_LINK ?= testdata/reference_audio
