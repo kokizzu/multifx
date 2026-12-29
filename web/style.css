@@ -465,6 +465,8 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 #effect-scene-status { display: block; margin: 12px 0; color: #8fe2cb; font-size: .85rem; overflow-wrap: anywhere; }
 #scene-editor summary, #switch-editor summary { cursor: pointer; padding: 12px 0; min-height: 44px; }
 #scene-editor summary:focus-visible, #switch-editor summary:focus-visible { outline: 2px solid #6ad7bd; outline-offset: 3px; border-radius: 4px; }
+#scene-editor :is(select, input, button):focus-visible { outline: 2px solid #6ad7bd; outline-offset: 2px; }
+#scene-editor .effect-scene-controls :is(select, input:not([type="file"])) { min-height: 44px; }
 #switch-editor { scroll-margin-top: 72px; }
 #switch-fields { grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 14px 0; }
 #switch-fields label { grid-template-rows: auto 1fr; align-self: stretch; font-size: .86rem; }

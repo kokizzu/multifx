@@ -100507,6 +100507,256 @@ async function runSceneAssignmentKeyboardReview() {
   }
 }
 
+async function runSceneSaveLoadKeyboardReview() {
+  testResult.hidden = false;
+  testResult.dataset.status = "running";
+  let playbackStarted = false;
+  const originalConfirm = window.confirm;
+  try {
+    await processorReady;
+    const cleanBoost = effectsList.querySelector('input[data-effect="9"]');
+    if (!cleanBoost) throw new Error("The scene save/load keyboard fixture is missing Clean Boost.");
+    if (!cleanBoost.checked) cleanBoost.click();
+    const clean = captureSceneSwitchReviewScene("Clean");
+    clean.enabled[9] = true;
+    const lead = structuredClone(clean);
+    lead.name = "Lead";
+    lead.enabled[9] = false;
+    const slots = emptyEffectSceneSlots();
+    slots[0] = clean;
+    slots[1] = lead;
+    effectSceneStorage = { slots, error: "" };
+    renderEffectSceneOptions();
+
+    const editor = document.querySelector("#scene-editor");
+    const summary = editor?.querySelector(":scope > summary");
+    if (!editor || !summary || effectSceneSlot.value !== "0") {
+      throw new Error("The scene save/load editor did not initialize at slot 1.");
+    }
+    const review = await startRigAudioReview();
+    playbackStarted = review.live;
+    if (!review.live || !review.source || !review.node || activeSource !== review.source ||
+        workletNode !== review.node || audioStatus.textContent.trim() !== "Playing processed chain") {
+      throw new Error("The local Guitar-TECHS scene save/load fixture did not start.");
+    }
+
+    const waitForKeyboard = async (step, predicate, failure) => {
+      testResult.dataset.status = step;
+      const deadline = performance.now() + 5000;
+      while (!predicate() && performance.now() < deadline) {
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      if (!predicate()) {
+        const active = document.activeElement;
+        throw new Error(`${failure} (focused ${active?.tagName?.toLowerCase() || "none"}#${active?.id || ""}).`);
+      }
+    };
+    const assertFocus = (element, label) => {
+      if (document.activeElement !== element || !element.matches(":focus-visible")) {
+        throw new Error(`${label} did not receive keyboard-visible focus.`);
+      }
+      const style = getComputedStyle(element);
+      if (style.outlineStyle === "none" || Number.parseFloat(style.outlineWidth) < 2) {
+        throw new Error(`${label} has no visible 2 px keyboard outline.`);
+      }
+    };
+    const verifyLiveAudio = async label => {
+      if (activeSource !== review.source || workletNode !== review.node ||
+          audioStatus.textContent.trim() !== "Playing processed chain") {
+        throw new Error(`${label} restarted or stopped Guitar-TECHS playback.`);
+      }
+      const start = Atomics.load(review.counts, 0);
+      await waitForCapture(review.counts, start + 4096);
+      for (let offset = start; offset < start + 4096; offset += 256) {
+        let energy = 0;
+        for (let index = offset; index < offset + 256; index += 1) {
+          const sample = review.samples[index];
+          if (!Number.isFinite(sample)) throw new Error(`${label} produced a non-finite sample.`);
+          energy += sample * sample;
+        }
+        if (!(energy > 0)) throw new Error(`${label} produced a silent 128-frame block.`);
+      }
+    };
+
+    editor.open = false;
+    summary.focus({ preventScroll: true });
+    await waitForKeyboard(
+      "scene-save-open-enter",
+      () => editor.open && document.activeElement === summary,
+      "Enter did not open Manage scenes.",
+    );
+    assertFocus(summary, "Manage scenes summary");
+    await waitForKeyboard(
+      "scene-save-slot-tab",
+      () => document.activeElement === effectSceneSlot,
+      "Tab did not reach Save / load slot.",
+    );
+    assertFocus(effectSceneSlot, "Save / load slot");
+    await waitForKeyboard(
+      "scene-save-empty-slot-down",
+      () => effectSceneSlot.value === "2" && effectSceneName.value === "Scene 3",
+      "ArrowDown did not select empty slot 3.",
+    );
+    assertFocus(effectSceneSlot, "Empty slot selection");
+    await waitForKeyboard(
+      "scene-save-name-tab",
+      () => document.activeElement === effectSceneName,
+      "Tab did not reach the scene name.",
+    );
+    assertFocus(effectSceneName, "Scene name");
+    await waitForKeyboard(
+      "scene-save-name-select-all",
+      () => effectSceneName.selectionStart === 0 && effectSceneName.selectionEnd === effectSceneName.value.length,
+      "Control+A did not select the initial scene name.",
+    );
+    await waitForKeyboard(
+      "scene-save-name-type",
+      () => effectSceneName.value === "Practice",
+      "Keyboard text entry did not set the scene name.",
+    );
+    await waitForKeyboard(
+      "scene-save-button-tab",
+      () => document.activeElement === effectSceneSaveButton,
+      "Tab did not reach Save scene.",
+    );
+    assertFocus(effectSceneSaveButton, "Save scene");
+    await waitForKeyboard(
+      "scene-save-enter",
+      () => effectSceneStorage.slots[2]?.name === "Practice" &&
+        effectSceneStatus.dataset.localeMessageKey === "scene.status.saved" &&
+        effectSceneStatus.value.includes("Practice") &&
+        JSON.parse(localStorage.getItem(EFFECT_SCENE_STORAGE_KEY))?.slots?.[2]?.name === "Practice" &&
+        sceneSwitches.children[2].textContent.includes("Practice"),
+      "Enter did not save Practice to the empty third slot with visible feedback.",
+    );
+    assertFocus(effectSceneSaveButton, "Save scene after save");
+    await verifyLiveAudio("Saving Practice");
+
+    await waitForKeyboard(
+      "scene-load-tab",
+      () => document.activeElement === effectSceneLoadButton && !effectSceneLoadButton.disabled,
+      "Tab did not reach Load scene after saving.",
+    );
+    assertFocus(effectSceneLoadButton, "Load scene");
+    if (cleanBoost.checked) cleanBoost.click();
+    await waitForKeyboard(
+      "scene-load-enter",
+      () => !sceneRecallBusy && lastRecalledScene === effectSceneStorage.slots[2] &&
+        cleanBoost.checked && effectSceneStatus.dataset.localeMessageKey === "scene.status.loaded" &&
+        effectSceneStatus.value.includes("Practice"),
+      "Enter did not load Practice or report the applied scene.",
+    );
+    await verifyLiveAudio("Loading Practice");
+
+    editor.open = false;
+    const cleanSwitch = sceneSwitches.children[0];
+    cleanSwitch.focus({ preventScroll: true });
+    await waitForKeyboard(
+      "scene-save-source-switch-enter",
+      () => !sceneRecallBusy && lastRecalledScene === clean && recalledFromSwitch &&
+        cleanBoost.checked,
+      "Enter did not recall Clean from its scene switch.",
+    );
+    await verifyLiveAudio("Recalling Clean before overwrite");
+    await waitForKeyboard(
+      "scene-save-editor-summary-tab",
+      () => document.activeElement === summary,
+      "Tab did not return to Manage scenes.",
+    );
+    assertFocus(summary, "Manage scenes after scene switch");
+    await waitForKeyboard(
+      "scene-overwrite-open-enter",
+      () => editor.open && document.activeElement === summary,
+      "Enter did not reopen Manage scenes.",
+    );
+    await waitForKeyboard(
+      "scene-overwrite-slot-tab",
+      () => document.activeElement === effectSceneSlot,
+      "Tab did not reach the overwrite target slot.",
+    );
+    await waitForKeyboard(
+      "scene-overwrite-slot-up",
+      () => effectSceneSlot.value === "1" && effectSceneName.value === "Lead",
+      "ArrowUp did not select saved Lead in slot 2.",
+    );
+    await waitForKeyboard(
+      "scene-overwrite-name-tab",
+      () => document.activeElement === effectSceneName,
+      "Tab did not reach the overwrite name.",
+    );
+    await waitForKeyboard(
+      "scene-overwrite-name-select-all",
+      () => effectSceneName.selectionStart === 0 && effectSceneName.selectionEnd === effectSceneName.value.length,
+      "Control+A did not select the saved scene name.",
+    );
+    await waitForKeyboard(
+      "scene-overwrite-name-type",
+      () => effectSceneName.value === "Replacement",
+      "Keyboard text entry did not set the replacement scene name.",
+    );
+    await waitForKeyboard(
+      "scene-overwrite-save-tab",
+      () => document.activeElement === effectSceneSaveButton,
+      "Tab did not reach Save scene for the overwrite.",
+    );
+    const savedLead = effectSceneStorage.slots[1];
+    const storageBeforeCancel = localStorage.getItem(EFFECT_SCENE_STORAGE_KEY);
+    const overwritePrompt = `${appLocaleCatalog.get("scenes.overwrite")}\n2 · Lead`;
+    let confirmText = "";
+    let confirmDecision = false;
+    window.confirm = message => {
+      confirmText = String(message);
+      return confirmDecision;
+    };
+    await waitForKeyboard(
+      "scene-overwrite-confirm-cancel-enter",
+      () => confirmText === overwritePrompt && effectSceneStorage.slots[1] === savedLead &&
+        localStorage.getItem(EFFECT_SCENE_STORAGE_KEY) === storageBeforeCancel &&
+        document.activeElement === effectSceneSaveButton,
+      "Cancel did not preserve the occupied slot after the overwrite confirmation.",
+    );
+    await verifyLiveAudio("Cancelling the overwrite");
+    confirmDecision = true;
+    await waitForKeyboard(
+      "scene-overwrite-confirm-accept-enter",
+      () => effectSceneStorage.slots[1]?.name === "Replacement" &&
+        effectSceneStatus.dataset.localeMessageKey === "scene.status.saved" &&
+        effectSceneStatus.value.includes("Replacement") &&
+        JSON.parse(localStorage.getItem(EFFECT_SCENE_STORAGE_KEY))?.slots?.[1]?.name === "Replacement" &&
+        sceneSwitches.children[1].textContent.includes("Replacement"),
+      "Confirmed overwrite did not save Replacement with visible feedback.",
+    );
+    assertFocus(effectSceneSaveButton, "Save scene after confirmed overwrite");
+    await verifyLiveAudio("Confirming the overwrite");
+
+    if (effectSceneStorage.slots[0] !== clean || effectSceneStorage.slots[2]?.name !== "Practice" ||
+        effectSceneSlot.value !== "1" || effectSceneName.value !== "Replacement" ||
+        editor.scrollWidth > editor.clientWidth + 1 ||
+        document.documentElement.scrollWidth > window.innerWidth + 1 ||
+        [effectSceneSlot, effectSceneName, effectSceneSaveButton, effectSceneLoadButton].some(control =>
+          control.getBoundingClientRect().height < 44)) {
+      throw new Error("Scene save/load overwrite, retained slots, or phone layout failed.");
+    }
+    testResult.textContent = JSON.stringify({
+      keyboard: "Enter Manage scenes → Tab/ArrowDown slot 3 → Ctrl+A/type Practice → Tab/Enter Save → Tab/Enter Load → Enter Clean switch → Tab×4/open scene editor → ArrowUp slot 2 → Ctrl+A/type Replacement → Tab/Enter cancel confirmation → Enter accept confirmation",
+      saved: [effectSceneStorage.slots[0]?.name, effectSceneStorage.slots[1]?.name, effectSceneStorage.slots[2]?.name],
+      overwritePrompt: confirmText,
+      status: effectSceneStatus.value,
+      viewport: `${window.innerWidth}x${window.innerHeight}`,
+      localAudio: "same Guitar-TECHS source and Worklet; 16 adjacent finite, non-silent 128-frame blocks after save, load, cancel and confirmed overwrite",
+      nativeConfirm: "button and prompt content are covered; the harness intercepts the native dialog response",
+    });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    if (activeSource) stopButton?.click();
+    testResult.dataset.status = "failed";
+    testResult.textContent = error instanceof Error ? error.stack || error.message : String(error);
+  } finally {
+    window.confirm = originalConfirm;
+    if (playbackStarted && activeSource) await stopBrowserSmokePlaybackAndWait().catch(() => {});
+  }
+}
+
 async function runRigLayoutReview() {
   testResult.hidden = false;
   try {
@@ -101838,6 +102088,8 @@ if (selftestMode === "practice-position") {
   void runSceneKeyboardReview();
 } else if (selftestMode === "scene-assignment-keyboard") {
   void runSceneAssignmentKeyboardReview();
+} else if (selftestMode === "scene-save-load-keyboard") {
+  void runSceneSaveLoadKeyboardReview();
 } else if (selftestMode === "scene-switches") {
   void runSceneSwitchReview();
 } else if (selftestMode === "rig-layout") {

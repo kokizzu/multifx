@@ -1340,6 +1340,23 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                         "scene-assignment-save-down": ("ArrowDown", "ArrowDown", 40),
                         "scene-assignment-failed-down": ("ArrowDown", "ArrowDown", 40),
                         "scene-assignment-reset-enter": ("Enter", "Enter", 13),
+                        "scene-save-open-enter": ("Enter", "Enter", 13),
+                        "scene-save-slot-tab": ("Tab", "Tab", 9),
+                        "scene-save-name-tab": ("Tab", "Tab", 9),
+                        "scene-save-name-select-all": ("a", "KeyA", 65),
+                        "scene-save-button-tab": ("Tab", "Tab", 9),
+                        "scene-save-enter": ("Enter", "Enter", 13),
+                        "scene-load-tab": ("Tab", "Tab", 9),
+                        "scene-load-enter": ("Enter", "Enter", 13),
+                        "scene-save-source-switch-enter": ("Enter", "Enter", 13),
+                        "scene-overwrite-open-enter": ("Enter", "Enter", 13),
+                        "scene-overwrite-slot-tab": ("Tab", "Tab", 9),
+                        "scene-overwrite-slot-up": ("ArrowUp", "ArrowUp", 38),
+                        "scene-overwrite-name-tab": ("Tab", "Tab", 9),
+                        "scene-overwrite-name-select-all": ("a", "KeyA", 65),
+                        "scene-overwrite-save-tab": ("Tab", "Tab", 9),
+                        "scene-overwrite-confirm-cancel-enter": ("Enter", "Enter", 13),
+                        "scene-overwrite-confirm-accept-enter": ("Enter", "Enter", 13),
                         "waiting-for-tab": ("Tab", "Tab", 9),
                         "waiting-for-escape": ("Escape", "Escape", 27),
                         "rig-home": ("Home", "Home", 36),
@@ -1375,12 +1392,26 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                         })
                         command_id += 1
                         sent_keyboard_statuses.add(status)
+                    if (drive_keyboard_waits and status in {
+                            "scene-save-name-type", "scene-overwrite-name-type",
+                    } and status not in sent_keyboard_statuses):
+                        cdp_call(sock, stream, command_id, "Input.insertText", {
+                            "text": "Practice" if status == "scene-save-name-type" else "Replacement",
+                        })
+                        command_id += 1
+                        sent_keyboard_statuses.add(status)
                     keyboard_steps = 0
                     if status == "rig-keyboard-drive-down":
                         keyboard_steps = 6
                         key, code, virtual_key = "ArrowDown", "ArrowDown", 40
                     elif status == "scene-assignment-reset-tab":
                         keyboard_steps = 8
+                        key, code, virtual_key = "Tab", "Tab", 9
+                    elif status == "scene-save-empty-slot-down":
+                        keyboard_steps = 2
+                        key, code, virtual_key = "ArrowDown", "ArrowDown", 40
+                    elif status == "scene-save-editor-summary-tab":
+                        keyboard_steps = 4
                         key, code, virtual_key = "Tab", "Tab", 9
                     elif (isinstance(status, str) and
                           status.startswith("rig-keyboard-target-") and
@@ -1401,6 +1432,10 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                             "rig-keyboard-back-shift-5",
                             "scene-keyboard-stop-shift-tab",
                         }
+                        control = status in {
+                            "scene-save-name-select-all",
+                            "scene-overwrite-name-select-all",
+                        }
                         for _ in range(keyboard_steps):
                             for event_type in ("keyDown", "keyUp"):
                                 parameters = {
@@ -1413,6 +1448,8 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                                 }
                                 if shifted:
                                     parameters["modifiers"] = 8
+                                elif control:
+                                    parameters["modifiers"] = 2
                                 cdp_call(sock, stream, command_id, "Input.dispatchKeyEvent", parameters)
                                 command_id += 1
                         sent_keyboard_statuses.add(status)
@@ -3510,6 +3547,7 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                 drive_keyboard_waits=(
                     mode == "scene-keyboard" or
                     mode == "scene-assignment-keyboard" or
+                    mode == "scene-save-load-keyboard" or
                     mode in {"rig-order", "rig-capture", "rig-saved"} or
                     (mode == "rig-export" and
                      os.environ.get("PRESET_SHARE_KEYBOARD_REVIEW") == "1") or
@@ -5713,7 +5751,7 @@ def main() -> None:
         "bootstrap-toolchain", "verify-toolchain", "build", "serve", "test",
         "capture-ui-review", "test-source-keys",
         "test-practice-loop", "test-ui-workspace", "test-active-rig-switch",
-        "test-preset-navigation", "test-scene-switches", "test-scene-performance", "test-scene-mapping", "test-scene-keyboard", "test-scene-assignment-keyboard",
+        "test-preset-navigation", "test-scene-switches", "test-scene-performance", "test-scene-mapping", "test-scene-keyboard", "test-scene-assignment-keyboard", "test-scene-save-load-keyboard",
         "test-practice-position", "test-rig-trim", "test-rig-volume", "test-rig-gate", "test-rig-pedal-comp", "test-rig-studio", "test-rig-optical", "test-rig-fet",
         "test-rig-swell", "test-rig-rotary", "test-rig-ring", "test-rig-slicer", "test-rig-step-filter", "test-rig-notch", "test-rig-spectral", "test-rig-chamber", "test-rig-dattorro", "test-rig-formant", "test-rig-resonator", "test-rig-crusher", "test-rig-mbc", "test-rig-reverse", "test-rig-ducking", "test-rig-modulated", "test-rig-memory", "test-rig-small-hall", "test-rig-large-hall", "test-rig-studio-delay", "test-rig-texture", "test-rig-inline", "test-rig-catalog", "test-rig-handoff", "test-rig-load", "test-rig-tuner", "test-rig-boost", "test-rig-treble", "test-rig-mice", "test-rig-overdrive", "test-rig-mid-overdrive", "test-rig-high-gain", "test-rig-round-fuzz", "test-rig-soft-drive", "test-rig-tremolo", "test-rig-chorus", "test-rig-flanger", "test-rig-phaser", "test-rig-vibrato", "test-rig-peq", "test-rig-digital-delay", "test-rig-poly-pitch", "test-rig-guitar-eq", "test-rig-bass-eq", "test-rig-shelf-tilt", "test-rig-room", "test-rig-hall-reverb", "test-rig-plate", "test-rig-spring", "test-rig-filtered", "test-rig-sweep", "test-rig-dimension", "test-rig-triple", "test-rig-fourband", "test-rig-diatonic", "test-rig-arp", "test-rig-monosynth", "test-rig-note", "test-rig-grain", "test-rig-pitch-feedback", "test-rig-sustain", "test-rig-shimmer", "test-rig-convolution", "test-rig-five-eq", "test-rig-phrase", "test-rig-enhancer", "test-rig-resonant-delay", "test-rig-harmonic", "test-rig-autoswell", "test-rig-shuffle", "test-rig-tentap", "test-rig-autopan", "test-rig-megatap", "test-rig-deesser", "test-rig-dual", "test-rig-vibe", "test-rig-multidelay", "test-rig-porta", "test-rig-pseq", "test-rig-rhythm", "test-rig-plex", "test-rig-celestial", "test-rig-tri", "test-rig-cloud", "test-rig-merc", "test-rig-tzf", "test-rig-octo", "test-rig-am", "test-rig-tape", "test-rig-ofuzz", "test-rig-xvr", "test-rig-ash", "test-rig-pan", "test-rig-hold", "test-rig-sfd", "test-rig-vp", "test-rig-outgain", "test-rig-peak", "test-rig-sf", "test-rig-strem", "test-rig-dlp", "test-rig-cpd", "test-rig-cir", "test-rig-odiv", "test-rig-dtake", "test-rig-eqfive", "test-rig-optrem", "test-rig-btrem", "test-rig-vibra", "test-rig-uvibe", "test-rig-osc4", "test-rig-pdet", "test-rig-heel", "test-rig-mutant", "test-rig-fchr", "test-rig-xeq", "test-rig-speq", "test-rig-fdh", "test-rig-c3d", "test-rig-fsd", "test-rig-prm", "test-rig-frs", "test-rig-ess", "test-rig-euc", "test-rig-drm", "test-rig-flr", "test-rig-tsf", "test-rig-tlp", "test-rig-ldr", "test-rig-rat", "test-rig-nlr", "test-rig-hsp", "test-rig-dbl", "test-rig-cex", "test-rig-ccx", "test-rig-tes", "test-rig-acs", "test-rig-pbx", "test-rig-elv", "test-rig-rrv", "test-rig-bpp", "test-rig-csh", "test-rig-pbd", "test-rig-fbk", "test-rig-shv", "test-rig-tsd", "test-rig-tbt", "test-rig-mbd", "test-rig-bas", "test-rig-cuts", "test-rig-wah", "test-rig-replace", "test-rig-order", "test-rig-copy-order", "test-rig-export", "test-rig-recovery", "test-rig-saved", "test-rig-drive-preset", "test-rig-capture-fir", "test-rig-capture", "test-rig-scene-share", "test-rig-scene-drives", "test-rig-move", "test-rig-drag", "test-rig-scene-order", "test-source-level", "test-source-stereo",
         "serve-deformer", "test-deformer-practice",
@@ -5912,7 +5950,7 @@ def main() -> None:
         practice_loop_browser_test()
     elif action == "test-ui-workspace":
         ui_workspace_browser_test()
-    elif action in ("test-active-rig-switch", "test-scene-switches", "test-scene-performance", "test-scene-keyboard", "test-scene-assignment-keyboard",
+    elif action in ("test-active-rig-switch", "test-scene-switches", "test-scene-performance", "test-scene-keyboard", "test-scene-assignment-keyboard", "test-scene-save-load-keyboard",
                     "test-scene-mapping", "test-practice-position", "test-rig-trim", "test-rig-volume",
                     "test-rig-gate", "test-rig-pedal-comp", "test-rig-studio", "test-rig-optical", "test-rig-fet",
                     "test-rig-swell", "test-rig-rotary", "test-rig-ring", "test-rig-slicer", "test-rig-step-filter", "test-rig-notch", "test-rig-spectral", "test-rig-chamber", "test-rig-dattorro", "test-rig-formant", "test-rig-resonator", "test-rig-crusher", "test-rig-mbc", "test-rig-reverse", "test-rig-ducking", "test-rig-modulated", "test-rig-memory", "test-rig-small-hall", "test-rig-large-hall", "test-rig-studio-delay", "test-rig-texture", "test-rig-inline", "test-rig-catalog", "test-rig-handoff", "test-rig-load", "test-rig-tuner", "test-rig-boost", "test-rig-treble", "test-rig-mice", "test-rig-overdrive", "test-rig-mid-overdrive", "test-rig-high-gain", "test-rig-round-fuzz", "test-rig-soft-drive", "test-rig-tremolo", "test-rig-chorus", "test-rig-flanger", "test-rig-phaser", "test-rig-vibrato", "test-rig-peq", "test-rig-digital-delay", "test-rig-poly-pitch", "test-rig-guitar-eq", "test-rig-bass-eq", "test-rig-shelf-tilt", "test-rig-room", "test-rig-hall-reverb", "test-rig-plate", "test-rig-spring", "test-rig-filtered", "test-rig-sweep", "test-rig-dimension", "test-rig-triple", "test-rig-fourband", "test-rig-diatonic", "test-rig-arp", "test-rig-monosynth", "test-rig-note", "test-rig-grain", "test-rig-pitch-feedback", "test-rig-sustain", "test-rig-shimmer", "test-rig-convolution", "test-rig-five-eq", "test-rig-phrase", "test-rig-enhancer", "test-rig-resonant-delay", "test-rig-harmonic", "test-rig-autoswell", "test-rig-shuffle", "test-rig-tentap", "test-rig-autopan", "test-rig-megatap", "test-rig-deesser", "test-rig-dual", "test-rig-vibe", "test-rig-multidelay", "test-rig-porta", "test-rig-pseq", "test-rig-rhythm", "test-rig-plex", "test-rig-celestial", "test-rig-tri", "test-rig-cloud", "test-rig-merc", "test-rig-tzf", "test-rig-octo", "test-rig-am", "test-rig-tape", "test-rig-ofuzz", "test-rig-xvr", "test-rig-ash", "test-rig-pan", "test-rig-hold", "test-rig-sfd", "test-rig-vp", "test-rig-outgain", "test-rig-peak", "test-rig-sf", "test-rig-strem", "test-rig-dlp", "test-rig-cpd", "test-rig-cir", "test-rig-odiv", "test-rig-dtake", "test-rig-eqfive", "test-rig-optrem", "test-rig-btrem", "test-rig-vibra", "test-rig-uvibe", "test-rig-osc4", "test-rig-pdet", "test-rig-heel", "test-rig-mutant", "test-rig-fchr", "test-rig-xeq", "test-rig-speq", "test-rig-fdh", "test-rig-c3d", "test-rig-fsd", "test-rig-prm", "test-rig-frs", "test-rig-ess", "test-rig-euc", "test-rig-drm", "test-rig-flr", "test-rig-tsf", "test-rig-tlp", "test-rig-ldr", "test-rig-rat", "test-rig-nlr", "test-rig-hsp", "test-rig-dbl", "test-rig-cex", "test-rig-ccx", "test-rig-tes", "test-rig-acs", "test-rig-pbx", "test-rig-elv", "test-rig-rrv", "test-rig-bpp", "test-rig-csh", "test-rig-pbd", "test-rig-fbk", "test-rig-shv", "test-rig-tsd", "test-rig-tbt", "test-rig-mbd", "test-rig-bas", "test-rig-cuts", "test-rig-wah", "test-rig-replace", "test-rig-order", "test-rig-copy-order", "test-rig-export", "test-rig-recovery", "test-rig-saved", "test-rig-drive-preset", "test-rig-capture-fir", "test-rig-capture", "test-rig-scene-share", "test-rig-scene-drives", "test-rig-move", "test-rig-drag", "test-rig-scene-order", "test-source-level", "test-source-stereo"):
