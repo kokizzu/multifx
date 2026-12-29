@@ -1085,6 +1085,7 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                     timeout_seconds: float = 360,
                     post_test_report_key: str = "stereoTapeEcho",
                     drive_keyboard_waits: bool = False,
+                    drive_touch_waits: bool = False,
                     file_input_steps: list[tuple[str, Path]] | None = None,
                     fake_media_devices: bool = True,
                     fake_audio_capture_path: Path | None = None,
@@ -1260,6 +1261,7 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
             deadline = time.monotonic() + timeout_seconds
             result: dict = {}
             sent_keyboard_statuses: set[str] = set()
+            sent_touch_statuses: set[str] = set()
             pending_preset_dialog_status: str | None = None
 
             def respond_to_pending_preset_confirm(event):
@@ -1484,6 +1486,15 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                         "rig-save-valid": ("Enter", "Enter", 13),
                     }
                     status = result.get("status")
+                    if (drive_touch_waits and status in {
+                            "ui14f53-touch-block", "ui14f53-touch-open-add",
+                            "ui14f53-touch-source", "ui14f53-touch-search",
+                            "ui14f53-search-text", "ui14f53-touch-target",
+                            "ui14f53-touch-preview", "ui14f53-touch-keep",
+                            "ui14f53-touch-edit-next",
+                    } and status not in sent_touch_statuses):
+                        command_id = drive_ui14f53_touch(sock, stream, command_id, status)
+                        sent_touch_statuses.add(status)
                     if (("selftest=rig-scene-order&" in url and status == "reload-scene") or
                             ("selftest=rig-recovery&" in url and status in {"reload-draft", "reload-discard"})):
                         suffix = "&reload=discard" if status == "reload-discard" else "&reload=1"
@@ -3565,6 +3576,90 @@ def ui_workspace_browser_test() -> None:
         server_thread.join(timeout=5)
 
 
+def drive_ui14f53_touch(sock, stream, command_id: int, status: str) -> int:
+    """Send a trusted mobile touch to the compact Add/Keep review control."""
+    if status == "ui14f53-search-text":
+        cdp_call(sock, stream, command_id, "Input.insertText", {"text": "vibrato"})
+        return command_id + 1
+
+    selectors = {
+        "ui14f53-touch-block": '#active-rig-effects [data-focus-effect="6"]',
+        "ui14f53-touch-open-add": "#rig-editor-replace",
+        "ui14f53-touch-source": "#rig-change-source",
+        "ui14f53-touch-search": "#rig-change-search",
+        "ui14f53-touch-target": "#rig-change-target",
+        "ui14f53-touch-preview": "#rig-change-preview",
+        "ui14f53-touch-keep": "#rig-change-keep",
+        "ui14f53-touch-edit-next": "#rig-next-editor",
+    }
+    selector = selectors.get(status)
+    if selector is None:
+        raise ValueError(f"unexpected UI-14f53 touch status: {status}")
+    point_response = cdp_call(sock, stream, command_id, "Runtime.evaluate", {
+        "expression": (
+            "(()=>{const element=document.querySelector(" + json.dumps(selector) + ");"
+            "if(!element||!element.checkVisibility())return null;"
+            "const rect=element.getBoundingClientRect();"
+            "return {x:rect.left+rect.width/2,y:rect.top+rect.height/2,"
+            "width:rect.width,height:rect.height}})()"
+        ),
+        "returnByValue": True,
+    })
+    command_id += 1
+    point = point_response.get("result", {}).get("result", {}).get("value")
+    if not isinstance(point, dict) or point.get("width", 0) < 1 or point.get("height", 0) < 1:
+        raise RuntimeError(f"UI-14f53 touch target is missing or not visible: {selector}")
+
+    cdp_call(sock, stream, command_id, "Emulation.setTouchEmulationEnabled", {
+        "enabled": True, "maxTouchPoints": 1,
+    })
+    command_id += 1
+    cdp_call(sock, stream, command_id, "Input.dispatchTouchEvent", {
+        "type": "touchStart",
+        "touchPoints": [{"id": 0, "x": point["x"], "y": point["y"], "radiusX": 4, "radiusY": 4, "force": 1}],
+    })
+    command_id += 1
+    cdp_call(sock, stream, command_id, "Input.dispatchTouchEvent", {
+        "type": "touchEnd", "touchPoints": [],
+    })
+    command_id += 1
+    cdp_call(sock, stream, command_id, "Emulation.setTouchEmulationEnabled", {"enabled": False})
+    command_id += 1
+
+    if status in {"ui14f53-touch-source", "ui14f53-touch-target"}:
+        select_value = "" if status == "ui14f53-touch-source" else "19"
+        response = cdp_call(sock, stream, command_id, "Runtime.evaluate", {
+            "expression": (
+                "(()=>{const select=document.querySelector(" + json.dumps(selector) + ");"
+                "return select?[...select.options].findIndex(option=>option.value===" +
+                json.dumps(select_value) + "):null})()"
+            ),
+            "returnByValue": True,
+        })
+        command_id += 1
+        option_index = response.get("result", {}).get("result", {}).get("value")
+        if not isinstance(option_index, int) or option_index < 0:
+            raise RuntimeError(f"UI-14f53 native selection lacks option {select_value!r} in {selector}")
+        keys = [("Home", "Home", 36), *([("ArrowDown", "ArrowDown", 40)] * option_index),
+                ("Enter", "Enter", 13)]
+        for key, code, virtual_key in keys:
+            for event_type in ("keyDown", "keyUp"):
+                cdp_call(sock, stream, command_id, "Input.dispatchKeyEvent", {
+                    "type": event_type,
+                    "key": key,
+                    "code": code,
+                    "text": "\r" if key == "Enter" and event_type == "keyDown" else "",
+                    "windowsVirtualKeyCode": virtual_key,
+                    "nativeVirtualKeyCode": virtual_key,
+                })
+                command_id += 1
+
+    cdp_call(sock, stream, command_id, "Runtime.evaluate", {
+        "expression": "document.querySelector('#browser-test-result').dataset.status='released'",
+    })
+    return command_id + 1
+
+
 def drive_rig_drag(sock, stream, command_id: int, status: str) -> int:
     """Use browser hit testing and real pointer capture, including touch cancellation."""
     def call(method, params):
@@ -3877,6 +3972,18 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
             "document.activeElement===toggle})()"
         )
     elif (review_output is not None and mode == "rig-replace" and
+          os.environ.get("RIG_CHANGE_ADD_KEEP_TOUCH_REVIEW") == "1"):
+        review_prepare_expression = (
+            "(()=>{const editor=document.querySelector('#vibrato-editor');"
+            "const control=document.querySelector('#vibrato-rate-hz');"
+            "const result=document.querySelector('#browser-test-result');"
+            "if(!editor||!control||!result||!editor.isConnected)return false;"
+            "editor.scrollIntoView({block:'center'});result.hidden=true;"
+            "const rect=control.getBoundingClientRect();"
+            "return result.dataset.status==='passed'&&rect.top>=0&&rect.bottom<=window.innerHeight&&"
+            "document.documentElement.scrollWidth<=window.innerWidth+1})()"
+        )
+    elif (review_output is not None and mode == "rig-replace" and
           os.environ.get("RIG_CHANGE_ADD_KEEP_REVIEW") == "1"):
         review_prepare_expression = (
             "(()=>{const chain=document.querySelector('#active-rig-effects');"
@@ -3919,6 +4026,8 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                 url += "&keyboard=1"
             if mode == "rig-replace" and os.environ.get("RIG_CHANGE_ADD_KEEP_REVIEW") == "1":
                 url += "&addKeepKeyboard=1"
+            if mode == "rig-replace" and os.environ.get("RIG_CHANGE_ADD_KEEP_TOUCH_REVIEW") == "1":
+                url += "&addKeepTouch=1"
             if mode == "rig-move" and os.environ.get("RIG_REORDER_KEYBOARD_REVIEW") == "1":
                 url += "&keyboardMove=1"
             if mode == "rig-saved" and os.environ.get("PRESET_LIBRARY_KEYBOARD_REVIEW") == "1":
@@ -4002,6 +4111,10 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                     mode == "workspace-route" or
                     mode == "practice-loop-route" or
                     (keyboard_review and mode in {"rig-studio-delay", "rig-diatonic"})
+                ),
+                drive_touch_waits=(
+                    mode == "rig-replace" and
+                    os.environ.get("RIG_CHANGE_ADD_KEEP_TOUCH_REVIEW") == "1"
                 ),
                 review_output=review_output,
                 review_width=review_width,

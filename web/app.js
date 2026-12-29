@@ -91419,8 +91419,214 @@ async function runRigAddKeepKeyboardReview() {
   }
 }
 
+async function runRigAddKeepTouchReview() {
+  testResult.hidden = false;
+  testResult.dataset.status = "running";
+  testResult.textContent = "Checking touch Add and Keep on local Guitar-TECHS audio…";
+  document.title = "RUN · effect addition touch review";
+
+  const assert = (condition, message) => {
+    if (!condition) throw new Error(message);
+  };
+  const waitFor = async (predicate, message, timeoutMs = 6000) => {
+    const deadline = performance.now() + timeoutMs;
+    while (performance.now() < deadline) {
+      if (predicate()) return;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    throw new Error(message);
+  };
+  const touch = async (status, target, label) => {
+    assert(target && target.checkVisibility(), `${label} is not visible for touch input.`);
+    target.scrollIntoView({ block: "center", behavior: "instant" });
+    await waitFor(() => {
+      const rect = target.getBoundingClientRect();
+      return rect.top >= 0 && rect.bottom <= window.innerHeight;
+    }, `${label} did not scroll into the mobile viewport before touch input.`);
+    const touchEvent = {
+      label, pointerType: "", trusted: false, touchStart: false,
+      touchTrusted: false, clicked: false, clickTrusted: false,
+    };
+    target.addEventListener("pointerdown", (event) => {
+      touchEvent.pointerType = event.pointerType;
+      touchEvent.trusted = event.isTrusted;
+    }, { once: true, capture: true });
+    target.addEventListener("touchstart", (event) => {
+      touchEvent.touchStart = true;
+      touchEvent.touchTrusted = event.isTrusted;
+    }, { once: true, capture: true });
+    target.addEventListener("click", (event) => {
+      touchEvent.clicked = true;
+      touchEvent.clickTrusted = event.isTrusted;
+    }, { once: true, capture: true });
+    testResult.dataset.status = status;
+    testResult.textContent = `Waiting for a touch on ${label}…`;
+    await waitFor(() => testResult.dataset.status === "released",
+      `Touch did not reach ${label}.`);
+    assert(touchEvent.touchStart && touchEvent.touchTrusted && touchEvent.clicked && touchEvent.clickTrusted,
+      `${label} did not receive trusted touchstart/click events: ` +
+      `touchstart=${touchEvent.touchStart}/${touchEvent.touchTrusted}, ` +
+      `click=${touchEvent.clicked}/${touchEvent.clickTrusted}, ` +
+      `pointerdown=${touchEvent.pointerType || "none"}/${touchEvent.trusted}.`);
+    return touchEvent;
+  };
+  const measure = (element, label) => {
+    const rect = element.getBoundingClientRect();
+    return { label, left: rect.left, right: rect.right, top: rect.top,
+      bottom: rect.bottom, width: rect.width, height: rect.height };
+  };
+  const activeEffectIds = () => rigChangeEffectRows()
+    .filter((item) => item.checkbox.checked).map((item) => item.index);
+
+  let review;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('input[data-effect="6"]');
+    assert(box, "Studio Compressor is missing from the effect catalog.");
+    if (!box.checked) box.click();
+    review = await startIsolatedRigReview(box);
+    assert(review.live && review.source && review.node &&
+      activeSource === review.source && workletNode === review.node &&
+      audioStatus.textContent.trim() === "Playing processed chain",
+    "The local Guitar-TECHS source or browser Worklet did not start.");
+    assert(activeEffectIds().join() === "6", "The Add fixture must start with only Studio Compressor enabled.");
+
+    const touchEvents = [];
+    const block = activeRigEffects.querySelector('[data-focus-effect="6"]');
+    touchEvents.push(await touch("ui14f53-touch-block", block, "Studio Compressor block"));
+    assert(rigEditor && !rigEditor.hidden && rigEditorReplace.checkVisibility(),
+      "Touching Studio Compressor did not open its rig editor.");
+    touchEvents.push(await touch("ui14f53-touch-open-add", rigEditorReplace, "Add or replace action"));
+    assert(rigChangeSource.value === "6" && rigChangeSearch.checkVisibility(),
+      "The touch-opened Add/Replace panel did not retain its source block and show search.");
+
+    touchEvents.push(await touch("ui14f53-touch-source", rigChangeSource, "optional source selector"));
+    await waitFor(() => rigChangeSource.value === "", "Touch-path native selection did not choose Add mode.");
+    assert(rigChangeSource.options[0]?.value === "",
+      "Add without replacing is not the first available source-selector option.");
+
+    touchEvents.push(await touch("ui14f53-touch-search", rigChangeSearch, "effect search"));
+    testResult.dataset.status = "ui14f53-search-text";
+    testResult.textContent = "Waiting to search for Vibrato…";
+    await waitFor(() => rigChangeSearch.value === "vibrato",
+      "Touch-focused search did not receive the requested effect text.");
+    const candidates = [...rigChangeTarget.querySelectorAll("optgroup option")];
+    const vibrato = candidates.find((option) => option.value === "19");
+    assert(candidates.length === 2 && vibrato &&
+      vibrato.closest("optgroup")?.dataset.localeLabelKey ===
+        RIG_CHANGE_CATEGORY_LOCALE_KEYS.modulation,
+    "Touch-path search did not expose the expected two results with Vibrato in Modulation.");
+
+    touchEvents.push(await touch("ui14f53-touch-target", rigChangeTarget, "grouped effect selector"));
+    await waitFor(() => rigChangeTarget.value === "19" && !rigChangePreviewButton.disabled,
+      "Touch-path native selection did not choose Vibrato or enable Preview.");
+    assert(rigChangeStatus.textContent.includes(vibrato.textContent),
+      "The selected-effect status did not name Vibrato.");
+
+    const beforePreview = Atomics.load(review.counts, 0);
+    touchEvents.push(await touch("ui14f53-touch-preview", rigChangePreviewButton, "Preview change"));
+    await waitFor(() => rigChangePreview !== null && !rigChangeKeepButton.disabled,
+      "Touching Preview did not begin the Add preview.");
+    const previewAck = await rigChangeTask;
+    assert(previewAck?.accepted && previewAck.changedCount === 1 &&
+      previewAck.transitionFrames === 256 && activeEffectIds().join() === "6,19" &&
+      activeSource === review.source && workletNode === review.node,
+    "Touch Add preview did not retain the existing signal path with one 256-frame transition.");
+    const resourcePanel = document.getElementById("rig-preview-load");
+    await waitFor(() => resourcePanel?.dataset.samples,
+      "The touch Add preview did not produce live resource readings.");
+    const resourceSummary = resourcePanel.innerText;
+    const effectStateBytes = bytesLabel(effectMemory[19]);
+    assert(resourcePanel.checkVisibility() && resourcePanel.scrollWidth <= resourcePanel.clientWidth + 1 &&
+      document.getElementById("rig-candidate-cost")?.textContent.includes(effectStateBytes),
+    "The live resource panel omitted the selected Vibrato state size or clipped its content.");
+
+    touchEvents.push(await touch("ui14f53-touch-keep", rigChangeKeepButton, "Keep change"));
+    const keepAck = await rigChangeTask;
+    const addedBlock = activeRigEffects.querySelector('[data-focus-effect="19"]');
+    assert(keepAck?.accepted && keepAck.kept && activeEffectIds().join() === "6,19" &&
+      !rigChangePreview && rigChangeStatusKey === "rig.change.status.kept" &&
+      addedBlock && document.activeElement === addedBlock &&
+      activeSource === review.source && workletNode === review.node,
+    "Touch Keep did not commit the added block, return focus, and retain playback.");
+    const editNext = document.getElementById("rig-next-editor");
+    assert(editNext?.checkVisibility() && editNext.dataset.target === "19" &&
+      editNext.textContent.includes("Vibrato"),
+    "Keep did not expose the named Edit next handoff for the added Vibrato block.");
+    touchEvents.push(await touch("ui14f53-touch-edit-next", editNext, "Edit next · Vibrato"));
+    const vibratoEditor = document.getElementById("vibrato-editor");
+    assert(activeRigSelectedEffectIndex === 19 && rigEditorHome?.id === 19 &&
+      vibratoEditor?.parentElement === rigEditor && vibratoEditor.checkVisibility() &&
+      document.activeElement === document.getElementById("vibrato-rate-hz") &&
+      activeSource === review.source && workletNode === review.node,
+    "Touch Edit next did not open Vibrato controls while retaining the source and Worklet.");
+    const controls = [rigChangeSource, rigChangeSearch, rigChangeTarget, rigChangePreviewButton]
+      .map((element) => measure(element, element.id));
+    const panelBounds = rigChangeTool.getBoundingClientRect();
+    assert(controls.every((control) => control.height >= 44 && control.height <= 56 &&
+      control.left >= panelBounds.left - 1 && control.right <= panelBounds.right + 1) &&
+      rigChangeTool.scrollWidth <= rigChangeTool.clientWidth + 1 &&
+      document.documentElement.scrollWidth <= window.innerWidth + 1,
+    "The compact touch Add controls are cramped, clipped, or overflowing.");
+
+    const end = Math.max(beforePreview, previewAck.captureSampleCount || 0) + 2048;
+    await waitForCapture(review.counts, end);
+    const blockSamples = 128 * decodedAudio.numberOfChannels;
+    const firstBlock = Math.max(0,
+      Math.floor(beforePreview / blockSamples) * blockSamples - blockSamples);
+    let blocks = 0;
+    let silentOrInvalidBlocks = 0;
+    for (let start = firstBlock; start + blockSamples <= end; start += blockSamples) {
+      let energy = 0;
+      let valid = true;
+      for (let index = start; index < start + blockSamples; index += 1) {
+        const sample = review.samples[index];
+        if (!Number.isFinite(sample)) {
+          valid = false;
+          break;
+        }
+        energy += sample * sample;
+      }
+      if (!valid || energy === 0) silentOrInvalidBlocks += 1;
+      blocks += 1;
+    }
+    assert(blocks >= 8 && silentOrInvalidBlocks === 0,
+      `Touch Add/Keep produced ${silentOrInvalidBlocks} silent or invalid blocks out of ${blocks}.`);
+    stopButton.click();
+    await waitFor(() => !activeSource, "Touch review did not stop local guitar playback at closeout.");
+    testResult.dataset.status = "passed";
+    testResult.textContent = JSON.stringify({
+      status: "passed",
+      fixture: "local Guitar-TECHS stereo DI",
+      operation: "Touch Add without replacing a block and Keep Vibrato",
+      touchEvents,
+      editNextOpened: "Vibrato",
+      matchingCandidates: candidates.length,
+      kept: true,
+      sameSourceAndWorklet: true,
+      transitionFrames: previewAck.transitionFrames,
+      resourceSummary,
+      effectStateBytes,
+      capturedBlocks: blocks,
+      silentOrInvalidBlocks,
+      controls,
+      viewport: `${window.innerWidth}x${window.innerHeight}`,
+    }, null, 2);
+    document.title = "PASS · effect addition touch review";
+  } catch (error) {
+    if (rigChangePreview) await finishRigChangePreview(false);
+    if (activeSource) stopButton.click();
+    testResult.dataset.status = "failed";
+    testResult.textContent = error instanceof Error ? error.stack || error.message : String(error);
+    document.title = "FAIL · effect addition touch review";
+  }
+}
+
 async function runReplaceRigReview() {
   const params = new URLSearchParams(location.search);
+  if (params.has("addKeepTouch")) {
+    return runRigAddKeepTouchReview();
+  }
   if (params.has("addKeepKeyboard")) {
     return runRigAddKeepKeyboardReview();
   }
