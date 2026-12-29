@@ -417,11 +417,16 @@
                 <option value="" data-locale-key="rig.change.sourceAdd">Add without replacing a block</option>
               </select>
             </label>
-            <label for="rig-change-target"><span data-locale-key="rig.change.target">Effect to add or replace with</span>
-              <select id="rig-change-target">
-                <option value="" data-locale-key="rig.change.chooseEffect">Choose an effect</option>
-              </select>
-            </label>
+            <div class="rig-change-target-picker">
+              <label for="rig-change-search"><span data-locale-key="processor.search">Search processors</span>
+                <input id="rig-change-search" type="search" placeholder="e.g. chorus, compressor" data-locale-placeholder="processor.searchPlaceholder" autocomplete="off" aria-controls="rig-change-target">
+              </label>
+              <label for="rig-change-target"><span data-locale-key="rig.change.target">Effect to add or replace with</span>
+                <select id="rig-change-target" aria-describedby="rig-change-status">
+                  <option value="" data-locale-key="rig.change.chooseEffect">Choose an effect</option>
+                </select>
+              </label>
+            </div>
           </div>
           <div id="rig-preview-load" aria-live="off" hidden>
             <div id="rig-candidate-cost"></div>

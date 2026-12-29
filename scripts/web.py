@@ -1381,6 +1381,14 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                         "practice-loop-stop-resumed-enter": ("Enter", "Enter", 13),
                         "practice-loop-resume-enter": ("Enter", "Enter", 13),
                         "practice-loop-stop-final-enter": ("Enter", "Enter", 13),
+                        "rig-change-open-enter": ("Enter", "Enter", 13),
+                        "rig-change-search-tab": ("Tab", "Tab", 9),
+                        "rig-change-target-down": ("ArrowDown", "ArrowDown", 40),
+                        "rig-change-preview-tab": ("Tab", "Tab", 9),
+                        "rig-change-preview-enter": ("Enter", "Enter", 13),
+                        "rig-change-cancel-tab": ("Tab", "Tab", 9),
+                        "rig-change-cancel-enter": ("Enter", "Enter", 13),
+                        "rig-change-final-tab": ("Tab", "Tab", 9),
                         "rig-legacy-editor-back-enter": ("Enter", "Enter", 13),
                         "rig-keyboard-cutoff-right": ("ArrowRight", "ArrowRight", 39),
                         "rig-keyboard-bypass-tab": ("Tab", "Tab", 9),
@@ -1468,6 +1476,13 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                             status not in sent_keyboard_statuses):
                         cdp_call(sock, stream, command_id, "Input.insertText", {
                             "text": "treble booster",
+                        })
+                        command_id += 1
+                        sent_keyboard_statuses.add(status)
+                    if (drive_keyboard_waits and status == "rig-change-search-type" and
+                            status not in sent_keyboard_statuses):
+                        cdp_call(sock, stream, command_id, "Input.insertText", {
+                            "text": "transparent overdrive",
                         })
                         command_id += 1
                         sent_keyboard_statuses.add(status)
@@ -3801,6 +3816,19 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
             "toggle.getAttribute('aria-pressed')==='true'&&"
             "document.activeElement===toggle})()"
         )
+    elif (review_output is not None and mode == "rig-replace" and
+          os.environ.get("RIG_CHANGE_KEYBOARD_REVIEW") == "1"):
+        review_prepare_expression = (
+            "(()=>{const panel=document.querySelector('.rig-change-tool');"
+            "const target=document.querySelector('#rig-change-target');"
+            "const search=document.querySelector('#rig-change-search');"
+            "const result=document.querySelector('#browser-test-result');"
+            "if(!panel||!target||!search||!result||!panel.isConnected)return false;"
+            "result.hidden=true;panel.scrollIntoView({block:'center'});"
+            "return target.matches(':focus-visible')&&target.value==='10'&&"
+            "search.value==='transparent overdrive'&&"
+            "document.documentElement.scrollWidth<=window.innerWidth+1})()"
+        )
 
     LocalWebHandler.request_paths = []
     server = ThreadingHTTPServer(("127.0.0.1", 0), LocalWebHandler)
@@ -3813,6 +3841,8 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
             url = f"http://127.0.0.1:{server.server_port}/web/index.html?selftest={mode}&review=1"
             if mode == "rig-phrase":
                 url += "&slotReview=1"
+            if mode == "rig-replace" and os.environ.get("RIG_CHANGE_KEYBOARD_REVIEW") == "1":
+                url += "&keyboard=1"
             if mode == "rig-saved" and os.environ.get("PRESET_LIBRARY_KEYBOARD_REVIEW") == "1":
                 url += "&keyboard=1"
             if keyboard_review and mode in {"rig-studio-delay", "rig-diatonic"}:
@@ -3853,6 +3883,8 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                 timeout_seconds=20,
                 drive_keyboard_waits=(
                     mode == "practice-loop-keyboard" or
+                    (mode == "rig-replace" and
+                     os.environ.get("RIG_CHANGE_KEYBOARD_REVIEW") == "1") or
                     mode == "scene-keyboard" or
                     mode == "scene-assignment-keyboard" or
                     mode == "scene-library-keyboard" or

@@ -1392,6 +1392,8 @@ const effectsEmpty = document.querySelector("#effects-empty");
 if (effectCatalog && effectsEmpty) effectCatalog.append(effectsEmpty);
 const rigChangeSource = document.querySelector("#rig-change-source");
 const rigChangeTarget = document.querySelector("#rig-change-target");
+const rigChangeSearch = document.querySelector("#rig-change-search");
+const rigChangeTool = document.querySelector(".rig-change-tool");
 const rigEditorReplace = document.getElementById("rig-editor-replace");
 const rigChangePreviewButton = document.querySelector("#rig-change-preview");
 const rigChangeKeepButton = document.querySelector("#rig-change-keep");
@@ -16904,9 +16906,10 @@ function setRigChangeStatus(key, values = {}, state = "info") {
 }
 
 function renderRigChangeOptions(enabledRows) {
-  if (!rigChangeSource || !rigChangeTarget) return;
+  if (!rigChangeSource || !rigChangeTarget || !rigChangeSearch) return;
   const previousSource = rigChangeSource.value;
   const previousTarget = rigChangeTarget.value;
+  const search = rigChangeSearch.value.trim().toLocaleLowerCase();
   const rows = rigChangeEffectRows();
   const enabledIndices = new Set(enabledRows.map((row) =>
     Number(row.querySelector("input[data-effect]")?.dataset.effect)));
@@ -16941,15 +16944,18 @@ function renderRigChangeOptions(enabledRows) {
   for (const item of rows) {
     if (enabledIndices.has(item.index) &&
         item.index !== rigChangePreview?.targetIndex) continue;
+    const localeKey = RIG_CHANGE_CATEGORY_LOCALE_KEYS[item.category];
+    const categoryLabel = localeKey ? appLocaleCatalog.get(localeKey) : item.category;
+    if (search && !item.name.toLocaleLowerCase().includes(search) &&
+        !categoryLabel.toLocaleLowerCase().includes(search)) continue;
     let group = groups.get(item.category);
     if (!group) {
       group = document.createElement("optgroup");
-      const localeKey = RIG_CHANGE_CATEGORY_LOCALE_KEYS[item.category];
       if (localeKey) {
         group.dataset.localeLabelKey = localeKey;
-        group.label = appLocaleCatalog.get(localeKey);
+        group.label = categoryLabel;
       } else {
-        group.label = item.category;
+        group.label = categoryLabel;
       }
       groups.set(item.category, group);
       rigChangeTarget.append(group);
@@ -16987,6 +16993,7 @@ function updateRigChangeControls(enabledRows) {
   rigChangeSource.disabled = rigChangeBusy || rigChangePreview !== null ||
     enabledRows.length === 0;
   rigChangeTarget.disabled = rigChangeBusy || rigChangePreview !== null;
+  rigChangeSearch.disabled = rigChangeBusy || rigChangePreview !== null;
   rigEditorReplace.disabled = rigChangeTarget.disabled;
   rigChangePreviewButton.disabled = rigChangeBusy || rigChangePreview !== null ||
     targetIndex === null || !validSource || candidateAlreadyEnabled ||
@@ -17890,8 +17897,9 @@ rigEditorReplace.addEventListener("click", () => {
   if (activeRigSelectedEffectIndex === null || rigChangeBusy || rigChangePreview) return;
   rigChangeSource.value = String(activeRigSelectedEffectIndex);
   rigChangeTarget.value = "";
+  rigChangeSearch.value = "";
   rigChangeSource.dispatchEvent(new Event("change", { bubbles: true }));
-  focusRigAction(rigChangeTarget);
+  focusRigAction(rigChangeSearch);
 });
 rigEditorBypass.addEventListener("click", () => {
   activeRigEffects.querySelector(`[data-bypass-effect="${activeRigSelectedEffectIndex}"]`)?.click();
@@ -18822,6 +18830,10 @@ activeRigEffects?.addEventListener("click", (event) => {
 function updateRigChangeSelection() {
   updateRigChangeControls(rigChangeEffectRows()
     .filter((item) => item.checkbox.checked).map((item) => item.row));
+  if (rigChangeSearch.value.trim() && !rigChangeTarget.querySelector("optgroup option")) {
+    setRigChangeStatus("rig.catalog.empty");
+    return;
+  }
   const source = rigChangeSource.selectedOptions[0]?.textContent;
   if (!rigChangePreviewButton.disabled) {
     setRigChangeStatus("rig.change.status.audition", { target: rigChangeTarget.selectedOptions[0].textContent });
@@ -18833,6 +18845,7 @@ function updateRigChangeSelection() {
 }
 rigChangeSource?.addEventListener("change", updateRigChangeSelection);
 rigChangeTarget?.addEventListener("change", updateRigChangeSelection);
+rigChangeSearch?.addEventListener("input", updateRigChangeSelection);
 rigChangePreviewButton?.addEventListener("click", () => {
   rigChangeTask = previewSelectedRigChange().then(response => {
     focusRigAction(response?.accepted ? rigChangeKeepButton : rigChangeTarget);
@@ -90935,7 +90948,241 @@ async function runWahRigReview() {
   }
 }
 
+async function runRigReplaceKeyboardReview() {
+  testResult.hidden = false;
+  testResult.dataset.status = "running";
+  testResult.textContent = "Checking keyboard effect replacement on local Guitar-TECHS audio…";
+  document.title = "RUN · effect replacement keyboard review";
+
+  const assert = (condition, message) => {
+    if (!condition) throw new Error(message);
+  };
+  const waitFor = async (predicate, message, timeoutMs = 6000) => {
+    const deadline = performance.now() + timeoutMs;
+    while (performance.now() < deadline) {
+      if (predicate()) return;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    throw new Error(message);
+  };
+  const press = async (status, target, key) => {
+    assert(target && !target.disabled, `${target?.id || "Control"} is unavailable for ${key}.`);
+    assert(document.activeElement === target,
+      `${target.id} did not have focus before the ${key} key press.`);
+    await new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        document.removeEventListener("keydown", onKeyDown);
+        reject(new Error(`Timed out waiting for ${key} on #${target.id}.`));
+      }, 6000);
+      const onKeyDown = (event) => {
+        if (event.key !== key || event.target !== target) return;
+        clearTimeout(timeout);
+        document.removeEventListener("keydown", onKeyDown);
+        setTimeout(resolve, 0);
+      };
+      document.addEventListener("keydown", onKeyDown);
+      testResult.dataset.status = status;
+      testResult.textContent = `Waiting for ${key} on #${target.id}…`;
+      document.title = `WAIT · ${target.id}`;
+    });
+  };
+  const tabTo = async (status, current, next, message) => {
+    assert(document.activeElement === current,
+      `${current.id} did not have focus before Tab.`);
+    testResult.dataset.status = status;
+    testResult.textContent = `Waiting for Tab from #${current.id} to #${next.id}…`;
+    document.title = `WAIT · ${current.id} to ${next.id}`;
+    try {
+      await waitFor(() => document.activeElement === next, message);
+    } catch (error) {
+      throw new Error(`${message} Current focus is ${document.activeElement?.tagName?.toLowerCase() || "none"}#${document.activeElement?.id || ""}; ` +
+        `Preview disabled=${rigChangePreviewButton.disabled}, hidden=${rigChangePreviewButton.hidden}.`);
+    }
+  };
+  const waitForSearchText = async (expected) => {
+    rigChangeSearch.focus();
+    assert(document.activeElement === rigChangeSearch,
+      "Replace did not move keyboard focus to the effect search field.");
+    testResult.dataset.status = "rig-change-search-type";
+    testResult.textContent = `Waiting to search for ${expected}…`;
+    await waitFor(() => rigChangeSearch.value === expected,
+      "Keyboard text entry did not reach the effect search field.");
+  };
+  const assertVisibleFocus = (element, label) => {
+    assert(document.activeElement === element && element.matches(":focus-visible"),
+      `${label} did not retain visible keyboard focus.`);
+    const style = getComputedStyle(element);
+    assert(style.outlineStyle !== "none" && Number.parseFloat(style.outlineWidth) >= 2,
+      `${label} does not show a two-pixel keyboard focus outline.`);
+  };
+  const snapshotEnabled = () => rigChangeEffectRows().map((item) => item.checkbox.checked);
+  const activeEffectIds = () => rigChangeEffectRows()
+    .filter((item) => item.checkbox.checked).map((item) => item.index);
+  const measureControl = (element, label) => {
+    const rect = element.getBoundingClientRect();
+    return { label, left: rect.left, right: rect.right, top: rect.top,
+      bottom: rect.bottom, width: rect.width, height: rect.height };
+  };
+
+  let review;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('input[data-effect="6"]');
+    assert(box, "Studio Compressor is missing from the effect catalog.");
+    review = await startIsolatedRigReview(box);
+    assert(review.live && review.source && review.node &&
+      activeSource === review.source && workletNode === review.node &&
+      audioStatus.textContent.trim() === "Playing processed chain",
+    "The local Guitar-TECHS source or browser Worklet did not start.");
+
+    const baseline = snapshotEnabled();
+    assert(activeEffectIds().join() === "6", "The keyboard fixture must use one replaceable block.");
+    activeRigEffects.querySelector('[data-focus-effect="6"]')?.click();
+    assert(rigEditorReplace && !rigEditor.hidden,
+      "Studio Compressor did not expose its Replace action.");
+    rigEditorReplace.focus();
+    await press("rig-change-open-enter", rigEditorReplace, "Enter");
+    assert(rigChangeSource.value === "6" && rigChangeTarget.value === "" &&
+      rigChangeSearch.value === "" && document.activeElement === rigChangeSearch,
+    "Enter on Replace did not open an empty search for the selected active block.");
+    assertVisibleFocus(rigChangeSearch, "Replace effect search");
+
+    await waitForSearchText("transparent overdrive");
+    const candidates = [...rigChangeTarget.querySelectorAll("optgroup option")];
+    const overdrive = candidates.find((option) => option.value === "10");
+    assert(candidates.length === 1 && overdrive &&
+      overdrive.closest("optgroup")?.dataset.localeLabelKey ===
+        RIG_CHANGE_CATEGORY_LOCALE_KEYS.drive,
+    "Search did not narrow the grouped picker to Transparent Overdrive in Drive.");
+    assert(rigChangeTarget.getAttribute("aria-describedby") === "rig-change-status" &&
+      rigChangeSearch.getAttribute("aria-controls") === "rig-change-target",
+    "Search and category-grouped effect options are not linked for assistive technology.");
+
+    await tabTo("rig-change-search-tab", rigChangeSearch, rigChangeTarget,
+      "Tab did not move from effect search to the grouped effect selector.");
+    assertVisibleFocus(rigChangeTarget, "Grouped effect selector");
+    await press("rig-change-target-down", rigChangeTarget, "ArrowDown");
+    assert(rigChangeTarget.value === "10" && !rigChangePreviewButton.disabled &&
+      rigChangeStatus.textContent.includes(overdrive.textContent),
+    "Keyboard selection did not choose the matching grouped effect or enable Preview.");
+    await tabTo("rig-change-preview-tab", rigChangeTarget, rigChangePreviewButton,
+      "Tab did not move from the selected effect to Preview change.");
+    assertVisibleFocus(rigChangePreviewButton, "Preview change");
+
+    const beforePreview = Atomics.load(review.counts, 0);
+    await press("rig-change-preview-enter", rigChangePreviewButton, "Enter");
+    await waitFor(() => rigChangePreview !== null && !rigChangeKeepButton.disabled,
+      "Enter did not begin the live replacement preview.");
+    const previewAck = await rigChangeTask;
+    assert(previewAck?.accepted && previewAck.changedCount === 2 &&
+      previewAck.transitionFrames === 256 &&
+      activeEffectIds().join() === "10" &&
+      activeSource === review.source && workletNode === review.node &&
+      document.activeElement === rigChangeKeepButton,
+    "Preview did not replace both blocks atomically while retaining playback and focus.");
+    assert(rigChangeSearch.disabled && rigChangeTarget.disabled &&
+      rigChangeKeepButton.checkVisibility() && rigChangeCancelButton.checkVisibility(),
+    "The pending preview did not lock the picker and expose Keep/Cancel actions.");
+    const previewActions = [rigChangeKeepButton, rigChangeCancelButton]
+      .map((element) => measureControl(element, element.id));
+    const previewBounds = rigChangeTool.getBoundingClientRect();
+    assert(previewActions.every((control) => control.height >= 44 && control.height <= 56 &&
+      control.left >= previewBounds.left - 1 && control.right <= previewBounds.right + 1) &&
+      !(previewActions[0].left < previewActions[1].right &&
+        previewActions[0].right > previewActions[1].left &&
+        previewActions[0].top < previewActions[1].bottom &&
+        previewActions[0].bottom > previewActions[1].top),
+    "The live-preview Keep/Cancel controls are cramped, overlapping, or clipped.");
+
+    await tabTo("rig-change-cancel-tab", rigChangeKeepButton, rigChangeCancelButton,
+      "Tab did not move from Keep change to Cancel preview.");
+    assertVisibleFocus(rigChangeCancelButton, "Cancel preview");
+    await press("rig-change-cancel-enter", rigChangeCancelButton, "Enter");
+    const cancelAck = await rigChangeTask;
+    assert(cancelAck?.accepted && cancelAck.changedCount === 2 &&
+      JSON.stringify(snapshotEnabled()) === JSON.stringify(baseline) &&
+      activeSource === review.source && workletNode === review.node &&
+      !rigChangePreview && !rigChangeSearch.disabled &&
+      document.activeElement === activeRigEffects.querySelector('[data-focus-effect="6"]') &&
+      rigChangeStatus.textContent.includes("cancelled"),
+    "Cancel did not restore the exact rig, live source, Worklet, or active-block focus.");
+
+    const end = Math.max(previewAck.captureSampleCount, cancelAck.captureSampleCount) + 2048;
+    await waitForCapture(review.counts, end);
+    const channelCount = decodedAudio.numberOfChannels;
+    const blockSamples = 128 * channelCount;
+    let blocks = 0;
+    let silentOrInvalidBlocks = 0;
+    const firstBlock = Math.max(0,
+      Math.floor(beforePreview / blockSamples) * blockSamples - blockSamples);
+    for (let start = firstBlock;
+         start + blockSamples <= end; start += blockSamples) {
+      let energy = 0;
+      let valid = true;
+      for (let index = start; index < start + blockSamples; index += 1) {
+        const sample = review.samples[index];
+        if (!Number.isFinite(sample)) {
+          valid = false;
+          break;
+        }
+        energy += sample * sample;
+      }
+      if (!valid || energy === 0) silentOrInvalidBlocks += 1;
+      blocks += 1;
+    }
+    assert(blocks >= 8 && silentOrInvalidBlocks === 0,
+      `The preview/cancel transition had ${silentOrInvalidBlocks} silent or invalid blocks out of ${blocks}.`);
+
+    rigChangeSearch.focus();
+    await tabTo("rig-change-final-tab", rigChangeSearch, rigChangeTarget,
+      "Tab did not return from search to the grouped effect selector.");
+    assertVisibleFocus(rigChangeTarget, "Final effect selector");
+    const panel = rigChangeTool;
+    const controls = [rigChangeSource, rigChangeSearch, rigChangeTarget,
+      rigChangePreviewButton].map((element) => measureControl(element, element.id));
+    const bounds = panel.getBoundingClientRect();
+    const outside = controls.filter((control) =>
+      control.left < bounds.left - 1 || control.right > bounds.right + 1 ||
+      control.height < 44 || control.height > 56);
+    assert(panel.scrollWidth <= panel.clientWidth + 1 &&
+      document.documentElement.scrollWidth <= window.innerWidth + 1 && outside.length === 0,
+    `Add/Replace controls clipped or overflowed at ${window.innerWidth}px: ${JSON.stringify({ controls, outside })}`);
+    assert(!panel.hidden && rigChangeStatus.getAttribute("aria-live") === "polite" &&
+      rigChangeStatus.textContent.includes("cancelled"),
+    "The picker result or cancellation state is not visibly announced.");
+
+    stopButton.click();
+    await waitFor(() => !activeSource, "Keyboard review did not stop local guitar playback at closeout.");
+    testResult.dataset.status = "passed";
+    testResult.textContent = JSON.stringify({
+      status: "passed",
+      fixture: "local Guitar-TECHS stereo DI",
+      replacedEffect: "Studio Compressor",
+      selectedReplacement: "Transparent Overdrive · Drive",
+      cancelled: true,
+      exactRigRestored: true,
+      sameSourceAndWorkletDuringCancel: true,
+      transitionFrames: [previewAck.transitionFrames, cancelAck.transitionFrames],
+      capturedBlocks: blocks,
+      silentOrInvalidBlocks,
+      controls,
+      previewActions,
+      viewport: `${window.innerWidth}x${window.innerHeight}`,
+    }, null, 2);
+    document.title = "PASS · effect replacement keyboard review";
+  } catch (error) {
+    if (rigChangePreview) await finishRigChangePreview(false);
+    if (activeSource) stopButton.click();
+    testResult.dataset.status = "failed";
+    testResult.textContent = error instanceof Error ? error.stack || error.message : String(error);
+    document.title = "FAIL · effect replacement keyboard review";
+  }
+}
+
 async function runReplaceRigReview() {
+  if (new URLSearchParams(location.search).has("keyboard")) {
+    return runRigReplaceKeyboardReview();
+  }
   testResult.hidden = false;
   try {
     await processorReady;
@@ -90952,9 +91199,17 @@ async function runReplaceRigReview() {
       rigChangeTarget.value = "9";
       replace.click();
       if (rigChangeSource.value !== "6" || rigChangeTarget.value ||
-          document.activeElement !== rigChangeTarget || !rigChangePreviewButton.disabled ||
+          rigChangeSearch.value || document.activeElement !== rigChangeSearch ||
+          !rigChangePreviewButton.disabled ||
           !box.checked || rigChangeTarget.querySelector('option[value="6"]'))
         throw new Error("Replace did not prepare an empty categorized chooser for the selected block");
+      rigChangeSearch.value = "transparent overdrive";
+      rigChangeSearch.dispatchEvent(new Event("input", { bubbles: true }));
+      const matches = [...rigChangeTarget.querySelectorAll("optgroup option")];
+      if (matches.length !== 1 || matches[0].value !== "10" ||
+          matches[0].closest("optgroup")?.dataset.localeLabelKey !==
+            RIG_CHANGE_CATEGORY_LOCALE_KEYS.drive)
+        throw new Error("Search did not filter the Drive replacement category.");
       rigChangeTarget.value = "10";
       rigChangeTarget.dispatchEvent(new Event("change", { bubbles: true }));
       if (!rigChangeTarget.selectedOptions[0]?.closest("optgroup") ||
@@ -91012,6 +91267,8 @@ async function runReplaceRigReview() {
     }
     if (review.live && !review.params.has("preview")) {
       rigChangeSource.value = "";
+      rigChangeSearch.value = "vibrato";
+      rigChangeSearch.dispatchEvent(new Event("input", { bubbles: true }));
       rigChangeSource.dispatchEvent(new Event("change", { bubbles: true }));
       rigChangeTarget.value = "19";
       rigChangeTarget.dispatchEvent(new Event("change", { bubbles: true }));
@@ -102582,6 +102839,7 @@ async function runUIWorkspaceBrowserSelfTest() {
         ) & Node.DOCUMENT_POSITION_FOLLOWING),
       rigAddReplaceControls: Boolean(
         document.querySelector("#rig-change-source") &&
+        document.querySelector("#rig-change-search") &&
         document.querySelector("#rig-change-target") &&
         document.querySelector("#rig-change-preview") &&
         document.querySelector("#rig-change-keep") &&

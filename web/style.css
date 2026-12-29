@@ -654,9 +654,10 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .rig-change-tool h4 { scroll-margin-top: 88px; margin: 0; color: #dce5ef; font-size: 0.78rem; }
 .rig-change-tool p { margin: 5px 0 0; color: #92a0b2; font-size: 0.7rem; line-height: 1.45; }
 .rig-change-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
-.rig-change-controls label { display: grid; gap: 6px; min-width: 0; color: #aab7c7; font-size: 0.71rem; font-weight: 650; }
-.rig-change-controls select { box-sizing: border-box; width: 100%; min-width: 0; min-height: 44px; padding: 8px 10px; border: 1px solid #344354; border-radius: 8px; background: #111821; color: #e7edf4; font: inherit; }
-.rig-change-controls select:focus-visible, .rig-change-actions .button:focus-visible { outline: 2px solid #6ad7bd; outline-offset: 2px; }
+.rig-change-controls label { display: grid; align-content: start; gap: 6px; min-width: 0; color: #aab7c7; font-size: 0.71rem; font-weight: 650; }
+.rig-change-target-picker { display: grid; gap: 9px; min-width: 0; }
+.rig-change-controls :is(input, select) { box-sizing: border-box; width: 100%; min-width: 0; min-height: 44px; padding: 8px 10px; border: 1px solid #344354; border-radius: 8px; background: #111821; color: #e7edf4; font: inherit; }
+.rig-change-controls :is(input, select):focus-visible, .rig-change-actions .button:focus-visible { outline: 2px solid #6ad7bd; outline-offset: 2px; }
 .rig-change-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .rig-change-status { min-height: 1.2em; color: #9daabc; font-size: 0.7rem; line-height: 1.45; }
 .rig-change-status[data-state="active"] { color: #92e2cc; }

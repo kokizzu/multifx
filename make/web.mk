@@ -314,6 +314,13 @@ web-test-rig-order: web-js-check
 web-test-rig-replace: web-js-check
 	$(PYTHON) scripts/web.py test-rig-replace
 
+# Review grouped effect search, keyboard replacement, cancellation, and live guitar at phone and desktop widths.
+RIG_REPLACE_KEYBOARD_REVIEW_BASE ?= /tmp/multifx-rig-replace-keyboard-review
+.PHONY: web-test-rig-replace-keyboard-review
+web-test-rig-replace-keyboard-review: web-js-check
+	RIG_CHANGE_KEYBOARD_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(RIG_REPLACE_KEYBOARD_REVIEW_BASE)-mobile.png" --review-width 390 --review-height 844 --review-mobile true --review-selector ".rig-change-tool" test-rig-replace
+	RIG_CHANGE_KEYBOARD_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(RIG_REPLACE_KEYBOARD_REVIEW_BASE)-desktop.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector ".rig-change-tool" test-rig-replace
+
 .PHONY: web-test-rig-wah
 web-test-rig-wah: web-js-check
 	$(PYTHON) scripts/web.py test-rig-wah
