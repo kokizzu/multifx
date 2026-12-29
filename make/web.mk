@@ -737,6 +737,16 @@ web-test-rig-keyboard-summary-review: web-js-check
 	mkdir -p "$(dir $(RIG_KEYBOARD_SUMMARY_REVIEW_OUTPUT))"
 	RIG_KEYBOARD_SUMMARY_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(RIG_KEYBOARD_SUMMARY_REVIEW_OUTPUT)" --review-width "$(RIG_KEYBOARD_SUMMARY_REVIEW_WIDTH)" --review-height "$(RIG_KEYBOARD_SUMMARY_REVIEW_HEIGHT)" --review-mobile "$(RIG_KEYBOARD_SUMMARY_REVIEW_MOBILE)" --review-selector "#catalog-rig-chain" test-rig-handoff
 
+# Review the selected live-rig editor beside the filtered catalog controls.
+RIG_CHAIN_FIRST_REVIEW_OUTPUT ?= /tmp/multifx-ui14f33-review/rig-chain-first-390x844.png
+RIG_CHAIN_FIRST_REVIEW_WIDTH ?= 390
+RIG_CHAIN_FIRST_REVIEW_HEIGHT ?= 844
+RIG_CHAIN_FIRST_REVIEW_MOBILE ?= true
+.PHONY: web-test-rig-chain-first-review
+web-test-rig-chain-first-review: web-js-check
+	mkdir -p "$(dir $(RIG_CHAIN_FIRST_REVIEW_OUTPUT))"
+	RIG_CHAIN_FIRST_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(RIG_CHAIN_FIRST_REVIEW_OUTPUT)" --review-width "$(RIG_CHAIN_FIRST_REVIEW_WIDTH)" --review-height "$(RIG_CHAIN_FIRST_REVIEW_HEIGHT)" --review-mobile "$(RIG_CHAIN_FIRST_REVIEW_MOBILE)" --review-selector "#rig-editor" test-rig-handoff
+
 # Review phone-width keyboard navigation from effect discovery into a live-rig editor.
 RIG_KEYBOARD_REVIEW_OUTPUT_DIR ?= /tmp/multifx-rig-keyboard-mobile-review
 .PHONY: web-test-rig-keyboard-edit-mobile-review

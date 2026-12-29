@@ -1359,6 +1359,10 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                         "rig-keyboard-summary-tab-back": ("Tab", "Tab", 9),
                         "rig-keyboard-summary-enter": ("Enter", "Enter", 13),
                         "rig-keyboard-summary-space": (" ", "Space", 32),
+                        "rig-chain-first-tab-away": ("Tab", "Tab", 9),
+                        "rig-chain-first-tab-back": ("Tab", "Tab", 9),
+                        "rig-chain-first-enter": ("Enter", "Enter", 13),
+                        "rig-chain-first-back-enter": ("Enter", "Enter", 13),
                         "rig-keyboard-cutoff-right": ("ArrowRight", "ArrowRight", 39),
                         "rig-keyboard-bypass-tab": ("Tab", "Tab", 9),
                         "rig-keyboard-bypass-enter": ("Enter", "Enter", 13),
@@ -1492,6 +1496,7 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                             "rig-keyboard-back-shift-4",
                             "rig-keyboard-back-shift-5",
                             "rig-keyboard-summary-tab-back",
+                            "rig-chain-first-tab-back",
                             "scene-keyboard-stop-shift-tab",
                         }
                         control = status in {
@@ -3609,6 +3614,16 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
             "select.dispatchEvent(new Event('change',{bubbles:true}));open.focus();"
             "return !open.disabled&&select.value===option.value})()"
         )
+    elif (review_output is not None and mode == "rig-handoff" and
+          os.environ.get("RIG_CHAIN_FIRST_REVIEW") == "1"):
+        review_prepare_expression = (
+            "(()=>{const button=document.querySelector("
+            "'#catalog-rig-chain [data-catalog-rig-edit=\"161\"]');"
+            "if(!button)return false;button.click();"
+            "const editor=document.querySelector('#rig-editor');"
+            "return !editor.hidden&&editor.closest('.effect-catalog-panel')==="
+            "document.querySelector('.effect-catalog-panel')})()"
+        )
     elif (review_output is not None and mode == "rig-export" and
           os.environ.get("PRESET_SHARE_REVIEW_STATE") == "invalid-import"):
         review_prepare_expression = (
@@ -3663,6 +3678,8 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                 url += "&keyboardBypass=1"
             if mode == "rig-handoff" and os.environ.get("RIG_KEYBOARD_SUMMARY_REVIEW") == "1":
                 url += "&keyboardSummary=1"
+            if mode == "rig-handoff" and os.environ.get("RIG_CHAIN_FIRST_REVIEW") == "1":
+                url += "&chainFirst=1"
             if mode == "rig-monosynth":
                 voice = os.environ.get("SYNTH_VOICE", "fm-keys")
                 choices = {
@@ -3695,7 +3712,9 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                     (mode == "rig-handoff" and
                         os.environ.get("RIG_KEYBOARD_BYPASS_REVIEW") == "1") or
                     (mode == "rig-handoff" and
-                        os.environ.get("RIG_KEYBOARD_SUMMARY_REVIEW") == "1")
+                        os.environ.get("RIG_KEYBOARD_SUMMARY_REVIEW") == "1") or
+                    (mode == "rig-handoff" and
+                        os.environ.get("RIG_CHAIN_FIRST_REVIEW") == "1")
                 ),
                 review_output=review_output,
                 review_width=review_width,

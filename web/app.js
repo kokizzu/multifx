@@ -17763,6 +17763,7 @@ const rigEditor = document.getElementById("rig-editor");
 const rigEditorBypass = document.getElementById("rig-editor-bypass");
 let rigEditorHome = null;
 let rigEditorCatalogReturn = null;
+let rigEditorCatalogHome = null;
 let catalogRigSelectionPending = false;
 const rigLoad = document.getElementById("rig-load");
 
@@ -17813,12 +17814,51 @@ function restoreRigPanel() {
   rigEditor.hidden = true;
 }
 
+function dockRigEditorInCatalog() {
+  if (rigEditorCatalogHome) return true;
+  const catalog = document.querySelector(".effect-catalog-panel");
+  const matches = document.getElementById("catalog-matches");
+  if (!catalog || !matches) return false;
+  const marker = document.createComment("Rig editor catalog position");
+  rigEditor.before(marker);
+  rigEditorCatalogHome = { marker };
+  catalog.classList.add("has-docked-rig-editor");
+  matches.before(rigEditor);
+  return true;
+}
+
+function restoreRigEditorCatalogHome() {
+  if (!rigEditorCatalogHome) return;
+  const { marker } = rigEditorCatalogHome;
+  if (marker.isConnected) marker.replaceWith(rigEditor);
+  document.querySelector(".effect-catalog-panel")?.classList.remove("has-docked-rig-editor");
+  rigEditor.style.scrollMarginTop = "";
+  rigEditorCatalogHome = null;
+}
+
+function scrollRigEditorIntoView() {
+  if (rigEditorCatalogHome) {
+    const nav = document.querySelector(".workspace-nav");
+    const context = document.querySelector(".catalog-rig-context");
+    const navBottom = Math.max(0, nav?.getBoundingClientRect().bottom ?? 0);
+    const contextTop = Math.max(68, navBottom + 6);
+    const contextHeight = context?.getBoundingClientRect().height ?? 0;
+    rigEditor.style.scrollMarginTop = `${Math.ceil(contextTop + contextHeight + 40)}px`;
+  } else {
+    rigEditor.style.scrollMarginTop = "";
+  }
+  rigEditor.scrollIntoView({ behavior: "instant", block: "start" });
+}
+
 function returnToRig() {
   const id = activeRigSelectedEffectIndex;
-  const catalogReturn = rigEditorCatalogReturn?.id === id ? rigEditorCatalogReturn : null;
+  const catalogReturn = rigEditorCatalogHome && rigEditorCatalogReturn
+    ? { ...rigEditorCatalogReturn, id }
+    : null;
   rigEditorCatalogReturn = null;
   activeRigSelectedEffectIndex = null;
   renderActiveRigOverview();
+  restoreRigEditorCatalogHome();
   if (catalogReturn) {
     effectCategoryFilter.value = catalogReturn.category;
     effectSearch.value = catalogReturn.search;
@@ -18447,6 +18487,7 @@ document.getElementById("catalog-rig-chain")?.addEventListener("click", event =>
   effectCategoryFilter.value = catalogReturn.category;
   effectSearch.value = catalogReturn.search;
   updateEffectBrowser();
+  if (rigEditorCatalogHome && !rigEditor.hidden) scrollRigEditorIntoView();
 });
 
 function renderActiveRigOverview() {
@@ -18619,8 +18660,14 @@ activeRigEffects?.addEventListener("click", (event) => {
   if (!button) return;
   const fromCatalog = catalogRigSelectionPending;
   catalogRigSelectionPending = false;
-  if (!fromCatalog) rigEditorCatalogReturn = null;
   const effectIndex = Number(button.dataset.focusEffect);
+  if (fromCatalog) {
+    if (!rigEditorCatalogReturn) rigEditorCatalogReturn = { id: effectIndex };
+  } else if (rigEditorCatalogHome && rigEditorCatalogReturn) {
+    rigEditorCatalogReturn.id = effectIndex;
+  } else {
+    rigEditorCatalogReturn = null;
+  }
   const row = effectsList.querySelector(
     `.effect-row input[data-effect="${CSS.escape(button.dataset.focusEffect)}"]`,
   )?.closest(".effect-row");
@@ -18762,8 +18809,11 @@ activeRigEffects?.addEventListener("click", (event) => {
       rigEditor.hidden = false;
       showRigLoad();
     }
-    rigEditor.scrollIntoView({ behavior: "instant", block: "start" });
+    if (rigEditorCatalogReturn?.id === effectIndex) dockRigEditorInCatalog();
+    scrollRigEditorIntoView();
   } else {
+    if (rigEditorCatalogHome) restoreRigEditorCatalogHome();
+    rigEditorCatalogReturn = null;
     (parameterControl?.closest("label") ?? row)
       .scrollIntoView({ behavior: "smooth", block: "center" });
   }
@@ -98232,6 +98282,147 @@ async function runCatalogKeyboardSummaryReview() {
   }
 }
 
+async function runCatalogChainFirstReview() {
+  testResult.hidden = false;
+  testResult.dataset.status = "running";
+  let playbackStarted = false;
+  try {
+    await processorReady;
+    const catalog = document.querySelector(".effect-catalog-panel");
+    const context = document.querySelector(".catalog-rig-context");
+    const browseNote = document.getElementById("effects-browse-note");
+    const chain = document.getElementById("catalog-rig-chain");
+    const matches = document.getElementById("catalog-matches");
+    const box = effectsList.querySelector('input[data-effect="161"]');
+    const row = box?.closest(".effect-row");
+    const editorHome = rigEditor.parentElement;
+    if (!catalog || !context || !browseNote || !chain || !matches || !box || !row || !editorHome) {
+      throw new Error("The chain-first editor review fixture is incomplete.");
+    }
+    effectCategoryFilter.value = "drive";
+    effectCategoryFilter.dispatchEvent(new Event("change", { bubbles: true }));
+    effectSearch.value = "treble booster";
+    effectSearch.dispatchEvent(new Event("input", { bubbles: true }));
+    if (row.hidden) throw new Error("The filtered Treble Booster result is not visible.");
+    if (!box.checked) box.click();
+    const edit = chain.querySelector('[data-catalog-rig-edit="161"]');
+    const control = firstVisibleEffectParameterControl(row);
+    if (!(edit instanceof HTMLButtonElement) || !control) {
+      throw new Error("The filtered current-rig item has no mapped editor button.");
+    }
+
+    const review = await startRigAudioReview();
+    playbackStarted = review.live;
+    if (!review.live || !review.source || !review.node ||
+        audioStatus.textContent.trim() !== "Playing processed chain") {
+      throw new Error("The local Guitar-TECHS playback fixture did not start.");
+    }
+    const verifyPlayback = async label => {
+      await waitForBrowserSmokeCaptureReset(review.counts, false);
+      await waitForCapture(review.counts, 8192);
+      if (activeSource !== review.source || workletNode !== review.node ||
+          audioStatus.textContent.trim() !== "Playing processed chain") {
+        throw new Error(`${label} restarted or stopped local guitar playback.`);
+      }
+      for (let start = 0; start < 8192; start += 256) {
+        let energy = 0;
+        for (let index = start; index < start + 256; index += 1) {
+          const sample = review.samples[index];
+          if (!Number.isFinite(sample)) throw new Error(`${label} produced invalid audio.`);
+          energy += sample * sample;
+        }
+        if (!(energy > 0)) throw new Error(`${label} produced a silent 128-frame stereo block.`);
+      }
+    };
+    const waitForKeyboard = async (status, predicate, failure) => {
+      testResult.dataset.status = status;
+      const deadline = performance.now() + 3000;
+      while (!predicate() && performance.now() < deadline) {
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      if (!predicate()) throw new Error(failure);
+    };
+    edit.focus({ preventScroll: true });
+    await waitForKeyboard(
+      "rig-chain-first-tab-away",
+      () => document.activeElement !== edit,
+      "Tab did not move from the current-rig item.",
+    );
+    await waitForKeyboard(
+      "rig-chain-first-tab-back",
+      () => document.activeElement === edit && edit.matches(":focus-visible"),
+      "Shift+Tab did not return keyboard focus to the current-rig item.",
+    );
+    await waitForKeyboard(
+      "rig-chain-first-enter",
+      () => !rigEditor.hidden && activeRigSelectedEffectIndex === 161,
+      "Enter did not open the selected current-rig editor.",
+    );
+    const contextRect = context.getBoundingClientRect();
+    const noteRect = browseNote.getBoundingClientRect();
+    const noteIntersectsContext = noteRect.top < contextRect.bottom - 1 &&
+      noteRect.bottom > contextRect.top;
+    const noteFullyCoveredByContext = noteRect.top >= contextRect.top &&
+      noteRect.bottom <= contextRect.bottom;
+    const notePartiallyCoveredByContext = noteIntersectsContext && !noteFullyCoveredByContext;
+    if (!catalog.contains(rigEditor) || !catalog.classList.contains("has-docked-rig-editor") ||
+        !rigEditor.contains(control) ||
+        effectCategoryFilter.value !== "drive" || effectSearch.value !== "treble booster" ||
+        row.hidden || contextRect.height <= 0 || notePartiallyCoveredByContext ||
+        document.documentElement.scrollWidth > window.innerWidth + 1 ||
+        catalog.scrollWidth > catalog.clientWidth + 1 ||
+        !(rigEditor.compareDocumentPosition(matches) & Node.DOCUMENT_POSITION_FOLLOWING)) {
+      throw new Error("The selected editor is not integrated with the filtered catalog workspace: " +
+        JSON.stringify({
+          inCatalog: catalog.contains(rigEditor),
+          editorBeforeMatches: Boolean(rigEditor.compareDocumentPosition(matches) &
+            Node.DOCUMENT_POSITION_FOLLOWING),
+          category: effectCategoryFilter.value,
+          search: effectSearch.value,
+          rowHidden: row.hidden,
+          contextRect: { top: contextRect.top, bottom: contextRect.bottom, height: contextRect.height },
+          noteRect: { top: noteRect.top, bottom: noteRect.bottom },
+          notePartiallyCoveredByContext,
+          viewport: `${window.innerWidth}x${window.innerHeight}`,
+        }));
+    }
+    await verifyPlayback("Chain-first editor open");
+
+    const close = document.getElementById("rig-editor-close");
+    close.focus({ preventScroll: true });
+    await waitForKeyboard(
+      "rig-chain-first-back-enter",
+      () => activeRigSelectedEffectIndex === null && rigEditor.parentElement === editorHome,
+      "Enter on Back to rig did not restore the editor and its original DOM location.",
+    );
+    const returned = chain.querySelector('[data-catalog-rig-edit="161"]');
+    if (rigEditor.parentElement !== editorHome || catalog.classList.contains("has-docked-rig-editor") ||
+        activeRigSelectedEffectIndex !== null ||
+        document.activeElement !== returned || effectCategoryFilter.value !== "drive" ||
+        effectSearch.value !== "treble booster" || row.hidden ||
+        getComputedStyle(returned).outlineStyle === "none" ||
+        Number.parseFloat(getComputedStyle(returned).outlineWidth) < 2) {
+      throw new Error("Closing the chain-first editor lost its original home, filters, or focus.");
+    }
+    await verifyPlayback("Chain-first editor close");
+    testResult.textContent = JSON.stringify({
+      effect: "Treble Booster",
+      workspace: "current rig → selected editor → filtered result, within the effect catalog",
+      keyboard: "Tab → Shift+Tab → Enter → Enter on Back to rig",
+      filters: "Drive & fuzz / treble booster retained while the editor is open and after close",
+      focus: "same current-rig summary button after close",
+      localAudio: "same source and Worklet; 32 finite, non-silent 128-frame stereo blocks after open and close",
+      viewport: `${window.innerWidth}x${window.innerHeight}`,
+    });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error instanceof Error ? error.message : String(error);
+  } finally {
+    if (playbackStarted) await stopBrowserSmokePlaybackAndWait().catch(() => {});
+  }
+}
+
 async function runCatalogKeyboardEditReview() {
   testResult.hidden = false;
   let playbackStarted = false;
@@ -102730,7 +102921,9 @@ if (selftestMode === "practice-position") {
 } else if (selftestMode === "rig-catalog") {
   void runCatalogPresetReview();
 } else if (selftestMode === "rig-handoff") {
-  if (new URLSearchParams(location.search).has("keyboardSummary")) {
+  if (new URLSearchParams(location.search).has("chainFirst")) {
+    void runCatalogChainFirstReview();
+  } else if (new URLSearchParams(location.search).has("keyboardSummary")) {
     void runCatalogKeyboardSummaryReview();
   } else if (new URLSearchParams(location.search).has("keyboardBypass")) {
     void runActiveRigKeyboardBypassReview();

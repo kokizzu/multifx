@@ -600,6 +600,8 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 #rig-bypassed-list [data-remove-block] { flex: none; border-style: solid; background: transparent; }
 #rig-undo-removal { margin-top: 6px; min-height: 44px; white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
 #rig-editor { margin-top: 12px; scroll-margin-top: 64px; border-top: 1px solid #315448; }
+.effect-catalog-panel > #rig-editor:not([hidden]) { margin: 10px 0 12px; padding: 6px 10px 10px; border: 1px solid #315448; border-radius: 10px; background: #111a20; }
+.effect-catalog-panel.has-docked-rig-editor > .effect-catalog-heading { display: none; }
 .rig-editor-actions { display: flex; justify-content: space-between; gap: 6px; padding: 8px 0; }
 .rig-editor-actions button { min-height: 44px; }
 #rig-move:not([hidden]) { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
