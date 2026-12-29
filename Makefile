@@ -64,6 +64,7 @@ PYTHON ?= python3
 	plan-ui14f49-compact-discovery-checkpoint test-ui14f49-compact-discovery-checkpoint apply-ui14f49-compact-discovery-checkpoint verify-ui14f49-compact-discovery-checkpoint \
 	plan-ui14f50-compact-numeric-checkpoint test-ui14f50-compact-numeric-checkpoint apply-ui14f50-compact-numeric-checkpoint verify-ui14f50-compact-numeric-checkpoint \
 	plan-ui14f51-compact-add-replace-checkpoint test-ui14f51-compact-add-replace-checkpoint apply-ui14f51-compact-add-replace-checkpoint verify-ui14f51-compact-add-replace-checkpoint \
+	plan-ui14f52-compact-add-keep-checkpoint test-ui14f52-compact-add-keep-checkpoint apply-ui14f52-compact-add-keep-checkpoint verify-ui14f52-compact-add-keep-checkpoint \
 	web-test-ui14f52-compact-add-keep-review
 
 DATA_DIR ?= auto
