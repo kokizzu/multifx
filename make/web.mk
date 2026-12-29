@@ -54,6 +54,13 @@ web-test-ui14f60-source-accessibility-review: web-js-check
 	mkdir -p "$(UI14F60_SOURCE_ACCESSIBILITY_REVIEW_OUTPUT_DIR)"
 	$(PYTHON) scripts/web.py test-source-keys --review-output "$(UI14F60_SOURCE_ACCESSIBILITY_REVIEW_OUTPUT_DIR)/source-controls-320x700.png" --review-width 320 --review-height 700 --review-mobile true
 
+# Review source-picker names/help and playback control states in the real browser accessibility tree.
+UI14F61_SOURCE_CONTROLS_ACCESSIBILITY_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f61-source-controls-accessibility-review
+.PHONY: web-test-ui14f61-source-controls-accessibility-review
+web-test-ui14f61-source-controls-accessibility-review: web-js-check
+	mkdir -p "$(UI14F61_SOURCE_CONTROLS_ACCESSIBILITY_REVIEW_OUTPUT_DIR)"
+	UI14F61_SOURCE_CONTROL_ACCESSIBILITY_REVIEW=1 $(PYTHON) scripts/web.py test-source-keys --review-output "$(UI14F61_SOURCE_CONTROLS_ACCESSIBILITY_REVIEW_OUTPUT_DIR)/source-controls-320x700.png" --review-width 320 --review-height 700 --review-mobile true
+
 # Review local source, output level, Play/Stop/resume, and nav focus at phone width.
 UI14F48_LOCAL_SOURCE_OUTPUT_PLAY_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f48-local-source-output-play-review
 .PHONY: web-test-ui14f48-local-source-output-play-review

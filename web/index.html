@@ -48,8 +48,8 @@
       </div>
       <label class="file-picker" for="audio-file">
         <span class="file-icon" aria-hidden="true">♫</span>
-        <span><strong data-locale-key="audio.openFile">Open an audio file</strong><small data-locale-key="audio.source.fileHelp">Decoded in this browser; nothing is uploaded.</small></span>
-        <input id="audio-file" type="file" accept="audio/*,.wav,.mp3,.ogg,.flac,.m4a">
+        <span><strong id="audio-file-label" data-locale-key="audio.openFile">Open an audio file</strong><small id="audio-file-help" data-locale-key="audio.source.fileHelp">Decoded in this browser; nothing is uploaded.</small></span>
+        <input id="audio-file" type="file" accept="audio/*,.wav,.mp3,.ogg,.flac,.m4a" aria-labelledby="audio-file-label" aria-describedby="audio-file-help">
       </label>
       <div class="file-meta">
         <span id="file-name" data-locale-key="audio.source.noFile">No file selected</span>

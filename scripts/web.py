@@ -1914,6 +1914,33 @@ def source_keyboard_review(sock, stream, command_id: int) -> int:
         if actual != expected:
             raise RuntimeError(f"Expected focus on {expected}, got {actual}")
 
+    def accessibility_summary(selector):
+        node_id = call("DOM.querySelector", {"nodeId": root, "selector": selector}).get("nodeId")
+        if not node_id:
+            return {"selector": selector, "missing": True}
+        nodes = call("Accessibility.getPartialAXTree", {
+            "nodeId": node_id, "fetchRelatives": False,
+        }).get("nodes", [])
+        if not nodes:
+            return {"selector": selector, "missingAXNode": True}
+        node = nodes[0]
+        properties = {
+            item.get("name"): item.get("value", {}).get("value")
+            for item in node.get("properties", [])
+        }
+        return {
+            "selector": selector,
+            "role": node.get("role", {}).get("value"),
+            "name": node.get("name", {}).get("value"),
+            "description": node.get("description", {}).get("value"),
+            "value": node.get("value", {}).get("value"),
+            "disabled": properties.get("disabled"),
+            "pressed": properties.get("pressed"),
+            "valuemin": properties.get("valuemin"),
+            "valuemax": properties.get("valuemax"),
+            "valuenow": properties.get("valuenow"),
+        }
+
     def check_transport(stage):
         clipped = evaluate("""(() => {
           const nav = document.querySelector('.workspace-nav').getBoundingClientRect();
@@ -1973,15 +2000,70 @@ def source_keyboard_review(sock, stream, command_id: int) -> int:
     first_request = len(SourceReviewHandler.traffic)
     call("DOM.setFileInputFiles", {"nodeId": node, "files": [str(fixture)]})
     wait_for("!document.querySelector('#play-button').disabled")
+    control_accessibility_review = os.environ.get("UI14F61_SOURCE_CONTROL_ACCESSIBILITY_REVIEW") == "1"
+    if control_accessibility_review:
+        source_accessibility = {
+            selector: accessibility_summary(selector) for selector in (
+                "#audio-file", "#output-gain-db", "#play-button", "#stop-button",
+                "#rewind-button", "#panic-mute", ".progress-track", "#audio-status",
+            )
+        }
+        print("Source accessibility controls:", json.dumps(list(source_accessibility.values()), sort_keys=True))
+        picker_accessibility = source_accessibility["#audio-file"]
+        if (picker_accessibility.get("role") != "button" or
+                picker_accessibility.get("name") != "Open an audio file" or
+                picker_accessibility.get("description") != "Decoded in this browser; nothing is uploaded."):
+            raise RuntimeError(
+                "The local audio picker needs a concise accessible name and a separate privacy/help description: "
+                + json.dumps(picker_accessibility)
+            )
+        output_accessibility = source_accessibility["#output-gain-db"]
+        if (output_accessibility.get("role") != "slider" or
+                output_accessibility.get("name") != "Output level" or
+                not output_accessibility.get("description", "").startswith("Choose speakers or headphones") or
+                output_accessibility.get("valuemin") != -24 or
+                output_accessibility.get("valuemax") != 12 or
+                output_accessibility.get("value") != 0):
+            raise RuntimeError("The source output slider accessibility name/help/range/default is incorrect.")
+        if (source_accessibility["#play-button"].get("name") != "Play processed chain" or
+                source_accessibility["#stop-button"].get("disabled") is not True or
+                source_accessibility["#rewind-button"].get("name") != "Rewind" or
+                source_accessibility["#panic-mute"].get("name") != "Panic mute" or
+                source_accessibility["#panic-mute"].get("pressed") != "false"):
+            raise RuntimeError("The source transport button names or idle states are incorrect.")
+        progress_accessibility = source_accessibility[".progress-track"]
+        if (progress_accessibility.get("role") != "progressbar" or
+                progress_accessibility.get("name") != "Playback progress" or
+                progress_accessibility.get("valuemin") != 0 or
+                progress_accessibility.get("valuemax") != 72.5 or
+                progress_accessibility.get("value") != 0):
+            raise RuntimeError("The idle source playback progress accessibility range/name/value is incorrect.")
     press("Tab", 9)
     focus("output-gain-db")
     press("ArrowLeft", 37)
     wait_for("document.querySelector('#output-gain-value').value === '-0.5 dB'")
+    if (control_accessibility_review and
+            accessibility_summary("#output-gain-db").get("value") != -0.5):
+        raise RuntimeError("The browser accessibility slider value did not follow the -0.5 dB output change.")
     press("Tab", 9)
     focus("play-button")
     position = "Number(document.querySelector('.progress-track').getAttribute('aria-valuenow'))"
     press("Enter", 13)
     wait_for(f"{position} > 0.5")
+    if control_accessibility_review:
+        playing_accessibility = {
+            selector: accessibility_summary(selector)
+            for selector in ("#play-button", "#stop-button", ".progress-track", "#audio-status")
+        }
+        print("Playing accessibility state:", json.dumps(list(playing_accessibility.values()), sort_keys=True))
+        progress_accessibility = playing_accessibility[".progress-track"]
+        if (playing_accessibility["#stop-button"].get("disabled") is not None or
+                progress_accessibility.get("name") != "Playback progress" or
+                not isinstance(progress_accessibility.get("value"), (int, float)) or
+                progress_accessibility.get("value", 0) <= 0.5 or
+                playing_accessibility["#audio-status"].get("role") != "status" or
+                evaluate("document.querySelector('#audio-status').textContent.trim() === 'Playing processed chain'") is not True):
+            raise RuntimeError("Playing accessibility state did not expose the active Stop/progress/status values.")
     check_transport("Playing")
     press("Tab", 9)
     focus("stop-button")
