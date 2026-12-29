@@ -1491,7 +1491,7 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                             "ui14f53-touch-source", "ui14f53-touch-search",
                             "ui14f53-search-text", "ui14f53-touch-target",
                             "ui14f53-touch-preview", "ui14f53-touch-keep",
-                            "ui14f53-touch-edit-next",
+                            "ui14f53-touch-edit-next", "ui14f54-rate-drag",
                     } and status not in sent_touch_statuses):
                         command_id = drive_ui14f53_touch(sock, stream, command_id, status)
                         sent_touch_statuses.add(status)
@@ -3591,6 +3591,7 @@ def drive_ui14f53_touch(sock, stream, command_id: int, status: str) -> int:
         "ui14f53-touch-preview": "#rig-change-preview",
         "ui14f53-touch-keep": "#rig-change-keep",
         "ui14f53-touch-edit-next": "#rig-next-editor",
+        "ui14f54-rate-drag": "#vibrato-rate-hz",
     }
     selector = selectors.get(status)
     if selector is None:
@@ -3600,8 +3601,9 @@ def drive_ui14f53_touch(sock, stream, command_id: int, status: str) -> int:
             "(()=>{const element=document.querySelector(" + json.dumps(selector) + ");"
             "if(!element||!element.checkVisibility())return null;"
             "const rect=element.getBoundingClientRect();"
-            "return {x:rect.left+rect.width/2,y:rect.top+rect.height/2,"
-            "width:rect.width,height:rect.height}})()"
+            "return {x:rect.left+rect.width/2,y:rect.top+rect.height/2,left:rect.left,"
+            "width:rect.width,height:rect.height,min:Number(element.min),max:Number(element.max),"
+            "value:Number(element.value)}})()"
         ),
         "returnByValue": True,
     })
@@ -3614,15 +3616,41 @@ def drive_ui14f53_touch(sock, stream, command_id: int, status: str) -> int:
         "enabled": True, "maxTouchPoints": 1,
     })
     command_id += 1
-    cdp_call(sock, stream, command_id, "Input.dispatchTouchEvent", {
-        "type": "touchStart",
-        "touchPoints": [{"id": 0, "x": point["x"], "y": point["y"], "radiusX": 4, "radiusY": 4, "force": 1}],
-    })
-    command_id += 1
-    cdp_call(sock, stream, command_id, "Input.dispatchTouchEvent", {
-        "type": "touchEnd", "touchPoints": [],
-    })
-    command_id += 1
+    if status == "ui14f54-rate-drag":
+        minimum = float(point.get("min", 0.1))
+        maximum = float(point.get("max", 10))
+        current = float(point.get("value", 5))
+        start_fraction = (current - minimum) / (maximum - minimum)
+        start_x = point["left"] + point["width"] * start_fraction
+        end_x = point["left"] + point["width"] * 0.78
+        def finger(x):
+            return {"id": 0, "x": x, "y": point["y"], "radiusX": 5, "radiusY": 5, "force": 1}
+        cdp_call(sock, stream, command_id, "Input.dispatchTouchEvent", {
+            "type": "touchStart", "touchPoints": [finger(start_x)],
+        })
+        command_id += 1
+        cdp_call(sock, stream, command_id, "Input.dispatchTouchEvent", {
+            "type": "touchMove", "touchPoints": [finger(start_x + (end_x - start_x) * 0.5)],
+        })
+        command_id += 1
+        cdp_call(sock, stream, command_id, "Input.dispatchTouchEvent", {
+            "type": "touchMove", "touchPoints": [finger(end_x)],
+        })
+        command_id += 1
+        cdp_call(sock, stream, command_id, "Input.dispatchTouchEvent", {
+            "type": "touchEnd", "touchPoints": [],
+        })
+        command_id += 1
+    else:
+        cdp_call(sock, stream, command_id, "Input.dispatchTouchEvent", {
+            "type": "touchStart",
+            "touchPoints": [{"id": 0, "x": point["x"], "y": point["y"], "radiusX": 4, "radiusY": 4, "force": 1}],
+        })
+        command_id += 1
+        cdp_call(sock, stream, command_id, "Input.dispatchTouchEvent", {
+            "type": "touchEnd", "touchPoints": [],
+        })
+        command_id += 1
     cdp_call(sock, stream, command_id, "Emulation.setTouchEmulationEnabled", {"enabled": False})
     command_id += 1
 
@@ -3972,6 +4000,21 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
             "document.activeElement===toggle})()"
         )
     elif (review_output is not None and mode == "rig-replace" and
+          os.environ.get("RIG_CHANGE_TOUCH_PARAMETER_REVIEW") == "1"):
+        review_prepare_expression = (
+            "(()=>{const editor=document.querySelector('#vibrato-editor');"
+            "const control=document.querySelector('#vibrato-rate-hz');"
+            "const output=document.querySelector('#vibrato-rate-value');"
+            "const result=document.querySelector('#browser-test-result');"
+            "if(!editor||!control||!output||!result||!editor.isConnected)return false;"
+            "editor.scrollIntoView({block:'center'});result.hidden=true;"
+            "const rect=control.getBoundingClientRect();"
+            "return result.dataset.status==='passed'&&Number(control.value)>6&&"
+            "output.value===Number(control.value).toFixed(1)+' Hz'&&"
+            "rect.top>=0&&rect.bottom<=window.innerHeight&&"
+            "document.documentElement.scrollWidth<=window.innerWidth+1})()"
+        )
+    elif (review_output is not None and mode == "rig-replace" and
           os.environ.get("RIG_CHANGE_ADD_KEEP_TOUCH_REVIEW") == "1"):
         review_prepare_expression = (
             "(()=>{const editor=document.querySelector('#vibrato-editor');"
@@ -4028,6 +4071,8 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                 url += "&addKeepKeyboard=1"
             if mode == "rig-replace" and os.environ.get("RIG_CHANGE_ADD_KEEP_TOUCH_REVIEW") == "1":
                 url += "&addKeepTouch=1"
+            if mode == "rig-replace" and os.environ.get("RIG_CHANGE_TOUCH_PARAMETER_REVIEW") == "1":
+                url += "&addKeepTouchParameter=1"
             if mode == "rig-move" and os.environ.get("RIG_REORDER_KEYBOARD_REVIEW") == "1":
                 url += "&keyboardMove=1"
             if mode == "rig-saved" and os.environ.get("PRESET_LIBRARY_KEYBOARD_REVIEW") == "1":
@@ -4114,7 +4159,8 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                 ),
                 drive_touch_waits=(
                     mode == "rig-replace" and
-                    os.environ.get("RIG_CHANGE_ADD_KEEP_TOUCH_REVIEW") == "1"
+                    (os.environ.get("RIG_CHANGE_ADD_KEEP_TOUCH_REVIEW") == "1" or
+                     os.environ.get("RIG_CHANGE_TOUCH_PARAMETER_REVIEW") == "1")
                 ),
                 review_output=review_output,
                 review_width=review_width,

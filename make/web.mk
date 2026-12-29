@@ -358,6 +358,13 @@ web-test-ui14f53-compact-add-keep-review: web-js-check
 	mkdir -p "$(UI14F53_COMPACT_ADD_KEEP_REVIEW_OUTPUT_DIR)"
 	RIG_CHANGE_ADD_KEEP_TOUCH_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F53_COMPACT_ADD_KEEP_REVIEW_OUTPUT_DIR)/touch-add-keep-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#vibrato-editor" test-rig-replace
 
+# Review compact touch editing of a mapped parameter with local guitar playback.
+UI14F54_TOUCH_PARAMETER_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f54-touch-parameter-review
+.PHONY: web-test-ui14f54-compact-touch-parameter-review
+web-test-ui14f54-compact-touch-parameter-review: web-js-check
+	mkdir -p "$(UI14F54_TOUCH_PARAMETER_REVIEW_OUTPUT_DIR)"
+	RIG_CHANGE_TOUCH_PARAMETER_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F54_TOUCH_PARAMETER_REVIEW_OUTPUT_DIR)/touch-vibrato-rate-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#vibrato-editor" test-rig-replace
+
 # Review live-rig movement controls at phone, tablet, and desktop widths.
 RIG_REORDER_REVIEW_BASE ?= /tmp/multifx-rig-reorder-review
 .PHONY: web-test-rig-reorder-review

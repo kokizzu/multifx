@@ -91419,11 +91419,15 @@ async function runRigAddKeepKeyboardReview() {
   }
 }
 
-async function runRigAddKeepTouchReview() {
+async function runRigAddKeepTouchReview(parameterReview = false) {
   testResult.hidden = false;
   testResult.dataset.status = "running";
-  testResult.textContent = "Checking touch Add and Keep on local Guitar-TECHS audio…";
-  document.title = "RUN · effect addition touch review";
+  testResult.textContent = parameterReview
+    ? "Checking touch Add, Keep, and parameter editing on local Guitar-TECHS audio…"
+    : "Checking touch Add and Keep on local Guitar-TECHS audio…";
+  document.title = parameterReview
+    ? "RUN · effect touch parameter review"
+    : "RUN · effect addition touch review";
 
   const assert = (condition, message) => {
     if (!condition) throw new Error(message);
@@ -91468,6 +91472,45 @@ async function runRigAddKeepTouchReview() {
       `touchstart=${touchEvent.touchStart}/${touchEvent.touchTrusted}, ` +
       `click=${touchEvent.clicked}/${touchEvent.clickTrusted}, ` +
       `pointerdown=${touchEvent.pointerType || "none"}/${touchEvent.trusted}.`);
+    return touchEvent;
+  };
+  const dragTouch = async (status, target, label) => {
+    assert(target && target.checkVisibility(), `${label} is not visible for touch input.`);
+    target.scrollIntoView({ block: "center", behavior: "instant" });
+    await waitFor(() => {
+      const rect = target.getBoundingClientRect();
+      return rect.top >= 0 && rect.bottom <= window.innerHeight;
+    }, `${label} did not scroll into the mobile viewport before touch input.`);
+    const touchEvent = {
+      label, pointerType: "", pointerTrusted: false,
+      touchStart: false, touchTrusted: false, input: false, inputTrusted: false,
+      change: false, changeTrusted: false,
+    };
+    target.addEventListener("pointerdown", (event) => {
+      touchEvent.pointerType = event.pointerType;
+      touchEvent.pointerTrusted = event.isTrusted;
+    }, { once: true, capture: true });
+    target.addEventListener("touchstart", (event) => {
+      touchEvent.touchStart = true;
+      touchEvent.touchTrusted = event.isTrusted;
+    }, { once: true, capture: true });
+    target.addEventListener("input", (event) => {
+      touchEvent.input = true;
+      touchEvent.inputTrusted = event.isTrusted;
+    }, { once: true, capture: true });
+    target.addEventListener("change", (event) => {
+      touchEvent.change = true;
+      touchEvent.changeTrusted = event.isTrusted;
+    }, { once: true, capture: true });
+    testResult.dataset.status = status;
+    testResult.textContent = `Dragging ${label} with touch…`;
+    await waitFor(() => testResult.dataset.status === "released",
+      `Touch did not drag ${label}.`);
+    assert(touchEvent.touchStart && touchEvent.touchTrusted &&
+      touchEvent.pointerType === "touch" && touchEvent.pointerTrusted &&
+      touchEvent.input && touchEvent.inputTrusted && touchEvent.change && touchEvent.changeTrusted,
+    `${label} did not receive trusted touch/pointer input and change events: ` +
+      JSON.stringify(touchEvent));
     return touchEvent;
   };
   const measure = (element, label) => {
@@ -91560,6 +91603,45 @@ async function runRigAddKeepTouchReview() {
       document.activeElement === document.getElementById("vibrato-rate-hz") &&
       activeSource === review.source && workletNode === review.node,
     "Touch Edit next did not open Vibrato controls while retaining the source and Worklet.");
+    let parameterChange = null;
+    if (parameterReview) {
+      const rate = document.getElementById("vibrato-rate-hz");
+      const rateOutput = document.getElementById("vibrato-rate-value");
+      const beforeRate = Number(rate?.value);
+      assert(rate?.type === "range" && rate.checkVisibility() && rateOutput?.checkVisibility() &&
+        Math.abs(beforeRate - 5) < 1e-6 && rateOutput.value === "5.0 Hz",
+      "Vibrato Rate did not open with its documented project default and visible value feedback.");
+      touchEvents.push(await dragTouch("ui14f54-rate-drag", rate, "Vibrato Rate slider"));
+      await waitFor(() => Number(rate.value) >= beforeRate + 1,
+        "Touch drag did not change Vibrato Rate from its default.");
+      const afterRate = Number(rate.value);
+      const displayedRate = `${afterRate.toFixed(1)} Hz`;
+      const rateTarget = rate.closest("label");
+      const rateTargetBounds = measure(rateTarget, "Vibrato Rate touch target");
+      const parameterState = {
+        afterRate,
+        storedRate: DEFAULT_PARAMETERS.vibrato[0],
+        displayedRate,
+        actualDisplay: rateOutput.value,
+        rateTargetBounds,
+        documentWidth: document.documentElement.scrollWidth,
+        viewportWidth: window.innerWidth,
+        sameSource: activeSource === review.source,
+        sameWorklet: workletNode === review.node,
+      };
+      assert(DEFAULT_PARAMETERS.vibrato[0] === afterRate && rateOutput.value === displayedRate &&
+        rateTargetBounds.height >= 44 && rateTargetBounds.height <= 120 &&
+        document.documentElement.scrollWidth <= window.innerWidth + 1 &&
+        activeSource === review.source && workletNode === review.node,
+      `Touch-edited Vibrato Rate did not update its visible value, active parameters, target size, or source continuity: ${JSON.stringify(parameterState)}`);
+      parameterChange = {
+        control: rate.id,
+        before: beforeRate,
+        after: afterRate,
+        displayed: rateOutput.value,
+        target: rateTargetBounds,
+      };
+    }
     const controls = [rigChangeSource, rigChangeSearch, rigChangeTarget, rigChangePreviewButton]
       .map((element) => measure(element, element.id));
     const panelBounds = rigChangeTool.getBoundingClientRect();
@@ -91607,12 +91689,15 @@ async function runRigAddKeepTouchReview() {
       transitionFrames: previewAck.transitionFrames,
       resourceSummary,
       effectStateBytes,
+      parameterChange,
       capturedBlocks: blocks,
       silentOrInvalidBlocks,
       controls,
       viewport: `${window.innerWidth}x${window.innerHeight}`,
     }, null, 2);
-    document.title = "PASS · effect addition touch review";
+    document.title = parameterReview
+      ? "PASS · effect touch parameter review"
+      : "PASS · effect addition touch review";
   } catch (error) {
     if (rigChangePreview) await finishRigChangePreview(false);
     if (activeSource) stopButton.click();
@@ -91626,6 +91711,9 @@ async function runReplaceRigReview() {
   const params = new URLSearchParams(location.search);
   if (params.has("addKeepTouch")) {
     return runRigAddKeepTouchReview();
+  }
+  if (params.has("addKeepTouchParameter")) {
+    return runRigAddKeepTouchReview(true);
   }
   if (params.has("addKeepKeyboard")) {
     return runRigAddKeepKeyboardReview();
