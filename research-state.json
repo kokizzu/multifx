@@ -4,41 +4,68 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "a01b7a06a02c7b8dcb79eea96d2abacef503ca13",
+  "previous_checkpoint_commit": "327f0042f7006b3259c56656a0c15802438e91d3",
   "latest_audit": {
-    "name": "Flagship browser phone-width catalog-to-live-rig handoff — UI-14f16",
+    "name": "Flagship browser phone-width scenes and switch performance — UI-14f17",
     "date": "2026-12-29",
-    "category": "Browser phone-width catalog-to-rig handoff review",
+    "category": "Browser phone-width scene and switch-performance review",
     "source_revision": {
-      "reviewed_base_commit": "327f0042f7006b3259c56656a0c15802438e91d3",
-      "ui": "Effect catalog and current-rig renderer; catalog checkbox toggles stay at each effect's built-in position.",
+      "reviewed_base_commit": "fd066fbf280b72833ac1cdcf5c2668f281a214aa",
+      "ui": "Eight local scene slots, switch assignment editor, and locked Perform dialog.",
       "runtime": "HeadlessChrome 151, 390x844 mobile emulation, local prerecorded stereo Guitar-TECHS DI; browser output muted."
     },
-    "feature": "Keep current signal order visible beside category/search results and verify that catalog enable/bypass actions preserve filtered context and live guitar playback.",
+    "feature": "Review the phone-width saved-scene, switch-assignment, and Perform flows against the flagship crosswalk; preserve switch state and local playback during recall.",
     "verification": {
-      "automated": "`make -s web-test-rig-handoff-review` passes at 390x844. The Drive & fuzz and treble booster filters return one result; the sticky summary reports six enabled blocks in order. Enable, bypass and re-enable each preserve category/search and the same active source and Worklet. Each captured 128-frame stereo output block is finite and non-silent.",
-      "neighboring_regressions": "`make -s web-test-rig-catalog web-test-rig-inline test-localization test-ui-review-artifact` passes. The catalog still reports 168 rows and 80 Save rig-supported blocks; inline review passes for all 168 mapped editors with local Guitar-TECHS playback. Localization passes 18/18; artifact checks pass 3/3.",
-      "visual_review": "The 390x844 screenshot shows the sticky six-block Current rig order, Drive & fuzz category, treble booster search text, one checked result and no horizontal overflow. The capture was inspected, marked with exact `-revied`, then removed by exact reviewed-scratch plan/apply. No screenshot or video is tracked.",
-      "comparison_and_limits": "The catalog remains a category-plus-search list rather than AXOM's separate category/model chooser. Its toggles use built-in effect positions and do not add or reorder blocks. The summary reuses active-rig checkbox/order state; no DSP algorithm, Worklet callback code, audio buffer, processor state or fixed latency changed. UI-only DOM cost is not measured. Vendor UI parity, physical controls, indicator feedback and human listening are not claimed.",
-      "repository_checks": "`make -s test-docs research-verify` passes (325 requirements / 358 rows; 480 complete / 19 queued before this record), `jq empty research-state.json`, and `git diff --check` pass. Source commit `327f0042f7006b3259c56656a0c15802438e91d3` is published on upstream main."
+      "automated": "`make -s web-test-rig-handoff-review web-test-scene-switches web-test-scene-performance web-test-scene-mapping` passes. Scene recall, switch assignment, Perform lock, Stop/Panic mute, local Worklet/source identity, and finite non-silent 128-frame stereo output pass. The mobile capture target `make -s web-test-scene-mobile-review` passes all three production flows.",
+      "regressions": "The current-rig summary no longer shares the `[data-effect]` attribute used by the 168 catalog checkboxes. The scene test asserts that all `[data-effect]` nodes are exactly the effect checkboxes. Scene documents at schema v26 are accepted by the Worklet's source-version, drive-state, and rig-order validators; v24/v25 and legacy compatibility remain covered by the existing suite.",
+      "visual_review": "Inspected fresh 390x844 screenshots for the scene bank, switch assignment editor, and Perform dialog. Eight scene slots and eight assignment controls are readable; Perform keeps scene labels, Stop, and Panic mute visible. Each capture was marked with exact `-revied`, then removed using exact reviewed-scratch plan/apply. The empty task directory was also removed. No screenshot or video is tracked.",
+      "audio_and_scope": "The local prerecorded stereo Guitar-TECHS source and Worklet remain active across scene recall and assignment checks. Minimum observed stereo output RMS was 0.0109909 in the Perform review; output was muted by HeadlessChrome, so this is not human listening. No effect DSP, callback processing, buffer, processor state, fixed algorithm latency, or per-effect conversion changed. Physical controller assignments/indicators, endpoint routing, and vendor UI parity remain unverified.",
+      "repository_checks": "The four focused browser interaction targets pass, the mobile capture target passes, and `git diff --check` passes. The first mobile capture attempt exposed that its output directory was not created; the categorized Make target now creates that exact configured directory before capture and passes on rerun."
     },
     "remaining": [
-      "UI-14f17: review the phone-width scenes and footswitch-assignment/performance flow against the flagship crosswalk; keep physical controller and indicator checks gated on device access.",
-      "Keep UI-14e physical switch assignment and indicator verification open until device access is available.",
-      "Keep screen-reader/keyboard-only review, human listening, endpoint/device checks and quiet-host timing open.",
-      "Active catalog toggles still use built-in effect positions; no catalog insert or live reorder is implied."
+      "UI-14f18: review the phone-width preset save/open/apply and recovery flow against the flagship editor/library crosswalk; keep device, screen-reader, and human-listening checks open.",
+      "Keep physical controller assignment and indicator verification gated on device access.",
+      "Keep screen-reader/keyboard-only review, human listening, endpoint/device checks, and quiet-host timing open.",
+      "Active catalog toggles and switch assignments remain fixed to existing effect/scene slots; this does not establish arbitrary live-chain reorder."
     ],
-    "qualification": "This proves the tested browser/WASM flow on the current Linux Chrome host only. It is not a physical pedal, target-device, sustained CPU or audible listening result.",
-    "implementation_commit": "327f0042f7006b3259c56656a0c15802438e91d3",
-    "status": "A sticky Current rig summary now keeps enabled count and numbered signal order beside filtered catalog results. At 390x844, Drive & fuzz plus the treble booster query leaves one checked result visible with the six-block chain summary. Enable, bypass and re-enable preserve both filters and the same local Guitar-TECHS source/Worklet; captured output has no silent 128-frame stereo blocks. The browser audio output is muted during automation."
+    "qualification": "This is browser/WASM evidence on the current Linux host, not a physical pedal, target-device, sustained CPU, or audible listening result.",
+    "implementation_commit": "fd066fbf280b72833ac1cdcf5c2668f281a214aa",
+    "status": "At 390x844, the eight-slot scene bank, eight-switch assignment editor, and locked Perform dialog fit without horizontal overflow. Scene recall, assignment swaps, Stop/Panic mute, focus, and the local Guitar-TECHS stereo Worklet path pass. Fixed browser assignments and physical switch/indicator feedback remain limitations."
   },
   "continuation_cursor": {
     "task": "Flagship UI and flow fidelity",
     "next_device": "Browser/WASM flow review first; graphical Linux/Windows only after browser acceptance, then Android app UI",
-    "next_feature": "UI-14f17: review the phone-width scenes and footswitch-assignment/performance flow against the flagship crosswalk; keep physical controller and indicator checks gated on device access.",
+    "next_feature": "UI-14f18: review the phone-width preset save/open/apply and recovery flow against the flagship editor/library crosswalk; keep device, screen-reader, and human-listening checks open.",
     "qualification": "The crosswalk records manufacturer interaction patterns and source/version limits; it does not claim TabletFX already matches any flagship UI or prove installed hardware firmware. UI-14a, UI-14b1–b3, and UI-14c1–c5 have desktop evidence only; UI-14f1/f2 add one selected-effect tablet-width sample at 800x900 and one mobile-emulated sample at 390x844, and UI-14f3 adds focused accessible-name and Enter-commit evidence for that selected block. Other phone-width flows, complete keyboard-only use/focus, contrast, touch-size, screen-reader, and remaining browser-flow checks remain open. The broad `web-test-ui-workspace` attempt timed out before assertions while host load was 30.77/20.63/17.67 with active FFmpeg/gopls work; it was not retried. UI-14c1 selects and edits an existing fixed audio block. UI-14c2 changes only a loaded preset copy, cannot cross processing-pass boundaries, and does not reorder active-rig blocks. UI-14c3a resets only the staged loaded copy; UI-14c3b adds bounded undo/redo for that copy, with at most 12 entries and 4 MiB serialized UTF-8 payload; JavaScript heap overhead and browser control-path CPU are unmeasured. UI-14c4 is limited to visible descriptor-backed continuous/range parameters on the selected active-rig block; native choice controls and legacy/non-descriptor controls do not gain numeric fields. UI-14c5 adds a browser-only Bypass control through the existing effect enable message; the focused local-guitar test sees no silent 128-frame block, while browser control-path CPU and UI memory remain unmeasured. Apply remains separate, and no DSP, callback work, or fixed latency changed. Browser callback percentages and state bytes are project measurements on this browser/host, not vendor DSP percentages or target-device guarantees. SYN-05/PitchEngine gates remain unrun, and no failed request was retried. Android callback capture commit a3c045dec27cbd06455b24c5647240d527a6886c and Linux/JACK capture commit 9880afd84d74311b3ffd3ba28e372b73e6759921 remain published; Android app/device integration, physical JACK/PipeWire and Windows endpoints, full tone-graph restore, human listening, hardware comparison, exact FM9 Mark II Turbo applicability, installed firmware, and sustained target-device timing remain open."
   },
   "completed_checkpoints": [
+    {
+      "name": "Flagship browser phone-width scenes and switch performance — UI-14f17",
+      "date": "2026-12-29",
+      "category": "Browser phone-width scene and switch-performance review",
+      "source_revision": {
+        "reviewed_base_commit": "fd066fbf280b72833ac1cdcf5c2668f281a214aa",
+        "ui": "Eight local scene slots, switch assignment editor, and locked Perform dialog.",
+        "runtime": "HeadlessChrome 151, 390x844 mobile emulation, local prerecorded stereo Guitar-TECHS DI; browser output muted."
+      },
+      "feature": "Review the phone-width saved-scene, switch-assignment, and Perform flows against the flagship crosswalk; preserve switch state and local playback during recall.",
+      "verification": {
+        "automated": "`make -s web-test-rig-handoff-review web-test-scene-switches web-test-scene-performance web-test-scene-mapping` passes. Scene recall, switch assignment, Perform lock, Stop/Panic mute, local Worklet/source identity, and finite non-silent 128-frame stereo output pass. The mobile capture target `make -s web-test-scene-mobile-review` passes all three production flows.",
+        "regressions": "The current-rig summary no longer shares the `[data-effect]` attribute used by the 168 catalog checkboxes. The scene test asserts that all `[data-effect]` nodes are exactly the effect checkboxes. Scene documents at schema v26 are accepted by the Worklet's source-version, drive-state, and rig-order validators; v24/v25 and legacy compatibility remain covered by the existing suite.",
+        "visual_review": "Inspected fresh 390x844 screenshots for the scene bank, switch assignment editor, and Perform dialog. Eight scene slots and eight assignment controls are readable; Perform keeps scene labels, Stop, and Panic mute visible. Each capture was marked with exact `-revied`, then removed using exact reviewed-scratch plan/apply. The empty task directory was also removed. No screenshot or video is tracked.",
+        "audio_and_scope": "The local prerecorded stereo Guitar-TECHS source and Worklet remain active across scene recall and assignment checks. Minimum observed stereo output RMS was 0.0109909 in the Perform review; output was muted by HeadlessChrome, so this is not human listening. No effect DSP, callback processing, buffer, processor state, fixed algorithm latency, or per-effect conversion changed. Physical controller assignments/indicators, endpoint routing, and vendor UI parity remain unverified.",
+        "repository_checks": "The four focused browser interaction targets pass, the mobile capture target passes, and `git diff --check` passes. The first mobile capture attempt exposed that its output directory was not created; the categorized Make target now creates that exact configured directory before capture and passes on rerun."
+      },
+      "remaining": [
+        "UI-14f18: review the phone-width preset save/open/apply and recovery flow against the flagship editor/library crosswalk; keep device, screen-reader, and human-listening checks open.",
+        "Keep physical controller assignment and indicator verification gated on device access.",
+        "Keep screen-reader/keyboard-only review, human listening, endpoint/device checks, and quiet-host timing open.",
+        "Active catalog toggles and switch assignments remain fixed to existing effect/scene slots; this does not establish arbitrary live-chain reorder."
+      ],
+      "qualification": "This is browser/WASM evidence on the current Linux host, not a physical pedal, target-device, sustained CPU, or audible listening result.",
+      "implementation_commit": "fd066fbf280b72833ac1cdcf5c2668f281a214aa",
+      "status": "At 390x844, the eight-slot scene bank, eight-switch assignment editor, and locked Perform dialog fit without horizontal overflow. Scene recall, assignment swaps, Stop/Panic mute, focus, and the local Guitar-TECHS stereo Worklet path pass. Fixed browser assignments and physical switch/indicator feedback remain limitations."
+    },
     {
       "name": "Flagship browser phone-width catalog-to-live-rig handoff — UI-14f16",
       "date": "2026-12-29",
@@ -19760,16 +19787,16 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "Flagship browser phone-width rig and effect discovery review — UI-14f15",
-    "date": "2026-12-29",
-    "category": "Browser mobile rig and effect discovery review",
-    "status": "Phone-width effect discovery passes for category/search, the matching supported result, keyboard focus and return to the rig; the local-guitar inline-edit/bypass test also passes across all 168 mapped editors. The catalog is a separate view with a Back to rig link, and active blocks remain in built-in slots."
-  },
-  "current_checkpoint": {
     "name": "Flagship browser phone-width catalog-to-live-rig handoff — UI-14f16",
     "date": "2026-12-29",
     "category": "Browser phone-width catalog-to-live-rig handoff",
     "status": "A sticky Current rig summary now keeps enabled count and numbered signal order beside filtered catalog results. At 390x844, Drive & fuzz plus the treble booster query leaves one checked result visible with the six-block chain summary. Enable, bypass and re-enable preserve both filters and the same local Guitar-TECHS source/Worklet; captured output has no silent 128-frame stereo blocks. The browser audio output is muted during automation."
+  },
+  "current_checkpoint": {
+    "name": "Flagship browser phone-width scenes and switch performance — UI-14f17",
+    "date": "2026-12-29",
+    "category": "Browser phone-width scene and switch-performance review",
+    "status": "At 390x844, the eight-slot scene bank, eight-switch assignment editor, and locked Perform dialog fit without horizontal overflow. Scene recall, assignment swaps, Stop/Panic mute, focus, and the local Guitar-TECHS stereo Worklet path pass. Fixed browser assignments and physical switch/indicator feedback remain limitations."
   },
   "next_research": [
     {
@@ -20074,6 +20101,13 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "Flagship browser phone-width scenes and switch performance — UI-14f17",
+      "date": "2026-12-29",
+      "category": "Browser phone-width scene and switch-performance review",
+      "implementation_commit": "fd066fbf280b72833ac1cdcf5c2668f281a214aa",
+      "status": "At 390x844, the eight-slot scene bank, eight-switch assignment editor, and locked Perform dialog fit without horizontal overflow. Scene recall, assignment swaps, Stop/Panic mute, focus, and the local Guitar-TECHS stereo Worklet path pass. Fixed browser assignments and physical switch/indicator feedback remain limitations."
+    },
     {
       "name": "Flagship browser phone-width catalog-to-live-rig handoff — UI-14f16",
       "date": "2026-12-29",
