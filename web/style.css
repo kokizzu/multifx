@@ -644,6 +644,8 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 #rig-editor > .effect-parameter-group { margin: 0; padding: 8px 0 0; border: none; }
 #rig-editor > .effect-parameter-group h3 { color: #8fe2cb; }
 #rig-editor .mix-control { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+#rig-editor .mix-control input[type="number"]:not(.effect-exact-value) { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; min-height: 44px; padding: 4px 8px; border: 1px solid #344354; border-radius: 7px; color: #e7edf4; background: #111821; font: inherit; font-variant-numeric: tabular-nums; }
+#rig-editor .mix-control input[type="number"]:not(.effect-exact-value):focus-visible { border-color: #6ad7bd; }
 #rig-editor .mix-control.has-exact-value input[type="range"] { margin-inline: 0; width: 100%; }
 #rig-editor .help-text { color: #b3c4d6; line-height: 1.5; font-size: .82rem; margin-top: 12px; }
 #rig-editor .mix-control :is(input[type="range"], select, .effect-exact-value) { min-width: 0; max-width: 100%; min-height: 44px; }

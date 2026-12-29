@@ -3624,6 +3624,53 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
             "return !editor.hidden&&editor.closest('.effect-catalog-panel')==="
             "document.querySelector('.effect-catalog-panel')})()"
         )
+    elif review_output is not None and mode == "rig-studio-delay":
+        review_prepare_expression = (
+            "(()=>{const category=document.querySelector('#effect-category-filter');"
+            "const search=document.querySelector('#effect-search');"
+            "const box=document.querySelector('.effect-row input[data-effect=\"123\"]');"
+            "if(!category||!search||!box)return false;category.value='delay';"
+            "category.dispatchEvent(new Event('change',{bubbles:true}));"
+            "search.value='studio pan delay';"
+            "search.dispatchEvent(new Event('input',{bubbles:true}));"
+            "if(!box.checked)box.click();"
+            "const edit=document.querySelector('#catalog-rig-chain [data-catalog-rig-edit=\"123\"]');"
+            "if(!edit)return false;edit.click();"
+            "const sync=document.querySelector('#studio-pan-delay-tempo-sync');"
+            "if(sync&&!sync.checked)sync.click();"
+            "const editor=document.querySelector('#rig-editor');"
+            "const bpm=document.querySelector('#studio-pan-delay-tempo-bpm');"
+            "return Boolean(editor&&!editor.hidden&&"
+            "editor.closest('.effect-catalog-panel')&&"
+            "editor.closest('.effect-catalog-panel').contains(editor)&&"
+            "bpm&&!bpm.disabled&&bpm.offsetHeight>=44&&"
+            "category.value==='delay'&&search.value==='studio pan delay')})()"
+        )
+    elif review_output is not None and mode == "rig-diatonic":
+        review_prepare_expression = (
+            "(()=>{const category=document.querySelector('#effect-category-filter');"
+            "const search=document.querySelector('#effect-search');"
+            "const box=document.querySelector('.effect-row input[data-effect=\"50\"]');"
+            "if(!category||!search||!box)return false;category.value='pitch';"
+            "category.dispatchEvent(new Event('change',{bubbles:true}));"
+            "search.value='diatonic harmonizer';"
+            "search.dispatchEvent(new Event('input',{bubbles:true}));"
+            "if(!box.checked)box.click();"
+            "const edit=document.querySelector('#catalog-rig-chain [data-catalog-rig-edit=\"50\"]');"
+            "if(!edit)return false;edit.click();"
+            "const scale=document.querySelector('#diatonic-harmonizer-scale');"
+            "if(!scale)return false;scale.value='13';"
+            "scale.dispatchEvent(new Event('change',{bubbles:true}));"
+            "const notes=document.querySelector('#rig-editor [aria-controls=\"diatonic-notes\"]');"
+            "if(!notes)return false;notes.click();"
+            "const fields=[...document.querySelectorAll('#diatonic-harmonizer-custom-scale-controls input[type=\"number\"]')];"
+            "const editor=document.querySelector('#rig-editor');"
+            "return Boolean(editor&&!editor.hidden&&"
+            "editor.closest('.effect-catalog-panel')&&"
+            "editor.closest('.effect-catalog-panel').contains(editor)&&"
+            "fields.length===8&&fields.slice(0,6).every(field=>field.offsetHeight>=44)&&"
+            "category.value==='pitch'&&search.value==='diatonic harmonizer')})()"
+        )
     elif (review_output is not None and mode == "rig-export" and
           os.environ.get("PRESET_SHARE_REVIEW_STATE") == "invalid-import"):
         review_prepare_expression = (

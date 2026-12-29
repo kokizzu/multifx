@@ -95385,6 +95385,12 @@ async function runDiatonicRigReview() {
     enter(interval, "3");
     enter(tone, "6500");
     page("notes");
+    const customNoteFields = diatonicCustomScaleNotes.slice(0, 6);
+    if (customNoteFields.some((input, index) => input.type !== "number" || input.min !== "0" ||
+        input.max !== "11" || input.step !== "1" || Number(input.value) !== [0, 2, 4, 5, 7, 9][index] ||
+        input.offsetHeight < 44 || getComputedStyle(input).backgroundColor !== "rgb(17, 24, 33)")) {
+      throw new Error("Legacy custom-scale note fields lost their bounds, defaults, or themed touch targets.");
+    }
     change(diatonicCustomScaleCount, 6);
     change(diatonicCustomScaleNotes[5], 10);
     page("main");
@@ -98945,12 +98951,35 @@ async function runStudioDelayRigReview() {
     const box = effectsList.querySelector('[data-category="delay"] input[data-effect="123"]');
     const controls = studioPanDelayControls;
     const mod = studioPanDelayModControls;
+    const delayRow = box?.closest(".effect-row");
     if (!box || box.checked || DEFAULT_PARAMETERS.studioPanDelay.join() !== "350,0.25,0.25,0.5,0.75,0,0,0,0,120,4,0.8,0,0,0") {
       throw new Error("Studio Pan Delay defaults changed.");
     }
+    effectCategoryFilter.value = "delay";
+    effectCategoryFilter.dispatchEvent(new Event("change", { bubbles: true }));
+    effectSearch.value = "studio pan delay";
+    effectSearch.dispatchEvent(new Event("input", { bubbles: true }));
+    if (!delayRow || delayRow.hidden) throw new Error("Studio Delay is missing from filtered discovery.");
     box.click();
-    activeRigEffects.querySelector('[data-focus-effect="123"]').click();
+    const catalogEdit = document.querySelector('#catalog-rig-chain [data-catalog-rig-edit="123"]');
+    if (!catalogEdit) throw new Error("Studio Delay is missing from the current-rig chain.");
+    catalogEdit.click();
     const panel = controls[0].closest(".effect-parameter-group");
+    const catalog = document.querySelector(".effect-catalog-panel");
+    const catalogMatches = document.getElementById("catalog-matches");
+    if (!catalog?.contains(rigEditor) || !catalogMatches ||
+        !(rigEditor.compareDocumentPosition(catalogMatches) & Node.DOCUMENT_POSITION_FOLLOWING)) {
+      throw new Error("Legacy numeric control is not in the chain-first catalog workspace.");
+    }
+    if (effectCategoryFilter.value !== "delay" || effectSearch.value !== "studio pan delay" || delayRow.hidden) {
+      throw new Error("Opening the legacy numeric control lost catalog filters.");
+    }
+    if (studioPanDelayTempoBpm.type !== "number" || studioPanDelayTempoBpm.min !== "20" ||
+        studioPanDelayTempoBpm.max !== "300" || studioPanDelayTempoBpm.step !== "1" ||
+        studioPanDelayTempoBpm.value !== "120" || activeRigExactValueControls.has(studioPanDelayTempoBpm) ||
+        studioPanDelayTempoBpm.parentElement.querySelector(".effect-exact-value")) {
+      throw new Error("Studio Delay native BPM field lost its exact range, default, or direct-entry path.");
+    }
     if (studioPanDelayTempoBpm.offsetWidth || studioPanDelayTapDivision.offsetWidth) throw new Error("Inactive tempo visible.");
     const fields = [...controls, ...mod].filter(control => control.type === "range")
       .map(control => activeRigExactValueControls.get(control));
@@ -98988,6 +99017,14 @@ async function runStudioDelayRigReview() {
     studioPanDelayTempoSync.click();
     if (!controls[0].offsetWidth || controls[0].value !== "480" || !sync.hidden) throw new Error("Manual time lost.");
     studioPanDelayTempoSync.click();
+    const tempoStyle = getComputedStyle(studioPanDelayTempoBpm);
+    if (studioPanDelayTempoBpm.disabled || studioPanDelayTempoBpm.offsetHeight < 44 ||
+        studioPanDelayTempoBpm.offsetWidth < 96 || studioPanDelayTempoBpm.min !== "20" ||
+        studioPanDelayTempoBpm.max !== "300" || studioPanDelayTempoBpm.step !== "1" ||
+        studioPanDelayTempoBpm.value !== "120" || tempoStyle.color !== "rgb(231, 237, 244)" ||
+        tempoStyle.backgroundColor !== "rgb(17, 24, 33)" || tempoStyle.borderRadius !== "7px") {
+      throw new Error("Studio Delay native BPM field is not a themed, usable 44 px exact-value control.");
+    }
     page("pan");
     change(controls[5], "2");
     enter(controls[3], "1.25");

@@ -771,6 +771,18 @@ web-test-rig-texture: web-js-check
 web-test-rig-studio-delay: web-js-check
 	$(PYTHON) scripts/web.py test-rig-studio-delay
 
+# Review a legacy native numeric control inside the chain-first current-rig editor.
+RIG_LEGACY_NUMERIC_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f34-review
+.PHONY: web-test-rig-legacy-numeric-review
+web-test-rig-legacy-numeric-review: web-js-check
+	mkdir -p "$(RIG_LEGACY_NUMERIC_REVIEW_OUTPUT_DIR)"
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(RIG_LEGACY_NUMERIC_REVIEW_OUTPUT_DIR)/studio-delay-tempo-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#rig-editor" test-rig-studio-delay
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(RIG_LEGACY_NUMERIC_REVIEW_OUTPUT_DIR)/studio-delay-tempo-800x900.png" --review-width 800 --review-height 900 --review-mobile false --review-selector "#rig-editor" test-rig-studio-delay
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(RIG_LEGACY_NUMERIC_REVIEW_OUTPUT_DIR)/studio-delay-tempo-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#rig-editor" test-rig-studio-delay
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(RIG_LEGACY_NUMERIC_REVIEW_OUTPUT_DIR)/diatonic-custom-notes-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#rig-editor" test-rig-diatonic
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(RIG_LEGACY_NUMERIC_REVIEW_OUTPUT_DIR)/diatonic-custom-notes-800x900.png" --review-width 800 --review-height 900 --review-mobile false --review-selector "#rig-editor" test-rig-diatonic
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(RIG_LEGACY_NUMERIC_REVIEW_OUTPUT_DIR)/diatonic-custom-notes-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#rig-editor" test-rig-diatonic
+
 .PHONY: web-test-rig-swell
 web-test-rig-swell: web-js-check
 	$(PYTHON) scripts/web.py test-rig-swell
