@@ -823,6 +823,14 @@ web-test-rig-legacy-numeric-keyboard-review: web-js-check
 	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW_OUTPUT_DIR)/diatonic-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#diatonic-harmonizer-custom-note-6" test-rig-diatonic
 	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW_OUTPUT_DIR)/diatonic-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#diatonic-harmonizer-custom-note-6" test-rig-diatonic
 
+# Review compact keyboard entry, Tab commit, and Back-to-rig focus for mapped numeric effects.
+UI14F50_COMPACT_NUMERIC_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f50-compact-numeric-review
+.PHONY: web-test-ui14f50-compact-numeric-editor-review
+web-test-ui14f50-compact-numeric-editor-review: web-js-check
+	mkdir -p "$(UI14F50_COMPACT_NUMERIC_REVIEW_OUTPUT_DIR)"
+	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F50_COMPACT_NUMERIC_REVIEW_OUTPUT_DIR)/studio-delay-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#studio-pan-delay-tempo-bpm" test-rig-studio-delay
+	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F50_COMPACT_NUMERIC_REVIEW_OUTPUT_DIR)/diatonic-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#diatonic-harmonizer-custom-note-6" test-rig-diatonic
+
 .PHONY: web-test-rig-swell
 web-test-rig-swell: web-js-check
 	$(PYTHON) scripts/web.py test-rig-swell
