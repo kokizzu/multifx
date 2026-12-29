@@ -911,6 +911,14 @@ web-test-ui14f41-workspace-route-review: web-js-check
 	UI14F41_CAPTURE_STAGE=presets $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F41_ROUTE_REVIEW_OUTPUT_DIR)/presets-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#browser-preset-title" test-workspace-route
 	UI14F41_CAPTURE_STAGE=perform $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F41_ROUTE_REVIEW_OUTPUT_DIR)/perform-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#perform-dialog" test-workspace-route
 
+# Review A–B workspace navigation separately from phrase marking/playback.
+UI14F42_ROUTE_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f42-loop-route-review
+.PHONY: web-test-ui14f42-loop-route-review
+web-test-ui14f42-loop-route-review: web-js-check
+	mkdir -p "$(UI14F42_ROUTE_REVIEW_OUTPUT_DIR)"
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F42_ROUTE_REVIEW_OUTPUT_DIR)/a-b-loop-390x844.png" --review-width 390 --review-height 844 --review-mobile true test-practice-loop-route
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F42_ROUTE_REVIEW_OUTPUT_DIR)/a-b-loop-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false test-practice-loop-route
+
 # Review phone-width scene save/load, overwrite confirmation, and slot feedback.
 SCENE_SAVE_LOAD_KEYBOARD_REVIEW_OUTPUT_DIR ?= /tmp/multifx-scene-save-load-keyboard-mobile-review
 .PHONY: web-test-scene-save-load-keyboard-mobile-review

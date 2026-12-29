@@ -103163,6 +103163,160 @@ async function runWorkspaceRouteBrowserReview() {
   }
 }
 
+async function runPracticeLoopRouteReview() {
+  testResult.hidden = false;
+  testResult.dataset.status = "running";
+  testResult.textContent = "Checking A–B loop navigation with local guitar playback…";
+  document.title = "RUN · A–B loop route review";
+  let playbackStarted = false;
+
+  const assert = (condition, message) => {
+    if (!condition) throw new Error(message);
+  };
+  const waitFor = async (predicate, message, timeoutMs = 6000) => {
+    const deadline = performance.now() + timeoutMs;
+    while (performance.now() < deadline) {
+      if (predicate()) return;
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    throw new Error(message);
+  };
+  const press = async (status, target, key) => {
+    assert(target && !target.disabled, `${target?.id || "Control"} is not available for ${key}.`);
+    target.focus();
+    assert(document.activeElement === target, `${target.id || target.textContent.trim()} did not receive focus.`);
+    await new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        document.removeEventListener("keydown", onKeyDown);
+        reject(new Error(`Timed out waiting for ${key} on ${target.id || "the A–B navigation link"}.`));
+      }, 6000);
+      const onKeyDown = event => {
+        if (event.key !== key || event.target !== target) return;
+        clearTimeout(timeout);
+        document.removeEventListener("keydown", onKeyDown);
+        setTimeout(resolve, 0);
+      };
+      document.addEventListener("keydown", onKeyDown);
+      testResult.dataset.status = status;
+      testResult.textContent = `Waiting for ${key} on ${target.id || "the A–B navigation link"}…`;
+      document.title = `WAIT · ${target.id || "practice-loop-route"}`;
+    });
+  };
+
+  try {
+    const nav = document.querySelector(".workspace-nav");
+    const links = nav ? [...nav.querySelectorAll('a[href^="#"]')] : [];
+    const sourceLink = nav?.querySelector('a[href="#source-panel"]');
+    const loopLink = nav?.querySelector('a[href="#practice-loop-title"]');
+    const play = document.querySelector("#play-button");
+    const title = document.querySelector("#practice-loop-title");
+    const panel = document.querySelector(".practice-loop-panel");
+    const markA = document.querySelector("#practice-loop-mark-a");
+    const markB = document.querySelector("#practice-loop-mark-b");
+    const toggle = document.querySelector("#practice-loop-toggle");
+    const status = document.querySelector("#practice-loop-status");
+    if (!nav || links.length !== 5 || !sourceLink || !loopLink || !play || !title || !panel ||
+        !markA || !markB || !toggle || !status || loopLink.getAttribute("aria-label") !== "Practice loop") {
+      throw new Error("The A–B route link or its practice controls are incomplete.");
+    }
+    if (links.some(link => link.offsetHeight < 44 || !document.querySelector(link.hash)) ||
+        (window.innerWidth <= 620 && nav.scrollWidth > nav.clientWidth + 1) ||
+        document.documentElement.scrollWidth > window.innerWidth + 1) {
+      throw new Error("Workspace navigation controls or page width failed before the A–B route.");
+    }
+
+    await processorReady;
+    const fixture = await fetch(
+      "/testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav",
+    );
+    if (!fixture.ok) throw new Error("The local Guitar-TECHS A–B route fixture is unavailable.");
+    const captureCounts = new Int32Array(new SharedArrayBuffer(8));
+    const captureSamples = new Float32Array(new SharedArrayBuffer(48000 * 2 * 4 * 4));
+    await loadFile(new File([await fixture.arrayBuffer()], "guitar-techs-loop-route.wav"), {
+      captureBuffer: captureSamples.buffer,
+      captureControl: captureCounts.buffer,
+    });
+    assert(decodedAudio?.numberOfChannels === 2 && decodedAudio.sampleRate === 48000 && !play.disabled,
+      "Local stereo Guitar-TECHS audio did not reach the ready-to-Play state.");
+    assert(!hasValidPracticeLoop() && !practiceLoopEnabled,
+      "A–B route review should start without marked or enabled loop state.");
+
+    await press("ui14f42-play-enter", play, "Enter");
+    await waitFor(() => activeSource && workletNode &&
+      audioStatus.textContent.trim() === "Playing processed chain",
+    "Enter on Play did not start local Guitar-TECHS playback.");
+    playbackStarted = true;
+    const originalSource = activeSource;
+    const originalWorklet = workletNode;
+    const checkedBlocks = [];
+    const verifyAudio = async label => {
+      assert(activeSource === originalSource && workletNode === originalWorklet &&
+        audioStatus.textContent.trim() === "Playing processed chain",
+      `${label} replaced the source/Worklet or stopped playback.`);
+      const firstSample = Atomics.load(captureCounts, 0);
+      await waitForCapture(captureCounts, firstSample + 4096);
+      for (let start = firstSample; start < firstSample + 4096; start += 256) {
+        let energy = 0;
+        for (let index = start; index < start + 256; index += 1) {
+          const sample = captureSamples[index];
+          assert(Number.isFinite(sample), `${label} produced a non-finite stereo sample.`);
+          energy += sample * sample;
+        }
+        assert(energy > 0, `${label} produced a silent 128-frame stereo block.`);
+      }
+      checkedBlocks.push({ label, blocks: 16 });
+    };
+    await verifyAudio("Source and Play");
+
+    await press("ui14f42-loop-nav-enter", loopLink, "Enter");
+    const targetVisible = () => {
+      const targetTop = title.getBoundingClientRect().top;
+      const navBottom = nav.getBoundingClientRect().bottom;
+      const controls = [markA, markB, toggle].map(button => button.getBoundingClientRect());
+      return location.hash === "#practice-loop-title" && targetTop >= navBottom - 2 &&
+        targetTop <= navBottom + 24 && targetTop < window.innerHeight && controls.every(rect =>
+          rect.top >= navBottom - 2 && rect.bottom <= window.innerHeight + 1);
+    };
+    await waitFor(targetVisible,
+      "A–B navigation did not bring the title and three practice controls below the sticky bar.");
+    const navBounds = nav.getBoundingClientRect();
+    const linkBounds = loopLink.getBoundingClientRect();
+    const titleBounds = title.getBoundingClientRect();
+    assert(document.activeElement === loopLink && loopLink.matches(":focus-visible") &&
+      getComputedStyle(loopLink).outlineStyle !== "none" &&
+      Number.parseFloat(getComputedStyle(loopLink).outlineWidth) >= 2,
+    "Enter on A–B loop navigation did not leave a visible keyboard focus indicator.");
+    assert(linkBounds.left >= navBounds.left - 1 && linkBounds.right <= navBounds.right + 1,
+      "A–B loop navigation is clipped inside the workspace bar.");
+    assert(panel.scrollWidth <= panel.clientWidth + 1 &&
+      document.documentElement.scrollWidth <= window.innerWidth + 1,
+    "The A–B target introduces horizontal overflow.");
+    assert(!hasValidPracticeLoop() && !practiceLoopEnabled && markA.disabled === false && markB.disabled === false,
+      "Opening the A–B route changed practice state or failed to expose live marking controls.");
+    await verifyAudio("A–B loop route");
+
+    testResult.dataset.status = "passed";
+    testResult.textContent = JSON.stringify({
+      status: "passed",
+      route: ["Source and Play", "A–B loop"],
+      viewport: { width: window.innerWidth, height: window.innerHeight },
+      navigationTargets: links.map(link => link.getAttribute("href")),
+      aBLink: { name: loopLink.getAttribute("aria-label"), focused: true, focusOutlinePx: 2 },
+      target: { hash: location.hash, titleTop: Math.round(titleBounds.top), navBottom: Math.round(navBounds.bottom) },
+      controlsVisible: [markA.id, markB.id, toggle.id],
+      markedOrEnabledLoop: false,
+      audioContinuity: "same local Guitar-TECHS source and AudioWorklet; 16 finite, non-silent 128-frame stereo blocks after each step",
+      audioChecks: checkedBlocks,
+    }, null, 2);
+    document.title = "PASS · A–B loop route";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error instanceof Error ? error.stack || error.message : String(error);
+    document.title = "FAIL · A–B loop route";
+    if (playbackStarted && activeSource) await stopBrowserSmokePlaybackAndWait().catch(() => {});
+  }
+}
+
 async function runUIWorkspaceBrowserSelfTest() {
   testResult.hidden = false;
   testResult.dataset.status = "running";
@@ -104039,6 +104193,8 @@ if (selftestMode === "practice-position") {
   void runPresetNavigationBrowserSelfTest();
 } else if (selftestMode === "workspace-route") {
   void runWorkspaceRouteBrowserReview();
+} else if (selftestMode === "practice-loop-route") {
+  void runPracticeLoopRouteReview();
 } else if (selftestMode === "ui-workspace") {
   void runUIWorkspaceBrowserSelfTest();
 } else if (selftestMode === "deformer-practice") {
