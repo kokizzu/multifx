@@ -435,8 +435,10 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .performance-heading, #perform-safety { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .performance-heading { margin-bottom: 14px; }
 .scene-bank .performance-heading h3 { margin: 0; }
+#perform-open:focus-visible { outline: 3px solid #8fe8d1; outline-offset: 3px; }
 #perform-dialog { width: min(1100px, 96vw); max-width: 96vw; max-height: 96dvh; padding: clamp(12px, 2vw, 26px); border: 1px solid #496279; border-radius: 16px; background: #101821; color: #f1f5f9; }
 #perform-dialog::backdrop { background: #060a10f5; }
+#perform-dialog button:focus-visible { outline: 3px solid #8fe8d1; outline-offset: 3px; }
 #perform-dialog #scene-switches button { min-height: clamp(76px, 15dvh, 150px); font-size: clamp(1rem, 2.4vw, 1.65rem); }
 #perform-dialog #scene-switches button span { font-size: .86rem; }
 #perform-dialog #effect-scene-status { font-size: 1rem; margin: 16px 0; }

@@ -804,6 +804,13 @@ web-test-scene-mobile-review: web-js-check
 	$(PYTHON) scripts/web.py test-scene-mapping --capture-test-review --review-output "$(SCENE_REVIEW_OUTPUT_DIR)/switch-assignment-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#switch-editor"
 	$(PYTHON) scripts/web.py test-scene-performance --capture-test-review --review-output "$(SCENE_REVIEW_OUTPUT_DIR)/perform-mode-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#perform-dialog"
 
+# Review the real keyboard route through scene recall and the Perform safety controls.
+SCENE_KEYBOARD_REVIEW_OUTPUT_DIR ?= /tmp/multifx-scene-keyboard-mobile-review
+.PHONY: web-test-scene-keyboard-mobile-review
+web-test-scene-keyboard-mobile-review: web-js-check
+	mkdir -p "$(SCENE_KEYBOARD_REVIEW_OUTPUT_DIR)"
+	$(PYTHON) scripts/web.py test-scene-keyboard --capture-test-review --review-output "$(SCENE_KEYBOARD_REVIEW_OUTPUT_DIR)/perform-keyboard-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#perform-dialog"
+
 # Verify and capture the phone-width save/open/apply and recovery screens.
 PRESET_REVIEW_OUTPUT_DIR ?= /tmp/multifx-preset-mobile-review
 .PHONY: web-test-preset-mobile-review

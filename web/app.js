@@ -100067,6 +100067,208 @@ async function runScenePerformanceReview() {
   }
 }
 
+async function runSceneKeyboardReview() {
+  testResult.hidden = false;
+  testResult.dataset.status = "running";
+  let playbackStarted = false;
+  try {
+    await processorReady;
+    switchMap = defaultSwitchMap();
+    const cleanBoost = effectsList.querySelector('input[data-effect="9"]');
+    if (!cleanBoost) throw new Error("The scene keyboard audio fixture is missing Clean Boost.");
+    if (!cleanBoost.checked) cleanBoost.click();
+
+    const clean = captureSceneSwitchReviewScene("Clean");
+    clean.enabled[9] = false;
+    const lead = structuredClone(clean);
+    lead.name = "Lead";
+    lead.enabled[9] = true;
+    const slots = emptyEffectSceneSlots();
+    slots[0] = clean;
+    slots[1] = lead;
+    effectSceneStorage = { slots, error: "" };
+    renderEffectSceneOptions();
+
+    const review = await startRigAudioReview();
+    playbackStarted = review.live;
+    if (!review.live || !review.source || !review.node ||
+        activeSource !== review.source || workletNode !== review.node ||
+        audioStatus.textContent.trim() !== "Playing processed chain") {
+      throw new Error("The local Guitar-TECHS scene playback fixture did not start.");
+    }
+
+    const buttons = [...sceneSwitches.children];
+    if (buttons.length !== 8 || buttons[0].disabled || buttons[1].disabled ||
+        buttons.slice(2).some(button => !button.disabled)) {
+      throw new Error("The keyboard fixture must expose two populated scenes and six disabled slots.");
+    }
+    const waitForKeyboard = async (status, predicate, failure) => {
+      testResult.dataset.status = status;
+      const deadline = performance.now() + 4000;
+      while (!predicate() && performance.now() < deadline) {
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      if (!predicate()) {
+        const active = document.activeElement;
+        throw new Error(`${failure} (focused ${active?.tagName?.toLowerCase() || "none"}#${active?.id || ""}).`);
+      }
+    };
+    const assertKeyboardFocus = (element, label) => {
+      if (document.activeElement !== element || !element.matches(":focus-visible")) {
+        throw new Error(`${label} did not receive keyboard-visible focus.`);
+      }
+      const style = getComputedStyle(element);
+      if (style.outlineStyle === "none" || Number.parseFloat(style.outlineWidth) < 2) {
+        throw new Error(`${label} has no visible 2 px keyboard outline.`);
+      }
+    };
+    const verifyLiveAudio = async label => {
+      if (activeSource !== review.source || workletNode !== review.node ||
+          audioStatus.textContent.trim() !== "Playing processed chain") {
+        throw new Error(`${label} restarted or stopped Guitar-TECHS playback.`);
+      }
+      const start = Atomics.load(review.counts, 0);
+      await waitForCapture(review.counts, start + 4096);
+      for (let offset = start; offset < start + 4096; offset += 256) {
+        let energy = 0;
+        for (let index = offset; index < offset + 256; index += 1) {
+          const sample = review.samples[index];
+          if (!Number.isFinite(sample)) throw new Error(`${label} produced a non-finite sample.`);
+          energy += sample * sample;
+        }
+        if (!(energy > 0)) throw new Error(`${label} produced a silent 128-frame block.`);
+      }
+    };
+    const dialog = performDialog;
+    performOpen.focus({ preventScroll: true });
+    await waitForKeyboard(
+      "scene-keyboard-open-enter",
+      () => dialog.matches(":modal") && document.activeElement === performClose,
+      "Enter did not open Perform and move focus to Exit.",
+    );
+    assertKeyboardFocus(performClose, "Perform Exit");
+    await waitForKeyboard(
+      "scene-keyboard-clean-tab",
+      () => document.activeElement === buttons[0],
+      "Tab did not reach the first populated scene.",
+    );
+    assertKeyboardFocus(buttons[0], "Clean scene switch");
+    await waitForKeyboard(
+      "scene-keyboard-clean-enter",
+      () => !sceneRecallBusy && lastRecalledScene === clean &&
+        buttons[0].getAttribute("aria-current") === "true" &&
+        effectSceneStatus.value.includes("Clean") && !enabledEffects()[9],
+      "Enter did not recall Clean with visible current-scene feedback.",
+    );
+    await verifyLiveAudio("Recalling Clean");
+
+    await waitForKeyboard(
+      "scene-keyboard-lead-tab",
+      () => document.activeElement === buttons[1],
+      "Tab skipped the next populated scene.",
+    );
+    assertKeyboardFocus(buttons[1], "Lead scene switch");
+    await waitForKeyboard(
+      "scene-keyboard-lead-enter",
+      () => !sceneRecallBusy && lastRecalledScene === lead &&
+        buttons[1].getAttribute("aria-current") === "true" &&
+        effectSceneStatus.value.includes("Lead") && enabledEffects()[9],
+      "Enter did not recall Lead with visible current-scene feedback.",
+    );
+    await verifyLiveAudio("Recalling Lead");
+
+    await waitForKeyboard(
+      "scene-keyboard-stop-tab",
+      () => document.activeElement === stopButton,
+      "Tab did not reach Stop after the populated scene switches.",
+    );
+    assertKeyboardFocus(stopButton, "Perform Stop");
+    await waitForKeyboard(
+      "scene-keyboard-panic-tab",
+      () => document.activeElement === panicMute,
+      "Tab did not reach Panic mute after Stop.",
+    );
+    assertKeyboardFocus(panicMute, "Perform Panic mute");
+    await waitForKeyboard(
+      "scene-keyboard-panic-enter",
+      () => panicMute.getAttribute("aria-pressed") === "true",
+      "Enter did not engage Panic mute.",
+    );
+    if (activeSource !== review.source || workletNode !== review.node) {
+      throw new Error("Panic mute stopped or replaced the guitar source or Worklet.");
+    }
+    const muteStart = Atomics.load(review.counts, 0);
+    await waitForCapture(review.counts, muteStart + 4096);
+    const muteEnd = muteStart + 4096;
+    const muteTailStart = muteEnd - 1024;
+    let mutePeak = 0;
+    for (let index = muteTailStart; index < muteEnd; index += 1) {
+      const sample = review.samples[index];
+      if (!Number.isFinite(sample)) throw new Error("Panic mute produced a non-finite sample.");
+      mutePeak = Math.max(mutePeak, Math.abs(sample));
+    }
+    if (mutePeak > 1e-7) throw new Error(`Panic mute left audio at peak ${mutePeak}.`);
+
+    await waitForKeyboard(
+      "scene-keyboard-release-enter",
+      () => panicMute.getAttribute("aria-pressed") === "false",
+      "Enter did not release Panic mute.",
+    );
+    await verifyLiveAudio("Releasing Panic mute");
+    await waitForKeyboard(
+      "scene-keyboard-stop-shift-tab",
+      () => document.activeElement === stopButton,
+      "Shift+Tab did not return to Stop from Panic mute.",
+    );
+    assertKeyboardFocus(stopButton, "Perform Stop after mute release");
+    await waitForKeyboard(
+      "scene-keyboard-stop-enter",
+      () => stopButton.disabled && !activeSource,
+      "Enter did not stop the local guitar source.",
+    );
+    await waitForKeyboard(
+      "scene-keyboard-escape",
+      () => !dialog.open && document.activeElement === performOpen,
+      "Escape did not exit Perform and restore focus to its opener.",
+    );
+    assertKeyboardFocus(performOpen, "Perform opener after Escape");
+    await waitForKeyboard(
+      "scene-keyboard-reopen-enter",
+      () => dialog.matches(":modal") && document.activeElement === performClose,
+      "Enter did not reopen Perform after keyboard exit.",
+    );
+
+    const bounds = dialog.getBoundingClientRect();
+    const view = window.visualViewport;
+    if (bounds.left < view.offsetLeft || bounds.top < view.offsetTop ||
+        bounds.right > view.offsetLeft + view.width + 1 ||
+        bounds.bottom > view.offsetTop + view.height + 1 ||
+        dialog.scrollWidth > dialog.clientWidth + 1 ||
+        sceneSwitches.scrollWidth > sceneSwitches.clientWidth + 1 ||
+        document.documentElement.scrollWidth > window.innerWidth + 1 ||
+        [stopButton, panicMute, buttons[0], buttons[1]].some(button =>
+          button.getBoundingClientRect().height < 44)) {
+      throw new Error("Keyboard Perform controls are clipped, too small, or overflow the phone viewport.");
+    }
+    testResult.textContent = JSON.stringify({
+      keyboard: "Enter Perform → Tab/Enter Clean → Tab/Enter Lead → Tab Stop → Tab/Enter mute/release → Shift+Tab Stop → Enter Stop → Escape → reopen",
+      currentSceneFeedback: [buttons[0].getAttribute("aria-current"), buttons[1].getAttribute("aria-current")],
+      panicMutePeak: mutePeak,
+      controls: "visible 2 px focus outlines; 44 px minimum; two empty slots remain disabled",
+      viewport: `${window.innerWidth}x${window.innerHeight}`,
+      localAudio: "same Guitar-TECHS source and Worklet; 16 adjacent finite, non-silent 128-frame blocks after each live scene or mute release",
+      stopped: !activeSource && stopButton.disabled,
+    });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    if (activeSource) stopButton?.click();
+    testResult.dataset.status = "failed";
+    testResult.textContent = error instanceof Error ? error.stack || error.message : String(error);
+  } finally {
+    if (playbackStarted && activeSource) await stopBrowserSmokePlaybackAndWait().catch(() => {});
+  }
+}
+
 async function runSceneSwitchReview() {
   testResult.hidden = false;
   try {
@@ -101470,6 +101672,8 @@ if (selftestMode === "practice-position") {
   void runSceneMappingReview();
 } else if (selftestMode === "scene-performance") {
   void runScenePerformanceReview();
+} else if (selftestMode === "scene-keyboard") {
+  void runSceneKeyboardReview();
 } else if (selftestMode === "scene-switches") {
   void runSceneSwitchReview();
 } else if (selftestMode === "rig-layout") {
