@@ -1006,6 +1006,17 @@ web-test-ui14f41-workspace-route-review: web-js-check
 	UI14F41_CAPTURE_STAGE=presets $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F41_ROUTE_REVIEW_OUTPUT_DIR)/presets-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#browser-preset-title" test-workspace-route
 	UI14F41_CAPTURE_STAGE=perform $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F41_ROUTE_REVIEW_OUTPUT_DIR)/perform-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#perform-dialog" test-workspace-route
 
+# Review the complete compact keyboard workspace route with local Guitar-TECHS playback.
+UI14F58_COMPACT_WORKSPACE_ROUTE_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f58-compact-workspace-route-review
+.PHONY: web-test-ui14f58-compact-workspace-route-review
+web-test-ui14f58-compact-workspace-route-review: web-js-check
+	mkdir -p "$(UI14F58_COMPACT_WORKSPACE_ROUTE_REVIEW_OUTPUT_DIR)"
+	UI14F58_COMPACT_REVIEW=1 UI14F41_CAPTURE_STAGE=source $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F58_COMPACT_WORKSPACE_ROUTE_REVIEW_OUTPUT_DIR)/source-play-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#source-panel" test-workspace-route
+	UI14F58_COMPACT_REVIEW=1 UI14F41_CAPTURE_STAGE=rig $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F58_COMPACT_WORKSPACE_ROUTE_REVIEW_OUTPUT_DIR)/rig-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#chain-title" test-workspace-route
+	UI14F58_COMPACT_REVIEW=1 UI14F41_CAPTURE_STAGE=presets $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F58_COMPACT_WORKSPACE_ROUTE_REVIEW_OUTPUT_DIR)/presets-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#browser-preset-title" test-workspace-route
+	UI14F58_COMPACT_REVIEW=1 UI14F41_CAPTURE_STAGE=scenes $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F58_COMPACT_WORKSPACE_ROUTE_REVIEW_OUTPUT_DIR)/scenes-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#effect-scene-title" test-workspace-route
+	UI14F58_COMPACT_REVIEW=1 UI14F41_CAPTURE_STAGE=perform $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F58_COMPACT_WORKSPACE_ROUTE_REVIEW_OUTPUT_DIR)/perform-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#perform-dialog" test-workspace-route
+
 # Review A–B workspace navigation separately from phrase marking/playback.
 UI14F42_ROUTE_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f42-loop-route-review
 .PHONY: web-test-ui14f42-loop-route-review

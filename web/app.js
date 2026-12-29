@@ -103814,7 +103814,9 @@ async function runWorkspaceRouteBrowserReview() {
   try {
     const params = new URLSearchParams(location.search);
     const captureStage = params.get("captureStage") || "source";
-    if (!["source", "rig", "presets", "perform"].includes(captureStage)) {
+    const compactRouteReview = params.get("compactRouteReview") === "1";
+    const reviewPrefix = compactRouteReview ? "ui14f58" : "ui14f41";
+    if (!["source", "rig", "presets", "scenes", "perform"].includes(captureStage)) {
       throw new Error(`Unknown workspace route capture stage: ${captureStage}`);
     }
     const nav = document.querySelector(".workspace-nav");
@@ -103839,9 +103841,10 @@ async function runWorkspaceRouteBrowserReview() {
       throw new Error("The Source → Rig → Presets → Scenes/Perform workspace route is incomplete.");
     }
     const routeLinks = [source, rig, presets, scenes];
+    const navigationOverflows = nav.scrollWidth > nav.clientWidth + 1;
     if (navLinks.some(link => link.offsetHeight < 44 || !link.textContent.trim() ||
         !document.querySelector(link.hash)) ||
-        (window.innerWidth <= 620 && nav.scrollWidth > nav.clientWidth + 1) ||
+        (compactRouteReview ? !navigationOverflows : window.innerWidth <= 620 && navigationOverflows) ||
         document.documentElement.scrollWidth > window.innerWidth + 1 ||
         !(presetTitle.compareDocumentPosition(libraryTitle) & Node.DOCUMENT_POSITION_FOLLOWING)) {
       throw new Error("Workspace navigation, touch targets, preset order, or page width failed.");
@@ -103880,7 +103883,7 @@ async function runWorkspaceRouteBrowserReview() {
     };
     await enterAndWait(
       play,
-      "ui14f41-play-enter",
+      `${reviewPrefix}-play-enter`,
       () => Boolean(activeSource && workletNode &&
         audioStatus.textContent.trim() === "Playing processed chain"),
       "Keyboard Play did not start local guitar audio.",
@@ -103915,6 +103918,44 @@ async function runWorkspaceRouteBrowserReview() {
     };
     await verifyAudio("Source and Play");
 
+    const navigationTabSequence = [];
+    if (compactRouteReview) {
+      nav.scrollLeft = 0;
+      source.focus({ preventScroll: true });
+      if (document.activeElement !== source || nav.scrollLeft !== 0) {
+        throw new Error("Compact navigation did not start at the first visible workspace link.");
+      }
+      for (let index = 1; index < navLinks.length; index += 1) {
+        const previous = navLinks[index - 1];
+        const focused = navLinks[index];
+        await new Promise((resolve, reject) => {
+          const timeout = setTimeout(() => {
+            document.removeEventListener("keydown", onKeyDown);
+            reject(new Error(`Timed out waiting for Tab from ${previous.textContent.trim()}.`));
+          }, 6000);
+          const onKeyDown = event => {
+            if (event.key !== "Tab" || event.target !== previous) return;
+            clearTimeout(timeout);
+            document.removeEventListener("keydown", onKeyDown);
+            setTimeout(resolve, 0);
+          };
+          document.addEventListener("keydown", onKeyDown);
+          testResult.dataset.status = `${reviewPrefix}-nav-tab-${index}`;
+          testResult.textContent = `Waiting for Tab to ${focused.textContent.trim()}…`;
+        });
+        const navBounds = nav.getBoundingClientRect();
+        const linkBounds = focused.getBoundingClientRect();
+        assertVisibleFocus(focused, `Compact ${focused.textContent.trim()} navigation`);
+        if (linkBounds.left < navBounds.left + 3 || linkBounds.right > navBounds.right - 3) {
+          throw new Error(`${focused.textContent.trim()} or its focus outline is clipped by compact navigation.`);
+        }
+        navigationTabSequence.push({ label: focused.textContent.trim(), scrollLeft: Math.round(nav.scrollLeft) });
+      }
+      if (nav.scrollLeft <= 0) {
+        throw new Error("Tab traversal did not horizontally reveal the remaining compact workspace links.");
+      }
+    }
+
     const anchorVisible = target => {
       const rect = target.getBoundingClientRect();
       const navigationBottom = nav.getBoundingClientRect().bottom;
@@ -103947,10 +103988,10 @@ async function runWorkspaceRouteBrowserReview() {
       await verifyAudio(label);
     };
 
-    await enterRouteLink(rig, rigTitle, "ui14f41-rig-enter", "Rig and effects");
-    await enterRouteLink(presets, presetTitle, "ui14f41-presets-enter", "Presets");
+    await enterRouteLink(rig, rigTitle, `${reviewPrefix}-rig-enter`, "Rig and effects");
+    await enterRouteLink(presets, presetTitle, `${reviewPrefix}-presets-enter`, "Presets");
     if (!advancedTools.open) throw new Error("Presets navigation did not open its first workflow section.");
-    await enterRouteLink(scenes, sceneTitle, "ui14f41-scenes-enter", "Scenes and assignments");
+    await enterRouteLink(scenes, sceneTitle, `${reviewPrefix}-scenes-enter`, "Scenes and assignments");
     const sceneNames = ["Clean", "Verse", "Chorus", "Lead", "Ambient", "Tremolo", "Delay", "Octave"];
     const sceneSlots = emptyEffectSceneSlots();
     sceneNames.forEach((name, index) => {
@@ -103968,7 +104009,7 @@ async function runWorkspaceRouteBrowserReview() {
     performOpen.scrollIntoView({ block: "center" });
     await enterAndWait(
       performOpen,
-      "ui14f41-perform-open-enter",
+      `${reviewPrefix}-perform-open-enter`,
       () => performDialog.open && performDialog.matches(":modal") &&
         performDialog.contains(document.activeElement),
       "Keyboard Perform did not open the locked performance view.",
@@ -103982,13 +104023,13 @@ async function runWorkspaceRouteBrowserReview() {
     await verifyAudio("Perform");
     await enterAndWait(
       performClose,
-      "ui14f41-perform-close-enter",
+      `${reviewPrefix}-perform-close-enter`,
       () => !performDialog.open && document.activeElement === performOpen,
       "Keyboard exit from Perform did not return focus to its opener.",
       performOpen,
     );
     await verifyAudio("Exit Perform");
-    await enterRouteLink(source, sourcePanel, "ui14f41-source-return-enter", "Return to Source");
+    await enterRouteLink(source, sourcePanel, `${reviewPrefix}-source-return-enter`, "Return to Source");
 
     const showCaptureStage = async stage => {
       if (stage === "source") return;
@@ -104004,7 +104045,8 @@ async function runWorkspaceRouteBrowserReview() {
       scenes.focus();
       scenes.click();
       await waitFor(() => location.hash === scenes.getAttribute("href") && anchorVisible(sceneTitle),
-        "Could not prepare the Scenes/Perform screenshot.");
+        "Could not prepare the Scenes screenshot.");
+      if (stage === "scenes") return;
       performOpen.focus();
       performOpen.click();
       await waitFor(() => performDialog.open, "Could not open Perform for its screenshot.");
@@ -104021,6 +104063,8 @@ async function runWorkspaceRouteBrowserReview() {
       navigationTargets: navLinks.map(link => link.getAttribute("href")),
       routeControlsAtLeast44px: true,
       keyboardFocusVisible: true,
+      navigationOverflow: navigationOverflows,
+      navigationTabSequence,
       audioContinuity: "same Guitar-TECHS source and AudioWorklet throughout; 16 finite, non-silent 128-frame stereo blocks after each route step",
       audioChecks,
       scenes: sceneNames,

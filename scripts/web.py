@@ -1472,6 +1472,17 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                         "ui14f43-nav-tab-3": ("Tab", "Tab", 9),
                         "ui14f43-nav-tab-4": ("Tab", "Tab", 9),
                         "ui14f43-loop-nav-enter": ("Enter", "Enter", 13),
+                        "ui14f58-nav-tab-1": ("Tab", "Tab", 9),
+                        "ui14f58-nav-tab-2": ("Tab", "Tab", 9),
+                        "ui14f58-nav-tab-3": ("Tab", "Tab", 9),
+                        "ui14f58-nav-tab-4": ("Tab", "Tab", 9),
+                        "ui14f58-play-enter": ("Enter", "Enter", 13),
+                        "ui14f58-rig-enter": ("Enter", "Enter", 13),
+                        "ui14f58-presets-enter": ("Enter", "Enter", 13),
+                        "ui14f58-scenes-enter": ("Enter", "Enter", 13),
+                        "ui14f58-perform-open-enter": ("Enter", "Enter", 13),
+                        "ui14f58-perform-close-enter": ("Enter", "Enter", 13),
+                        "ui14f58-source-return-enter": ("Enter", "Enter", 13),
                         "waiting-for-tab": ("Tab", "Tab", 9),
                         "waiting-for-escape": ("Escape", "Escape", 27),
                         "rig-home": ("Home", "Home", 36),
@@ -4231,9 +4242,11 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                 url += f"&fm={choices[voice]}"
             if mode == "workspace-route":
                 capture_stage = os.environ.get("UI14F41_CAPTURE_STAGE", "source")
-                if capture_stage not in {"source", "rig", "presets", "perform"}:
-                    raise SystemExit("UI-14f41 capture stage must be source, rig, presets, or perform.")
+                if capture_stage not in {"source", "rig", "presets", "scenes", "perform"}:
+                    raise SystemExit("Workspace route capture stage must be source, rig, presets, scenes, or perform.")
                 url += f"&captureStage={capture_stage}"
+                if os.environ.get("UI14F58_COMPACT_REVIEW") == "1":
+                    url += "&compactRouteReview=1"
             if mode in {"scene-keyboard", "scene-assignment-keyboard"} and \
                     os.environ.get("UI14F45_COMPACT_REVIEW") == "1":
                 url += "&compactSceneReview=1"

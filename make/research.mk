@@ -373,6 +373,20 @@ apply-ui14f57-compact-keyboard-rig-reorder-checkpoint:
 verify-ui14f57-compact-keyboard-rig-reorder-checkpoint:
 	$(PYTHON) scripts/record_ui14f57_compact_keyboard_rig_reorder_checkpoint.py verify
 
+# Compact integrated workspace route crosswalk and research closeout.
+.PHONY: plan-ui14f58-compact-workspace-route-checkpoint test-ui14f58-compact-workspace-route-checkpoint apply-ui14f58-compact-workspace-route-checkpoint verify-ui14f58-compact-workspace-route-checkpoint
+plan-ui14f58-compact-workspace-route-checkpoint:
+	$(PYTHON) scripts/record_ui14f58_compact_workspace_route_checkpoint.py plan
+
+test-ui14f58-compact-workspace-route-checkpoint:
+	$(PYTHON) scripts/record_ui14f58_compact_workspace_route_checkpoint.py test
+
+apply-ui14f58-compact-workspace-route-checkpoint:
+	$(PYTHON) scripts/record_ui14f58_compact_workspace_route_checkpoint.py apply
+
+verify-ui14f58-compact-workspace-route-checkpoint:
+	$(PYTHON) scripts/record_ui14f58_compact_workspace_route_checkpoint.py verify
+
 .PHONY: plan-prime-drum-mute-checkpoint apply-prime-drum-mute-checkpoint verify-prime-drum-mute-checkpoint test-prime-drum-mute-checkpoint
 plan-prime-drum-mute-checkpoint:
 	$(PYTHON) scripts/record_prime_drum_mute_checkpoint.py plan
