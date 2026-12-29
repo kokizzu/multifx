@@ -284,7 +284,7 @@ def write_atomic(path: Path, text: str) -> None:
 def verify_published() -> None:
     head = git("rev-parse", "HEAD")
     if git("rev-parse", "--abbrev-ref", "HEAD") != "main" or any(
-        head != git(ref) for ref in ("FETCH_HEAD", "origin/main")
+        head != git("rev-parse", ref) for ref in ("FETCH_HEAD", "origin/main")
     ):
         raise ValueError("freshly fetched upstream main does not match HEAD")
     state = json.loads(read_at(head, "research-state.json"))
