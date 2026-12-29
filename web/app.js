@@ -98095,6 +98095,143 @@ async function runCatalogHandoffReview() {
   }
 }
 
+async function runCatalogKeyboardSummaryReview() {
+  testResult.hidden = false;
+  testResult.dataset.status = "running";
+  let playbackStarted = false;
+  try {
+    await processorReady;
+    const chain = document.getElementById("catalog-rig-chain");
+    const box = effectsList.querySelector('input[data-effect="161"]');
+    const row = box?.closest(".effect-row");
+    if (!chain || !box || !row) throw new Error("The filtered current-rig fixture is incomplete.");
+
+    effectCategoryFilter.value = "drive";
+    effectCategoryFilter.dispatchEvent(new Event("change", { bubbles: true }));
+    effectSearch.value = "treble booster";
+    effectSearch.dispatchEvent(new Event("input", { bubbles: true }));
+    if (box.closest(".effect-row").hidden) {
+      throw new Error("The Drive & fuzz / Treble Booster filter did not retain its result.");
+    }
+    if (!box.checked) box.click();
+    let button = chain.querySelector('[data-catalog-rig-edit="161"]');
+    const control = firstVisibleEffectParameterControl(row);
+    if (!(button instanceof HTMLButtonElement) || !control || !button.getAttribute("aria-label")) {
+      throw new Error("The filtered current-rig item has no accessible mapped editor button.");
+    }
+
+    const review = await startRigAudioReview();
+    playbackStarted = review.live;
+    if (!review.live || !review.source || !review.node ||
+        audioStatus.textContent.trim() !== "Playing processed chain") {
+      throw new Error("The local Guitar-TECHS playback fixture did not start.");
+    }
+    const verifyPlayback = async label => {
+      await waitForBrowserSmokeCaptureReset(review.counts, false);
+      await waitForCapture(review.counts, 8192);
+      if (activeSource !== review.source || workletNode !== review.node ||
+          audioStatus.textContent.trim() !== "Playing processed chain") {
+        throw new Error(`${label} restarted or stopped local guitar playback.`);
+      }
+      for (let start = 0; start < 8192; start += 256) {
+        let energy = 0;
+        for (let index = start; index < start + 256; index += 1) {
+          const sample = review.samples[index];
+          if (!Number.isFinite(sample)) throw new Error(`${label} produced invalid audio.`);
+          energy += sample * sample;
+        }
+        if (!(energy > 0)) throw new Error(`${label} produced a silent 128-frame stereo block.`);
+      }
+    };
+    const waitForKeyboard = async (status, predicate, failure) => {
+      testResult.dataset.status = status;
+      const deadline = performance.now() + 3000;
+      while (!predicate() && performance.now() < deadline) {
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      if (!predicate()) throw new Error(failure);
+    };
+    const assertButtonFocus = (focusedButton, label) => {
+      if (!focusedButton || document.activeElement !== focusedButton ||
+          !focusedButton.matches(":focus-visible")) {
+        throw new Error(`${label} did not return keyboard-visible focus to the rig item.`);
+      }
+      const outline = getComputedStyle(focusedButton);
+      if (outline.outlineStyle === "none" || Number.parseFloat(outline.outlineWidth) < 2) {
+        throw new Error(`${label} has no visible focus outline (${outline.outlineStyle}/${outline.outlineWidth}).`);
+      }
+    };
+    const verifyEditor = label => {
+      if (rigEditor.hidden || activeRigSelectedEffectIndex !== 161 || !rigEditor.contains(control) ||
+          effectCategoryFilter.value !== "drive" || effectSearch.value !== "treble booster") {
+        throw new Error(`${label} did not open the mapped editor with filters preserved.`);
+      }
+    };
+    const closeEditor = async label => {
+      document.getElementById("rig-editor-close").click();
+      await waitForKeyboard(
+        `rig-keyboard-summary-${label}-return`,
+        () => activeRigSelectedEffectIndex === null &&
+          document.activeElement === chain.querySelector('[data-catalog-rig-edit="161"]'),
+        `${label} did not return focus to the same current-rig button.`,
+      );
+      button = chain.querySelector('[data-catalog-rig-edit="161"]');
+      assertButtonFocus(button, label);
+      if (effectCategoryFilter.value !== "drive" || effectSearch.value !== "treble booster") {
+        throw new Error(`${label} changed the active catalog filters.`);
+      }
+      await verifyPlayback(`${label} return`);
+    };
+
+    button.focus({ preventScroll: true });
+    await waitForKeyboard(
+      "rig-keyboard-summary-tab-away",
+      () => document.activeElement !== button,
+      "Tab did not move on from the focused current-rig item.",
+    );
+    await waitForKeyboard(
+      "rig-keyboard-summary-tab-back",
+      () => document.activeElement === button && button.matches(":focus-visible"),
+      "Shift+Tab did not restore visible keyboard focus to the current-rig item.",
+    );
+    assertButtonFocus(button, "Shift+Tab");
+
+    await waitForKeyboard(
+      "rig-keyboard-summary-enter",
+      () => !rigEditor.hidden && activeRigSelectedEffectIndex === 161,
+      "Enter did not activate the current-rig summary item.",
+    );
+    verifyEditor("Enter");
+    await verifyPlayback("Enter editor open");
+    await closeEditor("enter");
+
+    await waitForKeyboard(
+      "rig-keyboard-summary-space",
+      () => !rigEditor.hidden && activeRigSelectedEffectIndex === 161,
+      "Space did not activate the current-rig summary item.",
+    );
+    verifyEditor("Space");
+    await verifyPlayback("Space editor open");
+    await closeEditor("space");
+
+    testResult.textContent = JSON.stringify({
+      effect: "Treble Booster",
+      category: "Drive & fuzz",
+      keyboard: "Tab → Shift+Tab → Enter → return → Space → return",
+      focus: "same summary button; keyboard-visible 2 px outline",
+      filters: "category and search retained throughout both editor opens",
+      localAudio: "same source and Worklet; 32 finite, non-silent 128-frame stereo blocks after each action",
+      viewport: `${window.innerWidth}x${window.innerHeight}`,
+    });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error instanceof Error ? error.message : String(error);
+  } finally {
+    if (playbackStarted) await stopBrowserSmokePlaybackAndWait().catch(() => {});
+  }
+}
+
 async function runCatalogKeyboardEditReview() {
   testResult.hidden = false;
   let playbackStarted = false;
@@ -102593,7 +102730,9 @@ if (selftestMode === "practice-position") {
 } else if (selftestMode === "rig-catalog") {
   void runCatalogPresetReview();
 } else if (selftestMode === "rig-handoff") {
-  if (new URLSearchParams(location.search).has("keyboardBypass")) {
+  if (new URLSearchParams(location.search).has("keyboardSummary")) {
+    void runCatalogKeyboardSummaryReview();
+  } else if (new URLSearchParams(location.search).has("keyboardBypass")) {
     void runActiveRigKeyboardBypassReview();
   } else if (new URLSearchParams(location.search).has("keyboardEdit")) {
     void runCatalogKeyboardEditReview();
