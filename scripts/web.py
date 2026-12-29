@@ -4175,6 +4175,22 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
             "document.documentElement.scrollWidth<=window.innerWidth+1})()"
         )
 
+    if (review_output is not None and mode == "workspace-route" and
+            os.environ.get("UI14F59_EFFECT_NUMBER_CONTRAST_REVIEW") == "1"):
+        review_prepare_expression = (
+            "(()=>{const enabled=document.querySelector('#effects-list .effect-row.is-enabled .effect-number');"
+            "const bypassed=document.querySelector('#effects-list .effect-row:not(.is-enabled) .effect-number');"
+            "const result=document.querySelector('#browser-test-result');"
+            "const nav=document.querySelector('.workspace-nav');"
+            "if(!enabled||!bypassed||!result||!nav||result.dataset.status!=='passed')return false;"
+            "result.hidden=true;enabled.scrollIntoView({block:'center'});"
+            "const first=enabled.getBoundingClientRect();const second=bypassed.getBoundingClientRect();"
+            "const navBottom=nav.getBoundingClientRect().bottom;"
+            "return first.top>=navBottom&&first.bottom<=innerHeight&&"
+            "second.top>=navBottom&&second.bottom<=innerHeight&&"
+            "document.documentElement.scrollWidth<=innerWidth+1})()"
+        )
+
     LocalWebHandler.request_paths = []
     server = ThreadingHTTPServer(("127.0.0.1", 0), LocalWebHandler)
     server.daemon_threads = True

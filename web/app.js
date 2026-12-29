@@ -103851,6 +103851,33 @@ async function runWorkspaceRouteBrowserReview() {
     }
 
     await processorReady;
+    const srgbLinear = (component) => {
+      const value = component / 255;
+      return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+    };
+    const relativeLuminance = (color) => {
+      const channels = color.match(/[\d.]+/g)?.slice(0, 3).map(Number);
+      if (!channels || channels.length !== 3) throw new Error(`Cannot measure rendered color ${color}.`);
+      const [red, green, blue] = channels.map(srgbLinear);
+      return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+    };
+    const textContrast = (foreground, background) => {
+      const values = [relativeLuminance(foreground), relativeLuminance(background)].sort((a, b) => b - a);
+      return (values[0] + 0.05) / (values[1] + 0.05);
+    };
+    const effectRows = [...effectsList.querySelectorAll(".effect-row")];
+    const enabledNumberRow = effectRows.find((row) => row.classList.contains("is-enabled"));
+    const bypassedNumberRow = effectRows.find((row) => !row.classList.contains("is-enabled"));
+    const effectNumberContrast = (row) => {
+      const number = row?.querySelector(".effect-number");
+      if (!number) throw new Error("Effect position number is missing from a catalog row.");
+      return textContrast(getComputedStyle(number).color, getComputedStyle(row).backgroundColor);
+    };
+    const enabledNumberContrast = effectNumberContrast(enabledNumberRow);
+    const bypassedNumberContrast = effectNumberContrast(bypassedNumberRow);
+    if (enabledNumberContrast < 4.5 || bypassedNumberContrast < 4.5) {
+      throw new Error(`Effect position numbers need 4.5:1 contrast in enabled and bypassed rows; actual enabled=${enabledNumberContrast.toFixed(2)}:1 bypassed=${bypassedNumberContrast.toFixed(2)}:1.`);
+    }
     const fixture = await fetch(
       "/testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav",
     );
@@ -104065,6 +104092,11 @@ async function runWorkspaceRouteBrowserReview() {
       keyboardFocusVisible: true,
       navigationOverflow: navigationOverflows,
       navigationTabSequence,
+      effectPositionNumberContrast: {
+        enabledRow: Number(enabledNumberContrast.toFixed(2)),
+        bypassedRow: Number(bypassedNumberContrast.toFixed(2)),
+        minimum: 4.5,
+      },
       audioContinuity: "same Guitar-TECHS source and AudioWorklet throughout; 16 finite, non-silent 128-frame stereo blocks after each route step",
       audioChecks,
       scenes: sceneNames,

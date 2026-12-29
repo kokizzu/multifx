@@ -1017,6 +1017,13 @@ web-test-ui14f58-compact-workspace-route-review: web-js-check
 	UI14F58_COMPACT_REVIEW=1 UI14F41_CAPTURE_STAGE=scenes $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F58_COMPACT_WORKSPACE_ROUTE_REVIEW_OUTPUT_DIR)/scenes-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#effect-scene-title" test-workspace-route
 	UI14F58_COMPACT_REVIEW=1 UI14F41_CAPTURE_STAGE=perform $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F58_COMPACT_WORKSPACE_ROUTE_REVIEW_OUTPUT_DIR)/perform-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#perform-dialog" test-workspace-route
 
+# Capture effect-number contrast on the active and bypassed catalog rows at phone width.
+UI14F59_EFFECT_NUMBER_CONTRAST_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f59-effect-number-contrast-review
+.PHONY: web-test-ui14f59-effect-number-contrast-review
+web-test-ui14f59-effect-number-contrast-review: web-js-check
+	mkdir -p "$(UI14F59_EFFECT_NUMBER_CONTRAST_REVIEW_OUTPUT_DIR)"
+	UI14F58_COMPACT_REVIEW=1 UI14F41_CAPTURE_STAGE=rig UI14F59_EFFECT_NUMBER_CONTRAST_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F59_EFFECT_NUMBER_CONTRAST_REVIEW_OUTPUT_DIR)/effect-number-first-row-320x1000.png" --review-width 320 --review-height 1000 --review-mobile true --review-selector ".effect-row" test-workspace-route
+
 # Review A–B workspace navigation separately from phrase marking/playback.
 UI14F42_ROUTE_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f42-loop-route-review
 .PHONY: web-test-ui14f42-loop-route-review

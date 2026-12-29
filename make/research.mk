@@ -387,6 +387,19 @@ apply-ui14f58-compact-workspace-route-checkpoint:
 verify-ui14f58-compact-workspace-route-checkpoint:
 	$(PYTHON) scripts/record_ui14f58_compact_workspace_route_checkpoint.py verify
 
+.PHONY: plan-ui14f59-effect-number-contrast-checkpoint test-ui14f59-effect-number-contrast-checkpoint apply-ui14f59-effect-number-contrast-checkpoint verify-ui14f59-effect-number-contrast-checkpoint
+plan-ui14f59-effect-number-contrast-checkpoint:
+	$(PYTHON) scripts/record_ui14f59_effect_number_contrast_checkpoint.py plan
+
+test-ui14f59-effect-number-contrast-checkpoint:
+	$(PYTHON) scripts/record_ui14f59_effect_number_contrast_checkpoint.py test
+
+apply-ui14f59-effect-number-contrast-checkpoint:
+	$(PYTHON) scripts/record_ui14f59_effect_number_contrast_checkpoint.py apply
+
+verify-ui14f59-effect-number-contrast-checkpoint:
+	$(PYTHON) scripts/record_ui14f59_effect_number_contrast_checkpoint.py verify
+
 .PHONY: plan-prime-drum-mute-checkpoint apply-prime-drum-mute-checkpoint verify-prime-drum-mute-checkpoint test-prime-drum-mute-checkpoint
 plan-prime-drum-mute-checkpoint:
 	$(PYTHON) scripts/record_prime_drum_mute_checkpoint.py plan
