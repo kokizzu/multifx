@@ -409,7 +409,7 @@
     "preset.share.status.importRejectedGeneric": "Import rejected; the loaded preset is unchanged.",
     "preset.share.previewLabel": "Preset share file preview",
     "preset.share.previewEmpty": "Prepare a preview to see exactly what will be saved.",
-    "preset.share.preview.notReady": "No preset share file is ready.",
+    "preset.share.preview.notReady": "No export preview is ready.",
     "preset.share.preview.prepareFailed": "Could not prepare preset share file.",
     "preset.library.help.1": "Stores at most 16 validated browser presets (1 MiB each) in this browser’s IndexedDB. Local NAM storage holds at most 9 unique models / 64 MiB total, 16 MiB per model.",
     "preset.library.help.2": "Attach currently loaded models from matching slots, or import up to 9 files as one pack. Files are inspected off the audio path and keyed by exact SHA-256; original file names and paths are not stored or exported.",

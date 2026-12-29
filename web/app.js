@@ -91330,6 +91330,10 @@ async function runExportRigReview() {
 async function runPresetShareImportReview() {
   testResult.hidden = false;
   try {
+    const phase = new URLSearchParams(location.search).get("phase") ?? "applied";
+    if (!["loaded", "applied", "keyboard"].includes(phase)) {
+      throw new Error("Unknown preset-share review phase.");
+    }
     const review = await startRigAudioReview();
     if (!review.live || !review.source || !review.node) {
       throw new Error("The local Guitar-TECHS source and Worklet did not start.");
@@ -91351,10 +91355,18 @@ async function runPresetShareImportReview() {
     const shareText = shareModule.buildPortablePresetShare(importedPreset).text;
     const sharePanel = document.querySelector("#browser-preset-share");
     const shareFile = document.querySelector("#preset-share-import-file");
+    const importButton = document.querySelector("#preset-share-import-button");
     const applyLoadedPreset = document.querySelector("#preset-share-apply-loaded");
-    if (!sharePanel || !shareFile) throw new Error("The production preset-share importer is missing.");
+    const previewButton = document.querySelector("#preset-share-preview-button");
+    const formatDetails = sharePanel?.querySelector(".share-format-notes");
+    const formatSummary = formatDetails?.querySelector(":scope > summary");
+    const shareSummary = sharePanel?.querySelector(":scope > summary");
+    if (!sharePanel || !shareFile || !importButton || !previewButton || !applyLoadedPreset ||
+        !formatDetails || !formatSummary || !shareSummary) {
+      throw new Error("The production preset-share importer is missing.");
+    }
     document.getElementById("rig-advanced-settings").open = true;
-    sharePanel.open = true;
+    if (phase !== "keyboard") sharePanel.open = true;
 
     let loadedPreset = null;
     const loaded = new Promise((resolve, reject) => {
@@ -91369,12 +91381,81 @@ async function runPresetShareImportReview() {
       };
       window.addEventListener("multifx-browser-preset-loaded", onLoaded, { once: true });
     });
-    const transfer = new DataTransfer();
-    transfer.items.add(new File([shareText], "practice-rig-share.json", {
-      type: "application/json",
-    }));
-    shareFile.files = transfer.files;
-    shareFile.dispatchEvent(new Event("change", { bubbles: true }));
+    const selectShareFile = () => {
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([shareText], "practice-rig-share.json", {
+        type: "application/json",
+      }));
+      shareFile.files = transfer.files;
+      shareFile.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const waitForKeyboard = async (status, predicate, failure) => {
+      testResult.dataset.status = status;
+      const deadline = performance.now() + 2000;
+      while (!predicate() && performance.now() < deadline) {
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      if (!predicate()) throw new Error(failure);
+    };
+    const assertKeyboardFocus = (element, label) => {
+      if (document.activeElement !== element || !element.matches(":focus-visible")) {
+        throw new Error(`${label} did not receive keyboard-visible focus.`);
+      }
+      const outline = getComputedStyle(element);
+      if (outline.outlineStyle === "none" || Number.parseFloat(outline.outlineWidth) < 2) {
+        throw new Error(`${label} has no visible keyboard focus outline.`);
+      }
+    };
+    if (phase === "keyboard") {
+      sharePanel.open = false;
+      formatDetails.open = false;
+      shareSummary.focus();
+      await waitForKeyboard(
+        "waiting-share-summary-enter",
+        () => sharePanel.open,
+        "Enter did not open the portable-share panel.",
+      );
+      assertKeyboardFocus(shareSummary, "Portable-share heading");
+      await waitForKeyboard(
+        "waiting-share-format-tab",
+        () => document.activeElement === formatSummary,
+        "Tab did not reach the portable-share format details.",
+      );
+      assertKeyboardFocus(formatSummary, "Portable-share format details");
+      await waitForKeyboard(
+        "waiting-share-format-enter",
+        () => formatDetails.open,
+        "Enter did not open the portable-share format details.",
+      );
+      await waitForKeyboard(
+        "waiting-share-preview-tab",
+        () => document.activeElement === previewButton,
+        "Tab did not reach Prepare preview.",
+      );
+      assertKeyboardFocus(previewButton, "Prepare preview");
+      await waitForKeyboard(
+        "waiting-share-import-tab",
+        () => document.activeElement === importButton,
+        "Tab did not reach Import share file.",
+      );
+      assertKeyboardFocus(importButton, "Import share file");
+      let pickerActivated = false;
+      shareFile.addEventListener("click", event => {
+        event.preventDefault();
+        pickerActivated = true;
+      }, { capture: true, once: true });
+      await waitForKeyboard(
+        "waiting-share-import-enter",
+        () => pickerActivated,
+        "Enter did not activate the hidden portable-share file input.",
+      );
+      if (document.activeElement !== importButton) {
+        throw new Error("Keyboard activation moved focus away from Import share file.");
+      }
+      selectShareFile();
+    } else {
+      selectShareFile();
+    }
     await loaded;
     const shareReadyDeadline = performance.now() + 1000;
     while (applyLoadedPreset?.hidden && performance.now() < shareReadyDeadline) {
@@ -91386,11 +91467,13 @@ async function runPresetShareImportReview() {
       .find(parameter => parameter.id === "gain_db")?.value;
     const shareStatus = document.querySelector("#preset-share-status")?.textContent ?? "";
     const presetStatus = document.querySelector("#browser-preset-status")?.value ?? "";
+    const sharePreviewText = document.querySelector("#preset-share-preview")?.textContent ?? "";
     if (!loadedPreset || loadedPreset.id !== browserPresetDocument?.id || targetGain !== 8 ||
         DEFAULT_PARAMETERS.cleanBoostDb !== 12 || browserPresetApplyButton.disabled ||
         !applyLoadedPreset || applyLoadedPreset.hidden || applyLoadedPreset.disabled ||
         activeSource !== review.source || workletNode !== review.node ||
-        /reject|error/i.test(shareStatus) || !presetStatus.includes("Loaded")) {
+        /reject|error/i.test(shareStatus) || !presetStatus.includes("Loaded") ||
+        (phase === "keyboard" && !sharePreviewText.includes("export preview"))) {
       throw new Error("Import review state mismatch: " + JSON.stringify({
         eventId: loadedPreset?.id ?? null, stagedId: browserPresetDocument?.id ?? null,
         targetGain,
@@ -91399,11 +91482,10 @@ async function runPresetShareImportReview() {
         shareApplyHidden: applyLoadedPreset?.hidden ?? true,
         shareApplyDisabled: applyLoadedPreset?.disabled ?? true,
         sameSource: activeSource === review.source, sameWorklet: workletNode === review.node,
-        shareStatus, presetStatus,
+        shareStatus, presetStatus, sharePreviewText,
       }));
     }
 
-    const phase = new URLSearchParams(location.search).get("phase") ?? "applied";
     if (phase === "loaded") {
       testResult.textContent = JSON.stringify({
         phase, liveGainDb: 12, reviewedGainDb: targetGain, applied: false,
@@ -91412,11 +91494,30 @@ async function runPresetShareImportReview() {
       testResult.dataset.status = "passed";
       return;
     }
-    if (phase !== "applied") throw new Error("Unknown preset-share review phase.");
+    if (phase === "keyboard") {
+      await waitForKeyboard(
+        "waiting-share-apply-tab",
+        () => document.activeElement === applyLoadedPreset,
+        "Tab did not move from import to the newly available Apply preset action.",
+      );
+      assertKeyboardFocus(applyLoadedPreset, "Apply preset");
+    }
 
     const requestId = nextBrowserPresetRequestId;
     const applied = waitForBrowserPresetApplied(review.node, requestId);
-    applyLoadedPreset.click();
+    if (phase === "keyboard") {
+      let keyboardApplied = false;
+      applyLoadedPreset.addEventListener("click", () => {
+        keyboardApplied = true;
+      }, { once: true });
+      await waitForKeyboard(
+        "waiting-share-apply-enter",
+        () => keyboardApplied,
+        "Enter did not activate Apply preset.",
+      );
+    } else {
+      applyLoadedPreset.click();
+    }
     const acknowledgement = await applied;
     if (!acknowledgement.accepted) {
       throw new Error("The explicit Apply action was rejected by the active audio chain.");

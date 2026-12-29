@@ -409,7 +409,7 @@
     "preset.share.status.importRejectedGeneric": "Impor ditolak; preset yang dimuat tidak berubah.",
     "preset.share.previewLabel": "Pratinjau file berbagi preset",
     "preset.share.previewEmpty": "Siapkan pratinjau untuk melihat persis isi yang akan disimpan.",
-    "preset.share.preview.notReady": "Belum ada file berbagi preset yang siap.",
+    "preset.share.preview.notReady": "Pratinjau ekspor belum tersedia.",
     "preset.share.preview.prepareFailed": "File berbagi preset tidak dapat disiapkan.",
     "preset.library.help.1": "Menyimpan maksimal 16 preset browser tervalidasi (masing-masing 1 MiB) di IndexedDB browser ini. Pustaka NAM lokal menampung maksimal 9 model unik / total 64 MiB, 16 MiB per model.",
     "preset.library.help.2": "Lampirkan model yang sedang dimuat dari slot yang cocok, atau impor hingga 9 file sebagai satu paket. File diperiksa di luar jalur audio dan dicatat berdasarkan SHA-256 tepat; nama dan jalur file asli tidak disimpan atau diekspor.",

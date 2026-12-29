@@ -1272,6 +1272,14 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                 if value:
                     result = json.loads(value)
                     keyboard = {
+                        "waiting-share-summary-enter": ("Enter", "Enter", 13),
+                        "waiting-share-format-tab": ("Tab", "Tab", 9),
+                        "waiting-share-format-enter": ("Enter", "Enter", 13),
+                        "waiting-share-preview-tab": ("Tab", "Tab", 9),
+                        "waiting-share-import-tab": ("Tab", "Tab", 9),
+                        "waiting-share-import-enter": ("Enter", "Enter", 13),
+                        "waiting-share-apply-tab": ("Tab", "Tab", 9),
+                        "waiting-share-apply-enter": ("Enter", "Enter", 13),
                         "waiting-for-tab": ("Tab", "Tab", 9),
                         "waiting-for-escape": ("Escape", "Escape", 27),
                         "rig-home": ("Home", "Home", 36),
@@ -3379,8 +3387,8 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                 url += "&slotReview=1"
             if mode == "rig-export" and os.environ.get("PRESET_SHARE_IMPORT_REVIEW") == "1":
                 phase = os.environ.get("PRESET_SHARE_IMPORT_PHASE", "applied")
-                if phase not in {"loaded", "applied"}:
-                    raise SystemExit("Preset-share import review phase must be loaded or applied.")
+                if phase not in {"loaded", "applied", "keyboard"}:
+                    raise SystemExit("Preset-share import review phase must be loaded, applied, or keyboard.")
                 url += f"&importReview=1&phase={phase}"
             if mode == "rig-monosynth":
                 voice = os.environ.get("SYNTH_VOICE", "fm-keys")
@@ -3399,7 +3407,11 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                 url,
                 temp_dir / "chrome-stderr.log",
                 timeout_seconds=20,
-                drive_keyboard_waits=mode in {"rig-order", "rig-capture", "rig-saved"},
+                drive_keyboard_waits=(
+                    mode in {"rig-order", "rig-capture", "rig-saved"} or
+                    (mode == "rig-export" and
+                     os.environ.get("PRESET_SHARE_KEYBOARD_REVIEW") == "1")
+                ),
                 review_output=review_output,
                 review_width=review_width,
                 review_height=review_height,

@@ -122,7 +122,11 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
   #preset-share-preview { max-height: max(11rem, 29vh); padding: 8px; }
   #browser-preset-share .button { width: 100%; }
 }
-.scene-share-panel > summary:focus-visible, .scene-share-review input:focus-visible { outline: 2px solid #6ad7bd; outline-offset: 3px; }
+.scene-share-panel > summary:focus-visible, .share-format-notes > summary:focus-visible,
+.scene-share-review input:focus-visible, #browser-preset-share .button:focus-visible {
+  outline: 2px solid #6ad7bd;
+  outline-offset: 3px;
+}
 .scene-share-review { display: flex; align-items: flex-start; gap: 9px; margin-top: 12px; color: #c7d1dd; font-size: 0.82rem; }
 .scene-share-review input { width: 18px; height: 18px; flex: 0 0 auto; accent-color: #6ad7bd; }
 .section-heading { margin-bottom: 20px; }
